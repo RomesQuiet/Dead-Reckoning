@@ -6,7 +6,7 @@
 	],
 	"nodes": {
 		"hello": {
-			"text": "Welcome to Harbor Isle. Careful with Captain Rook. He's proud, and he hits hard.",
+			"text": "Good {time_of_day}, and welcome to Harbor Isle. Careful with Captain Rook. He's proud, and he hits hard.",
 			"choices": [
 				{"text": "Thanks for the tip.", "remember": {"thanked": 5}, "next": "polite"},
 				{"text": "I'm not scared of him.", "next": "bold"}

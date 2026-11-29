@@ -18,6 +18,9 @@ static func check_all() -> Array[String]:
 	for file in DirAccess.get_files_at("res://data/npcs"):
 		if file.ends_with(".json"):
 			problems += check_npc(Data.load_json("res://data/npcs/" + file), "data/npcs/" + file)
+	for file in DirAccess.get_files_at("res://data/quests"):
+		if file.ends_with(".json"):
+			problems += _keys(Data.load_json("res://data/quests/" + file), ["id", "title", "text", "giver", "start_when", "done_when"], "data/quests/" + file)
 	problems += _keys(Data.load_json("res://data/abilities/punch.json"), PUNCH_KEYS, "data/abilities/punch.json")
 	problems += _keys(Data.load_json("res://data/llm/config.json"), LLM_KEYS, "data/llm/config.json")
 	return problems

@@ -60,8 +60,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rotate_camera(-event.relative.x * mouse_sensitivity, -event.relative.y * mouse_sensitivity)
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
-	elif event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Esc = release mouse
+	elif event.is_action_pressed("ui_cancel") and event is InputEventKey:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Esc = release mouse (not (B), that's dodge)
 	elif event.is_action_pressed("interact"):
 		var npc := talk_target()
 		if npc:

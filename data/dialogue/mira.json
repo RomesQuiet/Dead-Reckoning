@@ -24,7 +24,7 @@
 		},
 		"promised": {"text": "Really? Thank you! If he gets rough, I'll back you up with stones."},
 		"refused": {"text": "...Right. Of course."},
-		"waiting": {"text": "He's still out there. I'm counting on you."},
+		"waiting": {"text": "Good {time_of_day}. He's still out there. I'm counting on you."},
 		"cold": {"text": "Oh. It's you."},
 		"thanks": {"text": "You actually did it! The fish are coming back. I won't forget this."},
 		"impressed": {"text": "You knocked that brute out? ...Maybe I misjudged you."}

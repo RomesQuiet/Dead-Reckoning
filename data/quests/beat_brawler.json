@@ -1,0 +1,10 @@
+{
+	"_about": "Quests are condition-driven: they start and finish by reading the giver's memory, so a scripted choice, typed AI talk or a witnessed event all work the same way.",
+	"id": "beat_brawler",
+	"title": "The Brawler",
+	"text": "Mira asked you to deal with the purple brute scaring the fish on Start Island.",
+	"giver": "Mira",
+	"start_when": {"has": ["promised_help"]},
+	"done_when": {"has": ["defeated_brawler"]},
+	"reward": {"kept_promise": 15}
+}

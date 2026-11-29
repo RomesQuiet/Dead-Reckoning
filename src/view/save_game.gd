@@ -28,14 +28,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
 		return  # not during conversations
 	if event.is_action_pressed("quick_save"):
-		_say(save_game())
+		say(save_game())
 	elif event.is_action_pressed("quick_load"):
-		_say(load_game())
+		say(load_game())
 
 
 ## Returns a short message for the player.
 func save_game(path: String = QUICK_SLOT) -> String:
-	var data := {"world": World.save_state(), "player": {}, "boats": {}, "characters": {}}
+	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}}
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -53,6 +53,7 @@ func load_game(path: String = QUICK_SLOT) -> String:
 		return "Can't load: " + data.error
 	if data.get("world") is Dictionary:
 		World.load_state(data.world)
+	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)
 		if saved is Dictionary:
@@ -67,6 +68,7 @@ func load_game(path: String = QUICK_SLOT) -> String:
 	return "Loaded"
 
 
-func _say(text: String) -> void:
+## Short on-screen message (also used by quests).
+func say(text: String) -> void:
 	message = text
 	_message_left = 3.0

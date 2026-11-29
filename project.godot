@@ -26,6 +26,7 @@ Llm="*res://src/view/llm.gd"
 World="*res://src/view/world.gd"
 SaveGame="*res://src/view/save_game.gd"
 Reflection="*res://src/view/reflection.gd"
+Quests="*res://src/view/quests.gd"
 
 [display]
 

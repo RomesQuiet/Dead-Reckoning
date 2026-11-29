@@ -50,6 +50,9 @@ func _enter_tree() -> void:
 	_add_button_action("interact", JOY_BUTTON_Y)
 	_add_button_action("attack", JOY_BUTTON_X)
 	_add_button_action("dodge", JOY_BUTTON_B)
+	# Menus + dialogue choices: Godot's built-in ui_* actions have the D-pad but NOT (A)/(B).
+	_add_button_action("ui_accept", JOY_BUTTON_A)
+	_add_button_action("ui_cancel", JOY_BUTTON_B)
 
 
 func _ensure_action(action: StringName) -> void:

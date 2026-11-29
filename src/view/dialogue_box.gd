@@ -10,6 +10,7 @@ const REPLY_SLOT := 1
 var _npc: Node
 var _choices: Array = []
 var _history: Array = []  ## [[player line, reply], ...] for this conversation only
+var _selected := 0  ## highlighted choice (arrows / D-pad + Enter / A)
 var busy := false  ## waiting for the AI (reflection.gd waits for this too)
 
 @onready var _label: Label = $Box/Label
@@ -103,13 +104,23 @@ func _show(node_id: String) -> void:
 	_choices = Dialogue.choices(_npc.dialogue, node_id, _npc.memory)
 	if _choices.is_empty():
 		_choices = [{"text": "Leave"}]
-	var text: String = "%s:  %s\n" % [_npc.display_name, _npc.dialogue.nodes[node_id].text]
-	for i in _choices.size():
-		text += "\n   %d)  %s" % [i + 1, _choices[i].text]
-	if can_type():
-		text += "\n   T)  Say something (type)"
-	_label.text = text
+	_selected = 0
+	_node_id = node_id
+	_redraw()
 	visible = true
+
+
+var _node_id := ""
+
+
+func _redraw() -> void:
+	var vars := Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
+	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(_npc.dialogue.nodes[_node_id].text, vars)]
+	for i in _choices.size():
+		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(_choices[i].text, vars)]
+	if can_type():
+		text += "\n      T)  Say something (type)"
+	_label.text = text
 
 
 func _type() -> void:
@@ -138,3 +149,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			choose(i)
 			get_viewport().set_input_as_handled()
 			return
+	# Controller / arrows: move the highlight, confirm with Enter or (A).
+	if _choices.size() > 0 and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):
+		_selected = posmod(_selected + (1 if event.is_action_pressed("ui_down") else -1), _choices.size())
+		_redraw()
+		get_viewport().set_input_as_handled()
+	elif _choices.size() > 0 and event.is_action_pressed("ui_accept"):
+		choose(_selected)
+		get_viewport().set_input_as_handled()

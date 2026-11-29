@@ -9,6 +9,7 @@ func _process(_delta: float) -> void:
 		+ World.clock.text() + "    HP: %d/%d    FPS: %d    AI talk: %s" % [player.health.current, player.health.maximum, Engine.get_frames_per_second(), Llm.status + (" (%s)" % Llm.tier if Llm.tier else "")]
 		+ ("\n\nE: talk to " + npc.display_name if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
+		+ ("\n\nQUESTS" + Quests.log_text() if Quests.log_text() else "")
 		+ ("\n\nDATA ERRORS: %d (see the log)" % SaveGame.data_problems.size() if SaveGame.data_problems else "")
 		+ (_debug_text() if World.debug_overlay else ""))
 
