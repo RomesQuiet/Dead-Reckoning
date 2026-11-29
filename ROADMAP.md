@@ -36,6 +36,12 @@ Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more 
 
 **Est. remaining:** 10–25 h (mostly your playtesting).
 
+## Next-up plan (what Claude builds next, in order)
+1. **M0.5.5 tuning + engine checkpoint** — waits on your review of the 3 stories + AI talk. Then fix what you report; decide "stay on Godot?" (spec §8.5).
+2. **M1.1 save/load v1** — steps: (a) `src/sim/save.gd`: one JSON with `save_version: 1`, player pos/health/boat, every character's memory + health + knocked-out state; (b) F5 save / F9 load (actions); (c) validation of every `data/*.json` at startup (missing keys = clear error); (d) `tests/test_save.gd`: save → change things → load → identical, incl. memories and the AI-talk events; physics check: loaded player stands on the floor, boat at water height.
+3. **M1.2 sim core** — world clock (day/night numbers, no visuals yet), seeded RNG in `src/sim/rng.gd`, needs (hunger/rest) + daily routine for Mira/Rook/Tess, debug overlay (F3). Test: same seed → same day, headless.
+4. **M1.3** — memory decay, culprit tracking, rumors, then AI reflection v0 (above).
+
 ## Phase 1 — Vertical slice — target: late 2027 – mid 2028
 
 Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonomous NPCs.** Nothing more.
@@ -44,7 +50,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 |---|-----------|-----------|-----------|
 | M1.1 | **Data layer + save/load v1**: all stats in `data/*.json` with validation; save = sim state only, `save_version: 1` | 25–40 | Save, quit, load restores position/health/boat |
 | M1.2 | **Sim core**: world clock, seeded RNG, NPC model (traits, needs, goals) in `src/sim`, debug overlay showing NPC state | 40–70 | 3 NPCs run daily routines headless, deterministic per seed |
-| M1.3 | **Utility AI + memory v1** (v0 exists): memory decay by age, real culprit tracking, rumors between NPCs, more actions (trade, work, travel) | 30–50 | NPC chooses differently after you help vs. rob it, and others hear about it |
+| M1.3 | **Utility AI + memory v1** (v0 exists): memory decay by age, real culprit tracking, rumors between NPCs, more actions (trade, work, travel); **AI reflection v0** (3 named characters reflect once per in-game day, pick a goal/opinion from allowed lists; setting "Simulation depth" Off/Light/Deep) | 35–60 | NPC chooses differently after you help vs. rob it, and others hear about it; a reflection changes a goal, Off changes nothing else |
 | M1.4 | **Dialogue v1** (v0 + AI talk v0 exist): templates with memory/trait text, controller-friendly choice UI, quest hooks, AI cache save/restore, PT-PT tone | 20–35 | NPC greets you differently based on what it remembers |
 | M1.5 | **Starter island v2**: real shape (terrain/modular kit), small town, docks; CC0 assets logged in `ASSETS.md` | 30–60 | Island is fun to walk around for 5 min |
 | M1.6 | **Character visuals**: VRoid/pack model + Mixamo animations (idle, run, jump, punch ×3, dodge, hit, swim) | 30–50 | Capsules are gone; animations blend without popping |
@@ -60,8 +66,9 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 | # | Milestone | Done when |
 |---|-----------|-----------|
 | M2.1 | 3–4 islands as separate scenes + sea overworld (loading zones, not one giant map) | Sail between islands without frame drops |
-| M2.2 | Factions (pirates, navy, merchants, revolutionaries) with resources/goals/diplomacy | Factions change relations without the player |
-| M2.3 | Background world tick + simulation LOD (full near player, numbers-only far away) | 100+ NPCs simulated, FPS holds |
+| M2.2 | Factions (pirates, navy, merchants, revolutionaries) with resources/goals/diplomacy, all rules/math; **AI storyteller** picks fitting world events from a list and writes news/rumors/posters | Factions change relations without the player; storyteller never sets numbers |
+| M2.3 | **Ledger** (numbers per region: population, food, wealth, control, mood) + **Living** (player's island: real people with home/job/routine, talking/trading/friendships/fights, tick ~1 per in-game hour). People materialize from Ledger on arrival, fold back on leave | 100+ Living people, FPS holds on the low-end PC |
+| M2.3b | **Known people**: everyone you met keeps a cheap life tick off-island; importance score (talks, memories, story role, time) — low ones fold back into Ledger (tiny trace kept). **Random names** per island culture, shown as "Fisher"/"Stranger" until an "introduced" memory | Met people's lives move on while you're away; strangers stay nameless until introduced |
 | M2.4 | Bounty & reputation (per faction, per island; posters, rumors) | Your bounty rises and NPCs react |
 | M2.5 | Crew recruitment: NPCs join the boat and fight with you | A recruited NPC remembers why it joined |
 | M2.6 | Branching quests from data; outcomes stored in NPC memories | Same quest, 2+ different endings |
@@ -93,6 +100,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-29: Added brainstorm ideas: AI reflection + Simulation depth (M1.3), AI storyteller (M2.2), Ledger/Living sims (M2.3), known people/importance/random names (M2.3b).
 - 2026-11-29: Targets set: median Steam PC = good, low-end gaming PC = must run. AI tiers: Qwen3.5-2B (12/12 events right, better replies; ~4 s/label + 11-20 s/reply on the dev Mac, est. ~1 s on an RTX 3060) for median+ PCs, 0.8B for low-end. Windows Vulkan llama-server added (untested).
 - 2026-11-29: M0.5.7 AI talk v0. Bake-off on the 2017 MacBook (12 test lines, "which event did the player do?"): LFM2.5-350M 3/12, Qwen2.5-0.5B 7/12, LFM2.5-1.2B 6/12 (6 s), **Qwen3.5-0.8B 11/12 in ~1 s** → chosen (Apache-2.0, 533 MB).
 - 2026-11-29: M0.5.6 character interaction v0 built (memory, brain, dialogue; 3 characters; Harbor Isle).
