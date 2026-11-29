@@ -9,6 +9,8 @@ size = Vector3(2, 1, 4)
 size = Vector3(2, 0.6, 4)
 
 [sub_resource type="StandardMaterial3D" id="mat_wood"]
+diffuse_mode = 3
+specular_mode = 2
 albedo_color = Color(0.5, 0.3, 0.15, 1)
 
 [sub_resource type="CylinderMesh" id="mesh_mast"]
@@ -20,6 +22,8 @@ height = 4.0
 size = Vector3(0.05, 2.5, 1.8)
 
 [sub_resource type="StandardMaterial3D" id="mat_sail"]
+diffuse_mode = 3
+specular_mode = 2
 albedo_color = Color(0.95, 0.93, 0.85, 1)
 
 [node name="Boat" type="CharacterBody3D" groups=["boat"]]
