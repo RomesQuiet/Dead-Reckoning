@@ -19,8 +19,8 @@ These .md files are the project's memory across sessions and devices. At the end
 - Engine: Godot 4.6.3 (`/Applications/Godot.app`), GDScript, renderer **Compatibility** (dev laptop: 2017 MacBook Pro, Intel i5, Iris Plus 640, macOS 13). FPS target ≥ 45 at 1280×720; currently ~100–138 (it throttles when hot).
 - Run game:     `/Applications/Godot.app/Contents/MacOS/Godot --path .`
 - Run tests:    `tests/run_all.sh` (headless, every `tests/test_*.gd`, 120 s timeout each)
-- Visual probe: `Godot --path . --script tests/probe_visual.gd -- /abs/path/shot.png` (windowed: prints FPS, saves screenshot; view it with Read)
-- Tests extend `tests/test_base.gd`: override `run()`, use `await wait(frames)`, `check(ok, msg)`, `await remove_enemies()`.
+- Visual probe: `Godot --path . --script tests/probe_visual.gd -- /abs/start.png [/abs/harbor.png]` (windowed: prints FPS, saves screenshots; view with Read)
+- Tests extend `tests/test_base.gd`: override `run()`, use `await wait(frames)`, `check(ok, msg)`, `await remove_npcs(["KeepThisOne"])`.
 - Layout: `src/sim` = pure logic (no nodes; preload with `const X := preload(...)`, no `class_name`); `src/view` = scenes/UI/VFX; `src/net` = later; `data/` = JSON (load with `src/sim/data.gd`); `tests/`.
 - Characters: ONE script for every NPC, `src/view/npcs/character.gd` (+ `character.tscn`), configured by `data/npcs/<id>.json` (traits, stats, `reactions`, `dialogue`, `actions`). Decisions: `src/sim/brain.gd` scores `data/ai/*.json` actions against `sense()`. Memory: `src/sim/memory.gd` (opinion = sum of weights). Dialogue: `src/sim/dialogue.gd` + `data/dialogue/*.json`; UI `src/view/dialogue_box.gd` (pauses world, keys 1-4).
 - Groups: `player`, `boat`, `npc` (all characters, punchable), `enemy` (= hostile RIGHT NOW, i.e. action attack_player), `dialogue_box`. Characters are leashed 15 units to home; world events reach characters within 25 via `call_group("npc", "witness", ...)`.
