@@ -1,22 +1,54 @@
 extends Label
-## Tiny debug HUD: controls reminder, player health and FPS, so every review build shows its state.
+## HUD: health + guard bars, clock, AI status, sailing info, quests, messages. F3 adds the debug overlay.
+## All player-facing text goes through tr() (data/text/pt_PT.json).
+
+const Sailing := preload("res://src/sim/sailing.gd")
+
+var _hp_bar: ProgressBar
+var _guard_bar: ProgressBar
+
+
+func _ready() -> void:
+	_hp_bar = _bar(Color(0.85, 0.2, 0.2), 0)
+	_guard_bar = _bar(Color(0.3, 0.55, 0.95), 1)
+
+
+func _bar(color: Color, row: int) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(260, 18)
+	bar.position = Vector2(16, 650 + row * 24)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	bar.add_theme_stylebox_override("fill", fill)
+	get_parent().add_child.call_deferred(bar)
+	return bar
 
 
 func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	_hp_bar.max_value = player.health.maximum
+	_hp_bar.value = player.health.current
+	_guard_bar.max_value = 100
+	_guard_bar.value = player.guard
+	_guard_bar.modulate = Color(1, 0.5, 0.5) if player.stunned_left > 0.0 else Color.WHITE
 	var npc: Node = player.talk_target()
-	var special := "ready" if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
-	text = ("WASD move | Shift run | Space jump | Click/F punch (x3 combo) | C block | R Shockwave | Right-click/Q dodge | E talk/boat | F5/F9 save/load\n"
-		+ World.clock.text() + "    HP: %d/%d    FPS: %d    AI talk: %s" % [player.health.current, player.health.maximum, Engine.get_frames_per_second(), Llm.status + (" (%s)" % Llm.tier if Llm.tier else "")]
-		+ ("\n" + _sailing_text(player._boat) if player._boat else "\nGuard: %d%s    Shockwave: %s" % [int(player.guard), "  (BROKEN!)" if player.stunned_left > 0.0 else "", special])
-		+ ("\n\nE: talk to " + npc.display_name if npc else "")
+	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
+	text = (tr("Esc: menu & controls") + "\n"
+		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
+			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
+		+ ("\n" + _sailing_text(player._boat) if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
+			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])
+		+ ("\n\n" + tr("E: talk to %s") % npc.display_name if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
-		+ ("\n\nQUESTS" + Quests.log_text() if Quests.log_text() else "")
-		+ ("\n\nDATA ERRORS: %d (see the log)" % SaveGame.data_problems.size() if SaveGame.data_problems else "")
+		+ ("\n\n" + tr("QUESTS") + Quests.log_text() if Quests.log_text() else "")
+		+ ("\n\n" + tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size() if SaveGame.data_problems else "")
 		+ (_debug_text() if World.debug_overlay else ""))
 
 
-## F3: every character's decision, routine and needs (readability for reviews and tuning).
+## F3: every character's decision, routine and needs (readability for reviews and tuning). English only.
 func _debug_text() -> String:
 	var t := "\n\n[F3 debug]  seed %d  simulation depth %s  reflections queued %d" % [World.world_seed, Reflection.depth(), Reflection.queue.size()]
 	for npc in get_tree().get_nodes_in_group("npc"):
@@ -25,11 +57,8 @@ func _debug_text() -> String:
 	return t
 
 
-const Sailing := preload("res://src/sim/sailing.gd")
-
-
 func _sailing_text(boat: Node) -> String:
 	var angle := Sailing.wind_angle(boat.forward_2d(), World.wind)
 	var point := "downwind" if angle < 45.0 else ("reaching" if angle < 120.0 else ("close-hauled" if angle < 150.0 else "INTO THE WIND (rowing)"))
-	return "Sailing %s  |  wind %d%%  |  trim %d%% (best %d%%, Z/X)  |  speed %.1f  |  hull %d%%" % [point,
+	return tr("Sailing %s  |  wind %d%%  |  trim %d%% (best %d%%, Z/X)  |  speed %.1f  |  hull %d%%") % [tr(point),
 		int(World.wind.length() * 100), int(boat.trim * 100), int(Sailing.ideal_trim(angle) * 100), absf(boat._speed), int(boat.hull)]

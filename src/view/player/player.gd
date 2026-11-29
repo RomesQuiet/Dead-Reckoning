@@ -60,6 +60,7 @@ var _dodge_direction: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	health = Health.new(max_health)
+	mouse_sensitivity = Settings.values.mouse_sensitivity
 	# Stop the camera arm from bumping into the player's own body.
 	_spring_arm.add_excluded_object(get_rid())
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -71,8 +72,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rotate_camera(-event.relative.x * mouse_sensitivity, -event.relative.y * mouse_sensitivity)
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
-	elif event.is_action_pressed("ui_cancel") and event is InputEventKey:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Esc = release mouse (not (B), that's dodge)
 	elif event.is_action_pressed("interact"):
 		var npc := talk_target()
 		if npc:

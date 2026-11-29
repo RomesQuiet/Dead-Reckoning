@@ -14,6 +14,7 @@ func _initialize() -> void:
 
 
 func _start() -> void:
+	root.get_node("Settings").reset_to_defaults()  # English, AI auto, depth light: a player's settings can't change results
 	main = load("res://src/view/main.tscn").instantiate()
 	root.add_child(main)
 	player = main.get_node("Player")

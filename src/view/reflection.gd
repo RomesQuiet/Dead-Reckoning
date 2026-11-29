@@ -1,7 +1,7 @@
 extends Node
 ## Autoload "Reflection": AI reflection v0. When a character goes to bed, they're queued; the local AI
 ## (src/view/llm.gd) picks tomorrow's goal (src/sim/npc_talk.gd reflect_request).
-## "simulation_depth" (data/world.json, later Settings): "off" | "light" (characters on the player's
+## Settings "simulation_depth" (pause menu): "off" | "light" (characters on the player's
 ## island) | "deep" (everyone with goals).
 ## When it may compute, so gameplay FPS stays safe on low-end PCs:
 ##   - "high" AI tier (median Steam PC, model on the GPU): any time.
@@ -34,7 +34,7 @@ func _process(delta: float) -> void:
 
 
 func depth() -> String:
-	return World.config.get("simulation_depth", "light")
+	return Settings.values.simulation_depth
 
 
 func may_compute() -> bool:

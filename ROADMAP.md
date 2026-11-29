@@ -37,6 +37,8 @@ Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more 
 **Est. remaining:** 10–25 h (mostly your playtesting).
 
 ## Next-up plan (what Claude builds next, in order)
+**Status 2026-11-29:** Phase 1 code is built (M1.1-M1.5, M1.7-M1.9 = 🔨, awaiting your review). Left: **M1.6 character visuals + M1.9 audio** (need your OK to download CC0 asset packs), **M1.10 fun test** (you + 1-2 friends), then M0.5.5-style tuning from what you report.
+
 1. **M0.5.5 tuning + engine checkpoint** — waits on your review of the 3 stories + AI talk. Then fix what you report; decide "stay on Godot?" (spec §8.5).
 2. **M1.1 save/load v1** 🔨 (built, awaiting your review) — steps: (a) `src/sim/save.gd`: one JSON with `save_version: 1`, player pos/health/boat, every character's memory + health + knocked-out state; (b) F5 save / F9 load (actions); (c) validation of every `data/*.json` at startup (missing keys = clear error); (d) `tests/test_save.gd`: save → change things → load → identical, incl. memories and the AI-talk events; physics check: loaded player stands on the floor, boat at water height.
 3. **M1.2 sim core** — world clock (day/night numbers, no visuals yet), seeded RNG in `src/sim/rng.gd`, needs (hunger/rest) + daily routine for Mira/Rook/Tess, debug overlay (F3). Test: same seed → same day, headless.
@@ -56,7 +58,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 | M1.6 | **Character visuals**: VRoid/pack model + Mixamo animations (idle, run, jump, punch ×3, dodge, hit, swim) | 30–50 | Capsules are gone; animations blend without popping |
 | M1.7 | **Combat v2**: 3-hit combo, block + guard break, 1 special power ("power school" #1), enemies use the Utility AI — 🔨 built (combo 15/18/30 finisher, block C/LB with guard meter, enemies block when you attack, finisher + Shockwave (R/RB) break guards; `test_combat_v2.gd`) | 40–70 | Fight vs 2 enemies feels skillful, not spammy |
 | M1.8 | **Sailing v2**: wind + sail trim, boat bobbing on the wave shader, docking, boat damage — 🔨 built (seeded drifting wind, polar + trim Z/X or LB/RB, rowing fallback, bobbing model, crash damage + sinking, mooring at docks with repair; `test_sailing.gd`) | 25–45 | Sailing feels different upwind vs downwind |
-| M1.9 | **Slice polish**: main menu, settings, HUD, CC0 audio, PT-PT/EN text tables | 30–50 | A stranger can play 20 min without help |
+| M1.9 | **Slice polish**: main menu, settings, HUD, CC0 audio, PT-PT/EN text tables — 🔨 built (main menu, Esc pause menu, settings saved + applied incl. AI quality/simulation depth, HP/guard bars, all UI + dialogue + quests in PT-PT; `test_menu.gd`). Audio waits for asset approval | 30–50 | A stranger can play 20 min without help |
 | M1.10 | **Fun Test gate #1** with 1–2 friends/family | 5–10 | They want to keep playing. If not: fix, don't expand |
 
 **Est.:** 290–495 h ≈ 8–13 months.
@@ -100,6 +102,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-29: Phase 1 code milestones built in one pass (M1.2-M1.5, M1.7-M1.9): 210 checks across 15 test files. Waiting: M1.6 visuals + audio (asset approval), M1.10 fun test (you + friends).
 - 2026-11-29: M1.1 save/load v1 built: F5/F9 quick slot, atomic writes, version check, hand-edit-safe loading, data checker at startup; 106 checks pass.
 - 2026-11-29: Added brainstorm ideas: AI reflection + Simulation depth (M1.3), AI storyteller (M2.2), Ledger/Living sims (M2.3), known people/importance/random names (M2.3b).
 - 2026-11-29: Targets set: median Steam PC = good, low-end gaming PC = must run. AI tiers: Qwen3.5-2B (12/12 events right, better replies; ~4 s/label + 11-20 s/reply on the dev Mac, est. ~1 s on an RTX 3060) for median+ PCs, 0.8B for low-end. Windows Vulkan llama-server added (untested).

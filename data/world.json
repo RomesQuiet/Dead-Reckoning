@@ -7,6 +7,5 @@
 	"routine_jitter_minutes": 30,
 	"memory_half_life_days": 3.0,
 	"rumor_range": 4.0,
-	"rumor_min_weight": 10,
-	"simulation_depth": "light"
+	"rumor_min_weight": 10
 }

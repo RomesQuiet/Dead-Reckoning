@@ -114,7 +114,7 @@ func _sink() -> void:
 	global_transform = _start_transform
 	_speed = 0.0
 	hull = stats.hull
-	SaveGame.say("Your boat sank! It was towed back to the start.")
+	SaveGame.say(tr("Your boat sank! It was towed back to the start."))
 
 
 ## Tie up alongside a dock (called when the driver gets off near one).

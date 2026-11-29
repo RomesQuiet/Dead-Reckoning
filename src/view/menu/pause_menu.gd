@@ -1,0 +1,75 @@
+extends CanvasLayer
+## Autoload "Pause": Esc / (Start) in the game opens it: Resume, Save, Load, Settings, Controls, Quit to menu.
+## The world pauses (also lets the AI reflect on low-end PCs, see reflection.gd).
+
+const MenuUI := preload("res://src/view/menu/menu_ui.gd")
+const MENU := "res://src/view/menu/main_menu.tscn"
+
+var _root: Control
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 10
+
+
+func is_open() -> bool:
+	return _root != null
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("pause"):
+		return
+	if is_open():
+		close()
+	elif get_tree().get_first_node_in_group("player") and not get_tree().paused:
+		open()
+	get_viewport().set_input_as_handled()
+
+
+func open() -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_page("main")
+
+
+func close() -> void:
+	if _root:
+		_root.queue_free()
+		_root = null
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _page(which: String) -> void:
+	if _root:
+		_root.queue_free()
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	match which:
+		"main":
+			var v := MenuUI.panel(_root, tr("Paused"))
+			MenuUI.button(v, tr("Resume"), close).grab_focus.call_deferred()
+			MenuUI.button(v, tr("Save"), func() -> void: SaveGame.say(SaveGame.save_game()); close())
+			MenuUI.button(v, tr("Load"), func() -> void: close(); SaveGame.say(SaveGame.load_game()))
+			MenuUI.button(v, tr("Settings"), _page.bind("settings"))
+			MenuUI.button(v, tr("Controls"), _page.bind("controls"))
+			MenuUI.button(v, tr("Quit to menu"), quit_to_menu)
+		"settings":
+			var v := MenuUI.panel(_root, tr("Settings"))
+			MenuUI.settings_rows(v, tr)
+			MenuUI.button(v, tr("Back"), _page.bind("main")).grab_focus.call_deferred()
+		"controls":
+			var v := MenuUI.panel(_root, tr("Controls"))
+			var l := Label.new()
+			l.text = tr("CONTROLS_TEXT")
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD
+			l.custom_minimum_size = Vector2(700, 0)
+			v.add_child(l)
+			MenuUI.button(v, tr("Back"), _page.bind("main")).grab_focus.call_deferred()
+
+
+func quit_to_menu() -> void:
+	close()
+	get_tree().change_scene_to_file(MENU)

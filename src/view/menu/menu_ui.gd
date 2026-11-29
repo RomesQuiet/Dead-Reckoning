@@ -1,0 +1,74 @@
+extends RefCounted
+## Small helpers to build menu UI in code (keeps .tscn files tiny and readable as text).
+
+
+static func panel(parent: Node, title: String) -> VBoxContainer:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(center)
+	var box := PanelContainer.new()
+	center.add_child(box)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(420, 0)
+	v.add_theme_constant_override("separation", 10)
+	box.add_child(v)
+	var label := Label.new()
+	label.text = title
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 30)
+	v.add_child(label)
+	return v
+
+
+static func button(parent: Node, text: String, pressed: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(pressed)
+	parent.add_child(b)
+	return b
+
+
+## Settings rows (language, mouse, volume, AI, simulation depth). Changes apply and save at once.
+static func settings_rows(parent: Node, translate: Callable) -> void:
+	_option(parent, translate.call("Language"), ["English", "Português"], Settings.LANGUAGES, "language")
+	_slider(parent, translate.call("Mouse sensitivity"), 0.0005, 0.01, "mouse_sensitivity")
+	_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
+	var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
+	_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
+	var depth_names: Array = Settings.DEPTHS.map(func(v: String) -> String: return translate.call(v))
+	_option(parent, translate.call("Simulation depth"), depth_names, Settings.DEPTHS, "simulation_depth")
+
+
+static func _option(parent: Node, label: String, names: Array, values: Array, key: String) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var l := Label.new()
+	l.text = label
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var o := OptionButton.new()
+	o.name = key
+	for n in names:
+		o.add_item(n)
+	o.selected = values.find(Settings.values[key])
+	o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, values[i]))
+	row.add_child(o)
+
+
+static func _slider(parent: Node, label: String, lo: float, hi: float, key: String) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var l := Label.new()
+	l.text = label
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var s := HSlider.new()
+	s.name = key
+	s.custom_minimum_size = Vector2(180, 0)
+	s.min_value = lo
+	s.max_value = hi
+	s.step = (hi - lo) / 100.0
+	s.value = Settings.values[key]
+	s.value_changed.connect(func(v: float) -> void: Settings.set_value(key, v))
+	row.add_child(s)

@@ -30,9 +30,11 @@ func start() -> void:
 	if status in ["starting", "ready"]:
 		return
 	var ram_gb: float = OS.get_memory_info().physical / 1073741824.0
-	tier = LlmSetup.pick_tier(config, ram_gb, OS.get_processor_count())
+	var with_setting := config.duplicate()
+	with_setting.quality = Settings.values.ai_quality  # the player's choice (Settings menu) wins over the data default
+	tier = LlmSetup.pick_tier(with_setting, ram_gb, OS.get_processor_count())
 	if tier == "off":
-		status = "failed: turned off (quality \"off\" in data/llm/config.json)"
+		status = "failed: turned off in Settings (AI talk: off)"
 		return
 	if not config.servers.has(OS.get_name()):
 		status = "failed: no AI server for %s yet" % OS.get_name()

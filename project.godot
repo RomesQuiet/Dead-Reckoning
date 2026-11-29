@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Sea Game (working title)"
-run/main_scene="res://src/view/main.tscn"
+run/main_scene="res://src/view/menu/main_menu.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 
 [rendering]
@@ -22,11 +22,13 @@ renderer/rendering_method.mobile="gl_compatibility"
 [autoload]
 
 InputSetup="*res://src/view/input_setup.gd"
+Settings="*res://src/view/settings.gd"
 Llm="*res://src/view/llm.gd"
 World="*res://src/view/world.gd"
 SaveGame="*res://src/view/save_game.gd"
 Reflection="*res://src/view/reflection.gd"
 Quests="*res://src/view/quests.gd"
+Pause="*res://src/view/menu/pause_menu.gd"
 
 [display]
 

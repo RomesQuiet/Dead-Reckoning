@@ -29,7 +29,7 @@ func check_now() -> void:
 		memories[npc.name] = npc.memory
 	for change: Dictionary in QuestRules.update(quests, state, memories):
 		var q := by_id(change.id)
-		SaveGame.say(("New quest: " if change.now == "active" else "Quest complete: ") + q.title)
+		SaveGame.say(tr("New quest: %s" if change.now == "active" else "Quest complete: %s") % tr(q.title))
 
 
 func by_id(id: String) -> Dictionary:
@@ -44,7 +44,7 @@ func log_text() -> String:
 	var t := ""
 	for q: Dictionary in quests:
 		if state.get(q.id) == "active":
-			t += "\n• %s: %s" % [q.title, q.text]
+			t += "\n• %s: %s" % [tr(q.title), tr(q.text)]
 	return t
 
 

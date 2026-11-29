@@ -1,0 +1,4 @@
+{
+	"_about": "English texts for keys that aren't plain English (only CONTROLS_TEXT). Everything else: the key IS the English text.",
+	"CONTROLS_TEXT": "WASD move | Shift run | Space jump | Click/F punch (x3 combo) | C block | R Shockwave | Right-click/Q dodge | E talk/boat | T type | F5/F9 save/load | F3 debug | Esc menu\nOn the boat: W sail | S row back | A/D steer | Z/X ease/pull the sail\nController: A jump | X punch | B dodge | Y talk/boat | LB block | RB special"
+}

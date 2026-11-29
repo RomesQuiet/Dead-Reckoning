@@ -32,6 +32,7 @@ func _enter_tree() -> void:
 	_add_key_action("special", KEY_R)
 	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
 	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)
+	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
 	_add_key_action("look_left", KEY_LEFT)
@@ -61,6 +62,7 @@ func _enter_tree() -> void:
 	# Menus + dialogue choices: Godot's built-in ui_* actions have the D-pad but NOT (A)/(B).
 	_add_button_action("ui_accept", JOY_BUTTON_A)
 	_add_button_action("ui_cancel", JOY_BUTTON_B)
+	_add_button_action("pause", JOY_BUTTON_START)
 
 
 func _ensure_action(action: StringName) -> void:

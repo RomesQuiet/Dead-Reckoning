@@ -74,11 +74,11 @@ func say(text: String) -> void:
 	var npc := _npc
 	_text_box.clear()
 	if not Llm.is_ready():
-		_label.text = "%s doesn't seem to hear you.  (AI: %s, try again in a few seconds)" % [npc.display_name, Llm.status]
+		_label.text = tr("%s doesn't seem to hear you.  (AI: %s, try again in a few seconds)") % [npc.display_name, Llm.status]
 		return
 	busy = true
 	_text_box.editable = false
-	_label.text = "You:  %s\n\n%s is thinking..." % [text, npc.display_name]
+	_label.text = tr("You:  %s\n\n%s is thinking...") % [text, npc.display_name]
 	var label := NpcTalk.parse_label(npc.talk, await Llm.chat(NpcTalk.label_request(npc.talk, npc.display_name, text), LABEL_SLOT))
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
 	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
@@ -92,8 +92,8 @@ func say(text: String) -> void:
 	_history.append([text, reply])
 	var note := ""
 	for event: String in remembered:
-		note += "\n   (%s will remember that: %s %+d)" % [npc.display_name, event.replace("_", " "), remembered[event]]
-	_label.text = "You:  %s\n%s:  %s%s" % [text, npc.display_name, reply, note]
+		note += tr("\n   (%s will remember that: %s %+d)") % [npc.display_name, event.replace("_", " "), remembered[event]]
+	_label.text = tr("You:  %s\n%s:  %s%s") % [text, npc.display_name, reply, note]
 	_text_box.edit()
 
 
@@ -104,6 +104,7 @@ func _show(node_id: String) -> void:
 	_choices = Dialogue.choices(_npc.dialogue, node_id, _npc.memory)
 	if _choices.is_empty():
 		_choices = [{"text": "Leave"}]
+	_text_box.placeholder_text = tr("Type what you say, then Enter  (Esc leaves)")
 	_selected = 0
 	_node_id = node_id
 	_redraw()
@@ -115,11 +116,13 @@ var _node_id := ""
 
 func _redraw() -> void:
 	var vars := Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
-	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(_npc.dialogue.nodes[_node_id].text, vars)]
+	for key: String in ["player_feeling", "time_of_day", "doing"]:
+		vars[key] = tr(vars[key])
+	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(tr(_npc.dialogue.nodes[_node_id].text), vars)]
 	for i in _choices.size():
-		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(_choices[i].text, vars)]
+		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)]
 	if can_type():
-		text += "\n      T)  Say something (type)"
+		text += "\n      " + tr("T)  Say something (type)")
 	_label.text = text
 
 

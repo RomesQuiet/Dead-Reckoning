@@ -357,7 +357,7 @@ func load_state(data: Dictionary) -> void:
 
 
 func _update_label() -> void:
-	var state := "knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " "))
+	var state := tr("knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " ")))
 	_label.text = "%s (%s)  %d/%d" % [display_name, state, health.current, health.maximum]
 
 
