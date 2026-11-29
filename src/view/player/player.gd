@@ -7,6 +7,7 @@ const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
 const RESPAWN_POINT := Vector3.ZERO
+const TALK_RANGE := 3.0
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -61,7 +62,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Esc = release mouse
 	elif event.is_action_pressed("interact"):
-		_toggle_boat()
+		var npc := talk_target()
+		if npc:
+			get_tree().get_first_node_in_group("dialogue_box").open(npc)
+		else:
+			_toggle_boat()
+
+
+## The character we'd talk to if we pressed interact now, or null.
+func talk_target() -> Node3D:
+	if _boat:
+		return null
+	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
+		if npc.can_talk() and global_position.distance_to(npc.global_position) < TALK_RANGE:
+			return npc
+	return null
 
 
 func _toggle_boat() -> void:
@@ -150,11 +165,11 @@ func _try_punch(direction: Vector3) -> void:
 		_face(direction, 1.0)  # punch where you're steering
 	var forward := -_model.global_basis.z
 	var landed := false
-	for enemy: Node3D in get_tree().get_nodes_in_group("enemy"):
-		var to_enemy := enemy.global_position - global_position
-		to_enemy.y = 0.0
-		if to_enemy.length() <= _punch.reach and forward.dot(to_enemy.normalized()) >= _punch.arc_dot:
-			enemy.take_hit(int(_punch.damage), global_position, _punch.knockback)
+	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can punch anyone; they'll remember
+		var to_npc := npc.global_position - global_position
+		to_npc.y = 0.0
+		if to_npc.length() <= _punch.reach and forward.dot(to_npc.normalized()) >= _punch.arc_dot and not npc.knocked_out:
+			npc.take_hit(int(_punch.damage), global_position, _punch.knockback)
 			landed = true
 	var tween := create_tween()  # shortcut: the yellow "nose" box is the fist until real animations (M1.6)
 	tween.tween_property(_nose, "position:z", -0.9, 0.06)

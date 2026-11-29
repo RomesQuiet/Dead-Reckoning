@@ -4,7 +4,8 @@
 [ext_resource type="Script" path="res://src/view/hud.gd" id="2_hud"]
 [ext_resource type="PackedScene" path="res://src/view/boat/boat.tscn" id="3_boat"]
 [ext_resource type="Shader" path="res://src/view/water.gdshader" id="4_water"]
-[ext_resource type="PackedScene" path="res://src/view/enemies/brawler.tscn" id="5_brawler"]
+[ext_resource type="PackedScene" path="res://src/view/npcs/character.tscn" id="5_character"]
+[ext_resource type="Script" path="res://src/view/dialogue_box.gd" id="6_dialogue"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.25, 0.5, 0.85, 1)
@@ -57,6 +58,16 @@ radius = 30.0
 [sub_resource type="CylinderMesh" id="mesh_StartIsland"]
 top_radius = 30.0
 bottom_radius = 30.0
+height = 4.0
+radial_segments = 48
+
+[sub_resource type="CylinderShape3D" id="shape_HarborIsle"]
+height = 4.0
+radius = 22.0
+
+[sub_resource type="CylinderMesh" id="mesh_HarborIsle"]
+top_radius = 22.0
+bottom_radius = 22.0
 height = 4.0
 radial_segments = 48
 
@@ -175,16 +186,38 @@ shape = SubResource("shape_Wall")
 mesh = SubResource("mesh_Wall")
 surface_material_override/0 = SubResource("mat_block")
 
+[node name="HarborIsle" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 110, -2, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HarborIsle"]
+shape = SubResource("shape_HarborIsle")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="HarborIsle"]
+mesh = SubResource("mesh_HarborIsle")
+surface_material_override/0 = SubResource("mat_grass")
+
 [node name="Player" parent="." instance=ExtResource("1_player")]
 
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, -33)
 
-[node name="Brawler" parent="." instance=ExtResource("5_brawler")]
+[node name="Brawler" parent="." instance=ExtResource("5_character")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -16)
 
-[node name="BrawlerFarIsland" parent="." instance=ExtResource("5_brawler")]
+[node name="BrawlerFarIsland" parent="." instance=ExtResource("5_character")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -108)
+
+[node name="Mira" parent="." instance=ExtResource("5_character")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, -24)
+stats_path = "res://data/npcs/mira.json"
+
+[node name="Rook" parent="." instance=ExtResource("5_character")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 104, 0, 4)
+stats_path = "res://data/npcs/rook.json"
+
+[node name="Tess" parent="." instance=ExtResource("5_character")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 116, 0, -6)
+stats_path = "res://data/npcs/tess.json"
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
@@ -194,3 +227,18 @@ offset_top = 12.0
 offset_right = 1000.0
 offset_bottom = 60.0
 script = ExtResource("2_hud")
+
+[node name="DialogueBox" type="PanelContainer" parent="HUD" groups=["dialogue_box"]]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 160.0
+offset_top = -230.0
+offset_right = -160.0
+offset_bottom = -30.0
+script = ExtResource("6_dialogue")
+
+[node name="Label" type="Label" parent="HUD/DialogueBox"]
+theme_override_font_sizes/font_size = 22
+autowrap_mode = 3

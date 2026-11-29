@@ -1,0 +1,19 @@
+{
+	"id": "mira",
+	"name": "Mira",
+	"color": "#f29a33",
+	"traits": {"bravery": 0.3, "aggression": 0.1, "kindness": 0.8, "curiosity": 0.7},
+	"actions": "res://data/ai/townsfolk.json",
+	"dialogue": "res://data/dialogue/mira.json",
+	"max_health": 50,
+	"move_speed": 3.0,
+	"aggro_range": 6.0,
+	"attack_range": 1.5,
+	"attack_windup": 0.6,
+	"attack_cooldown": 1.5,
+	"attack_damage": 5,
+	"attack_knockback": 3.0,
+	"help_damage": 5,
+	"respawn_time": 6.0,
+	"reactions": {"hit_me": -15, "defeated_brawler": 20}
+}

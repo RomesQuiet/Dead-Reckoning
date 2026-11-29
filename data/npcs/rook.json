@@ -1,0 +1,19 @@
+{
+	"id": "rook",
+	"name": "Captain Rook",
+	"color": "#26335e",
+	"traits": {"bravery": 0.9, "aggression": 0.9, "kindness": 0.3, "curiosity": 0.4},
+	"actions": "res://data/ai/townsfolk.json",
+	"dialogue": "res://data/dialogue/rook.json",
+	"max_health": 120,
+	"move_speed": 4.0,
+	"aggro_range": 12.0,
+	"attack_range": 1.7,
+	"attack_windup": 0.45,
+	"attack_cooldown": 1.0,
+	"attack_damage": 15,
+	"attack_knockback": 7.0,
+	"help_damage": 8,
+	"respawn_time": 5.0,
+	"reactions": {"defeated_rook": 40}
+}

@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## NOT headless (needs a real window): real FPS + a screenshot for review.
-## Godot --path . --script tests/probe_visual.gd -- /path/to/shot.png
+## Godot --path . --script tests/probe_visual.gd -- /path/start.png [/path/harbor.png]
 ## Not run by run_all.sh (that only runs test_*.gd).
 
 
@@ -11,3 +11,8 @@ func run() -> void:
 	var out: String = args[0] if args.size() > 0 else "user://probe.png"
 	root.get_texture().get_image().save_png(out)
 	print("Saved screenshot: " + out)
+	if args.size() > 1:  # second shot: Harbor Isle with Rook and Tess
+		player.global_position = Vector3(108, 0, 16)
+		await wait(90)
+		root.get_texture().get_image().save_png(args[1])
+		print("Saved screenshot: " + args[1])

@@ -20,6 +20,10 @@ func _enter_tree() -> void:
 	_add_key_action("attack", KEY_F)
 	_add_mouse_action("dodge", MOUSE_BUTTON_RIGHT)
 	_add_key_action("dodge", KEY_Q)  # trackpad-friendly alternative to right-click
+	_add_key_action("choice_1", KEY_1)  # dialogue answers
+	_add_key_action("choice_2", KEY_2)
+	_add_key_action("choice_3", KEY_3)
+	_add_key_action("choice_4", KEY_4)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
 	_add_key_action("look_left", KEY_LEFT)

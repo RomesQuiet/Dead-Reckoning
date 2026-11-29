@@ -1,0 +1,6 @@
+{
+	"actions": [
+		{"id": "idle", "base": 0.2},
+		{"id": "attack_player", "weights": {"aggression": 1.0}, "requires": {"player_in_aggro": 1}}
+	]
+}

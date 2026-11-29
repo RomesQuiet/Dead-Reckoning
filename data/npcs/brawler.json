@@ -1,5 +1,9 @@
 {
+	"id": "brawler",
 	"name": "Brawler",
+	"color": "#7340a0",
+	"traits": {"bravery": 1.0, "aggression": 1.0, "kindness": 0.0, "curiosity": 0.0},
+	"actions": "res://data/ai/brute.json",
 	"max_health": 100,
 	"move_speed": 3.5,
 	"aggro_range": 12.0,
@@ -8,5 +12,7 @@
 	"attack_cooldown": 1.2,
 	"attack_damage": 10,
 	"attack_knockback": 6.0,
-	"respawn_time": 4.0
+	"help_damage": 0,
+	"respawn_time": 4.0,
+	"reactions": {}
 }

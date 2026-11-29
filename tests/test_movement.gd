@@ -3,7 +3,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> void:
-	await remove_enemies()
+	await remove_npcs()
 	await wait(60)
 	check(player.is_on_floor(), "player rests on the ground")
 

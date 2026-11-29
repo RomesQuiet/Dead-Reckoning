@@ -1,0 +1,32 @@
+{
+	"start": [
+		{"if": {"has": ["promised_help", "defeated_brawler"]}, "node": "thanks"},
+		{"if": {"has": ["defeated_brawler"]}, "node": "impressed"},
+		{"if": {"has": ["promised_help"]}, "node": "waiting"},
+		{"if": {"has": ["refused_help"]}, "node": "cold"},
+		{"node": "ask"}
+	],
+	"nodes": {
+		"ask": {
+			"text": "That purple brute keeps scaring the fish off my shore. Could you deal with him?",
+			"choices": [
+				{"text": "I'll handle him.", "remember": {"promised_help": 10}, "next": "promised"},
+				{"text": "Not my problem.", "remember": {"refused_help": -10}, "next": "refused"},
+				{"text": "What's in it for me?", "next": "bargain"}
+			]
+		},
+		"bargain": {
+			"text": "I'm a fisher, not a bank. Three fish, that's all I've got.",
+			"choices": [
+				{"text": "Deal.", "remember": {"promised_help": 5}, "next": "promised"},
+				{"text": "Forget it.", "remember": {"refused_help": -5}, "next": "refused"}
+			]
+		},
+		"promised": {"text": "Really? Thank you! If he gets rough, I'll back you up with stones."},
+		"refused": {"text": "...Right. Of course."},
+		"waiting": {"text": "He's still out there. I'm counting on you."},
+		"cold": {"text": "Oh. It's you."},
+		"thanks": {"text": "You actually did it! The fish are coming back. I won't forget this."},
+		"impressed": {"text": "You knocked that brute out? ...Maybe I misjudged you."}
+	}
+}

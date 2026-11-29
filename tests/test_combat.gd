@@ -15,10 +15,8 @@ func run() -> void:
 	check(h.current == 0 and not h.take_damage(5), "health stops at 0; no damage after death")
 
 	# Keep one brawler, frozen so it can't interfere until we want it to.
-	var enemies := get_nodes_in_group("enemy")
-	var brawler: CharacterBody3D = enemies[0]
-	for extra in enemies.slice(1):
-		extra.queue_free()
+	await remove_npcs(["Brawler"])
+	var brawler: CharacterBody3D = main.get_node("Brawler")
 	brawler.set_physics_process(false)
 	await wait(30)
 
@@ -45,10 +43,10 @@ func run() -> void:
 	player.take_hit(10, brawler.global_position, 0.0)
 	check(player.health.current == hp - 10, "after the dodge, hits land again")
 
-	# The enemy chases and hits the player on its own.
+	# The enemy chases and hits the player on its own (near its home: characters are leashed to it).
 	player.health.heal_full()
-	player.global_position = Vector3.ZERO
-	brawler.global_position = Vector3(8, 0, 0)
+	player.global_position = Vector3(2, 0, -8)
+	brawler.global_position = Vector3(2, 0, -16)
 	brawler.set_physics_process(true)
 	await wait(240)
 	check(player.health.current < player.health.maximum, "enemy chases and hits the player (%d hp)" % player.health.current)
@@ -56,9 +54,9 @@ func run() -> void:
 	# Enemy dies at 0 and respawns at full health.
 	brawler.take_hit(9999, player.global_position, 0.0)
 	await wait(2)
-	check(not brawler.visible and not brawler.is_in_group("enemy"), "enemy dies at 0 health")
+	check(brawler.knocked_out and not brawler.is_in_group("enemy"), "enemy is knocked out at 0 health")
 	await wait(270)  # respawn_time 4 s
-	check(brawler.visible and brawler.health.current == brawler.health.maximum, "enemy respawns at full health")
+	check(not brawler.knocked_out and brawler.health.current == brawler.health.maximum, "enemy gets back up at full health")
 
 	# Player death sends you back to the start, healed.
 	player.global_position = Vector3(5, 0, 5)

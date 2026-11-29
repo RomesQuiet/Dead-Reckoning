@@ -38,8 +38,9 @@ func check(ok: bool, message: String) -> void:
 		_failed = true
 
 
-## Most tests don't want enemies wandering in and punching the player.
-func remove_enemies() -> void:
-	for enemy in get_nodes_in_group("enemy"):
-		enemy.queue_free()
+## Remove characters so they can't wander in and change the result. Keep the named ones.
+func remove_npcs(keep: Array[String] = []) -> void:
+	for npc in get_nodes_in_group("npc"):
+		if not npc.name in keep:
+			npc.queue_free()
 	await wait(1)

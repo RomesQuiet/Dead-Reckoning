@@ -1,0 +1,270 @@
+extends CharacterBody3D
+## Any non-player character: brute, villager, captain. WHO they are lives in data/npcs/<id>.json
+## (traits, combat stats, reactions, dialogue file, action set). Decisions (src/sim/brain.gd) and
+## memory (src/sim/memory.gd) are pure sim code; this script senses the world, moves the body, plays effects.
+
+const Health := preload("res://src/sim/health.gd")
+const Data := preload("res://src/sim/data.gd")
+const Brain := preload("res://src/sim/brain.gd")
+const Memory := preload("res://src/sim/memory.gd")
+const WINDUP_COLOR := Color(1.0, 0.85, 0.1)
+const THINK_INTERVAL := 0.5  ## seconds between decisions
+const LEASH := 15.0  ## never wander further than this from home
+const WITNESS_RANGE := 25.0  ## sees world events this close
+const DANGER_RANGE := 7.0  ## a hostile this close = danger (keep below HELP_RANGE)
+const HELP_RANGE := 8.0  ## throws stones from this far
+
+@export_file("*.json") var stats_path: String = "res://data/npcs/brawler.json"
+
+var id: String
+var display_name: String
+var health: Health
+var memory: Memory = Memory.new()
+var dialogue: Dictionary = {}
+var action: String = "idle"  ## the current decision: an id from data/ai/*.json
+var knocked_out: bool = false
+var _stats: Dictionary
+var _actions: Array
+var _home: Vector3
+var _color: Color
+var _think_left: float = 0.0
+var _windup_left: float = 0.0  ## > 0 while telegraphing a punch
+var _cooldown_left: float = 0.0
+var _stagger_left: float = 0.0
+var _material: StandardMaterial3D
+
+@onready var _model: Node3D = $Model
+@onready var _body: MeshInstance3D = $Model/Body
+@onready var _fist: Node3D = $Model/Fist
+@onready var _label: Label3D = $Label
+
+
+func _ready() -> void:
+	_stats = Data.load_json(stats_path)
+	id = _stats.id
+	display_name = _stats.name
+	_actions = Data.load_json(_stats.actions).actions
+	if _stats.has("dialogue"):
+		dialogue = Data.load_json(_stats.dialogue)
+	health = Health.new(int(_stats.max_health))
+	_home = global_position
+	_color = Color(_stats.color)
+	_material = _body.get_surface_override_material(0).duplicate()  # own copy: flashes don't recolor everyone
+	_material.albedo_color = _color
+	_body.set_surface_override_material(0, _material)
+	_update_label()
+
+
+func _physics_process(delta: float) -> void:
+	if global_position.y < -20.0:
+		global_position = _home
+	if not is_on_floor():
+		velocity += get_gravity() * 2.0 * delta
+	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
+	_stagger_left = maxf(_stagger_left - delta, 0.0)
+
+	var move := Vector3.ZERO
+	if _windup_left > 0.0:
+		# Committed to the punch: getting hit doesn't cancel it, so dodging is the answer.
+		_windup_left -= delta
+		if _windup_left <= 0.0:
+			_finish_attack()
+	elif _stagger_left == 0.0:
+		_think_left -= delta
+		if _think_left <= 0.0:
+			_think_left = THINK_INTERVAL
+			_set_action(Brain.choose(_actions, sense()))
+		move = _act()
+		if _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
+			move = Vector3.ZERO  # leash: don't wander further from home
+
+	velocity.x = move_toward(velocity.x, move.x, 20.0 * delta)
+	velocity.z = move_toward(velocity.z, move.z, 20.0 * delta)
+	move_and_slide()
+
+
+## What this character knows right now, as numbers the Brain can score (mostly 0..1).
+func sense() -> Dictionary:
+	var c: Dictionary = _stats.traits.duplicate()
+	var opinion := clampf(memory.opinion_of("player") / 50.0, -1.0, 1.0)
+	c.like = maxf(opinion, 0.0)
+	c.dislike = maxf(-opinion, 0.0)
+	var player := _player()
+	var d := _flat(player.global_position - global_position).length()
+	c.player_near = 1.0 if d < 8.0 else 0.0
+	c.player_in_aggro = 1.0 if d < float(_stats.aggro_range) else 0.0
+	c.danger = 1.0 if _hostile_near(global_position, DANGER_RANGE) else 0.0
+	c.fight_near = 1.0 if d < 15.0 and _hostile_near(player.global_position, 6.0) else 0.0
+	return c
+
+
+func can_talk() -> bool:
+	return not dialogue.is_empty() and not knocked_out and action != "attack_player"
+
+
+## Called by the player's punch or another character's stone.
+func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player") -> void:
+	if not health.take_damage(amount):
+		return
+	react("hit_me", attacker)
+	_update_label()
+	if health.current == 0:
+		_knock_out()
+		return
+	velocity = _flat(global_position - from).normalized() * knockback + Vector3.UP * 2.0
+	_stagger_left = 0.3
+	if _windup_left == 0.0:  # don't hide the yellow attack warning
+		_material.albedo_color = Color.WHITE
+		create_tween().tween_property(_material, "albedo_color", _color, 0.15)
+
+
+## Remember an event if this character cares about it (data "reactions": {event: weight}).
+func react(event: String, about: String) -> void:
+	var weight: float = _stats.get("reactions", {}).get(event, 0.0)
+	if weight != 0.0:
+		memory.remember(event, about, weight)
+
+
+## Called on every character when something happens in the world (see _knock_out).
+func witness(event: String, where: Vector3) -> void:
+	if global_position.distance_to(where) < WITNESS_RANGE:
+		react(event, "player")  # shortcut: assumes the player caused it; track the real culprit at M1.3
+
+
+func _set_action(new_action: String) -> void:
+	if new_action == action:
+		return
+	action = new_action
+	# Group "enemy" = hostile right now; other characters sense it as danger or a fight.
+	if action == "attack_player":
+		add_to_group("enemy")
+	else:
+		remove_from_group("enemy")
+	_update_label()
+
+
+## Carry out the current decision. Returns the velocity we want.
+func _act() -> Vector3:
+	var player := _player()
+	var to_player := _flat(player.global_position - global_position)
+	var speed: float = _stats.move_speed
+	match action:
+		"attack_player":
+			_face(to_player)
+			if to_player.length() > _stats.attack_range:
+				return to_player.normalized() * speed
+			if _cooldown_left == 0.0:
+				_windup_left = _stats.attack_windup
+				_material.albedo_color = WINDUP_COLOR
+		"approach":
+			_face(to_player)
+			if to_player.length() > 2.5:
+				return to_player.normalized() * speed * 0.6
+		"avoid":
+			_face(-to_player)
+			return -to_player.normalized() * speed
+		"flee":
+			var threat := _hostile_near(global_position, DANGER_RANGE * 2.0)
+			if threat:
+				var away := _flat(global_position - threat.global_position).normalized()
+				_face(away)
+				return away * speed * 1.3
+		"watch":
+			_face(to_player)
+		"help_player":
+			var enemy := _hostile_near(player.global_position, 6.0)
+			if enemy:
+				var to_enemy := _flat(enemy.global_position - global_position)
+				_face(to_enemy)
+				if to_enemy.length() > HELP_RANGE:
+					return to_enemy.normalized() * speed
+				if _cooldown_left == 0.0:
+					_cooldown_left = 2.0
+					_throw_stone(enemy)
+		_:  # idle: walk back home, look at the player when they're close
+			var to_home := _flat(_home - global_position)
+			if to_home.length() > 1.0:
+				_face(to_home)
+				return to_home.normalized() * speed * 0.5
+			if to_player.length() < 8.0:
+				_face(to_player)
+	return Vector3.ZERO
+
+
+func _finish_attack() -> void:
+	_material.albedo_color = _color
+	_cooldown_left = _stats.attack_cooldown
+	var tween := create_tween()
+	tween.tween_property(_fist, "position:z", -1.0, 0.06)
+	tween.tween_property(_fist, "position:z", -0.45, 0.15)
+	var player := _player()
+	if _flat(player.global_position - global_position).length() <= _stats.attack_range:
+		player.take_hit(int(_stats.attack_damage), global_position, _stats.attack_knockback)
+
+
+## Visible help: a stone flies to the target and hurts it.
+func _throw_stone(target: Node3D) -> void:
+	var stone := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.12
+	mesh.height = 0.24
+	stone.mesh = mesh
+	get_parent().add_child(stone)
+	stone.global_position = global_position + Vector3.UP * 1.5
+	var tween := stone.create_tween()
+	tween.tween_property(stone, "global_position", target.global_position + Vector3.UP, 0.35)
+	tween.tween_callback(_stone_landed.bind(stone, target))
+
+
+func _stone_landed(stone: Node3D, target: Node3D) -> void:
+	stone.queue_free()
+	if is_instance_valid(target):
+		target.take_hit(int(_stats.help_damage), global_position, 1.0, id)
+
+
+func _knock_out() -> void:
+	knocked_out = true
+	_set_action("idle")
+	_windup_left = 0.0
+	_material.albedo_color = _color
+	_model.rotation.z = PI / 2.0  # lie down
+	_model.position.y = 0.4
+	set_physics_process(false)
+	$CollisionShape3D.set_deferred("disabled", true)
+	_update_label()
+	get_tree().call_group("npc", "witness", "defeated_" + id, global_position)
+	await get_tree().create_timer(float(_stats.respawn_time)).timeout
+	global_position = _home
+	velocity = Vector3.ZERO
+	_model.rotation.z = 0.0
+	_model.position.y = 0.0
+	health.heal_full()
+	knocked_out = false
+	$CollisionShape3D.set_deferred("disabled", false)
+	set_physics_process(true)
+	_update_label()
+
+
+func _update_label() -> void:
+	var state := "knocked out" if knocked_out else action.replace("_", " ")
+	_label.text = "%s (%s)  %d/%d" % [display_name, state, health.current, health.maximum]
+
+
+func _hostile_near(point: Vector3, radius: float) -> Node3D:
+	for other: Node3D in get_tree().get_nodes_in_group("enemy"):
+		if other != self and other.global_position.distance_to(point) < radius:
+			return other
+	return null
+
+
+func _player() -> Node3D:
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+
+func _face(direction: Vector3) -> void:
+	if direction.length_squared() > 0.0001:
+		rotation.y = atan2(-direction.x, -direction.z)
+
+
+func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)

@@ -30,6 +30,7 @@ Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more 
 | M0.5.2 | Physics hardening: collision layers, wading + climbing out of water, boat bumps & world edge | 🔨 | `test_physics.gd` passes |
 | M0.5.3 | Stylized look v1: toon shading, waving water, fog; FPS probe | 🔨 | Screenshot looks "anime-ish", FPS ≥ 45 |
 | M0.5.4 | Combat toy: punch, dodge, 1 enemy type with telegraphed attacks; health in `src/sim` | 🔨 | `test_combat.gd` passes and a fight feels fair |
+| M0.5.6 | **Character interaction v0** (pulled forward from M1.3/M1.4): memory, utility-AI choices, data-driven dialogue, Harbor Isle + Mira/Rook/Tess tiny example | 🔨 | `test_npcs.gd` passes; you say what *should* happen in each story |
 | M0.5.5 | Tuning pass from your review + **engine checkpoint** (spec §8.5: stay on Godot?) | ⏳ | You sign off on "fun at tiny scale" |
 
 **Est. remaining:** 10–25 h (mostly your playtesting).
@@ -42,8 +43,8 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 |---|-----------|-----------|-----------|
 | M1.1 | **Data layer + save/load v1**: all stats in `data/*.json` with validation; save = sim state only, `save_version: 1` | 25–40 | Save, quit, load restores position/health/boat |
 | M1.2 | **Sim core**: world clock, seeded RNG, NPC model (traits, needs, goals) in `src/sim`, debug overlay showing NPC state | 40–70 | 3 NPCs run daily routines headless, deterministic per seed |
-| M1.3 | **Utility AI** decisions + **memory log** (events with weight/decay) | 40–60 | NPC chooses differently after you help vs. rob it |
-| M1.4 | **Template dialogue** driven by memory/traits (no LLM) | 25–40 | NPC greets you differently based on what it remembers |
+| M1.3 | **Utility AI + memory v1** (v0 exists): memory decay by age, real culprit tracking, rumors between NPCs, more actions (trade, work, travel) | 30–50 | NPC chooses differently after you help vs. rob it, and others hear about it |
+| M1.4 | **Dialogue v1** (v0 exists): templates with memory/trait text, controller-friendly choice UI, quest hooks | 20–35 | NPC greets you differently based on what it remembers |
 | M1.5 | **Starter island v2**: real shape (terrain/modular kit), small town, docks; CC0 assets logged in `ASSETS.md` | 30–60 | Island is fun to walk around for 5 min |
 | M1.6 | **Character visuals**: VRoid/pack model + Mixamo animations (idle, run, jump, punch ×3, dodge, hit, swim) | 30–50 | Capsules are gone; animations blend without popping |
 | M1.7 | **Combat v2**: 3-hit combo, block + guard break, 1 special power ("power school" #1), enemies use the Utility AI | 40–70 | Fight vs 2 enemies feels skillful, not spammy |
@@ -91,4 +92,5 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-29: M0.5.6 character interaction v0 built (memory, brain, dialogue; 3 characters; Harbor Isle).
 - 2026-11-29: Roadmap created. M0.1–M0.2 done; M0.5.1–M0.5.4 built in one pass, awaiting review.

@@ -22,6 +22,8 @@ These .md files are the project's memory across sessions and devices. At the end
 - Visual probe: `Godot --path . --script tests/probe_visual.gd -- /abs/path/shot.png` (windowed: prints FPS, saves screenshot; view it with Read)
 - Tests extend `tests/test_base.gd`: override `run()`, use `await wait(frames)`, `check(ok, msg)`, `await remove_enemies()`.
 - Layout: `src/sim` = pure logic (no nodes; preload with `const X := preload(...)`, no `class_name`); `src/view` = scenes/UI/VFX; `src/net` = later; `data/` = JSON (load with `src/sim/data.gd`); `tests/`.
+- Characters: ONE script for every NPC, `src/view/npcs/character.gd` (+ `character.tscn`), configured by `data/npcs/<id>.json` (traits, stats, `reactions`, `dialogue`, `actions`). Decisions: `src/sim/brain.gd` scores `data/ai/*.json` actions against `sense()`. Memory: `src/sim/memory.gd` (opinion = sum of weights). Dialogue: `src/sim/dialogue.gd` + `data/dialogue/*.json`; UI `src/view/dialogue_box.gd` (pauses world, keys 1-4).
+- Groups: `player`, `boat`, `npc` (all characters, punchable), `enemy` (= hostile RIGHT NOW, i.e. action attack_player), `dialogue_box`. Characters are leashed 15 units to home; world events reach characters within 25 via `call_group("npc", "witness", ...)`.
 - Physics layers: 1 world · 2 player · 3 boats · 4 characters (enemies/NPCs). Masks: player 13 (world, boats, characters), boat 11 (world, player, characters), enemy 15 (all), camera spring arm 1.
 - Water: visual wave shader `src/view/water.gdshader`; physics uses flat `WATER_LEVEL = -0.4` (player.gd); sea floor top at -1.2; boats locked to y = -0.3, world radius 190.
 - Input: only use ACTIONS (see `src/view/input_setup.gd`), never raw keys.
@@ -30,4 +32,4 @@ These .md files are the project's memory across sessions and devices. At the end
 - Rules: data-driven (stats in `data/`), small steps, one system at a time, commit per milestone, no custom 3D modeling (spec Section 4).
 
 ## Current state
-- Phase 0 done. Phase 0.5: M0.5.1–M0.5.4 built (sailing, physics hardening, stylized look, combat toy), awaiting developer review. Next: M0.5.5 tuning + engine checkpoint. See `NEXT.md`.
+- Phase 0 done. Phase 0.5: M0.5.1–M0.5.4 and M0.5.6 (character interaction v0) built, awaiting developer review of what *should* happen in the character stories. Next: M0.5.5 tuning + engine checkpoint. See `NEXT.md`.

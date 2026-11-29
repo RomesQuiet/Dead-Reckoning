@@ -1,0 +1,30 @@
+{
+	"start": [
+		{"if": {"has": ["defeated_rook"], "not": ["joined_crew"]}, "node": "respect"},
+		{"if": {"has": ["joined_crew"]}, "node": "crewmate"},
+		{"if": {"has": ["insulted"]}, "node": "grudge"},
+		{"node": "offer"}
+	],
+	"nodes": {
+		"offer": {
+			"text": "Those fists of yours... I could use someone like you. Join my crew?",
+			"choices": [
+				{"text": "I'm in.", "remember": {"joined_crew": 15}, "next": "welcome"},
+				{"text": "Maybe later.", "next": "later"},
+				{"text": "Your crew is a joke.", "remember": {"insulted": -30}, "next": "insulted"}
+			]
+		},
+		"respect": {
+			"text": "You hit harder than you talk. The offer stands.",
+			"choices": [
+				{"text": "Fine. I'm in.", "remember": {"joined_crew": 15}, "next": "welcome"},
+				{"text": "No.", "next": "later"}
+			]
+		},
+		"welcome": {"text": "Ha! Stay sharp. When we sail, you'll know."},
+		"later": {"text": "The sea doesn't wait forever."},
+		"insulted": {"text": "...You'll regret those words."},
+		"grudge": {"text": "You've got nerve, showing your face here."},
+		"crewmate": {"text": "Crewmate! Nothing to report yet. Soon."}
+	}
+}

@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://src/view/enemies/brawler.gd" id="1_script"]
+[ext_resource type="Script" path="res://src/view/npcs/character.gd" id="1_script"]
 
 [sub_resource type="CapsuleShape3D" id="shape_body"]
 radius = 0.4
@@ -13,7 +13,6 @@ height = 1.9
 [sub_resource type="StandardMaterial3D" id="mat_body"]
 diffuse_mode = 3
 specular_mode = 2
-albedo_color = Color(0.45, 0.25, 0.6, 1)
 
 [sub_resource type="BoxMesh" id="mesh_fist"]
 size = Vector3(0.3, 0.3, 0.4)
@@ -23,7 +22,7 @@ diffuse_mode = 3
 specular_mode = 2
 albedo_color = Color(0.2, 0.15, 0.25, 1)
 
-[node name="Brawler" type="CharacterBody3D" groups=["enemy"]]
+[node name="Character" type="CharacterBody3D" groups=["npc"]]
 collision_layer = 8
 collision_mask = 15
 script = ExtResource("1_script")
@@ -32,19 +31,22 @@ script = ExtResource("1_script")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
 shape = SubResource("shape_body")
 
-[node name="Body" type="MeshInstance3D" parent="."]
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="Model"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
 mesh = SubResource("mesh_body")
 surface_material_override/0 = SubResource("mat_body")
 
-[node name="Fist" type="MeshInstance3D" parent="."]
+[node name="Fist" type="MeshInstance3D" parent="Model"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, -0.45)
 mesh = SubResource("mesh_fist")
 surface_material_override/0 = SubResource("mat_fist")
 
-[node name="HealthLabel" type="Label3D" parent="."]
+[node name="Label" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
 billboard = 1
-text = "Brawler"
-font_size = 48
+text = "Character"
+pixel_size = 0.01
+font_size = 40
 outline_size = 12

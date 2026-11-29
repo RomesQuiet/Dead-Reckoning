@@ -5,7 +5,8 @@ extends "res://tests/test_base.gd"
 
 func run() -> void:
 	# 0. Enemies stand on the ground, and the player can't walk through one.
-	var brawler: CharacterBody3D = get_nodes_in_group("enemy")[0]
+	await remove_npcs(["Brawler"])
+	var brawler: CharacterBody3D = main.get_node("Brawler")
 	brawler.global_position = Vector3(0, 0, -3)
 	await wait(30)
 	check(brawler.is_on_floor(), "enemy stands on the ground")
@@ -16,7 +17,7 @@ func run() -> void:
 	var gap := Vector2(player.global_position.x - brawler.global_position.x, player.global_position.z - brawler.global_position.z).length()
 	check(gap > 0.7 and gap < 0.85, "player is blocked by the enemy body (gap %.2f, radii sum 0.75)" % gap)
 
-	await remove_enemies()
+	await remove_npcs()
 	player.global_position = Vector3.ZERO
 	player.health.heal_full()
 	await wait(30)
