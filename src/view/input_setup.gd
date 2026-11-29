@@ -30,6 +30,8 @@ func _enter_tree() -> void:
 	_add_key_action("debug_overlay", KEY_F3)
 	_add_key_action("block", KEY_C)  # hold
 	_add_key_action("special", KEY_R)
+	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
+	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
 	_add_key_action("look_left", KEY_LEFT)
@@ -54,6 +56,8 @@ func _enter_tree() -> void:
 	_add_button_action("dodge", JOY_BUTTON_B)
 	_add_button_action("block", JOY_BUTTON_LEFT_SHOULDER)
 	_add_button_action("special", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_button_action("trim_out", JOY_BUTTON_LEFT_SHOULDER)  # LB/RB trim while sailing (no blocking on a boat)
+	_add_button_action("trim_in", JOY_BUTTON_RIGHT_SHOULDER)
 	# Menus + dialogue choices: Godot's built-in ui_* actions have the D-pad but NOT (A)/(B).
 	_add_button_action("ui_accept", JOY_BUTTON_A)
 	_add_button_action("ui_cancel", JOY_BUTTON_B)

@@ -1,38 +1,79 @@
 extends CharacterBody3D
-## Small sailboat. While a driver is aboard: W/S = throttle, A/D = steer.
-## shortcut: stats are exports, not data files; move to data/ when there is more than one boat type.
-
-@export var max_speed: float = 14.0
-@export var reverse_speed: float = 4.0
-@export var acceleration: float = 6.0
-@export var turn_rate: float = 1.2  ## radians per second at full turning
+## Sailboat. While a driver is aboard: W = sail (wind-powered, or row if the wind is against you),
+## S = row backwards, A/D = steer, Z/X = ease the sail out / pull it in (trim; pad LB/RB).
+## Rules: src/sim/sailing.gd. Stats: data/boats/sloop.json. Wind: World autoload.
+## Physics height is locked (flat water); the visible model bobs on the wave shader's waves.
 
 const WORLD_RADIUS := 190.0  ## keep boats on the 400x400 water plane in main.tscn
 const Save := preload("res://src/sim/save.gd")
+const Data := preload("res://src/sim/data.gd")
+const Sailing := preload("res://src/sim/sailing.gd")
+const WAVE_HEIGHT := 0.15  ## must match src/view/water.gdshader
+const WAVE_LENGTH := 18.0
+const WAVE_SPEED := 1.2
 
+var stats: Dictionary = Data.load_json("res://data/boats/sloop.json")
 var driver: Node3D = null
+var trim: float = 0.5  ## 0 = sail out (downwind), 1 = sail in (close to the wind)
+var hull: float = 100.0
+var moored: bool = false  ## tied to a dock: repairs, doesn't move
 var _speed: float = 0.0
+var _start_transform: Transform3D
 
 @onready var seat: Node3D = $Seat
 @onready var _float_height: float = global_position.y
+@onready var _model: Node3D = _make_model_pivot()
+@onready var _sail: Node3D = $Model/Sail
+
+
+func _ready() -> void:
+	hull = stats.hull
+	_start_transform = global_transform
+
+
+## Hull/Mast/Sail go under one "Model" node so they can bob without moving the physics body.
+func _make_model_pivot() -> Node3D:
+	var pivot := Node3D.new()
+	pivot.name = "Model"
+	add_child(pivot)
+	for part in ["Hull", "Mast", "Sail"]:
+		var n: Node3D = get_node(part)
+		n.reparent(pivot, false)
+	return pivot
+
+
+func forward_2d() -> Vector2:
+	var f := -global_basis.z
+	return Vector2(f.x, f.z)
 
 
 func _physics_process(delta: float) -> void:
 	var throttle := 0.0
 	var steer := 0.0
 	if driver:
+		moored = false
 		throttle = Input.get_axis("move_back", "move_forward")
 		steer = Input.get_axis("move_right", "move_left")
+		trim = clampf(trim + Input.get_axis("trim_out", "trim_in") * 0.6 * delta, 0.0, 1.0)
+	if moored:
+		hull = minf(hull + stats.repair_per_second * delta, stats.hull)
 
-	var target := throttle * (max_speed if throttle > 0.0 else reverse_speed)
-	_speed = move_toward(_speed, target, acceleration * delta)
+	var target := 0.0
+	if throttle > 0.0:
+		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle
+	elif throttle < 0.0:
+		target = throttle * stats.reverse_speed
+	_speed = move_toward(_speed, target, stats.acceleration * delta)
 	# Boats turn better when moving; keep a little turning so you can't get stuck.
-	rotate_y(steer * turn_rate * delta * clampf(absf(_speed) / 4.0, 0.3, 1.0))
+	rotate_y(steer * stats.turn_rate * delta * clampf(absf(_speed) / 4.0, 0.3, 1.0))
 
+	var speed_before := absf(_speed)
 	velocity = -global_basis.z * _speed  # stays flat on the water: no gravity
 	move_and_slide()
-	# Hitting land/characters costs speed instead of keeping full throttle.
+	# Hitting land/characters costs speed instead of keeping full throttle; hard hits damage the hull.
 	_speed = get_real_velocity().dot(-global_basis.z)
+	if get_slide_collision_count() > 0:
+		take_damage(Sailing.crash_damage(stats, speed_before - absf(_speed)))
 	global_position.y = _float_height  # collisions must never lift or sink the boat
 
 	var flat := Vector2(global_position.x, global_position.z)
@@ -42,8 +83,51 @@ func _physics_process(delta: float) -> void:
 		_speed = 0.0
 
 
+func _process(_delta: float) -> void:
+	# Bob on the same waves the water shader draws (looks only).
+	var t := Time.get_ticks_msec() / 1000.0
+	var p := global_position
+	var k := TAU / WAVE_LENGTH
+	var a := p.x * k + t * WAVE_SPEED
+	var b := p.z * k * 0.8 + t * WAVE_SPEED * 1.3
+	_model.position.y = WAVE_HEIGHT * (sin(a) + sin(b))
+	var slope := Vector2(WAVE_HEIGHT * k * cos(a), WAVE_HEIGHT * k * 0.8 * cos(b))  # d(height)/dx, d(height)/dz
+	var right := Vector2(global_basis.x.x, global_basis.x.z)
+	var fwd := forward_2d()
+	_model.rotation = Vector3(atan(slope.dot(fwd)), 0.0, -atan(slope.dot(right)))
+	_sail.rotation.y = (1.0 - trim) * 1.2 * (1.0 if World.wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
+
+
+func take_damage(amount: int) -> void:
+	if amount <= 0:
+		return
+	hull -= amount
+	if hull <= 0.0:
+		_sink()
+
+
+## Wrecked: the driver swims home (respawn), the boat is "salvaged" back at its starting dock spot.
+func _sink() -> void:
+	var d := driver
+	if d:
+		d._respawn()
+	global_transform = _start_transform
+	_speed = 0.0
+	hull = stats.hull
+	SaveGame.say("Your boat sank! It was towed back to the start.")
+
+
+## Tie up alongside a dock (called when the driver gets off near one).
+func moor_at(where: Vector3, yaw: float) -> void:
+	global_position = Vector3(where.x, _float_height, where.z)
+	rotation.y = yaw
+	_speed = 0.0
+	velocity = Vector3.ZERO
+	moored = true
+
+
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(global_position), "rotation_y": rotation.y}
+	return {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored}
 
 
 func load_state(data: Dictionary) -> void:
@@ -51,5 +135,8 @@ func load_state(data: Dictionary) -> void:
 	var flat := Vector2(p.x, p.z).limit_length(WORLD_RADIUS)  # a hand-edited save can't put it off the map
 	global_position = Vector3(flat.x, _float_height, flat.y)
 	rotation.y = Save.number(data.get("rotation_y"), rotation.y)
+	hull = clampf(Save.number(data.get("hull"), stats.hull), 1.0, stats.hull)
+	trim = clampf(Save.number(data.get("trim"), 0.5), 0.0, 1.0)
+	moored = data.get("moored") == true
 	_speed = 0.0
 	velocity = Vector3.ZERO

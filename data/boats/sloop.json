@@ -1,0 +1,14 @@
+{
+	"_about": "The small starter boat. Speeds in units/s. polar = how well it sails at each angle from straight downwind (0) to straight into the wind (180); between points it blends. Rowing works in any direction, slowly.",
+	"name": "Sloop",
+	"max_speed": 14.0,
+	"row_speed": 3.0,
+	"reverse_speed": 3.0,
+	"acceleration": 5.0,
+	"turn_rate": 1.2,
+	"hull": 100,
+	"damage_above_speed": 4.0,
+	"damage_per_speed": 8.0,
+	"repair_per_second": 10.0,
+	"polar": [[0, 0.75], [60, 0.9], [100, 1.0], [135, 0.6], [150, 0.0], [180, 0.0]]
+}

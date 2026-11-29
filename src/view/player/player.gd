@@ -9,6 +9,7 @@ const Save := preload("res://src/sim/save.gd")
 const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
 const RESPAWN_POINT := Vector3.ZERO
 const TALK_RANGE := 3.0
+const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -80,6 +81,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_boat()
 
 
+## A dock within mooring distance of this point, or null.
+func _dock_near(point: Vector3) -> Node3D:
+	for dock: Node3D in get_tree().get_nodes_in_group("dock"):
+		var p := Geometry3D.get_closest_point_to_segment(Vector3(point.x, 0, point.z), dock.get_meta("from"), dock.get_meta("to"))
+		if p.distance_to(Vector3(point.x, 0, point.z)) < MOOR_RANGE:
+			return dock
+	return null
+
+
 ## The character we'd talk to if we pressed interact now, or null.
 func talk_target() -> Node3D:
 	if _boat:
@@ -96,6 +106,20 @@ func _toggle_boat() -> void:
 		_boat = null
 		boat.driver = null
 		var exit_position := boat.global_position + boat.global_basis.x * 2.0 + Vector3.UP
+		var dock := _dock_near(boat.global_position)
+		if dock:  # tie up alongside the dock and step onto it
+			var a: Vector3 = dock.get_meta("from")
+			var b: Vector3 = dock.get_meta("to")
+			var on_line := Geometry3D.get_closest_point_to_segment(Vector3(boat.global_position.x, 0, boat.global_position.z), a, b)
+			var side := (Vector3(boat.global_position.x, 0, boat.global_position.z) - on_line).normalized()
+			if side.length() < 0.5:
+				side = (b - a).cross(Vector3.UP).normalized()
+			var along := (b - a).normalized()
+			var yaw := atan2(-along.x, -along.z)
+			if (-boat.global_basis.z).dot(along) < 0.0:
+				yaw += PI  # keep the bow pointing the way it already roughly faced
+			boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + 1.4), yaw)
+			exit_position = on_line + Vector3.UP
 		reparent(boat.get_parent())
 		global_position = exit_position
 		_yaw += boat.global_rotation.y  # keep the camera looking the same way

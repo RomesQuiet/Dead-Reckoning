@@ -4,11 +4,14 @@ extends Node
 
 const Data := preload("res://src/sim/data.gd")
 const WorldClock := preload("res://src/sim/world_clock.gd")
+const Sailing := preload("res://src/sim/sailing.gd")
 
 var config: Dictionary = Data.load_json("res://data/world.json")
 var clock: WorldClock
 var world_seed: int
 var debug_overlay := false
+var wind := Vector2(1, 0)  ## where the wind blows to (x, z); length = strength 0..1
+var wind_locked := false  ## tests set a fixed wind
 
 
 func _ready() -> void:
@@ -22,6 +25,8 @@ func reset() -> void:
 
 func _process(delta: float) -> void:
 	clock.advance(delta)
+	if not wind_locked:
+		wind = Sailing.wind_at(world_seed, clock.minutes)
 
 
 func _unhandled_input(event: InputEvent) -> void:

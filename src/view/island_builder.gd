@@ -61,6 +61,10 @@ func _dock(p: Dictionary) -> void:
 	var length := a.distance_to(b)
 	var mid := (a + b) / 2.0
 	var body := _body(p.name, mid, atan2(b.x - a.x, b.z - a.z))
+	body.add_to_group("dock")  # boats moor here (player.gd)
+	body.set_meta("from", a)
+	body.set_meta("to", b)
+	body.set_meta("width", float(p.width))
 	_box(body, Vector3(p.width, 0.3, length), Vector3(0, DOCK_TOP - 0.15, 0), "#8b5a2b", true)
 	for i in range(0, int(length) + 1, 3):  # posts down into the sea (looks only)
 		for side in [-1, 1]:
