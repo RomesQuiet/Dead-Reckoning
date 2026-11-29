@@ -5,7 +5,8 @@
 		{"id": "flee", "weights": {"danger": 1.0, "bravery": -0.8}, "requires": {"danger": 1}},
 		{"id": "help_player", "weights": {"like": 1.5, "bravery": 0.5}, "requires": {"fight_near": 1, "like": 0.15}},
 		{"id": "watch", "weights": {"curiosity": 0.5}, "requires": {"fight_near": 1}},
-		{"id": "attack_player", "weights": {"dislike": 1.0, "aggression": 0.5}, "requires": {"player_in_aggro": 1, "dislike": 0.3, "aggression": 0.5}},
+		{"id": "attack_player", "weights": {"dislike": 1.0, "aggression": 0.5, "player_attacking": -0.7}, "requires": {"player_in_aggro": 1, "dislike": 0.3, "aggression": 0.5}},
+		{"id": "block", "weights": {"aggression": 0.6, "dislike": 0.5}, "requires": {"player_attacking": 1, "dislike": 0.3, "aggression": 0.5}},
 		{"id": "avoid", "weights": {"dislike": 1.0, "bravery": -0.5}, "requires": {"player_near": 1, "dislike": 0.3}},
 		{"id": "approach", "weights": {"like": 0.6}, "requires": {"player_near": 1, "like": 0.3}}
 	]

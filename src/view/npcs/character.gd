@@ -15,6 +15,7 @@ const LEASH := 15.0  ## never wander further than this from home
 const WITNESS_RANGE := 25.0  ## sees world events this close
 const DANGER_RANGE := 7.0  ## a hostile this close = danger (keep below HELP_RANGE)
 const HELP_RANGE := 8.0  ## throws stones from this far
+const GUARD_BREAK_STUN := 1.2  ## seconds a guard-broken character can't act
 
 @export_file("*.json") var stats_path: String = "res://data/npcs/brawler.json"
 
@@ -135,6 +136,7 @@ func sense() -> Dictionary:
 	c.player_in_aggro = 1.0 if d < float(_stats.aggro_range) else 0.0
 	c.danger = 1.0 if _hostile_near(global_position, DANGER_RANGE) else 0.0
 	c.fight_near = 1.0 if d < 15.0 and _hostile_near(player.global_position, 6.0) else 0.0
+	c.player_attacking = 1.0 if d < 4.0 and player.has_method("is_attacking") and player.is_attacking() else 0.0
 	return c
 
 
@@ -142,8 +144,20 @@ func can_talk() -> bool:
 	return not dialogue.is_empty() and not knocked_out and action != "attack_player"
 
 
-## Called by the player's punch or another character's stone.
-func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player") -> void:
+## Called by the player's punch or another character's stone. Blocking characters take 20% unless
+## the hit breaks guards (combo finisher, Shockwave): then they're stunned for a moment.
+func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player", guard_break: bool = false) -> void:
+	var stagger := 0.3
+	var flash := Color.WHITE
+	if action == "block" and not knocked_out:
+		if guard_break:
+			_set_action("idle")
+			stagger = GUARD_BREAK_STUN
+			flash = Color(1.0, 0.5, 0.1)
+		else:
+			amount = ceili(amount * 0.2)
+			knockback *= 0.2
+			flash = Color(0.4, 0.6, 1.0)
 	if not health.take_damage(amount):
 		return
 	_last_attacker = attacker
@@ -153,9 +167,11 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		_knock_out()
 		return
 	velocity = _flat(global_position - from).normalized() * knockback + Vector3.UP * 2.0
-	_stagger_left = 0.3
+	_stagger_left = stagger
+	if stagger > 0.3:
+		_windup_left = 0.0  # a guard break also cancels their attack
 	if _windup_left == 0.0:  # don't hide the yellow attack warning
-		_material.albedo_color = Color.WHITE
+		_material.albedo_color = flash
 		create_tween().tween_property(_material, "albedo_color", _color, 0.15)
 
 
@@ -230,7 +246,7 @@ func _act() -> Vector3:
 				var away := _flat(global_position - threat.global_position).normalized()
 				_face(away)
 				return away * speed * 1.3
-		"watch":
+		"watch", "block":
 			_face(to_player)
 		"help_player":
 			var enemy := _hostile_near(player.global_position, 6.0)

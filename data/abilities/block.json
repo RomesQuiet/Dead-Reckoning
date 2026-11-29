@@ -1,0 +1,10 @@
+{
+	"_about": "Holding block: you take damage_taken x damage and lose guard (cost per blocked damage). Guard at 0 = guard break: stunned for break_stun seconds. Guard refills after regen_delay seconds without blocking.",
+	"damage_taken": 0.2,
+	"guard_max": 100,
+	"guard_cost_per_damage": 2.5,
+	"guard_regen_per_second": 30,
+	"regen_delay": 1.0,
+	"break_stun": 1.0,
+	"move_factor": 0.4
+}

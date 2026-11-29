@@ -35,8 +35,18 @@ var _yaw: float = 0.0
 var _pitch: float = -0.35
 var _boat: Node3D = null  ## the boat we are driving, or null when on foot
 var health: Health
-var _punch: Dictionary = Data.load_json("res://data/abilities/punch.json")
+var _combo: Array = Data.load_json("res://data/abilities/combo.json").hits
+var _block: Dictionary = Data.load_json("res://data/abilities/block.json")
+var _shockwave: Dictionary = Data.load_json("res://data/abilities/shockwave.json")
 var _punch_cooldown_left: float = 0.0
+var combo_step: int = 0  ## next hit of the combo (0..2)
+var _combo_window_left: float = 0.0
+var _attack_recent_left: float = 0.0  ## enemies sense "the player is attacking" (they may block)
+var guard: float = 100.0
+var blocking: bool = false
+var stunned_left: float = 0.0  ## guard broken: can't act
+var _guard_regen_wait: float = 0.0
+var shockwave_cooldown_left: float = 0.0
 var _dodge_left: float = 0.0
 var _dodge_cooldown_left: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
@@ -120,6 +130,11 @@ func _physics_process(delta: float) -> void:
 	var in_water := global_position.y < WATER_LEVEL - 0.2  # feet under the surface
 	_punch_cooldown_left = maxf(_punch_cooldown_left - delta, 0.0)
 	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
+	_combo_window_left = maxf(_combo_window_left - delta, 0.0)
+	_attack_recent_left = maxf(_attack_recent_left - delta, 0.0)
+	shockwave_cooldown_left = maxf(shockwave_cooldown_left - delta, 0.0)
+	stunned_left = maxf(stunned_left - delta, 0.0)
+	_update_guard(delta)
 
 	# Move relative to where the camera is looking (not relative to the player).
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -128,12 +143,17 @@ func _physics_process(delta: float) -> void:
 	# Gravity and jumping. In water you can always kick up, so you can climb back onto land.
 	if not is_on_floor():
 		velocity += get_gravity() * gravity_scale * delta
-	if Input.is_action_just_pressed("jump") and (is_on_floor() or in_water):
-		velocity.y = jump_velocity
-	if Input.is_action_just_pressed("attack"):
-		_try_punch(direction)
-	if Input.is_action_just_pressed("dodge"):
-		_try_dodge(direction)
+	if stunned_left > 0.0:
+		direction = Vector3.ZERO  # guard broken: you can't do anything for a moment
+	elif not blocking:
+		if Input.is_action_just_pressed("jump") and (is_on_floor() or in_water):
+			velocity.y = jump_velocity
+		if Input.is_action_just_pressed("attack"):
+			_try_punch(direction)
+		if Input.is_action_just_pressed("dodge"):
+			_try_dodge(direction)
+		if Input.is_action_just_pressed("special"):
+			_try_shockwave()
 
 	if _dodge_left > 0.0:
 		_dodge_left -= delta
@@ -145,6 +165,8 @@ func _physics_process(delta: float) -> void:
 		var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
 		if in_water:
 			speed *= water_speed_factor
+		if blocking:
+			speed *= _block.move_factor
 		velocity.x = move_toward(velocity.x, direction.x * speed, acceleration * delta)
 		velocity.z = move_toward(velocity.z, direction.z * speed, acceleration * delta)
 
@@ -158,10 +180,16 @@ func _face(direction: Vector3, weight: float) -> void:
 	_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-direction.x, -direction.z), weight)
 
 
+## 3-hit combo (data/abilities/combo.json). Each hit opens a short window for the next.
 func _try_punch(direction: Vector3) -> void:
 	if _punch_cooldown_left > 0.0:
 		return
-	_punch_cooldown_left = _punch.cooldown
+	var step := combo_step if _combo_window_left > 0.0 else 0
+	var hit: Dictionary = _combo[step]
+	combo_step = (step + 1) % _combo.size()
+	_combo_window_left = hit.window
+	_punch_cooldown_left = hit.recovery
+	_attack_recent_left = 0.6
 	if direction.length_squared() > 0.01:
 		_face(direction, 1.0)  # punch where you're steering
 	var forward := -_model.global_basis.z
@@ -169,20 +197,64 @@ func _try_punch(direction: Vector3) -> void:
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can punch anyone; they'll remember
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
-		if to_npc.length() <= _punch.reach and forward.dot(to_npc.normalized()) >= _punch.arc_dot and not npc.knocked_out:
-			npc.take_hit(int(_punch.damage), global_position, _punch.knockback)
+		if to_npc.length() <= hit.reach and forward.dot(to_npc.normalized()) >= hit.arc_dot and not npc.knocked_out:
+			npc.take_hit(int(hit.damage), global_position, hit.knockback, "player", hit.get("guard_break", false))
 			landed = true
 	var tween := create_tween()  # shortcut: the yellow "nose" box is the fist until real animations (M1.6)
-	tween.tween_property(_nose, "position:z", -0.9, 0.06)
+	tween.tween_property(_nose, "position:z", -1.1 if step == 2 else -0.9, 0.06)
 	tween.tween_property(_nose, "position:z", -0.4, 0.12)
 	if landed:
-		_hit_stop()
+		_hit_stop(0.12 if step == 2 else 0.06)
+
+
+## Special power (data/abilities/shockwave.json): hits everyone around you, breaks guards.
+func _try_shockwave() -> void:
+	if shockwave_cooldown_left > 0.0:
+		return
+	shockwave_cooldown_left = _shockwave.cooldown
+	_attack_recent_left = 0.6
+	var landed := false
+	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
+		var to_npc := npc.global_position - global_position
+		to_npc.y = 0.0
+		if to_npc.length() <= _shockwave.radius and not npc.knocked_out:
+			npc.take_hit(int(_shockwave.damage), global_position, _shockwave.knockback, "player", true)
+			landed = true
+	var ring := MeshInstance3D.new()  # shortcut: placeholder effect until VFX art
+	var sphere := SphereMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.6, 0.85, 1.0, 0.5)
+	sphere.material = mat
+	ring.mesh = sphere
+	get_parent().add_child(ring)
+	ring.global_position = global_position + Vector3.UP * 0.8
+	ring.scale = Vector3.ONE * 0.5
+	var t := ring.create_tween()
+	t.tween_property(ring, "scale", Vector3.ONE * _shockwave.radius * 2.0, 0.25)
+	t.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.25)
+	t.tween_callback(ring.queue_free)
+	if landed:
+		_hit_stop(0.1)
+
+
+func is_attacking() -> bool:
+	return _attack_recent_left > 0.0
+
+
+## Guard: holding block drains nothing by itself; blocked hits do. Refills after a pause.
+func _update_guard(delta: float) -> void:
+	blocking = Input.is_action_pressed("block") and stunned_left == 0.0 and _boat == null and _dodge_left <= 0.0
+	_guard_regen_wait = maxf(_guard_regen_wait - delta, 0.0)
+	if not blocking and _guard_regen_wait == 0.0:
+		guard = minf(guard + _block.guard_regen_per_second * delta, _block.guard_max)
 
 
 ## A tiny freeze on impact makes hits feel heavy.
-func _hit_stop() -> void:
+func _hit_stop(seconds: float = 0.06) -> void:
 	Engine.time_scale = 0.05
-	await get_tree().create_timer(0.06, true, false, true).timeout
+	await get_tree().create_timer(seconds, true, false, true).timeout
 	Engine.time_scale = 1.0
 
 
@@ -195,8 +267,19 @@ func _try_dodge(direction: Vector3) -> void:
 	health.invulnerable = true
 
 
-## Called by enemies. Ignored while dodging (health is invulnerable).
+## Called by enemies. Ignored while dodging (health is invulnerable). Blocking takes a fraction of the
+## damage and drains guard; guard at 0 = guard break (stunned).
 func take_hit(amount: int, from: Vector3, knockback: float) -> void:
+	if blocking and not health.invulnerable:
+		guard -= amount * _block.guard_cost_per_damage
+		_guard_regen_wait = _block.regen_delay
+		if guard <= 0.0:
+			guard = 0.0
+			blocking = false
+			stunned_left = _block.break_stun
+		else:
+			amount = ceili(amount * _block.damage_taken)
+			knockback *= 0.3
 	if not health.take_damage(amount):
 		return
 	if health.current == 0:
@@ -215,6 +298,8 @@ func _respawn() -> void:
 	_dodge_left = 0.0
 	health.invulnerable = false
 	health.heal_full()
+	guard = _block.guard_max
+	stunned_left = 0.0
 
 
 func save_state() -> Dictionary:

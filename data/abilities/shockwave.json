@@ -1,0 +1,8 @@
+{
+	"_about": "Power school #1 'Impact': a blast around you. Breaks guards. Name/numbers are placeholders for the developer to tune.",
+	"name": "Shockwave",
+	"radius": 4.0,
+	"damage": 25,
+	"knockback": 12.0,
+	"cooldown": 6.0
+}

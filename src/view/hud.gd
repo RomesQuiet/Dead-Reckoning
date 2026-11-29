@@ -5,8 +5,10 @@ extends Label
 func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var npc: Node = player.talk_target()
-	text = ("WASD move | Shift run | Space jump | Click/F punch | Right-click/Q dodge | E talk/boat | F5 save | F9 load | Esc free mouse\n"
+	var special := "ready" if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
+	text = ("WASD move | Shift run | Space jump | Click/F punch (x3 combo) | C block | R Shockwave | Right-click/Q dodge | E talk/boat | F5/F9 save/load\n"
 		+ World.clock.text() + "    HP: %d/%d    FPS: %d    AI talk: %s" % [player.health.current, player.health.maximum, Engine.get_frames_per_second(), Llm.status + (" (%s)" % Llm.tier if Llm.tier else "")]
+		+ "\nGuard: %d%s    Shockwave: %s" % [int(player.guard), "  (BROKEN!)" if player.stunned_left > 0.0 else "", special]
 		+ ("\n\nE: talk to " + npc.display_name if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
 		+ ("\n\nQUESTS" + Quests.log_text() if Quests.log_text() else "")

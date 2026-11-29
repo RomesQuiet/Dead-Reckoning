@@ -1,6 +1,26 @@
 {
 	"actions": [
-		{"id": "idle", "base": 0.2},
-		{"id": "attack_player", "weights": {"aggression": 1.0}, "requires": {"player_in_aggro": 1}}
-	]
+		{
+			"id": "idle",
+			"base": 0.2
+		},
+		{
+			"id": "attack_player",
+			"weights": {
+				"aggression": 1.0,
+				"player_attacking": -0.7
+			},
+			"requires": {
+				"player_in_aggro": 1
+			}
+		},
+		{
+			"id": "block",
+			"base": 0.5,
+			"requires": {
+				"player_attacking": 1
+			}
+		}
+	],
+	"_about": "Brutes attack; when you're attacking them up close they block instead (break it with the combo finisher or Shockwave)."
 }

@@ -1,0 +1,8 @@
+{
+	"_about": "3-hit combo. Press attack again within 'window' seconds of a hit to continue; otherwise it restarts at hit 1. The finisher breaks guards (blocking enemies get stunned).",
+	"hits": [
+		{"damage": 15, "reach": 1.8, "arc_dot": 0.5, "knockback": 3.0, "window": 0.6, "recovery": 0.25},
+		{"damage": 18, "reach": 1.8, "arc_dot": 0.5, "knockback": 3.0, "window": 0.6, "recovery": 0.25},
+		{"damage": 30, "reach": 2.1, "arc_dot": 0.3, "knockback": 9.0, "window": 0.0, "recovery": 0.6, "guard_break": true}
+	]
+}
