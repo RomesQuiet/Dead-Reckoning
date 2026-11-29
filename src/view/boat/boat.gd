@@ -8,6 +8,7 @@ extends CharacterBody3D
 @export var turn_rate: float = 1.2  ## radians per second at full turning
 
 const WORLD_RADIUS := 190.0  ## keep boats on the 400x400 water plane in main.tscn
+const Save := preload("res://src/sim/save.gd")
 
 var driver: Node3D = null
 var _speed: float = 0.0
@@ -39,3 +40,16 @@ func _physics_process(delta: float) -> void:
 		flat = flat.limit_length(WORLD_RADIUS)
 		global_position = Vector3(flat.x, _float_height, flat.y)
 		_speed = 0.0
+
+
+func save_state() -> Dictionary:
+	return {"position": Save.vec_to(global_position), "rotation_y": rotation.y}
+
+
+func load_state(data: Dictionary) -> void:
+	var p := Save.vec_from(data.get("position"), global_position)
+	var flat := Vector2(p.x, p.z).limit_length(WORLD_RADIUS)  # a hand-edited save can't put it off the map
+	global_position = Vector3(flat.x, _float_height, flat.y)
+	rotation.y = Save.number(data.get("rotation_y"), rotation.y)
+	_speed = 0.0
+	velocity = Vector3.ZERO

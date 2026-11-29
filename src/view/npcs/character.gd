@@ -7,6 +7,7 @@ const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const Brain := preload("res://src/sim/brain.gd")
 const Memory := preload("res://src/sim/memory.gd")
+const Save := preload("res://src/sim/save.gd")
 const WINDUP_COLOR := Color(1.0, 0.85, 0.1)
 const THINK_INTERVAL := 0.5  ## seconds between decisions
 const LEASH := 15.0  ## never wander further than this from home
@@ -33,6 +34,7 @@ var _windup_left: float = 0.0  ## > 0 while telegraphing a punch
 var _cooldown_left: float = 0.0
 var _stagger_left: float = 0.0
 var _material: StandardMaterial3D
+var _knockout_count: int = 0  ## lets a load cancel a pending "get back up"
 
 @onready var _model: Node3D = $Model
 @onready var _body: MeshInstance3D = $Model/Body
@@ -225,6 +227,8 @@ func _stone_landed(stone: Node3D, target: Node3D) -> void:
 
 
 func _knock_out() -> void:
+	_knockout_count += 1
+	var this_knockout := _knockout_count
 	knocked_out = true
 	_set_action("idle")
 	_windup_left = 0.0
@@ -236,7 +240,12 @@ func _knock_out() -> void:
 	_update_label()
 	get_tree().call_group("npc", "witness", "defeated_" + id, global_position)
 	await get_tree().create_timer(float(_stats.respawn_time)).timeout
-	global_position = _home
+	if this_knockout == _knockout_count:  # not cancelled by a load meanwhile
+		_get_up(_home)
+
+
+func _get_up(where: Vector3) -> void:
+	global_position = where
 	velocity = Vector3.ZERO
 	_model.rotation.z = 0.0
 	_model.position.y = 0.0
@@ -244,6 +253,24 @@ func _knock_out() -> void:
 	knocked_out = false
 	$CollisionShape3D.set_deferred("disabled", false)
 	set_physics_process(true)
+	_update_label()
+
+
+## Save/load (src/view/save_game.gd). shortcut: a knocked-out character is saved as "back up at home,
+## full health" (what happens a few seconds later anyway); save the timer if that ever matters.
+func save_state() -> Dictionary:
+	return {"position": Save.vec_to(_home if knocked_out else global_position),
+		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory)}
+
+
+func load_state(data: Dictionary) -> void:
+	_knockout_count += 1  # cancel a pending get-up
+	_windup_left = 0.0
+	_stagger_left = 0.0
+	_set_action("idle")
+	_get_up(Save.vec_from(data.get("position"), _home))
+	health.current = clampi(int(Save.number(data.get("health"), health.maximum)), 1, health.maximum)
+	Save.memory_from(memory, data.get("memory"))
 	_update_label()
 
 

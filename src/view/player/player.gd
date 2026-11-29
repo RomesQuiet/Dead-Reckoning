@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
+const Save := preload("res://src/sim/save.gd")
 const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
 const RESPAWN_POINT := Vector3.ZERO
 const TALK_RANGE := 3.0
@@ -214,6 +215,25 @@ func _respawn() -> void:
 	_dodge_left = 0.0
 	health.invulnerable = false
 	health.heal_full()
+
+
+func save_state() -> Dictionary:
+	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null}
+
+
+## Load the boats first: if the save says "on the boat", we board the nearest one.
+func load_state(data: Dictionary) -> void:
+	if _boat:
+		_toggle_boat()
+	global_position = Save.vec_from(data.get("position"), RESPAWN_POINT)
+	velocity = Vector3.ZERO
+	_dodge_left = 0.0
+	health.invulnerable = false
+	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
+	_yaw = Save.number(data.get("yaw"), _yaw)
+	_apply_camera_rotation()
+	if data.get("on_boat") == true:
+		_toggle_boat()
 
 
 func _update_camera_from_sticks(delta: float) -> void:

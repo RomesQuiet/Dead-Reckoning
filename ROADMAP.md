@@ -38,7 +38,7 @@ Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more 
 
 ## Next-up plan (what Claude builds next, in order)
 1. **M0.5.5 tuning + engine checkpoint** — waits on your review of the 3 stories + AI talk. Then fix what you report; decide "stay on Godot?" (spec §8.5).
-2. **M1.1 save/load v1** — steps: (a) `src/sim/save.gd`: one JSON with `save_version: 1`, player pos/health/boat, every character's memory + health + knocked-out state; (b) F5 save / F9 load (actions); (c) validation of every `data/*.json` at startup (missing keys = clear error); (d) `tests/test_save.gd`: save → change things → load → identical, incl. memories and the AI-talk events; physics check: loaded player stands on the floor, boat at water height.
+2. **M1.1 save/load v1** 🔨 (built, awaiting your review) — steps: (a) `src/sim/save.gd`: one JSON with `save_version: 1`, player pos/health/boat, every character's memory + health + knocked-out state; (b) F5 save / F9 load (actions); (c) validation of every `data/*.json` at startup (missing keys = clear error); (d) `tests/test_save.gd`: save → change things → load → identical, incl. memories and the AI-talk events; physics check: loaded player stands on the floor, boat at water height.
 3. **M1.2 sim core** — world clock (day/night numbers, no visuals yet), seeded RNG in `src/sim/rng.gd`, needs (hunger/rest) + daily routine for Mira/Rook/Tess, debug overlay (F3). Test: same seed → same day, headless.
 4. **M1.3** — memory decay, culprit tracking, rumors, then AI reflection v0 (above).
 
@@ -48,7 +48,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 
 | # | Milestone | Est. hours | Done when |
 |---|-----------|-----------|-----------|
-| M1.1 | **Data layer + save/load v1**: all stats in `data/*.json` with validation; save = sim state only, `save_version: 1` | 25–40 | Save, quit, load restores position/health/boat |
+| M1.1 | **Data layer + save/load v1**: all stats in `data/*.json` with validation; save = sim state only, `save_version: 1` — 🔨 built 2026-11-29 (F5/F9, `test_save.gd`) | 25–40 | Save, quit, load restores position/health/boat |
 | M1.2 | **Sim core**: world clock, seeded RNG, NPC model (traits, needs, goals) in `src/sim`, debug overlay showing NPC state | 40–70 | 3 NPCs run daily routines headless, deterministic per seed |
 | M1.3 | **Utility AI + memory v1** (v0 exists): memory decay by age, real culprit tracking, rumors between NPCs, more actions (trade, work, travel); **AI reflection v0** (3 named characters reflect once per in-game day, pick a goal/opinion from allowed lists; setting "Simulation depth" Off/Light/Deep) | 35–60 | NPC chooses differently after you help vs. rob it, and others hear about it; a reflection changes a goal, Off changes nothing else |
 | M1.4 | **Dialogue v1** (v0 + AI talk v0 exist): templates with memory/trait text, controller-friendly choice UI, quest hooks, AI cache save/restore, PT-PT tone | 20–35 | NPC greets you differently based on what it remembers |
@@ -100,6 +100,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-29: M1.1 save/load v1 built: F5/F9 quick slot, atomic writes, version check, hand-edit-safe loading, data checker at startup; 106 checks pass.
 - 2026-11-29: Added brainstorm ideas: AI reflection + Simulation depth (M1.3), AI storyteller (M2.2), Ledger/Living sims (M2.3), known people/importance/random names (M2.3b).
 - 2026-11-29: Targets set: median Steam PC = good, low-end gaming PC = must run. AI tiers: Qwen3.5-2B (12/12 events right, better replies; ~4 s/label + 11-20 s/reply on the dev Mac, est. ~1 s on an RTX 3060) for median+ PCs, 0.8B for low-end. Windows Vulkan llama-server added (untested).
 - 2026-11-29: M0.5.7 AI talk v0. Bake-off on the 2017 MacBook (12 test lines, "which event did the player do?"): LFM2.5-350M 3/12, Qwen2.5-0.5B 7/12, LFM2.5-1.2B 6/12 (6 s), **Qwen3.5-0.8B 11/12 in ~1 s** → chosen (Apache-2.0, 533 MB).

@@ -23,6 +23,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 
 InputSetup="*res://src/view/input_setup.gd"
 Llm="*res://src/view/llm.gd"
+SaveGame="*res://src/view/save_game.gd"
 
 [display]
 
