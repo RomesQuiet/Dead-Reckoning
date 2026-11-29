@@ -44,5 +44,43 @@
 				}
 			}
 		}
-	}
+	},
+	"routine": [
+		{
+			"from": 12,
+			"to": 13,
+			"place": [
+				110,
+				0
+			],
+			"doing": "eat"
+		},
+		{
+			"from": 8,
+			"to": 18,
+			"place": [
+				116,
+				-6
+			],
+			"doing": "work"
+		},
+		{
+			"from": 18,
+			"to": 22,
+			"place": [
+				106,
+				6
+			],
+			"doing": "chat"
+		},
+		{
+			"from": 22,
+			"to": 8,
+			"place": [
+				120,
+				6
+			],
+			"doing": "sleep"
+		}
+	]
 }

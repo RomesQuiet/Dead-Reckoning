@@ -1,0 +1,8 @@
+{
+	"_about": "World clock + randomness. 1 real second = game_minutes_per_second game minutes (1.0 -> a day lasts 24 real minutes).",
+	"seed": 20261129,
+	"start_day": 1,
+	"start_hour": 9.0,
+	"game_minutes_per_second": 1.0,
+	"routine_jitter_minutes": 30
+}

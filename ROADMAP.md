@@ -49,7 +49,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 | # | Milestone | Est. hours | Done when |
 |---|-----------|-----------|-----------|
 | M1.1 | **Data layer + save/load v1**: all stats in `data/*.json` with validation; save = sim state only, `save_version: 1` — 🔨 built 2026-11-29 (F5/F9, `test_save.gd`) | 25–40 | Save, quit, load restores position/health/boat |
-| M1.2 | **Sim core**: world clock, seeded RNG, NPC model (traits, needs, goals) in `src/sim`, debug overlay showing NPC state | 40–70 | 3 NPCs run daily routines headless, deterministic per seed |
+| M1.2 | **Sim core**: world clock, seeded RNG, NPC model (traits, needs, goals) in `src/sim`, debug overlay showing NPC state — 🔨 built (clock, seeded routine jitter, hunger/rest, routines for Mira/Rook/Tess, F3 overlay, `test_sim.gd`) | 40–70 | 3 NPCs run daily routines headless, deterministic per seed |
 | M1.3 | **Utility AI + memory v1** (v0 exists): memory decay by age, real culprit tracking, rumors between NPCs, more actions (trade, work, travel); **AI reflection v0** (3 named characters reflect once per in-game day, pick a goal/opinion from allowed lists; setting "Simulation depth" Off/Light/Deep) | 35–60 | NPC chooses differently after you help vs. rob it, and others hear about it; a reflection changes a goal, Off changes nothing else |
 | M1.4 | **Dialogue v1** (v0 + AI talk v0 exist): templates with memory/trait text, controller-friendly choice UI, quest hooks, AI cache save/restore, PT-PT tone | 20–35 | NPC greets you differently based on what it remembers |
 | M1.5 | **Starter island v2**: real shape (terrain/modular kit), small town, docks; CC0 assets logged in `ASSETS.md` | 30–60 | Island is fun to walk around for 5 min |

@@ -36,6 +36,11 @@ static func check_npc(npc: Dictionary, where: String) -> Array[String]:
 			problems += check_dialogue(Data.load_json(npc.dialogue), npc.dialogue)
 		else:
 			problems.append("%s: dialogue file %s is missing" % [where, npc.dialogue])
+	for s: Variant in npc.get("routine", []):
+		if not (s is Dictionary and s.has("from") and s.has("to") and s.has("doing")):
+			problems.append("%s: routine slot needs from/to/doing: %s" % [where, str(s)])
+		elif s.has("place") and not (s.place is Array and s.place.size() == 2):
+			problems.append("%s: routine place must be [x, z]" % where)
 	if npc.has("talk"):
 		problems += _keys(npc.talk, ["persona", "situation", "events"], where + " talk")
 		for label: String in npc.talk.get("events", {}):

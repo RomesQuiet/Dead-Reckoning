@@ -42,5 +42,34 @@
 				}
 			}
 		}
-	}
+	},
+	"routine": [
+		{
+			"from": 13,
+			"to": 14,
+			"place": [
+				112,
+				12
+			],
+			"doing": "eat"
+		},
+		{
+			"from": 7,
+			"to": 22,
+			"place": [
+				104,
+				4
+			],
+			"doing": "work"
+		},
+		{
+			"from": 22,
+			"to": 7,
+			"place": [
+				112,
+				12
+			],
+			"doing": "sleep"
+		}
+	]
 }

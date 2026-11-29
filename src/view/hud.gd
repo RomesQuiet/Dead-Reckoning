@@ -6,7 +6,17 @@ func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var npc: Node = player.talk_target()
 	text = ("WASD move | Shift run | Space jump | Click/F punch | Right-click/Q dodge | E talk/boat | F5 save | F9 load | Esc free mouse\n"
-		+ "HP: %d/%d    FPS: %d    AI talk: %s" % [player.health.current, player.health.maximum, Engine.get_frames_per_second(), Llm.status + (" (%s)" % Llm.tier if Llm.tier else "")]
+		+ World.clock.text() + "    HP: %d/%d    FPS: %d    AI talk: %s" % [player.health.current, player.health.maximum, Engine.get_frames_per_second(), Llm.status + (" (%s)" % Llm.tier if Llm.tier else "")]
 		+ ("\n\nE: talk to " + npc.display_name if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
-		+ ("\n\nDATA ERRORS: %d (see the log)" % SaveGame.data_problems.size() if SaveGame.data_problems else ""))
+		+ ("\n\nDATA ERRORS: %d (see the log)" % SaveGame.data_problems.size() if SaveGame.data_problems else "")
+		+ (_debug_text() if World.debug_overlay else ""))
+
+
+## F3: every character's decision, routine and needs (readability for reviews and tuning).
+func _debug_text() -> String:
+	var t := "\n\n[F3 debug]  seed %d" % World.world_seed
+	for npc in get_tree().get_nodes_in_group("npc"):
+		t += "\n%s: %s / %s  hunger %.2f  rest %.2f  opinion %+d" % [npc.display_name, npc.action, npc.doing if npc.doing else "-",
+			npc.needs.hunger, npc.needs.rest, int(npc.memory.opinion_of("player"))]
+	return t

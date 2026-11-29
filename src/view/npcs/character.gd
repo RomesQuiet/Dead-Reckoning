@@ -8,6 +8,7 @@ const Data := preload("res://src/sim/data.gd")
 const Brain := preload("res://src/sim/brain.gd")
 const Memory := preload("res://src/sim/memory.gd")
 const Save := preload("res://src/sim/save.gd")
+const Routine := preload("res://src/sim/routine.gd")
 const WINDUP_COLOR := Color(1.0, 0.85, 0.1)
 const THINK_INTERVAL := 0.5  ## seconds between decisions
 const LEASH := 15.0  ## never wander further than this from home
@@ -34,6 +35,10 @@ var _windup_left: float = 0.0  ## > 0 while telegraphing a punch
 var _cooldown_left: float = 0.0
 var _stagger_left: float = 0.0
 var _material: StandardMaterial3D
+var needs: Dictionary = {"hunger": 0.2, "rest": 0.2}  ## 0 fine .. 1 desperate (src/sim/routine.gd)
+var doing: String = ""  ## routine activity right now: "work", "sleep", "eat"... ("" = no routine)
+var _routine: Array = []
+var _last_minutes: float = -1.0
 var _knockout_count: int = 0  ## lets a load cancel a pending "get back up"
 
 @onready var _model: Node3D = $Model
@@ -50,6 +55,7 @@ func _ready() -> void:
 	if _stats.has("dialogue"):
 		dialogue = Data.load_json(_stats.dialogue)
 	talk = _stats.get("talk", {})
+	_routine = _stats.get("routine", [])
 	health = Health.new(int(_stats.max_health))
 	_home = global_position
 	_color = Color(_stats.color)
@@ -77,6 +83,7 @@ func _physics_process(delta: float) -> void:
 		_think_left -= delta
 		if _think_left <= 0.0:
 			_think_left = THINK_INTERVAL
+			_update_routine()
 			_set_action(Brain.choose(_actions, sense()))
 		move = _act()
 		if _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
@@ -87,9 +94,30 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
+## Needs follow the clock; "home" (where idle walks to, and the leash centre) follows the routine.
+func _update_routine() -> void:
+	var world := get_node_or_null("/root/World")
+	if world == null:
+		return
+	var now: float = world.clock.minutes
+	if _last_minutes >= 0.0 and now > _last_minutes:
+		needs = Routine.tick_needs(needs, doing, (now - _last_minutes) / 60.0)
+	_last_minutes = now
+	if _routine.is_empty():
+		return
+	var jitter := Routine.jitter_minutes(world.world_seed, world.clock.day(), id, int(world.config.routine_jitter_minutes))
+	var s := Routine.slot(_routine, world.clock.hour(), jitter)
+	doing = s.get("doing", "")
+	if s.has("place"):
+		_home = Vector3(s.place[0], _home.y, s.place[1])
+
+
 ## What this character knows right now, as numbers the Brain can score (mostly 0..1).
 func sense() -> Dictionary:
 	var c: Dictionary = _stats.traits.duplicate()
+	c.hunger = needs.hunger
+	c.tired = needs.rest
+	c.night = 1.0 if doing == "sleep" else 0.0
 	var opinion := clampf(memory.opinion_of("player") / 50.0, -1.0, 1.0)
 	c.like = maxf(opinion, 0.0)
 	c.dislike = maxf(-opinion, 0.0)
@@ -260,7 +288,8 @@ func _get_up(where: Vector3) -> void:
 ## full health" (what happens a few seconds later anyway); save the timer if that ever matters.
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(_home if knocked_out else global_position),
-		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory)}
+		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory),
+		"needs": needs.duplicate()}
 
 
 func load_state(data: Dictionary) -> void:
@@ -271,11 +300,16 @@ func load_state(data: Dictionary) -> void:
 	_get_up(Save.vec_from(data.get("position"), _home))
 	health.current = clampi(int(Save.number(data.get("health"), health.maximum)), 1, health.maximum)
 	Save.memory_from(memory, data.get("memory"))
+	var saved_needs: Variant = data.get("needs")
+	if saved_needs is Dictionary:
+		for k: String in ["hunger", "rest"]:
+			needs[k] = clampf(Save.number(saved_needs.get(k), needs[k]), 0.0, 1.0)
+	_last_minutes = -1.0  # don't count the time jump of a load as hours of hunger
 	_update_label()
 
 
 func _update_label() -> void:
-	var state := "knocked out" if knocked_out else action.replace("_", " ")
+	var state := "knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " "))
 	_label.text = "%s (%s)  %d/%d" % [display_name, state, health.current, health.maximum]
 
 

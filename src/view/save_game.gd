@@ -35,7 +35,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Returns a short message for the player.
 func save_game(path: String = QUICK_SLOT) -> String:
-	var data := {"player": {}, "boats": {}, "characters": {}}
+	var data := {"world": World.save_state(), "player": {}, "boats": {}, "characters": {}}
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -51,6 +51,8 @@ func load_game(path: String = QUICK_SLOT) -> String:
 	var data := Save.read(path)
 	if data.has("error"):
 		return "Can't load: " + data.error
+	if data.get("world") is Dictionary:
+		World.load_state(data.world)
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)
 		if saved is Dictionary:
