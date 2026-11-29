@@ -1,13 +1,17 @@
 extends Node
-## Runs the local language model (llama.cpp's llama-server + a tiny model from llm/) next to the game
+## Runs the local language model (llama.cpp's llama-server + a small model from llm/) next to the game
 ## and talks to it over http://127.0.0.1. Autoload "Llm". Settings and the global "orders" for every
-## character live in data/llm/config.json ("enabled": false turns AI talk off; scripted dialogue still works).
-## Offline: the server only listens on this computer.
+## character live in data/llm/config.json ("quality": "off" turns AI talk off; scripted dialogue still works).
+## Offline: the server only listens on this computer. Model size/threads per PC: src/sim/llm_setup.gd.
+## GPU: the Windows build (Vulkan) puts what fits on the graphics card, always leaving 2 GB of VRAM for
+## the game; with a weak/no GPU it runs on the CPU. macOS Intel build = CPU only.
 
 const Data := preload("res://src/sim/data.gd")
+const LlmSetup := preload("res://src/sim/llm_setup.gd")
 
 var config: Dictionary = Data.load_json("res://data/llm/config.json")
 var status: String = "off"  ## "off" | "starting" | "ready" | "failed: <why>"
+var tier: String = ""  ## "low" | "high" (see llm_setup.gd)
 var _pid: int = -1
 
 
@@ -25,20 +29,23 @@ func is_ready() -> bool:
 func start() -> void:
 	if status in ["starting", "ready"]:
 		return
-	if not config.get("enabled", false):
-		status = "failed: disabled in data/llm/config.json"
+	var ram_gb: float = OS.get_memory_info().physical / 1073741824.0
+	tier = LlmSetup.pick_tier(config, ram_gb, OS.get_processor_count())
+	if tier == "off":
+		status = "failed: turned off (quality \"off\" in data/llm/config.json)"
 		return
-	if OS.get_name() != "macOS":
-		status = "failed: no server for %s yet" % OS.get_name()  # shortcut: macOS Intel only; add Windows build at M4.2
+	if not config.servers.has(OS.get_name()):
+		status = "failed: no AI server for %s yet" % OS.get_name()
 		return
-	var server := ProjectSettings.globalize_path(config.server_macos)
-	var model := ProjectSettings.globalize_path(config.model)
+	var server := ProjectSettings.globalize_path(config.servers[OS.get_name()])
+	var model := ProjectSettings.globalize_path(config.tiers[tier].model)
 	if not FileAccess.file_exists(server) or not FileAccess.file_exists(model):
 		status = "failed: missing llm/ files (Git LFS not pulled?)"
 		return
 	status = "starting"
 	_pid = OS.create_process(server, ["-m", model, "--host", "127.0.0.1", "--port", str(config.port),
-		"-t", str(config.threads), "-c", str(config.context), "-np", "2", "--log-disable", "--no-webui"])
+		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "2",
+		"--fit-target", str(config.keep_vram_free_mb), "--log-disable", "--no-webui"])
 	for i in 120:  # up to 60 s
 		await get_tree().create_timer(0.5, true, false, true).timeout
 		var reply := await _request("/health", HTTPClient.METHOD_GET, "")
@@ -56,7 +63,10 @@ func chat(body: Dictionary, slot: int) -> String:
 	body.id_slot = slot
 	body.cache_prompt = true
 	body.chat_template_kwargs = {"enable_thinking": false}  # Qwen3.5: answer directly, no hidden reasoning
-	var reply: Variant = JSON.parse_string(await _request("/v1/chat/completions", HTTPClient.METHOD_POST, JSON.stringify(body)))
+	var json := JSON.new()
+	if json.parse(await _request("/v1/chat/completions", HTTPClient.METHOD_POST, JSON.stringify(body))) != OK:
+		return ""  # server busy/stopped: the dialogue box shows "..."
+	var reply: Variant = json.data
 	if reply is Dictionary and reply.has("choices"):
 		return str(reply.choices[0].message.content)
 	return ""

@@ -62,7 +62,7 @@ func is_open() -> bool:
 
 
 func can_type() -> bool:
-	return _npc != null and not _npc.talk.is_empty() and Llm.config.get("enabled", false)
+	return _npc != null and not _npc.talk.is_empty() and Llm.status in ["starting", "ready"]
 
 
 ## Free talk: the AI picks which allowed event (if any) happened, memory updates, then the character replies.

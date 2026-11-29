@@ -31,7 +31,7 @@ Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more 
 | M0.5.3 | Stylized look v1: toon shading, waving water, fog; FPS probe | 🔨 | Screenshot looks "anime-ish", FPS ≥ 45 |
 | M0.5.4 | Combat toy: punch, dodge, 1 enemy type with telegraphed attacks; health in `src/sim` | 🔨 | `test_combat.gd` passes and a fight feels fair |
 | M0.5.6 | **Character interaction v0** (pulled forward from M1.3/M1.4): memory, utility-AI choices, data-driven dialogue, Harbor Isle + Mira/Rook/Tess tiny example | 🔨 | `test_npcs.gd` passes; you say what *should* happen in each story |
-| M0.5.7 | **AI talk v0** (local LLM): press T in a conversation, type anything; the model picks one allowed event (→ memory) and replies in character. Runs offline, model in the repo (Git LFS) | 🔨 | `test_llm.gd` passes; you try it and say what characters *should* understand |
+| M0.5.7 | **AI talk v0** (local LLM): press T in a conversation, type anything; the model picks one allowed event (→ memory) and replies in character. Runs offline, models in the repo (Git LFS). Scales per PC: 2B on median Steam PC (GPU via Vulkan), 0.8B on low-end PCs, off switch | 🔨 | `test_llm.gd` passes; you try it and say what characters *should* understand |
 | M0.5.5 | Tuning pass from your review + **engine checkpoint** (spec §8.5: stay on Godot?) | ⏳ | You sign off on "fun at tiny scale" |
 
 **Est. remaining:** 10–25 h (mostly your playtesting).
@@ -84,8 +84,8 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 
 | # | Milestone |
 |---|-----------|
-| M4.1 | Optimization pass (min spec = the 2017 MacBook) |
-| M4.2 | Windows export + testing on a real Windows PC. **Gotcha:** add `*.json` to the export "include" filter or data files won't ship |
+| M4.1 | Optimization pass. Targets: good on the median Steam PC; still runs well on a low-end gaming PC (≈ the 2017 MacBook) |
+| M4.2 | Windows export + testing on a real Windows PC (incl. the untested Vulkan AI server and its speed on a median PC). **Gotchas:** add `*.json` to the export "include" filter; copy `llm/` next to the .exe; ship the MSVC++ runtime |
 | M4.3 | Store page (guardian-owned account), demo, wishlists |
 | M4.4 | Beta → bugfix → launch |
 | Post | Online co-op → consoles → macOS → mobile evaluation (spec §3.E) |
@@ -93,6 +93,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-29: Targets set: median Steam PC = good, low-end gaming PC = must run. AI tiers: Qwen3.5-2B (12/12 events right, better replies; ~4 s/label + 11-20 s/reply on the dev Mac, est. ~1 s on an RTX 3060) for median+ PCs, 0.8B for low-end. Windows Vulkan llama-server added (untested).
 - 2026-11-29: M0.5.7 AI talk v0. Bake-off on the 2017 MacBook (12 test lines, "which event did the player do?"): LFM2.5-350M 3/12, Qwen2.5-0.5B 7/12, LFM2.5-1.2B 6/12 (6 s), **Qwen3.5-0.8B 11/12 in ~1 s** → chosen (Apache-2.0, 533 MB).
 - 2026-11-29: M0.5.6 character interaction v0 built (memory, brain, dialogue; 3 characters; Harbor Isle).
 - 2026-11-29: Roadmap created. M0.1–M0.2 done; M0.5.1–M0.5.4 built in one pass, awaiting review.

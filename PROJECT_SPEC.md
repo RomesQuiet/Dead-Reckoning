@@ -400,6 +400,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-11-29 | — | Workflow: Claude builds all scenes/code; developer only reviews. Memory lives in the .md files. Pushes via GitHub Desktop. | Developer | Recorded in CLAUDE.md. |
 | 2026-11-29 | — | Milestone plan lives in `ROADMAP.md`; every milestone must pass tests incl. physics checks. "Always check the physics." | Developer | Recorded in CLAUDE.md + ROADMAP.md. |
 | 2026-11-29 | Q22 | **Local LLM talk is in now (v0)**, optional (`data/llm/config.json` "enabled"). Developer asked for "something really light that has orders, an input window to really talk to NPCs, comes in the repo". | Developer | Model chosen by bake-off on the 2017 MacBook (see ROADMAP M0.5.7). Guardrail from §2 kept: the LLM only *picks* one of a character's allowed events; the game owns the numbers and the Utility AI still decides. |
+| 2026-11-29 | — | **Performance targets:** the Mac is for development only. Good performance on the **median Steam PC**; must still run on a **low-end gaming PC** ("one that plays Fortnite must play ours"); AI must not lock anyone out. | Developer | AI scales by tier (2B on median+, 0.8B on low-end, off switch); AI only runs while the world is paused in a conversation. |
 | | | | | |
 
 ---

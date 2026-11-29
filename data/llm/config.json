@@ -1,9 +1,15 @@
 {
-	"enabled": true,
-	"server_macos": "res://llm/bin/mac-x64/llama-server",
-	"model": "res://llm/models/qwen3.5-0.8b-q4_k_m.gguf",
+	"quality": "auto",
+	"servers": {
+		"macOS": "res://llm/bin/mac-x64/llama-server",
+		"Windows": "res://llm/bin/win-x64/llama-server.exe"
+	},
+	"tiers": {
+		"low": {"model": "res://llm/models/qwen3.5-0.8b-q4_k_m.gguf"},
+		"high": {"model": "res://llm/models/qwen3.5-2b-q4_k_m.gguf", "min_ram_gb": 12, "min_logical_cores": 8}
+	},
+	"keep_vram_free_mb": 2048,
 	"port": 8089,
-	"threads": 2,
 	"context": 4096,
 	"reply_tokens": 40,
 	"history_turns": 3,
