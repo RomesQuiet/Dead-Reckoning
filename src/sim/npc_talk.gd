@@ -1,0 +1,108 @@
+extends RefCounted
+## Free-text talk with a character through the local LLM (see src/view/llm.gd).
+## Two small requests per line the player types:
+##   1. label: the LLM may ONLY pick one of the character's allowed events (data/npcs/<id>.json "talk.events")
+##      or "none". The game then writes that event's fixed weights into memory -- the LLM never sets numbers,
+##      and the Utility AI (brain.gd) still makes every decision (spec §2 guardrail).
+##   2. reply: the LLM writes what the character says, fed with its persona, memories and the global rules.
+## Everything here is pure (builds request bodies, checks results) so it is testable without the model.
+
+const Dialogue := preload("res://src/sim/dialogue.gd")
+
+
+## Request body for step 1. Response = a JSON string like "promise".
+static func label_request(talk: Dictionary, name: String, text: String) -> Dictionary:
+	var system := "Label the player's message to %s. %s\n" % [name, talk.situation]
+	for label: String in talk.events:
+		system += "%s = %s\n" % [label, talk.events[label].means]
+	system += "none = anything else (questions, greetings, small talk)\nAnswer with the label only."
+	var messages: Array = [{"role": "system", "content": system}]
+	messages += _turn("Hi!", JSON.stringify("none"))
+	for label: String in talk.events:
+		messages += _turn(talk.events[label].example, JSON.stringify(label))
+	messages.append({"role": "user", "content": text})
+	return {"messages": messages, "temperature": 0.0, "max_tokens": 8,
+		"response_format": {"type": "json_schema", "json_schema": {"schema": {"type": "string", "enum": labels(talk)}}}}
+
+
+static func labels(talk: Dictionary) -> Array:
+	return ["none"] + talk.events.keys()
+
+
+## Turns the raw step-1 answer into a safe label. Anything unexpected becomes "none" (trust boundary).
+static func parse_label(talk: Dictionary, raw: String) -> String:
+	var json := JSON.new()
+	if json.parse(raw) != OK:
+		return "none"
+	return json.data if json.data is String and json.data in labels(talk) else "none"
+
+
+## Writes the event's fixed weights into memory, once per event. Returns what was remembered ({} = nothing).
+static func apply(talk: Dictionary, label: String, memory: RefCounted) -> Dictionary:
+	if not talk.events.has(label):
+		return {}
+	var remember: Dictionary = {}
+	for event: String in talk.events[label].remember:
+		if not memory.has(event):
+			remember[event] = talk.events[label].remember[event]
+	Dialogue.choose({"remember": remember}, memory)
+	return remember
+
+
+## Request body for step 2. history = [[player_line, reply], ...], oldest first.
+static func reply_request(talk: Dictionary, name: String, memory: RefCounted, config: Dictionary,
+		history: Array, text: String, label: String) -> Dictionary:
+	# Fixed parts first, changing parts (memory) only in the LAST message: the server can then reuse its
+	# cached copy of everything before it (this model can't reuse a cache that changes in the middle).
+	var system := "You are %s, %s\n%s\nRules: %s" % [name, talk.persona, talk.situation, config.rules]
+	var now := memory_lines(memory, config.memory_text)
+	if talk.events.has(label):
+		now += " What the player just did: %s." % talk.events[label].means
+	var messages: Array = [{"role": "system", "content": system}]
+	for pair: Array in history.slice(-int(config.history_turns)):
+		messages += _turn(pair[0], pair[1])
+	messages.append({"role": "user", "content": "[%s]\n%s" % [now, text]})
+	return {"messages": messages, "temperature": 0.7, "max_tokens": int(config.reply_tokens)}
+
+
+## Memories about the player as plain sentences, plus one clear feeling (tiny models need it spelled out).
+static func memory_lines(memory: RefCounted, memory_text: Dictionary) -> String:
+	var lines := ""
+	for e: Dictionary in memory.entries:
+		if e.about == "player":
+			lines += memory_text.get(e.event, "Memory: " + e.event.replace("_", " ") + ".") + " "
+	var opinion: float = memory.opinion_of("player")
+	if lines == "":
+		return "You just met the player. You feel unsure about them."
+	if opinion >= 20:
+		return lines + "You really like and trust the player."
+	if opinion >= 5:
+		return lines + "You like the player."
+	if opinion <= -20:
+		return lines + "You are angry at the player and don't trust them."
+	if opinion <= -5:
+		return lines + "You don't like the player."
+	return lines + "You feel unsure about the player."
+
+
+## Makes a reply safe to show: no "Name:" prefix, no emojis/symbols the font can't draw, no half sentence
+## (replies are cut at reply_tokens), max ~240 chars.
+static func clean(text: String, name: String) -> String:
+	text = text.strip_edges()
+	if text.begins_with(name + ":"):
+		text = text.substr(name.length() + 1)
+	var out := ""
+	for i in text.length():
+		if text.unicode_at(i) < 0x2070:  # Latin + accents + punctuation (EN/PT); drops emoji and symbols
+			out += text[i]
+	out = out.replace("\n", " ").strip_edges().trim_prefix("\"").trim_suffix("\"").strip_edges()
+	if out.length() > 240:
+		out = out.substr(0, 240)
+	var end := maxi(maxi(out.rfind("."), out.rfind("!")), out.rfind("?"))
+	if end > 0 and end < out.length() - 1:
+		out = out.substr(0, end + 1)  # drop the cut-off half sentence
+	return out.strip_edges()
+
+
+static func _turn(user: String, assistant: String) -> Array:
+	return [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]

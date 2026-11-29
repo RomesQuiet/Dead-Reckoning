@@ -1,0 +1,21 @@
+{
+	"enabled": true,
+	"server_macos": "res://llm/bin/mac-x64/llama-server",
+	"model": "res://llm/models/qwen3.5-0.8b-q4_k_m.gguf",
+	"port": 8089,
+	"threads": 2,
+	"context": 4096,
+	"reply_tokens": 40,
+	"history_turns": 3,
+	"rules": "Stay in character. Never say you are an AI or a model. Family-friendly: no swearing, only cartoon fighting. No emojis. Answer in 1 or 2 short sentences, in the same language the player used.",
+	"memory_text": {
+		"hit_me": "The player hit you.",
+		"promised_help": "The player promised to deal with the Brawler.",
+		"refused_help": "The player refused to help you.",
+		"defeated_brawler": "You saw the player knock out the Brawler.",
+		"defeated_rook": "You saw the player knock out Captain Rook.",
+		"insulted": "The player insulted you.",
+		"joined_crew": "The player joined your crew.",
+		"thanked": "The player thanked you politely."
+	}
+}

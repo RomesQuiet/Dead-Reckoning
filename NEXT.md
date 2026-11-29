@@ -10,7 +10,12 @@
       1. Promise Mira help → she *chooses* to throw stones at the Brawler during your fight → she saw you win → thanks you, walks up to you.
       2. Insult Rook → nobody scripts it, he *chooses* to attack (brave + aggressive + dislikes you) → timid Tess *chooses* to flee.
       3. Knock Rook out → he respects strength (+40) → offers the crew again; Tess saw it and talks about it.
-  - Tests: 52 checks across 4 files, all pass. FPS 82–117.
-- **Awaiting developer:** play the 3 stories and say what *should* happen (that becomes the design for M1.3/M1.4).
+  - **M0.5.7 AI talk v0** (local LLM, offline, in the repo via Git LFS):
+    - In any conversation with Mira/Rook/Tess press **T**, type anything (EN or PT), Enter. The model (Qwen3.5-0.8B, 533 MB, via llama.cpp) first picks which of the character's allowed events you did (or none) → the game writes that memory (shown as "(Mira will remember that: promised help +10)"), then replies in character.
+    - So typing "I'll beat the Brawler for you" = same effect as the scripted choice (Mira then helps in the fight); insulting Rook makes him remember it (his own AI then chooses to attack).
+    - Orders: global rules + memory sentences in `data/llm/config.json`; each character's persona and allowed events in the `"talk"` block of `data/npcs/<id>.json`.
+    - Speed on the 2017 MacBook: first line ~5-9 s, then ~3-5 s (slower when it's hot). FPS with the server idle: 88-120.
+  - Tests: ~71 checks across 5 files, all pass (`test_llm.gd` uses the real model, ~30 s).
+- **Awaiting developer:** play the 3 stories and say what *should* happen; try AI talk (T) and say what characters should understand / which events each one should have.
 - **Next:** apply that feedback; then M0.5.5 tuning + engine checkpoint; then Phase 1 (M1.1 data layer + save/load — memories must be saved!).
-- **Known limits:** memories never fade; witnesses assume the player caused events; "joined the crew" has no effect yet (M2.5); dialogue choices are keys 1-4 only (no controller yet); labels are small from far away; save/load doesn't exist, so memories reset when you quit.
+- **Known limits:** AI talk is macOS-Intel only so far (Windows build at M4.2); replies are sometimes odd (0.8B model) and drift to Brazilian Portuguese; each event is remembered once; free talk history resets when you leave; memories never fade; witnesses assume the player caused events; "joined the crew" has no effect yet (M2.5); dialogue choices are keys 1-4 only (no controller yet); labels are small from far away; save/load doesn't exist, so memories reset when you quit.

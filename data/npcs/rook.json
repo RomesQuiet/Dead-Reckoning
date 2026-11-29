@@ -2,7 +2,12 @@
 	"id": "rook",
 	"name": "Captain Rook",
 	"color": "#26335e",
-	"traits": {"bravery": 0.9, "aggression": 0.9, "kindness": 0.3, "curiosity": 0.4},
+	"traits": {
+		"bravery": 0.9,
+		"aggression": 0.9,
+		"kindness": 0.3,
+		"curiosity": 0.4
+	},
 	"actions": "res://data/ai/townsfolk.json",
 	"dialogue": "res://data/dialogue/rook.json",
 	"max_health": 120,
@@ -15,5 +20,27 @@
 	"attack_knockback": 7.0,
 	"help_damage": 8,
 	"respawn_time": 5.0,
-	"reactions": {"defeated_rook": 40}
+	"reactions": {
+		"defeated_rook": 40
+	},
+	"talk": {
+		"persona": "Captain Rook, a proud and tough pirate captain on Harbor Isle. You respect strength and hate weakness.",
+		"situation": "You are looking for strong fighters to join your crew.",
+		"events": {
+			"join": {
+				"means": "the player agrees to join your crew",
+				"example": "Count me in, captain.",
+				"remember": {
+					"joined_crew": 15
+				}
+			},
+			"insult": {
+				"means": "the player is rude, mocks you or your crew",
+				"example": "Your crew is a joke.",
+				"remember": {
+					"insulted": -30
+				}
+			}
+		}
+	}
 }

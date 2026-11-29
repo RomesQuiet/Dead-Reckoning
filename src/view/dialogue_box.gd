@@ -1,24 +1,47 @@
 extends PanelContainer
-## Shows a conversation; the player picks with keys 1-4 (Esc leaves). The world pauses while it's open.
-## All logic is in src/sim/dialogue.gd; this only displays it.
+## Shows a conversation; the player picks with keys 1-4, or presses T to type freely (AI talk), Esc leaves.
+## The world pauses while it's open. Logic: src/sim/dialogue.gd (scripted) and src/sim/npc_talk.gd (AI).
 
 const Dialogue := preload("res://src/sim/dialogue.gd")
+const NpcTalk := preload("res://src/sim/npc_talk.gd")
+const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
+const REPLY_SLOT := 1
 
 var _npc: Node
 var _choices: Array = []
+var _history: Array = []  ## [[player line, reply], ...] for this conversation only
+var _busy := false  ## waiting for the AI
 
-@onready var _label: Label = $Label
+@onready var _label: Label = $Box/Label
+@onready var _text_box: LineEdit = $Box/Input
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # keep working while the world is paused
 	visible = false
+	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
 
 
 func open(npc: Node) -> void:
 	_npc = npc
+	_history = []
 	get_tree().paused = true
+	Engine.max_fps = 10  # world is frozen anyway; frees the 2-core CPU for the AI (14 s -> ~4 s per reply)
 	_show(Dialogue.start_node(npc.dialogue, npc.memory))
+	if can_type() and Llm.is_ready():
+		_warm_up(npc)
+
+
+## Pre-loads this character's prompts into the AI (1-token answers) while the player reads, so typing is faster.
+## (Warming up earlier, while walking, was tried: with the world running the AI gets ~1/3 speed and FPS dips.)
+## shortcut: first line ~6-9 s on the 2017 MacBook; save/restore slot caches per character if it bothers.
+func _warm_up(npc: Node) -> void:
+	var label_body := NpcTalk.label_request(npc.talk, npc.display_name, "Hi")
+	label_body.max_tokens = 1
+	await Llm.chat(label_body, LABEL_SLOT)  # one at a time: 2 cores can't do both faster
+	var reply_body := NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, [], "Hi", "none")
+	reply_body.max_tokens = 1
+	Llm.chat(reply_body, REPLY_SLOT)
 
 
 func choose(index: int) -> void:
@@ -28,12 +51,49 @@ func choose(index: int) -> void:
 
 func close() -> void:
 	visible = false
+	_text_box.visible = false
 	_npc = null
 	get_tree().paused = false
+	Engine.max_fps = 0
 
 
 func is_open() -> bool:
 	return visible
+
+
+func can_type() -> bool:
+	return _npc != null and not _npc.talk.is_empty() and Llm.config.get("enabled", false)
+
+
+## Free talk: the AI picks which allowed event (if any) happened, memory updates, then the character replies.
+func say(text: String) -> void:
+	text = text.strip_edges()
+	if text == "" or _busy or not _npc:
+		return
+	var npc := _npc
+	_text_box.clear()
+	if not Llm.is_ready():
+		_label.text = "%s doesn't seem to hear you.  (AI: %s, try again in a few seconds)" % [npc.display_name, Llm.status]
+		return
+	_busy = true
+	_text_box.editable = false
+	_label.text = "You:  %s\n\n%s is thinking..." % [text, npc.display_name]
+	var label := NpcTalk.parse_label(npc.talk, await Llm.chat(NpcTalk.label_request(npc.talk, npc.display_name, text), LABEL_SLOT))
+	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
+	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
+		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label), REPLY_SLOT), npc.display_name)
+	_busy = false
+	_text_box.editable = true
+	if _npc != npc:
+		return  # conversation was closed while it was thinking
+	if reply == "":
+		reply = "..."
+	_history.append([text, reply])
+	var note := ""
+	for event: String in remembered:
+		note += "\n   (%s will remember that: %s %+d)" % [npc.display_name, event.replace("_", " "), remembered[event]]
+	_label.text = "You:  %s\n%s:  %s%s" % [text, npc.display_name, reply, note]
+	_text_box.edit()
 
 
 func _show(node_id: String) -> void:
@@ -46,18 +106,35 @@ func _show(node_id: String) -> void:
 	var text: String = "%s:  %s\n" % [_npc.display_name, _npc.dialogue.nodes[node_id].text]
 	for i in _choices.size():
 		text += "\n   %d)  %s" % [i + 1, _choices[i].text]
+	if can_type():
+		text += "\n   T)  Say something (type)"
 	_label.text = text
 	visible = true
 
 
+func _type() -> void:
+	_choices = []
+	_text_box.visible = true
+	_text_box.edit()
+
+
+func _input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):  # before the text box sees it: one Esc always leaves
+		close()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _text_box.visible:
+		return  # typing: number keys go into the text box
+	if event.is_action_pressed("type_message") and can_type():
+		_type()
+		get_viewport().set_input_as_handled()
 		return
 	for i in 4:
 		if event.is_action_pressed("choice_%d" % (i + 1)):
 			choose(i)
 			get_viewport().set_input_as_handled()
 			return
-	if event.is_action_pressed("ui_cancel"):
-		close()
-		get_viewport().set_input_as_handled()

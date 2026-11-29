@@ -2,7 +2,12 @@
 	"id": "tess",
 	"name": "Tess",
 	"color": "#33b3a6",
-	"traits": {"bravery": 0.2, "aggression": 0.1, "kindness": 0.6, "curiosity": 0.8},
+	"traits": {
+		"bravery": 0.2,
+		"aggression": 0.1,
+		"kindness": 0.6,
+		"curiosity": 0.8
+	},
 	"actions": "res://data/ai/townsfolk.json",
 	"dialogue": "res://data/dialogue/tess.json",
 	"max_health": 50,
@@ -15,5 +20,29 @@
 	"attack_knockback": 3.0,
 	"help_damage": 4,
 	"respawn_time": 6.0,
-	"reactions": {"hit_me": -20, "defeated_rook": 10, "defeated_brawler": 5}
+	"reactions": {
+		"hit_me": -20,
+		"defeated_rook": 10,
+		"defeated_brawler": 5
+	},
+	"talk": {
+		"persona": "a cheerful dock worker on Harbor Isle. You are friendly but timid, and you love gossip.",
+		"situation": "Captain Rook is proud and hits hard; you warn visitors about him.",
+		"events": {
+			"thank": {
+				"means": "the player thanks you or is polite and kind",
+				"example": "Thanks for the tip!",
+				"remember": {
+					"thanked": 5
+				}
+			},
+			"insult": {
+				"means": "the player is rude, mean or calls you names",
+				"example": "Nobody asked you.",
+				"remember": {
+					"insulted": -20
+				}
+			}
+		}
+	}
 }

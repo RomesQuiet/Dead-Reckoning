@@ -1,0 +1,90 @@
+extends Node
+## Runs the local language model (llama.cpp's llama-server + a tiny model from llm/) next to the game
+## and talks to it over http://127.0.0.1. Autoload "Llm". Settings and the global "orders" for every
+## character live in data/llm/config.json ("enabled": false turns AI talk off; scripted dialogue still works).
+## Offline: the server only listens on this computer.
+
+const Data := preload("res://src/sim/data.gd")
+
+var config: Dictionary = Data.load_json("res://data/llm/config.json")
+var status: String = "off"  ## "off" | "starting" | "ready" | "failed: <why>"
+var _pid: int = -1
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS  # must answer while the dialogue box pauses the world
+	if DisplayServer.get_name() != "headless":  # tests start it themselves (tests/test_llm.gd)
+		start()
+
+
+func is_ready() -> bool:
+	return status == "ready"
+
+
+## Starts the server in the background and waits (async) until it answers.
+func start() -> void:
+	if status in ["starting", "ready"]:
+		return
+	if not config.get("enabled", false):
+		status = "failed: disabled in data/llm/config.json"
+		return
+	if OS.get_name() != "macOS":
+		status = "failed: no server for %s yet" % OS.get_name()  # shortcut: macOS Intel only; add Windows build at M4.2
+		return
+	var server := ProjectSettings.globalize_path(config.server_macos)
+	var model := ProjectSettings.globalize_path(config.model)
+	if not FileAccess.file_exists(server) or not FileAccess.file_exists(model):
+		status = "failed: missing llm/ files (Git LFS not pulled?)"
+		return
+	status = "starting"
+	_pid = OS.create_process(server, ["-m", model, "--host", "127.0.0.1", "--port", str(config.port),
+		"-t", str(config.threads), "-c", str(config.context), "-np", "2", "--log-disable", "--no-webui"])
+	for i in 120:  # up to 60 s
+		await get_tree().create_timer(0.5, true, false, true).timeout
+		var reply := await _request("/health", HTTPClient.METHOD_GET, "")
+		if reply.contains("ok"):
+			status = "ready"
+			return
+	status = "failed: server did not start"
+
+
+## Sends a chat request (see src/sim/npc_talk.gd) and returns the text answer, or "" if anything failed.
+## slot: each kind of request keeps its own slot so the server can reuse its cached prompt (much faster).
+func chat(body: Dictionary, slot: int) -> String:
+	if not is_ready():
+		return ""
+	body.id_slot = slot
+	body.cache_prompt = true
+	body.chat_template_kwargs = {"enable_thinking": false}  # Qwen3.5: answer directly, no hidden reasoning
+	var reply: Variant = JSON.parse_string(await _request("/v1/chat/completions", HTTPClient.METHOD_POST, JSON.stringify(body)))
+	if reply is Dictionary and reply.has("choices"):
+		return str(reply.choices[0].message.content)
+	return ""
+
+
+func stop() -> void:
+	if _pid > 0:
+		OS.kill(_pid)
+	_pid = -1
+	status = "off"
+
+
+func pid() -> int:
+	return _pid
+
+
+func _exit_tree() -> void:
+	stop()  # shortcut: if the game is force-killed the server keeps running until logout; add a watchdog if it bites
+
+
+func _request(path: String, method: int, body: String) -> String:
+	var http := HTTPRequest.new()
+	http.timeout = 60.0
+	add_child(http)
+	var url := "http://127.0.0.1:%d%s" % [config.port, path]
+	if http.request(url, ["Content-Type: application/json"], method, body) != OK:
+		http.queue_free()
+		return ""
+	var result: Array = await http.request_completed
+	http.queue_free()
+	return (result[3] as PackedByteArray).get_string_from_utf8() if result[0] == HTTPRequest.RESULT_SUCCESS else ""

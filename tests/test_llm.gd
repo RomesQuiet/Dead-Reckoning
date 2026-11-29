@@ -1,0 +1,68 @@
+extends "res://tests/test_base.gd"
+## AI talk: the pure rules (no model needed), then the real local model through the real dialogue box.
+## The LLM moves nothing, so there is no physics here; its only effect is a memory event, and what the
+## character then DOES with that memory is already covered by test_npcs.gd (e.g. Mira helps in the fight).
+
+const NpcTalk := preload("res://src/sim/npc_talk.gd")
+const Memory := preload("res://src/sim/memory.gd")
+
+
+func run() -> void:
+	var mira: Node = main.get_node("Mira")
+	var rook: Node = main.get_node("Rook")
+	var llm: Node = root.get_node("Llm")  # autoload (its global name isn't known to --script test files)
+	var config: Dictionary = llm.config
+
+	# 1. Pure rules: the model may only pick allowed labels, and the game owns the numbers.
+	check(NpcTalk.labels(mira.talk) == ["none", "promise", "refuse", "insult"], "Mira's allowed AI labels come from her data")
+	check(NpcTalk.parse_label(mira.talk, "\"attack\"") == "none", "a label outside the list is ignored")
+	check(NpcTalk.parse_label(mira.talk, "garbage{") == "none", "broken model output is ignored")
+	var m := Memory.new()
+	check(NpcTalk.apply(mira.talk, "promise", m).get("promised_help") == 10 and m.opinion_of("player") == 10,
+		"a picked label writes the data's fixed weight into memory")
+	check(NpcTalk.apply(mira.talk, "promise", m).is_empty() and m.opinion_of("player") == 10, "the same event is remembered only once")
+	check(NpcTalk.memory_lines(m, config.memory_text).contains("promised to deal with the Brawler"), "memories become plain sentences for the model")
+	check(NpcTalk.clean("Mira: Hi there! 😊🐟", "Mira") == "Hi there!", "replies lose name prefix and emojis")
+	check(NpcTalk.clean("Thanks! I will help you with the", "Mira") == "Thanks!", "a cut-off half sentence is dropped")
+	var body := NpcTalk.reply_request(mira.talk, "Mira", m, config, [["a", "b"], ["c", "d"], ["e", "f"], ["g", "h"]], "hello", "none")
+	check(body.messages.size() == 1 + 2 * int(config.history_turns) + 1, "only the last %d turns are sent" % config.history_turns)
+	check(body.messages[0].content.contains(config.rules) and body.messages[-1].content.contains("promised to deal"), "orders go in the fixed part, memories in the last message")
+
+	# 2. The real model on this computer.
+	await remove_npcs(["Mira", "Rook"])
+	var t := Time.get_ticks_msec()
+	llm.start()
+	while llm.status == "starting":
+		await wait(10)
+	check(llm.is_ready(), "local AI server starts (%s, %.1f s)" % [llm.status, (Time.get_ticks_msec() - t) / 1000.0])
+	if not llm.is_ready():
+		return
+
+	var box: Node = get_first_node_in_group("dialogue_box")
+	box.open(mira)
+	check(box.can_type(), "dialogue box offers typing to Mira")
+	await create_timer(4.0).timeout  # the player reads Mira's line while the box warms the AI up
+	t = Time.get_ticks_msec()
+	await box.say("Don't worry, I'll beat that Brawler for you!")
+	var secs := (Time.get_ticks_msec() - t) / 1000.0
+	print("      Mira said: ", box.get_node("Box/Label").text.replace("\n", " | "))
+	check(mira.memory.has("promised_help"), "typed promise -> AI picks 'promise' -> Mira remembers promised_help")
+	check(box.get_node("Box/Label").text.contains("Mira:  ") and not box.get_node("Box/Label").text.contains("Mira:  ..."), "Mira answers with real text")
+	check(secs < 12.0, "first typed line takes %.1f s (limit 12, the 2017 MacBook throttles when hot)" % secs)
+	t = Time.get_ticks_msec()
+	await box.say("What's your favourite food?")
+	secs = (Time.get_ticks_msec() - t) / 1000.0
+	check(secs < 9.0, "next line takes %.1f s (limit 9)" % secs)
+	print("      Mira said: ", box.get_node("Box/Label").text.replace("\n", " | "))
+	check(mira.memory.entries.size() == 1, "small talk changes no memory")
+	box.close()
+
+	box.open(rook)
+	await box.say("Your crew is a bunch of clowns.")
+	print("      Rook said: ", box.get_node("Box/Label").text.replace("\n", " | "))
+	check(rook.memory.has("insulted"), "typed insult -> Rook remembers insulted (so his own AI will choose to attack)")
+	box.close()
+
+	llm.stop()
+	await create_timer(1.0).timeout
+	check(await llm._request("/health", HTTPClient.METHOD_GET, "") == "", "AI server is shut down with the game")

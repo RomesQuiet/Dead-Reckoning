@@ -20,16 +20,21 @@ These .md files are the project's memory across sessions and devices. At the end
 - Run game:     `/Applications/Godot.app/Contents/MacOS/Godot --path .`
 - Run tests:    `tests/run_all.sh` (headless, every `tests/test_*.gd`, 120 s timeout each)
 - Visual probe: `Godot --path . --script tests/probe_visual.gd -- /abs/start.png [/abs/harbor.png]` (windowed: prints FPS, saves screenshots; view with Read)
+- Talk probe: `Godot --path . --script tests/probe_talk.gd -- /abs/talk.png "what you type" [seconds before typing]` (windowed: types to Mira via the real box, prints reply + time, screenshot)
 - Tests extend `tests/test_base.gd`: override `run()`, use `await wait(frames)`, `check(ok, msg)`, `await remove_npcs(["KeepThisOne"])`.
 - Layout: `src/sim` = pure logic (no nodes; preload with `const X := preload(...)`, no `class_name`); `src/view` = scenes/UI/VFX; `src/net` = later; `data/` = JSON (load with `src/sim/data.gd`); `tests/`.
 - Characters: ONE script for every NPC, `src/view/npcs/character.gd` (+ `character.tscn`), configured by `data/npcs/<id>.json` (traits, stats, `reactions`, `dialogue`, `actions`). Decisions: `src/sim/brain.gd` scores `data/ai/*.json` actions against `sense()`. Memory: `src/sim/memory.gd` (opinion = sum of weights). Dialogue: `src/sim/dialogue.gd` + `data/dialogue/*.json`; UI `src/view/dialogue_box.gd` (pauses world, keys 1-4).
+- **AI talk (local LLM)**: autoload `Llm` (`src/view/llm.gd`) starts `llm/bin/mac-x64/llama-server` with `llm/models/qwen3.5-0.8b-q4_k_m.gguf` on 127.0.0.1:8089 (not in headless runs; tests call `start()`). Settings + global orders (rules, memory sentences): `data/llm/config.json`. Per character: `"talk"` block in `data/npcs/<id>.json` (persona, situation, allowed `events` with `means`/`example`/`remember`). Pipeline in `src/sim/npc_talk.gd`: (1) label = model picks ONE allowed event via JSON-schema enum (slot 0), game writes the data's fixed weights into memory; (2) reply in character (slot 1). The LLM never sets numbers or actions (spec §2 guardrail). UI: dialogue box, T = type, Enter = send.
+- AI speed gotchas (2017 MacBook, 2 cores): `-t 2` is fastest; this model can't reuse a cache that changes mid-prompt, so keep fixed text first and memories in the LAST message; one slot per request kind; cap FPS to 10 while a conversation is open; warm up on open (warming while walking was tried: AI gets 1/3 speed, FPS dips to 42). Expect first line ~5-9 s, then ~3-5 s.
+- Git LFS: `*.gguf` is LFS (`.gitattributes`). Terminal git needs `git-lfs` on PATH: GitHub Desktop ships one at `/Applications/GitHub Desktop.app/Contents/Resources/app/git/libexec/git-core/git-lfs` (symlink it into a PATH dir for commits). `llm/.gdignore` keeps Godot from scanning the folder.
+- `--script` test files can't use autoload names (`Llm`): use `root.get_node("Llm")`.
 - Groups: `player`, `boat`, `npc` (all characters, punchable), `enemy` (= hostile RIGHT NOW, i.e. action attack_player), `dialogue_box`. Characters are leashed 15 units to home; world events reach characters within 25 via `call_group("npc", "witness", ...)`.
 - Physics layers: 1 world · 2 player · 3 boats · 4 characters (enemies/NPCs). Masks: player 13 (world, boats, characters), boat 11 (world, player, characters), enemy 15 (all), camera spring arm 1.
 - Water: visual wave shader `src/view/water.gdshader`; physics uses flat `WATER_LEVEL = -0.4` (player.gd); sea floor top at -1.2; boats locked to y = -0.3, world radius 190.
 - Input: only use ACTIONS (see `src/view/input_setup.gd`), never raw keys.
 - Lighting gotchas (Compatibility + toon): keep `specular_mode = 2` on matte materials, sun energy 0.7, sky ambient 0.25, no filmic tonemap (it washes out at default white).
-- Export gotcha (M4.2): add `*.json` to export include filter or data files won't ship.
+- Export gotcha (M4.2): add `*.json` to export include filter or data files won't ship; `llm/` must be copied next to the exported game (it's outside res:// packing; server path uses `globalize_path`).
 - Rules: data-driven (stats in `data/`), small steps, one system at a time, commit per milestone, no custom 3D modeling (spec Section 4).
 
 ## Current state
-- Phase 0 done. Phase 0.5: M0.5.1–M0.5.4 and M0.5.6 (character interaction v0) built, awaiting developer review of what *should* happen in the character stories. Next: M0.5.5 tuning + engine checkpoint. See `NEXT.md`.
+- Phase 0 done. Phase 0.5: M0.5.1–M0.5.4, M0.5.6 (character interaction v0) and M0.5.7 (AI talk v0) built, awaiting developer review. Next: M0.5.5 tuning + engine checkpoint. See `NEXT.md`.

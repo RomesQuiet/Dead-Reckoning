@@ -22,6 +22,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 [autoload]
 
 InputSetup="*res://src/view/input_setup.gd"
+Llm="*res://src/view/llm.gd"
 
 [display]
 

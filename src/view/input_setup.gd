@@ -24,6 +24,7 @@ func _enter_tree() -> void:
 	_add_key_action("choice_2", KEY_2)
 	_add_key_action("choice_3", KEY_3)
 	_add_key_action("choice_4", KEY_4)
+	_add_key_action("type_message", KEY_T)  # talk freely to a character (AI)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
 	_add_key_action("look_left", KEY_LEFT)

@@ -21,6 +21,7 @@ var display_name: String
 var health: Health
 var memory: Memory = Memory.new()
 var dialogue: Dictionary = {}
+var talk: Dictionary = {}  ## free-text AI talk: persona + allowed events (see src/sim/npc_talk.gd)
 var action: String = "idle"  ## the current decision: an id from data/ai/*.json
 var knocked_out: bool = false
 var _stats: Dictionary
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_actions = Data.load_json(_stats.actions).actions
 	if _stats.has("dialogue"):
 		dialogue = Data.load_json(_stats.dialogue)
+	talk = _stats.get("talk", {})
 	health = Health.new(int(_stats.max_health))
 	_home = global_position
 	_color = Color(_stats.color)

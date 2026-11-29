@@ -399,6 +399,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-11-29 | — | Godot 4.6 (GDScript) is the working engine; developer installed it and proceeded. | Developer (implicit) | Re-evaluate at end of Phase 0.5. |
 | 2026-11-29 | — | Workflow: Claude builds all scenes/code; developer only reviews. Memory lives in the .md files. Pushes via GitHub Desktop. | Developer | Recorded in CLAUDE.md. |
 | 2026-11-29 | — | Milestone plan lives in `ROADMAP.md`; every milestone must pass tests incl. physics checks. "Always check the physics." | Developer | Recorded in CLAUDE.md + ROADMAP.md. |
+| 2026-11-29 | Q22 | **Local LLM talk is in now (v0)**, optional (`data/llm/config.json` "enabled"). Developer asked for "something really light that has orders, an input window to really talk to NPCs, comes in the repo". | Developer | Model chosen by bake-off on the 2017 MacBook (see ROADMAP M0.5.7). Guardrail from §2 kept: the LLM only *picks* one of a character's allowed events; the game owns the numbers and the Utility AI still decides. |
 | | | | | |
 
 ---
