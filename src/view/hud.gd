@@ -1,6 +1,8 @@
 extends Label
-## Tiny debug HUD: controls reminder + FPS, so every review build shows its state.
+## Tiny debug HUD: controls reminder, player health and FPS, so every review build shows its state.
 
 
 func _process(_delta: float) -> void:
-	text = "WASD move | Shift run | Space jump | Mouse look | E board/leave boat | Esc free mouse\nFPS: %d" % Engine.get_frames_per_second()
+	var player := get_tree().get_first_node_in_group("player")
+	text = ("WASD move | Shift run | Space jump | Click/F punch | Right-click/Q dodge | E boat | Esc free mouse\n"
+		+ "HP: %d/%d    FPS: %d" % [player.health.current, player.health.maximum, Engine.get_frames_per_second()])

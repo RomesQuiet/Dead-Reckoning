@@ -1,0 +1,73 @@
+extends "res://tests/test_base.gd"
+## Health rules, punch hit/miss, dodge invulnerability, enemy attack, death and respawn.
+
+const Health := preload("res://src/sim/health.gd")
+
+
+func run() -> void:
+	# Pure sim logic, no scene needed.
+	var h := Health.new(50)
+	check(h.take_damage(20) and h.current == 30, "damage lowers health")
+	h.invulnerable = true
+	check(not h.take_damage(20) and h.current == 30, "invulnerable blocks damage")
+	h.invulnerable = false
+	h.take_damage(999)
+	check(h.current == 0 and not h.take_damage(5), "health stops at 0; no damage after death")
+
+	# Keep one brawler, frozen so it can't interfere until we want it to.
+	var enemies := get_nodes_in_group("enemy")
+	var brawler: CharacterBody3D = enemies[0]
+	for extra in enemies.slice(1):
+		extra.queue_free()
+	brawler.set_physics_process(false)
+	await wait(30)
+
+	# Punch lands on an enemy in front (player faces -Z at start)...
+	player.global_position = Vector3.ZERO
+	brawler.global_position = Vector3(0, 0, -1.3)
+	await wait(5)
+	await _press("attack")
+	check(brawler.health.current < brawler.health.maximum, "punch hits an enemy in front (%d hp)" % brawler.health.current)
+
+	# ...and misses one behind.
+	var before: int = brawler.health.current
+	brawler.global_position = Vector3(0, 0, 1.3)
+	await wait(30)  # punch cooldown
+	await _press("attack")
+	check(brawler.health.current == before, "punch misses an enemy behind")
+
+	# Dodging makes the player invulnerable, but only while dodging.
+	await _press("dodge")
+	var hp: int = player.health.current
+	player.take_hit(10, brawler.global_position, 0.0)
+	check(player.health.current == hp, "dodging player takes no damage")
+	await wait(40)
+	player.take_hit(10, brawler.global_position, 0.0)
+	check(player.health.current == hp - 10, "after the dodge, hits land again")
+
+	# The enemy chases and hits the player on its own.
+	player.health.heal_full()
+	player.global_position = Vector3.ZERO
+	brawler.global_position = Vector3(8, 0, 0)
+	brawler.set_physics_process(true)
+	await wait(240)
+	check(player.health.current < player.health.maximum, "enemy chases and hits the player (%d hp)" % player.health.current)
+
+	# Enemy dies at 0 and respawns at full health.
+	brawler.take_hit(9999, player.global_position, 0.0)
+	await wait(2)
+	check(not brawler.visible and not brawler.is_in_group("enemy"), "enemy dies at 0 health")
+	await wait(270)  # respawn_time 4 s
+	check(brawler.visible and brawler.health.current == brawler.health.maximum, "enemy respawns at full health")
+
+	# Player death sends you back to the start, healed.
+	player.global_position = Vector3(5, 0, 5)
+	player.take_hit(9999, Vector3.ZERO, 0.0)
+	await wait(2)
+	check(player.global_position.length() < 0.5 and player.health.current == player.health.maximum, "player respawns at start with full health")
+
+
+func _press(action: StringName) -> void:
+	Input.action_press(action)
+	await wait(2)
+	Input.action_release(action)

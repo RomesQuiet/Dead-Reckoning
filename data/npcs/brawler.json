@@ -1,0 +1,12 @@
+{
+	"name": "Brawler",
+	"max_health": 100,
+	"move_speed": 3.5,
+	"aggro_range": 12.0,
+	"attack_range": 1.6,
+	"attack_windup": 0.5,
+	"attack_cooldown": 1.2,
+	"attack_damage": 10,
+	"attack_knockback": 6.0,
+	"respawn_time": 4.0
+}

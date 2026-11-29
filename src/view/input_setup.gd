@@ -16,6 +16,10 @@ func _enter_tree() -> void:
 	_add_key_action("jump", KEY_SPACE)
 	_add_key_action("sprint", KEY_SHIFT)
 	_add_key_action("interact", KEY_E)
+	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
+	_add_key_action("attack", KEY_F)
+	_add_mouse_action("dodge", MOUSE_BUTTON_RIGHT)
+	_add_key_action("dodge", KEY_Q)  # trackpad-friendly alternative to right-click
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
 	_add_key_action("look_left", KEY_LEFT)
@@ -23,7 +27,8 @@ func _enter_tree() -> void:
 	_add_key_action("look_up", KEY_UP)
 	_add_key_action("look_down", KEY_DOWN)
 
-	# Controller: left stick = move, right stick = look, A = jump, left stick click = sprint
+	# Controller: left stick = move, right stick = look, A = jump, left stick click = sprint,
+	# X = attack, B = dodge, Y = interact
 	_add_axis_action("move_forward", JOY_AXIS_LEFT_Y, -1.0)
 	_add_axis_action("move_back", JOY_AXIS_LEFT_Y, 1.0)
 	_add_axis_action("move_left", JOY_AXIS_LEFT_X, -1.0)
@@ -34,7 +39,9 @@ func _enter_tree() -> void:
 	_add_axis_action("look_down", JOY_AXIS_RIGHT_Y, 1.0)
 	_add_button_action("jump", JOY_BUTTON_A)
 	_add_button_action("sprint", JOY_BUTTON_LEFT_STICK)
-	_add_button_action("interact", JOY_BUTTON_X)
+	_add_button_action("interact", JOY_BUTTON_Y)
+	_add_button_action("attack", JOY_BUTTON_X)
+	_add_button_action("dodge", JOY_BUTTON_B)
 
 
 func _ensure_action(action: StringName) -> void:
@@ -46,6 +53,13 @@ func _add_key_action(action: StringName, keycode: Key) -> void:
 	_ensure_action(action)
 	var event := InputEventKey.new()
 	event.physical_keycode = keycode
+	InputMap.action_add_event(action, event)
+
+
+func _add_mouse_action(action: StringName, button: MouseButton) -> void:
+	_ensure_action(action)
+	var event := InputEventMouseButton.new()
+	event.button_index = button
 	InputMap.action_add_event(action, event)
 
 

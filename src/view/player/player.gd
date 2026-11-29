@@ -1,8 +1,10 @@
 extends CharacterBody3D
-## Third-person player: walk / run / jump, with a camera that orbits the player.
-## PHASE 0 PLACEHOLDER: later, movement decisions will move into src/sim and this
+## Third-person player: walk / run / jump / wade, boat boarding, punch and dodge.
+## PHASE 0 PLACEHOLDER: later, movement and combat rules move into src/sim and this
 ## script will only draw the result (see CLAUDE.md, "sim vs view").
 
+const Health := preload("res://src/sim/health.gd")
+const Data := preload("res://src/sim/data.gd")
 const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
 const RESPAWN_POINT := Vector3.ZERO
 
@@ -15,6 +17,12 @@ const RESPAWN_POINT := Vector3.ZERO
 @export var turn_speed: float = 12.0  ## how fast the model turns toward movement
 @export var water_speed_factor: float = 0.5  ## wading is slower
 
+@export_group("Combat")
+@export var max_health: int = 100
+@export var dodge_speed: float = 16.0
+@export var dodge_time: float = 0.25  ## seconds of dash (and invulnerability)
+@export var dodge_cooldown: float = 0.6
+
 @export_group("Camera")
 @export var mouse_sensitivity: float = 0.003
 @export var stick_sensitivity: float = 2.5
@@ -24,13 +32,21 @@ const RESPAWN_POINT := Vector3.ZERO
 var _yaw: float = 0.0
 var _pitch: float = -0.35
 var _boat: Node3D = null  ## the boat we are driving, or null when on foot
+var health: Health
+var _punch: Dictionary = Data.load_json("res://data/abilities/punch.json")
+var _punch_cooldown_left: float = 0.0
+var _dodge_left: float = 0.0
+var _dodge_cooldown_left: float = 0.0
+var _dodge_direction: Vector3 = Vector3.ZERO
 
 @onready var _pivot: Node3D = $CameraPivot
 @onready var _spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var _model: Node3D = $Model
+@onready var _nose: Node3D = $Model/Nose
 
 
 func _ready() -> void:
+	health = Health.new(max_health)
 	# Stop the camera arm from bumping into the player's own body.
 	_spring_arm.add_excluded_object(get_rid())
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -65,6 +81,8 @@ func _toggle_boat() -> void:
 		if global_position.distance_to(boat.global_position) < 4.5:
 			_boat = boat
 			boat.driver = self
+			_dodge_left = 0.0
+			health.invulnerable = false
 			$CollisionShape3D.disabled = true  # don't shove our own boat
 			velocity = Vector3.ZERO
 			_yaw -= boat.global_rotation.y
@@ -84,30 +102,93 @@ func _physics_process(delta: float) -> void:
 		_respawn()  # fell off the world edge
 		return
 	var in_water := global_position.y < WATER_LEVEL - 0.2  # feet under the surface
+	_punch_cooldown_left = maxf(_punch_cooldown_left - delta, 0.0)
+	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
+
+	# Move relative to where the camera is looking (not relative to the player).
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction := Basis(Vector3.UP, _yaw) * Vector3(input_dir.x, 0.0, input_dir.y)
 
 	# Gravity and jumping. In water you can always kick up, so you can climb back onto land.
 	if not is_on_floor():
 		velocity += get_gravity() * gravity_scale * delta
 	if Input.is_action_just_pressed("jump") and (is_on_floor() or in_water):
 		velocity.y = jump_velocity
+	if Input.is_action_just_pressed("attack"):
+		_try_punch(direction)
+	if Input.is_action_just_pressed("dodge"):
+		_try_dodge(direction)
 
-	# Move relative to where the camera is looking (not relative to the player).
-	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var direction := Basis(Vector3.UP, _yaw) * Vector3(input_dir.x, 0.0, input_dir.y)
-	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
-	if in_water:
-		speed *= water_speed_factor
-	var target := direction * speed
+	if _dodge_left > 0.0:
+		_dodge_left -= delta
+		velocity.x = _dodge_direction.x * dodge_speed
+		velocity.z = _dodge_direction.z * dodge_speed
+		if _dodge_left <= 0.0:
+			health.invulnerable = false
+	else:
+		var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+		if in_water:
+			speed *= water_speed_factor
+		velocity.x = move_toward(velocity.x, direction.x * speed, acceleration * delta)
+		velocity.z = move_toward(velocity.z, direction.z * speed, acceleration * delta)
 
-	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, target.z, acceleration * delta)
-
-	# Turn the visible model toward where we are going (model faces -Z).
 	if direction.length_squared() > 0.01:
-		var target_angle := atan2(-direction.x, -direction.z)
-		_model.rotation.y = lerp_angle(_model.rotation.y, target_angle, turn_speed * delta)
-
+		_face(direction, turn_speed * delta)
 	move_and_slide()
+
+
+## Turn the visible model toward a direction (model faces -Z). weight 1.0 = snap.
+func _face(direction: Vector3, weight: float) -> void:
+	_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-direction.x, -direction.z), weight)
+
+
+func _try_punch(direction: Vector3) -> void:
+	if _punch_cooldown_left > 0.0:
+		return
+	_punch_cooldown_left = _punch.cooldown
+	if direction.length_squared() > 0.01:
+		_face(direction, 1.0)  # punch where you're steering
+	var forward := -_model.global_basis.z
+	var landed := false
+	for enemy: Node3D in get_tree().get_nodes_in_group("enemy"):
+		var to_enemy := enemy.global_position - global_position
+		to_enemy.y = 0.0
+		if to_enemy.length() <= _punch.reach and forward.dot(to_enemy.normalized()) >= _punch.arc_dot:
+			enemy.take_hit(int(_punch.damage), global_position, _punch.knockback)
+			landed = true
+	var tween := create_tween()  # shortcut: the yellow "nose" box is the fist until real animations (M1.6)
+	tween.tween_property(_nose, "position:z", -0.9, 0.06)
+	tween.tween_property(_nose, "position:z", -0.4, 0.12)
+	if landed:
+		_hit_stop()
+
+
+## A tiny freeze on impact makes hits feel heavy.
+func _hit_stop() -> void:
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(0.06, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+
+func _try_dodge(direction: Vector3) -> void:
+	if _dodge_cooldown_left > 0.0 or not is_on_floor():
+		return
+	_dodge_direction = direction.normalized() if direction.length_squared() > 0.01 else -_model.global_basis.z
+	_dodge_left = dodge_time
+	_dodge_cooldown_left = dodge_time + dodge_cooldown
+	health.invulnerable = true
+
+
+## Called by enemies. Ignored while dodging (health is invulnerable).
+func take_hit(amount: int, from: Vector3, knockback: float) -> void:
+	if not health.take_damage(amount):
+		return
+	if health.current == 0:
+		_respawn()
+		return
+	var push := global_position - from
+	push.y = 0.0
+	velocity += push.normalized() * knockback + Vector3.UP * 3.0
 
 
 func _respawn() -> void:
@@ -115,6 +196,9 @@ func _respawn() -> void:
 		_toggle_boat()
 	global_position = RESPAWN_POINT
 	velocity = Vector3.ZERO
+	_dodge_left = 0.0
+	health.invulnerable = false
+	health.heal_full()
 
 
 func _update_camera_from_sticks(delta: float) -> void:

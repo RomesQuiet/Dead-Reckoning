@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://src/view/hud.gd" id="2_hud"]
 [ext_resource type="PackedScene" path="res://src/view/boat/boat.tscn" id="3_boat"]
 [ext_resource type="Shader" path="res://src/view/water.gdshader" id="4_water"]
+[ext_resource type="PackedScene" path="res://src/view/enemies/brawler.tscn" id="5_brawler"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.25, 0.5, 0.85, 1)
@@ -179,11 +180,17 @@ surface_material_override/0 = SubResource("mat_block")
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, -33)
 
+[node name="Brawler" parent="." instance=ExtResource("5_brawler")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -16)
+
+[node name="BrawlerFarIsland" parent="." instance=ExtResource("5_brawler")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -108)
+
 [node name="HUD" type="CanvasLayer" parent="."]
 
 [node name="Label" type="Label" parent="HUD"]
 offset_left = 16.0
 offset_top = 12.0
-offset_right = 700.0
+offset_right = 1000.0
 offset_bottom = 60.0
 script = ExtResource("2_hud")

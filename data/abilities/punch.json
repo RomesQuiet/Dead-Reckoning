@@ -1,0 +1,8 @@
+{
+	"name": "Punch",
+	"damage": 20,
+	"reach": 1.8,
+	"arc_dot": 0.5,
+	"cooldown": 0.35,
+	"knockback": 6.0
+}
