@@ -44,7 +44,7 @@ func run() -> void:
 		check(FileAccess.file_exists(config.servers[os_name]), "%s AI server is in the repo" % os_name)
 
 	# 2. The real model on this computer.
-	await remove_npcs(["Mira", "Rook"])
+	await remove_npcs(["Mira", "Rook", "Tess"])
 	var t := Time.get_ticks_msec()
 	llm.start()
 	while llm.status == "starting":
@@ -77,6 +77,20 @@ func run() -> void:
 	print("      Rook said: ", box.get_node("Box/Label").text.replace("\n", " | "))
 	check(rook.memory.has("insulted"), "typed insult -> Rook remembers insulted (so his own AI will choose to attack)")
 	box.close()
+
+	# AI reflection with the real model: Mira (promised help, likes you) picks tomorrow's goal.
+	var reflection: Node = root.get_node("Reflection")
+	mira.memory.remember("defeated_brawler", "player", 20)
+	var goal: String = await reflection.reflect(mira)
+	print("      Mira's goal for tomorrow: ", goal)
+	check(goal in ["none", "befriend_player", "keep_distance"] and mira.goal == goal, "reflection gives an allowed goal (%s)" % goal)
+	check(goal == "befriend_player", "grateful Mira chooses to befriend you (model judgement, not guaranteed)")
+	var tess: Node = main.get_node("Tess")
+	tess.memory.remember("hit_me", "player", -20)
+	tess.memory.remember("heard_insulted", "player", -15)
+	goal = await reflection.reflect(tess)
+	print("      Tess's goal for tomorrow: ", goal)
+	check(goal == "keep_distance", "hurt Tess chooses to keep her distance (model judgement)")
 
 	llm.stop()
 	await create_timer(1.0).timeout

@@ -43,6 +43,24 @@
 					"insulted": -20
 				}
 			}
+		},
+		"goals": {
+			"befriend_player": {
+				"means": "you like or trust the player, so stay near them",
+				"boost": {
+					"approach": 0.4
+				},
+				"example": "The player thanked you politely. You like the player.",
+				"feeling": "good"
+			},
+			"keep_distance": {
+				"means": "you dislike or fear the player, so avoid them",
+				"boost": {
+					"avoid": 0.5
+				},
+				"example": "You heard a rumor: The player insulted you. You don't like the player.",
+				"feeling": "bad"
+			}
 		}
 	},
 	"routine": [

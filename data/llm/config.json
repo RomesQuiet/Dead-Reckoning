@@ -10,7 +10,7 @@
 	},
 	"keep_vram_free_mb": 2048,
 	"port": 8089,
-	"context": 4096,
+	"context": 6144,
 	"reply_tokens": 40,
 	"history_turns": 3,
 	"rules": "Stay in character. Never say you are an AI or a model. Family-friendly: no swearing, only cartoon fighting. No emojis. Answer in 1 or 2 short sentences, in the same language the player used.",

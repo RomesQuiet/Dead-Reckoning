@@ -59,6 +59,8 @@ static func memory_from(memory: RefCounted, value: Variant) -> void:
 	for e: Variant in value:
 		if e is Dictionary and e.get("event") is String and e.get("about") is String and (e.get("weight") is float or e.get("weight") is int):
 			memory.remember(e.event, e.about, e.weight)
+			if e.get("minutes") is float or e.get("minutes") is int:
+				memory.entries[-1].minutes = float(e.minutes)  # keep its real age, so fading continues
 
 
 static func number(value: Variant, fallback: float) -> float:

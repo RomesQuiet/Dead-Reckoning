@@ -44,7 +44,7 @@ func start() -> void:
 		return
 	status = "starting"
 	_pid = OS.create_process(server, ["-m", model, "--host", "127.0.0.1", "--port", str(config.port),
-		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "2",
+		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "3",
 		"--fit-target", str(config.keep_vram_free_mb), "--log-disable", "--no-webui"])
 	for i in 120:  # up to 60 s
 		await get_tree().create_timer(0.5, true, false, true).timeout

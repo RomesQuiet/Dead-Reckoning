@@ -70,7 +70,12 @@ static func memory_lines(memory: RefCounted, memory_text: Dictionary) -> String:
 	var lines := ""
 	for e: Dictionary in memory.entries:
 		if e.about == "player":
-			lines += memory_text.get(e.event, "Memory: " + e.event.replace("_", " ") + ".") + " "
+			var event: String = e.event
+			var prefix := ""
+			if event.begins_with("heard_"):
+				event = event.trim_prefix("heard_")
+				prefix = "You heard a rumor: "
+			lines += prefix + memory_text.get(event, "Memory: " + event.replace("_", " ") + ".") + " "
 	var opinion: float = memory.opinion_of("player")
 	if lines == "":
 		return "You just met the player. You feel unsure about them."
@@ -106,3 +111,41 @@ static func clean(text: String, name: String) -> String:
 
 static func _turn(user: String, assistant: String) -> Array:
 	return [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]
+
+
+## AI reflection (once per in-game day): the model picks tomorrow's goal from the character's allowed
+## "talk.goals" (or "none"). A goal only adds score bonuses to actions (brain.gd); it can't force anything.
+static func reflect_request(talk: Dictionary, name: String, memory: RefCounted, config: Dictionary, needs: Dictionary) -> Dictionary:
+	var system := "You are %s, %s\n%s\nThe day is over. Think about the player and choose your goal for tomorrow.\n" % [
+		name, talk.persona, talk.situation]
+	for g: String in talk.goals:
+		system += "%s = %s\n" % [g, talk.goals[g].means]
+	system += "none = carry on as usual\nAnswer with the goal only."
+	var question := "\nWhich goal fits how you feel about the player?"
+	var messages: Array = [{"role": "system", "content": system}]
+	# One worked example per goal + a one-word feeling: small models match a word far better than a mood.
+	messages += _turn("[You just met the player. You feel unsure about them. Feeling about the player: unsure.]" + question, JSON.stringify("none"))
+	for g: String in talk.goals:
+		messages += _turn("[%s Feeling about the player: %s.]%s" % [talk.goals[g].example, talk.goals[g].feeling, question], JSON.stringify(g))
+	messages.append({"role": "user", "content": "[%s Hunger %.0f%%, tiredness %.0f%%. Feeling about the player: %s.]%s" % [
+		memory_lines(memory, config.memory_text), needs.get("hunger", 0.0) * 100.0, needs.get("rest", 0.0) * 100.0,
+		feeling_word(memory), question]})
+	return {"messages": messages,
+		"temperature": 0.0, "max_tokens": 8,
+		"response_format": {"type": "json_schema", "json_schema": {"schema": {"type": "string", "enum": goal_options(talk)}}}}
+
+
+static func goal_options(talk: Dictionary) -> Array:
+	return ["none"] + talk.get("goals", {}).keys()
+
+
+static func parse_goal(talk: Dictionary, raw: String) -> String:
+	var json := JSON.new()
+	if json.parse(raw) != OK:
+		return "none"
+	return json.data if json.data is String and json.data in goal_options(talk) else "none"
+
+
+static func feeling_word(memory: RefCounted) -> String:
+	var opinion: float = memory.opinion_of("player")
+	return "good" if opinion >= 5.0 else ("bad" if opinion <= -5.0 else "unsure")

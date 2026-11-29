@@ -25,6 +25,7 @@ InputSetup="*res://src/view/input_setup.gd"
 Llm="*res://src/view/llm.gd"
 World="*res://src/view/world.gd"
 SaveGame="*res://src/view/save_game.gd"
+Reflection="*res://src/view/reflection.gd"
 
 [display]
 

@@ -4,11 +4,15 @@ extends RefCounted
 ## Actions live in data/ai/*.json. The context (traits, opinion, surroundings) comes from the body.
 
 
-static func choose(actions: Array, context: Dictionary) -> String:
+## bonus: {action_id: extra score} from the character's current goal (AI reflection). It only shifts
+## scores; "requires" still decides what's possible, so a goal can never force a forbidden action.
+static func choose(actions: Array, context: Dictionary, bonus: Dictionary = {}) -> String:
 	var best := "idle"
 	var best_score := -INF
 	for action: Dictionary in actions:
 		var s := score(action, context)
+		if s > -INF:
+			s += bonus.get(action.id, 0.0)
 		if s > best_score:
 			best = action.id
 			best_score = s

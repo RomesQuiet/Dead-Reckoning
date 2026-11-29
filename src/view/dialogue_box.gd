@@ -10,7 +10,7 @@ const REPLY_SLOT := 1
 var _npc: Node
 var _choices: Array = []
 var _history: Array = []  ## [[player line, reply], ...] for this conversation only
-var _busy := false  ## waiting for the AI
+var busy := false  ## waiting for the AI (reflection.gd waits for this too)
 
 @onready var _label: Label = $Box/Label
 @onready var _text_box: LineEdit = $Box/Input
@@ -68,21 +68,21 @@ func can_type() -> bool:
 ## Free talk: the AI picks which allowed event (if any) happened, memory updates, then the character replies.
 func say(text: String) -> void:
 	text = text.strip_edges()
-	if text == "" or _busy or not _npc:
+	if text == "" or busy or not _npc:
 		return
 	var npc := _npc
 	_text_box.clear()
 	if not Llm.is_ready():
 		_label.text = "%s doesn't seem to hear you.  (AI: %s, try again in a few seconds)" % [npc.display_name, Llm.status]
 		return
-	_busy = true
+	busy = true
 	_text_box.editable = false
 	_label.text = "You:  %s\n\n%s is thinking..." % [text, npc.display_name]
 	var label := NpcTalk.parse_label(npc.talk, await Llm.chat(NpcTalk.label_request(npc.talk, npc.display_name, text), LABEL_SLOT))
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
 	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
 		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label), REPLY_SLOT), npc.display_name)
-	_busy = false
+	busy = false
 	_text_box.editable = true
 	if _npc != npc:
 		return  # conversation was closed while it was thinking

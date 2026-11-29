@@ -41,6 +41,24 @@
 					"insulted": -30
 				}
 			}
+		},
+		"goals": {
+			"recruit_player": {
+				"means": "you respect the player, so win them over for your crew",
+				"boost": {
+					"approach": 0.4
+				},
+				"example": "You saw the player knock out Captain Rook. You like the player.",
+				"feeling": "good"
+			},
+			"get_revenge": {
+				"means": "the player disrespected or hurt you, so make them pay",
+				"boost": {
+					"attack_player": 0.4
+				},
+				"example": "The player insulted you. You are angry at the player and don't trust them.",
+				"feeling": "bad"
+			}
 		}
 	},
 	"routine": [

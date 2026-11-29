@@ -37,7 +37,10 @@ var _stagger_left: float = 0.0
 var _material: StandardMaterial3D
 var needs: Dictionary = {"hunger": 0.2, "rest": 0.2}  ## 0 fine .. 1 desperate (src/sim/routine.gd)
 var doing: String = ""  ## routine activity right now: "work", "sleep", "eat"... ("" = no routine)
+var goal: String = "none"  ## from AI reflection (src/view/reflection.gd); shifts action scores
+var last_reflection_day: int = 0
 var _routine: Array = []
+var _last_attacker: String = "player"
 var _last_minutes: float = -1.0
 var _knockout_count: int = 0  ## lets a load cancel a pending "get back up"
 
@@ -84,7 +87,8 @@ func _physics_process(delta: float) -> void:
 		if _think_left <= 0.0:
 			_think_left = THINK_INTERVAL
 			_update_routine()
-			_set_action(Brain.choose(_actions, sense()))
+			_share_rumors()
+			_set_action(Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {})))
 		move = _act()
 		if _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
@@ -100,6 +104,8 @@ func _update_routine() -> void:
 	if world == null:
 		return
 	var now: float = world.clock.minutes
+	memory.now = now
+	memory.half_life_days = float(world.config.memory_half_life_days)
 	if _last_minutes >= 0.0 and now > _last_minutes:
 		needs = Routine.tick_needs(needs, doing, (now - _last_minutes) / 60.0)
 	_last_minutes = now
@@ -138,6 +144,7 @@ func can_talk() -> bool:
 func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player") -> void:
 	if not health.take_damage(amount):
 		return
+	_last_attacker = attacker
 	react("hit_me", attacker)
 	_update_label()
 	if health.current == 0:
@@ -158,9 +165,29 @@ func react(event: String, about: String) -> void:
 
 
 ## Called on every character when something happens in the world (see _knock_out).
-func witness(event: String, where: Vector3) -> void:
-	if global_position.distance_to(where) < WITNESS_RANGE:
-		react(event, "player")  # shortcut: assumes the player caused it; track the real culprit at M1.3
+## culprit = who did it (the id of whoever landed the final hit); you don't "witness" your own deed.
+func witness(event: String, where: Vector3, culprit: String = "player") -> void:
+	if culprit != id and global_position.distance_to(where) < WITNESS_RANGE:
+		react(event, culprit)
+
+
+## Rumors: characters standing close tell each other strong first-hand memories about the player.
+## The listener remembers "heard_<event>" at half weight, once. Rumors of rumors don't spread.
+## shortcut: checks every character pair each think; fine for a few dozen, move into the Living sim at M2.3.
+func _share_rumors() -> void:
+	var world := get_node_or_null("/root/World")
+	if world == null or knocked_out:
+		return
+	var reach: float = world.config.rumor_range
+	var min_weight: float = world.config.rumor_min_weight
+	for other in get_tree().get_nodes_in_group("npc"):
+		if other == self or other.knocked_out or global_position.distance_to(other.global_position) > reach:
+			continue
+		for e: Dictionary in memory.entries:
+			if e.about != "player" or e.event.begins_with("heard_") or absf(e.weight) < min_weight:
+				continue
+			if not other.memory.has_about(e.event, "player") and not other.memory.has_about("heard_" + e.event, "player"):
+				other.memory.remember("heard_" + e.event, "player", e.weight * 0.5)
 
 
 func _set_action(new_action: String) -> void:
@@ -266,7 +293,7 @@ func _knock_out() -> void:
 	set_physics_process(false)
 	$CollisionShape3D.set_deferred("disabled", true)
 	_update_label()
-	get_tree().call_group("npc", "witness", "defeated_" + id, global_position)
+	get_tree().call_group("npc", "witness", "defeated_" + id, global_position, _last_attacker)
 	await get_tree().create_timer(float(_stats.respawn_time)).timeout
 	if this_knockout == _knockout_count:  # not cancelled by a load meanwhile
 		_get_up(_home)
@@ -289,7 +316,7 @@ func _get_up(where: Vector3) -> void:
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(_home if knocked_out else global_position),
 		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory),
-		"needs": needs.duplicate()}
+		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day}
 
 
 func load_state(data: Dictionary) -> void:
@@ -304,6 +331,9 @@ func load_state(data: Dictionary) -> void:
 	if saved_needs is Dictionary:
 		for k: String in ["hunger", "rest"]:
 			needs[k] = clampf(Save.number(saved_needs.get(k), needs[k]), 0.0, 1.0)
+	var saved_goal: Variant = data.get("goal")
+	goal = saved_goal if saved_goal is String and talk.get("goals", {}).has(saved_goal) else "none"
+	last_reflection_day = int(Save.number(data.get("last_reflection_day"), 0))
 	_last_minutes = -1.0  # don't count the time jump of a load as hours of hunger
 	_update_label()
 

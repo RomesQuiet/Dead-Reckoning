@@ -48,6 +48,8 @@ static func check_npc(npc: Dictionary, where: String) -> Array[String]:
 			problems += _keys(e, ["means", "example", "remember"], "%s talk event \"%s\"" % [where, label])
 			if label == "none":
 				problems.append("%s: talk event can't be called \"none\" (reserved)" % where)
+		for g: String in npc.talk.get("goals", {}):
+			problems += _keys(npc.talk.goals[g], ["means", "example", "feeling", "boost"], "%s goal \"%s\"" % [where, g])
 	return problems
 
 

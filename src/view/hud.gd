@@ -15,8 +15,8 @@ func _process(_delta: float) -> void:
 
 ## F3: every character's decision, routine and needs (readability for reviews and tuning).
 func _debug_text() -> String:
-	var t := "\n\n[F3 debug]  seed %d" % World.world_seed
+	var t := "\n\n[F3 debug]  seed %d  simulation depth %s  reflections queued %d" % [World.world_seed, Reflection.depth(), Reflection.queue.size()]
 	for npc in get_tree().get_nodes_in_group("npc"):
-		t += "\n%s: %s / %s  hunger %.2f  rest %.2f  opinion %+d" % [npc.display_name, npc.action, npc.doing if npc.doing else "-",
-			npc.needs.hunger, npc.needs.rest, int(npc.memory.opinion_of("player"))]
+		t += "\n%s: %s / %s  hunger %.2f  rest %.2f  opinion %+d  goal %s" % [npc.display_name, npc.action, npc.doing if npc.doing else "-",
+			npc.needs.hunger, npc.needs.rest, int(npc.memory.opinion_of("player")), npc.goal]
 	return t
