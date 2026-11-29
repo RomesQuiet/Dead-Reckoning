@@ -3,6 +3,9 @@ extends CharacterBody3D
 ## PHASE 0 PLACEHOLDER: later, movement decisions will move into src/sim and this
 ## script will only draw the result (see CLAUDE.md, "sim vs view").
 
+const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
+const RESPAWN_POINT := Vector3.ZERO
+
 @export_group("Movement")
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 9.0
@@ -10,6 +13,7 @@ extends CharacterBody3D
 @export var jump_velocity: float = 7.0
 @export var gravity_scale: float = 2.0  ## >1 = snappier, less floaty jumps
 @export var turn_speed: float = 12.0  ## how fast the model turns toward movement
+@export var water_speed_factor: float = 0.5  ## wading is slower
 
 @export_group("Camera")
 @export var mouse_sensitivity: float = 0.003
@@ -77,18 +81,22 @@ func _physics_process(delta: float) -> void:
 		return  # the boat moves us; boat.gd reads the movement keys
 
 	if global_position.y < -20.0:
-		global_position = Vector3.ZERO  # fell off the world edge: back to start
+		_respawn()  # fell off the world edge
+		return
+	var in_water := global_position.y < WATER_LEVEL - 0.2  # feet under the surface
 
-	# Gravity and jumping
+	# Gravity and jumping. In water you can always kick up, so you can climb back onto land.
 	if not is_on_floor():
 		velocity += get_gravity() * gravity_scale * delta
-	elif Input.is_action_just_pressed("jump"):
+	if Input.is_action_just_pressed("jump") and (is_on_floor() or in_water):
 		velocity.y = jump_velocity
 
 	# Move relative to where the camera is looking (not relative to the player).
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Basis(Vector3.UP, _yaw) * Vector3(input_dir.x, 0.0, input_dir.y)
 	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+	if in_water:
+		speed *= water_speed_factor
 	var target := direction * speed
 
 	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
@@ -100,6 +108,13 @@ func _physics_process(delta: float) -> void:
 		_model.rotation.y = lerp_angle(_model.rotation.y, target_angle, turn_speed * delta)
 
 	move_and_slide()
+
+
+func _respawn() -> void:
+	if _boat:
+		_toggle_boat()
+	global_position = RESPAWN_POINT
+	velocity = Vector3.ZERO
 
 
 func _update_camera_from_sticks(delta: float) -> void:

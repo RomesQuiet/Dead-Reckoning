@@ -1,0 +1,94 @@
+# Roadmap & Milestones
+
+The single plan of record. `PROJECT_SPEC.md` = *what* and *why*; this file = *in what order* and *when is it done*.
+Claude works top to bottom, one milestone at a time, and updates the status here after each one.
+
+**Status:** ✅ done · 🔨 built, awaiting your review · ⏳ next · ⬜ later
+
+**Every milestone ends with the same gate (no exceptions):**
+1. `tests/run_all.sh` passes, **including physics checks** (`tests/test_physics.gd`) for anything that moves or collides.
+2. Visual probe on the 2017 MacBook: screenshot + FPS (`tests/probe_visual.gd`). Target: ≥ 45 FPS at 1280×720.
+3. Developer review: you play it and say what feels wrong.
+4. `.md` memory files updated (`CLAUDE.md`, `NEXT.md`, this file, `ASSETS.md` if assets were added) and a commit.
+
+Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more in breaks). Claude writes most of the code, so the bottleneck is review, playtesting, decisions and art sourcing.
+
+---
+
+## Phase 0 — Foundations ✅
+
+| # | Milestone | Status | Done when |
+|---|-----------|--------|-----------|
+| M0.1 | Project, git, GitHub link, folder layout, memory files | ✅ | Repo pushes from GitHub Desktop |
+| M0.2 | Third-person character + orbit camera + controller input | ✅ | Walk/run/jump test passes |
+
+## Phase 0.5 — Practice toys (learn the workflow, throwaway quality) — target: Jan 2027
+
+| # | Milestone | Status | Done when |
+|---|-----------|--------|-----------|
+| M0.5.1 | Sailing toy: sea, 2 islands, boardable boat | 🔨 | You can sail from island A to B |
+| M0.5.2 | Physics hardening: collision layers, wading + climbing out of water, boat bumps & world edge | 🔨 | `test_physics.gd` passes |
+| M0.5.3 | Stylized look v1: toon shading, waving water, fog; FPS probe | 🔨 | Screenshot looks "anime-ish", FPS ≥ 45 |
+| M0.5.4 | Combat toy: punch, dodge, 1 enemy type with telegraphed attacks; health in `src/sim` | 🔨 | `test_combat.gd` passes and a fight feels fair |
+| M0.5.5 | Tuning pass from your review + **engine checkpoint** (spec §8.5: stay on Godot?) | ⏳ | You sign off on "fun at tiny scale" |
+
+**Est. remaining:** 10–25 h (mostly your playtesting).
+
+## Phase 1 — Vertical slice — target: late 2027 – mid 2028
+
+Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonomous NPCs.** Nothing more.
+
+| # | Milestone | Est. hours | Done when |
+|---|-----------|-----------|-----------|
+| M1.1 | **Data layer + save/load v1**: all stats in `data/*.json` with validation; save = sim state only, `save_version: 1` | 25–40 | Save, quit, load restores position/health/boat |
+| M1.2 | **Sim core**: world clock, seeded RNG, NPC model (traits, needs, goals) in `src/sim`, debug overlay showing NPC state | 40–70 | 3 NPCs run daily routines headless, deterministic per seed |
+| M1.3 | **Utility AI** decisions + **memory log** (events with weight/decay) | 40–60 | NPC chooses differently after you help vs. rob it |
+| M1.4 | **Template dialogue** driven by memory/traits (no LLM) | 25–40 | NPC greets you differently based on what it remembers |
+| M1.5 | **Starter island v2**: real shape (terrain/modular kit), small town, docks; CC0 assets logged in `ASSETS.md` | 30–60 | Island is fun to walk around for 5 min |
+| M1.6 | **Character visuals**: VRoid/pack model + Mixamo animations (idle, run, jump, punch ×3, dodge, hit, swim) | 30–50 | Capsules are gone; animations blend without popping |
+| M1.7 | **Combat v2**: 3-hit combo, block + guard break, 1 special power ("power school" #1), enemies use the Utility AI | 40–70 | Fight vs 2 enemies feels skillful, not spammy |
+| M1.8 | **Sailing v2**: wind + sail trim, boat bobbing on the wave shader, docking, boat damage | 25–45 | Sailing feels different upwind vs downwind |
+| M1.9 | **Slice polish**: main menu, settings, HUD, CC0 audio, PT-PT/EN text tables | 30–50 | A stranger can play 20 min without help |
+| M1.10 | **Fun Test gate #1** with 1–2 friends/family | 5–10 | They want to keep playing. If not: fix, don't expand |
+
+**Est.:** 290–495 h ≈ 8–13 months.
+
+## Phase 2 — Simulation & factions — target: 2028 – 2030 (expect slowdown in 11th–12th grade exams)
+
+| # | Milestone | Done when |
+|---|-----------|-----------|
+| M2.1 | 3–4 islands as separate scenes + sea overworld (loading zones, not one giant map) | Sail between islands without frame drops |
+| M2.2 | Factions (pirates, navy, merchants, revolutionaries) with resources/goals/diplomacy | Factions change relations without the player |
+| M2.3 | Background world tick + simulation LOD (full near player, numbers-only far away) | 100+ NPCs simulated, FPS holds |
+| M2.4 | Bounty & reputation (per faction, per island; posters, rumors) | Your bounty rises and NPCs react |
+| M2.5 | Crew recruitment: NPCs join the boat and fight with you | A recruited NPC remembers why it joined |
+| M2.6 | Branching quests from data; outcomes stored in NPC memories | Same quest, 2+ different endings |
+| M2.7 | Fun Test gate #2 | As M1.10 |
+
+**Est.:** 450–800 h.
+
+## Phase 3 — Content & story — target: 2030 – 2033
+
+| # | Milestone |
+|---|-----------|
+| M3.1 | Content templates/tools: island, ability, quest, NPC JSON + in-game validator (mod-friendly) |
+| M3.2 | Light authored main arc + 3–5 boss fights |
+| M3.3 | Power schools 2–5, ship types 2–3, islands to 6–10 total |
+| M3.4 | Full PT-PT/EN localization, accessibility options (remapping, subtitles, colorblind) |
+
+**Est.:** 1,000–2,000 h.
+
+## Phase 4 — PC launch — target window: 2032 – 2035
+
+| # | Milestone |
+|---|-----------|
+| M4.1 | Optimization pass (min spec = the 2017 MacBook) |
+| M4.2 | Windows export + testing on a real Windows PC. **Gotcha:** add `*.json` to the export "include" filter or data files won't ship |
+| M4.3 | Store page (guardian-owned account), demo, wishlists |
+| M4.4 | Beta → bugfix → launch |
+| Post | Online co-op → consoles → macOS → mobile evaluation (spec §3.E) |
+
+---
+
+## Change log
+- 2026-11-29: Roadmap created. M0.1–M0.2 done; M0.5.1–M0.5.4 built in one pass, awaiting review.

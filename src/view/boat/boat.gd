@@ -7,10 +7,13 @@ extends CharacterBody3D
 @export var acceleration: float = 6.0
 @export var turn_rate: float = 1.2  ## radians per second at full turning
 
+const WORLD_RADIUS := 190.0  ## keep boats on the 400x400 water plane in main.tscn
+
 var driver: Node3D = null
 var _speed: float = 0.0
 
 @onready var seat: Node3D = $Seat
+@onready var _float_height: float = global_position.y
 
 
 func _physics_process(delta: float) -> void:
@@ -27,3 +30,12 @@ func _physics_process(delta: float) -> void:
 
 	velocity = -global_basis.z * _speed  # stays flat on the water: no gravity
 	move_and_slide()
+	# Hitting land/characters costs speed instead of keeping full throttle.
+	_speed = get_real_velocity().dot(-global_basis.z)
+	global_position.y = _float_height  # collisions must never lift or sink the boat
+
+	var flat := Vector2(global_position.x, global_position.z)
+	if flat.length() > WORLD_RADIUS:
+		flat = flat.limit_length(WORLD_RADIUS)
+		global_position = Vector3(flat.x, _float_height, flat.y)
+		_speed = 0.0

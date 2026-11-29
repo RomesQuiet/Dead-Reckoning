@@ -27,3 +27,10 @@ InputSetup="*res://src/view/input_setup.gd"
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="player"
+3d_physics/layer_3="boats"
+3d_physics/layer_4="characters"

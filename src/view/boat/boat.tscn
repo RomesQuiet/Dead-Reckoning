@@ -24,7 +24,7 @@ albedo_color = Color(0.95, 0.93, 0.85, 1)
 
 [node name="Boat" type="CharacterBody3D" groups=["boat"]]
 collision_layer = 4
-collision_mask = 1
+collision_mask = 11
 script = ExtResource("1_script")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
