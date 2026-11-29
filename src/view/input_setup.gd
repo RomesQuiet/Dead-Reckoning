@@ -15,6 +15,7 @@ func _enter_tree() -> void:
 	_add_key_action("move_right", KEY_D)
 	_add_key_action("jump", KEY_SPACE)
 	_add_key_action("sprint", KEY_SHIFT)
+	_add_key_action("interact", KEY_E)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
 	_add_key_action("look_left", KEY_LEFT)
@@ -33,6 +34,7 @@ func _enter_tree() -> void:
 	_add_axis_action("look_down", JOY_AXIS_RIGHT_Y, 1.0)
 	_add_button_action("jump", JOY_BUTTON_A)
 	_add_button_action("sprint", JOY_BUTTON_LEFT_STICK)
+	_add_button_action("interact", JOY_BUTTON_X)
 
 
 func _ensure_action(action: StringName) -> void:

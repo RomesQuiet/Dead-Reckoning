@@ -1,9 +1,11 @@
 extends SceneTree
 ## Headless smoke test. Run: Godot --headless --path . --script tests/smoke_movement.gd
-## Checks the player lands on the ground, walks forward, and can jump.
+## Checks the player lands, walks, jumps, then boards the boat, sails and leaves it.
 
 var _frames := 0
 var _player: CharacterBody3D
+var _boat: CharacterBody3D
+var _main: Node
 var _start := Vector3.ZERO
 var _failed := false
 
@@ -11,7 +13,9 @@ var _failed := false
 func _initialize() -> void:
 	var main: Node = load("res://src/view/main.tscn").instantiate()
 	root.add_child(main)
+	_main = main
 	_player = main.get_node("Player")
+	_boat = main.get_node("Boat")
 
 
 func _check(ok: bool, msg: String) -> void:
@@ -36,5 +40,17 @@ func _physics_process(_delta: float) -> bool:
 		Input.action_release("jump")
 	elif _frames == 240:
 		_check(_player.is_on_floor(), "player lands again")
+		_player.global_position = Vector3(0, 0, -29.5)  # shore next to the boat
+	elif _frames == 260:
+		_player._toggle_boat()
+		_check(_player.get_parent() == _boat.seat, "player boards boat")
+		_start = _boat.global_position
+		Input.action_press("move_forward")
+	elif _frames == 380:
+		var sailed := _boat.global_position.distance_to(_start)
+		_check(sailed > 5.0, "boat sailed %.1f units" % sailed)
+		Input.action_release("move_forward")
+		_player._toggle_boat()
+		_check(_player.get_parent() == _main and not _player.get_node("CollisionShape3D").disabled, "player leaves boat")
 		quit(1 if _failed else 0)
 	return false

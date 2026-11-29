@@ -1,0 +1,49 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/view/boat/boat.gd" id="1_script"]
+
+[sub_resource type="BoxShape3D" id="shape_hull"]
+size = Vector3(2, 1, 4)
+
+[sub_resource type="BoxMesh" id="mesh_hull"]
+size = Vector3(2, 0.6, 4)
+
+[sub_resource type="StandardMaterial3D" id="mat_wood"]
+albedo_color = Color(0.5, 0.3, 0.15, 1)
+
+[sub_resource type="CylinderMesh" id="mesh_mast"]
+top_radius = 0.08
+bottom_radius = 0.1
+height = 4.0
+
+[sub_resource type="BoxMesh" id="mesh_sail"]
+size = Vector3(0.05, 2.5, 1.8)
+
+[sub_resource type="StandardMaterial3D" id="mat_sail"]
+albedo_color = Color(0.95, 0.93, 0.85, 1)
+
+[node name="Boat" type="CharacterBody3D" groups=["boat"]]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_script")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+shape = SubResource("shape_hull")
+
+[node name="Hull" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh_hull")
+surface_material_override/0 = SubResource("mat_wood")
+
+[node name="Mast" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, -0.6)
+mesh = SubResource("mesh_mast")
+surface_material_override/0 = SubResource("mat_wood")
+
+[node name="Sail" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 2.6, -0.1)
+mesh = SubResource("mesh_sail")
+surface_material_override/0 = SubResource("mat_sail")
+
+[node name="Seat" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 1)

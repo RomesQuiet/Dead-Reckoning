@@ -19,6 +19,7 @@ extends CharacterBody3D
 
 var _yaw: float = 0.0
 var _pitch: float = -0.35
+var _boat: Node3D = null  ## the boat we are driving, or null when on foot
 
 @onready var _pivot: Node3D = $CameraPivot
 @onready var _spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
@@ -39,10 +40,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Esc = release mouse
+	elif event.is_action_pressed("interact"):
+		_toggle_boat()
+
+
+func _toggle_boat() -> void:
+	if _boat:
+		var boat := _boat
+		_boat = null
+		boat.driver = null
+		var exit_position := boat.global_position + boat.global_basis.x * 2.0 + Vector3.UP
+		reparent(boat.get_parent())
+		global_position = exit_position
+		_yaw += boat.global_rotation.y  # keep the camera looking the same way
+		rotation = Vector3.ZERO
+		$CollisionShape3D.disabled = false
+		return
+
+	for boat: Node3D in get_tree().get_nodes_in_group("boat"):
+		if global_position.distance_to(boat.global_position) < 4.5:
+			_boat = boat
+			boat.driver = self
+			$CollisionShape3D.disabled = true  # don't shove our own boat
+			velocity = Vector3.ZERO
+			_yaw -= boat.global_rotation.y
+			reparent(boat.seat, false)
+			transform = Transform3D.IDENTITY
+			_model.rotation.y = 0.0  # face the bow
+			_apply_camera_rotation()
+			return
 
 
 func _physics_process(delta: float) -> void:
 	_update_camera_from_sticks(delta)
+	if _boat:
+		return  # the boat moves us; boat.gd reads the movement keys
+
+	if global_position.y < -20.0:
+		global_position = Vector3.ZERO  # fell off the world edge: back to start
 
 	# Gravity and jumping
 	if not is_on_floor():

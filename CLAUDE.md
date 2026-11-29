@@ -19,4 +19,4 @@ Full vision/constraints: `PROJECT_SPEC.md` (Sections 1-2 = confirmed facts; the 
 - Rules: data-driven (no hardcoded stats), small steps, one system at a time, commit often, no custom 3D modeling (see spec Section 4).
 
 ## Current state
-- Phase 0 (setup). Done: project + git + GitHub link, third-person player (walk/run/jump, orbit camera), test arena, smoke test. See `NEXT.md`.
+- Phase 0 done; Phase 0.5 toy #1 (sailing between two islands) built, awaiting review. See `NEXT.md`.
