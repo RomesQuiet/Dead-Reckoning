@@ -1,0 +1,32 @@
+{
+	"_about": "Island blockout v2 (M1.5): built at startup by src/view/island_builder.gd from simple shapes. World coordinates, [x, z] on the ground (island tops are y = 0). Types: house, stall, dock, tree, path, tower. Replace with real art at M1.6 without touching positions.",
+	"props": [
+		{"type": "house", "name": "MiraHouse", "pos": [-17.8, -1.0], "size": [4, 3, 4], "rot": 30, "color": "#b08a64", "roof": "#b5523b"},
+		{"type": "house", "name": "TownHouseA", "pos": [16, 8], "size": [5, 3.5, 4], "rot": 0, "color": "#b89f7a", "roof": "#3b6fb5"},
+		{"type": "house", "name": "TownHouseB", "pos": [22, 3], "size": [4, 3, 4], "rot": -20, "color": "#93ab95", "roof": "#b5523b"},
+		{"type": "house", "name": "TownHouseC", "pos": [20, 15], "size": [4, 4, 5], "rot": 15, "color": "#b8946a", "roof": "#6a4a8c"},
+		{"type": "stall", "name": "MarketStall", "pos": [12, 15], "size": [3, 2.2, 2], "rot": 0, "color": "#a0703c", "roof": "#e0a030"},
+		{"type": "tower", "name": "Lighthouse", "pos": [-22, 16], "radius": 1.5, "height": 10, "color": "#d8d8d8", "roof": "#c0392b"},
+		{"type": "dock", "name": "StartDock", "from": [-16, -23], "to": [-16, -38], "width": 2.5},
+		{"type": "path", "from": [0, 0], "to": [14, 10], "width": 2},
+		{"type": "path", "from": [0, 0], "to": [-16, -23], "width": 1.6},
+		{"type": "path", "from": [0, 0], "to": [-16, -3], "width": 1.6},
+		{"type": "tree", "pos": [-25, 6]},
+		{"type": "tree", "pos": [-6, 20]},
+		{"type": "tree", "pos": [8, 24]},
+		{"type": "tree", "pos": [25, -8]},
+		{"type": "tree", "pos": [-15, 22]},
+
+		{"type": "house", "name": "RookHouse", "pos": [115.5, 15.5], "size": [4, 3.5, 4], "rot": 45, "color": "#5e6c80", "roof": "#26335e"},
+		{"type": "house", "name": "TessHouse", "pos": [121.3, 9.8], "size": [4, 3, 4], "rot": -15, "color": "#86b0a8", "roof": "#33b3a6"},
+		{"type": "stall", "name": "FishStall", "pos": [110, -4], "size": [3, 2.2, 2], "rot": 90, "color": "#8a6a4a", "roof": "#e0e0e0"},
+		{"type": "dock", "name": "HarborDock", "from": [91, -8], "to": [77, -8], "width": 2.5},
+		{"type": "path", "from": [91, -8], "to": [104, 4], "width": 1.6},
+		{"type": "path", "from": [104, 4], "to": [116, -6], "width": 1.6},
+		{"type": "tree", "pos": [100, -14]},
+		{"type": "tree", "pos": [124, -10]},
+		{"type": "tree", "pos": [98, 14]},
+
+		{"type": "dock", "name": "FarDock", "from": [-8, -92], "to": [-8, -80], "width": 2.5}
+	]
+}

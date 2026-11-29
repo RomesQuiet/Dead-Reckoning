@@ -6,6 +6,7 @@
 [ext_resource type="Shader" path="res://src/view/water.gdshader" id="4_water"]
 [ext_resource type="PackedScene" path="res://src/view/npcs/character.tscn" id="5_character"]
 [ext_resource type="Script" path="res://src/view/dialogue_box.gd" id="6_dialogue"]
+[ext_resource type="Script" path="res://src/view/island_builder.gd" id="7_islands"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.25, 0.5, 0.85, 1)
@@ -200,6 +201,9 @@ surface_material_override/0 = SubResource("mat_grass")
 
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, -33)
+
+[node name="Props" type="Node3D" parent="."]
+script = ExtResource("7_islands")
 
 [node name="Brawler" parent="." instance=ExtResource("5_character")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -16)

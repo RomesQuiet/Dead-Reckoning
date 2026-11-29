@@ -1,0 +1,145 @@
+extends Node3D
+## Builds the island blockout (houses, docks, trees, paths...) from data/islands/layout.json at startup.
+## Everything solid is a StaticBody3D on layer 1 (world), like the islands. Toon materials, matte.
+## shortcut: primitive shapes; swap in CC0 meshes at M1.6 by changing what each "type" builds.
+
+const Data := preload("res://src/sim/data.gd")
+const DOCK_TOP := 0.0  ## same height as the island tops, so you walk straight onto it
+
+@export_file("*.json") var layout_path := "res://data/islands/layout.json"
+
+var _materials := {}
+
+
+func _ready() -> void:
+	for p: Dictionary in Data.load_json(layout_path).get("props", []):
+		match p.type:
+			"house", "stall":
+				_house(p)
+			"tower":
+				_tower(p)
+			"dock":
+				_dock(p)
+			"tree":
+				_tree(p)
+			"path":
+				_path(p)
+			_:
+				push_error("island layout: unknown prop type " + str(p.type))
+
+
+func _house(p: Dictionary) -> void:
+	var size := Vector3(p.size[0], p.size[1], p.size[2])
+	var body := _body(p.get("name", "House"), Vector3(p.pos[0], 0, p.pos[1]), deg_to_rad(p.get("rot", 0)))
+	_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true)
+	var roof := PrismMesh.new()
+	roof.size = Vector3(size.x + 0.6, 1.4 if p.type == "house" else 0.6, size.z + 0.6)
+	_mesh(body, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof)
+
+
+func _tower(p: Dictionary) -> void:
+	var body := _body(p.name, Vector3(p.pos[0], 0, p.pos[1]), 0.0)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = p.radius * 0.8
+	cyl.bottom_radius = p.radius
+	cyl.height = p.height
+	_mesh(body, cyl, Vector3(0, p.height / 2.0, 0), p.color)
+	var shape := CylinderShape3D.new()
+	shape.radius = p.radius
+	shape.height = p.height
+	_shape(body, shape, Vector3(0, p.height / 2.0, 0))
+	var top := CylinderMesh.new()
+	top.top_radius = 0.1
+	top.bottom_radius = p.radius
+	top.height = 1.5
+	_mesh(body, top, Vector3(0, p.height + 0.75, 0), p.roof)
+
+
+func _dock(p: Dictionary) -> void:
+	var a := Vector3(p.from[0], 0, p.from[1])
+	var b := Vector3(p.to[0], 0, p.to[1])
+	var length := a.distance_to(b)
+	var mid := (a + b) / 2.0
+	var body := _body(p.name, mid, atan2(b.x - a.x, b.z - a.z))
+	_box(body, Vector3(p.width, 0.3, length), Vector3(0, DOCK_TOP - 0.15, 0), "#8b5a2b", true)
+	for i in range(0, int(length) + 1, 3):  # posts down into the sea (looks only)
+		for side in [-1, 1]:
+			var post := CylinderMesh.new()
+			post.top_radius = 0.15
+			post.bottom_radius = 0.15
+			post.height = 1.6
+			_mesh(body, post, Vector3(side * (p.width / 2.0 - 0.2), -0.8, -length / 2.0 + i), "#5c3a1e")
+
+
+func _tree(p: Dictionary) -> void:
+	var body := _body("Tree", Vector3(p.pos[0], 0, p.pos[1]), 0.0)
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.25
+	trunk.bottom_radius = 0.35
+	trunk.height = 2.5
+	_mesh(body, trunk, Vector3(0, 1.25, 0), "#6b4423")
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.35
+	shape.height = 2.5
+	_shape(body, shape, Vector3(0, 1.25, 0))
+	var crown := SphereMesh.new()
+	crown.radius = 1.6
+	crown.height = 2.8
+	_mesh(body, crown, Vector3(0, 3.4, 0), "#2f7d32")
+
+
+func _path(p: Dictionary) -> void:
+	var a := Vector3(p.from[0], 0, p.from[1])
+	var b := Vector3(p.to[0], 0, p.to[1])
+	var node := Node3D.new()
+	node.name = "Path"
+	add_child(node)
+	node.position = (a + b) / 2.0
+	node.rotation.y = atan2(b.x - a.x, b.z - a.z)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(p.width, a.distance_to(b))
+	_mesh(node, plane, Vector3(0, 0.02, 0), p.get("color", "#a8865a"))  # no collision: it's paint on the grass
+
+
+func _body(node_name: String, where: Vector3, yaw: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	add_child(body)
+	body.position = where
+	body.rotation.y = yaw
+	return body
+
+
+func _box(parent: Node3D, size: Vector3, offset: Vector3, color: String, solid: bool) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	_mesh(parent, mesh, offset, color)
+	if solid:
+		var shape := BoxShape3D.new()
+		shape.size = size
+		_shape(parent, shape, offset)
+
+
+func _shape(parent: Node3D, shape: Shape3D, offset: Vector3) -> void:
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	col.position = offset
+	parent.add_child(col)
+
+
+func _mesh(parent: Node3D, mesh: Mesh, offset: Vector3, color: String) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = offset
+	mi.material_override = _material(color)
+	parent.add_child(mi)
+
+
+func _material(color: String) -> StandardMaterial3D:
+	if not _materials.has(color):
+		var m := StandardMaterial3D.new()
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED  # matte (see CLAUDE.md lighting gotchas)
+		m.albedo_color = Color(color)
+		_materials[color] = m
+	return _materials[color]

@@ -113,7 +113,9 @@ func _update_routine() -> void:
 		return
 	var jitter := Routine.jitter_minutes(world.world_seed, world.clock.day(), id, int(world.config.routine_jitter_minutes))
 	var s := Routine.slot(_routine, world.clock.hour(), jitter)
-	doing = s.get("doing", "")
+	if s.get("doing", "") != doing:
+		doing = s.get("doing", "")
+		_update_label()
 	if s.has("place"):
 		_home = Vector3(s.place[0], _home.y, s.place[1])
 
