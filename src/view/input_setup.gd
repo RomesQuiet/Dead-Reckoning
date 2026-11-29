@@ -1,0 +1,62 @@
+extends Node
+## Registers every input action in code (keyboard + controller) so the whole
+## control scheme lives in ONE readable file instead of the project settings.
+## Registered as an autoload ("InputSetup") in project.godot.
+##
+## Game code must only ever ask for ACTIONS ("move_forward"), never raw keys.
+## That keeps controller support and later console ports cheap.
+
+
+func _enter_tree() -> void:
+	# Movement
+	_add_key_action("move_forward", KEY_W)
+	_add_key_action("move_back", KEY_S)
+	_add_key_action("move_left", KEY_A)
+	_add_key_action("move_right", KEY_D)
+	_add_key_action("jump", KEY_SPACE)
+	_add_key_action("sprint", KEY_SHIFT)
+
+	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
+	_add_key_action("look_left", KEY_LEFT)
+	_add_key_action("look_right", KEY_RIGHT)
+	_add_key_action("look_up", KEY_UP)
+	_add_key_action("look_down", KEY_DOWN)
+
+	# Controller: left stick = move, right stick = look, A = jump, left stick click = sprint
+	_add_axis_action("move_forward", JOY_AXIS_LEFT_Y, -1.0)
+	_add_axis_action("move_back", JOY_AXIS_LEFT_Y, 1.0)
+	_add_axis_action("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_axis_action("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_axis_action("look_left", JOY_AXIS_RIGHT_X, -1.0)
+	_add_axis_action("look_right", JOY_AXIS_RIGHT_X, 1.0)
+	_add_axis_action("look_up", JOY_AXIS_RIGHT_Y, -1.0)
+	_add_axis_action("look_down", JOY_AXIS_RIGHT_Y, 1.0)
+	_add_button_action("jump", JOY_BUTTON_A)
+	_add_button_action("sprint", JOY_BUTTON_LEFT_STICK)
+
+
+func _ensure_action(action: StringName) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.2)
+
+
+func _add_key_action(action: StringName, keycode: Key) -> void:
+	_ensure_action(action)
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	InputMap.action_add_event(action, event)
+
+
+func _add_axis_action(action: StringName, axis: JoyAxis, value: float) -> void:
+	_ensure_action(action)
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = value
+	InputMap.action_add_event(action, event)
+
+
+func _add_button_action(action: StringName, button: JoyButton) -> void:
+	_ensure_action(action)
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	InputMap.action_add_event(action, event)
