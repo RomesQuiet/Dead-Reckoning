@@ -369,6 +369,7 @@ func _process(delta: float) -> void:
 	_check_left = 0.5
 	_stream_people(player.global_position)
 	_sync_ships(player.global_position)
+	Naval.pirates_tick(player)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
@@ -412,6 +413,7 @@ func live() -> void:
 	Living.step(folk, now, hours, _living_rng, by_name, politics)
 	if population:
 		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
+		Naval.rob_passing(self, now, _living_rng)  # pirates take ships passing their hideouts, near you or not (ADR-002)
 		population.Tick(now, hours, _living_rng.state, by_name)  # the many, on their own thread (no frame waits for them)
 
 

@@ -34,6 +34,7 @@ var _storm_said := 0.0
 
 
 func _ready() -> void:
+	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
 	_start_transform = global_transform
 
@@ -136,6 +137,14 @@ func _squall(flat: Vector2, delta: float) -> void:
 	if driver and _squall_said <= 0.0:
 		_squall_said = 8.0
 		SaveGame.say(tr("A squall! The wind shoves the boat; get out of it."))
+
+
+func hit_radius() -> float:
+	return 3.5
+
+
+func hit(damage: int, _by_player: bool) -> void:
+	take_damage(damage)
 
 
 ## Units of goods the hold can still take (data/boats/sloop.json "hold").

@@ -29,6 +29,7 @@ SaveGame="*res://src/view/save_game.gd"
 Reflection="*res://src/view/reflection.gd"
 Quests="*res://src/view/quests.gd"
 Errands="*res://src/view/errands.gd"
+Naval="*res://src/view/naval.gd"
 Pause="*res://src/view/menu/pause_menu.gd"
 
 [display]

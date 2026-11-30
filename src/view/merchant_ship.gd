@@ -4,11 +4,19 @@ extends Node3D
 ## Board it from your boat (E) to rob it: src/view/errands.gd board_ship().
 
 const WATER_Y := -0.3
+const Market := preload("res://src/sim/market.gd")
 var ship: Dictionary = {}  ## the shipment: {id, from, to, good, amount, depart, arrive, fx, fz, tx, tz, robbed}
 var _label: Label3D
+const HULL := 60.0
+const STRIKE := 0.4  ## share of hull at which they strike their colours (surrender: board without a fight)
+var hull := HULL
+var _attacked := false  ## the crime is counted once per ship
+var _held_at := -1.0  ## game minute it stopped (grappled or struck): the voyage resumes later
 
 
 func _ready() -> void:
+	add_to_group("hull")
+	add_to_group("boardable")
 	for part: Array in [[Vector3(2.6, 1.2, 7.5), Vector3(0, 0.3, 0), "#7a5230"], [Vector3(0.2, 6.5, 0.2), Vector3(0, 3.8, 0), "#5c3a1e"],
 			[Vector3(0.1, 4.0, 3.6), Vector3(0, 4.2, 0.3), "#e8dcc0"], [Vector3(1.8, 0.8, 2.2), Vector3(0, 1.2, -1.8), "#a0703c"]]:
 		var mi := MeshInstance3D.new()
@@ -40,7 +48,8 @@ func _physics_process(_delta: float) -> void:
 
 ## Where the voyage is now. Over land (a straight route can cross an island)? Pushed out to that island's shore.
 func _place() -> void:
-	var t := clampf((World.clock.minutes - float(ship.depart)) / maxf(float(ship.arrive) - float(ship.depart), 1.0), 0.0, 1.0)
+	var now: float = World.clock.minutes if _held_at < 0.0 else _held_at  # held: it stays where it stopped
+	var t := clampf((now - float(ship.depart)) / maxf(float(ship.arrive) - float(ship.depart), 1.0), 0.0, 1.0)
 	var a := Vector2(ship.fx, ship.fz)
 	var b := Vector2(ship.tx, ship.tz)
 	var p: Vector2 = a.lerp(b, t)
@@ -54,4 +63,85 @@ func _place() -> void:
 	var dir := Vector3(b.x - a.x, 0, b.y - a.y)
 	if dir.length() > 0.1:
 		look_at(global_position + dir, Vector3.UP)
-	_label.text = "%d %s" % [int(ship.amount), ship.good]
+	_label.text = "%d %s%s" % [int(ship.amount), ship.good, ("  " + tr("STRUCK") if surrendered() else ("  %d%%" % int(hull / HULL * 100.0) if hull < HULL else ""))]
+
+
+# ---------------------------------------------------------------- ADR-002: fights
+
+func hit_radius() -> float:
+	return 4.5
+
+
+func hit(damage: int, by_player: bool) -> void:
+	if by_player:
+		on_boarded()  # firing on a lawful ship is the same crime as boarding it
+	hull -= damage
+	if hull <= 0.0:
+		ship.robbed = true  # down with its cargo: it never arrives
+		ship.amount = 0.0
+		if by_player:
+			var law: String = get_node("/root/Errands").law_of(_from_name())
+			if law != "":
+				get_node("/root/Errands")._player().change_reputation(law, get_node("/root/Naval").SINK_MERCHANT_REP)
+		SaveGame.say(tr("The %s ship sinks with its cargo.") % ship.good)
+		queue_free()
+	elif surrendered() and _held_at < 0.0:
+		hold_still(true)
+		SaveGame.say(tr("The %s ship strikes its colours! Board it (E): no fight.") % ship.good)
+
+
+func surrendered() -> bool:
+	return hull <= HULL * STRIKE
+
+
+func can_board() -> bool:
+	return not ship.robbed
+
+
+## Boarding or firing on it: a crime against the law of its home island (once per ship).
+func on_boarded() -> void:
+	if _attacked:
+		return
+	_attacked = true
+	var p: Node = get_node("/root/Errands")._player()
+	var law: String = get_node("/root/Errands").law_of(_from_name())
+	if law != "":
+		p.change_reputation(law, get_node("/root/Errands").ROB_REP)  # the word starts at sea, where it happened
+
+
+func _from_name() -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return gen.ledger.get(ship.from, {}).get("name", "") if gen else ""
+
+
+## Stops it (grappled, struck) or lets it sail on: the voyage takes as much longer as it was held.
+func hold_still(on: bool) -> void:
+	if on and _held_at < 0.0:
+		_held_at = World.clock.minutes
+	elif not on and _held_at >= 0.0:
+		var held: float = World.clock.minutes - _held_at
+		ship.depart = float(ship.depart) + held
+		ship.arrive = float(ship.arrive) + held
+		_held_at = -1.0
+
+
+## Sailors on deck: more on a richer cargo (1-5).
+func crew_size() -> int:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var value: float = float(ship.amount) * Market.price(gen.ledger.get(ship.from, {}), ship.good) if gen else 0.0
+	return clampi(1 + int(value / 40000.0), 1, 5)
+
+
+## The prize: the cargo into your hold (what fits; the rest goes overboard). The ship never arrives.
+func give_up(p: Node3D) -> String:
+	var take := mini(int(ship.amount), p._boat.hold_free() if p._boat else 0)
+	if p._boat:
+		p._boat.cargo[ship.good] = int(p._boat.cargo.get(ship.good, 0)) + take
+	ship.robbed = true
+	ship.amount = 0.0
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	for f: String in p.member_of:
+		if gen and gen.politics.factions.has(f) and gen.politics.factions[f].kind == "pirates":
+			p.change_reputation(f, get_node("/root/Errands").CREW_REP)  # your crew likes a good haul
+	queue_free()
+	return tr("You took %d %s! (hold: %d free)") % [take, ship.good, p._boat.hold_free() if p._boat else 0]

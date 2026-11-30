@@ -46,6 +46,7 @@ namespace Sim
     {
         public const double ShipShare = 0.25;  // share of an island's spare stock its ships carry each day
         public const double ShipIfDearerBy = 1.5;  // only worth a voyage if the price there is this much higher
+        public const double RouteEvery = 360.0;  // game minutes between two ships on the same route (ADR-002)
         public const double ShipSpeed = 9.0;  // metres per game minute (= per real second: the ship you see sails this fast)
 
         /// <summary>The spec the game loaded (data/goods.json); the Living and Population rules read it too.</summary>
@@ -102,50 +103,51 @@ namespace Sim
                 }
             }
             var ships = new List<Shipment>();
+            bool voyages = transit != null && ports != null;
             foreach (var g in Spec.Goods)
             {
-                Region seller = null, buyer = null;
-                double spareBest = 0.0;
-                foreach (var r in ids)
+                // ADR-002: with voyages, the two islands with most to spare each send a real load (not a trickle every
+                // tick), at most one ship per route every RouteEvery minutes. Without them (tests): the old daily trickle.
+                var sellers = ids.Where(r => r.Market[g.Id] - Use(g, r) * g.KeepDays > 0.0)
+                    .OrderByDescending(r => r.Market[g.Id] - Use(g, r) * g.KeepDays).Take(voyages ? 2 : 1).ToList();
+                foreach (var seller in sellers)
                 {
-                    double spare = r.Market[g.Id] - Use(g, r) * g.KeepDays;
-                    if (spare > spareBest)
+                    double spareBest = seller.Market[g.Id] - Use(g, seller) * g.KeepDays;
+                    Region buyer = null;
+                    foreach (var r in ids)
                     {
-                        spareBest = spare;
-                        seller = r;
+                        if (r != seller && r.Population > 0 && (buyer == null || Price(g, r) > Price(g, buyer)))
+                            buyer = r;
                     }
+                    if (buyer == null || Price(g, buyer) < Price(g, seller) * ShipIfDearerBy)
+                        continue;
+                    if (voyages && transit.Any(t => t.From == seller.Id && t.To == buyer.Id && t.Good == g.Id && minutes - t.Depart < RouteEvery))
+                        continue;  // a ship already left on this route not long ago
+                    double amount = spareBest * (voyages ? ShipShare : Math.Clamp(ShipShare * days, 0.0, 1.0));
+                    if (amount < 1.0)
+                        continue;
+                    double paid = amount * Price(g, buyer);
+                    seller.Market[g.Id] -= amount;
+                    seller.Wealth += paid / Math.Max((double)seller.Population, 1.0) * 0.1;
+                    var ship = new Shipment { Id = $"{(long)minutes}_{seller.Id}_{g.Id}", From = seller.Id, To = buyer.Id, Good = g.Id, Amount = amount, Depart = minutes, Arrive = minutes };
+                    if (!voyages || !ports.ContainsKey(seller.Id) || !ports.ContainsKey(buyer.Id))
+                    {
+                        buyer.Market[g.Id] += amount;  // no voyage to model (tests, old callers): it arrives at once
+                        AddNews(buyer, minutes, "cargo_" + g.Id, $"Ships from {seller.Name} brought {g.Name.ToLowerInvariant()} to {buyer.Name}.");
+                    }
+                    else
+                    {
+                        var a = ports[seller.Id];
+                        var b = ports[buyer.Id];
+                        double dx = b.X - a.X, dz = b.Z - a.Z, len = Math.Max(Math.Sqrt(dx * dx + dz * dz), 1.0);
+                        (ship.FromX, ship.FromZ) = (a.X + dx / len * (a.Radius + 60.0), a.Z + dz / len * (a.Radius + 60.0));
+                        (ship.ToX, ship.ToZ) = (b.X - dx / len * (b.Radius + 40.0), b.Z - dz / len * (b.Radius + 40.0));
+                        double sea = Math.Sqrt((ship.ToX - ship.FromX) * (ship.ToX - ship.FromX) + (ship.ToZ - ship.FromZ) * (ship.ToZ - ship.FromZ));
+                        ship.Arrive = minutes + sea / ShipSpeed;
+                        transit.Add(ship);
+                    }
+                    ships.Add(ship);
                 }
-                foreach (var r in ids)
-                {
-                    if (r != seller && r.Population > 0 && (buyer == null || Price(g, r) > Price(g, buyer)))
-                        buyer = r;
-                }
-                if (seller == null || buyer == null || Price(g, buyer) < Price(g, seller) * ShipIfDearerBy)
-                    continue;
-                double amount = spareBest * Math.Clamp(ShipShare * days, 0.0, 1.0);
-                if (amount < 1.0)
-                    continue;
-                double paid = amount * Price(g, buyer);
-                seller.Market[g.Id] -= amount;
-                seller.Wealth += paid / Math.Max((double)seller.Population, 1.0) * 0.1;
-                var ship = new Shipment { Id = $"{(long)minutes}_{seller.Id}_{g.Id}", From = seller.Id, To = buyer.Id, Good = g.Id, Amount = amount, Depart = minutes, Arrive = minutes };
-                if (transit == null || ports == null || !ports.ContainsKey(seller.Id) || !ports.ContainsKey(buyer.Id))
-                {
-                    buyer.Market[g.Id] += amount;  // no voyage to model (tests, old callers): it arrives at once
-                    AddNews(buyer, minutes, "cargo_" + g.Id, $"Ships from {seller.Name} brought {g.Name.ToLowerInvariant()} to {buyer.Name}.");
-                }
-                else
-                {
-                    var a = ports[seller.Id];
-                    var b = ports[buyer.Id];
-                    double dx = b.X - a.X, dz = b.Z - a.Z, len = Math.Max(Math.Sqrt(dx * dx + dz * dz), 1.0);
-                    (ship.FromX, ship.FromZ) = (a.X + dx / len * (a.Radius + 60.0), a.Z + dz / len * (a.Radius + 60.0));
-                    (ship.ToX, ship.ToZ) = (b.X - dx / len * (b.Radius + 40.0), b.Z - dz / len * (b.Radius + 40.0));
-                    double sea = Math.Sqrt((ship.ToX - ship.FromX) * (ship.ToX - ship.FromX) + (ship.ToZ - ship.FromZ) * (ship.ToZ - ship.FromZ));
-                    ship.Arrive = minutes + sea / ShipSpeed;
-                    transit.Add(ship);
-                }
-                ships.Add(ship);
             }
             return ships;
         }

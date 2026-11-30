@@ -203,6 +203,8 @@ func _physics_process(delta: float) -> void:
 	if _boat:
 		if _rig:
 			_rig.loop("Sit_Chair_Idle")
+		if Input.is_action_just_pressed("attack"):
+			Naval.player_fire(self)  # a broadside from the guns facing the nearest ship (ADR-002)
 		return  # the boat moves us; boat.gd reads the movement keys
 
 	if SaveGame.dying:

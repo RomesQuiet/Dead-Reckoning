@@ -6,11 +6,27 @@ extends Node3D
 const WATER_Y := -0.3
 var config: Dictionary
 var _fire_left := 0.0
+const HULL := 150.0
+var hull := HULL  ## ADR-002: you can fight it off (sinking it is a serious crime)
 var _heading := Vector3.FORWARD
 
 
 func _ready() -> void:
+	add_to_group("hull")
 	_model()
+
+
+func hit_radius() -> float:
+	return 5.0
+
+
+func hit(damage: int, by_player: bool) -> void:
+	hull -= damage
+	if hull <= 0.0:
+		if by_player:
+			get_node("/root/Errands")._player().change_reputation("navy", get_node("/root/Naval").SINK_NAVY_REP)
+		SaveGame.say(tr("You sank the navy ship! They won't forget this."))
+		queue_free()
 
 
 func _physics_process(delta: float) -> void:
@@ -32,7 +48,7 @@ func _physics_process(delta: float) -> void:
 	_fire_left -= delta
 	if to.length() < float(config.fire_range) and _fire_left <= 0.0:
 		_fire_left = float(config.fire_every)
-		boat.take_damage(int(config.damage))
+		get_node("/root/Naval").fire(self, boat, int(config.damage), false)  # real cannonballs: they can miss (ADR-002)
 		SaveGame.say(tr("Cannon fire! The navy is shooting at you."))
 
 

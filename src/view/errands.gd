@@ -605,49 +605,13 @@ const ROB_REP := -20.0  ## with the law of the ship's home island
 const CREW_REP := 10.0  ## with a pirate crew you sail for
 
 
-## The merchant ship alongside your boat, or null.
+## (ADR-002: boarding is now a fight on deck, src/view/naval.gd. These stay for the HUD and the player's E.)
 func ship_alongside(p: Node3D) -> Node3D:
-	if p._boat == null:
-		return null
-	for s: Node3D in get_tree().get_nodes_in_group("merchant_ship"):
-		if s.global_position.distance_to(p._boat.global_position) < BOARD_RANGE and not s.ship.robbed:
-			return s
-	return null
+	return Naval.ship_alongside(p)
 
 
-## E from your boat next to a merchant ship: board it. Your strength (crew, weapon, name) against its guards (more on a
-## richer cargo) decides it. Won: the cargo goes into your hold (what doesn't fit goes overboard) and the ship never
-## arrives. Lost: they fight you off and your hull pays. Either way it's a crime its crew will report.
 func board_ship(p: Node3D) -> bool:
-	var s := ship_alongside(p)
-	if s == null:
-		return false
-	var gen := _gen()
-	var ship: Dictionary = s.ship
-	var from: Dictionary = gen.ledger.get(ship.from, {})
-	var value: float = float(ship.amount) * Market.price(from, ship.good)
-	var strength: float = 1.0 + p.crew.size() * 0.5 + weapon_bonus() / 10.0 + (0.5 if p.pirate_fame > 0.0 else 0.0)
-	var guards: float = 1.0 + value / 50000.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([ship.id, int(World.clock.minutes)])
-	var won: bool = strength * rng.randf_range(0.6, 1.4) > guards
-	var law: String = law_of(from.get("name", ""))
-	if law != "":
-		p.change_reputation(law, ROB_REP)  # a crime at sea: the word starts here and spreads
-	if not won:
-		p._boat.take_damage(25)
-		SaveGame.say(tr("The %s ship's crew fought you off!") % ship.good)
-		return true
-	var take := mini(int(ship.amount), p._boat.hold_free())
-	p._boat.cargo[ship.good] = int(p._boat.cargo.get(ship.good, 0)) + take
-	ship.robbed = true
-	ship.amount = 0.0
-	s.queue_free()
-	for f: String in p.member_of:
-		if gen.politics.factions.has(f) and gen.politics.factions[f].kind == "pirates":
-			p.change_reputation(f, CREW_REP)  # your crew likes a good haul
-	SaveGame.say(tr("You took %d %s! (hold: %d free)") % [take, ship.good, p._boat.hold_free()])
-	return true
+	return Naval.board(p)
 
 
 ## Your boat, if it's close (moored at this island's dock): its hold can be sold here.

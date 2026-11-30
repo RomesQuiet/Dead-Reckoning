@@ -109,5 +109,11 @@ func _hold_text(boat: Node) -> String:
 	var player := get_tree().get_first_node_in_group("player")
 	var s: Node = Errands.ship_alongside(player) if player else null
 	if s:
-		t += "\n" + tr("E: board the merchant ship (%d %s). It's a crime.") % [int(s.ship.amount), s.ship.good]
+		if s.is_in_group("pirate_ship"):
+			t += "\n" + tr("E: board the crippled pirate ship and fight for its plunder")
+		elif s.surrendered():
+			t += "\n" + tr("E: board the merchant ship: it has struck its colours (%d %s)") % [int(s.ship.amount), s.ship.good]
+		else:
+			t += "\n" + tr("E: board the merchant ship and fight its crew (%d %s). It's a crime.") % [int(s.ship.amount), s.ship.good]
+	t += "\n" + (tr("Attack: fire the cannons") if Naval._reload_left <= 0.0 else tr("Reloading... %.0fs") % Naval._reload_left)
 	return t

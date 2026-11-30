@@ -50,8 +50,12 @@ func run() -> void:
 	player.crew = ["a", "b", "c", "d", "e", "f"]  # a big crew behind you
 	boat.global_position = node.global_position + Vector3(6, 0, 0)
 	check(errands.ship_alongside(player) == node, "alongside it, E boards the merchant ship")
-	check(errands.board_ship(player), "...you board it")
-	check(int(boat.cargo.get("timber", 0)) == 40 and ship.robbed, "you take the cargo: your hold is full with 40 timber (the rest goes overboard)")
+	check(errands.board_ship(player), "...you board it: its crew fights you on deck (ADR-002)")
+	var naval: Node = root.get_node("Naval")
+	for n: Node in naval.fight.get("crew", []):
+		n.take_hit(9999, player.global_position, 0.0, "player")
+	await wait(20)
+	check(int(boat.cargo.get("timber", 0)) == 40 and ship.robbed, "you beat them and take the cargo: your hold is full with 40 timber (the rest goes overboard)")
 	check(player.bounty.get("navy" if stolen_from == "navy" else stolen_from, 0.0) > bounty_before, "it's a crime: the law of its home island puts a price on you")
 	check(player.word.deeds.any(func(d: Dictionary) -> bool: return d.island == "" and d.bounty > 0.0), "...and the word starts out at sea, where it happened")
 	await wait(20)

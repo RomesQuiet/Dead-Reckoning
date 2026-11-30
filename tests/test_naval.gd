@@ -1,0 +1,156 @@
+extends "res://tests/test_base.gd"
+## ADR-002: ship fights and boarding fights. Real cannonballs (physics), hulls, merchants striking their colours,
+## boarding fights on a deck you stand on, retreating, pirate ships (patrol, fight, plunder, off-screen robbing),
+## and the navy patrol you can fight off.
+
+const Cannonball := preload("res://src/view/cannonball.gd")
+
+
+func _init() -> void:
+	scene_path = "res://src/view/main.tscn"
+
+
+func run() -> void:
+	var gen: Node = main.get_node("Generated")
+	var world: Node = root.get_node("World")
+	var naval: Node = root.get_node("Naval")
+	await wait(30)
+	# Physics: the aimed arc lands where it was aimed.
+	var v := Cannonball.aim(Vector3(0, 1.5, 0), Vector3(40, 0.8, 0), 35.0)
+	var p := Vector3(0, 1.5, 0)
+	var dt := 1.0 / 60.0
+	for k in 300:
+		v.y -= Cannonball.GRAVITY * dt
+		p += v * dt
+		if p.x >= 40.0:
+			break
+	check(absf(p.y - 0.8) < 0.3, "a cannonball's arc lands where it was aimed (%.2f m off at 40 m)" % absf(p.y - 0.8))
+	# Out at sea in your boat, a merchant ship nearby.
+	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player._toggle_boat()
+	var start: Dictionary = gen.world.islands[0]
+	var sea := Vector2(start.pos[0], start.pos[1]) + Vector2(1, 0) * (float(start.radius) + 350.0)
+	boat.global_position = Vector3(sea.x, boat.global_position.y, sea.y)
+	var from_id := ""
+	for id: String in gen.ledger:
+		if from_id == "" and root.get_node("Errands").law_of(gen.ledger[id].name) != "":
+			from_id = id
+	var now: float = world.clock.minutes
+	var ship := {"id": "naval_ship", "from": from_id, "to": "start", "good": "iron", "amount": 80.0, "depart": now - 60.0, "arrive": now + 60.0,
+		"fx": sea.x + 30.0, "fz": sea.y - 500.0, "tx": sea.x + 30.0, "tz": sea.y + 500.0, "robbed": false}
+	gen.shipments.append(ship)
+	await wait(40)
+	var m: Node3D = _merchant("naval_ship")
+	check(m != null, "a merchant ship sails nearby")
+	# Your broadside.
+	naval._reload_left = 0.0
+	var bounty0: float = player.bounty.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0)
+	check(naval.player_fire(player), "attack on your boat fires a broadside at the nearest ship")
+	check(get_tree_balls() == 3, "...three cannonballs fly")
+	await wait(120)
+	check(m.hull < m.HULL, "they hit its hull (%d%%)" % int(m.hull / m.HULL * 100.0))
+	check(player.bounty.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0) > bounty0, "firing on a lawful ship is a crime: there's a price on you")
+	check(get_tree_balls() == 0, "...and spent cannonballs are gone (hit or splashed)")
+	# Beaten, it strikes its colours and stops.
+	m.hit(30, true)
+	var held_at: Vector3 = m.global_position
+	await wait(30)
+	check(m.surrendered() and m.global_position.distance_to(held_at) < 0.01, "at %d%% it strikes its colours and stops" % int(m.hull / m.HULL * 100.0))
+	boat.global_position = m.global_position + Vector3(6, 0, 0)
+	check(naval.board(player) and int(boat.cargo.get("iron", 0)) == 40 and naval.fight.is_empty(), "board a ship that struck: no fight, the cargo is yours (40 iron in the hold)")
+	await wait(10)
+	# A boarding fight on deck.
+	boat.cargo = {}
+	var ship2 := ship.duplicate()
+	ship2.id = "naval_ship2"
+	ship2.robbed = false
+	ship2.amount = 300.0
+	gen.shipments.append(ship2)
+	await wait(40)
+	var m2: Node3D = _merchant("naval_ship2")
+	boat.global_position = m2.global_position + Vector3(6, 0, 0)
+	check(naval.board(player) and not naval.fight.is_empty() and player._boat == null, "board a ship that hasn't struck: you're on its deck, its crew of %d against you" % naval.fight.get("crew", []).size())
+	await wait(60)
+	check(player.is_on_floor() and player.global_position.y > 0.3, "you stand on the deck, not in the sea (physics, y=%.2f)" % player.global_position.y)
+	var arrive_before: float = ship2.arrive
+	player.global_position = boat.global_position + Vector3(0, 0, 25)  # jump ship: you give up
+	await wait(20)
+	check(naval.fight.is_empty() and ship2.arrive > arrive_before - 0.01 and not ship2.robbed, "go back and you give up: the ship sails on (later than planned)")
+	player.global_position = boat.global_position + Vector3.UP
+	player._toggle_boat()
+	boat.global_position = m2.global_position + Vector3(6, 0, 0)
+	naval.board(player)
+	for n: Node in naval.fight.crew:
+		n.take_hit(9999, player.global_position, 0.0, "player")
+	await wait(20)
+	check(naval.fight.is_empty() and player._boat == boat and int(boat.cargo.get("iron", 0)) > 0 and ship2.robbed, "knock out the crew: back on your boat with the cargo; the ship never arrives")
+	# Pirate ships.
+	var crew_id := ""
+	var hideout: Dictionary = {}
+	for fid: String in gen.politics.factions:
+		var f: Dictionary = gen.politics.factions[fid]
+		if f.kind == "pirates" and f.home != "" and f.strength >= 5.0:
+			crew_id = fid
+			hideout = naval._island(gen, f.home)
+	check(crew_id != "", "a pirate crew has a hideout")
+	if crew_id == "":
+		return
+	player.member_of = player.member_of.filter(func(x: String) -> bool: return x != crew_id)
+	var hc := Vector2(hideout.pos[0], hideout.pos[1])
+	var out: Vector2 = hc + Vector2(1, 0) * (float(hideout.radius) + 300.0)
+	gen.terrain.stream_around(out, 999)
+	boat.global_position = Vector3(out.x, boat.global_position.y, out.y)
+	naval.pirates_tick(player)
+	var pirate: Node3D = get_first_node_in_group("pirate_ship")
+	check(pirate != null, "near their hideout, the pirates' ship comes out")
+	pirate.global_position = boat.global_position + Vector3(30, 0, 0)
+	var hull_before: float = boat.hull
+	pirate._fire_left = 0.0
+	await wait(180)
+	check(boat.hull < hull_before, "...and fires on you (your hull %d -> %d)" % [hull_before, boat.hull])
+	pirate.hit(75, true)
+	check(pirate.disabled(), "beat it down and it's crippled")
+	boat.global_position = pirate.global_position + Vector3(6, 0, 0)
+	var coins0: int = player.coins
+	naval.board(player)
+	for n: Node in naval.fight.get("crew", []):
+		n.take_hit(9999, player.global_position, 0.0, "player")
+	await wait(20)
+	check(player.coins > coins0 and naval.fight.is_empty(), "board it, beat its crew: their plunder (%d coins)" % (player.coins - coins0))
+	# Off-screen piracy: ships passing a hideout get taken.
+	var passing := ship.duplicate()
+	passing.id = "passing"
+	passing.robbed = false
+	passing.amount = 50.0
+	passing.fx = hc.x + float(hideout.radius) + 200.0
+	passing.fz = hc.y
+	passing.tx = passing.fx
+	passing.tz = hc.y + 1.0
+	gen.shipments.append(passing)
+	var rng := RandomNumberGenerator.new()
+	for k in 400:
+		if passing.robbed:
+			break
+		rng.seed = k
+		naval.rob_passing(gen, world.clock.minutes, rng)
+	check(passing.robbed, "pirates take merchant ships passing their hideout, even when you're far away")
+	# The navy patrol has a hull now: sinking it is a serious crime.
+	var NavyPatrol := preload("res://src/view/navy_patrol.gd")
+	var navy := NavyPatrol.new()
+	navy.config = gen.faction_config.patrol
+	gen.add_child(navy)
+	navy.global_position = boat.global_position + Vector3(40, 0, 0)
+	var rep0: float = player.reputation.get("navy", 0.0)
+	navy.hit(200, true)
+	check(player.reputation.get("navy", 0.0) <= rep0 - 40.0, "sink a navy ship: the navy won't forget it (reputation %+d)" % int(player.reputation.get("navy", 0.0) - rep0))
+
+
+func _merchant(id: String) -> Node3D:
+	for n: Node in get_nodes_in_group("merchant_ship"):
+		if n.ship.id == id:
+			return n
+	return null
+
+
+func get_tree_balls() -> int:
+	return root.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.get_script() == Cannonball).size()

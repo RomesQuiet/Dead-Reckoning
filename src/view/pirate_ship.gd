@@ -1,0 +1,130 @@
+extends Node3D
+## A pirate crew's ship (ADR-002, sent by src/view/naval.gd). It sails near its hideout; if you're not one of the
+## crew it comes for you and fires broadsides. Beat its hull to DISABLED and it stops: board it for its plunder
+## (its crew fights you on deck). Sink it and it's gone.
+
+const WATER_Y := -0.3
+const SPEED := 10.0
+const FIRE_RANGE := 45.0
+const FIRE_EVERY := 4.0
+const HULL := 100.0
+const DISABLED := 0.3  ## share of hull at which it stops fighting and can be boarded
+var crew_id := ""
+var crew_name := ""
+var home := Vector2.ZERO
+var home_radius := 300.0
+var hull := HULL
+var _fire_left := 2.0
+var _still := false
+var _label: Label3D
+
+
+func _ready() -> void:
+	add_to_group("pirate_ship")
+	add_to_group("hull")
+	add_to_group("boardable")
+	for part: Array in [[Vector3(3.0, 1.3, 9.0), Vector3(0, 0.4, 0), "#2a2a2a"], [Vector3(0.25, 8.0, 0.25), Vector3(0, 4.5, 0), "#3a2a1a"],
+			[Vector3(0.1, 5.0, 4.4), Vector3(0, 5.0, 0.4), "#1a1a1a"], [Vector3(0.12, 1.4, 1.8), Vector3(0, 8.0, 0.4), "#e8e8e8"]]:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[0]
+		mi.mesh = box
+		mi.position = part[1]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(part[2])
+		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	_label = Label3D.new()
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.fixed_size = true
+	_label.pixel_size = 0.0006
+	_label.font_size = 32
+	_label.position = Vector3(0, 9.5, 0)
+	_label.visibility_range_end = 150.0
+	add_child(_label)
+
+
+func _physics_process(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	var boat: Node3D = player._boat if player else null
+	var friendly: bool = player != null and crew_id in player.member_of
+	_label.text = "%s  %d%%%s" % [crew_name.capitalize(), int(hull / HULL * 100.0), "  DISABLED" if disabled() else ""]
+	if _still or disabled():
+		return
+	var want: Vector3
+	if boat and not friendly:
+		want = boat.global_position - global_position
+	else:  # patrol: circle the hideout
+		var c := Vector3(home.x, 0, home.y)
+		var out := (global_position - c)
+		out.y = 0.0
+		want = out.normalized().cross(Vector3.UP) * 10.0 + (out.normalized() * (home_radius + 150.0) - out) * 0.05
+	want.y = 0.0
+	if want.length() > 14.0:
+		var dir := _clear_way(want.normalized())
+		global_position += dir * SPEED * delta
+		look_at(global_position + dir, Vector3.UP)
+	global_position.y = WATER_Y
+	_fire_left -= delta
+	if boat and not friendly and want.length() < FIRE_RANGE and _fire_left <= 0.0:
+		_fire_left = FIRE_EVERY
+		get_node("/root/Naval").fire(self, boat, 10, false)
+
+
+func hit_radius() -> float:
+	return 5.0
+
+
+func hit(damage: int, by_player: bool) -> void:
+	hull -= damage
+	if hull <= 0.0:
+		SaveGame.say(tr("You sank the %s's ship!") % crew_name)
+		queue_free()
+	elif disabled() and by_player:
+		SaveGame.say(tr("The %s's ship is crippled. Board it (E) for its plunder!") % crew_name)
+
+
+func disabled() -> bool:
+	return hull <= HULL * DISABLED
+
+
+func can_board() -> bool:
+	return disabled()
+
+
+func on_boarded() -> void:
+	pass  # boarding pirates is no crime
+
+
+func hold_still(on: bool) -> void:
+	_still = on
+
+
+func crew_size() -> int:
+	return 3
+
+
+func give_up(p: Node3D) -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var loot := 2000
+	if gen and gen.politics.factions.has(crew_id):
+		var f: Dictionary = gen.politics.factions[crew_id]
+		loot = int(clampf(float(f.wealth) * 0.05, 2000.0, 200000.0))
+		f.wealth = maxf(float(f.wealth) - loot, 0.0)
+	p.coins += loot
+	queue_free()
+	return tr("You took the pirates' plunder: %d coins!") % loot
+
+
+func _clear_way(want: Vector3) -> Vector3:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null:
+		return want
+	for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
+		var dir := want.rotated(Vector3.UP, turn)
+		var ahead := global_position + dir * 25.0
+		if gen.terrain.terrain.height(ahead.x, ahead.z) < -1.0:
+			return dir
+	return -want
