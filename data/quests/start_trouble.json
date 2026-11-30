@@ -2,10 +2,22 @@
 	"_about": "The generated start island's first job (giver = the StartMentor node, see src/sim/worldgen.gd). Only exists in the real, generated game; the test world has The Brawler instead.",
 	"id": "start_trouble",
 	"title": "Trouble on the Beach",
-	"text": "The person who found you on the beach asked you to deal with the brute pushing everyone around.",
+	"text": "Deal with the brute on the {brute_where} (marked on your map, M).",
 	"giver": "StartMentor",
-	"start_when": {"has": ["promised_help"]},
-	"done_when": {"has": ["defeated_start_brute"]},
-	"reward": {"kept_promise": 15},
-	"coins": 30
+	"start_when": {
+		"has": [
+			"promised_help"
+		]
+	},
+	"done_when": {
+		"has": [
+			"defeated_start_brute"
+		]
+	},
+	"reward": {
+		"kept_promise": 15
+	},
+	"coins": 30,
+	"marker": "StartBrute",
+	"_marker": "marker: node name of who/what the giver told you about: drawn on the map (M) while the quest is active."
 }

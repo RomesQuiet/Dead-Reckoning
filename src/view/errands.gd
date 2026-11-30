@@ -1,0 +1,649 @@
+extends Node
+## Autoload "Errands" (Phase 1.6 "Something to do"): the things you DO in the world, glued to what's there.
+##   D1 jobs: "Got any work for me?" -> things to carry (E picks one up, walking up to the boss hands it over)
+##   D2 shop + bag: traders sell (prices: src/sim/trade.gd), I opens your bag (eat, see your weapon)
+##   D3 favours: "Anything I can help with?" -> a real problem of theirs (src/sim/asks.gd)
+##   D4 crew: friends join you, step aboard and ashore with you, fight beside you, leave if you turn on them
+##   D5 bounty: posters on town boards show what the island's ruler pays for you; pay it off to a soldier
+##   D6 homes: buy the empty house (its sign, E), sleep in your bed (to morning + save), your chest (stash)
+## Menus open in the dialogue box (dialogue_box.gd menu()). Rules live in src/sim; this only wires them up.
+
+const Data := preload("res://src/sim/data.gd")
+const Trade := preload("res://src/sim/trade.gd")
+const Asks := preload("res://src/sim/asks.gd")
+const Living := preload("res://src/sim/living.gd")
+const Social := preload("res://src/sim/social.gd")
+const Ledger := preload("res://src/sim/ledger.gd")
+const REACH := 2.4  ## metres: what E can reach
+const DELIVER := 3.0  ## metres from the boss to hand a thing over
+const CREW_BOARD := 40.0  ## crew this close to the boat step aboard with you
+const WANTED_FACE := "Stranger in a green cloak"  ## the player has no name yet: posters describe you
+
+var jobs: Dictionary = Data.load_json("res://data/jobs.json")
+var items: Dictionary = Data.load_json("res://data/items.json")
+var crew_size: int = int(Data.load_json("res://data/boats/sloop.json").get("crew", 4))
+var _tick := 0.0
+var _lit_home := ""
+
+
+func _player() -> Node3D:
+	return get_tree().get_first_node_in_group("player")
+
+
+func _box() -> Node:
+	return get_tree().get_first_node_in_group("dialogue_box")
+
+
+func _gen() -> Node:
+	return get_tree().get_first_node_in_group("world_gen")
+
+
+func _region(npc: Node) -> Dictionary:
+	var gen := _gen()
+	return gen.region_of(npc) if gen else {}
+
+
+func _region_named(island: String) -> Dictionary:
+	var gen := _gen()
+	if gen:
+		for r: Dictionary in gen.ledger.values():
+			if r.name == island:
+				return r
+	return {}
+
+
+func _npc_by_id(id: String) -> Node:
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if npc.id == id:
+			return npc
+	return null
+
+
+func _say(npc: Node, line: String, seconds: float = 5.0) -> void:
+	_box().close()
+	npc.say_line(tr(line), seconds)
+
+
+func weapon_bonus() -> int:
+	var p := _player()
+	return Trade.weapon_bonus(items, p.bag) if p else 0
+
+
+# ---------------------------------------------------------------- conversation choices
+
+## Extra things to say to `npc` (dialogue_box.gd adds them after the story choices).
+func choices_for(npc: Node) -> Array:
+	var p := _player()
+	var out: Array = []
+	if jobs.roles.has(npc.role):
+		out.append({"text": "Got any work for me?", "call": _offer_job.bind(npc)})
+	if npc.role == "trader":
+		out.append({"text": "Let's trade.", "call": open_shop.bind(npc)})
+	var mine: Dictionary = p.asks.get(npc.id, {})
+	if mine.is_empty():
+		out.append({"text": "Anything I can help with?", "call": _ask.bind(npc)})
+	elif mine.kind == "food" and Trade.any_food(items, p.bag) != "":
+		out.append({"text": tr("Here, have this: %s.") % tr(items.items[Trade.any_food(items, p.bag)].name), "call": _finish.bind(npc)})
+	elif mine.get("state") in ["collected", "done"]:
+		out.append({"text": "It's done.", "call": _finish.bind(npc)})
+	for giver: String in p.asks:
+		var a: Dictionary = p.asks[giver]
+		if a.kind == "debt" and a.target == npc.id and a.state == "open":
+			out.append({"text": tr("You owe %s %d coins. Pay up.") % [a.giver_name, a.amount], "call": _collect.bind(npc, a)})
+	if npc.id in p.crew:
+		out.append({"text": "Leave my crew.", "call": _dismiss.bind(npc)})
+	elif not npc.aboard and npc.navigation <= 0.0 and Social.is_friend(npc.memory.opinion_of("player")):
+		out.append({"text": "Join my crew.", "call": _invite.bind(npc)})
+	var f: String = npc.faction
+	if f != "" and p.bounty.get(f, 0.0) >= 1.0:
+		out.append({"text": tr("I want to pay off my bounty (%d coins).") % int(p.bounty[f]), "call": _pay_bounty.bind(npc)})
+	return out
+
+
+# ---------------------------------------------------------------- D1 jobs
+
+func _offer_job(npc: Node) -> void:
+	var p := _player()
+	if not p.job.is_empty():
+		_say(npc, jobs.busy)
+		return
+	var now: float = World.clock.minutes
+	if npc.has_meta("job_minutes") and now - float(npc.get_meta("job_minutes")) < float(jobs.again_minutes):
+		_say(npc, jobs.again)
+		return
+	var j := Trade.job(jobs, npc.role, _region(npc))
+	if j.is_empty():
+		_say(npc, jobs.no_work)
+		return
+	npc.set_meta("job_minutes", now)
+	j.boss = npc
+	j.left = int(j.count)
+	j.carrying = false
+	j.things = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([World.world_seed, npc.id, int(now)])
+	for k in int(j.count):
+		var spot := Vector3.INF
+		for tries in 12:  # not on a roof or in a well: open ground
+			var at: Vector3 = npc.global_position + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / float(j.count) + rng.randf_range(-0.6, 0.6)) * rng.randf_range(jobs.spot_distance[0], jobs.spot_distance[1])
+			spot = _ground(at)
+			if spot != Vector3.INF:
+				break
+		j.things.append(_thing(p.get_parent(), spot if spot != Vector3.INF else npc.global_position + Vector3(1.5, 0, 0), j.color))
+	p.job = j
+	_say(npc, j.task, 8.0)
+	SaveGame.say(tr("Job for %s: %s (+%d coins)") % [npc.display_name, tr(j.task), j.pay])
+
+
+## The ground under `at` (a ray from high above), or INF if what's there is a building, not ground.
+func _ground(at: Vector3) -> Vector3:
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 60.0, at + Vector3.DOWN * 60.0, 1)
+	var hit := _player().get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return Vector3.INF
+	var c: Node = hit.collider
+	if c.is_in_group("building") or (c.get_parent() and c.get_parent().is_in_group("building")):
+		return Vector3.INF
+	return hit.position
+
+
+## A thing to carry, on the ground at `at`.
+func _thing(parent: Node, at: Vector3, color: String) -> Node3D:
+	var thing := Node3D.new()
+	thing.name = "JobThing"
+	parent.add_child(thing)
+	thing.global_position = at
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.7, 0.55, 0.7)
+	mesh.mesh = box
+	mesh.position.y = 0.28
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(color)
+	mat.emission_enabled = true  # a faint glow: you can find it in the grass
+	mat.emission = Color(color) * 0.35
+	mesh.material_override = mat
+	thing.add_child(mesh)
+	thing.add_to_group("interactable")
+	thing.set_meta("kind", "thing")
+	return thing
+
+
+func _pick(thing: Node3D) -> void:
+	var p := _player()
+	if p.job.is_empty() or not thing in p.job.things:
+		return
+	if p.job.carrying:
+		SaveGame.say(tr("Your hands are full: bring it to %s first.") % p.job.boss.display_name)
+		return
+	p.job.carrying = true
+	p.job.things.erase(thing)
+	thing.queue_free()
+	SaveGame.say(tr("You pick up the %s. Bring it to %s.") % [tr(p.job.thing), p.job.boss.display_name])
+
+
+func _job_tick() -> void:
+	var p := _player()
+	var j: Dictionary = p.job
+	if j.is_empty():
+		return
+	var boss: Node = j.boss
+	if not is_instance_valid(boss) or boss.knocked_out or boss.aboard:
+		drop_job(tr("The job's off: %s can't pay you now.") % (boss.display_name if is_instance_valid(boss) else "?"))
+		return
+	if j.carrying and p.global_position.distance_to(boss.global_position) < DELIVER:
+		j.carrying = false
+		j.left -= 1
+		if j.left > 0:
+			SaveGame.say(tr("%d more to go.") % j.left)
+			return
+		p.coins += int(j.pay)
+		boss.coins = maxf(boss.coins - float(j.pay), 0.0)  # it's their money
+		boss.memory.remember("worked_for_me", "player", 6.0)
+		Living.write(boss, World.clock.minutes, "hired the newcomer for a job, and they did it well")
+		boss.say_line(tr(j.done), 5.0)
+		SaveGame.say(tr("Job done: +%d coins.") % int(j.pay))
+		p.job = {}
+
+
+func drop_job(why: String) -> void:
+	var p := _player()
+	for t: Variant in p.job.get("things", []):
+		if is_instance_valid(t):
+			t.queue_free()
+	p.job = {}
+	SaveGame.say(why)
+
+
+# ---------------------------------------------------------------- D2 shop + bag
+
+func open_shop(npc: Node, note: String = "") -> void:
+	var p := _player()
+	var region := _region(npc)
+	var text := tr("%s:  What'll it be? You have %d coins.") % [npc.display_name, p.coins]
+	if not region.is_empty() and Ledger.price(region) > Ledger.BASE_PRICE * 1.5:
+		text += "\n" + tr("(Food is dear here: the island is short of it.)")
+	if note != "":
+		text += "\n" + tr(note)
+	var choices: Array = []
+	for id: String in items.items:
+		var it: Dictionary = items.items[id]
+		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region)], "call": _buy.bind(npc, id)})
+	if not p.bag.is_empty():
+		choices.append({"text": "Sell something.", "call": _sell_menu.bind(npc)})
+	choices.append({"text": "Leave", "call": _box().close})
+	_box().menu(text, choices, npc)
+
+
+func _buy(npc: Node, id: String) -> void:
+	var p := _player()
+	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag)
+	if left < 0:
+		open_shop(npc, "You can't afford that.")
+		return
+	npc.coins += float(p.coins - left)
+	p.coins = left
+	open_shop(npc, tr("Bought: %s.") % tr(items.items[id].name))
+
+
+func _sell_menu(npc: Node) -> void:
+	var p := _player()
+	var region := _region(npc)
+	var choices: Array = []
+	for id: String in p.bag:
+		if items.items.has(id):
+			choices.append({"text": tr("Sell %s x%d  (%d coins each)") % [tr(items.items[id].name), p.bag[id], Trade.sell_price(items, id, region)], "call": _sell.bind(npc, id)})
+	choices.append({"text": "Back", "call": open_shop.bind(npc)})
+	_box().menu(tr("%s:  Show me what you've got.") % npc.display_name, choices, npc)
+
+
+func _sell(npc: Node, id: String) -> void:
+	var p := _player()
+	var got := Trade.sell(items, id, _region(npc), p.bag)
+	p.coins += got
+	npc.coins = maxf(npc.coins - float(got), 0.0)
+	if p.bag.is_empty():
+		open_shop(npc)
+	else:
+		_sell_menu(npc)
+
+
+func open_bag(note: String = "") -> void:
+	var p := _player()
+	var text := tr("Your bag  (%d coins)") % p.coins + ("\n" + tr(note) if note != "" else "")
+	if p.bag.is_empty():
+		text += "\n" + tr("Empty. Traders sell food, bandages and weapons.")
+	var choices: Array = []
+	for id: String in p.bag:
+		var it: Dictionary = items.items.get(id, {})
+		if it.get("kind") in ["food", "medicine"]:
+			choices.append({"text": tr("Use %s x%d  (+%d HP)") % [tr(it.name), p.bag[id], int(it.heal)], "call": _use.bind(id)})
+		elif it.get("kind") == "weapon":
+			choices.append({"text": tr("%s  (your punches +%d)") % [tr(it.name), int(it.damage)], "call": open_bag})
+	choices.append({"text": "Close", "call": _box().close})
+	_box().menu(text, choices)
+
+
+func _use(id: String) -> void:
+	var p := _player()
+	var it: Dictionary = items.items[id]
+	Trade.take(p.bag, id)
+	p.health.current = mini(p.health.current + int(it.heal), p.health.maximum)
+	open_bag(tr("You use the %s.") % tr(it.name))
+
+
+# ---------------------------------------------------------------- D3 favours
+
+func _folk(npc: Node) -> Array:
+	return get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == npc.island and n.island != "")
+
+
+func _ask(npc: Node) -> void:
+	var problem := Asks.problem(npc, _folk(npc), _region(npc), World.clock.day())
+	if problem.is_empty():
+		_say(npc, "Help? No, I'm fine. Kind of you to ask, though.")
+		return
+	problem.giver_name = npc.real_name
+	if problem.has("target"):
+		problem.target_name = _npc_by_id(problem.target).real_name
+	_box().menu("%s:  %s" % [npc.display_name, tr(problem.text)], [
+		{"text": "I'll do it.", "call": _accept.bind(npc, problem)},
+		{"text": "Not now.", "call": _box().close}], npc)
+
+
+func _accept(npc: Node, problem: Dictionary) -> void:
+	problem.state = "open"
+	_player().asks[npc.id] = problem
+	_say(npc, "Thank you. Really.")
+	SaveGame.say(tr("New favour for %s.") % npc.real_name)
+
+
+func _collect(debtor: Node, a: Dictionary) -> void:
+	if debtor.coins >= float(a.amount):
+		debtor.coins -= float(a.amount)
+		debtor.debts.erase(a.giver)
+		a.held = int(a.amount)
+		a.state = "collected"
+		debtor.memory.remember("shook_me_down", "player", -6.0)
+		_say(debtor, "Fine! Take it, and tell them we're square.")
+	else:
+		_say(debtor, "I don't have it! Leave me alone.")
+
+
+## Called by character.gd when you knock someone out: bullies are taught their lesson, debtors pay up.
+func on_beaten(npc: Node) -> void:
+	var p := _player()
+	for giver: String in p.asks:
+		var a: Dictionary = p.asks[giver]
+		if a.get("target") != npc.id or a.state != "open":
+			continue
+		if a.kind == "bully":
+			a.state = "done"
+		elif a.kind == "debt":
+			var take := mini(int(npc.coins), int(a.amount))
+			npc.coins -= float(take)
+			npc.debts.erase(giver)
+			a.held = take
+			a.state = "collected"
+	if not p.job.is_empty() and p.job.boss == npc:
+		drop_job(tr("You beat up your own boss. The job's off."))
+
+
+func _finish(npc: Node) -> void:
+	var p := _player()
+	var a: Dictionary = p.asks[npc.id]
+	var r := Asks.reward(a, npc.coins)
+	var now: float = World.clock.minutes
+	match a.kind:
+		"food":
+			var food := Trade.any_food(items, p.bag)
+			Trade.take(p.bag, food)
+			npc.ate_day = World.clock.day()
+			Living.write(npc, now, "was given food by the newcomer when I was hungry")
+		"debt":
+			npc.coins += float(int(a.get("held", 0)) - int(r.coins))
+			Living.write(npc, now, "got my money back from %s, thanks to the newcomer" % a.target_name)
+		"bully":
+			Living.write(npc, now, "saw the newcomer teach %s a lesson" % a.target_name)
+	var coins := mini(int(r.coins), int(a.get("held", npc.coins)))
+	if a.kind != "debt":
+		npc.coins = maxf(npc.coins - float(coins), 0.0)
+	p.coins += coins
+	npc.memory.remember("helped_me", "player", float(r.opinion))  # strong enough to spread as a rumor
+	p.asks.erase(npc.id)
+	_say(npc, "You did it! I won't forget this.")
+	SaveGame.say(tr("Favour done for %s.") % npc.real_name + (tr("  +%d coins") % coins if coins > 0 else ""))
+
+
+# ---------------------------------------------------------------- D4 crew
+
+func _invite(npc: Node) -> void:
+	var p := _player()
+	if npc.faction != "":
+		_say(npc, "I've sworn to serve where I am. I can't just sail off.")
+	elif p.crew.size() >= crew_size:
+		_say(npc, "Your boat's full, captain. No room for me.")
+	else:
+		p.crew.append(npc.id)
+		npc.following = true
+		npc.memory.remember("joined_crew", "player", 5.0)
+		Living.write(npc, World.clock.minutes, "joined the newcomer's crew, because %s" % _why(npc, true))
+		_say(npc, "Aye, captain! Where are we going?")
+		SaveGame.say(tr("%s joined your crew.") % npc.real_name)
+
+
+func _dismiss(npc: Node) -> void:
+	_leave_crew(npc, "Suit yourself. I'll find my own way home.", "was let go from the newcomer's crew")
+
+
+## What they remember best about you (good or bad) as words for their diary.
+func _why(npc: Node, good: bool) -> String:
+	var best: Dictionary = {}
+	for e: Dictionary in npc.memory.entries:
+		if e.about == "player" and e.event != "joined_crew" and (e.weight > 0.0) == good and (best.is_empty() or absf(e.weight) > absf(best.weight)):
+			best = e
+	return "of the time they %s" % best.event.replace("_", " ") if not best.is_empty() else ("they seemed decent" if good else "of how they treat people")
+
+
+func _leave_crew(npc: Node, line: String, diary: String) -> void:
+	var p := _player()
+	p.crew.erase(npc.id)
+	if npc.aboard:
+		npc._set_aboard(false)
+		npc.global_position = p.global_position + Vector3(2, 0.5, 0)
+	npc.following = false
+	npc.island = npc.home_island
+	Living.write(npc, World.clock.minutes, diary)
+	npc.say_line(tr(line), 6.0)
+	_box().close()
+
+
+func crew_aboard(p: Node3D) -> void:
+	for id: String in p.crew:
+		var npc := _npc_by_id(id)
+		if npc and not npc.aboard and not npc.knocked_out and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
+			npc.join_crew()
+
+
+func crew_ashore(p: Node3D) -> void:
+	var k := 0
+	for id: String in p.crew:
+		var npc := _npc_by_id(id)
+		if npc and npc.aboard:
+			npc._set_aboard(false)
+			npc.island = ""  # they live with you now, not on an island's Living sim
+			k += 1
+			npc.global_position = _beside(p, k)
+			npc.following = true
+
+
+## Open ground next to the player for the k-th crewmate (not in the water, not inside the boat or a house).
+func _beside(p: Node3D, k: int) -> Vector3:
+	for a in 8:
+		var at := p.global_position + Vector3.FORWARD.rotated(Vector3.UP, TAU * (a + k) / 8.0) * 1.6
+		var g := _ground(at)
+		if g != Vector3.INF and absf(g.y - p.global_position.y) < 1.0 and not _player_boat_at(g):
+			return g + Vector3.UP * 0.3
+	return p.global_position + Vector3.UP * 1.5  # on top of you: they slide off
+
+
+func _player_boat_at(point: Vector3) -> bool:
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if b.global_position.distance_to(point) < 3.5:
+			return true
+	return false
+
+
+## Crewmates who've come to dislike you walk off (only on land: nobody jumps ship mid-sea).
+func _crew_tick() -> void:
+	var p := _player()
+	for id: String in p.crew.duplicate():
+		var npc := _npc_by_id(id)
+		if npc and not npc.aboard and npc.memory.opinion_of("player") < 0.0:
+			_leave_crew(npc, "I'm done sailing with you. Find yourself another crew.", "left the newcomer's crew, because %s" % _why(npc, false))
+			npc.memory.remember("left_crew", "player", -5.0)
+			SaveGame.say(tr("%s left your crew.") % npc.real_name)
+
+
+# ---------------------------------------------------------------- D5 bounty
+
+func _pay_bounty(npc: Node) -> void:
+	var p := _player()
+	var f: String = npc.faction
+	var cost := int(p.bounty[f])
+	if p.coins < cost:
+		_say(npc, tr("%d coins, and you've got %d. Come back with the money, or don't come back.") % [cost, p.coins])
+		return
+	p.coins -= cost
+	p.bounty.erase(f)
+	p.reputation[f] = maxf(p.reputation.get(f, 0.0), 0.0)  # a clean slate, not a friend
+	_say(npc, "Paid in full. Your poster comes down. Don't make me put it back up.")
+
+
+## Who pays for your head on `island`: its ruler's soldiers (the navy for the government). "" = nobody.
+func law_of(island: String) -> String:
+	var gen := _gen()
+	var r := _region_named(island)
+	if gen == null or r.is_empty() or not gen.politics.factions.has(r.control):
+		return ""
+	return "navy" if gen.politics.factions[r.control].kind == "government" else r.control
+
+
+func _posters() -> void:
+	var p := _player()
+	var gen := _gen()
+	for board: Node in get_tree().get_nodes_in_group("poster"):
+		var f := law_of(board.get_meta("island", ""))
+		var amount := int(p.bounty.get(f, 0.0))
+		var label: Label3D = board.get_node("Poster")
+		if amount > 0:
+			label.text = "%s\n%s\n%d %s\n- %s -" % [tr("WANTED"), tr(WANTED_FACE), amount, tr("coins"), gen.politics.factions[f].name.capitalize()]
+			label.modulate = Color(0.75, 0.1, 0.05)
+		else:
+			label.text = tr("NOTICES") + "\n" + tr("Nothing posted.")
+			label.modulate = Color(0.2, 0.15, 0.1)
+
+
+# ---------------------------------------------------------------- D6 homes
+
+func _sign(sign: Node3D) -> void:
+	var p := _player()
+	var house: String = sign.get_meta("house")
+	if p.home == house:
+		SaveGame.say(tr("Your house."))
+		return
+	var price := Trade.house_price(jobs, _region_named(sign.get_meta("island", "")))
+	_box().menu(tr("For sale: this house, %d coins. You have %d.") % [price, p.coins], [
+		{"text": "Buy it.", "call": _buy_house.bind(sign, price)},
+		{"text": "Leave", "call": _box().close}])
+
+
+func _buy_house(sign: Node3D, price: int) -> void:
+	var p := _player()
+	_box().close()
+	if p.coins < price:
+		SaveGame.say(tr("You need %d coins for this house.") % price)
+		return
+	p.coins -= price
+	p.home = sign.get_meta("house")
+	SaveGame.say(tr("You bought the house! Your bed (E) sleeps you to morning and saves; your chest keeps your things."))
+	_light_home()
+
+
+func _sleep(bed: Node3D) -> void:
+	var p := _player()
+	if bed.get_meta("house") != p.home:
+		SaveGame.say(tr("That's not your bed."))
+		return
+	var m: float = World.clock.minutes
+	var morning: float = floor(m / 1440.0) * 1440.0 + 420.0  # 07:00
+	if morning <= m + 60.0:
+		morning += 1440.0
+	World.clock.minutes = morning
+	p.health.heal_full()
+	SaveGame.say(tr("You slept until morning."))
+	SaveGame.autosave.call_deferred()
+
+
+func open_chest(note: String = "") -> void:
+	var p := _player()
+	var choices: Array = []
+	for id: String in p.bag:
+		choices.append({"text": tr("Put in: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.bag[id]], "call": _move.bind(p.bag, p.stash, id)})
+	for id: String in p.stash:
+		choices.append({"text": tr("Take out: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.stash[id]], "call": _move.bind(p.stash, p.bag, id)})
+	choices.append({"text": "Close", "call": _box().close})
+	_box().menu(tr("Your chest") + ("\n" + tr(note) if note != "" else ""), choices)
+
+
+func _move(from: Dictionary, to: Dictionary, id: String) -> void:
+	Trade.take(from, id)
+	to[id] = int(to.get(id, 0)) + 1
+	open_chest()
+
+
+func _light_home() -> void:
+	var p := _player()
+	_lit_home = p.home
+	if p.home == "":
+		return
+	var house := get_tree().current_scene.find_child(p.home, true, false) if get_tree().current_scene else null
+	if house == null or house.has_node("HomeLight"):
+		return
+	var light := OmniLight3D.new()
+	light.name = "HomeLight"
+	light.position = Vector3(0, 2.6, 0)
+	light.omni_range = 7.0
+	light.light_color = Color(1.0, 0.8, 0.55)
+	house.add_child(light)
+
+
+# ---------------------------------------------------------------- E and the quest log
+
+## E: the nearest crate, bed, chest or sign within reach. False if nothing is (then E is the boat key).
+func interact(p: Node3D) -> bool:
+	var best: Node3D = null
+	var best_d := REACH
+	for n: Node3D in get_tree().get_nodes_in_group("interactable"):
+		var d := Vector2(n.global_position.x - p.global_position.x, n.global_position.z - p.global_position.z).length()
+		if d < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
+			best = n
+			best_d = d
+	if best == null:
+		return false
+	match best.get_meta("kind"):
+		"thing":
+			_pick(best)
+		"bed":
+			_sleep(best)
+		"chest":
+			if best.get_meta("house") == p.home:
+				open_chest()
+			else:
+				SaveGame.say(tr("Not your chest."))
+		"sign":
+			_sign(best)
+	return true
+
+
+## For the HUD: your job and favours, in a line each.
+func log_text() -> String:
+	var p := _player()
+	if p == null:
+		return ""
+	var t := ""
+	if not p.job.is_empty() and is_instance_valid(p.job.boss):
+		t += "\n• " + (tr("Bring the %s to %s (%d left)") if p.job.carrying else tr("Pick up a %s for %s (%d left)")) % [tr(p.job.thing), p.job.boss.display_name, p.job.left]
+	for giver: String in p.asks:
+		var a: Dictionary = p.asks[giver]
+		var what := ""
+		match a.kind:
+			"food":
+				what = tr("Bring food to %s") % a.giver_name
+			"debt":
+				what = (tr("Collect %d coins from %s for %s") % [a.amount, a.target_name, a.giver_name]) if a.state == "open" else tr("Take the money to %s") % a.giver_name
+			"bully":
+				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name]) if a.state == "open" else tr("Tell %s it's done") % a.giver_name
+		t += "\n• " + what
+	var wanted: Array = []
+	for f: String in p.bounty:
+		var gen := _gen()
+		if gen and gen.politics.factions.has(f) and p.bounty[f] >= 1.0:
+			wanted.append("%s %d" % [gen.politics.factions[f].name.capitalize(), int(p.bounty[f])])
+	if not wanted.is_empty():
+		t += "\n• " + tr("WANTED by") + " " + ", ".join(wanted)
+	return t
+
+
+func _process(delta: float) -> void:
+	if _player() == null or get_tree().paused:
+		return
+	_job_tick()
+	_tick -= delta
+	if _tick > 0.0:
+		return
+	_tick = 1.0
+	_crew_tick()
+	_posters()
+	if _lit_home != _player().home:
+		_light_home()

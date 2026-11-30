@@ -1,0 +1,192 @@
+extends "res://tests/test_base.gd"
+## Phase 1.6 "Something to do" in the REAL generated game: D1 jobs, D2 shop + bag, D3 favours from the sim,
+## D4 crew, D5 bounty + posters, D6 homes (src/view/errands.gd, src/sim/trade.gd, src/sim/asks.gd).
+
+const Trade := preload("res://src/sim/trade.gd")
+const Asks := preload("res://src/sim/asks.gd")
+const Living := preload("res://src/sim/living.gd")
+const Data := preload("res://src/sim/data.gd")
+
+
+func _init() -> void:
+	scene_path = "res://src/view/main.tscn"
+
+
+func run() -> void:
+	var gen: Node = main.get_node("Generated")
+	var errands: Node = root.get_node("Errands")
+	var world: Node = root.get_node("World")
+	await wait(60)
+
+	# --- pure rules
+	var items: Dictionary = Data.load_json("res://data/items.json")
+	var fed := {"population": 100, "food": 2000.0, "wealth": 40.0}
+	var hungry := {"population": 100, "food": 50.0, "wealth": 40.0}
+	check(Trade.price(items, "meal", hungry) > Trade.price(items, "meal", fed), "food costs more on a hungry island (%d vs %d coins)" % [Trade.price(items, "meal", hungry), Trade.price(items, "meal", fed)])
+	check(Trade.price(items, "club", hungry) == Trade.price(items, "club", fed), "...but a club costs the same")
+	var a := Living.Person.new()
+	a.id = "a"
+	a.traits = {"bravery": 0.3}
+	a.memory = RefCounted.new()
+	var b := Living.Person.new()
+	b.id = "b"
+	b.real_name = "Bo"
+	b.role = "thug"
+	b.traits = {"aggression": 0.9}
+	check(Asks.problem(a, [a, b], fed, 1).get("kind") == "bully", "a timid person with a thug next door asks you to deal with them")
+	b.debts = {"a": 12.0}
+	check(Asks.problem(a, [a, b], fed, 1).get("kind") == "debt", "...but money they're owed comes first")
+	check(Asks.problem(a, [a], hungry, 1).get("kind") == "food", "on a hungry island they ask for food")
+
+	# --- people on the first island (the start island only has the mentor and the brute)
+	var isl: Dictionary = gen.world.islands[1]
+	var town: Dictionary = isl.towns[0]
+	var at := Vector2(town.pos[0], town.pos[1])
+	gen.terrain.stream_around(at, 999)
+	player.global_position = Vector3(at.x, float(town.height) + 1.0, at.y)
+	await wait(120)
+	var folk: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == isl.name)
+	for n: Node in folk:
+		n.set_physics_process(false)  # stand still: the test moves them
+	var worker: Node = null
+	for n: Node in folk:
+		if errands.jobs.roles.has(n.role) and n.role != "soldier":
+			worker = n
+	check(worker != null, "the first island has someone with work to give (%d people)" % folk.size())
+
+	# D1: a job
+	worker.global_position = player.global_position + Vector3(2, 0, 0)
+	var coins_before: int = player.coins
+	errands._offer_job(worker)
+	check(not player.job.is_empty() and player.job.things.size() == int(player.job.count), "%s gives you a job: %s" % [worker.role, player.job.get("task", "")])
+	var ground_ok := true
+	for t: Node3D in player.job.things:
+		ground_ok = ground_ok and absf(t.global_position.y - gen.terrain.terrain.height(t.global_position.x, t.global_position.z)) < 0.6
+	check(ground_ok, "the things to carry lie on the ground (physics)")
+	var pay: int = player.job.pay
+	for k in int(player.job.count):
+		var thing: Node3D = player.job.things[0]
+		player.global_position = thing.global_position + Vector3(0.5, 0.5, 0)
+		check(errands.interact(player) and player.job.carrying, "E picks up the %s" % player.job.thing) if k == 0 else errands.interact(player)
+		player.global_position = worker.global_position + Vector3(1.5, 0.5, 0)
+		await wait(10)
+	check(player.job.is_empty() and player.coins == coins_before + pay, "every one delivered: paid %d coins" % pay)
+	check(worker.memory.has_about("worked_for_me", "player"), "the boss remembers you worked for them")
+
+	# D2: shop + bag
+	var trader: Node = null
+	for n: Node in get_nodes_in_group("npc"):
+		if n.role == "trader" and n.island != "":
+			trader = n
+	check(trader != null, "somebody trades")
+	player.coins = 500
+	errands.open_shop(trader)
+	errands._buy(trader, "meal")
+	errands._buy(trader, "club")
+	check(player.bag.get("meal") == 1 and player.bag.get("club") == 1 and player.coins < 500, "you buy a meal and a club (%d coins left)" % player.coins)
+	check(errands.weapon_bonus() == 5, "the club makes your punches hit harder")
+	player.health.current = 50
+	errands._use("meal")
+	check(player.health.current == 80 and not player.bag.has("meal"), "eating the meal heals you")
+	get_first_node_in_group("dialogue_box").close()
+
+	# D3: a favour from the sim (a debt), done by talking
+	var giver: Node = folk[0]
+	var debtor: Node = folk[1]
+	debtor.debts[giver.id] = 12.0
+	debtor.coins = 30.0
+	var problem: Dictionary = Asks.problem(giver, errands._folk(giver), gen.region_of(giver), world.clock.day())
+	check(problem.get("kind") == "debt" and problem.target == debtor.id, "%s asks you to collect a debt" % giver.real_name)
+	problem.giver_name = giver.real_name
+	problem.target_name = debtor.real_name
+	errands._accept(giver, problem)
+	errands._collect(debtor, player.asks[giver.id])
+	check(player.asks[giver.id].state == "collected" and not debtor.debts.has(giver.id), "the debtor pays up")
+	var c0: int = player.coins
+	errands._finish(giver)
+	check(player.coins == c0 + 3 and giver.memory.has_about("helped_me", "player") and not player.asks.has(giver.id), "the giver gets their money and you a cut")
+	check(giver.life_log[-1].text.contains("newcomer"), "...and they tell people about it (\"%s\")" % giver.life_log[-1].text)
+
+	# D4: crew
+	var mate: Node = folk[2]
+	mate.faction = ""
+	mate.memory.remember("helped_me", "player", 40.0)
+	errands._invite(mate)
+	check(mate.id in player.crew and mate.following, "a friend joins your crew and follows you")
+	check(mate.life_log[-1].text.contains("helped me"), "...and remembers why (\"%s\")" % mate.life_log[-1].text)
+	gen.terrain.stream_around(Vector2(boat.global_position.x, boat.global_position.z), 999)  # the start dock's ground (people hide where none is loaded)
+	await wait(30)
+	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	mate.global_position = boat.global_position + Vector3(6, 1, 0)
+	player._toggle_boat()
+	check(player._boat != null and mate.aboard, "they step aboard with you")
+	player._toggle_boat()
+	await _unpaused(70)  # past the world's 0.5 s who's-active check
+	check(not mate.aboard and mate.visible and mate.global_position.distance_to(player.global_position) < 5.0, "and ashore with you (%.1f m away, aboard %s, visible %s, ground %s, phys %s)" % [mate.global_position.distance_to(player.global_position), mate.aboard, mate.visible, gen.terrain.ground_ready(mate.global_position.x, mate.global_position.z), mate.is_physics_processing()])
+	mate.memory.remember("hit_me", "player", -100.0)
+	await _unpaused(80)
+	check(not mate.id in player.crew, "treat them badly and they leave your crew")
+
+	# D5: bounty + posters
+	player.change_reputation("navy", -15.0)
+	check(player.bounty.get("navy", 0.0) == 60.0, "a crime the navy saw puts 60 coins on your head")
+	var board: Node = null
+	for p: Node in get_nodes_in_group("poster"):
+		if errands.law_of(p.get_meta("island")) == "navy":
+			board = p
+	await _unpaused(70)
+	check(board != null and board.get_node("Poster").text.begins_with("WANTED"), "the government island's board shows your poster")
+	var sailor := Node.new()
+	sailor.set_script(null)
+	var navy_man: Node = null
+	for n: Node in get_nodes_in_group("npc"):
+		if n.faction == "navy":
+			navy_man = n
+	if navy_man:
+		player.coins = 100
+		errands._pay_bounty(navy_man)
+		check(not player.bounty.has("navy") and player.coins == 40, "paying a navy sailor clears your bounty")
+	sailor.free()
+
+	# D6: a home
+	var sign: Node3D = null
+	for n: Node in get_nodes_in_group("interactable"):
+		if n.get_meta("kind") == "sign":
+			sign = n
+	check(sign != null, "an empty house is for sale")
+	player.coins = 5000
+	errands._buy_house(sign, 150)
+	check(player.home == sign.get_meta("house") and player.coins == 4850, "you buy it")
+	var house: Node3D = sign.get_parent()
+	var bed: Node3D = house.get_node("Bed")
+	check(absf(bed.global_position.y - house.global_position.y - 0.1) < 0.01, "the bed stands on the house floor (physics)")
+	player.global_position = bed.global_position + house.global_basis.x * 1.2 + Vector3.UP * 0.3
+	world.clock.minutes = 1440.0 + 22.0 * 60.0  # day 2, 22:00
+	player.health.current = 10
+	check(errands.interact(player) and world.clock.hour() == 7.0 and world.clock.day() == 3 and player.health.current == player.health.maximum, "your bed sleeps you to morning and heals you")
+	player.bag = {"fish": 2}
+	errands._move(player.bag, player.stash, "fish")
+	check(player.stash.get("fish") == 1 and player.bag.get("fish") == 1, "your chest keeps your things")
+	var other_bed: Node3D = null
+	for n: Node in get_nodes_in_group("interactable"):
+		if n.get_meta("kind") == "bed" and n.get_meta("house") != player.home:
+			other_bed = n
+	player.global_position = other_bed.global_position + Vector3.UP * 0.3
+	var h: float = world.clock.hour()
+	errands.interact(player)
+	check(world.clock.hour() == h, "someone else's bed isn't yours to sleep in")
+	get_first_node_in_group("dialogue_box").close()
+
+	# Saved and loaded.
+	var saved: Dictionary = player.save_state()
+	player.bag = {}
+	player.home = ""
+	player.load_state(saved)
+	check(player.bag.get("fish") == 1 and player.stash.get("fish") == 1 and player.home == sign.get_meta("house"), "bag, chest and home survive a save + load")
+
+
+## Waits with no conversation open (a friendly NPC may walk up and start one, which pauses the world).
+func _unpaused(frames: int) -> void:
+	for k in frames / 10:
+		get_first_node_in_group("dialogue_box").close()
+		await wait(10)

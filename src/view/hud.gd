@@ -39,7 +39,7 @@ func _process(_delta: float) -> void:
 	_guard_bar.modulate = Color(1, 0.5, 0.5) if player.stunned_left > 0.0 else Color.WHITE
 	var npc: Node = player.talk_target()
 	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
-	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + ("    [CHEATS]" if World.cheated else "") + "\n"
+	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "    " + tr("I: bag") + ("    F1: cheats" if OS.is_debug_build() else "") + ("    [CHEATS]" if World.cheated else "") + "\n"
 		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
 			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
 		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
@@ -47,7 +47,7 @@ func _process(_delta: float) -> void:
 			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])
 		+ ("\n\n" + tr("T: talk (%d nearby)") % player.talk_candidates().size() if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
-		+ ("\n\n" + tr("QUESTS") + Quests.log_text() if Quests.log_text() else "")
+		+ ("\n\n" + tr("QUESTS") + Quests.log_text() + Errands.log_text() if Quests.log_text() + Errands.log_text() else "")
 		+ ("\n\n" + tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size() if SaveGame.data_problems else "")
 		+ (_debug_text() if World.debug_overlay else ""))
 

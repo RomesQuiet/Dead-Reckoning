@@ -26,6 +26,13 @@ func run() -> void:
 	var brute: Node = gen.get_node_or_null("StartBrute")
 	check(mentor != null and brute != null, "the start island has a mentor and a brute")
 	check(mentor.display_name == "Stranger" and brute.display_name == "Stranger", "you don't know their names yet")
+	var ground_h: float = gen.terrain.terrain.height(brute._home.x, brute._home.z)
+	check(ground_h > 0.3 and ground_h < 2.2, "the brute waits on a real beach, on the sand (ground %.1f m)" % ground_h)
+	var where: String = mentor._stats.vars.brute_where
+	var dist := int(Vector2(brute._home.x, brute._home.z).length())
+	check(where.contains("beach") and where.contains("metres") and absi(int(where.split("about ")[1].split(" ")[0]) - dist) <= 10, "the mentor tells you where: \"%s\" (really %d m)" % [where, dist])
+	var villagers: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == start.name and not n.id.begins_with("start_"))
+	check(villagers.size() >= 6 and villagers.any(func(n: Node) -> bool: return n.role == "trader"), "the start village has people (%d), a trader among them" % villagers.size())
 	check(mentor._stats.traits.kindness > 0.7 and brute._stats.traits.aggression > 0.8 and brute.dialogue.is_empty(), "the mentor is kind; the brute is rough and doesn't chat")
 	var boat_dock := Vector2(boat.global_position.x, boat.global_position.z).distance_to(Vector2.ZERO)
 	check(boat.moored and boat_dock < start.radius + 60.0, "your boat is tied up at the start dock (%.0f m out)" % boat_dock)

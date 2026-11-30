@@ -33,7 +33,9 @@ func _enter_tree() -> void:
 	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
 	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)
 	_add_key_action("map", KEY_M)  # map + fast travel
+	_add_key_action("inventory", KEY_I)  # your bag (src/view/errands.gd)
 	_add_key_action("console", KEY_QUOTELEFT)  # cheat console (debug builds only)
+	_add_key_action("console", KEY_F1)  # ...and F1: many keyboards (Portuguese) have no plain backtick key
 	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
@@ -58,6 +60,7 @@ func _enter_tree() -> void:
 	_add_button_action("attack", JOY_BUTTON_X)
 	_add_button_action("dodge", JOY_BUTTON_B)
 	_add_button_action("block", JOY_BUTTON_LEFT_SHOULDER)
+	_add_button_action("inventory", JOY_BUTTON_DPAD_UP)  # outside menus the D-pad is free (menus use ui_up/ui_down)
 	_add_button_action("map", JOY_BUTTON_BACK)
 	_add_button_action("type_message", JOY_BUTTON_RIGHT_STICK)  # the talk button
 	_add_button_action("special", JOY_BUTTON_RIGHT_SHOULDER)

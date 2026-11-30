@@ -1,0 +1,78 @@
+extends RefCounted
+## Phase 1.6 "Something to do": the money side of what you can do. Pure rules, no nodes.
+## D1 jobs (data/jobs.json), D2 items + prices (data/items.json), D6 house prices.
+## region = an island's Ledger region (src/sim/ledger.gd) or {} (then plain prices).
+
+const Ledger := preload("res://src/sim/ledger.gd")
+
+
+## The job `role` offers here: {"task", "thing", "color", "count", "pay", "done"} or {} if that role has none.
+static func job(jobs: Dictionary, role: String, region: Dictionary) -> Dictionary:
+	if not jobs.roles.has(role):
+		return {}
+	var j: Dictionary = jobs.roles[role].duplicate()
+	var wage: float = Ledger.wage_factor(region) if not region.is_empty() else 1.0
+	j.pay = maxi(int(round(float(j.pay) * wage)), 1)
+	j.task = j.task % int(j.count)
+	return j
+
+
+## Coins `item` costs here. Food follows the island's meal price: scarce food is dear.
+static func price(items: Dictionary, item: String, region: Dictionary) -> int:
+	var it: Dictionary = items.items[item]
+	if it.kind == "food":
+		var meal: float = Ledger.price(region) if not region.is_empty() else Ledger.BASE_PRICE
+		return maxi(int(ceil(meal * float(it.meals))), 1)
+	return int(it.price)
+
+
+static func sell_price(items: Dictionary, item: String, region: Dictionary) -> int:
+	return maxi(int(price(items, item, region) * float(items.sell_share)), 1)
+
+
+## Buys one: changes `bag` ({item: count}) and returns the coins left, or -1 if you can't afford it.
+static func buy(items: Dictionary, item: String, region: Dictionary, coins: int, bag: Dictionary) -> int:
+	var cost := price(items, item, region)
+	if cost > coins:
+		return -1
+	bag[item] = int(bag.get(item, 0)) + 1
+	return coins - cost
+
+
+## Sells one: returns the coins you get, or 0 if you don't have it.
+static func sell(items: Dictionary, item: String, region: Dictionary, bag: Dictionary) -> int:
+	if int(bag.get(item, 0)) <= 0:
+		return 0
+	take(bag, item)
+	return sell_price(items, item, region)
+
+
+static func take(bag: Dictionary, item: String) -> void:
+	bag[item] = int(bag[item]) - 1
+	if bag[item] <= 0:
+		bag.erase(item)
+
+
+## Extra punch damage from the best weapon in the bag.
+static func weapon_bonus(items: Dictionary, bag: Dictionary) -> int:
+	var best := 0
+	for item: String in bag:
+		var it: Dictionary = items.items.get(item, {})
+		if it.get("kind") == "weapon":
+			best = maxi(best, int(it.damage))
+	return best
+
+
+## The first food in the bag ("" if none): sorted so it's the same every time.
+static func any_food(items: Dictionary, bag: Dictionary) -> String:
+	var keys := bag.keys()
+	keys.sort()
+	for item: String in keys:
+		if items.items.get(item, {}).get("kind") == "food":
+			return item
+	return ""
+
+
+static func house_price(jobs: Dictionary, region: Dictionary) -> int:
+	var wage: float = Ledger.wage_factor(region) if not region.is_empty() else 1.0
+	return int(round(float(jobs.house_price) * wage / 10.0)) * 10

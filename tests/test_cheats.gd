@@ -93,6 +93,19 @@ func run() -> void:
 	c.run("sailed 30000")
 	check(player.sailed == 30000.0, "sailed 30000")
 
+	# Phase 1.6 cheats.
+	check(InputMap.action_get_events("console").any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_F1), "F1 opens the console too (no backtick key on Portuguese keyboards)")
+	player.bag = {}
+	c.run("give club; give meal 3")
+	check(player.bag.get("club") == 1 and player.bag.get("meal") == 3, "give club; give meal 3")
+	check(c.run("give nonsense").begins_with("Items:"), "give lists the items when the name is wrong")
+	c.run("bounty navy 250")
+	check(player.bounty.get("navy") == 250.0, "bounty navy 250")
+	c.run("bounty navy 0")
+	check(not player.bounty.has("navy"), "bounty navy 0 clears it")
+	check(c.run("house").begins_with("You own") and player.home != "", "house: you own the nearest house for sale")
+	main.get_node("HUD/DialogueBox").close()
+
 	# New world, unknown commands, and the flag is saved.
 	var old_island: String = gen.world.islands[0].name
 	c.run("seed 4242")

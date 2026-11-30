@@ -260,6 +260,8 @@ func sense() -> Dictionary:
 		elif gen and player.member_of.any(func(f: String) -> bool: return Factions.relation(gen.politics, faction, f) < -50.0):
 			c.dislike = minf(c.dislike + 0.6, 1.0)  # you serve their enemy
 		c.dislike = minf(c.dislike + clampf(-rep / 50.0, 0.0, 1.0), 1.0)
+		if player.bounty.get(faction, 0.0) >= 1.0:  # D5: your face is on their posters; the bigger the price, the keener
+			c.dislike = minf(c.dislike + 0.3 + player.bounty[faction] / 300.0, 1.0)
 	var d := _flat(player.global_position - global_position).length()
 	c.player_near = 1.0 if d < 8.0 else 0.0
 	c.player_in_aggro = 1.0 if d < float(_stats.aggro_range) else 0.0
@@ -663,6 +665,7 @@ func _knock_out() -> void:
 	if _last_attacker == "player":
 		memory.remember("beat_me_up", "player", -20.0)  # they know who did it; their family only learns when told (Living)
 		_report_to_factions()
+		Errands.on_beaten(self)  # a bully taught a lesson, a debtor made to pay (src/view/errands.gd)
 		var taken := Social.loot(coins)
 		if taken > 0:
 			coins -= taken

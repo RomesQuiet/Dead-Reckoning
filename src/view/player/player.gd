@@ -18,6 +18,7 @@ const Social := preload("res://src/sim/social.gd")
 const GRAB_TIME := 2.5  ## seconds a grab holds you before you're thrown down
 const GRAB_ESCAPE := 6  ## presses of attack/jump to break free
 const KNOCKDOWN_TIME := 1.4  ## seconds on the ground
+const BOUNTY_PER_REPUTATION := 4.0  ## coins on your head per reputation point the law loses for you
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -71,6 +72,12 @@ var crew: Array = []  ## ids of the people sailing with you
 var god := false  ## cheat: nothing hurts you
 var reputation: Dictionary = {}  ## {faction id: -inf..inf} what each faction knows of you (src/sim/factions.gd)
 var member_of: Array = []  ## factions you've joined
+var bag: Dictionary = {}  ## {item id: count} what you carry (data/items.json; I opens it)
+var stash: Dictionary = {}  ## {item id: count} in the chest at home
+var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
+var home := ""  ## node name of the house you own ("" = none)
+var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/sim/asks.gd), + "state"
+var job: Dictionary = {}  ## the job you're doing (src/view/errands.gd). shortcut: not saved, a load drops it
 var _step_left: float = 0.0
 
 @onready var _pivot: Node3D = $CameraPivot
@@ -94,7 +101,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("interact"):
-		_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
+		if _boat or not Errands.interact(self):  # a crate, a bed, a chest, a sign right here comes first
+			_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
 
 
 ## A dock within mooring distance of this point, or null.
@@ -156,6 +164,7 @@ func _toggle_boat() -> void:
 		_yaw += boat.global_rotation.y  # keep the camera looking the same way
 		rotation = Vector3.ZERO
 		$CollisionShape3D.disabled = false
+		Errands.crew_ashore(self)
 		return
 
 	for boat: Node3D in get_tree().get_nodes_in_group("boat"):
@@ -171,6 +180,7 @@ func _toggle_boat() -> void:
 			transform = Transform3D.IDENTITY
 			_model.rotation.y = 0.0  # face the bow
 			_apply_camera_rotation()
+			Errands.crew_aboard(self)
 			return
 
 
@@ -285,7 +295,7 @@ func _try_punch(direction: Vector3) -> void:
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
 		if to_npc.length() <= hit.reach and forward.dot(to_npc.normalized()) >= hit.arc_dot and not npc.knocked_out:
-			npc.take_hit(int(hit.damage), global_position, hit.knockback, "player", hit.get("guard_break", false))
+			npc.take_hit(int(hit.damage) + Errands.weapon_bonus(), global_position, hit.knockback, "player", hit.get("guard_break", false))
 			landed = true
 	if _rig:
 		_rig.once(PUNCH_ANIMS[step], hit.recovery + 0.15)
@@ -458,6 +468,11 @@ func change_reputation(faction_id: String, delta: float) -> void:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.politics.factions.has(faction_id):
 		SaveGame.say(tr("%s: reputation %+d") % [gen.politics.factions[faction_id].name.capitalize(), int(delta)])
+		var kind: String = gen.politics.factions[faction_id].kind
+		if delta < 0.0 and kind in ["navy", "government", "kingdom"]:  # the law puts a price on you (D5); crews and rebels settle it themselves
+			var law := "navy" if kind == "government" else faction_id
+			bounty[law] = bounty.get(law, 0.0) - delta * BOUNTY_PER_REPUTATION
+			SaveGame.say(tr("Your bounty with %s is now %d coins.") % [gen.politics.factions[law].name.capitalize(), int(bounty[law])])
 
 
 ## Conversations shouldn't start while you're grabbed, down or fighting.
@@ -490,7 +505,8 @@ func _respawn() -> void:
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
-		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate()}
+		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
+		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true)}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -516,6 +532,21 @@ func load_state(data: Dictionary) -> void:
 		for f: Variant in saved_rep:
 			if f is String:
 				reputation[f] = Save.number(saved_rep[f], 0.0)
+	bag = Save.counts(data.get("bag"))
+	stash = Save.counts(data.get("stash"))
+	bounty = {}
+	if data.get("bounty") is Dictionary:
+		for f: Variant in data.bounty:
+			if f is String:
+				bounty[f] = maxf(Save.number(data.bounty[f], 0.0), 0.0)
+	home = data.get("home") if data.get("home") is String else ""
+	asks = {}
+	if data.get("asks") is Dictionary:
+		for g: Variant in data.asks:
+			var a: Variant = data.asks[g]
+			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully"] and a.get("text") is String:
+				asks[g] = a
+	job = {}
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:

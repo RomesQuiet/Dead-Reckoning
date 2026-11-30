@@ -670,7 +670,24 @@
 			},
 			"talkable": false
 		},
-		"biome": "tropical"
+		"biome": "tropical",
+		"villagers": [
+			6,
+			9
+		],
+		"roles": [
+			"fisher",
+			"farmer",
+			"trader",
+			"fisher",
+			"farmer",
+			"navigator"
+		],
+		"stalls": [
+			2,
+			3
+		],
+		"_villagers": "Phase 1.6: the start village has people (villagers, roles: a trader first) plus the mentor and the brute, a square with stalls and a notice board, and one house for sale."
 	},
 	"regions": {
 		"_about": "Ledger (src/sim/ledger.gd) starting numbers per island type, scaled by island size (radius / 500 m). food_per_person = food a person makes per day (1.0 = just enough). wealth = coins per person.",

@@ -7,6 +7,7 @@
 	"acceleration": 5.0,
 	"turn_rate": 1.2,
 	"hull": 100,
+	"crew": 4,
 	"damage_above_speed": 4.0,
 	"damage_per_speed": 8.0,
 	"repair_per_second": 10.0,

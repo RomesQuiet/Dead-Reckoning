@@ -55,6 +55,10 @@ func _page(which: String) -> void:
 			MenuUI.button(v, tr("Load"), func() -> void: close(); SaveGame.say(SaveGame.load_game()))
 			MenuUI.button(v, tr("Settings"), _page.bind("settings"))
 			MenuUI.button(v, tr("Controls"), _page.bind("controls"))
+			if OS.is_debug_build():  # the developer's cheat console (src/view/cheats.gd); release exports don't have it
+				MenuUI.button(v, tr("Cheats (F1)"), func() -> void:
+					close()
+					get_tree().get_first_node_in_group("cheats").open())
 			MenuUI.button(v, tr("Quit to menu"), quit_to_menu)
 		"settings":
 			var v := MenuUI.panel(_root, tr("Settings"))

@@ -202,6 +202,12 @@ func _draw() -> void:
 			if r.has_point(s):
 				draw_circle(s, 3.0, Color.ORANGE)
 				draw_string(font, s + Vector2(5, 12), npc.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
+	for m: Dictionary in Quests.markers():  # where someone told you to go
+		var s := _to_screen(Vector2(m.pos.x, m.pos.z))
+		if r.has_point(s):
+			draw_line(s + Vector2(-6, -6), s + Vector2(6, 6), Color.YELLOW, 3.0)
+			draw_line(s + Vector2(-6, 6), s + Vector2(6, -6), Color.YELLOW, 3.0)
+			draw_string(font, s + Vector2(8, -6), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.YELLOW)
 	var boat := get_tree().get_first_node_in_group("boat") as Node3D
 	if boat:
 		draw_circle(_to_screen(Vector2(boat.global_position.x, boat.global_position.z)), 4.0, Color("#8b5a2b"))

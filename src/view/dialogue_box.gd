@@ -21,6 +21,7 @@ var _history: Array = []  ## [[player line, reply], ...] for this conversation o
 var _selected := 0  ## highlighted choice (arrows / D-pad + Enter / A)
 var busy := false  ## waiting for the AI (reflection.gd waits for this too)
 var _picker: Array = []  ## talk button: the people to choose from (empty = not picking)
+var _menu_text := ""  ## a menu (shop, bag, chest...: menu()) instead of a dialogue node
 
 @onready var _label: Label = $Box/Label
 @onready var _text_box: LineEdit = $Box/Input
@@ -96,8 +97,27 @@ func _warm_up(npc: Node) -> void:
 	Llm.chat(reply_body, REPLY_SLOT)
 
 
+## A menu in the box (src/view/errands.gd: shop, bag, chest, favours): choices are {"text", "call": Callable};
+## the callable decides what's next (another menu, or close()). npc may be null (your bag).
+func menu(text: String, choices: Array, npc: Node = null) -> void:
+	_picker = []
+	_npc = npc
+	_menu_text = text
+	_choices = choices
+	_selected = 0
+	_text_box.visible = false
+	get_tree().paused = true
+	_redraw()
+	visible = true
+
+
 func choose(index: int) -> void:
-	if not _npc or index >= _choices.size():
+	if index >= _choices.size():
+		return
+	if _choices[index].has("call"):
+		_choices[index].call.call()
+		return
+	if not _npc:
 		return
 	var act: String = _choices[index].get("action", "")
 	if act == "":
@@ -170,11 +190,12 @@ func _extra_choices() -> Array:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):
 		extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join"})
-	return extra
+	return Errands.choices_for(_npc) + extra
 
 
 func close() -> void:
 	_picker = []
+	_menu_text = ""
 	visible = false
 	_text_box.visible = false
 	_npc = null
@@ -239,6 +260,7 @@ func _show(node_id: String) -> void:
 	if _choices.is_empty():
 		_choices = [{"text": "Leave"}]
 	_choices = _choices + _extra_choices()  # after the story choices, so keys 1-4 keep their meaning
+	_menu_text = ""
 	_text_box.placeholder_text = tr("Type what you say, then Enter  (Esc leaves)")
 	_selected = 0
 	_node_id = node_id
@@ -250,11 +272,18 @@ var _node_id := ""
 
 
 func _redraw() -> void:
+	if _menu_text != "":
+		var t := _menu_text + "\n"
+		for i in _choices.size():
+			t += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, tr(_choices[i].text)]
+		_label.text = t
+		return
 	var vars := Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
 	for key: String in ["player_feeling", "time_of_day", "doing"]:
 		vars[key] = tr(vars[key])
 	var gen := get_tree().get_first_node_in_group("world_gen")  # what their simulated day (or island) was like
 	vars.news = gen.news_for(_npc) if gen else Living.news_line(_npc, World.clock.minutes)
+	vars.merge(_npc._stats.get("vars", {}))  # what this person knows (the mentor: where the brute is)
 	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(tr(_npc.dialogue.nodes[_node_id].text), vars)]
 	for i in _choices.size():
 		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)]
@@ -280,6 +309,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("type_message") and not get_tree().paused:
 			open_picker()
 			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("inventory") and not get_tree().paused:
+			Errands.open_bag()
+			get_viewport().set_input_as_handled()
 		return
 	if not _picker.is_empty():
 		for i in 4:
@@ -297,7 +329,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _text_box.visible:
 		return  # typing: number keys go into the text box
-	if event.is_action_pressed("type_message") and can_type():
+	if event.is_action_pressed("type_message") and can_type() and _menu_text == "":
 		_type()
 		get_viewport().set_input_as_handled()
 		return

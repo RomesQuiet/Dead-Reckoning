@@ -1,0 +1,12 @@
+{
+	"_about": "Phase 1.6 D2: things you can carry (your bag: I) and buy from traders ('Let's trade.'). kind: food (eat: heal hp), weapon (carry it: your punches hit harder by damage; the best one counts), medicine (heal hp). price: coins. Food's price follows the island's meal price (src/sim/ledger.gd price), x 'meals' (scarce food = dear). You sell back for 'sell_share' of the price. Rules: src/sim/trade.gd.",
+	"sell_share": 0.5,
+	"items": {
+		"fish": {"name": "Dried fish", "kind": "food", "meals": 0.7, "heal": 15},
+		"meal": {"name": "Hot meal", "kind": "food", "meals": 1.0, "heal": 30},
+		"feast": {"name": "Feast pie", "kind": "food", "meals": 2.5, "heal": 70},
+		"bandage": {"name": "Bandages", "kind": "medicine", "price": 8, "heal": 25},
+		"club": {"name": "Wooden club", "kind": "weapon", "price": 40, "damage": 5},
+		"cutlass": {"name": "Cutlass", "kind": "weapon", "price": 120, "damage": 12}
+	}
+}

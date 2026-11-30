@@ -1,5 +1,5 @@
 extends Control
-## Cheat console: press the backtick key ( ` ) in a debug build (the editor / `Godot --path .`; release exports
+## Cheat console: press F1 (or the backtick key ` ; or Esc menu > Cheats) in a debug build (the editor / `Godot --path .`; release exports
 ## never have it). Type a command + Enter, several with ";". Lets the developer see and test everything without
 ## playing through it. Using any changing command marks the game "[CHEATS]" (World.cheated, saved).
 ## Commands: see HELP (or type "help"). Pure helpers: src/sim/atlas.gd, ledger.gd, factions.gd, navigation.gd.
@@ -7,6 +7,7 @@ extends Control
 const Atlas := preload("res://src/sim/atlas.gd")
 const Navigation := preload("res://src/sim/navigation.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const Asks := preload("res://src/sim/asks.gd")
 const HELP := """tp <place|number|next|prev|x z>   go there (islands: see 'places'); boat comes along
 places                      list islands (number, name, ruler)
 reveal                      discover every island on the map
@@ -17,7 +18,11 @@ wind <deg> <strength 0-1>   lock the wind  wind off
 factions                    list factions  rep <faction> <n>   join <faction>   (faction = id, kind or name)
 famine <place>   revolt <place>   shake an island's numbers
 navskill <0-1>   sailed <metres>   hazards <0-1|off>   your navigation skill / experience / force the danger level
-seed <n>                    brand-new world from this seed"""
+seed <n>                    brand-new world from this seed
+give <item> [n]             items: fish meal feast bandage club cutlass   bag   list what you carry
+bounty <faction> <n>        set your bounty (0 clears)   friends   everyone near you likes you
+crew <n>                    the n nearest people join your crew   house   you own the nearest house for sale
+favour                      the nearest person gives you their favour now   job   finish your job now"""
 const READ_ONLY := ["help", "places", "factions"]
 
 var _line: LineEdit
@@ -26,6 +31,7 @@ var _history: Array = []
 
 
 func _ready() -> void:
+	add_to_group("cheats")  # the Esc menu's Cheats button opens it
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,7 +48,7 @@ func _ready() -> void:
 	_out.add_theme_font_size_override("font_size", 15)
 	box.add_child(_out)
 	_line = LineEdit.new()
-	_line.placeholder_text = "cheat command (help)  -  ` or Esc closes"
+	_line.placeholder_text = "cheat command (help)  -  F1 or Esc closes"
 	_line.text_submitted.connect(_submit)
 	box.add_child(_line)
 
@@ -219,6 +225,72 @@ func _exec(cmd: String, args: Array) -> String:
 				gen.hazards.cheat_skill = clampf(float(args[0]), 0.0, 1.0)
 			var s: float = gen.hazards.current_skill()
 			return "Navigation skill %.2f: dangers x%.2f (%d in sight)" % [s, Navigation.rate(s) / Navigation.BASE_RATE, gen.hazards.hazard_count()]
+		"give":
+			var id: String = args[0] if not args.is_empty() else ""
+			if not Errands.items.items.has(id):
+				return "Items: " + ", ".join(Errands.items.items.keys())
+			player.bag[id] = int(player.bag.get(id, 0)) + (int(args[1]) if args.size() > 1 else 1)
+			return "Bag: %s" % player.bag
+		"bag":
+			return "Bag: %s   Chest: %s   Home: %s" % [player.bag, player.stash, player.home if player.home else "none"]
+		"bounty":
+			var f := _faction(args[0] if not args.is_empty() else "")
+			if f.is_empty():
+				return "Unknown faction. Type factions."
+			var n := float(args[1]) if args.size() > 1 else 100.0
+			if n <= 0.0:
+				player.bounty.erase(f.id)
+			else:
+				player.bounty[f.id] = n
+			return "Bounty with %s: %d" % [f.name, int(player.bounty.get(f.id, 0.0))]
+		"friends":
+			var n := 0
+			for npc in _near(player, 30.0):
+				npc.memory.remember("cheat_friend", "player", 50.0)
+				n += 1
+			return "%d people near you now like you." % n
+		"crew":
+			var n := 0
+			for npc in _near(player, 60.0).slice(0, int(args[0]) if not args.is_empty() else 1):
+				if npc.faction == "" and not npc.id in player.crew:
+					npc.memory.remember("cheat_friend", "player", 50.0)
+					Errands._invite(npc)
+					n += 1
+			return "%d joined your crew: %s" % [n, player.crew]
+		"house":
+			var best: Node3D = null
+			for t: Node3D in get_tree().get_nodes_in_group("interactable"):
+				if t.get_meta("kind") == "sign" and (best == null or t.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
+					best = t
+			if best == null:
+				return "No house for sale in this world."
+			player.home = best.get_meta("house")
+			return "You own %s (%.0f m away). Its bed and chest are yours." % [player.home, best.global_position.distance_to(player.global_position)]
+		"favour":
+			var near := _near(player, 30.0)
+			if near.is_empty():
+				return "Nobody near."
+			var giver: Node = near[0]
+			var problem: Dictionary = Asks.problem(giver, Errands._folk(giver), gen.region_of(giver), World.clock.day())
+			if problem.is_empty():
+				return "%s has no problem right now." % giver.real_name
+			problem.giver_name = giver.real_name
+			if problem.has("target"):
+				problem.target_name = Errands._npc_by_id(problem.target).real_name
+			problem.state = "done" if problem.kind == "bully" else "collected"
+			problem.held = int(problem.get("amount", 0))
+			player.asks[giver.id] = problem
+			if problem.kind == "food":
+				player.bag.fish = int(player.bag.get("fish", 0)) + 1
+			Errands._finish(giver)
+			return "Did %s's favour (%s)." % [giver.real_name, problem.kind]
+		"job":
+			if player.job.is_empty():
+				return "You have no job. Ask someone: Got any work for me?"
+			player.job.left = 1
+			player.job.carrying = true
+			player.global_position = player.job.boss.global_position + Vector3(1.5, 0.5, 0)
+			return "Job finished: you're next to %s with the last one." % player.job.boss.display_name
 		"seed":
 			var n := int(args[0]) if not args.is_empty() else randi_range(1, 999999999)
 			World.world_seed = n
@@ -226,6 +298,14 @@ func _exec(cmd: String, args: Array) -> String:
 			gen.build_seed(n)
 			return "New world, seed %d." % n
 	return "Unknown command '%s'. Type help." % cmd
+
+
+## People near the player, nearest first (only those you could talk to).
+func _near(player: Node3D, radius: float) -> Array:
+	var out: Array = get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool:
+		return n.can_talk() and n.global_position.distance_to(player.global_position) < radius)
+	out.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position))
+	return out
 
 
 func _tp(args: Array) -> String:

@@ -66,13 +66,13 @@ Goal: the player can *use* the systems already built. Each step reuses what exis
 
 | # | Step | Done when |
 |---|------|-----------|
-| D1 | **Work for people**: ask a worker (fisher, farmer, dock hand...) for a job, do a short task where they work (carry, fish, chop), get coins + their opinion | You earn your first coins by working, and the boss remembers you |
-| D2 | **Items + shops**: a small inventory (food, tools, a weapon); market stalls sell; prices follow the island's Ledger (scarce food = dear) | You buy food on a hungry island and pay more than on a rich one |
-| D3 | **Quests from the sim**: problems the world already has become asks (a hungry family, a debt, a thief, a bully); the outcome goes into memories and rumors | Two islands give different asks; the town talks about what you did |
-| D4 | **Crew v1**: invite friends aboard; they sail and fight with you, and can leave if you treat them badly | A crewmate remembers why they joined and why they left |
-| D5 | **Bounty v0**: crimes seen by a faction raise your bounty there; posters; the navy comes after you | Your face is on a poster and soldiers react |
-| D6 | **Homes inside**: bed (sleep + save), table, chest (your stash), lights; rent or buy a house | You have a home you go back to |
-| D7 | **Fun Test #1** (M1.10) with 1–2 friends | They want to keep playing |
+| D1 | **Work for people**: ask a worker (fisher, farmer, dock hand...) for a job, do a short task where they work (carry, fish, chop), get coins + their opinion — 🔨 built 2026-11-30: "Got any work for me?" (fisher, farmer, trader, soldier, navigator, pirate; `data/jobs.json`): glowing things to carry spawn on open ground near them, E picks one up, walking up to them hands it over; pay x island wage; they remember it | You earn your first coins by working, and the boss remembers you |
+| D2 | **Items + shops**: a small inventory (food, tools, a weapon); market stalls sell; prices follow the island's Ledger (scarce food = dear) — 🔨 built: `data/items.json` (fish, meal, feast, bandages, club, cutlass), traders "Let's trade." (buy/sell), I = bag (eat/heal, best weapon adds punch damage); food price = Ledger meal price | You buy food on a hungry island and pay more than on a rich one |
+| D3 | **Quests from the sim**: problems the world already has become asks (a hungry family, a debt, a thief, a bully); the outcome goes into memories and rumors — 🔨 built: "Anything I can help with?" -> their real problem (`src/sim/asks.gd`: a debt someone owes them, hunger/short island, a bully + they're timid); collect by talking or by beating them; diary line + "helped_me" memory (spreads as a rumor) | Two islands give different asks; the town talks about what you did |
+| D4 | **Crew v1**: invite friends aboard; they sail and fight with you, and can leave if you treat them badly — 🔨 built: "Join my crew." for friends without a faction (boat holds 4), they follow, step aboard/ashore with you, fight with you (friends help), diary says why they joined; opinion < 0 = they walk off (on land) and say why | A crewmate remembers why they joined and why they left |
+| D5 | **Bounty v0**: crimes seen by a faction raise your bounty there; posters; the navy comes after you — 🔨 built: losing reputation with the navy/government/a kingdom = 4 coins bounty per point; town notice boards show WANTED for the island's law; their soldiers dislike you on sight; pay it off to one of them. (No navy ships hunting you at sea yet) | Your face is on a poster and soldiers react |
+| D6 | **Homes inside**: bed (sleep + save), table, chest (your stash), lights; rent or buy a house — 🔨 built: every house has a bed + chest (+ table if roomy); one empty house per town is FOR SALE (sign, E); your bed = sleep to 07:00 + heal + autosave; your chest = stash; a warm light at home. (No renting yet) | You have a home you go back to |
+| D7 | **Fun Test #1** (M1.10) with 1–2 friends — kit ready: `FUNTEST.md` (needs the developer + 1-2 friends) | They want to keep playing |
 
 
 ## Phase 1 — Vertical slice — target: late 2027 – mid 2028

@@ -28,6 +28,7 @@ World="*res://src/view/world.gd"
 SaveGame="*res://src/view/save_game.gd"
 Reflection="*res://src/view/reflection.gd"
 Quests="*res://src/view/quests.gd"
+Errands="*res://src/view/errands.gd"
 Pause="*res://src/view/menu/pause_menu.gd"
 
 [display]

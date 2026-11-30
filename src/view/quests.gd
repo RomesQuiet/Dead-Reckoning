@@ -4,6 +4,7 @@ extends Node
 
 const Data := preload("res://src/sim/data.gd")
 const QuestRules := preload("res://src/sim/quests.gd")
+const Dialogue := preload("res://src/sim/dialogue.gd")
 
 var quests: Array = []
 var state: Dictionary = {}  ## {id: "active" | "done"}
@@ -43,12 +44,31 @@ func by_id(id: String) -> Dictionary:
 	return {}
 
 
+## What the quest's giver knows ({brute_where}...), for its text.
+func _giver_vars(q: Dictionary) -> Dictionary:
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if npc.name == q.get("giver", ""):
+			return npc._stats.get("vars", {})
+	return {}
+
+
+## Map markers of active quests: [{"name", "pos": Vector3}] (the giver told you where: quest "marker").
+func markers() -> Array:
+	var out: Array = []
+	for q: Dictionary in quests:
+		if state.get(q.id) == "active" and q.has("marker"):
+			for npc in get_tree().get_nodes_in_group("npc"):
+				if npc.name == q.marker:
+					out.append({"name": tr(q.title), "pos": npc._home})
+	return out
+
+
 ## For the HUD.
 func log_text() -> String:
 	var t := ""
 	for q: Dictionary in quests:
 		if state.get(q.id) == "active":
-			t += "\n• %s: %s" % [tr(q.title), tr(q.text)]
+			t += "\n• %s: %s" % [tr(q.title), Dialogue.fill(tr(q.text), _giver_vars(q))]
 	return t
 
 

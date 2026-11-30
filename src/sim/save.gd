@@ -65,3 +65,14 @@ static func memory_from(memory: RefCounted, value: Variant) -> void:
 
 static func number(value: Variant, fallback: float) -> float:
 	return float(value) if value is float or value is int else fallback
+
+
+## A saved {item id: count} bag, checked: only text ids and whole positive counts survive.
+static func counts(value: Variant) -> Dictionary:
+	var out := {}
+	if value is Dictionary:
+		for k: Variant in value:
+			var n := int(number(value[k], 0.0))
+			if k is String and n > 0:
+				out[k] = mini(n, 999)
+	return out
