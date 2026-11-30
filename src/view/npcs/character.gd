@@ -82,6 +82,9 @@ var produces := ""  ## "fish" / "crops": what their work makes (Living sells it)
 var goods: Dictionary = {}
 var family: Array = []  ## ids of their family (partner or sibling): they share a name, a home, and grudges
 var faction := ""  ## faction id they serve (src/sim/factions.gd), "" = none
+var navigation := 0.0  ## navigator skill 0..1 (0 = not a navigator): hire them and the sea's dangers shrink
+var aboard := false  ## sailing with the player: not in the world, not on any island
+var home_island := ""
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
@@ -108,6 +111,7 @@ func _ready() -> void:
 	traits = _stats.traits
 	produces = _stats.get("produces", "")
 	faction = _stats.get("faction", "")
+	navigation = float(_stats.get("navigation", 0.0))
 	family = _stats.get("family", [])
 	for relative: String in family:
 		memory.remember("family", relative, 40.0)  # (a loaded save replaces memory with what was saved)
@@ -367,7 +371,26 @@ func end_spar(result: String) -> void:
 
 
 func can_talk() -> bool:
-	return not dialogue.is_empty() and not knocked_out and action != "attack_player"
+	return not dialogue.is_empty() and not knocked_out and action != "attack_player" and not aboard
+
+
+## Joins your crew: out of the world, off their island (the Living sim skips them), saved with you.
+func join_crew() -> void:
+	_set_aboard(true)
+
+
+func _set_aboard(on: bool) -> void:
+	aboard = on
+	if on:
+		if island != "":
+			home_island = island
+		island = ""
+		following = false
+	else:
+		island = home_island
+	visible = not on
+	set_physics_process(not on)
+	$CollisionShape3D.set_deferred("disabled", on)
 
 
 ## Called by the player's punch or another character's stone. Blocking characters take 20% unless
@@ -657,7 +680,8 @@ func save_state() -> Dictionary:
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
 		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
-		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home)}
+		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home),
+		"aboard": aboard, "home_island": home_island}
 
 
 func load_state(data: Dictionary) -> void:
@@ -701,6 +725,11 @@ func load_state(data: Dictionary) -> void:
 				goods[g] = maxf(float(saved_goods[g]), 0.0)
 	if data.get("island") is String and not island.is_empty():  # they may have moved island (migration)
 		island = data.island
+	home_island = data.home_island if data.get("home_island") is String and data.home_island != "" else island
+	if data.get("aboard") == true:
+		_set_aboard(true)
+	elif aboard:
+		_set_aboard(false)
 	if Routine.valid(data.get("routine")):
 		_routine = data.routine
 	_home = Save.vec_from(data.get("home"), _home)

@@ -125,7 +125,8 @@
 				"fisher",
 				"trader",
 				"farmer",
-				"thug"
+				"thug",
+				"navigator"
 			]
 		},
 		"wild": {
@@ -164,7 +165,8 @@
 			],
 			"roles": [
 				"thug",
-				"trader"
+				"trader",
+				"navigator"
 			]
 		}
 	},
@@ -366,6 +368,50 @@
 				],
 				"trouble": [
 					"Leave me be."
+				]
+			}
+		},
+		"navigator": {
+			"traits": {
+				"kindness": [
+					0.3,
+					0.7
+				],
+				"aggression": [
+					0.0,
+					0.3
+				],
+				"bravery": [
+					0.4,
+					0.8
+				],
+				"curiosity": [
+					0.6,
+					1.0
+				]
+			},
+			"coins": [
+				20,
+				60
+			],
+			"wage": 3,
+			"navigation": [
+				0.5,
+				0.95
+			],
+			"about": "an experienced navigator who knows the currents, the reefs and the squalls",
+			"barks": {
+				"stranger": [
+					"Mind the reefs out there.",
+					"Fair wind reads easy, foul wind reads hard.",
+					"You sail? Ha. We'll see."
+				],
+				"friend": [
+					"Need a navigator, friend? You know where to find me.",
+					"The sea's easier with someone who's read it."
+				],
+				"trouble": [
+					"Keep your boat away from mine."
 				]
 			}
 		}

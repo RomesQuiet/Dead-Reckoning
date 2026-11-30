@@ -1,0 +1,289 @@
+extends Control
+## Cheat console: press the backtick key ( ` ) in a debug build (the editor / `Godot --path .`; release exports
+## never have it). Type a command + Enter, several with ";". Lets the developer see and test everything without
+## playing through it. Using any changing command marks the game "[CHEATS]" (World.cheated, saved).
+## Commands: see HELP (or type "help"). Pure helpers: src/sim/atlas.gd, ledger.gd, factions.gd, navigation.gd.
+
+const Atlas := preload("res://src/sim/atlas.gd")
+const Navigation := preload("res://src/sim/navigation.gd")
+const Factions := preload("res://src/sim/factions.gd")
+const HELP := """tp <place|number|next|prev|x z>   go there (islands: see 'places'); boat comes along
+places                      list islands (number, name, ruler)
+reveal                      discover every island on the map
+coins <n>                   add coins      heal      full health + guard      god      toggle invulnerable
+repair                      mend the boat  speed <x> boat speed multiplier (1 = normal)
+time <hour>   day <n>       set the clock  skip <days>   let the world live on for n days (max 60)
+wind <deg> <strength 0-1>   lock the wind  wind off
+factions                    list factions  rep <faction> <n>   join <faction>   (faction = id, kind or name)
+famine <place>   revolt <place>   shake an island's numbers
+navskill <0-1>   sailed <metres>   hazards <0-1|off>   your navigation skill / experience / force the danger level
+seed <n>                    brand-new world from this seed"""
+const READ_ONLY := ["help", "places", "factions"]
+
+var _line: LineEdit
+var _out: Label
+var _history: Array = []
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.anchor_right = 1.0
+	panel.custom_minimum_size = Vector2(0, 340)
+	add_child(panel)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	_out = Label.new()
+	_out.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_out.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_out.add_theme_font_size_override("font_size", 15)
+	box.add_child(_out)
+	_line = LineEdit.new()
+	_line.placeholder_text = "cheat command (help)  -  ` or Esc closes"
+	_line.text_submitted.connect(_submit)
+	box.add_child(_line)
+
+
+func _input(event: InputEvent) -> void:
+	if not OS.is_debug_build():
+		return
+	if event.is_action_pressed("console") and (visible or not get_tree().paused):
+		close() if visible else open()
+		get_viewport().set_input_as_handled()
+	elif visible and event.is_action_pressed("ui_cancel"):
+		close()
+		get_viewport().set_input_as_handled()
+
+
+func open() -> void:
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _out.text == "":
+		_out.text = "Cheat console. Type help."
+	_line.call_deferred("grab_focus")
+
+
+func close() -> void:
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _submit(text: String) -> void:
+	_line.clear()
+	if text.strip_edges() == "":
+		return
+	_history.append("> " + text)
+	_history.append(run(text))
+	_out.text = "\n".join(_history.slice(-14))
+	_line.call_deferred("grab_focus")
+
+
+## Runs one or more ";"-separated commands and returns what to print.
+func run(line: String) -> String:
+	var outputs: Array = []
+	for part in line.split(";"):
+		var words := part.strip_edges().split(" ", false)
+		if words.is_empty():
+			continue
+		var cmd := words[0].to_lower()
+		if not cmd in READ_ONLY:
+			World.cheated = true
+		outputs.append(_exec(cmd, Array(words.slice(1))))
+	return "\n".join(outputs)
+
+
+func _player() -> Node3D:
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+
+func _gen() -> Node:
+	return get_tree().get_first_node_in_group("world_gen")
+
+
+func _map() -> Node:
+	var m := get_tree().get_first_node_in_group("map_screen")
+	m._refresh_places()
+	return m
+
+
+func _exec(cmd: String, args: Array) -> String:
+	var player := _player()
+	var gen := _gen()
+	if player == null or gen == null:
+		return "No game running."
+	match cmd:
+		"help":
+			return HELP
+		"places":
+			var lines: Array = []
+			var places: Array = _map().places
+			for i in places.size():
+				var ruler: Dictionary = gen.ruler_of(gen.ledger[places[i].id]) if gen.ledger.has(places[i].id) else {}
+				lines.append("%d  %s%s%s" % [i, places[i].name, "" if places[i].id in World.visited else " (unvisited)", "  [%s]" % ruler.name if not ruler.is_empty() else ""])
+			return "\n".join(lines)
+		"tp":
+			return _tp(args)
+		"reveal":
+			for p: Dictionary in _map().places:
+				if not p.id in World.visited:
+					World.visited.append(p.id)
+			return "All %d places revealed." % _map().places.size()
+		"coins":
+			player.coins += int(args[0]) if not args.is_empty() else 100
+			return "Coins: %d" % player.coins
+		"heal":
+			player.health.heal_full()
+			player.guard = 100.0
+			return "Healed."
+		"god":
+			player.god = not player.god
+			return "God mode " + ("ON" if player.god else "off")
+		"repair":
+			for b in get_tree().get_nodes_in_group("boat"):
+				b.hull = b.stats.hull
+			return "Boat repaired."
+		"speed":
+			var x := clampf(float(args[0]) if not args.is_empty() else 1.0, 0.1, 20.0)
+			for b in get_tree().get_nodes_in_group("boat"):
+				b.cheat_speed = x
+			return "Boat speed x%.1f" % x
+		"time":
+			var h := clampf(float(args[0]) if not args.is_empty() else 12.0, 0.0, 23.99)
+			World.clock.minutes = float(World.clock.day() - 1) * 1440.0 + h * 60.0
+			return World.clock.text()
+		"day":
+			var n := maxi(int(args[0]) if not args.is_empty() else 1, 1)
+			World.clock.minutes = float(n - 1) * 1440.0 + World.clock.hour() * 60.0
+			return World.clock.text()
+		"skip":
+			var days := clampi(int(args[0]) if not args.is_empty() else 1, 1, 60)
+			for h in days * 24:
+				World.clock.minutes += 60.0
+				gen.live()
+			return "%d days passed. %s" % [days, World.clock.text()]
+		"wind":
+			if not args.is_empty() and args[0] == "off":
+				World.wind_locked = false
+				return "Wind is natural again."
+			World.wind_locked = true
+			World.wind = Vector2.from_angle(deg_to_rad(float(args[0]) if args.size() > 0 else 0.0)) * clampf(float(args[1]) if args.size() > 1 else 0.7, 0.0, 1.0)
+			return "Wind locked: %s" % str(World.wind)
+		"factions":
+			return "\n".join(gen.politics.factions.values().map(func(f: Dictionary) -> String: return "%s: %s (strength %d, rules %d)" % [f.id, f.name, int(f.strength), Factions.holdings(gen.ledger, f.id).size()]))
+		"rep":
+			var f := _faction(args[0] if not args.is_empty() else "")
+			if f.is_empty():
+				return "Unknown faction. Type factions."
+			player.reputation[f.id] = player.reputation.get(f.id, 0.0) + (float(args[1]) if args.size() > 1 else 25.0)
+			return "%s: reputation %d" % [f.name, int(player.reputation[f.id])]
+		"join":
+			var f := _faction(args[0] if not args.is_empty() else "")
+			if f.is_empty():
+				return "Unknown faction. Type factions."
+			if not f.id in player.member_of:
+				player.member_of.append(f.id)
+			player.reputation[f.id] = maxf(player.reputation.get(f.id, 0.0), 30.0)
+			return "You joined %s." % f.name
+		"famine":
+			var r := _region(args)
+			if r.is_empty():
+				return "Which island? (name or number, see places)"
+			r.food = 0.0
+			r.mood = 0.15
+			return "Famine on %s." % r.name
+		"revolt":
+			var r := _region(args)
+			if r.is_empty():
+				return "Which island? (name or number, see places)"
+			r.control = "rebels"
+			r.unrest = true
+			r.mood = 0.2
+			return "The rebels hold %s." % r.name
+		"navskill":
+			player.navigator_skill = clampf(float(args[0]) if not args.is_empty() else 0.9, 0.0, 1.0)
+			return "Navigator skill %.2f" % player.navigator_skill
+		"sailed":
+			player.sailed = maxf(float(args[0]) if not args.is_empty() else 20000.0, 0.0)
+			return "Metres sailed: %d (own skill %.2f)" % [int(player.sailed), Navigation.own_skill(player.sailed)]
+		"hazards":
+			if gen.hazards == null:
+				return "No sea hazards in this world."
+			if not args.is_empty() and args[0] == "off":
+				gen.hazards.cheat_skill = -1.0
+			elif not args.is_empty():
+				gen.hazards.cheat_skill = clampf(float(args[0]), 0.0, 1.0)
+			var s: float = gen.hazards.current_skill()
+			return "Navigation skill %.2f: dangers x%.2f (%d in sight)" % [s, Navigation.rate(s) / Navigation.BASE_RATE, gen.hazards.hazard_count()]
+		"seed":
+			var n := int(args[0]) if not args.is_empty() else randi_range(1, 999999999)
+			World.world_seed = n
+			World.visited.assign(["start"])
+			gen.build_seed(n)
+			return "New world, seed %d." % n
+	return "Unknown command '%s'. Type help." % cmd
+
+
+func _tp(args: Array) -> String:
+	var player := _player()
+	var gen := _gen()
+	if args.size() == 2 and str(args[0]).is_valid_float() and str(args[1]).is_valid_float():
+		var spot := Vector2(float(args[0]), float(args[1]))
+		if gen.terrain:
+			gen.terrain.stream_around(spot, 999)
+		if player._boat:
+			player._toggle_boat()
+		var y := 0.5
+		if gen.terrain:
+			y = maxf(gen.terrain.terrain.height(spot.x, spot.y), 0.0) + 1.0
+		player.global_position = Vector3(spot.x, y, spot.y)
+		player.velocity = Vector3.ZERO
+		return "Teleported to %d, %d." % [int(spot.x), int(spot.y)]
+	var place := _place(args[0] if not args.is_empty() else "")
+	if place.is_empty():
+		return "Where? (name, number, next, prev, or x z). Type places."
+	if not place.id in World.visited:
+		World.visited.append(place.id)
+	_map().arrive_at(place, false)
+	return "Teleported to %s." % place.name
+
+
+## A place by number, name (part of it), "next" / "prev" from where you are.
+func _place(what: String) -> Dictionary:
+	var places: Array = _map().places
+	var player := _player()
+	if places.is_empty() or what == "":
+		return {}
+	if what.is_valid_int():
+		var i := int(what)
+		return places[i] if i >= 0 and i < places.size() else {}
+	if what in ["next", "prev"]:
+		var here := Atlas.place_at(places, Vector2(player.global_position.x, player.global_position.z))
+		var idx := 0
+		for i in places.size():
+			if places[i].id == here:
+				idx = i
+		return places[posmod(idx + (1 if what == "next" else -1), places.size())]
+	for p: Dictionary in places:
+		if p.id == what.to_lower() or str(p.name).to_lower().contains(what.to_lower()):
+			return p
+	return {}
+
+
+func _region(args: Array) -> Dictionary:
+	var place := _place(" ".join(args))
+	return _gen().ledger.get(place.get("id", ""), {})
+
+
+func _faction(what: String) -> Dictionary:
+	var factions: Dictionary = _gen().politics.factions
+	if factions.has(what):
+		return factions[what]
+	for f: Dictionary in factions.values():
+		if f.kind == what or str(f.name).to_lower().contains(what.to_lower()):
+			return f
+	return {}

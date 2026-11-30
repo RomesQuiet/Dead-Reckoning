@@ -21,6 +21,9 @@ var moored: bool = false  ## tied to a dock: repairs, doesn't move
 var _speed: float = 0.0
 var _start_transform: Transform3D
 var _storm_damage := 0.0
+var _squall_damage := 0.0
+var _squall_said := 0.0
+var cheat_speed := 1.0  ## cheat console: multiplies sailing speed
 var _storm_said := 0.0
 
 @onready var seat: Node3D = $Seat
@@ -63,7 +66,7 @@ func _physics_process(delta: float) -> void:
 
 	var target := 0.0
 	if throttle > 0.0:
-		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle
+		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle * cheat_speed
 	elif throttle < 0.0:
 		target = throttle * stats.reverse_speed
 	_speed = move_toward(_speed, target, stats.acceleration * delta)
@@ -75,12 +78,15 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	# Hitting land/characters costs speed instead of keeping full throttle; hard hits damage the hull.
 	_speed = get_real_velocity().dot(-global_basis.z)
+	if driver and driver.get("sailed") != null:
+		driver.sailed += absf(_speed) * delta  # experience: every metre sailed makes you a better navigator
 	if get_slide_collision_count() > 0:
 		take_damage(Sailing.crash_damage(stats, speed_before - absf(_speed)))
 	global_position.y = _float_height  # collisions must never lift or sink the boat
 
 	var flat := Vector2(global_position.x, global_position.z)
 	_storm(flat, delta)
+	_squall(flat, delta)
 	if flat.length() > WORLD_RADIUS:
 		flat = flat.limit_length(WORLD_RADIUS)
 		global_position = Vector3(flat.x, _float_height, flat.y)
@@ -111,8 +117,31 @@ func _storm(flat: Vector2, delta: float) -> void:
 		SaveGame.say(tr("The cursed storm throws you back. Nobody knows what lies beyond it..."))
 
 
+## Squalls (src/sim/navigation.gd, drawn by hazards.gd): they shove the boat, slow it and batter the hull.
+func _squall(flat: Vector2, delta: float) -> void:
+	_squall_said -= delta
+	var hz := get_tree().get_first_node_in_group("hazards")
+	if hz == null:
+		return
+	var e: Dictionary = hz.squall_at(flat)
+	if e.is_empty():
+		return
+	global_position += Vector3(e.push.x, 0.0, e.push.y) * delta
+	_speed *= 1.0 - minf(e.slow * 2.0 * delta, 0.5)
+	_squall_damage += e.damage * delta
+	if _squall_damage >= 1.0:
+		take_damage(int(_squall_damage))
+		_squall_damage -= int(_squall_damage)
+	if driver and _squall_said <= 0.0:
+		_squall_said = 8.0
+		SaveGame.say(tr("A squall! The wind shoves the boat; get out of it."))
+
+
 func take_damage(amount: int) -> void:
 	if amount <= 0:
+		return
+	var p := get_tree().get_first_node_in_group("player")
+	if p and p.god:
 		return
 	Sfx.at(self, ["creak1"])
 	hull -= amount

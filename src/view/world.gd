@@ -12,6 +12,7 @@ var world_seed: int
 var debug_overlay := false
 var wind := Vector2(1, 0)  ## where the wind blows to (x, z); length = strength 0..1
 var wind_locked := false  ## tests set a fixed wind
+var cheated := false  ## the cheat console was used in this game (shown on the HUD, saved)
 var visited: Array[String] = ["start"]  ## places you've been (map + fast travel, src/sim/atlas.gd ids)
 
 
@@ -23,6 +24,7 @@ func reset() -> void:
 	world_seed = int(config.seed)
 	clock = WorldClock.new(int(config.start_day), float(config.start_hour), float(config.game_minutes_per_second))
 	visited = ["start"]
+	cheated = false
 
 
 func _process(delta: float) -> void:
@@ -37,7 +39,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate()}
+	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate(), "cheated": cheated}
 
 
 func load_state(data: Dictionary) -> void:
@@ -47,6 +49,7 @@ func load_state(data: Dictionary) -> void:
 	var s: Variant = data.get("seed")
 	if s is float or s is int:
 		world_seed = int(s)
+	cheated = data.get("cheated") == true
 	visited = ["start"]
 	for id: Variant in data.get("visited", []) if data.get("visited") is Array else []:
 		if id is String and not id in visited:

@@ -109,6 +109,12 @@ func travel(id: String) -> String:
 	var why := Atlas.travel_blocked(id in World.visited, enemy_near, player.is_busy() or SaveGame.dying)
 	if why != "":
 		return tr(why)
+	return arrive_at(place, true)
+
+
+## Puts you (and your boat, and followers) at a place. Fast travel checks first; the cheat console doesn't.
+func arrive_at(place: Dictionary, pass_time: bool) -> String:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
 	var from := Vector2(player.global_position.x, player.global_position.z)
 	var arrive: Vector2 = place.arrive
 	if player._boat:
@@ -124,9 +130,10 @@ func travel(id: String) -> String:
 	for i in followers.size():
 		followers[i].global_position = player.global_position + Vector3(1.5 + i, 0.5, 1.5)
 		followers[i].velocity = Vector3.ZERO
-	var minutes := Atlas.travel_minutes(from, Vector2(player.global_position.x, player.global_position.z))
+	var minutes := Atlas.travel_minutes(from, Vector2(player.global_position.x, player.global_position.z)) if pass_time else 0.0
 	World.clock.minutes += minutes
-	close()
+	if visible:
+		close()
 	SaveGame.say(tr("Travelled to %s (%d h %02d min at sea).") % [place.name, int(minutes / 60.0), int(minutes) % 60])
 	return ""
 

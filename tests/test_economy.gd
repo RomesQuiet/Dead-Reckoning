@@ -104,7 +104,7 @@ func run() -> void:
 		bad = gen.ledger[ids[2]]
 		from_folk = gen._people.filter(func(n: Node) -> bool: return n.island == bad.name and not n.knocked_out)
 	var leaver_found := false
-	for day in 10:
+	for day in 40:  # a famine sends a few people a day; each has a chance to be someone the sim follows
 		bad.food = 0.0
 		bad.food_rate = 0.1
 		bad.mood = 0.1

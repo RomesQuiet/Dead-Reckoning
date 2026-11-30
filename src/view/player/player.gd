@@ -65,6 +65,10 @@ var grabbed_by: Node3D = null  ## a rough character holding you (mash attack/jum
 var _grab_left: float = 0.0
 var _escape_presses: int = 0
 var knocked_down_left: float = 0.0
+var sailed := 0.0  ## metres you've sailed: your own navigation experience (src/sim/navigation.gd)
+var navigator_skill := 0.0  ## the best navigator on your crew
+var crew: Array = []  ## ids of the people sailing with you
+var god := false  ## cheat: nothing hurts you
 var reputation: Dictionary = {}  ## {faction id: -inf..inf} what each faction knows of you (src/sim/factions.gd)
 var member_of: Array = []  ## factions you've joined
 var _step_left: float = 0.0
@@ -360,6 +364,8 @@ func _try_dodge(direction: Vector3) -> void:
 ## Called by enemies. Ignored while dodging (health is invulnerable). Blocking takes a fraction of the
 ## damage and drains guard; guard at 0 = guard break (stunned).
 func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = null) -> void:
+	if god:
+		return
 	if attacker and attacker.get("sparring") and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
 		attacker.end_spar("player_lost")
 		return
@@ -483,7 +489,8 @@ func _respawn() -> void:
 
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
-		"reputation": reputation.duplicate(), "member_of": member_of.duplicate()}
+		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
+		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate()}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -497,6 +504,12 @@ func load_state(data: Dictionary) -> void:
 	knocked_down_left = 0.0
 	health.invulnerable = false
 	coins = maxi(int(Save.number(data.get("coins"), 0)), 0)
+	sailed = maxf(Save.number(data.get("sailed"), 0.0), 0.0)
+	navigator_skill = clampf(Save.number(data.get("navigator_skill"), 0.0), 0.0, 1.0)
+	crew = []
+	for c: Variant in data.get("crew", []) if data.get("crew") is Array else []:
+		if c is String:
+			crew.append(c)
 	reputation = {}
 	var saved_rep: Variant = data.get("reputation")
 	if saved_rep is Dictionary:

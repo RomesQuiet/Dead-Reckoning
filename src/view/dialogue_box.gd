@@ -9,6 +9,8 @@ const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const Social := preload("res://src/sim/social.gd")
 const Living := preload("res://src/sim/living.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const HIRE_COST := 60  ## coins to sign a navigator
+const HIRE_OPINION := 10.0  ## a navigator sails only with someone they've come to like
 const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
 const REPLY_SLOT := 1
 
@@ -114,6 +116,18 @@ func choose(index: int) -> void:
 				npc.start_spar()
 			else:
 				npc.say_line(tr("A fight? No thanks, not today."))
+		"hire":
+			var captain := get_tree().get_first_node_in_group("player")
+			if npc.memory.opinion_of("player") < HIRE_OPINION:
+				npc.say_line(tr("I don't sail with strangers. Get to know me first."), 6.0)
+			elif captain.coins < HIRE_COST:
+				npc.say_line(tr("A good navigator isn't cheap: %d coins.") % HIRE_COST, 6.0)
+			else:
+				captain.coins -= HIRE_COST
+				npc.join_crew()
+				captain.crew.append(npc.id)
+				captain.navigator_skill = maxf(captain.navigator_skill, npc.navigation)
+				SaveGame.say(tr("%s joined your crew as navigator (skill %d%%).") % [npc.real_name, int(npc.navigation * 100.0)])
 		"join":  # every path is hard: they only take you once your name means something to them
 			var gen := get_tree().get_first_node_in_group("world_gen")
 			var player := get_tree().get_first_node_in_group("player")
@@ -137,6 +151,8 @@ func _extra_choices() -> Array:
 		extra.append({"text": "Come with me.", "action": "follow"})
 	if not _npc.sparring:
 		extra.append({"text": "Fancy a friendly fight?", "action": "spar"})
+	if _npc.navigation > 0.0 and not _npc.aboard:
+		extra.append({"text": "Join my crew as navigator.", "action": "hire"})
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):
 		extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join"})

@@ -5,6 +5,7 @@ extends Label
 const Sailing := preload("res://src/sim/sailing.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const Navigation := preload("res://src/sim/navigation.gd")
 
 var _hp_bar: ProgressBar
 var _guard_bar: ProgressBar
@@ -38,11 +39,11 @@ func _process(_delta: float) -> void:
 	_guard_bar.modulate = Color(1, 0.5, 0.5) if player.stunned_left > 0.0 else Color.WHITE
 	var npc: Node = player.talk_target()
 	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
-	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "\n"
+	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + ("    [CHEATS]" if World.cheated else "") + "\n"
 		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
 			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
 		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
-		+ ("\n" + _sailing_text(player._boat) if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
+		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
 			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])
 		+ ("\n\n" + tr("T: talk (%d nearby)") % player.talk_candidates().size() if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
@@ -82,6 +83,15 @@ func _debug_text() -> String:
 			"  debts %d" % int(npc.debts.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0)) if not npc.debts.is_empty() else "",
 			npc.life_log[-1].text if not npc.life_log.is_empty() else ""]
 	return t
+
+
+## Your navigation skill (own experience + best navigator): the higher, the fewer reefs and squalls.
+func _nav_text() -> String:
+	var hz := get_tree().get_first_node_in_group("hazards")
+	if hz == null:
+		return ""
+	var skill: float = hz.current_skill()
+	return "  |  " + tr("navigation %d%% (dangers x%.2f)") % [int(skill * 100.0), Navigation.rate(skill) / Navigation.BASE_RATE]
 
 
 func _sailing_text(boat: Node) -> String:

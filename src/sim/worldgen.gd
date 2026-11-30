@@ -52,7 +52,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		props.append({"type": "dock", "name": "GenDock%d" % i, "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
 		var first_here := people.size()
 		for p in rng.randi_range(t.people[0], t.people[1]):
-			people.append(_person(rng, config, t, island, houses, town_pos, town_r, float(town.height), people.size()))
+			people.append(_person(rng, config, t, island, houses, town_pos, town_r, float(town.height), people.size(), "navigator" if i == 0 and p == 0 else ""))
 		_families(rng, config, people, first_here)
 	if with_start:
 		var toward: Vector2 = Vector2(islands[0].pos[0], islands[0].pos[1]).normalized() if not islands.is_empty() else Vector2.RIGHT
@@ -211,8 +211,10 @@ static func _trees(rng: RandomNumberGenerator, spot: Dictionary, t: Dictionary, 
 
 ## A generated person: same stats format as data/npcs/*.json, plus "hidden_name" (shown as "Stranger"
 ## until they introduce themselves) and where they live.
-static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionary, island: Dictionary, houses: Array, town: Vector2, town_r: float, ground_y: float, index: int) -> Dictionary:
+static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionary, island: Dictionary, houses: Array, town: Vector2, town_r: float, ground_y: float, index: int, forced: String = "") -> Dictionary:
 	var role: String = t.roles[rng.randi() % t.roles.size()]
+	if forced != "":
+		role = forced  # every world has a navigator on its first island (hire them: dialogue "Join my crew")
 	var r: Dictionary = config.roles[role]
 	var stats: Dictionary = config.person.duplicate(true)
 	var name := "%s %s" % [config.first_names[rng.randi() % config.first_names.size()], config.last_names[rng.randi() % config.last_names.size()]]
@@ -231,6 +233,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		"id": "gen_%d" % index, "name": name, "hidden_name": true, "role": role, "island": island.name,
 		"color": config.colors[rng.randi() % config.colors.size()], "model": config.models[rng.randi() % config.models.size()],
 		"traits": traits, "coins": rng.randi_range(r.coins[0], r.coins[1]), "wage": r.wage,
+		"navigation": snappedf(rng.randf_range(r.navigation[0], r.navigation[1]), 0.01) if r.has("navigation") else 0.0,
 		"grab_chance": r.get("grab_chance", 0.0), "knockdown_chance": r.get("knockdown_chance", 0.0), "produces": r.get("produces", ""),
 		"barks": r.barks, "home": [home.x, home.y], "home_y": ground_y,
 		"routine": [

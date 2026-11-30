@@ -90,7 +90,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 | M2.3c | **Lives that match the talk** (later): the people you meet (and the Living sim's people) have simulated money and social lives (jobs, debts, savings, friends, family, rivals), and what they tell you matches that life | Ask about their work or family and the answer fits what the sim says they did |
 | M2.3b | **Known people**: everyone you met keeps a cheap life tick off-island; importance score (talks, memories, story role, time) — low ones fold back into Ledger (tiny trace kept). **Random names** per island culture, shown as "Fisher"/"Stranger" until an "introduced" memory | Met people's lives move on while you're away; strangers stay nameless until introduced |
 | M2.4 | Bounty & reputation (per faction, per island; posters, rumors) | Your bounty rises and NPCs react |
-| M2.5 | Crew recruitment: NPCs join the boat and fight with you | A recruited NPC remembers why it joined |
+| M2.5 | Crew recruitment (v0 exists: a hired navigator, 2026-11-30): NPCs join the boat and fight with you | A recruited NPC remembers why it joined |
 | M2.6 | Branching quests from data; outcomes stored in NPC memories | Same quest, 2+ different endings |
 | M2.7 | Fun Test gate #2 | As M1.10 |
 
@@ -122,6 +122,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-30: Cheat console (backtick) + navigation challenges (reefs, squalls; fewer with your sailing experience and a hired navigator).
 - 2026-11-30: M2.2 factions v1 (government + navy, kingdoms, pirate crews, rebels; daily politics; members; reputation by the information rule; joining earned, ranks).
 - 2026-11-30: M2.3 follow-ups: goods from jobs, families (news reaches them only when told), migration of numbers and people.
 - 2026-11-30: M2.3 Ledger v1 (region numbers: population, food, trade, prices, mood, unrest).

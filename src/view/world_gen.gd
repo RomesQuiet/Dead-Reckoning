@@ -9,6 +9,7 @@ const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const HazardsView := preload("res://src/view/hazards.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
@@ -24,6 +25,7 @@ var ledger: Dictionary = {}  ## region numbers per island id (src/sim/ledger.gd)
 var politics: Dictionary = {}  ## factions (src/sim/factions.gd): {"factions": {id: ...}}, saved by SaveGame
 var faction_config: Dictionary = Data.load_json("res://data/factions.json")
 var terrain: Node3D  ## terrain_view.gd
+var hazards: Node3D  ## hazards.gd: the sea's reefs and squalls
 var _people: Array = []
 var _check_left := 0.0
 var _far_sea: MeshInstance3D
@@ -56,6 +58,10 @@ func build_seed(seed: int) -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 	terrain.setup(world.islands)
+	hazards = HazardsView.new()
+	hazards.name = "Hazards"
+	hazards.islands = world.islands
+	add_child(hazards)
 	var before := get_child_count()
 	build(world.props)
 	for i in range(before, get_child_count()):  # houses, trees, docks: not drawn far away
@@ -132,7 +138,7 @@ func _process(delta: float) -> void:
 		return
 	_check_left = 0.5
 	for npc in _people:  # untyped: a removed person is a freed object
-		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out:
+		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
 			_set_active(npc, near and terrain.ground_ready(npc.global_position.x, npc.global_position.z))
 
@@ -150,7 +156,7 @@ func live() -> void:
 		return
 	var folk: Array = []
 	for npc in _people:
-		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out:
+		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			if not npc.is_physics_processing():
 				npc._update_routine()  # frozen: no body to move, but the day still goes on
 			folk.append(npc)
