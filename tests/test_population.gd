@@ -25,7 +25,7 @@ func run() -> void:
 	for k in 14:  # 7 s: two more bodies each half second
 		await _quiet(30)
 	var bodies: Array = gen._bg.values()
-	check(bodies.size() >= 6 and bodies.size() <= gen.BG_MAX, "walking into town, the many get bodies near you (%d)" % bodies.size())
+	check(bodies.size() >= 6 and bodies.size() <= 16, "walking into town, the many get bodies near you (%d)" % bodies.size())
 	await _quiet(60)
 	var grounded := bodies.filter(func(n: Node3D) -> bool: return n.is_on_floor() or not n.is_physics_processing())
 	check(grounded.size() == bodies.size(), "...every one standing on the ground (physics: %d of %d)" % [grounded.size(), bodies.size()])
@@ -41,11 +41,17 @@ func run() -> void:
 	var one: Node3D = bodies[0]
 	var row: int = one.get_meta("row")
 	one.memory.remember("helped_me", "player", 30.0)
+	one.talked()  # you've met them
+	var one_id: String = one.id
+	var one_name: String = one.display_name
+	one.last_seen_minutes = world.clock.minutes
+	one.last_seen_pos = one.global_position
 	one.coins = 4321.0
 	player.global_position = Vector3(at.x + 900.0, 3.0, at.y + 900.0)
 	for k in 4:
 		await _quiet(30)
 	check(not gen._bg.has(row), "walk away and their body goes")
+	check(world.met_people.has(one_id) and world.met_people[one_id].name == one_name, "...and the map still shows where you last saw them (%s)" % world.met_people.get(one_id, {}).get("name", "?"))
 	var kept: Dictionary = pop.Person(row).state
 	check(kept.memory.any(func(e: Dictionary) -> bool: return e.about == "player" and e.event == "helped_me") and kept.coins == 4321.0, "...but they still remember you, and their purse is theirs")
 	var again: Node3D = gen._spawn(row, Vector3(at.x, gen.terrain.terrain.height(at.x, at.y) + 0.5, at.y))

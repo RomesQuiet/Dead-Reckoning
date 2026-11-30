@@ -22,7 +22,6 @@ const PEOPLE_RANGE := 90.0  ## metres: generated people further than this aren't
 const FAR_SEA := 9000.0
 const BG_NEAR := 70.0  ## awake islanders within this of you get a body...
 const BG_GONE := 110.0  ## ...and lose it beyond this (their state goes back into the population)
-const BG_MAX := 16  ## at most this many at once (the dev Mac's FPS); 2 more per check
 const POPULATION_MAX := 20000  ## all islands together (the Ledger's numbers, scaled down to fit)
 
 @export var generate_start := true  ## the real game: a small generated start island at the origin (the test world: false)
@@ -201,7 +200,13 @@ func _stream_people(p: Vector3) -> void:
 		var busy_with_you: bool = n.following or n.aboard or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
 		if not busy_with_you and n.global_position.distance_to(p) > BG_GONE:
 			_despawn(row)
-	if _bg.size() >= BG_MAX:
+	var most: int = Settings.CROWDS.get(Settings.values.get("crowds", "normal"), 10)  # (16 cost the dev Mac ~10 FPS in a busy town)
+	while _bg.size() > most:  # turned down in the settings: the furthest go first
+		var far_row: int = _bg.keys().reduce(func(a: int, b: int) -> int: return a if _bg[a].global_position.distance_to(p) > _bg[b].global_position.distance_to(p) else b)
+		if _bg[far_row].following or _bg[far_row].aboard:
+			break
+		_despawn(far_row)
+	if _bg.size() >= most:
 		return
 	for row: int in population.Nearby(p.x, p.z, BG_NEAR, 2):
 		_spawn(row)
@@ -226,6 +231,7 @@ func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	state.position = Save.vec_to(at)
 	npc.load_state(state)
 	population.Bind(row, npc)
+	World.met_people.erase(info.id)  # here in person again
 	_bg[row] = npc
 	_people.append(npc)
 	return npc
@@ -233,6 +239,8 @@ func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 
 func _despawn(row: int) -> void:
 	var n: Node = _bg[row]
+	if n.met() and n.last_seen_minutes >= 0.0:  # you've met them: the map keeps where you last saw them
+		World.met_people[n.id] = {"name": n.display_name, "x": n.last_seen_pos.x, "z": n.last_seen_pos.z, "minutes": n.last_seen_minutes}
 	population.Unbind(row, n.save_state())
 	_bg.erase(row)
 	_people.erase(n)

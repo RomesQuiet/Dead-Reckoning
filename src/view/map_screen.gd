@@ -208,6 +208,12 @@ func _draw() -> void:
 			if r.has_point(s):
 				draw_circle(s, 3.0, Color.ORANGE)
 				draw_string(font, s + Vector2(5, 12), npc.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
+	for id: String in World.met_people:  # islanders you met whose body has gone: where you last saw them
+		var m: Dictionary = World.met_people[id]
+		var s := _to_screen(Vector2(m.x, m.z))
+		if r.has_point(s):
+			draw_circle(s, 3.0, Color.ORANGE)
+			draw_string(font, s + Vector2(5, 12), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
 	for m: Dictionary in Quests.markers():  # where someone told you to go
 		var s := _to_screen(Vector2(m.pos.x, m.pos.z))
 		if r.has_point(s):
@@ -255,3 +261,9 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 			draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [npc.display_name, place_name, Atlas.seen_text(npc.last_seen_minutes, World.clock.minutes)],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.ORANGE)
 			y += line
+	for id: String in World.met_people:
+		var m: Dictionary = World.met_people[id]
+		var where := Atlas.place_at(places, Vector2(m.x, m.z))
+		draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [m.name, Atlas.by_id(places, where).get("name", tr("at sea")), Atlas.seen_text(m.minutes, World.clock.minutes)],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.ORANGE)
+		y += line
