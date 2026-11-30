@@ -2,7 +2,7 @@ extends CharacterBody3D
 ## Sailboat. While a driver is aboard: W = sail (wind-powered, or row if the wind is against you),
 ## S = row backwards, A/D = steer, Z/X = ease the sail out / pull it in (trim; pad LB/RB).
 ## Rules: src/sim/sailing.gd. Stats: data/boats/sloop.json. Wind: World autoload.
-## Physics height is locked (flat water); the visible model bobs on the wave shader's waves.
+## Physics height is locked (flat water); the model sits still on it (no bobbing: it confused navigation).
 
 const WORLD_RADIUS := 6200.0  ## keep boats in the sea the islands are in (data/worldgen.json world_radius + margin)
 const Save := preload("res://src/sim/save.gd")
@@ -12,9 +12,6 @@ const Sfx := preload("res://src/view/sfx.gd")
 const STORM_START := 5800.0  ## the storm wall: from here the boat is pushed back and battered (world_gen.gd draws it)
 const STORM_PUSH := 18.0  ## m/s of push back at the wall's heart
 const STORM_DAMAGE := 4.0  ## hull per second inside the storm
-const WAVE_HEIGHT := 0.15  ## must match src/view/water.gdshader
-const WAVE_LENGTH := 18.0
-const WAVE_SPEED := 1.2
 
 var stats: Dictionary = Data.load_json("res://data/boats/sloop.json")
 var driver: Node3D = null
@@ -37,7 +34,7 @@ func _ready() -> void:
 	_start_transform = global_transform
 
 
-## Hull/Mast/Sail go under one "Model" node so they can bob without moving the physics body.
+## Hull/Mast/Sail go under one "Model" node (looks only, separate from the physics body).
 func _make_model_pivot() -> Node3D:
 	var pivot := Node3D.new()
 	pivot.name = "Model"
@@ -91,17 +88,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	# Bob on the same waves the water shader draws (looks only).
-	var t := Time.get_ticks_msec() / 1000.0
-	var p := global_position
-	var k := TAU / WAVE_LENGTH
-	var a := p.x * k + t * WAVE_SPEED
-	var b := p.z * k * 0.8 + t * WAVE_SPEED * 1.3
-	_model.position.y = WAVE_HEIGHT * (sin(a) + sin(b))
-	var slope := Vector2(WAVE_HEIGHT * k * cos(a), WAVE_HEIGHT * k * 0.8 * cos(b))  # d(height)/dx, d(height)/dz
 	var right := Vector2(global_basis.x.x, global_basis.x.z)
-	var fwd := forward_2d()
-	_model.rotation = Vector3(atan(slope.dot(fwd)), 0.0, -atan(slope.dot(right)))
 	_sail.rotation.y = (1.0 - trim) * 1.2 * (1.0 if World.wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
 
 

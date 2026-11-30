@@ -52,7 +52,7 @@ func run() -> void:
 	for i in 30:  # ~1 s of real time: the bob follows the clock, and headless frames can be very fast
 		await create_timer(0.03).timeout
 		ys.append(boat.get_node("Model").position.y)
-	check(ys.max() - ys.min() > 0.005 and absf(ys.max()) <= 0.31, "the boat model bobs on the waves (range %.3f)" % (ys.max() - ys.min()))
+	check(ys.max() - ys.min() < 0.001, "the boat sits still on the water: no bobbing (it confused navigation) (range %.3f)" % (ys.max() - ys.min()))
 
 	# 4. Crash damage: ramming the island downwind hurts the hull; a slow bump doesn't.
 	await _place(Vector3(-45, 0, 0), -PI / 2)  # west of StartIsland (edge x=-30), heading +X downwind
