@@ -1,0 +1,39 @@
+{
+	"_about": "World seed v0 (Phase 1.5 S7): src/sim/worldgen.gd turns a seed into extra islands, their props and their people. Same seed = same world. 'reserved' = the hand-made islands [x, z, radius] the generator must keep clear of. Islands must fit inside 'world_radius' (boats are kept inside 190).",
+	"island_count": [3, 5],
+	"island_radius": [11, 19],
+	"gap": 22,
+	"world_radius": 172,
+	"reserved": [[0, 0, 30], [110, 0, 22], [0, -110, 20]],
+	"syllables": ["kor", "va", "mar", "ess", "tol", "brin", "sa", "lu", "dra", "kel", "o", "ven", "ra", "thu", "mo", "zan"],
+	"island_suffix": ["Isle", "Cay", "Rock", "Key", "Reach"],
+	"first_names": ["Ana", "Bram", "Cora", "Duarte", "Edda", "Fin", "Greta", "Hugo", "Inês", "Joss", "Kai", "Lena", "Milo", "Nadia", "Otto", "Pia", "Quin", "Rosa", "Silas", "Tia", "Ugo", "Vera", "Wes", "Yara"],
+	"last_names": ["Saltwell", "Brine", "Hook", "Marlow", "Rope", "Gale", "Tarr", "Finch", "Driftwood", "Keel", "Stormby", "Ash"],
+	"colors": ["#c0392b", "#2980b9", "#27ae60", "#8e44ad", "#d35400", "#16a085", "#7f8c8d", "#b7950b"],
+	"models": ["res://assets/models/kaykit/Rogue.glb", "res://assets/models/kaykit/Barbarian.glb", "res://assets/models/kaykit/Knight.glb", "res://assets/models/kaykit/Mage.glb"],
+	"templates": {
+		"village": {"weight": 3, "ground": "#4e9e3a", "houses": [2, 4], "trees": [4, 9], "people": [2, 4], "roles": ["fisher", "trader", "farmer", "thug"]},
+		"wild": {"weight": 1, "ground": "#4e9e3a", "houses": [0, 1], "trees": [9, 15], "people": [0, 1], "roles": ["hermit"]},
+		"outpost": {"weight": 2, "ground": "#d9c48f", "houses": [1, 2], "trees": [1, 4], "people": [1, 3], "roles": ["thug", "trader"]}
+	},
+	"roles": {
+		"fisher": {"traits": {"kindness": [0.4, 0.9], "aggression": [0.0, 0.3], "bravery": [0.2, 0.6], "curiosity": [0.3, 0.8]}, "coins": [5, 20], "wage": 2, "about": "a fisher who mends nets and watches the sea",
+			"barks": {"stranger": ["Good {time_of_day}.", "Nets won't mend themselves..."], "friend": ["Hey, friend! The fish are biting.", "Good {time_of_day}, friend!"], "trouble": ["Keep away from my nets.", "..."]}},
+		"trader": {"traits": {"kindness": [0.3, 0.7], "aggression": [0.0, 0.4], "bravery": [0.3, 0.7], "curiosity": [0.5, 1.0]}, "coins": [40, 90], "wage": 5, "about": "a trader who buys and sells anything that floats",
+			"barks": {"stranger": ["Buying? Selling? Talk to me.", "Best prices this side of the sea!"], "friend": ["For you, a friend's price.", "Good {time_of_day}! Business is good."], "trouble": ["No credit for you.", "I don't trade with your kind."]}},
+		"farmer": {"traits": {"kindness": [0.4, 0.8], "aggression": [0.0, 0.3], "bravery": [0.2, 0.5], "curiosity": [0.1, 0.5]}, "coins": [5, 25], "wage": 2, "about": "a farmer growing what the salty soil allows",
+			"barks": {"stranger": ["Mind the crops.", "Good {time_of_day}."], "friend": ["Want an apple? Ha, kidding. Maybe."], "trouble": ["Off my field!"]}},
+		"thug": {"traits": {"kindness": [0.0, 0.2], "aggression": [0.7, 1.0], "bravery": [0.6, 1.0], "curiosity": [0.0, 0.4]}, "coins": [20, 60], "wage": 0, "about": "a thug who takes what they want", "grab_chance": 0.3, "knockdown_chance": 0.25,
+			"barks": {"stranger": ["Nice coins you've got. Shame if you lost them.", "Walk on, stranger.", "What are you staring at?"], "friend": ["You're alright. For now."], "trouble": ["YOU! Come here!", "I'll break you in half!"]}},
+		"hermit": {"traits": {"kindness": [0.3, 0.9], "aggression": [0.0, 0.5], "bravery": [0.4, 0.9], "curiosity": [0.6, 1.0]}, "coins": [0, 10], "wage": 0, "about": "a hermit who left town life behind",
+			"barks": {"stranger": ["Hm. Visitors. Rare.", "The trees talk, you know."], "friend": ["Sit, sit. Stay a while."], "trouble": ["Leave me be."]}}
+	},
+	"person": {"actions": "res://data/ai/townsfolk.json", "dialogue": "res://data/dialogue/stranger.json", "max_health": 60, "move_speed": 3.2, "aggro_range": 7.0,
+		"attack_range": 1.5, "attack_windup": 0.6, "attack_cooldown": 1.5, "attack_damage": 8, "attack_knockback": 4.0, "help_damage": 6, "respawn_time": 6.0,
+		"reactions": {"hit_me": -15}},
+	"talk_events": {
+		"compliment": {"means": "the player is friendly, kind, praises or thanks them", "example": "You seem like good people.", "remember": {"complimented": 6}},
+		"insult": {"means": "the player insults, mocks or is rude to them", "example": "Out of my way, fool.", "remember": {"insulted": -12}},
+		"threat": {"means": "the player threatens to hurt or rob them", "example": "Give me your coins or else.", "remember": {"threatened": -15}}
+	}
+}

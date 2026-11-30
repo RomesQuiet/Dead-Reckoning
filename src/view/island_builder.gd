@@ -12,8 +12,14 @@ var _materials := {}
 
 
 func _ready() -> void:
-	for p: Dictionary in Data.load_json(layout_path).get("props", []):
+	build(Data.load_json(layout_path).get("props", []))
+
+
+func build(props: Array) -> void:
+	for p: Dictionary in props:
 		match p.type:
+			"island":
+				_island(p)
 			"house", "stall":
 				_house(p)
 			"tower":
@@ -26,6 +32,21 @@ func _ready() -> void:
 				_path(p)
 			_:
 				push_error("island layout: unknown prop type " + str(p.type))
+
+
+## A flat-topped island (top at y = 0, like the hand-made ones in main.tscn).
+func _island(p: Dictionary) -> void:
+	var body := _body(p.name, Vector3(p.pos[0], -2.0, p.pos[1]), 0.0)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = p.radius
+	cyl.bottom_radius = p.radius
+	cyl.height = 4.0
+	cyl.radial_segments = 48
+	_mesh(body, cyl, Vector3.ZERO, p.color)
+	var shape := CylinderShape3D.new()
+	shape.radius = p.radius
+	shape.height = 4.0
+	_shape(body, shape, Vector3.ZERO)
 
 
 func _house(p: Dictionary) -> void:

@@ -15,6 +15,11 @@ func _initialize() -> void:
 
 func _start() -> void:
 	root.get_node("Settings").reset_to_defaults()  # English, AI auto, depth light: a player's settings can't change results
+	var saves := root.get_node("SaveGame")
+	saves.slot_dir = "user://test_slots/"  # never touch (or die into) the player's real saves
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(saves.slot_dir))
+	for f in DirAccess.get_files_at(saves.slot_dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.slot_dir + f))
 	main = load("res://src/view/main.tscn").instantiate()
 	root.add_child(main)
 	player = main.get_node("Player")

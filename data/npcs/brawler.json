@@ -2,6 +2,14 @@
 	"id": "brawler",
 	"name": "Brawler",
 	"model": "res://assets/models/kaykit/Barbarian.glb",
+	"coins": 30,
+	"grab_chance": 0.3,
+	"knockdown_chance": 0.25,
+	"barks": {
+		"stranger": ["What are you looking at?", "This is my beach. Get lost.", "You want a fist in the face, {time_of_day} walker?"],
+		"trouble": ["YOU again! Come here!", "I'll flatten you this time!"],
+		"friend": ["Hmph. You fight alright."]
+	},
 	"color": "#7340a0",
 	"traits": {"bravery": 1.0, "aggression": 1.0, "kindness": 0.0, "curiosity": 0.0},
 	"actions": "res://data/ai/brute.json",

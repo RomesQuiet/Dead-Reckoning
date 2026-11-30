@@ -39,6 +39,7 @@ func _process(_delta: float) -> void:
 	text = (tr("Esc: menu & controls") + "\n"
 		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
 			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
+		+ "    %s %d" % [tr("Coins"), player.coins]
 		+ ("\n" + _sailing_text(player._boat) if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
 			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])
 		+ ("\n\n" + tr("E: talk to %s") % npc.display_name if npc else "")

@@ -2,6 +2,13 @@
 	"id": "tess",
 	"name": "Tess",
 	"model": "res://assets/models/kaykit/Mage.glb",
+	"coins": 40,
+	"wage": 4,
+	"barks": {
+		"stranger": ["Fresh bread, warm from the oven!", "Good {time_of_day}, sailor."],
+		"trouble": ["Hmph. I've heard about you.", "Buy something or move along."],
+		"friend": ["My favourite customer! Good {time_of_day}!", "Come by the stall later, I'll save you a roll."]
+	},
 	"color": "#33b3a6",
 	"traits": {
 		"bravery": 0.2,

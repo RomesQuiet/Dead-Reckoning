@@ -2,6 +2,13 @@
 	"id": "mira",
 	"name": "Mira",
 	"model": "res://assets/models/kaykit/Knight.glb",
+	"coins": 15,
+	"wage": 2,
+	"barks": {
+		"stranger": ["Good {time_of_day}!", "The fish are shy today...", "Careful near the purple brute."],
+		"trouble": ["...", "Please, just leave me be."],
+		"friend": ["Hey, it's you! Good {time_of_day}!", "Caught anything good lately?", "You're always welcome here."]
+	},
 	"color": "#f29a33",
 	"traits": {
 		"bravery": 0.3,

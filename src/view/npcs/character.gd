@@ -11,6 +11,13 @@ const Save := preload("res://src/sim/save.gd")
 const Routine := preload("res://src/sim/routine.gd")
 const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
+const Social := preload("res://src/sim/social.gd")
+const Dialogue := preload("res://src/sim/dialogue.gd")
+const HEAVY_COLOR := Color(1.0, 0.25, 0.1, 0.7)  ## windup warning for a grab / knockdown (rough characters)
+const BARK_RANGE := 6.0  ## says a passing line when the player is this close
+const BARK_COOLDOWN := 45.0  ## seconds between passing lines
+const TALK_REACH := 2.2  ## walks this close before starting a conversation
+const SPAR_GIVE_UP := 20.0  ## a spar ends (no winner) if the player walks this far away
 const WINDUP_COLOR := Color(1.0, 0.85, 0.1, 0.65)  ## alpha = how strong the tint is over a model
 const THINK_INTERVAL := 0.5  ## seconds between decisions
 const LEASH := 15.0  ## never wander further than this from home
@@ -20,6 +27,7 @@ const HELP_RANGE := 8.0  ## throws stones from this far
 const GUARD_BREAK_STUN := 1.2  ## seconds a guard-broken character can't act
 
 @export_file("*.json") var stats_path: String = "res://data/npcs/brawler.json"
+var stats: Dictionary = {}  ## set before adding to the tree to skip stats_path (generated people, S7)
 
 var id: String
 var display_name: String
@@ -47,6 +55,17 @@ var _last_attacker: String = "player"
 var _last_minutes: float = -1.0
 var _knockout_count: int = 0  ## lets a load cancel a pending "get back up"
 var _rig: Rig  ## null if the data has no model (then the coloured capsule shows)
+var coins: float = 0.0  ## what they carry; earn "wage" per hour of work; you take half if you knock them out
+var following := false  ## a friend asked to come along (dialogue "Come with me.")
+var sparring := false  ## friendly fight: attacks you, but no grudge, no knockout, nobody helps
+var _last_talk_minutes: float = -1.0  ## game minutes of the last conversation with the player
+var _bark_left: float = 0.0
+var _bubble_left: float = 0.0
+var _attack_kind := "punch"  ## "punch" | "grab" | "knockdown" (src/sim/social.gd attack_kind)
+var _barks: Dictionary = {}
+var _bubble: Label3D  ## speech bubble for passing lines
+var real_name: String  ## generated people show "Stranger" until they introduce themselves
+const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
 
 @onready var _model: Node3D = $Model
 @onready var _body: MeshInstance3D = $Model/Body
@@ -55,14 +74,27 @@ var _rig: Rig  ## null if the data has no model (then the coloured capsule shows
 
 
 func _ready() -> void:
-	_stats = Data.load_json(stats_path)
+	_stats = stats if not stats.is_empty() else Data.load_json(stats_path)
 	id = _stats.id
+	real_name = _stats.name
 	display_name = _stats.name
 	_actions = Data.load_json(_stats.actions).actions
 	if _stats.has("dialogue"):
 		dialogue = Data.load_json(_stats.dialogue)
 	talk = _stats.get("talk", {})
 	_routine = _stats.get("routine", [])
+	coins = float(_stats.get("coins", 10))
+	_barks = _stats.get("barks", {})
+	_bubble = Label3D.new()
+	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_bubble.position = Vector3(0, 2.8, 0)
+	_bubble.font_size = 36
+	_bubble.outline_size = 10
+	_bubble.pixel_size = 0.01
+	_bubble.width = 400.0
+	_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_bubble.visible = false
+	add_child(_bubble)
 	health = Health.new(int(_stats.max_health))
 	_home = global_position
 	_color = Color(_stats.color)
@@ -80,7 +112,14 @@ func _ready() -> void:
 		for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 			m.material_overlay = _material
 		_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
+	_refresh_name()
 	_update_label()
+
+
+## Hidden names (generated people): "Stranger" until they've introduced themselves.
+func _refresh_name() -> void:
+	var hidden: bool = _stats.get("hidden_name", false) and not memory.has("introduced")
+	display_name = tr("Stranger") if hidden else real_name
 
 
 func _physics_process(delta: float) -> void:
@@ -90,6 +129,8 @@ func _physics_process(delta: float) -> void:
 		velocity += get_gravity() * 2.0 * delta
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
 	_stagger_left = maxf(_stagger_left - delta, 0.0)
+	_bubble_left -= delta
+	_bubble.visible = _bubble_left > 0.0
 
 	var move := Vector3.ZERO
 	if _windup_left > 0.0:
@@ -103,9 +144,16 @@ func _physics_process(delta: float) -> void:
 			_think_left = THINK_INTERVAL
 			_update_routine()
 			_share_rumors()
-			_set_action(Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {})))
+			_social_tick()
+			var chosen := Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {}))
+			if sparring:
+				chosen = "attack_player"
+			elif following and not chosen in ["help_player", "flee", "seek_talk"]:
+				chosen = "follow"
+			_set_action(chosen)
 		move = _act()
-		if _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
+		var free_roam := following or sparring
+		if not free_roam and _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
 
 	velocity.x = move_toward(velocity.x, move.x, 20.0 * delta)
@@ -116,6 +164,12 @@ func _physics_process(delta: float) -> void:
 
 func _animate() -> void:
 	if not _rig:
+		return
+	var far := global_position.distance_to(_player().global_position) > FAR
+	_rig.player.active = not far  # nobody sees it: don't pose the skeleton
+	_model.visible = not far
+	_label.visible = not far
+	if far:
 		return
 	var speed := Vector2(velocity.x, velocity.z).length()
 	if action == "block":
@@ -138,6 +192,8 @@ func _update_routine() -> void:
 	memory.half_life_days = float(world.config.memory_half_life_days)
 	if _last_minutes >= 0.0 and now > _last_minutes:
 		needs = Routine.tick_needs(needs, doing, (now - _last_minutes) / 60.0)
+		if doing == "work":
+			coins += float(_stats.get("wage", 2)) * (now - _last_minutes) / 60.0
 	_last_minutes = now
 	if _routine.is_empty():
 		return
@@ -166,7 +222,84 @@ func sense() -> Dictionary:
 	c.danger = 1.0 if _hostile_near(global_position, DANGER_RANGE) else 0.0
 	c.fight_near = 1.0 if d < 15.0 and _hostile_near(player.global_position, 6.0) else 0.0
 	c.player_attacking = 1.0 if d < 4.0 and player.has_method("is_attacking") and player.is_attacking() else 0.0
+	c.player_seen = 1.0 if d < 15.0 else 0.0
+	var calm: bool = c.fight_near == 0.0 and c.danger == 0.0  # news can wait until the fight is over
+	c.has_news = 1.0 if calm and can_talk() and not sparring and Social.has_news(memory, _last_talk_minutes) else 0.0
 	return c
+
+
+## Every think: passing lines, becoming friends, a spar the player walked away from.
+func _social_tick() -> void:
+	var player := _player()
+	var d := _flat(player.global_position - global_position).length()
+	if sparring and d > SPAR_GIVE_UP:
+		end_spar("gave_up")
+	var opinion := memory.opinion_of("player")
+	if Social.is_friend(opinion) and not memory.has("became_friends") and can_talk():
+		memory.remember("became_friends", "player", 1.0)
+		SaveGame.say(tr("%s is now your friend!") % display_name)
+		say_line(tr("Good to have you around, friend."))
+	_bark_left -= THINK_INTERVAL
+	if _bark_left <= 0.0 and d < BARK_RANGE and not knocked_out and action != "flee" and not _barks.is_empty():
+		var world := get_node_or_null("/root/World")
+		var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, doing)
+		var line := Social.bark(_barks, vars.player_feeling, randf())
+		if line != "":
+			for key: String in ["player_feeling", "time_of_day", "doing"]:
+				vars[key] = tr(vars[key])
+			say_line(Dialogue.fill(tr(line), vars))
+			_bark_left = BARK_COOLDOWN
+
+
+## A speech bubble over the head for a few seconds (no conversation needed).
+func say_line(text: String, seconds: float = 4.0) -> void:
+	_bubble.text = text
+	_bubble_left = seconds
+	_bubble.visible = true
+
+
+## Called when a conversation with the player starts (by either side).
+func talked() -> void:
+	_last_talk_minutes = memory.now
+	if _stats.get("hidden_name", false) and not memory.has("introduced"):
+		memory.remember("introduced", "player", 1.0)
+		_refresh_name()
+		_update_label()
+
+
+func start_spar() -> void:
+	sparring = true
+	following = false
+	health.heal_full()
+	_set_action("attack_player")
+	_cooldown_left = 1.0  # a moment to get ready
+	say_line(tr("Alright, friendly fight. Don't cry!"))
+
+
+## result: "player_won" | "player_lost" | "gave_up". Everyone is healed; no grudges.
+func end_spar(result: String) -> void:
+	if not sparring:
+		return
+	sparring = false
+	_windup_left = 0.0
+	_material.albedo_color = _color
+	_set_action("idle")
+	_stagger_left = 0.8
+	health.heal_full()
+	var player := _player()
+	player.health.heal_full()
+	match result:
+		"player_won":
+			memory.remember("beat_me_in_spar", "player", 8.0)  # respect
+			SaveGame.say(tr("You won the friendly fight against %s!") % display_name)
+			say_line(tr("Ha! Good fight. You've got fists."))
+		"player_lost":
+			memory.remember("sparred_with_me", "player", 4.0)
+			SaveGame.say(tr("%s won the friendly fight.") % display_name)
+			say_line(tr("Not bad. Train a bit and try again."))
+		_:
+			say_line(tr("Running off? Fine, another day."))
+	_update_label()
 
 
 func can_talk() -> bool:
@@ -187,6 +320,9 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 			amount = ceili(amount * 0.2)
 			knockback *= 0.2
 			flash = Color(0.4, 0.6, 1.0)
+	if sparring and Social.spar_over(health.current - amount, health.maximum):
+		end_spar("player_won")
+		return
 	if not health.take_damage(amount):
 		return
 	var blocked := action == "block" and not knocked_out
@@ -194,7 +330,8 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 	if _rig and _windup_left == 0.0:
 		_rig.once("Block_Hit" if blocked else ("Hit_B" if stagger > 0.3 else "Hit_A"), maxf(stagger, 0.4))
 	_last_attacker = attacker
-	react("hit_me", attacker)
+	if not sparring:
+		react("hit_me", attacker)
 	_update_label()
 	if health.current == 0:
 		_knock_out()
@@ -246,7 +383,7 @@ func _set_action(new_action: String) -> void:
 		return
 	action = new_action
 	# Group "enemy" = hostile right now; other characters sense it as danger or a fight.
-	if action == "attack_player":
+	if action == "attack_player" and not sparring:
 		add_to_group("enemy")
 	else:
 		remove_from_group("enemy")
@@ -265,7 +402,8 @@ func _act() -> Vector3:
 				return to_player.normalized() * speed
 			if _cooldown_left == 0.0:
 				_windup_left = _stats.attack_windup
-				_material.albedo_color = WINDUP_COLOR
+				_attack_kind = "punch" if sparring else Social.attack_kind(_stats.traits, _stats, randf())
+				_material.albedo_color = WINDUP_COLOR if _attack_kind == "punch" else HEAVY_COLOR
 				if _rig:  # the slow wind-back IS the warning: dodge before the fist lands
 					_rig.once("Unarmed_Melee_Attack_Punch_A", float(_stats.attack_windup) + 0.25)
 		"approach":
@@ -283,6 +421,15 @@ func _act() -> Vector3:
 				return away * speed * 1.3
 		"watch", "block":
 			_face(to_player)
+		"follow":
+			_face(to_player)
+			if to_player.length() > 3.0:
+				return to_player.normalized() * speed * (1.3 if to_player.length() > 8.0 else 0.8)
+		"seek_talk":  # has news: walks over and starts the conversation
+			_face(to_player)
+			if to_player.length() > TALK_REACH:
+				return to_player.normalized() * speed * 0.8
+			_start_talk()
 		"help_player":
 			var enemy := _hostile_near(player.global_position, 6.0)
 			if enemy:
@@ -312,7 +459,43 @@ func _finish_attack() -> void:
 		tween.tween_property(_fist, "position:z", -0.45, 0.15)
 	var player := _player()
 	if _flat(player.global_position - global_position).length() <= _stats.attack_range:
-		player.take_hit(int(_stats.attack_damage), global_position, _stats.attack_knockback)
+		match _attack_kind:
+			"grab":
+				player.grab(self)
+			"knockdown":
+				player.take_hit(int(_stats.attack_damage), global_position, _stats.attack_knockback * 1.5, self)
+				player.knock_down()
+			_:
+				player.take_hit(int(_stats.attack_damage), global_position, _stats.attack_knockback, self)
+	_attack_kind = "punch"
+
+
+## Opens the conversation if nothing else is going on (no menu, no boat, no fight near).
+func _start_talk() -> void:
+	talked()  # even if it can't open now: don't keep chasing the player
+	_set_action("idle")
+	var box := get_tree().get_first_node_in_group("dialogue_box")
+	var player := _player()
+	if box == null or box.is_open() or get_tree().paused or SaveGame.dying or player._boat or player.is_busy():
+		return
+	if _hostile_near(player.global_position, 12.0):
+		return
+	box.open(self)
+
+
+## The player broke free of this character's grab: they stumble.
+func grab_broken() -> void:
+	_stagger_left = 1.0
+	velocity = _flat(global_position - _player().global_position).normalized() * 4.0
+	say_line(tr("Argh! Slippery..."), 2.0)
+
+
+## Held the player long enough: throw them down.
+func grab_finished() -> void:
+	var player := _player()
+	player.take_hit(int(_stats.attack_damage) * 2, global_position, _stats.attack_knockback * 2.0, self)
+	player.knock_down()
+	say_line(tr("Down you go!"), 2.0)
 
 
 ## Visible help: a stone flies to the target and hurts it.
@@ -353,6 +536,12 @@ func _knock_out() -> void:
 	$CollisionShape3D.set_deferred("disabled", true)
 	_update_label()
 	get_tree().call_group("npc", "witness", "defeated_" + id, global_position, _last_attacker)
+	if _last_attacker == "player":
+		var taken := Social.loot(coins)
+		if taken > 0:
+			coins -= taken
+			_player().coins += taken
+			SaveGame.say(tr("You took %d coins from %s.") % [taken, display_name])
 	await get_tree().create_timer(float(_stats.respawn_time)).timeout
 	if this_knockout == _knockout_count:  # not cancelled by a load meanwhile
 		_get_up(_home)
@@ -377,7 +566,8 @@ func _get_up(where: Vector3) -> void:
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(_home if knocked_out else global_position),
 		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory),
-		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day}
+		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
+		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes}
 
 
 func load_state(data: Dictionary) -> void:
@@ -395,6 +585,11 @@ func load_state(data: Dictionary) -> void:
 	var saved_goal: Variant = data.get("goal")
 	goal = saved_goal if saved_goal is String and talk.get("goals", {}).has(saved_goal) else "none"
 	last_reflection_day = int(Save.number(data.get("last_reflection_day"), 0))
+	_refresh_name()
+	coins = maxf(Save.number(data.get("coins"), coins), 0.0)
+	following = data.get("following") == true
+	sparring = false
+	_last_talk_minutes = Save.number(data.get("last_talk_minutes"), -1.0)
 	_last_minutes = -1.0  # don't count the time jump of a load as hours of hunger
 	_update_label()
 

@@ -50,13 +50,13 @@ The game is now an open-world, seed-generated sandbox (spec §9). Small steps fi
 
 | # | Step | Done when |
 |---|------|-----------|
-| S1 | **Death + autosave**: 0 HP = you die, "You died" screen, the last save loads. Autosave when you sleep, dock, and every few minutes | Dying never loses more than a few minutes; test: die → back at the autosave |
-| S2 | **Currency**: one coin (name comes with the title), wallet in the save + HUD; earned from quests and fights, spent later in shops/trade | Coins survive save/load; quest rewards pay |
-| S3 | **They talk to you first**: characters say lines as you pass (from personality + memory + time), and walk up to start a conversation when they have a reason; AI line when it's ready, template otherwise | Walk through town and get greeted, warned or insulted without pressing anything |
-| S4 | **Rough characters**: chase you, grab you (mash to break free), knock you down (you fall and get up) | A rough character can catch and floor you; a kind one never does |
-| S5 | **Friends**: friendship from memory/opinion; friends greet you, follow you when asked, help in fights | Making a friend changes how they act around you |
-| S6 | **Spar mode**: ask anyone for a friendly fight; stops before a knockout, no grudge, winner earns respect | You can spar with a friend and stay friends |
-| S7 | **World seed v0**: seed → island layout, towns, people with random names (known only after they introduce themselves); today's islands become templates | Same seed = same world (headless test); new seed = new world |
+| S1 | **Death + autosave**: 0 HP = you die, "You died" screen, the last save loads. Autosave when you sleep, dock, and every few minutes — 🔨 built: 0 HP = "You died", newest save loads (none = back to start); autosave every 180 s, on docking, each new day, never mid-fight or under half HP | Dying never loses more than a few minutes; test: die → back at the autosave |
+| S2 | **Currency**: one coin (name comes with the title), wallet in the save + HUD; earned from quests and fights, spent later in shops/trade — 🔨 built: coins for you + everyone (wages while working), half a purse when you knock someone out, quests pay (40 / 60), HUD, save | Coins survive save/load; quest rewards pay |
+| S3 | **They talk to you first**: characters say lines as you pass (from personality + memory + time), and walk up to start a conversation when they have a reason; AI line when it's ready, template otherwise — 🔨 built: passing lines over their heads by how they feel about you; with news (a strong memory newer than your last talk) they walk over and open the conversation, never mid-fight | Walk through town and get greeted, warned or insulted without pressing anything |
+| S4 | **Rough characters**: chase you, grab you (mash to break free), knock you down (you fall and get up) — 🔨 built: aggression ≥ 0.6 + data chances: grab (red glow warning; mash attack/jump ×6 or get thrown, double damage), knockdown (1.4 s down, can't be hit) | A rough character can catch and floor you; a kind one never does |
+| S5 | **Friends**: friendship from memory/opinion; friends greet you, follow you when asked, help in fights — 🔨 built: opinion ≥ 30 = friend (message), "Come with me." / "Wait here.", friends follow you anywhere and still help in fights | Making a friend changes how they act around you |
+| S6 | **Spar mode**: ask anyone for a friendly fight; stops before a knockout, no grudge, winner earns respect — 🔨 built: "Fancy a friendly fight?" to anyone (bold strangers and friends say yes), stops at 30% HP, nobody else joins, no grudge, winner earns respect, both healed | You can spar with a friend and stay friends |
+| S7 | **World seed v0**: seed → island layout, towns, people with random names (known only after they introduce themselves); today's islands become templates — 🔨 built: `src/sim/worldgen.gd` + `data/worldgen.json`: 3-5 extra islands (village / wild / outpost) with houses, trees, a dock and people (random names, roles, traits, routines, AI persona), shown as "Stranger" until they introduce themselves; new game = new random seed; loading rebuilds the saved world. Islands are still small (see M2.1) | Same seed = same world (headless test); new seed = new world |
 
 ## Phase 1 — Vertical slice — target: late 2027 – mid 2028
 
@@ -81,7 +81,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 
 | # | Milestone | Done when |
 |---|-----------|-----------|
-| M2.1 | Generated islands (from S7) streamed around the sea overworld (load near, unload far) | Sail between islands without frame drops |
+| M2.1 | **Big islands** (developer, 2026-11-30: "the size or 3/4 the size of One Piece's" = kilometres across, not today's 20-40 m): heightmap terrain islands generated from the seed, chunk streaming (load near, unload far), cheap far-away versions (impostors), a much bigger sea, faster boats / travel tuning; then towns placed on the terrain | Sail between islands without frame drops |
 | M2.2 | Factions (pirates, navy, merchants, revolutionaries) with resources/goals/diplomacy, all rules/math; **AI storyteller** picks fitting world events from a list and writes news/rumors/posters | Factions change relations without the player; storyteller never sets numbers |
 | M2.3 | **Ledger** (numbers per region: population, food, wealth, control, mood) + **Living** (player's island: real people with home/job/routine, talking/trading/friendships/fights, tick ~1 per in-game hour). People materialize from Ledger on arrival, fold back on leave | 100+ Living people, FPS holds on the low-end PC |
 | M2.3b | **Known people**: everyone you met keeps a cheap life tick off-island; importance score (talks, memories, story role, time) — low ones fold back into Ledger (tiny trace kept). **Random names** per island culture, shown as "Fisher"/"Stranger" until an "introduced" memory | Met people's lives move on while you're away; strangers stay nameless until introduced |
@@ -116,6 +116,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-30: Phase 1.5 S1-S7 built (test_sandbox.gd, test_worldgen.gd). Translations paused: all languages get done together later (missing ones are listed, not failed, by test_menu.gd). Island size target: One Piece scale → M2.1.
 - 2026-11-30: Direction: seed-generated open-world sandbox; added Phase 1.5 (death + autosave, currency, characters talk first, rough characters, friends, spar mode, world seed).
 - 2026-11-30: M1.6 character models/animations (KayKit CC0) + sound effects (Kenney CC0). 16 test files pass.
 - 2026-11-29: Phase 1 code milestones built in one pass (M1.2-M1.5, M1.7-M1.9): 210 checks across 15 test files. Waiting: M1.6 visuals + audio (asset approval), M1.10 fun test (you + friends).

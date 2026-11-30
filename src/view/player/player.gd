@@ -15,6 +15,10 @@ const Sfx := preload("res://src/view/sfx.gd")
 const MODEL := "res://assets/models/kaykit/Rogue.glb"
 const PUNCH_ANIMS := ["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Punch_B", "Unarmed_Melee_Attack_Kick"]
 const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
+const Social := preload("res://src/sim/social.gd")
+const GRAB_TIME := 2.5  ## seconds a grab holds you before you're thrown down
+const GRAB_ESCAPE := 6  ## presses of attack/jump to break free
+const KNOCKDOWN_TIME := 1.4  ## seconds on the ground
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -57,6 +61,11 @@ var _dodge_left: float = 0.0
 var _dodge_cooldown_left: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
 var _rig: Rig  ## null if the model file is missing (then the capsule shows)
+var coins: int = 0
+var grabbed_by: Node3D = null  ## a rough character holding you (mash attack/jump to escape)
+var _grab_left: float = 0.0
+var _escape_presses: int = 0
+var knocked_down_left: float = 0.0
 var _step_left: float = 0.0
 
 @onready var _pivot: Node3D = $CameraPivot
@@ -126,6 +135,7 @@ func _toggle_boat() -> void:
 				yaw += PI  # keep the bow pointing the way it already roughly faced
 			boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + 1.4), yaw)
 			exit_position = on_line + Vector3.UP
+			SaveGame.autosave.call_deferred()  # docked = a safe moment
 		reparent(boat.get_parent())
 		global_position = exit_position
 		_yaw += boat.global_rotation.y  # keep the camera looking the same way
@@ -156,6 +166,15 @@ func _physics_process(delta: float) -> void:
 			_rig.loop("Sit_Chair_Idle")
 		return  # the boat moves us; boat.gd reads the movement keys
 
+	if SaveGame.dying:
+		velocity = Vector3(0, velocity.y, 0)
+		if not is_on_floor():
+			velocity += get_gravity() * gravity_scale * delta
+		move_and_slide()
+		return  # dead: no control until the save loads
+	if grabbed_by or knocked_down_left > 0.0:
+		_held(delta)
+		return
 	if global_position.y < -20.0:
 		_respawn()  # fell off the world edge
 		return
@@ -329,7 +348,10 @@ func _try_dodge(direction: Vector3) -> void:
 
 ## Called by enemies. Ignored while dodging (health is invulnerable). Blocking takes a fraction of the
 ## damage and drains guard; guard at 0 = guard break (stunned).
-func take_hit(amount: int, from: Vector3, knockback: float) -> void:
+func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = null) -> void:
+	if attacker and attacker.get("sparring") and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
+		attacker.end_spar("player_lost")
+		return
 	if blocking and not health.invulnerable:
 		guard -= amount * _block.guard_cost_per_damage
 		_guard_regen_wait = _block.regen_delay
@@ -347,11 +369,83 @@ func take_hit(amount: int, from: Vector3, knockback: float) -> void:
 	if _rig:
 		_rig.once("Block_Hit" if blocking else ("Hit_B" if broken else "Hit_A"), 0.4)
 	if health.current == 0:
-		_respawn()
+		_die()
 		return
 	var push := global_position - from
 	push.y = 0.0
 	velocity += push.normalized() * knockback + Vector3.UP * 3.0
+
+
+## Grabbed or on the ground: no normal control.
+func _held(delta: float) -> void:
+	if grabbed_by:
+		if not is_instance_valid(grabbed_by) or grabbed_by.knocked_out:
+			grabbed_by = null
+			return
+		var front := grabbed_by.global_position - grabbed_by.global_basis.z * 0.9
+		global_position = Vector3(front.x, global_position.y, front.z)
+		velocity = Vector3.ZERO
+		_face(grabbed_by.global_position - global_position, 1.0)
+		if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("jump"):
+			_escape_presses += 1
+		_grab_left -= delta
+		if _escape_presses >= GRAB_ESCAPE:
+			var g := grabbed_by
+			grabbed_by = null
+			g.grab_broken()
+			SaveGame.say(tr("You broke free!"))
+		elif _grab_left <= 0.0:
+			var g := grabbed_by
+			grabbed_by = null
+			g.grab_finished()
+		return
+	knocked_down_left -= delta
+	velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+	velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+	if not is_on_floor():
+		velocity += get_gravity() * gravity_scale * delta
+	move_and_slide()
+	if knocked_down_left <= 0.0:
+		health.invulnerable = false
+		if _rig:
+			_rig.once("Lie_StandUp", 0.8)
+
+
+## A rough character grabbed you (dodging = they miss).
+func grab(by: Node3D) -> void:
+	if health.invulnerable or grabbed_by or _boat or SaveGame.dying:
+		return
+	grabbed_by = by
+	_grab_left = GRAB_TIME
+	_escape_presses = 0
+	blocking = false
+	if _rig:
+		_rig.once("Hit_B", GRAB_TIME)
+	SaveGame.say(tr("Grabbed! Mash attack or jump to break free!"))
+
+
+## Floored: a moment on the ground (can't be hit again while down).
+func knock_down() -> void:
+	if _boat or SaveGame.dying or health.current == 0:
+		return
+	knocked_down_left = KNOCKDOWN_TIME
+	health.invulnerable = true
+	_dodge_left = 0.0
+	if _rig:
+		_rig.once("Death_B")
+
+
+## Conversations shouldn't start while you're grabbed, down or fighting.
+func is_busy() -> bool:
+	return grabbed_by != null or knocked_down_left > 0.0 or is_attacking()
+
+
+## Real death: fall, then SaveGame loads the newest save (see save_game.gd player_died).
+func _die() -> void:
+	if _rig:
+		_rig.once("Death_A")
+	velocity = Vector3.ZERO
+	SaveGame.player_died()
 
 
 func _respawn() -> void:
@@ -360,6 +454,8 @@ func _respawn() -> void:
 	global_position = RESPAWN_POINT
 	velocity = Vector3.ZERO
 	_dodge_left = 0.0
+	grabbed_by = null
+	knocked_down_left = 0.0
 	health.invulnerable = false
 	health.heal_full()
 	guard = _block.guard_max
@@ -367,7 +463,7 @@ func _respawn() -> void:
 
 
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null}
+	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -377,7 +473,10 @@ func load_state(data: Dictionary) -> void:
 	global_position = Save.vec_from(data.get("position"), RESPAWN_POINT)
 	velocity = Vector3.ZERO
 	_dodge_left = 0.0
+	grabbed_by = null
+	knocked_down_left = 0.0
 	health.invulnerable = false
+	coins = maxi(int(Save.number(data.get("coins"), 0)), 0)
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
 	_yaw = Save.number(data.get("yaw"), _yaw)
 	_apply_camera_rotation()

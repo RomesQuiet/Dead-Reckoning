@@ -29,7 +29,8 @@
     - M1.9: main menu, pause menu (Esc), settings (language EN/PT-PT, mouse, volume, AI talk, simulation depth), HP/guard bars, everything translated.
     - Tests: 210 checks across 15 files, all pass. FPS 70-80 on the dev Mac with the town.
     - M1.6 (2026-11-30): KayKit CC0 models + 76 animations on everyone; Kenney CC0 sound effects (steps, hits, blocks, boat crashes, menu clicks).
-- **Next to build:** ROADMAP "Phase 1.5" S1-S7 (sandbox turn, decided 2026-11-30). Game title + currency name: waiting for the developer's pick.
+- **Phase 1.5 S1-S7 built (2026-11-30), awaiting your review:** death + autosave, coins, characters talk first, grabs/knockdowns, friends who follow, sparring, world seed v0 (new game = new world).
+- **Next:** M2.1 big islands (One Piece scale: terrain + streaming). Game title + currency name: waiting for the developer's pick. Translations: later, all languages together.
 - **Waiting for you:** M1.10 fun test with 1-2 friends.
 - **Awaiting developer (older):** play the 3 stories and say what *should* happen; try AI talk (T) and say what characters should understand / which events each one should have.
 - **Next:** see "Next-up plan" in ROADMAP.md (M1.2 sim core is next if no review feedback). Apply that feedback; then M0.5.5 tuning + engine checkpoint; then Phase 1 (M1.1 data layer + save/load — memories must be saved!).

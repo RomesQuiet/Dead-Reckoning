@@ -5,5 +5,6 @@
 	"giver": "Rook",
 	"start_when": {"has": ["insulted"]},
 	"done_when": {"has": ["defeated_rook"]},
-	"reward": {"earned_respect": 10}
+	"reward": {"earned_respect": 10},
+	"coins": 60
 }

@@ -1,0 +1,29 @@
+{
+	"_about": "Shared dialogue for generated people (S7). {name} is their real name: talking to someone the first time = they introduce themselves (character.gd talked()).",
+	"start": [
+		{"if": {"max_opinion": -10}, "node": "cold"},
+		{"if": {"min_opinion": 15}, "node": "friend"},
+		{"if": {"has": ["met"]}, "node": "again"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "Name's {name}. Don't think I've seen you around here.",
+			"choices": [
+				{"text": "Nice to meet you, {name}.", "remember": {"met": 4}, "next": "met"},
+				{"text": "Just passing through.", "remember": {"met": 1}, "next": "met"},
+				{"text": "Out of my way.", "remember": {"insulted": -12}, "next": "cold"}
+			]
+		},
+		"met": {"text": "Alright. Good {time_of_day} to you, then."},
+		"again": {
+			"text": "Oh, you again. Good {time_of_day}.",
+			"choices": [
+				{"text": "Good {time_of_day}, {name}.", "remember": {"greeted": 2}},
+				{"text": "Leave"}
+			]
+		},
+		"friend": {"text": "Good to see you, friend! What brings you by?"},
+		"cold": {"text": "You've got some nerve talking to me."}
+	}
+}

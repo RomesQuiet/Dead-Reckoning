@@ -4,6 +4,7 @@ extends PanelContainer
 
 const Dialogue := preload("res://src/sim/dialogue.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
+const Social := preload("res://src/sim/social.gd")
 const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
 const REPLY_SLOT := 1
 
@@ -26,6 +27,7 @@ func _ready() -> void:
 func open(npc: Node) -> void:
 	_npc = npc
 	_history = []
+	npc.talked()
 	get_tree().paused = true
 	Engine.max_fps = 10  # world is frozen anyway; frees the 2-core CPU for the AI (14 s -> ~4 s per reply)
 	_show(Dialogue.start_node(npc.dialogue, npc.memory))
@@ -46,8 +48,38 @@ func _warm_up(npc: Node) -> void:
 
 
 func choose(index: int) -> void:
-	if _npc and index < _choices.size():
+	if not _npc or index >= _choices.size():
+		return
+	var act: String = _choices[index].get("action", "")
+	if act == "":
 		_show(Dialogue.choose(_choices[index], _npc.memory))
+		return
+	var npc := _npc
+	close()
+	match act:
+		"follow":
+			npc.following = true
+			npc.say_line(tr("Lead the way!"))
+		"stay":
+			npc.following = false
+			npc.say_line(tr("I'll wait here."))
+		"spar":
+			if Social.accepts_spar(npc._stats.traits, npc.memory.opinion_of("player")):
+				npc.start_spar()
+			else:
+				npc.say_line(tr("A fight? No thanks, not today."))
+
+
+## Choices everyone has (Phase 1.5): friends can come along; anyone can be asked for a friendly fight.
+func _extra_choices() -> Array:
+	var extra: Array = []
+	if _npc.following:
+		extra.append({"text": "Wait here.", "action": "stay"})
+	elif Social.is_friend(_npc.memory.opinion_of("player")):
+		extra.append({"text": "Come with me.", "action": "follow"})
+	if not _npc.sparring:
+		extra.append({"text": "Fancy a friendly fight?", "action": "spar"})
+	return extra
 
 
 func close() -> void:
@@ -104,6 +136,7 @@ func _show(node_id: String) -> void:
 	_choices = Dialogue.choices(_npc.dialogue, node_id, _npc.memory)
 	if _choices.is_empty():
 		_choices = [{"text": "Leave"}]
+	_choices = _choices + _extra_choices()  # after the story choices, so keys 1-4 keep their meaning
 	_text_box.placeholder_text = tr("Type what you say, then Enter  (Esc leaves)")
 	_selected = 0
 	_node_id = node_id

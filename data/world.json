@@ -7,5 +7,7 @@
 	"routine_jitter_minutes": 30,
 	"memory_half_life_days": 3.0,
 	"rumor_range": 4.0,
-	"rumor_min_weight": 10
+	"rumor_min_weight": 10,
+	"autosave_seconds": 180,
+	"_autosave": "Real seconds between autosaves (also on docking and each new day). Skipped while a fight is near or HP is under half; dying loads the newest save."
 }

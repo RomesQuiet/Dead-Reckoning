@@ -20,10 +20,10 @@ func _build() -> void:
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)
 	var v := MenuUI.panel(_main, tr("Sea Game (working title)"))
-	if FileAccess.file_exists(SaveGame.QUICK_SLOT):
+	if SaveGame.latest_slot() != "":
 		MenuUI.button(v, tr("Continue"), continue_game).grab_focus.call_deferred()
 	var new_button := MenuUI.button(v, tr("New game"), new_game)
-	if not FileAccess.file_exists(SaveGame.QUICK_SLOT):
+	if SaveGame.latest_slot() == "":
 		new_button.grab_focus.call_deferred()  # keyboard/controller can start without a mouse
 	MenuUI.button(v, tr("Settings"), _show_settings)
 	MenuUI.button(v, tr("Quit"), get_tree().quit)

@@ -6,5 +6,6 @@
 	"giver": "Mira",
 	"start_when": {"has": ["promised_help"]},
 	"done_when": {"has": ["defeated_brawler"]},
-	"reward": {"kept_promise": 15}
+	"reward": {"kept_promise": 15},
+	"coins": 40
 }

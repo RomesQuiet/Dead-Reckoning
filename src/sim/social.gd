@@ -1,0 +1,62 @@
+extends RefCounted
+## Social rules (Phase 1.5): friendship, "I have something to tell you", passing lines (barks), sparring,
+## rough moves (grab / knockdown), loot. Pure functions: the body (character.gd) senses and acts.
+
+const FRIEND_OPINION := 30.0  ## opinion of the player at which someone counts as a friend
+const NEWS_WEIGHT := 10.0  ## a memory this strong, newer than the last talk, is worth walking over for
+const SPAR_STOP := 0.3  ## a spar ends when someone drops to 30% health: nobody gets knocked out
+const ROUGH := 0.6  ## aggression from which a character may grab you or knock you down
+
+
+static func is_friend(opinion: float) -> bool:
+	return opinion >= FRIEND_OPINION
+
+
+## True if the character remembers something about the player (strong enough) that happened after
+## `since` (game minutes of their last conversation). That's their reason to come and talk.
+static func has_news(memory: RefCounted, since: float) -> bool:
+	for e: Dictionary in memory.entries:
+		if e.about == "player" and absf(e.weight) >= NEWS_WEIGHT and e.get("minutes", 0.0) > since:
+			return true
+	return false
+
+
+## A line to say as the player walks by: barks = {"friend": [...], "stranger": [...], "trouble": [...]}.
+## `roll` is 0..1 (random), so the same inputs give the same line (testable).
+static func bark(barks: Dictionary, feeling: String, roll: float) -> String:
+	var lines: Array = barks.get(feeling, barks.get("stranger", []))
+	if lines.is_empty():
+		return ""
+	return lines[mini(int(roll * lines.size()), lines.size() - 1)]
+
+
+## Will they agree to a friendly fight? Friends always do; strangers if they're bold or aggressive enough;
+## people who dislike you never (that would just be a fight).
+static func accepts_spar(traits: Dictionary, opinion: float) -> bool:
+	if opinion < 0.0:
+		return false
+	return is_friend(opinion) or traits.get("bravery", 0.0) + traits.get("aggression", 0.0) >= 0.6
+
+
+## Does a hit at `health_after` end the spar? (health_after = health once this hit is taken)
+static func spar_over(health_after: int, maximum: int) -> bool:
+	return health_after <= ceili(maximum * SPAR_STOP)
+
+
+## The rough moves an attack can be: "punch", "grab" or "knockdown". Only rough characters
+## (aggression >= ROUGH) grab or floor you; chances come from their data. roll is 0..1.
+static func attack_kind(traits: Dictionary, stats: Dictionary, roll: float) -> String:
+	if traits.get("aggression", 0.0) < ROUGH:
+		return "punch"
+	var grab: float = stats.get("grab_chance", 0.0)
+	var floor_it: float = stats.get("knockdown_chance", 0.0)
+	if roll < grab:
+		return "grab"
+	if roll < grab + floor_it:
+		return "knockdown"
+	return "punch"
+
+
+## Coins you take when you knock someone out: half of what they carry.
+static func loot(coins: float) -> int:
+	return int(coins / 2.0)

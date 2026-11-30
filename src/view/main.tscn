@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://src/view/npcs/character.tscn" id="5_character"]
 [ext_resource type="Script" path="res://src/view/dialogue_box.gd" id="6_dialogue"]
 [ext_resource type="Script" path="res://src/view/island_builder.gd" id="7_islands"]
+[ext_resource type="Script" path="res://src/view/world_gen.gd" id="8_worldgen"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.25, 0.5, 0.85, 1)
@@ -204,6 +205,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, -33)
 
 [node name="Props" type="Node3D" parent="."]
 script = ExtResource("7_islands")
+
+[node name="Generated" type="Node3D" parent="."]
+script = ExtResource("8_worldgen")
 
 [node name="Brawler" parent="." instance=ExtResource("5_character")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -16)

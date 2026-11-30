@@ -48,7 +48,10 @@ func run() -> void:
 	player.global_position = Vector3(2, 0, -8)
 	brawler.global_position = Vector3(2, 0, -16)
 	brawler.set_physics_process(true)
-	await wait(240)
+	for i in 600:  # up to 10 s: a grab only hurts when he throws you, 2.5 s after it lands
+		await wait(1)
+		if player.health.current < player.health.maximum:
+			break
 	check(player.health.current < player.health.maximum, "enemy chases and hits the player (%d hp)" % player.health.current)
 
 	# Enemy dies at 0 and respawns at full health.
@@ -58,11 +61,21 @@ func run() -> void:
 	await wait(270)  # respawn_time 4 s
 	check(not brawler.knocked_out and brawler.health.current == brawler.health.maximum, "enemy gets back up at full health")
 
-	# Player death sends you back to the start, healed.
+	# Death: "You died", then the newest save loads; with no save yet, back to the start, healed.
+	brawler.set_physics_process(false)
 	player.global_position = Vector3(5, 0, 5)
 	player.take_hit(9999, Vector3.ZERO, 0.0)
 	await wait(2)
-	check(player.global_position.length() < 0.5 and player.health.current == player.health.maximum, "player respawns at start with full health")
+	check(root.get_node("SaveGame").dying, "at 0 HP you die (\"You died\" moment)")
+	await wait(110)
+	check(player.global_position.length() < 0.5 and player.health.current == player.health.maximum, "no save yet: you start over at the start, healed")
+	player.global_position = Vector3(3, 0, 3)
+	await wait(5)
+	root.get_node("SaveGame").save_game()
+	player.global_position = Vector3(-5, 0, 6)
+	player.take_hit(9999, Vector3.ZERO, 0.0)
+	await wait(115)
+	check(player.global_position.distance_to(Vector3(3, 0, 3)) < 1.0 and player.health.current == player.health.maximum, "with a save: dying loads it (%s)" % str(player.global_position))
 
 
 func _press(action: StringName) -> void:

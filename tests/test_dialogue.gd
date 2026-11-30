@@ -42,8 +42,8 @@ func run() -> void:
 	await _press("ui_accept")
 	check(box._node_id == "bargain", "Enter / (A) picks the highlighted choice")
 	await _press("ui_up")
-	check(box._selected == 1, "highlight wraps around (up from the first = last)")
-	await _press("ui_up")
+	check(box._selected == box._choices.size() - 1, "highlight wraps around (up from the first = last)")
+	await _press("ui_down")  # back round to the first: "Deal."
 	await _press("ui_accept")  # "Deal." -> promised_help +5
 	check(mira.memory.has("promised_help"), "the controller choice is remembered like a key press")
 	box.close()

@@ -49,7 +49,7 @@ func run() -> void:
 	check(mira.memory.has("defeated_brawler"), "Mira saw you beat the Brawler and remembers it")
 	check(Dialogue.start_node(mira.dialogue, mira.memory) == "thanks", "Mira now greets you with thanks")
 	await wait(90)
-	check(mira.action == "approach", "Mira now likes you and walks up to you (action: %s)" % mira.action)
+	check(mira.action in ["approach", "seek_talk"], "Mira now likes you and walks up to you (action: %s)" % mira.action)
 
 	# Talking through the real dialogue box pauses the world and resumes it.
 	player.global_position = mira.global_position + Vector3(1.5, 0, 0)
