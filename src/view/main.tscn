@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://src/view/dialogue_box.gd" id="6_dialogue"]
 [ext_resource type="Script" path="res://src/view/island_builder.gd" id="7_islands"]
 [ext_resource type="Script" path="res://src/view/world_gen.gd" id="8_worldgen"]
+[ext_resource type="Script" path="res://src/view/map_screen.gd" id="9_map"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.25, 0.5, 0.85, 1)
@@ -260,3 +261,11 @@ theme_override_font_sizes/font_size = 22
 placeholder_text = "Type what you say, then Enter  (Esc leaves)"
 keep_editing_on_text_submit = true
 max_length = 200
+
+[node name="MapScreen" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("9_map")

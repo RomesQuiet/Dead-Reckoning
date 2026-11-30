@@ -65,6 +65,9 @@ var _attack_kind := "punch"  ## "punch" | "grab" | "knockdown" (src/sim/social.g
 var _barks: Dictionary = {}
 var _bubble: Label3D  ## speech bubble for passing lines
 var real_name: String  ## generated people show "Stranger" until they introduce themselves
+var last_seen_minutes: float = -1.0  ## when the player last saw them (for the map); -1 = never
+var last_seen_pos := Vector3.ZERO
+const SEEN_RANGE := 25.0
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
 
 @onready var _model: Node3D = $Model
@@ -232,6 +235,9 @@ func sense() -> Dictionary:
 func _social_tick() -> void:
 	var player := _player()
 	var d := _flat(player.global_position - global_position).length()
+	if d < SEEN_RANGE and memory.now >= 0.0:
+		last_seen_minutes = memory.now
+		last_seen_pos = global_position
 	if sparring and d > SPAR_GIVE_UP:
 		end_spar("gave_up")
 	var opinion := memory.opinion_of("player")
@@ -256,6 +262,11 @@ func say_line(text: String, seconds: float = 4.0) -> void:
 	_bubble.text = text
 	_bubble_left = seconds
 	_bubble.visible = true
+
+
+## Someone you've talked to at least once (they show on the map).
+func met() -> bool:
+	return _last_talk_minutes >= 0.0
 
 
 ## Called when a conversation with the player starts (by either side).
@@ -567,7 +578,8 @@ func save_state() -> Dictionary:
 	return {"position": Save.vec_to(_home if knocked_out else global_position),
 		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
-		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes}
+		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
+		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos)}
 
 
 func load_state(data: Dictionary) -> void:
@@ -590,6 +602,8 @@ func load_state(data: Dictionary) -> void:
 	following = data.get("following") == true
 	sparring = false
 	_last_talk_minutes = Save.number(data.get("last_talk_minutes"), -1.0)
+	last_seen_minutes = Save.number(data.get("last_seen_minutes"), -1.0)
+	last_seen_pos = Save.vec_from(data.get("last_seen_pos"), global_position)
 	_last_minutes = -1.0  # don't count the time jump of a load as hours of hunger
 	_update_label()
 

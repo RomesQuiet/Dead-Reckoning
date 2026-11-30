@@ -1,0 +1,226 @@
+extends Control
+## Map + fast travel (M2.1c). M / controller Back opens it (the world pauses). Shows every island (named once
+## you've been there, grey before), you, your boat, and the people you've met where you last saw them.
+## Up/down picks a place, Enter travels there (places you've been only), E zooms, Esc / M closes.
+## Rules: src/sim/atlas.gd. Visited places live in World.visited (saved).
+
+const Atlas := preload("res://src/sim/atlas.gd")
+const ZOOMS := [1.0, 8.0, 40.0]  ## 1 = the whole sea; higher = closer around you
+const SEA := Color("#1d4f7a")
+const LAND := Color("#4e9e3a")
+const UNKNOWN := Color(0.6, 0.6, 0.6, 0.5)
+const ENEMY_RANGE := 30.0
+
+var places: Array = []
+var _selected := 0
+var _zoom := 0
+var _built_seed := -2
+var _check_left := 0.0
+var _note := ""  ## why travel failed, shown in the list
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	visible = false
+	add_to_group("map_screen")
+
+
+func _gen() -> Node:
+	return get_tree().get_first_node_in_group("world_gen")
+
+
+func _refresh_places() -> void:
+	var gen := _gen()
+	var seed: int = gen.built_seed if gen else -1
+	if seed != _built_seed:
+		places = Atlas.places(gen.world.islands if gen else [])
+		_built_seed = seed
+
+
+func _process(delta: float) -> void:
+	_refresh_places()
+	if visible:
+		queue_redraw()
+		return
+	_check_left -= delta
+	if _check_left > 0.0 or get_tree().paused:
+		return
+	_check_left = 0.5
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	var here := Atlas.place_at(places, Vector2(player.global_position.x, player.global_position.z))
+	if here != "" and not here in World.visited:
+		World.visited.append(here)
+		SaveGame.say(tr("Discovered: %s") % Atlas.by_id(places, here).name)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		if event.is_action_pressed("map") and not get_tree().paused:
+			open()
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("map") or event.is_action_pressed("ui_cancel"):
+		close()
+	elif event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up"):
+		_selected = posmod(_selected + (1 if event.is_action_pressed("ui_down") else -1), places.size())
+		_note = ""
+	elif event.is_action_pressed("ui_accept"):
+		_note = travel(places[_selected].id)
+	elif event.is_action_pressed("interact"):
+		_zoom = (_zoom + 1) % ZOOMS.size()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func open() -> void:
+	_refresh_places()
+	_note = ""
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close() -> void:
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func is_open() -> bool:
+	return visible
+
+
+## Fast travel. Returns "" on success, or the reason it can't (shown on the map).
+## Your boat comes with you and is tied up at the nearest dock; friends following you come too.
+## Time passes as if you'd sailed there at full speed.
+func travel(id: String) -> String:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var place := Atlas.by_id(places, id)
+	if player == null or place.is_empty():
+		return tr("Unknown place.")
+	var enemy_near := false
+	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
+		enemy_near = enemy_near or e.global_position.distance_to(player.global_position) < ENEMY_RANGE
+	var why := Atlas.travel_blocked(id in World.visited, enemy_near, player.is_busy() or SaveGame.dying)
+	if why != "":
+		return tr(why)
+	var from := Vector2(player.global_position.x, player.global_position.z)
+	var arrive: Vector2 = place.arrive
+	if player._boat:
+		player._toggle_boat()  # step off; the boat is moved below
+	var y := _ground_y(arrive)
+	var followers: Array = get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.following)
+	player.global_position = Vector3(arrive.x, y + 1.0, arrive.y)
+	player.velocity = Vector3.ZERO
+	var boat := get_tree().get_first_node_in_group("boat") as Node3D
+	var dock := _nearest_dock(arrive)
+	if boat and dock:
+		player.global_position = player.moor_at_dock(boat, dock) + Vector3.UP * 0.2
+	for i in followers.size():
+		followers[i].global_position = player.global_position + Vector3(1.5 + i, 0.5, 1.5)
+		followers[i].velocity = Vector3.ZERO
+	var minutes := Atlas.travel_minutes(from, Vector2(player.global_position.x, player.global_position.z))
+	World.clock.minutes += minutes
+	close()
+	SaveGame.say(tr("Travelled to %s (%d h %02d min at sea).") % [place.name, int(minutes / 60.0), int(minutes) % 60])
+	return ""
+
+
+## Ground height where you arrive: generated islands from the terrain (and make sure it's built), starter islands are flat at 0.
+func _ground_y(point: Vector2) -> float:
+	var gen := _gen()
+	if gen and gen.terrain and gen.terrain.terrain.island_at(point.x, point.y) != -1:
+		gen.terrain.stream_around(point, 999)  # solid ground before you land on it
+		return maxf(gen.terrain.terrain.height(point.x, point.y), 0.0)
+	return 0.0
+
+
+func _nearest_dock(point: Vector2) -> Node3D:
+	var best: Node3D = null
+	var best_d := 150.0  # only a dock that belongs to this place (generated docks sit ~85 m from the town)
+	for dock: Node3D in get_tree().get_nodes_in_group("dock"):
+		var d := Vector2(dock.global_position.x, dock.global_position.z).distance_to(point)
+		if d < best_d:
+			best = dock
+			best_d = d
+	return best
+
+
+# --- Drawing -----------------------------------------------------------------------------------------
+
+func _map_rect() -> Rect2:
+	return Rect2(Vector2(20, 20), Vector2(size.y - 40, size.y - 40))
+
+
+## World (x, z) -> screen. Zoom 1 shows the whole sea; closer zooms centre on the player.
+func _to_screen(p: Vector2) -> Vector2:
+	var r := _map_rect()
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var center := Vector2.ZERO
+	if ZOOMS[_zoom] > 1.0 and player:
+		center = Vector2(player.global_position.x, player.global_position.z)
+	var scale: float = r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom]
+	return r.get_center() + (p - center) * scale
+
+
+func _draw() -> void:
+	var r := _map_rect()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
+	draw_rect(r, SEA)
+	var font := get_theme_default_font()
+	var scale: float = r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom]
+	for i in places.size():
+		var p: Dictionary = places[i]
+		var c := _to_screen(p.center)
+		if not r.has_point(c):
+			continue
+		var known: bool = p.id in World.visited
+		draw_circle(c, maxf(p.radius * scale, 3.0), LAND if known else UNKNOWN)
+		if i == _selected:
+			draw_arc(c, maxf(p.radius * scale, 3.0) + 4.0, 0, TAU, 32, Color.YELLOW, 2.0)
+		draw_string(font, c + Vector2(6, -6), p.name if known else "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	for npc: Node in get_tree().get_nodes_in_group("npc"):  # people you've met, where you last saw them
+		if npc.met() and npc.last_seen_minutes >= 0.0:
+			var s := _to_screen(Vector2(npc.last_seen_pos.x, npc.last_seen_pos.z))
+			if r.has_point(s):
+				draw_circle(s, 3.0, Color.ORANGE)
+				draw_string(font, s + Vector2(5, 12), npc.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
+	var boat := get_tree().get_first_node_in_group("boat") as Node3D
+	if boat:
+		draw_circle(_to_screen(Vector2(boat.global_position.x, boat.global_position.z)), 4.0, Color("#8b5a2b"))
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player:
+		var pp := _to_screen(Vector2(player.global_position.x, player.global_position.z))
+		draw_circle(pp, 5.0, Color.RED)
+		draw_string(font, pp + Vector2(7, 4), tr("You"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.RED)
+	_draw_lists(font, Vector2(r.end.x + 24, 40))
+
+
+func _draw_lists(font: Font, at: Vector2) -> void:
+	var line := 22.0
+	var y := at.y
+	draw_string(font, Vector2(at.x, y), tr("PLACES  (Enter: travel, E: zoom, M: close)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	y += line
+	for i in places.size():
+		var p: Dictionary = places[i]
+		var known: bool = p.id in World.visited
+		var text: String = ("▶ " if i == _selected else "   ") + (p.name if known else tr("??? (not visited)"))
+		draw_string(font, Vector2(at.x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.YELLOW if i == _selected else (Color.WHITE if known else UNKNOWN))
+		y += line
+	if _note != "":
+		draw_string(font, Vector2(at.x, y), _note, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.ORANGE_RED)
+		y += line
+	y += line
+	draw_string(font, Vector2(at.x, y), tr("PEOPLE YOU'VE MET (last seen)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	y += line
+	for npc: Node in get_tree().get_nodes_in_group("npc"):
+		if npc.met() and npc.last_seen_minutes >= 0.0:
+			var where := Atlas.place_at(places, Vector2(npc.last_seen_pos.x, npc.last_seen_pos.z))
+			var place_name: String = Atlas.by_id(places, where).get("name", tr("at sea"))
+			draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [npc.display_name, place_name, Atlas.seen_text(npc.last_seen_minutes, World.clock.minutes)],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.ORANGE)
+			y += line

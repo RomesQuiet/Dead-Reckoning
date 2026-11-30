@@ -36,7 +36,7 @@ func _process(_delta: float) -> void:
 	_guard_bar.modulate = Color(1, 0.5, 0.5) if player.stunned_left > 0.0 else Color.WHITE
 	var npc: Node = player.talk_target()
 	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
-	text = (tr("Esc: menu & controls") + "\n"
+	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "\n"
 		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
 			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
 		+ "    %s %d" % [tr("Coins"), player.coins]

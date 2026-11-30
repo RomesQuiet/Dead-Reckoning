@@ -22,7 +22,8 @@
 ## Every developer idea so far, with status (kept up to date; newest first)
 Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP) · 💭 later / not scheduled.
 
-- **Map** (2026-11-30): a map with the different places, all the islands, **fast travel**, and **the people you've met: where and when you last saw each one**. 📋 ROADMAP M2.1c.
+- **The terrain and the characters are generated too** (2026-11-30, the developer checking that Claude knows): yes for the big islands (terrain, town, houses, trees, dock) and all their people (name, job, traits, coins, routine, model, AI persona). NOT generated yet: the 3 small starter islands near the start and the hand-made cast (Mira, Rook, Tess, the 2 Brawlers) with their stories and quests. ❓ Open question for the developer: should those become generated too (e.g. a generated start island with the same story beats)?
+- **Map** (2026-11-30): a map with the different places, all the islands, **fast travel**, and **the people you've met: where and when you last saw each one**. ✅ M2.1c (map, fast travel to places you've been, last-seen people); places inside islands later.
 - **Islands about half the size of One Piece's islands**, in **various sizes** (2026-11-30; earlier the same day: "the size or 3/4 the size"). ✅ M2.1 v1 (0.5-2.4 km across, terrain + streaming); the hand-made starter islands are still small.
 - **Islands with different traits and cultures** (2026-11-30). 💭 ROADMAP M2.1b.
 - **The people you meet (and the specific people the sim follows) live simulated money and social lives, and what they say matches it** (2026-11-30). 💭 ROADMAP M2.3c.

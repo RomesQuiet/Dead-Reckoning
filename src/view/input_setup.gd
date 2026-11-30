@@ -32,6 +32,7 @@ func _enter_tree() -> void:
 	_add_key_action("special", KEY_R)
 	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
 	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)
+	_add_key_action("map", KEY_M)  # map + fast travel
 	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
@@ -56,6 +57,7 @@ func _enter_tree() -> void:
 	_add_button_action("attack", JOY_BUTTON_X)
 	_add_button_action("dodge", JOY_BUTTON_B)
 	_add_button_action("block", JOY_BUTTON_LEFT_SHOULDER)
+	_add_button_action("map", JOY_BUTTON_BACK)
 	_add_button_action("special", JOY_BUTTON_RIGHT_SHOULDER)
 	_add_button_action("trim_out", JOY_BUTTON_LEFT_SHOULDER)  # LB/RB trim while sailing (no blocking on a boat)
 	_add_button_action("trim_in", JOY_BUTTON_RIGHT_SHOULDER)

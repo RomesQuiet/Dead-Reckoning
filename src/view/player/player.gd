@@ -105,6 +105,22 @@ func _dock_near(point: Vector3) -> Node3D:
 	return null
 
 
+## Ties `boat` alongside `dock` (bow roughly the way it faced). Returns where to step onto the dock.
+func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
+	var a: Vector3 = dock.get_meta("from")
+	var b: Vector3 = dock.get_meta("to")
+	var on_line := Geometry3D.get_closest_point_to_segment(Vector3(boat.global_position.x, 0, boat.global_position.z), a, b)
+	var side := (Vector3(boat.global_position.x, 0, boat.global_position.z) - on_line).normalized()
+	if side.length() < 0.5:
+		side = (b - a).cross(Vector3.UP).normalized()
+	var along := (b - a).normalized()
+	var yaw := atan2(-along.x, -along.z)
+	if (-boat.global_basis.z).dot(along) < 0.0:
+		yaw += PI  # keep the bow pointing the way it already roughly faced
+	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + 1.4), yaw)
+	return on_line + Vector3.UP
+
+
 ## The character we'd talk to if we pressed interact now, or null.
 func talk_target() -> Node3D:
 	if _boat:
@@ -123,18 +139,7 @@ func _toggle_boat() -> void:
 		var exit_position := boat.global_position + boat.global_basis.x * 2.0 + Vector3.UP
 		var dock := _dock_near(boat.global_position)
 		if dock:  # tie up alongside the dock and step onto it
-			var a: Vector3 = dock.get_meta("from")
-			var b: Vector3 = dock.get_meta("to")
-			var on_line := Geometry3D.get_closest_point_to_segment(Vector3(boat.global_position.x, 0, boat.global_position.z), a, b)
-			var side := (Vector3(boat.global_position.x, 0, boat.global_position.z) - on_line).normalized()
-			if side.length() < 0.5:
-				side = (b - a).cross(Vector3.UP).normalized()
-			var along := (b - a).normalized()
-			var yaw := atan2(-along.x, -along.z)
-			if (-boat.global_basis.z).dot(along) < 0.0:
-				yaw += PI  # keep the bow pointing the way it already roughly faced
-			boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + 1.4), yaw)
-			exit_position = on_line + Vector3.UP
+			exit_position = moor_at_dock(boat, dock)
 			SaveGame.autosave.call_deferred()  # docked = a safe moment
 		reparent(boat.get_parent())
 		global_position = exit_position
