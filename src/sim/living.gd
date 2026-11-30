@@ -18,6 +18,7 @@ const MAKE_PER_HOUR := 2.0  ## goods a fisher/farmer makes per hour of work (1 g
 const SELL_AT := 8.0  ## a producer sells once they have this many goods
 const TRADER_KEEPS := 20.0  ## a trader's stock beyond this goes to the island's stores (the Ledger's food)
 const Ledger := preload("res://src/sim/ledger.gd")
+const Factions := preload("res://src/sim/factions.gd")
 
 
 class Person:
@@ -33,13 +34,15 @@ class Person:
 	var ate_day := -1
 	var produces := ""  ## "fish", "crops" or "" (data role "produces")
 	var family: Array = []  ## ids of family members
+	var faction := ""  ## faction id they serve ("" = none)
 	var goods := {}  ## {"fish": units}
 	var memory: RefCounted
 
 
 ## One step for everyone on the sim: `hours` of game time ending at `minutes`. Returns the events (for tests/F3).
 ## regions: {island name: Ledger region} (src/sim/ledger.gd): meal prices come from it and goods flow into it.
-static func step(people: Array, minutes: float, hours: float, rng: RandomNumberGenerator, regions: Dictionary = {}) -> Array:
+## politics: factions state (src/sim/factions.gd): members of factions at war don't get along.
+static func step(people: Array, minutes: float, hours: float, rng: RandomNumberGenerator, regions: Dictionary = {}, politics: Dictionary = {}) -> Array:
 	var events: Array = []
 	var day := int(minutes / 1440.0) + 1
 	var by_island := {}
@@ -68,7 +71,7 @@ static func step(people: Array, minutes: float, hours: float, rng: RandomNumberG
 				var a: Object = awake[rng.randi() % awake.size()]
 				var b: Object = awake[rng.randi() % awake.size()]
 				if a != b:
-					events.append(meet(a, b, minutes, rng))
+					events.append(meet(a, b, minutes, rng, politics))
 		for p: Object in folk:
 			_prune(p.memory)
 	return events.filter(func(e: Dictionary) -> bool: return not e.is_empty())
@@ -177,8 +180,12 @@ static func _repay(p: Object, folk: Array, minutes: float, events: Array) -> voi
 
 
 ## Two islanders meet. Kind people who get on chat (and swap gossip); prickly ones argue; enemies may fight.
-static func meet(a: Object, b: Object, minutes: float, rng: RandomNumberGenerator) -> Dictionary:
+static func meet(a: Object, b: Object, minutes: float, rng: RandomNumberGenerator, politics: Dictionary = {}) -> Dictionary:
 	var mutual: float = (a.memory.opinion_of(b.id) + b.memory.opinion_of(a.id)) / 2.0
+	var fa: String = a.get("faction") if a.get("faction") != null else ""
+	var fb: String = b.get("faction") if b.get("faction") != null else ""
+	if fa != "" and fb != "" and not politics.is_empty() and Factions.relation(politics, fa, fb) < -50.0:
+		mutual -= 30.0  # a navy sailor and a pirate on the same island: trouble
 	var kindness: float = (a.traits.get("kindness", 0.5) + b.traits.get("kindness", 0.5)) / 2.0
 	var temper: float = maxf(a.traits.get("aggression", 0.0), b.traits.get("aggression", 0.0))
 	if temper > 0.7 and mutual < -15.0 and rng.randf() < 0.5:

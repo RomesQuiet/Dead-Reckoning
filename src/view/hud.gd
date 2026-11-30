@@ -4,6 +4,7 @@ extends Label
 
 const Sailing := preload("res://src/sim/sailing.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
+const Factions := preload("res://src/sim/factions.gd")
 
 var _hp_bar: ProgressBar
 var _guard_bar: ProgressBar
@@ -40,7 +41,7 @@ func _process(_delta: float) -> void:
 	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "\n"
 		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
 			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
-		+ "    %s %d" % [tr("Coins"), player.coins]
+		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
 		+ ("\n" + _sailing_text(player._boat) if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
 			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])
 		+ ("\n\n" + tr("T: talk (%d nearby)") % player.talk_candidates().size() if npc else "")
@@ -50,11 +51,27 @@ func _process(_delta: float) -> void:
 		+ (_debug_text() if World.debug_overlay else ""))
 
 
+## Factions you've joined and your rank in each (src/sim/factions.gd).
+func _memberships(player: Node) -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or player.member_of.is_empty():
+		return ""
+	var parts: Array = []
+	for fid: String in player.member_of:
+		if gen.politics.factions.has(fid):
+			var f: Dictionary = gen.politics.factions[fid]
+			parts.append("%s: %s" % [f.name.capitalize(), Factions.rank(gen.faction_config, f, player.reputation.get(fid, 0.0))])
+	return "    " + ", ".join(parts)
+
+
 ## F3: every character's decision, routine and needs (readability for reviews and tuning). English only.
 func _debug_text() -> String:
 	var t := "\n\n[F3 debug]  seed %d  simulation depth %s  reflections queued %d" % [World.world_seed, Reflection.depth(), Reflection.queue.size()]
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
+		for f: Dictionary in gen.politics.get("factions", {}).values():
+			t += "\n{%s} strength %.0f  wealth %.0f  rules %d  leader %s  you %+d" % [f.name, f.strength, f.wealth,
+				Factions.holdings(gen.ledger, f.id).size(), f.leader, int(get_tree().get_first_node_in_group("player").reputation.get(f.id, 0.0))]
 		for r: Dictionary in gen.ledger.values():
 			t += "\n[%s] pop %d  food %.1f days  price %.1f  wealth %.0f  mood %.2f%s" % [r.name, r.population,
 				Ledger.stock(r), Ledger.price(r),

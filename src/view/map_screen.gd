@@ -181,7 +181,11 @@ func _draw() -> void:
 		if not r.has_point(c):
 			continue
 		var known: bool = p.id in World.visited
-		draw_circle(c, maxf(p.radius * scale, 3.0), LAND if known else UNKNOWN)
+		var fill := LAND if known else UNKNOWN
+		var gen := _gen()
+		if known and gen and gen.ledger.has(p.id) and not gen.ruler_of(gen.ledger[p.id]).is_empty():
+			fill = Color(gen.ruler_of(gen.ledger[p.id]).color)  # who rules it
+		draw_circle(c, maxf(p.radius * scale, 3.0), fill)
 		if i == _selected:
 			draw_arc(c, maxf(p.radius * scale, 3.0) + 4.0, 0, TAU, 32, Color.YELLOW, 2.0)
 		draw_string(font, c + Vector2(6, -6), p.name if known else "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
@@ -215,6 +219,8 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 		if known and gen and gen.ledger.has(p.id):  # what you know of the island's numbers (Ledger)
 			var r: Dictionary = gen.ledger[p.id]
 			text += "   " + tr("pop %d · food %d days · mood %d%%%s") % [r.population, int(Ledger.stock(r)), int(r.mood * 100.0), tr(" · UNREST") if r.unrest else ""]
+			var ruler: Dictionary = gen.ruler_of(r)
+			text += "   " + (tr("ruled by %s") % ruler.name if not ruler.is_empty() else tr("free"))
 		draw_string(font, Vector2(at.x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.YELLOW if i == _selected else (Color.WHITE if known else UNKNOWN))
 		y += line
 	if _note != "":

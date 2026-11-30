@@ -8,6 +8,7 @@ const WorldGen := preload("res://src/sim/worldgen.gd")
 const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
+const Factions := preload("res://src/sim/factions.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
@@ -20,6 +21,8 @@ const FAR_SEA := 9000.0
 var built_seed: int = -1
 var world: Dictionary = {}  ## the last generate() result (islands, props, people)
 var ledger: Dictionary = {}  ## region numbers per island id (src/sim/ledger.gd), saved by SaveGame
+var politics: Dictionary = {}  ## factions (src/sim/factions.gd): {"factions": {id: ...}}, saved by SaveGame
+var faction_config: Dictionary = Data.load_json("res://data/factions.json")
 var terrain: Node3D  ## terrain_view.gd
 var _people: Array = []
 var _check_left := 0.0
@@ -45,6 +48,8 @@ func build_seed(seed: int) -> void:
 	var config := Data.load_json("res://data/worldgen.json")
 	world = WorldGen.generate(seed, config, generate_start)
 	ledger = Ledger.create(world.islands, config, seed)
+	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
+	_enlist(seed)
 	_living_minutes = -1.0
 	built_seed = seed
 	terrain = TerrainView.new()
@@ -68,6 +73,34 @@ func build_seed(seed: int) -> void:
 		_set_active(npc, false)  # wakes up once the ground under them is built
 	if generate_start:
 		_place_at_start()
+
+
+## Some islanders serve whoever rules their island: navy sailors on the government's island, soldiers on a
+## kingdom's, pirates in a crew's hideout (its thugs, plus one more). Decided before the bodies are made.
+func _enlist(seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed + 77
+	var island_control := {}
+	for r: Dictionary in ledger.values():
+		island_control[r.name] = r.control
+	var enlisted := {}
+	for person: Dictionary in world.people:
+		var control: String = island_control.get(person.get("island", ""), "independent")
+		if not politics.factions.has(control) or person.id.begins_with("start_"):
+			continue
+		var f: Dictionary = politics.factions[control]
+		var serving: String = "navy" if f.kind == "government" else control
+		var is_thug: bool = person.get("role") == "thug"
+		if (f.kind == "pirates" and is_thug) or not enlisted.has(person.island) or (f.kind == "pirates" and rng.randf() < 0.3):
+			enlisted[person.island] = true
+			var kind: Dictionary = faction_config.kinds[politics.factions[serving].kind]
+			person.faction = serving
+			person.faction_label = "%s of %s" % [kind.member, politics.factions[serving].name] if f.kind != "government" else "navy sailor"
+			person.role = "pirate" if f.kind == "pirates" else "soldier"
+			person.produces = ""
+			person.wage = 3
+			person.traits.bravery = maxf(person.traits.bravery, 0.6)
+			person.traits.aggression = maxf(person.traits.aggression, 0.5 if f.kind != "pirates" else 0.7)
 
 
 ## Real game: solid ground on the start island, you standing in its little town, the boat at its dock.
@@ -108,6 +141,7 @@ func _process(delta: float) -> void:
 ## routine first (needs, wages, what they're doing), then meals, debts and meetings are worked out.
 func live() -> void:
 	var now: float = World.clock.minutes
+	_living_rng.seed = hash([World.world_seed, int(now)])
 	if _living_minutes < 0.0:
 		_living_minutes = now
 	var hours := (now - _living_minutes) / 60.0
@@ -121,6 +155,7 @@ func live() -> void:
 				npc._update_routine()  # frozen: no body to move, but the day still goes on
 			folk.append(npc)
 	var moves: Array = Ledger.step(ledger, hours / 24.0, now)
+	Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config)
 	for move: Dictionary in moves:
 		_migrate_someone(move, now)
 	var by_name := {}
@@ -129,8 +164,7 @@ func live() -> void:
 	for npc: Node in folk:
 		var r := region_of(npc)
 		npc.wage_factor = Ledger.wage_factor(r) if not r.is_empty() else 1.0
-	_living_rng.seed = hash([World.world_seed, int(now)])
-	Living.step(folk, now, hours, _living_rng, by_name)
+	Living.step(folk, now, hours, _living_rng, by_name, politics)
 
 
 ## When people leave an island (Ledger migration), sometimes one of them is someone the sim follows: they (and
@@ -191,6 +225,31 @@ func news_for(npc: Node) -> String:
 
 func ledger_state() -> Dictionary:
 	return ledger.duplicate(true)
+
+
+func politics_state() -> Dictionary:
+	return politics.duplicate(true)
+
+
+## Saved faction numbers, checked; factions not in this world are ignored.
+func load_politics(data: Variant) -> void:
+	if not data is Dictionary or not data.get("factions") is Dictionary:
+		return
+	for id: String in politics.factions:
+		var saved: Variant = data.factions.get(id)
+		if not saved is Dictionary:
+			continue
+		var f: Dictionary = politics.factions[id]
+		f.strength = maxf(Save.number(saved.get("strength"), f.strength), 0.0)
+		f.wealth = maxf(Save.number(saved.get("wealth"), f.wealth), 0.0)
+		if saved.get("relations") is Dictionary:
+			for other: String in f.relations:
+				f.relations[other] = clampf(Save.number(saved.relations.get(other), f.relations[other]), -100.0, 100.0)
+
+
+## Name + colour of whoever rules a region ("" = nobody).
+func ruler_of(region: Dictionary) -> Dictionary:
+	return politics.factions.get(region.get("control", ""), {})
 
 
 ## A save's numbers, checked (it's a file players can edit): unknown regions and bad values are ignored.

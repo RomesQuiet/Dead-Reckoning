@@ -1,0 +1,36 @@
+{
+	"_about": "Factions (M2.2), made from the world seed by src/sim/factions.gd. strength = fighters/ships as one number; wealth = coins. Relations -100..100. Ranks: reputation needed for each title once you've joined. Everything here is data: tune freely.",
+	"kingdoms": [2, 3],
+	"pirate_crews": [2, 3],
+	"kingdom_islands": [1, 3],
+	"tax": 0.0005,
+	"tax_mood": 0.01,
+	"recruit": 0.002,
+	"upkeep": 0.02,
+	"raid_chance": 0.35,
+	"hunt_chance": 0.3,
+	"annex_chance": 0.05,
+	"rebel_recruit": 0.004,
+	"join_reputation": 25,
+	"kinds": {
+		"government": {"label": "World Government", "member": "official", "color": "#e8e8f0", "strength": [300, 400], "wealth": [20000, 30000],
+			"ranks": [[25, "Clerk"], [60, "Agent"], [120, "Envoy"], [250, "Minister"]]},
+		"navy": {"label": "World Navy", "member": "navy sailor", "color": "#3b6fd8", "strength": [500, 700], "wealth": [5000, 8000],
+			"ranks": [[25, "Recruit"], [60, "Sailor"], [120, "Officer"], [250, "Captain"], [500, "Admiral"]]},
+		"kingdom": {"label": "Kingdom of %s", "member": "soldier", "color": ["#c0392b", "#8e44ad", "#16a085"], "strength": [80, 200], "wealth": [3000, 9000],
+			"ranks": [[25, "Footman"], [60, "Knight"], [120, "Lord"], [300, "Royal Advisor"]]},
+		"pirates": {"label": "the %s %s", "member": "pirate", "color": "#1a1a1a", "strength": [30, 90], "wealth": [500, 2000],
+			"ranks": [[25, "Deckhand"], [60, "Pirate"], [120, "First Mate"], [250, "Captain"]]},
+		"rebels": {"label": "the %s Movement", "member": "rebel", "color": "#e67e22", "strength": [10, 30], "wealth": [200, 600],
+			"ranks": [[25, "Sympathiser"], [60, "Fighter"], [120, "Commander"], [250, "Leader"]]}
+	},
+	"pirate_adjectives": ["Salt", "Iron", "Red", "Black", "Grinning", "Drowned", "Howling", "Rusty"],
+	"pirate_nouns": ["Hounds", "Gulls", "Sharks", "Crows", "Wolves", "Blades", "Tide", "Fangs"],
+	"rebel_words": ["Dawn", "Free Tide", "Broken Chain", "Ember", "Open Sea"],
+	"relations": {
+		"government-navy": 100, "government-kingdom": 40, "kingdom-navy": 40,
+		"government-pirates": -90, "navy-pirates": -90, "kingdom-pirates": -60, "pirates-pirates": -20,
+		"government-rebels": -80, "navy-rebels": -70, "kingdom-rebels": -70, "pirates-rebels": 0,
+		"kingdom-kingdom": [-30, 30]
+	}
+}

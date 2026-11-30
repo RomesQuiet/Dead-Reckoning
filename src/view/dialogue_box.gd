@@ -8,6 +8,7 @@ const Dialogue := preload("res://src/sim/dialogue.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const Social := preload("res://src/sim/social.gd")
 const Living := preload("res://src/sim/living.gd")
+const Factions := preload("res://src/sim/factions.gd")
 const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
 const REPLY_SLOT := 1
 
@@ -113,6 +114,18 @@ func choose(index: int) -> void:
 				npc.start_spar()
 			else:
 				npc.say_line(tr("A fight? No thanks, not today."))
+		"join":  # every path is hard: they only take you once your name means something to them
+			var gen := get_tree().get_first_node_in_group("world_gen")
+			var player := get_tree().get_first_node_in_group("player")
+			var f: Dictionary = gen.politics.factions[npc.faction]
+			var rep: float = player.reputation.get(f.id, 0.0)
+			var why := Factions.join_refusal(gen.faction_config, gen.politics, f.id, rep, player.member_of)
+			if why != "":
+				npc.say_line(tr(why), 6.0)
+			else:
+				player.member_of.append(f.id)
+				npc.say_line(tr("Welcome. Don't make us regret it."), 5.0)
+				SaveGame.say(tr("You joined %s as %s.") % [f.name, Factions.rank(gen.faction_config, f, rep)])
 
 
 ## Choices everyone has (Phase 1.5): friends can come along; anyone can be asked for a friendly fight.
@@ -124,6 +137,9 @@ func _extra_choices() -> Array:
 		extra.append({"text": "Come with me.", "action": "follow"})
 	if not _npc.sparring:
 		extra.append({"text": "Fancy a friendly fight?", "action": "spar"})
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):
+		extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join"})
 	return extra
 
 

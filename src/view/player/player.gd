@@ -65,6 +65,8 @@ var grabbed_by: Node3D = null  ## a rough character holding you (mash attack/jum
 var _grab_left: float = 0.0
 var _escape_presses: int = 0
 var knocked_down_left: float = 0.0
+var reputation: Dictionary = {}  ## {faction id: -inf..inf} what each faction knows of you (src/sim/factions.gd)
+var member_of: Array = []  ## factions you've joined
 var _step_left: float = 0.0
 
 @onready var _pivot: Node3D = $CameraPivot
@@ -444,6 +446,14 @@ func knock_down() -> void:
 		_rig.once("Death_B")
 
 
+## Reputation changes only through what a faction learns (callers follow the information rule).
+func change_reputation(faction_id: String, delta: float) -> void:
+	reputation[faction_id] = reputation.get(faction_id, 0.0) + delta
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.politics.factions.has(faction_id):
+		SaveGame.say(tr("%s: reputation %+d") % [gen.politics.factions[faction_id].name.capitalize(), int(delta)])
+
+
 ## Conversations shouldn't start while you're grabbed, down or fighting.
 func is_busy() -> bool:
 	return grabbed_by != null or knocked_down_left > 0.0 or is_attacking()
@@ -472,7 +482,8 @@ func _respawn() -> void:
 
 
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins}
+	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
+		"reputation": reputation.duplicate(), "member_of": member_of.duplicate()}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -486,6 +497,16 @@ func load_state(data: Dictionary) -> void:
 	knocked_down_left = 0.0
 	health.invulnerable = false
 	coins = maxi(int(Save.number(data.get("coins"), 0)), 0)
+	reputation = {}
+	var saved_rep: Variant = data.get("reputation")
+	if saved_rep is Dictionary:
+		for f: Variant in saved_rep:
+			if f is String:
+				reputation[f] = Save.number(saved_rep[f], 0.0)
+	member_of = []
+	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
+		if f is String:
+			member_of.append(f)
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
 	_yaw = Save.number(data.get("yaw"), _yaw)
 	_apply_camera_rotation()

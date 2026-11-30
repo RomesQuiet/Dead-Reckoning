@@ -13,6 +13,7 @@ const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
 const Living := preload("res://src/sim/living.gd")
+const Factions := preload("res://src/sim/factions.gd")
 const Dialogue := preload("res://src/sim/dialogue.gd")
 const HEAVY_COLOR := Color(1.0, 0.25, 0.1, 0.7)  ## windup warning for a grab / knockdown (rough characters)
 const BARK_RANGE := 6.0  ## says a passing line when the player is this close
@@ -80,6 +81,7 @@ var wage_factor := 1.0  ## how much a wage is worth on their island (Ledger weal
 var produces := ""  ## "fish" / "crops": what their work makes (Living sells it)
 var goods: Dictionary = {}
 var family: Array = []  ## ids of their family (partner or sibling): they share a name, a home, and grudges
+var faction := ""  ## faction id they serve (src/sim/factions.gd), "" = none
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
@@ -105,6 +107,7 @@ func _ready() -> void:
 	role = _stats.get("role", "")
 	traits = _stats.traits
 	produces = _stats.get("produces", "")
+	faction = _stats.get("faction", "")
 	family = _stats.get("family", [])
 	for relative: String in family:
 		memory.remember("family", relative, 40.0)  # (a loaded save replaces memory with what was saved)
@@ -240,6 +243,14 @@ func sense() -> Dictionary:
 	c.like = maxf(opinion, 0.0)
 	c.dislike = maxf(-opinion, 0.0)
 	var player := _player()
+	if faction != "" and player.get("reputation") != null:  # who you are to their faction (src/sim/factions.gd)
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		var rep: float = player.reputation.get(faction, 0.0)
+		if faction in player.member_of:
+			c.like = minf(c.like + 0.4, 1.0)
+		elif gen and player.member_of.any(func(f: String) -> bool: return Factions.relation(gen.politics, faction, f) < -50.0):
+			c.dislike = minf(c.dislike + 0.6, 1.0)  # you serve their enemy
+		c.dislike = minf(c.dislike + clampf(-rep / 50.0, 0.0, 1.0), 1.0)
 	var d := _flat(player.global_position - global_position).length()
 	c.player_near = 1.0 if d < 8.0 else 0.0
 	c.player_in_aggro = 1.0 if d < float(_stats.aggro_range) else 0.0
@@ -292,6 +303,8 @@ func say_line(text: String, seconds: float = 4.0) -> void:
 
 ## You saw them do something: learn what it says about them (src/sim/social.gd OBSERVED), or their job.
 func _observe() -> void:
+	if faction != "":
+		learn(_stats.get("faction_label", faction))  # uniforms and flags: you see who they serve
 	var fact: String = Social.OBSERVED.get(action, "")
 	if fact == "" and doing == "work" and _stats.has("role"):
 		fact = _stats.role
@@ -521,6 +534,27 @@ func _finish_attack() -> void:
 	_attack_kind = "punch"
 
 
+## You beat up someone: their faction hears it from them (they report in); a faction that hates theirs only
+## gives you credit if one of its own members SAW it (nobody knows what nobody told them).
+func _report_to_factions() -> void:
+	var player := _player()
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or player.get("reputation") == null:
+		return
+	if faction != "":
+		player.change_reputation(faction, -15.0)
+	var credited := {}
+	for other: Node in get_tree().get_nodes_in_group("npc"):
+		var f: String = other.faction
+		if other == self or f == "" or credited.has(f) or other.knocked_out or other.global_position.distance_to(global_position) > WITNESS_RANGE:
+			continue
+		if faction != "" and Factions.relation(gen.politics, f, faction) < -50.0:
+			credited[f] = true
+			player.change_reputation(f, 8.0)
+		elif faction == "" or Factions.relation(gen.politics, f, faction) > 50.0:
+			player.change_reputation(f, -5.0)  # beating up someone they stand with, in front of them
+
+
 ## Opens the conversation if nothing else is going on (no menu, no boat, no fight near).
 func _start_talk() -> void:
 	talked()  # even if it can't open now: don't keep chasing the player
@@ -589,6 +623,7 @@ func _knock_out() -> void:
 	get_tree().call_group("npc", "witness", "defeated_" + id, global_position, _last_attacker)
 	if _last_attacker == "player":
 		memory.remember("beat_me_up", "player", -20.0)  # they know who did it; their family only learns when told (Living)
+		_report_to_factions()
 		var taken := Social.loot(coins)
 		if taken > 0:
 			coins -= taken
