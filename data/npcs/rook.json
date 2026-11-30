@@ -1,6 +1,7 @@
 {
 	"id": "rook",
 	"name": "Captain Rook",
+	"model": "res://assets/models/kaykit/Barbarian.glb",
 	"color": "#26335e",
 	"traits": {
 		"bravery": 0.9,

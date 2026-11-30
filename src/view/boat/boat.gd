@@ -8,6 +8,7 @@ const WORLD_RADIUS := 190.0  ## keep boats on the 400x400 water plane in main.ts
 const Save := preload("res://src/sim/save.gd")
 const Data := preload("res://src/sim/data.gd")
 const Sailing := preload("res://src/sim/sailing.gd")
+const Sfx := preload("res://src/view/sfx.gd")
 const WAVE_HEIGHT := 0.15  ## must match src/view/water.gdshader
 const WAVE_LENGTH := 18.0
 const WAVE_SPEED := 1.2
@@ -101,6 +102,7 @@ func _process(_delta: float) -> void:
 func take_damage(amount: int) -> void:
 	if amount <= 0:
 		return
+	Sfx.at(self, ["creak1"])
 	hull -= amount
 	if hull <= 0.0:
 		_sink()

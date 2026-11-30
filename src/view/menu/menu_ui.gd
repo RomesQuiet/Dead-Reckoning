@@ -1,6 +1,8 @@
 extends RefCounted
 ## Small helpers to build menu UI in code (keeps .tscn files tiny and readable as text).
 
+const Sfx := preload("res://src/view/sfx.gd")
+
 
 static func panel(parent: Node, title: String) -> VBoxContainer:
 	var center := CenterContainer.new()
@@ -24,6 +26,7 @@ static func button(parent: Node, text: String, pressed: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(func() -> void: Sfx.ui(b.get_tree(), "click_001"))
 	b.pressed.connect(pressed)
 	parent.add_child(b)
 	return b

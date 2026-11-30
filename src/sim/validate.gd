@@ -34,6 +34,8 @@ static func check_npc(npc: Dictionary, where: String) -> Array[String]:
 	var actions := Data.load_json(npc.actions) if FileAccess.file_exists(npc.actions) else {}
 	if not actions.get("actions") is Array:
 		problems.append("%s: actions file %s missing or has no \"actions\" list" % [where, npc.actions])
+	if npc.has("model") and not ResourceLoader.exists(npc.model):
+		problems.append("%s: model file %s is missing" % [where, npc.model])
 	if npc.has("dialogue"):
 		if FileAccess.file_exists(npc.dialogue):
 			problems += check_dialogue(Data.load_json(npc.dialogue), npc.dialogue)

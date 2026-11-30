@@ -10,6 +10,11 @@ const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
 const RESPAWN_POINT := Vector3.ZERO
 const TALK_RANGE := 3.0
 const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
+const Rig := preload("res://src/view/rig.gd")
+const Sfx := preload("res://src/view/sfx.gd")
+const MODEL := "res://assets/models/kaykit/Rogue.glb"
+const PUNCH_ANIMS := ["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Punch_B", "Unarmed_Melee_Attack_Kick"]
+const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -51,15 +56,17 @@ var shockwave_cooldown_left: float = 0.0
 var _dodge_left: float = 0.0
 var _dodge_cooldown_left: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
+var _rig: Rig  ## null if the model file is missing (then the capsule shows)
+var _step_left: float = 0.0
 
 @onready var _pivot: Node3D = $CameraPivot
 @onready var _spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var _model: Node3D = $Model
-@onready var _nose: Node3D = $Model/Nose
 
 
 func _ready() -> void:
 	health = Health.new(max_health)
+	_rig = Rig.attach(_model, MODEL)
 	mouse_sensitivity = Settings.values.mouse_sensitivity
 	# Stop the camera arm from bumping into the player's own body.
 	_spring_arm.add_excluded_object(get_rid())
@@ -145,6 +152,8 @@ func _toggle_boat() -> void:
 func _physics_process(delta: float) -> void:
 	_update_camera_from_sticks(delta)
 	if _boat:
+		if _rig:
+			_rig.loop("Sit_Chair_Idle")
 		return  # the boat moves us; boat.gd reads the movement keys
 
 	if global_position.y < -20.0:
@@ -196,7 +205,28 @@ func _physics_process(delta: float) -> void:
 	if direction.length_squared() > 0.01:
 		_face(direction, turn_speed * delta)
 	move_and_slide()
+	_animate(delta)
 
+
+## Pose + footsteps from what the body is doing (looks only).
+func _animate(delta: float) -> void:
+	var speed := Vector2(velocity.x, velocity.z).length()
+	_step_left -= delta
+	if is_on_floor() and speed > 1.0 and _step_left <= 0.0:
+		_step_left = 0.3 if speed > walk_speed + 1.0 else 0.45
+		Sfx.at(self, STEPS, -14.0)
+	if not _rig:
+		return
+	if blocking:
+		_rig.loop("Blocking")
+	elif not is_on_floor():
+		_rig.loop("Jump_Idle")
+	elif speed > walk_speed + 1.0:
+		_rig.loop("Running_A")
+	elif speed > 0.5:
+		_rig.loop("Walking_A")
+	else:
+		_rig.loop("Unarmed_Idle")
 
 ## Turn the visible model toward a direction (model faces -Z). weight 1.0 = snap.
 func _face(direction: Vector3, weight: float) -> void:
@@ -223,9 +253,9 @@ func _try_punch(direction: Vector3) -> void:
 		if to_npc.length() <= hit.reach and forward.dot(to_npc.normalized()) >= hit.arc_dot and not npc.knocked_out:
 			npc.take_hit(int(hit.damage), global_position, hit.knockback, "player", hit.get("guard_break", false))
 			landed = true
-	var tween := create_tween()  # shortcut: the yellow "nose" box is the fist until real animations (M1.6)
-	tween.tween_property(_nose, "position:z", -1.1 if step == 2 else -0.9, 0.06)
-	tween.tween_property(_nose, "position:z", -0.4, 0.12)
+	if _rig:
+		_rig.once(PUNCH_ANIMS[step], hit.recovery + 0.15)
+	Sfx.at(self, ["knifeSlice"], -10.0)  # the swing; whoever gets hit plays the impact
 	if landed:
 		_hit_stop(0.12 if step == 2 else 0.06)
 
@@ -258,6 +288,9 @@ func _try_shockwave() -> void:
 	t.tween_property(ring, "scale", Vector3.ONE * _shockwave.radius * 2.0, 0.25)
 	t.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.25)
 	t.tween_callback(ring.queue_free)
+	if _rig:
+		_rig.once("Spellcast_Shoot", 0.5)
+	Sfx.at(self, ["metalPot1"])
 	if landed:
 		_hit_stop(0.1)
 
@@ -288,6 +321,10 @@ func _try_dodge(direction: Vector3) -> void:
 	_dodge_left = dodge_time
 	_dodge_cooldown_left = dodge_time + dodge_cooldown
 	health.invulnerable = true
+	_face(_dodge_direction, 1.0)
+	if _rig:
+		_rig.once("Dodge_Forward", dodge_time + 0.15)
+	Sfx.at(self, ["cloth1"], -6.0)
 
 
 ## Called by enemies. Ignored while dodging (health is invulnerable). Blocking takes a fraction of the
@@ -305,6 +342,10 @@ func take_hit(amount: int, from: Vector3, knockback: float) -> void:
 			knockback *= 0.3
 	if not health.take_damage(amount):
 		return
+	var broken := stunned_left > 0.0
+	Sfx.at(self, ["cloth1"] if blocking else (["metalPot1"] if broken else ["dropLeather", "chop"]))
+	if _rig:
+		_rig.once("Block_Hit" if blocking else ("Hit_B" if broken else "Hit_A"), 0.4)
 	if health.current == 0:
 		_respawn()
 		return

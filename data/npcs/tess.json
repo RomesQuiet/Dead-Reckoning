@@ -1,6 +1,7 @@
 {
 	"id": "tess",
 	"name": "Tess",
+	"model": "res://assets/models/kaykit/Mage.glb",
 	"color": "#33b3a6",
 	"traits": {
 		"bravery": 0.2,

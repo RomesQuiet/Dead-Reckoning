@@ -37,7 +37,7 @@ Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more 
 **Est. remaining:** 10–25 h (mostly your playtesting).
 
 ## Next-up plan (what Claude builds next, in order)
-**Status 2026-11-29:** Phase 1 code is built (M1.1-M1.5, M1.7-M1.9 = 🔨, awaiting your review). Left: **M1.6 character visuals + M1.9 audio** (need your OK to download CC0 asset packs), **M1.10 fun test** (you + 1-2 friends), then M0.5.5-style tuning from what you report.
+**Status 2026-11-29:** Phase 1 code is built (M1.1-M1.5, M1.7-M1.9 = 🔨, awaiting your review). Updated 2026-11-30: M1.6 models + animations and M1.9 sound effects built with CC0 packs. Left: **M1.10 fun test** (you + 1-2 friends), then M0.5.5-style tuning from what you report.
 
 1. **M0.5.5 tuning + engine checkpoint** — waits on your review of the 3 stories + AI talk. Then fix what you report; decide "stay on Godot?" (spec §8.5).
 2. **M1.1 save/load v1** 🔨 (built, awaiting your review) — steps: (a) `src/sim/save.gd`: one JSON with `save_version: 1`, player pos/health/boat, every character's memory + health + knocked-out state; (b) F5 save / F9 load (actions); (c) validation of every `data/*.json` at startup (missing keys = clear error); (d) `tests/test_save.gd`: save → change things → load → identical, incl. memories and the AI-talk events; physics check: loaded player stands on the floor, boat at water height.
@@ -55,10 +55,10 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 | M1.3 | **Utility AI + memory v1** (v0 exists): memory decay by age, real culprit tracking, rumors between NPCs, more actions (trade, work, travel); **AI reflection v0** (3 named characters reflect once per in-game day, pick a goal/opinion from allowed lists; setting "Simulation depth" Off/Light/Deep) | 35–60 | NPC chooses differently after you help vs. rob it, and others hear about it; a reflection changes a goal, Off changes nothing else — 🔨 built (fading, culprits, rumors, reflection; `test_memory.gd`). Not done: trade (needs items/money, see M2.2) |
 | M1.4 | **Dialogue v1** (v0 + AI talk v0 exist): templates with memory/trait text, controller-friendly choice UI, quest hooks, AI cache save/restore, PT-PT tone — 🔨 built: templates, arrows/D-pad/(A)/(B), condition-driven quests + log (`test_dialogue.gd`). Not done: AI cache save/restore, PT-PT tone (→ M1.9) | 20–35 | NPC greets you differently based on what it remembers |
 | M1.5 | **Starter island v2**: real shape (terrain/modular kit), small town, docks; CC0 assets logged in `ASSETS.md` — 🔨 blockout built from data (`data/islands/layout.json`: town, houses per bed, docks on all 3 islands, paths, trees, lighthouse; `test_island.gd`). Real shapes/art wait for asset approval (M1.6) | 30–60 | Island is fun to walk around for 5 min |
-| M1.6 | **Character visuals**: VRoid/pack model + Mixamo animations (idle, run, jump, punch ×3, dodge, hit, swim) | 30–50 | Capsules are gone; animations blend without popping |
+| M1.6 | **Character visuals**: VRoid/pack model + Mixamo animations (idle, run, jump, punch ×3, dodge, hit, swim) — 🔨 built with KayKit Adventurers (CC0): player = Rogue, Brawler/Rook = Barbarian, Mira = Knight, Tess = Mage; idle/walk/run/jump/punch ×3/dodge/block/hit/knockout/stand-up/sit on boat/sleep; windup warning = yellow tint (`src/view/rig.gd`, `test_visuals.gd`). Not done: swim pose, pirate-style models | 30–50 | Capsules are gone; animations blend without popping |
 | M1.7 | **Combat v2**: 3-hit combo, block + guard break, 1 special power ("power school" #1), enemies use the Utility AI — 🔨 built (combo 15/18/30 finisher, block C/LB with guard meter, enemies block when you attack, finisher + Shockwave (R/RB) break guards; `test_combat_v2.gd`) | 40–70 | Fight vs 2 enemies feels skillful, not spammy |
 | M1.8 | **Sailing v2**: wind + sail trim, boat bobbing on the wave shader, docking, boat damage — 🔨 built (seeded drifting wind, polar + trim Z/X or LB/RB, rowing fallback, bobbing model, crash damage + sinking, mooring at docks with repair; `test_sailing.gd`) | 25–45 | Sailing feels different upwind vs downwind |
-| M1.9 | **Slice polish**: main menu, settings, HUD, CC0 audio, PT-PT/EN text tables — 🔨 built (main menu, Esc pause menu, settings saved + applied incl. AI quality/simulation depth, HP/guard bars, all UI + dialogue + quests in PT-PT; `test_menu.gd`). Audio waits for asset approval | 30–50 | A stranger can play 20 min without help |
+| M1.9 | **Slice polish**: main menu, settings, HUD, CC0 audio, PT-PT/EN text tables — 🔨 built (main menu, Esc pause menu, settings saved + applied incl. AI quality/simulation depth, HP/guard bars, all UI + dialogue + quests in PT-PT; `test_menu.gd`). Audio: Kenney CC0 sounds for steps, swings, hits, blocks, guard breaks, boat crashes, menu clicks (`src/view/sfx.gd`). Not done: ocean/wind ambience, music, the Kenney impact pack (site blocks scripts) | 30–50 | A stranger can play 20 min without help |
 | M1.10 | **Fun Test gate #1** with 1–2 friends/family | 5–10 | They want to keep playing. If not: fix, don't expand |
 
 **Est.:** 290–495 h ≈ 8–13 months.
@@ -102,6 +102,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-30: M1.6 character models/animations (KayKit CC0) + sound effects (Kenney CC0). 16 test files pass.
 - 2026-11-29: Phase 1 code milestones built in one pass (M1.2-M1.5, M1.7-M1.9): 210 checks across 15 test files. Waiting: M1.6 visuals + audio (asset approval), M1.10 fun test (you + friends).
 - 2026-11-29: M1.1 save/load v1 built: F5/F9 quick slot, atomic writes, version check, hand-edit-safe loading, data checker at startup; 106 checks pass.
 - 2026-11-29: Added brainstorm ideas: AI reflection + Simulation depth (M1.3), AI storyteller (M2.2), Ledger/Living sims (M2.3), known people/importance/random names (M2.3b).

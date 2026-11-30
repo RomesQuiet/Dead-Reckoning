@@ -9,7 +9,9 @@ const Brain := preload("res://src/sim/brain.gd")
 const Memory := preload("res://src/sim/memory.gd")
 const Save := preload("res://src/sim/save.gd")
 const Routine := preload("res://src/sim/routine.gd")
-const WINDUP_COLOR := Color(1.0, 0.85, 0.1)
+const Rig := preload("res://src/view/rig.gd")
+const Sfx := preload("res://src/view/sfx.gd")
+const WINDUP_COLOR := Color(1.0, 0.85, 0.1, 0.65)  ## alpha = how strong the tint is over a model
 const THINK_INTERVAL := 0.5  ## seconds between decisions
 const LEASH := 15.0  ## never wander further than this from home
 const WITNESS_RANGE := 25.0  ## sees world events this close
@@ -44,6 +46,7 @@ var _routine: Array = []
 var _last_attacker: String = "player"
 var _last_minutes: float = -1.0
 var _knockout_count: int = 0  ## lets a load cancel a pending "get back up"
+var _rig: Rig  ## null if the data has no model (then the coloured capsule shows)
 
 @onready var _model: Node3D = $Model
 @onready var _body: MeshInstance3D = $Model/Body
@@ -66,6 +69,17 @@ func _ready() -> void:
 	_material = _body.get_surface_override_material(0).duplicate()  # own copy: flashes don't recolor everyone
 	_material.albedo_color = _color
 	_body.set_surface_override_material(0, _material)
+	_rig = Rig.attach(_model, _stats.get("model", ""))
+	if _rig:
+		# Flashes (hit, windup warning) become a see-through tint over the whole model; invisible at rest.
+		_color = Color(1, 1, 1, 0)
+		_material = StandardMaterial3D.new()
+		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_material.albedo_color = _color
+		for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+			m.material_overlay = _material
+		_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
 	_update_label()
 
 
@@ -97,6 +111,21 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, move.x, 20.0 * delta)
 	velocity.z = move_toward(velocity.z, move.z, 20.0 * delta)
 	move_and_slide()
+	_animate()
+
+
+func _animate() -> void:
+	if not _rig:
+		return
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if action == "block":
+		_rig.loop("Blocking")
+	elif speed > 0.5:
+		_rig.loop("Running_A" if speed > float(_stats.move_speed) * 0.8 else "Walking_A")
+	elif doing == "sleep" and action == "idle":
+		_rig.loop("Lie_Idle")
+	else:
+		_rig.loop("Unarmed_Idle")
 
 
 ## Needs follow the clock; "home" (where idle walks to, and the leash centre) follows the routine.
@@ -160,6 +189,10 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 			flash = Color(0.4, 0.6, 1.0)
 	if not health.take_damage(amount):
 		return
+	var blocked := action == "block" and not knocked_out
+	Sfx.at(self, ["cloth1"] if blocked else (["metalPot1"] if stagger > 0.3 else ["chop", "dropLeather"]))
+	if _rig and _windup_left == 0.0:
+		_rig.once("Block_Hit" if blocked else ("Hit_B" if stagger > 0.3 else "Hit_A"), maxf(stagger, 0.4))
 	_last_attacker = attacker
 	react("hit_me", attacker)
 	_update_label()
@@ -233,6 +266,8 @@ func _act() -> Vector3:
 			if _cooldown_left == 0.0:
 				_windup_left = _stats.attack_windup
 				_material.albedo_color = WINDUP_COLOR
+				if _rig:  # the slow wind-back IS the warning: dodge before the fist lands
+					_rig.once("Unarmed_Melee_Attack_Punch_A", float(_stats.attack_windup) + 0.25)
 		"approach":
 			_face(to_player)
 			if to_player.length() > 2.5:
@@ -271,9 +306,10 @@ func _act() -> Vector3:
 func _finish_attack() -> void:
 	_material.albedo_color = _color
 	_cooldown_left = _stats.attack_cooldown
-	var tween := create_tween()
-	tween.tween_property(_fist, "position:z", -1.0, 0.06)
-	tween.tween_property(_fist, "position:z", -0.45, 0.15)
+	if not _rig:
+		var tween := create_tween()
+		tween.tween_property(_fist, "position:z", -1.0, 0.06)
+		tween.tween_property(_fist, "position:z", -0.45, 0.15)
 	var player := _player()
 	if _flat(player.global_position - global_position).length() <= _stats.attack_range:
 		player.take_hit(int(_stats.attack_damage), global_position, _stats.attack_knockback)
@@ -288,6 +324,8 @@ func _throw_stone(target: Node3D) -> void:
 	stone.mesh = mesh
 	get_parent().add_child(stone)
 	stone.global_position = global_position + Vector3.UP * 1.5
+	if _rig:
+		_rig.once("Throw", 0.5)
 	var tween := stone.create_tween()
 	tween.tween_property(stone, "global_position", target.global_position + Vector3.UP, 0.35)
 	tween.tween_callback(_stone_landed.bind(stone, target))
@@ -306,8 +344,11 @@ func _knock_out() -> void:
 	_set_action("idle")
 	_windup_left = 0.0
 	_material.albedo_color = _color
-	_model.rotation.z = PI / 2.0  # lie down
-	_model.position.y = 0.4
+	if _rig:
+		_rig.once("Death_A")  # ends lying on the ground and stays there
+	else:
+		_model.rotation.z = PI / 2.0  # lie down
+		_model.position.y = 0.4
 	set_physics_process(false)
 	$CollisionShape3D.set_deferred("disabled", true)
 	_update_label()
@@ -322,6 +363,8 @@ func _get_up(where: Vector3) -> void:
 	velocity = Vector3.ZERO
 	_model.rotation.z = 0.0
 	_model.position.y = 0.0
+	if _rig and knocked_out:
+		_rig.once("Lie_StandUp", 1.2)
 	health.heal_full()
 	knocked_out = false
 	$CollisionShape3D.set_deferred("disabled", false)

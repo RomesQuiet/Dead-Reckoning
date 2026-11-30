@@ -1,6 +1,7 @@
 {
 	"id": "brawler",
 	"name": "Brawler",
+	"model": "res://assets/models/kaykit/Barbarian.glb",
 	"color": "#7340a0",
 	"traits": {"bravery": 1.0, "aggression": 1.0, "kindness": 0.0, "curiosity": 0.0},
 	"actions": "res://data/ai/brute.json",

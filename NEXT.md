@@ -28,8 +28,9 @@
     - M1.8 sailing v2: wind (drifts, seeded), trim Z/X, rowing into the wind, bobbing, crash damage + sinking, mooring at docks (repairs).
     - M1.9: main menu, pause menu (Esc), settings (language EN/PT-PT, mouse, volume, AI talk, simulation depth), HP/guard bars, everything translated.
     - Tests: 210 checks across 15 files, all pass. FPS 70-80 on the dev Mac with the town.
-- **Waiting for you:** OK to download CC0 asset packs for M1.6 (characters + animations) and audio; then M1.10 fun test with 1-2 friends.
+    - M1.6 (2026-11-30): KayKit CC0 models + 76 animations on everyone; Kenney CC0 sound effects (steps, hits, blocks, boat crashes, menu clicks).
+- **Waiting for you:** M1.10 fun test with 1-2 friends.
 - **Awaiting developer (older):** play the 3 stories and say what *should* happen; try AI talk (T) and say what characters should understand / which events each one should have.
 - **Next:** see "Next-up plan" in ROADMAP.md (M1.2 sim core is next if no review feedback). Apply that feedback; then M0.5.5 tuning + engine checkpoint; then Phase 1 (M1.1 data layer + save/load — memories must be saved!).
-- **Known limits (Phase 1):** no trade yet (needs items/money); one save slot; capsule characters + primitive island until assets; no sound; first AI line can take ~8 s on the dev Mac; reflections on the Mac only run while paused.
+- **Known limits (Phase 1):** no trade yet (needs items/money); one save slot; primitive island shapes; fantasy (not pirate) stand-in models; no ocean/wind/music yet; first AI line can take ~8 s on the dev Mac; reflections on the Mac only run while paused.
 - **Known limits (older):** Windows AI server is added but untested (needs a real Windows PC, M4.2); one forced-2B probe run on the Mac returned no reply once (rerun worked, not reproduced); replies are sometimes odd (0.8B model) and drift to Brazilian Portuguese; each event is remembered once; free talk history resets when you leave; memories never fade; witnesses assume the player caused events; "joined the crew" has no effect yet (M2.5); dialogue choices are keys 1-4 only (no controller yet); labels are small from far away; save/load doesn't exist, so memories reset when you quit.

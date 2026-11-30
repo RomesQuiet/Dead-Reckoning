@@ -1,6 +1,7 @@
 {
 	"id": "mira",
 	"name": "Mira",
+	"model": "res://assets/models/kaykit/Knight.glb",
 	"color": "#f29a33",
 	"traits": {
 		"bravery": 0.3,
