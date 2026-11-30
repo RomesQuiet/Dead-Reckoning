@@ -50,8 +50,10 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		var dock_from: Vector2 = coast - to_center * 4.0
 		var dock_to: Vector2 = coast + to_center * float(config.dock_length)
 		props.append({"type": "dock", "name": "GenDock%d" % i, "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
+		var first_here := people.size()
 		for p in rng.randi_range(t.people[0], t.people[1]):
 			people.append(_person(rng, config, t, island, houses, town_pos, town_r, float(town.height), people.size()))
+		_families(rng, config, people, first_here)
 	if with_start:
 		var toward: Vector2 = Vector2(islands[0].pos[0], islands[0].pos[1]).normalized() if not islands.is_empty() else Vector2.RIGHT
 		var extra := _start_contents(rng, config, start, toward)
@@ -86,6 +88,28 @@ static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, star
 	var shore: Vector2 = toward.rotated(2.2) * float(start.radius) * 0.5  # the brute hangs around the beach, away from the dock
 	people.append(_role_person(rng, config, sc.brute, start, [shore.x, shore.y], maxf(ground.height(shore.x, shore.y), 0.5)))
 	return {"props": props, "people": people}
+
+
+## Neighbours become families (partners or siblings): the second takes the first's last name and moves in.
+static func _families(rng: RandomNumberGenerator, config: Dictionary, people: Array, from: int) -> void:
+	var i := from
+	while i + 1 < people.size():
+		if rng.randf() < float(config.family_chance):
+			var a: Dictionary = people[i]
+			var b: Dictionary = people[i + 1]
+			var kind := "partner" if rng.randf() < 0.6 else "sibling"
+			b.name = "%s %s" % [b.name.get_slice(" ", 0), a.name.get_slice(" ", 1)]
+			b.home = [a.home[0] + 1.6, a.home[1] + 1.6]
+			for s: Dictionary in b.routine:
+				if s.doing in ["sleep", "eat"]:
+					s.place = b.home
+			a.family = [b.id]
+			b.family = [a.id]
+			a.family_role = kind
+			b.family_role = kind
+			i += 2
+		else:
+			i += 1
 
 
 ## A person with a fixed role (start island): the role's data over the usual person base, a random name + traits.
@@ -207,7 +231,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		"id": "gen_%d" % index, "name": name, "hidden_name": true, "role": role, "island": island.name,
 		"color": config.colors[rng.randi() % config.colors.size()], "model": config.models[rng.randi() % config.models.size()],
 		"traits": traits, "coins": rng.randi_range(r.coins[0], r.coins[1]), "wage": r.wage,
-		"grab_chance": r.get("grab_chance", 0.0), "knockdown_chance": r.get("knockdown_chance", 0.0),
+		"grab_chance": r.get("grab_chance", 0.0), "knockdown_chance": r.get("knockdown_chance", 0.0), "produces": r.get("produces", ""),
 		"barks": r.barks, "home": [home.x, home.y], "home_y": ground_y,
 		"routine": [
 			{"from": 12, "to": 13, "place": [home.x, home.y], "doing": "eat"},

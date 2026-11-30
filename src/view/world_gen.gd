@@ -120,15 +120,49 @@ func live() -> void:
 			if not npc.is_physics_processing():
 				npc._update_routine()  # frozen: no body to move, but the day still goes on
 			folk.append(npc)
-	Ledger.step(ledger, hours / 24.0, now)
-	var prices := {}
+	var moves: Array = Ledger.step(ledger, hours / 24.0, now)
+	for move: Dictionary in moves:
+		_migrate_someone(move, now)
+	var by_name := {}
 	for r: Dictionary in ledger.values():
-		prices[r.name] = Ledger.price(r)
+		by_name[r.name] = r
 	for npc: Node in folk:
 		var r := region_of(npc)
 		npc.wage_factor = Ledger.wage_factor(r) if not r.is_empty() else 1.0
 	_living_rng.seed = hash([World.world_seed, int(now)])
-	Living.step(folk, now, hours, _living_rng, prices)
+	Living.step(folk, now, hours, _living_rng, by_name)
+
+
+## When people leave an island (Ledger migration), sometimes one of them is someone the sim follows: they (and
+## their family) really move: new home + work in the other island's town, a diary line. Only people far from
+## you move (nobody vanishes in front of you), and never the start island's mentor/brute.
+func _migrate_someone(move: Dictionary, now: float) -> void:
+	var from: Dictionary = ledger[move.from]
+	var to: Dictionary = ledger[move.to]
+	if _living_rng.randf() > minf(0.15 * move.people, 0.6):
+		return
+	var movers := _people.filter(func(n: Node) -> bool:
+		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.id.begins_with("start_"))
+	if movers.is_empty():
+		return
+	var who: Node = movers[_living_rng.randi() % movers.size()]
+	var group: Array = [who] + movers.filter(func(n: Node) -> bool: return n.id in who.family)
+	var town: Dictionary = {}
+	for isl: Dictionary in world.islands:
+		if isl.name == to.name:
+			town = isl.towns[0]
+	if town.is_empty():
+		return
+	for k in group.size():
+		var n: Node = group[k]
+		var home := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.4 + Vector2(1.6 * k, 0)
+		var work := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.8
+		for s: Dictionary in n._routine:
+			s.place = [home.x, home.y] if s.doing in ["sleep", "eat"] else [work.x, work.y]
+		n.island = to.name
+		n._home = Vector3(home.x, float(town.height), home.y)
+		n.global_position = n._home + Vector3.UP * 0.3
+		Living.write(n, now, "left %s for %s, looking for a better life" % [from.name, to.name])
 
 
 func region_of(npc: Node) -> Dictionary:

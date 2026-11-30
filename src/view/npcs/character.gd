@@ -12,6 +12,7 @@ const Routine := preload("res://src/sim/routine.gd")
 const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
+const Living := preload("res://src/sim/living.gd")
 const Dialogue := preload("res://src/sim/dialogue.gd")
 const HEAVY_COLOR := Color(1.0, 0.25, 0.1, 0.7)  ## windup warning for a grab / knockdown (rough characters)
 const BARK_RANGE := 6.0  ## says a passing line when the player is this close
@@ -76,6 +77,9 @@ var debts: Dictionary = {}  ## {creditor id: coins}
 var life_log: Array = []  ## [{"minutes", "text", "with"}]
 var ate_day := -1
 var wage_factor := 1.0  ## how much a wage is worth on their island (Ledger wealth), set by world_gen.gd
+var produces := ""  ## "fish" / "crops": what their work makes (Living sells it)
+var goods: Dictionary = {}
+var family: Array = []  ## ids of their family (partner or sibling): they share a name, a home, and grudges
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
@@ -100,6 +104,10 @@ func _ready() -> void:
 	island = _stats.get("island", "")
 	role = _stats.get("role", "")
 	traits = _stats.traits
+	produces = _stats.get("produces", "")
+	family = _stats.get("family", [])
+	for relative: String in family:
+		memory.remember("family", relative, 40.0)  # (a loaded save replaces memory with what was saved)
 	_barks = _stats.get("barks", {})
 	_bubble = Label3D.new()
 	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -580,6 +588,7 @@ func _knock_out() -> void:
 	_update_label()
 	get_tree().call_group("npc", "witness", "defeated_" + id, global_position, _last_attacker)
 	if _last_attacker == "player":
+		memory.remember("beat_me_up", "player", -20.0)  # they know who did it; their family only learns when told (Living)
 		var taken := Social.loot(coins)
 		if taken > 0:
 			coins -= taken
@@ -612,7 +621,8 @@ func save_state() -> Dictionary:
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
-		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day}
+		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
+		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home)}
 
 
 func load_state(data: Dictionary) -> void:
@@ -648,6 +658,17 @@ func load_state(data: Dictionary) -> void:
 		if e is Dictionary and e.get("text") is String and (e.get("minutes") is float or e.get("minutes") is int):
 			life_log.append({"minutes": float(e.minutes), "text": e.text, "with": str(e.get("with", ""))})
 	ate_day = int(Save.number(data.get("ate_day"), -1))
+	goods = {}
+	var saved_goods: Variant = data.get("goods")
+	if saved_goods is Dictionary:
+		for g: Variant in saved_goods:
+			if g is String and (saved_goods[g] is float or saved_goods[g] is int):
+				goods[g] = maxf(float(saved_goods[g]), 0.0)
+	if data.get("island") is String and not island.is_empty():  # they may have moved island (migration)
+		island = data.island
+	if Routine.valid(data.get("routine")):
+		_routine = data.routine
+	_home = Save.vec_from(data.get("home"), _home)
 	known.clear()
 	for f: Variant in data.get("known", []) if data.get("known") is Array else []:
 		if f is String:

@@ -14,6 +14,10 @@ const REPAY_AT := 3.0  ## pay a debt back once you have this many meals' worth o
 const MEETINGS_PER_HOUR := 0.35  ## per awake person
 const LOG_SIZE := 12
 const MEMORY_LIMIT := 80  ## oldest memories about other islanders are dropped beyond this (the player's stay)
+const MAKE_PER_HOUR := 2.0  ## goods a fisher/farmer makes per hour of work (1 good = 1 person-day of food)
+const SELL_AT := 8.0  ## a producer sells once they have this many goods
+const TRADER_KEEPS := 20.0  ## a trader's stock beyond this goes to the island's stores (the Ledger's food)
+const Ledger := preload("res://src/sim/ledger.gd")
 
 
 class Person:
@@ -27,12 +31,15 @@ class Person:
 	var debts := {}
 	var life_log: Array = []
 	var ate_day := -1
+	var produces := ""  ## "fish", "crops" or "" (data role "produces")
+	var family: Array = []  ## ids of family members
+	var goods := {}  ## {"fish": units}
 	var memory: RefCounted
 
 
 ## One step for everyone on the sim: `hours` of game time ending at `minutes`. Returns the events (for tests/F3).
-## prices: {island name: coins per meal} from the Ledger (src/sim/ledger.gd); missing = FOOD_PRICE.
-static func step(people: Array, minutes: float, hours: float, rng: RandomNumberGenerator, prices: Dictionary = {}) -> Array:
+## regions: {island name: Ledger region} (src/sim/ledger.gd): meal prices come from it and goods flow into it.
+static func step(people: Array, minutes: float, hours: float, rng: RandomNumberGenerator, regions: Dictionary = {}) -> Array:
 	var events: Array = []
 	var day := int(minutes / 1440.0) + 1
 	var by_island := {}
@@ -41,9 +48,18 @@ static func step(people: Array, minutes: float, hours: float, rng: RandomNumberG
 			by_island.get_or_add(p.island, []).append(p)
 	for island: String in by_island:
 		var folk: Array = by_island[island]
+		var region: Dictionary = regions.get(island, {})
+		var food_price: float = Ledger.price(region) if not region.is_empty() else FOOD_PRICE
 		for p: Object in folk:
+			if p.doing == "work" and p.produces != "":
+				p.goods[p.produces] = p.goods.get(p.produces, 0.0) + MAKE_PER_HOUR * hours
+				if p.goods[p.produces] >= SELL_AT:
+					events.append(_sell(p, folk, region, food_price, minutes))
 			if p.doing == "eat" and p.ate_day != day:
-				events.append(_meal(p, folk, day, minutes, float(prices.get(island, FOOD_PRICE))))
+				events.append(_meal(p, folk, day, minutes, food_price))
+				_family_dinner(p, folk, minutes)
+			if p.role == "trader":
+				_stock_island(p, region, food_price, minutes)
 			_repay(p, folk, minutes, events)
 		var awake := folk.filter(func(p: Object) -> bool: return p.doing != "sleep")
 		if awake.size() >= 2:
@@ -85,10 +101,63 @@ static func _meal(p: Object, folk: Array, day: int, minutes: float, food_price: 
 	p.ate_day = day
 	if seller:
 		seller.coins += food_price
+		seller.goods["food"] = maxf(seller.goods.get("food", 0.0) - 1.0, 0.0)  # the meal comes out of their stock
 		write(p, minutes, "bought a meal from %s" % seller.real_name, seller.id)
 		return {"kind": "meal", "who": p.id, "from": seller.id}
 	write(p, minutes, "cooked a meal at home")
 	return {"kind": "meal", "who": p.id}
+
+
+## Over dinner, family on the same island tells each other what happened to them. That's how a family learns
+## you beat one of them up: only once someone who knows tells them (no one knows what nobody told them).
+static func _family_dinner(p: Object, folk: Array, minutes: float) -> void:
+	var family: Array = p.get("family") if p.get("family") != null else []
+	for relative: Object in folk:
+		if not relative.id in family:
+			continue
+		for e: Dictionary in p.memory.entries:
+			if e.about == relative.id or e.event.begins_with("heard_") or absf(e.weight) < 10.0:
+				continue
+			if e.event == "beat_me_up":
+				if not relative.memory.has_about("hurt_my_family", e.about):
+					relative.memory.remember("hurt_my_family", e.about, -25.0)
+					write(relative, minutes, "heard from %s that %s beat them up" % [p.real_name, "a stranger" if e.about == "player" else "someone"], p.id)
+			elif not relative.memory.has_about("heard_" + e.event, e.about) and not relative.memory.has_about(e.event, e.about):
+				relative.memory.remember("heard_" + e.event, e.about, e.weight * 0.5)
+
+
+## A fisher/farmer sells their catch: to the island's trader (who stocks it for meals), else at the market
+## (straight into the island's stores). Half the meal price per good.
+static func _sell(p: Object, folk: Array, region: Dictionary, food_price: float, minutes: float) -> Dictionary:
+	var units: float = p.goods[p.produces]
+	var pay := units * food_price * 0.5
+	var trader: Object = null
+	for o: Object in folk:
+		if o != p and o.role == "trader" and o.coins >= pay:
+			trader = o
+	p.goods[p.produces] = 0.0
+	p.coins += pay
+	if trader:
+		trader.coins -= pay
+		trader.goods["food"] = trader.goods.get("food", 0.0) + units
+		write(p, minutes, "sold %d %s to %s" % [int(units), p.produces, trader.real_name], trader.id)
+		trader.memory.remember("sold_to_me", p.id, 1.0)
+		return {"kind": "sold", "who": p.id, "to": trader.id, "units": units}
+	if not region.is_empty():
+		region.food += units
+	write(p, minutes, "sold %d %s at the market" % [int(units), p.produces])
+	return {"kind": "sold", "who": p.id, "to": "market", "units": units}
+
+
+## A trader's spare stock goes to the island's stores (the Ledger), for a price.
+static func _stock_island(trader: Object, region: Dictionary, food_price: float, minutes: float) -> void:
+	var spare: float = trader.goods.get("food", 0.0) - TRADER_KEEPS
+	if spare <= 0.0 or region.is_empty():
+		return
+	trader.goods["food"] -= spare
+	region.food += spare
+	trader.coins += spare * food_price * 0.6
+	write(trader, minutes, "sold %d goods to the island's stores" % int(spare))
 
 
 static func _repay(p: Object, folk: Array, minutes: float, events: Array) -> void:

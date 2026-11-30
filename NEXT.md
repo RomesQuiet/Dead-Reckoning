@@ -35,6 +35,7 @@
 - **M2.1d built (2026-11-30), awaiting review:** new games start on a small generated island (mentor + brute + first job), the real game is fully generated, a storm wall rings the sea, T = talk button (pick who), names/traits appear only once discovered.
 - **Story decided (2026-11-30):** the storm wall is a curse; your purpose is to uncover the world's mysteries; the curse is fixed, ~99% of the rest is generated. Mechanics + simulation first.
 - **M2.3 Living v1 built (2026-11-30), awaiting review:** islanders live on even far away (money, meals, debts, chats, gossip, arguments, fights) and tell you about their day. F3 shows coins/debts/last event.
+- **M2.3 follow-ups built (2026-11-30):** jobs make goods, families (they learn you hurt one of them only when told), migration of numbers and people.
 - **M2.3 Ledger v1 built (2026-11-30), awaiting review:** each island's population, food, trade, prices, mood and unrest live on; the map shows them for islands you've visited.
 - **Next:** M2.2 factions (pirates, navy, world government, kingdoms, rebellions; you can become anything, every path hard). Rebellions can grow from Ledger unrest.
 - **Next:** M2.1b island cultures, or the Phase 2 list (factions M2.2, Ledger/Living M2.3). Game title + currency name: waiting for the developer's pick. Translations: later, all languages together.

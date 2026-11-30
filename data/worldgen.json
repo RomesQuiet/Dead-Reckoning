@@ -192,7 +192,7 @@
 				5,
 				20
 			],
-			"wage": 2,
+			"wage": 0,
 			"about": "a fisher who mends nets and watches the sea",
 			"barks": {
 				"stranger": [
@@ -207,7 +207,8 @@
 					"Keep away from my nets.",
 					"..."
 				]
-			}
+			},
+			"produces": "fish"
 		},
 		"trader": {
 			"traits": {
@@ -272,7 +273,7 @@
 				5,
 				25
 			],
-			"wage": 2,
+			"wage": 0,
 			"about": "a farmer growing what the salty soil allows",
 			"barks": {
 				"stranger": [
@@ -285,7 +286,8 @@
 				"trouble": [
 					"Off my field!"
 				]
-			}
+			},
+			"produces": "crops"
 		},
 		"thug": {
 			"traits": {
@@ -617,5 +619,7 @@
 				110
 			]
 		}
-	}
+	},
+	"family_chance": 0.45,
+	"_family": "Chance that two neighbours in a town are family (partners or siblings): same last name, same home, they look out for each other."
 }

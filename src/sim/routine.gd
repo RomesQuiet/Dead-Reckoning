@@ -52,3 +52,15 @@ static func simulate(routine: Array, world_seed: int, id: String, start_minutes:
 			out.append({"hour": int(fmod(minutes, 1440.0) / 60.0), "doing": s.get("doing", "idle"),
 				"hunger": snappedf(needs.hunger, 0.001), "rest": snappedf(needs.rest, 0.001)})
 	return out
+
+
+## A saved routine is usable: slots with numeric from/to, a doing, and an optional [x, z] place.
+static func valid(value: Variant) -> bool:
+	if not value is Array:
+		return false
+	for s: Variant in value:
+		if not (s is Dictionary and (s.get("from") is float or s.get("from") is int) and (s.get("to") is float or s.get("to") is int) and s.get("doing") is String):
+			return false
+		if s.has("place") and not (s.place is Array and s.place.size() == 2):
+			return false
+	return true
