@@ -49,8 +49,8 @@ func run() -> void:
 
 	# 3. Bobbing is looks only: the model moves, the body doesn't.
 	var ys := []
-	for i in 30:
-		await process_frame
+	for i in 30:  # ~1 s of real time: the bob follows the clock, and headless frames can be very fast
+		await create_timer(0.03).timeout
 		ys.append(boat.get_node("Model").position.y)
 	check(ys.max() - ys.min() > 0.005 and absf(ys.max()) <= 0.31, "the boat model bobs on the waves (range %.3f)" % (ys.max() - ys.min()))
 

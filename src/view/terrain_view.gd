@@ -1,0 +1,163 @@
+extends Node3D
+## Ground of the big generated islands (M2.1). Heights: src/sim/terrain.gd.
+## - Far view: one coarse mesh per island, always shown, sunk FAR_SINK below the real ground so the
+##   detailed chunks always cover it up close. No collision.
+## - Chunks: CHUNK x CHUNK metres, mesh + collision (world layer 1), built nearest-first around the player
+##   (BUILDS_PER_FRAME at most), freed when far. Sea-only chunks are remembered as empty.
+
+const Terrain := preload("res://src/sim/terrain.gd")
+const CHUNK := 64.0
+const STEP := 2.0  ## metres between chunk vertices
+const LOAD_RADIUS := 256.0
+const UNLOAD_RADIUS := 330.0
+const BUILDS_PER_FRAME := 2
+const FAR_STEP := 24.0  ## metres between far-view vertices
+const FAR_SINK := 3.0
+const HIDDEN_BELOW := -1.3  ## the sea floor box covers anything lower (main.tscn SeaFloor top = -1.2)
+
+var terrain: Terrain
+var _chunks := {}  ## Vector2i -> StaticBody3D
+var _empty := {}  ## Vector2i -> true (no land: nothing to build)
+var _material: StandardMaterial3D
+
+
+func setup(islands: Array) -> void:
+	terrain = Terrain.new(islands)
+	_material = StandardMaterial3D.new()
+	_material.vertex_color_use_as_albedo = true
+	_material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	for isl: Dictionary in islands:
+		_far_view(isl)
+
+
+func _process(_delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or terrain == null:
+		return
+	stream_around(Vector2(player.global_position.x, player.global_position.z), BUILDS_PER_FRAME)
+
+
+## Loads up to `budget` missing chunks (nearest first) and frees far ones. Tests call it with a big budget.
+func stream_around(center: Vector2, budget: int) -> void:
+	for key: Vector2i in _chunks.keys():
+		if _center(key).distance_to(center) > UNLOAD_RADIUS:
+			_chunks[key].queue_free()
+			_chunks.erase(key)
+	var wanted: Array = []
+	var r := int(ceil(LOAD_RADIUS / CHUNK))
+	var c := Vector2i(floori(center.x / CHUNK), floori(center.y / CHUNK))
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var key := c + Vector2i(dx, dz)
+			if _chunks.has(key) or _empty.has(key):
+				continue
+			var d := _center(key).distance_to(center)
+			if d <= LOAD_RADIUS:
+				wanted.append([d, key])
+	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in mini(budget, wanted.size()):
+		_build_chunk(wanted[i][1])
+
+
+## True when the ground under this point is solid (its chunk is built), or there's no land there at all.
+func ground_ready(x: float, z: float) -> bool:
+	var key := Vector2i(floori(x / CHUNK), floori(z / CHUNK))
+	return _chunks.has(key) or _empty.has(key)
+
+
+func chunk_count() -> int:
+	return _chunks.size()
+
+
+func _center(key: Vector2i) -> Vector2:
+	return Vector2((key.x + 0.5) * CHUNK, (key.y + 0.5) * CHUNK)
+
+
+func _build_chunk(key: Vector2i) -> void:
+	var origin := Vector2(key.x * CHUNK, key.y * CHUNK)
+	if terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0) == -1 and not _near_island(origin):
+		_empty[key] = true
+		return
+	var n := int(CHUNK / STEP)
+	var heights := PackedFloat32Array()
+	heights.resize((n + 1) * (n + 1))
+	var top := -INF
+	for iz in n + 1:
+		for ix in n + 1:
+			var h := terrain.height(origin.x + ix * STEP, origin.y + iz * STEP)
+			heights[iz * (n + 1) + ix] = h
+			top = maxf(top, h)
+	if top < HIDDEN_BELOW:
+		_empty[key] = true
+		return
+	var mesh := _grid_mesh(heights, n, STEP, 0.0)
+	var body := StaticBody3D.new()
+	body.name = "Chunk_%d_%d" % [key.x, key.y]
+	body.collision_layer = 1
+	body.collision_mask = 0
+	add_child(body)
+	body.position = Vector3(origin.x, 0.0, origin.y)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	body.add_child(mi)
+	var col := CollisionShape3D.new()
+	col.shape = mesh.create_trimesh_shape()
+	body.add_child(col)
+	_chunks[key] = body
+
+
+## Any island's edge within reach of this chunk (the chunk centre alone can miss a coast).
+func _near_island(origin: Vector2) -> bool:
+	var mid := origin + Vector2(CHUNK, CHUNK) / 2.0
+	for isl: Dictionary in terrain.islands:
+		if mid.distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius) * Terrain.BOUND + CHUNK * 0.75:
+			return true
+	return false
+
+
+func _far_view(isl: Dictionary) -> void:
+	var size: float = float(isl.radius) * Terrain.BOUND * 2.0
+	var n := int(ceil(size / FAR_STEP))
+	var origin := Vector2(isl.pos[0], isl.pos[1]) - Vector2(size, size) / 2.0
+	var heights := PackedFloat32Array()
+	heights.resize((n + 1) * (n + 1))
+	for iz in n + 1:
+		for ix in n + 1:
+			heights[iz * (n + 1) + ix] = terrain.height(origin.x + ix * FAR_STEP, origin.y + iz * FAR_STEP)
+	var mi := MeshInstance3D.new()
+	mi.name = "Far_%s" % str(isl.name).replace(" ", "_")
+	mi.mesh = _grid_mesh(heights, n, FAR_STEP, -FAR_SINK)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.position = Vector3(origin.x, 0.0, origin.y)
+
+
+## A grid of (n+1)^2 heights as a coloured mesh; quads fully under the sea floor are left out.
+func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(_material)
+	for iz in n:
+		for ix in n:
+			var i := iz * (n + 1) + ix
+			var hs := [heights[i], heights[i + 1], heights[i + n + 1], heights[i + n + 2]]
+			if hs.max() < HIDDEN_BELOW:
+				continue
+			var p := [Vector3(ix * step, hs[0] + sink, iz * step), Vector3((ix + 1) * step, hs[1] + sink, iz * step),
+				Vector3(ix * step, hs[2] + sink, (iz + 1) * step), Vector3((ix + 1) * step, hs[3] + sink, (iz + 1) * step)]
+			for v: int in [0, 1, 2, 1, 3, 2]:
+				st.set_color(_color(hs[v]))
+				st.add_vertex(p[v])
+	st.generate_normals()
+	return st.commit()
+
+
+static func _color(h: float) -> Color:
+	if h < 0.0:
+		return Color("#b8a36f")  # wet sand under the water
+	if h < 2.2:
+		return Color("#d9c48f")  # beach
+	if h < 55.0:
+		return Color("#4e9e3a").lerp(Color("#3f7f31"), clampf(h / 55.0, 0.0, 1.0))
+	return Color("#8a8a80")  # rock

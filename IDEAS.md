@@ -18,3 +18,33 @@
 - **"Cache clearing" of unimportant people** (e.g. answered "where is the cave?" once). YES. Importance score = interactions + memory weights + story role + time since last seen; below a threshold they fold back into Ledger numbers. Keep a tiny trace (name/face seed) so a returning player isn't confused.
 - **Random names, known only after they tell you.** YES, cheap. Generated from a seed per island culture; shown as "Fisher"/"Stranger" until an "introduced" memory event; the AI is only allowed to say the name once that event exists.
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
+
+## Every developer idea so far, with status (kept up to date; newest first)
+Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP) · 💭 later / not scheduled.
+
+- **Map** (2026-11-30): a map with the different places, all the islands, **fast travel**, and **the people you've met: where and when you last saw each one**. 📋 ROADMAP M2.1c.
+- **Islands about half the size of One Piece's islands**, in **various sizes** (2026-11-30; earlier the same day: "the size or 3/4 the size"). ✅ M2.1 v1 (0.5-2.4 km across, terrain + streaming); the hand-made starter islands are still small.
+- **Islands with different traits and cultures** (2026-11-30). 💭 ROADMAP M2.1b.
+- **The people you meet (and the specific people the sim follows) live simulated money and social lives, and what they say matches it** (2026-11-30). 💭 ROADMAP M2.3c.
+- **Translations later**: no Portuguese or other languages while building; all done together later (2026-11-30). Decision (spec §9).
+- **The world should be much more dynamic** (2026-11-30). ✅ Phase 1.5 (talk first, rough moves, friends, spar, world seed); more in Phase 2.
+- **Open-world, seed-generated sandbox** (2026-11-30). ✅ S7 v0 (generated islands + people, new game = new seed).
+- **Characters talk to you without you starting it** (2026-11-30). ✅ S3 (passing lines; they come over when they have news).
+- **Rough characters try to catch you or knock you down** (2026-11-30). ✅ S4 (grab + mash to escape, knockdown).
+- **Death is real: you go back to your last save** (2026-11-30). ✅ S1 (plus autosave).
+- **Currency** (2026-11-30). ✅ S2 (coins). Its name comes with the title.
+- **An epic game title, like "Sea of Thieves"** (which is taken) (2026-11-30). 💭 Waiting for the developer's pick; ideas so far: Saltborne, Tidebound, Wake of Legends, Brine & Glory, Driftcrown (not yet checked against Steam/trademarks).
+- **A friendly-fight mode, battles for fun** (2026-11-30). ✅ S6 (spar).
+- **Characters can become your friends** (2026-11-30). ✅ S5 (friends follow you and help).
+- **Write in Portuguese, Claude answers in English** (2026-11-30). ✅ skill `portuguese-in-english-out` (workflow, not the game).
+- **Real character models, animations and sound from free CC0 packs** (2026-11-30). ✅ M1.6 (KayKit models, Kenney sounds).
+- **Everyone you met is always simulated, with "cache clearing" of unimportant people** (2026-11-29). 📋 M2.3b (verdict above).
+- **Random names, known only once they introduce themselves** (2026-11-29). ✅ for generated people (S7); 💭 for the hand-made cast.
+- **People interact with each other** (talk, trade, friendships, fights) (2026-11-29). 📋 M2.3 Living; rumors already ✅.
+- **Names for the two simulations** (2026-11-29). ✅ **Ledger** (far regions, numbers) and **Living** (your island, real people).
+- **Population numbers per region + a Cities: Skylines 2 style simulation on your island** (2026-11-29). 📋 M2.3.
+- **A light AI that decides faction moves and world events** (2026-11-29). 📋 M2.2 (AI storyteller picks from allowed events; math owns numbers).
+- **A simulation depth setting; the 2B model does characters' own thinking** (2026-11-29). ✅ setting + nightly reflection (M1.3/M1.9).
+- **Good performance on the median Steam PC; a low-end gaming PC that plays Fortnite must still play ours** (2026-11-29). Decision (spec §9); AI tiers ✅.
+- **A really light local AI with orders, and a text box to really talk to characters**, shipped in the repo (2026-11-29). ✅ M0.5.7.
+- **Claude builds everything, the developer only reviews; the .md files are the memory; always check the physics; plan with milestones** (2026-11-29). Workflow (CLAUDE.md).

@@ -4,7 +4,7 @@ extends CharacterBody3D
 ## Rules: src/sim/sailing.gd. Stats: data/boats/sloop.json. Wind: World autoload.
 ## Physics height is locked (flat water); the visible model bobs on the wave shader's waves.
 
-const WORLD_RADIUS := 190.0  ## keep boats on the 400x400 water plane in main.tscn
+const WORLD_RADIUS := 6200.0  ## keep boats in the sea the islands are in (data/worldgen.json world_radius + margin)
 const Save := preload("res://src/sim/save.gd")
 const Data := preload("res://src/sim/data.gd")
 const Sailing := preload("res://src/sim/sailing.gd")

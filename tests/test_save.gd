@@ -119,8 +119,8 @@ func run() -> void:
 	check(saves.load_game("user://nope.json").contains("no save"), "loading with no save says so")
 
 	# 7. Hand-edited garbage inside a valid save can't break things.
-	Save.write(PATH, {"player": {"position": "here", "health": 9999}, "boats": {"Boat": {"position": [999, 0, 999]}}})
+	Save.write(PATH, {"player": {"position": "here", "health": 9999}, "boats": {"Boat": {"position": [99999, 0, 99999]}}})
 	saves.load_game(PATH)
 	check(player.health.current == player.health.maximum, "an impossible health value is clamped")
-	check(Vector2(boat.global_position.x, boat.global_position.z).length() <= 190.01, "a boat saved off the map is pulled back inside the world")
+	check(Vector2(boat.global_position.x, boat.global_position.z).length() <= 6200.01, "a boat saved off the map is pulled back inside the world")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))

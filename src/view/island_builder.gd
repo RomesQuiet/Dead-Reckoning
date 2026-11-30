@@ -1,5 +1,6 @@
 extends Node3D
 ## Builds the island blockout (houses, docks, trees, paths...) from data/islands/layout.json at startup.
+## Props may carry "y" (ground height, generated islands); default 0 = the flat hand-made island tops.
 ## Everything solid is a StaticBody3D on layer 1 (world), like the islands. Toon materials, matte.
 ## shortcut: primitive shapes; swap in CC0 meshes at M1.6 by changing what each "type" builds.
 
@@ -51,7 +52,7 @@ func _island(p: Dictionary) -> void:
 
 func _house(p: Dictionary) -> void:
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
-	var body := _body(p.get("name", "House"), Vector3(p.pos[0], 0, p.pos[1]), deg_to_rad(p.get("rot", 0)))
+	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true)
 	var roof := PrismMesh.new()
 	roof.size = Vector3(size.x + 0.6, 1.4 if p.type == "house" else 0.6, size.z + 0.6)
@@ -97,7 +98,7 @@ func _dock(p: Dictionary) -> void:
 
 
 func _tree(p: Dictionary) -> void:
-	var body := _body("Tree", Vector3(p.pos[0], 0, p.pos[1]), 0.0)
+	var body := _body("Tree", Vector3(p.pos[0], p.get("y", 0.0) - 0.2, p.pos[1]), 0.0)  # a bit sunk: slopes leave no gap
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.25
 	trunk.bottom_radius = 0.35

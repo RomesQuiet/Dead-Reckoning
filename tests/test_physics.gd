@@ -56,7 +56,7 @@ func run() -> void:
 	check(player.global_position.y > -0.1 and player.is_on_floor(), "player climbed out of the water (y=%.2f)" % player.global_position.y)
 
 	# 4. Boats stay inside the world edge.
-	boat.global_position = Vector3(185, boat.global_position.y, 0)
+	boat.global_position = Vector3(6195, boat.global_position.y, 0)  # the sea is 6200 m wide (M2.1)
 	boat.rotation.y = -PI / 2  # bow toward +X
 	boat.driver = player  # drive it remotely; no need to sit in it
 	Input.action_press("move_forward")
@@ -64,12 +64,16 @@ func run() -> void:
 	Input.action_release("move_forward")
 	boat.driver = null
 	var r := Vector2(boat.global_position.x, boat.global_position.z).length()
-	check(r > 188.0 and r <= 190.01, "boat is held at the world edge (r=%.1f)" % r)
+	check(r > 6198.0 and r <= 6200.01, "boat is held at the world edge (r=%.1f)" % r)
 
 	# 5. Boat never leaves the water height, whatever it hit.
 	check(absf(boat.global_position.y + 0.3) < 0.01, "boat stays at water height (y=%.2f)" % boat.global_position.y)
 
-	# 6. Falling off the world puts the player back at the start.
-	player.global_position = Vector3(250, 5, 0)
-	await wait(150)
-	check(player.global_position.length() < 2.0, "player respawns after falling off the world")
+	# 6. The sea is kilometres wide now (M2.1): far from any island the sea floor is still under you.
+	player.global_position = Vector3(3000, 1, 2500)
+	await wait(120)
+	check(player.is_on_floor() and absf(player.global_position.y + 1.2) < 0.1, "3 km out at sea you stand on the sea floor (y=%.2f)" % player.global_position.y)
+	# Safety net: if anything ever drops you below the world, you're put back at the start.
+	player.global_position = Vector3(3000, -30, 2500)
+	await wait(5)
+	check(player.global_position.length() < 2.0, "falling below the world puts you back at the start")

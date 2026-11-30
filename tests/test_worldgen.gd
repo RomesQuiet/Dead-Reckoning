@@ -44,8 +44,31 @@ func run() -> void:
 	await wait(60)
 	var people := gen.get_children().filter(func(n: Node) -> bool: return n.is_in_group("npc"))
 	check(gen.world.islands.size() >= 3 and people.size() == gen.world.people.size(), "the scene builds the seed's islands and people (%d islands, %d people)" % [gen.world.islands.size(), people.size()])
-	var floating := people.filter(func(n: Node) -> bool: return not n.is_on_floor() or n.global_position.y < -1.0)
-	check(not people.is_empty() and floating.is_empty(), "generated people stand on their islands (physics) %s" % str(floating.map(func(n: Node) -> String: return str(n.name))))
+	# Go to the first island's town: the ground streams in, its people wake up and stand on it.
+	var isl: Dictionary = gen.world.islands[0]
+	var town: Dictionary = isl.towns[0]
+	player.global_position = Vector3(town.pos[0], float(town.height) + 1.0, town.pos[1])
+	gen.terrain.stream_around(Vector2(town.pos[0], town.pos[1]), 999)
+	await wait(120)
+	var locals := people.filter(func(n: Node) -> bool: return n.stats.island == isl.name)
+	var floating := locals.filter(func(n: Node) -> bool: return not n.is_physics_processing() or not n.is_on_floor() or absf(n.global_position.y - float(town.height)) > 1.5)
+	check(gen.terrain.chunk_count() > 10, "ground chunks are built around you (%d)" % gen.terrain.chunk_count())
+	check(player.is_on_floor() and absf(player.global_position.y - float(town.height)) < 0.5, "you stand on the town's flat ground (y=%.2f, town %.2f)" % [player.global_position.y, town.height])
+	check(locals.is_empty() or floating.is_empty(), "the island's people wake up and stand in their town %s" % str(floating.map(func(n: Node) -> String: return "%s y=%.1f" % [n.name, n.global_position.y])))
+	var far := people.filter(func(n: Node) -> bool: return n.global_position.distance_to(player.global_position) > 400.0)
+	check(far.all(func(n: Node) -> bool: return not n.is_physics_processing() and not n.visible), "people on far islands are frozen and hidden (no ground there)")
+	# Walk up a hill: the ground under you is the terrain's height, no holes between chunks.
+	var hill := Vector2(isl.pos[0], isl.pos[1])
+	gen.terrain.stream_around(hill, 999)
+	player.global_position = Vector3(hill.x + 0.37, gen.terrain.terrain.height(hill.x + 0.37, hill.y + 0.61) + 1.0, hill.y + 0.61)
+	await wait(90)
+	var ground: float = gen.terrain.terrain.height(player.global_position.x, player.global_position.z)
+	check(player.is_on_floor() and absf(player.global_position.y - ground) < 0.6, "standing in the island's middle: on the ground (y=%.2f, ground %.2f, peak %.0f m)" % [player.global_position.y, ground, isl.peak])
+	var edge_x: float = floorf(hill.x / 64.0) * 64.0  # exactly on a chunk border
+	player.global_position = Vector3(edge_x, gen.terrain.terrain.height(edge_x, hill.y + 5.0) + 1.0, hill.y + 5.0)
+	await wait(90)
+	check(player.is_on_floor() and player.global_position.y > gen.terrain.terrain.height(edge_x, hill.y + 5.0) - 0.6, "no hole on a chunk border")
+	check(Vector2(isl.radius, 0).x * 2.0 >= 500.0, "islands are big: this one is %.1f km across" % (float(isl.radius) * 2.0 / 1000.0))
 	var person: Node = people[0]
 	var person_name := str(person.name)
 	check(person.display_name == "Stranger" and person._label.text.begins_with("Stranger"), "you don't know a stranger's name yet")
