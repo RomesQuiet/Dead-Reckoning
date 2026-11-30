@@ -16,7 +16,7 @@ func _person(id: String, role: String, coins: float, produces: String = "") -> L
 	p.real_name = id.capitalize()
 	p.island = "Testa Isle"
 	p.role = role
-	p.coins = coins
+	p.coins = coins * 50.0  # (the x50 money scale: test amounts are written in the old units)
 	p.produces = produces
 	p.traits = {"kindness": 0.5, "aggression": 0.1}
 	p.memory = Memory.new()
@@ -25,7 +25,7 @@ func _person(id: String, role: String, coins: float, produces: String = "") -> L
 
 func _region(id: String, pop: int, food_days: float, mood: float) -> Dictionary:
 	return {"id": id, "name": id.capitalize() + " Isle", "population": pop, "food_rate": 1.0, "food": pop * food_days,
-		"wealth": 40.0, "mood": mood, "control": "independent", "unrest": false, "news": []}
+		"wealth": 2000.0, "mood": mood, "control": "independent", "unrest": false, "news": []}
 
 
 func run() -> void:

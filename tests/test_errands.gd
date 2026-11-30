@@ -79,11 +79,11 @@ func run() -> void:
 		if n.role == "trader" and n.island != "":
 			trader = n
 	check(trader != null, "somebody trades")
-	player.coins = 500
+	player.coins = 25000
 	errands.open_shop(trader)
 	errands._buy(trader, "meal")
 	errands._buy(trader, "club")
-	check(player.bag.get("meal") == 1 and player.bag.get("club") == 1 and player.coins < 500, "you buy a meal and a club (%d coins left)" % player.coins)
+	check(player.bag.get("meal") == 1 and player.bag.get("club") == 1 and player.coins < 25000, "you buy a meal and a club (%d coins left)" % player.coins)
 	check(errands.weapon_bonus() == 5, "the club makes your punches hit harder")
 	player.health.current = 50
 	errands._use("meal")
@@ -94,8 +94,8 @@ func run() -> void:
 	var giver: Node = folk[0]
 	var debtor: Node = folk[1]
 	debtor.traits.honesty = 0.9  # an honest one: liars are tested below
-	debtor.debts[giver.id] = 12.0
-	debtor.coins = 30.0
+	debtor.debts[giver.id] = 600.0
+	debtor.coins = 1500.0
 	var problem: Dictionary = Asks.problem(giver, errands._folk(giver), gen.region_of(giver), world.clock.day())
 	check(problem.get("kind") == "debt" and problem.target == debtor.id, "%s asks you to collect a debt" % giver.real_name)
 	problem.giver_name = giver.real_name
@@ -105,7 +105,7 @@ func run() -> void:
 	check(player.asks[giver.id].state == "collected" and not debtor.debts.has(giver.id), "the debtor pays up")
 	var c0: int = player.coins
 	errands._finish(giver)
-	check(player.coins == c0 + 3 and giver.memory.has_about("helped_me", "player") and not player.asks.has(giver.id), "the giver gets their money and you a cut")
+	check(player.coins == c0 + 150 and giver.memory.has_about("helped_me", "player") and not player.asks.has(giver.id), "the giver gets their money and you a cut")
 	check(giver.life_log[-1].text.contains("newcomer"), "...and they tell people about it (\"%s\")" % giver.life_log[-1].text)
 
 	# D4: crew
@@ -130,13 +130,18 @@ func run() -> void:
 
 	# D5: bounty + posters
 	player.change_reputation("navy", -15.0)
-	check(player.bounty.get("navy", 0.0) == 60.0, "a crime the navy saw puts 60 coins on your head")
+	var price: float = 15.0 * player.BOUNTY_PER_REPUTATION
+	check(player.bounty.get("navy", 0.0) == price, "a crime the navy saw puts %d coins on your head" % price)
 	var board: Node = null
 	for p: Node in get_nodes_in_group("poster"):
 		if errands.law_of(p.get_meta("island")) == "navy":
 			board = p
 	await _unpaused(70)
-	check(board != null and board.get_node("Poster").text.begins_with("WANTED"), "the government island's board shows your poster")
+	check(board != null and not board.get_node("Poster").text.begins_with("WANTED"), "...but the government island hasn't heard yet: no poster there (word travels)")
+	world.clock.minutes += 6.0 * 1440.0  # six days: ships have carried the news across the whole sea (16 km at 4 km/day)
+	gen.refresh_known()
+	await _unpaused(80)  # posters are redrawn once a second
+	check(board.get_node("Poster").text.begins_with("WANTED"), "days later, word has reached it: the poster is up (%s knows %s)" % [board.get_meta("island"), gen.known_at(board.get_meta("island")).bounty])
 	var sailor := Node.new()
 	sailor.set_script(null)
 	var navy_man: Node = null
@@ -144,10 +149,10 @@ func run() -> void:
 		if n.faction == "navy":
 			navy_man = n
 	if navy_man:
-		player.coins = 100
+		player.coins = 200000
 		var fee: int = errands._bounty_price(navy_man)
 		errands._pay_bounty(navy_man)
-		check(not player.bounty.has("navy") and player.coins == 100 - fee, "paying a navy sailor clears your bounty (%d coins)" % fee)
+		check(not player.bounty.has("navy") and player.coins == 200000 - fee, "paying a navy sailor clears your bounty (%d coins)" % fee)
 	sailor.free()
 
 	# D6: a home
@@ -156,9 +161,9 @@ func run() -> void:
 		if n.get_meta("kind") == "sign":
 			sign = n
 	check(sign != null, "an empty house is for sale")
-	player.coins = 5000
-	errands._buy_house(sign, 150)
-	check(player.home == sign.get_meta("house") and player.coins == 4850, "you buy it")
+	player.coins = 50000
+	errands._buy_house(sign, 7500)
+	check(player.home == sign.get_meta("house") and player.coins == 42500, "you buy it")
 	var house: Node3D = sign.get_parent()
 	var bed: Node3D = house.get_node("Bed")
 	check(absf(bed.global_position.y - house.global_position.y - 0.1) < 0.01, "the bed stands on the house floor (physics)")
@@ -213,10 +218,10 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 	# 2. Renting.
 	player.home = ""
 	player.rent_until = -1.0
-	player.coins = 100
+	player.coins = 10000
 	var rent: int = errands.Trade.rent_price(errands.jobs, errands._region_named(sign.get_meta("island", "")))
 	errands._rent_house(sign, rent)
-	check(player.home == sign.get_meta("house") and player.rent_until > world.clock.minutes and player.coins == 100 - rent, "rent the house for a week (%d coins)" % rent)
+	check(player.home == sign.get_meta("house") and player.rent_until > world.clock.minutes and player.coins == 10000 - rent, "rent the house for a week (%d coins)" % rent)
 	world.clock.minutes = player.rent_until + 10.0
 	errands._rent_tick()
 	check(player.home == "" and player.rent_until < 0.0, "when the week runs out, it isn't yours any more")
@@ -225,7 +230,9 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 	gen.terrain.stream_around(Vector2(boat.global_position.x, boat.global_position.z), 999)
 	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
 	player._toggle_boat()
-	player.bounty["navy"] = 300.0
+	player.bounty["navy"] = 900000.0
+	player.word.settled.bounty["navy"] = 900000.0  # known everywhere (as if long ago)
+	gen.refresh_known()
 	var hull_before: float = boat.hull
 	errands._patrol_tick()
 	var ship: Node3D = get_first_node_in_group("navy_patrol")
@@ -242,6 +249,8 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 		await _unpaused(10)
 		check(not is_instance_valid(ship) or ship.is_queued_for_deletion(), "go ashore and it gives up")
 	player.bounty.erase("navy")
+	player.word.settled.bounty.erase("navy")
+	gen.refresh_known()
 	if player._boat:
 		player._toggle_boat()
 
@@ -267,10 +276,10 @@ func run_traits(errands: Node, folk: Array) -> void:
 	var liar: Node = folk[3]
 	var creditor: Node = folk[4]
 	liar.traits.honesty = 0.1
-	liar.coins = 50.0
-	var ask := {"kind": "debt", "giver": creditor.id, "giver_name": creditor.real_name, "target": liar.id, "target_name": liar.real_name, "amount": 10, "state": "open"}
+	liar.coins = 2500.0
+	var ask := {"kind": "debt", "giver": creditor.id, "giver_name": creditor.real_name, "target": liar.id, "target_name": liar.real_name, "amount": 500, "state": "open"}
 	errands._collect(liar, ask)
-	check(ask.state == "open" and liar.coins == 50.0 and "a liar" in liar.known, "a liar won't pay up, money or not, and now you know what they are")
+	check(ask.state == "open" and liar.coins == 2500.0 and "a liar" in liar.known, "a liar won't pay up, money or not, and now you know what they are")
 	get_first_node_in_group("dialogue_box").close()
 	# Pride: the same insult hurts a proud person more.
 	var Memory := preload("res://src/sim/memory.gd")

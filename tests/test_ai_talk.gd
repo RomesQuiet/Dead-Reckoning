@@ -78,9 +78,9 @@ func run() -> void:
 	var nav: Node = gen._people.filter(func(n: Node) -> bool: return n.navigation > 0.0)[0]
 	nav.set_physics_process(false)
 	player.global_position = nav.global_position + Vector3(2, 0.5, 0)
-	player.coins = 200
+	player.coins = 20000
 	box.open(nav)
 	await box.say("Will you be my navigator? I can pay.")
 	print("  YOU: Will you be my navigator? I can pay.\n  %s: %s" % [nav.real_name, box._history[-1][1]])
-	check(nav.aboard and player.crew.has(nav.id) and player.coins < 200, "asking in your own words hires them (a stranger: about 120 coins, by their greed; %d left)" % player.coins)
+	check(nav.aboard and player.crew.has(nav.id) and player.coins < 20000, "asking in your own words hires them (a stranger: about 6000 coins, by their greed; %d left)" % player.coins)
 	llm.stop()

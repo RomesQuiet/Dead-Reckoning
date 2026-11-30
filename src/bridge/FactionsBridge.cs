@@ -115,6 +115,7 @@ public partial class FactionsBridge : RefCounted
             Tax = c["tax"].AsDouble(), TaxMood = c["tax_mood"].AsDouble(), Recruit = c["recruit"].AsDouble(), Upkeep = c["upkeep"].AsDouble(),
             RaidChance = c["raid_chance"].AsDouble(), HuntChance = c["hunt_chance"].AsDouble(), AnnexChance = c["annex_chance"].AsDouble(),
             RebelRecruit = c["rebel_recruit"].AsDouble(),
+            RecruitCost = c.ContainsKey("recruit_cost") ? c["recruit_cost"].AsDouble() : 250.0,
         };
         var kinds = c["kinds"].AsGodotDictionary();
         foreach (var key in kinds.Keys)

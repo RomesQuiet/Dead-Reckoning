@@ -47,6 +47,7 @@ namespace Sim
         public int[] Kingdoms, PirateCrews, KingdomIslands;
         public string[] PirateAdjectives, PirateNouns, RebelWords;
         public Dictionary<string, double[]> Relations = new Dictionary<string, double[]>();  // [v] fixed or [lo, hi]
+        public double RecruitCost = 250.0;
         public double Tax, TaxMood, Recruit, Upkeep, RaidChance, HuntChance, AnnexChance, RebelRecruit;
     }
 
@@ -211,7 +212,7 @@ namespace Sim
                 {
                     double tax = r.Population * r.Wealth * config.Tax * days;
                     f.Wealth += tax;
-                    r.Wealth = Math.Max(r.Wealth - tax / Math.Max((double)r.Population, 1.0), 0.5);
+                    r.Wealth = Math.Max(r.Wealth - tax / Math.Max((double)r.Population, 1.0), Ledger.WealthFloor);
                     r.Mood = Math.Clamp(r.Mood - config.TaxMood * days, 0.0, 1.0);
                 }
                 if (fid == "navy")  // the government pays for its navy
@@ -221,7 +222,7 @@ namespace Sim
                     f.Wealth += grant;
                 }
                 double recruits = f.Wealth * config.Recruit * days;
-                f.Wealth -= recruits * 5.0;
+                f.Wealth -= recruits * config.RecruitCost;
                 f.Strength += recruits;
                 f.Wealth -= f.Strength * config.Upkeep * days;
                 if (f.Wealth < 0.0)

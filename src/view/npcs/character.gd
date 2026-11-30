@@ -90,6 +90,7 @@ var aboard := false  ## sailing with the player: not in the world, not on any is
 var home_island := ""
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
+const WANTED_KEEN := 300000.0  ## bounty (coins) at which a soldier is as keen as can be to catch you
 const WATCH_TO_LEARN := 3.0  ## seconds of watching someone work before you know their job
 const FAR := 35.0  ## further than this from the player: not drawn, not animated (cheap; households made towns crowded)
 const NEAR := 15.0  ## further than this: posed 10x a second, not every frame (crowds)
@@ -266,16 +267,18 @@ func sense() -> Dictionary:
 	c.like = maxf(opinion, 0.0)
 	c.dislike = maxf(-opinion, 0.0)
 	var player := _player()
-	if faction != "" and player.get("reputation") != null:  # who you are to their faction (src/sim/factions.gd)
-		var gen := get_tree().get_first_node_in_group("world_gen")
-		var rep: float = player.reputation.get(faction, 0.0)
-		if faction in player.member_of:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if faction != "" and gen and player.get("word") != null:  # who you are to their faction: only what's KNOWN here (word travels)
+		var known: Dictionary = gen.known_at(gen.island_of(self))
+		var rep: float = known.rep.get(faction, 0.0)
+		if faction in known.members and faction in player.member_of:
 			c.like = minf(c.like + 0.4, 1.0)
-		elif gen and player.member_of.any(func(f: String) -> bool: return Factions.relation(gen.politics, faction, f) < -50.0):
-			c.dislike = minf(c.dislike + 0.6, 1.0)  # you serve their enemy
+		elif known.members.any(func(f: String) -> bool: return f in player.member_of and Factions.relation(gen.politics, faction, f) < -50.0):
+			c.dislike = minf(c.dislike + 0.6, 1.0)  # they've heard you serve their enemy
 		c.dislike = minf(c.dislike + clampf(-rep / 50.0, 0.0, 1.0), 1.0)
-		if player.bounty.get(faction, 0.0) >= 1.0:  # D5: your face is on their posters; the bigger the price, the keener
-			c.dislike = minf(c.dislike + 0.3 + player.bounty[faction] / 300.0, 1.0)
+		var price: float = known.bounty.get(faction, 0.0)
+		if price >= 1.0:  # your face is on their posters; the bigger the price, the keener
+			c.dislike = minf(c.dislike + 0.3 + price / WANTED_KEEN, 1.0)
 	var d := _flat(player.global_position - global_position).length()
 	c.player_near = 1.0 if d < 8.0 else 0.0
 	c.player_in_aggro = 1.0 if d < float(_stats.aggro_range) else 0.0
@@ -328,8 +331,8 @@ func say_line(text: String, seconds: float = 4.0) -> void:
 
 ## You saw them do something: learn what it says about them (src/sim/social.gd OBSERVED), or their job.
 func _observe() -> void:
-	if faction != "":
-		learn(_stats.get("faction_label", faction))  # uniforms and flags: you see who they serve
+	if faction != "" and not _stats.get("secret", false):
+		learn(_stats.get("faction_label", faction))  # uniforms and flags: you see who they serve (secret rebels wear none)
 	var fact: String = Social.OBSERVED.get(action, "")
 	_watched_work = _watched_work + THINK_INTERVAL if doing == "work" else 0.0
 	if fact == "" and _watched_work >= WATCH_TO_LEARN and _stats.has("role"):
@@ -474,8 +477,16 @@ func react(event: String, about: String) -> void:
 ## Called on every character when something happens in the world (see _knock_out).
 ## culprit = who did it (the id of whoever landed the final hit); you don't "witness" your own deed.
 func witness(event: String, where: Vector3, culprit: String = "player") -> void:
-	if culprit != id and global_position.distance_to(where) < WITNESS_RANGE:
+	if culprit != id and sees(where):
 		react(event, culprit)
+
+
+## Can they see that spot: close enough, and no house or hill in between (layer 1 = the world)?
+func sees(where: Vector3) -> bool:
+	if global_position.distance_to(where) >= WITNESS_RANGE:
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.6, where + Vector3.UP * 1.2, 1)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
 ## Rumors: characters standing close tell each other strong first-hand memories about the player.
@@ -601,7 +612,7 @@ func _report_to_factions() -> void:
 	var credited := {}
 	for other: Node in get_tree().get_nodes_in_group("npc"):
 		var f: String = other.faction
-		if other == self or f == "" or credited.has(f) or other.knocked_out or other.global_position.distance_to(global_position) > WITNESS_RANGE:
+		if other == self or f == "" or credited.has(f) or other.knocked_out or not other.sees(global_position):  # only those who SAW it
 			continue
 		if faction != "" and Factions.relation(gen.politics, f, faction) < -50.0:
 			credited[f] = true

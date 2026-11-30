@@ -14,8 +14,8 @@
 	],
 	"tax": 0.0005,
 	"tax_mood": 0.01,
-	"recruit": 0.002,
-	"upkeep": 0.02,
+	"recruit": 4e-05,
+	"upkeep": 1.0,
 	"raid_chance": 0.35,
 	"hunt_chance": 0.3,
 	"annex_chance": 0.05,
@@ -31,8 +31,8 @@
 				400
 			],
 			"wealth": [
-				20000,
-				30000
+				1000000,
+				1500000
 			],
 			"ranks": [
 				[
@@ -62,8 +62,8 @@
 				700
 			],
 			"wealth": [
-				5000,
-				8000
+				250000,
+				400000
 			],
 			"ranks": [
 				[
@@ -101,8 +101,8 @@
 				200
 			],
 			"wealth": [
-				3000,
-				9000
+				150000,
+				450000
 			],
 			"ranks": [
 				[
@@ -132,8 +132,8 @@
 				90
 			],
 			"wealth": [
-				500,
-				2000
+				25000,
+				100000
 			],
 			"ranks": [
 				[
@@ -163,8 +163,8 @@
 				30
 			],
 			"wealth": [
-				200,
-				600
+				10000,
+				30000
 			],
 			"ranks": [
 				[
@@ -231,7 +231,7 @@
 		]
 	},
 	"patrol": {
-		"bounty": 100,
+		"bounty": 200000,
 		"speed": 11.0,
 		"spawn_at": 320,
 		"lose_at": 750,
@@ -239,5 +239,25 @@
 		"fire_every": 3.0,
 		"damage": 9
 	},
-	"_patrol": "Phase 1.6 D5: with a navy bounty of at least 'bounty' coins, a navy ship comes after you while you sail (src/view/navy_patrol.gd). It appears 'spawn_at' m behind you, sails at 'speed' (your sloop is faster with a good wind, slower rowing), fires 'damage' at your hull every 'fire_every' s within 'fire_range' m. Lose it past 'lose_at' m, or by going ashore."
+	"_patrol": "Phase 1.6 D5: with a navy bounty of at least 'bounty' coins, a navy ship comes after you while you sail (src/view/navy_patrol.gd). It appears 'spawn_at' m behind you, sails at 'speed' (your sloop is faster with a good wind, slower rowing), fires 'damage' at your hull every 'fire_every' s within 'fire_range' m. Lose it past 'lose_at' m, or by going ashore.",
+	"recruit_cost": 250.0,
+	"pirate_bounty": [
+		[
+			25,
+			1000000
+		],
+		[
+			60,
+			5000000
+		],
+		[
+			120,
+			20000000
+		],
+		[
+			250,
+			80000000
+		]
+	],
+	"_pirate_bounty": "[pirate rank reputation, navy bounty]: a pirate's name is worth more the higher they stand in their crew (Deckhand, Pirate, First Mate, Captain). Added when word of it gets around (src/sim/word.gd)."
 }

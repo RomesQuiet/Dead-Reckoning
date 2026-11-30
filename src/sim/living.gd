@@ -9,7 +9,7 @@ extends RefCounted
 ## A "person" is anything with: id, real_name, island, role, traits, coins, doing, debts {creditor id: coins},
 ## life_log [{"minutes", "text", "with"}], ate_day, memory (Memory). Tests use the Person class below.
 
-const FOOD_PRICE := 3.0
+const FOOD_PRICE := 150.0  ## (same as Sim.Living.FoodPrice)
 const LEND_OPINION := 15.0  ## a lender must think at least this well of the borrower
 const REPAY_AT := 3.0  ## pay a debt back once you have this many meals' worth of coins
 const MEETINGS_PER_HOUR := 0.35  ## per awake person

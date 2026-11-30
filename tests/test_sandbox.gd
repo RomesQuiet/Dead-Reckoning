@@ -45,11 +45,11 @@ func run() -> void:
 	quests.check_now()
 	mira.memory.remember("defeated_brawler", "player", 20)
 	quests.check_now()
-	check(player.coins == 55, "finishing Mira's quest pays 40 coins (%d)" % player.coins)
+	check(player.coins == 2015, "finishing Mira's quest pays 2000 coins (%d)" % player.coins)
 	saves.save_game()
 	player.coins = 0
 	saves.load_game()
-	check(player.coins == 55, "coins survive save/load")
+	check(player.coins == 2015, "coins survive save/load")
 	brawler._get_up(Vector3(0, 0, -60))
 	brawler.set_physics_process(false)  # getting up turns his physics back on: keep him frozen for these checks
 

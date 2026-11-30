@@ -12,7 +12,7 @@ const Factions := preload("res://src/sim/factions.gd")
 const Traits := preload("res://src/sim/traits.gd")
 ## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
 ## and someone who dislikes you won't sail with you at any price.
-const HIRE_PRICES := [[30.0, 30], [10.0, 60], [0.0, 120]]  ## [min opinion, coins]
+const HIRE_PRICES := [[30.0, 1500], [10.0, 3000], [0.0, 6000]]  ## [min opinion, coins]
 const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
 const REPLY_SLOT := 1
 
@@ -146,14 +146,15 @@ func choose(index: int) -> void:
 			var gen := get_tree().get_first_node_in_group("world_gen")
 			var player := get_tree().get_first_node_in_group("player")
 			var f: Dictionary = gen.politics.factions[npc.faction]
-			var rep: float = player.reputation.get(f.id, 0.0)
-			var why := Factions.join_refusal(gen.faction_config, gen.politics, f.id, rep, player.member_of)
+			var known: Dictionary = gen.known_at(gen.island_of(npc))  # what THEY know of you, not your worldwide name
+			var rep: float = known.rep.get(f.id, 0.0)
+			var why := Factions.join_refusal(gen.faction_config, gen.politics, f.id, rep, known.members.filter(func(m: String) -> bool: return m in player.member_of))
 			if why != "":
 				npc.say_line(tr(why), 6.0)
 			else:
-				player.member_of.append(f.id)
+				player.join_faction(f.id)
 				npc.say_line(tr("Welcome. Don't make us regret it."), 5.0)
-				SaveGame.say(tr("You joined %s as %s.") % [f.name, Factions.rank(gen.faction_config, f, rep)])
+				SaveGame.say(tr("You joined %s as %s.") % [f.name, Factions.rank(gen.faction_config, f, player.reputation.get(f.id, 0.0))])
 
 
 ## Asks a navigator to join your crew. Returns {"ok", "line" (what they say), "note" (for the AI reply)}.
@@ -162,14 +163,14 @@ func hire(npc: Node) -> Dictionary:
 	var opinion: float = npc.memory.opinion_of("player")
 	if opinion < 0.0:
 		return {"ok": false, "line": tr("Sail with you? After what you've done? Never."), "note": "The player asked you to join their crew. You refused: you don't like them."}
-	var price := 120
+	var price := 6000
 	for p: Array in HIRE_PRICES:
 		if opinion >= p[0]:
 			price = p[1]
 			break
 	price = int(round(price * Traits.price_factor(npc.traits) / 10.0)) * 10  # a greedy navigator asks more
 	if captain.coins < price:
-		var cheaper := tr(" Get to know me better and it's cheaper.") if price > 30 else ""
+		var cheaper := tr(" Get to know me better and it's cheaper.") if price > 1500 else ""
 		return {"ok": false, "line": tr("I'll navigate for you, but it's %d coins. You have %d.%s") % [price, captain.coins, cheaper],
 			"note": "The player asked you to join their crew. You'd do it for %d coins, but they only have %d." % [price, captain.coins]}
 	captain.coins -= price
@@ -193,7 +194,11 @@ func _extra_choices() -> Array:
 		extra.append({"text": "Join my crew as navigator.", "action": "hire"})
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):
-		extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join"})
+		var secret: bool = _npc._stats.get("secret", false)
+		if not secret or Social.is_friend(_npc.memory.opinion_of("player")):  # a secret rebel only trusts a friend with it
+			if secret:
+				_npc.learn(_npc._stats.get("faction_label", _npc.faction))  # they just told you, quietly
+			extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join"})
 	return Errands.choices_for(_npc) + extra
 
 

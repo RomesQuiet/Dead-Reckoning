@@ -20,15 +20,17 @@ static class Program
         CapitalizeMatchesEngine();
         LivingRules();
         FactionRules();
+        WordTravels();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
 
     static List<Region> Three() => new List<Region>
     {
-        new Region { Id = "a", Name = "Ash", Population = 200, FoodRate = 1.3, Food = 4000, Wealth = 30, Mood = 0.9 },
-        new Region { Id = "b", Name = "Bel", Population = 150, FoodRate = 0.5, Food = 0, Wealth = 10, Mood = 0.3 },
-        new Region { Id = "c", Name = "Cor", Population = 80, FoodRate = 1.0, Food = 900, Wealth = 60, Mood = 0.6 },
+        // (wealth x50 since the money rescale: the golden numbers below must then be the same, wealth x50)
+        new Region { Id = "a", Name = "Ash", Population = 200, FoodRate = 1.3, Food = 4000, Wealth = 1500, Mood = 0.9 },
+        new Region { Id = "b", Name = "Bel", Population = 150, FoodRate = 0.5, Food = 0, Wealth = 500, Mood = 0.3 },
+        new Region { Id = "c", Name = "Cor", Population = 80, FoodRate = 1.0, Food = 900, Wealth = 3000, Mood = 0.6 },
     };
 
     static void LedgerGolden()
@@ -38,11 +40,11 @@ static class Program
         for (int k = 0; k < 60; k++)
             moved += Ledger.Step(regions, 0.5, 480.0 + k * 720.0).Sum(m => m.People);
         var (a, b, c) = (regions[0], regions[1], regions[2]);
-        Check(a.Population == 202 && Near(a.Food, 2894.019871034) && Near(a.Wealth, 42.4833085202) && Near(a.Mood, 0.999994177151) && a.News.Count == 1,
+        Check(a.Population == 202 && Near(a.Food, 2894.019871034) && Near(a.Wealth / 50.0, 42.4833085202) && Near(a.Mood, 0.999994177151) && a.News.Count == 1,
             $"golden: the fed island ({a.Population} people, {a.Food:F3} food)");
-        Check(b.Population == 148 && Near(b.Food, 779.687941466) && Near(b.Wealth, 10.8266969533) && Near(b.Mood, 0.621083759914) && b.News.Count == 6,
+        Check(b.Population == 148 && Near(b.Food, 779.687941466) && Near(b.Wealth / 50.0, 10.8266969533) && Near(b.Mood, 0.621083759914) && b.News.Count == 6,
             $"golden: the starving island, saved by trade ({b.Population} people, {b.Food:F3} food)");
-        Check(c.Population == 80 && Near(c.Food, 866.9921875) && Near(c.Wealth, 66.0850205326) && c.News.Count == 0, "golden: the quiet island");
+        Check(c.Population == 80 && Near(c.Food, 866.9921875) && Near(c.Wealth / 50.0, 66.0850205326) && c.News.Count == 0, "golden: the quiet island");
         Check(moved == 2, $"golden: 2 people migrated (got {moved})");
     }
 
@@ -112,23 +114,23 @@ static class Program
     {
         var rng = new GodotRng(1);
         var broke = P("ana", coins: 0);
-        var friend = P("bo", coins: 50);
+        var friend = P("bo", coins: 2500);
         friend.Memory.Remember("helped_me", "ana", 30);
-        var trader = P("vera", "trader", 50);
+        var trader = P("vera", "trader", 2500);
         Living.Step(new List<Person> { broke, friend, trader }, 720, 0.1, rng, new Dictionary<string, Region>(), null);
-        Check(broke.Debts.Get("bo") == 3.0 && friend.Coins == 44.0 && trader.Coins == 53.0, $"broke: a friend lends the meal money (lent 3 + own meal 3: {friend.Coins}); the trader is paid for 2 meals, cooks their own ({trader.Coins})");
-        var greedy = P("cy", coins: 50);
+        Check(broke.Debts.Get("bo") == 150.0 && friend.Coins == 2200.0 && trader.Coins == 2650.0, $"broke: a friend lends the meal money (lent 150 + own meal 150: {friend.Coins}); the trader is paid for 2 meals, cooks their own ({trader.Coins})");
+        var greedy = P("cy", coins: 2500);
         greedy.Traits["greed"] = 0.9;
         greedy.Memory.Remember("helped_me", "dee", 30);
         var dee = P("dee", coins: 0);
         Living.Step(new List<Person> { dee, greedy }, 720, 0.1, rng, new Dictionary<string, Region>(), null);
         Check(dee.LifeLog.Any(e => e.Text.Contains("went hungry")), "a greedy friend won't lend: they go hungry");
-        var liar = P("eve", coins: 100);
+        var liar = P("eve", coins: 5000);
         liar.Traits["honesty"] = 0.1;
-        liar.Debts.Set("bo", 5);
+        liar.Debts.Set("bo", 250);
         liar.Doing = "idle";
         Living.Step(new List<Person> { liar, friend }, 800, 0.1, rng, new Dictionary<string, Region>(), null);
-        Check(liar.Debts.Has("bo") && liar.Coins == 100, "a liar never pays a debt back, money or not");
+        Check(liar.Debts.Has("bo") && liar.Coins == 5000, "a liar never pays a debt back, money or not");
         var mum = P("mum");
         var kid = P("kid");
         kid.Family.Add("mum");
@@ -140,22 +142,45 @@ static class Program
         fisher.Doing = "work";
         fisher.Produces = "fish";
         Living.Step(new List<Person> { fisher }, 900, 5.0, rng, new Dictionary<string, Region> { ["I"] = region }, null);
-        Check(region.Food == 110.0 && fisher.Coins > 10, "with no trader a fisher sells at the market: the island's stores fill up");
+        Check(region.Food == 110.0 && fisher.Coins > 500, "with no trader a fisher sells at the market: the island's stores fill up");
     }
 
     static void FactionRules()
     {
-        var cfg = new FactionConfig { Tax = 0.0005, TaxMood = 0.01, Recruit = 0.002, Upkeep = 0.02, RaidChance = 0, HuntChance = 0, AnnexChance = 0, RebelRecruit = 0.004 };
-        var gov = new Faction { Id = "government", Kind = "government", Name = "Gov", Strength = 100, Wealth = 10000, Home = "cap" };
-        var navy = new Faction { Id = "navy", Kind = "navy", Name = "Navy", Strength = 100, Wealth = 1000, Home = "cap" };
-        var rebels = new Faction { Id = "rebels", Kind = "rebels", Name = "the Dawn Movement", Strength = 10, Wealth = 100, Home = "" };
-        var cap = new Region { Id = "cap", Name = "Cap", Population = 5000, Wealth = 40, Mood = 0.6, Food = 50000, Control = "government" };
-        var poor = new Region { Id = "poor", Name = "Poor", Population = 4000, Wealth = 5, Mood = 0.1, Food = 100, Control = "independent", Unrest = true };
+        var cfg = new FactionConfig { Tax = 0.0005, TaxMood = 0.01, Recruit = 0.00004, Upkeep = 1.0, RecruitCost = 250, RaidChance = 0, HuntChance = 0, AnnexChance = 0, RebelRecruit = 0.004 };
+        var gov = new Faction { Id = "government", Kind = "government", Name = "Gov", Strength = 100, Wealth = 500000, Home = "cap" };
+        var navy = new Faction { Id = "navy", Kind = "navy", Name = "Navy", Strength = 100, Wealth = 50000, Home = "cap" };
+        var rebels = new Faction { Id = "rebels", Kind = "rebels", Name = "the Dawn Movement", Strength = 10, Wealth = 5000, Home = "" };
+        var cap = new Region { Id = "cap", Name = "Cap", Population = 5000, Wealth = 2000, Mood = 0.6, Food = 50000, Control = "government" };
+        var poor = new Region { Id = "poor", Name = "Poor", Population = 4000, Wealth = 250, Mood = 0.1, Food = 100, Control = "independent", Unrest = true };
         var list = new List<Faction> { gov, navy, rebels };
         Factions.Step(list, new List<Region> { cap, poor }, 1.0, 0, new GodotRng(5), cfg);
-        Check(cap.Wealth < 40 && gov.Strength > 100, "the government taxes its island and recruits");
-        Check(navy.Wealth > 1000 - 1000 * 0.002 * 5 - 100 * 0.02, "...and pays for its navy");
+        double govBefore = 500000 + 5000 * 2000 * 0.0005;  // + the tax
+        Check(cap.Wealth < 2000 && gov.Strength > 100, "the government taxes its island and recruits");
+        Check(gov.Wealth < govBefore && navy.Strength > 100, "...and pays for its navy, which recruits with it");
         Check(poor.Control == "rebels" && poor.News.Any(n => n.Kind == "revolt"), "an island in unrest with no garrison falls to the rebels");
+    }
+
+    static void WordTravels()
+    {
+        var islands = new List<IslandPoint> { new IslandPoint { Name = "Here", X = 0, Z = 0 }, new IslandPoint { Name = "Near", X = 4000, Z = 0 }, new IslandPoint { Name = "Far", X = 12000, Z = 0 } };
+        var crime = new Deed { Faction = "navy", Rep = -15, Bounty = 75000, Island = "Here", X = 0, Z = 0, Minutes = 1000 };
+        var settled = new Known();
+        var deeds = new List<Deed> { crime };
+        var now = Word.KnownAll(settled, deeds, islands, 1000, 4.0);
+        Check(now["Here"].Bounty["navy"] == 75000 && !now["Near"].Bounty.ContainsKey("navy"), "a crime is known at once where it happened, not yet elsewhere");
+        var dayLater = Word.KnownAll(settled, deeds, islands, 1000 + 1440, 4.0);
+        Check(dayLater["Near"].Bounty.ContainsKey("navy") && !dayLater["Far"].Bounty.ContainsKey("navy"), "a day later the island 4 km away has heard (ships, 4 km a day); 12 km away hasn't");
+        var left = Word.Settle(settled, deeds, islands, 1000 + 3 * 1440, 4.0);
+        Check(left.Count == 0 && settled.Bounty["navy"] == 75000, "once every island has heard, the deed folds into what everyone knows");
+        var joined = new Deed { Joined = "pirates_0", Island = "Here", Minutes = 0 };
+        var k = Word.KnownAll(new Known(), new List<Deed> { joined }, islands, 0, 4.0);
+        Check(k["Here"].Members.Contains("pirates_0") && !k["Far"].Members.Contains("pirates_0"), "joining a crew: they know here, the far island doesn't (yet)");
+        var regions = new List<Region> { new Region { Id = "x", Name = "X", Population = 10, Food = 100 }, new Region { Id = "y", Name = "Y", Population = 10, Food = 100 } };
+        regions[0].News.Add(new News { Minutes = 1000, Kind = "raid", Text = "Pirates raided X." });
+        var delays = new Dictionary<string, double> { ["x"] = 1440 };
+        Check(Ledger.RumorFromElsewhere(regions, "y", 1500, delays) == "" && Ledger.RumorFromElsewhere(regions, "y", 2500, delays).Contains("raided"),
+            "a trader only hears news from another island once a ship could have brought it");
     }
 
     static bool Near(double x, double want) => Math.Abs(x - want) < 1e-6;

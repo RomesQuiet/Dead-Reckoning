@@ -140,7 +140,7 @@ func _exec(cmd: String, args: Array) -> String:
 					World.visited.append(p.id)
 			return "All %d places revealed." % _map().places.size()
 		"coins":
-			player.coins += int(args[0]) if not args.is_empty() else 100
+			player.coins += int(args[0]) if not args.is_empty() else 5000
 			return "Coins: %d" % player.coins
 		"heal":
 			player.health.heal_full()
@@ -185,15 +185,21 @@ func _exec(cmd: String, args: Array) -> String:
 			var f := _faction(args[0] if not args.is_empty() else "")
 			if f.is_empty():
 				return "Unknown faction. Type factions."
-			player.reputation[f.id] = player.reputation.get(f.id, 0.0) + (float(args[1]) if args.size() > 1 else 25.0)
-			return "%s: reputation %d" % [f.name, int(player.reputation[f.id])]
+			var n := float(args[1]) if args.size() > 1 else 25.0
+			player.reputation[f.id] = player.reputation.get(f.id, 0.0) + n
+			player.word.settled.rep[f.id] = player.word.settled.rep.get(f.id, 0.0) + n  # a cheat: known everywhere at once
+			gen.refresh_known()
+			return "%s: reputation %d (known everywhere)" % [f.name, int(player.reputation[f.id])]
 		"join":
 			var f := _faction(args[0] if not args.is_empty() else "")
 			if f.is_empty():
 				return "Unknown faction. Type factions."
-			if not f.id in player.member_of:
-				player.member_of.append(f.id)
 			player.reputation[f.id] = maxf(player.reputation.get(f.id, 0.0), 30.0)
+			player.word.settled.rep[f.id] = maxf(player.word.settled.rep.get(f.id, 0.0), 30.0)
+			if not f.id in player.word.settled.members:
+				player.word.settled.members.append(f.id)  # a cheat: known everywhere at once
+			player.join_faction(f.id)
+			gen.refresh_known()
 			return "You joined %s." % f.name
 		"famine":
 			var r := _region(args)
@@ -240,8 +246,14 @@ func _exec(cmd: String, args: Array) -> String:
 			var n := float(args[1]) if args.size() > 1 else 100.0
 			if n <= 0.0:
 				player.bounty.erase(f.id)
+				player.word.settled.bounty.erase(f.id)
+				for d: Dictionary in player.word.deeds:
+					if d.faction == f.id:
+						d.bounty = 0.0
 			else:
 				player.bounty[f.id] = n
+				player.word.settled.bounty[f.id] = n  # a cheat: known everywhere at once
+			gen.refresh_known()
 			return "Bounty with %s: %d" % [f.name, int(player.bounty.get(f.id, 0.0))]
 		"friends":
 			var n := 0

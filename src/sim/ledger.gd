@@ -7,7 +7,7 @@ extends RefCounted
 ## Needs the Godot .NET editor (/Applications/Godot_mono.app) and the C# built (tests/run_all.sh does it).
 
 const FOOD_PER_PERSON := 1.0  ## food units a person eats per day (same as Sim.Ledger.FoodPerPerson)
-const BASE_PRICE := 3.0  ## coins per meal when food is normal (same as Sim.Ledger.BasePrice)
+const BASE_PRICE := 150.0  ## coins per meal when food is normal (same as Sim.Ledger.BasePrice)
 
 static var _cs: RefCounted
 
@@ -48,6 +48,7 @@ static func talk_line(r: Dictionary, now: float) -> String:
 	return _bridge().TalkLine(r, now)
 
 
-## The news a trader hears from other islands.
-static func rumor_from_elsewhere(regions: Dictionary, here: String, now: float) -> String:
-	return _bridge().RumorFromElsewhere(regions, here, now)
+## The news a trader hears from other islands: only what a ship could have brought by now (delays: {region id:
+## game minutes from there to here}; {} = no travel time).
+static func rumor_from_elsewhere(regions: Dictionary, here: String, now: float, delays: Dictionary = {}) -> String:
+	return _bridge().RumorFromElsewhere(regions, here, now, delays)

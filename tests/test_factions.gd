@@ -67,7 +67,8 @@ func run() -> void:
 	victim.take_hit(9999, player.global_position, 0.0, "player")
 	await wait(2)
 	check(player.reputation.get(victim.faction, 0.0) < 0.0, "beat up a %s: their faction hears it from them (%+d)" % [victim._stats.faction_label, int(player.reputation.get(victim.faction, 0.0))])
-	check(player.reputation.get(foe_faction, 0.0) == 0.0, "their enemies give you no credit: none of theirs saw it")
+	var foe_saw: bool = get_nodes_in_group("npc").any(func(n: Node) -> bool: return n.faction == foe_faction and n != victim and not n.knocked_out and n.sees(victim.global_position))
+	check((player.reputation.get(foe_faction, 0.0) > 0.0) == foe_saw, "their enemies credit you only if one of theirs SAW it (saw: %s, %+d)" % [foe_saw, int(player.reputation.get(foe_faction, 0.0))])
 	# A witness from the enemy side gives credit.
 	var witness: Node = null
 	for n: Node in members:
@@ -84,12 +85,17 @@ func run() -> void:
 	victim._get_up(victim._home)
 	var box: Node = get_first_node_in_group("dialogue_box")
 	player.reputation[victim.faction] = 0.0
+	player.word.settled.rep[victim.faction] = 0.0  # what THEY know of you is what counts (word travels)
+	player.word.deeds = player.word.deeds.filter(func(d: Dictionary) -> bool: return d.faction != victim.faction)
+	gen.refresh_known()
 	box.open(victim)
 	var join_i: int = box._choices.map(func(c: Dictionary) -> String: return c.get("action", "")).find("join")
 	check(join_i >= 0, "talking to a member, you can ask to join")
 	box.choose(join_i)
 	check(not victim.faction in player.member_of and victim._bubble.text.contains("Prove yourself"), "with no name they turn you away: \"%s\"" % victim._bubble.text)
 	player.reputation[victim.faction] = 30.0
+	player.word.settled.rep[victim.faction] = 30.0
+	gen.refresh_known()
 	box.open(victim)
 	box.choose(join_i)
 	check(victim.faction in player.member_of, "with a name they take you in (%s)" % saves_message())
@@ -102,6 +108,66 @@ func run() -> void:
 		x.strength = 0.0
 	saves.load_game()
 	check(JSON.stringify(gen.politics) == before and victim.faction in player.member_of, "factions, your reputation and memberships survive save/load")
+	await _information(gen)
+
+
+## Nobody knows what nobody told them (2026-11-30): officials, secret rebels, pirate fame, word, sight.
+func _information(gen: Node) -> void:
+	var people: Array = get_nodes_in_group("npc")
+	check(people.any(func(n: Node) -> bool: return n.faction == "government" and n.role == "official"), "the capital has a World Government official you can ask to join")
+	var rebel: Node = null
+	for n: Node in people:
+		if n._stats.get("secret", false):
+			rebel = n
+	check(rebel != null and rebel.faction == "rebels", "someone under a crown or the government is secretly with the rebels")
+	if rebel:
+		rebel.known.clear()
+		rebel.set_physics_process(false)
+		player.global_position = rebel.global_position + Vector3(0, 0.5, 4)
+		rebel._observe()
+		check(rebel.known.is_empty(), "...no uniform: seeing them tells you nothing")
+		var box: Node = get_first_node_in_group("dialogue_box")
+		box.open(rebel)
+		var stranger_can: bool = box._choices.any(func(c: Dictionary) -> bool: return c.get("action", "") == "join")
+		box.close()
+		rebel.memory.remember("helped_me", "player", 40.0)
+		box.open(rebel)
+		var friend_can: bool = box._choices.any(func(c: Dictionary) -> bool: return c.get("action", "") == "join")
+		box.close()
+		check(not stranger_can and friend_can and rebel.known.size() > 0, "...they only tell a friend (and then you know: %s)" % ", ".join(rebel.known))
+	# A pirate's name: joining a crew puts the navy's price on you, starting where you joined.
+	var crew_id := ""
+	for fid: String in gen.politics.factions:
+		if gen.politics.factions[fid].kind == "pirates":
+			crew_id = fid
+	player.reputation[crew_id] = 30.0
+	var navy_before: float = player.bounty.get("navy", 0.0)
+	player.join_faction(crew_id)
+	var fame: float = gen.faction_config.pirate_bounty[0][1]
+	check(player.bounty.get("navy", 0.0) == navy_before + fame, "joining a pirate crew puts %d on your head with the navy" % fame)
+	var here: String = gen.island_on(player.global_position)
+	var far := ""
+	for isl: Dictionary in gen.world.islands:
+		if Vector2(isl.pos[0], isl.pos[1]).distance_to(Vector2(player.global_position.x, player.global_position.z)) > 6000.0:
+			far = isl.name
+	check(here != "" and crew_id in gen.known_at(here).members and (far == "" or not crew_id in gen.known_at(far).members), "the people here know you joined; an island 6+ km away hasn't heard yet (%s / %s)" % [here, far])
+	player.reputation[crew_id] = 70.0
+	player.change_reputation(crew_id, 1.0)
+	check(player.pirate_fame == gen.faction_config.pirate_bounty[1][1], "rise in the crew and your price rises (%d)" % player.pirate_fame)
+	# Witnesses need to SEE: a house between you and them hides it.
+	var house: Node3D = null
+	for h: Node in get_nodes_in_group("building"):
+		if h.has_meta("half"):
+			house = h
+			break
+	if house and not people.is_empty():
+		var w: Node = people[0]
+		w.set_physics_process(false)
+		var half: Vector3 = house.get_meta("half")
+		w.global_position = house.global_position - house.global_basis.z * (half.z + 3.0)  # behind the back wall
+		var front: Vector3 = house.global_position + house.global_basis.z * (half.z + 3.0)  # in front of the house
+		var side: Vector3 = house.global_position + house.global_basis.x * (half.x + 6.0) - house.global_basis.z * (half.z + 3.0)
+		check(not w.sees(front) and w.sees(side), "a witness behind a house doesn't see what happens in front of it, but sees beside them")
 
 
 func saves_message() -> String:

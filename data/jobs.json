@@ -1,18 +1,71 @@
 {
 	"_about": "Phase 1.6 'Something to do'. D1 jobs: ask a worker 'Got any work?' and they give you a carrying job: pick up each thing (E) near where they work and bring it to them. pay = coins for the whole job, x the island's wage factor (src/sim/ledger.gd). One job at a time; the same person offers again after 'again_minutes'. Rules: src/sim/trade.gd; in the world: src/view/errands.gd.",
 	"again_minutes": 240,
-	"spot_distance": [6, 16],
+	"spot_distance": [
+		6,
+		16
+	],
 	"roles": {
-		"fisher": {"task": "Carry my baskets of fish up from the boats: %d of them.", "thing": "basket", "color": "#c8a060", "count": 3, "pay": 12, "done": "Good haul. Here's your share."},
-		"farmer": {"task": "Bring the sacks in from the field before the rain: %d sacks.", "thing": "sack", "color": "#d8c890", "count": 4, "pay": 14, "done": "That's the lot. You've earned this."},
-		"trader": {"task": "My crates came in. Bring all %d to me and I'll pay.", "thing": "crate", "color": "#8b5a2b", "count": 3, "pay": 12, "done": "Every one. Pleasure doing business."},
-		"soldier": {"task": "The post needs supplies stacked: %d crates. The pay's fair.", "thing": "crate", "color": "#6b6b4a", "count": 4, "pay": 16, "done": "Done already? Here, from the post's chest."},
-		"navigator": {"task": "I dropped my chart rolls all over: find %d and bring them back.", "thing": "chart roll", "color": "#e8dcb0", "count": 3, "pay": 15, "done": "My charts! Thank you. Here."},
-		"pirate": {"task": "Shift these barrels for the crew. %d of them, and no questions.", "thing": "barrel", "color": "#5c3a1e", "count": 3, "pay": 20, "done": "Not bad. Keep your mouth shut about it."}
+		"fisher": {
+			"task": "Carry my baskets of fish up from the boats: %d of them.",
+			"thing": "basket",
+			"color": "#c8a060",
+			"count": 3,
+			"pay": 600,
+			"done": "Good haul. Here's your share."
+		},
+		"farmer": {
+			"task": "Bring the sacks in from the field before the rain: %d sacks.",
+			"thing": "sack",
+			"color": "#d8c890",
+			"count": 4,
+			"pay": 700,
+			"done": "That's the lot. You've earned this."
+		},
+		"trader": {
+			"task": "My crates came in. Bring all %d to me and I'll pay.",
+			"thing": "crate",
+			"color": "#8b5a2b",
+			"count": 3,
+			"pay": 600,
+			"done": "Every one. Pleasure doing business."
+		},
+		"soldier": {
+			"task": "The post needs supplies stacked: %d crates. The pay's fair.",
+			"thing": "crate",
+			"color": "#6b6b4a",
+			"count": 4,
+			"pay": 800,
+			"done": "Done already? Here, from the post's chest."
+		},
+		"navigator": {
+			"task": "I dropped my chart rolls all over: find %d and bring them back.",
+			"thing": "chart roll",
+			"color": "#e8dcb0",
+			"count": 3,
+			"pay": 750,
+			"done": "My charts! Thank you. Here."
+		},
+		"pirate": {
+			"task": "Shift these barrels for the crew. %d of them, and no questions.",
+			"thing": "barrel",
+			"color": "#5c3a1e",
+			"count": 3,
+			"pay": 1000,
+			"done": "Not bad. Keep your mouth shut about it."
+		},
+		"official": {
+			"task": "Carry these sealed letters to the harbour office for me: %d of them. Don't open them.",
+			"thing": "letter case",
+			"color": "#e8e8f0",
+			"count": 3,
+			"pay": 900,
+			"done": "Delivered, and unopened. The Government notices such things."
+		}
 	},
 	"no_work": "Work? Not today. Try someone who fishes or farms, or a trader.",
 	"busy": "You're already working for someone. Finish that first.",
 	"again": "Come back later, I've nothing more for now.",
-	"house_price": 150,
+	"house_price": 7500,
 	"_house": "D6: one empty house per town is for sale (a sign by its door, E). Price = house_price x the island's wage factor."
 }

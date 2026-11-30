@@ -16,7 +16,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var boat: Node3D = player._boat if player else null
-	if boat == null or player.bounty.get("navy", 0.0) < float(config.bounty) or global_position.distance_to(boat.global_position) > float(config.lose_at):
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var wanted: float = gen.known_at(gen.island_near(boat.global_position)).bounty.get("navy", 0.0) if gen and boat else 0.0
+	if boat == null or wanted < float(config.bounty) or global_position.distance_to(boat.global_position) > float(config.lose_at):
 		SaveGame.say(tr("The navy ship gives up the chase.") if boat else tr("The navy ship turns back: you made it ashore."))
 		queue_free()
 		return

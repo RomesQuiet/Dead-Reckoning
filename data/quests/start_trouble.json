@@ -17,7 +17,7 @@
 	"reward": {
 		"kept_promise": 15
 	},
-	"coins": 30,
+	"coins": 1500,
 	"marker": "StartBrute",
 	"_marker": "marker: node name of who/what the giver told you about: drawn on the map (M) while the quest is active."
 }

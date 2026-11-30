@@ -13,6 +13,7 @@ var debug_overlay := false
 var wind := Vector2(1, 0)  ## where the wind blows to (x, z); length = strength 0..1
 var wind_locked := false  ## tests set a fixed wind
 var cheated := false  ## the cheat console was used in this game (shown on the HUD, saved)
+var seen: Dictionary = {}  ## {place id: what you saw there last time (population, stock, mood, unrest, ruler, color, minutes)}
 var visited: Array[String] = ["start"]  ## places you've been (map + fast travel, src/sim/atlas.gd ids)
 
 
@@ -23,6 +24,7 @@ func _ready() -> void:
 func reset() -> void:
 	world_seed = int(config.seed)
 	clock = WorldClock.new(int(config.start_day), float(config.start_hour), float(config.game_minutes_per_second))
+	seen = {}
 	visited = ["start"]
 	cheated = false
 
@@ -39,7 +41,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate(), "cheated": cheated}
+	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate(), "cheated": cheated, "seen": seen.duplicate(true)}
 
 
 func load_state(data: Dictionary) -> void:
@@ -50,6 +52,15 @@ func load_state(data: Dictionary) -> void:
 	if s is float or s is int:
 		world_seed = int(s)
 	cheated = data.get("cheated") == true
+	seen = {}
+	var saved_seen: Variant = data.get("seen")
+	if saved_seen is Dictionary:
+		for id: Variant in saved_seen:
+			var v: Variant = saved_seen[id]
+			if id is String and v is Dictionary and ["population", "stock", "mood", "minutes"].all(func(k: String) -> bool: return v.get(k) is float or v.get(k) is int) \
+					and v.get("ruler") is String and v.get("color") is String:
+				seen[id] = {"population": v.population, "stock": v.stock, "mood": v.mood, "unrest": v.get("unrest") == true,
+					"ruler": v.ruler, "color": v.color, "minutes": v.minutes}
 	visited = ["start"]
 	for id: Variant in data.get("visited", []) if data.get("visited") is Array else []:
 		if id is String and not id in visited:

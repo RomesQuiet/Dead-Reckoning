@@ -287,8 +287,8 @@
 				]
 			},
 			"coins": [
-				5,
-				20
+				250,
+				1000
 			],
 			"wage": 0,
 			"about": "a fisher who mends nets and watches the sea",
@@ -344,10 +344,10 @@
 				]
 			},
 			"coins": [
-				40,
-				90
+				2000,
+				4500
 			],
-			"wage": 5,
+			"wage": 250,
 			"about": "a trader who buys and sells anything that floats",
 			"barks": {
 				"stranger": [
@@ -400,8 +400,8 @@
 				]
 			},
 			"coins": [
-				5,
-				25
+				250,
+				1250
 			],
 			"wage": 0,
 			"about": "a farmer growing what the salty soil allows",
@@ -455,8 +455,8 @@
 				]
 			},
 			"coins": [
-				20,
-				60
+				1000,
+				3000
 			],
 			"wage": 0,
 			"about": "a thug who takes what they want",
@@ -514,7 +514,7 @@
 			},
 			"coins": [
 				0,
-				10
+				500
 			],
 			"wage": 0,
 			"about": "a hermit who left town life behind",
@@ -567,10 +567,10 @@
 				]
 			},
 			"coins": [
-				20,
-				60
+				1000,
+				3000
 			],
-			"wage": 3,
+			"wage": 150,
 			"navigation": [
 				0.5,
 				0.95
@@ -704,10 +704,10 @@
 				]
 			},
 			"coins": [
-				10,
-				20
+				500,
+				1000
 			],
-			"wage": 2,
+			"wage": 100,
 			"reactions": {
 				"hit_me": -15,
 				"defeated_start_brute": 20
@@ -791,8 +791,8 @@
 				]
 			},
 			"coins": [
-				25,
-				40
+				1250,
+				2000
 			],
 			"wage": 0,
 			"max_health": 100,
@@ -853,8 +853,8 @@
 				1.1
 			],
 			"wealth": [
-				15,
-				25
+				750,
+				1250
 			]
 		},
 		"village": {
@@ -867,8 +867,8 @@
 				1.3
 			],
 			"wealth": [
-				20,
-				60
+				1000,
+				3000
 			]
 		},
 		"wild": {
@@ -881,8 +881,8 @@
 				1.4
 			],
 			"wealth": [
-				5,
-				15
+				250,
+				750
 			]
 		},
 		"outpost": {
@@ -895,8 +895,8 @@
 				0.95
 			],
 			"wealth": [
-				40,
-				110
+				2000,
+				5500
 			]
 		}
 	},

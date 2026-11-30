@@ -10,6 +10,7 @@ const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const Word := preload("res://src/sim/word.gd")
 const HazardsView := preload("res://src/view/hazards.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
@@ -26,6 +27,8 @@ var world: Dictionary = {}  ## the last generate() result (islands, props, peopl
 var ledger: Dictionary = {}  ## region numbers per island id (src/sim/ledger.gd), saved by SaveGame
 var politics: Dictionary = {}  ## factions (src/sim/factions.gd): {"factions": {id: ...}}, saved by SaveGame
 var faction_config: Dictionary = Data.load_json("res://data/factions.json")
+var known: Dictionary = {}  ## {island name: {rep, bounty, members}}: what each island knows of the player (src/sim/word.gd)
+var _word_left := 0.0
 var terrain: Node3D  ## terrain_view.gd
 var hazards: Node3D  ## hazards.gd: the sea's reefs and squalls
 var _people: Array = []
@@ -94,7 +97,8 @@ func _enlist(seed: int) -> void:
 	var island_control := {}
 	for r: Dictionary in ledger.values():
 		island_control[r.name] = r.control
-	var enlisted := {}
+	var enlisted := {}  # {island: how many serve there}
+	var rebels_on := {}  # {island: true} once its secret rebel is chosen
 	for person: Dictionary in world.people:
 		var control: String = island_control.get(person.get("island", ""), "independent")
 		if not politics.factions.has(control) or person.id.begins_with("start_"):
@@ -102,16 +106,33 @@ func _enlist(seed: int) -> void:
 		var f: Dictionary = politics.factions[control]
 		var serving: String = "navy" if f.kind == "government" else control
 		var is_thug: bool = person.get("role") == "thug"
-		if (f.kind == "pirates" and is_thug) or not enlisted.has(person.island) or (f.kind == "pirates" and rng.randf() < 0.3):
-			enlisted[person.island] = true
+		var n: int = enlisted.get(person.island, 0)
+		if f.kind == "government" and n == 1:  # the capital also has a World Government official (talk to them to join it)
+			enlisted[person.island] = 2
+			_serve(person, "government", "official of %s" % politics.factions.government.name, "official", 0.3, 0.2)
+		elif (f.kind == "pirates" and is_thug) or n == 0 or (f.kind == "pirates" and rng.randf() < 0.3):
+			enlisted[person.island] = n + 1
 			var kind: Dictionary = faction_config.kinds[politics.factions[serving].kind]
-			person.faction = serving
-			person.faction_label = "%s of %s" % [kind.member, politics.factions[serving].name] if f.kind != "government" else "navy sailor"
-			person.role = "pirate" if f.kind == "pirates" else "soldier"
-			person.produces = ""
-			person.wage = 3
-			person.traits.bravery = maxf(person.traits.bravery, 0.6)
-			person.traits.aggression = maxf(person.traits.aggression, 0.5 if f.kind != "pirates" else 0.7)
+			var label: String = "%s of %s" % [kind.member, politics.factions[serving].name] if f.kind != "government" else "navy sailor"
+			_serve(person, serving, label, "pirate" if f.kind == "pirates" else "soldier", 0.6, 0.5 if f.kind != "pirates" else 0.7)
+		elif f.kind in ["government", "kingdom"] and not rebels_on.has(person.island) and person.get("role") != "trader":
+			# Under a crown or the government, someone is secretly with the rebels: no uniform, nobody can tell.
+			# They tell you only once they count you as a friend (dialogue_box.gd) - nobody knows what nobody told them.
+			rebels_on[person.island] = true
+			person.faction = "rebels"
+			person.faction_label = "with %s" % politics.factions.rebels.name
+			person.secret = true
+
+
+## Someone takes a faction's colours: what they're seen as, their job, and the nerve it takes.
+func _serve(person: Dictionary, faction_id: String, label: String, role: String, bravery: float, aggression: float) -> void:
+	person.faction = faction_id
+	person.faction_label = label
+	person.role = role
+	person.produces = ""
+	person.wage = 3
+	person.traits.bravery = maxf(person.traits.bravery, bravery)
+	person.traits.aggression = maxf(person.traits.aggression, aggression)
 
 
 ## Real game: solid ground on the start island, you standing in its little town, the boat at its dock.
@@ -134,6 +155,9 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	_follow(player.global_position)
+	_word_left -= delta
+	if _word_left <= 0.0:
+		refresh_known()
 	_living_left -= delta
 	if _living_left <= 0.0:
 		_living_left = LIVING_EVERY
@@ -215,6 +239,45 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 		Living.write(n, now, "left %s for %s, looking for a better life" % [from.name, to.name])
 
 
+## What every island knows of the player now (word travels). Called every 2 s and right after a deed.
+func refresh_known() -> void:
+	_word_left = 2.0
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null or world.is_empty() or player.get("word") == null:
+		return
+	known = Word.update(player.word, world.islands, World.clock.minutes, float(World.config.get("word_km_per_day", 4.0)))
+
+
+## What `island` (a name; "" = unknown) knows of the player: {rep: {faction: n}, bounty: {faction: coins}, members: [faction]}.
+func known_at(island: String) -> Dictionary:
+	return known.get(island, Word.known_empty())
+
+
+## The island a point belongs to, or the nearest one at sea (its name).
+func island_near(p: Vector3) -> String:
+	var best := ""
+	var best_d := INF
+	for isl: Dictionary in world.get("islands", []):
+		var d := Vector2(p.x - isl.pos[0], p.z - isl.pos[1]).length() - float(isl.radius)
+		if d < best_d:
+			best_d = d
+			best = isl.name
+	return best
+
+
+## The island a point is ON (inside its shore radius), or "" at sea.
+func island_on(p: Vector3) -> String:
+	for isl: Dictionary in world.get("islands", []):
+		if Vector2(p.x - isl.pos[0], p.z - isl.pos[1]).length() < float(isl.radius):
+			return isl.name
+	return ""
+
+
+## Where a character's people are: their island, or (crew, travellers) the one they're nearest.
+func island_of(npc: Node3D) -> String:
+	return npc.island if npc.island != "" else island_near(npc.global_position)
+
+
 func region_of(npc: Node) -> Dictionary:
 	for r: Dictionary in ledger.values():
 		if r.name == npc.island:
@@ -233,10 +296,24 @@ func news_for(npc: Node) -> String:
 	if r.is_empty():
 		return ""
 	if npc.role == "trader":
-		var heard := Ledger.rumor_from_elsewhere(ledger, r.id, now)
+		var heard := Ledger.rumor_from_elsewhere(ledger, r.id, now, _news_delays(r.name))
 		if heard != "":
 			return heard
 	return Ledger.talk_line(r, now)
+
+
+## Game minutes for news from each island (by region id) to reach `here` by ship: traders only pass on what arrived.
+func _news_delays(here: String) -> Dictionary:
+	var at := Vector2.ZERO
+	for isl: Dictionary in world.islands:
+		if isl.name == here:
+			at = Vector2(isl.pos[0], isl.pos[1])
+	var out := {}
+	var kmpd := float(World.config.get("word_km_per_day", 4.0))
+	for i in world.islands.size():
+		var isl: Dictionary = world.islands[i]
+		out[isl.get("id", "gen_%d" % i)] = at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0 / kmpd * 1440.0
+	return out
 
 
 func ledger_state() -> Dictionary:
@@ -279,7 +356,7 @@ func load_ledger(data: Variant) -> void:
 		var r: Dictionary = ledger[id]
 		r.population = maxi(int(Save.number(saved.get("population"), r.population)), 0)
 		r.food = maxf(Save.number(saved.get("food"), r.food), 0.0)
-		r.wealth = maxf(Save.number(saved.get("wealth"), r.wealth), 0.5)
+		r.wealth = maxf(Save.number(saved.get("wealth"), r.wealth), 25.0)
 		r.mood = clampf(Save.number(saved.get("mood"), r.mood), 0.0, 1.0)
 		r.unrest = saved.get("unrest") == true
 		r.control = saved.get("control") if saved.get("control") is String else r.control

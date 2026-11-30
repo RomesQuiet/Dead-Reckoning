@@ -6,6 +6,7 @@ extends CharacterBody3D
 const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const Save := preload("res://src/sim/save.gd")
+const Word := preload("res://src/sim/word.gd")
 const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
 var respawn_point := Vector3.ZERO  ## the real game moves it onto the generated start island (world_gen.gd)
 const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
@@ -20,7 +21,7 @@ const GRAB_ESCAPE := 6  ## presses of attack/jump to break free
 const KNOCKDOWN_TIME := 1.4  ## seconds on the ground
 const INDOOR_PITCH := -1.3  ## radians: indoors the camera looks almost straight down, from above the walls
 const INDOOR_ARM := 4.5  ## camera distance indoors: high enough to clear walls (3.5-4.5 m) with the roof hidden
-const BOUNTY_PER_REPUTATION := 4.0  ## coins on your head per reputation point the law loses for you
+const BOUNTY_PER_REPUTATION := 5000.0  ## coins on your head per reputation point the law loses for you (one beating ~75,000)
 
 @export_group("Movement")
 @export var walk_speed: float = 5.0
@@ -79,6 +80,8 @@ var stash: Dictionary = {}  ## {item id: count} in the chest at home
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
 var home := ""  ## node name of the house you own ("" = none)
 var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/sim/asks.gd), + "state"
+var word: Dictionary = Word.empty()  ## your deeds as they spread from island to island (src/sim/word.gd), saved
+var pirate_fame := 0.0  ## navy bounty already added for your pirate rank (data/factions.json "pirate_bounty")
 var job: Dictionary = {}  ## the job you're doing (src/view/errands.gd; saved via Errands.job_state)
 var indoors: Node3D = null  ## the house you're in (Errands.house_at), or null
 var _indoor_check_left := 0.0
@@ -474,13 +477,55 @@ func knock_down() -> void:
 func change_reputation(faction_id: String, delta: float) -> void:
 	reputation[faction_id] = reputation.get(faction_id, 0.0) + delta
 	var gen := get_tree().get_first_node_in_group("world_gen")
-	if gen and gen.politics.factions.has(faction_id):
-		SaveGame.say(tr("%s: reputation %+d") % [gen.politics.factions[faction_id].name.capitalize(), int(delta)])
-		var kind: String = gen.politics.factions[faction_id].kind
-		if delta < 0.0 and kind in ["navy", "government", "kingdom"]:  # the law puts a price on you (D5); crews and rebels settle it themselves
-			var law := "navy" if kind == "government" else faction_id
-			bounty[law] = bounty.get(law, 0.0) - delta * BOUNTY_PER_REPUTATION
-			SaveGame.say(tr("Your bounty with %s is now %d coins.") % [gen.politics.factions[law].name.capitalize(), int(bounty[law])])
+	if gen == null or not gen.politics.factions.has(faction_id):
+		return
+	SaveGame.say(tr("%s: reputation %+d") % [gen.politics.factions[faction_id].name.capitalize(), int(delta)])
+	add_deed(faction_id, delta, 0.0, "")  # they know here now; elsewhere when word gets there
+	var kind: String = gen.politics.factions[faction_id].kind
+	if delta < 0.0 and kind in ["navy", "government", "kingdom"]:  # the law puts a price on you (D5); crews and rebels settle it themselves
+		var law := "navy" if kind == "government" else faction_id
+		var price := -delta * BOUNTY_PER_REPUTATION
+		bounty[law] = bounty.get(law, 0.0) + price
+		add_deed(law, 0.0, price, "")
+		SaveGame.say(tr("Your bounty with %s is now %d coins.") % [gen.politics.factions[law].name.capitalize(), int(bounty[law])])
+	_pirate_fame()
+
+
+## Joins a faction (they took you in). The people here know at once; everyone else when word arrives.
+func join_faction(faction_id: String) -> void:
+	if faction_id in member_of:
+		return
+	member_of.append(faction_id)
+	add_deed("", 0.0, 0.0, faction_id)
+	_pirate_fame()
+
+
+## Something you did that people will talk about: it starts where you are and spreads (src/sim/word.gd).
+func add_deed(faction_id: String, rep: float, price: float, joined: String) -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var where: String = gen.island_on(global_position) if gen else ""
+	word.deeds.append(Word.deed(faction_id, rep, price, joined, where, global_position, World.clock.minutes))
+	if gen:
+		gen.refresh_known()
+
+
+## A pirate's name grows with their rank in the crew: the navy prices it (data/factions.json "pirate_bounty").
+func _pirate_fame() -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null:
+		return
+	var fame := 0.0
+	for f: String in member_of:
+		if gen.politics.factions.has(f) and gen.politics.factions[f].kind == "pirates":
+			for step: Array in gen.faction_config.get("pirate_bounty", []):
+				if reputation.get(f, 0.0) >= float(step[0]):
+					fame = maxf(fame, float(step[1]))
+	if fame > pirate_fame:
+		var more := fame - pirate_fame
+		pirate_fame = fame
+		bounty["navy"] = bounty.get("navy", 0.0) + more
+		add_deed("navy", 0.0, more, "")
+		SaveGame.say(tr("Word of your crew is spreading: the navy will put %d coins on your head.") % int(more))
 
 
 ## Conversations shouldn't start while you're grabbed, down or fighting.
@@ -514,7 +559,8 @@ func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
-		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until}
+		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
+		"word": word.duplicate(true), "pirate_fame": pirate_fame}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -556,6 +602,8 @@ func load_state(data: Dictionary) -> void:
 				asks[g] = a
 	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
 	rent_until = Save.number(data.get("rent_until"), -1.0)
+	word = Word.from_save(data.get("word"))
+	pirate_fame = maxf(Save.number(data.get("pirate_fame"), 0.0), 0.0)
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:

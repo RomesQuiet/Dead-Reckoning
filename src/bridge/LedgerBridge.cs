@@ -61,7 +61,12 @@ public partial class LedgerBridge : RefCounted
     public double Price(Dictionary r) => Sim.Ledger.Price(ToRegion(r));
     public double WageFactor(Dictionary r) => Sim.Ledger.WageFactor(ToRegion(r));
     public string TalkLine(Dictionary r, double now) => Sim.Ledger.TalkLine(ToRegion(r), now);
-    public string RumorFromElsewhere(Dictionary regions, string here, double now) => Sim.Ledger.RumorFromElsewhere(Read(regions), here, now);
+    public string RumorFromElsewhere(Dictionary regions, string here, double now, Dictionary delays)
+    {
+        var d = new System.Collections.Generic.Dictionary<string, double>();
+        foreach (var k in delays.Keys) d[k.AsString()] = delays[k].AsDouble();
+        return Sim.Ledger.RumorFromElsewhere(Read(regions), here, now, d);
+    }
 
     static List<Sim.Region> Read(Dictionary regions)
     {

@@ -37,4 +37,4 @@ static func reward(ask: Dictionary, giver_coins: float) -> Dictionary:
 		"food":
 			return {"opinion": 20.0, "coins": 0}
 		_:
-			return {"opinion": 18.0, "coins": mini(int(giver_coins), 10)}
+			return {"opinion": 18.0, "coins": mini(int(giver_coins), 500)}

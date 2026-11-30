@@ -53,3 +53,4 @@
 - **Start island fixed (2026-11-30):** villagers (6-9), square, notice board; the brute is on a named beach with a distance + map marker. Test runner no longer hangs (50-minute hang = leftover AI server holding the pipe). F1 = cheats.
 - **C1 done (2026-11-30):** the Ledger runs in C# (exact match with the old GDScript one, then deleted). **Open the project with Godot_mono.app from now on** (the plain Godot.app can't load C#). Next: C2, port factions, Living, trade, asks, traits, memory, worldgen one at a time the same way.
 - **C2 done (2026-11-30):** Living + factions run in C# (exact match, then the GDScript rules were deleted). Next: government officials + rebels you can join, and reputation from jobs/favours; then C3 (people as C# data, worldgen + trade/asks move then).
+- **Info rule + factions + money x50 (2026-11-30):** see IDEAS. Next: C3 (people as C# data), then C4 (the bigger economy: many goods, businesses, ships with cargo).

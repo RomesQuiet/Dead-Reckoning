@@ -88,3 +88,14 @@ func run() -> void:
 	brawler._set_action("idle")
 	brawler.global_position = Vector3(0, 0, -60)
 	check(map.travel("start") == "" and player.global_position.length() < 60.0, "travel back to Start Island")
+	# The map shows what you SAW there (the information rule), not live numbers from afar.
+	var seen: Dictionary = world.seen.get(target.id, {})
+	check(not seen.is_empty() and seen.population == gen.ledger[target.id].population, "being there, you see how it is: the map remembers it (pop %s)" % seen.get("population"))
+	var real_pop: int = gen.ledger[target.id].population
+	player.global_position = Vector3(0, 3, 0)  # (back home)
+	await wait(5)
+	gen.ledger[target.id].population = real_pop + 999  # it changes while you're away...
+	await wait(70)
+	check(world.seen[target.id].population == real_pop, "...the map still shows what you saw, not what it is now (nobody told you)")
+	gen.ledger[target.id].population = real_pop
+

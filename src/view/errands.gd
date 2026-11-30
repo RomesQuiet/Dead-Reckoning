@@ -20,6 +20,8 @@ const NavyPatrol := preload("res://src/view/navy_patrol.gd")
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
 const CREW_BOARD := 40.0  ## crew this close to the boat step aboard with you
+const JOB_REP := 5.0  ## reputation with the boss's faction for a job done (another way in besides fighting their enemies)
+const FAVOUR_REP := 8.0  ## ... and for a favour done
 const RENT_WEEK := 7.0 * 1440.0  ## game minutes a week's rent lasts
 const WANTED_FACE := "Stranger in a green cloak"  ## the player has no name yet: posters describe you
 
@@ -99,7 +101,7 @@ func choices_for(npc: Node) -> Array:
 	elif not npc.aboard and npc.navigation <= 0.0 and Social.is_friend(npc.memory.opinion_of("player")):
 		out.append({"text": "Join my crew.", "call": _invite.bind(npc)})
 	var f: String = npc.faction
-	if f != "" and p.bounty.get(f, 0.0) >= 1.0:
+	if f != "" and _known_bounty(npc) >= 1.0:
 		out.append({"text": tr("I want to pay off my bounty (%d coins).") % _bounty_price(npc), "call": _pay_bounty.bind(npc)})
 	return out
 
@@ -204,6 +206,8 @@ func _job_tick() -> void:
 		p.coins += int(j.pay)
 		boss.coins = maxf(boss.coins - float(j.pay), 0.0)  # it's their money
 		boss.memory.remember("worked_for_me", "player", 6.0)
+		if boss.faction != "":
+			p.change_reputation(boss.faction, JOB_REP)  # you did their people a service: it gets around
 		Living.write(boss, World.clock.minutes, "hired the newcomer for a job, and they did it well")
 		boss.say_line(tr(j.done), 5.0)
 		SaveGame.say(tr("Job done: +%d coins.") % int(j.pay))
@@ -414,6 +418,8 @@ func _finish(npc: Node) -> void:
 		npc.coins = maxf(npc.coins - float(coins), 0.0)
 	p.coins += coins
 	npc.memory.remember("helped_me", "player", float(r.opinion))  # strong enough to spread as a rumor
+	if npc.faction != "":
+		p.change_reputation(npc.faction, FAVOUR_REP)
 	p.asks.erase(npc.id)
 	_say(npc, "You did it! I won't forget this.")
 	SaveGame.say(tr("Favour done for %s.") % npc.real_name + (tr("  +%d coins") % coins if coins > 0 else ""))
@@ -519,15 +525,27 @@ func _pay_bounty(npc: Node) -> void:
 		_say(npc, tr("%d coins, and you've got %d. Come back with the money, or don't come back.") % [cost, p.coins])
 		return
 	p.coins -= cost
-	p.bounty.erase(f)
-	p.reputation[f] = maxf(p.reputation.get(f, 0.0), 0.0)  # a clean slate, not a friend
+	var cleared := _known_bounty(npc)  # only what they know of: a crime whose news hasn't arrived yet comes back later
+	p.bounty[f] = maxf(p.bounty.get(f, 0.0) - cleared, 0.0)
+	if p.bounty[f] < 1.0:
+		p.bounty.erase(f)
+	var known_rep: float = _gen().known_at(_gen().island_of(npc)).rep.get(f, 0.0)
+	var slate := maxf(-known_rep, 0.0)  # a clean slate, not a friend
+	p.reputation[f] = p.reputation.get(f, 0.0) + slate
+	p.add_deed(f, slate, -cleared, "")  # paid here; the news travels like everything else
 	_say(npc, "Paid in full. Your poster comes down. Don't make me put it back up.")
 
 
 ## What clearing your bounty costs with this soldier: a greedy one takes a "fee" (70%) and looks the other way.
 func _bounty_price(npc: Node) -> int:
-	var full := int(_player().bounty.get(npc.faction, 0.0))
+	var full := int(_known_bounty(npc))
 	return int(full * 0.7) if Traits.of(npc.traits, "greed") >= Traits.GREEDY else full
+
+
+## The bounty this soldier's people know about (word travels: their island's knowledge, not your total).
+func _known_bounty(npc: Node) -> float:
+	var gen := _gen()
+	return gen.known_at(gen.island_of(npc)).bounty.get(npc.faction, 0.0) if gen else 0.0
 
 
 ## Who pays for your head on `island`: its ruler's soldiers (the navy for the government). "" = nobody.
@@ -544,7 +562,7 @@ func _posters() -> void:
 	var gen := _gen()
 	for board: Node in get_tree().get_nodes_in_group("poster"):
 		var f := law_of(board.get_meta("island", ""))
-		var amount := int(p.bounty.get(f, 0.0))
+		var amount := int(gen.known_at(board.get_meta("island", "")).bounty.get(f, 0.0))  # what's known on THIS island
 		var label: Label3D = board.get_node("Poster")
 		if amount > 0:
 			label.text = "%s\n%s\n%d %s\n- %s -" % [tr("WANTED"), tr(WANTED_FACE), amount, tr("coins"), gen.politics.factions[f].name.capitalize()]
@@ -558,8 +576,10 @@ func _posters() -> void:
 func _patrol_tick() -> void:
 	var p := _player()
 	var gen := _gen()
-	if p._boat == null or gen == null or p.bounty.get("navy", 0.0) < float(gen.faction_config.patrol.bounty) or get_tree().get_first_node_in_group("navy_patrol"):
+	if p._boat == null or gen == null or get_tree().get_first_node_in_group("navy_patrol"):
 		return
+	if gen.known_at(gen.island_near(p._boat.global_position)).bounty.get("navy", 0.0) < float(gen.faction_config.patrol.bounty):
+		return  # the navy in these waters hasn't heard of you (yet)
 	var back := Vector3(p._boat.global_basis.z.x, 0, p._boat.global_basis.z.z).normalized()  # behind the boat
 	var at: Vector3 = p._boat.global_position + back * float(gen.faction_config.patrol.spawn_at)
 	if gen.terrain.terrain.height(at.x, at.z) > -1.0:

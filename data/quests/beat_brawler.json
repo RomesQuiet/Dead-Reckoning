@@ -4,8 +4,18 @@
 	"title": "The Brawler",
 	"text": "Mira asked you to deal with the purple brute scaring the fish on Start Island.",
 	"giver": "Mira",
-	"start_when": {"has": ["promised_help"]},
-	"done_when": {"has": ["defeated_brawler"]},
-	"reward": {"kept_promise": 15},
-	"coins": 40
+	"start_when": {
+		"has": [
+			"promised_help"
+		]
+	},
+	"done_when": {
+		"has": [
+			"defeated_brawler"
+		]
+	},
+	"reward": {
+		"kept_promise": 15
+	},
+	"coins": 2000
 }

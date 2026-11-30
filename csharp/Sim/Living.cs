@@ -132,7 +132,7 @@ namespace Sim
 
     public static class Living
     {
-        public const double FoodPrice = 3.0;
+        public const double FoodPrice = 150.0;  // x50 money scale (2026-11-30)
         public const double LendOpinion = 15.0;  // a lender must think at least this well of the borrower
         public const double RepayAt = 3.0;  // pay a debt back once you have this many meals' worth of coins
         public const double MeetingsPerHour = 0.35;  // per awake person

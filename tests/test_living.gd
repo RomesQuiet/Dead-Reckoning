@@ -13,7 +13,7 @@ func _person(id: String, role: String, coins: float, traits: Dictionary) -> Livi
 	p.real_name = id.capitalize()
 	p.island = "Testa Isle"
 	p.role = role
-	p.coins = coins
+	p.coins = coins * 50.0  # (the x50 money scale: test amounts are written in the old units)
 	p.traits = traits
 	p.memory = Memory.new()
 	p.memory.now = 600.0
@@ -30,20 +30,20 @@ func run() -> void:
 	var vera := _person("vera", "trader", 50, kind)
 	ana.doing = "eat"
 	Living.step([ana, vera], 720.0, 0.1, rng)
-	check(ana.coins == 7.0 and vera.coins == 53.0 and ana.life_log[-1].text == "bought a meal from Vera", "a meal costs 3 coins, paid to the trader")
+	check(ana.coins == 350.0 and vera.coins == 2650.0 and ana.life_log[-1].text == "bought a meal from Vera", "a meal costs 150 coins, paid to the trader")
 	Living.step([ana, vera], 730.0, 0.1, rng)
-	check(ana.coins == 7.0, "one meal a day")
+	check(ana.coins == 350.0, "one meal a day")
 
 	# Broke: a friend lends; you pay back once you can.
 	var bram := _person("bram", "farmer", 0, kind)
 	bram.doing = "eat"
 	vera.memory.remember("chatted", "bram", 20)
 	Living.step([bram, vera], 720.0, 0.1, rng)
-	check(bram.debts.get("vera") == 3.0 and vera.life_log[-1].text.begins_with("lent Bram"), "broke Bram borrows 3 coins from Vera, who likes him")
-	bram.coins = 20.0
+	check(bram.debts.get("vera") == 150.0 and vera.life_log[-1].text.begins_with("lent Bram"), "broke Bram borrows 150 coins from Vera, who likes him")
+	bram.coins = 1000.0
 	bram.doing = "work"
 	Living.step([bram, vera], 900.0, 0.1, rng)
-	check(bram.debts.is_empty() and bram.coins == 17.0 and vera.memory.has_about("paid_me_back", "bram"), "with money again he pays her back")
+	check(bram.debts.is_empty() and bram.coins == 850.0 and vera.memory.has_about("paid_me_back", "bram"), "with money again he pays her back")
 	var joss := _person("joss", "thug", 0, {"kindness": 0.1, "aggression": 0.9})
 	joss.doing = "eat"
 	Living.step([joss, vera], 720.0, 0.1, rng)
@@ -62,7 +62,7 @@ func run() -> void:
 	var fights := 0
 	for i in 10:
 		fights += 1 if Living.meet(kai, otto, 800.0, rng).get("kind") == "fight" else 0
-	check(fights > 0 and kai.coins + otto.coins == 40.0, "enemies with a temper fight; the loser loses coins to the winner (%d fights)" % fights)
+	check(fights > 0 and kai.coins + otto.coins == 2000.0, "enemies with a temper fight; the loser loses coins to the winner (%d fights)" % fights)
 
 	# What they say comes from their day.
 	check(Living.news_line(bram, 900.0).begins_with("I paid Vera back"), "news line: \"%s\"" % Living.news_line(bram, 900.0))

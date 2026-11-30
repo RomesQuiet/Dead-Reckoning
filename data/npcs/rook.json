@@ -2,14 +2,23 @@
 	"id": "rook",
 	"name": "Captain Rook",
 	"model": "res://assets/models/kaykit/Barbarian.glb",
-	"coins": 80,
-	"wage": 5,
+	"coins": 4000,
+	"wage": 250,
 	"grab_chance": 0.2,
 	"knockdown_chance": 0.3,
 	"barks": {
-		"stranger": ["Mind the ropes, landlubber.", "Harbor's busy. Don't get in my way."],
-		"trouble": ["You've got some nerve showing your face here.", "Keep walking, before I make you."],
-		"friend": ["Ahoy! Good {time_of_day} to you.", "Fair winds, friend."]
+		"stranger": [
+			"Mind the ropes, landlubber.",
+			"Harbor's busy. Don't get in my way."
+		],
+		"trouble": [
+			"You've got some nerve showing your face here.",
+			"Keep walking, before I make you."
+		],
+		"friend": [
+			"Ahoy! Good {time_of_day} to you.",
+			"Fair winds, friend."
+		]
 	},
 	"color": "#26335e",
 	"traits": {

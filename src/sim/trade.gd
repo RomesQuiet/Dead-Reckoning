@@ -82,6 +82,6 @@ static func house_price(jobs: Dictionary, region: Dictionary) -> int:
 	return int(round(float(jobs.house_price) * wage / 10.0)) * 10
 
 
-## A week's rent for the same house: a tenth of its price (at least 5 coins).
+## A week's rent for the same house: a fifth of its price (at least 250 coins).
 static func rent_price(jobs: Dictionary, region: Dictionary) -> int:
-	return maxi(house_price(jobs, region) / 10, 5)
+	return maxi(house_price(jobs, region) / 5, 250)

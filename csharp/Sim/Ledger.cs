@@ -60,11 +60,12 @@ namespace Sim
     public static class Ledger
     {
         public const double FoodPerPerson = 1.0;  // food units a person eats per day
-        public const double BasePrice = 3.0;  // coins per meal when food is normal
+        public const double BasePrice = 150.0;  // coins per meal when food is normal (x50 money scale, 2026-11-30)
         public const double TradeShare = 0.25;  // share of a surplus traders ship each day
         public const double UnrestMood = 0.25;  // below this mood a region turns restless
         public const double LeaveShare = 0.03;  // share of a suffering region's people who leave per day
-        public const double BetterBy = 0.2;  // people only move to a region this much happier (mood) that has food
+        public const double BetterBy = 0.2;
+        public const double WealthFloor = 25.0;  // coins per person an island never drops below  // people only move to a region this much happier (mood) that has food
 
         /// <summary>The starting numbers of every island. order = the islands' order (results keep it).</summary>
         public static List<Region> Create(IList<IslandInfo> islands, IDictionary<string, RegionTemplate> templates, long seed)
@@ -115,9 +116,9 @@ namespace Sim
                     growth = 0.002 * days;
                 }
                 r.Population = r.Population > 0 ? Math.Max(RoundAway(r.Population * (1.0 + growth)), 0) : 0;
-                r.Wealth = Math.Max(r.Wealth * (1.0 + (stockDays > 5.0 ? 0.003 : -0.004) * days), 0.5);
+                r.Wealth = Math.Max(r.Wealth * (1.0 + (stockDays > 5.0 ? 0.003 : -0.004) * days), WealthFloor);
                 // Mood drifts toward what life is like: food first, then money (which can't buy food that isn't there).
-                double target = Math.Clamp(0.15 + Math.Clamp(stockDays / 15.0, 0.0, 0.6) + Math.Clamp(r.Wealth / 100.0, 0.0, 0.25)
+                double target = Math.Clamp(0.15 + Math.Clamp(stockDays / 15.0, 0.0, 0.6) + Math.Clamp(r.Wealth / 5000.0, 0.0, 0.25)
                     - (stockDays < 1.0 ? 0.35 : 0.0), 0.0, 1.0);
                 r.Mood = Lerp(r.Mood, target, Math.Clamp(0.3 * days, 0.0, 1.0));
                 r.Unrest = r.Mood < UnrestMood && r.Population > 0;
@@ -191,7 +192,7 @@ namespace Sim
             r.Population > 0 ? BasePrice * Math.Clamp(10.0 / Math.Max(Stock(r), 0.1), 0.7, 4.0) : BasePrice;
 
         /// <summary>How much a wage is worth here (Living: wage per hour x this).</summary>
-        public static double WageFactor(Region r) => Math.Clamp(r.Wealth / 40.0, 0.4, 2.5);
+        public static double WageFactor(Region r) => Math.Clamp(r.Wealth / 2000.0, 0.4, 2.5);
 
         /// <summary>One line someone from here would say about their island (news first, then how things are).</summary>
         public static string TalkLine(Region r, double now)
@@ -208,18 +209,20 @@ namespace Sim
             return "";
         }
 
-        /// <summary>The news a trader hears from other islands: the most recent item anywhere else.
-        /// regions in their stored order (ties go to the first).</summary>
-        public static string RumorFromElsewhere(IList<Region> regions, string here, double now)
+        /// <summary>The news a trader hears from other islands: the most recent item anywhere else that a ship could
+        /// have brought by now (delays: minutes from each region id to here). regions in stored order (ties: the first).</summary>
+        public static string RumorFromElsewhere(IList<Region> regions, string here, double now, IDictionary<string, double> delays = null)
         {
             News best = null;
             foreach (var r in regions)
             {
                 if (r.Id == here)
                     continue;
+                double delay = delays != null && delays.TryGetValue(r.Id, out var dl) ? dl : 0.0;  // the ship has to get here first
                 foreach (var n in r.News)
                 {
-                    if (now - n.Minutes < 2880.0 && (best == null || n.Minutes > best.Minutes))
+                    double age = now - n.Minutes - delay;
+                    if (age >= 0.0 && age < 2880.0 && (best == null || n.Minutes > best.Minutes))
                         best = n;
                 }
             }

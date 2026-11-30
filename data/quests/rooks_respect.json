@@ -3,8 +3,18 @@
 	"title": "Rook's Respect",
 	"text": "You insulted Captain Rook. Only beating him in a fight will earn his respect now.",
 	"giver": "Rook",
-	"start_when": {"has": ["insulted"]},
-	"done_when": {"has": ["defeated_rook"]},
-	"reward": {"earned_respect": 10},
-	"coins": 60
+	"start_when": {
+		"has": [
+			"insulted"
+		]
+	},
+	"done_when": {
+		"has": [
+			"defeated_rook"
+		]
+	},
+	"reward": {
+		"earned_respect": 10
+	},
+	"coins": 3000
 }

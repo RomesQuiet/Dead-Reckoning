@@ -70,7 +70,9 @@ func run() -> void:
 			trader = p
 	if trader:
 		trader.life_log.clear()
-		check(gen.news_for(trader).begins_with("They say:"), "a trader from another island passes it on: \"%s\"" % gen.news_for(trader))
+		check(not gen.news_for(trader).contains(region.name), "a trader on another island hasn't heard yet: no ship has brought it (\"%s\")" % gen.news_for(trader))
+		w.clock.minutes += 1440.0  # a day later: ships have sailed (news stays fresh for two days)
+		check(gen.news_for(trader).begins_with("They say:"), "a day later a trader from another island passes it on: \"%s\"" % gen.news_for(trader))
 
 	# Saved and loaded.
 	var saves: Node = root.get_node("SaveGame")
