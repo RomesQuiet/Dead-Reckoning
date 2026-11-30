@@ -105,8 +105,8 @@ func _process(_delta: float) -> void:
 	_sail.rotation.y = (1.0 - trim) * 1.2 * (1.0 if World.wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
 
 
-## The barrier: a storm wall rings the sea. Inside it the wind throws the boat back toward the middle and
-## batters the hull. What lies beyond is for the story to decide (IDEAS.md).
+## The barrier: a cursed storm wall rings the sea (the fixed heart of the story: uncover why, spec §9).
+## Inside it the wind throws the boat back toward the middle and batters the hull.
 func _storm(flat: Vector2, delta: float) -> void:
 	var into := flat.length() - STORM_START
 	_storm_said -= delta
@@ -121,7 +121,7 @@ func _storm(flat: Vector2, delta: float) -> void:
 		_storm_damage -= int(_storm_damage)
 	if driver and _storm_said <= 0.0:
 		_storm_said = 6.0
-		SaveGame.say(tr("The storm wall throws you back. Nobody knows what lies beyond it..."))
+		SaveGame.say(tr("The cursed storm throws you back. Nobody knows what lies beyond it..."))
 
 
 func take_damage(amount: int) -> void:

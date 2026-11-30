@@ -96,7 +96,9 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 
 **Est.:** 450–800 h.
 
-## Phase 3 — Content & story — target: 2030 – 2033
+## Phase 3 — Content & story
+
+**Decided 2026-11-30:** the storm wall around the sea is a **curse**; the player's purpose is to **uncover the world's mysteries**. Fixed story = the curse + its core lore; ~99% of what is left to discover is **generated from the seed** (mysteries, quests, people's stories), with many purposes and endless paths. Built only after the Phase 2 mechanics + simulation. — target: 2030 – 2033
 
 | # | Milestone |
 |---|-----------|
@@ -120,6 +122,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-30: Story direction: the storm wall is a curse; uncover the world's mysteries; fixed curse + ~99% generated; mechanics + simulation first.
 - 2026-11-30: M2.1d: generated start island, fully generated real game, storm-wall barrier, talk button, discovered names/traits.
 - 2026-11-30: M2.1c map + fast travel + last-seen people built.
 - 2026-11-30: M2.1 big islands v1 (terrain + streaming). Map + fast travel added as M2.1c; island identity M2.1b and lives-that-match-the-talk M2.3c recorded. Test runner now fails any test that prints a SCRIPT ERROR.
