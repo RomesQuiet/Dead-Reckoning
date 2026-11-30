@@ -52,10 +52,11 @@ func run() -> void:
 		await _quiet(30)
 	check(not gen._bg.has(row), "walk away and their body goes")
 	check(world.met_people.has(one_id) and world.met_people[one_id].name == one_name, "...and the map still shows where you last saw them (%s)" % world.met_people.get(one_id, {}).get("name", "?"))
+	pop.Finish()  # (never read the many while their tick runs)
 	var kept: Dictionary = pop.Person(row).state
-	check(kept.memory.any(func(e: Dictionary) -> bool: return e.about == "player" and e.event == "helped_me") and kept.coins == 4321.0, "...but they still remember you, and their purse is theirs")
+	check(kept.memory.any(func(e: Dictionary) -> bool: return e.about == "player" and e.event == "helped_me") and absf(kept.coins - 4321.0) < 1500.0, "...but they still remember you, and their purse is theirs (%d: they've lived a little since)" % kept.coins)
 	var again: Node3D = gen._spawn(row, Vector3(at.x, gen.terrain.terrain.height(at.x, at.y) + 0.5, at.y))
-	check(again != null and again.memory.has_about("helped_me", "player") and again.coins == 4321.0, "come back and they're the same person (they remember you)")
+	check(again != null and again.memory.has_about("helped_me", "player") and again.coins == kept.coins, "come back and they're the same person (they remember you, same purse)")
 	# Time passes for everyone, on their own thread.
 	var far: Array = range(0, pop.Count, 97).filter(func(i: int) -> bool: return not gen._bg.has(i))  # people with no body
 	var before: Array = far.map(func(i: int) -> String: return JSON.stringify(pop.Person(i).state))

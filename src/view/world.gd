@@ -63,6 +63,9 @@ func load_state(data: Dictionary) -> void:
 					and v.get("ruler") is String and v.get("color") is String:
 				seen[id] = {"population": v.population, "stock": v.stock, "mood": v.mood, "unrest": v.get("unrest") == true,
 					"ruler": v.ruler, "color": v.color, "minutes": v.minutes}
+				var pr: Variant = v.get("prices")
+				if pr is Dictionary and ["food", "timber", "iron", "cloth"].all(func(k: String) -> bool: return pr.get(k) is float or pr.get(k) is int):
+					seen[id].prices = {"food": float(pr.food), "timber": float(pr.timber), "iron": float(pr.iron), "cloth": float(pr.cloth)}
 	met_people = {}
 	var saved_met: Variant = data.get("met_people")
 	if saved_met is Dictionary:

@@ -1,0 +1,64 @@
+{
+	"_about": "Phase 1.7 C4: trade goods with a market on every island (csharp/Sim/Market.cs). Food (fish, crops) stays the Ledger's food; these are the rest. Each day an island MAKES made_per_worker per person in the job 'made_by' (the population's real job counts, x the biome's bonus) and USES used_per_person per islander. price = base_price x clamp(keep_days of use / stock, 0.4, 5): scarce = dear. Ships carry spare stock (more than keep_days) to the island paying most. Shop items are made of goods (data/items.json 'good'/'units'), so buying them takes stock and moves the price.",
+	"goods": {
+		"timber": {
+			"name": "Timber",
+			"base_price": 80,
+			"made_by": "woodcutter",
+			"made_per_worker": 6.0,
+			"used_per_person": 0.15,
+			"keep_days": 15
+		},
+		"iron": {
+			"name": "Iron",
+			"base_price": 300,
+			"made_by": "miner",
+			"made_per_worker": 2.0,
+			"used_per_person": 0.03,
+			"keep_days": 20
+		},
+		"cloth": {
+			"name": "Cloth",
+			"base_price": 150,
+			"made_by": "weaver",
+			"made_per_worker": 3.0,
+			"used_per_person": 0.06,
+			"keep_days": 15
+		}
+	},
+	"biome_bonus": {
+		"_about": "x production by island biome (a volcanic island has the iron, a forested one the timber)",
+		"tropical": {
+			"timber": 1.2,
+			"cloth": 1.3
+		},
+		"temperate": {
+			"timber": 1.5,
+			"cloth": 1.1
+		},
+		"autumn": {
+			"timber": 1.6
+		},
+		"snowy": {
+			"timber": 1.2,
+			"iron": 1.3,
+			"cloth": 0.6
+		},
+		"desert": {
+			"timber": 0.2,
+			"iron": 1.2,
+			"cloth": 1.4
+		},
+		"volcanic": {
+			"timber": 0.5,
+			"iron": 2.5
+		},
+		"swamp": {
+			"timber": 0.8,
+			"cloth": 0.7
+		}
+	},
+	"switch_chance_per_day": 0.05,
+	"switch_better_by": 1.4,
+	"_jobs": "Jobs react: on their turn, a producer may (switch_chance_per_day) look at what each trade pays on their island (its good's price x output) and switch if another pays switch_better_by times more. A trader with no coins left closes shop (becomes a farmer); an island with no trader gets one (its richest)."
+}

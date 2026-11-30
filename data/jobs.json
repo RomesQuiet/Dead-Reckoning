@@ -61,6 +61,30 @@
 			"count": 3,
 			"pay": 900,
 			"done": "Delivered, and unopened. The Government notices such things."
+		},
+		"woodcutter": {
+			"task": "Haul the logs I felled down to the yard: %d of them.",
+			"thing": "log",
+			"color": "#7a5230",
+			"count": 4,
+			"pay": 800,
+			"done": "Good back on you. Here's your pay."
+		},
+		"miner": {
+			"task": "Carry these ore sacks up to the cart: %d sacks.",
+			"thing": "ore sack",
+			"color": "#5a5a60",
+			"count": 3,
+			"pay": 1000,
+			"done": "Heavy work. You've earned this."
+		},
+		"weaver": {
+			"task": "Fetch the bolts of cloth from the drying racks: %d bolts.",
+			"thing": "cloth bolt",
+			"color": "#d8c0a0",
+			"count": 3,
+			"pay": 700,
+			"done": "Not a speck of mud on them. Thank you."
 		}
 	},
 	"no_work": "Work? Not today. Try someone who fishes or farms, or a trader.",

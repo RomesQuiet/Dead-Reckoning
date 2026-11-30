@@ -446,6 +446,15 @@ namespace Sim
         static LivingEvent Sell(Person p, Island isl, Region region, double foodPrice, double minutes)
         {
             double units = p.Goods.Get(p.Produces);
+            var good = Market.Spec.Good(p.Produces);
+            if (good != null)  // C4: timber, iron, cloth go to the island's market at its price (its stock counts their work already)
+            {
+                double paid = units * (region != null ? Market.Price(good, region) : good.BasePrice) * 0.5;
+                p.Goods.Set(p.Produces, 0.0);
+                p.Coins += paid;
+                Write(p, minutes, $"sold {(long)units} {p.Produces} at the market");
+                return new LivingEvent().Add("kind", "sold").Add("who", p.Id).Add("to", "market").Add("units", units);
+            }
             double pay = units * foodPrice * 0.5;
             Person trader = null;
             for (int i = isl.Traders.Count - 1; i >= 0; i--)  // the last one who can pay (same pick as scanning them all)

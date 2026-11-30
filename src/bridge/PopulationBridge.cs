@@ -62,6 +62,19 @@ public partial class PopulationBridge : RefCounted
 
     public void Finish() => _pop.Finish();
 
+    /// <summary>{island: {job: share}}: the job mix after the last tick (the markets make goods from it).</summary>
+    public Dictionary Shares()
+    {
+        var out_ = new Dictionary();
+        foreach (var kv in _pop.Shares)
+        {
+            var mix = new Dictionary();
+            foreach (var j in kv.Value) mix[j.Key] = j.Value;
+            out_[kv.Key] = mix;
+        }
+        return out_;
+    }
+
     /// <summary>Awake people without a body near (x, z): [row index].</summary>
     public Array Nearby(double x, double z, double radius, int max)
     {

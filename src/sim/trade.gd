@@ -5,6 +5,7 @@ extends RefCounted
 
 const Ledger := preload("res://src/sim/ledger.gd")
 const Traits := preload("res://src/sim/traits.gd")
+const Market := preload("res://src/sim/market.gd")
 
 
 ## The job `role` offers here: {"task", "thing", "color", "count", "pay", "done"} or {} if that role has none.
@@ -26,6 +27,8 @@ static func price(items: Dictionary, item: String, region: Dictionary, seller: D
 	if it.kind == "food":
 		var meal: float = Ledger.price(region) if not region.is_empty() else Ledger.BASE_PRICE
 		return maxi(int(ceil(meal * float(it.meals) * f)), 1)
+	if it.has("good"):  # made of a trade good: its price on this island's market (C4)
+		return maxi(int(round(float(it.units) * Market.price(region, it.good) * f)), 1)
 	return maxi(int(round(float(it.price) * f)), 1)
 
 
@@ -40,6 +43,8 @@ static func buy(items: Dictionary, item: String, region: Dictionary, coins: int,
 	if cost > coins:
 		return -1
 	bag[item] = int(bag.get(item, 0)) + 1
+	if items.items[item].has("good"):
+		Market.take(region, items.items[item].good, float(items.items[item].units))  # a run on the market: the price rises
 	return coins - cost
 
 
@@ -47,8 +52,11 @@ static func buy(items: Dictionary, item: String, region: Dictionary, coins: int,
 static func sell(items: Dictionary, item: String, region: Dictionary, bag: Dictionary, buyer: Dictionary = {}) -> int:
 	if int(bag.get(item, 0)) <= 0:
 		return 0
+	var got := sell_price(items, item, region, buyer)
 	take(bag, item)
-	return sell_price(items, item, region, buyer)
+	if items.items[item].has("good"):
+		Market.take(region, items.items[item].good, -float(items.items[item].units))  # back on the market
+	return got
 
 
 static func take(bag: Dictionary, item: String) -> void:

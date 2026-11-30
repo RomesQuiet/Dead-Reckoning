@@ -248,6 +248,7 @@ namespace Sim
                     target.Food -= food;
                     target.Wealth *= 0.95;
                     target.Mood = Math.Clamp(target.Mood - 0.1, 0.0, 1.0);
+                    Market.Plunder(target, 0.1);  // C4: they take goods too (prices there jump)
                     crew.Wealth += coins;
                     crew.Strength *= 0.97;
                     AddNews(target, minutes, "raid", $"{Capitalize(crew.Name)} raided {target.Name} and sailed off with food and coin.");

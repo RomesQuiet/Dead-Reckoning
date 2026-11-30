@@ -12,6 +12,9 @@ const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Word := preload("res://src/sim/word.gd")
 const Traits := preload("res://src/sim/traits.gd")
+const Market := preload("res://src/sim/market.gd")
+const MerchantShip := preload("res://src/view/merchant_ship.gd")
+const SHIPS_MAX := 6  ## merchant ships on the sea at once (looks only: the cargo already changed hands)
 const HazardsView := preload("res://src/view/hazards.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
@@ -62,6 +65,11 @@ func build_seed(seed: int) -> void:
 	var config := Data.load_json("res://data/worldgen.json")
 	world = WorldGen.generate(seed, config, generate_start)
 	ledger = Ledger.create(world.islands, config, seed)
+	Market.set_spec(Data.load_json("res://data/goods.json"))
+	for i in world.islands.size():  # what each island's land is good for (C4 markets)
+		var rid: String = world.islands[i].get("id", "gen_%d" % i)
+		if ledger.has(rid):
+			ledger[rid].biome = world.islands[i].get("biome", "tropical")
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
 	_config = config
@@ -267,6 +275,34 @@ func _free_spot(xz: Vector2) -> Vector3:
 	return Vector3.INF
 
 
+## A merchant ship you can see, from the seller's shore toward the buyer's (the market already moved the goods).
+func _sail(ship: Dictionary) -> void:
+	if get_tree().get_nodes_in_group("merchant_ship").size() >= SHIPS_MAX:
+		return
+	var from: Dictionary = {}
+	var to: Dictionary = {}
+	for i in world.islands.size():
+		var isl: Dictionary = world.islands[i]
+		var rid: String = isl.get("id", "gen_%d" % i)
+		if rid == ship.from:
+			from = isl
+		elif rid == ship.to:
+			to = isl
+	if from.is_empty() or to.is_empty():
+		return
+	var a := Vector2(from.pos[0], from.pos[1])
+	var b := Vector2(to.pos[0], to.pos[1])
+	var start: Vector2 = a + (b - a).normalized() * (float(from.radius) + 60.0)
+	var end: Vector2 = b + (a - b).normalized() * (float(to.radius) + 40.0)
+	var s := MerchantShip.new()
+	s.name = "MerchantShip"
+	s.cargo = "%s for %s" % [ship.good, to.name]
+	s.target = Vector3(end.x, 0, end.y)
+	s.add_to_group("merchant_ship")
+	add_child(s)
+	s.global_position = Vector3(start.x, MerchantShip.WATER_Y, start.y)
+
+
 ## Save: the people who remember you (and anyone with a body that must stay: your crew, whoever follows you).
 func population_state() -> Dictionary:
 	if population == null:
@@ -360,6 +396,8 @@ func live() -> void:
 		npc.wage_factor = Ledger.wage_factor(r) if not r.is_empty() else 1.0
 	Living.step(folk, now, hours, _living_rng, by_name, politics)
 	if population:
+		for ship: Dictionary in Market.step(ledger, population.Shares(), hours / 24.0, now):  # the markets (C4)
+			_sail(ship)
 		population.Tick(now, hours, _living_rng.state, by_name)  # the many, on their own thread (no frame waits for them)
 
 
@@ -516,6 +554,11 @@ func load_ledger(data: Variant) -> void:
 		r.mood = clampf(Save.number(saved.get("mood"), r.mood), 0.0, 1.0)
 		r.unrest = saved.get("unrest") == true
 		r.control = saved.get("control") if saved.get("control") is String else r.control
+		if saved.get("market") is Dictionary:  # C4: the island's stock of each good
+			r.market = {}
+			for g: Variant in saved.market:
+				if g is String and (saved.market[g] is float or saved.market[g] is int):
+					r.market[g] = maxf(float(saved.market[g]), 0.0)
 		r.news = []
 		for n: Variant in saved.get("news", []) if saved.get("news") is Array else []:
 			if n is Dictionary and n.get("text") is String and n.get("kind") is String:

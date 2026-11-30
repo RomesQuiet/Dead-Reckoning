@@ -92,7 +92,14 @@ public partial class LedgerBridge : RefCounted
             Unrest = Get(d, "unrest", false).AsBool(),
             Leaving = d.ContainsKey("leaving") ? d["leaving"].AsDouble() : null,
             RebelSupport = d.ContainsKey("rebel_support") ? d["rebel_support"].AsDouble() : null,
+            Biome = Get(d, "biome", "").AsString(),
         };
+        if (d.ContainsKey("market") && d["market"].VariantType == Variant.Type.Dictionary)
+        {
+            var m = d["market"].AsGodotDictionary();
+            r.Market = new System.Collections.Generic.Dictionary<string, double>();
+            foreach (var k in m.Keys) r.Market[k.AsString()] = m[k].AsDouble();
+        }
         foreach (var n in Get(d, "news", new Array()).AsGodotArray())
         {
             var nd = n.AsGodotDictionary();

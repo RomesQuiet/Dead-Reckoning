@@ -138,8 +138,10 @@ func _information(gen: Node) -> void:
 	# A pirate's name: joining a crew puts the navy's price on you, starting where you joined.
 	var crew_id := ""
 	for fid: String in gen.politics.factions:
-		if gen.politics.factions[fid].kind == "pirates":
+		if gen.politics.factions[fid].kind == "pirates" and not fid in player.member_of:
 			crew_id = fid
+	player.member_of = player.member_of.filter(func(m: String) -> bool: return gen.politics.factions[m].kind != "pirates")  # not a pirate yet
+	player.pirate_fame = 0.0
 	player.reputation[crew_id] = 30.0
 	var navy_before: float = player.bounty.get("navy", 0.0)
 	player.join_faction(crew_id)

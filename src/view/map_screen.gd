@@ -6,6 +6,7 @@ extends Control
 
 const Atlas := preload("res://src/sim/atlas.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
+const Market := preload("res://src/sim/market.gd")
 const ZOOMS := [1.0, 8.0, 40.0]  ## 1 = the whole sea; higher = closer around you
 const SEA := Color("#1d4f7a")
 const LAND := Color("#4e9e3a")
@@ -60,7 +61,8 @@ func _process(delta: float) -> void:
 		var r: Dictionary = gen.ledger[here]
 		var ruler: Dictionary = gen.ruler_of(r)
 		World.seen[here] = {"population": r.population, "stock": Ledger.stock(r), "mood": r.mood, "unrest": r.unrest,
-			"ruler": ruler.get("name", ""), "color": ruler.get("color", ""), "minutes": World.clock.minutes}
+			"ruler": ruler.get("name", ""), "color": ruler.get("color", ""), "minutes": World.clock.minutes,
+			"prices": {"food": Ledger.price(r), "timber": Market.price(r, "timber"), "iron": Market.price(r, "iron"), "cloth": Market.price(r, "cloth")}}
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -245,6 +247,8 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 			var r: Dictionary = World.seen[p.id]
 			text += "   " + tr("pop %d · food %d days · mood %d%%%s") % [r.population, int(r.stock), int(r.mood * 100.0), tr(" · UNREST") if r.unrest else ""]
 			text += "   " + (tr("ruled by %s") % r.ruler if r.ruler != "" else tr("free"))
+			if r.has("prices"):
+				text += "   " + tr("meal %d · timber %d · iron %d · cloth %d") % [r.prices.food, r.prices.timber, r.prices.iron, r.prices.cloth]
 			text += "   " + tr("(seen %s)") % Atlas.seen_text(r.minutes, World.clock.minutes)
 		draw_string(font, Vector2(at.x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.YELLOW if i == _selected else (Color.WHITE if known else UNKNOWN))
 		y += line

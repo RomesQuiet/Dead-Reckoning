@@ -51,6 +51,14 @@ namespace Sim
             public readonly List<Person> All = new List<Person>();
             public readonly List<Person>[] BySlot = Enumerable.Range(0, Slots).Select(_ => new List<Person>()).ToArray();
             public readonly List<Person> Traders = new List<Person>();
+            public readonly Dictionary<string, int> RoleCount = new Dictionary<string, int>();  // kept as jobs change
+        }
+
+        static void SetRole(IslandPeople isl, Person p, string role)
+        {
+            isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
+            p.Role = role;
+            isl.RoleCount[role] = (isl.RoleCount.TryGetValue(role, out var b) ? b : 0) + 1;
         }
 
         public readonly List<IslandPeople> Islands = new List<IslandPeople>();
@@ -67,6 +75,7 @@ namespace Sim
                 Islands.Add(isl);
             }
             isl.All.Add(p);
+            isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var n) ? n : 0) + 1;
             isl.BySlot[p.Row % Slots].Add(p);
             if (p.Role == "trader")
                 isl.Traders.Add(p);
@@ -107,9 +116,87 @@ namespace Sim
                 List<Person> traders = isl == null ? null : (mine == null ? isl.Traders : isl.Traders.Concat(mine.Where(b => b.Role == "trader")).ToList());
                 regions.TryGetValue(name, out var region);
                 events.AddRange(Living.StepIsland(folk, minutes, hours, rng, region, relation, due, traders));
+                if (isl != null)
+                    Jobs(isl, due, region, rng, minutes);
             }
             _first = false;
+            Shares = ComputeShares();
             return events;
+        }
+
+        /// <summary>{island: {job: share of its people}}: what the markets make (C4). Replaced whole after each tick.</summary>
+        public Dictionary<string, Dictionary<string, double>> Shares = new Dictionary<string, Dictionary<string, double>>();
+
+        Dictionary<string, Dictionary<string, double>> ComputeShares()
+        {
+            var all = new Dictionary<string, Dictionary<string, double>>();
+            foreach (var isl in Islands)
+            {
+                var mix = new Dictionary<string, double>();
+                foreach (var kv in isl.RoleCount)
+                    mix[kv.Key] = (double)kv.Value / Math.Max(isl.All.Count, 1);
+                all[isl.Name] = mix;
+            }
+            return all;
+        }
+
+        /// <summary>The trades that make something, and what (food = fish/crops, sold at the meal price).</summary>
+        public static readonly Dictionary<string, string> Producers = new Dictionary<string, string>
+            { ["fisher"] = "fish", ["farmer"] = "crops", ["woodcutter"] = "timber", ["miner"] = "iron", ["weaver"] = "cloth" };
+        public readonly Dictionary<string, double> RoleWage = new Dictionary<string, double>();
+
+        /// <summary>What a day of this trade earns here (its output x half the price, like selling to the market).</summary>
+        static double Pays(string role, Region region)
+        {
+            string good = Producers[role];
+            double unit = Market.Spec.Good(good) is GoodSpec g ? (region != null ? Market.Price(g, region) : g.BasePrice)
+                : (region != null ? Ledger.Price(region) : Living.FoodPrice);
+            return Living.MakePerHour * 10.0 * unit * 0.5;
+        }
+
+        /// <summary>Jobs react (C4): on their turn, producers may switch to a trade that pays clearly better here;
+        /// a broke trader closes shop; an island with no shop gets one (its richest opens it). Once per tick.</summary>
+        void Jobs(IslandPeople isl, List<Person> due, Region region, GodotRng rng, double minutes)
+        {
+            var spec = Market.Spec;
+            var pay = Producers.Keys.ToDictionary(r => r, r => Pays(r, region));
+            string best = pay.OrderByDescending(kv => kv.Value).First().Key;
+            foreach (var p in due)
+            {
+                if (!p.Background || p.Handle != null || !Producers.ContainsKey(p.Role) || p.Role == best)
+                    continue;
+                if (rng.Randf() >= spec.SwitchChancePerDay * Math.Min(p.Elapsed, 24.0) / 24.0 || pay[best] < pay[p.Role] * spec.SwitchBetterBy)
+                    continue;
+                string was = Producers[p.Role];
+                Living.Write(p, minutes, $"took up work as a {best}: {Producers[best]} pays better than {was} here");
+                SetRole(isl, p, best);
+                p.Produces = Producers[best];
+                p.Wage = RoleWage.TryGetValue(best, out var w) ? w : 0.0;
+            }
+            // Shops: one closes when its trader is broke (and others remain); a shop opens where there is none.
+            foreach (var t in isl.Traders.ToList())
+            {
+                if (isl.Traders.Count > 1 && t.Background && t.Handle == null && t.Coins < 50.0)
+                {
+                    isl.Traders.Remove(t);
+                    SetRole(isl, t, "farmer");
+                    t.Produces = "crops";
+                    t.Wage = RoleWage.TryGetValue("farmer", out var w) ? w : 0.0;
+                    Living.Write(t, minutes, "closed my shop: nobody could pay, and neither could I");
+                }
+            }
+            if (isl.Traders.Count == 0)
+            {
+                var rich = isl.All.Where(x => x.Background && x.Handle == null).OrderByDescending(x => x.Coins).FirstOrDefault();
+                if (rich != null)
+                {
+                    SetRole(isl, rich, "trader");
+                    rich.Produces = "";
+                    rich.Wage = RoleWage.TryGetValue("trader", out var w) ? w : 0.0;
+                    isl.Traders.Add(rich);
+                    Living.Write(rich, minutes, "opened a shop: the island had none");
+                }
+            }
         }
 
         bool _first = true;
@@ -137,6 +224,8 @@ namespace Sim
         public static Population Generate(long seed, PopulationSpec spec)
         {
             var pop = new Population();
+            foreach (var kv in spec.Roles)
+                pop.RoleWage[kv.Key] = kv.Value.Wage;
             var rng = new GodotRng((ulong)(seed + 31337));
             foreach (var isl in spec.Islands)
             {

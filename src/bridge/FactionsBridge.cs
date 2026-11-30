@@ -52,6 +52,8 @@ public partial class FactionsBridge : RefCounted
             d["control"] = r.Control;
             if (r.RebelSupport.HasValue)
                 d["rebel_support"] = r.RebelSupport.Value;
+            if (r.Market != null)
+                d["market"] = MarketBridge.ToDict(r.Market);  // raids carry off goods
             var news = new Array();
             foreach (var n in r.News)
                 news.Add(new Dictionary { { "minutes", n.Minutes }, { "kind", n.Kind }, { "text", n.Text } });

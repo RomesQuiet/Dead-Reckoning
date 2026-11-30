@@ -23,20 +23,24 @@
 		"bandage": {
 			"name": "Bandages",
 			"kind": "medicine",
-			"price": 400,
-			"heal": 25
+			"heal": 25,
+			"good": "cloth",
+			"units": 3
 		},
 		"club": {
 			"name": "Wooden club",
 			"kind": "weapon",
-			"price": 2000,
-			"damage": 5
+			"damage": 5,
+			"good": "timber",
+			"units": 25
 		},
 		"cutlass": {
 			"name": "Cutlass",
 			"kind": "weapon",
-			"price": 6000,
-			"damage": 12
+			"damage": 12,
+			"good": "iron",
+			"units": 20
 		}
-	}
+	},
+	"_goods": "Non-food items are made of a trade good (data/goods.json): price = units x the island's market price for it (x the trader's greed). Buying takes those units out of the island's stock (the price rises); selling puts them back."
 }
