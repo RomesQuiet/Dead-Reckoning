@@ -116,6 +116,9 @@ func save_game(path: String = "") -> String:
 	if path == "":
 		path = quick_slot()
 	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}}
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen:
+		data.ledger = gen.ledger_state()
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -138,6 +141,8 @@ func load_game(path: String = "") -> String:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.built_seed != World.world_seed:
 		gen.build_seed(World.world_seed)  # the save is from another world: rebuild it before placing people
+	if gen:
+		gen.load_ledger(data.get("ledger"))
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)

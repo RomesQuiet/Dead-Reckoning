@@ -558,5 +558,64 @@
 			},
 			"talkable": false
 		}
+	},
+	"regions": {
+		"_about": "Ledger (src/sim/ledger.gd) starting numbers per island type, scaled by island size (radius / 500 m). food_per_person = food a person makes per day (1.0 = just enough). wealth = coins per person.",
+		"start": {
+			"population": [
+				25,
+				40
+			],
+			"food_per_person": [
+				1.0,
+				1.1
+			],
+			"wealth": [
+				15,
+				25
+			]
+		},
+		"village": {
+			"population": [
+				600,
+				2500
+			],
+			"food_per_person": [
+				0.95,
+				1.3
+			],
+			"wealth": [
+				20,
+				60
+			]
+		},
+		"wild": {
+			"population": [
+				5,
+				40
+			],
+			"food_per_person": [
+				1.1,
+				1.4
+			],
+			"wealth": [
+				5,
+				15
+			]
+		},
+		"outpost": {
+			"population": [
+				80,
+				400
+			],
+			"food_per_person": [
+				0.6,
+				0.95
+			],
+			"wealth": [
+				40,
+				110
+			]
+		}
 	}
 }

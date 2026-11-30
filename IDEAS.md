@@ -53,7 +53,7 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - **Random names, known only once they introduce themselves** (2026-11-29). ✅ for generated people (S7); 💭 for the hand-made cast.
 - **People interact with each other** (talk, trade, friendships, fights) (2026-11-29). 📋 M2.3 Living; rumors already ✅.
 - **Names for the two simulations** (2026-11-29). ✅ **Ledger** (far regions, numbers) and **Living** (your island, real people).
-- **Population numbers per region + a Cities: Skylines 2 style simulation on your island** (2026-11-29). ✅ Living v1 (every island's people live on); 📋 Ledger (region numbers) next in M2.3.
+- **Population numbers per region + a Cities: Skylines 2 style simulation on your island** (2026-11-29). ✅ Living v1 (every island's people live on); ✅ Ledger v1 (every island's population, food, trade, prices, mood, unrest).
 - **A light AI that decides faction moves and world events** (2026-11-29). 📋 M2.2 (AI storyteller picks from allowed events; math owns numbers).
 - **A simulation depth setting; the 2B model does characters' own thinking** (2026-11-29). ✅ setting + nightly reflection (M1.3/M1.9).
 - **Good performance on the median Steam PC; a low-end gaming PC that plays Fortnite must still play ours** (2026-11-29). Decision (spec §9); AI tiers ✅.

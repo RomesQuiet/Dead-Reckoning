@@ -31,7 +31,8 @@ class Person:
 
 
 ## One step for everyone on the sim: `hours` of game time ending at `minutes`. Returns the events (for tests/F3).
-static func step(people: Array, minutes: float, hours: float, rng: RandomNumberGenerator) -> Array:
+## prices: {island name: coins per meal} from the Ledger (src/sim/ledger.gd); missing = FOOD_PRICE.
+static func step(people: Array, minutes: float, hours: float, rng: RandomNumberGenerator, prices: Dictionary = {}) -> Array:
 	var events: Array = []
 	var day := int(minutes / 1440.0) + 1
 	var by_island := {}
@@ -42,7 +43,7 @@ static func step(people: Array, minutes: float, hours: float, rng: RandomNumberG
 		var folk: Array = by_island[island]
 		for p: Object in folk:
 			if p.doing == "eat" and p.ate_day != day:
-				events.append(_meal(p, folk, day, minutes))
+				events.append(_meal(p, folk, day, minutes, float(prices.get(island, FOOD_PRICE))))
 			_repay(p, folk, minutes, events)
 		var awake := folk.filter(func(p: Object) -> bool: return p.doing != "sleep")
 		if awake.size() >= 2:
@@ -58,32 +59,32 @@ static func step(people: Array, minutes: float, hours: float, rng: RandomNumberG
 
 
 ## Buying food: from the island's trader if there is one. Broke: borrow from someone who likes you, or go hungry.
-static func _meal(p: Object, folk: Array, day: int, minutes: float) -> Dictionary:
+static func _meal(p: Object, folk: Array, day: int, minutes: float, food_price: float = FOOD_PRICE) -> Dictionary:
 	var seller: Object = null
 	for o: Object in folk:
 		if o != p and o.role == "trader":
 			seller = o
-	if p.coins < FOOD_PRICE:
+	if p.coins < food_price:
 		var lender: Object = null
 		for o: Object in folk:
-			if o != p and o.coins >= FOOD_PRICE * 2.0 and o.memory.opinion_of(p.id) >= LEND_OPINION:
+			if o != p and o.coins >= food_price * 2.0 and o.memory.opinion_of(p.id) >= LEND_OPINION:
 				lender = o
 		if lender == null:
 			p.ate_day = day
 			write(p, minutes, "couldn't afford food and went hungry")
 			p.memory.remember("went_hungry", p.id, 0.0)
 			return {"kind": "hungry", "who": p.id}
-		lender.coins -= FOOD_PRICE
-		p.coins += FOOD_PRICE
-		p.debts[lender.id] = p.debts.get(lender.id, 0.0) + FOOD_PRICE
-		write(lender, minutes, "lent %s %d coins for food" % [p.real_name, int(FOOD_PRICE)], p.id)
-		write(p, minutes, "borrowed %d coins from %s for food" % [int(FOOD_PRICE), lender.real_name], lender.id)
+		lender.coins -= food_price
+		p.coins += food_price
+		p.debts[lender.id] = p.debts.get(lender.id, 0.0) + food_price
+		write(lender, minutes, "lent %s %d coins for food" % [p.real_name, ceili(food_price)], p.id)
+		write(p, minutes, "borrowed %d coins from %s for food" % [ceili(food_price), lender.real_name], lender.id)
 		lender.memory.remember("lent_money", p.id, 2.0)
 		p.memory.remember("lent_me_money", lender.id, 8.0)
-	p.coins -= FOOD_PRICE
+	p.coins -= food_price
 	p.ate_day = day
 	if seller:
-		seller.coins += FOOD_PRICE
+		seller.coins += food_price
 		write(p, minutes, "bought a meal from %s" % seller.real_name, seller.id)
 		return {"kind": "meal", "who": p.id, "from": seller.id}
 	write(p, minutes, "cooked a meal at home")

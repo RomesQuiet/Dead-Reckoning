@@ -75,6 +75,7 @@ var traits: Dictionary = {}
 var debts: Dictionary = {}  ## {creditor id: coins}
 var life_log: Array = []  ## [{"minutes", "text", "with"}]
 var ate_day := -1
+var wage_factor := 1.0  ## how much a wage is worth on their island (Ledger wealth), set by world_gen.gd
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
@@ -208,7 +209,7 @@ func _update_routine() -> void:
 	if _last_minutes >= 0.0 and now > _last_minutes:
 		needs = Routine.tick_needs(needs, doing, (now - _last_minutes) / 60.0)
 		if doing == "work":
-			coins += float(_stats.get("wage", 2)) * (now - _last_minutes) / 60.0
+			coins += float(_stats.get("wage", 2)) * wage_factor * (now - _last_minutes) / 60.0
 	_last_minutes = now
 	if _routine.is_empty():
 		return

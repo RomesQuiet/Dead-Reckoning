@@ -3,6 +3,7 @@ extends Label
 ## All player-facing text goes through tr() (data/text/pt_PT.json).
 
 const Sailing := preload("res://src/sim/sailing.gd")
+const Ledger := preload("res://src/sim/ledger.gd")
 
 var _hp_bar: ProgressBar
 var _guard_bar: ProgressBar
@@ -52,6 +53,12 @@ func _process(_delta: float) -> void:
 ## F3: every character's decision, routine and needs (readability for reviews and tuning). English only.
 func _debug_text() -> String:
 	var t := "\n\n[F3 debug]  seed %d  simulation depth %s  reflections queued %d" % [World.world_seed, Reflection.depth(), Reflection.queue.size()]
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen:
+		for r: Dictionary in gen.ledger.values():
+			t += "\n[%s] pop %d  food %.1f days  price %.1f  wealth %.0f  mood %.2f%s" % [r.name, r.population,
+				Ledger.stock(r), Ledger.price(r),
+				r.wealth, r.mood, "  UNREST" if r.unrest else ""]
 	for npc in get_tree().get_nodes_in_group("npc"):
 		t += "\n%s: %s / %s  hunger %.2f  rest %.2f  opinion %+d  goal %s  coins %d%s  %s" % [npc.real_name, npc.action, npc.doing if npc.doing else "-",
 			npc.needs.hunger, npc.needs.rest, int(npc.memory.opinion_of("player")), npc.goal, int(npc.coins),

@@ -197,7 +197,8 @@ func _redraw() -> void:
 	var vars := Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
 	for key: String in ["player_feeling", "time_of_day", "doing"]:
 		vars[key] = tr(vars[key])
-	vars.news = Living.news_line(_npc, World.clock.minutes)  # what their simulated day was like
+	var gen := get_tree().get_first_node_in_group("world_gen")  # what their simulated day (or island) was like
+	vars.news = gen.news_for(_npc) if gen else Living.news_line(_npc, World.clock.minutes)
 	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(tr(_npc.dialogue.nodes[_node_id].text), vars)]
 	for i in _choices.size():
 		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)]

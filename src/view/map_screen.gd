@@ -5,6 +5,7 @@ extends Control
 ## Rules: src/sim/atlas.gd. Visited places live in World.visited (saved).
 
 const Atlas := preload("res://src/sim/atlas.gd")
+const Ledger := preload("res://src/sim/ledger.gd")
 const ZOOMS := [1.0, 8.0, 40.0]  ## 1 = the whole sea; higher = closer around you
 const SEA := Color("#1d4f7a")
 const LAND := Color("#4e9e3a")
@@ -210,6 +211,10 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 		var p: Dictionary = places[i]
 		var known: bool = p.id in World.visited
 		var text: String = ("▶ " if i == _selected else "   ") + (p.name if known else tr("??? (not visited)"))
+		var gen := _gen()
+		if known and gen and gen.ledger.has(p.id):  # what you know of the island's numbers (Ledger)
+			var r: Dictionary = gen.ledger[p.id]
+			text += "   " + tr("pop %d · food %d days · mood %d%%%s") % [r.population, int(Ledger.stock(r)), int(r.mood * 100.0), tr(" · UNREST") if r.unrest else ""]
 		draw_string(font, Vector2(at.x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.YELLOW if i == _selected else (Color.WHITE if known else UNKNOWN))
 		y += line
 	if _note != "":

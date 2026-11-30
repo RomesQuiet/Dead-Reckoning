@@ -5,7 +5,9 @@ extends "res://src/view/island_builder.gd"
 ## far sea reaches the horizon (the world is kilometres wide now).
 
 const WorldGen := preload("res://src/sim/worldgen.gd")
+const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
+const Ledger := preload("res://src/sim/ledger.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
@@ -17,6 +19,7 @@ const FAR_SEA := 9000.0
 
 var built_seed: int = -1
 var world: Dictionary = {}  ## the last generate() result (islands, props, people)
+var ledger: Dictionary = {}  ## region numbers per island id (src/sim/ledger.gd), saved by SaveGame
 var terrain: Node3D  ## terrain_view.gd
 var _people: Array = []
 var _check_left := 0.0
@@ -39,7 +42,10 @@ func build_seed(seed: int) -> void:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
-	world = WorldGen.generate(seed, Data.load_json("res://data/worldgen.json"), generate_start)
+	var config := Data.load_json("res://data/worldgen.json")
+	world = WorldGen.generate(seed, config, generate_start)
+	ledger = Ledger.create(world.islands, config, seed)
+	_living_minutes = -1.0
 	built_seed = seed
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
@@ -114,8 +120,64 @@ func live() -> void:
 			if not npc.is_physics_processing():
 				npc._update_routine()  # frozen: no body to move, but the day still goes on
 			folk.append(npc)
+	Ledger.step(ledger, hours / 24.0, now)
+	var prices := {}
+	for r: Dictionary in ledger.values():
+		prices[r.name] = Ledger.price(r)
+	for npc: Node in folk:
+		var r := region_of(npc)
+		npc.wage_factor = Ledger.wage_factor(r) if not r.is_empty() else 1.0
 	_living_rng.seed = hash([World.world_seed, int(now)])
-	Living.step(folk, now, hours, _living_rng)
+	Living.step(folk, now, hours, _living_rng, prices)
+
+
+func region_of(npc: Node) -> Dictionary:
+	for r: Dictionary in ledger.values():
+		if r.name == npc.island:
+			return r
+	return {}
+
+
+## What someone tells you: their own day first; otherwise their island's news; traders also pass on
+## what they've heard from other islands.
+func news_for(npc: Node) -> String:
+	var now: float = World.clock.minutes
+	var own := Living.news_line(npc, now)
+	if own != "":
+		return own
+	var r := region_of(npc)
+	if r.is_empty():
+		return ""
+	if npc.role == "trader":
+		var heard := Ledger.rumor_from_elsewhere(ledger, r.id, now)
+		if heard != "":
+			return heard
+	return Ledger.talk_line(r, now)
+
+
+func ledger_state() -> Dictionary:
+	return ledger.duplicate(true)
+
+
+## A save's numbers, checked (it's a file players can edit): unknown regions and bad values are ignored.
+func load_ledger(data: Variant) -> void:
+	if not data is Dictionary:
+		return
+	for id: String in ledger:
+		var saved: Variant = data.get(id)
+		if not saved is Dictionary:
+			continue
+		var r: Dictionary = ledger[id]
+		r.population = maxi(int(Save.number(saved.get("population"), r.population)), 0)
+		r.food = maxf(Save.number(saved.get("food"), r.food), 0.0)
+		r.wealth = maxf(Save.number(saved.get("wealth"), r.wealth), 0.5)
+		r.mood = clampf(Save.number(saved.get("mood"), r.mood), 0.0, 1.0)
+		r.unrest = saved.get("unrest") == true
+		r.control = saved.get("control") if saved.get("control") is String else r.control
+		r.news = []
+		for n: Variant in saved.get("news", []) if saved.get("news") is Array else []:
+			if n is Dictionary and n.get("text") is String and n.get("kind") is String:
+				r.news.append({"minutes": Save.number(n.get("minutes"), 0.0), "kind": n.kind, "text": n.text})
 
 
 ## Frozen people don't move; their day still runs in live() above.
