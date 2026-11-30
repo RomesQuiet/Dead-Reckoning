@@ -35,7 +35,9 @@ func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null or terrain == null:
 		return
-	stream_around(Vector2(player.global_position.x, player.global_position.z), BUILDS_PER_FRAME)
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	# Teleported or loaded onto land that isn't built yet: build what's under you now, so you can't fall through.
+	stream_around(here, 9 if not ground_ready(here.x, here.y) else BUILDS_PER_FRAME)
 
 
 ## Loads up to `budget` missing chunks (nearest first) and frees far ones. Tests call it with a big budget.

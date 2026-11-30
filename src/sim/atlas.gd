@@ -2,7 +2,7 @@ extends RefCounted
 ## Map + fast travel rules (M2.1c). Pure: the view (src/view/map_screen.gd) draws and acts.
 ## A place = an island you can discover and travel to: {"id", "name", "center": Vector2, "radius", "arrive": Vector2}.
 
-## The hand-made starter islands (main.tscn + data/islands/layout.json): not generated, always the same.
+## The hand-made starter islands of the TEST world (tests/fixtures/handmade_world.tscn + data/islands/layout.json).
 const STARTER := [
 	{"id": "start", "name": "Start Island", "center": [0, 0], "radius": 30, "arrive": [-16, -21]},
 	{"id": "harbor", "name": "Harbor Isle", "center": [110, 0], "radius": 22, "arrive": [93, -8]},
@@ -12,16 +12,17 @@ const TRAVEL_SPEED := 14.0  ## m/s: travel time = the time the sloop would take 
 const DISCOVER_MARGIN := 10.0  ## metres past an island's edge that still count as "being there"
 
 
-## Every place: the starter islands + each generated island (arrive = its town, on the dock side).
-static func places(generated_islands: Array) -> Array:
+## Every place: each generated island (arrive = its town; the real game's start island has id "start"),
+## plus the hand-made starter islands in the test world.
+static func places(generated_islands: Array, with_starter: bool = false) -> Array:
 	var out: Array = []
-	for p: Dictionary in STARTER:
+	for p: Dictionary in STARTER if with_starter else []:
 		out.append({"id": p.id, "name": p.name, "center": Vector2(p.center[0], p.center[1]), "radius": float(p.radius),
 			"arrive": Vector2(p.arrive[0], p.arrive[1])})
 	for i in generated_islands.size():
 		var isl: Dictionary = generated_islands[i]
 		var town: Dictionary = isl.towns[0]
-		out.append({"id": "gen_%d" % i, "name": isl.name, "center": Vector2(isl.pos[0], isl.pos[1]), "radius": float(isl.radius),
+		out.append({"id": isl.get("id", "gen_%d" % i), "name": isl.name, "center": Vector2(isl.pos[0], isl.pos[1]), "radius": float(isl.radius),
 			"arrive": Vector2(town.pos[0], town.pos[1])})
 	return out
 

@@ -34,7 +34,7 @@ func _refresh_places() -> void:
 	var gen := _gen()
 	var seed: int = gen.built_seed if gen else -1
 	if seed != _built_seed:
-		places = Atlas.places(gen.world.islands if gen else [])
+		places = Atlas.places(gen.world.islands if gen else [], gen == null or not gen.generate_start)
 		_built_seed = seed
 
 
@@ -171,6 +171,7 @@ func _draw() -> void:
 	var r := _map_rect()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
 	draw_rect(r, SEA)
+	draw_arc(_to_screen(Vector2.ZERO), 6000.0 * r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom], 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
 	var font := get_theme_default_font()
 	var scale: float = r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom]
 	for i in places.size():

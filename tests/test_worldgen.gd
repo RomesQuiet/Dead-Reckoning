@@ -71,7 +71,7 @@ func run() -> void:
 	check(Vector2(isl.radius, 0).x * 2.0 >= 500.0, "islands are big: this one is %.1f km across" % (float(isl.radius) * 2.0 / 1000.0))
 	var person: Node = people[0]
 	var person_name := str(person.name)
-	check(person.display_name == "Stranger" and person._label.text.begins_with("Stranger"), "you don't know a stranger's name yet")
+	check(person.display_name == "Stranger" and not person._label.text.contains(person.real_name), "you don't know a stranger's name yet (nothing over their head: \"%s\")" % person._label.text)
 	var box: Node = get_first_node_in_group("dialogue_box")
 	box.open(person)
 	check(person.display_name == person.real_name and box.get_node("Box/Label").text.contains(person.real_name), "talking to them: they introduce themselves (%s)" % person.real_name)

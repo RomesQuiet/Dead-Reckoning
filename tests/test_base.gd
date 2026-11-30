@@ -3,6 +3,9 @@ extends SceneTree
 ## Run one:  Godot --headless --path . --script tests/test_x.gd
 ## Run all:  tests/run_all.sh
 
+## Tests run in the TEST WORLD: the old hand-made starter islands + cast (Mira, Rook, Tess, Brawlers) at known
+## spots, plus the generated islands. The real game (src/view/main.tscn) is fully generated; test_start.gd uses it.
+var scene_path := "res://tests/fixtures/handmade_world.tscn"
 var main: Node
 var player: CharacterBody3D
 var boat: CharacterBody3D
@@ -20,7 +23,7 @@ func _start() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(saves.slot_dir))
 	for f in DirAccess.get_files_at(saves.slot_dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.slot_dir + f))
-	main = load("res://src/view/main.tscn").instantiate()
+	main = load(scene_path).instantiate()
 	root.add_child(main)
 	player = main.get_node("Player")
 	boat = main.get_node("Boat")

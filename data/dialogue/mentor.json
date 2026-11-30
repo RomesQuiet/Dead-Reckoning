@@ -1,0 +1,41 @@
+{
+	"_about": "The start island's mentor (generated person, node StartMentor). A light tutorial: how things work, then a first job (quest start_trouble). {name} = their real name.",
+	"start": [
+		{"if": {"has": ["promised_help", "defeated_start_brute"]}, "node": "thanks"},
+		{"if": {"has": ["defeated_start_brute"]}, "node": "impressed"},
+		{"if": {"has": ["promised_help"]}, "node": "waiting"},
+		{"if": {"has": ["refused_help"]}, "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "Easy there, you washed up on the beach. I'm {name}. It's a small island, but it'll do while you find your feet.",
+			"choices": [
+				{"text": "How do things work around here?", "remember": {"met": 2}, "next": "how"},
+				{"text": "Is there anything I can do?", "remember": {"met": 2}, "next": "ask"},
+				{"text": "I'll manage.", "remember": {"met": 1}, "next": "manage"}
+			]
+		},
+		"how": {
+			"text": "Press T to talk: you pick who, whoever's near or just spoke to you. Then answer, or press T again to say anything you like. People remember what you do. Fight with the mouse, block with C. The boat at the dock sails to the island you can see out there. M shows your map.",
+			"choices": [
+				{"text": "Got it. Anything I can do?", "next": "ask"},
+				{"text": "Thanks.", "next": "manage"}
+			]
+		},
+		"ask": {
+			"text": "There's a brute down by the shore who pushes everyone around. Could you deal with him? Careful, he grabs.",
+			"choices": [
+				{"text": "I'll handle him.", "remember": {"promised_help": 10}, "next": "promised"},
+				{"text": "Not my problem.", "remember": {"refused_help": -10}, "next": "refused"}
+			]
+		},
+		"manage": {"text": "Suit yourself. Good {time_of_day}."},
+		"promised": {"text": "Thank you! If he gets rough, I'll throw stones from behind you."},
+		"refused": {"text": "...Right. Of course."},
+		"waiting": {"text": "Good {time_of_day}. He's still out there. I'm counting on you."},
+		"cold": {"text": "Oh. It's you."},
+		"thanks": {"text": "You did it! Now the sea's yours to explore. Take the boat, see what's out there."},
+		"impressed": {"text": "You knocked that brute out? Maybe you'll do fine out there."}
+	}
+}

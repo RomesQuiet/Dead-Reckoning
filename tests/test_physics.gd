@@ -64,7 +64,7 @@ func run() -> void:
 	Input.action_release("move_forward")
 	boat.driver = null
 	var r := Vector2(boat.global_position.x, boat.global_position.z).length()
-	check(r > 6198.0 and r <= 6200.01, "boat is held at the world edge (r=%.1f)" % r)
+	check(r < 6195.0 and r <= 6200.01, "the storm wall at the edge pushes the boat back inside (r=%.1f)" % r)
 
 	# 5. Boat never leaves the water height, whatever it hit.
 	check(absf(boat.global_position.y + 0.3) < 0.01, "boat stays at water height (y=%.2f)" % boat.global_position.y)

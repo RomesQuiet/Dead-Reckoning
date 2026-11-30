@@ -58,6 +58,7 @@ func _enter_tree() -> void:
 	_add_button_action("dodge", JOY_BUTTON_B)
 	_add_button_action("block", JOY_BUTTON_LEFT_SHOULDER)
 	_add_button_action("map", JOY_BUTTON_BACK)
+	_add_button_action("type_message", JOY_BUTTON_RIGHT_STICK)  # the talk button
 	_add_button_action("special", JOY_BUTTON_RIGHT_SHOULDER)
 	_add_button_action("trim_out", JOY_BUTTON_LEFT_SHOULDER)  # LB/RB trim while sailing (no blocking on a boat)
 	_add_button_action("trim_in", JOY_BUTTON_RIGHT_SHOULDER)

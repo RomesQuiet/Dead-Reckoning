@@ -7,8 +7,7 @@ const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const Save := preload("res://src/sim/save.gd")
 const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
-const RESPAWN_POINT := Vector3.ZERO
-const TALK_RANGE := 3.0
+var respawn_point := Vector3.ZERO  ## the real game moves it onto the generated start island (world_gen.gd)
 const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
 const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
@@ -89,11 +88,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("interact"):
-		var npc := talk_target()
-		if npc:
-			get_tree().get_first_node_in_group("dialogue_box").open(npc)
-		else:
-			_toggle_boat()
+		_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
 
 
 ## A dock within mooring distance of this point, or null.
@@ -121,14 +116,23 @@ func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
 	return on_line + Vector3.UP
 
 
-## The character we'd talk to if we pressed interact now, or null.
-func talk_target() -> Node3D:
+## Who the talk button would offer right now (people who just spoke to you first, then the nearest).
+func talk_candidates() -> Array:
 	if _boat:
-		return null
+		return []
+	var now := Time.get_ticks_msec()
+	var entries: Array = []
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
-		if npc.can_talk() and global_position.distance_to(npc.global_position) < TALK_RANGE:
-			return npc
-	return null
+		if npc.can_talk() and npc.is_visible_in_tree():
+			entries.append({"npc": npc, "distance": global_position.distance_to(npc.global_position),
+				"spoke_ago": (now - npc.last_spoke_msec) / 1000.0 if npc.last_spoke_msec >= 0 else INF})
+	return Social.talk_candidates(entries)
+
+
+## The first person the talk button would offer, or null.
+func talk_target() -> Node3D:
+	var c := talk_candidates()
+	return c[0] if not c.is_empty() else null
 
 
 func _toggle_boat() -> void:
@@ -456,7 +460,7 @@ func _die() -> void:
 func _respawn() -> void:
 	if _boat:
 		_toggle_boat()
-	global_position = RESPAWN_POINT
+	global_position = respawn_point
 	velocity = Vector3.ZERO
 	_dodge_left = 0.0
 	grabbed_by = null
@@ -475,7 +479,7 @@ func save_state() -> Dictionary:
 func load_state(data: Dictionary) -> void:
 	if _boat:
 		_toggle_boat()
-	global_position = Save.vec_from(data.get("position"), RESPAWN_POINT)
+	global_position = Save.vec_from(data.get("position"), respawn_point)
 	velocity = Vector3.ZERO
 	_dodge_left = 0.0
 	grabbed_by = null

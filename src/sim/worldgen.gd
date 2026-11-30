@@ -1,20 +1,33 @@
 extends RefCounted
-## World seed v0 (Phase 1.5 S7): seed -> extra islands, their props (island_builder.gd format) and their
-## people (character stats, same format as data/npcs/*.json). Pure + deterministic: same seed = same world.
-## Config: data/worldgen.json. The hand-made islands stay; generated ones fill the sea around them.
+## World seed (S7, M2.1): seed -> islands (+ the small start island in the real game), their props
+## (island_builder.gd format) and their people (character stats, same format as data/npcs/*.json).
+## Pure + deterministic: same seed = same world. Config: data/worldgen.json.
 
 const Terrain := preload("res://src/sim/terrain.gd")
 
 
-static func generate(seed: int, config: Dictionary) -> Dictionary:
+## with_start: also make the small start island at the origin (the real game). Without it (the test world)
+## the hand-made starter islands sit around the origin and config.reserved keeps them clear.
+static func generate(seed: int, config: Dictionary, with_start: bool = false) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var taken: Array = config.reserved.map(func(r: Array) -> Dictionary: return {"pos": Vector2(r[0], r[1]), "radius": float(r[2])})
 	var islands: Array = []
 	var props: Array = []
 	var people: Array = []
+	var start := {}
+	var taken: Array = []
+	if with_start:
+		var sc: Dictionary = config.start
+		var r := rng.randf_range(sc.radius[0], sc.radius[1])
+		start = {"id": "start", "name": _island_name(rng, config), "pos": [0.0, 0.0], "radius": r, "template": "start",
+			"seed": rng.randi(), "peak": rng.randf_range(sc.peak[0], sc.peak[1]),
+			"towns": [{"pos": [0.0, 0.0], "radius": float(sc.town_radius), "height": 2.5}]}
+		taken.append({"pos": Vector2.ZERO, "radius": r})
+	else:
+		taken = config.reserved.map(func(rr: Array) -> Dictionary: return {"pos": Vector2(rr[0], rr[1]), "radius": float(rr[2])})
 	for i in rng.randi_range(config.island_count[0], config.island_count[1]):
-		var spot := _free_spot(rng, config, taken)
+		# With a start island, the first other island is close enough to see: that's where you sail first.
+		var spot := _free_spot(rng, config, taken, config.start.first_island_within if with_start and i == 0 else [])
 		if spot.is_empty():
 			break  # sea is full
 		taken.append(spot)
@@ -39,7 +52,60 @@ static func generate(seed: int, config: Dictionary) -> Dictionary:
 		props.append({"type": "dock", "name": "GenDock%d" % i, "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
 		for p in rng.randi_range(t.people[0], t.people[1]):
 			people.append(_person(rng, config, t, island, houses, town_pos, town_r, float(town.height), people.size()))
+	if with_start:
+		var toward: Vector2 = Vector2(islands[0].pos[0], islands[0].pos[1]).normalized() if not islands.is_empty() else Vector2.RIGHT
+		var extra := _start_contents(rng, config, start, toward)
+		islands.push_front(start)
+		props = extra.props + props
+		people = extra.people + people
 	return {"seed": seed, "islands": islands, "props": props, "people": people}
+
+
+## The start island's houses, trees, dock (pointing at the first island) and its two people:
+## the mentor (StartMentor: explains things, gives the first job) and the brute (StartBrute).
+static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, start: Dictionary, toward: Vector2) -> Dictionary:
+	var sc: Dictionary = config.start
+	var town: Dictionary = start.towns[0]
+	var ground := Terrain.new([start])
+	var t := {"houses": sc.houses, "trees": sc.trees}
+	var houses := _houses(rng, Vector2.ZERO, float(town.radius), float(town.height), t, 99)
+	var props: Array = houses.duplicate()
+	for k in rng.randi_range(sc.trees[0], sc.trees[1]):
+		var p: Vector2 = Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(float(town.radius) * 1.7, float(start.radius) * 0.7)
+		var h: float = ground.height(p.x, p.y)
+		if h > 1.5:
+			props.append({"type": "tree", "pos": [p.x, p.y], "y": h})
+	var coast := _coast(ground, Vector2.ZERO, toward, float(start.radius))
+	var dock_from: Vector2 = coast - toward * 4.0
+	var dock_to: Vector2 = coast + toward * float(config.dock_length)
+	props.append({"type": "dock", "name": "StartDock", "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
+	var people: Array = []
+	var mentor := _role_person(rng, config, sc.mentor, start, houses[0].pos if not houses.is_empty() else [4.0, 0.0], float(town.height))
+	mentor.routine = [{"from": 21, "to": 7, "place": mentor.home, "doing": "sleep"}, {"from": 7, "to": 21, "place": [mentor.home[0] * 0.5, mentor.home[1] * 0.5], "doing": "work"}]
+	people.append(mentor)
+	var shore: Vector2 = toward.rotated(2.2) * float(start.radius) * 0.5  # the brute hangs around the beach, away from the dock
+	people.append(_role_person(rng, config, sc.brute, start, [shore.x, shore.y], maxf(ground.height(shore.x, shore.y), 0.5)))
+	return {"props": props, "people": people}
+
+
+## A person with a fixed role (start island): the role's data over the usual person base, a random name + traits.
+static func _role_person(rng: RandomNumberGenerator, config: Dictionary, role: Dictionary, island: Dictionary, home: Array, ground_y: float) -> Dictionary:
+	var stats: Dictionary = config.person.duplicate(true)
+	for key: String in role:
+		if not key in ["traits", "coins", "events", "about", "situation"]:
+			stats[key] = role[key]
+	var traits := {}
+	for trait_name: String in ["bravery", "aggression", "kindness", "curiosity"]:
+		traits[trait_name] = snappedf(rng.randf_range(role.traits[trait_name][0], role.traits[trait_name][1]), 0.01)
+	stats.merge({"name": "%s %s" % [config.first_names[rng.randi() % config.first_names.size()], config.last_names[rng.randi() % config.last_names.size()]],
+		"hidden_name": true, "island": island.name, "color": config.colors[rng.randi() % config.colors.size()],
+		"traits": traits, "coins": rng.randi_range(role.coins[0], role.coins[1]), "home": home, "home_y": ground_y}, true)
+	if not role.get("talkable", true):
+		stats.erase("dialogue")  # like the old Brawler: he doesn't chat, he fights
+	if role.has("events"):
+		stats.talk = {"persona": "%s on %s in a pirate world. You are %s." % [role.about, island.name, _describe(traits)],
+			"situation": role.situation, "events": role.events.duplicate(true)}
+	return stats
 
 
 ## Walks from the island's middle toward `dir` until the ground drops into the sea.
@@ -52,11 +118,15 @@ static func _coast(ground: RefCounted, center: Vector2, dir: Vector2, radius: fl
 	return p
 
 
-static func _free_spot(rng: RandomNumberGenerator, config: Dictionary, taken: Array) -> Dictionary:
+## edge_range [min, max]: the island's shore must be that many metres from the origin (the first island).
+static func _free_spot(rng: RandomNumberGenerator, config: Dictionary, taken: Array, edge_range: Array = []) -> Dictionary:
 	for attempt in 300:
 		var r := rng.randf_range(config.island_radius[0], config.island_radius[1])
 		var limit: float = config.world_radius - r
 		var pos := Vector2(rng.randf_range(-limit, limit), rng.randf_range(-limit, limit))
+		if not edge_range.is_empty():
+			r = rng.randf_range(config.island_radius[0], config.island_radius[0] * 2.0)  # a modest first island
+			pos = Vector2.from_angle(rng.randf() * TAU) * (taken[0].radius + rng.randf_range(edge_range[0], edge_range[1]) + r)
 		if pos.length() > limit:
 			continue
 		var clear := true

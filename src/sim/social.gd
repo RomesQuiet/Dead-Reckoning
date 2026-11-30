@@ -6,6 +6,25 @@ const FRIEND_OPINION := 30.0  ## opinion of the player at which someone counts a
 const NEWS_WEIGHT := 10.0  ## a memory this strong, newer than the last talk, is worth walking over for
 const SPAR_STOP := 0.3  ## a spar ends when someone drops to 30% health: nobody gets knocked out
 const ROUGH := 0.6  ## aggression from which a character may grab you or knock you down
+const TALK_RADIUS := 10.0  ## the talk button lists everyone you can talk to this close...
+const SPOKE_RADIUS := 25.0  ## ...plus whoever said something to you recently from this far
+const SPOKE_SECONDS := 30.0
+## What you learn about someone by SEEING them do it (shown over their head; names come from talking).
+const OBSERVED := {"attack_player": "rough", "flee": "timid", "help_player": "helpful", "watch": "curious",
+	"block": "a fighter", "seek_talk": "friendly", "approach": "friendly"}
+
+
+## Who the talk button offers: [{"npc", "distance", "spoke_ago"}] -> npcs, people who just spoke to you first.
+static func talk_candidates(entries: Array) -> Array:
+	var ok := entries.filter(func(e: Dictionary) -> bool:
+		return e.distance <= TALK_RADIUS or (e.spoke_ago <= SPOKE_SECONDS and e.distance <= SPOKE_RADIUS))
+	ok.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_spoke: bool = a.spoke_ago <= SPOKE_SECONDS
+		var b_spoke: bool = b.spoke_ago <= SPOKE_SECONDS
+		if a_spoke != b_spoke:
+			return a_spoke
+		return a.spoke_ago < b.spoke_ago if a_spoke else a.distance < b.distance)
+	return ok.map(func(e: Dictionary) -> Node: return e.npc)
 
 
 static func is_friend(opinion: float) -> bool:

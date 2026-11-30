@@ -42,7 +42,7 @@ func _process(_delta: float) -> void:
 		+ "    %s %d" % [tr("Coins"), player.coins]
 		+ ("\n" + _sailing_text(player._boat) if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
 			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])
-		+ ("\n\n" + tr("E: talk to %s") % npc.display_name if npc else "")
+		+ ("\n\n" + tr("T: talk (%d nearby)") % player.talk_candidates().size() if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
 		+ ("\n\n" + tr("QUESTS") + Quests.log_text() if Quests.log_text() else "")
 		+ ("\n\n" + tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size() if SaveGame.data_problems else "")

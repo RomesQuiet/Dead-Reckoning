@@ -66,6 +66,8 @@ var _barks: Dictionary = {}
 var _bubble: Label3D  ## speech bubble for passing lines
 var real_name: String  ## generated people show "Stranger" until they introduce themselves
 var last_seen_minutes: float = -1.0  ## when the player last saw them (for the map); -1 = never
+var last_spoke_msec: int = -1  ## real time of their last line to the player (the talk button lists them)
+var known: Array[String] = []  ## what the player has SEEN of them ("rough", "fisher"...): shown over their head
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
@@ -238,6 +240,7 @@ func _social_tick() -> void:
 	if d < SEEN_RANGE and memory.now >= 0.0:
 		last_seen_minutes = memory.now
 		last_seen_pos = global_position
+		_observe()
 	if sparring and d > SPAR_GIVE_UP:
 		end_spar("gave_up")
 	var opinion := memory.opinion_of("player")
@@ -257,11 +260,29 @@ func _social_tick() -> void:
 			_bark_left = BARK_COOLDOWN
 
 
-## A speech bubble over the head for a few seconds (no conversation needed).
+## A speech bubble over the head for a few seconds (no conversation needed). They turn to you if you're close.
 func say_line(text: String, seconds: float = 4.0) -> void:
 	_bubble.text = text
 	_bubble_left = seconds
 	_bubble.visible = true
+	last_spoke_msec = Time.get_ticks_msec()
+	var to_player := _flat(_player().global_position - global_position)
+	if to_player.length() < BARK_RANGE * 1.5 and action in ["idle", "watch", "approach", "seek_talk", "follow"]:
+		_face(to_player)
+
+
+## You saw them do something: learn what it says about them (src/sim/social.gd OBSERVED), or their job.
+func _observe() -> void:
+	var fact: String = Social.OBSERVED.get(action, "")
+	if fact == "" and doing == "work" and _stats.has("role"):
+		fact = _stats.role
+	learn(fact)
+
+
+func learn(fact: String) -> void:
+	if fact != "" and not fact in known:
+		known.append(fact)
+		_update_label()
 
 
 ## Someone you've talked to at least once (they show on the map).
@@ -579,7 +600,7 @@ func save_state() -> Dictionary:
 		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
-		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos)}
+		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate()}
 
 
 func load_state(data: Dictionary) -> void:
@@ -604,11 +625,25 @@ func load_state(data: Dictionary) -> void:
 	_last_talk_minutes = Save.number(data.get("last_talk_minutes"), -1.0)
 	last_seen_minutes = Save.number(data.get("last_seen_minutes"), -1.0)
 	last_seen_pos = Save.vec_from(data.get("last_seen_pos"), global_position)
+	known.clear()
+	for f: Variant in data.get("known", []) if data.get("known") is Array else []:
+		if f is String:
+			known.append(f)
 	_last_minutes = -1.0  # don't count the time jump of a load as hours of hunger
 	_update_label()
 
 
 func _update_label() -> void:
+	if _stats.get("hidden_name", false):  # only what you've discovered: the name by talking, the rest by seeing
+		var parts: Array = []
+		if memory.has("introduced"):
+			parts.append(real_name)
+		if not known.is_empty():
+			parts.append(", ".join(known.map(func(f: String) -> String: return tr(f))))
+		if health.current < health.maximum or knocked_out:
+			parts.append(tr("knocked out") if knocked_out else "%d/%d" % [health.current, health.maximum])
+		_label.text = "  ·  ".join(parts)
+		return
 	var state := tr("knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " ")))
 	_label.text = "%s (%s)  %d/%d" % [display_name, state, health.current, health.maximum]
 

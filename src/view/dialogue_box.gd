@@ -1,5 +1,7 @@
 extends PanelContainer
 ## Shows a conversation; the player picks with keys 1-4, or presses T to type freely (AI talk), Esc leaves.
+## The TALK BUTTON (T, or the right stick click) opens it from anywhere: first a list of the people who just said
+## something to you and everyone you can talk to nearby; you pick who (no "walk up and press E").
 ## The world pauses while it's open. Logic: src/sim/dialogue.gd (scripted) and src/sim/npc_talk.gd (AI).
 
 const Dialogue := preload("res://src/sim/dialogue.gd")
@@ -13,6 +15,7 @@ var _choices: Array = []
 var _history: Array = []  ## [[player line, reply], ...] for this conversation only
 var _selected := 0  ## highlighted choice (arrows / D-pad + Enter / A)
 var busy := false  ## waiting for the AI (reflection.gd waits for this too)
+var _picker: Array = []  ## talk button: the people to choose from (empty = not picking)
 
 @onready var _label: Label = $Box/Label
 @onready var _text_box: LineEdit = $Box/Input
@@ -24,7 +27,48 @@ func _ready() -> void:
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
 
 
+## The talk button: who do you want to talk to?
+func open_picker() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null or SaveGame.dying or player.is_busy():
+		return
+	var candidates: Array = player.talk_candidates()
+	if candidates.is_empty():
+		SaveGame.say(tr("Nobody close enough to talk to."))
+		return
+	_picker = candidates
+	_npc = null
+	_selected = 0
+	_text_box.visible = false
+	get_tree().paused = true
+	_redraw_picker()
+	visible = true
+
+
+func _redraw_picker() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var text := tr("Who do you talk to?") + "\n"
+	for i in _picker.size():
+		var npc: Node3D = _picker[i]
+		var who: String = npc.display_name if npc.display_name != tr("Stranger") else tr("Someone")
+		if not npc.known.is_empty() and npc.display_name == tr("Stranger"):
+			who += " (%s)" % ", ".join(npc.known.map(func(f: String) -> String: return tr(f)))
+		var said := ""
+		if npc.last_spoke_msec >= 0 and Time.get_ticks_msec() - npc.last_spoke_msec < 30000:
+			said = "  \"%s\"" % npc._bubble.text
+		text += "\n %s %d)  %s%s  (%d m)" % ["▶" if i == _selected else "  ", i + 1, who, said, int(player.global_position.distance_to(npc.global_position))]
+	_label.text = text
+
+
+func _pick(index: int) -> void:
+	if index < _picker.size():
+		var npc: Node = _picker[index]
+		_picker = []
+		open(npc)
+
+
 func open(npc: Node) -> void:
+	_picker = []
 	_npc = npc
 	_history = []
 	npc.talked()
@@ -83,6 +127,7 @@ func _extra_choices() -> Array:
 
 
 func close() -> void:
+	_picker = []
 	visible = false
 	_text_box.visible = false
 	_npc = null
@@ -173,6 +218,23 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		if event.is_action_pressed("type_message") and not get_tree().paused:
+			open_picker()
+			get_viewport().set_input_as_handled()
+		return
+	if not _picker.is_empty():
+		for i in 4:
+			if event.is_action_pressed("choice_%d" % (i + 1)):
+				_pick(i)
+				get_viewport().set_input_as_handled()
+				return
+		if event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up"):
+			_selected = posmod(_selected + (1 if event.is_action_pressed("ui_down") else -1), _picker.size())
+			_redraw_picker()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("type_message"):
+			_pick(_selected)
+			get_viewport().set_input_as_handled()
 		return
 	if _text_box.visible:
 		return  # typing: number keys go into the text box

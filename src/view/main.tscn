@@ -4,9 +4,7 @@
 [ext_resource type="Script" path="res://src/view/hud.gd" id="2_hud"]
 [ext_resource type="PackedScene" path="res://src/view/boat/boat.tscn" id="3_boat"]
 [ext_resource type="Shader" path="res://src/view/water.gdshader" id="4_water"]
-[ext_resource type="PackedScene" path="res://src/view/npcs/character.tscn" id="5_character"]
 [ext_resource type="Script" path="res://src/view/dialogue_box.gd" id="6_dialogue"]
-[ext_resource type="Script" path="res://src/view/island_builder.gd" id="7_islands"]
 [ext_resource type="Script" path="res://src/view/world_gen.gd" id="8_worldgen"]
 [ext_resource type="Script" path="res://src/view/map_screen.gd" id="9_map"]
 
@@ -39,75 +37,6 @@ subdivide_depth = 100
 [sub_resource type="ShaderMaterial" id="mat_water"]
 shader = ExtResource("4_water")
 
-[sub_resource type="StandardMaterial3D" id="mat_grass"]
-diffuse_mode = 3
-specular_mode = 2
-albedo_color = Color(0.3, 0.62, 0.22, 1)
-
-[sub_resource type="StandardMaterial3D" id="mat_sand"]
-diffuse_mode = 3
-specular_mode = 2
-albedo_color = Color(0.9, 0.82, 0.6, 1)
-
-[sub_resource type="StandardMaterial3D" id="mat_block"]
-diffuse_mode = 3
-specular_mode = 2
-albedo_color = Color(0.75, 0.65, 0.5, 1)
-
-[sub_resource type="CylinderShape3D" id="shape_StartIsland"]
-height = 4.0
-radius = 30.0
-
-[sub_resource type="CylinderMesh" id="mesh_StartIsland"]
-top_radius = 30.0
-bottom_radius = 30.0
-height = 4.0
-radial_segments = 48
-
-[sub_resource type="CylinderShape3D" id="shape_HarborIsle"]
-height = 4.0
-radius = 22.0
-
-[sub_resource type="CylinderMesh" id="mesh_HarborIsle"]
-top_radius = 22.0
-bottom_radius = 22.0
-height = 4.0
-radial_segments = 48
-
-[sub_resource type="CylinderShape3D" id="shape_FarIsland"]
-height = 4.0
-radius = 20.0
-
-[sub_resource type="CylinderMesh" id="mesh_FarIsland"]
-top_radius = 20.0
-bottom_radius = 20.0
-height = 4.0
-radial_segments = 48
-
-[sub_resource type="BoxShape3D" id="shape_StepLow"]
-size = Vector3(4, 1, 4)
-
-[sub_resource type="BoxMesh" id="mesh_StepLow"]
-size = Vector3(4, 1, 4)
-
-[sub_resource type="BoxShape3D" id="shape_StepMid"]
-size = Vector3(4, 2, 4)
-
-[sub_resource type="BoxMesh" id="mesh_StepMid"]
-size = Vector3(4, 2, 4)
-
-[sub_resource type="BoxShape3D" id="shape_StepHigh"]
-size = Vector3(4, 3, 4)
-
-[sub_resource type="BoxMesh" id="mesh_StepHigh"]
-size = Vector3(4, 3, 4)
-
-[sub_resource type="BoxShape3D" id="shape_Wall"]
-size = Vector3(10, 3, 1)
-
-[sub_resource type="BoxMesh" id="mesh_Wall"]
-size = Vector3(10, 3, 1)
-
 [node name="Main" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
@@ -129,104 +58,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4, 0)
 mesh = SubResource("mesh_water")
 surface_material_override/0 = SubResource("mat_water")
 
-[node name="StartIsland" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2, 0)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="StartIsland"]
-shape = SubResource("shape_StartIsland")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="StartIsland"]
-mesh = SubResource("mesh_StartIsland")
-surface_material_override/0 = SubResource("mat_grass")
-
-[node name="FarIsland" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2, -110)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="FarIsland"]
-shape = SubResource("shape_FarIsland")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="FarIsland"]
-mesh = SubResource("mesh_FarIsland")
-surface_material_override/0 = SubResource("mat_sand")
-
-[node name="StepLow" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.5, -6)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="StepLow"]
-shape = SubResource("shape_StepLow")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="StepLow"]
-mesh = SubResource("mesh_StepLow")
-surface_material_override/0 = SubResource("mat_block")
-
-[node name="StepMid" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1, -6)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="StepMid"]
-shape = SubResource("shape_StepMid")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="StepMid"]
-mesh = SubResource("mesh_StepMid")
-surface_material_override/0 = SubResource("mat_block")
-
-[node name="StepHigh" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.5, -6)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="StepHigh"]
-shape = SubResource("shape_StepHigh")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="StepHigh"]
-mesh = SubResource("mesh_StepHigh")
-surface_material_override/0 = SubResource("mat_block")
-
-[node name="Wall" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.5, -10)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Wall"]
-shape = SubResource("shape_Wall")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Wall"]
-mesh = SubResource("mesh_Wall")
-surface_material_override/0 = SubResource("mat_block")
-
-[node name="HarborIsle" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 110, -2, 0)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="HarborIsle"]
-shape = SubResource("shape_HarborIsle")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="HarborIsle"]
-mesh = SubResource("mesh_HarborIsle")
-surface_material_override/0 = SubResource("mat_grass")
-
 [node name="Player" parent="." instance=ExtResource("1_player")]
 
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, -33)
 
-[node name="Props" type="Node3D" parent="."]
-script = ExtResource("7_islands")
-
 [node name="Generated" type="Node3D" parent="."]
 script = ExtResource("8_worldgen")
-
-[node name="Brawler" parent="." instance=ExtResource("5_character")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -16)
-
-[node name="BrawlerFarIsland" parent="." instance=ExtResource("5_character")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -108)
-
-[node name="Mira" parent="." instance=ExtResource("5_character")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, -24)
-stats_path = "res://data/npcs/mira.json"
-
-[node name="Rook" parent="." instance=ExtResource("5_character")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 104, 0, 4)
-stats_path = "res://data/npcs/rook.json"
-
-[node name="Tess" parent="." instance=ExtResource("5_character")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 116, 0, -6)
-stats_path = "res://data/npcs/tess.json"
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

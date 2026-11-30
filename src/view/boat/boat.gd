@@ -9,6 +9,9 @@ const Save := preload("res://src/sim/save.gd")
 const Data := preload("res://src/sim/data.gd")
 const Sailing := preload("res://src/sim/sailing.gd")
 const Sfx := preload("res://src/view/sfx.gd")
+const STORM_START := 5800.0  ## the storm wall: from here the boat is pushed back and battered (world_gen.gd draws it)
+const STORM_PUSH := 18.0  ## m/s of push back at the wall's heart
+const STORM_DAMAGE := 4.0  ## hull per second inside the storm
 const WAVE_HEIGHT := 0.15  ## must match src/view/water.gdshader
 const WAVE_LENGTH := 18.0
 const WAVE_SPEED := 1.2
@@ -20,6 +23,8 @@ var hull: float = 100.0
 var moored: bool = false  ## tied to a dock: repairs, doesn't move
 var _speed: float = 0.0
 var _start_transform: Transform3D
+var _storm_damage := 0.0
+var _storm_said := 0.0
 
 @onready var seat: Node3D = $Seat
 @onready var _float_height: float = global_position.y
@@ -78,6 +83,7 @@ func _physics_process(delta: float) -> void:
 	global_position.y = _float_height  # collisions must never lift or sink the boat
 
 	var flat := Vector2(global_position.x, global_position.z)
+	_storm(flat, delta)
 	if flat.length() > WORLD_RADIUS:
 		flat = flat.limit_length(WORLD_RADIUS)
 		global_position = Vector3(flat.x, _float_height, flat.y)
@@ -97,6 +103,25 @@ func _process(_delta: float) -> void:
 	var fwd := forward_2d()
 	_model.rotation = Vector3(atan(slope.dot(fwd)), 0.0, -atan(slope.dot(right)))
 	_sail.rotation.y = (1.0 - trim) * 1.2 * (1.0 if World.wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
+
+
+## The barrier: a storm wall rings the sea. Inside it the wind throws the boat back toward the middle and
+## batters the hull. What lies beyond is for the story to decide (IDEAS.md).
+func _storm(flat: Vector2, delta: float) -> void:
+	var into := flat.length() - STORM_START
+	_storm_said -= delta
+	if into <= 0.0:
+		return
+	var strength := clampf(into / (WORLD_RADIUS - STORM_START), 0.0, 1.0)
+	var push := -flat.normalized() * STORM_PUSH * strength * delta
+	global_position += Vector3(push.x, 0.0, push.y)
+	_storm_damage += STORM_DAMAGE * delta
+	if _storm_damage >= 1.0:
+		take_damage(int(_storm_damage))
+		_storm_damage -= int(_storm_damage)
+	if driver and _storm_said <= 0.0:
+		_storm_said = 6.0
+		SaveGame.say(tr("The storm wall throws you back. Nobody knows what lies beyond it..."))
 
 
 func take_damage(amount: int) -> void:

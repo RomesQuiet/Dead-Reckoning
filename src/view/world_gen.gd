@@ -11,6 +11,8 @@ const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this a
 const ACTIVE_RANGE := 200.0  ## generated people further than this are frozen + hidden (no ground loaded there)
 const FAR_SEA := 9000.0
 
+@export var generate_start := true  ## the real game: a small generated start island at the origin (the test world: false)
+
 var built_seed: int = -1
 var world: Dictionary = {}  ## the last generate() result (islands, props, people)
 var terrain: Node3D  ## terrain_view.gd
@@ -22,16 +24,17 @@ var _far_sea: MeshInstance3D
 func _ready() -> void:
 	add_to_group("world_gen")
 	_make_far_sea()
+	_make_storm_wall()
 	build_seed(World.world_seed)
 
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea:
+		if c == _far_sea or c.name == "StormWall":
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
-	world = WorldGen.generate(seed, Data.load_json("res://data/worldgen.json"))
+	world = WorldGen.generate(seed, Data.load_json("res://data/worldgen.json"), generate_start)
 	built_seed = seed
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
@@ -46,12 +49,29 @@ func build_seed(seed: int) -> void:
 	for i in world.people.size():
 		var person: Dictionary = world.people[i]
 		var npc := CHARACTER.instantiate()
-		npc.name = "Gen_%d" % i
+		npc.name = person.get("node", "Gen_%d" % i)  # start island people have fixed names (quests point at them)
 		npc.stats = person
 		npc.position = Vector3(person.home[0], float(person.get("home_y", 0.0)) + 0.3, person.home[1])
 		add_child(npc)
 		_people.append(npc)
 		_set_active(npc, false)  # wakes up once the ground under them is built
+	if generate_start:
+		_place_at_start()
+
+
+## Real game: solid ground on the start island, you standing in its little town, the boat at its dock.
+func _place_at_start() -> void:
+	terrain.stream_around(Vector2.ZERO, 999)
+	var town: Dictionary = world.islands[0].towns[0]
+	var player := get_parent().get_node_or_null("Player")
+	if player:
+		player.respawn_point = Vector3(town.pos[0] + 2.0, float(town.height) + 0.5, town.pos[1] + 2.0)
+		player.global_position = player.respawn_point
+	var boat := get_parent().get_node_or_null("Boat")
+	var dock := find_child("StartDock", false, false)
+	if player and boat and dock:
+		player.moor_at_dock(boat, dock)
+		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
 
 func _process(delta: float) -> void:
@@ -89,6 +109,32 @@ func _follow(p: Vector3) -> void:
 		floor_body.global_position = Vector3(snappedf(p.x, 10.0), floor_body.global_position.y, snappedf(p.z, 10.0))
 	if _far_sea:
 		_far_sea.global_position = Vector3(snappedf(p.x, 4.0), -0.4, snappedf(p.z, 4.0))
+	var wall := get_node_or_null("StormWall") as Node3D
+	if wall:
+		wall.visible = Vector2(p.x, p.z).length() > 3500.0  # from far inside it only showed as odd pale panels in the fog
+
+
+## The barrier at the edge of the world: a dark wall of storm all round the sea (boat.gd pushes you back).
+func _make_storm_wall() -> void:
+	var wall := MeshInstance3D.new()
+	wall.name = "StormWall"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 6000.0
+	cyl.bottom_radius = 6000.0
+	cyl.height = 600.0
+	cyl.radial_segments = 128
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	wall.mesh = cyl
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED  # seen from inside
+	mat.albedo_color = Color(0.18, 0.2, 0.26, 0.7)
+	wall.material_override = mat
+	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wall.position = Vector3(0, 250, 0)
+	add_child(wall)
 
 
 ## A flat ring of sea from the edge of the detailed water to the horizon (same shader, no waves).
