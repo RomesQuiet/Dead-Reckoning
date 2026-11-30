@@ -60,6 +60,21 @@ The game is now an open-world, seed-generated sandbox (spec §9). Small steps fi
 
 > Rough plan from now to publishing (2026-11-30): `REVIEW.md`. Next phase there: **"Something to do"** (jobs, shop/trade, crew, bounties, sim-made quests, furnished interiors, title + pitch, Fun Test #1).
 
+## Phase 1.6 — Something to do (planned 2026-11-30; REVIEW.md step 1)
+
+Goal: the player can *use* the systems already built. Each step reuses what exists (roles, routines, coins, Ledger, memory, rumors, friends).
+
+| # | Step | Done when |
+|---|------|-----------|
+| D1 | **Work for people**: ask a worker (fisher, farmer, dock hand...) for a job, do a short task where they work (carry, fish, chop), get coins + their opinion | You earn your first coins by working, and the boss remembers you |
+| D2 | **Items + shops**: a small inventory (food, tools, a weapon); market stalls sell; prices follow the island's Ledger (scarce food = dear) | You buy food on a hungry island and pay more than on a rich one |
+| D3 | **Quests from the sim**: problems the world already has become asks (a hungry family, a debt, a thief, a bully); the outcome goes into memories and rumors | Two islands give different asks; the town talks about what you did |
+| D4 | **Crew v1**: invite friends aboard; they sail and fight with you, and can leave if you treat them badly | A crewmate remembers why they joined and why they left |
+| D5 | **Bounty v0**: crimes seen by a faction raise your bounty there; posters; the navy comes after you | Your face is on a poster and soldiers react |
+| D6 | **Homes inside**: bed (sleep + save), table, chest (your stash), lights; rent or buy a house | You have a home you go back to |
+| D7 | **Fun Test #1** (M1.10) with 1–2 friends | They want to keep playing |
+
+
 ## Phase 1 — Vertical slice — target: late 2027 – mid 2028
 
 Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonomous NPCs.** Nothing more.
