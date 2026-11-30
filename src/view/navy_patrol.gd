@@ -1,0 +1,63 @@
+extends Node3D
+## Phase 1.6 D5: the navy comes after you at sea. A patrol ship (data/factions.json "patrol") that chases your
+## boat while your navy bounty is high, steers round islands, and fires at your hull when it's close.
+## It gives up when you're far enough away, go ashore, or your bounty is paid. Errands (src/view/errands.gd) sends it.
+
+const WATER_Y := -0.3
+var config: Dictionary
+var _fire_left := 0.0
+var _heading := Vector3.FORWARD
+
+
+func _ready() -> void:
+	_model()
+
+
+func _physics_process(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	var boat: Node3D = player._boat if player else null
+	if boat == null or player.bounty.get("navy", 0.0) < float(config.bounty) or global_position.distance_to(boat.global_position) > float(config.lose_at):
+		SaveGame.say(tr("The navy ship gives up the chase.") if boat else tr("The navy ship turns back: you made it ashore."))
+		queue_free()
+		return
+	var to := boat.global_position - global_position
+	to.y = 0.0
+	if to.length() > 12.0:  # close in, don't ram
+		_heading = _clear_way(to.normalized())
+		global_position += _heading * float(config.speed) * delta
+	global_position.y = WATER_Y
+	look_at(global_position + _heading, Vector3.UP)
+	_fire_left -= delta
+	if to.length() < float(config.fire_range) and _fire_left <= 0.0:
+		_fire_left = float(config.fire_every)
+		boat.take_damage(int(config.damage))
+		SaveGame.say(tr("Cannon fire! The navy is shooting at you."))
+
+
+## The heading toward `want`, turned away from land if land is just ahead (tries both sides, wider and wider).
+func _clear_way(want: Vector3) -> Vector3:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null:
+		return want
+	for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
+		var dir := want.rotated(Vector3.UP, turn)
+		var ahead := global_position + dir * 25.0
+		if gen.terrain.terrain.height(ahead.x, ahead.z) < -1.0:
+			return dir
+	return -want  # boxed in: back off
+
+
+## Hull, mast and a white sail with the navy's blue stripe (no collision: it never touches you, its guns do).
+func _model() -> void:
+	for part: Array in [[Vector3(3.2, 1.4, 9.0), Vector3(0, 0.4, 0), "#e8e8f0"], [Vector3(0.25, 8.0, 0.25), Vector3(0, 4.5, 0), "#5c3a1e"],
+			[Vector3(0.1, 5.0, 4.5), Vector3(0, 5.0, 0.4), "#f4f4f4"], [Vector3(0.12, 0.8, 4.5), Vector3(0, 6.2, 0.4), "#2a4fa0"]]:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[0]
+		mi.mesh = box
+		mi.position = part[1]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(part[2])
+		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		mi.material_override = mat
+		add_child(mi)

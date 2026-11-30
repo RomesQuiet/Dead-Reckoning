@@ -76,3 +76,8 @@ static func any_food(items: Dictionary, bag: Dictionary) -> String:
 static func house_price(jobs: Dictionary, region: Dictionary) -> int:
 	var wage: float = Ledger.wage_factor(region) if not region.is_empty() else 1.0
 	return int(round(float(jobs.house_price) * wage / 10.0)) * 10
+
+
+## A week's rent for the same house: a tenth of its price (at least 5 coins).
+static func rent_price(jobs: Dictionary, region: Dictionary) -> int:
+	return maxi(house_price(jobs, region) / 10, 5)

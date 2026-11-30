@@ -18,6 +18,8 @@ const Social := preload("res://src/sim/social.gd")
 const GRAB_TIME := 2.5  ## seconds a grab holds you before you're thrown down
 const GRAB_ESCAPE := 6  ## presses of attack/jump to break free
 const KNOCKDOWN_TIME := 1.4  ## seconds on the ground
+const INDOOR_PITCH := -1.3  ## radians: indoors the camera looks almost straight down, from above the walls
+const INDOOR_ARM := 4.5  ## camera distance indoors: high enough to clear walls (3.5-4.5 m) with the roof hidden
 const BOUNTY_PER_REPUTATION := 4.0  ## coins on your head per reputation point the law loses for you
 
 @export_group("Movement")
@@ -77,7 +79,11 @@ var stash: Dictionary = {}  ## {item id: count} in the chest at home
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
 var home := ""  ## node name of the house you own ("" = none)
 var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/sim/asks.gd), + "state"
-var job: Dictionary = {}  ## the job you're doing (src/view/errands.gd). shortcut: not saved, a load drops it
+var job: Dictionary = {}  ## the job you're doing (src/view/errands.gd; saved via Errands.job_state)
+var indoors: Node3D = null  ## the house you're in (Errands.house_at), or null
+var _indoor_check_left := 0.0
+var _outdoor_arm := 5.0  ## the SpringArm's own length, read at start
+var rent_until := -1.0  ## game minutes your rented home is paid until (-1 = you own it, or have none)
 var _step_left: float = 0.0
 
 @onready var _pivot: Node3D = $CameraPivot
@@ -91,6 +97,7 @@ func _ready() -> void:
 	mouse_sensitivity = Settings.values.mouse_sensitivity
 	# Stop the camera arm from bumping into the player's own body.
 	_spring_arm.add_excluded_object(get_rid())
+	_outdoor_arm = _spring_arm.spring_length
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_apply_camera_rotation()
 
@@ -186,6 +193,7 @@ func _toggle_boat() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_camera_from_sticks(delta)
+	_update_indoors(delta)
 	if _boat:
 		if _rig:
 			_rig.loop("Sit_Chair_Idle")
@@ -506,7 +514,7 @@ func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
-		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true)}
+		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -546,7 +554,8 @@ func load_state(data: Dictionary) -> void:
 			var a: Variant = data.asks[g]
 			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully"] and a.get("text") is String:
 				asks[g] = a
-	job = {}
+	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
+	rent_until = Save.number(data.get("rent_until"), -1.0)
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:
@@ -571,4 +580,24 @@ func _rotate_camera(yaw_delta: float, pitch_delta: float) -> void:
 
 
 func _apply_camera_rotation() -> void:
-	_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
+	_pivot.rotation = Vector3(minf(_pitch, INDOOR_PITCH) if indoors else _pitch, _yaw, 0.0)
+
+
+## Inside a house: its roof + ceiling hide and the camera looks down from closer (else it's squashed on your head).
+func _update_indoors(delta: float) -> void:
+	_indoor_check_left -= delta
+	if _indoor_check_left > 0.0:
+		return
+	_indoor_check_left = 0.2
+	var house: Node3D = null if _boat else Errands.house_at(global_position)
+	if house == indoors:
+		return
+	if is_instance_valid(indoors):
+		indoors.get_node("Top").visible = true
+		_spring_arm.remove_excluded_object(indoors.get_rid())
+	indoors = house
+	if house:
+		house.get_node("Top").visible = false
+		_spring_arm.add_excluded_object(house.get_rid())  # its walls don't push the camera into your head
+	_spring_arm.spring_length = INDOOR_ARM if house else _outdoor_arm
+	_apply_camera_rotation()

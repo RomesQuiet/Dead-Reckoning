@@ -145,7 +145,12 @@ func _process(delta: float) -> void:
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
-			_set_active(npc, near and terrain.ground_ready(npc.global_position.x, npc.global_position.z))
+			var ready: bool = terrain.ground_ready(npc.global_position.x, npc.global_position.z)
+			if near and not ready and npc.following:  # crew/friends by you: stay in sight, held still until there's ground to stand on
+				npc.set_physics_process(false)
+				npc.visible = true
+			else:
+				_set_active(npc, near and ready)
 
 
 ## Everyone on every island lives on (src/sim/living.gd), near or far: frozen people catch up on their

@@ -14,9 +14,12 @@ const Asks := preload("res://src/sim/asks.gd")
 const Living := preload("res://src/sim/living.gd")
 const Social := preload("res://src/sim/social.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
+const Save := preload("res://src/sim/save.gd")
+const NavyPatrol := preload("res://src/view/navy_patrol.gd")
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
 const CREW_BOARD := 40.0  ## crew this close to the boat step aboard with you
+const RENT_WEEK := 7.0 * 1440.0  ## game minutes a week's rent lasts
 const WANTED_FACE := "Stranger in a green cloak"  ## the player has no name yet: posters describe you
 
 var jobs: Dictionary = Data.load_json("res://data/jobs.json")
@@ -204,6 +207,42 @@ func _job_tick() -> void:
 		boss.say_line(tr(j.done), 5.0)
 		SaveGame.say(tr("Job done: +%d coins.") % int(j.pay))
 		p.job = {}
+
+
+## The job for the save file: the boss by node name (ids repeat), the things still lying around.
+func job_state() -> Dictionary:
+	var j: Dictionary = _player().job
+	if j.is_empty() or not is_instance_valid(j.boss):
+		return {}
+	var out := {}
+	for k: String in ["task", "thing", "color", "count", "pay", "done", "left", "carrying"]:
+		out[k] = j[k]
+	out.boss = String(j.boss.name)
+	out.things = j.things.filter(func(t: Variant) -> bool: return is_instance_valid(t)).map(func(t: Node3D) -> Array: return Save.vec_to(t.global_position))
+	return out
+
+
+## Back from a save (checked: it's a file players can edit). Anything wrong = no job.
+func load_job(d: Variant) -> void:
+	var p := _player()
+	for t: Variant in p.job.get("things", []):
+		if is_instance_valid(t):
+			t.queue_free()
+	p.job = {}
+	if not d is Dictionary or not d.get("boss") is String or not d.get("things") is Array:
+		return
+	var boss: Node = null
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if npc.name == d.boss:
+			boss = npc
+	if boss == null or not d.get("thing") is String or not d.get("task") is String:
+		return
+	var j := {"boss": boss, "task": d.task, "thing": d.thing, "color": str(d.get("color", "#8b5a2b")), "done": str(d.get("done", "")),
+		"count": int(Save.number(d.get("count"), 1)), "pay": maxi(int(Save.number(d.get("pay"), 0)), 0),
+		"left": clampi(int(Save.number(d.get("left"), 1)), 1, 20), "carrying": d.get("carrying") == true, "things": []}
+	for at: Variant in d.things.slice(0, 20):
+		j.things.append(_thing(p.get_parent(), Save.vec_from(at, boss.global_position), j.color))
+	p.job = j
 
 
 func drop_job(why: String) -> void:
@@ -504,18 +543,70 @@ func _posters() -> void:
 			label.modulate = Color(0.2, 0.15, 0.1)
 
 
+## A wanted captain at sea gets a navy ship on their tail (src/view/navy_patrol.gd).
+func _patrol_tick() -> void:
+	var p := _player()
+	var gen := _gen()
+	if p._boat == null or gen == null or p.bounty.get("navy", 0.0) < float(gen.faction_config.patrol.bounty) or get_tree().get_first_node_in_group("navy_patrol"):
+		return
+	var back := Vector3(p._boat.global_basis.z.x, 0, p._boat.global_basis.z.z).normalized()  # behind the boat
+	var at: Vector3 = p._boat.global_position + back * float(gen.faction_config.patrol.spawn_at)
+	if gen.terrain.terrain.height(at.x, at.z) > -1.0:
+		return  # land behind you: try again in a second
+	var ship := NavyPatrol.new()
+	ship.name = "NavyPatrol"
+	ship.config = gen.faction_config.patrol
+	ship.add_to_group("navy_patrol")
+	p._boat.get_parent().add_child(ship)
+	ship.global_position = at
+	SaveGame.say(tr("A navy ship is coming after you! Outrun it, or get ashore."))
+
+
 # ---------------------------------------------------------------- D6 homes
 
 func _sign(sign: Node3D) -> void:
 	var p := _player()
 	var house: String = sign.get_meta("house")
-	if p.home == house:
+	if p.home == house and p.rent_until < 0.0:
 		SaveGame.say(tr("Your house."))
 		return
-	var price := Trade.house_price(jobs, _region_named(sign.get_meta("island", "")))
-	_box().menu(tr("For sale: this house, %d coins. You have %d.") % [price, p.coins], [
-		{"text": "Buy it.", "call": _buy_house.bind(sign, price)},
+	var region := _region_named(sign.get_meta("island", ""))
+	var price := Trade.house_price(jobs, region)
+	var rent := Trade.rent_price(jobs, region)
+	var text := tr("For sale: this house, %d coins, or %d coins a week to rent. You have %d.") % [price, rent, p.coins]
+	if p.home == house:
+		text = tr("You rent this house until day %d. Buy it for %d coins, or pay another week (%d)? You have %d.") % [int(p.rent_until / 1440.0) + 1, price, rent, p.coins]
+	_box().menu(text, [
+		{"text": tr("Buy it (%d coins).") % price, "call": _buy_house.bind(sign, price)},
+		{"text": tr("Rent it for a week (%d coins).") % rent if p.home != house else tr("Pay another week (%d coins).") % rent, "call": _rent_house.bind(sign, rent)},
 		{"text": "Leave", "call": _box().close}])
+
+
+func _rent_house(sign: Node3D, rent: int) -> void:
+	var p := _player()
+	_box().close()
+	if p.coins < rent:
+		SaveGame.say(tr("You need %d coins for a week's rent.") % rent)
+		return
+	p.coins -= rent
+	var house: String = sign.get_meta("house")
+	var now: float = World.clock.minutes
+	p.rent_until = (maxf(p.rent_until, now) if p.home == house else now) + RENT_WEEK
+	p.home = house
+	SaveGame.say(tr("Rented until day %d. Pay again at the sign before then.") % (int(p.rent_until / 1440.0) + 1))
+	_light_home()
+
+
+## A week's rent ran out: the house goes back on the market (your chest's things wait for your next home).
+func _rent_tick() -> void:
+	var p := _player()
+	if p.rent_until >= 0.0 and World.clock.minutes > p.rent_until:
+		var house := get_tree().current_scene.find_child(p.home, true, false) if get_tree().current_scene else null
+		if house and house.has_node("HomeLight"):
+			house.get_node("HomeLight").queue_free()
+		p.home = ""
+		p.rent_until = -1.0
+		SaveGame.say(tr("Your rent ran out: the house isn't yours any more. Rent or buy one again to get to your chest."))
 
 
 func _buy_house(sign: Node3D, price: int) -> void:
@@ -526,6 +617,7 @@ func _buy_house(sign: Node3D, price: int) -> void:
 		return
 	p.coins -= price
 	p.home = sign.get_meta("house")
+	p.rent_until = -1.0
 	SaveGame.say(tr("You bought the house! Your bed (E) sleeps you to morning and saves; your chest keeps your things."))
 	_light_home()
 
@@ -576,6 +668,17 @@ func _light_home() -> void:
 	light.omni_range = 7.0
 	light.light_color = Color(1.0, 0.8, 0.55)
 	house.add_child(light)
+
+
+## The hollow house `pos` is inside, or null (houses carry meta "half": their half size, island_builder.gd).
+func house_at(pos: Vector3) -> Node3D:
+	for h: Node3D in get_tree().get_nodes_in_group("building"):
+		if h.has_meta("half") and h.global_position.distance_squared_to(pos) < 100.0:
+			var half: Vector3 = h.get_meta("half")
+			var l := h.to_local(pos)
+			if absf(l.x) < half.x and absf(l.z) < half.z and l.y > -0.5 and l.y < half.y * 2.0:
+				return h
+	return null
 
 
 # ---------------------------------------------------------------- E and the quest log
@@ -645,5 +748,7 @@ func _process(delta: float) -> void:
 	_tick = 1.0
 	_crew_tick()
 	_posters()
+	_rent_tick()
+	_patrol_tick()
 	if _lit_home != _player().home:
 		_light_home()

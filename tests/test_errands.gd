@@ -183,6 +183,7 @@ func run() -> void:
 	player.home = ""
 	player.load_state(saved)
 	check(player.bag.get("fish") == 1 and player.stash.get("fish") == 1 and player.home == sign.get_meta("house"), "bag, chest and home survive a save + load")
+	await run_limits(gen, errands, world, worker, sign)
 
 
 ## Waits with no conversation open (a friendly NPC may walk up and start one, which pauses the world).
@@ -190,3 +191,62 @@ func _unpaused(frames: int) -> void:
 	for k in frames / 10:
 		get_first_node_in_group("dialogue_box").close()
 		await wait(10)
+
+
+## The five known limits, resolved (2026-11-30).
+func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3D) -> void:
+	# 1. A job survives save + load.
+	worker.set_meta("job_minutes", -99999.0)
+	player.job = {}
+	errands._offer_job(worker)
+	var left_things: int = player.job.things.size()
+	var saved: Dictionary = player.save_state()
+	errands.drop_job("")
+	check(player.job.is_empty(), "(job dropped)")
+	player.load_state(saved)
+	check(not player.job.is_empty() and player.job.boss == worker and player.job.things.size() == left_things, "a job in progress survives a save + load (%d things back on the ground)" % left_things)
+	errands.drop_job("")
+
+	# 2. Renting.
+	player.home = ""
+	player.rent_until = -1.0
+	player.coins = 100
+	var rent: int = errands.Trade.rent_price(errands.jobs, errands._region_named(sign.get_meta("island", "")))
+	errands._rent_house(sign, rent)
+	check(player.home == sign.get_meta("house") and player.rent_until > world.clock.minutes and player.coins == 100 - rent, "rent the house for a week (%d coins)" % rent)
+	world.clock.minutes = player.rent_until + 10.0
+	errands._rent_tick()
+	check(player.home == "" and player.rent_until < 0.0, "when the week runs out, it isn't yours any more")
+
+	# 3. The navy hunts you at sea.
+	gen.terrain.stream_around(Vector2(boat.global_position.x, boat.global_position.z), 999)
+	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player._toggle_boat()
+	player.bounty["navy"] = 300.0
+	var hull_before: float = boat.hull
+	errands._patrol_tick()
+	var ship: Node3D = get_first_node_in_group("navy_patrol")
+	check(ship != null, "a wanted captain at sea gets a navy ship on their tail")
+	if ship:
+		var d0: float = ship.global_position.distance_to(boat.global_position)
+		await _unpaused(60)
+		check(ship.global_position.distance_to(boat.global_position) < d0, "it sails toward you (%.0f -> %.0f m)" % [d0, ship.global_position.distance_to(boat.global_position)])
+		check(absf(ship.global_position.y - ship.WATER_Y) < 0.01, "it stays on the water (physics)")
+		ship.global_position = boat.global_position + Vector3(20, 0, 0)
+		await _unpaused(20)
+		check(boat.hull < hull_before, "within range it fires at your hull (%.0f -> %.0f)" % [hull_before, boat.hull])
+		player._toggle_boat()
+		await _unpaused(10)
+		check(not is_instance_valid(ship) or ship.is_queued_for_deletion(), "go ashore and it gives up")
+	player.bounty.erase("navy")
+	if player._boat:
+		player._toggle_boat()
+
+	# 4. Indoors: the roof hides and the camera looks down from closer.
+	var house: Node3D = sign.get_parent()
+	player.global_position = house.global_position + Vector3.UP * 0.3
+	await _unpaused(20)
+	check(player.indoors == house and not house.get_node("Top").visible and player._pivot.rotation.x <= player.INDOOR_PITCH + 0.01, "inside a house its roof hides and the camera looks down into the room")
+	player.global_position = house.global_position + house.global_basis.z * 12.0 + Vector3.UP * 0.5
+	await _unpaused(20)
+	check(player.indoors == null and house.get_node("Top").visible, "outside again, the roof is back")

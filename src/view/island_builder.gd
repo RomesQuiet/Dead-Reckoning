@@ -71,7 +71,11 @@ func _house(p: Dictionary) -> void:
 			_box(body, Vector3(w, size.y, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), half.y, half.z - WALL / 2.0), p.color, true)
 		_box(body, Vector3(DOOR.x, size.y - DOOR.y, WALL), Vector3(0, DOOR.y + (size.y - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true)  # over the door
 		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
-		_box(body, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, true)  # ceiling: seen from inside
+		var top := Node3D.new()  # ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
+		top.name = "Top"
+		body.add_child(top)
+		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, false)  # ceiling: looks only (a jump tops out ~3.1 m; walls are 3.5+)
+		body.set_meta("half", half)
 		_furniture(body, half)
 		if p.get("for_sale", false):
 			var sign := _thing(body, "sign", Vector3(DOOR.x / 2.0 + 0.9, 0, half.z + 0.8), Vector3(0.9, 0.6, 0.1), "#d8c08a")
@@ -85,7 +89,7 @@ func _house(p: Dictionary) -> void:
 			sign.add_child(label)
 	var roof := PrismMesh.new()
 	roof.size = Vector3(size.x + 0.6, 1.4 if p.type == "house" else 0.6, size.z + 0.6)
-	_mesh(body, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof)
+	_mesh(body.get_node("Top") if body.has_node("Top") else body, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof)
 
 
 ## Phase 1.6 D6: a bed and a chest against the back wall (E uses them in YOUR house), a table if there's room.
