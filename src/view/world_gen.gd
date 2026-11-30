@@ -1,6 +1,7 @@
 extends "res://src/view/island_builder.gd"
 ## Node "Generated" in main.tscn: builds the seed's big islands (terrain_view.gd), their props and people
 ## (src/sim/worldgen.gd). SaveGame rebuilds it when a save has a different seed. People are named Gen_<n>.
+## Plants and rocks grow per ground chunk (terrain_view.gd + src/sim/flora.gd), from each island's biome.
 ## Also keeps the sea under the player: the detailed water and the sea floor follow them, and a flat
 ## far sea reaches the horizon (the world is kilometres wide now).
 
@@ -15,6 +16,7 @@ const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this aren't drawn (dev Mac FPS)
 const ACTIVE_RANGE := 200.0  ## generated people further than this are frozen + hidden (no ground loaded there)
+const PEOPLE_RANGE := 90.0  ## metres: generated people further than this aren't drawn (and cast no shadow)
 const FAR_SEA := 9000.0
 
 @export var generate_start := true  ## the real game: a small generated start island at the origin (the test world: false)
@@ -57,7 +59,7 @@ func build_seed(seed: int) -> void:
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
-	terrain.setup(world.islands)
+	terrain.setup(world.islands, config.biomes)
 	hazards = HazardsView.new()
 	hazards.name = "Hazards"
 	hazards.islands = world.islands
@@ -75,6 +77,9 @@ func build_seed(seed: int) -> void:
 		npc.stats = person
 		npc.position = Vector3(person.home[0], float(person.get("home_y", 0.0)) + 0.3, person.home[1])
 		add_child(npc)
+		for g: GeometryInstance3D in npc.find_children("*", "GeometryInstance3D", true, false):  # towns are full now: the dev Mac's FPS
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			g.visibility_range_end = PEOPLE_RANGE
 		_people.append(npc)
 		_set_active(npc, false)  # wakes up once the ground under them is built
 	if generate_start:

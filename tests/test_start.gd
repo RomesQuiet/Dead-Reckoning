@@ -16,7 +16,7 @@ func run() -> void:
 	var quests: Node = root.get_node("Quests")
 	await wait(60)
 	var start: Dictionary = gen.world.islands[0]
-	check(start.get("id") == "start" and start.radius >= 70.0 and start.radius <= 95.0, "you start on a small generated island (%.0f m across)" % (start.radius * 2.0))
+	check(start.get("id") == "start" and start.radius >= 200.0 and start.radius <= 260.0, "you start on a generated island a few minutes across (%.0f m across)" % (start.radius * 2.0))
 	check(main.get_node_or_null("Mira") == null and main.get_node_or_null("StartIsland") == null, "no hand-made islands or cast in the real game")
 	check(player.is_on_floor() and Vector2(player.global_position.x, player.global_position.z).length() < start.radius, "you stand on the start island (y=%.2f)" % player.global_position.y)
 	var first: Dictionary = gen.world.islands[1]
@@ -41,8 +41,14 @@ func run() -> void:
 	# Nothing over their heads until you find out: by talking (name) or by seeing what they do (traits).
 	check(not mentor._label.text.contains(mentor.real_name) and not brute._label.text.contains(brute.real_name), "names don't show over people you haven't talked to (\"%s\" / \"%s\")" % [mentor._label.text, brute._label.text])
 	brute.set_physics_process(false)
-	brute.global_position = player.global_position + Vector3(6, 0.5, 0)
+	var cam := player.get_viewport().get_camera_3d()
+	var ahead := -cam.global_basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	brute.global_position = Vector3(cam.global_position.x, player.global_position.y + 0.5, cam.global_position.z) - ahead * 4.0  # behind the camera: you don't see it
 	brute._set_action("attack_player")
+	brute._social_tick()
+	check(not "rough" in brute.known, "what happens behind your back you don't see")
+	brute.global_position = player.global_position + Vector3(0, 0.5, 0) + ahead * 6.0  # in front of the camera
 	brute._social_tick()
 	check("rough" in brute.known and brute._label.text.contains("rough") and not brute._label.text.contains(brute.real_name), "seeing the brute attack shows 'rough' over him, but not his name (\"%s\")" % brute._label.text)
 	brute._set_action("idle")

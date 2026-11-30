@@ -409,6 +409,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-11-30 | — | **Translations later:** no Portuguese (or other language) text while building; all languages are done together later. | Developer | test_menu.gd lists missing texts instead of failing. |
 | 2026-11-30 | — | **The storm wall is a CURSE.** The main goal ("oath") is simply to **uncover the mysteries of the world**. A few story pieces are FIXED (the curse and its core lore); about **99% of what is left to discover is seed-generated**. Many purposes, endless paths: no single required route. | Developer | **Mechanics + simulation come first**, story after (ROADMAP order unchanged: Phase 2 sim before Phase 3 story). |
 | 2026-11-30 | — | **Open roles:** the player can become anything (pirate, navy, world government, king, rebel...). Every path is hard and earned by fighting + interacting, not chosen from a menu. Factions in the sim: pirates, navy, world government, many kingdoms, rebellions, merchants. | Developer | ROADMAP M2.2 / M2.4. |
+| 2026-11-30 | — | **Bigger islands and houses you can enter** ("houses too small, can't enter them, the island too small"). Labels show only what you've really seen or been told. | Developer | Islands now 0.8–3.2 km, start island ~0.5 km. Review + rough plan: `REVIEW.md`. |
 | | | | | |
 
 ---

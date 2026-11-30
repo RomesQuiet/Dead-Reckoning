@@ -66,6 +66,7 @@ var _bubble_left: float = 0.0
 var _attack_kind := "punch"  ## "punch" | "grab" | "knockdown" (src/sim/social.gd attack_kind)
 var _barks: Dictionary = {}
 var _bubble: Label3D  ## speech bubble for passing lines
+var _watched_work := 0.0  ## seconds the player has watched them working, in a row
 var real_name: String  ## generated people show "Stranger" until they introduce themselves
 var last_seen_minutes: float = -1.0  ## when the player last saw them (for the map); -1 = never
 var last_spoke_msec: int = -1  ## real time of their last line to the player (the talk button lists them)
@@ -87,6 +88,7 @@ var aboard := false  ## sailing with the player: not in the world, not on any is
 var home_island := ""
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
+const WATCH_TO_LEARN := 3.0  ## seconds of watching someone work before you know their job
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
 
 @onready var _model: Node3D = $Model
@@ -121,7 +123,8 @@ func _ready() -> void:
 	_bubble.position = Vector3(0, 2.8, 0)
 	_bubble.font_size = 36
 	_bubble.outline_size = 10
-	_bubble.pixel_size = 0.01
+	_bubble.pixel_size = 0.0007
+	_bubble.fixed_size = true  # same size on screen near or far: no wall of text when the camera is close
 	_bubble.width = 400.0
 	_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_bubble.visible = false
@@ -143,6 +146,8 @@ func _ready() -> void:
 		for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 			m.material_overlay = _material
 		_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
+	_label.fixed_size = true  # like the bubble: readable, never huge
+	_label.pixel_size = 0.0006
 	_refresh_name()
 	_update_label()
 
@@ -271,7 +276,7 @@ func sense() -> Dictionary:
 func _social_tick() -> void:
 	var player := _player()
 	var d := _flat(player.global_position - global_position).length()
-	if d < SEEN_RANGE and memory.now >= 0.0:
+	if d < SEEN_RANGE and memory.now >= 0.0 and _in_view():
 		last_seen_minutes = memory.now
 		last_seen_pos = global_position
 		_observe()
@@ -310,9 +315,20 @@ func _observe() -> void:
 	if faction != "":
 		learn(_stats.get("faction_label", faction))  # uniforms and flags: you see who they serve
 	var fact: String = Social.OBSERVED.get(action, "")
-	if fact == "" and doing == "work" and _stats.has("role"):
-		fact = _stats.role
+	_watched_work = _watched_work + THINK_INTERVAL if doing == "work" else 0.0
+	if fact == "" and _watched_work >= WATCH_TO_LEARN and _stats.has("role"):
+		fact = _stats.role  # a glance isn't enough: you watched them at it
 	learn(fact)
+
+
+## On screen and not behind a house or a hill (the camera is what the player sees).
+func _in_view() -> bool:
+	var cam := get_viewport().get_camera_3d()
+	var head := global_position + Vector3(0, 1.6, 0)
+	if cam == null or not cam.is_position_in_frustum(head):
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(cam.global_position, head, 1)  # layer 1: the world
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
 func learn(fact: String) -> void:

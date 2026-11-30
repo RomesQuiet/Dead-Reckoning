@@ -50,17 +50,32 @@ func _island(p: Dictionary) -> void:
 	_shape(body, shape, Vector3.ZERO)
 
 
+const WALL := 0.3  ## house wall thickness
+const DOOR := Vector2(1.6, 2.4)  ## door width, height: in the wall facing the square (local +Z)
+
+
 func _house(p: Dictionary) -> void:
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
-	_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true)
+	if p.type == "stall":
+		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true)
+	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
+		var half := size / 2.0
+		_box(body, Vector3(size.x, size.y, WALL), Vector3(0, half.y, -half.z + WALL / 2.0), p.color, true)  # back
+		for side in [-1, 1]:
+			_box(body, Vector3(WALL, size.y, size.z), Vector3(side * (half.x - WALL / 2.0), half.y, 0), p.color, true)
+			var w := (size.x - DOOR.x) / 2.0  # front, either side of the door
+			_box(body, Vector3(w, size.y, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), half.y, half.z - WALL / 2.0), p.color, true)
+		_box(body, Vector3(DOOR.x, size.y - DOOR.y, WALL), Vector3(0, DOOR.y + (size.y - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true)  # over the door
+		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
+		_box(body, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, true)  # ceiling: seen from inside
 	var roof := PrismMesh.new()
 	roof.size = Vector3(size.x + 0.6, 1.4 if p.type == "house" else 0.6, size.z + 0.6)
 	_mesh(body, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof)
 
 
 func _tower(p: Dictionary) -> void:
-	var body := _body(p.name, Vector3(p.pos[0], 0, p.pos[1]), 0.0)
+	var body := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), 0.0)
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = p.radius * 0.8
 	cyl.bottom_radius = p.radius

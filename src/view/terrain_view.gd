@@ -6,6 +6,10 @@ extends Node3D
 ##   (BUILDS_PER_FRAME at most), freed when far. Sea-only chunks are remembered as empty.
 
 const Terrain := preload("res://src/sim/terrain.gd")
+const Flora := preload("res://src/sim/flora.gd")
+const FloraView := preload("res://src/view/flora_view.gd")
+const DEFAULT_BIOME := {"colors": {"wet": "#b8a36f", "sand": "#d9c48f", "low": "#4e9e3a", "high": "#3f7f31", "patch": "#4e9e3a", "rock": "#8a8a80", "top": "#8a8a80"},
+	"rock_above": 0.55, "top_above": 2.0, "density": 0, "flora": {}}
 const CHUNK := 64.0
 const STEP := 2.0  ## metres between chunk vertices
 const LOAD_RADIUS := 256.0
@@ -19,16 +23,25 @@ var terrain: Terrain
 var _chunks := {}  ## Vector2i -> StaticBody3D
 var _empty := {}  ## Vector2i -> true (no land: nothing to build)
 var _material: StandardMaterial3D
+var _biomes: Array = []  ## per island: its biome (data/worldgen.json "biomes"), colours as Color
+var _patches := FastNoiseLite.new()  ## lighter / darker patches of ground (meadows, moss, snow drifts)
 
 
-func setup(islands: Array) -> void:
+## biomes: data/worldgen.json "biomes" (an island's "biome" picks one; none = plain green, no plants).
+func setup(islands: Array, biomes: Dictionary = {}) -> void:
 	terrain = Terrain.new(islands)
+	_patches.frequency = 1.0 / 45.0
+	for isl: Dictionary in islands:
+		var b: Dictionary = biomes.get(isl.get("biome", ""), DEFAULT_BIOME).duplicate(true)
+		for c: String in b.colors:
+			b.colors[c] = Color(b.colors[c])
+		_biomes.append(b)
 	_material = StandardMaterial3D.new()
 	_material.vertex_color_use_as_albedo = true
 	_material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	for isl: Dictionary in islands:
-		_far_view(isl)
+	for i in islands.size():
+		_far_view(i)
 
 
 func _process(_delta: float) -> void:
@@ -93,7 +106,8 @@ func _build_chunk(key: Vector2i) -> void:
 	if top < HIDDEN_BELOW:
 		_empty[key] = true
 		return
-	var mesh := _grid_mesh(heights, n, STEP, 0.0)
+	var mine := terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0)
+	var mesh := _grid_mesh(heights, n, STEP, 0.0, mine if mine != -1 else _nearest(origin), origin)
 	var body := StaticBody3D.new()
 	body.name = "Chunk_%d_%d" % [key.x, key.y]
 	body.collision_layer = 1
@@ -106,6 +120,12 @@ func _build_chunk(key: Vector2i) -> void:
 	var col := CollisionShape3D.new()
 	col.shape = mesh.create_trimesh_shape()
 	body.add_child(col)
+	for i in terrain.islands.size():  # plants of every island this chunk touches
+		var isl: Dictionary = terrain.islands[i]
+		if (origin + Vector2(CHUNK, CHUNK) / 2.0).distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius) * Terrain.BOUND + CHUNK:
+			var plants := Flora.scatter(terrain, i, _biomes[i], origin, CHUNK)
+			if not plants.is_empty():
+				FloraView.add(body, plants, origin, "#" + _biomes[i].colors.rock.to_html(false))
 	_chunks[key] = body
 
 
@@ -118,7 +138,21 @@ func _near_island(origin: Vector2) -> bool:
 	return false
 
 
-func _far_view(isl: Dictionary) -> void:
+## The island whose shore is closest to this chunk (for its colours).
+func _nearest(origin: Vector2) -> int:
+	var best := 0
+	var gap := INF
+	for i in terrain.islands.size():
+		var isl: Dictionary = terrain.islands[i]
+		var d := origin.distance_to(Vector2(isl.pos[0], isl.pos[1])) - float(isl.radius)
+		if d < gap:
+			gap = d
+			best = i
+	return best
+
+
+func _far_view(i: int) -> void:
+	var isl: Dictionary = terrain.islands[i]
 	var size: float = float(isl.radius) * Terrain.BOUND * 2.0
 	var n := int(ceil(size / FAR_STEP))
 	var origin := Vector2(isl.pos[0], isl.pos[1]) - Vector2(size, size) / 2.0
@@ -129,14 +163,17 @@ func _far_view(isl: Dictionary) -> void:
 			heights[iz * (n + 1) + ix] = terrain.height(origin.x + ix * FAR_STEP, origin.y + iz * FAR_STEP)
 	var mi := MeshInstance3D.new()
 	mi.name = "Far_%s" % str(isl.name).replace(" ", "_")
-	mi.mesh = _grid_mesh(heights, n, FAR_STEP, -FAR_SINK)
+	mi.mesh = _grid_mesh(heights, n, FAR_STEP, -FAR_SINK, i, origin)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.position = Vector3(origin.x, 0.0, origin.y)
 
 
 ## A grid of (n+1)^2 heights as a coloured mesh; quads fully under the sea floor are left out.
-func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float) -> ArrayMesh:
+## island: whose biome colours it (index in terrain.islands); origin: world x/z of vertex (0, 0).
+func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float, island: int, origin: Vector2) -> ArrayMesh:
+	var biome: Dictionary = _biomes[island] if island < _biomes.size() else DEFAULT_BIOME
+	var peak: float = 1.5 + float(terrain.islands[island].peak) if island < terrain.islands.size() else 60.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_material(_material)
@@ -149,17 +186,29 @@ func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float) -
 			var p := [Vector3(ix * step, hs[0] + sink, iz * step), Vector3((ix + 1) * step, hs[1] + sink, iz * step),
 				Vector3(ix * step, hs[2] + sink, (iz + 1) * step), Vector3((ix + 1) * step, hs[3] + sink, (iz + 1) * step)]
 			for v: int in [0, 1, 2, 1, 3, 2]:
-				st.set_color(_color(hs[v]))
+				var x := origin.x + (ix + v % 2) * step
+				var z := origin.y + (iz + (v >> 1)) * step
+				st.set_color(_color(hs[v], biome, peak, _patches.get_noise_2d(x, z)))
 				st.add_vertex(p[v])
 	st.generate_normals()
 	return st.commit()
 
 
-static func _color(h: float) -> Color:
+## Ground colour by height in the island's biome: wet sand, beach, grass (low to high, with patches), rock, top.
+static func _color(h: float, biome: Dictionary, peak: float, patch: float) -> Color:
+	var c: Dictionary = biome.colors
+	if c.low is String:
+		c = DEFAULT_BIOME.colors.duplicate()  # not converted yet (setup() turns them into Colors)
+		for k: String in c:
+			c[k] = Color(c[k])
 	if h < 0.0:
-		return Color("#b8a36f")  # wet sand under the water
+		return c.wet
 	if h < 2.2:
-		return Color("#d9c48f")  # beach
-	if h < 55.0:
-		return Color("#4e9e3a").lerp(Color("#3f7f31"), clampf(h / 55.0, 0.0, 1.0))
-	return Color("#8a8a80")  # rock
+		return c.sand
+	var t := clampf(h / peak, 0.0, 1.0)
+	if t > float(biome.top_above):
+		return c.top
+	if t > float(biome.rock_above):
+		return c.rock
+	var ground: Color = c.low.lerp(c.high, t / float(biome.rock_above))
+	return ground.lerp(c.patch, clampf((patch - 0.15) * 3.0, 0.0, 0.7))

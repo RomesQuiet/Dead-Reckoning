@@ -25,8 +25,8 @@ func run() -> void:
 	await _walk("move_forward", 120)
 	check(player.global_position.z < -38.0 and player.global_position.y < -0.9, "walking off the end drops you into the sea (y=%.2f)" % player.global_position.y)
 
-	# 3. A house is solid: walking into TownHouseA (5 wide, centre x=16, z=8) stops at its wall.
-	player.global_position = Vector3(16, 0, 16)  # south of it
+	# 3. A house wall is solid: walking into TownHouseA (5 wide, centre x=16, z=8) beside its door stops at the wall.
+	player.global_position = Vector3(17.8, 0, 16)  # south of it, off the door (door 1.6 m wide in the middle of this wall)
 	await wait(20)
 	await _walk("move_forward", 120)
 	var z := player.global_position.z
