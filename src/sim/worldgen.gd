@@ -1,4 +1,5 @@
 extends RefCounted
+const Traits := preload("res://src/sim/traits.gd")
 ## World seed (S7, M2.1): seed -> islands (+ the small start island in the real game), their props
 ## (island_builder.gd format) and their people (character stats, same format as data/npcs/*.json).
 ## Pure + deterministic: same seed = same world. Config: data/worldgen.json.
@@ -149,15 +150,16 @@ static func _role_person(rng: RandomNumberGenerator, config: Dictionary, role: D
 		if not key in ["traits", "coins", "events", "about", "situation"]:
 			stats[key] = role[key]
 	var traits := {}
-	for trait_name: String in ["bravery", "aggression", "kindness", "curiosity"]:
-		traits[trait_name] = snappedf(rng.randf_range(role.traits[trait_name][0], role.traits[trait_name][1]), 0.01)
+	for trait_name: String in Traits.ALL:
+		var span: Array = role.traits.get(trait_name, [0.0, 1.0])
+		traits[trait_name] = snappedf(rng.randf_range(span[0], span[1]), 0.01)
 	stats.merge({"name": "%s %s" % [config.first_names[rng.randi() % config.first_names.size()], config.last_names[rng.randi() % config.last_names.size()]],
 		"hidden_name": true, "island": island.name, "color": config.colors[rng.randi() % config.colors.size()],
 		"traits": traits, "coins": rng.randi_range(role.coins[0], role.coins[1]), "home": home, "home_y": ground_y}, true)
 	if not role.get("talkable", true):
 		stats.erase("dialogue")  # like the old Brawler: he doesn't chat, he fights
 	if role.has("events"):
-		stats.talk = {"persona": "%s on %s in a pirate world. You are %s." % [role.about, island.name, _describe(traits)],
+		stats.talk = {"persona": "%s on %s in a pirate world. You are %s." % [role.about, island.name, Traits.describe(traits)],
 			"situation": role.situation, "events": role.events.duplicate(true)}
 	return stats
 
@@ -289,8 +291,8 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 	var stats: Dictionary = config.person.duplicate(true)
 	var name := "%s %s" % [config.first_names[rng.randi() % config.first_names.size()], config.last_names[rng.randi() % config.last_names.size()]]
 	var traits := {}
-	for trait_name: String in ["bravery", "aggression", "kindness", "curiosity"]:
-		var span: Array = r.traits[trait_name]
+	for trait_name: String in Traits.ALL:
+		var span: Array = r.traits.get(trait_name, [0.0, 1.0])  # data/worldgen.json roles; a missing one = anything
 		traits[trait_name] = snappedf(rng.randf_range(span[0], span[1]), 0.01)
 	var home: Vector2 = town + Vector2.from_angle(rng.randf() * TAU) * town_r * 0.3
 	if not houses.is_empty():
@@ -311,7 +313,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 			{"from": start_work, "to": start_work + 10, "place": [work.x, work.y], "doing": "work"},
 			{"from": 21, "to": 6, "place": [home.x, home.y], "doing": "sleep"}
 		],
-		"talk": {"persona": "%s on %s in a pirate world. You are %s." % [r.about, island.name, _describe(traits)],
+		"talk": {"persona": "%s on %s in a pirate world. You are %s." % [r.about, island.name, Traits.describe(traits)],
 			"situation": "You are going about your day on %s." % island.name, "events": _events(config, r)}
 	})
 	return stats
@@ -323,12 +325,3 @@ static func _events(config: Dictionary, role: Dictionary) -> Dictionary:
 	events.merge(role.get("talk_events", {}).duplicate(true))
 	return events
 
-
-static func _describe(traits: Dictionary) -> String:
-	var words: Array = []
-	words.append("kind" if traits.kindness > 0.6 else ("cold" if traits.kindness < 0.3 else "fair"))
-	words.append("hot-tempered" if traits.aggression > 0.6 else "calm")
-	words.append("brave" if traits.bravery > 0.6 else ("timid" if traits.bravery < 0.3 else "careful"))
-	if traits.curiosity > 0.6:
-		words.append("curious")
-	return ", ".join(words)

@@ -14,6 +14,7 @@ const Asks := preload("res://src/sim/asks.gd")
 const Living := preload("res://src/sim/living.gd")
 const Social := preload("res://src/sim/social.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
+const Traits := preload("res://src/sim/traits.gd")
 const Save := preload("res://src/sim/save.gd")
 const NavyPatrol := preload("res://src/view/navy_patrol.gd")
 const REACH := 2.4  ## metres: what E can reach
@@ -99,7 +100,7 @@ func choices_for(npc: Node) -> Array:
 		out.append({"text": "Join my crew.", "call": _invite.bind(npc)})
 	var f: String = npc.faction
 	if f != "" and p.bounty.get(f, 0.0) >= 1.0:
-		out.append({"text": tr("I want to pay off my bounty (%d coins).") % int(p.bounty[f]), "call": _pay_bounty.bind(npc)})
+		out.append({"text": tr("I want to pay off my bounty (%d coins).") % _bounty_price(npc), "call": _pay_bounty.bind(npc)})
 	return out
 
 
@@ -114,7 +115,7 @@ func _offer_job(npc: Node) -> void:
 	if npc.has_meta("job_minutes") and now - float(npc.get_meta("job_minutes")) < float(jobs.again_minutes):
 		_say(npc, jobs.again)
 		return
-	var j := Trade.job(jobs, npc.role, _region(npc))
+	var j := Trade.job(jobs, npc.role, _region(npc), npc.traits)
 	if j.is_empty():
 		_say(npc, jobs.no_work)
 		return
@@ -260,6 +261,7 @@ func open_shop(npc: Node, note: String = "") -> void:
 	var p := _player()
 	var region := _region(npc)
 	var text := tr("%s:  What'll it be? You have %d coins.") % [npc.display_name, p.coins]
+	npc.learn(Traits.deal_fact(npc.traits))  # their prices tell you: greedy, or generous
 	if not region.is_empty() and Ledger.price(region) > Ledger.BASE_PRICE * 1.5:
 		text += "\n" + tr("(Food is dear here: the island is short of it.)")
 	if note != "":
@@ -267,7 +269,7 @@ func open_shop(npc: Node, note: String = "") -> void:
 	var choices: Array = []
 	for id: String in items.items:
 		var it: Dictionary = items.items[id]
-		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region)], "call": _buy.bind(npc, id)})
+		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits)], "call": _buy.bind(npc, id)})
 	if not p.bag.is_empty():
 		choices.append({"text": "Sell something.", "call": _sell_menu.bind(npc)})
 	choices.append({"text": "Leave", "call": _box().close})
@@ -276,7 +278,7 @@ func open_shop(npc: Node, note: String = "") -> void:
 
 func _buy(npc: Node, id: String) -> void:
 	var p := _player()
-	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag)
+	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag, npc.traits)
 	if left < 0:
 		open_shop(npc, "You can't afford that.")
 		return
@@ -291,14 +293,14 @@ func _sell_menu(npc: Node) -> void:
 	var choices: Array = []
 	for id: String in p.bag:
 		if items.items.has(id):
-			choices.append({"text": tr("Sell %s x%d  (%d coins each)") % [tr(items.items[id].name), p.bag[id], Trade.sell_price(items, id, region)], "call": _sell.bind(npc, id)})
+			choices.append({"text": tr("Sell %s x%d  (%d coins each)") % [tr(items.items[id].name), p.bag[id], Trade.sell_price(items, id, region, npc.traits)], "call": _sell.bind(npc, id)})
 	choices.append({"text": "Back", "call": open_shop.bind(npc)})
 	_box().menu(tr("%s:  Show me what you've got.") % npc.display_name, choices, npc)
 
 
 func _sell(npc: Node, id: String) -> void:
 	var p := _player()
-	var got := Trade.sell(items, id, _region(npc), p.bag)
+	var got := Trade.sell(items, id, _region(npc), p.bag, npc.traits)
 	p.coins += got
 	npc.coins = maxf(npc.coins - float(got), 0.0)
 	if p.bag.is_empty():
@@ -358,7 +360,10 @@ func _accept(npc: Node, problem: Dictionary) -> void:
 
 
 func _collect(debtor: Node, a: Dictionary) -> void:
-	if debtor.coins >= float(a.amount):
+	if not Traits.pays_debts(debtor.traits):  # a liar won't pay, money or not: only a beating settles it
+		debtor.learn("a liar")
+		_say(debtor, tr("Owe %s? I paid that back ages ago. Ask anyone.") % a.giver_name)
+	elif debtor.coins >= float(a.amount):
 		debtor.coins -= float(a.amount)
 		debtor.debts.erase(a.giver)
 		a.held = int(a.amount)
@@ -498,7 +503,7 @@ func _crew_tick() -> void:
 	var p := _player()
 	for id: String in p.crew.duplicate():
 		var npc := _npc_by_id(id)
-		if npc and not npc.aboard and npc.memory.opinion_of("player") < 0.0:
+		if npc and not npc.aboard and npc.memory.opinion_of("player") < Traits.crew_limit(npc.traits):  # loyal ones forgive more
 			_leave_crew(npc, "I'm done sailing with you. Find yourself another crew.", "left the newcomer's crew, because %s" % _why(npc, false))
 			npc.memory.remember("left_crew", "player", -5.0)
 			SaveGame.say(tr("%s left your crew.") % npc.real_name)
@@ -509,7 +514,7 @@ func _crew_tick() -> void:
 func _pay_bounty(npc: Node) -> void:
 	var p := _player()
 	var f: String = npc.faction
-	var cost := int(p.bounty[f])
+	var cost := _bounty_price(npc)
 	if p.coins < cost:
 		_say(npc, tr("%d coins, and you've got %d. Come back with the money, or don't come back.") % [cost, p.coins])
 		return
@@ -517,6 +522,12 @@ func _pay_bounty(npc: Node) -> void:
 	p.bounty.erase(f)
 	p.reputation[f] = maxf(p.reputation.get(f, 0.0), 0.0)  # a clean slate, not a friend
 	_say(npc, "Paid in full. Your poster comes down. Don't make me put it back up.")
+
+
+## What clearing your bounty costs with this soldier: a greedy one takes a "fee" (70%) and looks the other way.
+func _bounty_price(npc: Node) -> int:
+	var full := int(_player().bounty.get(npc.faction, 0.0))
+	return int(full * 0.7) if Traits.of(npc.traits, "greed") >= Traits.GREEDY else full
 
 
 ## Who pays for your head on `island`: its ruler's soldiers (the navy for the government). "" = nobody.

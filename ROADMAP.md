@@ -75,6 +75,18 @@ Goal: the player can *use* the systems already built. Each step reuses what exis
 | D7 | **Fun Test #1** (M1.10) with 1–2 friends — kit ready: `FUNTEST.md` (needs the developer + 1-2 friends) | They want to keep playing |
 
 
+## Phase 1.7 — The simulation moves to C# (decided 2026-11-30)
+
+Developer: the simulation will keep growing, toward **Cities: Skylines 2-level** depth ("it will be difficult" in GDScript). Plan: the 3D side (scenes, player, camera, UI) stays GDScript; the **simulation becomes a pure C# library** (no Godot types inside: plain data in arrays, so it can hold tens of thousands of people), tested with its own fast `dotnet test` suite, called from GDScript through one thin bridge.
+
+| # | Step | Done when |
+|---|------|-----------|
+| C0 | Install the .NET 8 SDK + Godot 4.6.3 .NET edition (developer installs the .pkg; needs the Mac password) | `dotnet --version` works; the project opens in Godot .NET |
+| C1 | C# project + bridge + test project; port the Ledger first (the economy core), side by side with the GDScript one until results match | Same seed = same numbers in both; GDScript Ledger deleted |
+| C2 | Port factions, Living, trade, asks, traits, memory, worldgen (one at a time, each with its tests) | All `src/sim/*.gd` rules live in C#; every test passes |
+| C3 | Data-oriented people: everyone on every island is a row in arrays (home, job, money, needs, family), not a node; bodies only for the people near you | 20 000+ simulated people at < 2 ms per tick on the dev Mac |
+| C4 | Dynamic economy v2 on top: every good has stock + price per island, wages follow labour demand, businesses open/close, ships carry goods, people migrate for work and food | Prices and jobs visibly react to a famine, a raid, or you buying out a market |
+
 ## Phase 1 — Vertical slice — target: late 2027 – mid 2028
 
 Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonomous NPCs.** Nothing more.

@@ -7,9 +7,12 @@ extends RefCounted
 var entries: Array[Dictionary] = []
 var now: float = -1.0
 var half_life_days: float = 3.0
+var insult_scale: float = 1.0  ## proud people feel insults more (src/sim/traits.gd), set by the owner
 
 
 func remember(event: String, about: String, weight: float) -> void:
+	if weight < 0.0 and event.contains("insult"):
+		weight *= insult_scale
 	var e := {"event": event, "about": about, "weight": weight}
 	if now >= 0.0:
 		e.minutes = now

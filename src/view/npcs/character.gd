@@ -6,6 +6,7 @@ extends CharacterBody3D
 const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const Brain := preload("res://src/sim/brain.gd")
+const Traits := preload("res://src/sim/traits.gd")
 const Memory := preload("res://src/sim/memory.gd")
 const Save := preload("res://src/sim/save.gd")
 const Routine := preload("res://src/sim/routine.gd")
@@ -111,6 +112,7 @@ func _ready() -> void:
 	island = _stats.get("island", "")
 	role = _stats.get("role", "")
 	traits = _stats.traits
+	memory.insult_scale = Traits.insult_scale(traits)  # proud people feel insults more (src/sim/traits.gd)
 	produces = _stats.get("produces", "")
 	faction = _stats.get("faction", "")
 	navigation = float(_stats.get("navigation", 0.0))

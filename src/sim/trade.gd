@@ -4,35 +4,39 @@ extends RefCounted
 ## region = an island's Ledger region (src/sim/ledger.gd) or {} (then plain prices).
 
 const Ledger := preload("res://src/sim/ledger.gd")
+const Traits := preload("res://src/sim/traits.gd")
 
 
 ## The job `role` offers here: {"task", "thing", "color", "count", "pay", "done"} or {} if that role has none.
-static func job(jobs: Dictionary, role: String, region: Dictionary) -> Dictionary:
+static func job(jobs: Dictionary, role: String, region: Dictionary, boss_traits: Dictionary = {}) -> Dictionary:
 	if not jobs.roles.has(role):
 		return {}
 	var j: Dictionary = jobs.roles[role].duplicate()
 	var wage: float = Ledger.wage_factor(region) if not region.is_empty() else 1.0
-	j.pay = maxi(int(round(float(j.pay) * wage)), 1)
+	j.pay = maxi(int(round(float(j.pay) * wage * Traits.pay_factor(boss_traits))), 1)  # a greedy boss pays less
 	j.task = j.task % int(j.count)
 	return j
 
 
 ## Coins `item` costs here. Food follows the island's meal price: scarce food is dear.
-static func price(items: Dictionary, item: String, region: Dictionary) -> int:
+## seller: their traits (a greedy one charges up to 20% more, a generous one 20% less; {} = the plain price).
+static func price(items: Dictionary, item: String, region: Dictionary, seller: Dictionary = {}) -> int:
 	var it: Dictionary = items.items[item]
+	var f: float = Traits.price_factor(seller)
 	if it.kind == "food":
 		var meal: float = Ledger.price(region) if not region.is_empty() else Ledger.BASE_PRICE
-		return maxi(int(ceil(meal * float(it.meals))), 1)
-	return int(it.price)
+		return maxi(int(ceil(meal * float(it.meals) * f)), 1)
+	return maxi(int(round(float(it.price) * f)), 1)
 
 
-static func sell_price(items: Dictionary, item: String, region: Dictionary) -> int:
-	return maxi(int(price(items, item, region) * float(items.sell_share)), 1)
+## A greedy buyer pays you less for it, a generous one more.
+static func sell_price(items: Dictionary, item: String, region: Dictionary, buyer: Dictionary = {}) -> int:
+	return maxi(int(price(items, item, region) * float(items.sell_share) / Traits.price_factor(buyer)), 1)
 
 
 ## Buys one: changes `bag` ({item: count}) and returns the coins left, or -1 if you can't afford it.
-static func buy(items: Dictionary, item: String, region: Dictionary, coins: int, bag: Dictionary) -> int:
-	var cost := price(items, item, region)
+static func buy(items: Dictionary, item: String, region: Dictionary, coins: int, bag: Dictionary, seller: Dictionary = {}) -> int:
+	var cost := price(items, item, region, seller)
 	if cost > coins:
 		return -1
 	bag[item] = int(bag.get(item, 0)) + 1
@@ -40,11 +44,11 @@ static func buy(items: Dictionary, item: String, region: Dictionary, coins: int,
 
 
 ## Sells one: returns the coins you get, or 0 if you don't have it.
-static func sell(items: Dictionary, item: String, region: Dictionary, bag: Dictionary) -> int:
+static func sell(items: Dictionary, item: String, region: Dictionary, bag: Dictionary, buyer: Dictionary = {}) -> int:
 	if int(bag.get(item, 0)) <= 0:
 		return 0
 	take(bag, item)
-	return sell_price(items, item, region)
+	return sell_price(items, item, region, buyer)
 
 
 static func take(bag: Dictionary, item: String) -> void:

@@ -9,6 +9,7 @@ const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const Social := preload("res://src/sim/social.gd")
 const Living := preload("res://src/sim/living.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const Traits := preload("res://src/sim/traits.gd")
 ## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
 ## and someone who dislikes you won't sail with you at any price.
 const HIRE_PRICES := [[30.0, 30], [10.0, 60], [0.0, 120]]  ## [min opinion, coins]
@@ -134,6 +135,8 @@ func choose(index: int) -> void:
 			npc.say_line(tr("I'll wait here."))
 		"spar":
 			if Social.accepts_spar(npc._stats.traits, npc.memory.opinion_of("player")):
+				if Traits.of(npc.traits, "pride") >= 0.65:
+					npc.learn("proud")  # "Me? Lose to you?"
 				npc.start_spar()
 			else:
 				npc.say_line(tr("A fight? No thanks, not today."))
@@ -164,6 +167,7 @@ func hire(npc: Node) -> Dictionary:
 		if opinion >= p[0]:
 			price = p[1]
 			break
+	price = int(round(price * Traits.price_factor(npc.traits) / 10.0)) * 10  # a greedy navigator asks more
 	if captain.coins < price:
 		var cheaper := tr(" Get to know me better and it's cheaper.") if price > 30 else ""
 		return {"ok": false, "line": tr("I'll navigate for you, but it's %d coins. You have %d.%s") % [price, captain.coins, cheaper],

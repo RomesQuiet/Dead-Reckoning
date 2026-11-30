@@ -19,6 +19,7 @@ const SELL_AT := 8.0  ## a producer sells once they have this many goods
 const TRADER_KEEPS := 20.0  ## a trader's stock beyond this goes to the island's stores (the Ledger's food)
 const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const Traits := preload("res://src/sim/traits.gd")
 
 
 class Person:
@@ -86,7 +87,7 @@ static func _meal(p: Object, folk: Array, day: int, minutes: float, food_price: 
 	if p.coins < food_price:
 		var lender: Object = null
 		for o: Object in folk:
-			if o != p and o.coins >= food_price * 2.0 and o.memory.opinion_of(p.id) >= LEND_OPINION:
+			if o != p and o.coins >= food_price * 2.0 and o.memory.opinion_of(p.id) >= LEND_OPINION and Traits.lends(o.traits):
 				lender = o
 		if lender == null:
 			p.ate_day = day
@@ -164,6 +165,8 @@ static func _stock_island(trader: Object, region: Dictionary, food_price: float,
 
 
 static func _repay(p: Object, folk: Array, minutes: float, events: Array) -> void:
+	if not Traits.pays_debts(p.traits):
+		return  # a liar keeps the money (their creditor may ask you about it: src/sim/asks.gd)
 	for creditor_id: String in p.debts.keys():
 		var owed: float = p.debts[creditor_id]
 		if p.coins < owed + FOOD_PRICE * REPAY_AT:

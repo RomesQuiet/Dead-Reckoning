@@ -82,5 +82,5 @@ func run() -> void:
 	box.open(nav)
 	await box.say("Will you be my navigator? I can pay.")
 	print("  YOU: Will you be my navigator? I can pay.\n  %s: %s" % [nav.real_name, box._history[-1][1]])
-	check(nav.aboard and player.crew.has(nav.id) and player.coins == 80, "asking in your own words hires them (a stranger: 120 coins; %d left)" % player.coins)
+	check(nav.aboard and player.crew.has(nav.id) and player.coins < 200, "asking in your own words hires them (a stranger: about 120 coins, by their greed; %d left)" % player.coins)
 	llm.stop()

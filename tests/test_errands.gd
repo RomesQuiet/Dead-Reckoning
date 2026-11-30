@@ -93,6 +93,7 @@ func run() -> void:
 	# D3: a favour from the sim (a debt), done by talking
 	var giver: Node = folk[0]
 	var debtor: Node = folk[1]
+	debtor.traits.honesty = 0.9  # an honest one: liars are tested below
 	debtor.debts[giver.id] = 12.0
 	debtor.coins = 30.0
 	var problem: Dictionary = Asks.problem(giver, errands._folk(giver), gen.region_of(giver), world.clock.day())
@@ -144,8 +145,9 @@ func run() -> void:
 			navy_man = n
 	if navy_man:
 		player.coins = 100
+		var fee: int = errands._bounty_price(navy_man)
 		errands._pay_bounty(navy_man)
-		check(not player.bounty.has("navy") and player.coins == 40, "paying a navy sailor clears your bounty")
+		check(not player.bounty.has("navy") and player.coins == 100 - fee, "paying a navy sailor clears your bounty (%d coins)" % fee)
 	sailor.free()
 
 	# D6: a home
@@ -184,6 +186,7 @@ func run() -> void:
 	player.load_state(saved)
 	check(player.bag.get("fish") == 1 and player.stash.get("fish") == 1 and player.home == sign.get_meta("house"), "bag, chest and home survive a save + load")
 	await run_limits(gen, errands, world, worker, sign)
+	run_traits(errands, folk)
 
 
 ## Waits with no conversation open (a friendly NPC may walk up and start one, which pauses the world).
@@ -250,3 +253,34 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 	player.global_position = house.global_position + house.global_basis.z * 12.0 + Vector3.UP * 0.5
 	await _unpaused(20)
 	check(player.indoors == null and house.get_node("Top").visible, "outside again, the roof is back")
+
+
+## More personality (2026-11-30): greed, honesty, loyalty, pride, each with something you can see.
+func run_traits(errands: Node, folk: Array) -> void:
+	var Traits := preload("res://src/sim/traits.gd")
+	var everyone: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.id.begins_with("gen_"))
+	check(everyone.all(func(n: Node) -> bool: return Traits.ALL.all(func(t: String) -> bool: return n.traits.has(t))), "every generated person has all %d traits" % Traits.ALL.size())
+	var items: Dictionary = errands.items
+	check(Trade.price(items, "club", {}, {"greed": 1.0}) > Trade.price(items, "club", {}, {"greed": 0.0}), "a greedy trader charges more than a generous one")
+	check(Trade.job(errands.jobs, "fisher", {}, {"greed": 1.0}).pay < Trade.job(errands.jobs, "fisher", {}, {"greed": 0.0}).pay, "a greedy boss pays less")
+	# A liar won't pay a debt when asked, even with money.
+	var liar: Node = folk[3]
+	var creditor: Node = folk[4]
+	liar.traits.honesty = 0.1
+	liar.coins = 50.0
+	var ask := {"kind": "debt", "giver": creditor.id, "giver_name": creditor.real_name, "target": liar.id, "target_name": liar.real_name, "amount": 10, "state": "open"}
+	errands._collect(liar, ask)
+	check(ask.state == "open" and liar.coins == 50.0 and "a liar" in liar.known, "a liar won't pay up, money or not, and now you know what they are")
+	get_first_node_in_group("dialogue_box").close()
+	# Pride: the same insult hurts a proud person more.
+	var Memory := preload("res://src/sim/memory.gd")
+	var proud := Memory.new()
+	proud.insult_scale = Traits.insult_scale({"pride": 1.0})
+	var humble := Memory.new()
+	humble.insult_scale = Traits.insult_scale({"pride": 0.0})
+	proud.remember("insulted", "player", -10.0)
+	humble.remember("insulted", "player", -10.0)
+	check(proud.opinion_of("player") < humble.opinion_of("player"), "an insult hurts the proud more (%d vs %d)" % [proud.opinion_of("player"), humble.opinion_of("player")])
+	# Loyalty: a loyal crewmate puts up with more.
+	check(Traits.crew_limit({"loyalty": 1.0}) < Traits.crew_limit({"loyalty": 0.0}), "loyal crewmates forgive more before walking off")
+	check(Traits.describe({"kindness": 0.5, "aggression": 0.2, "bravery": 0.5, "curiosity": 0.1, "greed": 0.9, "honesty": 0.1, "loyalty": 0.9, "pride": 0.9}).contains("greedy, a liar, loyal, proud"), "the AI is told who they are")

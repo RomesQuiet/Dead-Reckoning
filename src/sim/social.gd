@@ -54,7 +54,7 @@ static func bark(barks: Dictionary, feeling: String, roll: float) -> String:
 static func accepts_spar(traits: Dictionary, opinion: float) -> bool:
 	if opinion < 0.0:
 		return false
-	return is_friend(opinion) or traits.get("bravery", 0.0) + traits.get("aggression", 0.0) >= 0.6
+	return is_friend(opinion) or traits.get("bravery", 0.0) + traits.get("aggression", 0.0) + traits.get("pride", 0.0) * 0.4 >= 0.6  # proud ones rise to it
 
 
 ## Does a hit at `health_after` end the spar? (health_after = health once this hit is taken)
