@@ -50,4 +50,4 @@ These .md files are the project's memory across sessions and devices. At the end
 - Rules: data-driven (stats in `data/`), small steps, one system at a time, commit per milestone, no custom 3D modeling (spec Section 4).
 
 ## Current state
-- Phase 0 done. Phase 0.5: M0.5.1–M0.5.4, M0.5.6 (character interaction v0) and M0.5.7 (AI talk v0) built, awaiting developer review. Phase 1 code built in one pass at the developer's request (M1.1-M1.5, M1.7-M1.9). M1.6 models/animations + sound effects added 2026-11-30. Waiting on: M1.10 fun test, review feedback. Tests: 16 files (`tests/run_all.sh`). See `NEXT.md`.
+- Phase 0 done. Phase 0.5: M0.5.1–M0.5.4, M0.5.6 (character interaction v0) and M0.5.7 (AI talk v0) built, awaiting developer review. Phase 1 code built in one pass at the developer's request (M1.1-M1.5, M1.7-M1.9). M1.6 models/animations + sound effects added 2026-11-30. Next: ROADMAP Phase 1.5 (seed-generated sandbox, decided 2026-11-30). The developer may write in Portuguese: think and answer in English (skill `portuguese-in-english-out`). Waiting on: M1.10 fun test, review feedback, game title. Tests: 16 files (`tests/run_all.sh`). See `NEXT.md`.

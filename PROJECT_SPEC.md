@@ -401,6 +401,9 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-11-29 | — | Milestone plan lives in `ROADMAP.md`; every milestone must pass tests incl. physics checks. "Always check the physics." | Developer | Recorded in CLAUDE.md + ROADMAP.md. |
 | 2026-11-29 | Q22 | **Local LLM talk is in now (v0)**, optional (`data/llm/config.json` "enabled"). Developer asked for "something really light that has orders, an input window to really talk to NPCs, comes in the repo". | Developer | Model chosen by bake-off on the 2017 MacBook (see ROADMAP M0.5.7). Guardrail from §2 kept: the LLM only *picks* one of a character's allowed events; the game owns the numbers and the Utility AI still decides. |
 | 2026-11-29 | — | **Performance targets:** the Mac is for development only. Good performance on the **median Steam PC**; must still run on a **low-end gaming PC** ("one that plays Fortnite must play ours"); AI must not lock anyone out. | Developer | AI scales by tier (2B on median+, 0.8B on low-end, off switch); AI only runs while the world is paused in a conversation. |
+| 2026-11-30 | — | **The game is an open-world, seed-generated sandbox.** The hand-made islands become templates/pieces; a world seed places islands, towns, people (random names) and factions. Same seed = same world. | Developer | Plan: ROADMAP "Phase 1.5". Keep hand-made pieces stitched by the seed so worlds don't feel samey. |
+| 2026-11-30 | — | **Death is real:** dying loads your last save. Needs autosave (sleep, docking, every few minutes) so a death never costs much. | Developer | Phase 1.5 S1. |
+| 2026-11-30 | — | Currency, characters who start talking to you, rough characters who chase/grab/knock you down, friends, a friendly-fight (spar) mode. Game title: to choose (not "Sea of Thieves"-like copies). | Developer | Phase 1.5 S2–S6; title pending. |
 | | | | | |
 
 ---

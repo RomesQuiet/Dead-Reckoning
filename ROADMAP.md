@@ -44,6 +44,20 @@ Hours are estimates of *your* time at ~450 h/year (≈ 7 h/week in school, more 
 3. **M1.2 sim core** — world clock (day/night numbers, no visuals yet), seeded RNG in `src/sim/rng.gd`, needs (hunger/rest) + daily routine for Mira/Rook/Tess, debug overlay (F3). Test: same seed → same day, headless.
 4. **M1.3** — memory decay, culprit tracking, rumors, then AI reflection v0 (above).
 
+## Phase 1.5 — Living sandbox (decided 2026-11-30, before Phase 2)
+
+The game is now an open-world, seed-generated sandbox (spec §9). Small steps first, the world generator last.
+
+| # | Step | Done when |
+|---|------|-----------|
+| S1 | **Death + autosave**: 0 HP = you die, "You died" screen, the last save loads. Autosave when you sleep, dock, and every few minutes | Dying never loses more than a few minutes; test: die → back at the autosave |
+| S2 | **Currency**: one coin (name comes with the title), wallet in the save + HUD; earned from quests and fights, spent later in shops/trade | Coins survive save/load; quest rewards pay |
+| S3 | **They talk to you first**: characters say lines as you pass (from personality + memory + time), and walk up to start a conversation when they have a reason; AI line when it's ready, template otherwise | Walk through town and get greeted, warned or insulted without pressing anything |
+| S4 | **Rough characters**: chase you, grab you (mash to break free), knock you down (you fall and get up) | A rough character can catch and floor you; a kind one never does |
+| S5 | **Friends**: friendship from memory/opinion; friends greet you, follow you when asked, help in fights | Making a friend changes how they act around you |
+| S6 | **Spar mode**: ask anyone for a friendly fight; stops before a knockout, no grudge, winner earns respect | You can spar with a friend and stay friends |
+| S7 | **World seed v0**: seed → island layout, towns, people with random names (known only after they introduce themselves); today's islands become templates | Same seed = same world (headless test); new seed = new world |
+
 ## Phase 1 — Vertical slice — target: late 2027 – mid 2028
 
 Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonomous NPCs.** Nothing more.
@@ -67,7 +81,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 
 | # | Milestone | Done when |
 |---|-----------|-----------|
-| M2.1 | 3–4 islands as separate scenes + sea overworld (loading zones, not one giant map) | Sail between islands without frame drops |
+| M2.1 | Generated islands (from S7) streamed around the sea overworld (load near, unload far) | Sail between islands without frame drops |
 | M2.2 | Factions (pirates, navy, merchants, revolutionaries) with resources/goals/diplomacy, all rules/math; **AI storyteller** picks fitting world events from a list and writes news/rumors/posters | Factions change relations without the player; storyteller never sets numbers |
 | M2.3 | **Ledger** (numbers per region: population, food, wealth, control, mood) + **Living** (player's island: real people with home/job/routine, talking/trading/friendships/fights, tick ~1 per in-game hour). People materialize from Ledger on arrival, fold back on leave | 100+ Living people, FPS holds on the low-end PC |
 | M2.3b | **Known people**: everyone you met keeps a cheap life tick off-island; importance score (talks, memories, story role, time) — low ones fold back into Ledger (tiny trace kept). **Random names** per island culture, shown as "Fisher"/"Stranger" until an "introduced" memory | Met people's lives move on while you're away; strangers stay nameless until introduced |
@@ -102,6 +116,7 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 ---
 
 ## Change log
+- 2026-11-30: Direction: seed-generated open-world sandbox; added Phase 1.5 (death + autosave, currency, characters talk first, rough characters, friends, spar mode, world seed).
 - 2026-11-30: M1.6 character models/animations (KayKit CC0) + sound effects (Kenney CC0). 16 test files pass.
 - 2026-11-29: Phase 1 code milestones built in one pass (M1.2-M1.5, M1.7-M1.9): 210 checks across 15 test files. Waiting: M1.6 visuals + audio (asset approval), M1.10 fun test (you + friends).
 - 2026-11-29: M1.1 save/load v1 built: F5/F9 quick slot, atomic writes, version check, hand-edit-safe loading, data checker at startup; 106 checks pass.
