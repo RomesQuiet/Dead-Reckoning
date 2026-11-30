@@ -23,6 +23,7 @@ static class Program
         WordTravels();
         PopulationAtScale();
         Markets();
+        Voyages();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -281,6 +282,45 @@ static class Program
         int miners = pop.People.Count(p => p.Role == "miner");
         Check(miners > 30 && pop.People.Any(p => p.LifeLog.Any(e => e.Text.Contains("took up work as a miner"))), $"jobs react: with iron dear, {miners} fishers took up mining in 3 days (and say so)");
         Check(pop.Shares["Forest"].TryGetValue("miner", out var sh) && sh > 0.1, "...which the market will feel (miners are now a share of the island)");
+    }
+
+    // ADR-001: shipments are voyages: goods are in exactly one place (seller, ship, hold, buyer).
+    static void Voyages()
+    {
+        var a = new Region { Id = "a", Name = "Ash", Population = 1000, Food = 12000, Wealth = 2000, Biome = "temperate" };
+        var b = new Region { Id = "b", Name = "Bel", Population = 1000, Food = 12000, Wealth = 2000, Biome = "volcanic" };
+        Market.SetUp(a);
+        Market.SetUp(b);
+        a.Market["timber"] = 20000;  // plenty here
+        b.Market["timber"] = 10;  // none there
+        var ports = new Dictionary<string, Port> { ["a"] = new Port { X = 0, Z = 0, Radius = 500 }, ["b"] = new Port { X = 5000, Z = 0, Radius = 500 } };
+        var transit = new List<Shipment>();
+        var none = new Dictionary<string, Dictionary<string, double>>();
+        double total0 = a.Market["timber"] + b.Market["timber"];
+        Market.Step(new List<Region> { a, b }, none, 1.0 / 144.0, 0, transit, ports);
+        var ship = transit.FirstOrDefault(s => s.Good == "timber");
+        double use = 1.0 / 144.0 * 2000 * 0.15;  // what both islands used up in that step
+        Check(ship != null && ship.Arrive > 400 && Math.Abs(a.Market["timber"] + b.Market["timber"] + ship.Amount - total0 + use) < 0.01,
+            $"a voyage takes time ({ship?.Arrive:F0} game minutes for ~4 km); the goods are aboard, not yet there");
+        var (x, z) = Market.Where(ship, ship.Arrive / 2);
+        Check(x > 1000 && x < 4000 && Math.Abs(z) < 1, $"halfway through the voyage the ship is halfway across ({x:F0}, {z:F0})");
+        double before = b.Market["timber"];
+        Market.Step(new List<Region> { a, b }, none, 1.0 / 144.0, ship.Arrive + 1, transit, ports);
+        Check(b.Market["timber"] >= before + ship.Amount - use * 0.5 - 0.01 && b.News.Any(n => n.Text.Contains("brought timber")), $"it arrives: the goods land ({before:F0} -> {b.Market["timber"]:F0}), and it's news there");
+        // A robbed ship never arrives: the island stays short and hears it's lost when it's overdue.
+        Market.Step(new List<Region> { a, b }, none, 1.0 / 144.0, 2000, transit, ports);
+        b.Market["timber"] = 10;
+        var next = transit.FirstOrDefault(s => s.Good == "timber" && !s.Robbed) ?? new Shipment();
+        if (next.Id == null)
+        {
+            Market.Step(new List<Region> { a, b }, none, 1.0 / 144.0, 2010, transit, ports);
+            next = transit.First(s => s.Good == "timber");
+        }
+        next.Robbed = true;
+        double stockB = b.Market["timber"];
+        Market.Step(new List<Region> { a, b }, none, 1.0 / 144.0, next.Arrive + 1, transit, ports);
+        Check(b.Market["timber"] <= stockB + 1 && b.News.Any(n => n.Text.Contains("never came")) && !transit.Contains(next),
+            "a robbed ship never arrives: the price there stays high, and they hear it's lost when it's overdue");
     }
 
     static bool Near(double x, double want) => Math.Abs(x - want) < 1e-6;

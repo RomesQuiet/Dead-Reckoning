@@ -16,9 +16,17 @@ static func set_spec(goods: Dictionary) -> void:
 	_bridge().SetSpec(goods)
 
 
-## `days` for every island; returns the cargo ships sent [{from, to, good, amount}].
-static func step(regions: Dictionary, shares: Dictionary, days: float, minutes: float) -> Array:
-	return _bridge().Step(regions, shares, days, minutes)
+## `days` for every island; returns the cargo ships sent. transit (ADR-001): the ships at sea [{id, from, to, good,
+## amount, depart, arrive, fx, fz, tx, tz, robbed}], updated in place (arrivals delivered or reported lost, new ones
+## added); ports: {region id: [x, z, radius]}. Without them a shipment arrives at once (tests).
+static func step(regions: Dictionary, shares: Dictionary, days: float, minutes: float, transit: Array = [], ports: Dictionary = {}) -> Array:
+	return _bridge().Step(regions, shares, days, minutes, transit, ports)  # (GDScript can't use C#'s default arguments: always all six)
+
+
+## Where a ship at sea is now: Vector2(x, z) along its route.
+static func where(ship: Dictionary, minutes: float) -> Vector2:
+	var p: Array = _bridge().Where(ship, minutes)
+	return Vector2(p[0], p[1])
 
 
 ## A unit of `good` on this island now.

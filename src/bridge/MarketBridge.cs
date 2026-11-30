@@ -39,8 +39,19 @@ public partial class MarketBridge : RefCounted
 
     /// <summary>`days` of making, using and shipping for every island; writes the stocks back. Returns the ships
     /// sent: [{from, to, good, amount}] (region ids).</summary>
-    public Array Step(Dictionary regions, Dictionary shares, double days, double minutes)
+    public Array Step(Dictionary regions, Dictionary shares, double days, double minutes, Array transit = null, Dictionary ports = null)
     {
+        var atSea = transit == null ? null : transit.Select(v => FromDict(v.AsGodotDictionary())).ToList();
+        System.Collections.Generic.Dictionary<string, Sim.Port> where = null;
+        if (ports != null)
+        {
+            where = new System.Collections.Generic.Dictionary<string, Sim.Port>();
+            foreach (var k in ports.Keys)
+            {
+                var p = ports[k].AsGodotArray();
+                where[k.AsString()] = new Sim.Port { X = p[0].AsDouble(), Z = p[1].AsDouble(), Radius = p[2].AsDouble() };
+            }
+        }
         var list = new List<Sim.Region>();
         foreach (var k in regions.Keys)
             list.Add(LedgerBridge.ToRegion(regions[k].AsGodotDictionary()));
@@ -50,7 +61,13 @@ public partial class MarketBridge : RefCounted
             var m = shares[k].AsGodotDictionary();
             mix[k.AsString()] = m.Keys.ToDictionary(x => x.AsString(), x => m[x].AsDouble());
         }
-        var ships = Sim.Market.Step(list, mix, days, minutes);
+        var ships = Sim.Market.Step(list, mix, days, minutes, atSea, where);
+        if (transit != null)
+        {
+            transit.Clear();
+            foreach (var sh in atSea)
+                transit.Add(ToDict(sh));
+        }
         foreach (var r in list)
         {
             var d = regions[r.Id].AsGodotDictionary();
@@ -62,8 +79,8 @@ public partial class MarketBridge : RefCounted
             d["news"] = news;
         }
         var out_ = new Array();
-        foreach (var s in ships)
-            out_.Add(new Dictionary { { "from", s.From }, { "to", s.To }, { "good", s.Good }, { "amount", s.Amount } });
+        foreach (var sh in ships)
+            out_.Add(ToDict(sh));
         return out_;
     }
 
@@ -74,6 +91,26 @@ public partial class MarketBridge : RefCounted
         Sim.Market.SetUp(r);
         return Sim.Market.Price(good, r);
     }
+
+    /// <summary>Where a ship at sea is now, from its route and the clock: [x, z].</summary>
+    public Array Where(Dictionary ship, double minutes)
+    {
+        var (x, z) = Sim.Market.Where(FromDict(ship), minutes);
+        return new Array { x, z };
+    }
+
+    static Dictionary ToDict(Sim.Shipment s) => new Dictionary
+    {
+        { "id", s.Id }, { "from", s.From }, { "to", s.To }, { "good", s.Good }, { "amount", s.Amount }, { "depart", s.Depart },
+        { "arrive", s.Arrive }, { "fx", s.FromX }, { "fz", s.FromZ }, { "tx", s.ToX }, { "tz", s.ToZ }, { "robbed", s.Robbed },
+    };
+
+    static Sim.Shipment FromDict(Dictionary d) => new Sim.Shipment
+    {
+        Id = d["id"].AsString(), From = d["from"].AsString(), To = d["to"].AsString(), Good = d["good"].AsString(), Amount = d["amount"].AsDouble(),
+        Depart = d["depart"].AsDouble(), Arrive = d["arrive"].AsDouble(), FromX = d["fx"].AsDouble(), FromZ = d["fz"].AsDouble(),
+        ToX = d["tx"].AsDouble(), ToZ = d["tz"].AsDouble(), Robbed = d.ContainsKey("robbed") && d["robbed"].AsBool(),
+    };
 
     public static Dictionary ToDict(System.Collections.Generic.Dictionary<string, double> m)
     {

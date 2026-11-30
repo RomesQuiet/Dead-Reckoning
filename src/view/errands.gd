@@ -14,6 +14,7 @@ const Asks := preload("res://src/sim/asks.gd")
 const Living := preload("res://src/sim/living.gd")
 const Social := preload("res://src/sim/social.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
+const Market := preload("res://src/sim/market.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Save := preload("res://src/sim/save.gd")
 const NavyPatrol := preload("res://src/view/navy_patrol.gd")
@@ -85,6 +86,9 @@ func choices_for(npc: Node) -> Array:
 		out.append({"text": "Got any work for me?", "call": _offer_job.bind(npc)})
 	if npc.role == "trader":
 		out.append({"text": "Let's trade.", "call": open_shop.bind(npc)})
+		var hold := _boat_near(p)
+		if hold:
+			out.append({"text": "Buy what's in my boat's hold.", "call": _fence.bind(npc, hold)})
 	var mine: Dictionary = p.asks.get(npc.id, {})
 	if mine.is_empty():
 		out.append({"text": "Anything I can help with?", "call": _ask.bind(npc)})
@@ -591,6 +595,83 @@ func _patrol_tick() -> void:
 	p._boat.get_parent().add_child(ship)
 	ship.global_position = at
 	SaveGame.say(tr("A navy ship is coming after you! Outrun it, or get ashore."))
+
+
+# ---------------------------------------------------------------- Piracy (ADR-001: robbing cargo ships)
+
+const BOARD_RANGE := 15.0  ## metres from your boat to a merchant ship you can board
+const FENCE_SHARE := 0.6  ## stolen goods sell for this share of the market price
+const ROB_REP := -20.0  ## with the law of the ship's home island
+const CREW_REP := 10.0  ## with a pirate crew you sail for
+
+
+## The merchant ship alongside your boat, or null.
+func ship_alongside(p: Node3D) -> Node3D:
+	if p._boat == null:
+		return null
+	for s: Node3D in get_tree().get_nodes_in_group("merchant_ship"):
+		if s.global_position.distance_to(p._boat.global_position) < BOARD_RANGE and not s.ship.robbed:
+			return s
+	return null
+
+
+## E from your boat next to a merchant ship: board it. Your strength (crew, weapon, name) against its guards (more on a
+## richer cargo) decides it. Won: the cargo goes into your hold (what doesn't fit goes overboard) and the ship never
+## arrives. Lost: they fight you off and your hull pays. Either way it's a crime its crew will report.
+func board_ship(p: Node3D) -> bool:
+	var s := ship_alongside(p)
+	if s == null:
+		return false
+	var gen := _gen()
+	var ship: Dictionary = s.ship
+	var from: Dictionary = gen.ledger.get(ship.from, {})
+	var value: float = float(ship.amount) * Market.price(from, ship.good)
+	var strength: float = 1.0 + p.crew.size() * 0.5 + weapon_bonus() / 10.0 + (0.5 if p.pirate_fame > 0.0 else 0.0)
+	var guards: float = 1.0 + value / 50000.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([ship.id, int(World.clock.minutes)])
+	var won: bool = strength * rng.randf_range(0.6, 1.4) > guards
+	var law: String = law_of(from.get("name", ""))
+	if law != "":
+		p.change_reputation(law, ROB_REP)  # a crime at sea: the word starts here and spreads
+	if not won:
+		p._boat.take_damage(25)
+		SaveGame.say(tr("The %s ship's crew fought you off!") % ship.good)
+		return true
+	var take := mini(int(ship.amount), p._boat.hold_free())
+	p._boat.cargo[ship.good] = int(p._boat.cargo.get(ship.good, 0)) + take
+	ship.robbed = true
+	ship.amount = 0.0
+	s.queue_free()
+	for f: String in p.member_of:
+		if gen.politics.factions.has(f) and gen.politics.factions[f].kind == "pirates":
+			p.change_reputation(f, CREW_REP)  # your crew likes a good haul
+	SaveGame.say(tr("You took %d %s! (hold: %d free)") % [take, ship.good, p._boat.hold_free()])
+	return true
+
+
+## Your boat, if it's close (moored at this island's dock): its hold can be sold here.
+func _boat_near(p: Node3D) -> Node3D:
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if b.global_position.distance_to(p.global_position) < 120.0 and not b.cargo.is_empty():
+			return b
+	return null
+
+
+## A trader buys your hold, no questions asked: stolen goods go for FENCE_SHARE of this island's price (into its market).
+func _fence(npc: Node, boat: Node3D) -> void:
+	var p := _player()
+	var region := _region(npc)
+	var total := 0
+	for g: String in boat.cargo.keys():
+		var units: int = boat.cargo[g]
+		total += int(units * Market.price(region, g) * FENCE_SHARE)
+		Market.take(region, g, -float(units))  # it's on this island's market now: prices here drop
+	boat.cargo = {}
+	p.coins += total
+	npc.coins = maxf(npc.coins - float(total), 0.0)
+	_say(npc, tr("I won't ask where it came from. %d coins.") % total)
+	SaveGame.say(tr("Sold your hold for %d coins.") % total)
 
 
 # ---------------------------------------------------------------- D6 homes

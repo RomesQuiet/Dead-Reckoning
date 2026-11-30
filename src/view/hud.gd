@@ -98,4 +98,16 @@ func _sailing_text(boat: Node) -> String:
 	var angle := Sailing.wind_angle(boat.forward_2d(), World.wind)
 	var point := "downwind" if angle < 45.0 else ("reaching" if angle < 120.0 else ("close-hauled" if angle < 150.0 else "INTO THE WIND (rowing)"))
 	return tr("Sailing %s  |  wind %d%%  |  trim %d%% (best %d%%, Z/X)  |  speed %.1f  |  hull %d%%") % [tr(point),
-		int(World.wind.length() * 100), int(boat.trim * 100), int(Sailing.ideal_trim(angle) * 100), absf(boat._speed), int(boat.hull)]
+		int(World.wind.length() * 100), int(boat.trim * 100), int(Sailing.ideal_trim(angle) * 100), absf(boat._speed), int(boat.hull)] + _hold_text(boat)
+
+
+## The hold, and a merchant ship alongside you could board (ADR-001).
+func _hold_text(boat: Node) -> String:
+	var t := ""
+	if not boat.cargo.is_empty():
+		t += "  |  " + tr("hold: %s (%d free)") % [", ".join(boat.cargo.keys().map(func(g: String) -> String: return "%d %s" % [boat.cargo[g], g])), boat.hold_free()]
+	var player := get_tree().get_first_node_in_group("player")
+	var s: Node = Errands.ship_alongside(player) if player else null
+	if s:
+		t += "\n" + tr("E: board the merchant ship (%d %s). It's a crime.") % [int(s.ship.amount), s.ship.good]
+	return t

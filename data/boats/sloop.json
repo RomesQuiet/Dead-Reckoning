@@ -11,5 +11,32 @@
 	"damage_above_speed": 4.0,
 	"damage_per_speed": 8.0,
 	"repair_per_second": 10.0,
-	"polar": [[0, 0.75], [60, 0.9], [100, 1.0], [135, 0.6], [150, 0.0], [180, 0.0]]
+	"polar": [
+		[
+			0,
+			0.75
+		],
+		[
+			60,
+			0.9
+		],
+		[
+			100,
+			1.0
+		],
+		[
+			135,
+			0.6
+		],
+		[
+			150,
+			0.0
+		],
+		[
+			180,
+			0.0
+		]
+	],
+	"hold": 40,
+	"_hold": "units of goods the hold carries (robbed cargo: ADR-001; sold to traders as stolen goods for 60% of the market price)"
 }

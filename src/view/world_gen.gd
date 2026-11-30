@@ -14,7 +14,7 @@ const Word := preload("res://src/sim/word.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Market := preload("res://src/sim/market.gd")
 const MerchantShip := preload("res://src/view/merchant_ship.gd")
-const SHIPS_MAX := 6  ## merchant ships on the sea at once (looks only: the cargo already changed hands)
+const SHIP_SIGHT := 1500.0  ## merchant ships closer than this to you are drawn (the rest sail on as data)
 const HazardsView := preload("res://src/view/hazards.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
@@ -37,6 +37,8 @@ var faction_config: Dictionary = Data.load_json("res://data/factions.json")
 var population: RefCounted  ## everyone on every island as data (src/bridge/PopulationBridge.cs, Phase 1.7 C3)
 var _bg: Dictionary = {}  ## {population row: character}: the many who have a body right now (near you)
 var _config: Dictionary = {}  ## data/worldgen.json, for making their bodies
+var shipments: Array = []  ## ships at sea with cargo (ADR-001; src/sim/market.gd), saved
+var _ports: Dictionary = {}  ## {region id: [x, z, radius]}: where each island's ships leave and land
 var known: Dictionary = {}  ## {island name: {rep, bounty, members}}: what each island knows of the player (src/sim/word.gd)
 var _word_left := 0.0
 var terrain: Node3D  ## terrain_view.gd
@@ -70,6 +72,9 @@ func build_seed(seed: int) -> void:
 		var rid: String = world.islands[i].get("id", "gen_%d" % i)
 		if ledger.has(rid):
 			ledger[rid].biome = world.islands[i].get("biome", "tropical")
+		_ports[rid] = [world.islands[i].pos[0], world.islands[i].pos[1], float(world.islands[i].radius)]
+	shipments = []
+	Market.step(ledger, {}, 0.0, 0.0)  # every island's market opens with a normal stock
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
 	_config = config
@@ -275,32 +280,41 @@ func _free_spot(xz: Vector2) -> Vector3:
 	return Vector3.INF
 
 
-## A merchant ship you can see, from the seller's shore toward the buyer's (the market already moved the goods).
-func _sail(ship: Dictionary) -> void:
-	if get_tree().get_nodes_in_group("merchant_ship").size() >= SHIPS_MAX:
-		return
-	var from: Dictionary = {}
-	var to: Dictionary = {}
-	for i in world.islands.size():
-		var isl: Dictionary = world.islands[i]
-		var rid: String = isl.get("id", "gen_%d" % i)
-		if rid == ship.from:
-			from = isl
-		elif rid == ship.to:
-			to = isl
-	if from.is_empty() or to.is_empty():
-		return
-	var a := Vector2(from.pos[0], from.pos[1])
-	var b := Vector2(to.pos[0], to.pos[1])
-	var start: Vector2 = a + (b - a).normalized() * (float(from.radius) + 60.0)
-	var end: Vector2 = b + (a - b).normalized() * (float(to.radius) + 40.0)
-	var s := MerchantShip.new()
-	s.name = "MerchantShip"
-	s.cargo = "%s for %s" % [ship.good, to.name]
-	s.target = Vector3(end.x, 0, end.y)
-	s.add_to_group("merchant_ship")
-	add_child(s)
-	s.global_position = Vector3(start.x, MerchantShip.WATER_Y, start.y)
+## The merchant ships you can see: one node per shipment at sea within sight (robbed ones are gone).
+func _sync_ships(p: Vector3) -> void:
+	var drawn := {}
+	for n: Node in get_tree().get_nodes_in_group("merchant_ship"):
+		drawn[n.ship.id] = n
+	var wanted := {}
+	for ship: Dictionary in shipments:
+		if ship.robbed:
+			continue
+		var at := Market.where(ship, World.clock.minutes)
+		if at.distance_to(Vector2(p.x, p.z)) < SHIP_SIGHT:
+			wanted[ship.id] = ship
+	for id: String in drawn:
+		if not wanted.has(id):
+			drawn[id].queue_free()
+	for id: String in wanted:
+		if not drawn.has(id):
+			var s := MerchantShip.new()
+			s.name = "MerchantShip"
+			s.ship = wanted[id]
+			s.add_to_group("merchant_ship")
+			add_child(s)
+
+
+## The ships at sea from a save (checked: a file players can edit).
+func load_shipments(data: Variant) -> void:
+	shipments = []
+	for v: Variant in data if data is Array else []:
+		if v is Dictionary and v.get("id") is String and v.get("good") is String and v.get("from") is String and v.get("to") is String \
+				and ["amount", "depart", "arrive", "fx", "fz", "tx", "tz"].all(func(k: String) -> bool: return v.get(k) is float or v.get(k) is int):
+			var ship: Dictionary = v.duplicate()
+			ship.robbed = v.get("robbed") == true
+			shipments.append(ship)
+	for n: Node in get_tree().get_nodes_in_group("merchant_ship"):
+		n.queue_free()
 
 
 ## Save: the people who remember you (and anyone with a body that must stay: your crew, whoever follows you).
@@ -354,6 +368,7 @@ func _process(delta: float) -> void:
 		return
 	_check_left = 0.5
 	_stream_people(player.global_position)
+	_sync_ships(player.global_position)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
@@ -396,8 +411,7 @@ func live() -> void:
 		npc.wage_factor = Ledger.wage_factor(r) if not r.is_empty() else 1.0
 	Living.step(folk, now, hours, _living_rng, by_name, politics)
 	if population:
-		for ship: Dictionary in Market.step(ledger, population.Shares(), hours / 24.0, now):  # the markets (C4)
-			_sail(ship)
+		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
 		population.Tick(now, hours, _living_rng.state, by_name)  # the many, on their own thread (no frame waits for them)
 
 

@@ -121,6 +121,7 @@ func save_game(path: String = "") -> String:
 		data.ledger = gen.ledger_state()
 		data.politics = gen.politics_state()
 		data.population = gen.population_state()
+		data.shipments = gen.shipments.duplicate(true)
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -147,6 +148,7 @@ func load_game(path: String = "") -> String:
 		gen.load_ledger(data.get("ledger"))
 		gen.load_politics(data.get("politics"))
 		gen.load_population(data.get("population"))  # before the characters: bodies that must exist are made here
+		gen.load_shipments(data.get("shipments"))
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)

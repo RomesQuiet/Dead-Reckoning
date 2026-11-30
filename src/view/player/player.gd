@@ -111,7 +111,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("interact"):
-		if _boat or not Errands.interact(self):  # a crate, a bed, a chest, a sign right here comes first
+		if _boat:
+			if not Errands.board_ship(self):  # a merchant ship alongside: board it (ADR-001); else E leaves the boat
+				_toggle_boat()
+		elif not Errands.interact(self):  # a crate, a bed, a chest, a sign right here comes first
 			_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
 
 

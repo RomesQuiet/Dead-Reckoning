@@ -17,6 +17,7 @@ var stats: Dictionary = Data.load_json("res://data/boats/sloop.json")
 var driver: Node3D = null
 var trim: float = 0.5  ## 0 = sail out (downwind), 1 = sail in (close to the wind)
 var hull: float = 100.0
+var cargo: Dictionary = {}  ## {good: units} in the hold (taken from merchant ships: ADR-001), saved
 var moored: bool = false  ## tied to a dock: repairs, doesn't move
 var _speed: float = 0.0
 var _start_transform: Transform3D
@@ -137,6 +138,14 @@ func _squall(flat: Vector2, delta: float) -> void:
 		SaveGame.say(tr("A squall! The wind shoves the boat; get out of it."))
 
 
+## Units of goods the hold can still take (data/boats/sloop.json "hold").
+func hold_free() -> int:
+	var used := 0
+	for g: String in cargo:
+		used += int(cargo[g])
+	return maxi(int(stats.get("hold", 40)) - used, 0)
+
+
 func take_damage(amount: int) -> void:
 	if amount <= 0:
 		return
@@ -170,7 +179,7 @@ func moor_at(where: Vector3, yaw: float) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored}
+	return {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate()}
 
 
 func load_state(data: Dictionary) -> void:
@@ -181,5 +190,6 @@ func load_state(data: Dictionary) -> void:
 	hull = clampf(Save.number(data.get("hull"), stats.hull), 1.0, stats.hull)
 	trim = clampf(Save.number(data.get("trim"), 0.5), 0.0, 1.0)
 	moored = data.get("moored") == true
+	cargo = Save.counts(data.get("cargo"))
 	_speed = 0.0
 	velocity = Vector3.ZERO

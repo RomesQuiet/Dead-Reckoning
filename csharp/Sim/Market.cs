@@ -27,16 +27,26 @@ namespace Sim
             biome != null && BiomeBonus.TryGetValue(biome, out var b) && b.TryGetValue(good, out var x) ? x : 1.0;
     }
 
+    /// <summary>Goods at sea (ADR-001): they left the seller at Depart and reach the buyer at Arrive, unless robbed.</summary>
     public sealed class Shipment
     {
-        public string From, To, Good;
+        public string Id, From, To, Good;
         public double Amount;
+        public double Depart, Arrive;  // game minutes
+        public double FromX, FromZ, ToX, ToZ;  // the route, shore to shore
+        public bool Robbed;  // taken at sea: never arrives (its island hears when it's overdue)
+    }
+
+    public sealed class Port
+    {
+        public double X, Z, Radius;
     }
 
     public static class Market
     {
         public const double ShipShare = 0.25;  // share of an island's spare stock its ships carry each day
         public const double ShipIfDearerBy = 1.5;  // only worth a voyage if the price there is this much higher
+        public const double ShipSpeed = 9.0;  // metres per game minute (= per real second: the ship you see sails this fast)
 
         /// <summary>The spec the game loaded (data/goods.json); the Living and Population rules read it too.</summary>
         public static MarketSpec Spec = new MarketSpec();
@@ -72,8 +82,13 @@ namespace Sim
 
         /// <summary>`days` for every island. shares: {island name: {job: share of its people}} (the population's real
         /// mix). Returns the cargo ships sent (the game shows them sailing).</summary>
-        public static List<Shipment> Step(IList<Region> regions, IDictionary<string, Dictionary<string, double>> shares, double days, double minutes)
+        /// <summary>ports: {region id: where the island is}. transit: the ships at sea, kept by the game; arrivals are
+        /// delivered (or, if robbed, reported overdue) and removed from it; new voyages are added to it and returned.</summary>
+        public static List<Shipment> Step(IList<Region> regions, IDictionary<string, Dictionary<string, double>> shares, double days, double minutes,
+            List<Shipment> transit = null, IDictionary<string, Port> ports = null)
         {
+            if (transit != null)
+                Deliver(regions, transit, minutes);
             var ids = regions.OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
             foreach (var r in ids)
             {
@@ -112,12 +127,59 @@ namespace Sim
                     continue;
                 double paid = amount * Price(g, buyer);
                 seller.Market[g.Id] -= amount;
-                buyer.Market[g.Id] += amount;
                 seller.Wealth += paid / Math.Max((double)seller.Population, 1.0) * 0.1;
-                ships.Add(new Shipment { From = seller.Id, To = buyer.Id, Good = g.Id, Amount = amount });
-                AddNews(buyer, minutes, "cargo_" + g.Id, $"Ships from {seller.Name} brought {g.Name.ToLowerInvariant()} to {buyer.Name}.");
+                var ship = new Shipment { Id = $"{(long)minutes}_{seller.Id}_{g.Id}", From = seller.Id, To = buyer.Id, Good = g.Id, Amount = amount, Depart = minutes, Arrive = minutes };
+                if (transit == null || ports == null || !ports.ContainsKey(seller.Id) || !ports.ContainsKey(buyer.Id))
+                {
+                    buyer.Market[g.Id] += amount;  // no voyage to model (tests, old callers): it arrives at once
+                    AddNews(buyer, minutes, "cargo_" + g.Id, $"Ships from {seller.Name} brought {g.Name.ToLowerInvariant()} to {buyer.Name}.");
+                }
+                else
+                {
+                    var a = ports[seller.Id];
+                    var b = ports[buyer.Id];
+                    double dx = b.X - a.X, dz = b.Z - a.Z, len = Math.Max(Math.Sqrt(dx * dx + dz * dz), 1.0);
+                    (ship.FromX, ship.FromZ) = (a.X + dx / len * (a.Radius + 60.0), a.Z + dz / len * (a.Radius + 60.0));
+                    (ship.ToX, ship.ToZ) = (b.X - dx / len * (b.Radius + 40.0), b.Z - dz / len * (b.Radius + 40.0));
+                    double sea = Math.Sqrt((ship.ToX - ship.FromX) * (ship.ToX - ship.FromX) + (ship.ToZ - ship.FromZ) * (ship.ToZ - ship.FromZ));
+                    ship.Arrive = minutes + sea / ShipSpeed;
+                    transit.Add(ship);
+                }
+                ships.Add(ship);
             }
             return ships;
+        }
+
+        /// <summary>Ships whose voyage is over: the cargo lands (news), or a robbed one is reported overdue (news) and is gone.</summary>
+        static void Deliver(IList<Region> regions, List<Shipment> transit, double minutes)
+        {
+            foreach (var ship in transit.ToList())
+            {
+                if (minutes < ship.Arrive)
+                    continue;
+                transit.Remove(ship);
+                var buyer = regions.FirstOrDefault(r => r.Id == ship.To);
+                var seller = regions.FirstOrDefault(r => r.Id == ship.From);
+                if (buyer == null)
+                    continue;
+                SetUp(buyer);
+                var g = Spec.Good(ship.Good);
+                string what = g != null ? g.Name.ToLowerInvariant() : ship.Good;
+                if (ship.Robbed)
+                {
+                    AddNews(buyer, minutes, "lost_" + ship.Good, $"The {what} ship from {seller?.Name ?? "abroad"} never came. Pirates, they say.");
+                    continue;
+                }
+                buyer.Market[ship.Good] = (buyer.Market.TryGetValue(ship.Good, out var st) ? st : 0.0) + ship.Amount;
+                AddNews(buyer, minutes, "cargo_" + ship.Good, $"Ships from {seller?.Name ?? "abroad"} brought {what} to {buyer.Name}.");
+            }
+        }
+
+        /// <summary>Where a ship is now along its route (it sails straight from shore to shore).</summary>
+        public static (double X, double Z) Where(Shipment s, double minutes)
+        {
+            double t = Math.Clamp((minutes - s.Depart) / Math.Max(s.Arrive - s.Depart, 1.0), 0.0, 1.0);
+            return (s.FromX + (s.ToX - s.FromX) * t, s.FromZ + (s.ToZ - s.FromZ) * t);
         }
 
         /// <summary>A raid carries off part of every stock.</summary>
