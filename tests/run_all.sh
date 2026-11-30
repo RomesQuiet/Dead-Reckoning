@@ -1,8 +1,19 @@
 #!/bin/bash
-# Runs every headless test (tests/test_*.gd). Exit code 0 = all pass.
+# Runs every test: the C# simulation's own tests (csharp/SimTests, fast, no Godot), then every headless Godot
+# test (tests/test_*.gd). Exit code 0 = all pass. Needs the Godot .NET editor + .NET 8 SDK (CLAUDE.md).
 cd "$(dirname "$0")/.." || exit 1
-GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot_mono.app/Contents/MacOS/Godot}"
+export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 status=0
+echo "== C#: build (headless runs don't build it themselves)"
+if ! dotnet build GameSim.csproj -v quiet -nologo > /tmp/gamesim_build.txt 2>&1; then
+  grep -E "error" /tmp/gamesim_build.txt | head -10
+  echo "SOME TESTS FAILED (C# doesn't build)"
+  exit 1
+fi
+echo "== csharp/SimTests"
+dotnet run --project csharp/SimTests > /tmp/simtests.txt 2>&1 || status=1
+grep -E "FAIL|RESULT|error" /tmp/simtests.txt
 for t in tests/test_*.gd; do
   [ "$t" = "tests/test_base.gd" ] && continue
   echo "== $t"

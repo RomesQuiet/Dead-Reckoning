@@ -1,0 +1,13 @@
+<Project Sdk="Godot.NET.Sdk/4.6.3">
+  <!-- The game's C# side: only the thin bridge (src/bridge) that GDScript calls. The simulation itself is the
+       pure library csharp/Sim (no Godot types), tested by csharp/SimTests (ROADMAP Phase 1.7). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="csharp/**" />
+    <ProjectReference Include="csharp/Sim/Sim.csproj" />
+  </ItemGroup>
+</Project>

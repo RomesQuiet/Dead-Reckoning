@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The simulation: pure C#, no Godot. Deterministic: same inputs, same numbers, on every machine. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Sim</RootNamespace>
+  </PropertyGroup>
+</Project>

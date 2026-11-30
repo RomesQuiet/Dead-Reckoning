@@ -1,3 +1,5 @@
 .godot/
 export/
 .DS_Store
+csharp/**/bin/
+csharp/**/obj/
