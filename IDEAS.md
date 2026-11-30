@@ -22,6 +22,8 @@
 ## Every developer idea so far, with status (kept up to date; newest first)
 Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP) · 💭 later / not scheduled.
 
+- **You can become anything** (2026-11-30): a pirate, the navy, the world government, a king, a rebel, anything; but **every path is difficult**: you rise by fighting and by dealing with people (interaction), never by picking it from a menu. 📋 M2.2 factions + M2.4 reputation (ranks, joining, betraying, founding your own).
+- **Everything below is part of the simulation** (2026-11-30): the Living sim, **pirate mechanics**, **navy (marine) mechanics**, a **world government**, **many kingdoms**, **rebellions**. ✅ Living sim v1 (M2.3: money, meals, debts, chats, gossip, arguments, fights, diaries); the rest = M2.2 factions (pirates, navy, world government, kingdoms, rebels, merchants) on top of it.
 - **Story: a few fixed pieces + ~99% seed-generated mysteries** (2026-11-30): the curse (and its core lore) is fixed; almost everything else you discover is generated from the seed. **Many purposes, endless paths.** First the mechanics and the simulation, then the story. 📋 Phase 3 (story) after Phase 2 (simulation); the generated mysteries need the Ledger/Living sims and factions to hang on.
 - **No "walk up and press talk"** (2026-11-30): characters talk to you on their own and can turn to face you while they speak. At ANY moment you press one talk button (T for now; a proper UI later) and it lists **the people who just said something to you** and **the people you can talk to within a certain radius**; you pick who to answer. "That's what current games do; I want to be different." ✅ v1: T (or right-stick click) opens "Who do you talk to?" (people who spoke to you in the last 30 s within 25 m first, then everyone within 10 m), E no longer talks; people turn to face you when they speak. The final UI is designed with the UI pass.
 - **Names and traits are discovered, not shown** (2026-11-30): what's written above a person (name, traits) appears only once you've **talked to them**, or **seen them do something** or **seen them react to something**; it fills in dynamically. ✅ v1 for generated people: nothing over their head at first; name after they introduce themselves; seeing them attack = "rough", flee = "timid", help = "helpful", watch = "curious", block = "a fighter", come to talk = "friendly", work = their job; health only while hurt. (The test world's hand-made cast keeps full labels.)
@@ -34,7 +36,7 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - **Map** (2026-11-30): a map with the different places, all the islands, **fast travel**, and **the people you've met: where and when you last saw each one**. ✅ M2.1c (map, fast travel to places you've been, last-seen people); places inside islands later.
 - **Islands about half the size of One Piece's islands**, in **various sizes** (2026-11-30; earlier the same day: "the size or 3/4 the size"). ✅ M2.1 v1 (0.5-2.4 km across, terrain + streaming); the hand-made starter islands are still small.
 - **Islands with different traits and cultures** (2026-11-30). 💭 ROADMAP M2.1b.
-- **The people you meet (and the specific people the sim follows) live simulated money and social lives, and what they say matches it** (2026-11-30). 💭 ROADMAP M2.3c.
+- **The people you meet (and the specific people the sim follows) live simulated money and social lives, and what they say matches it** (2026-11-30). ✅ v1 (M2.3 Living: coins, meals, debts, friendships/feuds, a diary they talk about); more (jobs that make goods, families) in M2.3c.
 - **Translations later**: no Portuguese or other languages while building; all done together later (2026-11-30). Decision (spec §9).
 - **The world should be much more dynamic** (2026-11-30). ✅ Phase 1.5 (talk first, rough moves, friends, spar, world seed); more in Phase 2.
 - **Open-world, seed-generated sandbox** (2026-11-30). ✅ S7 v0 (generated islands + people, new game = new seed).
@@ -51,7 +53,7 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - **Random names, known only once they introduce themselves** (2026-11-29). ✅ for generated people (S7); 💭 for the hand-made cast.
 - **People interact with each other** (talk, trade, friendships, fights) (2026-11-29). 📋 M2.3 Living; rumors already ✅.
 - **Names for the two simulations** (2026-11-29). ✅ **Ledger** (far regions, numbers) and **Living** (your island, real people).
-- **Population numbers per region + a Cities: Skylines 2 style simulation on your island** (2026-11-29). 📋 M2.3.
+- **Population numbers per region + a Cities: Skylines 2 style simulation on your island** (2026-11-29). ✅ Living v1 (every island's people live on); 📋 Ledger (region numbers) next in M2.3.
 - **A light AI that decides faction moves and world events** (2026-11-29). 📋 M2.2 (AI storyteller picks from allowed events; math owns numbers).
 - **A simulation depth setting; the 2B model does characters' own thinking** (2026-11-29). ✅ setting + nightly reflection (M1.3/M1.9).
 - **Good performance on the median Steam PC; a low-end gaming PC that plays Fortnite must still play ours** (2026-11-29). Decision (spec §9); AI tiers ✅.

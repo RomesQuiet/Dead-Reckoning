@@ -53,8 +53,10 @@ func _process(_delta: float) -> void:
 func _debug_text() -> String:
 	var t := "\n\n[F3 debug]  seed %d  simulation depth %s  reflections queued %d" % [World.world_seed, Reflection.depth(), Reflection.queue.size()]
 	for npc in get_tree().get_nodes_in_group("npc"):
-		t += "\n%s: %s / %s  hunger %.2f  rest %.2f  opinion %+d  goal %s" % [npc.display_name, npc.action, npc.doing if npc.doing else "-",
-			npc.needs.hunger, npc.needs.rest, int(npc.memory.opinion_of("player")), npc.goal]
+		t += "\n%s: %s / %s  hunger %.2f  rest %.2f  opinion %+d  goal %s  coins %d%s  %s" % [npc.real_name, npc.action, npc.doing if npc.doing else "-",
+			npc.needs.hunger, npc.needs.rest, int(npc.memory.opinion_of("player")), npc.goal, int(npc.coins),
+			"  debts %d" % int(npc.debts.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0)) if not npc.debts.is_empty() else "",
+			npc.life_log[-1].text if not npc.life_log.is_empty() else ""]
 	return t
 
 

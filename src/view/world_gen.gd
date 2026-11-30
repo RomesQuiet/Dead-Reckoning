@@ -5,6 +5,8 @@ extends "res://src/view/island_builder.gd"
 ## far sea reaches the horizon (the world is kilometres wide now).
 
 const WorldGen := preload("res://src/sim/worldgen.gd")
+const Living := preload("res://src/sim/living.gd")
+const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this aren't drawn (dev Mac FPS)
@@ -19,6 +21,9 @@ var terrain: Node3D  ## terrain_view.gd
 var _people: Array = []
 var _check_left := 0.0
 var _far_sea: MeshInstance3D
+var _living_left := LIVING_EVERY
+var _living_minutes := -1.0
+var _living_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -79,6 +84,10 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	_follow(player.global_position)
+	_living_left -= delta
+	if _living_left <= 0.0:
+		_living_left = LIVING_EVERY
+		live()
 	_check_left -= delta
 	if _check_left > 0.0:
 		return
@@ -89,7 +98,27 @@ func _process(delta: float) -> void:
 			_set_active(npc, near and terrain.ground_ready(npc.global_position.x, npc.global_position.z))
 
 
-## shortcut: frozen people don't live their day; the off-screen life is the Ledger/Living sim (M2.3).
+## Everyone on every island lives on (src/sim/living.gd), near or far: frozen people catch up on their
+## routine first (needs, wages, what they're doing), then meals, debts and meetings are worked out.
+func live() -> void:
+	var now: float = World.clock.minutes
+	if _living_minutes < 0.0:
+		_living_minutes = now
+	var hours := (now - _living_minutes) / 60.0
+	_living_minutes = now
+	if hours <= 0.0:
+		return
+	var folk: Array = []
+	for npc in _people:
+		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out:
+			if not npc.is_physics_processing():
+				npc._update_routine()  # frozen: no body to move, but the day still goes on
+			folk.append(npc)
+	_living_rng.seed = hash([World.world_seed, int(now)])
+	Living.step(folk, now, hours, _living_rng)
+
+
+## Frozen people don't move; their day still runs in live() above.
 func _set_active(npc: Node3D, on: bool) -> void:
 	if npc.is_physics_processing() != on:
 		npc.set_physics_process(on)

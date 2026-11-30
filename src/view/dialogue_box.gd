@@ -7,6 +7,7 @@ extends PanelContainer
 const Dialogue := preload("res://src/sim/dialogue.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const Social := preload("res://src/sim/social.gd")
+const Living := preload("res://src/sim/living.gd")
 const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
 const REPLY_SLOT := 1
 
@@ -159,7 +160,7 @@ func say(text: String) -> void:
 	var label := NpcTalk.parse_label(npc.talk, await Llm.chat(NpcTalk.label_request(npc.talk, npc.display_name, text), LABEL_SLOT))
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
 	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
-		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label), REPLY_SLOT), npc.display_name)
+		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes)), REPLY_SLOT), npc.display_name)
 	busy = false
 	_text_box.editable = true
 	if _npc != npc:
@@ -196,6 +197,7 @@ func _redraw() -> void:
 	var vars := Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
 	for key: String in ["player_feeling", "time_of_day", "doing"]:
 		vars[key] = tr(vars[key])
+	vars.news = Living.news_line(_npc, World.clock.minutes)  # what their simulated day was like
 	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(tr(_npc.dialogue.nodes[_node_id].text), vars)]
 	for i in _choices.size():
 		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)]

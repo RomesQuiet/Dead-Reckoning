@@ -34,7 +34,8 @@
 - **M2.1c map + fast travel built (2026-11-30), awaiting review:** M opens it; travel to places you've been; people you've met with where/when you last saw them.
 - **M2.1d built (2026-11-30), awaiting review:** new games start on a small generated island (mentor + brute + first job), the real game is fully generated, a storm wall rings the sea, T = talk button (pick who), names/traits appear only once discovered.
 - **Story decided (2026-11-30):** the storm wall is a curse; your purpose is to uncover the world's mysteries; the curse is fixed, ~99% of the rest is generated. Mechanics + simulation first.
-- **Next:** Phase 2 simulation (M2.3 Living/Ledger, M2.2 factions) before story.
+- **M2.3 Living v1 built (2026-11-30), awaiting review:** islanders live on even far away (money, meals, debts, chats, gossip, arguments, fights) and tell you about their day. F3 shows coins/debts/last event.
+- **Next:** M2.2 factions (pirates, navy, world government, kingdoms, rebellions; you can become anything, every path hard), then Ledger.
 - **Next:** M2.1b island cultures, or the Phase 2 list (factions M2.2, Ledger/Living M2.3). Game title + currency name: waiting for the developer's pick. Translations: later, all languages together.
 - **Waiting for you:** M1.10 fun test with 1-2 friends.
 - **Awaiting developer (older):** play the 3 stories and say what *should* happen; try AI talk (T) and say what characters should understand / which events each one should have.

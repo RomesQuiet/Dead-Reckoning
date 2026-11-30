@@ -17,13 +17,13 @@
 		},
 		"met": {"text": "Alright. Good {time_of_day} to you, then."},
 		"again": {
-			"text": "Oh, you again. Good {time_of_day}.",
+			"text": "Oh, you again. Good {time_of_day}. {news}",
 			"choices": [
 				{"text": "Good {time_of_day}, {name}.", "remember": {"greeted": 2}},
 				{"text": "Leave"}
 			]
 		},
-		"friend": {"text": "Good to see you, friend! What brings you by?"},
+		"friend": {"text": "Good to see you, friend! {news}"},
 		"cold": {"text": "You've got some nerve talking to me."}
 	}
 }

@@ -68,6 +68,13 @@ var real_name: String  ## generated people show "Stranger" until they introduce 
 var last_seen_minutes: float = -1.0  ## when the player last saw them (for the map); -1 = never
 var last_spoke_msec: int = -1  ## real time of their last line to the player (the talk button lists them)
 var known: Array[String] = []  ## what the player has SEEN of them ("rough", "fisher"...): shown over their head
+# Living sim (src/sim/living.gd) state: their island, job, money troubles and a diary of their days.
+var island := ""
+var role := ""
+var traits: Dictionary = {}
+var debts: Dictionary = {}  ## {creditor id: coins}
+var life_log: Array = []  ## [{"minutes", "text", "with"}]
+var ate_day := -1
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
@@ -89,6 +96,9 @@ func _ready() -> void:
 	talk = _stats.get("talk", {})
 	_routine = _stats.get("routine", [])
 	coins = float(_stats.get("coins", 10))
+	island = _stats.get("island", "")
+	role = _stats.get("role", "")
+	traits = _stats.traits
 	_barks = _stats.get("barks", {})
 	_bubble = Label3D.new()
 	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -600,7 +610,8 @@ func save_state() -> Dictionary:
 		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
-		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate()}
+		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
+		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day}
 
 
 func load_state(data: Dictionary) -> void:
@@ -625,6 +636,17 @@ func load_state(data: Dictionary) -> void:
 	_last_talk_minutes = Save.number(data.get("last_talk_minutes"), -1.0)
 	last_seen_minutes = Save.number(data.get("last_seen_minutes"), -1.0)
 	last_seen_pos = Save.vec_from(data.get("last_seen_pos"), global_position)
+	debts = {}
+	var saved_debts: Variant = data.get("debts")
+	if saved_debts is Dictionary:
+		for k: Variant in saved_debts:
+			if k is String and (saved_debts[k] is float or saved_debts[k] is int):
+				debts[k] = maxf(float(saved_debts[k]), 0.0)
+	life_log = []
+	for e: Variant in data.get("life_log", []) if data.get("life_log") is Array else []:
+		if e is Dictionary and e.get("text") is String and (e.get("minutes") is float or e.get("minutes") is int):
+			life_log.append({"minutes": float(e.minutes), "text": e.text, "with": str(e.get("with", ""))})
+	ate_day = int(Save.number(data.get("ate_day"), -1))
 	known.clear()
 	for f: Variant in data.get("known", []) if data.get("known") is Array else []:
 		if f is String:
