@@ -413,6 +413,13 @@
 				"trouble": [
 					"Keep your boat away from mine."
 				]
+			},
+			"talk_events": {
+				"hire": {
+					"means": "the player asks them to join the crew, sail with them, or be their navigator",
+					"example": "Will you be my navigator?",
+					"remember": {}
+				}
 			}
 		}
 	},
@@ -454,6 +461,11 @@
 			"remember": {
 				"threatened": -15
 			}
+		},
+		"asks_news": {
+			"means": "the player asks about their day, their work, their life, or for news or gossip",
+			"example": "How was your day?",
+			"remember": {}
 		}
 	},
 	"start": {

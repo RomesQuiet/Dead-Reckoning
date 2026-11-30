@@ -9,8 +9,9 @@ const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const Social := preload("res://src/sim/social.gd")
 const Living := preload("res://src/sim/living.gd")
 const Factions := preload("res://src/sim/factions.gd")
-const HIRE_COST := 60  ## coins to sign a navigator
-const HIRE_OPINION := 10.0  ## a navigator sails only with someone they've come to like
+## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
+## and someone who dislikes you won't sail with you at any price.
+const HIRE_PRICES := [[30.0, 30], [10.0, 60], [0.0, 120]]  ## [min opinion, coins]
 const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
 const REPLY_SLOT := 1
 
@@ -117,17 +118,7 @@ func choose(index: int) -> void:
 			else:
 				npc.say_line(tr("A fight? No thanks, not today."))
 		"hire":
-			var captain := get_tree().get_first_node_in_group("player")
-			if npc.memory.opinion_of("player") < HIRE_OPINION:
-				npc.say_line(tr("I don't sail with strangers. Get to know me first."), 6.0)
-			elif captain.coins < HIRE_COST:
-				npc.say_line(tr("A good navigator isn't cheap: %d coins.") % HIRE_COST, 6.0)
-			else:
-				captain.coins -= HIRE_COST
-				npc.join_crew()
-				captain.crew.append(npc.id)
-				captain.navigator_skill = maxf(captain.navigator_skill, npc.navigation)
-				SaveGame.say(tr("%s joined your crew as navigator (skill %d%%).") % [npc.real_name, int(npc.navigation * 100.0)])
+			npc.say_line(hire(npc).line, 7.0)
 		"join":  # every path is hard: they only take you once your name means something to them
 			var gen := get_tree().get_first_node_in_group("world_gen")
 			var player := get_tree().get_first_node_in_group("player")
@@ -140,6 +131,29 @@ func choose(index: int) -> void:
 				player.member_of.append(f.id)
 				npc.say_line(tr("Welcome. Don't make us regret it."), 5.0)
 				SaveGame.say(tr("You joined %s as %s.") % [f.name, Factions.rank(gen.faction_config, f, rep)])
+
+
+## Asks a navigator to join your crew. Returns {"ok", "line" (what they say), "note" (for the AI reply)}.
+func hire(npc: Node) -> Dictionary:
+	var captain := get_tree().get_first_node_in_group("player")
+	var opinion: float = npc.memory.opinion_of("player")
+	if opinion < 0.0:
+		return {"ok": false, "line": tr("Sail with you? After what you've done? Never."), "note": "The player asked you to join their crew. You refused: you don't like them."}
+	var price := 120
+	for p: Array in HIRE_PRICES:
+		if opinion >= p[0]:
+			price = p[1]
+			break
+	if captain.coins < price:
+		var cheaper := tr(" Get to know me better and it's cheaper.") if price > 30 else ""
+		return {"ok": false, "line": tr("I'll navigate for you, but it's %d coins. You have %d.%s") % [price, captain.coins, cheaper],
+			"note": "The player asked you to join their crew. You'd do it for %d coins, but they only have %d." % [price, captain.coins]}
+	captain.coins -= price
+	npc.join_crew()
+	captain.crew.append(npc.id)
+	captain.navigator_skill = maxf(captain.navigator_skill, npc.navigation)
+	SaveGame.say(tr("%s joined your crew as navigator for %d coins (skill %d%%).") % [npc.real_name, price, int(npc.navigation * 100.0)])
+	return {"ok": true, "line": tr("Deal. I'll get my charts."), "note": "The player hired you as their navigator for %d coins. You agreed and are joining their crew now." % price}
 
 
 ## Choices everyone has (Phase 1.5): friends can come along; anyone can be asked for a friendly fight.
@@ -191,8 +205,13 @@ func say(text: String) -> void:
 	_label.text = tr("You:  %s\n\n%s is thinking...") % [text, npc.display_name]
 	var label := NpcTalk.parse_label(npc.talk, await Llm.chat(NpcTalk.label_request(npc.talk, npc.display_name, text), LABEL_SLOT))
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
+	var outcome := ""
+	var hired := {}
+	if label == "hire" and npc.navigation > 0.0 and not npc.aboard:  # asked in your own words: same rules as the choice
+		hired = hire(npc)
+		outcome = hired.note
 	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
-		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes)), REPLY_SLOT), npc.display_name)
+		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes), outcome), REPLY_SLOT), npc.display_name)
 	busy = false
 	_text_box.editable = true
 	if _npc != npc:
@@ -203,7 +222,12 @@ func say(text: String) -> void:
 	var note := ""
 	for event: String in remembered:
 		note += tr("\n   (%s will remember that: %s %+d)") % [npc.display_name, event.replace("_", " "), remembered[event]]
+	if not hired.is_empty() and not hired.ok:
+		note += "\n   (" + hired.line + ")"
 	_label.text = tr("You:  %s\n%s:  %s%s") % [text, npc.display_name, reply, note]
+	if not hired.is_empty() and hired.ok:
+		await get_tree().create_timer(2.5, true, false, true).timeout
+		close()  # they leave to get their charts
 	_text_box.edit()
 
 

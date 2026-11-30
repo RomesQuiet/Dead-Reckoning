@@ -67,8 +67,8 @@ func run() -> void:
 	# What they say comes from their day.
 	check(Living.news_line(bram, 900.0).begins_with("I paid Vera back"), "news line: \"%s\"" % Living.news_line(bram, 900.0))
 	var body := NpcTalk.reply_request({"persona": "a fisher.", "situation": "Fishing.", "events": {}}, "Bram", bram.memory,
-		{"rules": "Be short.", "memory_text": {}, "history_turns": 2, "reply_tokens": 40}, [], "How was your day?", "none", Living.day_text(bram, 900.0))
-	check(body.messages[-1].content.contains("Earlier today you:") and body.messages[-1].content.contains("paid Vera back"), "the AI is told about their real day")
+		{"rules": "Be short.", "memory_text": {}, "history_turns": 2, "reply_tokens": 40}, [], "How was your day?", "asks_news", Living.day_text(bram, 900.0))
+	check(body.messages[-1].content.contains("Your own day") and body.messages[-1].content.contains("paid Vera back"), "the AI is told about their real day")
 
 	# In the world: a whole day passes, and every island lives, near or far (people far away are frozen bodies).
 	var gen: Node = main.get_node("Generated")

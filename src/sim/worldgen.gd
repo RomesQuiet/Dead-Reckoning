@@ -242,9 +242,16 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 			{"from": 21, "to": 6, "place": [home.x, home.y], "doing": "sleep"}
 		],
 		"talk": {"persona": "%s on %s in a pirate world. You are %s." % [r.about, island.name, _describe(traits)],
-			"situation": "You are going about your day on %s." % island.name, "events": config.talk_events.duplicate(true)}
+			"situation": "You are going about your day on %s." % island.name, "events": _events(config, r)}
 	})
 	return stats
+
+
+## The AI-talk events a person reacts to: everyone's + their role's (a navigator can be asked to join the crew).
+static func _events(config: Dictionary, role: Dictionary) -> Dictionary:
+	var events: Dictionary = config.talk_events.duplicate(true)
+	events.merge(role.get("talk_events", {}).duplicate(true))
+	return events
 
 
 static func _describe(traits: Dictionary) -> String:

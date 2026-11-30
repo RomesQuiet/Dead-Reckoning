@@ -132,10 +132,10 @@ func run() -> void:
 	check(box._choices.any(func(c: Dictionary) -> bool: return c.get("action", "") == "hire"), "a navigator offers to join your crew")
 	box.close()
 	_hire(box, nav)
-	check(not nav.aboard and nav._bubble.text.contains("strangers"), "they won't sail with a stranger: \"%s\"" % nav._bubble.text)
+	check(not nav.aboard and nav._bubble.text.contains("120 coins"), "a stranger pays full price: \"%s\"" % nav._bubble.text)
 	nav.memory.remember("saved_me", "player", 20)
 	_hire(box, nav)
-	check(not nav.aboard and nav._bubble.text.contains("coins"), "...and it costs money: \"%s\"" % nav._bubble.text)
+	check(not nav.aboard and nav._bubble.text.contains("60 coins"), "...someone they like pays less: \"%s\"" % nav._bubble.text)
 	player.coins = 100
 	_hire(box, nav)
 	check(nav.aboard and not nav.visible and nav.island == "" and player.coins == 40 and player.crew.has(nav.id) and is_equal_approx(player.navigator_skill, nav.navigation), "paid 60 coins: they join your crew and leave the island (skill %.2f)" % nav.navigation)

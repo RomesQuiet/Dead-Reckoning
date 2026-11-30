@@ -15,7 +15,7 @@ static func label_request(talk: Dictionary, name: String, text: String) -> Dicti
 	var system := "Label the player's message to %s. %s\n" % [name, talk.situation]
 	for label: String in talk.events:
 		system += "%s = %s\n" % [label, talk.events[label].means]
-	system += "none = anything else (questions, greetings, small talk)\nAnswer with the label only."
+	system += "none = anything else (questions, greetings, small talk, being friendly). If unsure, answer none.\nAnswer with the label only."
 	var messages: Array = [{"role": "system", "content": system}]
 	messages += _turn("Hi!", JSON.stringify("none"))
 	for label: String in talk.events:
@@ -51,21 +51,28 @@ static func apply(talk: Dictionary, label: String, memory: RefCounted) -> Dictio
 
 ## Request body for step 2. history = [[player_line, reply], ...], oldest first.
 ## day: what their simulated day was like (src/sim/living.gd day_text), so what they say matches the sim.
+## outcome: what the game decided just now (e.g. "You agreed to join the player's crew."), so the reply matches it.
 static func reply_request(talk: Dictionary, name: String, memory: RefCounted, config: Dictionary,
-		history: Array, text: String, label: String, day: String = "") -> Dictionary:
+		history: Array, text: String, label: String, day: String = "", outcome: String = "") -> Dictionary:
 	# Fixed parts first, changing parts (memory) only in the LAST message: the server can then reuse its
 	# cached copy of everything before it (this model can't reuse a cache that changes in the middle).
 	var system := "You are %s, %s\n%s\nRules: %s" % [name, talk.persona, talk.situation, config.rules]
-	var now := memory_lines(memory, config.memory_text)
-	if day != "":
-		now = day + " " + now
+	var now := "Your memories of the player: " + memory_lines(memory, config.memory_text)
+	if day != "" and label == "asks_news":  # only when asked: otherwise the tiny model drags it into everything
+		now = "Your own day (things that happened to YOU, not said by the player): %s %s" % [day.trim_prefix("Earlier today you: "), now]
 	if talk.events.has(label):
 		now += " What the player just did: %s." % talk.events[label].means
+	if outcome != "":
+		now += " " + outcome
 	var messages: Array = [{"role": "system", "content": system}]
 	for pair: Array in history.slice(-int(config.history_turns)):
 		messages += _turn(pair[0], pair[1])
+	if not history.is_empty():  # tiny models love to repeat themselves: name the line to avoid
+		now += " You last said: \"%s\" Say something different this time." % history[-1][1]
 	messages.append({"role": "user", "content": "[%s]\n%s" % [now, text]})
-	return {"messages": messages, "temperature": 0.7, "max_tokens": int(config.reply_tokens)}
+	var body := {"messages": messages, "max_tokens": int(config.reply_tokens)}
+	body.merge(config.get("sampling", {"temperature": 0.7}))  # data/llm/config.json: tune without code
+	return body
 
 
 ## Memories about the player as plain sentences, plus one clear feeling (tiny models need it spelled out).
