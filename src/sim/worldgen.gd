@@ -68,7 +68,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 				props += _square(rng, at, float(town.radius), float(town.height), kind, i, island.name)
 				_for_sale(houses, island.name)
 			var homes := houses.filter(func(h: Dictionary) -> bool: return not h.get("for_sale", false))
-			for p in rng.randi_range(kind.people[0], kind.people[1]):
+			for p in _household_count(rng, kind, homes.size()):
 				var forced := "navigator" if i == 0 and k == 0 and p == 0 else ""
 				people.append(_person(rng, config, kind, island, homes, at, float(town.radius), float(town.height), people.size(), forced))
 		_families(rng, config, people, first_here)
@@ -78,6 +78,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		islands.push_front(start)
 		props = extra.props + props
 		people = extra.people + people
+	_spread_homes(people)
 	return {"seed": seed, "islands": islands, "props": props, "people": people}
 
 
@@ -109,9 +110,45 @@ static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, star
 	people.append(_role_person(rng, config, sc.brute, start, [shore.x, shore.y], maxf(ground.height(shore.x, shore.y), 0.5)))
 	# Villagers: the island isn't empty (a trader first, so there's a shop).
 	var homes := houses.slice(1).filter(func(h: Dictionary) -> bool: return not h.get("for_sale", false))
-	for k in rng.randi_range(sc.villagers[0], sc.villagers[1]):
+	for k in _household_count(rng, sc, homes.size()):
 		people.append(_person(rng, config, sc, start, homes, Vector2.ZERO, float(town.radius), float(town.height), 9000 + k, "trader" if k == 0 else ""))
 	return {"props": props, "people": people}
+
+
+## Nobody's home spot overlaps another's (two bodies in one place get flung by the physics): any two on an
+## island closer than HOME_GAP are pushed apart, their sleep/eat spots with them. Deterministic (fixed order).
+const HOME_GAP := 1.2
+
+
+static func _spread_homes(people: Array) -> void:
+	for sweep in 4:
+		var moved := false
+		for i in people.size():
+			for j in range(i + 1, people.size()):
+				var a: Dictionary = people[i]
+				var b: Dictionary = people[j]
+				if a.get("island") != b.get("island"):
+					continue
+				var pa := Vector2(a.home[0], a.home[1])
+				var pb := Vector2(b.home[0], b.home[1])
+				var d := pa.distance_to(pb)
+				if d >= HOME_GAP:
+					continue
+				var away := (pb - pa).normalized() if d > 0.01 else Vector2.from_angle(j * 2.39996)
+				var to: Vector2 = pa + away * HOME_GAP
+				for s: Dictionary in b.get("routine", []):
+					if s.place[0] == b.home[0] and s.place[1] == b.home[1]:
+						s.place = [to.x, to.y]
+				b.home = [to.x, to.y]
+				moved = true
+		if not moved:
+			return
+
+
+## How many people live in `homes` houses: a household of per_house people each (at least people[0] if set).
+static func _household_count(rng: RandomNumberGenerator, kind: Dictionary, homes: int) -> int:
+	var n := int(round(homes * rng.randf_range(kind.per_house[0], kind.per_house[1])))
+	return maxi(n, int(kind.get("people", [1])[0]))
 
 
 ## "north-east" etc. for a direction on the map (x = east, z = south: the map draws +z downwards).
@@ -294,11 +331,14 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 	for trait_name: String in Traits.ALL:
 		var span: Array = r.traits.get(trait_name, [0.0, 1.0])  # data/worldgen.json roles; a missing one = anything
 		traits[trait_name] = snappedf(rng.randf_range(span[0], span[1]), 0.01)
-	var home: Vector2 = town + Vector2.from_angle(rng.randf() * TAU) * town_r * 0.3
+	var home: Vector2 = town + Vector2.from_angle(TAU * index * 0.382) * town_r * 0.3  # no houses: spread round the square
 	if not houses.is_empty():
 		var h: Dictionary = houses[rng.randi() % houses.size()]
-		home = Vector2(h.pos[0], h.pos[1]).move_toward(town, 7.0)  # in front of its door, toward the square (houses are up to 10 m deep)
-	home += Vector2.from_angle(TAU * index / 7.0) * 1.8  # housemates never spawn inside each other
+		var door: Vector2 = Vector2(h.pos[0], h.pos[1]).move_toward(town, 7.0)  # in front of its door, toward the square (houses are up to 10 m deep)
+		var slot: int = h.get("_residents", 0)  # each housemate their own spot along the front: 0, +1.4, -1.4, +2.8...
+		h._residents = slot + 1
+		var side: Vector2 = (town - door).normalized().orthogonal()
+		home = door + side * 1.4 * ceilf(slot / 2.0) * (1.0 if slot % 2 == 1 else -1.0)
 	var work: Vector2 = town + Vector2.from_angle(rng.randf() * TAU) * town_r * 0.8  # town ground is flat
 	var start_work := rng.randi_range(6, 9)
 	stats.merge({

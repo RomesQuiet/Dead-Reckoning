@@ -132,10 +132,12 @@ func run() -> void:
 	check(box._choices.any(func(c: Dictionary) -> bool: return c.get("action", "") == "hire"), "a navigator offers to join your crew")
 	box.close()
 	_hire(box, nav)
-	check(not nav.aboard and nav._bubble.text.contains("120 coins"), "a stranger pays full price: \"%s\"" % nav._bubble.text)
+	var full := int(round(120 * preload("res://src/sim/traits.gd").price_factor(nav.traits) / 10.0)) * 10  # greedy ones ask more
+	check(not nav.aboard and nav._bubble.text.contains("%d coins" % full), "a stranger pays full price, by their greed (%d): \"%s\"" % [full, nav._bubble.text])
 	nav.memory.remember("saved_me", "player", 20)
 	_hire(box, nav)
-	check(not nav.aboard and nav._bubble.text.contains("60 coins"), "...someone they like pays less: \"%s\"" % nav._bubble.text)
+	var liked := int(round(60 * preload("res://src/sim/traits.gd").price_factor(nav.traits) / 10.0)) * 10
+	check(not nav.aboard and nav._bubble.text.contains("%d coins" % liked), "...someone they like pays less (%d): \"%s\"" % [liked, nav._bubble.text])
 	player.coins = 100
 	_hire(box, nav)
 	check(nav.aboard and not nav.visible and nav.island == "" and player.coins == 40 and player.crew.has(nav.id) and is_equal_approx(player.navigator_skill, nav.navigation), "paid 60 coins: they join your crew and leave the island (skill %.2f)" % nav.navigation)

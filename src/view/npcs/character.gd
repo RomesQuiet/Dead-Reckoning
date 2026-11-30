@@ -67,6 +67,7 @@ var _bubble_left: float = 0.0
 var _attack_kind := "punch"  ## "punch" | "grab" | "knockdown" (src/sim/social.gd attack_kind)
 var _barks: Dictionary = {}
 var _bubble: Label3D  ## speech bubble for passing lines
+var _pose_wait := 0.0  ## seconds since a mid-distance pose (NEAR..FAR)
 var _watched_work := 0.0  ## seconds the player has watched them working, in a row
 var real_name: String  ## generated people show "Stranger" until they introduce themselves
 var last_seen_minutes: float = -1.0  ## when the player last saw them (for the map); -1 = never
@@ -90,7 +91,8 @@ var home_island := ""
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const WATCH_TO_LEARN := 3.0  ## seconds of watching someone work before you know their job
-const FAR := 45.0  ## further than this from the player: not drawn, not animated (cheap)
+const FAR := 35.0  ## further than this from the player: not drawn, not animated (cheap; households made towns crowded)
+const NEAR := 15.0  ## further than this: posed 10x a second, not every frame (crowds)
 
 @onready var _model: Node3D = $Model
 @onready var _body: MeshInstance3D = $Model/Body
@@ -203,12 +205,22 @@ func _physics_process(delta: float) -> void:
 func _animate() -> void:
 	if not _rig:
 		return
-	var far := global_position.distance_to(_player().global_position) > FAR
+	var d := global_position.distance_to(_player().global_position)
+	var far := d > FAR
 	_rig.player.active = not far  # nobody sees it: don't pose the skeleton
 	_model.visible = not far
 	_label.visible = not far
 	if far:
 		return
+	# Mid-distance people pose 10 times a second instead of every frame: crowds cost a lot less, looks the same.
+	var lod := AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if d > NEAR else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	if _rig.player.callback_mode_process != lod:
+		_rig.player.callback_mode_process = lod
+	if lod == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		_pose_wait += get_physics_process_delta_time()
+		if _pose_wait >= 0.1:
+			_rig.player.advance(_pose_wait)
+			_pose_wait = 0.0
 	var speed := Vector2(velocity.x, velocity.z).length()
 	if action == "block":
 		_rig.loop("Blocking")

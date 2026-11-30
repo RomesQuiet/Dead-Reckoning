@@ -128,6 +128,10 @@
 					"navigator",
 					"fisher",
 					"farmer"
+				],
+				"per_house": [
+					1.4,
+					2.4
 				]
 			},
 			"hamlet": {
@@ -145,6 +149,10 @@
 					"farmer",
 					"hermit",
 					"trader"
+				],
+				"per_house": [
+					1.4,
+					2.4
 				]
 			}
 		},
@@ -170,6 +178,10 @@
 					"navigator",
 					"fisher",
 					"thug"
+				],
+				"per_house": [
+					1.4,
+					2.4
 				]
 			},
 			"hamlet": {
@@ -185,6 +197,10 @@
 					"thug",
 					"fisher",
 					"farmer"
+				],
+				"per_house": [
+					1.4,
+					2.4
 				]
 			}
 		},
@@ -208,6 +224,10 @@
 					"hermit",
 					"fisher",
 					"thug"
+				],
+				"per_house": [
+					1.0,
+					1.8
 				]
 			},
 			"hamlet": {
@@ -222,6 +242,10 @@
 				"roles": [
 					"hermit",
 					"farmer"
+				],
+				"per_house": [
+					1.0,
+					1.8
 				]
 			}
 		}
@@ -799,10 +823,6 @@
 			"talkable": false
 		},
 		"biome": "tropical",
-		"villagers": [
-			6,
-			9
-		],
 		"roles": [
 			"fisher",
 			"farmer",
@@ -815,7 +835,11 @@
 			2,
 			3
 		],
-		"_villagers": "Phase 1.6: the start village has people (villagers, roles: a trader first) plus the mentor and the brute, a square with stalls and a notice board, and one house for sale."
+		"_villagers": "Phase 1.6: the start village has people (villagers, roles: a trader first) plus the mentor and the brute, a square with stalls and a notice board, and one house for sale.",
+		"per_house": [
+			1.6,
+			2.6
+		]
 	},
 	"regions": {
 		"_about": "Ledger (src/sim/ledger.gd) starting numbers per island type, scaled by island size (radius / 500 m). food_per_person = food a person makes per day (1.0 = just enough). wealth = coins per person.",
@@ -878,7 +902,7 @@
 	},
 	"family_chance": 0.45,
 	"_family": "Chance that two neighbours in a town are family (partners or siblings): same last name, same home, they look out for each other.",
-	"_settlements": "M2.6 world density: every island has one town (on the coast facing the map's middle, with the dock) plus hamlets inland, one more per 'settlement_every' metres of radius times the template's 'settlements' share. Houses sit in rings round a square; a town's square gets market stalls and a well. Plants and rocks are not in here: they grow per ground chunk from the island's biome (src/sim/flora.gd).",
+	"_settlements": "M2.6 world density: every island has one town (on the coast facing the map's middle, with the dock) plus hamlets inland, one more per 'settlement_every' metres of radius times the template's 'settlements' share. Houses sit in rings round a square; a town's square gets market stalls and a well. Plants and rocks are not in here: they grow per ground chunk from the island's biome (src/sim/flora.gd). People: every lived-in house holds a household of per_house people (a range; families via _family), at least the template's people[0].",
 	"settlement_every": 280,
 	"_biomes": "M2.6: each island gets a biome: ground colours (src/view/terrain_view.gd), how tall it gets (peak_mult) and what grows there (flora: kind -> weight; kinds are drawn in src/view/flora_view.gd). density = plants + rocks per 1000 m2 of dry land. rock_above / top_above = share of the island's peak where bare rock / the top colour (snow, lava) starts.",
 	"biomes": {
