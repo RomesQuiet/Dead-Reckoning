@@ -81,7 +81,7 @@ Developer: the simulation will keep growing, toward **Cities: Skylines 2-level**
 
 | # | Step | Done when |
 |---|------|-----------|
-| C0 | Install the .NET 8 SDK + Godot 4.6.3 .NET edition (developer installs the .pkg; needs the Mac password) | `dotnet --version` works; the project opens in Godot .NET |
+| C0 | Install the .NET 8 SDK + Godot 4.6.3 .NET edition — ✅ done 2026-11-30 (SDK 8.0.428 in ~/.dotnet, no password needed; Godot_mono.app; a test C# script builds + runs) | `dotnet --version` works; the project opens in Godot .NET |
 | C1 | C# project + bridge + test project; port the Ledger first (the economy core), side by side with the GDScript one until results match | Same seed = same numbers in both; GDScript Ledger deleted |
 | C2 | Port factions, Living, trade, asks, traits, memory, worldgen (one at a time, each with its tests) | All `src/sim/*.gd` rules live in C#; every test passes |
 | C3 | Data-oriented people: everyone on every island is a row in arrays (home, job, money, needs, family), not a node; bodies only for the people near you | 20 000+ simulated people at < 2 ms per tick on the dev Mac |
