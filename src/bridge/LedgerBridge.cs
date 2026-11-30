@@ -72,7 +72,7 @@ public partial class LedgerBridge : RefCounted
     }
 
     // Missing fields get neutral defaults: callers often pass only what a question needs (price: population + food).
-    static Sim.Region ToRegion(Dictionary d)
+    public static Sim.Region ToRegion(Dictionary d)
     {
         var r = new Sim.Region
         {
@@ -86,6 +86,7 @@ public partial class LedgerBridge : RefCounted
             Control = Get(d, "control", "independent").AsString(),
             Unrest = Get(d, "unrest", false).AsBool(),
             Leaving = d.ContainsKey("leaving") ? d["leaving"].AsDouble() : null,
+            RebelSupport = d.ContainsKey("rebel_support") ? d["rebel_support"].AsDouble() : null,
         };
         foreach (var n in Get(d, "news", new Array()).AsGodotArray())
         {
@@ -95,7 +96,7 @@ public partial class LedgerBridge : RefCounted
         return r;
     }
 
-    static Variant Get(Dictionary d, string key, Variant fallback) => d.ContainsKey(key) ? d[key] : fallback;
+    public static Variant Get(Dictionary d, string key, Variant fallback) => d.ContainsKey(key) ? d[key] : fallback;
 
     // Only the Ledger's own fields: anything else on the region (control, rebel_support... from factions.gd) stays.
     static void Write(Sim.Region r, Dictionary d)

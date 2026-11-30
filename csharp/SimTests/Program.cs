@@ -16,6 +16,10 @@ static class Program
         LedgerGolden();
         LedgerRules();
         RngIsStable();
+        GodotRngMatchesEngine();
+        CapitalizeMatchesEngine();
+        LivingRules();
+        FactionRules();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -68,6 +72,90 @@ static class Program
         var r = new Rng(7);
         bool inRange = Enumerable.Range(0, 10000).Select(_ => r.Float()).All(f => f >= 0.0 && f < 1.0);
         Check(inRange, "Float() stays in 0..1");
+    }
+
+    // Numbers printed by Godot 4.6.3 itself (RandomNumberGenerator, seed 12345), 2026-11-30.
+    static void GodotRngMatchesEngine()
+    {
+        var r = new GodotRng(12345);
+        var got = new List<string>();
+        for (int i = 0; i < 4; i++) got.Add(r.Next().ToString());
+        for (int i = 0; i < 4; i++) got.Add(((double)r.Randf()).ToString("F12", System.Globalization.CultureInfo.InvariantCulture));
+        for (int i = 0; i < 4; i++) got.Add(((double)r.RandfRange(0.3f, 0.9f)).ToString("F12", System.Globalization.CultureInfo.InvariantCulture));
+        for (int i = 0; i < 6; i++) got.Add(r.RandiRange(3, 9).ToString());
+        for (int i = 0; i < 4; i++) got.Add(r.RandiRange(-5, 5).ToString());
+        for (int i = 0; i < 2; i++) got.Add(r.RandiRange(0, 0).ToString());
+        const string engine = "1321476956 17539747 3348728241 2863338820 0.023081934080 0.742241680622 0.873262226582 0.977104842663 "
+            + "0.683135867119 0.742774546146 0.892343819141 0.749082922935 6 5 6 9 5 7 -4 1 2 1 0 0";
+        Check(string.Join(" ", got) == engine, "GodotRng gives exactly Godot's numbers\n   got    " + string.Join(" ", got) + "\n   engine " + engine);
+    }
+
+    // Printed by Godot 4.6.3's String.capitalize(), 2026-11-30.
+    static void CapitalizeMatchesEngine()
+    {
+        var cases = new (string, string)[] { ("the Iron Gulls", "The Iron Gulls"), ("the black Sharks", "The Black Sharks"), ("World Navy", "World Navy"),
+            ("Kingdom of Modrathu", "Kingdom Of Modrathu"), ("kingdom_0", "Kingdom 0"), ("the Red-Eye Crew", "The Red Eye Crew"),
+            ("O'Malley's  crew", "O'malley's Crew"), ("McRaven Hook", "Mc Raven Hook"), ("the ABC gang", "The Abc Gang"), ("pirates_1", "Pirates 1"), ("the Sea's Teeth", "The Sea's Teeth") };
+        var wrong = cases.Where(c => GdString.Capitalize(c.Item1) != c.Item2).Select(c => $"{c.Item1} -> {GdString.Capitalize(c.Item1)} (want {c.Item2})").ToList();
+        Check(wrong.Count == 0, "capitalize() like Godot's " + string.Join("; ", wrong));
+    }
+
+    static Person P(string id, string role = "fisher", double coins = 10, string island = "I")
+    {
+        var p = new Person { Id = id, RealName = id.ToUpper(), Role = role, Coins = coins, Island = island, Doing = "eat" };
+        p.Traits["kindness"] = 0.5;
+        return p;
+    }
+
+    // The old GDScript Living matched this C# exactly for 279 people x 300 steps (2026-11-30); these pin its rules.
+    static void LivingRules()
+    {
+        var rng = new GodotRng(1);
+        var broke = P("ana", coins: 0);
+        var friend = P("bo", coins: 50);
+        friend.Memory.Remember("helped_me", "ana", 30);
+        var trader = P("vera", "trader", 50);
+        Living.Step(new List<Person> { broke, friend, trader }, 720, 0.1, rng, new Dictionary<string, Region>(), null);
+        Check(broke.Debts.Get("bo") == 3.0 && friend.Coins == 44.0 && trader.Coins == 53.0, $"broke: a friend lends the meal money (lent 3 + own meal 3: {friend.Coins}); the trader is paid for 2 meals, cooks their own ({trader.Coins})");
+        var greedy = P("cy", coins: 50);
+        greedy.Traits["greed"] = 0.9;
+        greedy.Memory.Remember("helped_me", "dee", 30);
+        var dee = P("dee", coins: 0);
+        Living.Step(new List<Person> { dee, greedy }, 720, 0.1, rng, new Dictionary<string, Region>(), null);
+        Check(dee.LifeLog.Any(e => e.Text.Contains("went hungry")), "a greedy friend won't lend: they go hungry");
+        var liar = P("eve", coins: 100);
+        liar.Traits["honesty"] = 0.1;
+        liar.Debts.Set("bo", 5);
+        liar.Doing = "idle";
+        Living.Step(new List<Person> { liar, friend }, 800, 0.1, rng, new Dictionary<string, Region>(), null);
+        Check(liar.Debts.Has("bo") && liar.Coins == 100, "a liar never pays a debt back, money or not");
+        var mum = P("mum");
+        var kid = P("kid");
+        kid.Family.Add("mum");
+        kid.Memory.Remember("beat_me_up", "player", -20);
+        Living.Step(new List<Person> { kid, mum }, 2000, 0.1, rng, new Dictionary<string, Region>(), null);
+        Check(mum.Memory.HasAbout("hurt_my_family", "player"), "over dinner, family hear you beat one of them up");
+        var region = new Region { Id = "i", Name = "I", Population = 10, Food = 100 };
+        var fisher = P("fi");
+        fisher.Doing = "work";
+        fisher.Produces = "fish";
+        Living.Step(new List<Person> { fisher }, 900, 5.0, rng, new Dictionary<string, Region> { ["I"] = region }, null);
+        Check(region.Food == 110.0 && fisher.Coins > 10, "with no trader a fisher sells at the market: the island's stores fill up");
+    }
+
+    static void FactionRules()
+    {
+        var cfg = new FactionConfig { Tax = 0.0005, TaxMood = 0.01, Recruit = 0.002, Upkeep = 0.02, RaidChance = 0, HuntChance = 0, AnnexChance = 0, RebelRecruit = 0.004 };
+        var gov = new Faction { Id = "government", Kind = "government", Name = "Gov", Strength = 100, Wealth = 10000, Home = "cap" };
+        var navy = new Faction { Id = "navy", Kind = "navy", Name = "Navy", Strength = 100, Wealth = 1000, Home = "cap" };
+        var rebels = new Faction { Id = "rebels", Kind = "rebels", Name = "the Dawn Movement", Strength = 10, Wealth = 100, Home = "" };
+        var cap = new Region { Id = "cap", Name = "Cap", Population = 5000, Wealth = 40, Mood = 0.6, Food = 50000, Control = "government" };
+        var poor = new Region { Id = "poor", Name = "Poor", Population = 4000, Wealth = 5, Mood = 0.1, Food = 100, Control = "independent", Unrest = true };
+        var list = new List<Faction> { gov, navy, rebels };
+        Factions.Step(list, new List<Region> { cap, poor }, 1.0, 0, new GodotRng(5), cfg);
+        Check(cap.Wealth < 40 && gov.Strength > 100, "the government taxes its island and recruits");
+        Check(navy.Wealth > 1000 - 1000 * 0.002 * 5 - 100 * 0.02, "...and pays for its navy");
+        Check(poor.Control == "rebels" && poor.News.Any(n => n.Kind == "revolt"), "an island in unrest with no garrison falls to the rebels");
     }
 
     static bool Near(double x, double want) => Math.Abs(x - want) < 1e-6;

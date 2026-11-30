@@ -30,6 +30,7 @@ namespace Sim
         public string Control = "independent";
         public bool Unrest;
         public double? Leaving;  // fractions of people on their way out add up over steps (null = never set)
+        public double? RebelSupport;  // factions: unrest turned into support for the rebels (null = never set)
         public List<News> News = new List<News>();
     }
 
