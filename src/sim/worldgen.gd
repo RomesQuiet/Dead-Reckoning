@@ -145,6 +145,31 @@ static func _spread_homes(people: Array) -> void:
 			return
 
 
+## A character's stats for one of the many (a population row, src/bridge/PopulationBridge.cs Person()): the same
+## kind of person _person() makes, from what the row already decided (name, role, traits, home, work).
+static func background_stats(config: Dictionary, info: Dictionary) -> Dictionary:
+	var r: Dictionary = config.roles.get(info.role, config.roles.fisher)
+	var stats: Dictionary = config.person.duplicate(true)
+	var home: Array = info.home
+	var work: Array = info.work
+	var start_work: int = info.start_work
+	stats.merge({
+		"id": info.id, "name": info.name, "hidden_name": true, "role": info.role, "island": info.island,
+		"color": info.color, "model": info.model, "traits": info.traits.duplicate(), "coins": info.coins, "wage": r.wage,
+		"navigation": 0.0, "grab_chance": r.get("grab_chance", 0.0), "knockdown_chance": r.get("knockdown_chance", 0.0),
+		"produces": info.produces, "barks": r.barks, "home": home, "home_y": info.home_y, "family": info.family.duplicate(),
+		"background": true,
+		"routine": [
+			{"from": 12, "to": 13, "place": home, "doing": "eat"},
+			{"from": start_work, "to": start_work + 10, "place": work, "doing": "work"},
+			{"from": 21, "to": 6, "place": home, "doing": "sleep"}
+		],
+		"talk": {"persona": "%s on %s in a pirate world. You are %s." % [r.about, info.island, Traits.describe(info.traits)],
+			"situation": "You are going about your day on %s." % info.island, "events": _events(config, r)}
+	}, true)
+	return stats
+
+
 ## How many people live in `homes` houses: a household of per_house people each (at least people[0] if set).
 static func _household_count(rng: RandomNumberGenerator, kind: Dictionary, homes: int) -> int:
 	var n := int(round(homes * rng.randf_range(kind.per_house[0], kind.per_house[1])))

@@ -21,6 +21,7 @@ static class Program
         LivingRules();
         FactionRules();
         WordTravels();
+        PopulationAtScale();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -181,6 +182,53 @@ static class Program
         var delays = new Dictionary<string, double> { ["x"] = 1440 };
         Check(Ledger.RumorFromElsewhere(regions, "y", 1500, delays) == "" && Ledger.RumorFromElsewhere(regions, "y", 2500, delays).Contains("raided"),
             "a trader only hears news from another island once a ship could have brought it");
+    }
+
+    // C3 "done when": 20,000+ simulated people with no frame hitch (their tick runs on its own thread).
+    static void PopulationAtScale()
+    {
+        var spec = new PopulationSpec
+        {
+            FirstNames = new[] { "Ana", "Bo", "Cy", "Dee" }, LastNames = new[] { "Hook", "Reef" }, Models = new[] { "m" }, Colors = new[] { "#fff" },
+            TraitNames = new[] { "bravery", "aggression", "kindness", "curiosity", "greed", "honesty", "loyalty", "pride" },
+        };
+        spec.Roles["fisher"] = new RoleSpec { Coins = new[] { 250.0, 1000 }, Produces = "fish" };
+        spec.Roles["farmer"] = new RoleSpec { Coins = new[] { 250.0, 1250 }, Produces = "crops" };
+        spec.Roles["trader"] = new RoleSpec { Coins = new[] { 2000.0, 4500 }, Wage = 250 };
+        spec.Roles["thug"] = new RoleSpec { Coins = new[] { 1000.0, 3000 } };
+        for (int i = 0; i < 6; i++)
+        {
+            var isl = new IslandSpec { Name = $"Isle{i}", Count = 3400, Roles = new[] { "fisher", "farmer", "trader", "thug", "fisher", "farmer" } };
+            isl.Settlements.Add(new Settlement { Island = isl.Name, X = i * 3000, Z = 0, Radius = 60, Height = 5 });
+            isl.Settlements.Add(new Settlement { Island = isl.Name, X = i * 3000 + 400, Z = 300, Radius = 30, Height = 20 });
+            spec.Islands.Add(isl);
+        }
+        var pop = Population.Generate(7, spec);
+        Check(pop.People.Count == 20400 && pop.People.Select(p => p.Id).Distinct().Count() == 20400, $"20,400 people, every one their own ({pop.People.Count})");
+        Check(Population.Generate(7, spec).People[123].RealName == pop.People[123].RealName, "same seed = the same people");
+        var regions = new Dictionary<string, Region>();
+        for (int i = 0; i < 6; i++)
+            regions[$"Isle{i}"] = new Region { Id = $"r{i}", Name = $"Isle{i}", Population = 3400, Food = 3400 * 12, Wealth = 2000 };
+        var rng = new GodotRng(1);
+        pop.Step(480, 1.0 / 6.0, rng, regions, null, new List<Person>());  // warm up (the first tick: everyone)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        double worst = 0;
+        int ticks = 0;
+        long events = 0;
+        for (double m = 1440 + 360; m < 1440 * 2 + 360; m += 10)  // a whole day, every 10 game minutes
+        {
+            var t0 = watch.Elapsed.TotalMilliseconds;
+            events += pop.Step(m, 1.0 / 6.0, rng, regions, null, new List<Person>()).Count;
+            worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds - t0);
+            ticks++;
+        }
+        double avg = watch.Elapsed.TotalMilliseconds / ticks;
+        // It runs on its own thread every 10 s (Population.StartStep): no frame waits for it, so the budget is "well
+        // inside its 10 s", not one frame. (A first try at 2 ms on the game thread needed data-oriented arrays: later.)
+        Check(avg < 20.0, $"a background tick for 20,400 people takes {avg:F2} ms on average (worst {worst:F1} ms, the noon rush); budget < 20 ms of every 10 s");
+        Check(events > 1000 && pop.People.Count(p => p.Coins <= 0) < pop.People.Count / 2, $"and they really live: {events} events in a day, most can still afford food");
+        pop.Step(1440 * 3 + 600, 3.0, rng, regions, null, new List<Person>());  // 10:00, after a jump: everyone's up
+        Check(pop.Nearby(30, 0, 60, 10).Count == 10 && pop.Nearby(-5000, -5000, 60, 10).Count == 0, "the bodies' search finds the awake people near a spot, nobody in the empty sea");
     }
 
     static bool Near(double x, double want) => Math.Abs(x - want) < 1e-6;

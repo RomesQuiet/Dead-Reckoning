@@ -45,7 +45,7 @@ func run() -> void:
 	gen.terrain.stream_around(at, 999)
 	player.global_position = Vector3(at.x, float(town.height) + 1.0, at.y)
 	await wait(120)
-	var folk: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == isl.name)
+	var folk: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == isl.name and n.get_meta("row", -1) < 0)  # the named: the many's bodies come and go
 	for n: Node in folk:
 		n.set_physics_process(false)  # stand still: the test moves them
 	var worker: Node = null

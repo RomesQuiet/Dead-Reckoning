@@ -105,7 +105,16 @@ namespace Sim
         public string Faction = "";
         public OrderedMap Goods = new OrderedMap();
         public Memory Memory = new Memory();
-        public object Handle;  // the bridge's own reference back to the game object
+        public object Handle;  // the bridge's own reference back to the game object (null = no body right now)
+        // C3: everyone else on the island lives as data. These are only used for them (bodies have a routine node).
+        public bool Background;  // one of the island's many: no body unless the player is near
+        public double HomeX, HomeZ, HomeY, WorkX, WorkZ;  // where they sleep/eat and where they work
+        public int StartWork = 8;  // work from this hour, for 10 hours
+        public double Wage;  // coins per hour of work (x the island's wage factor)
+        public string Model = "", Color = "";
+        public int Row = -1;  // their index in the population
+        public double LastUpdate = -1;  // game minute of their last turn (background people without a body)
+        public double Elapsed;  // hours this turn covers
 
         public double Trait(string name, double fallback) => Traits.TryGetValue(name, out var v) ? v : fallback;
     }
@@ -128,6 +137,82 @@ namespace Sim
         public static double Of(Person p, string name) => p.Trait(name, 0.5);
         public static bool Lends(Person p) => Of(p, "greed") < 0.7;
         public static bool PaysDebts(Person p) => Of(p, "honesty") >= 0.35;
+    }
+
+    /// <summary>One island's people for a step, with quick lookups (an island can hold thousands: no scans
+    /// of everyone per meal). Small islands behave exactly as before (every candidate is looked at, in order).</summary>
+    sealed class Island
+    {
+        public readonly List<Person> Folk;
+        public readonly List<Person> Traders = new List<Person>();  // (kept by Population for big islands)
+        Dictionary<string, List<Person>> _byId;  // built the first time someone needs it
+        const int AskAll = 24;  // up to this many people, a broke person may ask anyone (in order)
+        const int Sample = 16;  // more than that: their family and a handful of others
+
+        public Island(List<Person> folk, List<Person> traders = null)
+        {
+            Folk = folk;
+            if (traders != null)
+            {
+                Traders = traders;
+                return;
+            }
+            foreach (var p in folk)
+            {
+                if (p.Role == "trader")
+                    Traders.Add(p);
+            }
+        }
+
+        static readonly List<Person> None = new List<Person>();
+
+        public List<Person> WithId(string id)
+        {
+            if (_byId == null)
+            {
+                _byId = new Dictionary<string, List<Person>>();
+                foreach (var p in Folk)
+                {
+                    if (!_byId.TryGetValue(p.Id, out var list))
+                        _byId[p.Id] = list = new List<Person>();
+                    list.Add(p);
+                }
+            }
+            return _byId.TryGetValue(id, out var l) ? l : None;
+        }
+
+        /// <summary>The island's last trader who isn't `p` (who sells you your meal).</summary>
+        public Person LastTraderBut(Person p)
+        {
+            for (int i = Traders.Count - 1; i >= 0; i--)
+                if (Traders[i] != p)
+                    return Traders[i];
+            return null;
+        }
+
+        public IEnumerable<Person> Relatives(Person p)
+        {
+            if (Folk.Count <= AskAll)
+            {
+                foreach (var o in Folk)
+                    if (p.Family.Contains(o.Id))
+                        yield return o;
+                yield break;
+            }
+            foreach (var id in p.Family)
+                foreach (var o in WithId(id))
+                    yield return o;
+        }
+
+        public IEnumerable<Person> LenderCandidates(Person p, GodotRng rng)
+        {
+            if (Folk.Count <= AskAll)
+                return Folk;
+            var pick = new List<Person>(Relatives(p));
+            for (int i = 0; i < Sample; i++)
+                pick.Add(Folk[(int)(rng.Next() % (uint)Folk.Count)]);
+            return pick;
+        }
     }
 
     public static class Living
@@ -164,57 +249,141 @@ namespace Sim
             }
             foreach (var island in islands)
             {
-                var folk = byIsland[island];
                 regions.TryGetValue(island, out var region);
+                events.AddRange(StepIsland(byIsland[island], minutes, hours, rng, region, relation));
+            }
+            return events;
+        }
+
+        /// <summary>One island's step (Population calls this with its kept lists: no regrouping of thousands).</summary>
+        /// <summary>due/traders: given by Population (only the people whose turn it is; its kept traders list), so a tick
+        /// never walks through all of an island's thousands. null = work them out here (small groups, tests).</summary>
+        public static List<LivingEvent> StepIsland(List<Person> folk, double minutes, double hours, GodotRng rng, Region region,
+            Func<string, string, double> relation, List<Person> due = null, List<Person> traders = null)
+        {
+            var events = new List<LivingEvent>();
+            long day = (long)(minutes / 1440.0) + 1;
+            double hour = minutes % 1440.0 / 60.0;
+            {
                 double foodPrice = region != null ? Ledger.Price(region) : FoodPrice;
+                double wageFactor = region != null ? Ledger.WageFactor(region) : 1.0;
+                var isl = new Island(folk, traders);
+                if (due != null)
+                {
+                    foreach (var p in due)
+                        TakeTurn(p, minutes, hour, hours, wageFactor);
+                }
+                else
+                {
+                due = new List<Person>(folk.Count);  // who updates this tick
                 foreach (var p in folk)
+                {
+                    if (!p.Background || p.Handle != null)
+                    {
+                        TakeTurn(p, minutes, hour, hours, wageFactor);  // bodies (and small test groups): every tick, like before
+                        due.Add(p);
+                        continue;
+                    }
+                    // No body: once per game hour each, staggered over the ticks (a sixth of them each 10 minutes), with
+                    // the hours since their last turn. Every hour-long window (the noon meal) still gets everyone once.
+                    double since = p.LastUpdate < 0 ? hours : (minutes - p.LastUpdate) / 60.0;
+                    bool slot = Population.SlotAt(minutes) == p.Row % Population.Slots;  // their 10 minutes of each hour
+                    bool turn = p.LastUpdate < 0 || since >= 1.0 || (slot && since > 0.1);  // (> 1 h: a time jump)
+                    if (!turn)
+                        continue;
+                    TakeTurn(p, minutes, hour, hours, wageFactor);
+                    due.Add(p);
+                }
+                }
+                foreach (var p in due)
                 {
                     if (p.Doing == "work" && p.Produces != "")
                     {
-                        p.Goods.Set(p.Produces, p.Goods.Get(p.Produces, 0.0) + MakePerHour * hours);
+                        p.Goods.Set(p.Produces, p.Goods.Get(p.Produces, 0.0) + MakePerHour * p.Elapsed);
                         if (p.Goods.Get(p.Produces) >= SellAt)
-                            events.Add(Sell(p, folk, region, foodPrice, minutes));
+                            events.Add(Sell(p, isl, region, foodPrice, minutes));
                     }
                     if (p.Doing == "eat" && p.AteDay != day)
                     {
-                        events.Add(Meal(p, folk, day, minutes, foodPrice));
-                        FamilyDinner(p, folk, minutes);
+                        events.Add(Meal(p, isl, day, minutes, foodPrice, rng));
+                        FamilyDinner(p, isl, minutes);
                     }
                     if (p.Role == "trader")
                         StockIsland(p, region, foodPrice, minutes);
-                    Repay(p, folk, minutes, events);
+                    Repay(p, isl, minutes, events);
                 }
-                var awake = folk.Where(p => p.Doing != "sleep").ToList();
-                if (awake.Count >= 2)
+                if (folk.Count <= SmallIsland)
                 {
-                    int meetings = Count(awake.Count * MeetingsPerHour * hours, rng);
+                    var awake = folk.Where(p => p.Doing != "sleep").ToList();
+                    if (awake.Count >= 2)
+                    {
+                        int meetings = Count(awake.Count * MeetingsPerHour * hours, rng);
+                        for (int m = 0; m < meetings; m++)
+                        {
+                            var a = awake[(int)((long)rng.Next() % awake.Count)];
+                            var b = awake[(int)((long)rng.Next() % awake.Count)];
+                            if (a != b)
+                                events.Add(Meet(a, b, minutes, rng, relation));
+                        }
+                    }
+                }
+                else
+                {
+                    // Thousands: guess how many are up from the hour, then pick awake people at random (no list of all).
+                    double up = hour >= 21.0 || hour < 6.0 ? 0.05 : 0.95;
+                    int meetings = Count(folk.Count * up * MeetingsPerHour * hours, rng);
                     for (int m = 0; m < meetings; m++)
                     {
-                        var a = awake[(int)((long)rng.Next() % awake.Count)];
-                        var b = awake[(int)((long)rng.Next() % awake.Count)];
-                        if (a != b)
+                        var a = AwakeAt(folk, rng);
+                        var b = AwakeAt(folk, rng);
+                        if (a != null && b != null && a != b)
                             events.Add(Meet(a, b, minutes, rng, relation));
                     }
                 }
-                foreach (var p in folk)
+                foreach (var p in due)
                     Prune(p.Memory);
             }
             return events.Where(e => e.Count > 0).ToList();
         }
 
-        // Buying food: from the island's trader if there is one. Broke: borrow from someone who likes you, or go hungry.
-        static LivingEvent Meal(Person p, List<Person> folk, long day, double minutes, double foodPrice)
+        /// <summary>Starts someone's turn: bodies every tick; the many once an hour, covering the hours since their last.</summary>
+        static void TakeTurn(Person p, double minutes, double hour, double hours, double wageFactor)
         {
-            Person seller = null;
-            foreach (var o in folk)
+            if (!p.Background || p.Handle != null)
             {
-                if (o != p && o.Role == "trader")
-                    seller = o;
+                p.Elapsed = hours;
+                return;
             }
+            double since = p.LastUpdate < 0 ? hours : (minutes - p.LastUpdate) / 60.0;
+            p.LastUpdate = minutes;
+            p.Elapsed = since;
+            p.Doing = Population.DoingAt(p, hour);  // no body: their routine and wages run here (bodies do their own)
+            p.Memory.Now = minutes;
+            if (p.Doing == "work")
+                p.Coins += p.Wage * wageFactor * since;
+        }
+
+        const int SmallIsland = 24;  // up to this many people, everything works exactly as it always did
+
+        static Person AwakeAt(List<Person> folk, GodotRng rng)
+        {
+            for (int tries = 0; tries < 4; tries++)
+            {
+                var p = folk[(int)(rng.Next() % (uint)folk.Count)];
+                if (p.Doing != "sleep")
+                    return p;
+            }
+            return null;
+        }
+
+        // Buying food: from the island's trader if there is one. Broke: borrow from someone who likes you, or go hungry.
+        static LivingEvent Meal(Person p, Island isl, long day, double minutes, double foodPrice, GodotRng rng)
+        {
+            Person seller = isl.LastTraderBut(p);
             if (p.Coins < foodPrice)
             {
                 Person lender = null;
-                foreach (var o in folk)
+                foreach (var o in isl.LenderCandidates(p, rng))
                 {
                     if (o != p && o.Coins >= foodPrice * 2.0 && o.Memory.OpinionOf(p.Id) >= LendOpinion && TraitRules.Lends(o))
                         lender = o;
@@ -249,12 +418,10 @@ namespace Sim
 
         // Over dinner, family on the same island tells each other what happened to them (that's how a family learns
         // you beat one of them up: only once someone who knows tells them).
-        static void FamilyDinner(Person p, List<Person> folk, double minutes)
+        static void FamilyDinner(Person p, Island isl, double minutes)
         {
-            foreach (var relative in folk)
+            foreach (var relative in isl.Relatives(p))
             {
-                if (!p.Family.Contains(relative.Id))
-                    continue;
                 foreach (var e in p.Memory.Entries.ToList())
                 {
                     if (e.About == relative.Id || e.Event.StartsWith("heard_") || Math.Abs(e.Weight) < 10.0)
@@ -276,15 +443,19 @@ namespace Sim
         }
 
         // A fisher/farmer sells their catch: to the island's trader, else at the market (into the island's stores).
-        static LivingEvent Sell(Person p, List<Person> folk, Region region, double foodPrice, double minutes)
+        static LivingEvent Sell(Person p, Island isl, Region region, double foodPrice, double minutes)
         {
             double units = p.Goods.Get(p.Produces);
             double pay = units * foodPrice * 0.5;
             Person trader = null;
-            foreach (var o in folk)
+            for (int i = isl.Traders.Count - 1; i >= 0; i--)  // the last one who can pay (same pick as scanning them all)
             {
-                if (o != p && o.Role == "trader" && o.Coins >= pay)
+                var o = isl.Traders[i];
+                if (o != p && o.Coins >= pay)
+                {
                     trader = o;
+                    break;
+                }
             }
             p.Goods.Set(p.Produces, 0.0);
             p.Coins += pay;
@@ -296,7 +467,7 @@ namespace Sim
                 trader.Memory.Remember("sold_to_me", p.Id, 1.0);
                 return new LivingEvent().Add("kind", "sold").Add("who", p.Id).Add("to", trader.Id).Add("units", units);
             }
-            if (region != null)
+            if (region != null && !p.Background)  // the Ledger already counts the many (C3 limit: C4 joins them up)
                 region.Food += units;
             Write(p, minutes, $"sold {(long)units} {p.Produces} at the market");
             return new LivingEvent().Add("kind", "sold").Add("who", p.Id).Add("to", "market").Add("units", units);
@@ -309,23 +480,23 @@ namespace Sim
             if (spare <= 0.0 || region == null)
                 return;
             trader.Goods.Set("food", trader.Goods.Get("food") - spare);
-            region.Food += spare;
+            if (!trader.Background)
+                region.Food += spare;
             trader.Coins += spare * foodPrice * 0.6;
             Write(trader, minutes, $"sold {(long)spare} goods to the island's stores");
         }
 
-        static void Repay(Person p, List<Person> folk, double minutes, List<LivingEvent> events)
+        static void Repay(Person p, Island isl, double minutes, List<LivingEvent> events)
         {
-            if (!TraitRules.PaysDebts(p))
-                return;  // a liar keeps the money (their creditor may ask you about it)
+            if (p.Debts.Keys.Count == 0 || !TraitRules.PaysDebts(p))
+                return;  // nothing owed; or a liar keeps the money (their creditor may ask you about it)
             foreach (var creditorId in p.Debts.Keys.ToList())
             {
                 double owed = p.Debts.Get(creditorId);
                 if (p.Coins < owed + FoodPrice * RepayAt)
                     continue;
-                foreach (var o in folk)
+                foreach (var o in isl.WithId(creditorId))
                 {
-                    if (o.Id == creditorId)
                     {
                         p.Coins -= owed;
                         o.Coins += owed;

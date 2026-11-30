@@ -11,6 +11,7 @@ const Living := preload("res://src/sim/living.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Word := preload("res://src/sim/word.gd")
+const Traits := preload("res://src/sim/traits.gd")
 const HazardsView := preload("res://src/view/hazards.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
@@ -19,6 +20,10 @@ const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this a
 const ACTIVE_RANGE := 200.0  ## generated people further than this are frozen + hidden (no ground loaded there)
 const PEOPLE_RANGE := 90.0  ## metres: generated people further than this aren't drawn (and cast no shadow)
 const FAR_SEA := 9000.0
+const BG_NEAR := 70.0  ## awake islanders within this of you get a body...
+const BG_GONE := 110.0  ## ...and lose it beyond this (their state goes back into the population)
+const BG_MAX := 16  ## at most this many at once (the dev Mac's FPS); 2 more per check
+const POPULATION_MAX := 20000  ## all islands together (the Ledger's numbers, scaled down to fit)
 
 @export var generate_start := true  ## the real game: a small generated start island at the origin (the test world: false)
 
@@ -27,6 +32,9 @@ var world: Dictionary = {}  ## the last generate() result (islands, props, peopl
 var ledger: Dictionary = {}  ## region numbers per island id (src/sim/ledger.gd), saved by SaveGame
 var politics: Dictionary = {}  ## factions (src/sim/factions.gd): {"factions": {id: ...}}, saved by SaveGame
 var faction_config: Dictionary = Data.load_json("res://data/factions.json")
+var population: RefCounted  ## everyone on every island as data (src/bridge/PopulationBridge.cs, Phase 1.7 C3)
+var _bg: Dictionary = {}  ## {population row: character}: the many who have a body right now (near you)
+var _config: Dictionary = {}  ## data/worldgen.json, for making their bodies
 var known: Dictionary = {}  ## {island name: {rep, bounty, members}}: what each island knows of the player (src/sim/word.gd)
 var _word_left := 0.0
 var terrain: Node3D  ## terrain_view.gd
@@ -57,6 +65,8 @@ func build_seed(seed: int) -> void:
 	ledger = Ledger.create(world.islands, config, seed)
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
+	_config = config
+	_build_population(seed)
 	_living_minutes = -1.0
 	built_seed = seed
 	terrain = TerrainView.new()
@@ -73,6 +83,7 @@ func build_seed(seed: int) -> void:
 		for m: MeshInstance3D in get_child(i).find_children("*", "MeshInstance3D", true, false):
 			m.visibility_range_end = PROP_RANGE
 	_people = []
+	_bg = {}
 	for i in world.people.size():
 		var person: Dictionary = world.people[i]
 		var npc := CHARACTER.instantiate()
@@ -150,6 +161,138 @@ func _place_at_start() -> void:
 		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
 
+## Everyone on every island, as data: the Ledger's head counts (scaled to POPULATION_MAX) living in each island's
+## settlements, with the island's mix of jobs. Same seed = the same people.
+func _build_population(seed: int) -> void:
+	if population:
+		population.Finish()
+	population = load("res://src/bridge/PopulationBridge.cs").new()
+	var total := 0
+	for r: Dictionary in ledger.values():
+		total += int(r.population)
+	var scale := minf(1.0, float(POPULATION_MAX) / maxf(float(total), 1.0))
+	var islands: Array = []
+	for i in world.islands.size():
+		var isl: Dictionary = world.islands[i]
+		var r: Dictionary = ledger.get(isl.get("id", "gen_%d" % i), {})
+		var roles: Array = _config.start.roles if isl.get("template") == "start" else _config.templates.get(isl.template, _config.templates.village).town.roles
+		var settlements: Array = []
+		for t: Dictionary in isl.towns:
+			settlements.append({"x": t.pos[0], "z": t.pos[1], "r": float(t.radius), "h": float(t.height)})
+		islands.append({"name": isl.name, "count": int(float(r.get("population", 0)) * scale), "roles": roles, "settlements": settlements})
+	var roles := {}
+	for role: String in _config.roles:
+		var c: Dictionary = _config.roles[role]
+		roles[role] = {"traits": c.traits, "coins": c.coins, "wage": float(c.wage), "produces": c.get("produces", "")}
+	population.Build(seed, {"islands": islands, "roles": roles, "first_names": _config.first_names, "last_names": _config.last_names,
+		"models": _config.models, "colors": _config.colors, "trait_names": Traits.ALL, "family_chance": float(_config.family_chance)})
+
+
+## Bodies for the many near you, and back into the population when you've gone (never while their tick runs).
+func _stream_people(p: Vector3) -> void:
+	if population == null or population.Busy:
+		return
+	var player := get_tree().get_first_node_in_group("player")
+	for row: int in _bg.keys():
+		var n: Node3D = _bg[row]
+		if not is_instance_valid(n):
+			_bg.erase(row)
+			continue
+		var busy_with_you: bool = n.following or n.aboard or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
+		if not busy_with_you and n.global_position.distance_to(p) > BG_GONE:
+			_despawn(row)
+	if _bg.size() >= BG_MAX:
+		return
+	for row: int in population.Nearby(p.x, p.z, BG_NEAR, 2):
+		_spawn(row)
+
+
+func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
+	var info: Dictionary = population.Person(row)
+	if at == Vector3.INF:
+		at = _free_spot(Vector2(info.at[0], info.at[1]))
+	if at == Vector3.INF:
+		return null  # no open ground there right now: try again later
+	var npc := CHARACTER.instantiate()
+	npc.name = "Bg_%d" % row
+	npc.stats = WorldGen.background_stats(_config, info)
+	npc.position = at
+	npc.set_meta("row", row)
+	add_child(npc)
+	for g: GeometryInstance3D in npc.find_children("*", "GeometryInstance3D", true, false):
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.visibility_range_end = PEOPLE_RANGE
+	var state: Dictionary = info.state.duplicate(true)
+	state.position = Save.vec_to(at)
+	npc.load_state(state)
+	population.Bind(row, npc)
+	_bg[row] = npc
+	_people.append(npc)
+	return npc
+
+
+func _despawn(row: int) -> void:
+	var n: Node = _bg[row]
+	population.Unbind(row, n.save_state())
+	_bg.erase(row)
+	_people.erase(n)
+	remove_child(n)
+	n.queue_free()
+
+
+## Open ground near `xz` for a body: not on a roof or in a wall, not on top of someone. INF if none (or no ground yet).
+func _free_spot(xz: Vector2) -> Vector3:
+	if not terrain.ground_ready(xz.x, xz.y):
+		return Vector3.INF
+	var space := get_world_3d().direct_space_state
+	for k in 9:
+		var at: Vector2 = xz + (Vector2.ZERO if k == 0 else Vector2.from_angle(k * 0.785) * 2.5)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, 400.0, at.y), Vector3(at.x, -50.0, at.y), 1))
+		if hit.is_empty() or hit.position.y < 0.2:
+			continue  # no ground, or the sea
+		var c: Node = hit.collider
+		if c.is_in_group("building") or (c.get_parent() and c.get_parent().is_in_group("building")):
+			continue
+		var spot: Vector3 = hit.position + Vector3.UP * 0.3
+		if get_tree().get_nodes_in_group("npc").all(func(n: Node3D) -> bool: return n.global_position.distance_to(spot) > 1.2):
+			return spot
+	return Vector3.INF
+
+
+## Save: the people who remember you (and anyone with a body that must stay: your crew, whoever follows you).
+func population_state() -> Dictionary:
+	if population == null:
+		return {}
+	var bodies := {}
+	var keep: Array = []
+	for row: int in _bg:
+		var n: Node = _bg[row]
+		if is_instance_valid(n):
+			bodies[row] = n.save_state()
+			if n.following or n.aboard:
+				keep.append(row)
+	return {"rows": population.SaveState(bodies), "keep": keep}
+
+
+func load_population(data: Variant) -> void:
+	for row: int in _bg.keys():
+		var n: Node = _bg[row]
+		_people.erase(n)
+		if is_instance_valid(n):
+			remove_child(n)
+			n.queue_free()
+	_bg = {}
+	_build_population(World.world_seed)  # everyone as the seed made them...
+	if not data is Dictionary:
+		return
+	if data.get("rows") is Array:
+		population.LoadState(data.rows)  # ...then the ones who matter as they were
+	for row: Variant in data.get("keep", []) if data.get("keep") is Array else []:
+		if (row is int or row is float) and int(row) >= 0 and int(row) < population.Count:
+			var saved: Dictionary = population.Person(int(row)).state
+			_spawn(int(row), Save.vec_from(saved.get("position"), Vector3.INF))  # their body loads its own state next (save_game.gd)
+
+
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
@@ -166,10 +309,13 @@ func _process(delta: float) -> void:
 	if _check_left > 0.0:
 		return
 	_check_left = 0.5
+	_stream_people(player.global_position)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
 			var ready: bool = terrain.ground_ready(npc.global_position.x, npc.global_position.z)
+			if npc.get_meta("row", -1) >= 0 and not ready and not npc.following:
+				continue  # one of the many: they wait for their ground in _stream_people
 			if near and not ready and npc.following:  # crew/friends by you: stay in sight, held still until there's ground to stand on
 				npc.set_physics_process(false)
 				npc.visible = true
@@ -205,6 +351,8 @@ func live() -> void:
 		var r := region_of(npc)
 		npc.wage_factor = Ledger.wage_factor(r) if not r.is_empty() else 1.0
 	Living.step(folk, now, hours, _living_rng, by_name, politics)
+	if population:
+		population.Tick(now, hours, _living_rng.state, by_name)  # the many, on their own thread (no frame waits for them)
 
 
 ## When people leave an island (Ledger migration), sometimes one of them is someone the sim follows: they (and
