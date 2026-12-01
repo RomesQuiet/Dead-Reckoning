@@ -32,29 +32,102 @@ static func dress(node: Node3D, name: String, seed: int) -> Node3D:
 	var s := slot(name)
 	var model := scene.instantiate() as Node3D
 	model.name = "Model"
-	model.scale = Vector3.ONE * float(s.get("scale", 1.0))
+	model.scale = Vector3.ONE * float(s.get("scale", 1.0)) * _fit(s, _bounds(model))
 	model.position.y = float(s.get("y", 0.0))
 	model.rotation.y = deg_to_rad(float(s.get("yaw", 0.0)))
 	for c in node.get_children():
 		if c is MeshInstance3D:
 			c.visible = false
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(i, matte(mi.get_active_material(i)))
 	node.add_child(model)
 	return model
 
 
-## Slot `name`'s first mesh (scaled by the slot), or null.
+## Size fit: "height" (m, up) or "length" (m, the longest flat side) in the slot makes any pack's model the right size.
+static func _fit(s: Dictionary, box: AABB) -> float:
+	if s.has("height") and box.size.y > 0.001:
+		return float(s.height) / box.size.y
+	if s.has("length") and maxf(box.size.x, box.size.z) > 0.001:
+		return float(s.length) / maxf(box.size.x, box.size.z)
+	return 1.0
+
+
+## A model's bounds, all its meshes together (in its own space).
+static func _bounds(root: Node) -> AABB:
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var t := _to_root(mi, root)
+		var b := t * mi.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	return box
+
+
+static func _to_root(n: Node3D, root: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var at: Node = n
+	while at != null and at != root:
+		if at is Node3D:
+			t = (at as Node3D).transform * t
+		at = at.get_parent()
+	return t
+
+
+static var _matte := {}
+
+
+## Packs' materials as the game's look: matte (no plastic sky reflections), one copy per source material.
+static func matte(m: Material) -> Material:
+	if not m is BaseMaterial3D:
+		return m
+	if not _matte.has(m):
+		var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+		var tint: Variant = Data.load_json("res://data/assets.json").get("recolor", {}).get(m.resource_name)
+		if tint is String:
+			c.albedo_color = Color(tint)
+		c.metallic = 0.0
+		c.roughness = 1.0
+		c.metallic_specular = 0.2
+		_matte[m] = c
+	return _matte[m]
+
+
+## Slot `name`'s model as ONE mesh (every part merged, materials kept, fitted to the slot's size), for MultiMeshes.
 static func mesh(name: String) -> Mesh:
 	if _meshes.has(name):
 		return _meshes[name]
-	var found: Mesh = null
+	var found: ArrayMesh = null
 	var list := files(name)
 	if not list.is_empty():
 		var scene := load(list[0]) as PackedScene
 		if scene:
 			var root := scene.instantiate()
-			var mi := root.find_children("*", "MeshInstance3D", true, false)
-			if not mi.is_empty():
-				found = (mi[0] as MeshInstance3D).mesh
+			var k := _fit(slot(name), _bounds(root))
+			found = ArrayMesh.new()
+			for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+				var t := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * k), Vector3.ZERO) * _to_root(mi, root)
+				for surface in mi.mesh.get_surface_count():
+					var st := SurfaceTool.new()
+					st.create_from(mi.mesh, surface)
+					st.set_material(matte(mi.get_active_material(surface)))
+					var part := st.commit_to_arrays()
+					var verts: PackedVector3Array = part[Mesh.ARRAY_VERTEX]
+					for v in verts.size():
+						verts[v] = t * verts[v]
+					part[Mesh.ARRAY_VERTEX] = verts
+					if part[Mesh.ARRAY_NORMAL] != null:
+						var normals: PackedVector3Array = part[Mesh.ARRAY_NORMAL]
+						for v in normals.size():
+							normals[v] = (t.basis * normals[v]).normalized()
+						part[Mesh.ARRAY_NORMAL] = normals
+					part[Mesh.ARRAY_TANGENT] = null
+					found.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part)
+					found.surface_set_material(found.get_surface_count() - 1, matte(mi.get_active_material(surface)))
+			if found.get_surface_count() == 0:
+				found = null
 			root.free()
 	_meshes[name] = found
 	return found

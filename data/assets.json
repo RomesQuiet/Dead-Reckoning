@@ -1,22 +1,137 @@
 {
-	"_doc": "3D asset slots (src/view/assets.gd). Each slot lists model files (.glb/.gltf, CC0 only, licence kept next to them in assets/models/<pack>/). Missing or empty = the blockout shape is drawn instead, so the game always runs. A thing picks one file by its own seed, so the same ship/tree always looks the same. scale/y/yaw fit a model to the blockout's size and facing. flora_<kind> slots replace plants (drawn as one MultiMesh per kind: the model's first mesh is used).",
+	"_doc": "3D asset slots (src/view/assets.gd). Each slot lists model files (.glb/.gltf, CC0 only, licence kept next to them in assets/models/<pack>/). Missing or empty = the blockout shape is drawn instead, so the game always runs. A thing picks one file by its own seed, so the same ship/tree always looks the same. scale/y/yaw fit a model to the blockout's size and facing. flora_<kind> slots replace plants (drawn as one MultiMesh per kind: the model's first mesh is used). height (m) or length (m, longest flat side) fit a model to the blockout's size automatically. Packs in use: Kenney Pirate Kit + Nature Kit (CC0, LICENSE.txt beside them).",
 	"slots": {
-		"ship_merchant": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
-		"ship_pirate": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
-		"ship_navy": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
-		"tree": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
-		"flora_round": {"files": [], "scale": 1.0},
-		"flora_autumn": {"files": [], "scale": 1.0},
-		"flora_pine": {"files": [], "scale": 1.0},
-		"flora_snowpine": {"files": [], "scale": 1.0},
-		"flora_palm": {"files": [], "scale": 1.0},
-		"flora_dead": {"files": [], "scale": 1.0},
-		"flora_cactus": {"files": [], "scale": 1.0},
-		"flora_rock": {"files": [], "scale": 1.0},
-		"flora_bush": {"files": [], "scale": 1.0},
-		"flora_drybush": {"files": [], "scale": 1.0},
-		"flora_grass": {"files": [], "scale": 1.0},
-		"flora_flowers": {"files": [], "scale": 1.0},
-		"flora_reeds": {"files": [], "scale": 1.0}
+		"ship_merchant": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-medium.glb",
+				"res://assets/models/kenney_pirate/ship-small.glb"
+			],
+			"length": 9.0,
+			"y": -0.4,
+			"yaw": 0.0
+		},
+		"ship_pirate": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-medium.glb",
+				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
+			],
+			"length": 9.0,
+			"y": -0.4,
+			"yaw": 0.0
+		},
+		"ship_navy": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-large.glb"
+			],
+			"length": 10.0,
+			"y": -0.4,
+			"yaw": 0.0
+		},
+		"tree": {
+			"files": [
+				"res://assets/models/kenney_nature/tree_oak.glb"
+			],
+			"height": 5.0
+		},
+		"flora_round": {
+			"files": [
+				"res://assets/models/kenney_nature/tree_default.glb"
+			],
+			"height": 5.0
+		},
+		"flora_autumn": {
+			"files": [
+				"res://assets/models/kenney_nature/tree_default_fall.glb"
+			],
+			"height": 5.0
+		},
+		"flora_pine": {
+			"files": [
+				"res://assets/models/kenney_nature/tree_pineTallA.glb"
+			],
+			"height": 6.0
+		},
+		"flora_snowpine": {
+			"files": [],
+			"scale": 1.0
+		},
+		"flora_palm": {
+			"files": [
+				"res://assets/models/kenney_nature/tree_palmTall.glb"
+			],
+			"height": 6.0
+		},
+		"flora_dead": {
+			"files": [],
+			"scale": 1.0
+		},
+		"flora_cactus": {
+			"files": [
+				"res://assets/models/kenney_nature/cactus_tall.glb"
+			],
+			"height": 2.8
+		},
+		"flora_rock": {
+			"files": [
+				"res://assets/models/kenney_nature/rock_largeA.glb"
+			],
+			"height": 1.6
+		},
+		"flora_bush": {
+			"files": [
+				"res://assets/models/kenney_nature/plant_bush.glb"
+			],
+			"height": 1.1
+		},
+		"flora_drybush": {
+			"files": [],
+			"scale": 1.0
+		},
+		"flora_grass": {
+			"files": [
+				"res://assets/models/kenney_nature/grass.glb"
+			],
+			"height": 0.6
+		},
+		"flora_flowers": {
+			"files": [
+				"res://assets/models/kenney_nature/flower_yellowA.glb"
+			],
+			"height": 0.6
+		},
+		"flora_reeds": {
+			"files": [],
+			"scale": 1.0
+		},
+		"flora_acacia": {
+			"files": [
+				"res://assets/models/kenney_nature/tree_plateau.glb"
+			],
+			"height": 4.5
+		},
+		"flora_jungle": {
+			"files": [
+				"res://assets/models/kenney_nature/tree_detailed_dark.glb"
+			],
+			"height": 7.0
+		},
+		"flora_blossom": {
+			"files": [],
+			"scale": 1.0
+		}
+	},
+	"recolor": {
+		"_doc": "Pack materials by name -> the game's palette (packs come pastel). Tune here.",
+		"leafsGreen": "#3f8f3a",
+		"grass": "#5fae45",
+		"leafsDark": "#2a6a30",
+		"leafsFall": "#c8642a",
+		"woodBark": "#6b4423",
+		"woodBarkDark": "#5a3a1e",
+		"woodBirch": "#e0d8c8",
+		"dirt": "#8a6a48",
+		"colorRed": "#d04040",
+		"colorYellow": "#e8c84a",
+		"colorPurple": "#9a6ad0"
 	}
 }
