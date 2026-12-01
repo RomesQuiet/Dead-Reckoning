@@ -251,7 +251,7 @@ func say(text: String) -> void:
 		hired = hire(npc)
 		outcome = hired.note
 	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
-		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes), outcome), REPLY_SLOT), npc.display_name)
+		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes) + _goal_note(npc), outcome), REPLY_SLOT), npc.display_name)
 	busy = false
 	_text_box.editable = true
 	if _npc != npc:
@@ -269,6 +269,15 @@ func say(text: String) -> void:
 		await get_tree().create_timer(2.5, true, false, true).timeout
 		close()  # they leave to get their charts
 	_text_box.edit()
+
+
+## A notable's goal, for the AI (ADR-003): what they came for, so the reply tells the real story.
+static func _goal_note(npc: Node) -> String:
+	match String(npc.get_meta("goal", "")):
+		"revenge": return " You came looking for the player to pay them back for what they did to you; you are angry and won't be talked out of it easily."
+		"collect": return " You came looking for the player because they owe you; you want your money back."
+		"repay": return " You came looking for the player to thank them for what they did for you."
+	return ""
 
 
 func _show(node_id: String) -> void:

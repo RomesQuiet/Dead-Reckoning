@@ -23,6 +23,7 @@ static class Program
         WordTravels();
         PopulationAtScale();
         Tiers();
+        Notables();
         Markets();
         Voyages();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
@@ -294,6 +295,47 @@ static class Program
         pop.Step(360 + 1440 + 10, 1.0 / 6.0, rng, regions, null, new List<Person>());
         Check(s2.Known && kin.Known && met.Count(p => !p.Known) >= 15 && met[0].RealName == name && met.Where(p => !p.Known).All(p => p.Memory.Entries.Count == 0),
             $"over the cap, the least important are cleared ({met.Count(p => !p.Known)} of 40 small talks), the one you helped stays; the cleared keep their name and face");
+    }
+
+    // ADR-003 level 3: notables want something from you, and come after you once word of you reaches them.
+    static void Notables()
+    {
+        var spec = new PopulationSpec { FirstNames = new[] { "Oren", "Mira" }, LastNames = new[] { "Salt" }, Models = new string[0], Colors = new string[0], TraitNames = new[] { "bravery", "aggression", "pride", "greed" }, FamilyChance = 0 };
+        spec.Roles["fisher"] = new RoleSpec { Coins = new[] { 500.0, 500 }, Produces = "fish" };
+        spec.Roles["trader"] = new RoleSpec { Coins = new[] { 3000.0, 3000 }, Wage = 250 };
+        foreach (var (name, x) in new[] { ("Ash", 0.0), ("Bel", 4000.0) })
+        {
+            var isl = new IslandSpec { Name = name, Count = 200, Roles = new[] { "fisher", "fisher", "fisher", "trader" } };
+            isl.Settlements.Add(new Settlement { Island = name, X = x, Z = 0, Radius = 60, Height = 5 });
+            spec.Islands.Add(isl);
+        }
+        var pop = Population.Generate(11, spec);
+        var ash = pop.Islands.First(i => i.Name == "Ash");
+        Person Met(Func<Person, bool> ok, string ev, double w)
+        {
+            var p = ash.All.First(x => !x.Known && ok(x));
+            pop.Materialize(p);
+            p.Memory.Remember(ev, "player", w);
+            pop.Release(p);
+            return p;
+        }
+        var brute = Met(p => p.Trait("bravery", 0.5) + p.Trait("aggression", 0.5) + p.Trait("pride", 0.5) >= 1.6, "beat_me_up", -45);
+        var timid = Met(p => p.Trait("bravery", 0.5) + p.Trait("aggression", 0.5) + p.Trait("pride", 0.5) < 1.1, "beat_me_up", -45);
+        var saved = Met(p => true, "helped_me", 40);
+        var small = Met(p => true, "answered_a_question", 2);
+        var regions = new Dictionary<string, Region> { ["Ash"] = new Region { Id = "a", Name = "Ash", Population = 200, Food = 2400 }, ["Bel"] = new Region { Id = "b", Name = "Bel", Population = 200, Food = 2400 } };
+        var rng = new GodotRng(3);
+        pop.PlayerSeen("Bel", 400);
+        pop.Step(400, 1.0 / 6.0, rng, regions, null, new List<Person>());
+        Check(brute.Notable && brute.Goal == "revenge" && saved.Goal == "repay" && timid.Notable && timid.Goal == "" && !small.Notable,
+            $"who matters becomes a notable with a goal: the brave one you beat wants revenge, the one you saved wants to repay you, the timid one keeps away, small talk isn't enough ({brute.Goal}/{saved.Goal}/{timid.Goal})");
+        Check(brute.Island == "Ash", "...but nobody sails before word of where you are has had time to travel");
+        pop.Step(400 + 1440 + 10, 1.0 / 6.0, rng, regions, null, new List<Person>());
+        var bel = pop.Islands.First(i => i.Name == "Bel");
+        Check(brute.Island == "Bel" && saved.Island == "Bel" && timid.Island == "Ash" && bel.Known.Contains(brute) && Math.Abs(brute.HomeX - 4000) < 60,
+            "a day later they've sailed to the island you were seen on (the timid one stays home)");
+        Check(pop.News.Any(n => n.Island == "Ash" && n.Text.Contains(brute.RealName) && n.Text.Contains("not to talk")) && pop.News.Any(n => n.Island == "Bel" && n.Text.Contains("came in from Ash"))
+            && brute.LifeLog.Any(e => e.Text.StartsWith("sailed from Ash")), "...and it's news on both islands, and in their diary");
     }
 
     // C4 "done when": prices and jobs visibly react to a famine, a raid, or you buying out a market.

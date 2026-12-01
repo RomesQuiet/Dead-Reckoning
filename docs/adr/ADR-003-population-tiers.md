@@ -24,7 +24,12 @@ numbers that become people only when you're near; the two stay in sync; and peop
 4. **Cache clearing.** Over `KnownCap` known people, the least important (memories of you, weighted by how recent)
    fold back into the crowd. Their identity stays, so they look the same if you meet them again, but the details are
    gone. Traders and people with a body are never cleared.
-5. **Notables** (next step): the top of the known people get long memory and personal goals.
+5. **Notables** (built 2026-12-01): once a game day, known people who matter most (Importance >= 40, at most 300)
+   become notables with a goal from what they remember and who they are: **repay** (you were good to them),
+   **revenge** (you hurt them and they're brave/aggressive/proud enough), **collect** (you robbed or cheated a greedy
+   one), or none (the timid keep away). A day after you arrive on an island (word travels), notables with a goal sail
+   there: it's news on both islands and in their diary. Meet them: repay = a gift; revenge/collect = they come for
+   you (beat them and they give it up). The AI talk is told why they came. Notables are never cleared.
 
 ## Consequences
 - Tick cost scales with known people, not the whole population: islands can grow.

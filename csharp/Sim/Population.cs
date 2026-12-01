@@ -279,7 +279,7 @@ namespace Sim
                         w = Math.Max(w, 0.5 * Importance(People[r], now));
                 return w;
             }
-            foreach (var p in keep.Where(p => p.Handle == null).OrderBy(Weight).Take(keep.Count - (int)(KnownCap * 0.9)).ToList())
+            foreach (var p in keep.Where(p => p.Handle == null && !p.Notable).OrderBy(Weight).Take(keep.Count - (int)(KnownCap * 0.9)).ToList())
                 Forget(p);
         }
 
@@ -327,6 +327,7 @@ namespace Sim
                 }
             }
             Clear(minutes);
+            Notables(minutes);
             _first = false;
             Shares = ComputeShares();
             return events;
@@ -363,6 +364,105 @@ namespace Sim
         }
 
         double _hour = 8.0;
+
+        // ---------------------------------------------------------------- notables (ADR-003 level 3)
+
+        /// <summary>At most this many notables; a known person becomes one when they matter this much (Importance).</summary>
+        public int NotableCap = 300;
+        public double NotableAt = 40.0;  // more than one good deed or one beating: someone who really matters
+        readonly Dictionary<string, (double X, double Z, double Y)> _towns = new Dictionary<string, (double, double, double)>();
+        string _seenIsland = "";
+        double _seenAt = -1;
+        long _notableDay = -1;
+        /// <summary>News the notables make, for the game to put on islands' boards: (island, text, minutes).</summary>
+        public readonly List<(string Island, string Text, double Minutes)> News = new List<(string, string, double)>();
+
+        /// <summary>The player arrived on `island` at `minutes` (news of it reaches notables a day later).</summary>
+        public void PlayerSeen(string island, double minutes)
+        {
+            if (island == _seenIsland)
+                return;  // still there: word spreads from when they arrived
+            _seenIsland = island;
+            _seenAt = minutes;
+        }
+
+        /// <summary>What they want, from what they remember of you and who they are.</summary>
+        public static string GoalFor(Person p)
+        {
+            double good = 0, bad = 0;
+            bool robbed = false;
+            foreach (var e in p.Memory.Entries)
+            {
+                if (e.About != "player") continue;
+                if (e.Weight > 0) good += e.Weight; else bad -= e.Weight;
+                robbed |= e.Event.Contains("cheated") || e.Event.Contains("boarded") || e.Event.Contains("robbed") || e.Event.Contains("owe");
+            }
+            if (good >= bad)
+                return good > 0 ? "repay" : "";
+            if (robbed && p.Trait("greed", 0.5) >= 0.55)
+                return "collect";  // they want their money back
+            return p.Trait("bravery", 0.5) + p.Trait("aggression", 0.5) + p.Trait("pride", 0.5) >= 1.4 ? "revenge" : "";  // the timid just keep away
+        }
+
+        /// <summary>Once a game day: the ones who matter most become notables with a goal; notables with a goal sail
+        /// after the player once word of where they are has had a day to travel, and that's news on both islands.</summary>
+        void Notables(double minutes)
+        {
+            long day = (long)(minutes / 1440.0);
+            if (day == _notableDay)
+                return;
+            _notableDay = day;
+            var known = Islands.SelectMany(i => i.Known).ToList();
+            int count = known.Count(p => p.Notable);
+            foreach (var p in known.Where(p => !p.Notable && p.Role != "trader").OrderByDescending(p => Importance(p, minutes)))
+            {
+                if (count >= NotableCap || Importance(p, minutes) < NotableAt)
+                    break;
+                p.Notable = true;
+                p.Goal = GoalFor(p);
+                count++;
+                Living.Write(p, minutes, p.Goal == "revenge" ? "swore to pay the newcomer back for what they did" : p.Goal == "repay" ? "promised myself to repay the newcomer one day"
+                    : p.Goal == "collect" ? "decided the newcomer owes me, and I'll have it back" : "can't stop thinking about the newcomer");
+            }
+            if (_seenAt < 0 || minutes - _seenAt < 1440.0 || !_towns.ContainsKey(_seenIsland))
+                return;
+            foreach (var p in known.Where(p => p.Notable && p.Goal != "" && p.Island != _seenIsland && p.Handle == null).ToList())
+            {
+                string from = p.Island;
+                MoveTo(p, _seenIsland);
+                string why = p.Goal == "revenge" ? "looking for the newcomer, and not to talk" : p.Goal == "repay" ? "looking for the newcomer, to thank them" : "looking for the newcomer, who owes them";
+                Living.Write(p, minutes, $"sailed from {from} to {_seenIsland}, {why}");
+                News.Add((from, $"{p.RealName} sailed for {_seenIsland}, {why}.", minutes));
+                News.Add((_seenIsland, $"{p.RealName} came in from {from}, {why}.", minutes));
+            }
+        }
+
+        /// <summary>Someone moves to another island (a notable on your trail): lists, job count and home go with them.</summary>
+        public void MoveTo(Person p, string island)
+        {
+            var from = IslandOf(p);
+            if (!_islandByName.TryGetValue(island, out var to) || from == null || from == to)
+                return;
+            from.All.Remove(p);
+            from.RoleCount[p.Role] = (from.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
+            bool known = p.Known;
+            if (known)
+            {
+                from.Known.Remove(p);
+                from.BySlot[p.Row % Slots].Remove(p);
+                from.Traders.Remove(p);
+            }
+            p.Island = island;
+            var (x, z, y) = _towns[island];
+            var rng = new GodotRng((ulong)(p.Row * 31L + 7));
+            (p.HomeX, p.HomeZ) = (x + rng.RandfRange(-25f, 25f), z + rng.RandfRange(-25f, 25f));
+            (p.WorkX, p.WorkZ, p.HomeY) = (p.HomeX, p.HomeZ, y);
+            to.All.Add(p);
+            to.RoleCount[p.Role] = (to.RoleCount.TryGetValue(p.Role, out var b) ? b : 0) + 1;
+            if (known)
+                AddKnown(to, p);
+            Index(p);
+        }
 
         /// <summary>Chance a day to switch: the bigger the pay gap, the faster people move (up to 3x; a famine moves people).</summary>
         static double Urge(double best, double mine) =>
@@ -557,6 +657,7 @@ namespace Sim
                 if (isl.Settlements.Count == 0 || isl.Roles.Length == 0)
                     continue;
                 double weight = isl.Settlements.Sum(s => s.Radius * s.Radius);
+                pop._towns[isl.Name] = (isl.Settlements[0].X, isl.Settlements[0].Z, isl.Settlements[0].Height);
                 Person previous = null;
                 for (int k = 0; k < isl.Count; k++)
                 {

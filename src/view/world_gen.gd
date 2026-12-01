@@ -245,13 +245,38 @@ func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	npc.load_state(state)
 	population.Bind(row, npc)
 	World.met_people.erase(info.id)  # here in person again
+	_notable_arrives(row, npc, String(state.get("goal", "")) if state.get("notable", false) else "")
 	_bg[row] = npc
 	_people.append(npc)
 	return npc
 
 
+## A notable you meet again acts on their goal (ADR-003): repay = a gift; revenge / collect = they come for you.
+func _notable_arrives(row: int, npc: Node, goal: String) -> void:
+	npc.set_meta("goal", goal)
+	var saves := get_node("/root/SaveGame")
+	match goal:
+		"repay":
+			var player := get_tree().get_first_node_in_group("player")
+			var gift := int(clampf(npc.coins * 0.25, 300.0, 20000.0))
+			if player and npc.coins >= gift:
+				npc.coins -= gift
+				player.coins += gift
+				npc.say_line(tr("I never forgot what you did for me. Take this."), 6.0)
+				saves.say(tr("%s found you to repay you: +%d coins.") % [npc.real_name, gift])
+				population.SetGoal(row, "")
+				npc.set_meta("goal", "")
+		"revenge", "collect":
+			npc.memory.remember("came_for_revenge" if goal == "revenge" else "came_to_collect", "player", -40.0)
+			npc.say_line(tr("There you are. I've been looking for you.") if goal == "revenge" else tr("You owe me, and I've come to collect."), 6.0)
+			saves.say(tr("%s tracked you down. They haven't forgotten.") % npc.real_name)
+
+
 func _despawn(row: int) -> void:
 	var n: Node = _bg[row]
+	if n.get_meta("goal", "") in ["revenge", "collect"] and n.knocked_out:  # beaten again: they give it up
+		n.memory.remember("lost_to_newcomer_again", "player", -5.0)
+		population.SetGoal(row, "")
 	if n.met() and n.last_seen_minutes >= 0.0:  # you've met them: the map keeps where you last saw them
 		World.met_people[n.id] = {"name": n.display_name, "x": n.last_seen_pos.x, "z": n.last_seen_pos.z, "minutes": n.last_seen_minutes}
 	population.Unbind(row, n.save_state())
@@ -416,6 +441,15 @@ func live() -> void:
 	if population:
 		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
 		Naval.rob_passing(self, now, _living_rng)  # pirates take ships passing their hideouts, near you or not (ADR-002)
+		var player := get_tree().get_first_node_in_group("player") as Node3D
+		if player:  # notables (ADR-003): where you were seen; their news (from the last tick) goes up on the boards. Before the tick starts: it's busy after
+			var here := island_near(player.global_position)
+			if here != "":
+				population.PlayerSeen(here, now)
+			for n: Dictionary in population.TakeNews():
+				for r: Dictionary in ledger.values():
+					if r.name == n.island:
+						r.news.append({"minutes": n.minutes, "kind": "notable", "text": n.text})
 		population.Tick(now, hours, _living_rng.state, by_name)  # the many, on their own thread (no frame waits for them)
 
 

@@ -18,6 +18,31 @@ public partial class PopulationBridge : RefCounted
     public int KnownCount => _pop.Islands.Sum(i => i.Known.Count);
     public int KnownCap { get => _pop.KnownCap; set => _pop.KnownCap = value; }
     public bool IsKnown(int i) => _pop.People[i].Known;
+
+    /// <summary>Notables (ADR-003 level 3): where the player was seen, their goals, the news they make.</summary>
+    public void PlayerSeen(string island, double minutes) { _pop.Finish(); _pop.PlayerSeen(island, minutes); }
+    public void SetGoal(int i, string goal) { _pop.Finish(); _pop.People[i].Goal = goal; }
+    public void MakeNotable(int i, string goal) { _pop.Finish(); _pop.Know(_pop.People[i], _pop.People[i].Out); _pop.People[i].Notable = true; _pop.People[i].Goal = goal; }
+    public void MoveTo(int i, string island) { _pop.Finish(); _pop.MoveTo(_pop.People[i], island); }
+    public Array Notables()
+    {
+        _pop.Finish();
+        var out_ = new Array();
+        foreach (var p in _pop.People)
+            if (p.Notable) out_.Add(p.Row);
+        return out_;
+    }
+
+    /// <summary>The notables' news since the last call: [{island, text, minutes}] (the game pins it to the islands).</summary>
+    public Array TakeNews()
+    {
+        var out_ = new Array();
+        if (_pop.Busy) return out_;
+        foreach (var (island, text, minutes) in _pop.News)
+            out_.Add(new Dictionary { { "island", island }, { "text", text }, { "minutes", minutes } });
+        _pop.News.Clear();
+        return out_;
+    }
     public bool Busy => _pop.Busy;
 
     public void Build(long seed, Dictionary spec)
@@ -252,12 +277,14 @@ public partial class PopulationBridge : RefCounted
         var log = new Array();
         foreach (var e in p.LifeLog)
             log.Add(new Dictionary { { "minutes", e.Minutes }, { "text", e.Text }, { "with", e.With } });
-        return new Dictionary { { "role", p.Role }, { "coins", p.Coins }, { "debts", debts }, { "goods", goods }, { "life_log", log }, { "ate_day", p.AteDay }, { "memory", mem } };
+        return new Dictionary { { "role", p.Role }, { "notable", p.Notable }, { "goal", p.Goal }, { "coins", p.Coins }, { "debts", debts }, { "goods", goods }, { "life_log", log }, { "ate_day", p.AteDay }, { "memory", mem } };
     }
 
     static void Apply(Sim.Person p, Dictionary d)
     {
         if (d.ContainsKey("coins")) p.Coins = d["coins"].AsDouble();
+        if (d.ContainsKey("notable")) p.Notable = d["notable"].AsBool();
+        if (d.ContainsKey("goal")) p.Goal = d["goal"].AsString();
         if (d.ContainsKey("ate_day")) p.AteDay = d["ate_day"].AsInt64();
         if (d.ContainsKey("debts") && d["debts"].VariantType == Variant.Type.Dictionary)
         {

@@ -1,0 +1,51 @@
+extends "res://tests/test_base.gd"
+## ADR-003 level 3, in the game: notables follow you to the island you were seen on (news on the boards there),
+## and act on their goal when you meet: repay = a gift, revenge = they come for you; the AI is told why they came.
+
+
+func _init() -> void:
+	scene_path = "res://src/view/main.tscn"
+
+
+func run() -> void:
+	var gen: Node = main.get_node("Generated")
+	var world: Node = root.get_node("World")
+	var pop: RefCounted = gen.population
+	await wait(20)
+	var isl: Dictionary = gen.world.islands[1]
+	var other: Dictionary = gen.world.islands[2]
+	var at := Vector2(isl.towns[0].pos[0], isl.towns[0].pos[1])
+	gen.terrain.stream_around(at, 999)
+	player.global_position = Vector3(at.x, gen.terrain.terrain.height(at.x, at.y) + 1.0, at.y)
+	pop.Finish()
+	var hunter := -1
+	var friend := -1
+	for i in range(0, pop.Count, 7):
+		var info: Dictionary = pop.Person(i)
+		if info.island == other.name and not pop.IsKnown(i) and info.role != "trader":
+			if hunter < 0:
+				hunter = i
+			elif friend < 0:
+				friend = i
+	pop.MakeNotable(hunter, "revenge")
+	pop.MakeNotable(friend, "repay")
+	gen.live()  # (starts the clock for live())
+	world.clock.minutes += 10.0
+	gen.live()  # you're seen here...
+	pop.Finish()
+	world.clock.minutes += 1440.0 + 20.0
+	gen.live()  # ...a day later the notables have heard, and sail
+	pop.Finish()
+	world.clock.minutes += 10.0
+	gen.live()  # (their news goes up on the boards)
+	pop.Finish()
+	var region: Dictionary = gen.ledger.values().filter(func(r: Dictionary) -> bool: return r.name == isl.name)[0]
+	var hunter_name: String = pop.Person(hunter).name
+	check(pop.Person(hunter).island == isl.name and region.news.any(func(n: Dictionary) -> bool: return n.kind == "notable" and String(n.text).contains(hunter_name)),
+		"a notable sails to the island you were seen on, and it's news there (\"%s\")" % hunter_name)
+	var coins0: int = player.coins
+	var f: Node3D = gen._spawn(friend, player.global_position + Vector3(3, 0, 0))
+	check(f != null and player.coins > coins0 and f.get_meta("goal") == "", "the one you saved finds you and repays you (+%d coins), goal done" % (player.coins - coins0))
+	var h: Node3D = gen._spawn(hunter, player.global_position + Vector3(-4, 0, 0))
+	check(h != null and h.memory.has_about("came_for_revenge", "player") and h.memory.opinion_of("player") < 0.0, "the one who wants revenge comes for you")
+	check(get_first_node_in_group("dialogue_box")._goal_note(h).contains("pay them back"), "...and the AI is told why they came, so what they say matches")
