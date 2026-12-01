@@ -1,7 +1,8 @@
-// The population (Phase 1.7 C3): EVERY islander as data, not just the few with a body. An island of 3,000
-// people has 3,000 rows here, each with a home, a workplace, a job, money, traits, memories and a diary, living
-// the same Living rules (csharp/Sim/Living.cs). Bodies (3D characters) exist only for the ones near the player
-// (src/view/world_gen.gd asks Nearby()). Deterministic from the world seed.
+// The population (C3, in three levels since ADR-003). Every islander has a fixed identity from the seed (name, face,
+// home, work, traits, job). STRANGERS are only that plus their island's crowd numbers (a shared purse, stepped in
+// bulk by the same rules); KNOWN people (you dealt with them, traders, their families) live as themselves with the
+// full Living rules (csharp/Sim/Living.cs) and are kept for good, until the least important are cleared (KnownCap).
+// Bodies exist only near the player (src/view/world_gen.gd asks Nearby()). Deterministic from the world seed.
 
 using System;
 using System.Collections.Generic;
@@ -52,6 +53,13 @@ namespace Sim
             public readonly List<Person>[] BySlot = Enumerable.Range(0, Slots).Select(_ => new List<Person>()).ToArray();
             public readonly List<Person> Traders = new List<Person>();
             public readonly Dictionary<string, int> RoleCount = new Dictionary<string, int>();  // kept as jobs change
+            public readonly List<Person> Known = new List<Person>();  // the ones simulated as themselves
+            public double Purse;  // the strangers' money, together
+            public long AteDay = -1;  // the last day the crowd had its meal
+            public double LastCrowd = -1;  // game minute of the crowd's last step
+            public int OutCount;  // strangers with a body right now
+            public int Strangers => All.Count - Known.Count - OutCount;
+            public double Average => Strangers > 0 ? Math.Max(Purse, 0.0) / Strangers : 0.0;
         }
 
         static void SetRole(IslandPeople isl, Person p, string role)
@@ -76,9 +84,145 @@ namespace Sim
             }
             isl.All.Add(p);
             isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var n) ? n : 0) + 1;
+            if (p.Known)
+                AddKnown(isl, p);
+            else
+                isl.Purse += p.Coins;  // a stranger's money is the crowd's
+        }
+
+        static void AddKnown(IslandPeople isl, Person p)
+        {
+            isl.Known.Add(p);
             isl.BySlot[p.Row % Slots].Add(p);
-            if (p.Role == "trader")
+            if (p.Role == "trader" && !isl.Traders.Contains(p))
                 isl.Traders.Add(p);
+        }
+
+        static void Reset(Person p)
+        {
+            p.Memory.Entries.Clear();
+            p.LifeLog.Clear();
+            p.Debts = new OrderedMap();
+            p.Goods = new OrderedMap();
+            p.LastUpdate = -1;
+        }
+
+        IslandPeople IslandOf(Person p) => _islandByName.TryGetValue(p.Island, out var isl) ? isl : null;
+
+        /// <summary>What a stranger looks like right now: the crowd's average purse and meal, their routine.</summary>
+        public void Preview(Person p)
+        {
+            var isl = IslandOf(p);
+            if (p.Known || p.Out || isl == null)
+                return;
+            p.Coins = Math.Round(isl.Average);
+            p.AteDay = isl.AteDay;
+            p.Doing = DoingAt(p, _hour);
+        }
+
+        /// <summary>A stranger gets a body: their share of the crowd purse goes into their pocket.</summary>
+        public void Materialize(Person p)
+        {
+            var isl = IslandOf(p);
+            if (p.Known || p.Out || isl == null)
+                return;
+            Preview(p);
+            Reset(p);
+            isl.Purse -= p.Coins;
+            isl.OutCount++;
+            p.Out = true;
+        }
+
+        /// <summary>Their body goes. If they remember you they're known from now on; else back into the crowd.</summary>
+        public void Release(Person p)
+        {
+            var isl = IslandOf(p);
+            if (!p.Out || isl == null)
+                return;
+            p.Out = false;
+            isl.OutCount--;
+            if (p.Memory.Entries.Any(e => e.About == "player"))
+                Know(p, true);
+            else
+            {
+                isl.Purse += p.Coins;
+                Reset(p);
+            }
+        }
+
+        /// <summary>From now on simulated as themselves, with their household (family gossip needs both).
+        /// keepCoins: their purse is already theirs (a body's, or a save's); else they take the crowd's average.</summary>
+        public void Know(Person p, bool keepCoins = false)
+        {
+            var isl = IslandOf(p);
+            if (p.Known || isl == null)
+                return;
+            if (p.Out)
+            {
+                p.Out = false;
+                isl.OutCount--;
+                keepCoins = true;
+            }
+            if (!keepCoins)
+            {
+                Preview(p);
+                isl.Purse -= p.Coins;
+            }
+            p.Known = true;
+            p.LastUpdate = -1;
+            AddKnown(isl, p);
+            foreach (var f in p.Family)
+                if (f.StartsWith("bg_") && int.TryParse(f.Substring(3), out int row) && row < People.Count && People[row].Handle == null)
+                    Know(People[row]);
+        }
+
+        /// <summary>Back into the crowd (cache clearing): purse to the crowd, details gone, identity kept.</summary>
+        void Forget(Person p)
+        {
+            var isl = IslandOf(p);
+            p.Known = false;
+            isl.Known.Remove(p);
+            isl.BySlot[p.Row % Slots].Remove(p);
+            isl.Traders.Remove(p);
+            isl.Purse += p.Coins;
+            Reset(p);
+        }
+
+        /// <summary>The most known people kept (traders and their households not counted). Above it, the least important fold back.</summary>
+        public int KnownCap = 3000;
+
+        /// <summary>How much someone matters: what they remember of you, halving every 30 days since the last of it.</summary>
+        public static double Importance(Person p, double now)
+        {
+            double w = 0, last = double.MinValue;
+            foreach (var e in p.Memory.Entries)
+            {
+                if (e.About != "player")
+                    continue;
+                w += Math.Abs(e.Weight);
+                last = Math.Max(last, e.Minutes ?? now);
+            }
+            return w <= 0 ? 0 : w * Math.Pow(0.5, Math.Max(now - last, 0) / (1440.0 * 30.0));
+        }
+
+        /// <summary>Traders and their households: the economy's anchors, never cleared and not counted in the cap.</summary>
+        bool Anchor(Person p) => p.Role == "trader" || p.Family.Any(f => int.TryParse(f.Substring(3), out int r) && r < People.Count && People[r].Role == "trader");
+
+        void Clear(double now)
+        {
+            var keep = Islands.SelectMany(i => i.Known).Where(p => !Anchor(p)).ToList();
+            if (keep.Count <= KnownCap)
+                return;
+            double Weight(Person p)  // their own, or half a relative's (a household stays together while it matters)
+            {
+                double w = Importance(p, now);
+                foreach (var f in p.Family)
+                    if (int.TryParse(f.Substring(3), out int r) && r < People.Count)
+                        w = Math.Max(w, 0.5 * Importance(People[r], now));
+                return w;
+            }
+            foreach (var p in keep.Where(p => p.Handle == null).OrderBy(Weight).Take(keep.Count - (int)(KnownCap * 0.9)).ToList())
+                Forget(p);
         }
 
         /// <summary>One tick for everyone: each island's people whose turn it is, plus `bodies` (the named people and
@@ -97,16 +241,17 @@ namespace Sim
                 l.Add(b);
             }
             int slot = SlotAt(minutes);
+            _hour = minutes % 1440.0 / 60.0;
             var names = Islands.Select(i => i.Name).Concat(extra.Keys.Where(k => !_islandByName.ContainsKey(k))).ToList();
             foreach (var name in names)
             {
                 _islandByName.TryGetValue(name, out var isl);
                 extra.TryGetValue(name, out var mine);
-                var folk = isl == null ? mine : (mine == null ? isl.All : isl.All.Concat(mine).ToList());
+                var folk = isl == null ? mine : (mine == null ? isl.Known : isl.Known.Concat(mine).ToList());
                 var due = new List<Person>();
                 if (isl != null)
                 {
-                    var turn = hours > 1.0 / Slots + 1e-6 || _first ? isl.All : isl.BySlot[slot];
+                    var turn = hours > 1.0 / Slots + 1e-6 || _first ? isl.Known : isl.BySlot[slot];
                     foreach (var p in turn)
                         if (p.Handle == null)
                             due.Add(p);
@@ -115,10 +260,15 @@ namespace Sim
                     due.AddRange(mine.Where(b => !b.Background || b.Handle != null));
                 List<Person> traders = isl == null ? null : (mine == null ? isl.Traders : isl.Traders.Concat(mine.Where(b => b.Role == "trader")).ToList());
                 regions.TryGetValue(name, out var region);
-                events.AddRange(Living.StepIsland(folk, minutes, hours, rng, region, relation, due, traders));
+                if (folk.Count > 0)
+                    events.AddRange(Living.StepIsland(folk, minutes, hours, rng, region, relation, due, traders));
                 if (isl != null)
+                {
                     Jobs(isl, due, region, rng, minutes);
+                    Crowd(isl, region, minutes, hours, rng, events);
+                }
             }
+            Clear(minutes);
             _first = false;
             Shares = ComputeShares();
             return events;
@@ -154,6 +304,112 @@ namespace Sim
             return Living.MakePerHour * 10.0 * unit * 0.5;
         }
 
+        double _hour = 8.0;
+
+        /// <summary>Share of the strangers at work at this hour (work starts 6-9, ten hours, not over the noon meal).</summary>
+        static double WorkShare(double hour)
+        {
+            if (hour >= 21.0 || hour < 6.0 || (hour >= 12.0 && hour < 13.0))
+                return 0.0;
+            int n = 0;
+            for (int s = 6; s <= 9; s++)
+                if (hour >= s && hour < s + 10)
+                    n++;
+            return n / 4.0;
+        }
+
+        /// <summary>The island's strangers, in bulk, by the same rules as one person (ADR-003): wages, making and selling
+        /// their goods, a meal a day from the island's traders (or hunger when the purse is dry), switching to the job
+        /// that pays. Counts per job stay true, so the markets feel them.</summary>
+        void Crowd(IslandPeople isl, Region region, double minutes, double hours, GodotRng rng, List<LivingEvent> events)
+        {
+            double from = isl.LastCrowd < 0 ? minutes - hours * 60.0 : isl.LastCrowd;
+            isl.LastCrowd = minutes;
+            double span = (minutes - from) / 60.0;
+            if (span <= 0 || isl.Strangers <= 0)
+                return;
+            var knownRoles = new Dictionary<string, int>();
+            foreach (var p in isl.Known)
+                knownRoles[p.Role] = (knownRoles.TryGetValue(p.Role, out var k) ? k : 0) + 1;
+            int Count(string role) => Math.Max((isl.RoleCount.TryGetValue(role, out var c) ? c : 0) - (knownRoles.TryGetValue(role, out var k) ? k : 0), 0);
+            double foodPrice = region != null ? Ledger.Price(region) : Living.FoodPrice;
+            double wageFactor = region != null ? Ledger.WageFactor(region) : 1.0;
+            double workHours = span <= 1.0 + 1e-9 ? span * WorkShare(minutes % 1440.0 / 60.0) : span * 10.0 / 24.0;
+            foreach (var role in isl.RoleCount.Keys.ToList())
+            {
+                int m = Count(role);
+                if (m == 0)
+                    continue;
+                isl.Purse += m * (RoleWage.TryGetValue(role, out var w) ? w : 0.0) * wageFactor * workHours;
+                if (!Producers.TryGetValue(role, out var made))
+                    continue;
+                double units = m * Living.MakePerHour * workHours;
+                var good = Market.Spec.Good(made);
+                if (good != null)  // timber, iron, cloth: to the market at its price (like a person's sale)
+                {
+                    isl.Purse += units * (region != null ? Market.Price(good, region) : good.BasePrice) * 0.5;
+                    continue;
+                }
+                // Fish and crops: the shops buy what they can pay for (money changes hands); the rest goes to the
+                // island's stores at the market (like a person's sale when no trader can pay).
+                double earned = units * foodPrice * 0.5;
+                if (earned <= 0)
+                    continue;
+                var buyers = isl.Traders.Where(t => t.Known && t.Coins > 0).ToList();
+                double cash = buyers.Sum(t => t.Coins);
+                double can = Math.Min(earned, cash * 0.5);
+                foreach (var t in buyers)
+                {
+                    double share = can * t.Coins / cash;
+                    t.Coins -= share;
+                    t.Goods.Set("food", t.Goods.Get("food", 0.0) + units * share / earned);
+                }
+                isl.Purse += earned;
+                if (region != null)
+                    region.Food += units * (1.0 - can / earned);
+            }
+            long d0 = (long)Math.Floor((from - 720.0) / 1440.0), d1 = (long)Math.Floor((minutes - 720.0) / 1440.0);
+            for (long d = d0 + 1; d <= d1; d++)  // every noon since the last step: the crowd's meal
+            {
+                int n = isl.Strangers;
+                int fed = (int)Math.Min(n, Math.Floor(Math.Max(isl.Purse, 0.0) / foodPrice));
+                isl.Purse -= fed * foodPrice;
+                isl.AteDay = d + 1;
+                var shops = isl.Traders.Where(t => t.Known).ToList();
+                foreach (var t in shops)
+                {
+                    t.Coins += fed * foodPrice / shops.Count;
+                    t.Goods.Set("food", Math.Max(t.Goods.Get("food", 0.0) - (double)fed / shops.Count, 0.0));
+                }
+                events.Add(new LivingEvent().Add("kind", "crowd_meal").Add("island", isl.Name).Add("fed", fed).Add("hungry", n - fed));
+            }
+            // Jobs react, like a person's turn: producers drift to the trade that pays clearly better here.
+            var spec = Market.Spec;
+            var pay = Producers.Keys.ToDictionary(r => r, r => Pays(r, region));
+            string best = pay.OrderByDescending(kv => kv.Value).First().Key;
+            foreach (var role in Producers.Keys)
+            {
+                if (role == best || pay[best] < pay[role] * spec.SwitchBetterBy)
+                    continue;
+                double expected = Count(role) * spec.SwitchChancePerDay * Math.Min(span, 24.0) / 24.0;
+                int moves = (int)expected + (rng.Randf() < expected - Math.Floor(expected) ? 1 : 0);
+                int moved = 0;
+                int limit = moves * 4 * Math.Max(isl.All.Count / Math.Max(Count(role), 1), 1);  // enough random looks to find that many of a rare job
+                for (int tries = 0; tries < limit && moved < moves && isl.All.Count > 0; tries++)
+                {
+                    var p = isl.All[(int)(rng.Next() % (uint)isl.All.Count)];
+                    if (p.Known || p.Out || p.Role != role)
+                        continue;
+                    SetRole(isl, p, best);
+                    p.Produces = Producers[best];
+                    p.Wage = RoleWage.TryGetValue(best, out var bw) ? bw : 0.0;
+                    moved++;
+                }
+                if (moved > 0)
+                    events.Add(new LivingEvent().Add("kind", "crowd_jobs").Add("island", isl.Name).Add("from", role).Add("to", best).Add("n", moved));
+            }
+        }
+
         /// <summary>Jobs react (C4): on their turn, producers may switch to a trade that pays clearly better here;
         /// a broke trader closes shop; an island with no shop gets one (its richest opens it). Once per tick.</summary>
         void Jobs(IslandPeople isl, List<Person> due, Region region, GodotRng rng, double minutes)
@@ -187,9 +443,11 @@ namespace Sim
             }
             if (isl.Traders.Count == 0)
             {
-                var rich = isl.All.Where(x => x.Background && x.Handle == null).OrderByDescending(x => x.Coins).FirstOrDefault();
+                var rich = isl.Known.Where(x => x.Background && x.Handle == null).OrderByDescending(x => x.Coins).FirstOrDefault()
+                    ?? isl.All.FirstOrDefault(x => !x.Known && !x.Out);  // no one known: a stranger opens it (and is known from now on)
                 if (rich != null)
                 {
+                    Know(rich);
                     SetRole(isl, rich, "trader");
                     rich.Produces = "";
                     rich.Wage = RoleWage.TryGetValue("trader", out var w) ? w : 0.0;
@@ -247,7 +505,7 @@ namespace Sim
                     r ??= new RoleSpec();
                     var p = new Person
                     {
-                        Id = $"bg_{pop.People.Count}", Row = pop.People.Count, Background = true, Island = isl.Name, Role = role,
+                        Id = $"bg_{pop.People.Count}", Row = pop.People.Count, Background = true, Island = isl.Name, Role = role, Known = role == "trader",
                         RealName = $"{spec.FirstNames[rng.Next() % (uint)spec.FirstNames.Length]} {spec.LastNames[rng.Next() % (uint)spec.LastNames.Length]}",
                         Coins = Math.Round(rng.RandfRange((float)r.Coins[0], (float)r.Coins[1])), Wage = r.Wage, Produces = r.Produces, HomeY = at.Height,
                         StartWork = rng.RandiRange(6, 9),
@@ -274,6 +532,10 @@ namespace Sim
                     pop.Keep(p);
                 }
             }
+            foreach (var t in pop.People.Where(x => x.Known).ToList())  // a trader's household is known too
+                foreach (var f in t.Family)
+                    if (int.TryParse(f.Substring(3), out int row))
+                        pop.Know(pop.People[row]);
             return pop;
         }
 
@@ -339,6 +601,8 @@ namespace Sim
                     foreach (int row in list)
                     {
                         var p = People[row];
+                        if (!p.Known && !p.Out)
+                            p.Doing = DoingAt(p, _hour);  // a stranger's routine: from the clock, nothing stored
                         if (p.Handle != null || p.Doing == "sleep" || p.Island == "" || !seen.Add(row))
                             continue;
                         var (px, pz) = Where(p);

@@ -40,6 +40,8 @@ func run() -> void:
 	# Meet one: walk away (their body goes, they keep remembering you), come back (they're themselves again).
 	var one: Node3D = bodies[0]
 	var row: int = one.get_meta("row")
+	var other_row: int = bodies[1].get_meta("row")  # (ADR-003) one you never deal with
+	var was_known: bool = pop.IsKnown(other_row)
 	one.memory.remember("helped_me", "player", 30.0)
 	one.talked()  # you've met them
 	var one_id: String = one.id
@@ -51,6 +53,8 @@ func run() -> void:
 	for k in 4:
 		await _quiet(30)
 	check(not gen._bg.has(row), "walk away and their body goes")
+	pop.Finish()
+	check(pop.IsKnown(row) and pop.IsKnown(other_row) == was_known, "the one you dealt with is known for good; the stranger you ignored folded back into the crowd (ADR-003)")
 	check(world.met_people.has(one_id) and world.met_people[one_id].name == one_name, "...and the map still shows where you last saw them (%s)" % world.met_people.get(one_id, {}).get("name", "?"))
 	pop.Finish()  # (never read the many while their tick runs)
 	var kept: Dictionary = pop.Person(row).state

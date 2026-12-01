@@ -22,6 +22,7 @@ static class Program
         FactionRules();
         WordTravels();
         PopulationAtScale();
+        Tiers();
         Markets();
         Voyages();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
@@ -233,6 +234,60 @@ static class Program
         Check(events > 1000 && pop.People.Count(p => p.Coins <= 0) < pop.People.Count / 2, $"and they really live: {events} events in a day, most can still afford food");
         pop.Step(1440 * 3 + 600, 3.0, rng, regions, null, new List<Person>());  // 10:00, after a jump: everyone's up
         Check(pop.Nearby(30, 0, 60, 10).Count == 10 && pop.Nearby(-5000, -5000, 60, 10).Count == 0, "the bodies' search finds the awake people near a spot, nobody in the empty sea");
+    }
+
+    // ADR-003: strangers are crowd numbers, known people are themselves, the least important are cleared.
+    static void Tiers()
+    {
+        var spec = new PopulationSpec { FirstNames = new[] { "Ana", "Bo" }, LastNames = new[] { "Hook" }, Models = new string[0], Colors = new string[0], TraitNames = new[] { "greed" }, FamilyChance = 0.5 };
+        spec.Roles["fisher"] = new RoleSpec { Coins = new[] { 500.0, 500 }, Produces = "fish" };
+        spec.Roles["trader"] = new RoleSpec { Coins = new[] { 3000.0, 3000 }, Wage = 250 };
+        var isl = new IslandSpec { Name = "Ash", Count = 2000, Roles = new[] { "fisher", "fisher", "fisher", "fisher", "fisher", "fisher", "fisher", "trader" } };
+        isl.Settlements.Add(new Settlement { Island = "Ash", X = 0, Z = 0, Radius = 80, Height = 5 });
+        spec.Islands.Add(isl);
+        var pop = Population.Generate(5, spec);
+        var ash = pop.Islands[0];
+        Check(ash.Known.Count > 0 && ash.Known.Count < 2000 / 3 && ash.Known.All(p => p.Role == "trader" || p.Family.Any(f => pop.People[int.Parse(f.Substring(3))].Role == "trader")),
+            $"at the start only traders and their households are themselves ({ash.Known.Count} of 2000): the rest are the crowd");
+        var region = new Region { Id = "a", Name = "Ash", Population = 2000, Food = 24000, Wealth = 2000 };
+        var regions = new Dictionary<string, Region> { ["Ash"] = region };
+        var rng = new GodotRng(4);
+        double purse0 = ash.Purse, shop0 = ash.Traders.Sum(t => t.Coins);
+        var events = new List<LivingEvent>();
+        for (double m = 360; m < 360 + 1440; m += 10)
+            events.AddRange(pop.Step(m, 1.0 / 6.0, rng, regions, null, new List<Person>()));
+        var meal = events.FirstOrDefault(e => e.Kind == "crowd_meal");
+        Check(meal != null && Convert.ToInt32(meal.First(kv => kv.Key == "fed").Value) > ash.Strangers / 2 && ash.Traders.Sum(t => t.Coins) > shop0,
+            "the crowd works, eats its noon meal from the island's shops, and the shopkeepers get paid");
+        Check(Math.Abs(ash.Purse - purse0) > 1.0, $"the crowd's purse moves with the day ({purse0:F0} -> {ash.Purse:F0})");
+        // A stranger gets a body: their share of the purse; they leave without knowing you: back into the crowd.
+        var s1 = ash.All.First(p => !p.Known);
+        double before = ash.Purse;
+        pop.Materialize(s1);
+        Check(s1.Out && Math.Abs(ash.Purse + s1.Coins - before) < 1e-6 && s1.Coins > 0, $"a stranger near you gets a body and the crowd's average purse ({s1.Coins:F0})");
+        pop.Release(s1);
+        Check(!s1.Known && !s1.Out && Math.Abs(ash.Purse - before) < 1e-6, "walk away without dealing with them: they fold back into the crowd, nothing kept");
+        // ...but deal with them and they're themselves from now on, household too.
+        var s2 = ash.All.First(p => !p.Known && p.Family.Count > 0);
+        pop.Materialize(s2);
+        s2.Memory.Remember("helped_me", "player", 30.0);
+        s2.Coins = 4321;
+        pop.Release(s2);
+        var kin = pop.People[int.Parse(s2.Family[0].Substring(3))];
+        Check(s2.Known && s2.Coins == 4321 && kin.Known && ash.Known.Contains(s2), "deal with someone and they're known for good, with their purse, and their household too");
+        // Cache clearing: over the cap, the least important fold back; the ones who matter stay.
+        var met = ash.All.Where(p => !p.Known).Take(40).ToList();
+        foreach (var p in met)
+        {
+            pop.Materialize(p);
+            p.Memory.Remember("answered_a_question", "player", 1.0);
+            pop.Release(p);
+        }
+        pop.KnownCap = 25;  // (traders and their households don't count): 40 small talks + you helped one + their household
+        string name = met[0].RealName;
+        pop.Step(360 + 1440 + 10, 1.0 / 6.0, rng, regions, null, new List<Person>());
+        Check(s2.Known && kin.Known && met.Count(p => !p.Known) >= 15 && met[0].RealName == name && met.Where(p => !p.Known).All(p => p.Memory.Entries.Count == 0),
+            $"over the cap, the least important are cleared ({met.Count(p => !p.Known)} of 40 small talks), the one you helped stays; the cleared keep their name and face");
     }
 
     // C4 "done when": prices and jobs visibly react to a famine, a raid, or you buying out a market.

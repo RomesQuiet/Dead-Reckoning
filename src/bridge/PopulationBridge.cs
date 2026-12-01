@@ -14,6 +14,10 @@ public partial class PopulationBridge : RefCounted
     readonly System.Collections.Generic.Dictionary<int, GodotObject> _bodies = new System.Collections.Generic.Dictionary<int, GodotObject>();
 
     public int Count => _pop.People.Count;
+    /// <summary>How many are simulated as themselves (ADR-003), and the cap before the least important are cleared.</summary>
+    public int KnownCount => _pop.Islands.Sum(i => i.Known.Count);
+    public int KnownCap { get => _pop.KnownCap; set => _pop.KnownCap = value; }
+    public bool IsKnown(int i) => _pop.People[i].Known;
     public bool Busy => _pop.Busy;
 
     public void Build(long seed, Dictionary spec)
@@ -101,6 +105,7 @@ public partial class PopulationBridge : RefCounted
     public Dictionary Person(int i)
     {
         var p = _pop.People[i];
+        _pop.Preview(p);  // a stranger: the crowd's average, right now
         var (x, z) = Sim.Population.Where(p);
         var traits = new Dictionary();
         foreach (var kv in p.Traits) traits[kv.Key] = kv.Value;
@@ -118,18 +123,22 @@ public partial class PopulationBridge : RefCounted
     /// <summary>The body now speaks for row i (the background tick leaves them alone).</summary>
     public void Bind(int i, GodotObject body)
     {
+        _pop.Finish();  // (ADR-003) the crowd's lists change here: never while a tick runs on its thread
         _bodies[i] = body;
+        _pop.Materialize(_pop.People[i]);  // a stranger takes their share of the crowd purse
         _pop.People[i].Handle = body;
     }
 
     /// <summary>The body goes: its state (a character's save_state()) goes back into the row.</summary>
     public void Unbind(int i, Dictionary saved)
     {
+        _pop.Finish();
         var p = _pop.People[i];
         Apply(p, saved);
         p.Handle = null;
         p.LastUpdate = -1;  // catch up from now on their next turn
         _bodies.Remove(i);
+        _pop.Release(p);  // remembers you: known from now on; else back into the crowd
     }
 
     /// <summary>For the save file: everyone who remembers you (and their state). bodies: {row: save_state} of the
@@ -160,7 +169,10 @@ public partial class PopulationBridge : RefCounted
             var d = v.AsGodotDictionary();
             int i = d.ContainsKey("row") ? d["row"].AsInt32() : -1;
             if (i >= 0 && i < _pop.People.Count)
+            {
                 Apply(_pop.People[i], d);
+                _pop.Know(_pop.People[i], true);  // whoever a save kept is known
+            }
         }
     }
 

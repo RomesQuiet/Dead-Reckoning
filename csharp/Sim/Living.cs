@@ -108,6 +108,8 @@ namespace Sim
         public object Handle;  // the bridge's own reference back to the game object (null = no body right now)
         // C3: everyone else on the island lives as data. These are only used for them (bodies have a routine node).
         public bool Background;  // one of the island's many: no body unless the player is near
+        public bool Known;  // ADR-003: simulated as themselves (you've dealt with them, a trader, or family of one); else a stranger in the crowd
+        public bool Out;  // a stranger with a body right now (their share of the crowd purse is in their pocket)
         public double HomeX, HomeZ, HomeY, WorkX, WorkZ;  // where they sleep/eat and where they work
         public int StartWork = 8;  // work from this hour, for 10 hours
         public double Wage;  // coins per hour of work (x the island's wage factor)
