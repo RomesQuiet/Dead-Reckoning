@@ -9,7 +9,8 @@ const LANGUAGES := ["en", "pt_PT"]
 const AI_QUALITY := ["auto", "low", "high", "off"]
 const DEPTHS := ["off", "light", "deep"]
 const CROWDS := {"few": 6, "normal": 10, "many": 16}  ## islanders with a body near you (each costs frame rate)
-const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal"}
+const TALK_CHOICES := ["few", "all", "off"]  ## few: only what fits right now (the rest you just say); off: you only type
+const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few"}
 
 var values: Dictionary = DEFAULTS.duplicate()
 
@@ -40,6 +41,8 @@ func load_file() -> void:
 			values.simulation_depth = d.simulation_depth
 		if d.get("crowds") in CROWDS:
 			values.crowds = d.crowds
+		if d.get("talk_choices") in TALK_CHOICES:
+			values.talk_choices = d.talk_choices
 		if d.get("mouse_sensitivity") is float:
 			values.mouse_sensitivity = clampf(d.mouse_sensitivity, 0.0005, 0.01)
 		if d.get("volume") is float:

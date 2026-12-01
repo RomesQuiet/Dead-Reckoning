@@ -25,6 +25,22 @@ static func label_request(talk: Dictionary, name: String, text: String) -> Dicti
 		"response_format": {"type": "json_schema", "json_schema": {"schema": {"type": "string", "enum": labels(talk)}}}}
 
 
+## The character's events plus one per conversation choice ("choice_0"...), so the player can say any choice in
+## their own words instead of picking it from a list. Means and example are the choice's own text.
+static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
+	var out := talk.duplicate()
+	out.events = talk.events.duplicate()
+	for i in choices.size():
+		var said: String = choices[i].text
+		out.events["choice_%d" % i] = {"means": "the player clearly asks for or says this (not just small talk): \"%s\"" % said, "example": said, "remember": {}}
+	return out
+
+
+## Which choice a label stands for, or -1.
+static func choice_index(label: String) -> int:
+	return int(label.trim_prefix("choice_")) if label.begins_with("choice_") and label.trim_prefix("choice_").is_valid_int() else -1
+
+
 static func labels(talk: Dictionary) -> Array:
 	return ["none"] + talk.events.keys()
 

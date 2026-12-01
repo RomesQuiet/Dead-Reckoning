@@ -83,7 +83,7 @@ func choices_for(npc: Node) -> Array:
 	var p := _player()
 	var out: Array = []
 	if jobs.roles.has(npc.role):
-		out.append({"text": "Got any work for me?", "call": _offer_job.bind(npc)})
+		out.append({"text": "Got any work for me?", "generic": true, "call": _offer_job.bind(npc)})
 	if npc.role == "trader":
 		out.append({"text": "Let's trade.", "call": open_shop.bind(npc)})
 		var hold := _boat_near(p)
@@ -91,7 +91,7 @@ func choices_for(npc: Node) -> Array:
 			out.append({"text": "Buy what's in my boat's hold.", "call": _fence.bind(npc, hold)})
 	var mine: Dictionary = p.asks.get(npc.id, {})
 	if mine.is_empty():
-		out.append({"text": "Anything I can help with?", "call": _ask.bind(npc)})
+		out.append({"text": "Anything I can help with?", "generic": true, "call": _ask.bind(npc)})
 	elif mine.kind == "food" and Trade.any_food(items, p.bag) != "":
 		out.append({"text": tr("Here, have this: %s.") % tr(items.items[Trade.any_food(items, p.bag)].name), "call": _finish.bind(npc)})
 	elif mine.get("state") in ["collected", "done"]:
@@ -103,7 +103,7 @@ func choices_for(npc: Node) -> Array:
 	if npc.id in p.crew:
 		out.append({"text": "Leave my crew.", "call": _dismiss.bind(npc)})
 	elif not npc.aboard and npc.navigation <= 0.0 and Social.is_friend(npc.memory.opinion_of("player")):
-		out.append({"text": "Join my crew.", "call": _invite.bind(npc)})
+		out.append({"text": "Join my crew.", "generic": true, "call": _invite.bind(npc)})
 	var f: String = npc.faction
 	if f != "" and _known_bounty(npc) >= 1.0:
 		out.append({"text": tr("I want to pay off my bounty (%d coins).") % _bounty_price(npc), "call": _pay_bounty.bind(npc)})

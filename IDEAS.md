@@ -89,3 +89,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - **Good performance on the median Steam PC; a low-end gaming PC that plays Fortnite must still play ours** (2026-11-29). Decision (spec §9); AI tiers ✅.
 - **A really light local AI with orders, and a text box to really talk to characters**, shipped in the repo (2026-11-29). ✅ M0.5.7.
 - **Claude builds everything, the developer only reviews; the .md files are the memory; always check the physics; plan with milestones** (2026-11-29). Workflow (CLAUDE.md).
+- **Talk choices are weird and too many; let me hide them; talking should come from the player's own creativity** (2026-12-01). ✅ "Talk choices" setting (few by default / all / off). Anything on the list can be said in your own words, and the AI matches it to the choice. Next: more things you can only do by saying them (bargain, threaten, lie, ask about a person).

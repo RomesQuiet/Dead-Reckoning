@@ -73,6 +73,15 @@ func run() -> void:
 	check(not accused, "a friendly talk doesn't get you accused of insults")
 	check(who.memory.opinion_of("player") >= 0.0, "a friendly talk doesn't make them dislike you (opinion %+d)" % int(who.memory.opinion_of("player")))
 	box.close()
+	# Any choice can be said in your own words instead (the "Talk choices" setting can hide the list).
+	var worker: Node = gen._people.filter(func(n: Node) -> bool: return not n.talk.is_empty() and root.get_node("Errands").jobs.roles.has(n.role))[0]
+	worker.set_physics_process(false)
+	player.global_position = worker.global_position + Vector3(2, 0.5, 0)
+	player.job = {}
+	box.open(worker)
+	await box.say("Hey, is there any job I could do for you?")
+	check(not player.job.is_empty() or box._menu_text != "" or not box.is_open(), "say \"any job for me?\" in your own words: it works like the choice (job: %s)" % player.job.get("kind", "none"))
+	box.close()
 
 	# Typing a hire request.
 	var nav: Node = gen._people.filter(func(n: Node) -> bool: return n.navigation > 0.0)[0]

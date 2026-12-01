@@ -43,6 +43,8 @@ static func settings_rows(parent: Node, translate: Callable) -> void:
 	_option(parent, translate.call("Simulation depth"), depth_names, Settings.DEPTHS, "simulation_depth")
 	var crowd_keys: Array = Settings.CROWDS.keys()
 	_option(parent, translate.call("Crowds"), crowd_keys.map(func(v: String) -> String: return translate.call(v)), crowd_keys, "crowds")
+	var talk_names: Array = Settings.TALK_CHOICES.map(func(v: String) -> String: return translate.call(v))
+	_option(parent, translate.call("Talk choices"), talk_names, Settings.TALK_CHOICES, "talk_choices")
 
 
 static func _option(parent: Node, label: String, names: Array, values: Array, key: String) -> void:

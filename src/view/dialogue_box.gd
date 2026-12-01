@@ -113,16 +113,19 @@ func menu(text: String, choices: Array, npc: Node = null) -> void:
 
 
 func choose(index: int) -> void:
-	if index >= _choices.size():
-		return
-	if _choices[index].has("call"):
-		_choices[index].call.call()
+	if index < _choices.size():
+		_run(_choices[index])
+
+
+func _run(choice: Dictionary) -> void:
+	if choice.has("call"):
+		choice.call.call()
 		return
 	if not _npc:
 		return
-	var act: String = _choices[index].get("action", "")
+	var act: String = choice.get("action", "")
 	if act == "":
-		_show(Dialogue.choose(_choices[index], _npc.memory))
+		_show(Dialogue.choose(choice, _npc.memory))
 		return
 	var npc := _npc
 	close()
@@ -187,18 +190,18 @@ func _extra_choices() -> Array:
 	if _npc.following:
 		extra.append({"text": "Wait here.", "action": "stay"})
 	elif Social.is_friend(_npc.memory.opinion_of("player")):
-		extra.append({"text": "Come with me.", "action": "follow"})
+		extra.append({"text": "Come with me.", "action": "follow", "generic": true})
 	if not _npc.sparring:
-		extra.append({"text": "Fancy a friendly fight?", "action": "spar"})
+		extra.append({"text": "Fancy a friendly fight?", "action": "spar", "generic": true})
 	if _npc.navigation > 0.0 and not _npc.aboard:
-		extra.append({"text": "Join my crew as navigator.", "action": "hire"})
+		extra.append({"text": "Join my crew as navigator.", "action": "hire", "generic": true})
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):
 		var secret: bool = _npc._stats.get("secret", false)
 		if not secret or Social.is_friend(_npc.memory.opinion_of("player")):  # a secret rebel only trusts a friend with it
 			if secret:
 				_npc.learn(_npc._stats.get("faction_label", _npc.faction))  # they just told you, quietly
-			extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join"})
+			extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join", "generic": true})
 	return Errands.choices_for(_npc) + extra
 
 
@@ -233,7 +236,14 @@ func say(text: String) -> void:
 	busy = true
 	_text_box.editable = false
 	_label.text = tr("You:  %s\n\n%s is thinking...") % [text, npc.display_name]
-	var label := NpcTalk.parse_label(npc.talk, await Llm.chat(NpcTalk.label_request(npc.talk, npc.display_name, text), LABEL_SLOT))
+	var talk := NpcTalk.with_choices(npc.talk, _all_choices)  # anything you could pick, you can just say
+	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text), LABEL_SLOT))
+	if NpcTalk.choice_index(label) >= 0:
+		busy = false
+		_text_box.editable = true
+		if _npc == npc:
+			_run(_all_choices[NpcTalk.choice_index(label)])
+		return
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
 	var outcome := ""
 	var hired := {}
@@ -268,16 +278,25 @@ func _show(node_id: String) -> void:
 	_choices = Dialogue.choices(_npc.dialogue, node_id, _npc.memory)
 	if _choices.is_empty():
 		_choices = [{"text": "Leave"}]
-	_choices = _choices + _extra_choices()  # after the story choices, so keys 1-4 keep their meaning
+	_all_choices = _choices + _extra_choices()  # after the story choices, so keys 1-4 keep their meaning
+	_choices = _all_choices
+	var mode: String = Settings.values.get("talk_choices", "few")
+	if can_type() and mode == "few":  # the always-there asks ("got any work?") you just say in your own words
+		_choices = _all_choices.filter(func(c: Dictionary) -> bool: return not c.get("generic", false))
+	elif can_type() and mode == "off":
+		_choices = []
 	_menu_text = ""
 	_text_box.placeholder_text = tr("Type what you say, then Enter  (Esc leaves)")
 	_selected = 0
 	_node_id = node_id
 	_redraw()
 	visible = true
+	if _choices.is_empty() and can_type():
+		_type()
 
 
 var _node_id := ""
+var _all_choices: Array = []  ## every choice, shown or not: what you type can match any of them
 
 
 func _redraw() -> void:
@@ -296,8 +315,8 @@ func _redraw() -> void:
 	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(tr(_npc.dialogue.nodes[_node_id].text), vars)]
 	for i in _choices.size():
 		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)]
-	if can_type():
-		text += "\n      " + tr("T)  Say something (type)")
+	if can_type() and not _text_box.visible:
+		text += "\n      " + tr("T)  Say anything (type)")
 	_label.text = text
 
 

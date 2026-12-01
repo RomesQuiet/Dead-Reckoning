@@ -1,0 +1,39 @@
+extends "res://tests/test_base.gd"
+## The "Talk choices" setting: few (only what fits now; the rest you say in your own words), all, or off (you only type).
+## Whatever you type can match any choice, shown or hidden (src/sim/npc_talk.gd with_choices). The real AI part is
+## in test_ai_talk.gd; here the AI is faked as "starting" so the box lets you type.
+
+const NpcTalk := preload("res://src/sim/npc_talk.gd")
+
+
+func run() -> void:
+	var settings: Node = root.get_node("Settings")
+	var llm: Node = root.get_node("Llm")
+	var gen: Node = main.get_node("Generated")
+	await wait(10)
+	# Pure: every choice becomes a label the AI may pick.
+	var talk := {"situation": "", "events": {"hire": {"means": "m", "example": "e", "remember": {}}}}
+	var t2 := NpcTalk.with_choices(talk, [{"text": "Got any work for me?"}, {"text": "Leave"}])
+	check(NpcTalk.labels(t2) == ["none", "hire", "choice_0", "choice_1"] and talk.events.size() == 1, "each choice becomes a label (the character's own talk isn't changed)")
+	check(NpcTalk.parse_label(t2, "\"choice_1\"") == "choice_1" and NpcTalk.choice_index("choice_1") == 1 and NpcTalk.choice_index("hire") == -1, "a picked label maps back to its choice")
+	check(NpcTalk.parse_label(talk, "\"choice_1\"") == "none", "without the choices, that label is refused (trust boundary)")
+	# The box, per setting.
+	var who: Node = gen._people.filter(func(n: Node) -> bool: return not n.talk.is_empty() and root.get_node("Errands").jobs.roles.has(n.role))[0]
+	who.set_physics_process(false)
+	var box: Node = get_first_node_in_group("dialogue_box")
+	llm.status = "starting"
+	var counts := {}
+	for mode: String in settings.TALK_CHOICES:
+		settings.values.talk_choices = mode
+		box.open(who)
+		counts[mode] = box._choices.size()
+		if mode == "off":
+			check(box._text_box.visible and box._choices.is_empty(), "off: no list, you type straight away")
+		check(box._all_choices.any(func(c: Dictionary) -> bool: return c.text == "Got any work for me?"), "%s: asking for work is still possible (typed)" % mode)
+		box.close()
+	check(counts.few < counts.all, "few shows fewer choices than all (%d vs %d): the always-there asks are left to your own words" % [counts.few, counts.all])
+	llm.status = "off"
+	settings.values.talk_choices = "off"
+	box.open(who)
+	check(box._choices.size() == counts.all, "with the AI off you can't type, so every choice shows anyway")
+	box.close()
