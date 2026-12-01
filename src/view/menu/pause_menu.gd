@@ -55,6 +55,7 @@ func _page(which: String) -> void:
 			MenuUI.button(v, tr("Save"), func() -> void: SaveGame.say(SaveGame.save_game()); close())
 			MenuUI.button(v, tr("Load"), func() -> void: close(); SaveGame.say(SaveGame.load_game()))
 			MenuUI.button(v, tr("Settings"), _page.bind("settings"))
+			MenuUI.button(v, tr("Character"), _page.bind("character"))
 			MenuUI.button(v, tr("Controls"), _page.bind("controls"))
 			if OS.is_debug_build():  # the developer's cheat console (src/view/cheats.gd); release exports don't have it
 				MenuUI.button(v, tr("Cheats (F1)"), func() -> void:
@@ -65,6 +66,23 @@ func _page(which: String) -> void:
 			var v := MenuUI.panel(_root, tr("Settings"))
 			MenuUI.settings_rows(v, tr)
 			MenuUI.world_rows(v, tr, true)  # this world's own: a change asks first
+			MenuUI.button(v, tr("Back"), _page.bind("main")).grab_focus.call_deferred()
+		"character":  # ADR-004 R1: level, experience, stats to raise
+			var v := MenuUI.panel(_root, tr("Character"))
+			var p := get_tree().get_first_node_in_group("player")
+			var Prog := preload("res://src/sim/progression.gd")
+			var at: Vector2i = Prog.progress(p.xp)
+			var head := Label.new()
+			head.text = tr("Level %d   (%d / %d XP)   Points to spend: %d") % [Prog.level_for(p.xp), at.x, at.y, p.points]
+			v.add_child(head)
+			var says := {"strength": tr("hits harder"), "toughness": tr("more health"), "agility": tr("dodge again sooner"), "seamanship": tr("sail faster"), "charisma": tr("better prices")}
+			for stat: String in Prog.cfg().stats:
+				var b := MenuUI.button(v, "%s  %d   (%s)%s" % [tr(stat.capitalize()), int(p.stats[stat]), says.get(stat, ""), "   +" if p.points > 0 else ""],
+					func() -> void:
+						p.raise_stat(stat)
+						_page("character"))
+				b.name = "Raise_" + stat
+				b.disabled = p.points <= 0
 			MenuUI.button(v, tr("Back"), _page.bind("main")).grab_focus.call_deferred()
 		"controls":
 			var v := MenuUI.panel(_root, tr("Controls"))

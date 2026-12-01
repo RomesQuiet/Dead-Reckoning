@@ -68,7 +68,7 @@ func _physics_process(delta: float) -> void:
 
 	var target := 0.0
 	if throttle > 0.0:
-		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle * cheat_speed
+		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle * cheat_speed * _seamanship()
 	elif throttle < 0.0:
 		target = throttle * stats.reverse_speed
 	_speed = move_toward(_speed, target, stats.acceleration * delta)
@@ -202,3 +202,9 @@ func load_state(data: Dictionary) -> void:
 	cargo = Save.counts(data.get("cargo"))
 	_speed = 0.0
 	velocity = Vector3.ZERO
+
+
+## The skipper's Seamanship (ADR-004 R1): a better sailor gets more out of the same wind.
+func _seamanship() -> float:
+	var p := get_tree().get_first_node_in_group("player")
+	return preload("res://src/sim/progression.gd").sail_mult(p.stats) if p and p._boat == self else 1.0

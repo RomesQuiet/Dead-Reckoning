@@ -1,0 +1,56 @@
+extends RefCounted
+## ADR-004 R1: levels from experience, stat points, and what each stat does (data/progression.json). Pure.
+
+const Data := preload("res://src/sim/data.gd")
+static var _cfg: Dictionary = {}
+
+
+static func cfg() -> Dictionary:
+	if _cfg.is_empty():
+		_cfg = Data.load_json("res://data/progression.json")
+	return _cfg
+
+
+## XP needed to go from level-1 to `level`.
+static func need(level: int) -> int:
+	return int(round(float(cfg().level_base) * pow(float(cfg().level_growth), level - 2)))
+
+
+static func level_for(xp: int) -> int:
+	var level := 1
+	var left := xp
+	while left >= need(level + 1):
+		left -= need(level + 1)
+		level += 1
+	return level
+
+
+## XP into the current level, and the size of it: for "Lv 3  120/210".
+static func progress(xp: int) -> Vector2i:
+	var left := xp
+	var level := 1
+	while left >= need(level + 1):
+		left -= need(level + 1)
+		level += 1
+	return Vector2i(left, need(level + 1))
+
+
+## Damage, health, dodge, sailing and price effects of the stats.
+static func damage_mult(stats: Dictionary) -> float:
+	return 1.0 + float(cfg().effects.strength) * int(stats.get("strength", 0))
+
+
+static func extra_health(stats: Dictionary) -> int:
+	return int(cfg().effects.toughness) * int(stats.get("toughness", 0))
+
+
+static func dodge_mult(stats: Dictionary) -> float:
+	return maxf(1.0 - float(cfg().effects.agility) * int(stats.get("agility", 0)), 0.3)
+
+
+static func sail_mult(stats: Dictionary) -> float:
+	return 1.0 + float(cfg().effects.seamanship) * int(stats.get("seamanship", 0))
+
+
+static func price_discount(stats: Dictionary) -> float:
+	return minf(float(cfg().effects.charisma) * int(stats.get("charisma", 0)), 0.3)

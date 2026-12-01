@@ -65,6 +65,10 @@ var _dodge_cooldown_left: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
 var _rig: Rig  ## null if the model file is missing (then the capsule shows)
 var coins: int = 0
+const Progression := preload("res://src/sim/progression.gd")
+var xp := 0  ## ADR-004 R1: experience from what you do; levels give stat points
+var points := 0  ## stat points not spent yet
+var stats := {"strength": 0, "toughness": 0, "agility": 0, "seamanship": 0, "charisma": 0}
 var grabbed_by: Node3D = null  ## a rough character holding you (mash attack/jump to escape)
 var _grab_left: float = 0.0
 var _escape_presses: int = 0
@@ -311,7 +315,7 @@ func _try_punch(direction: Vector3) -> void:
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
 		if to_npc.length() <= hit.reach and forward.dot(to_npc.normalized()) >= hit.arc_dot and not npc.knocked_out:
-			npc.take_hit(int(hit.damage) + Errands.weapon_bonus(), global_position, hit.knockback, "player", hit.get("guard_break", false))
+			npc.take_hit(int(round((int(hit.damage) + Errands.weapon_bonus()) * Progression.damage_mult(stats))), global_position, hit.knockback, "player", hit.get("guard_break", false))
 			landed = true
 	if _rig:
 		_rig.once(PUNCH_ANIMS[step], hit.recovery + 0.15)
@@ -379,7 +383,7 @@ func _try_dodge(direction: Vector3) -> void:
 		return
 	_dodge_direction = direction.normalized() if direction.length_squared() > 0.01 else -_model.global_basis.z
 	_dodge_left = dodge_time
-	_dodge_cooldown_left = dodge_time + dodge_cooldown
+	_dodge_cooldown_left = dodge_time + dodge_cooldown * Progression.dodge_mult(stats)
 	health.invulnerable = true
 	_face(_dodge_direction, 1.0)
 	if _rig:
@@ -560,12 +564,36 @@ func _respawn() -> void:
 	stunned_left = 0.0
 
 
+## Experience for something you did (data/progression.json "xp"): levels up give stat points.
+func gain_xp(kind: String, times: float = 1.0) -> void:
+	var before := Progression.level_for(xp)
+	xp += int(round(float(Progression.cfg().xp.get(kind, 0)) * times))
+	var now := Progression.level_for(xp)
+	if now > before:
+		points += (now - before) * int(Progression.cfg().points_per_level)
+		get_node("/root/SaveGame").say(tr("Level %d! You have %d stat points (Esc > Character).") % [now, points])
+
+
+## Spend a point on a stat (Character page). False if none left or it's maxed.
+func raise_stat(stat: String) -> bool:
+	if points <= 0 or not stats.has(stat) or int(stats[stat]) >= int(Progression.cfg().max_stat):
+		return false
+	stats[stat] = int(stats[stat]) + 1
+	points -= 1
+	_apply_stats()
+	return true
+
+
+func _apply_stats() -> void:
+	health.maximum = max_health + Progression.extra_health(stats)
+
+
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
 		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
-		"word": word.duplicate(true), "pirate_fame": pirate_fame}
+		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate()}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -579,6 +607,11 @@ func load_state(data: Dictionary) -> void:
 	knocked_down_left = 0.0
 	health.invulnerable = false
 	coins = maxi(int(Save.number(data.get("coins"), 0)), 0)
+	xp = maxi(int(Save.number(data.get("xp"), 0)), 0)
+	points = maxi(int(Save.number(data.get("points"), 0)), 0)
+	for k: String in stats:
+		stats[k] = clampi(int(Save.number(data.get("stats", {}).get(k, 0) if data.get("stats") is Dictionary else 0, 0)), 0, int(Progression.cfg().max_stat))
+	_apply_stats()
 	sailed = maxf(Save.number(data.get("sailed"), 0.0), 0.0)
 	navigator_skill = clampf(Save.number(data.get("navigator_skill"), 0.0), 0.0, 1.0)
 	crew = []

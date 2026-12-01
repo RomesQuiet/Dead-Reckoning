@@ -142,6 +142,7 @@ func arrive_at(place: Dictionary, pass_time: bool) -> String:
 	World.clock.minutes += minutes
 	if visible:
 		close()
+	get_tree().get_first_node_in_group("player").gain_xp("voyage")
 	SaveGame.say(tr("Travelled to %s (%d h %02d min at sea).") % [place.name, int(minutes / 60.0), int(minutes) % 60])
 	return ""
 

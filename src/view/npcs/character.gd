@@ -672,6 +672,10 @@ func _stone_landed(stone: Node3D, target: Node3D) -> void:
 
 
 func _knock_out() -> void:
+	if _last_attacker == "player" and not sparring:  # ADR-004 R1: a fight you won
+		var p := get_tree().get_first_node_in_group("player")
+		if p:
+			p.gain_xp("knockout")
 	_knockout_count += 1
 	var this_knockout := _knockout_count
 	knocked_out = true

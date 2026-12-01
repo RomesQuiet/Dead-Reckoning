@@ -47,6 +47,7 @@ func _process(_delta: float) -> void:
 	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "    " + tr("I: bag") + ("    F1: cheats" if OS.is_debug_build() else "") + ("    [CHEATS]" if World.cheated else "") + "\n"
 		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
 			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
+		+ "    " + tr("Lv %d") % preload("res://src/sim/progression.gd").level_for(player.xp) + (("  (" + tr("%d points: Esc > Character") % player.points + ")") if player.points > 0 else "")
 		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
 		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
 			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])

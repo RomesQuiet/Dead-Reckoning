@@ -1,0 +1,10 @@
+{
+	"_doc": "ADR-004 R1: experience from what you really do, levels, five stats. Tune freely. need(level) = level_base x level_growth^(level-2) XP from the level before. effects per stat point: strength = x damage, toughness = + max health, agility = - dodge cooldown share, seamanship = x boat speed, charisma = - share of shop prices.",
+	"xp": {"knockout": 25, "job": 40, "favour": 50, "voyage": 30, "trade": 5, "boarding": 80, "sink": 60},
+	"level_base": 100,
+	"level_growth": 1.45,
+	"points_per_level": 2,
+	"max_stat": 20,
+	"stats": ["strength", "toughness", "agility", "seamanship", "charisma"],
+	"effects": {"strength": 0.06, "toughness": 10, "agility": 0.04, "seamanship": 0.03, "charisma": 0.015}
+}

@@ -33,6 +33,12 @@ var _tick := 0.0
 var _lit_home := ""
 
 
+## Your Charisma's share off shop prices (ADR-004 R1).
+func _charm() -> float:
+	var p := _player()
+	return preload("res://src/sim/progression.gd").price_discount(p.stats) if p else 0.0
+
+
 func _player() -> Node3D:
 	return get_tree().get_first_node_in_group("player")
 
@@ -215,6 +221,7 @@ func _job_tick() -> void:
 		Living.write(boss, World.clock.minutes, "hired the newcomer for a job, and they did it well")
 		boss.say_line(tr(j.done), 5.0)
 		SaveGame.say(tr("Job done: +%d coins.") % int(j.pay))
+		_player().gain_xp("job")
 		p.job = {}
 
 
@@ -277,7 +284,7 @@ func open_shop(npc: Node, note: String = "") -> void:
 	var choices: Array = []
 	for id: String in items.items:
 		var it: Dictionary = items.items[id]
-		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits)], "call": _buy.bind(npc, id)})
+		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits, _charm())], "call": _buy.bind(npc, id)})
 	if not p.bag.is_empty():
 		choices.append({"text": "Sell something.", "call": _sell_menu.bind(npc)})
 	choices.append({"text": "Leave", "call": _box().close})
@@ -286,7 +293,9 @@ func open_shop(npc: Node, note: String = "") -> void:
 
 func _buy(npc: Node, id: String) -> void:
 	var p := _player()
-	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag, npc.traits)
+	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag, npc.traits, _charm())
+	if left >= 0:
+		p.gain_xp("trade")
 	if left < 0:
 		open_shop(npc, "You can't afford that.")
 		return
@@ -309,6 +318,8 @@ func _sell_menu(npc: Node) -> void:
 func _sell(npc: Node, id: String) -> void:
 	var p := _player()
 	var got := Trade.sell(items, id, _region(npc), p.bag, npc.traits)
+	if got > 0:
+		p.gain_xp("trade")
 	p.coins += got
 	npc.coins = maxf(npc.coins - float(got), 0.0)
 	if p.bag.is_empty():
@@ -426,6 +437,7 @@ func _finish(npc: Node) -> void:
 		p.change_reputation(npc.faction, FAVOUR_REP)
 	p.asks.erase(npc.id)
 	_say(npc, "You did it! I won't forget this.")
+	_player().gain_xp("favour")
 	SaveGame.say(tr("Favour done for %s.") % npc.real_name + (tr("  +%d coins") % coins if coins > 0 else ""))
 
 

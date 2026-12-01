@@ -8,7 +8,7 @@ techniques and lessons, and later magic powers "similar to fruits, but not fruit
 gives every person a memory, traits and money, so progression should come from the world, not from menus.
 
 ## Decision: build in this order, each one playable on its own
-1. **R1 Progression.** You gain experience from what you really do (fights won, jobs done, voyages, trades, favours).
+1. **R1 Progression** (✅ built 2026-12-01: data/progression.json, src/sim/progression.gd, Esc > Character). You gain experience from what you really do (fights won, jobs done, voyages, trades, favours).
    Levels give points for five stats: Strength (hit damage), Toughness (health), Agility (dodge, guard), Seamanship
    (boat speed, handling, dangers), Charisma (prices, persuasion, crew loyalty). All numbers in
    `data/progression.json` so they can be tuned later.

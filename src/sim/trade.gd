@@ -21,9 +21,10 @@ static func job(jobs: Dictionary, role: String, region: Dictionary, boss_traits:
 
 ## Coins `item` costs here. Food follows the island's meal price: scarce food is dear.
 ## seller: their traits (a greedy one charges up to 20% more, a generous one 20% less; {} = the plain price).
-static func price(items: Dictionary, item: String, region: Dictionary, seller: Dictionary = {}) -> int:
+## discount: your Charisma's share off (ADR-004 R1; src/sim/progression.gd).
+static func price(items: Dictionary, item: String, region: Dictionary, seller: Dictionary = {}, discount: float = 0.0) -> int:
 	var it: Dictionary = items.items[item]
-	var f: float = Traits.price_factor(seller)
+	var f: float = Traits.price_factor(seller) * (1.0 - discount)
 	if it.kind == "food":
 		var meal: float = Ledger.price(region) if not region.is_empty() else Ledger.BASE_PRICE
 		return maxi(int(ceil(meal * float(it.meals) * f)), 1)
@@ -38,8 +39,8 @@ static func sell_price(items: Dictionary, item: String, region: Dictionary, buye
 
 
 ## Buys one: changes `bag` ({item: count}) and returns the coins left, or -1 if you can't afford it.
-static func buy(items: Dictionary, item: String, region: Dictionary, coins: int, bag: Dictionary, seller: Dictionary = {}) -> int:
-	var cost := price(items, item, region, seller)
+static func buy(items: Dictionary, item: String, region: Dictionary, coins: int, bag: Dictionary, seller: Dictionary = {}, discount: float = 0.0) -> int:
+	var cost := price(items, item, region, seller, discount)
 	if cost > coins:
 		return -1
 	bag[item] = int(bag.get(item, 0)) + 1
