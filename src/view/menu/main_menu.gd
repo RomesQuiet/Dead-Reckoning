@@ -19,7 +19,7 @@ func _build() -> void:
 	_main = Control.new()
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)
-	var v := MenuUI.panel(_main, tr("Sea Game (working title)"))
+	var v := MenuUI.panel(_main, "Dead Reckoning")  # the title: a name, never translated
 	if SaveGame.latest_slot() != "":
 		MenuUI.button(v, tr("Continue"), continue_game).grab_focus.call_deferred()
 	var new_button := MenuUI.button(v, tr("New game"), new_game)

@@ -1,5 +1,7 @@
 # Project memory for Claude (READ FIRST, UPDATE LAST)
 
+The game is called **Dead Reckoning** (developer, 2026-12-01). The currency name is still open.
+
 These .md files are the project's memory across sessions and devices. At the end of every work session update: this file (if rules/state changed), `NEXT.md`, `ROADMAP.md` statuses, `PROJECT_SPEC.md` Decision Log, `ASSETS.md`, `IDEAS.md`. Then commit. **Run only the tests a change touches** (full suite only when shared code changed: test_base, autoloads, main scenes, character/player core; say why). **Record every single idea the developer gives** (even mid-task, even "for later") in `IDEAS.md` → "Every developer idea so far, with status", plus ROADMAP if it gets a milestone.
 
 - Vision/constraints: `PROJECT_SPEC.md` (Sections 1-2 = confirmed facts; the rest = proposals).

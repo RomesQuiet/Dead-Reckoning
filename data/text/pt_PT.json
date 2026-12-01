@@ -22,7 +22,6 @@
 	"off": "desligado",
 	"light": "leve",
 	"deep": "profundo",
-	"Sea Game (working title)": "Jogo do Mar (título provisório)",
 	"CONTROLS_TEXT": "WASD andar | Shift correr | Espaço saltar | Clique/F soco (combo x3) | C defender | R Onda de Choque | Clique direito/Q esquivar | E falar/barco | T escrever | F5/F9 guardar/carregar | F3 debug | Esc menu\nNo barco: W velejar | S remar para trás | A/D virar | Z/X soltar/caçar a vela\nComando: A saltar | X soco | B esquivar | Y falar/barco | LB defender | RB especial",
 	"Saved": "Guardado",
 	"Save FAILED (%s)": "ERRO ao guardar (%s)",

@@ -243,7 +243,8 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 		check(ship.global_position.distance_to(boat.global_position) < d0, "it sails toward you (%.0f -> %.0f m)" % [d0, ship.global_position.distance_to(boat.global_position)])
 		check(absf(ship.global_position.y - ship.WATER_Y) < 0.01, "it stays on the water (physics)")
 		ship.global_position = boat.global_position + Vector3(20, 0, 0)
-		await _unpaused(20)
+		ship._fire_left = 0.0
+		await _unpaused(120)  # real cannonballs now: they take a moment to fly (ADR-002)
 		check(boat.hull < hull_before, "within range it fires at your hull (%.0f -> %.0f)" % [hull_before, boat.hull])
 		player._toggle_boat()
 		await _unpaused(10)

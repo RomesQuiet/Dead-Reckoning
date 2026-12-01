@@ -411,6 +411,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-11-30 | — | **Open roles:** the player can become anything (pirate, navy, world government, king, rebel...). Every path is hard and earned by fighting + interacting, not chosen from a menu. Factions in the sim: pirates, navy, world government, many kingdoms, rebellions, merchants. | Developer | ROADMAP M2.2 / M2.4. |
 | 2026-11-30 | — | **Bigger islands and houses you can enter** ("houses too small, can't enter them, the island too small"). Labels show only what you've really seen or been told. | Developer | Islands now 0.8–3.2 km, start island ~0.5 km. Review + rough plan: `REVIEW.md`. |
 | 2026-11-30 | — | **The simulation moves to C#** (a pure C# library; 3D/UI stays GDScript). Developer: the simulation will grow toward Cities: Skylines 2 depth. Claude first advised waiting for a profile; the developer chose to plan for the scale now. | Developer | ROADMAP Phase 1.7. Needs the Godot .NET edition + .NET 8 SDK. Console C# support: verify before the console phase (§8.4). |
+| 2026-12-01 | — | **Title: Dead Reckoning** (navigating without landmarks: speed, heading, time; and a "reckoning" for the curse). | Developer | Before publishing: check name clashes (a 2023 film; a 2022 pirate board game of the same name, as far as Claude knows), search Steam/itch/trademark registers, decide with the guardian; a subtitle is a fallback. |
 | | | | | |
 
 ---
