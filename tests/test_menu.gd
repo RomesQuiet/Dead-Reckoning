@@ -93,6 +93,14 @@ func run() -> void:
 	check(paused and pause.is_open(), "pause menu pauses the world")
 	pause._page("settings")
 	check(pause._root.find_child("language", true, false) != null, "settings are reachable from the pause menu")
+	var crowds: OptionButton = pause._root.find_child("crowds", true, false)
+	var was: String = settings.values.crowds
+	crowds.item_selected.emit(settings.CROWDS.keys().find("many"))
+	var warning: ConfirmationDialog = pause._root.find_child("crowds_warning", true, false)
+	check(settings.values.crowds == was and warning.visible, "changing a world setting in a running world warns first (nothing changes yet)")
+	warning.confirmed.emit()
+	check(settings.values.crowds == "many", "...and changes it once you say yes")
+	settings.values.crowds = was
 	pause.close()
 	check(not paused and not pause.is_open(), "resume unpauses")
 	box.open(mira)
@@ -112,7 +120,21 @@ func run() -> void:
 	for b in menu.find_children("*", "Button", true, false):
 		texts.append(b.text)
 	check("New game" in texts and "Settings" in texts and "Quit" in texts, "main menu has New game / Settings / Quit %s" % str(texts))
+	menu._show_settings()
+	check(menu._settings.find_child("crowds", true, false) == null, "the main menu's settings are yours, not a world's")
+	menu._settings.queue_free()
+	menu._show_new_world()
+	check(menu._settings.find_child("crowds", true, false) != null and menu._settings.find_child("talk_choices", true, false) != null
+		and menu._settings.find_child("crowds_warning", true, false) == null, "New game first asks for the new world's settings (no warning: it doesn't exist yet)")
 	menu.queue_free()
+	# A world keeps its own settings: a save brings them back.
+	var saves: Node = root.get_node("SaveGame")
+	settings.values.talk_choices = "off"
+	saves.save_game(saves.quick_slot())
+	settings.values.talk_choices = "all"
+	saves.load_game(saves.quick_slot())
+	check(settings.values.talk_choices == "off", "a save brings back its world's own settings")
+	settings.values.talk_choices = "all"
 	root.get_node("World").clock.minutes = 99999.0
 	root.get_node("SaveGame").new_game()
 	check(root.get_node("World").clock.text() == "Day 1  09:00", "New game starts a fresh day 1")

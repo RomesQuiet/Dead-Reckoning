@@ -115,7 +115,7 @@ func player_died() -> void:
 func save_game(path: String = "") -> String:
 	if path == "":
 		path = quick_slot()
-	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}}
+	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}, "world_settings": Settings.world_state()}
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
 		data.ledger = gen.ledger_state()
@@ -141,6 +141,7 @@ func load_game(path: String = "") -> String:
 		return tr("Can't load: %s") % tr(data.error)
 	if data.get("world") is Dictionary:
 		World.load_state(data.world)
+	Settings.load_world(data.get("world_settings"))  # this world's own crowds, depth, talk choices
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.built_seed != World.world_seed:
 		gen.build_seed(World.world_seed)  # the save is from another world: rebuild it before placing people

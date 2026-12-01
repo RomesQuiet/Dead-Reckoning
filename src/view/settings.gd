@@ -12,6 +12,9 @@ const CROWDS := {"few": 6, "normal": 10, "many": 16}  ## islanders with a body n
 const TALK_CHOICES := ["few", "all", "off"]  ## few: only what fits right now (the rest you just say); off: you only type
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few"}
 
+## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
+## asks first (src/view/menu/menu_ui.gd world_rows). Each save brings its own back (save_game.gd).
+const WORLD_KEYS := ["simulation_depth", "crowds", "talk_choices"]
 var values: Dictionary = DEFAULTS.duplicate()
 
 
@@ -47,6 +50,25 @@ func load_file() -> void:
 			values.mouse_sensitivity = clampf(d.mouse_sensitivity, 0.0005, 0.01)
 		if d.get("volume") is float:
 			values.volume = clampf(d.volume, 0.0, 1.0)
+
+
+func world_state() -> Dictionary:
+	var out := {}
+	for k: String in WORLD_KEYS:
+		out[k] = values[k]
+	return out
+
+
+## A save's world settings (an older save without them keeps the current ones). Unknown values are ignored.
+func load_world(d: Variant) -> void:
+	if not d is Dictionary:
+		return
+	if d.get("simulation_depth") in DEPTHS:
+		values.simulation_depth = d.simulation_depth
+	if d.get("crowds") in CROWDS:
+		values.crowds = d.crowds
+	if d.get("talk_choices") in TALK_CHOICES:
+		values.talk_choices = d.talk_choices
 
 
 ## Tests call this so a player's saved settings (e.g. Portuguese, AI off) can't change test results.

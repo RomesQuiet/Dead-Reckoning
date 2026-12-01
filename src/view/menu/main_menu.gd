@@ -22,7 +22,7 @@ func _build() -> void:
 	var v := MenuUI.panel(_main, "Dead Reckoning")  # the title: a name, never translated
 	if SaveGame.latest_slot() != "":
 		MenuUI.button(v, tr("Continue"), continue_game).grab_focus.call_deferred()
-	var new_button := MenuUI.button(v, tr("New game"), new_game)
+	var new_button := MenuUI.button(v, tr("New game"), _show_new_world)
 	if SaveGame.latest_slot() == "":
 		new_button.grab_focus.call_deferred()  # keyboard/controller can start without a mouse
 	MenuUI.button(v, tr("Settings"), _show_settings)
@@ -32,6 +32,23 @@ func _build() -> void:
 func new_game() -> void:
 	SaveGame.new_game()
 	get_tree().change_scene_to_file(GAME)
+
+
+## Before a new world is made: its own settings, chosen now and kept with it (Settings.WORLD_KEYS).
+func _show_new_world() -> void:
+	_main.visible = false
+	_settings = Control.new()
+	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_settings)
+	var v := MenuUI.panel(_settings, tr("New world"))
+	var l := Label.new()
+	l.text = tr("These shape how your world lives. They stay with it: change them later only if you mean to.")
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.custom_minimum_size = Vector2(520, 0)
+	v.add_child(l)
+	MenuUI.world_rows(v, tr, false)
+	MenuUI.button(v, tr("Start"), new_game).grab_focus.call_deferred()
+	MenuUI.button(v, tr("Back"), _build)
 
 
 func continue_game() -> void:

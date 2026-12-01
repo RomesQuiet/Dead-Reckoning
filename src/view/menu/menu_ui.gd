@@ -39,15 +39,23 @@ static func settings_rows(parent: Node, translate: Callable) -> void:
 	_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
 	var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
 	_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
+
+
+## The world's own settings (Settings.WORLD_KEYS). On the new-world screen they're simply chosen; in a running
+## world (warn = true) a change asks first, because it changes how this world lives from then on.
+static func world_rows(parent: Node, translate: Callable, warn: bool) -> void:
 	var depth_names: Array = Settings.DEPTHS.map(func(v: String) -> String: return translate.call(v))
-	_option(parent, translate.call("Simulation depth"), depth_names, Settings.DEPTHS, "simulation_depth")
+	_option(parent, translate.call("Simulation depth"), depth_names, Settings.DEPTHS, "simulation_depth", warn)
 	var crowd_keys: Array = Settings.CROWDS.keys()
-	_option(parent, translate.call("Crowds"), crowd_keys.map(func(v: String) -> String: return translate.call(v)), crowd_keys, "crowds")
+	_option(parent, translate.call("Crowds"), crowd_keys.map(func(v: String) -> String: return translate.call(v)), crowd_keys, "crowds", warn)
 	var talk_names: Array = Settings.TALK_CHOICES.map(func(v: String) -> String: return translate.call(v))
-	_option(parent, translate.call("Talk choices"), talk_names, Settings.TALK_CHOICES, "talk_choices")
+	_option(parent, translate.call("Talk choices"), talk_names, Settings.TALK_CHOICES, "talk_choices", warn)
 
 
-static func _option(parent: Node, label: String, names: Array, values: Array, key: String) -> void:
+const WORLD_WARNING := "This setting belongs to this world. Changing it changes how the world is simulated from now on: it will live differently than it would have, and your experience of it will change. Change it anyway?"
+
+
+static func _option(parent: Node, label: String, names: Array, values: Array, key: String, warn: bool = false) -> void:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
 	var l := Label.new()
@@ -59,7 +67,24 @@ static func _option(parent: Node, label: String, names: Array, values: Array, ke
 	for n in names:
 		o.add_item(n)
 	o.selected = values.find(Settings.values[key])
-	o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, values[i]))
+	if not warn:
+		o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, values[i]))
+	else:
+		var ask := ConfirmationDialog.new()
+		ask.name = key + "_warning"
+		ask.title = parent.tr("Change this world?")
+		ask.dialog_text = parent.tr(WORLD_WARNING)
+		ask.dialog_autowrap = true
+		ask.min_size = Vector2i(520, 0)
+		ask.process_mode = Node.PROCESS_MODE_ALWAYS
+		row.add_child(ask)
+		o.item_selected.connect(func(i: int) -> void:
+			ask.set_meta("want", values[i])
+			o.selected = values.find(Settings.values[key])  # nothing changes until you say yes
+			ask.popup_centered())
+		ask.confirmed.connect(func() -> void:
+			Settings.set_value(key, ask.get_meta("want"))
+			o.selected = values.find(Settings.values[key]))
 	row.add_child(o)
 
 

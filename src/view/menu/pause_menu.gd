@@ -63,6 +63,7 @@ func _page(which: String) -> void:
 		"settings":
 			var v := MenuUI.panel(_root, tr("Settings"))
 			MenuUI.settings_rows(v, tr)
+			MenuUI.world_rows(v, tr, true)  # this world's own: a change asks first
 			MenuUI.button(v, tr("Back"), _page.bind("main")).grab_focus.call_deferred()
 		"controls":
 			var v := MenuUI.panel(_root, tr("Controls"))
