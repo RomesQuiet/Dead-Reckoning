@@ -11,13 +11,59 @@ var hull := HULL  ## ADR-002: you can fight it off (sinking it is a serious crim
 var _heading := Vector3.FORWARD
 
 
+var _still := false
+var _boarded := false
+const DISABLED := 0.3  ## crippled: it stops and can be boarded (its navy sailors fight you on deck)
+
+
 func _ready() -> void:
 	add_to_group("hull")
+	add_to_group("boardable")
+	add_to_group("navy_patrol")
 	_model()
 
 
 func hit_radius() -> float:
 	return 5.0
+
+
+func can_board() -> bool:
+	return hull <= HULL * DISABLED
+
+
+func on_boarded() -> void:
+	if not _boarded:
+		_boarded = true
+		get_node("/root/Errands")._player().change_reputation("navy", -20.0)  # boarding a navy ship
+
+
+func hold_still(on: bool) -> void:
+	_still = on
+
+
+func crew_size() -> int:
+	return 4
+
+
+func crew_home() -> String:  # navy sailors come from the capital (the government's island)
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or not gen.politics.factions.has("government"):
+		return ""
+	return gen.ledger.get(gen.politics.factions.government.home, {}).get("name", "")
+
+
+func crew_faction() -> String:
+	return "navy"
+
+
+func prize_value() -> float:
+	return 8000.0
+
+
+func give_up(p: Node3D) -> String:
+	p.coins += 8000
+	queue_free()
+	return tr("You took the navy ship's pay chest: 8000 coins. The navy will hunt you for this.")
 
 
 func hit(damage: int, by_player: bool) -> void:
@@ -30,6 +76,8 @@ func hit(damage: int, by_player: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _still:
+		return  # grappled: you're fighting on its deck (it doesn't "give up the chase")
 	var player := get_tree().get_first_node_in_group("player")
 	var boat: Node3D = player._boat if player else null
 	var gen := get_tree().get_first_node_in_group("world_gen")
@@ -38,6 +86,8 @@ func _physics_process(delta: float) -> void:
 		get_node("/root/SaveGame").say(tr("The navy ship gives up the chase.") if boat else tr("The navy ship turns back: you made it ashore."))
 		queue_free()
 		return
+	if _still or hull <= HULL * DISABLED:
+		return  # crippled or grappled: dead in the water
 	var to := boat.global_position - global_position
 	to.y = 0.0
 	if to.length() > 12.0:  # close in, don't ram

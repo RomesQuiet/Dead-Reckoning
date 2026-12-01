@@ -79,12 +79,48 @@ func run() -> void:
 	check(naval.fight.is_empty() and ship2.arrive > arrive_before - 0.01 and not ship2.robbed, "go back and you give up: the ship sails on (later than planned)")
 	player.global_position = boat.global_position + Vector3.UP
 	player._toggle_boat()
+	# A crewmate of yours, aboard: they come up on deck with you.
+	var mate: Node = null
+	for n: Node in get_nodes_in_group("npc"):
+		if mate == null and n.get_meta("row", -1) < 0 and n.faction == "" and not n.id.begins_with("start_") and n.can_talk():
+			mate = n
+	player.crew = [mate.id]
+	mate.join_crew()
+	var mate_coins: float = mate.coins
+	player.coins = 1000000
 	boat.global_position = m2.global_position + Vector3(6, 0, 0)
 	naval.board(player)
+	var real: Array = naval.fight.crew.filter(func(n: Node) -> bool: return n.get_meta("row", -1) >= 0)
+	check(real.size() == naval.fight.crew.size() and real.all(func(n: Node) -> bool: return n.real_name != "Sailor" and n.island == gen.ledger[from_id].name),
+		"the crew are real people from the ship's home port (%s)" % ", ".join(real.map(func(n: Node) -> String: return n.real_name)))
+	check(not mate.aboard and naval.fight.mates.has(mate), "your crewmate comes up on deck to fight beside you")
+	var rows: Array = real.map(func(n: Node) -> int: return n.get_meta("row"))
 	for n: Node in naval.fight.crew:
 		n.take_hit(9999, player.global_position, 0.0, "player")
 	await wait(20)
+	gen.population.Finish()
+	check(rows.all(func(r: int) -> bool: return gen.population.Person(r).state.memory.any(func(e: Dictionary) -> bool: return e.about == "player" and e.event == "boarded_my_ship")),
+		"back home, the crew remember being boarded (and who beat them): they'll talk about it")
+	check(mate.coins > mate_coins and mate.memory.has_about("got_my_share", "player"), "your crewmate got a share of the prize (%d coins)" % (mate.coins - mate_coins))
 	check(naval.fight.is_empty() and player._boat == boat and int(boat.cargo.get("iron", 0)) > 0 and ship2.robbed, "knock out the crew: back on your boat with the cargo; the ship never arrives")
+	# A timid crew doesn't die for cargo: they give up.
+	var ship3 := ship.duplicate()
+	ship3.id = "naval_ship3"
+	ship3.robbed = false
+	gen.shipments.append(ship3)
+	player.crew = []
+	await wait(40)
+	var m3: Node3D = _merchant("naval_ship3")
+	boat.cargo = {}
+	boat.global_position = m3.global_position + Vector3(6, 0, 0)
+	naval.board(player)
+	for n: Node in naval.fight.crew:
+		n.traits.aggression = 0.0
+		n.traits.bravery = 0.0
+		n._stats.traits.aggression = 0.0
+		n._stats.traits.bravery = 0.0
+	await wait(360)
+	check(naval.fight.is_empty() and ship3.robbed, "a timid crew backs off and gives up: the cargo is yours without a blow")
 	# Pirate ships.
 	var crew_id := ""
 	var hideout: Dictionary = {}
@@ -146,6 +182,8 @@ func run() -> void:
 	navy.config = gen.faction_config.patrol
 	gen.add_child(navy)
 	navy.global_position = boat.global_position + Vector3(40, 0, 0)
+	navy.hit(110, true)
+	check(navy.can_board(), "a crippled navy ship can be boarded (its navy sailors fight you on deck)")
 	var rep0: float = player.reputation.get("navy", 0.0)
 	navy.hit(200, true)
 	check(player.reputation.get("navy", 0.0) <= rep0 - 40.0, "sink a navy ship: the navy won't forget it (reputation %+d)" % int(player.reputation.get("navy", 0.0) - rep0))

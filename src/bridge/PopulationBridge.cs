@@ -75,6 +75,17 @@ public partial class PopulationBridge : RefCounted
         return out_;
     }
 
+    /// <summary>Up to n people of an island without a body (a ship's crew): [row index]. Empty while a tick runs.</summary>
+    public Array Pick(string island, int n, long seed)
+    {
+        var out_ = new Array();
+        if (_pop.Busy)
+            return out_;
+        foreach (var p in _pop.Pick(island, n, new Sim.GodotRng((ulong)seed)))
+            out_.Add(p.Row);
+        return out_;
+    }
+
     /// <summary>Awake people without a body near (x, z): [row index].</summary>
     public Array Nearby(double x, double z, double radius, int max)
     {

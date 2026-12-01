@@ -308,6 +308,21 @@ namespace Sim
         /// <summary>Where they are now (home or work), from what they're doing.</summary>
         public static (double X, double Z) Where(Person p) => p.Doing == "work" ? (p.WorkX, p.WorkZ) : (p.HomeX, p.HomeZ);
 
+        /// <summary>Up to n people of `island` without a body, picked by the seed (a ship's crew comes from its home port).</summary>
+        public List<Person> Pick(string island, int n, GodotRng rng)
+        {
+            var found = new List<Person>();
+            if (!_islandByName.TryGetValue(island, out var isl) || isl.All.Count == 0)
+                return found;
+            for (int tries = 0; tries < n * 6 && found.Count < n; tries++)
+            {
+                var p = isl.All[(int)(rng.Next() % (uint)isl.All.Count)];
+                if (p.Handle == null && !found.Contains(p))
+                    found.Add(p);
+            }
+            return found;
+        }
+
         /// <summary>Awake background people without a body whose current spot is within `radius` of (x, z), nearest first.</summary>
         public List<Person> Nearby(double x, double z, double radius, int max)
         {

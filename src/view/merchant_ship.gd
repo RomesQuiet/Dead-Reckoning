@@ -133,6 +133,20 @@ func hold_still(on: bool) -> void:
 		_held_at = -1.0
 
 
+## Where its crew comes from (they're people of its home port), and whose side they're on (none: merchants).
+func crew_home() -> String:
+	return _from_name()
+
+
+func crew_faction() -> String:
+	return ""
+
+
+func prize_value() -> float:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return float(ship.amount) * Market.price(gen.ledger.get(ship.from, {}), ship.good) if gen else 0.0
+
+
 ## Sailors on deck: more on a richer cargo (1-5).
 func crew_size() -> int:
 	var gen := get_tree().get_first_node_in_group("world_gen")

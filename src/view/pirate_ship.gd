@@ -13,6 +13,7 @@ var crew_id := ""
 var crew_name := ""
 var home := Vector2.ZERO
 var home_radius := 300.0
+var home_name := ""  ## the hideout island: its crew are people from there
 var hull := HULL
 var _fire_left := 2.0
 var _still := false
@@ -104,6 +105,19 @@ func hold_still(on: bool) -> void:
 
 func crew_size() -> int:
 	return 3
+
+
+func crew_home() -> String:
+	return home_name
+
+
+func crew_faction() -> String:
+	return crew_id
+
+
+func prize_value() -> float:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return clampf(float(gen.politics.factions[crew_id].wealth) * 0.05, 2000.0, 200000.0) if gen and gen.politics.factions.has(crew_id) else 2000.0
 
 
 func give_up(p: Node3D) -> String:

@@ -22,6 +22,8 @@ const PIRATE_ROB_RANGE := 1500.0  ## merchant ships passing this close to a hide
 const PIRATE_ROB_CHANCE := 0.02  ## per 10-minute tick, for each ship passing
 const SINK_MERCHANT_REP := -30.0
 const SINK_NAVY_REP := -40.0
+const YIELD_AFTER := 3.0  ## seconds with nobody willing to fight: the crew gives up
+const SHARE := 0.05  ## each crewmate's share of a prize's value
 
 var _reload_left := 0.0
 var fight: Dictionary = {}  ## the boarding fight going on: {ship, deck, crew: [characters], boat}
@@ -114,19 +116,50 @@ func _grapple(p: Node3D, s: Node3D) -> void:
 	box.size = Vector3(3.2, 0.4, 8.0)
 	shape.shape = box
 	deck.add_child(shape)
+	# The crew are real people from the ship's home port (the population): names, traits, families, memories. They
+	# remember being boarded, and their traits decide whether they fight, back off or give up.
+	var gen := _gen()
+	var rows: Array = []
+	if gen and gen.population:
+		gen.population.Finish()
+		rows = gen.population.Pick(s.crew_home(), s.crew_size(), hash([s.name, int(World.clock.minutes)]))
 	var crew: Array = []
 	for k in s.crew_size():
-		var npc := CHARACTER.instantiate()
-		npc.name = "Deckhand_%d" % k
-		npc.stats = _deckhand(k, deck.global_position)
-		_world().add_child(npc)
 		# the crew stands from the far end to the middle (two abreast); you board at the near end: nobody inside anybody
-		npc.global_position = deck.global_position - s.global_basis.z * (3.0 - (k / 2) * 1.4) + s.global_basis.x * (0.7 if k % 2 else -0.7) + Vector3.UP * 0.6
+		var at: Vector3 = deck.global_position - s.global_basis.z * (3.0 - (k / 2) * 1.4) + s.global_basis.x * (0.7 if k % 2 else -0.7) + Vector3.UP * 0.6
+		var npc: Node3D = gen._spawn(rows[k], at) if k < rows.size() else null
+		if npc == null:  # nobody left at home (or no population): an outsider signed on for the voyage
+			npc = CHARACTER.instantiate()
+			npc.name = "Deckhand_%d" % k
+			npc.stats = _deckhand(k, deck.global_position)
+			_world().add_child(npc)
+			npc.global_position = at
+		npc.set_meta("deckhand", true)
+		if s.crew_faction() != "":
+			npc.faction = s.crew_faction()  # pirates of that crew, navy sailors: beating them is reported to their faction
+		npc.memory.remember("boarded_my_ship", "player", -35.0)
+		npc._think_left = 0.0
 		crew.append(npc)
 	p._toggle_boat()  # off your boat...
 	p.global_position = deck.global_position + s.global_basis.z * 3.3 + Vector3.UP * 0.8  # ...onto their deck (the near end)
-	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat}
-	SaveGame.say(tr("You board the ship! Knock out its crew (%d). Back to your boat to give up.") % crew.size())
+	var mates := _crew_on_deck(p, deck, s)
+	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat, "calm": 0.0, "age": 0.0, "mates": mates}
+	SaveGame.say(tr("You board the ship! Its crew of %d against you%s. Back to your boat to give up.") % [crew.size(), (tr(" and your %d crewmates") % mates.size()) if not mates.is_empty() else ""])
+
+
+## Your crew comes up on deck with you (they help in a fight like any friend) and goes back aboard after.
+func _crew_on_deck(p: Node3D, deck: Node3D, s: Node3D) -> Array:
+	var mates: Array = []
+	for id: String in p.crew:
+		for npc: Node in get_tree().get_nodes_in_group("npc"):
+			# aboard, or already beside you (leaving your boat brings your crew ashore with you)
+			if npc.id == id and not npc.knocked_out and (npc.aboard or (npc.following and npc.global_position.distance_to(p.global_position) < 40.0)):
+				if npc.aboard:
+					npc._set_aboard(false)
+				npc.global_position = deck.global_position + s.global_basis.z * (2.2 - mates.size() * 0.9) + s.global_basis.x * 1.0 + Vector3.UP * 0.6
+				npc.following = true
+				mates.append(npc)
+	return mates
 
 
 ## A sailor who fights for their ship (the start island brute's fighting, no talk).
@@ -151,7 +184,13 @@ func _process(delta: float) -> void:
 	var p := _player()
 	var s: Node3D = fight.ship
 	var standing: Array = fight.crew.filter(func(n: Node) -> bool: return is_instance_valid(n) and not n.knocked_out)
+	var fighting: Array = standing.filter(func(n: Node) -> bool: return n.action in ["attack_player", "block", "help_player"])
+	fight.age += delta
+	fight.calm = 0.0 if not fighting.is_empty() else fight.calm + delta
 	if standing.is_empty():
+		_end_fight(true)
+	elif fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0:
+		SaveGame.say(tr("The crew backs off and gives up: nobody wants to fight you."))  # traits: the timid don't die for cargo
 		_end_fight(true)
 	elif p._boat != null or p.global_position.distance_to(fight.deck.global_position) > 16.0 or not is_instance_valid(s):
 		_end_fight(false)
@@ -160,8 +199,15 @@ func _process(delta: float) -> void:
 func _end_fight(won: bool) -> void:
 	var p := _player()
 	var s: Node3D = fight.ship
+	var gen := _gen()
 	for n: Variant in fight.crew:
-		if is_instance_valid(n):
+		if not is_instance_valid(n):
+			continue
+		var row: int = n.get_meta("row", -1)
+		if row >= 0 and gen and gen._bg.has(row):
+			n.faction = ""  # (they serve only aboard)
+			gen._despawn(row)  # home with what happened in their memory: they'll talk about it
+		else:
 			n.queue_free()
 	fight.deck.queue_free()
 	var boat: Node3D = fight.boat
@@ -178,10 +224,39 @@ func _end_fight(won: bool) -> void:
 		SaveGame.say(tr("You fall back. The ship sails on."))
 
 
-## The prize: a merchant's cargo into your hold (what fits), or a pirate ship's plunder in coins.
+## The prize: a merchant's cargo into your hold (what fits), or a pirate ship's plunder in coins. Your crew reacts.
 func _prize(p: Node3D, s: Node3D) -> void:
+	var value: float = s.prize_value()
+	var lawful: bool = s.is_in_group("merchant_ship") or s.is_in_group("navy_patrol")
 	var got: String = s.give_up(p)
-	SaveGame.say(got)
+	SaveGame.say(got + _crew_reacts(p, value, lawful))
+
+
+## Your crew's own minds (traits + memory): the honest don't like robbing honest ships, the greedy love a fat prize,
+## and everyone expects a share (SHARE of its value each). Paid = remembered well; not paid = remembered.
+func _crew_reacts(p: Node3D, value: float, lawful: bool) -> String:
+	var Traits := preload("res://src/sim/traits.gd")
+	var Living := preload("res://src/sim/living.gd")
+	var notes: Array = []
+	for npc: Node in get_tree().get_nodes_in_group("npc"):
+		if not npc.id in p.crew:
+			continue
+		var share := int(value * SHARE)
+		if share > 0 and p.coins >= share:
+			p.coins -= share
+			npc.coins += float(share)
+			npc.memory.remember("got_my_share", "player", 4.0)
+			Living.write(npc, World.clock.minutes, "got my share of a prize: %d coins" % share)
+		elif share > 0:
+			npc.memory.remember("cheated_of_my_share", "player", -12.0)
+			Living.write(npc, World.clock.minutes, "was cheated of my share of a prize")
+			notes.append(tr("%s wanted a share you couldn't pay") % npc.display_name)
+		if lawful and Traits.of(npc.traits, "honesty") >= 0.65:
+			npc.memory.remember("made_me_rob_honest_folk", "player", -10.0)
+			notes.append(tr("%s didn't like robbing honest sailors") % npc.display_name)
+		if Traits.of(npc.traits, "greed") >= Traits.GREEDY and value >= 20000.0:
+			npc.memory.remember("fat_prize", "player", 6.0)
+	return ("  (" + "; ".join(notes) + ")") if not notes.is_empty() else ""
 
 
 # ---------------------------------------------------------------- pirate ships
@@ -211,6 +286,7 @@ func pirates_tick(p: Node3D) -> void:
 			ship.crew_name = f.name
 			ship.home = c
 			ship.home_radius = float(home.radius)
+			ship.home_name = home.name
 			_world().add_child(ship)
 			var start: Vector2 = c + (Vector2(p.global_position.x, p.global_position.z) - c).normalized() * (float(home.radius) + 120.0)
 			ship.global_position = Vector3(start.x, ship.WATER_Y, start.y)
