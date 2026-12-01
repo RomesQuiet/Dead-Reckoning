@@ -56,14 +56,29 @@ const WALL := 0.3  ## house wall thickness
 const DOOR := Vector2(1.6, 2.4)  ## door width, height: in the wall facing the square (local +Z)
 
 
+const Assets := preload("res://src/view/assets.gd")
+
+
+## Barrels, crates and the like beside a house's front corners (data/assets.json "deco_house"), from its name: the
+## same every time, no random draws (the world stays the same). Outside the walls, off the door.
+func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
+	for side in [-1, 1]:
+		if posmod(hash([house_name, side]), 2) == 0:
+			Assets.place(body, "deco_house", hash([house_name, side, 1]), Vector3(side * (half.x + 0.8), 0.0, half.z - 0.8), float(posmod(hash([house_name, side, 2]), 360)) * 0.0174)
+
+
 func _house(p: Dictionary) -> void:
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
 	if p.type == "stall":
 		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true)
+		Assets.dress(body, "stall", hash(p.name))  # a real market stall if a pack gives one
+		if posmod(hash([p.name, "sq"]), 2) == 0:  # a cart, lantern or bench beside it
+			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), Vector3(half_size(size).x + 1.2, 0.0, 0.0), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
 	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
 		var half := size / 2.0
+		_house_clutter(body, half, String(p.get("name", "House")))
 		_box(body, Vector3(size.x, size.y, WALL), Vector3(0, half.y, -half.z + WALL / 2.0), p.color, true)  # back
 		for side in [-1, 1]:
 			_box(body, Vector3(WALL, size.y, size.z), Vector3(side * (half.x - WALL / 2.0), half.y, 0), p.color, true)
@@ -135,6 +150,10 @@ func _board(p: Dictionary) -> void:
 	body.set_meta("island", p.get("island", ""))
 
 
+static func half_size(size: Vector3) -> Vector3:
+	return size / 2.0
+
+
 func _tower(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), 0.0)
 	body.add_to_group("building")
@@ -152,6 +171,8 @@ func _tower(p: Dictionary) -> void:
 	top.bottom_radius = p.radius
 	top.height = 1.5
 	_mesh(body, top, Vector3(0, p.height + 0.75, 0), p.roof)
+	if String(p.name).begins_with("GenWell"):
+		Assets.dress(body, "well", hash(p.name))  # the square's fountain, if a pack gives one
 
 
 func _dock(p: Dictionary) -> void:
@@ -165,6 +186,9 @@ func _dock(p: Dictionary) -> void:
 	body.set_meta("to", b)
 	body.set_meta("width", float(p.width))
 	_box(body, Vector3(p.width, 0.3, length), Vector3(0, DOCK_TOP - 0.15, 0), "#8b5a2b", true)
+	for k in 3:  # harbour clutter at the land end (data/assets.json "deco_dock"; none if no pack)
+		if posmod(hash([p.name, k]), 3) != 0:
+			Assets.place(body, "deco_dock", hash([p.name, k, 1]), Vector3(p.width / 2.0 - 0.35, DOCK_TOP, -length / 2.0 + 1.5 + k * 1.4), hash([p.name, k, 2]) % 360 * 0.0174)  # along one edge: the walkway stays clear
 	for i in range(0, int(length) + 1, 3):  # posts down into the sea (looks only)
 		for side in [-1, 1]:
 			var post := CylinderMesh.new()

@@ -40,3 +40,14 @@ func run() -> void:
 	var first: Dictionary = world.islands[0]
 	var house: Dictionary = world.props.filter(func(p: Dictionary) -> bool: return p.type == "house" and String(p.name).begins_with("GenHouse0_"))[0]
 	check(house.color in config.cultures[first.culture].walls and house.roof in config.cultures[first.culture].roofs, "a town is built in its culture's colours (%s)" % config.cultures[first.culture].name)
+	# Decorations (barrels, crates by houses): solid, and outside the walls (never in the room or the doorway).
+	var builder: Node = preload("res://src/view/island_builder.gd").new()
+	root.add_child(builder)
+	var houses: Array = []
+	for k in 8:
+		houses.append({"type": "house", "name": "DecoTest%d" % k, "pos": [k * 30.0, 500.0], "y": 0.0, "size": [8, 4, 8], "rot": 0, "color": "#b08a64", "roof": "#b5523b"})
+	builder.build(houses)
+	var decos: Array = builder.find_children("Deco_*", "StaticBody3D", true, false).filter(func(d: Node) -> bool: return String(d.get_parent().name).begins_with("DecoTest"))
+	var outside := decos.all(func(d: Node3D) -> bool: return absf(d.position.x) > 4.0 and d.find_children("*", "CollisionShape3D", false, false).size() == 1)
+	check(decos.size() > 0 and outside, "houses get barrels and crates beside them: solid, outside the walls (%d placed)" % decos.size())
+	builder.queue_free()

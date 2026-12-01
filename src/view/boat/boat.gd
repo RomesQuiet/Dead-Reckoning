@@ -47,6 +47,7 @@ func _make_model_pivot() -> Node3D:
 	for part in ["Hull", "Mast", "Sail"]:
 		var n: Node3D = get_node(part)
 		n.reparent(pivot, false)
+	preload("res://src/view/assets.gd").dress(pivot, "boat_player", 0)  # a real boat model if a pack gives one
 	return pivot
 
 

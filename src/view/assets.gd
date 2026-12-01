@@ -131,3 +131,27 @@ static func mesh(name: String) -> Mesh:
 			root.free()
 	_meshes[name] = found
 	return found
+
+
+## A decoration from slot `name` (picked by `seed`): a model on a solid box the size of its bounds, at `at` (local to
+## `parent`), turned by `yaw`. Null when the slot has no model (nothing placed: decorations are extras).
+static func place(parent: Node3D, name: String, seed: int, at: Vector3, yaw: float) -> StaticBody3D:
+	var list := files(name)
+	if list.is_empty():
+		return null
+	var body := StaticBody3D.new()
+	body.name = "Deco_" + name
+	body.position = at
+	body.rotation.y = yaw
+	parent.add_child(body)
+	var model := dress(body, name, seed)
+	var box := _bounds(model)
+	box = Transform3D(Basis.IDENTITY.scaled(model.scale), model.position) * box
+	if box.size.length() > 0.01:
+		var shape := BoxShape3D.new()
+		shape.size = box.size
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = box.get_center()
+		body.add_child(col)
+	return body

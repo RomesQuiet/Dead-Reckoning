@@ -4,7 +4,8 @@
 		"ship_merchant": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-medium.glb",
-				"res://assets/models/kenney_pirate/ship-small.glb"
+				"res://assets/models/kenney_pirate/ship-small.glb",
+				"res://assets/models/kenney_watercraft/boat-sail-b.glb"
 			],
 			"length": 9.0,
 			"y": -0.4,
@@ -29,7 +30,9 @@
 		},
 		"tree": {
 			"files": [
-				"res://assets/models/kenney_nature/tree_oak.glb"
+				"res://assets/models/kenney_nature/tree_oak.glb",
+				"res://assets/models/kenney_town/tree.glb",
+				"res://assets/models/kenney_town/tree-high-round.glb"
 			],
 			"height": 5.0
 		},
@@ -118,6 +121,66 @@
 		"flora_blossom": {
 			"files": [],
 			"scale": 1.0
+		},
+		"deco_house": {
+			"files": [
+				"res://assets/models/kenney_pirate/barrel.glb",
+				"res://assets/models/kenney_pirate/crate.glb",
+				"res://assets/models/kenney_survival/box.glb",
+				"res://assets/models/kenney_survival/bucket.glb",
+				"res://assets/models/kenney_survival/barrel.glb",
+				"res://assets/models/kenney_survival/resource-wood.glb",
+				"res://assets/models/kenney_survival/workbench.glb",
+				"res://assets/models/kenney_survival/workbench-anvil.glb",
+				"res://assets/models/kenney_town/cart.glb",
+				"res://assets/models/kenney_survival/signpost.glb"
+			],
+			"height": 1.0
+		},
+		"deco_dock": {
+			"files": [
+				"res://assets/models/kenney_pirate/barrel.glb",
+				"res://assets/models/kenney_pirate/crate.glb",
+				"res://assets/models/kenney_pirate/cannon.glb",
+				"res://assets/models/kenney_pirate/chest.glb",
+				"res://assets/models/kenney_survival/fish.glb",
+				"res://assets/models/kenney_survival/box-large.glb",
+				"res://assets/models/kenney_survival/bucket.glb"
+			],
+			"height": 0.9
+		},
+		"stall": {
+			"files": [
+				"res://assets/models/kenney_town/stall.glb",
+				"res://assets/models/kenney_town/stall-green.glb",
+				"res://assets/models/kenney_town/stall-red.glb"
+			],
+			"length": 2.6
+		},
+		"deco_square": {
+			"files": [
+				"res://assets/models/kenney_town/cart.glb",
+				"res://assets/models/kenney_town/cart-high.glb",
+				"res://assets/models/kenney_town/lantern.glb",
+				"res://assets/models/kenney_town/stall-bench.glb",
+				"res://assets/models/kenney_survival/barrel.glb",
+				"res://assets/models/kenney_survival/box-large.glb"
+			],
+			"height": 1.3
+		},
+		"well": {
+			"files": [
+				"res://assets/models/kenney_town/fountain-round.glb"
+			],
+			"length": 3.0
+		},
+		"boat_player": {
+			"files": [
+				"res://assets/models/kenney_watercraft/boat-sail-a.glb"
+			],
+			"length": 5.0,
+			"y": -0.2,
+			"yaw": 0.0
 		}
 	},
 	"recolor": {
