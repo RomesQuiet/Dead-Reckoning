@@ -48,7 +48,7 @@ func _physics_process(_delta: float) -> void:
 
 ## Where the voyage is now. Over land (a straight route can cross an island)? Pushed out to that island's shore.
 func _place() -> void:
-	var now: float = World.clock.minutes if _held_at < 0.0 else _held_at  # held: it stays where it stopped
+	var now: float = get_node("/root/World").clock.minutes if _held_at < 0.0 else _held_at  # held: it stays where it stopped
 	var t := clampf((now - float(ship.depart)) / maxf(float(ship.arrive) - float(ship.depart), 1.0), 0.0, 1.0)
 	var a := Vector2(ship.fx, ship.fz)
 	var b := Vector2(ship.tx, ship.tz)
@@ -72,6 +72,14 @@ func hit_radius() -> float:
 	return 4.5
 
 
+## Its speed over the sea (m per real second: 1 game minute each), for gunners to lead it. Zero while held.
+func lead() -> Vector3:
+	if _held_at >= 0.0:
+		return Vector3.ZERO
+	var d := Vector3(float(ship.tx) - float(ship.fx), 0, float(ship.tz) - float(ship.fz))
+	return d / maxf(float(ship.arrive) - float(ship.depart), 1.0)
+
+
 func hit(damage: int, by_player: bool) -> void:
 	if by_player:
 		on_boarded()  # firing on a lawful ship is the same crime as boarding it
@@ -83,11 +91,11 @@ func hit(damage: int, by_player: bool) -> void:
 			var law: String = get_node("/root/Errands").law_of(_from_name())
 			if law != "":
 				get_node("/root/Errands")._player().change_reputation(law, get_node("/root/Naval").SINK_MERCHANT_REP)
-		SaveGame.say(tr("The %s ship sinks with its cargo.") % ship.good)
+		get_node("/root/SaveGame").say(tr("The %s ship sinks with its cargo.") % ship.good)
 		queue_free()
 	elif surrendered() and _held_at < 0.0:
 		hold_still(true)
-		SaveGame.say(tr("The %s ship strikes its colours! Board it (E): no fight.") % ship.good)
+		get_node("/root/SaveGame").say(tr("The %s ship strikes its colours! Board it (E): no fight.") % ship.good)
 
 
 func surrendered() -> bool:
@@ -117,9 +125,9 @@ func _from_name() -> String:
 ## Stops it (grappled, struck) or lets it sail on: the voyage takes as much longer as it was held.
 func hold_still(on: bool) -> void:
 	if on and _held_at < 0.0:
-		_held_at = World.clock.minutes
+		_held_at = get_node("/root/World").clock.minutes
 	elif not on and _held_at >= 0.0:
-		var held: float = World.clock.minutes - _held_at
+		var held: float = get_node("/root/World").clock.minutes - _held_at
 		ship.depart = float(ship.depart) + held
 		ship.arrive = float(ship.arrive) + held
 		_held_at = -1.0

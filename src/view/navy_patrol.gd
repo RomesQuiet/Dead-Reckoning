@@ -25,7 +25,7 @@ func hit(damage: int, by_player: bool) -> void:
 	if hull <= 0.0:
 		if by_player:
 			get_node("/root/Errands")._player().change_reputation("navy", get_node("/root/Naval").SINK_NAVY_REP)
-		SaveGame.say(tr("You sank the navy ship! They won't forget this."))
+		get_node("/root/SaveGame").say(tr("You sank the navy ship! They won't forget this."))
 		queue_free()
 
 
@@ -35,7 +35,7 @@ func _physics_process(delta: float) -> void:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	var wanted: float = gen.known_at(gen.island_near(boat.global_position)).bounty.get("navy", 0.0) if gen and boat else 0.0
 	if boat == null or wanted < float(config.bounty) or global_position.distance_to(boat.global_position) > float(config.lose_at):
-		SaveGame.say(tr("The navy ship gives up the chase.") if boat else tr("The navy ship turns back: you made it ashore."))
+		get_node("/root/SaveGame").say(tr("The navy ship gives up the chase.") if boat else tr("The navy ship turns back: you made it ashore."))
 		queue_free()
 		return
 	var to := boat.global_position - global_position
@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 	if to.length() < float(config.fire_range) and _fire_left <= 0.0:
 		_fire_left = float(config.fire_every)
 		get_node("/root/Naval").fire(self, boat, int(config.damage), false)  # real cannonballs: they can miss (ADR-002)
-		SaveGame.say(tr("Cannon fire! The navy is shooting at you."))
+		get_node("/root/SaveGame").say(tr("Cannon fire! The navy is shooting at you."))
 
 
 ## The heading toward `want`, turned away from land if land is just ahead (tries both sides, wider and wider).

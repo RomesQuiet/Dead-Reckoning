@@ -55,7 +55,10 @@ func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int
 		_world().add_child(b)
 		var start: Vector3 = from.global_position + side.normalized() * 2.0 + Vector3.UP * 1.5 + along * (k - (count - 1) / 2.0) * 1.5
 		b.global_position = start
-		b.velocity = Cannonball.aim(start, target.global_position + Vector3.UP * 0.8 + along * (k - (count - 1) / 2.0) * 1.2, BALL_SPEED)
+		var aim_at: Vector3 = target.global_position + Vector3.UP * 0.8 + along * (k - (count - 1) / 2.0) * 1.2
+		if target.has_method("lead"):  # where it will be when the ball gets there (ships move)
+			aim_at += target.lead() * (Vector2(aim_at.x - start.x, aim_at.z - start.z).length() / BALL_SPEED)
+		b.velocity = Cannonball.aim(start, aim_at, BALL_SPEED)
 
 
 ## Attack while sailing: a broadside at the nearest ship in range (the guns on that side). Reloads in RELOAD s.
@@ -117,10 +120,11 @@ func _grapple(p: Node3D, s: Node3D) -> void:
 		npc.name = "Deckhand_%d" % k
 		npc.stats = _deckhand(k, deck.global_position)
 		_world().add_child(npc)
-		npc.global_position = deck.global_position + s.global_basis.z * (k - (s.crew_size() - 1) / 2.0) * 1.6 + Vector3.UP * 0.6
+		# the crew stands from the far end to the middle (two abreast); you board at the near end: nobody inside anybody
+		npc.global_position = deck.global_position - s.global_basis.z * (3.0 - (k / 2) * 1.4) + s.global_basis.x * (0.7 if k % 2 else -0.7) + Vector3.UP * 0.6
 		crew.append(npc)
 	p._toggle_boat()  # off your boat...
-	p.global_position = deck.global_position + s.global_basis.z * 3.2 + Vector3.UP * 0.8  # ...onto their deck
+	p.global_position = deck.global_position + s.global_basis.z * 3.3 + Vector3.UP * 0.8  # ...onto their deck (the near end)
 	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat}
 	SaveGame.say(tr("You board the ship! Knock out its crew (%d). Back to your boat to give up.") % crew.size())
 

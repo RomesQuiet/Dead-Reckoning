@@ -52,7 +52,8 @@ func run() -> void:
 	check(player.bounty.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0) > bounty0, "firing on a lawful ship is a crime: there's a price on you")
 	check(get_tree_balls() == 0, "...and spent cannonballs are gone (hit or splashed)")
 	# Beaten, it strikes its colours and stops.
-	m.hit(30, true)
+	m.hull = m.HULL * 0.5  # (however many balls hit: now beat it down past 40%)
+	m.hit(10, true)
 	var held_at: Vector3 = m.global_position
 	await wait(30)
 	check(m.surrendered() and m.global_position.distance_to(held_at) < 0.01, "at %d%% it strikes its colours and stops" % int(m.hull / m.HULL * 100.0))
@@ -101,8 +102,13 @@ func run() -> void:
 	gen.terrain.stream_around(out, 999)
 	boat.global_position = Vector3(out.x, boat.global_position.y, out.y)
 	naval.pirates_tick(player)
-	var pirate: Node3D = get_first_node_in_group("pirate_ship")
+	var pirate: Node3D = null
+	for n: Node in get_nodes_in_group("pirate_ship"):  # (another crew's ship may be out too: theirs is the one by this hideout)
+		if n.crew_id == crew_id:
+			pirate = n
 	check(pirate != null, "near their hideout, the pirates' ship comes out")
+	if pirate == null:
+		return
 	pirate.global_position = boat.global_position + Vector3(30, 0, 0)
 	var hull_before: float = boat.hull
 	pirate._fire_left = 0.0

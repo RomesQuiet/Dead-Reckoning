@@ -28,8 +28,8 @@ func _physics_process(delta: float) -> void:
 	_age += delta
 	velocity.y -= GRAVITY * delta
 	global_position += velocity * delta
-	for h: Node3D in get_tree().get_nodes_in_group("hull"):
-		if h == shooter or not is_instance_valid(h):
+	for h in get_tree().get_nodes_in_group("hull"):  # untyped: a ship sunk this frame may be in the list, freed
+		if not is_instance_valid(h) or h.is_queued_for_deletion() or h == shooter:
 			continue
 		var d := Vector2(h.global_position.x - global_position.x, h.global_position.z - global_position.z).length()
 		if d < h.hit_radius() and global_position.y < h.global_position.y + 4.0 and global_position.y > h.global_position.y - 1.5:
