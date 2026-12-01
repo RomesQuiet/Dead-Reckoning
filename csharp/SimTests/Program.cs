@@ -330,12 +330,17 @@ static class Program
         Check(brute.Notable && brute.Goal == "revenge" && saved.Goal == "repay" && timid.Notable && timid.Goal == "" && !small.Notable,
             $"who matters becomes a notable with a goal: the brave one you beat wants revenge, the one you saved wants to repay you, the timid one keeps away, small talk isn't enough ({brute.Goal}/{saved.Goal}/{timid.Goal})");
         Check(brute.Island == "Ash", "...but nobody sails before word of where you are has had time to travel");
-        pop.Step(400 + 1440 + 10, 1.0 / 6.0, rng, regions, null, new List<Person>());
+        pop.Step(400 + 1440 + 10, 1.0 / 6.0, rng, regions, null, new List<Person>());  // 4 km away: word takes a day...
+        Check(brute.TravelTo == "Bel" && brute.Island == "Ash" && timid.TravelTo == "" && pop.News.Any(n => n.Island == "Ash" && n.Text.Contains(brute.RealName) && n.Text.Contains("set sail") && n.Text.Contains("not to talk")),
+            "word of where you are reaches them at ship speed (a day for 4 km): they set sail, and their island talks about it (the timid one stays home)");
+        pop.Step(400 + 2880 + 20, 1.0 / 6.0, rng, regions, null, new List<Person>());  // ...and so does the voyage
         var bel = pop.Islands.First(i => i.Name == "Bel");
-        Check(brute.Island == "Bel" && saved.Island == "Bel" && timid.Island == "Ash" && bel.Known.Contains(brute) && Math.Abs(brute.HomeX - 4000) < 60,
-            "a day later they've sailed to the island you were seen on (the timid one stays home)");
-        Check(pop.News.Any(n => n.Island == "Ash" && n.Text.Contains(brute.RealName) && n.Text.Contains("not to talk")) && pop.News.Any(n => n.Island == "Bel" && n.Text.Contains("came in from Ash"))
-            && brute.LifeLog.Any(e => e.Text.StartsWith("sailed from Ash")), "...and it's news on both islands, and in their diary");
+        Check(brute.Island == "Bel" && saved.Island == "Bel" && bel.Known.Contains(brute) && Math.Abs(brute.HomeX - 4000) < 60 && pop.News.Any(n => n.Island == "Bel" && n.Text.Contains("came in from Ash"))
+            && brute.LifeLog.Any(e => e.Text.StartsWith("set sail from Ash")), "the voyage takes as long again: they land where you were seen, and it's news there too");
+        // Make peace and revenge turns to thanks: goals follow what they remember now.
+        brute.Memory.Remember("saved_my_life", "player", 120.0);
+        pop.Step(400 + 4320 + 30, 1.0 / 6.0, rng, regions, null, new List<Person>());
+        Check(brute.Goal == "repay", $"make peace (save their life) and the one who wanted revenge wants to thank you now ({brute.Goal})");
     }
 
     // C4 "done when": prices and jobs visibly react to a famine, a raid, or you buying out a market.

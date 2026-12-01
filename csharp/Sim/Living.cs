@@ -114,6 +114,8 @@ namespace Sim
         public string SwitchedFrom = "";
         public bool Notable;  // ADR-003 level 3: matters most to the player's story; has a Goal and acts on it
         public string Goal = "";  // "revenge" | "repay" | "collect" | "" (done / none)
+        public string TravelTo = "";  // a notable at sea, on the way to this island
+        public double ArriveAt = -1;  // game minute they land there
         public bool Out;  // a stranger with a body right now (their share of the crowd purse is in their pocket)
         public double HomeX, HomeZ, HomeY, WorkX, WorkZ;  // where they sleep/eat and where they work
         public int StartWork = 8;  // work from this hour, for 10 hours

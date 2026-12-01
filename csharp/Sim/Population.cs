@@ -369,21 +369,23 @@ namespace Sim
 
         /// <summary>At most this many notables; a known person becomes one when they matter this much (Importance).</summary>
         public int NotableCap = 300;
+        /// <summary>Ship speed for news and travellers (km a game day): the same pace as the word of your deeds.</summary>
+        public double KmPerDay = 4.0;
         public double NotableAt = 40.0;  // more than one good deed or one beating: someone who really matters
         readonly Dictionary<string, (double X, double Z, double Y)> _towns = new Dictionary<string, (double, double, double)>();
-        string _seenIsland = "";
-        double _seenAt = -1;
-        long _notableDay = -1;
+        public string SeenIsland = "";  // where the player arrived last, and when (saved)
+        public double SeenAt = -1;
+        public long NotableDay = -1;
         /// <summary>News the notables make, for the game to put on islands' boards: (island, text, minutes).</summary>
         public readonly List<(string Island, string Text, double Minutes)> News = new List<(string, string, double)>();
 
         /// <summary>The player arrived on `island` at `minutes` (news of it reaches notables a day later).</summary>
         public void PlayerSeen(string island, double minutes)
         {
-            if (island == _seenIsland)
+            if (island == SeenIsland)
                 return;  // still there: word spreads from when they arrived
-            _seenIsland = island;
-            _seenAt = minutes;
+            SeenIsland = island;
+            SeenAt = minutes;
         }
 
         /// <summary>What they want, from what they remember of you and who they are.</summary>
@@ -404,14 +406,33 @@ namespace Sim
             return p.Trait("bravery", 0.5) + p.Trait("aggression", 0.5) + p.Trait("pride", 0.5) >= 1.4 ? "revenge" : "";  // the timid just keep away
         }
 
-        /// <summary>Once a game day: the ones who matter most become notables with a goal; notables with a goal sail
-        /// after the player once word of where they are has had a day to travel, and that's news on both islands.</summary>
+        /// <summary>Game minutes for something to go from one island to another at ship speed.</summary>
+        public double Sail(string from, string to)
+        {
+            if (!_towns.TryGetValue(from, out var a) || !_towns.TryGetValue(to, out var b))
+                return 1440.0;
+            double km = Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)) / 1000.0;
+            return km / Math.Max(KmPerDay, 0.001) * 1440.0;
+        }
+
+        /// <summary>Landings first (every tick); then once a game day: the ones who matter most become notables, goals
+        /// follow what they remember NOW (make peace and revenge can turn to thanks), and a notable sets sail for where you
+        /// are once word of it has reached their island (ship speed), arriving after the voyage (ship speed again).</summary>
         void Notables(double minutes)
         {
+            foreach (var p in Islands.SelectMany(i => i.Known).Where(p => p.TravelTo != "" && minutes >= p.ArriveAt).ToList())
+            {
+                string from = p.Island;
+                MoveTo(p, p.TravelTo);
+                p.TravelTo = "";
+                p.ArriveAt = -1;
+                Living.Write(p, minutes, $"landed on {p.Island}");
+                News.Add((p.Island, $"{p.RealName} came in from {from}, {Why(p)}.", minutes));
+            }
             long day = (long)(minutes / 1440.0);
-            if (day == _notableDay)
+            if (day == NotableDay)
                 return;
-            _notableDay = day;
+            NotableDay = day;
             var known = Islands.SelectMany(i => i.Known).ToList();
             int count = known.Count(p => p.Notable);
             foreach (var p in known.Where(p => !p.Notable && p.Role != "trader").OrderByDescending(p => Importance(p, minutes)))
@@ -424,18 +445,27 @@ namespace Sim
                 Living.Write(p, minutes, p.Goal == "revenge" ? "swore to pay the newcomer back for what they did" : p.Goal == "repay" ? "promised myself to repay the newcomer one day"
                     : p.Goal == "collect" ? "decided the newcomer owes me, and I'll have it back" : "can't stop thinking about the newcomer");
             }
-            if (_seenAt < 0 || minutes - _seenAt < 1440.0 || !_towns.ContainsKey(_seenIsland))
-                return;
-            foreach (var p in known.Where(p => p.Notable && p.Goal != "" && p.Island != _seenIsland && p.Handle == null).ToList())
+            foreach (var p in known.Where(p => p.Notable && p.Goal != ""))
             {
-                string from = p.Island;
-                MoveTo(p, _seenIsland);
-                string why = p.Goal == "revenge" ? "looking for the newcomer, and not to talk" : p.Goal == "repay" ? "looking for the newcomer, to thank them" : "looking for the newcomer, who owes them";
-                Living.Write(p, minutes, $"sailed from {from} to {_seenIsland}, {why}");
-                News.Add((from, $"{p.RealName} sailed for {_seenIsland}, {why}.", minutes));
-                News.Add((_seenIsland, $"{p.RealName} came in from {from}, {why}.", minutes));
+                string now = GoalFor(p);  // what they remember now (a goal that's done stays done; a story's goal stays)
+                if (now != "")
+                    p.Goal = now;
+            }
+            if (SeenAt < 0 || !_towns.ContainsKey(SeenIsland))
+                return;
+            foreach (var p in known.Where(p => p.Notable && p.Goal != "" && p.Island != SeenIsland && p.TravelTo == "" && p.Handle == null).ToList())
+            {
+                double voyage = Sail(p.Island, SeenIsland);
+                if (minutes < SeenAt + voyage)
+                    continue;  // word of you hasn't reached them yet (it sails at the same speed)
+                p.TravelTo = SeenIsland;
+                p.ArriveAt = minutes + voyage;
+                Living.Write(p, minutes, $"set sail from {p.Island} for {SeenIsland}, {Why(p)}");
+                News.Add((p.Island, $"{p.RealName} set sail for {SeenIsland}, {Why(p)}.", minutes));
             }
         }
+
+        static string Why(Person p) => p.Goal == "revenge" ? "looking for the newcomer, and not to talk" : p.Goal == "repay" ? "looking for the newcomer, to thank them" : "looking for the newcomer, who owes them";
 
         /// <summary>Someone moves to another island (a notable on your trail): lists, job count and home go with them.</summary>
         public void MoveTo(Person p, string island)
@@ -771,7 +801,7 @@ namespace Sim
                         var p = People[row];
                         if (!p.Known && !p.Out)
                             p.Doing = DoingAt(p, _hour);  // a stranger's routine: from the clock, nothing stored
-                        if (p.Handle != null || p.Doing == "sleep" || p.Island == "" || !seen.Add(row))
+                        if (p.Handle != null || p.Doing == "sleep" || p.Island == "" || p.TravelTo != "" || !seen.Add(row))  // (a notable at sea isn't in town)
                             continue;
                         var (px, pz) = Where(p);
                         double d = Math.Sqrt((px - x) * (px - x) + (pz - z) * (pz - z));

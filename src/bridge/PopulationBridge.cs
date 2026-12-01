@@ -199,7 +199,8 @@ public partial class PopulationBridge : RefCounted
         foreach (var p in _pop.People)
             if (!p.Known && p.Role != p.BornRole)
                 roles[p.Row] = new Array { p.Role, p.SwitchedAt, p.SwitchedFrom };
-        return new Dictionary { { "islands", islands }, { "roles", roles } };
+        return new Dictionary { { "islands", islands }, { "roles", roles },
+            { "seen", new Dictionary { { "island", _pop.SeenIsland }, { "at", _pop.SeenAt }, { "day", _pop.NotableDay } } } };
     }
 
     public void LoadCrowd(Dictionary d)
@@ -224,6 +225,13 @@ public partial class PopulationBridge : RefCounted
                         if (a.Count == 3) isl.Meals.Add((a[0].AsInt64(), a[1].AsInt32(), a[2].AsInt32()));
                     }
             }
+        }
+        if (d.ContainsKey("seen") && d["seen"].VariantType == Variant.Type.Dictionary)
+        {
+            var seen = d["seen"].AsGodotDictionary();
+            _pop.SeenIsland = LedgerBridge.Get(seen, "island", "").AsString();
+            _pop.SeenAt = LedgerBridge.Get(seen, "at", -1.0).AsDouble();
+            _pop.NotableDay = LedgerBridge.Get(seen, "day", -1).AsInt64();
         }
         if (d.ContainsKey("roles") && d["roles"].VariantType == Variant.Type.Dictionary)
         {
@@ -277,7 +285,7 @@ public partial class PopulationBridge : RefCounted
         var log = new Array();
         foreach (var e in p.LifeLog)
             log.Add(new Dictionary { { "minutes", e.Minutes }, { "text", e.Text }, { "with", e.With } });
-        return new Dictionary { { "role", p.Role }, { "notable", p.Notable }, { "goal", p.Goal }, { "coins", p.Coins }, { "debts", debts }, { "goods", goods }, { "life_log", log }, { "ate_day", p.AteDay }, { "memory", mem } };
+        return new Dictionary { { "role", p.Role }, { "notable", p.Notable }, { "goal", p.Goal }, { "travel_to", p.TravelTo }, { "arrive_at", p.ArriveAt }, { "coins", p.Coins }, { "debts", debts }, { "goods", goods }, { "life_log", log }, { "ate_day", p.AteDay }, { "memory", mem } };
     }
 
     static void Apply(Sim.Person p, Dictionary d)
@@ -285,6 +293,8 @@ public partial class PopulationBridge : RefCounted
         if (d.ContainsKey("coins")) p.Coins = d["coins"].AsDouble();
         if (d.ContainsKey("notable")) p.Notable = d["notable"].AsBool();
         if (d.ContainsKey("goal")) p.Goal = d["goal"].AsString();
+        if (d.ContainsKey("travel_to")) p.TravelTo = d["travel_to"].AsString();
+        if (d.ContainsKey("arrive_at")) p.ArriveAt = d["arrive_at"].AsDouble();
         if (d.ContainsKey("ate_day")) p.AteDay = d["ate_day"].AsInt64();
         if (d.ContainsKey("debts") && d["debts"].VariantType == Variant.Type.Dictionary)
         {

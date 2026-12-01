@@ -27,8 +27,9 @@ numbers that become people only when you're near; the two stay in sync; and peop
 5. **Notables** (built 2026-12-01): once a game day, known people who matter most (Importance >= 40, at most 300)
    become notables with a goal from what they remember and who they are: **repay** (you were good to them),
    **revenge** (you hurt them and they're brave/aggressive/proud enough), **collect** (you robbed or cheated a greedy
-   one), or none (the timid keep away). A day after you arrive on an island (word travels), notables with a goal sail
-   there: it's news on both islands and in their diary. Meet them: repay = a gift; revenge/collect = they come for
+   one), or none (the timid keep away). Once word of where you are reaches their island (ship speed, 4 km a day), notables with a goal set
+   sail; the voyage takes as long again. It.s news on both islands and in their diary. Goals follow what they
+   remember each day (make peace and revenge can turn to thanks). Sighting, voyages and the daily clock are saved. Meet them: repay = a gift; revenge/collect = they come for
    you (beat them and they give it up). The AI talk is told why they came. Notables are never cleared.
 
 ## Consequences

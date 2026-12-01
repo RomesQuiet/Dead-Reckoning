@@ -33,9 +33,12 @@ func run() -> void:
 	world.clock.minutes += 10.0
 	gen.live()  # you're seen here...
 	pop.Finish()
-	world.clock.minutes += 1440.0 + 20.0
-	gen.live()  # ...a day later the notables have heard, and sail
-	pop.Finish()
+	for k in 40:  # word sails to them, then they sail here: both at ship speed (half-days)
+		world.clock.minutes += 720.0
+		gen.live()
+		pop.Finish()
+		if pop.Person(hunter).island == isl.name:
+			break
 	world.clock.minutes += 10.0
 	gen.live()  # (their news goes up on the boards)
 	pop.Finish()
@@ -49,3 +52,5 @@ func run() -> void:
 	var h: Node3D = gen._spawn(hunter, player.global_position + Vector3(-4, 0, 0))
 	check(h != null and h.memory.has_about("came_for_revenge", "player") and h.memory.opinion_of("player") < 0.0, "the one who wants revenge comes for you")
 	check(get_first_node_in_group("dialogue_box")._goal_note(h).contains("pay them back"), "...and the AI is told why they came, so what they say matches")
+	var saved: Dictionary = pop.CrowdState().seen
+	check(saved.island == isl.name and float(saved.at) > 0.0, "a save keeps where you were seen and when (so notables carry on after a load)")
