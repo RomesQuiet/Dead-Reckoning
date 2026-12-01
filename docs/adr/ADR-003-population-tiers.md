@@ -28,6 +28,7 @@ numbers that become people only when you're near; the two stay in sync; and peop
 
 ## Consequences
 - Tick cost scales with known people, not the whole population: islands can grow.
-- Strangers have no personal diary or debts; that detail starts when they become known.
-- Shortcut: the crowd purse and strangers' job changes aren't saved (they weren't before either); a load rebuilds them
-  from the seed. Upgrade if players notice economies resetting on load.
+- Strangers' diaries and debts are told from the crowd's last days (`Population.Story`): deterministic per person,
+  real debts to a known neighbour, so a stranger reads like anyone until they become known.
+- Saves keep every known person, each island's crowd (purse, meals) and every stranger whose job changed.
+- Job switching speeds up with the pay gap (up to 3x), for individuals and the crowd alike: a famine moves people.

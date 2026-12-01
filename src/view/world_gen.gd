@@ -329,7 +329,7 @@ func population_state() -> Dictionary:
 			bodies[row] = n.save_state()
 			if n.following or n.aboard:
 				keep.append(row)
-	return {"rows": population.SaveState(bodies), "keep": keep}
+	return {"rows": population.SaveState(bodies), "keep": keep, "crowd": population.CrowdState()}
 
 
 func load_population(data: Variant) -> void:
@@ -343,6 +343,8 @@ func load_population(data: Variant) -> void:
 	_build_population(World.world_seed)  # everyone as the seed made them...
 	if not data is Dictionary:
 		return
+	if data.get("crowd") is Dictionary:
+		population.LoadCrowd(data.crowd)  # ...each island's crowd and the strangers' job changes (ADR-003)...
 	if data.get("rows") is Array:
 		population.LoadState(data.rows)  # ...then the ones who matter as they were
 	for row: Variant in data.get("keep", []) if data.get("keep") is Array else []:

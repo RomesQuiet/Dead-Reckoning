@@ -74,12 +74,22 @@ func run() -> void:
 	check(changed > far.size() / 2, "...their lives go on without a body: %d of %d changed by lunchtime (meals, work, diary; tick on its own thread: %s)" % [changed, far.size(), started])
 	# Saved: the one who remembers you survives a load.
 	var saves: Node = root.get_node("SaveGame")
+	var crowd_before: Dictionary = pop.CrowdState()
+	var stranger := -1
+	for i in range(0, pop.Count, 13):
+		if stranger < 0 and not pop.IsKnown(i) and not gen._bg.has(i):
+			stranger = i
 	saves.save_game()
 	gen.load_population({})
 	check(not pop.Person(row).state.memory.any(func(e: Dictionary) -> bool: return e.about == "player") if gen.population == pop else true, "(a fresh population forgets)")
 	saves.load_game()
 	var loaded: Dictionary = gen.population.Person(row).state
 	check(loaded.memory.any(func(e: Dictionary) -> bool: return e.about == "player"), "after a save + load, the people who remember you still do")
+	var crowd_after: Dictionary = gen.population.CrowdState()
+	var isl_name: String = crowd_before.islands.keys()[0]
+	check(absf(float(crowd_after.islands[isl_name].purse) - float(crowd_before.islands[isl_name].purse)) < 1.0 and crowd_after.roles.size() >= crowd_before.roles.size() - 3,  # (a tick after loading may move a few again)
+		"a save keeps each island's crowd (purse %d -> %d) and every stranger whose job changed (%d -> %d)" % [crowd_before.islands[isl_name].purse, crowd_after.islands[isl_name].purse, crowd_before.roles.size(), crowd_after.roles.size()])
+	check(gen.population.Person(stranger).state.life_log.size() > 0, "a stranger has a diary too, told from their island's days")
 
 
 ## Waits with no conversation open and the background tick done (so bodies can come and go).

@@ -260,6 +260,12 @@ static class Program
         Check(meal != null && Convert.ToInt32(meal.First(kv => kv.Key == "fed").Value) > ash.Strangers / 2 && ash.Traders.Sum(t => t.Coins) > shop0,
             "the crowd works, eats its noon meal from the island's shops, and the shopkeepers get paid");
         Check(Math.Abs(ash.Purse - purse0) > 1.0, $"the crowd's purse moves with the day ({purse0:F0} -> {ash.Purse:F0})");
+        var told = ash.All.First(p => !p.Known);
+        pop.Preview(told);
+        var again = told.LifeLog.Select(e => e.Text).ToList();
+        pop.Preview(told);
+        Check(told.LifeLog.Any(e => e.Text.StartsWith("worked as a")) && told.LifeLog.Any(e => e.Text.Contains("meal") || e.Text.Contains("hungry") || e.Text.Contains("borrowed"))
+            && told.LifeLog.Select(e => e.Text).SequenceEqual(again), $"a stranger's diary is told from the crowd's days, the same each time (\"{told.LifeLog.Last().Text}\")");
         // A stranger gets a body: their share of the purse; they leave without knowing you: back into the crowd.
         var s1 = ash.All.First(p => !p.Known);
         double before = ash.Purse;

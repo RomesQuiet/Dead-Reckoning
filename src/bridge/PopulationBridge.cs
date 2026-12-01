@@ -150,13 +150,71 @@ public partial class PopulationBridge : RefCounted
         foreach (var p in _pop.People)
         {
             var st = bodies.ContainsKey(p.Row) ? bodies[p.Row].AsGodotDictionary() : null;
-            if (st == null && !p.Memory.Entries.Any(e => e.About == "player"))
+            if (!p.Known && !(st != null && Remembers(st)))  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
                 continue;
             var d = st != null ? st.Duplicate(true) : State(p);
             d["row"] = p.Row;
             out_.Add(d);
         }
         return out_;
+    }
+
+    /// <summary>For the save file: each island's crowd (purse, meals) and the strangers whose job changed.</summary>
+    public Dictionary CrowdState()
+    {
+        _pop.Finish();
+        var islands = new Dictionary();
+        foreach (var isl in _pop.Islands)
+        {
+            var meals = new Array();
+            foreach (var (day, fed, hungry) in isl.Meals) meals.Add(new Array { day, fed, hungry });
+            islands[isl.Name] = new Dictionary { { "purse", isl.Purse }, { "ate_day", isl.AteDay }, { "last", isl.LastCrowd }, { "meals", meals } };
+        }
+        var roles = new Dictionary();
+        foreach (var p in _pop.People)
+            if (!p.Known && p.Role != p.BornRole)
+                roles[p.Row] = new Array { p.Role, p.SwitchedAt, p.SwitchedFrom };
+        return new Dictionary { { "islands", islands }, { "roles", roles } };
+    }
+
+    public void LoadCrowd(Dictionary d)
+    {
+        _pop.Finish();
+        if (d.ContainsKey("islands") && d["islands"].VariantType == Variant.Type.Dictionary)
+        {
+            var islands = d["islands"].AsGodotDictionary();
+            foreach (var isl in _pop.Islands)
+            {
+                if (!islands.ContainsKey(isl.Name) || islands[isl.Name].VariantType != Variant.Type.Dictionary)
+                    continue;
+                var c = islands[isl.Name].AsGodotDictionary();
+                isl.Purse = LedgerBridge.Get(c, "purse", isl.Purse).AsDouble();
+                isl.AteDay = LedgerBridge.Get(c, "ate_day", isl.AteDay).AsInt64();
+                isl.LastCrowd = LedgerBridge.Get(c, "last", isl.LastCrowd).AsDouble();
+                isl.Meals.Clear();
+                if (c.ContainsKey("meals") && c["meals"].VariantType == Variant.Type.Array)
+                    foreach (var m in c["meals"].AsGodotArray())
+                    {
+                        var a = m.AsGodotArray();
+                        if (a.Count == 3) isl.Meals.Add((a[0].AsInt64(), a[1].AsInt32(), a[2].AsInt32()));
+                    }
+            }
+        }
+        if (d.ContainsKey("roles") && d["roles"].VariantType == Variant.Type.Dictionary)
+        {
+            var roles = d["roles"].AsGodotDictionary();
+            foreach (var k in roles.Keys)
+            {
+                int i = k.AsInt32();
+                var a = roles[k].AsGodotArray();
+                if (i < 0 || i >= _pop.People.Count || a.Count != 3)
+                    continue;
+                var p = _pop.People[i];
+                _pop.ChangeRole(p, a[0].AsString());
+                p.SwitchedAt = a[1].AsDouble();
+                p.SwitchedFrom = a[2].AsString();
+            }
+        }
     }
 
     public void LoadState(Array rows)
@@ -171,7 +229,8 @@ public partial class PopulationBridge : RefCounted
             if (i >= 0 && i < _pop.People.Count)
             {
                 Apply(_pop.People[i], d);
-                _pop.Know(_pop.People[i], true);  // whoever a save kept is known
+                if (d.ContainsKey("role")) _pop.ChangeRole(_pop.People[i], d["role"].AsString());
+                _pop.Know(_pop.People[i], true, false);  // whoever a save kept is known (their household is saved too)
             }
         }
     }
@@ -193,7 +252,7 @@ public partial class PopulationBridge : RefCounted
         var log = new Array();
         foreach (var e in p.LifeLog)
             log.Add(new Dictionary { { "minutes", e.Minutes }, { "text", e.Text }, { "with", e.With } });
-        return new Dictionary { { "coins", p.Coins }, { "debts", debts }, { "goods", goods }, { "life_log", log }, { "ate_day", p.AteDay }, { "memory", mem } };
+        return new Dictionary { { "role", p.Role }, { "coins", p.Coins }, { "debts", debts }, { "goods", goods }, { "life_log", log }, { "ate_day", p.AteDay }, { "memory", mem } };
     }
 
     static void Apply(Sim.Person p, Dictionary d)
@@ -236,6 +295,10 @@ public partial class PopulationBridge : RefCounted
             }
         }
     }
+
+    /// <summary>A body's saved state holds a memory of the player (they'll be known once loaded).</summary>
+    static bool Remembers(Dictionary st) => st.ContainsKey("memory") && st["memory"].VariantType == Variant.Type.Array
+        && st["memory"].AsGodotArray().Any(v => v.VariantType == Variant.Type.Dictionary && v.AsGodotDictionary().ContainsKey("about") && v.AsGodotDictionary()["about"].AsString() == "player");
 
     static string[] Strings(Variant v) => v.AsGodotArray().Select(x => x.AsString()).ToArray();
     static double[] Doubles(Variant v) => v.AsGodotArray().Select(x => x.AsDouble()).ToArray();

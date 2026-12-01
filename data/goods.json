@@ -60,5 +60,5 @@
 	},
 	"switch_chance_per_day": 0.05,
 	"switch_better_by": 1.4,
-	"_jobs": "Jobs react: on their turn, a producer may (switch_chance_per_day) look at what each trade pays on their island (its good's price x output) and switch if another pays switch_better_by times more. A trader with no coins left closes shop (becomes a farmer); an island with no trader gets one (its richest)."
+	"_jobs": "Jobs react: on their turn, a producer may (switch_chance_per_day, up to 3x when another trade pays far more) look at what each trade pays on their island (its good's price x output) and switch if another pays switch_better_by times more. A trader with no coins left closes shop (becomes a farmer); an island with no trader gets one (its richest)."
 }

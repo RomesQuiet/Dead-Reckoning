@@ -58,6 +58,7 @@ namespace Sim
             public long AteDay = -1;  // the last day the crowd had its meal
             public double LastCrowd = -1;  // game minute of the crowd's last step
             public int OutCount;  // strangers with a body right now
+            public readonly List<(long Day, int Fed, int Hungry)> Meals = new List<(long, int, int)>();  // the crowd's last few days (diaries)
             public int Strangers => All.Count - Known.Count - OutCount;
             public double Average => Strangers > 0 ? Math.Max(Purse, 0.0) / Strangers : 0.0;
         }
@@ -98,6 +99,21 @@ namespace Sim
                 isl.Traders.Add(p);
         }
 
+        /// <summary>Sets a job the way the sim does (counts, shops, what they make, wage): saves loading.</summary>
+        public void ChangeRole(Person p, string role)
+        {
+            var isl = IslandOf(p);
+            if (isl == null || role == "" || role == p.Role)
+                return;
+            if (p.Role == "trader")
+                isl.Traders.Remove(p);
+            SetRole(isl, p, role);
+            p.Produces = Producers.TryGetValue(role, out var made) ? made : "";
+            p.Wage = RoleWage.TryGetValue(role, out var w) ? w : 0.0;
+            if (role == "trader" && p.Known)
+                isl.Traders.Add(p);
+        }
+
         static void Reset(Person p)
         {
             p.Memory.Entries.Clear();
@@ -118,6 +134,47 @@ namespace Sim
             p.Coins = Math.Round(isl.Average);
             p.AteDay = isl.AteDay;
             p.Doing = DoingAt(p, _hour);
+            Story(isl, p);
+        }
+
+        /// <summary>A stranger's diary and debts, told from the crowd's days (ADR-003): the same every time you look
+        /// (from the seed and their row), so their life reads like anyone's. Real debts to a known neighbour.</summary>
+        void Story(IslandPeople isl, Person p)
+        {
+            p.LifeLog.Clear();
+            p.Debts = new OrderedMap();
+            var shops = isl.Traders.Where(t => t.Known).ToList();
+            var lenders = isl.Known.Where(k => k.Role != "trader" && TraitRules.Lends(k)).ToList();
+            double food = Living.FoodPrice;
+            foreach (var (day, fed, hungry) in isl.Meals)
+            {
+                double noon = (day - 1) * 1440.0 + 720.0;
+                var rng = new GodotRng((ulong)(p.Row * 7919L + day * 104729L + 17));
+                double hungryShare = fed + hungry > 0 ? (double)hungry / (fed + hungry) : 0.0;
+                if (p.Role != "trader" && p.Role != "")
+                    Living.Write(p, noon - 240.0, Producers.TryGetValue(p.Role, out var made) ? $"worked as a {p.Role}: {made}" : $"worked as a {p.Role}");
+                if (rng.Randf() < hungryShare)
+                {
+                    if (lenders.Count > 0 && rng.Randf() < 0.5)
+                    {
+                        var l = lenders[(int)(rng.Next() % (uint)lenders.Count)];
+                        p.Debts.Set(l.Id, p.Debts.Get(l.Id, 0.0) + food);
+                        Living.Write(p, noon, $"borrowed {(long)food} coins from {l.RealName} for food", l.Id);
+                    }
+                    else
+                        Living.Write(p, noon, "couldn't afford food and went hungry");
+                }
+                else if (shops.Count > 0)
+                {
+                    var t = shops[(int)(rng.Next() % (uint)shops.Count)];
+                    Living.Write(p, noon, $"bought a meal from {t.RealName}", t.Id);
+                }
+                else
+                    Living.Write(p, noon, "cooked a meal at home");
+            }
+            if (p.SwitchedAt >= 0 && Producers.ContainsKey(p.Role) && Producers.ContainsKey(p.SwitchedFrom))
+                Living.Write(p, p.SwitchedAt, $"took up work as a {p.Role}: {Producers[p.Role]} pays better than {Producers[p.SwitchedFrom]} here");
+            p.LifeLog.Sort((a, b) => a.Minutes.CompareTo(b.Minutes));
         }
 
         /// <summary>A stranger gets a body: their share of the crowd purse goes into their pocket.</summary>
@@ -126,8 +183,8 @@ namespace Sim
             var isl = IslandOf(p);
             if (p.Known || p.Out || isl == null)
                 return;
-            Preview(p);
             Reset(p);
+            Preview(p);  // (after the reset: the diary and debts their story gives them stay with the body)
             isl.Purse -= p.Coins;
             isl.OutCount++;
             p.Out = true;
@@ -152,7 +209,7 @@ namespace Sim
 
         /// <summary>From now on simulated as themselves, with their household (family gossip needs both).
         /// keepCoins: their purse is already theirs (a body's, or a save's); else they take the crowd's average.</summary>
-        public void Know(Person p, bool keepCoins = false)
+        public void Know(Person p, bool keepCoins = false, bool household = true)
         {
             var isl = IslandOf(p);
             if (p.Known || isl == null)
@@ -171,9 +228,10 @@ namespace Sim
             p.Known = true;
             p.LastUpdate = -1;
             AddKnown(isl, p);
-            foreach (var f in p.Family)
-                if (f.StartsWith("bg_") && int.TryParse(f.Substring(3), out int row) && row < People.Count && People[row].Handle == null)
-                    Know(People[row]);
+            if (household)
+                foreach (var f in p.Family)
+                    if (f.StartsWith("bg_") && int.TryParse(f.Substring(3), out int row) && row < People.Count && People[row].Handle == null)
+                        Know(People[row]);
         }
 
         /// <summary>Back into the crowd (cache clearing): purse to the crowd, details gone, identity kept.</summary>
@@ -306,6 +364,10 @@ namespace Sim
 
         double _hour = 8.0;
 
+        /// <summary>Chance a day to switch: the bigger the pay gap, the faster people move (up to 3x; a famine moves people).</summary>
+        static double Urge(double best, double mine) =>
+            Market.Spec.SwitchChancePerDay * Math.Clamp(best / Math.Max(mine * Market.Spec.SwitchBetterBy, 1e-9), 1.0, 3.0);
+
         /// <summary>Share of the strangers at work at this hour (work starts 6-9, ten hours, not over the noon meal).</summary>
         static double WorkShare(double hour)
         {
@@ -381,6 +443,9 @@ namespace Sim
                     t.Coins += fed * foodPrice / shops.Count;
                     t.Goods.Set("food", Math.Max(t.Goods.Get("food", 0.0) - (double)fed / shops.Count, 0.0));
                 }
+                isl.Meals.Add((d + 1, fed, n - fed));
+                if (isl.Meals.Count > 4)
+                    isl.Meals.RemoveAt(0);
                 events.Add(new LivingEvent().Add("kind", "crowd_meal").Add("island", isl.Name).Add("fed", fed).Add("hungry", n - fed));
             }
             // Jobs react, like a person's turn: producers drift to the trade that pays clearly better here.
@@ -391,7 +456,7 @@ namespace Sim
             {
                 if (role == best || pay[best] < pay[role] * spec.SwitchBetterBy)
                     continue;
-                double expected = Count(role) * spec.SwitchChancePerDay * Math.Min(span, 24.0) / 24.0;
+                double expected = Count(role) * Urge(pay[best], pay[role]) * Math.Min(span, 24.0) / 24.0;
                 int moves = (int)expected + (rng.Randf() < expected - Math.Floor(expected) ? 1 : 0);
                 int moved = 0;
                 int limit = moves * 4 * Math.Max(isl.All.Count / Math.Max(Count(role), 1), 1);  // enough random looks to find that many of a rare job
@@ -400,6 +465,8 @@ namespace Sim
                     var p = isl.All[(int)(rng.Next() % (uint)isl.All.Count)];
                     if (p.Known || p.Out || p.Role != role)
                         continue;
+                    p.SwitchedAt = minutes;
+                    p.SwitchedFrom = role;
                     SetRole(isl, p, best);
                     p.Produces = Producers[best];
                     p.Wage = RoleWage.TryGetValue(best, out var bw) ? bw : 0.0;
@@ -421,7 +488,7 @@ namespace Sim
             {
                 if (!p.Background || p.Handle != null || !Producers.ContainsKey(p.Role) || p.Role == best)
                     continue;
-                if (rng.Randf() >= spec.SwitchChancePerDay * Math.Min(p.Elapsed, 24.0) / 24.0 || pay[best] < pay[p.Role] * spec.SwitchBetterBy)
+                if (pay[best] < pay[p.Role] * spec.SwitchBetterBy || rng.Randf() >= Urge(pay[best], pay[p.Role]) * Math.Min(p.Elapsed, 24.0) / 24.0)
                     continue;
                 string was = Producers[p.Role];
                 Living.Write(p, minutes, $"took up work as a {best}: {Producers[best]} pays better than {was} here");
@@ -505,7 +572,7 @@ namespace Sim
                     r ??= new RoleSpec();
                     var p = new Person
                     {
-                        Id = $"bg_{pop.People.Count}", Row = pop.People.Count, Background = true, Island = isl.Name, Role = role, Known = role == "trader",
+                        Id = $"bg_{pop.People.Count}", Row = pop.People.Count, Background = true, Island = isl.Name, Role = role, BornRole = role, Known = role == "trader",
                         RealName = $"{spec.FirstNames[rng.Next() % (uint)spec.FirstNames.Length]} {spec.LastNames[rng.Next() % (uint)spec.LastNames.Length]}",
                         Coins = Math.Round(rng.RandfRange((float)r.Coins[0], (float)r.Coins[1])), Wage = r.Wage, Produces = r.Produces, HomeY = at.Height,
                         StartWork = rng.RandiRange(6, 9),
