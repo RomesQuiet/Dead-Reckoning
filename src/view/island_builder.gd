@@ -189,6 +189,7 @@ func _tree(p: Dictionary) -> void:
 	crown.radius = 1.6
 	crown.height = 2.8
 	_mesh(body, crown, Vector3(0, 3.4, 0), "#2f7d32")
+	preload("res://src/view/assets.gd").dress(body, "tree", hash(p.pos))  # a real tree model if a pack gives one
 
 
 func _path(p: Dictionary) -> void:

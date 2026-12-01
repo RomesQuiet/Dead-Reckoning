@@ -19,6 +19,7 @@ var values: Dictionary = DEFAULTS.duplicate()
 
 
 func _enter_tree() -> void:
+	get_tree().root.theme = preload("res://src/view/ui_theme.gd").make()  # one look for all UI
 	for locale: String in LANGUAGES:
 		var table := Translation.new()
 		table.locale = locale

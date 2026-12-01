@@ -47,6 +47,8 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		var bare := Terrain.new([island])  # the ground before any town flattens it
 		island.towns = [{"pos": [town_pos.x, town_pos.y], "radius": town_r, "height": maxf(bare.height(town_pos.x, town_pos.y), 2.5), "kind": "town", "houses": town_houses}]
 		island.dock = [coast.x, coast.y]
+		island.culture = culture(config, biome_id, int(island.seed))
+		island.culture_name = String(config.get("cultures", {}).get(island.culture, {}).get("name", ""))
 		# Hamlets inland: more on bigger islands.
 		var extra := int(round((spot.radius - 250.0) / float(config.settlement_every) * float(t.settlements) * rng.randf_range(0.7, 1.3)))
 		for h in maxi(extra, 0):
@@ -62,7 +64,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 			var town: Dictionary = island.towns[k]
 			var kind: Dictionary = t[town.kind]
 			var at := Vector2(town.pos[0], town.pos[1])
-			var houses := _houses(rng, at, float(town.radius), float(town.height), int(town.houses), "%d_%d" % [i, k])
+			var houses := _houses(rng, at, float(town.radius), float(town.height), int(town.houses), "%d_%d" % [i, k], config.get("cultures", {}).get(island.culture, {}))
 			props += houses
 			if town.kind == "town":
 				props += _square(rng, at, float(town.radius), float(town.height), kind, i, island.name)
@@ -279,7 +281,18 @@ static func _island_name(rng: RandomNumberGenerator, config: Dictionary) -> Stri
 
 
 ## Houses in rings round the square (the inner ring first), each facing the middle.
-static func _houses(rng: RandomNumberGenerator, town: Vector2, town_r: float, y: float, n: int, tag: String) -> Array:
+## An island's culture (data/worldgen.json "cultures"): one that fits its biome, picked from its own seed (no rng
+## draw, so the rest of the world stays the same). Diversity: whitewash, thatch, timber, adobe, blackstone...
+static func culture(config: Dictionary, biome: String, island_seed: int) -> String:
+	var all: Array = config.get("cultures", {}).keys().filter(func(k: String) -> bool: return not k.begins_with("_"))
+	var fit: Array = all.filter(func(k: String) -> bool: return biome in config.cultures[k].get("biomes", []))
+	var pool: Array = fit if not fit.is_empty() else all
+	return pool[absi(island_seed) % pool.size()] if not pool.is_empty() else ""
+
+
+static func _houses(rng: RandomNumberGenerator, town: Vector2, town_r: float, y: float, n: int, tag: String, look: Dictionary = {}) -> Array:
+	var walls: Array = look.get("walls", ["#b08a64", "#b89f7a", "#93ab95", "#b8946a", "#c9b79a", "#9c7b5b"])
+	var roofs: Array = look.get("roofs", ["#b5523b", "#3b6fb5", "#6a4a8c", "#5b7d3a", "#8c3b3b"])
 	var out: Array = []
 	var ring := town_r * 0.45
 	var start := rng.randf() * TAU
@@ -292,7 +305,7 @@ static func _houses(rng: RandomNumberGenerator, town: Vector2, town_r: float, y:
 			var face := rad_to_deg(atan2(town.x - p.x, town.y - p.y))
 			var size := [rng.randi_range(7, 10), rng.randf_range(3.5, 4.5), rng.randi_range(7, 10)]  # rooms you walk into (island_builder.gd)
 			out.append({"type": "house", "name": "GenHouse%s_%d" % [tag, out.size()], "pos": [p.x, p.y], "y": y, "size": size, "rot": face,
-				"color": ["#b08a64", "#b89f7a", "#93ab95", "#b8946a", "#c9b79a", "#9c7b5b"][rng.randi() % 6], "roof": ["#b5523b", "#3b6fb5", "#6a4a8c", "#5b7d3a", "#8c3b3b"][rng.randi() % 5]})
+				"color": walls[rng.randi() % walls.size()], "roof": roofs[rng.randi() % roofs.size()]})
 		ring += 15.0
 		start += 0.4
 	return out

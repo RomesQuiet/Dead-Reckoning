@@ -56,6 +56,26 @@
 		"swamp": {
 			"timber": 0.8,
 			"cloth": 0.7
+		},
+		"savanna": {
+			"timber": 0.7,
+			"cloth": 1.5
+		},
+		"highland": {
+			"timber": 1.1,
+			"iron": 1.8
+		},
+		"blossom": {
+			"timber": 1.2,
+			"cloth": 1.6
+		},
+		"badlands": {
+			"timber": 0.3,
+			"iron": 2.0
+		},
+		"jungle": {
+			"timber": 2.0,
+			"cloth": 0.9
 		}
 	},
 	"switch_chance_per_day": 0.05,

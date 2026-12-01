@@ -1251,6 +1251,263 @@
 			},
 			"rock_above": 0.55,
 			"top_above": 2.0
+		},
+		"savanna": {
+			"weight": 2,
+			"peak_mult": 0.8,
+			"density": 8,
+			"flora": {
+				"acacia": 4,
+				"drybush": 4,
+				"grass": 6,
+				"rock": 1,
+				"bush": 1
+			},
+			"colors": {
+				"wet": "#a8955f",
+				"sand": "#dcc58a",
+				"low": "#b8a54a",
+				"high": "#9a8a3e",
+				"patch": "#c9b65a",
+				"rock": "#9a8270",
+				"top": "#9a8270"
+			},
+			"rock_above": 0.6,
+			"top_above": 2.0
+		},
+		"highland": {
+			"weight": 1,
+			"peak_mult": 1.8,
+			"density": 10,
+			"flora": {
+				"pine": 4,
+				"rock": 4,
+				"grass": 5,
+				"flowers": 2,
+				"bush": 1
+			},
+			"colors": {
+				"wet": "#8f8a70",
+				"sand": "#bdb38c",
+				"low": "#5f8f4a",
+				"high": "#4a6e3e",
+				"patch": "#7fa860",
+				"rock": "#7d7b76",
+				"top": "#f2f4f6"
+			},
+			"rock_above": 0.45,
+			"top_above": 0.85
+		},
+		"blossom": {
+			"weight": 1,
+			"peak_mult": 1.0,
+			"density": 14,
+			"flora": {
+				"blossom": 5,
+				"round": 2,
+				"flowers": 5,
+				"grass": 4,
+				"rock": 1
+			},
+			"colors": {
+				"wet": "#b5a275",
+				"sand": "#e3d2a0",
+				"low": "#6dbb55",
+				"high": "#4f9a45",
+				"patch": "#e9a8c8",
+				"rock": "#8f8a86",
+				"top": "#8f8a86"
+			},
+			"rock_above": 0.55,
+			"top_above": 2.0
+		},
+		"badlands": {
+			"weight": 1,
+			"peak_mult": 1.2,
+			"density": 7,
+			"flora": {
+				"rock": 5,
+				"dead": 2,
+				"drybush": 4,
+				"cactus": 2
+			},
+			"colors": {
+				"wet": "#a06a48",
+				"sand": "#d49a68",
+				"low": "#b8673e",
+				"high": "#9a4e2e",
+				"patch": "#c88a5a",
+				"rock": "#8a4a32",
+				"top": "#c9a27a"
+			},
+			"rock_above": 0.4,
+			"top_above": 0.8
+		},
+		"jungle": {
+			"weight": 2,
+			"peak_mult": 1.1,
+			"density": 20,
+			"flora": {
+				"jungle": 6,
+				"palm": 3,
+				"bush": 6,
+				"reeds": 2,
+				"flowers": 2,
+				"grass": 2
+			},
+			"colors": {
+				"wet": "#8c8058",
+				"sand": "#d6c38e",
+				"low": "#2f8a32",
+				"high": "#1f6a2a",
+				"patch": "#3fa040",
+				"rock": "#6f7266",
+				"top": "#6f7266"
+			},
+			"rock_above": 0.6,
+			"top_above": 2.0
+		}
+	},
+	"cultures": {
+		"_doc": "Island cultures (diversity): how a town looks. Each island picks one that fits its biome (else any), from its own seed. walls/roofs: house colours.",
+		"harbour": {
+			"name": "Harbour folk",
+			"biomes": [
+				"temperate",
+				"autumn",
+				"swamp"
+			],
+			"walls": [
+				"#b08a64",
+				"#b89f7a",
+				"#93ab95",
+				"#b8946a",
+				"#c9b79a",
+				"#9c7b5b"
+			],
+			"roofs": [
+				"#b5523b",
+				"#3b6fb5",
+				"#6a4a8c",
+				"#5b7d3a",
+				"#8c3b3b"
+			]
+		},
+		"whitewash": {
+			"name": "Whitewashed coast",
+			"biomes": [
+				"tropical",
+				"blossom",
+				"desert",
+				"savanna"
+			],
+			"walls": [
+				"#f2efe6",
+				"#ece6d8",
+				"#f5f2ea",
+				"#e8e2d2",
+				"#f0ead9",
+				"#e6e0d0"
+			],
+			"roofs": [
+				"#2f6fb5",
+				"#3a86c8",
+				"#1f5a96",
+				"#5aa0d8",
+				"#b5523b"
+			]
+		},
+		"thatch": {
+			"name": "Thatch villages",
+			"biomes": [
+				"tropical",
+				"jungle",
+				"savanna",
+				"swamp"
+			],
+			"walls": [
+				"#a8865a",
+				"#b8955f",
+				"#9c7a4e",
+				"#c2a06a",
+				"#8f6f48",
+				"#b08f60"
+			],
+			"roofs": [
+				"#c9b06a",
+				"#d8bf78",
+				"#b89c55",
+				"#a88d4a",
+				"#cdb472"
+			]
+		},
+		"northern": {
+			"name": "Northern timber",
+			"biomes": [
+				"snowy",
+				"highland",
+				"autumn"
+			],
+			"walls": [
+				"#5e4632",
+				"#6b513a",
+				"#4f3b2a",
+				"#7a5c40",
+				"#584232",
+				"#665040"
+			],
+			"roofs": [
+				"#4a5058",
+				"#3c4248",
+				"#5a6068",
+				"#2f3438",
+				"#6a4a3a"
+			]
+		},
+		"adobe": {
+			"name": "Adobe towns",
+			"biomes": [
+				"desert",
+				"badlands",
+				"savanna"
+			],
+			"walls": [
+				"#d4a070",
+				"#c98f5e",
+				"#deb080",
+				"#c0855a",
+				"#d8a878",
+				"#cc9466"
+			],
+			"roofs": [
+				"#a8502e",
+				"#b85e36",
+				"#964628",
+				"#c06a3e",
+				"#8a4024"
+			]
+		},
+		"blackstone": {
+			"name": "Blackstone folk",
+			"biomes": [
+				"volcanic",
+				"highland"
+			],
+			"walls": [
+				"#3a3a3e",
+				"#44444a",
+				"#2f2f33",
+				"#4f4c4a",
+				"#38363a",
+				"#46423f"
+			],
+			"roofs": [
+				"#a8322a",
+				"#c0392b",
+				"#8c2a22",
+				"#d0502e",
+				"#7a2a24"
+			]
 		}
 	}
 }

@@ -242,6 +242,8 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 		var p: Dictionary = places[i]
 		var known: bool = p.id in World.visited
 		var text: String = ("▶ " if i == _selected else "   ") + (p.name if known else tr("??? (not visited)"))
+		if known and p.has("biome"):  # what you saw: the land and the kind of town (diversity)
+			text += "  (%s%s)" % [tr(String(p.biome)), ", " + tr(String(p.culture_name)) if p.get("culture_name", "") != "" else ""]
 		var gen := _gen()
 		if known and World.seen.has(p.id):  # what you SAW there, last time (nobody tells the map what changed since)
 			var r: Dictionary = World.seen[p.id]

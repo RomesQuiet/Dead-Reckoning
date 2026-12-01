@@ -31,6 +31,7 @@ func _ready() -> void:
 		mi.visibility_range_end = 1500.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+	preload("res://src/view/assets.gd").dress(self, "ship_merchant", hash(name))  # a real ship model if a pack gives one
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.fixed_size = true

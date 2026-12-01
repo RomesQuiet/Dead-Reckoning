@@ -129,3 +129,4 @@ func _model() -> void:
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		mi.material_override = mat
 		add_child(mi)
+	preload("res://src/view/assets.gd").dress(self, "ship_navy", hash(name))  # a real ship model if a pack gives one

@@ -1,0 +1,22 @@
+{
+	"_doc": "3D asset slots (src/view/assets.gd). Each slot lists model files (.glb/.gltf, CC0 only, licence kept next to them in assets/models/<pack>/). Missing or empty = the blockout shape is drawn instead, so the game always runs. A thing picks one file by its own seed, so the same ship/tree always looks the same. scale/y/yaw fit a model to the blockout's size and facing. flora_<kind> slots replace plants (drawn as one MultiMesh per kind: the model's first mesh is used).",
+	"slots": {
+		"ship_merchant": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
+		"ship_pirate": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
+		"ship_navy": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
+		"tree": {"files": [], "scale": 1.0, "y": 0.0, "yaw": 0.0},
+		"flora_round": {"files": [], "scale": 1.0},
+		"flora_autumn": {"files": [], "scale": 1.0},
+		"flora_pine": {"files": [], "scale": 1.0},
+		"flora_snowpine": {"files": [], "scale": 1.0},
+		"flora_palm": {"files": [], "scale": 1.0},
+		"flora_dead": {"files": [], "scale": 1.0},
+		"flora_cactus": {"files": [], "scale": 1.0},
+		"flora_rock": {"files": [], "scale": 1.0},
+		"flora_bush": {"files": [], "scale": 1.0},
+		"flora_drybush": {"files": [], "scale": 1.0},
+		"flora_grass": {"files": [], "scale": 1.0},
+		"flora_flowers": {"files": [], "scale": 1.0},
+		"flora_reeds": {"files": [], "scale": 1.0}
+	}
+}

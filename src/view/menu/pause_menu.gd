@@ -46,6 +46,7 @@ func _page(which: String) -> void:
 		_root.queue_free()
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.theme = get_tree().root.theme  # (a CanvasLayer doesn't pass the window's theme down)
 	add_child(_root)
 	match which:
 		"main":

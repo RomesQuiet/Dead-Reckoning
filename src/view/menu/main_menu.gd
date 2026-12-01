@@ -20,6 +20,12 @@ func _build() -> void:
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)
 	var v := MenuUI.panel(_main, "Dead Reckoning")  # the title: a name, never translated
+	var sub := Label.new()
+	sub.text = tr("An open sea that remembers you")
+	sub.theme_type_variation = "Tag"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sub)
+	preload("res://src/view/ui_theme.gd").tag(_main)
 	if SaveGame.latest_slot() != "":
 		MenuUI.button(v, tr("Continue"), continue_game).grab_focus.call_deferred()
 	var new_button := MenuUI.button(v, tr("New game"), _show_new_world)

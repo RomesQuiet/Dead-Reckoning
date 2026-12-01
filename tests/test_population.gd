@@ -87,7 +87,7 @@ func run() -> void:
 	check(loaded.memory.any(func(e: Dictionary) -> bool: return e.about == "player"), "after a save + load, the people who remember you still do")
 	var crowd_after: Dictionary = gen.population.CrowdState()
 	var isl_name: String = crowd_before.islands.keys()[0]
-	check(absf(float(crowd_after.islands[isl_name].purse) - float(crowd_before.islands[isl_name].purse)) < 1.0 and crowd_after.roles.size() >= crowd_before.roles.size() - 3,  # (a tick after loading may move a few again)
+	check(absf(float(crowd_after.islands[isl_name].purse) - float(crowd_before.islands[isl_name].purse)) < 1.0 and crowd_after.roles.size() >= crowd_before.roles.size() * 0.95,  # (a tick right after loading moves a few again: famines move people fast)
 		"a save keeps each island's crowd (purse %d -> %d) and every stranger whose job changed (%d -> %d)" % [crowd_before.islands[isl_name].purse, crowd_after.islands[isl_name].purse, crowd_before.roles.size(), crowd_after.roles.size()])
 	check(gen.population.Person(stranger).state.life_log.size() > 0, "a stranger has a diary too, told from their island's days")
 

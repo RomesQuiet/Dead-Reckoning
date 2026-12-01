@@ -12,6 +12,11 @@ var _guard_bar: ProgressBar
 
 
 func _ready() -> void:
+	theme_type_variation = "HudPanel"  # (src/view/ui_theme.gd)
+	for c in get_parent().get_children():  # a CanvasLayer doesn't pass the window's theme down: give it to each panel
+		if c is Control:
+			c.theme = get_tree().root.theme
+	preload("res://src/view/ui_theme.gd").tag.call_deferred(get_parent())  # "alpha" corner tag
 	_hp_bar = _bar(Color(0.85, 0.2, 0.2), 0)
 	_guard_bar = _bar(Color(0.3, 0.55, 0.95), 1)
 

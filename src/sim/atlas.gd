@@ -23,7 +23,7 @@ static func places(generated_islands: Array, with_starter: bool = false) -> Arra
 		var isl: Dictionary = generated_islands[i]
 		var town: Dictionary = isl.towns[0]
 		out.append({"id": isl.get("id", "gen_%d" % i), "name": isl.name, "center": Vector2(isl.pos[0], isl.pos[1]), "radius": float(isl.radius),
-			"arrive": Vector2(town.pos[0], town.pos[1])})
+			"arrive": Vector2(town.pos[0], town.pos[1]), "biome": isl.get("biome", ""), "culture_name": isl.get("culture_name", "")})
 	return out
 
 
