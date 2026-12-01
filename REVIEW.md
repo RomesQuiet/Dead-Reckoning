@@ -2,7 +2,7 @@
 
 Review v4, 2026-12-01, by Claude at the developer's request. v1–v3 were on 2026-11-30. This is an AI review, not a user decision: decisions go in PROJECT_SPEC.md §9, detailed milestones in ROADMAP.md, design decisions in docs/adr/.
 
-**Status: everything works.** All tests touching today's changes pass (C# checks plus the sea-fight, piracy, population, errands, faction and market tests). The last full run (2026-12-01) passed after one test-timing fix. In the real window: town 28, sea 79, hamlet 60, a sea fight 44 FPS on the hot 2017 dev Mac.
+**Status: everything works.** The full suite passes after the crew change (2026-12-01, 10 minutes: 33 Godot test files plus the C# checks). In the real window: town 28, sea 79, hamlet 60, a sea fight 44 FPS on the hot 2017 dev Mac.
 
 Size: 58 commits, about 12,000 lines of code (GDScript for the game, C# for the simulation), 33 Godot test files plus 45 fast C# checks.
 
