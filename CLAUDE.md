@@ -6,7 +6,7 @@ These .md files are the project's memory across sessions and devices. At the end
 
 - Vision/constraints: `PROJECT_SPEC.md` (Sections 1-2 = confirmed facts; the rest = proposals).
 - Plan of record: `ROADMAP.md` (milestones, "done when", the gate every milestone must pass).
-- Resume point: `NEXT.md`.
+- Resume point: `NEXT.md`. Short-term order of work: `DEV_PLAN.md`.
 
 ## How we work (confirmed by the developer)
 - **Claude builds everything** (scenes, scripts, data). The developer only reviews: Claude says what should be visible/how to test it, then the developer checks.
