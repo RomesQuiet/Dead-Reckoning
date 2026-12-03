@@ -170,6 +170,7 @@ func _place_at_start() -> void:
 	var boat := get_parent().get_node_or_null("Boat")
 	var dock := find_child("StartDock", false, false)
 	if player and boat and dock:
+		boat.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.5)  # the dock's water half: its shore end is land, and mooring uses the nearest point
 		player.moor_at_dock(boat, dock)
 		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
