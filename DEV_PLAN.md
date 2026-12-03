@@ -19,7 +19,7 @@ Written 2026-12-03. Plan of record stays `ROADMAP.md`; this is the short-term or
 - Optional: tie the outfit to the job (peasant for fishers and farmers, ranger for navigators and thugs).
 - Done when: two islands of different cultures look different in a screenshot.
 
-## Step 3: Performance check (small)
+## Step 3: Performance check (small) ✅ done 2026-12-03: full suite passes (test_ai_talk only exceeds its 120 s limit); start town, same moment: high people ~485-492k triangles / 650-690 draw calls; low (KayKit) ~359-394k triangles / 795-820 draw calls. Low saves ~22% triangles but costs ~20% more draw calls (KayKit models have many parts): merging their meshes would be the next win. `PEOPLE_DETAIL=low|high` env var works in any probe.
 - Rerun the full suite (`tests/run_all.sh`) on a cool Mac.
 - Compare "Frame cost" at the same moment for high and low people detail; record the numbers in CLAUDE.md.
 - If still heavy: LODs for the cut-out heads, fewer bodies near you (crowds setting), simpler far plants.

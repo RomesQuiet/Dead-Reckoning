@@ -1,5 +1,6 @@
 # Next (resume note)
 
+- **2026-12-03 (Step 3 done):** frame cost numbers are in DEV_PLAN.md. Developer's order of work next: textures, bugs he noticed (ask him for the list), UI design, refine the player's interaction with the world, then refine combat.
 - **2026-12-03 (finance):** `FINANCE.md` = market, price (19,99 EUR), scenarios, Portugal legal checklist; REVIEW.md has a v5 note. Full suite: all pass except test_ai_talk exceeding the 120 s limit (its checks pass).
 - **2026-12-03 (later):** DEV_PLAN Step 1 done: first names follow the body's sex (`female_first_names` in worldgen.json; C# crowd + GDScript named people), Quaternius people are matte (no metal sheen) and get a natural hair colour by name hash (the pack's hair texture is grey). Faces only look cold/dark when backlit (ambient only) - that's the lighting, not the model. Close-up probe: `tests/probe_people.gd`. Step 2 done too: each culture in worldgen.json has a `cloth` tint multiplied onto outfits (`WorldGen`/`world_gen.cloth_of(island)` -> stats.cloth -> `Rig.attach`); probe `tests/probe_people.gd -- prefix <island index>`. Skipped: outfit by job. Next: DEV_PLAN Step 3 (full suite on a cool Mac + frame cost high vs low people detail).
 

@@ -47,6 +47,8 @@ Do not put your own money beyond the 100 USD fee and a PC test into it. The cost
 6. **Consumer/data law (EU):** refunds and the 2-year digital-content guarantee are handled by Steam's terms; you collect no personal data (no accounts, offline AI) so GDPR duties are minimal. Keep it that way: no analytics or online features without a privacy policy (needed for online co-op later).
 7. **Export/open source:** the repo contains the game; if it stays public on GitHub, anyone can copy it. Make it private before the store page, or accept the risk.
 
+8. **Code written by an AI assistant (confirm with a lawyer).** Anthropic's terms let you use the output commercially. In EU copyright only a human's "own intellectual creation" is protected, so purely machine-written code may be weakly protected on its own; the game as a whole (your design, world rules, data, story, choices, selection and review) is yours. Steam's AI disclosure is about AI-made content shipped in the game (art, audio, text, live-generated talk), not about coding assistance (confirm in the store form). Keep the repo history and the docs: they show your direction and decisions.
+
 ## 7. Recommendation
 1. Keep 19,99 EUR; launch in **Early Access** only after a free demo and 7,000+ wishlists.
 2. Spend the next effort on what sells: **a hook (the mystery), looks, music, a 60-second trailer**, then wishlists (page up as early as the name is safe).
