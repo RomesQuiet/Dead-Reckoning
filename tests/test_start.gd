@@ -16,7 +16,7 @@ func run() -> void:
 	var quests: Node = root.get_node("Quests")
 	await wait(60)
 	var start: Dictionary = gen.world.islands[0]
-	check(start.get("id") == "start" and start.radius >= 200.0 and start.radius <= 260.0, "you start on a generated island a few minutes across (%.0f m across)" % (start.radius * 2.0))
+	check(start.get("id") == "start" and start.radius >= 260.0 and start.radius <= 330.0, "you start on a generated island a few minutes across (%.0f m across)" % (start.radius * 2.0))
 	check(main.get_node_or_null("Mira") == null and main.get_node_or_null("StartIsland") == null, "no hand-made islands or cast in the real game")
 	check(player.is_on_floor() and Vector2(player.global_position.x, player.global_position.z).length() < start.radius, "you stand on the start island (y=%.2f)" % player.global_position.y)
 	var first: Dictionary = gen.world.islands[1]
@@ -48,6 +48,8 @@ func run() -> void:
 	# Nothing over their heads until you find out: by talking (name) or by seeing what they do (traits).
 	check(not mentor._label.text.contains(mentor.real_name) and not brute._label.text.contains(brute.real_name), "names don't show over people you haven't talked to (\"%s\" / \"%s\")" % [mentor._label.text, brute._label.text])
 	brute.set_physics_process(false)
+	brute.visible = true  # his beach is 200+ m from town on the real-scale island: the world had hidden him there
+	brute.memory.now = maxf(brute.memory.now, 0.0)  # (frozen there, he never thought: no clock yet)
 	var cam := player.get_viewport().get_camera_3d()
 	var ahead := -cam.global_basis.z
 	ahead = Vector3(ahead.x, 0, ahead.z).normalized()

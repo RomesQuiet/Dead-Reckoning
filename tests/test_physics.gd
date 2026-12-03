@@ -22,13 +22,13 @@ func run() -> void:
 	player.health.heal_full()
 	await wait(30)
 
-	# 1. Player can't walk through the boat. Boat (z -35..-31) sits in the water north of StartIsland.
-	player.global_position = Vector3(0, -1.0, -39)
+	# 1. Player can't walk through the boat. Boat (z -38.5..-31.5, 7 m real-scale sloop) sits in the water north of StartIsland.
+	player.global_position = Vector3(0, -1.0, -42)
 	Input.action_press("move_back")  # camera faces -Z, so "back" walks toward +Z
 	await wait(180)
 	Input.action_release("move_back")
 	var z := player.global_position.z
-	check(z > -36.0 and z < -35.0, "player is blocked by the boat hull (z=%.2f)" % z)
+	check(z > -39.2 and z < -38.5, "player is blocked by the boat hull (z=%.2f)" % z)
 
 	# 2. Boat can't sail into an island, and loses its speed when it hits.
 	boat.rotation.y = PI  # bow toward StartIsland (+Z)
@@ -36,7 +36,7 @@ func run() -> void:
 	Input.action_press("move_forward")
 	await wait(240)
 	var bz := boat.global_position.z
-	check(bz > -32.3 and bz < -31.5, "boat stops at the shore (z=%.2f)" % bz)
+	check(bz > -33.8 and bz < -33.0, "boat stops at the shore (z=%.2f)" % bz)
 	check(absf(boat._speed) < 1.0, "boat loses speed against land (%.2f)" % boat._speed)
 	Input.action_release("move_forward")
 	player._toggle_boat()

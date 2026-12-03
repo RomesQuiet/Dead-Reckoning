@@ -76,7 +76,7 @@ func run() -> void:
 			break
 	Input.action_release("move_forward")
 	await wait(5)
-	check(boat.hull == stats.hull and boat.global_position.distance_to(Vector3(0, -0.3, -33)) < 0.5, "the wreck is towed back to its start, repaired")
+	check(boat.hull == stats.hull and boat.global_position.distance_to(Vector3(0, -0.3, -35)) < 0.5, "the wreck is towed back to its start, repaired")
 	check(player._boat == null and player.global_position.length() < 1.0, "and you are back at the start, off the boat (boat=%s pos=%s)" % [player._boat, player.global_position])
 
 	# 6. Docking: get off next to the Start dock (x=-16, z -23..-38) -> moored alongside, you on the dock.
@@ -87,7 +87,7 @@ func run() -> void:
 	boat.hull = 50.0
 	player._toggle_boat()  # get off near the dock
 	await wait(30)
-	check(boat.moored and absf(boat.global_position.x - (-16.0 - 1.25 - 1.4)) < 0.1, "the boat ties up alongside the dock (x=%.2f)" % boat.global_position.x)
+	check(boat.moored and absf(boat.global_position.x - (-16.0 - 1.25 - 1.8)) < 0.1, "the boat ties up alongside the dock (x=%.2f)" % boat.global_position.x)
 	check(player.is_on_floor() and absf(player.global_position.y) < 0.1 and absf(player.global_position.x + 16.0) < 0.6, "you step onto the dock (y=%.2f)" % player.global_position.y)
 	await wait(120)
 	check(boat.hull > 60.0, "a moored boat gets repaired (%d%%)" % int(boat.hull))

@@ -76,7 +76,7 @@ func _physics_process(delta: float) -> void:
 
 
 func hit_radius() -> float:
-	return 5.0
+	return 9.5
 
 
 func hit(damage: int, by_player: bool) -> void:

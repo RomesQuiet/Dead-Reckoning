@@ -70,7 +70,7 @@ func _place() -> void:
 # ---------------------------------------------------------------- ADR-002: fights
 
 func hit_radius() -> float:
-	return 4.5
+	return 10.0
 
 
 ## Its speed over the sea (m per real second: 1 game minute each), for gunners to lead it. Zero while held.

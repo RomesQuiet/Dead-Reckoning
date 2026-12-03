@@ -5,8 +5,8 @@
 		8
 	],
 	"island_radius": [
-		400,
-		1600
+		500,
+		2000
 	],
 	"peak_share": [
 		0.04,
@@ -98,10 +98,12 @@
 		"#b7950b"
 	],
 	"models": [
-		"res://assets/models/kaykit/Rogue.glb",
-		"res://assets/models/kaykit/Barbarian.glb",
-		"res://assets/models/kaykit/Knight.glb",
-		"res://assets/models/kaykit/Mage.glb"
+		"res://assets/models/quaternius/outfits/Male_Peasant.gltf",
+		"res://assets/models/quaternius/outfits/Female_Peasant.gltf",
+		"res://assets/models/quaternius/outfits/Male_Peasant.gltf",
+		"res://assets/models/quaternius/outfits/Female_Peasant.gltf",
+		"res://assets/models/quaternius/outfits/Male_Ranger.gltf",
+		"res://assets/models/quaternius/outfits/Female_Ranger.gltf"
 	],
 	"templates": {
 		"village": {
@@ -828,14 +830,14 @@
 	"start": {
 		"_about": "The generated start island (when the Generated node has generate_start = true, the real game): a few minutes to walk across, a light tutorial, at the origin. Its dock faces the nearest other island, which is placed within first_island_within metres so you can see where to sail.",
 		"radius": [
-			200,
-			260
+			260,
+			330
 		],
 		"peak": [
 			12,
 			25
 		],
-		"town_radius": 45,
+		"town_radius": 60,
 		"first_island_within": [
 			450,
 			1100
@@ -849,7 +851,7 @@
 			"id": "start_mentor",
 			"role": "mentor",
 			"dialogue": "res://data/dialogue/mentor.json",
-			"model": "res://assets/models/kaykit/Knight.glb",
+			"model": "res://assets/models/quaternius/outfits/Male_Ranger.gltf",
 			"traits": {
 				"bravery": [
 					0.3,
@@ -936,7 +938,7 @@
 			"id": "start_brute",
 			"role": "brute",
 			"actions": "res://data/ai/brute.json",
-			"model": "res://assets/models/kaykit/Barbarian.glb",
+			"model": "res://assets/models/quaternius/outfits/Male_Peasant.gltf",
 			"traits": {
 				"bravery": [
 					0.9,

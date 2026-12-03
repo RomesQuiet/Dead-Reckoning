@@ -611,7 +611,7 @@ func _patrol_tick() -> void:
 
 # ---------------------------------------------------------------- Piracy (ADR-001: robbing cargo ships)
 
-const BOARD_RANGE := 15.0  ## metres from your boat to a merchant ship you can board
+const BOARD_RANGE := 25.0  ## metres from your boat to a merchant ship you can board
 const FENCE_SHARE := 0.6  ## stolen goods sell for this share of the market price
 const ROB_REP := -20.0  ## with the law of the ship's home island
 const CREW_REP := 10.0  ## with a pirate crew you sail for

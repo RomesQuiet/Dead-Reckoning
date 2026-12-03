@@ -12,7 +12,7 @@ var respawn_point := Vector3.ZERO  ## the real game moves it onto the generated 
 const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
 const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
-const MODEL := "res://assets/models/kaykit/Rogue.glb"
+const MODEL := "res://assets/models/quaternius/outfits/Male_Ranger.gltf"  ## real proportions (developer 2026-12-03: as realistic as we can)
 const PUNCH_ANIMS := ["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Punch_B", "Unarmed_Melee_Attack_Kick"]
 const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
 const Social := preload("res://src/sim/social.gd")
@@ -143,7 +143,7 @@ func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
 	var yaw := atan2(-along.x, -along.z)
 	if (-boat.global_basis.z).dot(along) < 0.0:
 		yaw += PI  # keep the bow pointing the way it already roughly faced
-	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + 1.4), yaw)
+	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + 1.8), yaw)  # half the 2.8 m hull + a gap
 	return on_line + Vector3.UP
 
 
@@ -171,7 +171,7 @@ func _toggle_boat() -> void:
 		var boat := _boat
 		_boat = null
 		boat.driver = null
-		var exit_position := boat.global_position + boat.global_basis.x * 2.0 + Vector3.UP
+		var exit_position := boat.global_position + boat.global_basis.x * 2.3 + Vector3.UP
 		var dock := _dock_near(boat.global_position)
 		if dock:  # tie up alongside the dock and step onto it
 			exit_position = moor_at_dock(boat, dock)
@@ -185,7 +185,7 @@ func _toggle_boat() -> void:
 		return
 
 	for boat: Node3D in get_tree().get_nodes_in_group("boat"):
-		if global_position.distance_to(boat.global_position) < 4.5:
+		if global_position.distance_to(boat.global_position) < 6.0:  # half the 7 m hull + an arm
 			_boat = boat
 			boat.driver = self
 			_dodge_left = 0.0

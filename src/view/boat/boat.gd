@@ -141,7 +141,7 @@ func _squall(flat: Vector2, delta: float) -> void:
 
 
 func hit_radius() -> float:
-	return 3.5
+	return 4.5
 
 
 func hit(damage: int, _by_player: bool) -> void:

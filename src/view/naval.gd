@@ -16,8 +16,8 @@ const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const BALL_SPEED := 35.0  ## m/s, level
 const RELOAD := 3.0  ## seconds between your broadsides
 const GUN_RANGE := 80.0  ## your guns reach this far
-const BOARD_RANGE := 15.0
-const PIRATE_SIGHT := 2000.0  ## a crew's ship is out when you're this close to its hideout
+const BOARD_RANGE := 25.0
+const PIRATE_SIGHT := 700.0  ## a crew's ship is out when you're this far off its hideout's shore (or closer)
 const PIRATE_ROB_RANGE := 1500.0  ## merchant ships passing this close to a hideout may be taken
 const PIRATE_ROB_CHANCE := 0.02  ## per 10-minute tick, for each ship passing
 const SINK_MERCHANT_REP := -30.0
@@ -110,10 +110,10 @@ func _grapple(p: Node3D, s: Node3D) -> void:
 	var deck := StaticBody3D.new()
 	deck.name = "BoardingDeck"
 	_world().add_child(deck)
-	deck.global_transform = Transform3D(s.global_basis, s.global_position + Vector3.UP * 0.6)
+	deck.global_transform = Transform3D(s.global_basis, s.global_position + Vector3.UP * 2.0)  # real-scale deck height
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(3.2, 0.4, 8.0)
+	box.size = Vector3(6.5, 0.4, 18.0)  # a 22 m ship's deck
 	shape.shape = box
 	deck.add_child(shape)
 	# The crew are real people from the ship's home port (the population): names, traits, families, memories. They
@@ -278,7 +278,7 @@ func pirates_tick(p: Node3D) -> void:
 		if home.is_empty():
 			continue
 		var c := Vector2(home.pos[0], home.pos[1])
-		var near: bool = p._boat != null and c.distance_to(Vector2(p.global_position.x, p.global_position.z)) < PIRATE_SIGHT
+		var near: bool = p._boat != null and c.distance_to(Vector2(p.global_position.x, p.global_position.z)) < float(home.radius) + PIRATE_SIGHT
 		if near and not out.has(fid):
 			var ship := PirateShip.new()
 			ship.name = "PirateShip"

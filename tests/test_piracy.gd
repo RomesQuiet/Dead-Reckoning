@@ -19,14 +19,14 @@ func run() -> void:
 	var from_id := ""
 	var to_id := ""
 	for id: String in gen.ledger:
-		if from_id == "" and errands.law_of(gen.ledger[id].name) != "":
+		if from_id == "" and gen.politics.factions.get(errands.law_of(gen.ledger[id].name), {}).get("kind", "") in ["navy", "government", "kingdom"]:  # a law that puts a price on you
 			from_id = id
 	for id: String in gen.ledger:
 		if id != from_id and id != "start":
 			to_id = id
 	check(from_id != "" and to_id != "", "a lawful island ships to another (%s -> %s)" % [from_id, to_id])
 	# Out to sea in your boat, with a merchant ship's route passing right by you.
-	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player.global_position = boat.global_position + Vector3(2.2, 1, 0)
 	player._toggle_boat()
 	var start: Dictionary = gen.world.islands[0]
 	var sea := Vector2(start.pos[0], start.pos[1]) + Vector2(1, 0) * (float(start.radius) + 350.0)

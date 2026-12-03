@@ -26,14 +26,14 @@ func run() -> void:
 			break
 	check(absf(p.y - 0.8) < 0.3, "a cannonball's arc lands where it was aimed (%.2f m off at 40 m)" % absf(p.y - 0.8))
 	# Out at sea in your boat, a merchant ship nearby.
-	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player.global_position = boat.global_position + Vector3(2.2, 1, 0)
 	player._toggle_boat()
 	var start: Dictionary = gen.world.islands[0]
 	var sea := Vector2(start.pos[0], start.pos[1]) + Vector2(1, 0) * (float(start.radius) + 350.0)
 	boat.global_position = Vector3(sea.x, boat.global_position.y, sea.y)
 	var from_id := ""
 	for id: String in gen.ledger:
-		if from_id == "" and root.get_node("Errands").law_of(gen.ledger[id].name) != "":
+		if from_id == "" and gen.politics.factions.get(root.get_node("Errands").law_of(gen.ledger[id].name), {}).get("kind", "") in ["navy", "government", "kingdom"]:  # a law that puts a price on you
 			from_id = id
 	var now: float = world.clock.minutes
 	var ship := {"id": "naval_ship", "from": from_id, "to": "start", "good": "iron", "amount": 80.0, "depart": now - 60.0, "arrive": now + 60.0,
@@ -119,7 +119,9 @@ func run() -> void:
 		n.traits.bravery = 0.0
 		n._stats.traits.aggression = 0.0
 		n._stats.traits.bravery = 0.0
-	await wait(360)
+	for k in 36:  # a timid sailor may come and talk instead of fighting: close it, as you'd walk off
+		get_first_node_in_group("dialogue_box").close()
+		await wait(10)
 	check(naval.fight.is_empty() and ship3.robbed, "a timid crew backs off and gives up: the cargo is yours without a blow")
 	# Pirate ships.
 	var crew_id := ""

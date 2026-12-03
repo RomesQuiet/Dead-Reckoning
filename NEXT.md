@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **2026-12-03:** jobs learned only by talking; world at 1:1 real scale (see CLAUDE.md "Real scale"); realistic Quaternius people (outfits + cut-out heads + hair + 43 animations) for everyone generated and the player; KayKit Ranger/Hooded Rogue added. Next: the developer picks between R2 (NPC techniques) and more packs; check how the new people look up close and their FPS on a real low-end PC; first names don't match the body's sex yet.
+
 - **Done (2026-11-29):**
   - Phase 0 ✅, Phase 0.5 M0.5.1–M0.5.4 (sailing, physics, look, combat) — see `ROADMAP.md`.
   - **M0.5.6 character interaction v0** (tiny example of the big NPC system):

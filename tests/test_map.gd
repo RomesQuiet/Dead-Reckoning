@@ -69,7 +69,7 @@ func run() -> void:
 	var trip: float = world.clock.minutes - clock_before
 	check(trip > 30.0, "time passes as if you sailed (%.0f game minutes)" % trip)
 	var boat_off := Vector2(boat.global_position.x, boat.global_position.z).distance_to(town)
-	check(boat_off < 150.0 and boat.moored, "your boat is tied up at that island's dock (%.0f m from town, moored %s)" % [boat_off, boat.moored])
+	check(boat_off < 250.0 and boat.moored, "your boat is tied up at that island's dock (%.0f m from town, moored %s)" % [boat_off, boat.moored])
 	check(mira.global_position.distance_to(player.global_position) < 10.0, "Mira, following you, came along")
 
 	# Last seen + discoveries survive save/load.

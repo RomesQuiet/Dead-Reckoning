@@ -203,7 +203,7 @@ surface_material_override/0 = SubResource("mat_grass")
 [node name="Player" parent="." instance=ExtResource("1_player")]
 
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, -33)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, -35)
 
 [node name="Props" type="Node3D" parent="."]
 script = ExtResource("7_islands")

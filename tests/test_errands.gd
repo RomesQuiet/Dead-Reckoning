@@ -117,7 +117,7 @@ func run() -> void:
 	check(mate.life_log[-1].text.contains("helped me"), "...and remembers why (\"%s\")" % mate.life_log[-1].text)
 	gen.terrain.stream_around(Vector2(boat.global_position.x, boat.global_position.z), 999)  # the start dock's ground (people hide where none is loaded)
 	await wait(30)
-	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player.global_position = boat.global_position + Vector3(2.2, 1, 0)
 	mate.global_position = boat.global_position + Vector3(6, 1, 0)
 	player._toggle_boat()
 	check(player._boat != null and mate.aboard, "they step aboard with you")
@@ -228,7 +228,7 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 
 	# 3. The navy hunts you at sea.
 	gen.terrain.stream_around(Vector2(boat.global_position.x, boat.global_position.z), 999)
-	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player.global_position = boat.global_position + Vector3(2.2, 1, 0)
 	player._toggle_boat()
 	player.bounty["navy"] = 900000.0
 	player.word.settled.bounty["navy"] = 900000.0  # known everywhere (as if long ago)

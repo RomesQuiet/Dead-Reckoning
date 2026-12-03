@@ -11,7 +11,7 @@ func run() -> void:
 	var gen: Node = main.get_node("Generated")
 	var naval: Node = root.get_node("Naval")
 	await wait(30)
-	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player.global_position = boat.global_position + Vector3(2.2, 1, 0)
 	player._toggle_boat()
 	var start: Dictionary = gen.world.islands[0]
 	var sea := Vector2(start.pos[0], start.pos[1]) + Vector2(1, 0) * (float(start.radius) + 350.0)

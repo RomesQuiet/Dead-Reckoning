@@ -25,18 +25,18 @@ func run() -> void:
 	b.global_position = Vector3(30, 0, 30)
 	player.global_position = Vector3.ZERO
 	await wait(20)
-	check(_anim(player) == "Unarmed_Idle", "standing still = idle (%s)" % _anim(player))
+	check(_anim(player) == player._rig._name("Unarmed_Idle"), "standing still = idle (%s)" % _anim(player))
 	Input.action_press("move_forward")
 	await wait(30)
-	check(_anim(player) in ["Walking_A", "Running_A"], "moving = walk/run (%s)" % _anim(player))
+	check(_anim(player) in [player._rig._name("Walking_A"), player._rig._name("Running_A")], "moving = walk/run (%s)" % _anim(player))
 	Input.action_release("move_forward")
 	await wait(30)
 	Input.action_press("attack")
 	await wait(2)
 	Input.action_release("attack")
-	check(_anim(player) == "Unarmed_Melee_Attack_Punch_A", "attack = punch animation (%s)" % _anim(player))
+	check(_anim(player) == player._rig._name("Unarmed_Melee_Attack_Punch_A"), "attack = punch animation (%s)" % _anim(player))
 	await wait(40)
-	check(_anim(player) == "Unarmed_Idle", "after the punch, back to idle (%s)" % _anim(player))
+	check(_anim(player) == player._rig._name("Unarmed_Idle"), "after the punch, back to idle (%s)" % _anim(player))
 
 	# Knockout plays the fall; it stays down; getting up works.
 	b.take_hit(999, Vector3.ZERO, 0.0)

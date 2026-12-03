@@ -7,7 +7,7 @@
 				"res://assets/models/kenney_pirate/ship-small.glb",
 				"res://assets/models/kenney_watercraft/boat-sail-b.glb"
 			],
-			"length": 9.0,
+			"length": 22.0,
 			"y": -0.4,
 			"yaw": 0.0
 		},
@@ -16,7 +16,7 @@
 				"res://assets/models/kenney_pirate/ship-pirate-medium.glb",
 				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
 			],
-			"length": 9.0,
+			"length": 20.0,
 			"y": -0.4,
 			"yaw": 0.0
 		},
@@ -24,7 +24,7 @@
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
-			"length": 10.0,
+			"length": 26.0,
 			"y": -0.4,
 			"yaw": 0.0
 		},
@@ -34,25 +34,25 @@
 				"res://assets/models/kenney_town/tree.glb",
 				"res://assets/models/kenney_town/tree-high-round.glb"
 			],
-			"height": 5.0
+			"height": 12.0
 		},
 		"flora_round": {
 			"files": [
 				"res://assets/models/kenney_nature/tree_default.glb"
 			],
-			"height": 5.0
+			"height": 11.0
 		},
 		"flora_autumn": {
 			"files": [
 				"res://assets/models/kenney_nature/tree_default_fall.glb"
 			],
-			"height": 5.0
+			"height": 11.0
 		},
 		"flora_pine": {
 			"files": [
 				"res://assets/models/kenney_nature/tree_pineTallA.glb"
 			],
-			"height": 6.0
+			"height": 18.0
 		},
 		"flora_snowpine": {
 			"files": [],
@@ -62,7 +62,7 @@
 			"files": [
 				"res://assets/models/kenney_nature/tree_palmTall.glb"
 			],
-			"height": 6.0
+			"height": 12.0
 		},
 		"flora_dead": {
 			"files": [],
@@ -72,7 +72,7 @@
 			"files": [
 				"res://assets/models/kenney_nature/cactus_tall.glb"
 			],
-			"height": 2.8
+			"height": 4.0
 		},
 		"flora_rock": {
 			"files": [
@@ -110,13 +110,13 @@
 			"files": [
 				"res://assets/models/kenney_nature/tree_plateau.glb"
 			],
-			"height": 4.5
+			"height": 9.0
 		},
 		"flora_jungle": {
 			"files": [
 				"res://assets/models/kenney_nature/tree_detailed_dark.glb"
 			],
-			"height": 7.0
+			"height": 16.0
 		},
 		"flora_blossom": {
 			"files": [],
@@ -155,7 +155,7 @@
 				"res://assets/models/kenney_town/stall-green.glb",
 				"res://assets/models/kenney_town/stall-red.glb"
 			],
-			"length": 2.6
+			"length": 3.2
 		},
 		"deco_square": {
 			"files": [
@@ -178,7 +178,7 @@
 			"files": [
 				"res://assets/models/kenney_watercraft/boat-sail-a.glb"
 			],
-			"length": 5.0,
+			"length": 7.0,
 			"y": -0.2,
 			"yaw": 0.0
 		}
@@ -196,5 +196,6 @@
 		"colorRed": "#d04040",
 		"colorYellow": "#e8c84a",
 		"colorPurple": "#9a6ad0"
-	}
+	},
+	"_scale": "1:1 real scale (developer 2026-12-03): people 1.8 m, oaks 11-12 m, pines 18 m, palms 12 m, merchant ships 22 m, navy 26 m, your sloop 7 m."
 }

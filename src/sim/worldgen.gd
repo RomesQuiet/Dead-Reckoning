@@ -297,13 +297,13 @@ static func _houses(rng: RandomNumberGenerator, town: Vector2, town_r: float, y:
 	var ring := town_r * 0.45
 	var start := rng.randf() * TAU
 	while out.size() < n:
-		var fits := maxi(int(TAU * ring / 14.0), 1)  # about 14 m of street per house
+		var fits := maxi(int(TAU * ring / 20.0), 1)  # about 20 m of street per house
 		var here := mini(fits, n - out.size())
 		for h in here:
 			var angle := start + TAU * h / float(here) + rng.randf_range(-0.08, 0.08)
 			var p: Vector2 = town + Vector2.from_angle(angle) * ring
 			var face := rad_to_deg(atan2(town.x - p.x, town.y - p.y))
-			var size := [rng.randi_range(7, 10), rng.randf_range(3.5, 4.5), rng.randi_range(7, 10)]  # rooms you walk into (island_builder.gd)
+			var size := [rng.randi_range(9, 12), rng.randf_range(5.5, 7.0), rng.randi_range(9, 12)]  # rooms you walk into (island_builder.gd)
 			out.append({"type": "house", "name": "GenHouse%s_%d" % [tag, out.size()], "pos": [p.x, p.y], "y": y, "size": size, "rot": face,
 				"color": walls[rng.randi() % walls.size()], "roof": roofs[rng.randi() % roofs.size()]})
 		ring += 15.0
@@ -327,14 +327,14 @@ static func _square(rng: RandomNumberGenerator, town: Vector2, town_r: float, y:
 	var n := rng.randi_range(kind.stalls[0], kind.stalls[1])
 	for k in n:
 		var p: Vector2 = town + Vector2.from_angle(TAU * k / maxf(n, 1) + 0.6) * town_r * 0.22
-		out.append({"type": "stall", "name": "GenStall%d_%d" % [island_i, k], "pos": [p.x, p.y], "y": y, "size": [2.4, 1.8, 1.6],
+		out.append({"type": "stall", "name": "GenStall%d_%d" % [island_i, k], "pos": [p.x, p.y], "y": y, "size": [3.2, 2.4, 2.0],
 			"rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y)), "color": "#9c7b5b", "roof": ["#c0392b", "#e0b040", "#2980b9", "#ecf0f1"][rng.randi() % 4]})
 	return out
 
 
 ## Room for this many houses: the square plus rings of them.
 static func _town_radius(houses: int) -> float:
-	return 18.0 + 3.0 * houses
+	return 26.0 + 4.5 * houses  # real scale: a plaza ~25 m across, 20 m of street per house
 
 
 ## An inland spot for a hamlet: on dry, not too high ground, away from the island's other settlements.
@@ -372,7 +372,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 	var home: Vector2 = town + Vector2.from_angle(TAU * index * 0.382) * town_r * 0.3  # no houses: spread round the square
 	if not houses.is_empty():
 		var h: Dictionary = houses[rng.randi() % houses.size()]
-		var door: Vector2 = Vector2(h.pos[0], h.pos[1]).move_toward(town, 7.0)  # in front of its door, toward the square (houses are up to 10 m deep)
+		var door: Vector2 = Vector2(h.pos[0], h.pos[1]).move_toward(town, 8.5)  # in front of its door, toward the square (houses are up to 12 m deep)
 		var slot: int = h.get("_residents", 0)  # each housemate their own spot along the front: 0, +1.4, -1.4, +2.8...
 		h._residents = slot + 1
 		var side: Vector2 = (town - door).normalized().orthogonal()

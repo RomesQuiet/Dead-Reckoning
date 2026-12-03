@@ -24,7 +24,7 @@ func _ready() -> void:
 
 
 func hit_radius() -> float:
-	return 5.0
+	return 12.0
 
 
 func can_board() -> bool:
