@@ -1373,9 +1373,10 @@
 		}
 	},
 	"cultures": {
-		"_doc": "Island cultures (diversity): how a town looks. Each island picks one that fits its biome (else any), from its own seed. walls/roofs: house colours.",
+		"_doc": "Island cultures (diversity): how a town looks. Each island picks one that fits its biome (else any), from its own seed. walls/roofs: house colours. cloth: tint multiplied onto people's outfits here.",
 		"harbour": {
 			"name": "Harbour folk",
+			"cloth": "#ffffff",
 			"biomes": [
 				"temperate",
 				"autumn",
@@ -1399,6 +1400,7 @@
 		},
 		"whitewash": {
 			"name": "Whitewashed coast",
+			"cloth": "#ffd9a6",
 			"biomes": [
 				"tropical",
 				"blossom",
@@ -1423,6 +1425,7 @@
 		},
 		"thatch": {
 			"name": "Thatch villages",
+			"cloth": "#d9f0a8",
 			"biomes": [
 				"tropical",
 				"jungle",
@@ -1447,6 +1450,7 @@
 		},
 		"northern": {
 			"name": "Northern timber",
+			"cloth": "#b9c6ff",
 			"biomes": [
 				"snowy",
 				"highland",
@@ -1470,6 +1474,7 @@
 		},
 		"adobe": {
 			"name": "Adobe towns",
+			"cloth": "#ffb08c",
 			"biomes": [
 				"desert",
 				"badlands",
@@ -1493,6 +1498,7 @@
 		},
 		"blackstone": {
 			"name": "Blackstone folk",
+			"cloth": "#b8a0b4",
 			"biomes": [
 				"volcanic",
 				"highland"

@@ -101,6 +101,7 @@ func build_seed(seed: int) -> void:
 		var npc := CHARACTER.instantiate()
 		npc.name = person.get("node", "Gen_%d" % i)  # start island people have fixed names (quests point at them)
 		npc.stats = person
+		npc.stats.cloth = cloth_of(person.island)
 		npc.position = Vector3(person.home[0], float(person.get("home_y", 0.0)) + 0.3, person.home[1])
 		add_child(npc)
 		for g: GeometryInstance3D in npc.find_children("*", "GeometryInstance3D", true, false):  # towns are full now: the dev Mac's FPS
@@ -225,6 +226,14 @@ func _stream_people(p: Vector3) -> void:
 		_spawn(row)
 
 
+## How people dress on `island_name` (its culture's "cloth" tint, "" = untinted).
+func cloth_of(island_name: String) -> String:
+	for isl: Dictionary in world.islands:
+		if isl.name == island_name:
+			return String(_config.get("cultures", {}).get(isl.get("culture", ""), {}).get("cloth", ""))
+	return ""
+
+
 func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	var info: Dictionary = population.Person(row)
 	if at == Vector3.INF:
@@ -234,6 +243,7 @@ func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	var npc := CHARACTER.instantiate()
 	npc.name = "Bg_%d" % row
 	npc.stats = WorldGen.background_stats(_config, info)
+	npc.stats.cloth = cloth_of(info.island)
 	npc.position = at
 	npc.set_meta("row", row)
 	add_child(npc)

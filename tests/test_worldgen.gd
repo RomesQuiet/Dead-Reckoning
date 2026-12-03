@@ -56,6 +56,11 @@ func run() -> void:
 	await wait(60)
 	var people := gen.get_children().filter(func(n: Node) -> bool: return n.is_in_group("npc"))
 	check(gen.world.islands.size() >= 3 and people.size() == gen.world.people.size(), "the scene builds the seed's islands and people (%d islands, %d people)" % [gen.world.islands.size(), people.size()])
+	var cloths := {}  # islands of different cultures dress their people differently
+	for isl_data: Dictionary in gen.world.islands:
+		if isl_data.has("culture"):
+			cloths[isl_data.culture] = gen.cloth_of(isl_data.name)
+	check(cloths.size() >= 2 and cloths.values().size() == Array(cloths.values()).filter(func(c: String) -> bool: return c != "").size() and _distinct(cloths.values()), "each culture dresses its people in its own cloth tint %s" % str(cloths))
 	# Go to the first island's town: the ground streams in, its people wake up and stand on it.
 	var isl: Dictionary = gen.world.islands[0]
 	var town: Dictionary = isl.towns[0]
@@ -106,3 +111,7 @@ func run() -> void:
 	check(world.world_seed == seed_before and gen.world.islands[0].name == first_island, "loading rebuilds the saved world")
 	var again: Node = gen.get_node(person_name)
 	check(again.display_name == again.real_name, "and remembers whose names you've learned")
+
+
+func _distinct(a: Array) -> bool:
+	return a.size() == a.reduce(func(seen: Dictionary, x: Variant) -> Dictionary: seen[x] = true; return seen, {}).size()

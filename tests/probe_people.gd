@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## NOT headless: close-ups of generated people in the REAL game's light (skin, hair, fabric).
-## Godot --path . --script tests/probe_people.gd -- /abs/prefix   -> prefix_0.png .. prefix_2.png (3 nearest to the player, camera on the lit side)
+## Godot --path . --script tests/probe_people.gd -- /abs/prefix [island index]   -> prefix_0.png .. prefix_2.png (3 nearest to the player, camera on the lit side)
 
 
 func _init() -> void:
@@ -10,6 +10,11 @@ func _init() -> void:
 func run() -> void:
 	await wait(120)
 	var gen: Node = main.get_node("Generated")
+	if OS.get_cmdline_user_args().size() > 1:  # 2nd argument: an island index to visit first (its culture dresses its people)
+		var town: Dictionary = gen.world.islands[int(OS.get_cmdline_user_args()[1])].towns[0]
+		player.global_position = Vector3(town.pos[0], float(town.height) + 1.0, town.pos[1])
+		gen.terrain.stream_around(Vector2(town.pos[0], town.pos[1]), 999)
+		await wait(240)
 	var folks: Array = root.get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.visible)
 	folks.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position))
 	var cam := Camera3D.new()

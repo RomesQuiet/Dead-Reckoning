@@ -14,7 +14,7 @@ Written 2026-12-03. Plan of record stays `ROADMAP.md`; this is the short-term or
 - Male and female first-name lists in `data/worldgen.json`; the body (outfit) follows the name.
 - Done when: close-ups look natural; a test checks name and body match.
 
-## Step 2: More variety without downloads (small)
+## Step 2: More variety without downloads (small) ✅ cultures done 2026-12-03 (job-tied outfits skipped)
 - Recolour outfit fabrics per island culture (the same `recolor` idea as houses), so each island dresses differently.
 - Optional: tie the outfit to the job (peasant for fishers and farmers, ranger for navigators and thugs).
 - Done when: two islands of different cultures look different in a screenshot.

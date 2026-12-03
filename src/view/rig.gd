@@ -27,7 +27,7 @@ var names := {}  ## game animation name -> this model's (empty = the same)
 
 ## Instances the model under `model_root` (facing -Z like the game), hides the old capsule meshes and
 ## the pack's weapons/shields (fights are bare-handed). Returns null if the file is missing.
-static func attach(model_root: Node3D, path: String) -> RefCounted:
+static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> RefCounted:
 	if path == "" or not ResourceLoader.exists(path):
 		return null
 	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
@@ -73,6 +73,8 @@ static func attach(model_root: Node3D, path: String) -> RefCounted:
 				var mat := Assets.matte(m.mesh.surface_get_material(i))
 				if mat is BaseMaterial3D and mat.albedo_texture and mat.albedo_texture.resource_path.contains("T_Hair"):
 					mat = _dyed(mat, tint)  # the pack's hair texture is grey: the game supplies the colour
+				elif cloth != Color.WHITE and mat is BaseMaterial3D and mat.albedo_texture and (mat.albedo_texture.resource_path.contains("/T_Peasant_") or mat.albedo_texture.resource_path.contains("/T_Ranger_")):
+					mat = _dyed(mat, cloth)  # the island's culture dresses its people (skin keeps its own texture)
 				m.set_surface_override_material(i, mat)
 	for anim: String in LOOPS:
 		if rig._name(anim) != "Death01":  # lying down holds the fall's last pose
