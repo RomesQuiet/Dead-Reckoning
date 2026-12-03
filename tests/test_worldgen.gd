@@ -11,6 +11,12 @@ func run() -> void:
 	var config := Data.load_json("res://data/worldgen.json")
 	var a := WorldGen.generate(42, config)
 	check(JSON.stringify(a) == JSON.stringify(WorldGen.generate(42, config)), "same seed = exactly the same world")
+	var mismatched: Array[String] = []  # a woman's body has a woman's first name, and the other way round
+	for person: Dictionary in a.people:
+		var woman: bool = String(person.model).get_file().begins_with("Female")
+		if (String(person.name).get_slice(" ", 0) in config.female_first_names) != woman:
+			mismatched.append("%s (%s)" % [person.name, person.model.get_file()])
+	check(mismatched.is_empty(), "first names match the body's sex %s" % str(mismatched.slice(0, 3)))
 	var closest := 999.0
 	for i in a.people.size():
 		for j in range(i + 1, a.people.size()):

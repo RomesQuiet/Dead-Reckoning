@@ -20,7 +20,7 @@ public partial class FactionsBridge : RefCounted
         }
         var regs = ReadRegions(regions);
         var made = Sim.Factions.Create(seed, isl, regs.ToDictionary(r => r.Id), Config(fconfig),
-            Strings(names["first_names"]), Strings(names["last_names"]));
+            Strings(names["first_names"]).Concat(names.ContainsKey("female_first_names") ? Strings(names["female_first_names"]) : new List<string>()).ToList(), Strings(names["last_names"]));
         foreach (var r in regs)
             regions[r.Id].AsGodotDictionary()["control"] = r.Control;
         var factions = new Dictionary();

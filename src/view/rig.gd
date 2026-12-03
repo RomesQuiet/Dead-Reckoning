@@ -3,9 +3,11 @@ extends RefCounted
 ## loop(name) = the ongoing pose (idle/walk/run/block); once(name) = an action that plays to the end first.
 ## Looks only: game rules never wait for an animation.
 
+const Assets := preload("res://src/view/assets.gd")
 const ANIM_DONOR := "res://assets/models/kaykit/Rogue.glb"  ## animations for models that have none
 const UAL := "res://assets/models/quaternius/anims/UAL1_Standard.glb"  ## Quaternius' shared animations (same 65-bone rig)
 const LOW := ["res://assets/models/kaykit/Rogue.glb", "res://assets/models/kaykit/Barbarian.glb", "res://assets/models/kaykit/Knight.glb", "res://assets/models/kaykit/Mage.glb"]  ## people_detail low
+const HAIR_COLORS := [Color("#3a2a20"), Color("#4a3020"), Color("#6b4528"), Color("#8f6a3a"), Color("#c9a45c"), Color("#9a4a24"), Color("#17130f"), Color("#b4aca4")]  ## black-brown... ginger, black, grey
 const BASE := "res://assets/models/quaternius/base/Superhero_%s_FullBody.gltf"
 const HEAD_BONES := ["Head", "neck_01"]
 const HAIR := "res://assets/models/quaternius/hair/"
@@ -65,6 +67,13 @@ static func attach(model_root: Node3D, path: String) -> RefCounted:
 	rig._meshes = model.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible)
 	if quat:
 		rig.names = UAL_NAMES
+		var tint: Color = HAIR_COLORS[posmod(hash(model_root.get_parent().name) / 7, HAIR_COLORS.size())]
+		for m: MeshInstance3D in rig._meshes:  # matte like every other model: no plastic sky sheen on skin, hair and cloth
+			for i in m.mesh.get_surface_count():
+				var mat := Assets.matte(m.mesh.surface_get_material(i))
+				if mat is BaseMaterial3D and mat.albedo_texture and mat.albedo_texture.resource_path.contains("T_Hair"):
+					mat = _dyed(mat, tint)  # the pack's hair texture is grey: the game supplies the colour
+				m.set_surface_override_material(i, mat)
 	for anim: String in LOOPS:
 		if rig._name(anim) != "Death01":  # lying down holds the fall's last pose
 			rig.player.get_animation(rig._name(anim)).loop_mode = Animation.LOOP_LINEAR
@@ -102,6 +111,18 @@ func shadows(on: bool) -> void:
 
 func _name(anim: String) -> String:
 	return names.get(anim, anim)
+
+
+static var _dye := {}  ## (hair material, colour) -> the dyed copy
+
+
+static func _dyed(mat: Material, color: Color) -> Material:
+	var key := [mat, color]
+	if not _dye.has(key):
+		var c := mat.duplicate() as BaseMaterial3D
+		c.albedo_color = color
+		_dye[key] = c
+	return _dye[key]
 
 
 ## Moves a rigged part's meshes (hair, eyebrows) onto `model`'s skeleton: they follow its bones.

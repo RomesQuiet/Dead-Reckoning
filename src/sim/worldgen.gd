@@ -207,6 +207,16 @@ static func _families(rng: RandomNumberGenerator, config: Dictionary, people: Ar
 			i += 1
 
 
+## "First Last": the first name follows the body (a model file starting with "Female" = a woman's name).
+static func first_names_for(config: Dictionary, model: String) -> Array:
+	var women: Array = config.get("female_first_names", [])
+	return women if not women.is_empty() and model.get_file().begins_with("Female") else config.first_names
+
+
+static func _full_name(rng: RandomNumberGenerator, config: Dictionary, model: String) -> String:
+	return "%s %s" % [first_names_for(config, model)[rng.randi() % first_names_for(config, model).size()], config.last_names[rng.randi() % config.last_names.size()]]
+
+
 ## A person with a fixed role (start island): the role's data over the usual person base, a random name + traits.
 static func _role_person(rng: RandomNumberGenerator, config: Dictionary, role: Dictionary, island: Dictionary, home: Array, ground_y: float) -> Dictionary:
 	var stats: Dictionary = config.person.duplicate(true)
@@ -217,7 +227,7 @@ static func _role_person(rng: RandomNumberGenerator, config: Dictionary, role: D
 	for trait_name: String in Traits.ALL:
 		var span: Array = role.traits.get(trait_name, [0.0, 1.0])
 		traits[trait_name] = snappedf(rng.randf_range(span[0], span[1]), 0.01)
-	stats.merge({"name": "%s %s" % [config.first_names[rng.randi() % config.first_names.size()], config.last_names[rng.randi() % config.last_names.size()]],
+	stats.merge({"name": _full_name(rng, config, str(role.get("model", ""))),
 		"hidden_name": true, "island": island.name, "color": config.colors[rng.randi() % config.colors.size()],
 		"traits": traits, "coins": rng.randi_range(role.coins[0], role.coins[1]), "home": home, "home_y": ground_y}, true)
 	if not role.get("talkable", true):
@@ -364,7 +374,8 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		role = forced  # every world has a navigator on its first island (hire them: dialogue "Join my crew")
 	var r: Dictionary = config.roles[role]
 	var stats: Dictionary = config.person.duplicate(true)
-	var name := "%s %s" % [config.first_names[rng.randi() % config.first_names.size()], config.last_names[rng.randi() % config.last_names.size()]]
+	var first_draw := rng.randi()
+	var last_draw := rng.randi()
 	var traits := {}
 	for trait_name: String in Traits.ALL:
 		var span: Array = r.traits.get(trait_name, [0.0, 1.0])  # data/worldgen.json roles; a missing one = anything
@@ -380,7 +391,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 	var work: Vector2 = town + Vector2.from_angle(rng.randf() * TAU) * town_r * 0.8  # town ground is flat
 	var start_work := rng.randi_range(6, 9)
 	stats.merge({
-		"id": "gen_%d" % index, "name": name, "hidden_name": true, "role": role, "island": island.name,
+		"id": "gen_%d" % index, "hidden_name": true, "role": role, "island": island.name,
 		"color": config.colors[rng.randi() % config.colors.size()], "model": config.models[rng.randi() % config.models.size()],
 		"traits": traits, "coins": rng.randi_range(r.coins[0], r.coins[1]), "wage": r.wage,
 		"navigation": snappedf(rng.randf_range(r.navigation[0], r.navigation[1]), 0.01) if r.has("navigation") else 0.0,
@@ -394,6 +405,8 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		"talk": {"persona": "%s on %s in a pirate world. You are %s." % [r.about, island.name, Traits.describe(traits)],
 			"situation": "You are going about your day on %s." % island.name, "events": _events(config, r)}
 	})
+	var firsts := first_names_for(config, stats.model)
+	stats.name = "%s %s" % [firsts[first_draw % firsts.size()], config.last_names[last_draw % config.last_names.size()]]
 	return stats
 
 

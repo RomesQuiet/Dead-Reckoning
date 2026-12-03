@@ -37,6 +37,7 @@ namespace Sim
         public List<IslandSpec> Islands = new List<IslandSpec>();
         public Dictionary<string, RoleSpec> Roles = new Dictionary<string, RoleSpec>();
         public string[] FirstNames, LastNames, Models, Colors, TraitNames;
+        public string[] FemaleNames;  // first names for bodies whose model file starts with "Female" (null/empty = FirstNames for everyone)
         public double FamilyChance = 0.5;
     }
 
@@ -701,15 +702,17 @@ namespace Sim
                     string role = isl.Roles[(int)(rng.Next() % (uint)isl.Roles.Length)];
                     spec.Roles.TryGetValue(role, out var r);
                     r ??= new RoleSpec();
+                    uint firstDraw = rng.Next(), lastDraw = rng.Next();  // (the name is picked below, once the body is known)
                     var p = new Person
                     {
                         Id = $"bg_{pop.People.Count}", Row = pop.People.Count, Background = true, Island = isl.Name, Role = role, BornRole = role, Known = role == "trader",
-                        RealName = $"{spec.FirstNames[rng.Next() % (uint)spec.FirstNames.Length]} {spec.LastNames[rng.Next() % (uint)spec.LastNames.Length]}",
                         Coins = Math.Round(rng.RandfRange((float)r.Coins[0], (float)r.Coins[1])), Wage = r.Wage, Produces = r.Produces, HomeY = at.Height,
                         StartWork = rng.RandiRange(6, 9),
                         Model = spec.Models.Length > 0 ? spec.Models[rng.Next() % (uint)spec.Models.Length] : "",
                         Color = spec.Colors.Length > 0 ? spec.Colors[rng.Next() % (uint)spec.Colors.Length] : "#808080",
                     };
+                    var firsts = spec.FemaleNames is { Length: > 0 } && System.IO.Path.GetFileName(p.Model).StartsWith("Female") ? spec.FemaleNames : spec.FirstNames;
+                    p.RealName = $"{firsts[firstDraw % (uint)firsts.Length]} {spec.LastNames[lastDraw % (uint)spec.LastNames.Length]}";
                     (p.HomeX, p.HomeZ) = Spot(rng, at, 0.85);
                     (p.WorkX, p.WorkZ) = Spot(rng, at, 0.85);
                     foreach (var t in spec.TraitNames)

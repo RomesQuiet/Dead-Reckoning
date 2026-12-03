@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **2026-12-03 (later):** DEV_PLAN Step 1 done: first names follow the body's sex (`female_first_names` in worldgen.json; C# crowd + GDScript named people), Quaternius people are matte (no metal sheen) and get a natural hair colour by name hash (the pack's hair texture is grey). Faces only look cold/dark when backlit (ambient only) - that's the lighting, not the model. Close-up probe: `tests/probe_people.gd`. Next: DEV_PLAN Step 2 (outfit colours per island culture), then Step 3 (full suite + frame cost).
+
 - **2026-12-03:** jobs learned only by talking; world at 1:1 real scale (see CLAUDE.md "Real scale"); realistic Quaternius people (outfits + cut-out heads + hair + 43 animations) for everyone generated and the player; KayKit Ranger/Hooded Rogue added. Next: the developer picks between R2 (NPC techniques) and more packs; check how the new people look up close and their FPS on a real low-end PC; first names don't match the body's sex yet.
 
 - **Done (2026-11-29):**

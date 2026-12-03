@@ -196,7 +196,7 @@ func _build_population(seed: int) -> void:
 	for role: String in _config.roles:
 		var c: Dictionary = _config.roles[role]
 		roles[role] = {"traits": c.traits, "coins": c.coins, "wage": float(c.wage), "produces": c.get("produces", "")}
-	population.Build(seed, {"islands": islands, "roles": roles, "first_names": _config.first_names, "last_names": _config.last_names,
+	population.Build(seed, {"islands": islands, "roles": roles, "first_names": _config.first_names, "female_first_names": _config.get("female_first_names", []), "last_names": _config.last_names,
 		"models": _config.models, "colors": _config.colors, "trait_names": Traits.ALL, "family_chance": float(_config.family_chance)})
 
 

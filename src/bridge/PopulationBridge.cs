@@ -51,7 +51,7 @@ public partial class PopulationBridge : RefCounted
         _bodies.Clear();
         var s = new Sim.PopulationSpec
         {
-            FirstNames = Strings(spec["first_names"]), LastNames = Strings(spec["last_names"]), Models = Strings(spec["models"]),
+            FirstNames = Strings(spec["first_names"]), LastNames = Strings(spec["last_names"]), Models = Strings(spec["models"]), FemaleNames = spec.ContainsKey("female_first_names") ? Strings(spec["female_first_names"]) : null,
             Colors = Strings(spec["colors"]), TraitNames = Strings(spec["trait_names"]), FamilyChance = spec["family_chance"].AsDouble(),
         };
         var roles = spec["roles"].AsGodotDictionary();

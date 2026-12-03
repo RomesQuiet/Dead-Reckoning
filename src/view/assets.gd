@@ -91,6 +91,7 @@ static func matte(m: Material) -> Material:
 		c.metallic = 0.0
 		c.roughness = 1.0
 		c.metallic_specular = 0.2
+		c.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		_matte[m] = c
 	return _matte[m]
 

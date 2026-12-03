@@ -210,6 +210,13 @@ static class Program
         var pop = Population.Generate(7, spec);
         Check(pop.People.Count == 20400 && pop.People.Select(p => p.Id).Distinct().Count() == 20400, $"20,400 people, every one their own ({pop.People.Count})");
         Check(Population.Generate(7, spec).People[123].RealName == pop.People[123].RealName, "same seed = the same people");
+        spec.FemaleNames = new[] { "Zed", "Yu" };  // bodies named Female_* get these; the rest keep FirstNames
+        spec.Models = new[] { "x/Male_A.gltf", "x/Female_A.gltf" };
+        var mixed = Population.Generate(7, spec).People;
+        Check(mixed.Any(p => p.Model.Contains("Female")) && mixed.Any(p => !p.Model.Contains("Female"))
+            && mixed.All(p => p.Model.Contains("Female") == (p.RealName.StartsWith("Zed ") || p.RealName.StartsWith("Yu "))), "a person's first name follows the sex of their body");
+        spec.Models = new[] { "m" };
+        spec.FemaleNames = null;
         var regions = new Dictionary<string, Region>();
         for (int i = 0; i < 6; i++)
             regions[$"Isle{i}"] = new Region { Id = $"r{i}", Name = $"Isle{i}", Population = 3400, Food = 3400 * 12, Wealth = 2000 };

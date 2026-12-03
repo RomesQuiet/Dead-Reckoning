@@ -6,9 +6,9 @@ Written 2026-12-03. Plan of record stays `ROADMAP.md`; this is the short-term or
 - World at 1:1 real scale; realistic Quaternius people (CC0) with a "People detail" setting (low = KayKit).
 - Start town: 485k triangles per frame (744k before the LOD fix; KayKit people = 349k). FPS on the hot dev Mac is unreliable (8-23).
 - RPG R1 done (XP, levels, 5 stats). Notables done. Jobs are only learned by talking.
-- Known issues: faces look pale and hair bluish (not checked up close); first names don't match the body's sex; the full test suite wasn't rerun after the last 4 fixes.
+- Known issues: the full test suite wasn't rerun after the last fixes (Step 3). Step 1 fixed: hair colour, matte skin/cloth, names follow the body.
 
-## Step 1: People look right (small)
+## Step 1: People look right (small) ✅ done 2026-12-03
 - Close-up probe screenshots of each outfit in daylight.
 - Fix skin and hair colour (materials made matte like the other models; check the eye and hair textures loaded).
 - Male and female first-name lists in `data/worldgen.json`; the body (outfit) follows the name.
