@@ -9,6 +9,25 @@ const Data := preload("res://src/sim/data.gd")
 
 
 func run() -> void:
+	# People detail: realistic Quaternius people (head grafted on, shared animations), or cheap KayKit ones.
+	var Rig = load("res://src/view/rig.gd")
+	var settings := root.get_node("Settings")
+	for detail in ["high", "low"]:
+		settings.values.people_detail = detail
+		var holder := Node3D.new()
+		holder.name = "Person_%s" % detail
+		var at := Node3D.new()
+		holder.add_child(at)
+		root.add_child(holder)
+		var rig = Rig.attach(at, "res://assets/models/quaternius/outfits/Female_Peasant.gltf")
+		var meshes := at.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible)
+		var head := meshes.any(func(m: MeshInstance3D) -> bool: return m.mesh.get_faces().size() / 3 < 9000 and m.skin and m.mesh.get_faces().size() / 3 > 1000 and m.get_parent() is Skeleton3D and m.name.begins_with("Super"))
+		if detail == "high":
+			check(rig != null and head and rig.player.has_animation(rig._name("Unarmed_Idle")), "high detail: a realistic person with a head (only the head of the base body) and animations")
+		else:
+			check(rig != null and not meshes.any(func(m: MeshInstance3D) -> bool: return m.name.begins_with("Female")), "low detail: the same person drawn as a simple KayKit model")
+		holder.queue_free()
+	settings.values.people_detail = "high"
 	var node := Node3D.new()
 	root.add_child(node)
 	var box := MeshInstance3D.new()

@@ -215,6 +215,7 @@ func _animate() -> void:
 	var lod := AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if d > NEAR else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 	if _rig.player.callback_mode_process != lod:
 		_rig.player.callback_mode_process = lod
+		_rig.shadows(d <= NEAR)  # only people near you cast shadows (skinned shadows are the costly part of a crowd)
 	if lod == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
 		_pose_wait += get_physics_process_delta_time()
 		if _pose_wait >= 0.1:

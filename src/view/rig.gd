@@ -5,6 +5,7 @@ extends RefCounted
 
 const ANIM_DONOR := "res://assets/models/kaykit/Rogue.glb"  ## animations for models that have none
 const UAL := "res://assets/models/quaternius/anims/UAL1_Standard.glb"  ## Quaternius' shared animations (same 65-bone rig)
+const LOW := ["res://assets/models/kaykit/Rogue.glb", "res://assets/models/kaykit/Barbarian.glb", "res://assets/models/kaykit/Knight.glb", "res://assets/models/kaykit/Mage.glb"]  ## people_detail low
 const BASE := "res://assets/models/quaternius/base/Superhero_%s_FullBody.gltf"
 const HEAD_BONES := ["Head", "neck_01"]
 const HAIR := "res://assets/models/quaternius/hair/"
@@ -27,6 +28,9 @@ var names := {}  ## game animation name -> this model's (empty = the same)
 static func attach(model_root: Node3D, path: String) -> RefCounted:
 	if path == "" or not ResourceLoader.exists(path):
 		return null
+	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
+	if path.contains("/quaternius/") and settings and settings.values.get("people_detail") == "low":
+		path = LOW[posmod(hash(model_root.get_parent().name), LOW.size())]  # a cheap look-alike: same person, simpler model
 	for old in model_root.get_children():
 		if old is MeshInstance3D:
 			old.visible = false
@@ -58,6 +62,7 @@ static func attach(model_root: Node3D, path: String) -> RefCounted:
 		donor.free()
 		players = [ap]
 	rig.player = players[0]
+	rig._meshes = model.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible)
 	if quat:
 		rig.names = UAL_NAMES
 	for anim: String in LOOPS:
@@ -85,6 +90,14 @@ func once(anim: String, seconds: float = 0.0) -> void:
 	var speed := player.get_animation(anim).length / seconds if seconds > 0.0 else 1.0
 	player.stop()
 	player.play(anim, 0.05, speed)
+
+
+var _meshes: Array = []  ## the visible model meshes (filled on attach)
+
+
+func shadows(on: bool) -> void:
+	for m: MeshInstance3D in _meshes:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _name(anim: String) -> String:

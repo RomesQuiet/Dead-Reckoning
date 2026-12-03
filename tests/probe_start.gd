@@ -17,5 +17,6 @@ func run() -> void:
 	mentor.say_line("Feeling better? Come talk to me.", 30.0)
 	await wait(300)
 	print("Start island %s, %.0f m across; FPS %d" % [gen.world.islands[0].name, gen.world.islands[0].radius * 2.0, Engine.get_frames_per_second()])
+	print("Frame cost: %d triangles, %d draw calls, %d objects (heat-proof, unlike FPS)" % [Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
 	var args := OS.get_cmdline_user_args()
 	root.get_texture().get_image().save_png(args[0] if args.size() > 0 else "user://start.png")

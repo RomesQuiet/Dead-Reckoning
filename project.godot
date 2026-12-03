@@ -13,12 +13,7 @@ config_version=5
 config/name="Dead Reckoning"
 config/version="0.5.0-alpha"
 run/main_scene="res://src/view/menu/main_menu.tscn"
-config/features=PackedStringArray("4.6", "GL Compatibility")
-
-[rendering]
-
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 
 [autoload]
 
@@ -38,6 +33,10 @@ Pause="*res://src/view/menu/pause_menu.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[dotnet]
+
+project/assembly_name="GameSim"
+
 [layer_names]
 
 3d_physics/layer_1="world"
@@ -45,6 +44,8 @@ window/size/viewport_height=720
 3d_physics/layer_3="boats"
 3d_physics/layer_4="characters"
 
-[dotnet]
+[rendering]
 
-project/assembly_name="GameSim"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+mesh_lod/lod_change/threshold_pixels=6.0

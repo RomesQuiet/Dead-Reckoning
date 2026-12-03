@@ -39,6 +39,8 @@ static func settings_rows(parent: Node, translate: Callable) -> void:
 	_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
 	var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
 	_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
+	var detail_names: Array = Settings.PEOPLE_DETAIL.map(func(v: String) -> String: return translate.call(v))
+	_option(parent, translate.call("People detail"), detail_names, Settings.PEOPLE_DETAIL, "people_detail")  # takes effect as people appear
 
 
 ## The world's own settings (Settings.WORLD_KEYS). On the new-world screen they're simply chosen; in a running
