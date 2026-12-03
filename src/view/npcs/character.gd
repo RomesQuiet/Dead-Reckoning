@@ -138,7 +138,7 @@ func _ready() -> void:
 	_material = _body.get_surface_override_material(0).duplicate()  # own copy: flashes don't recolor everyone
 	_material.albedo_color = _color
 	_body.set_surface_override_material(0, _material)
-	_rig = Rig.attach(_model, _stats.get("model", ""), Color(_stats.get("cloth", "#ffffff")))
+	_rig = Rig.attach(_model, _stats.get("model", ""), Color(str(_stats.get("cloth", "")) if str(_stats.get("cloth", "")) != "" else "#ffffff"))
 	if _rig:
 		# Flashes (hit, windup warning) become a see-through tint over the whole model; invisible at rest.
 		_color = Color(1, 1, 1, 0)

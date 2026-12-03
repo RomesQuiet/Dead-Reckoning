@@ -6,6 +6,14 @@ Review v4, 2026-12-01, by Claude at the developer's request. v1–v3 were on 202
 
 Size: 58 commits, about 12,000 lines of code (GDScript for the game, C# for the simulation), 33 Godot test files plus 45 fast C# checks.
 
+## v5 (2026-12-03): since v4
+
+- **People:** realistic Quaternius people (outfits, heads, hair, 43 animations) at 1:1 real scale; names follow the body's sex; matte skin and cloth; natural hair colours; each island culture dresses its people differently (cloth tint). A "People detail" setting (low = simple KayKit people) and a more aggressive mesh LOD (-35% triangles in town: 485k).
+- **Size:** about 17,400 lines of GDScript + C#, 79 commits, 37 Godot test files + the C# checks.
+- **Still true from v4:** the biggest gaps are the mysteries (no hook), music, a unified art look, a real Windows run, and a stranger playing. Nothing in this round changed that order; looks improved the most.
+- **Business view: see `FINANCE.md`** (market data, 19,99 EUR price, scenarios, Portugal legal checklist). Short version: legal with a guardian-owned Steam account and an accountant; the typical result for a Steam game is a few thousand euros, a good launch needs ~15,000+ wishlists, so hook + looks + a demo come first.
+- **Code review notes:** this round's changes are small and tested. Risks I see: (1) the Rig now relies on texture file names (`T_Peasant_`, `T_Ranger_`, `T_Hair`) to find fabric and hair: a new pack must follow or add the names; (2) the name/body rule depends on the model file starting with "Female": keep that naming for new bodies; (3) FPS on the hot Mac is still not a reliable number: use "Frame cost"; (4) the full suite takes ~25 minutes now (target was 10) and `test_ai_talk.gd` (real 2B model) passes every check but runs past the 120 s limit on this Mac, so `run_all.sh` reports it as failed: raise its limit or move it out of the default run. The full run also found one bug of mine (empty cloth tint printed "Invalid color name"), fixed.
+
 ## What changed since v3 (one day)
 
 - **A living population (C3).** Everyone on every island is simulated in C#, about 14,000 people in a normal world (up to 20,000), on a background thread that never stalls a frame. The nearest awake ones get bodies. Their memories and money are kept when the body goes, and the map remembers the ones you met. A "Crowds" setting trades people near you against FPS.
