@@ -58,6 +58,14 @@ func run() -> void:
 	brute.global_position = player.global_position + Vector3(0, 0.5, 0) + ahead * 6.0  # in front of the camera
 	brute._social_tick()
 	check("rough" in brute.known and brute._label.text.contains("rough") and not brute._label.text.contains(brute.real_name), "seeing the brute attack shows 'rough' over him, but not his name (\"%s\")" % brute._label.text)
+	brute._stats["role"] = "fisher"
+	brute.doing = "work"
+	for i in 6:
+		brute._social_tick()  # watching them work for a while...
+	check(not "fisher" in brute.known, "...never tells you their job")
+	brute.talked()
+	check("fisher" in brute.known, "talking does: the job shows once they've told you")
+	brute.known.erase("fisher")
 	brute._set_action("idle")
 	brute.global_position = Vector3(0, -50, 0)  # out of the way (frozen) until the fight below
 

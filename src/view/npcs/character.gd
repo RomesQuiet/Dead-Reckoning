@@ -68,7 +68,6 @@ var _attack_kind := "punch"  ## "punch" | "grab" | "knockdown" (src/sim/social.g
 var _barks: Dictionary = {}
 var _bubble: Label3D  ## speech bubble for passing lines
 var _pose_wait := 0.0  ## seconds since a mid-distance pose (NEAR..FAR)
-var _watched_work := 0.0  ## seconds the player has watched them working, in a row
 var real_name: String  ## generated people show "Stranger" until they introduce themselves
 var last_seen_minutes: float = -1.0  ## when the player last saw them (for the map); -1 = never
 var last_spoke_msec: int = -1  ## real time of their last line to the player (the talk button lists them)
@@ -91,7 +90,6 @@ var home_island := ""
 var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const WANTED_KEEN := 300000.0  ## bounty (coins) at which a soldier is as keen as can be to catch you
-const WATCH_TO_LEARN := 3.0  ## seconds of watching someone work before you know their job
 const FAR := 35.0  ## further than this from the player: not drawn, not animated (cheap; households made towns crowded)
 const NEAR := 15.0  ## further than this: posed 10x a second, not every frame (crowds)
 
@@ -334,10 +332,7 @@ func _observe() -> void:
 	if faction != "" and not _stats.get("secret", false):
 		learn(_stats.get("faction_label", faction))  # uniforms and flags: you see who they serve (secret rebels wear none)
 	var fact: String = Social.OBSERVED.get(action, "")
-	_watched_work = _watched_work + THINK_INTERVAL if doing == "work" else 0.0
-	if fact == "" and _watched_work >= WATCH_TO_LEARN and _stats.has("role"):
-		fact = _stats.role  # a glance isn't enough: you watched them at it
-	learn(fact)
+	learn(fact)  # jobs are never seen: you learn them by talking (talked())
 
 
 ## On screen and not behind a house or a hill (the camera is what the player sees).
@@ -364,6 +359,8 @@ func met() -> bool:
 ## Called when a conversation with the player starts (by either side).
 func talked() -> void:
 	_last_talk_minutes = memory.now
+	if _stats.has("role"):
+		learn(_stats.role)  # developer 2026-12-03: jobs show only once they've told you
 	if _stats.get("hidden_name", false) and not memory.has("introduced"):
 		memory.remember("introduced", "player", 1.0)
 		_refresh_name()
