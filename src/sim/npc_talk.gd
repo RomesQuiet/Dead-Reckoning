@@ -32,6 +32,8 @@ static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
 	var out := talk.duplicate()
 	out.events = talk.events.duplicate()
 	for i in choices.size():
+		if not (choices[i].has("next") or choices[i].has("action") or choices[i].has("remember") or choices[i].has("call")):
+			continue  # "Leave": only ends the talk. The tiny model picked it for any odd line (closing the box); the button stays
 		var said: String = choices[i].text
 		out.events["choice_%d" % i] = {"means": "the player clearly asks for or says this (not just small talk): \"%s\"" % said, "example": said, "remember": {}}
 	return out

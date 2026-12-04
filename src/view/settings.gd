@@ -6,7 +6,7 @@ extends Node
 const Data := preload("res://src/sim/data.gd")
 var path := "user://settings.json"  ## tests point this elsewhere so they never touch your real settings
 const LANGUAGES := ["en", "pt_PT"]
-const AI_QUALITY := ["auto", "low", "high", "off"]
+const AI_QUALITY := ["auto", "low", "high", "best", "off"]
 const DEPTHS := ["off", "light", "deep"]
 const CROWDS := {"few": 6, "normal": 10, "many": 16}  ## islanders with a body near you (each costs frame rate)
 const PEOPLE_DETAIL := ["high", "low"]  ## high: realistic people (Quaternius); low: simple KayKit ones (much cheaper)

@@ -7,11 +7,14 @@ extends RefCounted
 ## Pure: tested in tests/test_llm.gd with fake hardware numbers.
 
 
-## quality: "auto" | "low" | "high" | "off" (data/llm/config.json, later a Settings option).
+## quality: "auto" | "low" | "high" | "best" | "off" (data/llm/config.json, later a Settings option).
 static func pick_tier(config: Dictionary, ram_gb: float, logical_cores: int) -> String:
 	var quality: String = config.get("quality", "auto")
 	if quality != "auto":
 		return quality
+	var best: Dictionary = config.tiers.get("best", {})
+	if not best.is_empty() and ram_gb >= best.min_ram_gb and logical_cores >= best.min_logical_cores:
+		return "best"  # the 4B (downloaded on first run; llm.gd uses "high" until it's there)
 	var high: Dictionary = config.tiers.high
 	if ram_gb >= high.min_ram_gb and logical_cores >= high.min_logical_cores:
 		return "high"

@@ -30,14 +30,17 @@ func run() -> void:
 	check(body.messages[0].content.contains(config.rules) and body.messages[-1].content.contains("promised to deal"), "orders go in the fixed part, memories in the last message")
 	check(body.messages[-1].content.contains("Answer in English.") and not mira.talk.persona.contains("pirate"),
 		"replies come in the game's language (not the player's last line), and nobody is told they live in a 'pirate world'")
+	var offered: Dictionary = NpcTalk.with_choices(mira.talk, [{"text": "Leave"}, {"text": "Got any work?", "action": "job"}]).events
+	check(not offered.has("choice_0") and offered.has("choice_1"), "a choice that only ends the talk is never picked by the AI (odd lines closed the box)")
 	var said := [["Hi", "Morning to you."]]
 	check(NpcTalk.bad_reply("I am an AI assistant here to help.", "Are you an AI?", said) and NpcTalk.bad_reply("morning to you.", "Hey", said)
 		and NpcTalk.bad_reply("Olá! Como te chamas?", "Olá! Como te chamas?", said) and not NpcTalk.bad_reply("No, I mend nets for a living.", "Are you an AI?", said),
 		"a chatbot-ish reply, a word-for-word repeat or the player's own line said back is asked again")
 
 	# 1b. Which AI each kind of PC gets (fake hardware numbers; Steam median = 8 cores/16 threads, 16 GB).
-	check(LlmSetup.pick_tier(config, 15.9, 16) == "high", "median Steam PC (16 GB, 16 threads) gets the 2B model")
-	check(LlmSetup.pick_tier(config, 15.9, 12) == "high", "6-core/12-thread, 16 GB PC gets the 2B model")
+	check(LlmSetup.pick_tier(config, 15.9, 16) == "best", "median Steam PC (16 GB, 16 threads) gets the 4B model")
+	check(LlmSetup.pick_tier(config, 15.9, 12) == "best", "6-core/12-thread, 16 GB PC gets the 4B model")
+	check(LlmSetup.pick_tier(config, 15.9, 8) == "high" and LlmSetup.pick_tier(config, 12.0, 16) == "high", "4-core/8-thread or 12 GB PCs get the 2B model")
 	check(LlmSetup.pick_tier(config, 7.9, 8) == "low", "low-end gaming PC (8 GB RAM) gets the light 0.8B model")
 	check(LlmSetup.pick_tier(config, 16.0, 4) == "low", "the 2017 MacBook (4 threads) gets the light model")
 	var forced := config.duplicate()
@@ -45,7 +48,18 @@ func run() -> void:
 	check(LlmSetup.pick_tier(forced, 64.0, 32) == "off", "quality 'off' turns AI talk off on any PC")
 	check(LlmSetup.threads(4) == 2 and LlmSetup.threads(16) == 8 and LlmSetup.threads(32) == 8, "AI uses half the threads (2..8), the rest stay for the game")
 	for tier_name: String in config.tiers:
-		check(FileAccess.file_exists(config.tiers[tier_name].model), "%s model file is in the repo" % tier_name)
+		if not config.tiers[tier_name].has("url"):  # (the 4B is downloaded on first run, 2.7 GB is over LFS's limit)
+			check(FileAccess.file_exists(config.tiers[tier_name].model), "%s model file is in the repo" % tier_name)
+	# The download is kept only if its size and SHA-256 match (a damaged or swapped file is deleted, never run).
+	var fake := {"model": "user://test_model.gguf", "bytes": 5, "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}  # sha256("hello")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(fake.model))
+	FileAccess.open(fake.model + ".part", FileAccess.WRITE).store_string("hellx")
+	var bad: String = llm.verify(fake)
+	FileAccess.open(fake.model + ".part", FileAccess.WRITE).store_string("hello")
+	var good: String = llm.verify(fake)
+	check(bad.begins_with("failed") and good == "done" and FileAccess.file_exists(fake.model) and not FileAccess.file_exists(fake.model + ".part"),
+		"a downloaded model with the wrong checksum is thrown away; the right one is kept (%s / %s)" % [bad, good])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(fake.model))
 	for os_name: String in config.servers:
 		check(FileAccess.file_exists(config.servers[os_name]), "%s AI server is in the repo" % os_name)
 

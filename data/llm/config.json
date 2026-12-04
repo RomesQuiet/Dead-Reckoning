@@ -12,8 +12,17 @@
 			"model": "res://llm/models/qwen3.5-2b-q4_k_m.gguf",
 			"min_ram_gb": 12,
 			"min_logical_cores": 8
+		},
+		"best": {
+			"model": "user://models/qwen3.5-4b-q4_k_m.gguf",
+			"url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+			"bytes": 2740937888,
+			"sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+			"min_ram_gb": 15,
+			"min_logical_cores": 12
 		}
 	},
+	"_best": "The 4B model is 2.7 GB: over GitHub LFS's 2 GB file limit, so it is downloaded once on first run (llm.gd) into the player's user folder, checked against bytes + sha256. Until it's there, strong PCs use the 2B.",
 	"keep_vram_free_mb": 2048,
 	"port": 8089,
 	"context": 6144,

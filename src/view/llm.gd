@@ -11,8 +11,10 @@ const LlmSetup := preload("res://src/sim/llm_setup.gd")
 
 var config: Dictionary = Data.load_json("res://data/llm/config.json")
 var status: String = "off"  ## "off" | "starting" | "ready" | "failed: <why>"
-var tier: String = ""  ## "low" | "high" (see llm_setup.gd)
+var tier: String = ""  ## "low" | "high" | "best" (see llm_setup.gd)
+var download: String = ""  ## the 4B model, fetched once in the background: "" | "34%" | "checking" | "done" | "failed: <why>"
 var _pid: int = -1
+var _download: HTTPRequest
 
 
 func _ready() -> void:
@@ -39,6 +41,9 @@ func start() -> void:
 	if not config.servers.has(OS.get_name()):
 		status = "failed: no AI server for %s yet" % OS.get_name()
 		return
+	if config.tiers[tier].has("url") and not FileAccess.file_exists(config.tiers[tier].model):
+		_fetch(config.tiers[tier])  # first run: get it in the background...
+		tier = "high"  # ...and talk with the 2B meanwhile
 	var server := ProjectSettings.globalize_path(config.servers[OS.get_name()])
 	var model := ProjectSettings.globalize_path(config.tiers[tier].model)
 	if not FileAccess.file_exists(server) or not FileAccess.file_exists(model):
@@ -72,6 +77,59 @@ func chat(body: Dictionary, slot: int) -> String:
 	if reply is Dictionary and reply.has("choices"):
 		return str(reply.choices[0].message.content)
 	return ""
+
+
+## Downloads a tier's model to `<model>.part`, checks it, then renames it to `model` (only a checked file ever has
+## that name). Restarts the AI with it if no conversation is open (else from the next start).
+## shortcut: no resume; a broken download starts over next launch. Add HTTP Range requests if players complain.
+func _fetch(spec: Dictionary) -> void:
+	if _download or download == "checking":
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(spec.model).get_base_dir())
+	_download = HTTPRequest.new()
+	_download.use_threads = true
+	_download.download_file = spec.model + ".part"
+	add_child(_download)
+	download = "0%"
+	if _download.request(spec.url) != OK:
+		_download.queue_free()
+		_download = null
+		download = "failed: could not start the download"
+		return
+	var result: Array = await _download.request_completed
+	_download.queue_free()
+	_download = null
+	if result[0] != HTTPRequest.RESULT_SUCCESS or result[1] != 200:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(spec.model + ".part"))
+		download = "failed: no connection (result %d, HTTP %d); tries again next launch" % [result[0], result[1]]
+		return
+	download = "checking"
+	var task := WorkerThreadPool.add_task(func() -> void: download = verify(spec))  # hashing 2.7 GB takes seconds: not on the game thread
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().create_timer(0.25, true, false, true).timeout
+	WorkerThreadPool.wait_for_task_completion(task)
+	if download == "done" and status == "ready" and tier != "best" and not get_tree().paused:
+		stop()
+		start()
+
+
+func _process(_delta: float) -> void:
+	if _download and _download.get_body_size() > 0:
+		download = "%d%%" % (100 * _download.get_downloaded_bytes() / _download.get_body_size())
+
+
+## The downloaded `<model>.part` is kept only if its size and SHA-256 match the data (trust boundary: it came from
+## the internet). Returns "done" or "failed: <why>"; a bad file is deleted.
+static func verify(spec: Dictionary) -> String:
+	var part := ProjectSettings.globalize_path(spec.model + ".part")
+	var f := FileAccess.open(part, FileAccess.READ)
+	var size := f.get_length() if f else -1
+	f = null
+	if size != int(spec.bytes) or FileAccess.get_sha256(part) != String(spec.sha256):
+		DirAccess.remove_absolute(part)
+		return "failed: the download was damaged (%d bytes); tries again next launch" % size
+	DirAccess.rename_absolute(part, ProjectSettings.globalize_path(spec.model))
+	return "done"
 
 
 func stop() -> void:

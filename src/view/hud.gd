@@ -115,6 +115,7 @@ func _process(delta: float) -> void:
 	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
 	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "    " + tr("I: bag") + ("    F1: cheats" if OS.is_debug_build() else "") + ("    [CHEATS]" if World.cheated else "") + "\n"
 		+ World.clock.text() + ("    " + _where if _where != "" else "") + (("    %s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]) if Llm.status != "ready" else "")
+		+ (("    " + tr("Getting the better AI: %s") % Llm.download) if Llm.download not in ["", "done"] else "")
 		+ "    " + tr("Lv %d") % preload("res://src/sim/progression.gd").level_for(player.xp) + (("  (" + tr("%d points: Esc > Character") % player.points + ")") if player.points > 0 else "")
 		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
 		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s: %s" % [tr("Shockwave"), special])
