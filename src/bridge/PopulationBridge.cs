@@ -71,7 +71,14 @@ public partial class PopulationBridge : RefCounted
             foreach (var sv in d["settlements"].AsGodotArray())
             {
                 var sd = sv.AsGodotDictionary();
-                isl.Settlements.Add(new Sim.Settlement { Island = isl.Name, X = sd["x"].AsDouble(), Z = sd["z"].AsDouble(), Radius = sd["r"].AsDouble(), Height = sd["h"].AsDouble() });
+                var st = new Sim.Settlement { Island = isl.Name, X = sd["x"].AsDouble(), Z = sd["z"].AsDouble(), Radius = sd["r"].AsDouble(), Height = sd["h"].AsDouble() };
+                if (sd.ContainsKey("spots"))
+                    foreach (var pv in sd["spots"].AsGodotArray())
+                    {
+                        var pa = pv.AsGodotArray();
+                        st.Spots.Add((pa[0].AsDouble(), pa[1].AsDouble()));
+                    }
+                isl.Settlements.Add(st);
             }
             s.Islands.Add(isl);
         }

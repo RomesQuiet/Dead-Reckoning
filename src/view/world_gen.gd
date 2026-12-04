@@ -13,6 +13,7 @@ const Factions := preload("res://src/sim/factions.gd")
 const Word := preload("res://src/sim/word.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Market := preload("res://src/sim/market.gd")
+const TownPlan := preload("res://src/sim/town_plan.gd")
 const MerchantShip := preload("res://src/view/merchant_ship.gd")
 const SHIP_SIGHT := 1500.0  ## merchant ships closer than this to you are drawn (the rest sail on as data)
 const HazardsView := preload("res://src/view/hazards.gd")
@@ -49,6 +50,7 @@ var _far_sea: MeshInstance3D
 var _living_left := LIVING_EVERY
 var _living_minutes := -1.0
 var _living_rng := RandomNumberGenerator.new()
+var _streets: Dictionary = {}  ## {town tag: [street path props]}: what street_at() looks through
 
 
 func _ready() -> void:
@@ -66,6 +68,12 @@ func build_seed(seed: int) -> void:
 		c.queue_free()
 	var config := Data.load_json("res://data/worldgen.json")
 	world = WorldGen.generate(seed, config, generate_start)
+	_streets = {}
+	for prop: Dictionary in world.props:
+		if prop.type == "path" and prop.has("town"):
+			if not _streets.has(prop.town):
+				_streets[prop.town] = []
+			_streets[prop.town].append(prop)
 	ledger = Ledger.create(world.islands, config, seed)
 	Market.set_spec(Data.load_json("res://data/goods.json"))
 	for i in world.islands.size():  # what each island's land is good for (C4 markets)
@@ -92,7 +100,7 @@ func build_seed(seed: int) -> void:
 	var before := get_child_count()
 	build(world.props)
 	for i in range(before, get_child_count()):  # houses, trees, docks: not drawn far away
-		for m: MeshInstance3D in get_child(i).find_children("*", "MeshInstance3D", true, false):
+		for m: GeometryInstance3D in get_child(i).find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
 			m.visibility_range_end = PROP_RANGE
 	_people = []
 	_bg = {}
@@ -192,7 +200,7 @@ func _build_population(seed: int) -> void:
 		var roles: Array = _config.start.roles if isl.get("template") == "start" else _config.templates.get(isl.template, _config.templates.village).town.roles
 		var settlements: Array = []
 		for t: Dictionary in isl.towns:
-			settlements.append({"x": t.pos[0], "z": t.pos[1], "r": float(t.radius), "h": float(t.height)})
+			settlements.append({"x": t.pos[0], "z": t.pos[1], "r": float(t.radius), "h": float(t.height), "spots": t.get("spots", [])})
 		islands.append({"name": isl.name, "count": int(float(r.get("population", 0)) * scale), "roles": roles, "settlements": settlements})
 	var roles := {}
 	for role: String in _config.roles:
@@ -484,10 +492,14 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 			town = isl.towns[0]
 	if town.is_empty():
 		return
+	var spots: Array = town.get("spots", [])
 	for k in group.size():
 		var n: Node = group[k]
 		var home := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.4 + Vector2(1.6 * k, 0)
 		var work := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.8
+		if not spots.is_empty():  # out on the streets, not inside someone's house
+			home = Vector2(spots[(n.get_instance_id() + k) % spots.size()][0], spots[(n.get_instance_id() + k) % spots.size()][1]) + Vector2(1.6 * k, 0)
+			work = Vector2(spots[(n.get_instance_id() * 7 + 3) % spots.size()][0], spots[(n.get_instance_id() * 7 + 3) % spots.size()][1])
 		for s: Dictionary in n._routine:
 			s.place = [home.x, home.y] if s.doing in ["sleep", "eat"] else [work.x, work.y]
 		n.island = to.name
@@ -520,6 +532,32 @@ func island_near(p: Vector3) -> String:
 			best_d = d
 			best = isl.name
 	return best
+
+
+## The street (and district) you're on, as its signs name it: "Tar Lane, Harbour Quarter", or "" off the streets.
+func street_at(p: Vector3) -> String:
+	var at := Vector2(p.x, p.z)
+	for isl: Dictionary in world.get("islands", []):
+		if at.distance_to(Vector2(isl.pos[0], isl.pos[1])) > float(isl.radius):
+			continue
+		for town: Dictionary in isl.get("towns", []):
+			var c := Vector2(town.pos[0], town.pos[1])
+			if at.distance_to(c) > float(town.radius) + 10.0:
+				continue
+			var best := ""
+			var best_d := INF
+			for prop: Dictionary in _streets.get(town.get("streets_key", ""), []):
+				var d := at.distance_to(Geometry2D.get_closest_point_to_segment(at, Vector2(prop.from[0], prop.from[1]), Vector2(prop.to[0], prop.to[1])))
+				if d < float(prop.width) / 2.0 + 1.5 and d < best_d:
+					best_d = d
+					best = prop.street
+			var district := TownPlan.district_at(town.get("districts", []), c, at)
+			if best != "":
+				return best + (", " + district if district != "" else "")
+			if at.distance_to(c) < float(_config.towns.square_radius) and town.get("kind", "town") == "town":
+				var square: Array = town.get("streets", []).filter(func(n: String) -> bool: return n.ends_with("Square") or n.ends_with("Plaza"))
+				return (square[0] if not square.is_empty() else tr("Town square")) + (", " + district if district != "" else "")
+	return ""
 
 
 ## The island a point is ON (inside its shore radius), or "" at sea.

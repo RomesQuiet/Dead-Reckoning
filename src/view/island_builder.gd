@@ -33,6 +33,8 @@ func build(props: Array) -> void:
 				_tree(p)
 			"path":
 				_path(p)
+			"sign":
+				_sign(p)
 			_:
 				push_error("island layout: unknown prop type " + str(p.type))
 
@@ -53,6 +55,7 @@ func _island(p: Dictionary) -> void:
 
 
 const WALL := 0.3  ## house wall thickness
+const FLOOR_H := 3.4  ## one storey (data/worldgen.json towns.floor_height); the ground floor is the room you walk into
 const DOOR := Vector2(1.6, 2.4)  ## door width, height: in the wall facing the square (local +Z)
 
 
@@ -78,18 +81,30 @@ func _house(p: Dictionary) -> void:
 			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), Vector3(half_size(size).x + 1.2, 0.0, 0.0), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
 	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
 		var half := size / 2.0
-		_house_clutter(body, half, String(p.get("name", "House")))
-		_box(body, Vector3(size.x, size.y, WALL), Vector3(0, half.y, -half.z + WALL / 2.0), p.color, true, "Plaster007")  # back
+		# Only the ground floor is a room; upper storeys are a solid block on top (src/sim/town_plan.gd houses).
+		var floors: int = p.get("floors", 1)
+		var room: float = size.y if floors <= 1 else minf(FLOOR_H, size.y)
+		var rh := room / 2.0
+		if p.get("clutter", true):
+			_house_clutter(body, half, String(p.get("name", "House")))
+		_box(body, Vector3(size.x, room, WALL), Vector3(0, rh, -half.z + WALL / 2.0), p.color, true, "Plaster007")  # back
 		for side in [-1, 1]:
-			_box(body, Vector3(WALL, size.y, size.z), Vector3(side * (half.x - WALL / 2.0), half.y, 0), p.color, true, "Plaster007")
+			_box(body, Vector3(WALL, room, size.z), Vector3(side * (half.x - WALL / 2.0), rh, 0), p.color, true, "Plaster007")
 			var w := (size.x - DOOR.x) / 2.0  # front, either side of the door
-			_box(body, Vector3(w, size.y, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), half.y, half.z - WALL / 2.0), p.color, true, "Plaster007")
-		_box(body, Vector3(DOOR.x, size.y - DOOR.y, WALL), Vector3(0, DOOR.y + (size.y - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007")  # over the door
+			_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0), p.color, true, "Plaster007")
+		_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007")  # over the door
 		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
-		var top := Node3D.new()  # ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
+		var top := Node3D.new()  # ceiling, upper storeys + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
 		body.add_child(top)
-		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, false, "Plaster007")  # ceiling: looks only (a jump tops out ~3.1 m; walls are 3.5+)
+		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, room - 0.1, 0), p.color, false, "Plaster007")  # ceiling: looks only (a jump tops out ~3.1 m; walls are 3.4+)
+		if size.y > room + 0.1:
+			_box(top, Vector3(size.x, size.y - room, size.z), Vector3(0, room + (size.y - room) / 2.0, 0), p.color, false, "Plaster007")  # upper storeys
+			for f in range(1, floors):  # a timber band at each floor: you can count the storeys
+				_box(top, Vector3(size.x + 0.16, 0.22, size.z + 0.16), Vector3(0, FLOOR_H * f, 0), "#5c3a1e", false)
+			for f in range(1, floors):  # shutters on the street side, one pair per upper floor
+				for side in [-1, 1]:
+					_box(top, Vector3(0.9, 1.2, 0.08), Vector3(side * size.x * 0.25, FLOOR_H * f + 1.5, half.z + 0.04), "#4a3424", false)
 		body.set_meta("half", half)
 		_furniture(body, half)
 		if p.get("for_sale", false):
@@ -102,9 +117,13 @@ func _house(p: Dictionary) -> void:
 			label.modulate = Color(0.25, 0.12, 0.05)
 			label.position = Vector3(0, 0.3, 0.06)  # on the board
 			sign.add_child(label)
+	var holder: Node3D = body.get_node("Top") if body.has_node("Top") else body
+	if p.get("roof_style", "pitched") == "flat" and p.type == "house":  # flat roof with a low rim (adobe, whitewash)
+		_box(holder, Vector3(size.x + 0.3, 0.35, size.z + 0.3), Vector3(0, size.y + 0.17, 0), p.roof, false, "Planks037A")
+		return
 	var roof := PrismMesh.new()
-	roof.size = Vector3(size.x + 0.6, 1.4 if p.type == "house" else 0.6, size.z + 0.6)
-	_mesh(body.get_node("Top") if body.has_node("Top") else body, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof, "Planks037A")
+	roof.size = Vector3(size.x + 0.6, clampf(minf(size.x, size.z) * 0.3, 1.4, 3.0) if p.type == "house" else 0.6, size.z + 0.6)
+	_mesh(holder, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof, "Planks037A")
 
 
 ## Phase 1.6 D6: a bed and a chest against the back wall (E uses them in YOUR house), a table if there's room.
@@ -217,8 +236,8 @@ func _tree(p: Dictionary) -> void:
 
 
 func _path(p: Dictionary) -> void:
-	var a := Vector3(p.from[0], 0, p.from[1])
-	var b := Vector3(p.to[0], 0, p.to[1])
+	var a := Vector3(p.from[0], p.get("y", 0.0), p.from[1])
+	var b := Vector3(p.to[0], p.get("y", 0.0), p.to[1])
 	var node := Node3D.new()
 	node.name = "Path"
 	add_child(node)
@@ -226,7 +245,29 @@ func _path(p: Dictionary) -> void:
 	node.rotation.y = atan2(b.x - a.x, b.z - a.z)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(p.width, a.distance_to(b))
-	_mesh(node, plane, Vector3(0, 0.02, 0), p.get("color", "#a8865a"), "Ground054")  # no collision: it's paint on the grass
+	_mesh(node, plane, Vector3(0, 0.05, 0), p.get("color", "#a8865a"), "Ground054")  # no collision: it's paint on the grass
+	if p.has("street"):
+		node.name = p.name
+		node.set_meta("street", p.street)
+
+
+## A street's name on a post at its start (src/sim/town_plan.gd). Looks only: nothing to bump into.
+func _sign(p: Dictionary) -> void:
+	var node := Node3D.new()
+	node.name = p.name
+	add_child(node)
+	node.position = Vector3(p.pos[0], p.get("y", 0.0), p.pos[1])
+	node.rotation.y = deg_to_rad(p.get("rot", 0.0))
+	_box(node, Vector3(0.12, 2.6, 0.12), Vector3(0, 1.3, 0), "#5c3a1e", false)
+	_box(node, Vector3(String(p.text).length() * 0.09 + 0.4, 0.36, 0.06), Vector3(0, 2.35, 0), "#d8c08a", false, "Planks037A")  # as wide as the name
+	var label := Label3D.new()
+	label.text = p.text
+	label.font_size = 48
+	label.pixel_size = 0.003
+	label.modulate = Color(0.22, 0.12, 0.05)
+	label.outline_size = 0
+	label.position = Vector3(0, 2.35, 0.04)
+	node.add_child(label)
 
 
 func _body(node_name: String, where: Vector3, yaw: float) -> StaticBody3D:

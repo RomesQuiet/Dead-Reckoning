@@ -5,6 +5,7 @@ const Traits := preload("res://src/sim/traits.gd")
 ## Pure + deterministic: same seed = same world. Config: data/worldgen.json.
 
 const Terrain := preload("res://src/sim/terrain.gd")
+const TownPlan := preload("res://src/sim/town_plan.gd")
 
 
 ## with_start: also make the small start island at the origin (the real game). Without it (the test world)
@@ -64,15 +65,14 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 			var town: Dictionary = island.towns[k]
 			var kind: Dictionary = t[town.kind]
 			var at := Vector2(town.pos[0], town.pos[1])
-			var houses := _houses(rng, at, float(town.radius), float(town.height), int(town.houses), "%d_%d" % [i, k], config.get("cultures", {}).get(island.culture, {}))
-			props += houses
+			var houses := _lay_out(rng, config, town, "%d_%d" % [i, k], config.get("cultures", {}).get(island.culture, {}), props)
 			if town.kind == "town":
-				props += _square(rng, at, float(town.radius), float(town.height), kind, i, island.name)
+				props += _square(rng, at, float(town.height), kind, i, island.name, float(config.towns.square_radius))
 				_for_sale(houses, island.name)
 			var homes := houses.filter(func(h: Dictionary) -> bool: return not h.get("for_sale", false))
 			for p in _household_count(rng, kind, homes.size()):
 				var forced := "navigator" if i == 0 and k == 0 and p == 0 else ""
-				people.append(_person(rng, config, kind, island, homes, at, float(town.radius), float(town.height), people.size(), forced))
+				people.append(_person(rng, config, kind, island, homes, town, people.size(), forced))
 		_families(rng, config, people, first_here)
 	if with_start:
 		var toward: Vector2 = Vector2(islands[0].pos[0], islands[0].pos[1]).normalized() if not islands.is_empty() else Vector2.RIGHT
@@ -81,6 +81,8 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		props = extra.props + props
 		people = extra.people + people
 	_spread_homes(people)
+	for person: Dictionary in people:
+		person.erase("_house")
 	return {"seed": seed, "islands": islands, "props": props, "people": people}
 
 
@@ -90,17 +92,20 @@ static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, star
 	var sc: Dictionary = config.start
 	var town: Dictionary = start.towns[0]
 	var ground := Terrain.new([start])
-	var houses := _houses(rng, Vector2.ZERO, float(town.radius), float(town.height), rng.randi_range(sc.houses[0], sc.houses[1]), "start")
+	town.houses = rng.randi_range(sc.houses[0], sc.houses[1])
+	town.kind = "town"
+	var props: Array = []
+	var houses := _lay_out(rng, config, town, "start", {}, props)
 	_for_sale(houses, start.name)  # the last one: houses[0] is the mentor's
-	var props: Array = houses.duplicate()
 	var coast := _coast(ground, Vector2.ZERO, toward, float(start.radius))
 	start.dock = [coast.x, coast.y]
 	var dock_from: Vector2 = coast - toward * 4.0
 	var dock_to: Vector2 = coast + toward * float(config.dock_length)
 	props.append({"type": "dock", "name": "StartDock", "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
-	props += _square(rng, Vector2.ZERO, float(town.radius), float(town.height), sc, 999, start.name)
+	props += _square(rng, Vector2.ZERO, float(town.height), sc, 999, start.name, float(config.towns.square_radius))
 	var people: Array = []
-	var mentor := _role_person(rng, config, sc.mentor, start, houses[0].pos if not houses.is_empty() else [4.0, 0.0], float(town.height))
+	var mentor_home: Vector2 = door_spot(houses[0], 0) if not houses.is_empty() else Vector2(4.0, 0.0)
+	var mentor := _role_person(rng, config, sc.mentor, start, [mentor_home.x, mentor_home.y], float(town.height))
 	mentor.routine = [{"from": 21, "to": 7, "place": mentor.home, "doing": "sleep"}, {"from": 7, "to": 21, "place": [mentor.home[0] * 0.5, mentor.home[1] * 0.5], "doing": "work"}]
 	# The brute hangs around a real beach, away from the dock, and the mentor tells you which one and how far.
 	var beach_dir: Vector2 = toward.rotated(2.2)
@@ -113,7 +118,7 @@ static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, star
 	# Villagers: the island isn't empty (a trader first, so there's a shop).
 	var homes := houses.slice(1).filter(func(h: Dictionary) -> bool: return not h.get("for_sale", false))
 	for k in _household_count(rng, sc, homes.size()):
-		people.append(_person(rng, config, sc, start, homes, Vector2.ZERO, float(town.radius), float(town.height), 9000 + k, "trader" if k == 0 else ""))
+		people.append(_person(rng, config, sc, start, homes, town, 9000 + k, "trader" if k == 0 else ""))
 	return {"props": props, "people": people}
 
 
@@ -194,7 +199,12 @@ static func _families(rng: RandomNumberGenerator, config: Dictionary, people: Ar
 			var b: Dictionary = people[i + 1]
 			var kind := "partner" if rng.randf() < 0.6 else "sibling"
 			b.name = "%s %s" % [b.name.get_slice(" ", 0), a.name.get_slice(" ", 1)]
-			b.home = [a.home[0] + 1.6, a.home[1] + 1.6]
+			var moved_to: Vector2 = Vector2(a.home[0] + 1.6, a.home[1] + 1.6)
+			if a.has("_house"):  # beside their partner at the same door (never into the wall behind it)
+				var h: Dictionary = a._house
+				moved_to = door_spot(h, h._residents)
+				h._residents += 1
+			b.home = [moved_to.x, moved_to.y]
 			for s: Dictionary in b.routine:
 				if s.doing in ["sleep", "eat"]:
 					s.place = b.home
@@ -290,7 +300,6 @@ static func _island_name(rng: RandomNumberGenerator, config: Dictionary) -> Stri
 	return "%s %s" % [word.capitalize(), config.island_suffix[rng.randi() % config.island_suffix.size()]]
 
 
-## Houses in rings round the square (the inner ring first), each facing the middle.
 ## An island's culture (data/worldgen.json "cultures"): one that fits its biome, picked from its own seed (no rng
 ## draw, so the rest of the world stays the same). Diversity: whitewash, thatch, timber, adobe, blackstone...
 static func culture(config: Dictionary, biome: String, island_seed: int) -> String:
@@ -300,25 +309,27 @@ static func culture(config: Dictionary, biome: String, island_seed: int) -> Stri
 	return pool[absi(island_seed) % pool.size()] if not pool.is_empty() else ""
 
 
-static func _houses(rng: RandomNumberGenerator, town: Vector2, town_r: float, y: float, n: int, tag: String, look: Dictionary = {}) -> Array:
-	var walls: Array = look.get("walls", ["#b08a64", "#b89f7a", "#93ab95", "#b8946a", "#c9b79a", "#9c7b5b"])
-	var roofs: Array = look.get("roofs", ["#b5523b", "#3b6fb5", "#6a4a8c", "#5b7d3a", "#8c3b3b"])
-	var out: Array = []
-	var ring := town_r * 0.45
-	var start := rng.randf() * TAU
-	while out.size() < n:
-		var fits := maxi(int(TAU * ring / 20.0), 1)  # about 20 m of street per house
-		var here := mini(fits, n - out.size())
-		for h in here:
-			var angle := start + TAU * h / float(here) + rng.randf_range(-0.08, 0.08)
-			var p: Vector2 = town + Vector2.from_angle(angle) * ring
-			var face := rad_to_deg(atan2(town.x - p.x, town.y - p.y))
-			var size := [rng.randi_range(9, 12), rng.randf_range(5.5, 7.0), rng.randi_range(9, 12)]  # rooms you walk into (island_builder.gd)
-			out.append({"type": "house", "name": "GenHouse%s_%d" % [tag, out.size()], "pos": [p.x, p.y], "y": y, "size": size, "rot": face,
-				"color": walls[rng.randi() % walls.size()], "roof": roofs[rng.randi() % roofs.size()]})
-		ring += 15.0
-		start += 0.4
-	return out
+## A settlement's streets, signs and houses (src/sim/town_plan.gd), added to `props`; the town remembers its plan,
+## street names, districts and street spots (where people stand about). Returns the houses, nearest the middle first.
+static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dictionary, tag: String, look: Dictionary, props: Array) -> Array:
+	var at := Vector2(town.pos[0], town.pos[1])
+	var plan := TownPlan.make(rng, config.towns, look, at, float(town.radius), float(town.height), int(town.houses), town.get("kind", "town") == "town", tag)
+	town.plan = plan.plan
+	town.streets = plan.street_names
+	town.districts = plan.districts
+	town.spots = plan.spots
+	town.streets_key = tag  # world_gen.street_at() finds its streets by this
+	props.append_array(plan.streets)
+	props.append_array(plan.signs)
+	props.append_array(plan.houses)
+	return plan.houses
+
+
+## Where someone living in house `h` stands outside: in front of its door (local +Z), housemates side by side.
+static func door_spot(h: Dictionary, slot: int) -> Vector2:
+	var front := Vector2(sin(deg_to_rad(float(h.rot))), cos(deg_to_rad(float(h.rot))))
+	var door: Vector2 = Vector2(h.pos[0], h.pos[1]) + front * (float(h.size[2]) / 2.0 + 1.6)
+	return door + front.orthogonal() * 1.4 * ceilf(slot / 2.0) * (1.0 if slot % 2 == 1 else -1.0)
 
 
 ## Phase 1.6 D6: a town's last house stands empty, for sale (a sign by its door). Nobody lives there.
@@ -329,14 +340,14 @@ static func _for_sale(houses: Array, island_name: String) -> void:
 
 
 ## A town's square: market stalls round a well, and the notice board (wanted posters, D5).
-static func _square(rng: RandomNumberGenerator, town: Vector2, town_r: float, y: float, kind: Dictionary, island_i: int, island_name: String) -> Array:
-	var well: Vector2 = town + Vector2(town_r * 0.12, town_r * 0.12)  # the very middle stays free: you arrive there
-	var board: Vector2 = town + Vector2(-town_r * 0.12, town_r * 0.12)
+static func _square(rng: RandomNumberGenerator, town: Vector2, y: float, kind: Dictionary, island_i: int, island_name: String, sq: float) -> Array:
+	var well: Vector2 = town + Vector2(sq * 0.3, sq * 0.3)  # the very middle stays free: you arrive there
+	var board: Vector2 = town + Vector2(-sq * 0.3, sq * 0.3)
 	var out: Array = [{"type": "tower", "name": "GenWell%d" % island_i, "pos": [well.x, well.y], "y": y, "radius": 0.9, "height": 0.9, "color": "#8a8a80", "roof": "#6b4423"},
 		{"type": "board", "name": "GenBoard%d" % island_i, "pos": [board.x, board.y], "y": y, "rot": rad_to_deg(atan2(town.x - board.x, town.y - board.y)), "island": island_name}]
 	var n := rng.randi_range(kind.stalls[0], kind.stalls[1])
 	for k in n:
-		var p: Vector2 = town + Vector2.from_angle(TAU * k / maxf(n, 1) + 0.6) * town_r * 0.22
+		var p: Vector2 = town + Vector2.from_angle(TAU * k / maxf(n, 1) + 0.6) * sq * 0.68
 		out.append({"type": "stall", "name": "GenStall%d_%d" % [island_i, k], "pos": [p.x, p.y], "y": y, "size": [3.2, 2.4, 2.0],
 			"rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y)), "color": "#9c7b5b", "roof": ["#c0392b", "#e0b040", "#2980b9", "#ecf0f1"][rng.randi() % 4]})
 	return out
@@ -344,7 +355,7 @@ static func _square(rng: RandomNumberGenerator, town: Vector2, town_r: float, y:
 
 ## Room for this many houses: the square plus rings of them.
 static func _town_radius(houses: int) -> float:
-	return 26.0 + 4.5 * houses  # real scale: a plaza ~25 m across, 20 m of street per house
+	return 26.0 + 4.5 * houses  # real scale: a square 28 m across, room for streets round it (src/sim/town_plan.gd)
 
 
 ## An inland spot for a hamlet: on dry, not too high ground, away from the island's other settlements.
@@ -368,7 +379,10 @@ static func _hamlet_spot(rng: RandomNumberGenerator, ground: RefCounted, island:
 
 ## A generated person: same stats format as data/npcs/*.json, plus "hidden_name" (shown as "Stranger"
 ## until they introduce themselves) and where they live.
-static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionary, island: Dictionary, houses: Array, town: Vector2, town_r: float, ground_y: float, index: int, forced: String = "") -> Dictionary:
+static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionary, island: Dictionary, houses: Array, settlement: Dictionary, index: int, forced: String = "") -> Dictionary:
+	var town := Vector2(settlement.pos[0], settlement.pos[1])
+	var town_r: float = settlement.radius
+	var ground_y: float = settlement.height
 	var role: String = t.roles[rng.randi() % t.roles.size()]
 	if forced != "":
 		role = forced  # every world has a navigator on its first island (hire them: dialogue "Join my crew")
@@ -382,13 +396,18 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		traits[trait_name] = snappedf(rng.randf_range(span[0], span[1]), 0.01)
 	var home: Vector2 = town + Vector2.from_angle(TAU * index * 0.382) * town_r * 0.3  # no houses: spread round the square
 	if not houses.is_empty():
-		var h: Dictionary = houses[rng.randi() % houses.size()]
-		var door: Vector2 = Vector2(h.pos[0], h.pos[1]).move_toward(town, 8.5)  # in front of its door, toward the square (houses are up to 12 m deep)
+		var fewest: int = houses.map(func(x: Dictionary) -> int: return x.get("_residents", 0)).min()
+		var free: Array = houses.filter(func(x: Dictionary) -> bool: return x.get("_residents", 0) == fewest)  # households spread over the houses
+		var h: Dictionary = free[rng.randi() % free.size()]
 		var slot: int = h.get("_residents", 0)  # each housemate their own spot along the front: 0, +1.4, -1.4, +2.8...
 		h._residents = slot + 1
-		var side: Vector2 = (town - door).normalized().orthogonal()
-		home = door + side * 1.4 * ceilf(slot / 2.0) * (1.0 if slot % 2 == 1 else -1.0)
-	var work: Vector2 = town + Vector2.from_angle(rng.randf() * TAU) * town_r * 0.8  # town ground is flat
+		home = door_spot(h, slot)
+		stats._house = h  # (generate() removes it: only _families needs it)
+	var spots: Array = settlement.get("spots", [])
+	var work_draw := rng.randf()
+	var work: Vector2 = town + Vector2.from_angle(work_draw * TAU) * town_r * 0.8  # town ground is flat
+	if not spots.is_empty():
+		work = Vector2(spots[int(work_draw * spots.size()) % spots.size()][0], spots[int(work_draw * spots.size()) % spots.size()][1])  # out on a street
 	var start_work := rng.randi_range(6, 9)
 	stats.merge({
 		"id": "gen_%d" % index, "hidden_name": true, "role": role, "island": island.name,

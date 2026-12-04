@@ -1373,7 +1373,7 @@
 		}
 	},
 	"cultures": {
-		"_doc": "Island cultures (diversity): how a town looks. Each island picks one that fits its biome (else any), from its own seed. walls/roofs: house colours. cloth: tint multiplied onto people's outfits here.",
+		"_doc": "Island cultures (diversity): how a town looks. Each island picks one that fits its biome (else any), from its own seed. walls/roofs: house colours. cloth: tint multiplied onto people's outfits here. plans: street-plan weights (src/sim/town_plan.gd). houses: house-type weights. roof_style: pitched or flat. street: street colour.",
 		"harbour": {
 			"name": "Harbour folk",
 			"cloth": "#ffffff",
@@ -1396,7 +1396,21 @@
 				"#6a4a8c",
 				"#5b7d3a",
 				"#8c3b3b"
-			]
+			],
+			"plans": {
+				"radial": 2,
+				"grid": 1,
+				"lane": 2,
+				"cluster": 1
+			},
+			"houses": {
+				"cottage": 2,
+				"house": 3,
+				"townhouse": 2,
+				"hall": 1
+			},
+			"roof_style": "pitched",
+			"street": "#a8865a"
 		},
 		"whitewash": {
 			"name": "Whitewashed coast",
@@ -1421,7 +1435,20 @@
 				"#1f5a96",
 				"#5aa0d8",
 				"#b5523b"
-			]
+			],
+			"plans": {
+				"grid": 2,
+				"cluster": 2,
+				"lane": 1
+			},
+			"houses": {
+				"hut": 1,
+				"cottage": 3,
+				"house": 1,
+				"townhouse": 2
+			},
+			"roof_style": "flat",
+			"street": "#d8cdb4"
 		},
 		"thatch": {
 			"name": "Thatch villages",
@@ -1446,7 +1473,19 @@
 				"#b89c55",
 				"#a88d4a",
 				"#cdb472"
-			]
+			],
+			"plans": {
+				"cluster": 3,
+				"lane": 2,
+				"radial": 1
+			},
+			"houses": {
+				"hut": 3,
+				"cottage": 3,
+				"house": 1
+			},
+			"roof_style": "pitched",
+			"street": "#9c7a4e"
 		},
 		"northern": {
 			"name": "Northern timber",
@@ -1470,7 +1509,20 @@
 				"#5a6068",
 				"#2f3438",
 				"#6a4a3a"
-			]
+			],
+			"plans": {
+				"lane": 2,
+				"radial": 2,
+				"cluster": 1
+			},
+			"houses": {
+				"cottage": 2,
+				"house": 3,
+				"townhouse": 1,
+				"hall": 2
+			},
+			"roof_style": "pitched",
+			"street": "#6d6458"
 		},
 		"adobe": {
 			"name": "Adobe towns",
@@ -1494,7 +1546,19 @@
 				"#964628",
 				"#c06a3e",
 				"#8a4024"
-			]
+			],
+			"plans": {
+				"grid": 3,
+				"cluster": 1
+			},
+			"houses": {
+				"hut": 1,
+				"cottage": 3,
+				"house": 2,
+				"townhouse": 1
+			},
+			"roof_style": "flat",
+			"street": "#c49a6c"
 		},
 		"blackstone": {
 			"name": "Blackstone folk",
@@ -1517,7 +1581,294 @@
 				"#8c2a22",
 				"#d0502e",
 				"#7a2a24"
-			]
+			],
+			"plans": {
+				"radial": 2,
+				"cluster": 2,
+				"grid": 1
+			},
+			"houses": {
+				"cottage": 2,
+				"house": 2,
+				"townhouse": 2,
+				"hall": 1
+			},
+			"roof_style": "pitched",
+			"street": "#55504a"
 		}
+	},
+	"towns": {
+		"_doc": "Town layouts (src/sim/town_plan.gd). plans: weights when a culture names none; plan_rules: min/max houses, towns_only (needs a square), gap between houses along a street and setback from it (metres). house_types: size ranges (m) and storeys; min_houses keeps big types out of small places. house_mix: weights when a culture names none. Districts: towns of district_min_houses+ are cut into sectors, one per houses_per_district houses (2-4).",
+		"square_radius": 14,
+		"street_width": {
+			"main": 6.0,
+			"lane": 3.6
+		},
+		"ring_gap": 26,
+		"block": 32,
+		"floor_height": 3.4,
+		"street_color": "#a8865a",
+		"district_min_houses": 10,
+		"houses_per_district": 5,
+		"plans": {
+			"radial": 1,
+			"grid": 1,
+			"lane": 1,
+			"cluster": 1
+		},
+		"plan_rules": {
+			"radial": {
+				"min_houses": 8,
+				"towns_only": true,
+				"gap": [
+					1.0,
+					2.0
+				],
+				"setback": [
+					0.8,
+					1.4
+				]
+			},
+			"grid": {
+				"min_houses": 8,
+				"towns_only": true,
+				"gap": [
+					0.4,
+					0.8
+				],
+				"setback": [
+					0.4,
+					0.8
+				]
+			},
+			"lane": {
+				"max_houses": 14,
+				"gap": [
+					1.5,
+					4.0
+				],
+				"setback": [
+					1.0,
+					2.5
+				]
+			},
+			"cluster": {
+				"gap": [
+					2.0,
+					6.0
+				],
+				"setback": [
+					1.0,
+					3.5
+				]
+			}
+		},
+		"house_types": {
+			"hut": {
+				"width": [
+					4.6,
+					5.4
+				],
+				"depth": [
+					4.6,
+					5.4
+				],
+				"floors": [
+					1,
+					1
+				]
+			},
+			"cottage": {
+				"width": [
+					5.5,
+					7.0
+				],
+				"depth": [
+					5.5,
+					7.0
+				],
+				"floors": [
+					1,
+					1
+				]
+			},
+			"house": {
+				"width": [
+					7.0,
+					9.0
+				],
+				"depth": [
+					7.0,
+					9.0
+				],
+				"floors": [
+					1,
+					2
+				]
+			},
+			"townhouse": {
+				"width": [
+					5.2,
+					6.8
+				],
+				"depth": [
+					8.0,
+					10.0
+				],
+				"floors": [
+					2,
+					3
+				],
+				"min_houses": 8
+			},
+			"hall": {
+				"width": [
+					10.0,
+					12.0
+				],
+				"depth": [
+					9.0,
+					11.0
+				],
+				"floors": [
+					2,
+					3
+				],
+				"min_houses": 12
+			}
+		},
+		"house_mix": {
+			"hut": 1,
+			"cottage": 3,
+			"house": 3,
+			"townhouse": 2,
+			"hall": 0.5
+		},
+		"walls": [
+			"#b08a64",
+			"#b89f7a",
+			"#93ab95",
+			"#b8946a",
+			"#c9b79a",
+			"#9c7b5b"
+		],
+		"roofs": [
+			"#b5523b",
+			"#3b6fb5",
+			"#6a4a8c",
+			"#5b7d3a",
+			"#8c3b3b"
+		],
+		"street_words": [
+			"Harbour",
+			"Salt",
+			"Rope",
+			"Tar",
+			"Anchor",
+			"Gull",
+			"Net",
+			"Lantern",
+			"Barrel",
+			"Coral",
+			"Mill",
+			"Smith",
+			"Weaver",
+			"Chapel",
+			"Market",
+			"Well",
+			"Fig",
+			"Olive",
+			"Palm",
+			"Cedar",
+			"Pine",
+			"Shell",
+			"Pearl",
+			"Compass",
+			"Mast",
+			"Keel",
+			"Sail",
+			"Tide",
+			"Reef",
+			"Crab",
+			"Cannon",
+			"Bell",
+			"Fisher",
+			"Baker",
+			"Cooper",
+			"Copper",
+			"Lime",
+			"Rum",
+			"Spice",
+			"Silk",
+			"Cooper's",
+			"Old",
+			"New",
+			"Long",
+			"Crooked",
+			"Narrow",
+			"High",
+			"Low",
+			"Windy",
+			"Sunny",
+			"Hill",
+			"Stone",
+			"Oak",
+			"Ash",
+			"Hollow",
+			"Gate",
+			"Bridge",
+			"Tower",
+			"Lighthouse",
+			"Ferry",
+			"Oyster",
+			"Kelp",
+			"Driftwood",
+			"Saint Ana",
+			"Captain's",
+			"Widow's",
+			"Smuggler's",
+			"Ropewalk",
+			"Chandler",
+			"Tanner",
+			"Potter"
+		],
+		"street_kinds": {
+			"main": [
+				"Street",
+				"Road",
+				"Way",
+				"Avenue"
+			],
+			"lane": [
+				"Lane",
+				"Row",
+				"Alley",
+				"Walk",
+				"Steps",
+				"Close"
+			],
+			"square": [
+				"Square",
+				"Plaza"
+			]
+		},
+		"district_names": [
+			"Harbour Quarter",
+			"Market Quarter",
+			"Old Town",
+			"Fishers' End",
+			"Tanners' Row",
+			"Hill Quarter",
+			"Chapel Quarter",
+			"Ropewalk",
+			"Saltworks",
+			"Lantern Quarter",
+			"Smiths' Corner",
+			"Gardens",
+			"Upper Town",
+			"Lower Town",
+			"Docklands",
+			"Weavers' Quarter"
+		]
 	}
 }

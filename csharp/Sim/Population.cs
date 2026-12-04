@@ -14,6 +14,7 @@ namespace Sim
     {
         public string Island;
         public double X, Z, Radius, Height;
+        public List<(double X, double Z)> Spots = new List<(double X, double Z)>();  // street spots (src/sim/town_plan.gd): people stand there, not inside houses
     }
 
     public sealed class RoleSpec
@@ -374,6 +375,7 @@ namespace Sim
         public double KmPerDay = 4.0;
         public double NotableAt = 40.0;  // more than one good deed or one beating: someone who really matters
         readonly Dictionary<string, (double X, double Z, double Y)> _towns = new Dictionary<string, (double, double, double)>();
+        readonly Dictionary<string, Settlement> _townAt = new Dictionary<string, Settlement>();  // each island's main town (its street spots)
         public string SeenIsland = "";  // where the player arrived last, and when (saved)
         public double SeenAt = -1;
         public long NotableDay = -1;
@@ -486,7 +488,7 @@ namespace Sim
             p.Island = island;
             var (x, z, y) = _towns[island];
             var rng = new GodotRng((ulong)(p.Row * 31L + 7));
-            (p.HomeX, p.HomeZ) = (x + rng.RandfRange(-25f, 25f), z + rng.RandfRange(-25f, 25f));
+            (p.HomeX, p.HomeZ) = _townAt.TryGetValue(island, out var st) && st.Spots.Count > 0 ? Spot(rng, st, 0.85) : (x + rng.RandfRange(-25f, 25f), z + rng.RandfRange(-25f, 25f));
             (p.WorkX, p.WorkZ, p.HomeY) = (p.HomeX, p.HomeZ, y);
             to.All.Add(p);
             to.RoleCount[p.Role] = (to.RoleCount.TryGetValue(p.Role, out var b) ? b : 0) + 1;
@@ -689,6 +691,7 @@ namespace Sim
                     continue;
                 double weight = isl.Settlements.Sum(s => s.Radius * s.Radius);
                 pop._towns[isl.Name] = (isl.Settlements[0].X, isl.Settlements[0].Z, isl.Settlements[0].Height);
+                pop._townAt[isl.Name] = isl.Settlements[0];
                 Person previous = null;
                 for (int k = 0; k < isl.Count; k++)
                 {
@@ -744,6 +747,11 @@ namespace Sim
         {
             double a = rng.Randf() * Math.PI * 2.0;
             double d = Math.Sqrt(rng.Randf()) * s.Radius * share;  // even spread over the area
+            if (s.Spots.Count > 0)  // the same two draws, so towns without spots give the same people as before
+            {
+                var (x, z) = s.Spots[(int)(a / (Math.PI * 2.0) * s.Spots.Count) % s.Spots.Count];
+                return (x + Math.Cos(a * 7.0) * d / Math.Max(s.Radius * share, 1.0), z + Math.Sin(a * 7.0) * d / Math.Max(s.Radius * share, 1.0));  // within 1 m of it
+            }
             return (s.X + Math.Cos(a) * d, s.Z + Math.Sin(a) * d);
         }
 

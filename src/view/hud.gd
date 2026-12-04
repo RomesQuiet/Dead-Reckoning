@@ -11,6 +11,8 @@ var _hp_bar: ProgressBar
 var _guard_bar: ProgressBar
 var _prompt: Label
 var _flash: ColorRect
+var _where := ""  ## the street you're on, read off its signs ("Tar Lane, Harbour Quarter")
+var _where_left := 0.0
 
 
 func _ready() -> void:
@@ -71,10 +73,15 @@ func _bar(color: Color, row: int) -> ProgressBar:
 	return bar
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
 		return
+	_where_left -= delta
+	if _where_left <= 0.0:
+		_where_left = 0.5
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		_where = gen.street_at(player.global_position) if gen and not player._boat else ""
 	_hp_bar.max_value = player.health.maximum
 	_hp_bar.value = player.health.current
 	_guard_bar.max_value = 100
@@ -85,7 +92,7 @@ func _process(_delta: float) -> void:
 	var npc: Node = player.talk_target()
 	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
 	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "    " + tr("I: bag") + ("    F1: cheats" if OS.is_debug_build() else "") + ("    [CHEATS]" if World.cheated else "") + "\n"
-		+ World.clock.text() + (("    %s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]) if Llm.status != "ready" else "")
+		+ World.clock.text() + ("    " + _where if _where != "" else "") + (("    %s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]) if Llm.status != "ready" else "")
 		+ "    " + tr("Lv %d") % preload("res://src/sim/progression.gd").level_for(player.xp) + (("  (" + tr("%d points: Esc > Character") % player.points + ")") if player.points > 0 else "")
 		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
 		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s: %s" % [tr("Shockwave"), special])

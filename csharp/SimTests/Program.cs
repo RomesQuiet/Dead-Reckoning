@@ -23,6 +23,7 @@ static class Program
         WordTravels();
         PopulationAtScale();
         Tiers();
+        StreetSpots();
         Notables();
         Markets();
         Voyages();
@@ -242,6 +243,23 @@ static class Program
         Check(events > 1000 && pop.People.Count(p => p.Coins <= 0) < pop.People.Count / 2, $"and they really live: {events} events in a day, most can still afford food");
         pop.Step(1440 * 3 + 600, 3.0, rng, regions, null, new List<Person>());  // 10:00, after a jump: everyone's up
         Check(pop.Nearby(30, 0, 60, 10).Count == 10 && pop.Nearby(-5000, -5000, 60, 10).Count == 0, "the bodies' search finds the awake people near a spot, nobody in the empty sea");
+    }
+
+    // Town plans (2026-12-04): a town with street spots puts everyone's home and work within 1 m of one (never inside a house).
+    static void StreetSpots()
+    {
+        var spec = new PopulationSpec { FirstNames = new[] { "Ana" }, LastNames = new[] { "Hook" }, Models = new string[0], Colors = new string[0], TraitNames = new[] { "greed" }, FamilyChance = 0.0 };
+        spec.Roles["fisher"] = new RoleSpec { Coins = new[] { 500.0, 500 } };
+        var isl = new IslandSpec { Name = "Ash", Count = 200, Roles = new[] { "fisher" } };
+        var st = new Settlement { Island = "Ash", X = 0, Z = 0, Radius = 80, Height = 5 };
+        st.Spots.Add((10, 0));
+        st.Spots.Add((-30, 40));
+        isl.Settlements.Add(st);
+        spec.Islands.Add(isl);
+        var pop = Population.Generate(3, spec);
+        bool near((double, double) at) => st.Spots.Any(s => Math.Sqrt((s.X - at.Item1) * (s.X - at.Item1) + (s.Z - at.Item2) * (s.Z - at.Item2)) <= 1.01);
+        Check(pop.People.All(p => near((p.HomeX, p.HomeZ)) && near((p.WorkX, p.WorkZ))) && pop.People.Select(p => p.HomeX).Distinct().Count() > 20,
+            "with street spots, homes and work spots sit within 1 m of a street spot (and still spread out)");
     }
 
     // ADR-003: strangers are crowd numbers, known people are themselves, the least important are cleared.
