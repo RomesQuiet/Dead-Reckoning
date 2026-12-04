@@ -17,7 +17,7 @@ static func panel(parent: Node, title: String) -> VBoxContainer:
 	var label := Label.new()
 	label.text = title
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 30)
+	label.theme_type_variation = "Title"
 	v.add_child(label)
 	return v
 
@@ -25,7 +25,6 @@ static func panel(parent: Node, title: String) -> VBoxContainer:
 static func button(parent: Node, text: String, pressed: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.add_theme_font_size_override("font_size", 22)
 	b.pressed.connect(func() -> void: Sfx.ui(b.get_tree(), "click_001"))
 	b.pressed.connect(pressed)
 	parent.add_child(b)

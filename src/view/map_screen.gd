@@ -8,9 +8,14 @@ const Atlas := preload("res://src/sim/atlas.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
 const ZOOMS := [1.0, 8.0, 40.0]  ## 1 = the whole sea; higher = closer around you
-const SEA := Color("#1d4f7a")
-const LAND := Color("#4e9e3a")
-const UNKNOWN := Color(0.6, 0.6, 0.6, 0.5)
+## The chart: a parchment-framed sea chart with a parchment page for the lists (ship's-log look, ui_theme.gd).
+const SEA := Color("#2f6a8a")
+const LAND := Color("#7fa05a")
+const UNKNOWN := Color(0.85, 0.8, 0.65, 0.55)
+const PARCH := Color("#e8dbbb")
+const BRASS := Color("#b8893b")
+const INK := Color("#2b1d12")
+const RUST := Color("#8a3b1e")
 const ENEMY_RANGE := 30.0
 
 var places: Array = []
@@ -186,8 +191,12 @@ func _to_screen(p: Vector2) -> Vector2:
 
 func _draw() -> void:
 	var r := _map_rect()
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.02, 0.7))
+	draw_rect(r.grow(10), PARCH)  # the chart's paper frame
+	draw_rect(r.grow(10), BRASS, false, 3.0)
 	draw_rect(r, SEA)
+	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), PARCH)  # the page for the lists
+	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), BRASS, false, 3.0)
 	draw_arc(_to_screen(Vector2.ZERO), 6000.0 * r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom], 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
 	var font := get_theme_default_font()
 	var scale: float = r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom]
@@ -231,13 +240,13 @@ func _draw() -> void:
 		var pp := _to_screen(Vector2(player.global_position.x, player.global_position.z))
 		draw_circle(pp, 5.0, Color.RED)
 		draw_string(font, pp + Vector2(7, 4), tr("You"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.RED)
-	_draw_lists(font, Vector2(r.end.x + 24, 40))
+	_draw_lists(font, Vector2(r.end.x + 30, 44))
 
 
 func _draw_lists(font: Font, at: Vector2) -> void:
 	var line := 22.0
 	var y := at.y
-	draw_string(font, Vector2(at.x, y), tr("PLACES  (Enter: travel, E: zoom, M: close)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	draw_string(font, Vector2(at.x, y), tr("PLACES  (Enter: travel, E: zoom, M: close)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RUST)
 	y += line
 	for i in places.size():
 		var p: Dictionary = places[i]
@@ -253,24 +262,24 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 			if r.has("prices"):
 				text += "   " + tr("meal %d · timber %d · iron %d · cloth %d") % [r.prices.food, r.prices.timber, r.prices.iron, r.prices.cloth]
 			text += "   " + tr("(seen %s)") % Atlas.seen_text(r.minutes, World.clock.minutes)
-		draw_string(font, Vector2(at.x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.YELLOW if i == _selected else (Color.WHITE if known else UNKNOWN))
+		draw_string(font, Vector2(at.x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#1d4f7a") if i == _selected else (INK if known else Color("#8b7b5a")))
 		y += line
 	if _note != "":
-		draw_string(font, Vector2(at.x, y), _note, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.ORANGE_RED)
+		draw_string(font, Vector2(at.x, y), _note, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#a02a10"))
 		y += line
 	y += line
-	draw_string(font, Vector2(at.x, y), tr("PEOPLE YOU'VE MET (last seen)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	draw_string(font, Vector2(at.x, y), tr("PEOPLE YOU'VE MET (last seen)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RUST)
 	y += line
 	for npc: Node in get_tree().get_nodes_in_group("npc"):
 		if npc.met() and npc.last_seen_minutes >= 0.0:
 			var where := Atlas.place_at(places, Vector2(npc.last_seen_pos.x, npc.last_seen_pos.z))
 			var place_name: String = Atlas.by_id(places, where).get("name", tr("at sea"))
 			draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [npc.display_name, place_name, Atlas.seen_text(npc.last_seen_minutes, World.clock.minutes)],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.ORANGE)
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#5a3a1e"))
 			y += line
 	for id: String in World.met_people:
 		var m: Dictionary = World.met_people[id]
 		var where := Atlas.place_at(places, Vector2(m.x, m.z))
 		draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [m.name, Atlas.by_id(places, where).get("name", tr("at sea")), Atlas.seen_text(m.minutes, World.clock.minutes)],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.ORANGE)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#5a3a1e"))
 		y += line

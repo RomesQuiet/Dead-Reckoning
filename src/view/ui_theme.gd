@@ -2,10 +2,18 @@ extends RefCounted
 ## The game's one look for every menu, panel and HUD (set on the root window in settings.gd, so all UI gets it).
 ## Dark sea-blue panels with a brass edge, readable text, clear focus for keyboard/controller. Tune colours here.
 
-const INK := Color("#0f1a24e6")  ## panel fill (a little see-through)
-const BRASS := Color("#c9a25a")
-const TEXT := Color("#efe6d2")
-const DIM := Color("#9fb0bf")
+## Design (developer: "not that old dark-blue look", 2026-12-04): a ship's log. Parchment pages with ink text and brass
+## edges for everything you read (menus, dialogue, bag, quests); dark leather strips for what sits on the 3D world (HUD text,
+## bars, corner tag). Pirata One (titles, buttons) + Crimson Pro (text), both SIL OFL, in assets/fonts.
+const PARCH := Color("#e8dbbb")
+const PARCH_DARK := Color("#d6c59a")
+const INK := Color("#2b1d12")
+const LEATHER := Color("#2a1c12")
+const BRASS := Color("#b8893b")
+const BRASS_LIGHT := Color("#f0d68a")
+const RUST := Color("#8a3b1e")
+const TEXT := Color("#f1e6c8")  ## light text on leather
+const DIM := Color("#b9a98a")
 
 
 static func _box(fill: Color, edge: Color, width: int, radius: int, pad: int) -> StyleBoxFlat:
@@ -15,36 +23,81 @@ static func _box(fill: Color, edge: Color, width: int, radius: int, pad: int) ->
 	s.set_border_width_all(width)
 	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(pad)
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 6
+	s.shadow_color = Color(0, 0, 0, 0.4)
+	s.shadow_size = 8
 	return s
+
+
+static func _font(path: String, weight: int = 0) -> Font:
+	var f := load(path) as Font
+	if weight == 0 or f == null:
+		return f
+	var v := FontVariation.new()
+	v.base_font = f
+	v.variation_opentype = {"wght": weight}
+	return v
 
 
 static func make() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 18
-	t.set_stylebox("panel", "PanelContainer", _box(INK, BRASS, 2, 8, 18))
-	t.set_stylebox("panel", "Panel", _box(INK, BRASS, 2, 8, 18))
-	t.set_color("font_color", "Label", TEXT)
-	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.8))
-	t.set_constant("outline_size", "Label", 4)
-	t.set_stylebox("normal", "Button", _box(Color("#1b2c3be6"), Color("#3c5468"), 1, 6, 10))
-	t.set_stylebox("hover", "Button", _box(Color("#24394cf0"), BRASS, 1, 6, 10))
-	t.set_stylebox("pressed", "Button", _box(Color("#2f4a60"), BRASS, 2, 6, 10))
-	t.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), BRASS, 2, 6, 10))
+	t.default_font = _font("res://assets/fonts/CrimsonPro.ttf", 500)
+	t.default_font_size = 21
+	var title_font := _font("res://assets/fonts/PirataOne-Regular.ttf")
+	# Pages.
+	var page := _box(PARCH, BRASS, 3, 3, 22)
+	t.set_stylebox("panel", "PanelContainer", page)
+	t.set_stylebox("panel", "Panel", page)
+	t.set_stylebox("panel", "AcceptDialog", page)
+	t.set_stylebox("embedded_border", "Window", page)
+	t.set_color("font_color", "Label", INK)
+	t.set_constant("outline_size", "Label", 0)
+	t.set_color("title_color", "Window", INK)
+	var line := StyleBoxLine.new()
+	line.color = BRASS
+	line.thickness = 2
+	t.set_stylebox("separator", "HSeparator", line)
+	# Titles (menu headings).
+	t.set_type_variation("Title", "Label")
+	t.set_font("font", "Title", title_font)
+	t.set_font_size("font_size", "Title", 40)
+	t.set_color("font_color", "Title", RUST)
+	# Buttons: leather with a brass edge, parchment text.
+	t.set_font("font", "Button", title_font)
+	t.set_font_size("font_size", "Button", 24)
+	t.set_stylebox("normal", "Button", _box(Color("#4a3322"), Color("#7a5a2a"), 2, 3, 10))
+	t.set_stylebox("hover", "Button", _box(Color("#6a4a30"), BRASS_LIGHT, 2, 3, 10))
+	t.set_stylebox("pressed", "Button", _box(RUST, BRASS_LIGHT, 2, 3, 10))
+	t.set_stylebox("disabled", "Button", _box(Color("#4a3322a0"), Color("#7a5a2a80"), 1, 3, 10))
+	t.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), BRASS_LIGHT, 3, 3, 10))
 	t.set_color("font_color", "Button", TEXT)
-	t.set_color("font_hover_color", "Button", BRASS.lightened(0.3))
-	t.set_color("font_focus_color", "Button", BRASS.lightened(0.3))
-	t.set_stylebox("normal", "LineEdit", _box(Color("#0b141ce6"), Color("#3c5468"), 1, 4, 8))
-	t.set_stylebox("focus", "LineEdit", _box(Color("#0b141ce6"), BRASS, 1, 4, 8))
-	t.set_stylebox("background", "ProgressBar", _box(Color("#0b141cd0"), Color("#3c5468"), 1, 4, 0))
-	# HUD text block: its own panel (labels elsewhere stay plain).
+	t.set_color("font_hover_color", "Button", BRASS_LIGHT)
+	t.set_color("font_focus_color", "Button", BRASS_LIGHT)
+	t.set_color("font_disabled_color", "Button", DIM)
+	t.set_stylebox("normal", "LineEdit", _box(PARCH_DARK, Color("#7a5a2a"), 1, 2, 8))
+	t.set_stylebox("focus", "LineEdit", _box(PARCH_DARK, BRASS, 2, 2, 8))
+	t.set_color("font_color", "LineEdit", INK)
+	t.set_color("caret_color", "LineEdit", RUST)
+	t.set_stylebox("background", "ProgressBar", _box(LEATHER, BRASS, 2, 3, 0))
+	# On the 3D world: leather strips, light text.
 	t.set_type_variation("HudPanel", "Label")
-	t.set_stylebox("normal", "HudPanel", _box(Color("#0f1a24b0"), Color("#c9a25a80"), 1, 6, 10))
-	t.set_font_size("font_size", "HudPanel", 16)
-	t.set_type_variation("Tag", "Label")
-	t.set_color("font_color", "Tag", DIM)
-	t.set_font_size("font_size", "Tag", 14)
+	t.set_stylebox("normal", "HudPanel", _box(Color(LEATHER, 0.82), Color(BRASS, 0.7), 2, 3, 12))
+	t.set_font_size("font_size", "HudPanel", 19)
+	t.set_color("font_color", "HudPanel", TEXT)
+	t.set_color("font_outline_color", "HudPanel", Color(0, 0, 0, 0.6))
+	t.set_constant("outline_size", "HudPanel", 2)
+	t.set_type_variation("BarText", "Label")
+	t.set_font_size("font_size", "BarText", 15)
+	t.set_color("font_color", "BarText", Color.WHITE)
+	t.set_color("font_outline_color", "BarText", Color(0, 0, 0, 0.9))
+	t.set_constant("outline_size", "BarText", 4)
+	t.set_type_variation("Tag", "Label")  # small muted line inside a page
+	t.set_color("font_color", "Tag", Color("#6b5538"))
+	t.set_font_size("font_size", "Tag", 18)
+	t.set_type_variation("CornerTag", "Label")  # version tag over the world
+	t.set_color("font_color", "CornerTag", TEXT)
+	t.set_color("font_outline_color", "CornerTag", Color(0, 0, 0, 0.8))
+	t.set_constant("outline_size", "CornerTag", 4)
+	t.set_font_size("font_size", "CornerTag", 15)
 	return t
 
 
@@ -57,7 +110,8 @@ static func version() -> String:
 static func tag(parent: Node) -> Label:
 	var l := Label.new()
 	l.name = "VersionTag"
-	l.theme_type_variation = "Tag"
+	l.theme_type_variation = "CornerTag"
+	l.theme = parent.get_tree().root.theme  # CanvasLayers pass no theme down
 	l.text = version() + "  ·  " + parent.tr("ALPHA: things will change")
 	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	l.grow_horizontal = Control.GROW_DIRECTION_BEGIN

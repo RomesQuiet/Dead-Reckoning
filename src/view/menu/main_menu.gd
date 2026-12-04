@@ -16,6 +16,19 @@ func _ready() -> void:
 func _build() -> void:
 	for c in get_children():
 		c.queue_free()
+	var sea := TextureRect.new()  # backdrop: deep sea at the top to dusk at the horizon
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color("#0b1f2e"), Color("#1d4f6a"), Color("#c98a4a")])
+	grad.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill_from = Vector2(0, 0)
+	tex.fill_to = Vector2(0, 1)
+	sea.texture = tex
+	sea.stretch_mode = TextureRect.STRETCH_SCALE
+	sea.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sea.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(sea)
 	_main = Control.new()
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)

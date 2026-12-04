@@ -34,7 +34,8 @@ func _bar(color: Color, row: int) -> ProgressBar:
 	bar.offset_top = bar.offset_bottom - 18
 	var label := Label.new()  # the numbers, drawn on the bar
 	label.name = "Value"
-	label.add_theme_font_size_override("font_size", 13)
+	label.theme_type_variation = "BarText"
+	label.theme = get_tree().root.theme
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
