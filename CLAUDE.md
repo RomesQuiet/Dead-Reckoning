@@ -18,6 +18,7 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Language:** the developer may write in Portuguese (PT-PT or PT-BR). Translate to English, think and answer in English; open with "Understood as: ..." when the message is long or ambiguous. In-game text stays English for now (translations later, all languages together).
 - **Working style:** "Ponytail" (the smallest complete change; name what was skipped and any risk) unless the developer says otherwise. Plan with milestones and keep the task list current.
 - **Information rule, everywhere:** nobody knows what nobody told them. NPCs, factions, posters, rumors, the map and the UI may only use what reached them (seen with a clear line of sight, told, or carried by word that travels at ship speed). Check every new feature against it.
+- **Steps are whole (developer, 2026-12-04):** when the developer names a step (UI, textures, combat...), do ALL of it in that one step (plan it, change everything it covers), never a slice. Say in one phrase what the step is, then keep working. Exception: if something only the developer knows is needed (e.g. his own UI plan), ask once, up front.
 - Developer is a 9th-grade solo student, beginner, school first. Explain new concepts briefly in plain language.
 - Ponytail mode (smallest complete change) is the default working style.
 
