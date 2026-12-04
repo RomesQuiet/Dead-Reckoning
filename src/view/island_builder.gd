@@ -72,24 +72,24 @@ func _house(p: Dictionary) -> void:
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
 	if p.type == "stall":
-		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true)
+		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true, "Plaster007")
 		Assets.dress(body, "stall", hash(p.name))  # a real market stall if a pack gives one
 		if posmod(hash([p.name, "sq"]), 2) == 0:  # a cart, lantern or bench beside it
 			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), Vector3(half_size(size).x + 1.2, 0.0, 0.0), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
 	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
 		var half := size / 2.0
 		_house_clutter(body, half, String(p.get("name", "House")))
-		_box(body, Vector3(size.x, size.y, WALL), Vector3(0, half.y, -half.z + WALL / 2.0), p.color, true)  # back
+		_box(body, Vector3(size.x, size.y, WALL), Vector3(0, half.y, -half.z + WALL / 2.0), p.color, true, "Plaster007")  # back
 		for side in [-1, 1]:
-			_box(body, Vector3(WALL, size.y, size.z), Vector3(side * (half.x - WALL / 2.0), half.y, 0), p.color, true)
+			_box(body, Vector3(WALL, size.y, size.z), Vector3(side * (half.x - WALL / 2.0), half.y, 0), p.color, true, "Plaster007")
 			var w := (size.x - DOOR.x) / 2.0  # front, either side of the door
-			_box(body, Vector3(w, size.y, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), half.y, half.z - WALL / 2.0), p.color, true)
-		_box(body, Vector3(DOOR.x, size.y - DOOR.y, WALL), Vector3(0, DOOR.y + (size.y - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true)  # over the door
+			_box(body, Vector3(w, size.y, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), half.y, half.z - WALL / 2.0), p.color, true, "Plaster007")
+		_box(body, Vector3(DOOR.x, size.y - DOOR.y, WALL), Vector3(0, DOOR.y + (size.y - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007")  # over the door
 		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
 		var top := Node3D.new()  # ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
 		body.add_child(top)
-		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, false)  # ceiling: looks only (a jump tops out ~3.1 m; walls are 3.5+)
+		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, false, "Plaster007")  # ceiling: looks only (a jump tops out ~3.1 m; walls are 3.5+)
 		body.set_meta("half", half)
 		_furniture(body, half)
 		if p.get("for_sale", false):
@@ -104,7 +104,7 @@ func _house(p: Dictionary) -> void:
 			sign.add_child(label)
 	var roof := PrismMesh.new()
 	roof.size = Vector3(size.x + 0.6, 1.4 if p.type == "house" else 0.6, size.z + 0.6)
-	_mesh(body.get_node("Top") if body.has_node("Top") else body, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof)
+	_mesh(body.get_node("Top") if body.has_node("Top") else body, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof, "Planks037A")
 
 
 ## Phase 1.6 D6: a bed and a chest against the back wall (E uses them in YOUR house), a table if there's room.
@@ -122,7 +122,7 @@ func _thing(house: Node3D, kind: String, at: Vector3, size: Vector3, color: Stri
 	body.name = kind.capitalize()
 	house.add_child(body)
 	body.position = at
-	_box(body, size, Vector3(0, size.y / 2.0, 0), color, true)
+	_box(body, size, Vector3(0, size.y / 2.0, 0), color, true, "Planks037A")
 	if kind == "sign":
 		_box(body, Vector3(0.1, 1.0, 0.1), Vector3(0, -0.2, 0), "#5c3a1e", false)
 		body.position.y += 0.9
@@ -161,7 +161,7 @@ func _tower(p: Dictionary) -> void:
 	cyl.top_radius = p.radius * 0.8
 	cyl.bottom_radius = p.radius
 	cyl.height = p.height
-	_mesh(body, cyl, Vector3(0, p.height / 2.0, 0), p.color)
+	_mesh(body, cyl, Vector3(0, p.height / 2.0, 0), p.color, "Rock058")
 	var shape := CylinderShape3D.new()
 	shape.radius = p.radius
 	shape.height = p.height
@@ -170,7 +170,7 @@ func _tower(p: Dictionary) -> void:
 	top.top_radius = 0.1
 	top.bottom_radius = p.radius
 	top.height = 1.5
-	_mesh(body, top, Vector3(0, p.height + 0.75, 0), p.roof)
+	_mesh(body, top, Vector3(0, p.height + 0.75, 0), p.roof, "Planks037A")
 	if String(p.name).begins_with("GenWell"):
 		Assets.dress(body, "well", hash(p.name))  # the square's fountain, if a pack gives one
 
@@ -226,7 +226,7 @@ func _path(p: Dictionary) -> void:
 	node.rotation.y = atan2(b.x - a.x, b.z - a.z)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(p.width, a.distance_to(b))
-	_mesh(node, plane, Vector3(0, 0.02, 0), p.get("color", "#a8865a"))  # no collision: it's paint on the grass
+	_mesh(node, plane, Vector3(0, 0.02, 0), p.get("color", "#a8865a"), "Ground054")  # no collision: it's paint on the grass
 
 
 func _body(node_name: String, where: Vector3, yaw: float) -> StaticBody3D:
@@ -238,10 +238,10 @@ func _body(node_name: String, where: Vector3, yaw: float) -> StaticBody3D:
 	return body
 
 
-func _box(parent: Node3D, size: Vector3, offset: Vector3, color: String, solid: bool) -> void:
+func _box(parent: Node3D, size: Vector3, offset: Vector3, color: String, solid: bool, tex := "") -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	_mesh(parent, mesh, offset, color)
+	_mesh(parent, mesh, offset, color, tex)
 	if solid:
 		var shape := BoxShape3D.new()
 		shape.size = size
@@ -255,19 +255,37 @@ func _shape(parent: Node3D, shape: Shape3D, offset: Vector3) -> void:
 	parent.add_child(col)
 
 
-func _mesh(parent: Node3D, mesh: Mesh, offset: Vector3, color: String) -> void:
+func _mesh(parent: Node3D, mesh: Mesh, offset: Vector3, color: String, tex := "") -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.position = offset
-	mi.material_override = _material(color)
+	mi.material_override = _material(color, tex)
 	parent.add_child(mi)
 
 
-func _material(color: String) -> StandardMaterial3D:
-	if not _materials.has(color):
+## Wood browns (docks, floors, posts, trunks) get planks unless a texture is named.
+const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
+## Texture name -> world-space tiles per metre (CC0 ambientCG, assets/textures). Triplanar, so boxes of any size don't stretch it.
+const TEX_SCALE := {"Plaster007": 0.3, "Planks037A": 0.3, "Rock058": 0.25, "Ground054": 0.3}
+## Colour multiplier per texture: how much brightness the texture takes away (plaster is light, planks dark).
+const TEX_BOOST := {"Plaster007": 1.0, "Planks037A": 3.2, "Rock058": 1.8, "Ground054": 1.4}
+
+
+func _material(color: String, tex := "") -> StandardMaterial3D:
+	if tex == "" and color in WOOD:
+		tex = "Planks037A"
+	var key := color + tex
+	if not _materials.has(key):
 		var m := StandardMaterial3D.new()
 		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED  # matte (see CLAUDE.md lighting gotchas)
 		m.albedo_color = Color(color)
-		_materials[color] = m
-	return _materials[color]
+		if tex != "":
+			m.albedo_texture = load("res://assets/textures/%s.jpg" % tex)
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = true
+			m.uv1_scale = Vector3.ONE * float(TEX_SCALE[tex])
+			# The texture darkens the colour: lift it so culture colours still read. Wood keeps the texture's own brown.
+			m.albedo_color = Color.WHITE if color in WOOD else Color(color) * float(TEX_BOOST[tex])
+		_materials[key] = m
+	return _materials[key]
