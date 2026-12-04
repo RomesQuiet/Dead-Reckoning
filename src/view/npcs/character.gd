@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## (traits, combat stats, reactions, dialogue file, action set). Decisions (src/sim/brain.gd) and
 ## memory (src/sim/memory.gd) are pure sim code; this script senses the world, moves the body, plays effects.
 
+const Pathing := preload("res://src/sim/pathing.gd")
 const FloatText := preload("res://src/view/float_text.gd")
 const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
@@ -532,6 +533,82 @@ func _set_action(new_action: String) -> void:
 
 
 ## Carry out the current decision. Returns the velocity we want.
+## Walking routes (src/sim/pathing.gd): the unit direction to take now to reach `target` without walking into walls.
+## Plans a route (cached; re-planned when the target moves, the route runs out, or we stop making progress).
+static var _plans_this_frame := 0
+static var _plan_frame := -1
+var _route := PackedVector2Array()
+var _route_goal := Vector2(INF, INF)
+var _route_age := 0.0
+var _progress_at := Vector2.ZERO
+var _progress_t := 0.0
+
+
+func _toward(target: Vector3) -> Vector3:
+	var here := Vector2(global_position.x, global_position.z)
+	var goal := Vector2(target.x, target.z)
+	var direct := Vector3(goal.x - here.x, 0.0, goal.y - here.y).normalized()
+	if here.distance_to(goal) < 2.5:
+		_route.clear()
+		return direct
+	_route_age += get_physics_process_delta_time()
+	_progress_t += get_physics_process_delta_time()
+	if _progress_t > 1.0:  # stuck: barely moved in a second while trying to walk
+		if here.distance_to(_progress_at) < 0.3:
+			_route_goal = Vector2(INF, INF)
+		_progress_at = here
+		_progress_t = 0.0
+	if goal.distance_to(_route_goal) > 2.5 or _route.is_empty() or _route_age > 4.0:
+		var frame := Engine.get_physics_frames()
+		if frame != _plan_frame:
+			_plan_frame = frame
+			_plans_this_frame = 0
+		if _plans_this_frame >= 2:  # a few plans per frame at most; keep the old route meanwhile
+			return _follow(here) if not _route.is_empty() else direct
+		_plans_this_frame += 1
+		_route = Pathing.find(here, goal, _is_blocked)
+		_route_goal = goal
+		_route_age = 0.0
+	return _follow(here) if not _route.is_empty() else direct
+
+
+func _follow(here: Vector2) -> Vector3:
+	while _route.size() > 1 and here.distance_to(_route[0]) < 1.0:
+		_route.remove_at(0)
+	var to := _route[0] - here
+	return Vector3(to.x, 0.0, to.y).normalized()
+
+
+## Is this ground point solid for a walker (a wall, a prop, a trunk, steep ground, or the sea)?
+func _is_blocked(p: Vector2) -> bool:
+	var space := get_world_3d().direct_space_state
+	var ref_y := global_position.y  # where the ground probably is: on a generated island, the terrain's own height there
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen != null and gen.terrain != null and gen.terrain.terrain != null:
+		var th: float = gen.terrain.terrain.height(p.x, p.y)
+		if th > -0.4:
+			ref_y = th
+	# Ray from just above that ground: a wall or prop starts the ray inside it (no hit = solid), open ground is hit.
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(p.x, ref_y + 1.2, p.y), Vector3(p.x, ref_y - 8.0, p.y), 1)
+	var ground := space.intersect_ray(ray)
+	if ground.is_empty() or ground.position.y < -0.5:
+		return true  # inside something solid, a drop into the sea, or nothing underfoot
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _PROBE
+	q.transform = Transform3D(Basis.IDENTITY, Vector3(p.x, ground.position.y + 1.0, p.y))
+	q.collision_mask = 1  # the world: buildings, props, trunks, steep ground
+	return not space.intersect_shape(q, 1).is_empty()
+
+
+static var _PROBE: SphereShape3D = _make_probe()
+
+
+static func _make_probe() -> SphereShape3D:
+	var sph := SphereShape3D.new()
+	sph.radius = 0.4
+	return sph
+
+
 func _act() -> Vector3:
 	var player := _player()
 	var to_player := _flat(player.global_position - global_position)
@@ -540,7 +617,7 @@ func _act() -> Vector3:
 		"attack_player":
 			_face(to_player)
 			if to_player.length() > _stats.attack_range:
-				return to_player.normalized() * speed
+				return _toward(player.global_position) * speed
 			if _cooldown_left == 0.0:
 				_windup_left = _stats.attack_windup
 				_attack_kind = "punch" if sparring else Social.attack_kind(_stats.traits, _stats, randf())
@@ -550,7 +627,7 @@ func _act() -> Vector3:
 		"approach":
 			_face(to_player)
 			if to_player.length() > 2.5:
-				return to_player.normalized() * speed * 0.6
+				return _toward(player.global_position) * speed * 0.6
 		"avoid":
 			_face(-to_player)
 			return -to_player.normalized() * speed
@@ -565,11 +642,11 @@ func _act() -> Vector3:
 		"follow":
 			_face(to_player)
 			if to_player.length() > 3.0:
-				return to_player.normalized() * speed * (1.3 if to_player.length() > 8.0 else 0.8)
+				return _toward(player.global_position) * speed * (1.3 if to_player.length() > 8.0 else 0.8)
 		"seek_talk":  # has news: walks over and starts the conversation
 			_face(to_player)
 			if to_player.length() > TALK_REACH:
-				return to_player.normalized() * speed * 0.8
+				return _toward(player.global_position) * speed * 0.8
 			_start_talk()
 		"help_player":
 			var enemy := _hostile_near(player.global_position, 6.0)
@@ -577,7 +654,7 @@ func _act() -> Vector3:
 				var to_enemy := _flat(enemy.global_position - global_position)
 				_face(to_enemy)
 				if to_enemy.length() > HELP_RANGE:
-					return to_enemy.normalized() * speed
+					return _toward(enemy.global_position) * speed
 				if _cooldown_left == 0.0:
 					_cooldown_left = 2.0
 					_throw_stone(enemy)
@@ -585,7 +662,7 @@ func _act() -> Vector3:
 			var to_home := _flat(_home - global_position)
 			if to_home.length() > 1.0:
 				_face(to_home)
-				return to_home.normalized() * speed * 0.5
+				return _toward(_home) * speed * 0.5
 			if to_player.length() < 8.0:
 				_face(to_player)
 	return Vector3.ZERO
