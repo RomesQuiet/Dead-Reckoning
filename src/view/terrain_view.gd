@@ -22,7 +22,7 @@ const HIDDEN_BELOW := -1.3  ## the sea floor box covers anything lower (main.tsc
 var terrain: Terrain
 var _chunks := {}  ## Vector2i -> StaticBody3D
 var _empty := {}  ## Vector2i -> true (no land: nothing to build)
-var _material: StandardMaterial3D
+var _material: ShaderMaterial
 var _biomes: Array = []  ## per island: its biome (data/worldgen.json "biomes"), colours as Color
 var _patches := FastNoiseLite.new()  ## lighter / darker patches of ground (meadows, moss, snow drifts)
 
@@ -36,16 +36,11 @@ func setup(islands: Array, biomes: Dictionary = {}) -> void:
 		for c: String in b.colors:
 			b.colors[c] = Color(b.colors[c])
 		_biomes.append(b)
-	_material = StandardMaterial3D.new()
-	_material.vertex_color_use_as_albedo = true
-	# Neutral grey grain (CC0 ambientCG Gravel043) multiplied onto the biome colours; x1.25 gives back some of the brightness it removes (the biome greens clip to flat if boosted more).
-	_material.albedo_texture = load("res://assets/textures/Gravel043.jpg")
-	_material.albedo_color = Color(1.25, 1.25, 1.25)
-	_material.uv1_triplanar = true
-	_material.uv1_world_triplanar = true
-	_material.uv1_scale = Vector3.ONE * 0.5
-	_material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_material = ShaderMaterial.new()
+	_material.shader = load("res://src/view/terrain.gdshader")
+	_material.set_shader_parameter("sand_tex", load("res://assets/textures/Ground054.jpg"))
+	_material.set_shader_parameter("grass_tex", load("res://assets/textures/Grass001.jpg"))
+	_material.set_shader_parameter("rock_tex", load("res://assets/textures/Rock058.jpg"))
 	for i in islands.size():
 		_far_view(i)
 
@@ -195,9 +190,18 @@ func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float, i
 				var x := origin.x + (ix + v % 2) * step
 				var z := origin.y + (iz + (v >> 1)) * step
 				st.set_color(_color(hs[v], biome, peak, _patches.get_noise_2d(x, z)))
+				st.set_uv(Vector2(_zone(hs[v], biome, peak), 0.0))
 				st.add_vertex(p[v])
 	st.generate_normals()
 	return st.commit()
+
+
+## Which texture a height uses: 0 sand, 1 grass, 2 rock (blended between vertices).
+static func _zone(h: float, biome: Dictionary, peak: float) -> float:
+	if h < 2.2:
+		return 0.0
+	var t := clampf(h / peak, 0.0, 1.0)
+	return 2.0 if t > float(biome.rock_above) else 1.0
 
 
 ## Ground colour by height in the island's biome: wet sand, beach, grass (low to high, with patches), rock, top.

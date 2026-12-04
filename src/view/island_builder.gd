@@ -268,7 +268,7 @@ const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
 ## Texture name -> world-space tiles per metre (CC0 ambientCG, assets/textures). Triplanar, so boxes of any size don't stretch it.
 const TEX_SCALE := {"Plaster007": 0.3, "Planks037A": 0.3, "Rock058": 0.25, "Ground054": 0.3}
 ## Colour multiplier per texture: how much brightness the texture takes away (plaster is light, planks dark).
-const TEX_BOOST := {"Plaster007": 1.0, "Planks037A": 3.2, "Rock058": 1.8, "Ground054": 1.4}
+const TEX_BOOST := {"Plaster007": 1.0, "Planks037A": 4.5, "Rock058": 1.8, "Ground054": 1.4}
 
 
 func _material(color: String, tex := "") -> StandardMaterial3D:
