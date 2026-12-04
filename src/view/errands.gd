@@ -773,13 +773,7 @@ func house_at(pos: Vector3) -> Node3D:
 
 ## E: the nearest crate, bed, chest or sign within reach. False if nothing is (then E is the boat key).
 func interact(p: Node3D) -> bool:
-	var best: Node3D = null
-	var best_d := REACH
-	for n: Node3D in get_tree().get_nodes_in_group("interactable"):
-		var d := Vector2(n.global_position.x - p.global_position.x, n.global_position.z - p.global_position.z).length()
-		if d < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
-			best = n
-			best_d = d
+	var best := _nearest_interactable(p)
 	if best == null:
 		return false
 	match best.get_meta("kind"):
@@ -795,6 +789,38 @@ func interact(p: Node3D) -> bool:
 		"sign":
 			_sign(best)
 	return true
+
+
+func _nearest_interactable(p: Node3D) -> Node3D:
+	var best: Node3D = null
+	var best_d := REACH
+	for n: Node3D in get_tree().get_nodes_in_group("interactable"):
+		var d := Vector2(n.global_position.x - p.global_position.x, n.global_position.z - p.global_position.z).length()
+		if d < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
+			best = n
+			best_d = d
+	return best
+
+
+## What the interact key would do right now, for the on-screen prompt ("" = nothing in reach). Mirrors player.gd's E.
+func prompt(p: Node3D) -> String:
+	if p._boat:
+		return "" if Naval.ship_alongside(p) != null else tr("Leave the boat")  # a ship alongside has its own lines in the HUD
+	var n := _nearest_interactable(p)
+	if n != null:
+		match n.get_meta("kind"):
+			"thing":
+				return tr("Pick up the %s") % tr(p.job.thing) if not p.job.is_empty() and n in p.job.things else ""
+			"bed":
+				return tr("Sleep until morning") if n.get_meta("house") == p.home else tr("Not your bed")
+			"chest":
+				return tr("Open your chest") if n.get_meta("house") == p.home else tr("Not your chest")
+			"sign":
+				return tr("Read the sign")
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if p.global_position.distance_to(b.global_position) < 6.0:
+			return tr("Board your boat")
+	return ""
 
 
 ## For the HUD: your job and favours, in a line each.

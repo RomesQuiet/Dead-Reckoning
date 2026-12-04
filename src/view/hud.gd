@@ -9,6 +9,7 @@ const Navigation := preload("res://src/sim/navigation.gd")
 
 var _hp_bar: ProgressBar
 var _guard_bar: ProgressBar
+var _prompt: Label
 
 
 func _ready() -> void:
@@ -19,6 +20,21 @@ func _ready() -> void:
 	preload("res://src/view/ui_theme.gd").tag.call_deferred(get_parent())  # "alpha" corner tag
 	_hp_bar = _bar(Color(0.85, 0.2, 0.2), 0)
 	_guard_bar = _bar(Color(0.3, 0.55, 0.95), 1)
+	_prompt = Label.new()  # what you can do right now: bottom centre ("E  Open your chest")
+	_prompt.theme_type_variation = "HudPanel"
+	_prompt.theme = get_tree().root.theme
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.anchor_left = 0.5
+	_prompt.anchor_right = 0.5
+	_prompt.anchor_top = 1.0
+	_prompt.anchor_bottom = 1.0
+	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_prompt.offset_top = -120
+	_prompt.offset_bottom = -120
+	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt.visible = false
+	get_parent().add_child.call_deferred(_prompt)
 
 
 func _bar(color: Color, row: int) -> ProgressBar:
@@ -66,12 +82,32 @@ func _process(_delta: float) -> void:
 		+ "    " + tr("Lv %d") % preload("res://src/sim/progression.gd").level_for(player.xp) + (("  (" + tr("%d points: Esc > Character") % player.points + ")") if player.points > 0 else "")
 		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
 		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s: %s" % [tr("Shockwave"), special])
-		+ ("\n\n" + tr("T: talk (%d nearby)") % player.talk_candidates().size() if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
 		+ ("\n\n" + tr("QUESTS") + Quests.log_text() + Errands.log_text() if Quests.log_text() + Errands.log_text() else "")
 		+ ("\n\n" + tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size() if SaveGame.data_problems else "")
 		+ (_debug_text() if World.debug_overlay else ""))
 	size = Vector2.ZERO  # shrink the panel to its text
+	var lines: Array[String] = []
+	var act: String = Errands.prompt(player)
+	if act != "":
+		lines.append("%s  %s" % [_key("interact"), act])
+	if npc:
+		lines.append(tr("%s  Talk (%d nearby)") % [_key("type_message"), player.talk_candidates().size()])
+	_prompt.text = "\n".join(lines)
+	_prompt.visible = not lines.is_empty() and not get_tree().paused
+	_prompt.size = Vector2.ZERO
+
+
+## The key (or pad button) of an action, for prompts: "E", "T"... or the pad's face button when a pad is connected.
+func _key(action: String) -> String:
+	if not Input.get_connected_joypads().is_empty():
+		for e in InputMap.action_get_events(action):
+			if e is InputEventJoypadButton:
+				return ["A", "B", "X", "Y"][clampi(e.button_index, 0, 3)]
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey:
+			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode)
+	return "?"
 
 
 ## Factions you've joined and your rank in each (src/sim/factions.gd).

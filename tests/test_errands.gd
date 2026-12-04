@@ -170,6 +170,7 @@ func run() -> void:
 	player.global_position = bed.global_position + house.global_basis.x * 1.2 + Vector3.UP * 0.3
 	world.clock.minutes = 1440.0 + 22.0 * 60.0  # day 2, 22:00
 	player.health.current = 10
+	check(errands.prompt(player) == tr("Sleep until morning"), "the prompt names what E does at your bed")
 	check(errands.interact(player) and world.clock.hour() == 7.0 and world.clock.day() == 3 and player.health.current == player.health.maximum, "your bed sleeps you to morning and heals you")
 	player.bag = {"fish": 2}
 	errands._move(player.bag, player.stash, "fish")
@@ -180,8 +181,11 @@ func run() -> void:
 			other_bed = n
 	player.global_position = other_bed.global_position + Vector3.UP * 0.3
 	var h: float = world.clock.hour()
+	check(errands.prompt(player) == tr("Not your bed"), "the prompt warns it isn't your bed")
 	errands.interact(player)
 	check(world.clock.hour() == h, "someone else's bed isn't yours to sleep in")
+	player.global_position = Vector3(0, 400, 0)
+	check(errands.prompt(player) == "", "nothing in reach = no prompt")
 	get_first_node_in_group("dialogue_box").close()
 
 	# Saved and loaded.

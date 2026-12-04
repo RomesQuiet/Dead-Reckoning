@@ -24,3 +24,8 @@ func run() -> void:
 	box.close()
 	main.get_node("HUD/MapScreen").open()
 	await _shot("map")
+	main.get_node("HUD/MapScreen").close() if main.get_node("HUD/MapScreen").has_method("close") else main.get_node("HUD/MapScreen").open()
+	var boat := get_first_node_in_group("boat") as Node3D
+	player.global_position = boat.global_position + Vector3(3.5, 1.0, 0)
+	await wait(30)
+	await _shot("prompt")
