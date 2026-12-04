@@ -11,6 +11,10 @@ const OPEN_VARY := 8.0
 const WATER_LEVEL := -0.4  ## the sea's surface (player.gd WATER_LEVEL)
 const SHOAL_TOP := -1.7  ## sandbars rise to here, no higher: a boat's keel (y -0.3 - ~1 m) still clears them
 const CELL := 64.0  ## river index cell (m)
+const TOWN_BANK := 1.5  ## a river's bank in a town (metres from the water's edge to the street)
+const RIVER_BELOW_TOWN := 1.2  ## a river through a town runs this far under its streets
+const FALL_MIN := 10.0  ## a river dropping more than this in one step of its course becomes a waterfall
+const FALL_RUN := 2.5  ## ...falling over this many metres (a near-vertical sheet)
 const BEACH := 0.35  ## share of the radius over which the land rises out of the sea
 const WARP := 0.18  ## how much the noise bends the coastline (share of the radius)
 const BOUND := 1.0 + WARP + 0.07  ## beyond radius * BOUND an island adds nothing
@@ -117,7 +121,8 @@ func _shape_r(f: Dictionary, local: Vector2) -> float:
 
 
 func _island_height(i: int, isl: Dictionary, x: float, z: float, d: float) -> float:
-	var h := _carve(i, isl, x, z, _ground(i, isl, x, z))
+	var h := _ground(i, isl, x, z)
+	var in_town := 0.0
 	for town: Dictionary in isl.get("towns", []):  # towns sit on flat ground (a hill town: on its hill)
 		var td := Vector2(x, z).distance_to(Vector2(town.pos[0], town.pos[1]))
 		if td >= float(town.radius) * 1.6:
@@ -125,7 +130,8 @@ func _island_height(i: int, isl: Dictionary, x: float, z: float, d: float) -> fl
 		var flat := 1.0 - smoothstep(float(town.radius), float(town.radius) * 1.6, td)
 		var th: float = float(town.height) if float(town.get("hill", 0.0)) <= 0.0 else TownPlan.ground_y(town, Vector2(x, z))
 		h = lerpf(h, th, flat)
-	return h
+		in_town = maxf(in_town, flat)
+	return _carve(i, isl, x, z, h, in_town)  # after the towns: a river through a town cuts its channel in the town's ground
 
 
 ## The sea floor round an island: a shelf falling from the beach to the deep, bumpy, with sandbars on it.
@@ -220,14 +226,15 @@ func _river_near(i: int, isl: Dictionary, x: float, z: float) -> Dictionary:
 
 
 ## Rivers cut channels with sloping banks; lakes sit in bowls.
-func _carve(i: int, isl: Dictionary, x: float, z: float, h: float) -> float:
+func _carve(i: int, isl: Dictionary, x: float, z: float, h: float, in_town := 0.0) -> float:
 	if isl.has("rivers"):
 		var rv := _river_near(i, isl, x, z)
 		var half: float = rv.width * 0.5
+		var bank: float = lerpf(rv.width + 4.0, TOWN_BANK, in_town)  # in a town: a narrow stone-edged channel, the streets right up to it
 		if rv.dist < half:
 			h = minf(h, float(rv.surface) - float(rv.depth) * (1.0 - pow(rv.dist / half, 2.0)) - 0.05)
-		elif rv.dist < half + rv.width + 4.0:
-			h = minf(h, lerpf(float(rv.surface) + 0.15, h, smoothstep(half, half + rv.width + 4.0, rv.dist)))
+		elif rv.dist < half + bank:
+			h = minf(h, lerpf(float(rv.surface) + 0.15, h, smoothstep(half, half + bank, rv.dist)))
 	for lake: Dictionary in isl.get("lakes", []):
 		var ld := Vector2(x, z).distance_to(Vector2(lake.pos[0], lake.pos[1]))
 		var lr := float(lake.r)
@@ -320,9 +327,20 @@ func plan_water(i: int) -> Dictionary:
 				break
 		if pts.size() < 6:
 			continue
+		# Where the water drops more than FALL_MIN in one step it runs level, then falls (a waterfall: is_fall()).
+		var k := 1
+		while k < pts.size():
+			var up: Array = pts[k - 1]
+			var down: Array = pts[k]
+			var run := Vector2(up[0], up[1]).distance_to(Vector2(down[0], down[1]))
+			if float(up[2]) - float(down[2]) > FALL_MIN and run > FALL_RUN * 2.0:
+				var lip := Vector2(up[0], up[1]).lerp(Vector2(down[0], down[1]), 1.0 - FALL_RUN / run)
+				pts.insert(k, [lip.x, lip.y, float(up[2])])
+				k += 1
+			k += 1
 		var wmax := clampf(rad / 120.0, 8.0, 26.0)
-		for k in pts.size():
-			pts[k].append(lerpf(4.0, wmax, float(k) / float(pts.size() - 1)))
+		for j in pts.size():
+			pts[j].append(lerpf(4.0, wmax, float(j) / float(pts.size() - 1)))
 		if to_sea:
 			var last: Array = pts[-1]
 			pts.append([float(last[0]) + dir.x * step, float(last[1]) + dir.y * step, WATER_LEVEL, float(last[3]) * 1.3])  # the mouth
@@ -345,6 +363,11 @@ func plan_water(i: int) -> Dictionary:
 	return {"rivers": rivers, "lakes": lakes}
 
 
+## A waterfall: the stretch of a river from point a (its lip) to point b (its foot) falls steeper than 1 in 1.
+static func is_fall(a: Array, b: Array) -> bool:
+	return float(a[2]) - float(b[2]) > maxf(Vector2(a[0], a[1]).distance_to(Vector2(b[0], b[1])), FALL_MIN * 0.5)
+
+
 ## A lake at p if the ground round it holds the water: the level sits just under the lowest of the shore.
 func _lake_at(i: int, isl: Dictionary, p: Vector2, r: float) -> Dictionary:
 	var low := INF
@@ -357,19 +380,24 @@ func _lake_at(i: int, isl: Dictionary, p: Vector2, r: float) -> Dictionary:
 	return {"pos": [p.x, p.y], "r": r, "level": level, "depth": clampf(r * 0.04, 2.5, 7.0)}
 
 
-## Towns come after the water: rivers stop at a town's edge (and go on beyond it), lakes in a town's way go.
+## Towns come after the water: a river runs on through a town whose middle it keeps clear of (bridged,
+## worldgen._river_through), else it stops at the town's edge (and goes on beyond it); lakes in a town's way go.
 static func trim_water(island: Dictionary) -> void:
 	var towns: Array = island.get("towns", [])
-	var in_town := func(x: float, z: float, extra: float) -> bool:
+	var in_town := func(x: float, z: float, extra: float, river: int) -> bool:
 		for t: Dictionary in towns:
+			if river in t.get("rivers_through", []):
+				continue  # (worldgen._river_through: it runs through this one, bridged)
 			if Vector2(x, z).distance_to(Vector2(t.pos[0], t.pos[1])) < float(t.radius) * 1.6 + extra:
 				return true
 		return false
 	var kept: Array = []
-	for river: Dictionary in island.get("rivers", []):
+	var rivers: Array = island.get("rivers", [])
+	for ri in rivers.size():
+		var river: Dictionary = rivers[ri]
 		var piece: Array = []
 		for pt: Array in river.pts:
-			if in_town.call(float(pt[0]), float(pt[1]), float(pt[3]) * 2.0 + 6.0):
+			if in_town.call(float(pt[0]), float(pt[1]), float(pt[3]) * 2.0 + 6.0, ri):
 				if piece.size() >= 4:
 					kept.append({"pts": piece, "depth": river.depth})
 				piece = []
@@ -378,4 +406,8 @@ static func trim_water(island: Dictionary) -> void:
 		if piece.size() >= 4:
 			kept.append({"pts": piece, "depth": river.depth})
 	island.rivers = kept
-	island.lakes = island.get("lakes", []).filter(func(l: Dictionary) -> bool: return not in_town.call(float(l.pos[0]), float(l.pos[1]), float(l.r) * 1.3 + 6.0))
+	island.lakes = island.get("lakes", []).filter(func(l: Dictionary) -> bool: return not in_town.call(float(l.pos[0]), float(l.pos[1]), float(l.r) * 1.3 + 6.0, -1))
+	for t: Dictionary in towns:
+		if t.has("rivers_through"):
+			t.river = not t.rivers_through.is_empty()  # (the numbers change once trimmed: keep only that one runs through)
+			t.erase("rivers_through")

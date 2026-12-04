@@ -48,6 +48,58 @@ func setup(islands: Array, biomes: Dictionary = {}) -> void:
 
 
 ## Rivers (a ribbon on each river's surface) and lakes (a disc at their level), with the sea's own material.
+## A waterfall's white water: a foam sheet over the fall and spray at its foot.
+func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var l0: Vector3 = lip[0]
+	var l1: Vector3 = lip[1]
+	var f0: Vector3 = foot[0]
+	var f1: Vector3 = foot[1]
+	var back := (l0 + l1) / 2.0 - (f0 + f1) / 2.0
+	var out := Vector3(back.x, 0, back.z).normalized() * -0.15  # just in front of the water sheet (downstream)
+	for v: Vector3 in [l0, l1, f0, l1, f1, f0]:
+		st.set_normal(out.normalized())
+		st.add_vertex(v + out + Vector3.UP * 0.05)
+	var foam := StandardMaterial3D.new()
+	foam.albedo_color = Color(0.92, 0.96, 1.0, 0.8)
+	foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	foam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	foam.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var sheet := MeshInstance3D.new()
+	sheet.name = "Fall_%d_%d_%d" % [i, ri, k]
+	sheet.mesh = st.commit()
+	sheet.material_override = foam
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.visibility_range_end = 2000.0
+	add_child(sheet)
+	var spray := CPUParticles3D.new()  # (CPU particles: the Compatibility renderer)
+	spray.name = "Spray"
+	spray.amount = 40
+	spray.lifetime = 1.4
+	spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	spray.emission_box_extents = Vector3(f0.distance_to(f1) * 0.4, 0.2, 1.0)
+	spray.direction = Vector3.UP
+	spray.spread = 35.0
+	spray.initial_velocity_min = 1.5
+	spray.initial_velocity_max = 3.5
+	spray.gravity = Vector3(0, -2.0, 0)
+	spray.scale_amount_min = 0.6
+	spray.scale_amount_max = 1.4
+	var puff := QuadMesh.new()
+	puff.size = Vector2(0.8, 0.8)
+	var mist := StandardMaterial3D.new()
+	mist.albedo_color = Color(1, 1, 1, 0.35)
+	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	puff.material = mist
+	spray.mesh = puff
+	spray.visibility_range_end = 400.0
+	sheet.add_child(spray)
+	spray.position = (f0 + f1) / 2.0
+
+
 func _water_view(i: int) -> void:
 	var isl: Dictionary = terrain.islands[i]
 	if isl.get("rivers", []).is_empty() and isl.get("lakes", []).is_empty():
@@ -81,6 +133,9 @@ func _water_view(i: int) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 3000.0
 		add_child(mi)
+		for k in pts.size() - 1:
+			if Terrain.is_fall(pts[k], pts[k + 1]):
+				_waterfall(i, ri, k, side[k], side[k + 1])
 	for li in isl.get("lakes", []).size():
 		var lake: Dictionary = isl.lakes[li]
 		var disc := CylinderMesh.new()

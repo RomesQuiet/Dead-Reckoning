@@ -33,6 +33,25 @@ func run() -> void:
 	var lc := Vector2(lake.pos[0], lake.pos[1])
 	var shore := lc + Vector2(1, 0.4).normalized() * float(lake.r) * 1.5
 	await _shot(gen, cam, Vector3(shore.x, t.height(shore.x, shore.y) + 10.0, shore.y), Vector3(lc.x, float(lake.level), lc.y), prefix + "_lake.png")
+	# A waterfall (the tallest), from below; a bridge in a town.
+	var fall: Array = []
+	for isl: Dictionary in gen.world.islands:
+		for r: Dictionary in isl.get("rivers", []):
+			for k in r.pts.size() - 1:
+				if t.is_fall(r.pts[k], r.pts[k + 1]) and (fall.is_empty() or float(r.pts[k][2]) - float(r.pts[k + 1][2]) > float(fall[0][2]) - float(fall[1][2])):
+					fall = [r.pts[k], r.pts[k + 1], r.pts[mini(k + 3, r.pts.size() - 1)]]
+	if not fall.is_empty():
+		var foot := Vector2(fall[1][0], fall[1][1])
+		var on := (Vector2(fall[2][0], fall[2][1]) - foot).normalized()
+		var fe := foot + on * 45.0 + on.orthogonal() * 12.0
+		await _shot(gen, cam, Vector3(fe.x, t.height(fe.x, fe.y) + 6.0, fe.y), Vector3(foot.x, (float(fall[0][2]) + float(fall[1][2])) / 2.0, foot.y), prefix + "_fall.png")
+	for b: Dictionary in gen.world.props:
+		if b.type == "bridge":
+			var bm := (Vector2(b.from[0], b.from[1]) + Vector2(b.to[0], b.to[1])) / 2.0
+			var ba := (Vector2(b.to[0], b.to[1]) - Vector2(b.from[0], b.from[1])).normalized()
+			var be := bm + ba.orthogonal() * 22.0 + ba * 6.0
+			await _shot(gen, cam, Vector3(be.x, float(b.y) + 5.0, be.y), Vector3(bm.x, float(b.y) - 0.5, bm.y), prefix + "_bridge.png")
+			break
 	# The shallows off a beach, looking down through the water.
 	var isl0: Dictionary = gen.world.islands[1]
 	var c := Vector2(isl0.pos[0], isl0.pos[1])
@@ -54,6 +73,12 @@ func run() -> void:
 	await wait(10)
 	print("swimming: %s, y %.2f" % [player.swimming, player.global_position.y])
 	root.get_texture().get_image().save_png(prefix + "_swim.png")
+	Input.action_press("dive")
+	await wait(70)
+	Input.action_release("dive")
+	_close_menus()
+	await wait(2)
+	root.get_texture().get_image().save_png(prefix + "_dive.png")
 	Input.action_release("move_forward")
 	# The loading screen.
 	root.get_node("Loading").step("Raising the mountains and digging the rivers", 0.55)

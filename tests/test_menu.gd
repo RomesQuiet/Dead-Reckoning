@@ -143,4 +143,4 @@ func run() -> void:
 	player.health.current = 40
 	await process_frame
 	var bars := main.get_node("HUD").find_children("*", "ProgressBar", false, false)
-	check(bars.size() == 2 and bars[0].value == 40, "HUD health bar shows 40")
+	check(bars.size() == 4 and bars[0].value == 40 and not bars[2].visible and not bars[3].visible, "HUD health bar shows 40 (stamina + breath bars hidden on land)")

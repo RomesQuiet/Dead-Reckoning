@@ -17,7 +17,8 @@ static func label_request(talk: Dictionary, name: String, text: String) -> Dicti
 		system += "%s = %s\n" % [label, talk.events[label].means]
 	system += "none = anything else (questions, greetings, small talk, being friendly). If unsure, answer none.\nAnswer with the label only."
 	var messages: Array = [{"role": "system", "content": system}]
-	messages += _turn("Hi!", JSON.stringify("none"))
+	for plain: String in ["Hi!", "Where do you live?", "Do you have a phone?"]:  # worked examples of none: the tiny model labels anything otherwise
+		messages += _turn(plain, JSON.stringify("none"))
 	for label: String in talk.events:
 		messages += _turn(talk.events[label].example, JSON.stringify(label))
 	messages.append({"role": "user", "content": text})
@@ -68,12 +69,15 @@ static func apply(talk: Dictionary, label: String, memory: RefCounted) -> Dictio
 ## Request body for step 2. history = [[player_line, reply], ...], oldest first.
 ## day: what their simulated day was like (src/sim/living.gd day_text), so what they say matches the sim.
 ## outcome: what the game decided just now (e.g. "You agreed to join the player's crew."), so the reply matches it.
+## known: what they always know about themselves (their street, why they came): sent with every line.
 static func reply_request(talk: Dictionary, name: String, memory: RefCounted, config: Dictionary,
-		history: Array, text: String, label: String, day: String = "", outcome: String = "") -> Dictionary:
+		history: Array, text: String, label: String, day: String = "", outcome: String = "", known: String = "", language: String = "English") -> Dictionary:
 	# Fixed parts first, changing parts (memory) only in the LAST message: the server can then reuse its
 	# cached copy of everything before it (this model can't reuse a cache that changes in the middle).
 	var system := "You are %s, %s\n%s\nRules: %s" % [name, talk.persona, talk.situation, config.rules]
 	var now := "Your memories of the player: " + memory_lines(memory, config.memory_text)
+	if known.strip_edges() != "":
+		now = known.strip_edges() + " " + now
 	if day != "" and label == "asks_news":  # only when asked: otherwise the tiny model drags it into everything
 		now = "Your own day (things that happened to YOU, not said by the player): %s %s" % [day.trim_prefix("Earlier today you: "), now]
 	if talk.events.has(label):
@@ -85,6 +89,7 @@ static func reply_request(talk: Dictionary, name: String, memory: RefCounted, co
 		messages += _turn(pair[0], pair[1])
 	if not history.is_empty():  # tiny models love to repeat themselves: name the line to avoid
 		now += " You last said: \"%s\" Say something different this time." % history[-1][1]
+	now += " Answer in %s." % language  # the game's language, not the player's: a Portuguese line made every later reply Portuguese
 	messages.append({"role": "user", "content": "[%s]\n%s" % [now, text]})
 	var body := {"messages": messages, "max_tokens": int(config.reply_tokens)}
 	body.merge(config.get("sampling", {"temperature": 0.7}))  # data/llm/config.json: tune without code
@@ -133,6 +138,23 @@ static func clean(text: String, name: String) -> String:
 	if end > 0 and end < out.length() - 1:
 		out = out.substr(0, end + 1)  # drop the cut-off half sentence
 	return out.strip_edges()
+
+
+## A reply not worth showing: it steps out of the world (talks like a chatbot), says the player's line back, or
+## repeats an earlier reply word for word. The box then asks once more, hotter.
+const OUT_OF_WORLD := ["assistant", "language model", "system prompt", "my instructions", "digital", "programmed", "chatbot"]
+
+static func bad_reply(reply: String, text: String, history: Array) -> bool:
+	var low := reply.to_lower()
+	for w: String in OUT_OF_WORLD:
+		if w in low:
+			return true
+	if low.strip_edges() == text.to_lower().strip_edges():
+		return true
+	for pair: Array in history:
+		if String(pair[1]).to_lower() == low:
+			return true
+	return false
 
 
 static func _turn(user: String, assistant: String) -> Array:

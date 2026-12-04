@@ -17,12 +17,13 @@ func check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	root.get_node("Settings").reset_to_defaults()
+	load("res://src/view/world_gen.gd").population_max = 20000  # as in test_base: 4 full worlds of 600k people ran out of time
 	var saves := root.get_node("SaveGame")
 	saves.slot_dir = "user://test_slots/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(saves.slot_dir))
 	for f in DirAccess.get_files_at(saves.slot_dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.slot_dir + f))
-	for attempt in 4:
+	for attempt in 2:  # each world takes ~3 min to build on the dev Mac: 4 ran past the time limit
 		change_scene_to_file("res://src/view/menu/main_menu.tscn")
 		for i in 10:
 			await physics_frame

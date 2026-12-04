@@ -30,6 +30,7 @@ func _enter_tree() -> void:
 	_add_key_action("debug_overlay", KEY_F3)
 	_add_key_action("block", KEY_C)  # hold
 	_add_key_action("special", KEY_R)
+	_add_key_action("dive", KEY_CTRL)  # hold while swimming: swim down (Space under water: swim up)
 	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
 	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)
 	_add_key_action("map", KEY_M)  # map + fast travel
@@ -59,6 +60,7 @@ func _enter_tree() -> void:
 	_add_button_action("interact", JOY_BUTTON_Y)
 	_add_button_action("attack", JOY_BUTTON_X)
 	_add_button_action("dodge", JOY_BUTTON_B)
+	_add_button_action("dive", JOY_BUTTON_B)  # (no dodging in the water: B dives there)
 	_add_button_action("block", JOY_BUTTON_LEFT_SHOULDER)
 	_add_button_action("inventory", JOY_BUTTON_DPAD_UP)  # outside menus the D-pad is free (menus use ui_up/ui_down)
 	_add_button_action("map", JOY_BUTTON_BACK)

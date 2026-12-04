@@ -6,6 +6,10 @@ const Traits := preload("res://src/sim/traits.gd")
 
 const Terrain := preload("res://src/sim/terrain.gd")
 const TownPlan := preload("res://src/sim/town_plan.gd")
+## Bump whenever the same seed makes a different world (islands, towns, people's rows): saves remember it, and a save
+## from another builder keeps only you (save_game.gd), since its places and people no longer line up.
+## 2 = water + rivers through towns + people made per island (2026-12-04).
+const BUILDER := 2
 
 
 ## with_start: also make the small start island at the origin (the real game). Without it (the test world)
@@ -64,7 +68,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		var dock_to: Vector2 = coast + to_center * float(config.dock_length)
 		props.append({"type": "dock", "name": "GenDock%d" % i, "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
 		var look: Dictionary = config.get("cultures", {}).get(island.culture, {})
-		var main_houses := _lay_out(rng, config, island.towns[0], "%d_0" % i, look, props, -to_center, bare)
+		var main_houses := _lay_out(rng, config, island.towns[0], "%d_0" % i, look, props, -to_center, bare, island)
 		# Other settlements inland, now the town has its final size: more on bigger islands, hamlets to towns.
 		var extra := int(round((spot.radius - 250.0) / float(config.settlement_every) * float(t.settlements) * rng.randf_range(0.7, 1.3)))
 		for h in maxi(extra, 0):
@@ -76,7 +80,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		for k in island.towns.size():
 			var town: Dictionary = island.towns[k]
 			var kind: Dictionary = t[town.kind]
-			var houses: Array = main_houses if k == 0 else _lay_out(rng, config, town, "%d_%d" % [i, k], look, props)
+			var houses: Array = main_houses if k == 0 else _lay_out(rng, config, town, "%d_%d" % [i, k], look, props, Vector2.ZERO, null, island)
 			var at := Vector2(town.pos[0], town.pos[1])
 			if town.kind == "town":
 				props += _square(rng, at, float(town.height), kind, "%d_%d" % [i, k], island.name, float(config.towns.square_radius), houses.size())
@@ -199,7 +203,7 @@ static func background_stats(config: Dictionary, info: Dictionary) -> Dictionary
 			{"from": start_work, "to": start_work + 10, "place": work, "doing": "work"},
 			{"from": 21, "to": 6, "place": home, "doing": "sleep"}
 		],
-		"talk": {"persona": "%s on %s in a pirate world. You are %s." % [r.about, info.island, Traits.describe(info.traits)],
+		"talk": {"persona": "%s on %s in the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). You are %s." % [r.about, info.island, Traits.describe(info.traits)],
 			"situation": "You are going about your day on %s." % info.island, "events": _events(config, r)}
 	}, true)
 	return stats
@@ -271,7 +275,7 @@ static func _role_person(rng: RandomNumberGenerator, config: Dictionary, role: D
 	if not role.get("talkable", true):
 		stats.erase("dialogue")  # like the old Brawler: he doesn't chat, he fights
 	if role.has("events"):
-		stats.talk = {"persona": "%s on %s in a pirate world. You are %s." % [role.about, island.name, Traits.describe(traits)],
+		stats.talk = {"persona": "%s on %s in the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). You are %s." % [role.about, island.name, Traits.describe(traits)],
 			"situation": role.situation, "events": role.events.duplicate(true)}
 	return stats
 
@@ -350,7 +354,7 @@ static func culture(config: Dictionary, biome: String, island_seed: int) -> Stri
 ## street names, districts and street spots (where people stand about). Returns the houses, nearest the middle first.
 ## inland + bare (the coastal town): if the town came out bigger than planned (walls, a crowded network), it moves
 ## inland by as much, so its flattened ground still stops at the shore and the dock.
-static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dictionary, tag: String, look: Dictionary, props: Array, inland := Vector2.ZERO, bare: RefCounted = null) -> Array:
+static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dictionary, tag: String, look: Dictionary, props: Array, inland := Vector2.ZERO, bare: RefCounted = null, island: Dictionary = {}) -> Array:
 	var at := Vector2(town.pos[0], town.pos[1])
 	var r0 := float(town.radius)
 	var plan := TownPlan.make(rng, config.towns, look, at, float(town.radius), float(town.height), int(town.houses), town.get("kind", "town") == "town", tag, town.get("exits", []))
@@ -373,11 +377,82 @@ static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dicti
 	town.districts = plan.districts
 	town.spots = plan.spots
 	town.streets_key = tag  # world_gen.street_at() finds its streets by this
+	if island.has("rivers"):
+		_river_through(island, town, plan, tag)
 	props.append_array(plan.streets)
 	props.append_array(plan.signs)
 	props.append_array(plan.walls)
 	props.append_array(plan.houses)
 	return plan.houses
+
+
+## A river that meets a settlement runs on through it when its course keeps clear of the middle (the square, where
+## you arrive): its water RIVER_BELOW_TOWN under the streets (and still flowing downhill), no house or street spot in
+## it, a bridge where a street crosses it. Otherwise Terrain.trim_water stops it at the edge.
+static func _river_through(island: Dictionary, town: Dictionary, plan: Dictionary, tag: String) -> void:
+	var c := Vector2(town.pos[0], town.pos[1])
+	var reach := float(town.radius) * 1.6
+	var middle := float(town.get("square_r", 0.0)) + 8.0
+	var through: Array = town.get("rivers_through", [])
+	for ri in island.rivers.size():
+		var pts: Array = island.rivers[ri].pts
+		var near := false
+		var clear := true
+		for k in pts.size() - 1:
+			var a := Vector2(pts[k][0], pts[k][1])
+			var b := Vector2(pts[k + 1][0], pts[k + 1][1])
+			var d := c.distance_to(Geometry2D.get_closest_point_to_segment(c, a, b))
+			near = near or d < reach
+			clear = clear and d > middle + float(pts[k][3]) * 0.5
+		if not near or not clear:
+			continue
+		var segs: Array = []  # the river's stretches in this town: [a, b, half width + bank]
+		for k in pts.size() - 1:
+			var a := Vector2(pts[k][0], pts[k][1])
+			var b := Vector2(pts[k + 1][0], pts[k + 1][1])
+			if c.distance_to(Geometry2D.get_closest_point_to_segment(c, a, b)) < reach + 40.0:
+				segs.append([a, b, maxf(float(pts[k][3]), float(pts[k + 1][3])) * 0.5 + Terrain.TOWN_BANK])
+		var wet := func(p: Vector2, pad: float) -> bool:
+			for s: Array in segs:
+				if p.distance_to(Geometry2D.get_closest_point_to_segment(p, s[0], s[1])) < float(s[2]) + pad:
+					return true
+			return false
+		var dry: Array = plan.houses.filter(func(h: Dictionary) -> bool: return not wet.call(Vector2(h.pos[0], h.pos[1]), Vector2(h.size[0], h.size[2]).length() / 2.0 + 1.0))
+		if dry.size() * 2 < plan.houses.size():
+			continue  # it would wash away most of the place: it stops at the edge instead (trim_water)
+		through.append(ri)
+		for k in pts.size():  # under the streets...
+			var p := Vector2(pts[k][0], pts[k][1])
+			var d := c.distance_to(p)
+			if d < reach:
+				var flat := 1.0 - smoothstep(float(town.radius), reach, d)
+				pts[k][2] = maxf(minf(float(pts[k][2]), lerpf(float(pts[k][2]), TownPlan.ground_y(town, p) - Terrain.RIVER_BELOW_TOWN, flat)), Terrain.WATER_LEVEL)
+		for k in range(1, pts.size()):  # ...and still downhill
+			pts[k][2] = minf(float(pts[k][2]), float(pts[k - 1][2]))
+		plan.houses = dry
+		plan.signs = plan.signs.filter(func(g: Dictionary) -> bool: return not wet.call(Vector2(g.pos[0], g.pos[1]), 0.5))
+		town.spots = town.spots.filter(func(q: Array) -> bool: return not wet.call(Vector2(q[0], q[1]), 1.5))
+		var bridges: Array = []
+		for st: Dictionary in plan.streets:  # a bridge where a street crosses
+			if st.type != "path":
+				continue
+			var sa := Vector2(st.from[0], st.from[1])
+			var sb := Vector2(st.to[0], st.to[1])
+			for s: Array in segs:
+				var x: Variant = Geometry2D.segment_intersects_segment(sa, sb, s[0], s[1])
+				if x == null:
+					continue
+				var along := (sb - sa).normalized()
+				var flow: Vector2 = (s[1] - s[0]).normalized()
+				var span := (float(s[2]) * 2.0 + 2.0) / maxf(absf(along.cross(flow)), 0.35)  # longer when it crosses at a slant
+				var t := sa.distance_to(x) / maxf(sa.distance_to(sb), 0.01)
+				var y := lerpf(float(st.get("y", town.height)), float(st.get("y2", st.get("y", town.height))), t)
+				var from: Vector2 = x - along * span / 2.0
+				var to: Vector2 = x + along * span / 2.0
+				bridges.append({"type": "bridge", "name": "Bridge%s_%d_%d" % [tag, ri, bridges.size()], "from": [from.x, from.y], "to": [to.x, to.y],
+					"width": float(st.width) + 1.0, "y": y, "street": st.get("street", "")})
+		plan.streets.append_array(bridges)
+	town.rivers_through = through
 
 
 ## Where someone living in house `h` stands outside: in front of its door (local +Z), housemates beside and behind.
@@ -487,7 +562,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 			{"from": start_work, "to": start_work + 10, "place": [work.x, work.y], "doing": "work"},
 			{"from": 21, "to": 6, "place": [home.x, home.y], "doing": "sleep"}
 		],
-		"talk": {"persona": "%s on %s in a pirate world. You are %s." % [r.about, island.name, Traits.describe(traits)],
+		"talk": {"persona": "%s on %s in the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). You are %s." % [r.about, island.name, Traits.describe(traits)],
 			"situation": "You are going about your day on %s." % island.name, "events": _events(config, r)}
 	})
 	var firsts := first_names_for(config, stats.model)

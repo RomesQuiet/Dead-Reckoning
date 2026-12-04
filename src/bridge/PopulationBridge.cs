@@ -10,7 +10,20 @@ using System.Linq;
 
 public partial class PopulationBridge : RefCounted
 {
-    Sim.Population _pop = new Sim.Population();
+    Sim.Population _made = new Sim.Population();
+    System.Threading.Tasks.Task<Sim.Population> _making;  // Build() makes the people on a worker thread: the world goes on building meanwhile
+    Sim.Population _pop
+    {
+        get
+        {
+            if (_making != null)
+            {
+                _made = _making.Result;  // (waits if it isn't done yet)
+                _making = null;
+            }
+            return _made;
+        }
+    }
     readonly System.Collections.Generic.Dictionary<int, GodotObject> _bodies = new System.Collections.Generic.Dictionary<int, GodotObject>();
 
     public int Count => _pop.People.Count;
@@ -44,6 +57,25 @@ public partial class PopulationBridge : RefCounted
         return out_;
     }
     public bool Busy => _pop.Busy;
+
+    /// <summary>The Ledger's head counts, made real (Population.Follow): moves [[from, to, rows]], targets {island: rows}.
+    /// Returns [moved, born, died].</summary>
+    public Array Follow(Array moves, Dictionary targets, double minutes)
+    {
+        var m = new List<(string, string, int)>();
+        foreach (var v in moves)
+        {
+            var a = v.AsGodotArray();
+            m.Add((a[0].AsString(), a[1].AsString(), a[2].AsInt32()));
+        }
+        var t = new System.Collections.Generic.Dictionary<string, int>();
+        foreach (var k in targets.Keys) t[k.AsString()] = targets[k].AsInt32();
+        var (moved, born, died) = _pop.Follow(m, t, minutes);
+        return new Array { moved, born, died };
+    }
+
+    /// <summary>How many live on an island now (rows; the dead aren't counted).</summary>
+    public int CountOn(string island) => _pop.Islands.FirstOrDefault(i => i.Name == island)?.All.Count ?? 0;
 
     public void Build(long seed, Dictionary spec)
     {
@@ -82,7 +114,7 @@ public partial class PopulationBridge : RefCounted
             }
             s.Islands.Add(isl);
         }
-        _pop = Sim.Population.Generate(seed, s);
+        _making = System.Threading.Tasks.Task.Run(() => Sim.Population.Generate(seed, s));
     }
 
     /// <summary>Starts a background tick for everyone without a body. False if one is still running.</summary>
@@ -206,13 +238,31 @@ public partial class PopulationBridge : RefCounted
         foreach (var p in _pop.People)
             if (!p.Known && p.Role != p.BornRole)
                 roles[p.Row] = new Array { p.Role, p.SwitchedAt, p.SwitchedFrom };
-        return new Dictionary { { "islands", islands }, { "roles", roles },
+        var born = new Array();
+        foreach (var b in _pop.BornOn) born.Add(b);
+        var dead = new Array();
+        foreach (var d in _pop.Dead.OrderBy(x => x)) dead.Add(d);
+        var moved = new Dictionary();
+        foreach (var kv in _pop.Moved) moved[kv.Key] = kv.Value;
+        return new Dictionary { { "islands", islands }, { "roles", roles }, { "born", born }, { "dead", dead }, { "moved", moved },
             { "seen", new Dictionary { { "island", _pop.SeenIsland }, { "at", _pop.SeenAt }, { "day", _pop.NotableDay } } } };
     }
 
     public void LoadCrowd(Dictionary d)
     {
         _pop.Finish();
+        if (d.ContainsKey("born") && d["born"].VariantType == Variant.Type.Array)  // the Ledger's births, moves and deaths first: rows must line up
+        {
+            var born = new List<string>();
+            foreach (var b in d["born"].AsGodotArray()) born.Add(b.AsString());
+            var moved = new System.Collections.Generic.Dictionary<int, string>();
+            if (d.ContainsKey("moved") && d["moved"].VariantType == Variant.Type.Dictionary)
+                foreach (var kv in d["moved"].AsGodotDictionary()) moved[kv.Key.AsInt32()] = kv.Value.AsString();
+            var dead = new List<int>();
+            if (d.ContainsKey("dead") && d["dead"].VariantType == Variant.Type.Array)
+                foreach (var x in d["dead"].AsGodotArray()) dead.Add(x.AsInt32());
+            _pop.Replay(born, moved, dead);
+        }
         if (d.ContainsKey("islands") && d["islands"].VariantType == Variant.Type.Dictionary)
         {
             var islands = d["islands"].AsGodotDictionary();

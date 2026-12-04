@@ -5,6 +5,7 @@ extends Node
 
 const Save := preload("res://src/sim/save.gd")
 const Validate := preload("res://src/sim/validate.gd")
+const WorldGen := preload("res://src/sim/worldgen.gd")
 const SAFE_RANGE := 20.0  ## no autosave with an enemy this close
 const DEATH_DELAY := 1.5  ## seconds of "You died" before the save loads
 
@@ -115,7 +116,8 @@ func player_died() -> void:
 func save_game(path: String = "") -> String:
 	if path == "":
 		path = quick_slot()
-	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}, "world_settings": Settings.world_state()}
+	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}, "world_settings": Settings.world_state(),
+		"world_builder": WorldGen.BUILDER}
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
 		data.ledger = gen.ledger_state()
@@ -145,6 +147,10 @@ func load_game(path: String = "") -> String:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.built_seed != World.world_seed:
 		gen.build_seed(World.world_seed)  # the save is from another world: rebuild it before placing people
+	var same_world := int(Save.number(data.get("world_builder"), 0)) == WorldGen.BUILDER
+	if not same_world:  # an older game made this seed's world differently: its places and people don't line up any more
+		for key: String in ["ledger", "politics", "population", "shipments", "boats", "characters"]:
+			data.erase(key)
 	if gen:
 		gen.load_ledger(data.get("ledger"))
 		gen.load_politics(data.get("politics"))
@@ -162,6 +168,10 @@ func load_game(path: String = "") -> String:
 	var player := get_tree().get_first_node_in_group("player")
 	if player and data.get("player") is Dictionary:
 		player.load_state(data.player)
+		if not same_world:
+			player._respawn()  # (where you stood may be sea or rock now)
+	if not same_world:
+		return tr("Loaded from an older version: the world was rebuilt. You keep yourself (coins, bag, skills, name), back at the start.")
 	return tr("Loaded")
 
 

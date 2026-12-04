@@ -11,27 +11,105 @@ using System.Linq;
 
 namespace Sim
 {
-    /// <summary>A string -> number map that keeps insertion order (like a GDScript Dictionary: results depend on it).</summary>
+    /// <summary>A string -> number map that keeps insertion order (like a GDScript Dictionary: results depend on it).
+    /// Empty until the first Set (most of the world's people never owe or own anything: no memory spent on them).</summary>
     public sealed class OrderedMap
     {
-        public readonly List<string> Keys = new List<string>();
-        readonly Dictionary<string, double> _values = new Dictionary<string, double>();
+        static readonly List<string> NoKeys = new List<string>();
+        List<string> _keys;
+        Dictionary<string, double> _values;
 
-        public double Get(string key, double fallback = 0.0) => _values.TryGetValue(key, out var v) ? v : fallback;
-        public bool Has(string key) => _values.ContainsKey(key);
+        public List<string> Keys => _keys ?? NoKeys;  // (read only: change it with Set/Remove)
+        public double Get(string key, double fallback = 0.0) => _values != null && _values.TryGetValue(key, out var v) ? v : fallback;
+        public bool Has(string key) => _values != null && _values.ContainsKey(key);
 
         public void Set(string key, double value)
         {
+            _values ??= new Dictionary<string, double>();
+            _keys ??= new List<string>();
             if (!_values.ContainsKey(key))
-                Keys.Add(key);
+                _keys.Add(key);
             _values[key] = value;
         }
 
         public void Remove(string key)
         {
-            if (_values.Remove(key))
-                Keys.Remove(key);
+            if (_values != null && _values.Remove(key))
+                _keys.Remove(key);
         }
+    }
+
+    /// <summary>A person's traits: name -> 0..1, in one small array (a Dictionary each cost ~400 bytes x a million people; this ~100).
+    /// Names get a slot the first time anyone uses them; the order a person's traits were set in is kept.</summary>
+    public sealed class TraitSet : IEnumerable<KeyValuePair<string, double>>
+    {
+        static readonly List<string> Names = new List<string>();
+        static readonly Dictionary<string, int> Slots = new Dictionary<string, int>();
+        static readonly object Lock = new object();
+        double[] _v = Array.Empty<double>();  // NaN = not set
+        byte[] _order = Array.Empty<byte>();  // slots in the order they were set
+
+        public static int SlotOf(string name)
+        {
+            lock (Lock)
+            {
+                if (!Slots.TryGetValue(name, out int i))
+                {
+                    i = Names.Count;
+                    Names.Add(name);
+                    Slots[name] = i;
+                }
+                return i;
+            }
+        }
+
+        public bool TryGetValue(string name, out double value)
+        {
+            value = 0.0;
+            int i;
+            lock (Lock)
+                if (!Slots.TryGetValue(name, out i))
+                    return false;
+            if (i >= _v.Length || double.IsNaN(_v[i]))
+                return false;
+            value = _v[i];
+            return true;
+        }
+
+        public double this[string name]
+        {
+            get => TryGetValue(name, out var v) ? v : throw new KeyNotFoundException(name);
+            set
+            {
+                int i = SlotOf(name);
+                if (i >= _v.Length)
+                {
+                    int old = _v.Length;
+                    Array.Resize(ref _v, i + 1);
+                    for (int k = old; k < _v.Length; k++) _v[k] = double.NaN;
+                }
+                if (double.IsNaN(_v[i]))
+                {
+                    Array.Resize(ref _order, _order.Length + 1);
+                    _order[^1] = (byte)i;
+                }
+                _v[i] = value;
+            }
+        }
+
+        public int Count => _order.Length;
+
+        public IEnumerator<KeyValuePair<string, double>> GetEnumerator()
+        {
+            foreach (byte i in _order)
+            {
+                string name;
+                lock (Lock) name = Names[i];
+                yield return new KeyValuePair<string, double>(name, _v[i]);
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     public sealed class MemEntry
@@ -94,7 +172,7 @@ namespace Sim
         public string RealName = "";
         public string Island = "";
         public string Role = "";
-        public Dictionary<string, double> Traits = new Dictionary<string, double>();
+        public TraitSet Traits = new TraitSet();
         public double Coins;
         public string Doing = "";
         public OrderedMap Debts = new OrderedMap();

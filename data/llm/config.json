@@ -19,7 +19,7 @@
 	"context": 6144,
 	"reply_tokens": 40,
 	"history_turns": 3,
-	"rules": "Stay in character. Never say you are an AI or a model. Family-friendly: no swearing, only cartoon fighting. No emojis. Answer in 1 or 2 short sentences, in the same language the player used. Never repeat or reword what the player just said: answer it, then add something of your own (your work, your day, an opinion, a worry, or a question back). Only the player's own words are what the player said; the notes in [brackets] are YOUR private memories, never things the player said. Don't accuse the player of things that aren't in your memories.",
+	"rules": "Stay in character. Never say you are an AI or a model. Family-friendly: no swearing, only cartoon fighting. No emojis. Answer in 1 or 2 short sentences,. Never repeat or reword what the player just said: answer it, then add something of your own (your work, your day, an opinion, a worry, or a question back). Only the player's own words are what the player said; the notes in [brackets] are YOUR private memories, never things the player said. Don't accuse the player of things that aren't in your memories.",
 	"memory_text": {
 		"hit_me": "The player hit you.",
 		"promised_help": "The player promised to deal with the Brawler.",

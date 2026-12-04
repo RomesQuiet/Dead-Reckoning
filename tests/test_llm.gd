@@ -28,6 +28,12 @@ func run() -> void:
 	var body := NpcTalk.reply_request(mira.talk, "Mira", m, config, [["a", "b"], ["c", "d"], ["e", "f"], ["g", "h"]], "hello", "none")
 	check(body.messages.size() == 1 + 2 * int(config.history_turns) + 1, "only the last %d turns are sent" % config.history_turns)
 	check(body.messages[0].content.contains(config.rules) and body.messages[-1].content.contains("promised to deal"), "orders go in the fixed part, memories in the last message")
+	check(body.messages[-1].content.contains("Answer in English.") and not mira.talk.persona.contains("pirate"),
+		"replies come in the game's language (not the player's last line), and nobody is told they live in a 'pirate world'")
+	var said := [["Hi", "Morning to you."]]
+	check(NpcTalk.bad_reply("I am an AI assistant here to help.", "Are you an AI?", said) and NpcTalk.bad_reply("morning to you.", "Hey", said)
+		and NpcTalk.bad_reply("Olá! Como te chamas?", "Olá! Como te chamas?", said) and not NpcTalk.bad_reply("No, I mend nets for a living.", "Are you an AI?", said),
+		"a chatbot-ish reply, a word-for-word repeat or the player's own line said back is asked again")
 
 	# 1b. Which AI each kind of PC gets (fake hardware numbers; Steam median = 8 cores/16 threads, 16 GB).
 	check(LlmSetup.pick_tier(config, 15.9, 16) == "high", "median Steam PC (16 GB, 16 threads) gets the 2B model")

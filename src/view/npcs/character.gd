@@ -37,6 +37,7 @@ var stats: Dictionary = {}  ## set before adding to the tree to skip stats_path 
 
 var id: String
 var display_name: String
+var swimming := false  ## in deep water: floating (Player.water_surface), the swim animation
 var health: Health
 var memory: Memory = Memory.new()
 var dialogue: Dictionary = {}
@@ -168,7 +169,8 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -65.0:
 		global_position = _home
 	var surface: float = Player.water_surface(global_position) if global_position.y < 200.0 else -INF
-	if global_position.y < surface - 1.3:  # deep water: they float (chest deep), like you
+	swimming = global_position.y < surface - (1.1 if swimming else 1.3)  # deep water: they float (chest deep), like you
+	if swimming:
 		velocity.y = clampf((surface - 1.3 - global_position.y) * 5.0, -3.0, 3.0)
 	elif not is_on_floor():
 		velocity += get_gravity() * 2.0 * delta
@@ -228,7 +230,11 @@ func _animate() -> void:
 			_rig.player.advance(_pose_wait)
 			_pose_wait = 0.0
 	var speed := Vector2(velocity.x, velocity.z).length()
-	if action == "block":
+	if not knocked_out:
+		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming else 0.0, get_physics_process_delta_time() * 3.0)
+	if swimming:
+		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")  # (KayKit people have no swim animation: rig.gd walks them)
+	elif action == "block":
 		_rig.loop("Blocking")
 	elif speed > 0.5:
 		_rig.loop("Running_A" if speed > float(_stats.move_speed) * 0.8 else "Walking_A")

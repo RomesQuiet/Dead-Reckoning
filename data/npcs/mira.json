@@ -44,7 +44,7 @@
 		"defeated_brawler": 20
 	},
 	"talk": {
-		"persona": "a fisher on Start Island in a pirate world. You are kind, curious and a bit timid.",
+		"persona": "a fisher on Start Island in the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). You are kind, curious and a bit timid.",
 		"situation": "A purple brute called the Brawler keeps scaring the fish off your shore. You want someone to deal with him.",
 		"events": {
 			"promise": {

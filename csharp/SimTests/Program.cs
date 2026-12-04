@@ -24,6 +24,7 @@ static class Program
         PopulationAtScale();
         Tiers();
         StreetSpots();
+        LedgerRows();
         Notables();
         Markets();
         Voyages();
@@ -260,6 +261,47 @@ static class Program
         bool near((double, double) at) => st.Spots.Any(s => Math.Sqrt((s.X - at.Item1) * (s.X - at.Item1) + (s.Z - at.Item2) * (s.Z - at.Item2)) <= 1.01);
         Check(pop.People.All(p => near((p.HomeX, p.HomeZ)) && near((p.WorkX, p.WorkZ))) && pop.People.Select(p => p.HomeX).Distinct().Count() > 20,
             "with street spots, homes and work spots sit within 1 m of a street spot (and still spread out)");
+    }
+
+    // Two-way Ledger link (2026-12-04): the rows follow the Ledger's head counts (moves, births, deaths); a save replays them.
+    static void LedgerRows()
+    {
+        PopulationSpec Spec()
+        {
+            var spec = new PopulationSpec { FirstNames = new[] { "Ana", "Bo" }, LastNames = new[] { "Hook" }, Models = new string[0], Colors = new string[0], TraitNames = new[] { "greed", "pride" }, FamilyChance = 0.3 };
+            spec.Roles["fisher"] = new RoleSpec { Coins = new[] { 500.0, 500 } };
+            spec.Roles["trader"] = new RoleSpec { Coins = new[] { 3000.0, 3000 } };
+            foreach (var (name, x) in new[] { ("Ash", 0.0), ("Elm", 5000.0) })
+            {
+                var isl = new IslandSpec { Name = name, Count = 1000, Roles = new[] { "fisher", "fisher", "fisher", "trader" } };
+                isl.Settlements.Add(new Settlement { Island = name, X = x, Z = 0, Radius = 80, Height = 5 });
+                spec.Islands.Add(isl);
+            }
+            return spec;
+        }
+        var a = Population.Generate(9, Spec());
+        var b = Population.Generate(9, Spec());
+        Check(a.People.Select(p => p.RealName + p.Role + p.HomeX + p.Trait("greed", -1)).SequenceEqual(b.People.Select(p => p.RealName + p.Role + p.HomeX + p.Trait("greed", -1))),
+            "islands made side by side on all cores: the same seed still gives the same people");
+        int strangers = a.Islands[0].All.Count(p => !p.Known);
+        double purse = a.Islands.Sum(i => i.Purse);
+        var (moved, born, died) = a.Follow(new List<(string, string, int)> { ("Ash", "Elm", 50) }, new Dictionary<string, int> { ["Ash"] = 900, ["Elm"] = 1120 }, 600);
+        var ash = a.Islands.First(i => i.Name == "Ash");
+        var elm = a.Islands.First(i => i.Name == "Elm");
+        Check(moved == 50 && ash.All.Count == 900 && elm.All.Count == 1120 && died == 50 && born == 70,
+            $"the rows follow the Ledger: 50 families' rows move island, then births and deaths match its counts (moved {moved}, born {born}, died {died}; Ash {ash.All.Count}, Elm {elm.All.Count})");
+        Check(a.Moved.Keys.All(r => a.People[r].Island == "Elm" || a.Dead.Contains(r)) && a.Moved.Keys.All(r => Math.Abs(a.People[r].HomeX - 5000) < 100 || a.Dead.Contains(r)),
+            "...the movers live on Elm now (home in its town)");
+        Check(a.Dead.All(r => a.People[r].Island == "" && !a.People[r].Known) && a.People.Skip(a.StartCount).All(p => p.Coins == 0 && !p.Known) && Math.Abs(a.Islands.Sum(i => i.Purse) - purse) < purse * 0.06,
+            "...only strangers die (their rows empty), newcomers start with nothing, and the crowds' money is kept (less the dead's share)");
+        b.Replay(a.BornOn, a.Moved, a.Dead);
+        Check(b.People.Count == a.People.Count && b.People.Select(p => p.Island + p.RealName + p.HomeX).SequenceEqual(a.People.Select(p => p.Island + p.RealName + p.HomeX)),
+            "a save replays the births, moves and deaths on the seed's people: the same rows, the same places");
+        var t = new TraitSet();
+        t["pride"] = 0.37;
+        t["greed"] = 0.9;
+        Check(t.TryGetValue("greed", out var g) && g == 0.9 && t.Select(kv => kv.Key).SequenceEqual(new[] { "pride", "greed" }) && !t.TryGetValue("honesty", out _),
+            "traits in a small array: same values, the order they were set in, missing ones missing");
     }
 
     // ADR-003: strangers are crowd numbers, known people are themselves, the least important are cleared.

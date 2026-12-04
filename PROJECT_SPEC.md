@@ -418,6 +418,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-04 | — | **Islands of many sizes (islet to city island), settlements of many sizes (hamlet, village, town, city), street networks grown from the seed (no predefined grid), walled and hill towns, every storey of a house walkable.** | Developer | `island_sizes`, `templates` deserted/city, `settlement_classes`, `towns.plan_rules[*].grow`, `towns.variants`; changes every seed's world again. |
 | 2026-12-04 | — | **Land like AC Odyssey (~250 km2), islands of every shape and terrain (mountain ranges, plains, plateaus, volcanoes).** | Developer | terrain.gd `_form` (6 shapes x 6 styles); world_radius 20000, 26-34 islands. |
 | 2026-12-04 | — | **Loading screen; people to match the world (~556k, cap 1M); rivers, lakes, taller mountains; a real sea floor; swimming.** "My Mac is a potato": Mac speed is no longer a target. | Developer | autoload Loading; POPULATION_MAX 1,000,000; Terrain.plan_water/_seabed/water_at; player.swimming. |
+| 2026-12-04 | — | **Swimming stamina/breath/drowning/diving, waterfalls, rivers through towns (bridges), the Ledger's births/deaths/migrations as real population rows; saves remember the world builder.** Developer: "build what isn't built yet and fix the risks". | Developer | Food stays the Ledger's (it already feeds the same head counts); an older save keeps only the player (its places and people no longer line up). |
 | | | | | |
 
 ---

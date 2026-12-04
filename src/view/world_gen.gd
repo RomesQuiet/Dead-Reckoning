@@ -37,6 +37,7 @@ var ledger: Dictionary = {}  ## region numbers per island id (src/sim/ledger.gd)
 var politics: Dictionary = {}  ## factions (src/sim/factions.gd): {"factions": {id: ...}}, saved by SaveGame
 var faction_config: Dictionary = Data.load_json("res://data/factions.json")
 var population: RefCounted  ## everyone on every island as data (src/bridge/PopulationBridge.cs, Phase 1.7 C3)
+var _row_moves: Array = []  ## the Ledger's migrations not yet done by the rows (the people's tick was busy)
 var _born := {"seed": -1, "counts": {}}  ## each island's head count when its world was made: rows are always rebuilt from these (a grown Ledger would shift every row)
 var _bg: Dictionary = {}  ## {population row: character}: the many who have a body right now (near you)
 var _config: Dictionary = {}  ## data/worldgen.json, for making their bodies
@@ -196,7 +197,7 @@ func _place_at_start() -> void:
 	var boat := get_parent().get_node_or_null("Boat")
 	var dock := find_child("StartDock", false, false)
 	if player and boat and dock:
-		boat.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.5)  # the dock's water half: its shore end is land, and mooring uses the nearest point
+		boat.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.85)  # the dock's outer end: halfway out the sea floor still shelves up to the beach (the hull sat in the sand)
 		player.moor_at_dock(boat, dock)
 		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
@@ -215,6 +216,7 @@ func _build_population(seed: int) -> void:
 	for id: String in _born.counts:
 		total += int(_born.counts[id])
 	var scale := minf(1.0, float(population_max) / maxf(float(total), 1.0))
+	_born.scale = scale  # (live(): the Ledger's head counts x this = the rows each island should have)
 	var islands: Array = []
 	for i in world.islands.size():
 		var isl: Dictionary = world.islands[i]
@@ -471,6 +473,16 @@ func live() -> void:
 	Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config)
 	for move: Dictionary in moves:
 		_migrate_someone(move, now)
+	if population:  # the Ledger's head counts are real rows: strangers move with its migrations, are born and die with it
+		var scale: float = _born.get("scale", 1.0)
+		for move: Dictionary in moves:
+			_row_moves.append([ledger[move.from].name, ledger[move.to].name, int(round(float(move.people) * scale))])
+		if not population.Busy:  # (never wait for the people's tick: what's owed is done next time, the counts catch up)
+			var targets := {}
+			for r: Dictionary in ledger.values():
+				targets[r.name] = int(float(r.population) * scale)
+			population.Follow(_row_moves, targets, now)
+			_row_moves = []
 	var by_name := {}
 	for r: Dictionary in ledger.values():
 		by_name[r.name] = r

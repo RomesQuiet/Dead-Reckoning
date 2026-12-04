@@ -685,68 +685,238 @@ namespace Sim
         readonly Dictionary<(int, int), List<int>> _cells = new Dictionary<(int, int), List<int>>();  // home + work spots
 
         /// <summary>The islands' people, from the seed. Ids "bg_N" (never clash with the named "gen_N").</summary>
+        /// <summary>Everyone, island by island. Islands are made side by side on all cores (each from its own dice: the same
+        /// seed gives the same people whatever the order), then numbered in island order.</summary>
         public static Population Generate(long seed, PopulationSpec spec)
         {
-            var pop = new Population();
+            var pop = new Population { _seed = seed, _spec = spec };
             foreach (var kv in spec.Roles)
                 pop.RoleWage[kv.Key] = kv.Value.Wage;
-            var rng = new GodotRng((ulong)(seed + 31337));
-            foreach (var isl in spec.Islands)
+            foreach (var t in spec.TraitNames)
+                TraitSet.SlotOf(t);  // (before the threads)
+            var made = new List<Person>[spec.Islands.Count];
+            System.Threading.Tasks.Parallel.For(0, spec.Islands.Count, i =>
             {
+                var isl = spec.Islands[i];
+                made[i] = new List<Person>();
                 if (isl.Settlements.Count == 0 || isl.Roles.Length == 0)
-                    continue;
-                double weight = isl.Settlements.Sum(s => s.Radius * s.Radius);
-                pop._towns[isl.Name] = (isl.Settlements[0].X, isl.Settlements[0].Z, isl.Settlements[0].Height);
-                pop._townAt[isl.Name] = isl.Settlements[0];
-                Person previous = null;
+                    return;
+                var rng = new GodotRng((ulong)(seed + 31337 + 1000003L * (i + 1)));
                 for (int k = 0; k < isl.Count; k++)
                 {
-                    double roll = rng.Randf() * weight;
-                    var at = isl.Settlements[^1];
-                    foreach (var s in isl.Settlements)
+                    var p = MakePerson(rng, spec, isl);
+                    if (k > 0 && made[i][k - 1].Family.Count == 0 && rng.Randf() < spec.FamilyChance)
                     {
-                        roll -= s.Radius * s.Radius;
-                        if (roll <= 0) { at = s; break; }
+                        p.Family.Add("");  // households: partners or siblings next door (ids filled in once rows are known)
+                        made[i][k - 1].Family.Add("");
+                        (p.HomeX, p.HomeZ) = (made[i][k - 1].HomeX + 1.5, made[i][k - 1].HomeZ);
                     }
-                    string role = isl.Roles[(int)(rng.Next() % (uint)isl.Roles.Length)];
-                    spec.Roles.TryGetValue(role, out var r);
-                    r ??= new RoleSpec();
-                    uint firstDraw = rng.Next(), lastDraw = rng.Next();  // (the name is picked below, once the body is known)
-                    var p = new Person
-                    {
-                        Id = $"bg_{pop.People.Count}", Row = pop.People.Count, Background = true, Island = isl.Name, Role = role, BornRole = role, Known = role == "trader",
-                        Coins = Math.Round(rng.RandfRange((float)r.Coins[0], (float)r.Coins[1])), Wage = r.Wage, Produces = r.Produces, HomeY = at.Height,
-                        StartWork = rng.RandiRange(6, 9),
-                        Model = spec.Models.Length > 0 ? spec.Models[rng.Next() % (uint)spec.Models.Length] : "",
-                        Color = spec.Colors.Length > 0 ? spec.Colors[rng.Next() % (uint)spec.Colors.Length] : "#808080",
-                    };
-                    var firsts = spec.FemaleNames is { Length: > 0 } && System.IO.Path.GetFileName(p.Model).StartsWith("Female") ? spec.FemaleNames : spec.FirstNames;
-                    p.RealName = $"{firsts[firstDraw % (uint)firsts.Length]} {spec.LastNames[lastDraw % (uint)spec.LastNames.Length]}";
-                    (p.HomeX, p.HomeZ) = Spot(rng, at, 0.85);
-                    (p.WorkX, p.WorkZ) = Spot(rng, at, 0.85);
-                    foreach (var t in spec.TraitNames)
-                    {
-                        var span = r.Traits.TryGetValue(t, out var sp) ? sp : new[] { 0.0, 1.0 };
-                        p.Traits[t] = Math.Round(rng.RandfRange((float)span[0], (float)span[1]), 2);
-                    }
-                    p.Memory.InsultScale = 0.5 + p.Trait("pride", 0.5);
-                    if (previous != null && previous.Family.Count == 0 && rng.Randf() < spec.FamilyChance)
-                    {
-                        previous.Family.Add(p.Id);  // households: partners or siblings next door
-                        p.Family.Add(previous.Id);
-                        (p.HomeX, p.HomeZ) = (previous.HomeX + 1.5, previous.HomeZ);
-                    }
-                    previous = p;
+                    made[i].Add(p);
+                }
+            });
+            for (int i = 0; i < spec.Islands.Count; i++)
+            {
+                var isl = spec.Islands[i];
+                if (isl.Settlements.Count > 0)
+                {
+                    pop._towns[isl.Name] = (isl.Settlements[0].X, isl.Settlements[0].Z, isl.Settlements[0].Height);
+                    pop._townAt[isl.Name] = isl.Settlements[0];
+                    pop._islandSpec[isl.Name] = isl;
+                }
+                int first = pop.People.Count;
+                foreach (var p in made[i])
+                {
+                    p.Row = pop.People.Count;
+                    p.Id = $"bg_{p.Row}";
                     pop.People.Add(p);
+                }
+                for (int k = 1; k < made[i].Count; k++)
+                    if (made[i][k].Family.Count == 1 && made[i][k].Family[0] == "" && made[i][k - 1].Family.Count == 1 && made[i][k - 1].Family[0] == "")
+                    {
+                        made[i][k].Family[0] = made[i][k - 1].Id;
+                        made[i][k - 1].Family[0] = made[i][k].Id;
+                    }
+                foreach (var p in made[i])
+                {
                     pop.Index(p);
                     pop.Keep(p);
                 }
             }
+            pop.StartCount = pop.People.Count;
             foreach (var t in pop.People.Where(x => x.Known).ToList())  // a trader's household is known too
                 foreach (var f in t.Family)
                     if (int.TryParse(f.Substring(3), out int row))
                         pop.Know(pop.People[row]);
             return pop;
+        }
+
+        /// <summary>One islander from the dice: where they live (a settlement, by its area), job, purse, face, name, traits.</summary>
+        static Person MakePerson(GodotRng rng, PopulationSpec spec, IslandSpec isl)
+        {
+            double weight = isl.Settlements.Sum(st => st.Radius * st.Radius);
+            double roll = rng.Randf() * weight;
+            var at = isl.Settlements[^1];
+            foreach (var st in isl.Settlements)
+            {
+                roll -= st.Radius * st.Radius;
+                if (roll <= 0) { at = st; break; }
+            }
+            string role = isl.Roles[(int)(rng.Next() % (uint)isl.Roles.Length)];
+            spec.Roles.TryGetValue(role, out var r);
+            r ??= new RoleSpec();
+            uint firstDraw = rng.Next(), lastDraw = rng.Next();  // (the name is picked below, once the body is known)
+            var p = new Person
+            {
+                Background = true, Island = isl.Name, Role = role, BornRole = role, Known = role == "trader",
+                Coins = Math.Round(rng.RandfRange((float)r.Coins[0], (float)r.Coins[1])), Wage = r.Wage, Produces = r.Produces, HomeY = at.Height,
+                StartWork = rng.RandiRange(6, 9),
+                Model = spec.Models.Length > 0 ? spec.Models[rng.Next() % (uint)spec.Models.Length] : "",
+                Color = spec.Colors.Length > 0 ? spec.Colors[rng.Next() % (uint)spec.Colors.Length] : "#808080",
+            };
+            var firsts = spec.FemaleNames is { Length: > 0 } && System.IO.Path.GetFileName(p.Model).StartsWith("Female") ? spec.FemaleNames : spec.FirstNames;
+            p.RealName = $"{firsts[firstDraw % (uint)firsts.Length]} {spec.LastNames[lastDraw % (uint)spec.LastNames.Length]}";
+            (p.HomeX, p.HomeZ) = Spot(rng, at, 0.85);
+            (p.WorkX, p.WorkZ) = Spot(rng, at, 0.85);
+            foreach (var t in spec.TraitNames)
+            {
+                var span = r.Traits.TryGetValue(t, out var sp) ? sp : new[] { 0.0, 1.0 };
+                p.Traits[t] = Math.Round(rng.RandfRange((float)span[0], (float)span[1]), 2);
+            }
+            p.Memory.InsultScale = 0.5 + p.Trait("pride", 0.5);
+            return p;
+        }
+
+        // ---- The Ledger's head counts are real people (developer 2026-12-04: "two-way") ----
+        // The Ledger (csharp/Sim/Ledger.cs) decides how many live on each island: growth, famine deaths and families
+        // leaving for a better island. Follow() makes the rows do the same: strangers move island, newcomers get a row,
+        // the dead lose theirs. Only strangers with no body change (nobody vanishes in front of you; known people stay).
+        // Food stays the Ledger's (it already feeds and starves these same head counts); the crowd reads it.
+        // Saves keep what changed (BornOn, Dead, Moved): loading builds the seed's people, then replays it.
+        long _seed;
+        PopulationSpec _spec;
+        readonly Dictionary<string, IslandSpec> _islandSpec = new Dictionary<string, IslandSpec>();
+        public int StartCount;  // rows the seed made; rows after it were born since (BornOn says on which island)
+        public readonly List<string> BornOn = new List<string>();
+        public readonly HashSet<int> Dead = new HashSet<int>();
+        public readonly Dictionary<int, string> Moved = new Dictionary<int, string>();  // row -> the island they moved to (last)
+
+        /// <summary>moves: (from, to, how many rows); targets: island -> rows it should have. Returns rows moved, born, died.</summary>
+        public (int Moved, int Born, int Died) Follow(IList<(string From, string To, int N)> moves, IDictionary<string, int> targets, double minutes)
+        {
+            Finish();
+            var rng = new GodotRng((ulong)(_seed * 131 + (long)minutes));
+            int moved = 0, born = 0, died = 0;
+            foreach (var (fromName, toName, n) in moves)
+            {
+                if (!_islandByName.TryGetValue(fromName, out var from) || !_islandByName.ContainsKey(toName))
+                    continue;
+                foreach (var p in Strangers(from, n, rng))
+                {
+                    MoveStranger(p, toName);
+                    moved++;
+                }
+            }
+            foreach (var kv in targets)
+            {
+                if (!_islandByName.TryGetValue(kv.Key, out var isl))
+                    continue;
+                int gap = kv.Value - isl.All.Count;
+                if (gap < 0)
+                    foreach (var p in Strangers(isl, -gap, rng))
+                    {
+                        Die(p);
+                        died++;
+                    }
+                else if (gap > 0 && _islandSpec.ContainsKey(kv.Key))
+                    for (int k = 0; k < gap; k++)
+                    {
+                        Born(kv.Key);
+                        born++;
+                    }
+            }
+            return (moved, born, died);
+        }
+
+        /// <summary>Up to n strangers of an island with no body, from a random place in its list.</summary>
+        static List<Person> Strangers(IslandPeople isl, int n, GodotRng rng)
+        {
+            var found = new List<Person>();
+            int count = isl.All.Count;
+            if (count == 0 || n <= 0)
+                return found;
+            int start = (int)(rng.Next() % (uint)count);
+            for (int k = 0; k < count && found.Count < n; k++)
+            {
+                var p = isl.All[(start + k) % count];
+                if (!p.Known && !p.Out && p.Handle == null)
+                    found.Add(p);
+            }
+            return found;
+        }
+
+        /// <summary>A stranger moves island: their share of the crowd's purse goes with them.</summary>
+        public void MoveStranger(Person p, string island)
+        {
+            var from = IslandOf(p);
+            if (from == null || !_islandByName.TryGetValue(island, out var to))
+                return;
+            double share = from.Average;
+            from.Purse -= share;
+            MoveTo(p, island);
+            to.Purse += share;
+            Moved[p.Row] = island;
+        }
+
+        /// <summary>A stranger dies (famine, old age): out of every list, their row stays empty (Island "").</summary>
+        public void Die(Person p)
+        {
+            var isl = IslandOf(p);
+            if (isl == null)
+                return;
+            isl.Purse -= isl.Average;
+            isl.All.Remove(p);
+            isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
+            p.Island = "";
+            Dead.Add(p.Row);
+        }
+
+        /// <summary>Someone new on the island (born, grown up, or come in from the hills): a new row from the dice, no money.</summary>
+        public Person Born(string island)
+        {
+            var spec = _islandSpec[island];
+            var p = MakePerson(new GodotRng((ulong)(_seed * 7919 + People.Count * 104729L + 17)), _spec, spec);
+            p.Row = People.Count;
+            p.Id = $"bg_{p.Row}";
+            p.Coins = 0.0;
+            if (p.Known)  // (a newcomer isn't the island's trader)
+            {
+                p.Known = false;
+                p.Role = p.BornRole = spec.Roles.FirstOrDefault(r => r != "trader") ?? p.Role;
+            }
+            People.Add(p);
+            Index(p);
+            Keep(p);
+            BornOn.Add(island);
+            return p;
+        }
+
+        /// <summary>A save's changes, replayed on the seed's people: the born first (rows in order), then moves, then the dead.</summary>
+        public void Replay(IList<string> bornOn, IDictionary<int, string> moved, IEnumerable<int> dead)
+        {
+            Finish();
+            foreach (var island in bornOn)
+            {
+                if (_islandSpec.ContainsKey(island))
+                    Born(island);
+                else
+                    return;  // (a save from another world: stop before the rows go out of step)
+            }
+            foreach (var kv in moved)
+                if (kv.Key >= 0 && kv.Key < People.Count)
+                    MoveStranger(People[kv.Key], kv.Value);
+            foreach (int row in dead)
+                if (row >= 0 && row < People.Count)
+                    Die(People[row]);
         }
 
         static (double, double) Spot(GodotRng rng, Settlement s, double share)

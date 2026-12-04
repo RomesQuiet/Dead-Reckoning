@@ -37,6 +37,8 @@ func build(props: Array) -> void:
 				_sign(p)
 			"wall":
 				_wall(p)
+			"bridge":
+				_bridge(p)
 			_:
 				push_error("island layout: unknown prop type " + str(p.type))
 
@@ -236,6 +238,27 @@ func _dock(p: Dictionary) -> void:
 			post.bottom_radius = 0.15
 			post.height = 1.6
 			_mesh(body, post, Vector3(side * (p.width / 2.0 - 0.2), -0.8, -length / 2.0 + i), "#5c3a1e")
+
+
+## A street's bridge over a river in a town (worldgen._river_through): a plank deck level with the street (its ends rest
+## on the ground: you walk straight on), railings both sides, posts down into the water.
+func _bridge(p: Dictionary) -> void:
+	var a := Vector3(p.from[0], p.y, p.from[1])
+	var b := Vector3(p.to[0], p.y, p.to[1])
+	var length := a.distance_to(b)
+	var w := float(p.width)
+	var body := _body(p.name, (a + b) / 2.0, atan2(b.x - a.x, b.z - a.z))
+	_box(body, Vector3(w, 0.3, length), Vector3(0, -0.12, 0), "#8b5a2b", true, "Planks037A")
+	for side in [-1.0, 1.0]:
+		_box(body, Vector3(0.15, 1.0, length - 1.0), Vector3(side * (w / 2.0 - 0.08), 0.5, 0), "#6b4423", true, "Planks037A")
+		for k in range(1, int(length / 4.0)):
+			var post := CylinderMesh.new()
+			post.top_radius = 0.18
+			post.bottom_radius = 0.18
+			post.height = 3.5
+			_mesh(body, post, Vector3(side * (w / 2.0 - 0.3), -1.9, -length / 2.0 + k * 4.0), "#5c3a1e")
+	if p.get("street", "") != "":
+		body.set_meta("street", p.street)
 
 
 func _tree(p: Dictionary) -> void:

@@ -9,6 +9,9 @@ const Navigation := preload("res://src/sim/navigation.gd")
 
 var _hp_bar: ProgressBar
 var _guard_bar: ProgressBar
+var _stamina_bar: ProgressBar  ## shown only in the water / while it fills back up
+var _breath_bar: ProgressBar  ## shown only while you hold your breath
+var _under: ColorRect  ## blue-green tint when the camera is under the water
 var _prompt: Label
 var _flash: ColorRect
 var _where := ""  ## the street you're on, read off its signs ("Tar Lane, Harbour Quarter")
@@ -23,6 +26,15 @@ func _ready() -> void:
 	preload("res://src/view/ui_theme.gd").tag.call_deferred(get_parent())  # "alpha" corner tag
 	_hp_bar = _bar(Color(0.85, 0.2, 0.2), 0)
 	_guard_bar = _bar(Color(0.3, 0.55, 0.95), 1)
+	_stamina_bar = _bar(Color(0.9, 0.75, 0.2), -1)
+	_breath_bar = _bar(Color(0.55, 0.85, 0.95), -2)
+	_under = ColorRect.new()
+	_under.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_under.color = Color(0.05, 0.3, 0.35, 0.45)
+	_under.visible = false
+	get_parent().add_child.call_deferred(_under)
+	get_parent().move_child.call_deferred(_under, 0)  # under the bars and text
 	add_to_group("hud")
 	_flash = ColorRect.new()  # screen-wide tint when you're hurt
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -89,6 +101,16 @@ func _process(delta: float) -> void:
 	_guard_bar.modulate = Color(1, 0.5, 0.5) if player.stunned_left > 0.0 else Color.WHITE
 	_hp_bar.get_node("Value").text = "%s %d / %d" % [tr("HP"), player.health.current, player.health.maximum]
 	_guard_bar.get_node("Value").text = tr("Guard") + (" " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "")
+	_stamina_bar.visible = player.stamina < player.STAMINA_MAX - 0.01
+	_stamina_bar.max_value = player.STAMINA_MAX
+	_stamina_bar.value = player.stamina
+	_stamina_bar.get_node("Value").text = tr("Stamina") + (" " + tr("(worn out!)") if player.stamina <= 0.0 else "")
+	_breath_bar.visible = player.breath < 0.999
+	_breath_bar.max_value = 1.0
+	_breath_bar.value = player.breath
+	_breath_bar.get_node("Value").text = tr("Breath") + (" " + tr("(drowning!)") if player.breath <= 0.0 else "")
+	var cam := get_viewport().get_camera_3d()
+	_under.visible = cam != null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1
 	var npc: Node = player.talk_target()
 	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
 	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "    " + tr("I: bag") + ("    F1: cheats" if OS.is_debug_build() else "") + ("    [CHEATS]" if World.cheated else "") + "\n"

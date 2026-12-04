@@ -66,7 +66,7 @@ func run() -> void:
 					hamlet_plans[town.plan] = true
 				var mine: Array = w.props.filter(func(p: Dictionary) -> bool: return p.type == "house" and String(p.name).begins_with("GenHouse%s_" % tag))
 				houses_by_town[tag] = mine
-				if mine.size() != int(town.houses):
+				if mine.size() != int(town.houses) and not (town.get("river", false) and mine.size() >= int(town.houses) * 0.5):  # (a river through a town takes the houses that would stand in it)
 					short.append("%s/%s: %d of %d (%s)" % [seed, tag, mine.size(), town.houses, town.plan])
 				var segs: Array = streets_by_town.get(tag, [])
 				var names := {}
@@ -117,6 +117,8 @@ func run() -> void:
 					for s: Dictionary in segs:  # streets lie on the slope, both ends
 						for end: Array in [[s.from, s.y], [s.to, s.get("y2", s.y)]]:
 							var g: float = land.height(end[0][0], end[0][1])
+							if town.get("river", false) and _by_river(land, Vector2(end[0][0], end[0][1])):
+								continue  # (where a street meets the river's channel a bridge carries it)
 							if absf(g - float(end[1])) > 0.05:
 								off_ground.append("%s %s end %.2f ground %.2f" % [seed, s.name, end[1], g])
 				if town.plan == "grid" and segs.size() >= 6:  # streets a varying distance apart: grown, not a fixed lattice
@@ -167,3 +169,12 @@ func run() -> void:
 	var told: String = gen.directions(Vector3(mid.x + 300.0, 0, mid.y), Vector3(mid.x, float(street.y), mid.y))
 	check(told.begins_with("on " + street.street), "directions name the street (%s)" % told)
 	check(gen.directions(Vector3.ZERO, Vector3(5000, 0, 0)).begins_with("about 5000 metres"), "off the streets: a distance and a compass side")
+
+
+## Within a few metres of a river's water (its channel and bank).
+func _by_river(land: RefCounted, p: Vector2) -> bool:
+	for k in 9:
+		var q := p + (Vector2.from_angle(TAU * k / 8.0) * 5.0 if k < 8 else Vector2.ZERO)
+		if land.water_at(q.x, q.y) > land.height(q.x, q.y):
+			return true
+	return false

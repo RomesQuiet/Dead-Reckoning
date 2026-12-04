@@ -21,6 +21,7 @@ var _choices: Array = []
 var _history: Array = []  ## [[player line, reply], ...] for this conversation only
 var _selected := 0  ## highlighted choice (arrows / D-pad + Enter / A)
 var busy := false  ## waiting for the AI (reflection.gd waits for this too)
+var last_label := ""  ## what the AI made of the last typed line (tests/probe_talk_lab.gd prints it)
 var _picker: Array = []  ## talk button: the people to choose from (empty = not picking)
 var _menu_text := ""  ## a menu (shop, bag, chest...: menu()) instead of a dialogue node
 
@@ -238,6 +239,7 @@ func say(text: String) -> void:
 	_label.text = tr("You:  %s\n\n%s is thinking...") % [text, npc.display_name]
 	var talk := NpcTalk.with_choices(npc.talk, _all_choices)  # anything you could pick, you can just say
 	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text), LABEL_SLOT))
+	last_label = label
 	if NpcTalk.choice_index(label) >= 0:
 		busy = false
 		_text_box.editable = true
@@ -250,8 +252,14 @@ func say(text: String) -> void:
 	if label == "hire" and npc.navigation > 0.0 and not npc.aboard:  # asked in your own words: same rules as the choice
 		hired = hire(npc)
 		outcome = hired.note
-	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
-		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes) + _goal_note(npc) + _home_note(npc), outcome), REPLY_SLOT), npc.display_name)
+	var ask := NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
+		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
+	var reply := NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
+	if NpcTalk.bad_reply(reply, text, _history) and _npc == npc:  # once more, hotter; then a plain line rather than a broken one
+		ask.temperature = 1.0
+		reply = NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
+		if NpcTalk.bad_reply(reply, text, _history):
+			reply = tr("I don't follow you.")
 	busy = false
 	_text_box.editable = true
 	if _npc != npc:

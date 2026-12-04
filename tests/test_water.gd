@@ -28,6 +28,7 @@ func run() -> void:
 	var to_sea := 0
 	var in_town: Array[String] = []
 	var dry_bed: Array[String] = []
+	var falls := 0
 	for i in gen.world.islands.size():
 		var isl: Dictionary = gen.world.islands[i]
 		for river: Dictionary in isl.get("rivers", []):
@@ -42,14 +43,43 @@ func run() -> void:
 				dry_bed.append("%s (bed %.1f, water %.1f)" % [isl.name, t.height(mid[0], mid[1]), float(mid[2])])
 			for pt: Array in river.pts:
 				for town: Dictionary in isl.towns:
-					if Vector2(pt[0], pt[1]).distance_to(Vector2(town.pos[0], town.pos[1])) < float(town.radius) * 1.6:
+					if not town.get("river", false) and Vector2(pt[0], pt[1]).distance_to(Vector2(town.pos[0], town.pos[1])) < float(town.radius) * 1.6:
 						in_town.append("%s in %s" % [isl.name, town.name])
+			for k in river.pts.size() - 1:
+				falls += 1 if Terrain.is_fall(river.pts[k], river.pts[k + 1]) else 0
 		lakes += isl.get("lakes", []).size()
 	check(rivers >= 8 and lakes >= 4, "the islands have rivers and lakes (%d rivers, %d lakes)" % [rivers, lakes])
 	check(uphill.is_empty(), "rivers only flow downhill %s" % str(uphill.slice(0, 3)))
 	check(to_sea >= 3, "rivers reach the sea (%d of %d; the rest end in lakes or other rivers)" % [to_sea, rivers])
 	check(dry_bed.is_empty(), "each river's bed is cut under its water %s" % str(dry_bed.slice(0, 3)))
-	check(in_town.is_empty(), "no river runs through a town %s" % str(in_town.slice(0, 3)))
+	check(in_town.is_empty(), "rivers stop at a town's edge unless they run through it (bridged) %s" % str(in_town.slice(0, 3)))
+	check(falls >= 1 and gen.terrain.find_children("Fall_*", "MeshInstance3D", false, false).size() == falls, "where a river drops steeply it's a waterfall, drawn with white water and spray (%d)" % falls)
+	# Rivers through towns: under the streets, no house in them, a bridge where a street crosses.
+	var river_towns := 0
+	var bridges: Array = gen.world.props.filter(func(q: Dictionary) -> bool: return q.type == "bridge")
+	var wet_houses: Array[String] = []
+	var bad_bridges: Array[String] = []
+	for isl: Dictionary in gen.world.islands:
+		for town: Dictionary in isl.towns:
+			river_towns += 1 if town.get("river", false) else 0
+	for q: Dictionary in gen.world.props:
+		if q.type == "house" and t.water_at(q.pos[0], q.pos[1]) > Terrain.WATER_LEVEL + 0.01:
+			wet_houses.append(q.name)
+	for b: Dictionary in bridges:
+		var mid := (Vector2(b.from[0], b.from[1]) + Vector2(b.to[0], b.to[1])) / 2.0
+		var water: float = t.water_at(mid.x, mid.y)
+		if water > float(b.y) - 0.8 or t.height(mid.x, mid.y) > water:
+			bad_bridges.append("%s (deck %.1f, water %.1f, bed %.1f)" % [b.name, float(b.y), water, t.height(mid.x, mid.y)])
+	check(river_towns >= 1 and bridges.size() >= 1, "rivers run through %d towns, crossed by %d bridges" % [river_towns, bridges.size()])
+	check(bad_bridges.is_empty() and wet_houses.is_empty(), "each bridge spans water a metre or more under its deck, no house stands in a river or lake %s %s" % [str(bad_bridges.slice(0, 2)), str(wet_houses.slice(0, 2))])
+	if not bridges.is_empty():
+		var b: Dictionary = bridges[0]
+		var mid := (Vector2(b.from[0], b.from[1]) + Vector2(b.to[0], b.to[1])) / 2.0
+		gen.terrain.stream_around(mid, 999)
+		player.global_position = Vector3(mid.x, float(b.y) + 1.0, mid.y)
+		player.velocity = Vector3.ZERO
+		await wait(60)
+		check(player.is_on_floor() and absf(player.global_position.y - float(b.y)) < 0.25 and not player.swimming, "you stand on a bridge's deck, dry, over the river (%.2f m, deck %.2f)" % [player.global_position.y, float(b.y)])
 	var lake: Dictionary = {}
 	var lake_isl := -1
 	for i in gen.world.islands.size():
@@ -131,6 +161,45 @@ func run() -> void:
 	await wait(120)
 	check(up > 0.3 and player.swimming and absf(player.global_position.y - feet) < 0.1, "jump = a kick up out of the water (%.2f m), then you float again" % up)
 
+	# 3b. Stamina, diving, breath, drowning (developer 2026-12-04).
+	player.global_position = sea_spot
+	player.velocity = Vector3.ZERO
+	player.stamina = player.STAMINA_MAX
+	player.breath = 1.0
+	await wait(30)
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await wait(120)
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	var used: float = player.STAMINA_MAX - player.stamina
+	check(used > player.STAMINA_USE.crawl * 1.6 and used < player.STAMINA_USE.crawl * 2.4, "a front crawl tires you: %.1f stamina in 2 s (rule %.0f a second)" % [used, player.STAMINA_USE.crawl])
+	var top: float = player.global_position.y
+	Input.action_press("dive")
+	await wait(60)
+	var down: float = top - player.global_position.y
+	var hud: Node = get_first_node_in_group("hud")
+	check(player.diving and down > player.DIVE_SPEED * 0.8 and player.breath < 1.0 and (hud == null or hud._breath_bar.visible),
+		"hold dive: you swim down (%.2f m in 1 s) and hold your breath (%.0f%% left, the breath bar shows)" % [down, player.breath * 100.0])
+	Input.action_release("dive")
+	Input.action_press("jump")
+	await wait(90)
+	Input.action_release("jump")
+	await wait(60)
+	check(absf(player.global_position.y - feet) < 0.15 and player.breath > 0.9, "let go and swim up: back at the surface, breathing (feet %.2f, breath %.0f%%)" % [player.global_position.y, player.breath * 100.0])
+	player.stamina = 0.0
+	player.breath = 0.05
+	var hp: int = player.health.current
+	await wait(400)
+	check(player.global_position.y < feet - 0.5 and player.health.current < hp, "worn out you slip under; out of breath you drown (feet %.2f, health %d -> %d)" % [player.global_position.y, hp, player.health.current])
+	player.health.heal_full()
+	var home := Vector2(gen.world.islands[0].pos[0], gen.world.islands[0].pos[1])
+	gen.terrain.stream_around(home, 999)
+	player.global_position = Vector3(home.x, t.height(home.x, home.y) + 1.0, home.y)
+	player.breath = 1.0
+	await wait(90)
+	check(player.stamina > 20.0 and not player.swimming, "on your feet again, your strength comes back (%.0f)" % player.stamina)
+
 	# 4. Swimming in a lake floats you at the LAKE's surface, not the sea's.
 	gen.terrain.stream_around(lc, 999)
 	player.global_position = Vector3(lc.x, float(lake.level) - 1.6, lc.y)
@@ -147,10 +216,11 @@ func run() -> void:
 			break
 	if npc:
 		gen._set_active(npc, true)
+		player.global_position = sea_spot  # (characters far from you aren't animated)
 		npc.global_position = sea_spot + Vector3(4, 0, 0)
 		npc.velocity = Vector3.ZERO
 		await wait(150)
-		check(absf(npc.global_position.y - (Terrain.WATER_LEVEL - 1.3)) < 0.15, "a character in deep water floats too (feet %.2f)" % npc.global_position.y)
+		check(absf(npc.global_position.y - (Terrain.WATER_LEVEL - 1.3)) < 0.15 and npc.swimming and npc._model.position.y > 0.8, "a character in deep water floats too, swimming (feet %.2f, body lifted %.2f)" % [npc.global_position.y, npc._model.position.y])
 
 	# 6. The map draws a visited island's real coastline (not a circle), with its rivers and lakes.
 	var map: Control = root.find_child("MapScreen", true, false)
@@ -163,3 +233,37 @@ func run() -> void:
 	var dists := Array(coast).map(func(p: Vector2) -> float: return p.distance_to(c))
 	check(coast.size() == 72 and dists.max() <= float(isl_d.radius) * 1.26 and dists.max() - dists.min() > float(isl_d.radius) * 0.05,
 		"the map traces %s's coastline (%d points, %.0f-%.0f m from its middle)" % [isl_d.name, coast.size(), dists.min(), dists.max()])
+
+	# 7. The Ledger's head counts are real rows (two-way): more people on an island = more rows there after a tick.
+	var pop: RefCounted = gen.population
+	var region: Dictionary = {}
+	for id: String in gen.ledger:
+		if gen.ledger[id].population > 0 and id != "start":
+			region = gen.ledger[id]
+			break
+	var scale: float = gen._born.scale
+	var rows_before: int = pop.CountOn(region.name)
+	region.population = int(region.population * 1.2)
+	pop.Finish()  # (the rows follow only when the people's tick isn't running)
+	root.get_node("World").clock.minutes += 10.0
+	gen.live()
+	pop.Finish()
+	var want := int(float(region.population) * scale)
+	check(pop.CountOn(region.name) == want and want > rows_before, "the Ledger grows %s: its rows grow with it (%d -> %d, the Ledger says %d)" % [region.name, rows_before, pop.CountOn(region.name), want])
+	var crowd: Dictionary = pop.CrowdState()
+	check(crowd.born.size() >= want - rows_before, "...and a save keeps who was born where (%d)" % crowd.born.size())
+
+	# 8. A save from an older world builder: the world is rebuilt, you keep yourself, back at the start.
+	var saves: Node = root.get_node("SaveGame")
+	player.coins = 777
+	saves.save_game()
+	var Save := preload("res://src/sim/save.gd")
+	var data := Save.read(saves.quick_slot())
+	data.world_builder = 1
+	data.erase("save_version")
+	Save.write(saves.quick_slot(), data)
+	player.coins = 0
+	player.global_position = Vector3(5000, 50, 5000)
+	var said: String = saves.load_game()
+	check(said.contains("older") and player.coins == 777 and player.global_position.distance_to(player.respawn_point) < 1.0,
+		"an older save: \"%s\" (coins kept: %d)" % [said, player.coins])

@@ -34,6 +34,19 @@ const SWIM_DEPTH := 1.3  ## feet this far under the water's surface = swimming (
 const SWIM_LIFT := 1.2  ## the swim animations lie the body flat (back at ~0.7 m over the feet): lift the model so the back is just under the surface, head out
 var swimming := false  ## in deep water (sea, lake or river): floating, no fighting
 var _kick_left := 0.0  ## a jump from the water: gravity, not floating, for a moment (climb out onto the shore)
+## Swimming tires you; under water you hold your breath (developer 2026-12-04: stamina, drowning, diving).
+const STAMINA_MAX := 100.0
+const STAMINA_USE := {"float": 0.6, "swim": 1.2, "crawl": 5.0, "dive": 2.0}  ## per second in the water: ~80 s of breaststroke, 20 s of crawl
+const STAMINA_BACK := 20.0  ## per second back on your feet (or on a boat)
+const BREATH_SECONDS := 30.0  ## under water this long, then you drown
+const BREATH_BACK := 3.0  ## seconds with your head out to fill your lungs again
+const DROWN_DAMAGE := 8.0  ## health a second with no breath left
+const DIVE_SPEED := 2.0  ## metres a second down while you hold dive
+const HEAD := 1.6  ## your mouth is this high over your feet
+var stamina := STAMINA_MAX
+var breath := 1.0  ## 0..1 of BREATH_SECONDS left
+var diving := false  ## holding dive: swimming down
+var _drown_hurt := 0.0  ## damage owed (whole points are taken)
 @export var acceleration: float = 40.0  ## how fast we reach full speed (units/s^2)
 @export var jump_velocity: float = 7.0
 @export var gravity_scale: float = 2.0  ## >1 = snappier, less floaty jumps
@@ -255,8 +268,12 @@ func _physics_process(delta: float) -> void:
 	var direction := Basis(Vector3.UP, _yaw) * Vector3(input_dir.x, 0.0, input_dir.y)
 
 	# Gravity and jumping. In water you can always kick up, so you can climb back onto land.
-	if swimming:  # float: pulled to chest depth, no gravity
-		velocity.y = clampf((surface - SWIM_DEPTH - global_position.y) * 5.0, -3.0, 3.0)
+	_tire_and_breathe(delta, surface)
+	diving = swimming and Input.is_action_pressed("dive") and stamina > 0.0
+	if diving:
+		velocity.y = -DIVE_SPEED
+	elif swimming:  # float: pulled to chest depth (worn out: you slip under), no gravity
+		velocity.y = clampf((surface - SWIM_DEPTH - (0.9 if stamina <= 0.0 else 0.0) - global_position.y) * 5.0, -3.0, 3.0)
 	elif not is_on_floor():
 		velocity += get_gravity() * gravity_scale * delta
 	if stunned_left > 0.0:
@@ -264,7 +281,9 @@ func _physics_process(delta: float) -> void:
 	elif not blocking:
 		if Input.is_action_just_pressed("jump") and (is_on_floor() or in_water):
 			velocity.y = jump_velocity
-			if swimming:
+			if swimming and global_position.y < surface - SWIM_DEPTH - 0.6:
+				velocity.y = DIVE_SPEED * 1.5  # under water: a stroke up toward the light
+			elif swimming:
 				_kick_left = 0.45  # a kick up out of the water (onto a shore or a ledge)
 				swimming = false
 	if stunned_left <= 0.0 and not blocking and not swimming:  # no fighting while you swim
@@ -284,7 +303,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
 		if swimming:
-			speed = swim_sprint_speed if Input.is_action_pressed("sprint") else swim_speed
+			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:
 			speed *= water_speed_factor
 		if blocking:
@@ -296,6 +315,33 @@ func _physics_process(delta: float) -> void:
 		_face(direction, turn_speed * delta)
 	move_and_slide()
 	_animate(delta)
+
+
+## Stamina goes while you swim (faster on a crawl or a dive) and comes back on your feet; breath goes while your
+## head is under (a dive, or worn out and slipping under) and comes back in a few seconds of air; none left = you drown.
+func _tire_and_breathe(delta: float, surface: float) -> void:
+	if swimming:
+		var use: String = "dive" if diving else ("float" if Vector2(velocity.x, velocity.z).length() < 0.5 else ("crawl" if Input.is_action_pressed("sprint") else "swim"))
+		stamina = maxf(stamina - float(STAMINA_USE[use]) * delta, 0.0)
+	elif is_on_floor() or _boat:
+		stamina = minf(stamina + STAMINA_BACK * delta, STAMINA_MAX)
+	if global_position.y + HEAD < surface:
+		breath = maxf(breath - delta / BREATH_SECONDS, 0.0)
+	else:
+		breath = minf(breath + delta / BREATH_BACK, 1.0)
+	if breath > 0.0 or god or SaveGame.dying:
+		_drown_hurt = 0.0
+		return
+	_drown_hurt += DROWN_DAMAGE * delta
+	if _drown_hurt >= 1.0:
+		var hurt := floori(_drown_hurt)
+		_drown_hurt -= hurt
+		health.invulnerable = false
+		health.take_damage(hurt)
+		get_tree().call_group("hud", "flash", Color(0.05, 0.2, 0.6, 0.3))
+		if health.current == 0:
+			SaveGame.say(tr("You drowned."))
+			_die()
 
 
 ## The water's surface here: the sea, or a generated island's lake or river (Terrain.water_at). Characters use it too.
@@ -614,6 +660,8 @@ func _respawn() -> void:
 		_toggle_boat()
 	global_position = respawn_point
 	velocity = Vector3.ZERO
+	stamina = STAMINA_MAX
+	breath = 1.0
 	_dodge_left = 0.0
 	grabbed_by = null
 	knocked_down_left = 0.0
@@ -706,6 +754,8 @@ func load_state(data: Dictionary) -> void:
 		if f is String:
 			member_of.append(f)
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
+	stamina = STAMINA_MAX  # (a load starts you rested, lungs full)
+	breath = 1.0
 	_yaw = Save.number(data.get("yaw"), _yaw)
 	_apply_camera_rotation()
 	if data.get("on_boat") == true:
