@@ -77,3 +77,51 @@ func run() -> void:
 	player.global_position = Vector3(3000, -30, 2500)
 	await wait(5)
 	check(player.global_position.length() < 2.0, "falling below the world puts you back at the start")
+
+	# 7. Houses (2026-12-04): every storey is a room. You walk up the stairs (a ramp along the left wall, low end at
+	# the front) to the next storey and stand on its floor; the storeys above you hide. A hill house's door ramp
+	# takes you from the street up to its floor. Built on a slab above the sea, so water plays no part.
+	var ground := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	col.shape = BoxShape3D.new()
+	col.shape.size = Vector3(40, 1, 40)
+	ground.add_child(col)
+	main.add_child(ground)
+	ground.global_position = Vector3(3000, 4.5, 2600)  # top at y = 5
+	var props: Node = main.get_node("Props")
+	props.build([{"type": "house", "name": "StairsHouse", "pos": [3000, 2600], "y": 5.0, "rot": 0, "size": [6.0, 10.6, 9.0], "floors": 3,
+		"color": "#b08a64", "roof": "#b5523b", "clutter": false},
+		{"type": "house", "name": "HillHouse", "pos": [3012, 2600], "y": 5.6, "rot": 0, "size": [6.0, 3.9, 7.0], "floors": 1,
+		"color": "#b08a64", "roof": "#b5523b", "clutter": false, "plinth": 0.9, "step": 0.6}])
+	var house: Node3D = props.get_node("StairsHouse")
+	check(house.has_node("Storey1") and house.has_node("Storey2"), "a 3-storey house has two upper storeys")
+	player.global_position = Vector3(3000 - 3.0 + 0.3 + 0.55, 5.3, 2600 + 4.5 - 0.9)  # at the foot of the stairs, just inside
+	player.velocity = Vector3.ZERO
+	await wait(20)
+	check(player.indoors == house and player.indoor_storey == 0 and not house.get_node("Storey1").visible and not house.get_node("Top").visible,
+		"on the ground floor the storeys above and the roof are hidden")
+	Input.action_press("move_forward")  # toward -Z: up the stairs to the back wall
+	await wait(150)
+	Input.action_release("move_forward")
+	await wait(20)
+	var up := player.global_position.y - 5.0
+	check(player.is_on_floor() and up > 3.2 and up < 3.7, "walked up the stairs to the first storey (%.2f m up, storey is 3.4)" % up)
+	Input.action_press("move_right")  # off the stairs, onto the storey's floor
+	await wait(40)
+	Input.action_release("move_right")
+	await wait(20)
+	up = player.global_position.y - 5.0
+	check(player.is_on_floor() and absf(up - 3.4) < 0.15, "stands on the first storey's floor (%.2f m up)" % up)
+	await wait(15)
+	check(player.indoor_storey == 1 and house.get_node("Storey1").visible and not house.get_node("Storey2").visible,
+		"upstairs you see your own storey, not the one above (storey %d)" % player.indoor_storey)
+	# The hill house: from the street (on the slab, 0.6 m below its floor) up its door ramp and in.
+	player.global_position = Vector3(3012, 5.3, 2600 + 3.5 + 3.0)
+	player.velocity = Vector3.ZERO
+	await wait(20)
+	Input.action_press("move_forward")
+	await wait(90)
+	Input.action_release("move_forward")
+	await wait(20)
+	check(player.indoors == props.get_node("HillHouse") and absf(player.global_position.y - 5.6) < 0.2,
+		"up the door ramp into a hill house (y %.2f, floor 5.6)" % player.global_position.y)

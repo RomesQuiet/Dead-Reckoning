@@ -1,4 +1,5 @@
 extends RefCounted
+const TownPlan := preload("res://src/sim/town_plan.gd")
 ## Ground height of the big generated islands (M2.1), anywhere in the sea. Pure + deterministic: the same
 ## island list gives the same ground, so chunks built at different times always meet without cracks.
 ## islands: [{"pos": [x, z], "radius", "peak", "seed", "towns": [{"pos": [x, z], "radius", "height"}]}]
@@ -52,8 +53,11 @@ func _island_height(i: int, isl: Dictionary, x: float, z: float, d: float) -> fl
 	var land := smoothstep(0.0, 1.0, clampf((1.0 - r) / BEACH, 0.0, 1.0))
 	var hills: float = (_hill[i].get_noise_2d(x, z) * 0.5 + 0.5) * float(isl.peak) * clampf(1.0 - r, 0.0, 1.0)
 	var h := lerpf(SEA_BED, 1.5 + hills, land)
-	for town: Dictionary in isl.get("towns", []):  # towns sit on flat ground
+	for town: Dictionary in isl.get("towns", []):  # towns sit on flat ground (a hill town: on its hill)
 		var td := Vector2(x, z).distance_to(Vector2(town.pos[0], town.pos[1]))
+		if td >= float(town.radius) * 1.6:
+			continue
 		var flat := 1.0 - smoothstep(float(town.radius), float(town.radius) * 1.6, td)
-		h = lerpf(h, float(town.height), flat)
+		var th: float = float(town.height) if float(town.get("hill", 0.0)) <= 0.0 else TownPlan.ground_y(town, Vector2(x, z))
+		h = lerpf(h, th, flat)
 	return h

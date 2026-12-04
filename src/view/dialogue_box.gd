@@ -251,7 +251,7 @@ func say(text: String) -> void:
 		hired = hire(npc)
 		outcome = hired.note
 	var reply := NpcTalk.clean(await Llm.chat(NpcTalk.reply_request(
-		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes) + _goal_note(npc), outcome), REPLY_SLOT), npc.display_name)
+		npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label, Living.day_text(npc, World.clock.minutes) + _goal_note(npc) + _home_note(npc), outcome), REPLY_SLOT), npc.display_name)
 	busy = false
 	_text_box.editable = true
 	if _npc != npc:
@@ -269,6 +269,26 @@ func say(text: String) -> void:
 		await get_tree().create_timer(2.5, true, false, true).timeout
 		close()  # they leave to get their charts
 	_text_box.edit()
+
+
+## Where this person lives and works, for the AI: they know their own streets, so they can give directions.
+func _home_note(npc: Node) -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or not npc._stats.has("home"):
+		return ""
+	var home := Vector3(npc._stats.home[0], float(npc._stats.get("home_y", 0.0)), npc._stats.home[1])
+	var street: String = gen.street_at(home)
+	var town: Dictionary = gen.town_at(home)
+	var out := ""
+	if street != "":
+		out += " You live on %s%s." % [street, (" in " + String(town.name)) if town.get("name", "") != "" else ""]
+	for slot: Dictionary in npc._stats.get("routine", []):
+		if slot.get("doing", "") == "work":
+			var work: String = gen.street_at(Vector3(slot.place[0], home.y, slot.place[1]))
+			if work != "":
+				out += " You work on %s." % work
+			break
+	return out
 
 
 ## A notable's goal, for the AI (ADR-003): what they came for, so the reply tells the real story.

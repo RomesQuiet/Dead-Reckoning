@@ -33,7 +33,9 @@ func run() -> void:
 	boat.global_position = Vector3(sea.x, boat.global_position.y, sea.y)
 	var from_id := ""
 	for id: String in gen.ledger:
-		if from_id == "" and gen.politics.factions.get(root.get_node("Errands").law_of(gen.ledger[id].name), {}).get("kind", "") in ["navy", "government", "kingdom"]:  # a law that puts a price on you
+		# a law that puts a price on you; the biggest such port (an islet can't crew a ship: the rest would be hired hands)
+		if gen.politics.factions.get(root.get_node("Errands").law_of(gen.ledger[id].name), {}).get("kind", "") in ["navy", "government", "kingdom"] \
+				and (from_id == "" or float(gen.ledger[id].population) > float(gen.ledger[from_id].population)):
 			from_id = id
 	var now: float = world.clock.minutes
 	var ship := {"id": "naval_ship", "from": from_id, "to": "start", "good": "iron", "amount": 80.0, "depart": now - 60.0, "arrive": now + 60.0,

@@ -14,6 +14,9 @@ func run() -> void:
 	await wait(20)
 	var isl: Dictionary = gen.world.islands[1]
 	var other: Dictionary = gen.world.islands[2]
+	for o: Dictionary in gen.world.islands.slice(2):  # the busiest other island (islands can be near-deserted islets now)
+		if int(o.towns[0].houses) > int(other.towns[0].houses):
+			other = o
 	var at := Vector2(isl.towns[0].pos[0], isl.towns[0].pos[1])
 	gen.terrain.stream_around(at, 999)
 	player.global_position = Vector3(at.x, gen.terrain.terrain.height(at.x, at.y) + 1.0, at.y)

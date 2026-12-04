@@ -65,6 +65,16 @@ func _region_named(island: String) -> Dictionary:
 	return {}
 
 
+## Where `who` lives, as `teller` would say it ("on Hill Road, Tanners' Row"): neighbours know each other's
+## streets (same island = word gets round). "" if there's no street to name.
+func _where_lives(who: Node, teller: Node) -> String:
+	var gen := _gen()
+	if gen == null or who == null or not who._stats.has("home") or who.island != teller.island:
+		return ""
+	var home := Vector3(who._stats.home[0], float(who._stats.get("home_y", 0.0)), who._stats.home[1])
+	return gen.directions(teller.global_position, home) if gen.street_at(home) != "" else ""
+
+
 func _npc_by_id(id: String) -> Node:
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if npc.id == id:
@@ -364,9 +374,12 @@ func _ask(npc: Node) -> void:
 		_say(npc, "Help? No, I'm fine. Kind of you to ask, though.")
 		return
 	problem.giver_name = npc.real_name
+	problem.giver_where = _where_lives(npc, npc)  # they tell you where to find them again: their street
 	if problem.has("target"):
 		problem.target_name = _npc_by_id(problem.target).real_name
-	_box().menu("%s:  %s" % [npc.display_name, tr(problem.text)], [
+		problem.target_where = _where_lives(_npc_by_id(problem.target), npc)
+	var where := (" " + tr("(%s lives %s.)") % [problem.target_name, problem.target_where]) if problem.get("target_where", "") != "" else ""
+	_box().menu("%s:  %s%s" % [npc.display_name, tr(problem.text), where], [
 		{"text": "I'll do it.", "call": _accept.bind(npc, problem)},
 		{"text": "Not now.", "call": _box().close}], npc)
 
@@ -823,6 +836,10 @@ func prompt(p: Node3D) -> String:
 	return ""
 
 
+static func _where_note(where: String) -> String:
+	return " (%s)" % where if where != "" else ""
+
+
 ## For the HUD: your job and favours, in a line each.
 func log_text() -> String:
 	var p := _player()
@@ -836,11 +853,11 @@ func log_text() -> String:
 		var what := ""
 		match a.kind:
 			"food":
-				what = tr("Bring food to %s") % a.giver_name
+				what = tr("Bring food to %s") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"debt":
-				what = (tr("Collect %d coins from %s for %s") % [a.amount, a.target_name, a.giver_name]) if a.state == "open" else tr("Take the money to %s") % a.giver_name
+				what = (tr("Collect %d coins from %s for %s") % [a.amount, a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Take the money to %s") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"bully":
-				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name]) if a.state == "open" else tr("Tell %s it's done") % a.giver_name
+				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 		t += "\n• " + what
 	var wanted: Array = []
 	for f: String in p.bounty:

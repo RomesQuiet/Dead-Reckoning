@@ -13,6 +13,7 @@ var respawn_point := Vector3.ZERO  ## the real game moves it onto the generated 
 const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
 const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
+const IslandBuilder := preload("res://src/view/island_builder.gd")
 const MODEL := "res://assets/models/quaternius/outfits/Male_Ranger.gltf"  ## real proportions (developer 2026-12-03: as realistic as we can)
 const PUNCH_ANIMS := ["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Punch_B", "Unarmed_Melee_Attack_Kick"]
 const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
@@ -92,6 +93,7 @@ var pirate_fame := 0.0  ## navy bounty already added for your pirate rank (data/
 var job: Dictionary = {}  ## the job you're doing (src/view/errands.gd; saved via Errands.job_state)
 var indoors: Node3D = null  ## the house you're in (Errands.house_at), or null
 var _indoor_check_left := 0.0
+var indoor_storey := 0  ## which storey of `indoors` you're on (0 = ground): the storeys above it are hidden
 var _outdoor_arm := 5.0  ## the SpringArm's own length, read at start
 var rent_until := -1.0  ## game minutes your rented home is paid until (-1 = you own it, or have none)
 var _step_left: float = 0.0
@@ -704,14 +706,24 @@ func _update_indoors(delta: float) -> void:
 		return
 	_indoor_check_left = 0.2
 	var house: Node3D = null if _boat else Errands.house_at(global_position)
-	if house == indoors:
+	var storey := 0 if house == null else maxi(0, floori((global_position.y - house.global_position.y + 0.6) / IslandBuilder.FLOOR_H))
+	if house == indoors and storey == indoor_storey:
 		return
 	if is_instance_valid(indoors):
 		indoors.get_node("Top").visible = true
-		_spring_arm.remove_excluded_object(indoors.get_rid())
+		for s: Node in indoors.get_children():
+			if s.name.begins_with("Storey"):
+				s.visible = true
+		if house != indoors:
+			_spring_arm.remove_excluded_object(indoors.get_rid())
+	if house and house != indoors:
+		_spring_arm.add_excluded_object(house.get_rid())  # its walls don't push the camera into your head
 	indoors = house
+	indoor_storey = storey
 	if house:
 		house.get_node("Top").visible = false
-		_spring_arm.add_excluded_object(house.get_rid())  # its walls don't push the camera into your head
+		for s: Node in house.get_children():  # upstairs: you see your own storey, not the ones above
+			if s.name.begins_with("Storey") and int(String(s.name).substr(6)) > storey:
+				s.visible = false
 	_spring_arm.spring_length = INDOOR_ARM if house else _outdoor_arm
 	_apply_camera_rotation()

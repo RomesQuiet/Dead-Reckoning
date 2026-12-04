@@ -7,7 +7,8 @@ extends Control
 const Atlas := preload("res://src/sim/atlas.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
-const ZOOMS := [1.0, 8.0, 40.0]  ## 1 = the whole sea; higher = closer around you
+const ZOOMS := [1.0, 8.0, 40.0, 120.0]  ## 1 = the whole sea; higher = closer around you (40+: streets of towns you've been to)
+const TownPlan := preload("res://src/sim/town_plan.gd")
 ## The chart: a parchment-framed sea chart with a parchment page for the lists (ship's-log look, ui_theme.gd).
 const SEA := Color("#2f6a8a")
 const LAND := Color("#7fa05a")
@@ -24,6 +25,7 @@ var _zoom := 0
 var _built_seed := -2
 var _check_left := 0.0
 var _note := ""  ## why travel failed, shown in the list
+var _towns := {}  ## {island name: {streets: [path props], walls: [wall props], houses: [house props]}}, per world
 
 
 func _ready() -> void:
@@ -43,6 +45,22 @@ func _refresh_places() -> void:
 	if seed != _built_seed:
 		places = Atlas.places(gen.world.islands if gen else [], gen == null or not gen.generate_start)
 		_built_seed = seed
+		_towns = {}
+		if gen:  # each island's streets, walls and houses, for the close zooms (built once per world)
+			var island_of_tag := {}
+			for isl: Dictionary in gen.world.islands:
+				_towns[isl.name] = {"streets": [], "walls": [], "houses": []}
+				for town: Dictionary in isl.get("towns", []):
+					island_of_tag[town.get("streets_key", "")] = isl.name
+			for prop: Dictionary in gen.world.props:
+				var tag := ""
+				match prop.type:
+					"path", "wall":
+						tag = prop.get("town", "")
+					"house":
+						tag = String(prop.name).trim_prefix("GenHouse").rsplit("_", true, 1)[0]
+				if island_of_tag.has(tag):
+					_towns[island_of_tag[tag]][prop.type.replace("path", "street") + "s"].append(prop)
 
 
 func _process(delta: float) -> void:
@@ -214,6 +232,7 @@ func _draw() -> void:
 		if i == _selected:
 			draw_arc(c, maxf(p.radius * scale, 3.0) + 4.0, 0, TAU, 32, Color.YELLOW, 2.0)
 		draw_string(font, c + Vector2(6, -6), p.name if known else "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	_draw_towns(font, r, scale)
 	for npc: Node in get_tree().get_nodes_in_group("npc"):  # people you've met, where you last saw them
 		if npc.met() and npc.last_seen_minutes >= 0.0:
 			var s := _to_screen(Vector2(npc.last_seen_pos.x, npc.last_seen_pos.z))
@@ -241,6 +260,55 @@ func _draw() -> void:
 		draw_circle(pp, 5.0, Color.RED)
 		draw_string(font, pp + Vector2(7, 4), tr("You"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.RED)
 	_draw_lists(font, Vector2(r.end.x + 30, 44))
+
+
+## Close up, the islands you've been to show their settlements (names), and closer still their streets, walls and
+## houses, with the street names (you've walked them: the signs told you). Never an island you haven't seen.
+func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
+	if ZOOMS[_zoom] < 8.0:
+		return
+	var gen := _gen()
+	if gen == null:
+		return
+	for i in places.size():
+		var place: Dictionary = places[i]
+		if not place.id in World.visited or not _towns.has(place.name):
+			continue
+		var layer: Dictionary = _towns[place.name]
+		if ZOOMS[_zoom] >= 40.0:
+			for h: Dictionary in layer.houses:
+				var c := _to_screen(Vector2(h.pos[0], h.pos[1]))
+				if r.grow(20).has_point(c):
+					var box := TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot))
+					var pts := PackedVector2Array()
+					for v in box:
+						pts.append(_to_screen(v))
+					draw_colored_polygon(pts, Color("#8a5a3a"))
+			var named := {}  # the longest piece of each street carries its name
+			for st: Dictionary in layer.streets:
+				var a := _to_screen(Vector2(st.from[0], st.from[1]))
+				var b := _to_screen(Vector2(st.to[0], st.to[1]))
+				if r.has_point(a) or r.has_point(b):
+					draw_line(a, b, PARCH, maxf(float(st.width) * scale, 1.5))
+					if not named.has(st.street) or a.distance_to(b) > named[st.street][1]:
+						named[st.street] = [(a + b) / 2.0, a.distance_to(b)]
+			for w: Dictionary in layer.walls:
+				var a := _to_screen(Vector2(w.from[0], w.from[1]))
+				var b := _to_screen(Vector2(w.to[0], w.to[1]))
+				if r.has_point(a) or r.has_point(b):
+					draw_line(a, b, Color("#3a3530"), maxf(float(w.thick) * scale, 2.0))
+			if ZOOMS[_zoom] >= 120.0:
+				for street: String in named:
+					var at: Vector2 = named[street][0]
+					draw_string(font, at + Vector2(-street.length() * 2.6, 4), street, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
+		for isl: Dictionary in gen.world.islands:
+			if isl.name != place.name:
+				continue
+			for town: Dictionary in isl.get("towns", []):
+				var c := _to_screen(Vector2(town.pos[0], town.pos[1]))
+				if r.has_point(c) and town.get("name", "") != "":
+					var label := "%s (%s)" % [town.name, tr(String(town.get("rank", "")))]
+					draw_string(font, c + Vector2(-label.length() * 3.2, -float(town.radius) * scale - 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if ZOOMS[_zoom] < 40.0 else 16, Color.WHITE if ZOOMS[_zoom] < 40.0 else RUST)
 
 
 func _draw_lists(font: Font, at: Vector2) -> void:

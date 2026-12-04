@@ -1,11 +1,15 @@
 extends "res://tests/test_base.gd"
-## Town plans (2026-12-04): many street plans, named streets and districts, houses of many sizes and storeys.
-## Over many seeds: every house fits, none overlap each other or a street, every door faces its street, nobody's
-## home spot is inside a house, and the plans/house types really vary. In the scene: the HUD names your street.
+## Town plans (2026-12-04): grown street networks (radial, grid, lane, cluster styles, never a fixed pattern),
+## walled and hill towns, named streets and districts, houses of many sizes and storeys; islands of many sizes
+## (islets to city islands) with settlements from hamlets to cities.
+## Over many seeds: every house fits, none overlap each other, a street or a town wall, every door faces its street,
+## nobody's home spot is inside a house, hill towns' houses and streets sit on the ground the terrain makes, and the
+## plans/house types/sizes really vary. In the scene: the HUD names your street, directions name it.
 
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const TownPlan := preload("res://src/sim/town_plan.gd")
 const Data := preload("res://src/sim/data.gd")
+const Terrain := preload("res://src/sim/terrain.gd")
 
 
 func run() -> void:
@@ -22,6 +26,16 @@ func run() -> void:
 	var bad_districts: Array[String] = []
 	var hamlet_plans := {}
 	var towns_total := 0
+	var ranks := {}
+	var sizes := {}
+	var templates := {}
+	var biggest := 0
+	var walled := 0
+	var gateless: Array[String] = []
+	var wall_hits: Array[String] = []
+	var hills := 0
+	var off_ground: Array[String] = []
+	var grid_gaps: Array = []
 	for seed in range(200, 225):
 		var w := WorldGen.generate(seed, config, seed % 2 == 0)
 		var houses_by_town := {}
@@ -31,9 +45,20 @@ func run() -> void:
 				if not streets_by_town.has(p.town):
 					streets_by_town[p.town] = []
 				streets_by_town[p.town].append(p)
+		var land := Terrain.new(w.islands)
+		var walls_by_town := {}
+		for p: Dictionary in w.props:
+			if p.type == "wall":
+				if not walls_by_town.has(p.town):
+					walls_by_town[p.town] = []
+				walls_by_town[p.town].append(p)
 		for isl: Dictionary in w.islands:
+			sizes[isl.get("size", "start")] = true
+			templates[isl.template] = true
 			for town: Dictionary in isl.towns:
 				towns_total += 1
+				ranks[town.rank] = true
+				biggest = maxi(biggest, int(town.houses))
 				var tag: String = town.streets_key
 				var c := Vector2(town.pos[0], town.pos[1])
 				plans[town.plan] = plans.get(town.plan, 0) + 1
@@ -47,9 +72,9 @@ func run() -> void:
 				var names := {}
 				for s: Dictionary in segs:
 					names[s.street] = true
-				if names.size() != town.streets.size() or town.streets.is_empty():
+				if names.size() != town.streets.size() or (town.streets.is_empty() and int(town.houses) > 0):
 					bad_names.append("%s/%s" % [seed, tag])
-				if town.get("kind", "town") == "town" and int(town.houses) >= int(config.towns.district_min_houses) and not (town.districts.size() >= 2 and town.districts.size() <= 4):
+				if town.get("kind", "town") == "town" and int(town.houses) >= int(config.towns.district_min_houses) and not (town.districts.size() >= 2 and town.districts.size() <= 8):
 					bad_districts.append("%s/%s: %d" % [seed, tag, town.districts.size()])
 				var boxes: Array = []
 				for h: Dictionary in mine:
@@ -57,6 +82,11 @@ func run() -> void:
 					floors[int(h.floors)] = true
 					if town.districts.size() >= 2 and String(h.district) == "":
 						bad_districts.append("%s %s has no district" % [seed, h.name])
+					if float(town.hill) > 0.0:  # the floor is at or above the ground under every corner, the plinth reaches it
+						for v: Vector2 in TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot)):
+							var g: float = land.height(v.x, v.y)
+							if g > float(h.y) + 0.01 or g < float(h.y) - float(h.plinth):
+								off_ground.append("%s %s corner ground %.2f floor %.2f plinth %.2f" % [seed, h.name, g, h.y, h.plinth])
 					var p := Vector2(h.pos[0], h.pos[1])
 					var box := TownPlan._corners(p, float(h.size[0]), float(h.size[2]), float(h.rot))
 					for o: PackedVector2Array in boxes:
@@ -71,11 +101,41 @@ func run() -> void:
 						return out.distance_to(Geometry2D.get_closest_point_to_segment(out, Vector2(s.from[0], s.from[1]), Vector2(s.to[0], s.to[1]))) < float(s.width) / 2.0 + 3.0)
 					if not near:
 						bad_door.append("%s %s (%s)" % [seed, h.name, town.plan])
-		for person: Dictionary in w.people:
+				if town.walled:
+					walled += 1
+					if town.gates.is_empty():
+						gateless.append("%s/%s" % [seed, tag])
+					for wp: Dictionary in walls_by_town.get(tag, []):
+						var a := Vector2(wp.from[0], wp.from[1])
+						var b := Vector2(wp.to[0], wp.to[1])
+						for h: Dictionary in mine:
+							var box := TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot))
+							if Geometry2D.is_point_in_polygon((a + b) / 2.0, box) or range(4).any(func(k: int) -> bool: return Geometry2D.segment_intersects_segment(a, b, box[k], box[(k + 1) % 4]) != null):
+								wall_hits.append("%s %s x %s" % [seed, wp.name, h.name])
+				if float(town.hill) > 0.0:
+					hills += 1
+					for s: Dictionary in segs:  # streets lie on the slope, both ends
+						for end: Array in [[s.from, s.y], [s.to, s.get("y2", s.y)]]:
+							var g: float = land.height(end[0][0], end[0][1])
+							if absf(g - float(end[1])) > 0.05:
+								off_ground.append("%s %s end %.2f ground %.2f" % [seed, s.name, end[1], g])
+				if town.plan == "grid" and segs.size() >= 6:  # streets a varying distance apart: grown, not a fixed lattice
+					var axis := (Vector2(segs[0].to[0], segs[0].to[1]) - Vector2(segs[0].from[0], segs[0].from[1])).normalized()
+					var offsets := {}
+					for s: Dictionary in segs:
+						var d := (Vector2(s.to[0], s.to[1]) - Vector2(s.from[0], s.from[1])).normalized()
+						if absf(d.dot(axis)) > 0.99:
+							offsets[roundi(axis.cross((Vector2(s.from[0], s.from[1]) + Vector2(s.to[0], s.to[1])) / 2.0 - c) / 2.0) * 2] = true
+					var sorted: Array = offsets.keys()
+					sorted.sort()
+					for k in range(1, sorted.size()):
+						if sorted[k] - sorted[k - 1] > 8:  # (a street's pieces wobble a metre or two: same street)
+							grid_gaps.append(sorted[k] - sorted[k - 1])
+		for person: Dictionary in w.people:  # (distance first: is_point_in_polygon said yes for a point 5 km away, 2026-12-04)
 			var at := Vector2(person.home[0], person.home[1])
 			for tag: String in houses_by_town:
 				for h: Dictionary in houses_by_town[tag]:
-					if Geometry2D.is_point_in_polygon(at, TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot))):
+					if at.distance_to(Vector2(h.pos[0], h.pos[1])) < 9.0 and Geometry2D.is_point_in_polygon(at, TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot))):
 						inside.append("%s %s in %s" % [seed, person.name, h.name])
 	check(short.is_empty(), "every settlement gets all its houses (%d towns) %s" % [towns_total, str(short.slice(0, 4))])
 	check(overlaps.is_empty(), "no two houses overlap %s" % str(overlaps.slice(0, 4)))
@@ -83,7 +143,15 @@ func run() -> void:
 	check(bad_door.is_empty(), "every door opens onto its own street %s" % str(bad_door.slice(0, 4)))
 	check(inside.is_empty(), "nobody's home spot is inside a house %s" % str(inside.slice(0, 4)))
 	check(bad_names.is_empty(), "every settlement's streets have names %s" % str(bad_names.slice(0, 4)))
-	check(bad_districts.is_empty(), "towns are cut into 2-4 named districts, every house in one %s" % str(bad_districts.slice(0, 4)))
+	check(bad_districts.is_empty(), "towns are cut into 2-8 named districts, every house in one %s" % str(bad_districts.slice(0, 4)))
+	check(sizes.has("islet") and sizes.has("small") and sizes.has("medium") and sizes.has("large") and sizes.has("huge"), "islands come in every size, islet to huge %s" % str(sizes.keys()))
+	check(templates.has("deserted") and templates.has("city"), "almost deserted islands and city islands both happen %s" % str(templates.keys()))
+	check(ranks.size() == 4 and biggest >= 60, "settlements from hamlets to cities (%s, biggest %d houses)" % [str(ranks.keys()), biggest])
+	check(walled > 0 and gateless.is_empty(), "walled towns happen (%d), every one with gates where roads leave %s" % [walled, str(gateless)])
+	check(wall_hits.is_empty(), "no town wall runs through a house %s" % str(wall_hits.slice(0, 4)))
+	check(hills > 0 and off_ground.is_empty(), "hill towns happen (%d); their houses and streets sit on the ground %s" % [hills, str(off_ground.slice(0, 4))])
+	grid_gaps.sort()
+	check(grid_gaps.size() >= 4 and float(grid_gaps[-1]) - float(grid_gaps[0]) > 6.0, "grid towns' streets are grown, unevenly spaced (gaps %s)" % str(grid_gaps.slice(0, 12)))
 	check(plans.size() == 4, "all four plans happen: radial, grid, lane, cluster %s" % str(plans))
 	check(not hamlet_plans.has("radial") and not hamlet_plans.has("grid"), "hamlets are lanes or clusters, never ring roads or grids %s" % str(hamlet_plans.keys()))
 	check(kinds.size() == 5 and floors.has(1) and floors.has(2) and floors.has(3), "house types: huts to halls, one to three storeys %s %s" % [str(kinds.keys()), str(floors.keys())])
@@ -96,3 +164,6 @@ func run() -> void:
 	check(gen.street_at(Vector3(0, 0, 0)) == "" or gen.world.islands[0].template == "start", "off the streets it says nothing")
 	var sign := gen.find_child("Sign%s_0" % street.town, false, false)
 	check(sign != null and sign.find_children("*", "Label3D", true, false).size() == 1, "each street has a name sign")
+	var told: String = gen.directions(Vector3(mid.x + 300.0, 0, mid.y), Vector3(mid.x, float(street.y), mid.y))
+	check(told.begins_with("on " + street.street), "directions name the street (%s)" % told)
+	check(gen.directions(Vector3.ZERO, Vector3(5000, 0, 0)).begins_with("about 5000 metres"), "off the streets: a distance and a compass side")

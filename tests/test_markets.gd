@@ -17,7 +17,10 @@ func run() -> void:
 	var errands: Node = root.get_node("Errands")
 	await wait(30)
 	_days(gen, world, 0.2)
-	var region: Dictionary = gen.ledger.values()[1]
+	# The smallest island that has a smithy's iron at all (islands come in every size: on a city island 8 cutlasses
+	# are a drop in its stock).
+	var region: Dictionary = gen.ledger.values().filter(func(r: Dictionary) -> bool: return float(r.get("market", {}).get("iron", 0.0)) > 0.0 and r.get("id", "") != "start") \
+		.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return a if float(a.population) <= float(b.population) else b)
 	check(region.has("market") and region.market.has("iron") and region.market.has("timber"), "every island has a market (%s)" % str(region.get("market", {}).keys()))
 	# Buy out the smithy: each cutlass takes iron off the island's stock, so the next one costs more.
 	var items: Dictionary = errands.items
@@ -28,7 +31,10 @@ func run() -> void:
 		coins = Trade.buy(items, "cutlass", region, coins, bag)
 	var after: int = Trade.price(items, "cutlass", region)
 	check(after > first * 1.3, "buy 8 cutlasses and the next one costs more: iron is scarce now (%d -> %d coins)" % [first, after])
-	# A famine: food runs out, its price soars, and people leave other trades to fish and farm.
+	# A famine: food runs out, its price soars, and people leave other trades to fish and farm (on the smallest island
+	# with 50+ people: a near-deserted islet has nobody to change jobs, a city takes minutes to starve).
+	region = gen.ledger.values().filter(func(r: Dictionary) -> bool: return r.get("id", "") != "start" and float(r.population) >= 50.0) \
+		.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return a if float(a.population) <= float(b.population) else b)
 	var name: String = region.name
 	var food_jobs := func() -> float:
 		var mix: Dictionary = gen.population.Shares().get(name, {})

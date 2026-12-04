@@ -35,6 +35,8 @@ func build(props: Array) -> void:
 				_path(p)
 			"sign":
 				_sign(p)
+			"wall":
+				_wall(p)
 			_:
 				push_error("island layout: unknown prop type " + str(p.type))
 
@@ -57,6 +59,7 @@ func _island(p: Dictionary) -> void:
 const WALL := 0.3  ## house wall thickness
 const FLOOR_H := 3.4  ## one storey (data/worldgen.json towns.floor_height); the ground floor is the room you walk into
 const DOOR := Vector2(1.6, 2.4)  ## door width, height: in the wall facing the square (local +Z)
+const RAMP_W := 1.1  ## the stairs up (a ramp along the left wall, low end at the front): 30-35 degrees, walkable
 
 
 const Assets := preload("res://src/view/assets.gd")
@@ -81,12 +84,19 @@ func _house(p: Dictionary) -> void:
 			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), Vector3(half_size(size).x + 1.2, 0.0, 0.0), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
 	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
 		var half := size / 2.0
-		# Only the ground floor is a room; upper storeys are a solid block on top (src/sim/town_plan.gd houses).
+		# Every storey is a room: the ground floor's walls are the body's; each upper storey is a node "Storey<f>"
+		# (its floor with the stairwell open, its walls), so player.gd can hide the storeys above you.
 		var floors: int = p.get("floors", 1)
 		var room: float = size.y if floors <= 1 else minf(FLOOR_H, size.y)
 		var rh := room / 2.0
 		if p.get("clutter", true):
 			_house_clutter(body, half, String(p.get("name", "House")))
+		if float(p.get("plinth", 0.0)) > 0.0:  # a hill town: stone footing down to the lowest ground under the house
+			var pl: float = p.plinth
+			_box(body, Vector3(size.x, pl, size.z), Vector3(0, -pl / 2.0, 0), "#7d7466", true, "Rock058")
+		if float(p.get("step", 0.0)) > 0.0:  # ...and a ramp from the door down to the street
+			var drop: float = p.step
+			_ramp(body, body, Vector3(0, -drop, half.z + drop * 2.4), Vector3(0, 0.1, half.z), DOOR.x + 0.6, "#7d7466")  # up to the floor's top
 		_box(body, Vector3(size.x, room, WALL), Vector3(0, rh, -half.z + WALL / 2.0), p.color, true, "Plaster007")  # back
 		for side in [-1, 1]:
 			_box(body, Vector3(WALL, room, size.z), Vector3(side * (half.x - WALL / 2.0), rh, 0), p.color, true, "Plaster007")
@@ -94,17 +104,27 @@ func _house(p: Dictionary) -> void:
 			_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0), p.color, true, "Plaster007")
 		_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007")  # over the door
 		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
-		var top := Node3D.new()  # ceiling, upper storeys + roof: hidden while you're inside (player.gd), so the camera sees in
+		var ramp_x := -half.x + WALL + RAMP_W / 2.0
+		var well := WALL + RAMP_W + 0.1  # the stairwell: the strip along the left wall, open in every upper floor
+		for f in range(1, floors):
+			var below: Node3D = body if f == 1 else body.get_node("Storey%d" % (f - 1))
+			_ramp(body, below, Vector3(ramp_x, FLOOR_H * (f - 1), half.z - WALL - 0.2), Vector3(ramp_x, FLOOR_H * f, -half.z + WALL + 0.2), RAMP_W, "#7a5a3a")
+			var storey := Node3D.new()
+			storey.name = "Storey%d" % f
+			body.add_child(storey)
+			var base := FLOOR_H * f
+			var h := FLOOR_H if f < floors - 1 else size.y - base
+			_box(storey, Vector3(size.x - well, 0.2, size.z), Vector3(well / 2.0, base - 0.1, 0), "#7a5a3a", true, "", body)  # its floor
+			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, -half.z + WALL / 2.0), p.color, true, "Plaster007", body)
+			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007", body)
+			for side in [-1, 1]:
+				_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), p.color, true, "Plaster007", body)
+				_box(storey, Vector3(0.9, 1.2, 0.08), Vector3(side * size.x * 0.25, base + 1.5, half.z + 0.04), "#4a3424", false)  # shutters
+			_box(storey, Vector3(size.x + 0.16, 0.22, size.z + 0.16), Vector3(0, base, 0), "#5c3a1e", false)  # a timber band: count the storeys
+		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
 		body.add_child(top)
-		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, room - 0.1, 0), p.color, false, "Plaster007")  # ceiling: looks only (a jump tops out ~3.1 m; walls are 3.4+)
-		if size.y > room + 0.1:
-			_box(top, Vector3(size.x, size.y - room, size.z), Vector3(0, room + (size.y - room) / 2.0, 0), p.color, false, "Plaster007")  # upper storeys
-			for f in range(1, floors):  # a timber band at each floor: you can count the storeys
-				_box(top, Vector3(size.x + 0.16, 0.22, size.z + 0.16), Vector3(0, FLOOR_H * f, 0), "#5c3a1e", false)
-			for f in range(1, floors):  # shutters on the street side, one pair per upper floor
-				for side in [-1, 1]:
-					_box(top, Vector3(0.9, 1.2, 0.08), Vector3(side * size.x * 0.25, FLOOR_H * f + 1.5, half.z + 0.04), "#4a3424", false)
+		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, false, "Plaster007")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
 		body.set_meta("half", half)
 		_furniture(body, half)
 		if p.get("for_sale", false):
@@ -129,7 +149,8 @@ func _house(p: Dictionary) -> void:
 ## Phase 1.6 D6: a bed and a chest against the back wall (E uses them in YOUR house), a table if there's room.
 func _furniture(house: Node3D, half: Vector3) -> void:
 	var back := -half.z + WALL + 0.05
-	_thing(house, "bed", Vector3(-half.x + WALL + 0.55, 0.1, back + 1.0), Vector3(1.0, 0.5, 2.0), "#a03c3c")
+	var bed_x := -half.x + WALL + 0.55 if not house.has_node("Storey1") else 0.0  # the stairs run along the left wall
+	_thing(house, "bed", Vector3(bed_x, 0.1, back + 1.0), Vector3(1.0, 0.5, 2.0), "#a03c3c")
 	_thing(house, "chest", Vector3(half.x - WALL - 0.55, 0.1, back + 0.35), Vector3(0.9, 0.6, 0.6), "#6b4423")
 	if half.x >= 3.0:
 		_box(house, Vector3(1.4, 0.8, 0.9), Vector3(half.x - WALL - 1.0, 0.5, 0.3), "#8a6a42", true)  # table, off the middle
@@ -237,12 +258,13 @@ func _tree(p: Dictionary) -> void:
 
 func _path(p: Dictionary) -> void:
 	var a := Vector3(p.from[0], p.get("y", 0.0), p.from[1])
-	var b := Vector3(p.to[0], p.get("y", 0.0), p.to[1])
+	var b := Vector3(p.to[0], p.get("y2", p.get("y", 0.0)), p.to[1])  # y2: on a hill the street slopes
 	var node := Node3D.new()
 	node.name = "Path"
 	add_child(node)
 	node.position = (a + b) / 2.0
 	node.rotation.y = atan2(b.x - a.x, b.z - a.z)
+	node.rotation.x = -atan2(b.y - a.y, Vector2(b.x - a.x, b.z - a.z).length())
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(p.width, a.distance_to(b))
 	_mesh(node, plane, Vector3(0, 0.05, 0), p.get("color", "#a8865a"), "Ground054")  # no collision: it's paint on the grass
@@ -270,6 +292,39 @@ func _sign(p: Dictionary) -> void:
 	node.add_child(label)
 
 
+## A stretch of town wall (src/sim/town_plan.gd): solid stone, sunk 2 m so it meets sloping ground.
+func _wall(p: Dictionary) -> void:
+	var a := Vector2(p.from[0], p.from[1])
+	var b := Vector2(p.to[0], p.to[1])
+	var mid := (a + b) / 2.0
+	var body := _body(p.name, Vector3(mid.x, p.y, mid.y), atan2(b.x - a.x, b.y - a.y))
+	body.add_to_group("building")
+	var h: float = float(p.height) + 2.0
+	_box(body, Vector3(p.thick, h, a.distance_to(b)), Vector3(0, h / 2.0 - 2.0, 0), p.color, true, "Rock058")
+	_box(body, Vector3(float(p.thick) + 0.3, 0.4, a.distance_to(b)), Vector3(0, h - 2.0 + 0.2, 0), p.color, false, "Rock058")  # the parapet
+
+
+## A walkable ramp (stairs) from `low` to `high` (body-local), `w` wide: its top surface runs exactly between them.
+## The collider goes on `body`, the mesh under `vis` (an upper storey's node, so it hides with it).
+func _ramp(body: Node3D, vis: Node3D, low: Vector3, high: Vector3, w: float, color: String) -> void:
+	var along := high - low
+	var xf := Transform3D(Basis.looking_at(along, Vector3.UP), (low + high) / 2.0)
+	xf = xf.translated_local(Vector3(0, -0.1, 0))  # half its 0.2 thickness down: the top surface is the walk
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(w, 0.2, along.length())
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = _material(color, "Planks037A")
+	mi.transform = xf
+	vis.add_child(mi)
+	var shape := BoxShape3D.new()
+	shape.size = mesh.size
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	col.transform = xf
+	body.add_child(col)
+
+
 func _body(node_name: String, where: Vector3, yaw: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
@@ -279,14 +334,16 @@ func _body(node_name: String, where: Vector3, yaw: float) -> StaticBody3D:
 	return body
 
 
-func _box(parent: Node3D, size: Vector3, offset: Vector3, color: String, solid: bool, tex := "") -> void:
+## shape_parent: where the collider goes when `parent` isn't the body (an upper storey's node: colliders must be
+## the body's own children; the storey node has no offset of its own).
+func _box(parent: Node3D, size: Vector3, offset: Vector3, color: String, solid: bool, tex := "", shape_parent: Node3D = null) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	_mesh(parent, mesh, offset, color, tex)
 	if solid:
 		var shape := BoxShape3D.new()
 		shape.size = size
-		_shape(parent, shape, offset)
+		_shape(shape_parent if shape_parent else parent, shape, offset)
 
 
 func _shape(parent: Node3D, shape: Shape3D, offset: Vector3) -> void:

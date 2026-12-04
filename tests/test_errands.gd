@@ -238,6 +238,10 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 	player.word.settled.bounty["navy"] = 900000.0  # known everywhere (as if long ago)
 	gen.refresh_known()
 	var hull_before: float = boat.hull
+	var isl: Dictionary = gen.world.islands.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary:  # stern to the open sea: the navy comes from behind
+		return a if Vector2(a.pos[0], a.pos[1]).distance_to(Vector2(boat.global_position.x, boat.global_position.z)) - float(a.radius) < Vector2(b.pos[0], b.pos[1]).distance_to(Vector2(boat.global_position.x, boat.global_position.z)) - float(b.radius) else b)
+	var out := (Vector2(boat.global_position.x, boat.global_position.z) - Vector2(isl.pos[0], isl.pos[1])).normalized()
+	boat.rotation.y = atan2(out.x, out.y)
 	errands._patrol_tick()
 	var ship: Node3D = get_first_node_in_group("navy_patrol")
 	check(ship != null, "a wanted captain at sea gets a navy ship on their tail")

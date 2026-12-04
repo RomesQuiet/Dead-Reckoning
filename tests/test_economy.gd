@@ -96,13 +96,14 @@ func run() -> void:
 
 	# --- Migration: people the sim follows really move (far from you, with their family).
 	var world: Node = root.get_node("World")
-	var ids: Array = gen.ledger.keys()
-	var bad: Dictionary = gen.ledger[ids[0]]
-	var good: Dictionary = gen.ledger[ids[1]]
+	# The famine strikes the most populous island with people the sim follows (islands come in every size now: on an
+	# islet of a dozen people, 3% leaving rounds down to nobody); life looks best on the next biggest.
+	var by_size: Array = gen.ledger.values().filter(func(r: Dictionary) -> bool:
+		return gen._people.any(func(n: Node) -> bool: return n.island == r.name and not n.knocked_out))
+	by_size.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.population) > float(b.population))
+	var bad: Dictionary = by_size[0]
+	var good: Dictionary = gen.ledger.values().filter(func(r: Dictionary) -> bool: return r.name != bad.name).reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return a if float(a.population) >= float(b.population) else b)
 	var from_folk: Array = gen._people.filter(func(n: Node) -> bool: return n.island == bad.name and not n.knocked_out)
-	if from_folk.is_empty():
-		bad = gen.ledger[ids[2]]
-		from_folk = gen._people.filter(func(n: Node) -> bool: return n.island == bad.name and not n.knocked_out)
 	var leaver_found := false
 	for day in 40:  # a famine sends a few people a day; each has a chance to be someone the sim follows
 		bad.food = 0.0

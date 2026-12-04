@@ -33,10 +33,16 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		if spot.is_empty():
 			break  # sea is full
 		taken.append(spot)
-		var template_id := _weighted(rng, config.templates)
+		# The island's size class picks which kinds of island it can be: an islet is wild or deserted, a city needs room.
+		var fits := {}
+		for id: String in config.templates:
+			var tt: Dictionary = config.templates[id]
+			if spot.size in tt.get("sizes", [spot.size]) and (i != 0 or tt.get("first", true)):
+				fits[id] = tt
+		var template_id := _weighted(rng, fits if not fits.is_empty() else config.templates)
 		var t: Dictionary = config.templates[template_id]
 		var biome_id := _weighted(rng, config.biomes)
-		var island := {"name": _island_name(rng, config), "pos": [spot.pos.x, spot.pos.y], "radius": spot.radius,
+		var island := {"name": _island_name(rng, config), "pos": [spot.pos.x, spot.pos.y], "radius": spot.radius, "size": spot.size,
 			"template": template_id, "biome": biome_id, "seed": rng.randi(),
 			"peak": spot.radius * rng.randf_range(config.peak_share[0], config.peak_share[1]) * float(config.biomes[biome_id].peak_mult)}
 		# The town faces the middle of the map (where you come from): on the coast, on flattened ground.
@@ -46,28 +52,31 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		var town_r := _town_radius(town_houses)
 		var town_pos: Vector2 = coast - to_center * (town_r + 30.0)
 		var bare := Terrain.new([island])  # the ground before any town flattens it
-		island.towns = [{"pos": [town_pos.x, town_pos.y], "radius": town_r, "height": maxf(bare.height(town_pos.x, town_pos.y), 2.5), "kind": "town", "houses": town_houses}]
+		island.towns = [{"pos": [town_pos.x, town_pos.y], "radius": town_r, "height": maxf(bare.height(town_pos.x, town_pos.y), 2.5), "kind": t.town.get("kind", "town"), "houses": town_houses, "exits": [to_center]}]
 		island.dock = [coast.x, coast.y]
 		island.culture = culture(config, biome_id, int(island.seed))
 		island.culture_name = String(config.get("cultures", {}).get(island.culture, {}).get("name", ""))
-		# Hamlets inland: more on bigger islands.
-		var extra := int(round((spot.radius - 250.0) / float(config.settlement_every) * float(t.settlements) * rng.randf_range(0.7, 1.3)))
-		for h in maxi(extra, 0):
-			var hamlet := _hamlet_spot(rng, bare, island, t)
-			if not hamlet.is_empty():
-				island.towns.append(hamlet)
 		islands.append(island)
 		var dock_from: Vector2 = coast - to_center * 4.0
 		var dock_to: Vector2 = coast + to_center * float(config.dock_length)
 		props.append({"type": "dock", "name": "GenDock%d" % i, "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
+		var look: Dictionary = config.get("cultures", {}).get(island.culture, {})
+		var main_houses := _lay_out(rng, config, island.towns[0], "%d_0" % i, look, props, -to_center, bare)
+		# Other settlements inland, now the town has its final size: more on bigger islands, hamlets to towns.
+		var extra := int(round((spot.radius - 250.0) / float(config.settlement_every) * float(t.settlements) * rng.randf_range(0.7, 1.3)))
+		for h in maxi(extra, 0):
+			var size_class: String = _weighted_n(rng, t.get("settlement_sizes", {"hamlet": 1}))
+			var hamlet := _hamlet_spot(rng, bare, island, config.settlement_classes[size_class])
+			if not hamlet.is_empty():
+				island.towns.append(hamlet)
 		var first_here := people.size()
 		for k in island.towns.size():
 			var town: Dictionary = island.towns[k]
 			var kind: Dictionary = t[town.kind]
+			var houses: Array = main_houses if k == 0 else _lay_out(rng, config, town, "%d_%d" % [i, k], look, props)
 			var at := Vector2(town.pos[0], town.pos[1])
-			var houses := _lay_out(rng, config, town, "%d_%d" % [i, k], config.get("cultures", {}).get(island.culture, {}), props)
 			if town.kind == "town":
-				props += _square(rng, at, float(town.height), kind, i, island.name, float(config.towns.square_radius))
+				props += _square(rng, at, float(town.height), kind, "%d_%d" % [i, k], island.name, float(config.towns.square_radius), houses.size())
 				_for_sale(houses, island.name)
 			var homes := houses.filter(func(h: Dictionary) -> bool: return not h.get("for_sale", false))
 			for p in _household_count(rng, kind, homes.size()):
@@ -95,6 +104,7 @@ static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, star
 	town.houses = rng.randi_range(sc.houses[0], sc.houses[1])
 	town.kind = "town"
 	var props: Array = []
+	town.exits = [toward]  # the main road runs down to the dock
 	var houses := _lay_out(rng, config, town, "start", {}, props)
 	_for_sale(houses, start.name)  # the last one: houses[0] is the mentor's
 	var coast := _coast(ground, Vector2.ZERO, toward, float(start.radius))
@@ -102,7 +112,7 @@ static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, star
 	var dock_from: Vector2 = coast - toward * 4.0
 	var dock_to: Vector2 = coast + toward * float(config.dock_length)
 	props.append({"type": "dock", "name": "StartDock", "from": [dock_from.x, dock_from.y], "to": [dock_to.x, dock_to.y], "width": 2.5})
-	props += _square(rng, Vector2.ZERO, float(town.height), sc, 999, start.name, float(config.towns.square_radius))
+	props += _square(rng, Vector2.ZERO, float(town.height), sc, "999", start.name, float(config.towns.square_radius), houses.size())
 	var people: Array = []
 	var mentor_home: Vector2 = door_spot(houses[0], 0) if not houses.is_empty() else Vector2(4.0, 0.0)
 	var mentor := _role_person(rng, config, sc.mentor, start, [mentor_home.x, mentor_home.y], float(town.height))
@@ -128,28 +138,40 @@ const HOME_GAP := 1.2
 
 
 static func _spread_homes(people: Array) -> void:
-	for sweep in 4:
-		var moved := false
-		for i in people.size():
-			for j in range(i + 1, people.size()):
-				var a: Dictionary = people[i]
-				var b: Dictionary = people[j]
-				if a.get("island") != b.get("island"):
-					continue
-				var pa := Vector2(a.home[0], a.home[1])
-				var pb := Vector2(b.home[0], b.home[1])
-				var d := pa.distance_to(pb)
-				if d >= HOME_GAP:
-					continue
-				var away := (pb - pa).normalized() if d > 0.01 else Vector2.from_angle(j * 2.39996)
-				var to: Vector2 = pa + away * HOME_GAP
-				for s: Dictionary in b.get("routine", []):
-					if s.place[0] == b.home[0] and s.place[1] == b.home[1]:
-						s.place = [to.x, to.y]
-				b.home = [to.x, to.y]
-				moved = true
-		if not moved:
-			return
+	# One pass: each person, in order, takes the nearest free spot round their home (a spiral), so pushes never swing back and forth.
+	var placed := {}  # island -> Array[Vector2]
+	var houses := {}  # island -> the lived-in houses (a spot must never be inside one)
+	for b: Dictionary in people:
+		if b.has("_house"):
+			var hs: Array = houses.get_or_add(str(b.get("island", "")), [])
+			if not hs.has(b._house):
+				hs.append(b._house)
+	for b: Dictionary in people:
+		var isl: String = str(b.get("island", ""))
+		var taken: Array = placed.get_or_add(isl, [])
+		var home := Vector2(b.home[0], b.home[1])
+		var to := home
+		var k := 0
+		var in_house := func(p: Vector2) -> bool:
+			return houses.get(isl, []).any(func(h: Dictionary) -> bool: return _inside_house(h, p))
+		while k < 400 and (taken.any(func(t: Vector2) -> bool: return t.distance_to(to) < HOME_GAP) or (k > 0 and in_house.call(to))):
+			k += 1
+			to = home + Vector2.from_angle(k * 2.39996) * HOME_GAP * 0.5 * sqrt(float(k))
+		taken.append(to)
+		if to != home:
+			for s: Dictionary in b.get("routine", []):
+				if s.place[0] == b.home[0] and s.place[1] == b.home[1]:
+					s.place = [to.x, to.y]
+			b.home = [to.x, to.y]
+
+
+## Is `p` inside house `h` (its footprint plus 0.6 m)?
+static func _inside_house(h: Dictionary, p: Vector2) -> bool:
+	var d := p - Vector2(h.pos[0], h.pos[1])
+	if d.length() > 12.0:
+		return false
+	var front := Vector2(sin(deg_to_rad(float(h.rot))), cos(deg_to_rad(float(h.rot))))
+	return absf(d.dot(front)) < float(h.size[2]) / 2.0 + 0.6 and absf(d.dot(front.orthogonal())) < float(h.size[0]) / 2.0 + 0.6
 
 
 ## A character's stats for one of the many (a population row, src/bridge/PopulationBridge.cs Person()): the same
@@ -261,11 +283,12 @@ static func _coast(ground: RefCounted, center: Vector2, dir: Vector2, radius: fl
 ## edge_range [min, max]: the island's shore must be that many metres from the origin (the first island).
 static func _free_spot(rng: RandomNumberGenerator, config: Dictionary, taken: Array, edge_range: Array = []) -> Dictionary:
 	for attempt in 300:
-		var r := rng.randf_range(config.island_radius[0], config.island_radius[1])
+		var size: String = config.first_island if not edge_range.is_empty() else _weighted(rng, config.island_sizes)  # a modest first island
+		var span: Array = config.island_sizes[size].radius
+		var r := rng.randf_range(span[0], span[1])
 		var limit: float = config.world_radius - r
 		var pos := Vector2(rng.randf_range(-limit, limit), rng.randf_range(-limit, limit))
 		if not edge_range.is_empty():
-			r = rng.randf_range(config.island_radius[0], config.island_radius[0] * 2.0)  # a modest first island
 			pos = Vector2.from_angle(rng.randf() * TAU) * (taken[0].radius + rng.randf_range(edge_range[0], edge_range[1]) + r)
 		if pos.length() > limit:
 			continue
@@ -275,8 +298,16 @@ static func _free_spot(rng: RandomNumberGenerator, config: Dictionary, taken: Ar
 				clear = false
 				break
 		if clear:
-			return {"pos": pos, "radius": r}
+			return {"pos": pos, "radius": r, "size": size}
 	return {}
+
+
+## A weighted pick from {name: weight}.
+static func _weighted_n(rng: RandomNumberGenerator, table: Dictionary) -> String:
+	var wrapped := {}
+	for k: String in table:
+		wrapped[k] = {"weight": table[k]}
+	return _weighted(rng, wrapped)
 
 
 static func _weighted(rng: RandomNumberGenerator, table: Dictionary) -> String:
@@ -311,25 +342,45 @@ static func culture(config: Dictionary, biome: String, island_seed: int) -> Stri
 
 ## A settlement's streets, signs and houses (src/sim/town_plan.gd), added to `props`; the town remembers its plan,
 ## street names, districts and street spots (where people stand about). Returns the houses, nearest the middle first.
-static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dictionary, tag: String, look: Dictionary, props: Array) -> Array:
+## inland + bare (the coastal town): if the town came out bigger than planned (walls, a crowded network), it moves
+## inland by as much, so its flattened ground still stops at the shore and the dock.
+static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dictionary, tag: String, look: Dictionary, props: Array, inland := Vector2.ZERO, bare: RefCounted = null) -> Array:
 	var at := Vector2(town.pos[0], town.pos[1])
-	var plan := TownPlan.make(rng, config.towns, look, at, float(town.radius), float(town.height), int(town.houses), town.get("kind", "town") == "town", tag)
+	var r0 := float(town.radius)
+	var plan := TownPlan.make(rng, config.towns, look, at, float(town.radius), float(town.height), int(town.houses), town.get("kind", "town") == "town", tag, town.get("exits", []))
+	town.erase("exits")
+	if inland != Vector2.ZERO and float(plan.radius) > r0 + 0.5:
+		var delta: Vector2 = inland * (float(plan.radius) - r0)
+		var base := float(town.height)
+		town.pos = [at.x + delta.x, at.y + delta.y]
+		TownPlan.shift(plan, delta, maxf(bare.height(town.pos[0], town.pos[1]), 2.5) - base)
 	town.plan = plan.plan
+	town.walled = plan.walled
+	town.gates = plan.gates
+	town.hill = plan.hill
+	town.height = plan.height
+	town.radius = plan.radius
+	town.square_r = plan.square_r
+	town.rank = TownPlan.rank(config.towns, int(town.houses))
+	town.name = _town_name(rng, config, town.rank)
 	town.streets = plan.street_names
 	town.districts = plan.districts
 	town.spots = plan.spots
 	town.streets_key = tag  # world_gen.street_at() finds its streets by this
 	props.append_array(plan.streets)
 	props.append_array(plan.signs)
+	props.append_array(plan.walls)
 	props.append_array(plan.houses)
 	return plan.houses
 
 
-## Where someone living in house `h` stands outside: in front of its door (local +Z), housemates side by side.
+## Where someone living in house `h` stands outside: in front of its door (local +Z), housemates beside and behind.
 static func door_spot(h: Dictionary, slot: int) -> Vector2:
 	var front := Vector2(sin(deg_to_rad(float(h.rot))), cos(deg_to_rad(float(h.rot))))
-	var door: Vector2 = Vector2(h.pos[0], h.pos[1]) + front * (float(h.size[2]) / 2.0 + 1.6)
-	return door + front.orthogonal() * 1.4 * ceilf(slot / 2.0) * (1.0 if slot % 2 == 1 else -1.0)
+	# Three abreast, one row behind another, right before the door (a house is at least 4.6 m wide: never in front of a neighbour's).
+	var out := 1.6 + 1.25 * (slot / 3)
+	var col: float = [0.0, 1.3, -1.3][slot % 3]
+	return Vector2(h.pos[0], h.pos[1]) + front * (float(h.size[2]) / 2.0 + out) + front.orthogonal() * col
 
 
 ## Phase 1.6 D6: a town's last house stands empty, for sale (a sign by its door). Nobody lives there.
@@ -340,28 +391,37 @@ static func _for_sale(houses: Array, island_name: String) -> void:
 
 
 ## A town's square: market stalls round a well, and the notice board (wanted posters, D5).
-static func _square(rng: RandomNumberGenerator, town: Vector2, y: float, kind: Dictionary, island_i: int, island_name: String, sq: float) -> Array:
+static func _square(rng: RandomNumberGenerator, town: Vector2, y: float, kind: Dictionary, tag: String, island_name: String, sq: float, houses: int) -> Array:
 	var well: Vector2 = town + Vector2(sq * 0.3, sq * 0.3)  # the very middle stays free: you arrive there
 	var board: Vector2 = town + Vector2(-sq * 0.3, sq * 0.3)
-	var out: Array = [{"type": "tower", "name": "GenWell%d" % island_i, "pos": [well.x, well.y], "y": y, "radius": 0.9, "height": 0.9, "color": "#8a8a80", "roof": "#6b4423"},
-		{"type": "board", "name": "GenBoard%d" % island_i, "pos": [board.x, board.y], "y": y, "rot": rad_to_deg(atan2(town.x - board.x, town.y - board.y)), "island": island_name}]
-	var n := rng.randi_range(kind.stalls[0], kind.stalls[1])
+	var out: Array = [{"type": "tower", "name": "GenWell%s" % tag, "pos": [well.x, well.y], "y": y, "radius": 0.9, "height": 0.9, "color": "#8a8a80", "roof": "#6b4423"},
+		{"type": "board", "name": "GenBoard%s" % tag, "pos": [board.x, board.y], "y": y, "rot": rad_to_deg(atan2(town.x - board.x, town.y - board.y)), "island": island_name}]
+	var n := mini(rng.randi_range(kind.stalls[0], kind.stalls[1]), 1 + houses / 5)  # a village's square: a stall or two
 	for k in n:
 		var p: Vector2 = town + Vector2.from_angle(TAU * k / maxf(n, 1) + 0.6) * sq * 0.68
-		out.append({"type": "stall", "name": "GenStall%d_%d" % [island_i, k], "pos": [p.x, p.y], "y": y, "size": [3.2, 2.4, 2.0],
+		out.append({"type": "stall", "name": "GenStall%s_%d" % [tag, k], "pos": [p.x, p.y], "y": y, "size": [3.2, 2.4, 2.0],
 			"rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y)), "color": "#9c7b5b", "roof": ["#c0392b", "#e0b040", "#2980b9", "#ecf0f1"][rng.randi() % 4]})
 	return out
 
 
-## Room for this many houses: the square plus rings of them.
+## Room for this many houses: the square plus ~170 m2 a house (its lot and its share of the streets), with slack.
 static func _town_radius(houses: int) -> float:
-	return 26.0 + 4.5 * houses  # real scale: a square 28 m across, room for streets round it (src/sim/town_plan.gd)
+	return 24.0 + 1.7 * sqrt(houses * 170.0 / PI)  # 10 houses: 63 m, 60: 121 m, 150: 177 m
+
+
+## A settlement's name: a made-up word and an ending that fits its size ("Korvaton", "Saluport City").
+static func _town_name(rng: RandomNumberGenerator, config: Dictionary, rank: String) -> String:
+	var word := ""
+	for s in rng.randi_range(2, 3):
+		word += config.syllables[rng.randi() % config.syllables.size()]
+	var ends: Array = config.towns.settlement_words.get(rank, [""])
+	return word.capitalize() + String(ends[rng.randi() % ends.size()])
 
 
 ## An inland spot for a hamlet: on dry, not too high ground, away from the island's other settlements.
-static func _hamlet_spot(rng: RandomNumberGenerator, ground: RefCounted, island: Dictionary, t: Dictionary) -> Dictionary:
+static func _hamlet_spot(rng: RandomNumberGenerator, ground: RefCounted, island: Dictionary, size: Dictionary) -> Dictionary:
 	var center := Vector2(island.pos[0], island.pos[1])
-	var houses := rng.randi_range(t.hamlet.houses[0], t.hamlet.houses[1])
+	var houses := rng.randi_range(size.houses[0], size.houses[1])
 	var r := _town_radius(houses)
 	for attempt in 40:
 		var p: Vector2 = center + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, float(island.radius) * 0.7)
@@ -369,11 +429,11 @@ static func _hamlet_spot(rng: RandomNumberGenerator, ground: RefCounted, island:
 		if h < 3.0 or h > 1.5 + float(island.peak) * 0.6:
 			continue
 		var clear := true
-		for o: Dictionary in island.towns:
-			if p.distance_to(Vector2(o.pos[0], o.pos[1])) < r + float(o.radius) + 120.0:
+		for o: Dictionary in island.towns:  # flattened grounds (1.6 radii, a town may still grow) never meet
+			if p.distance_to(Vector2(o.pos[0], o.pos[1])) < (r * 1.4 + 14.0 + float(o.radius)) * 1.6 + 20.0:
 				clear = false
 		if clear:
-			return {"pos": [p.x, p.y], "radius": r, "height": h, "kind": "hamlet", "houses": houses}
+			return {"pos": [p.x, p.y], "radius": r, "height": h, "kind": size.kind, "houses": houses}
 	return {}
 
 

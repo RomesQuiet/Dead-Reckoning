@@ -548,7 +548,7 @@ func street_at(p: Vector3) -> String:
 			var best_d := INF
 			for prop: Dictionary in _streets.get(town.get("streets_key", ""), []):
 				var d := at.distance_to(Geometry2D.get_closest_point_to_segment(at, Vector2(prop.from[0], prop.from[1]), Vector2(prop.to[0], prop.to[1])))
-				if d < float(prop.width) / 2.0 + 1.5 and d < best_d:
+				if d < float(prop.width) / 2.0 + 2.5 and d < best_d:  # (front doors are a step off the street)
 					best_d = d
 					best = prop.street
 			var district := TownPlan.district_at(town.get("districts", []), c, at)
@@ -558,6 +558,30 @@ func street_at(p: Vector3) -> String:
 				var square: Array = town.get("streets", []).filter(func(n: String) -> bool: return n.ends_with("Square") or n.ends_with("Plaza"))
 				return (square[0] if not square.is_empty() else tr("Town square")) + (", " + district if district != "" else "")
 	return ""
+
+
+## The settlement a point is in (town, village, hamlet: its dict in world.islands[*].towns), or {}.
+func town_at(p: Vector3) -> Dictionary:
+	var at := Vector2(p.x, p.z)
+	for isl: Dictionary in world.get("islands", []):
+		if at.distance_to(Vector2(isl.pos[0], isl.pos[1])) > float(isl.radius):
+			continue
+		for town: Dictionary in isl.get("towns", []):
+			if at.distance_to(Vector2(town.pos[0], town.pos[1])) < float(town.radius) + 10.0:
+				return town
+	return {}
+
+
+## How a local tells you where a spot is: its street (they know their town's streets, the signs name them) and
+## the town if it's another one, or a compass side and distance from `from` when it's off the streets.
+func directions(from: Vector3, to: Vector3) -> String:
+	var street := street_at(to)
+	var town := town_at(to)
+	if street != "":
+		var other: bool = town.get("name", "") != "" and town.get("name", "") != town_at(from).get("name", "")
+		return (tr("on %s") % street) + ((" " + tr("in %s") % town.name) if other else "")
+	var d := Vector2(to.x - from.x, to.z - from.z)
+	return tr("about %d metres %s of here") % [int(round(d.length() / 10.0)) * 10, WorldGen.compass(d)]
 
 
 ## The island a point is ON (inside its shore radius), or "" at sea.
