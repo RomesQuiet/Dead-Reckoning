@@ -80,6 +80,8 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 				_for_sale(houses, island.name)
 			var homes := houses.filter(func(h: Dictionary) -> bool: return not h.get("for_sale", false))
 			for p in _household_count(rng, kind, homes.size()):
+				if people.size() - first_here >= int(config.get("named_per_island", 24)):
+					break  # the rest live as population rows (bodies near you): a body each at load cost 80 ms per person
 				var forced := "navigator" if i == 0 and k == 0 and p == 0 else ""
 				people.append(_person(rng, config, kind, island, homes, town, people.size(), forced))
 		_families(rng, config, people, first_here)
@@ -282,9 +284,9 @@ static func _coast(ground: RefCounted, center: Vector2, dir: Vector2, radius: fl
 
 ## edge_range [min, max]: the island's shore must be that many metres from the origin (the first island).
 static func _free_spot(rng: RandomNumberGenerator, config: Dictionary, taken: Array, edge_range: Array = []) -> Dictionary:
-	for attempt in 300:
-		var size: String = config.first_island if not edge_range.is_empty() else _weighted(rng, config.island_sizes)  # a modest first island
-		var span: Array = config.island_sizes[size].radius
+	var size: String = config.first_island if not edge_range.is_empty() else _weighted(rng, config.island_sizes)  # a modest first island
+	var span: Array = config.island_sizes[size].radius
+	for attempt in 300:  # the size stays: only the spot is retried (redrawing it each try left the sea full of islets)
 		var r := rng.randf_range(span[0], span[1])
 		var limit: float = config.world_radius - r
 		var pos := Vector2(rng.randf_range(-limit, limit), rng.randf_range(-limit, limit))

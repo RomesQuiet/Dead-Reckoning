@@ -20,6 +20,8 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
+- **Bigger islands, more of them, land like AC Odyssey** (2026-12-04: "bigger and more of them", "the map like AC Odyssey's", then "the amount of LAND should be the same"). ✅ Built: islet 300-600 m radius .. huge 3000-4200, 26-34 islands, sea 20 km radius, ~200-290 km2 of land per world (Odyssey's often-quoted ~256 km2; not verified).
+- **Islands of every form and terrain** (2026-12-04: "the most variable forms and terrains and mountains and plains"). ✅ Built: 6 shapes (round, long, twin, crescent with a bay, ragged coves, spine) x 6 styles (hills, mountain ranges, plains, plateaus/mesas, volcano with crater, mixed mountains + plains). Not yet: rivers, lakes, cliffs at the coast, caves.
 - **A world of about 1,000,000 people** (2026-12-04, "almost 1000000 in the entire world, less for now"): the whole world should hold close to a million people eventually; for now fewer, but never only a thousand. Status: island head counts raised (data/worldgen.json "regions"); the cap `POPULATION_MAX` (20,000, world_gen.gd) still limits it; reaching 1M needs a scaling check (memory, tick time) on the low-end PC.
 Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP) · 💭 later / not scheduled.
 

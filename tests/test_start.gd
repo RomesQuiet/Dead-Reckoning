@@ -98,7 +98,7 @@ func run() -> void:
 
 	# The storm wall: sail into it and it throws you back, battering the hull.
 	var hull_before: float = boat.hull
-	boat.global_position = Vector3(5950, boat.global_position.y, 0)
+	boat.global_position = Vector3(20450, boat.global_position.y, 0)
 	boat.rotation.y = -PI / 2  # bow toward +X, into the storm
 	boat.moored = false
 	boat.driver = player
@@ -107,4 +107,4 @@ func run() -> void:
 	Input.action_release("move_forward")
 	boat.driver = null
 	var r := Vector2(boat.global_position.x, boat.global_position.z).length()
-	check(r < 6000.0 and boat.hull < hull_before, "the storm wall throws the boat back and damages it (r=%.0f, hull %d)" % [r, boat.hull])
+	check(r < 20500.0 and boat.hull < hull_before, "the storm wall throws the boat back and damages it (r=%.0f, hull %d)" % [r, boat.hull])

@@ -712,7 +712,7 @@ func _follow(p: Vector3) -> void:
 		_far_sea.global_position = Vector3(snappedf(p.x, 4.0), -0.4, snappedf(p.z, 4.0))
 	var wall := get_node_or_null("StormWall") as Node3D
 	if wall:
-		wall.visible = Vector2(p.x, p.z).length() > 3500.0  # from far inside it only showed as odd pale panels in the fog
+		wall.visible = Vector2(p.x, p.z).length() > 18000.0  # from far inside it only showed as odd pale panels in the fog
 
 
 ## The barrier at the edge of the world: a dark wall of storm all round the sea (boat.gd pushes you back).
@@ -720,8 +720,8 @@ func _make_storm_wall() -> void:
 	var wall := MeshInstance3D.new()
 	wall.name = "StormWall"
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 6000.0
-	cyl.bottom_radius = 6000.0
+	cyl.top_radius = 20500.0
+	cyl.bottom_radius = 20500.0
 	cyl.height = 600.0
 	cyl.radial_segments = 128
 	cyl.cap_top = false

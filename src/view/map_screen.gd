@@ -203,7 +203,7 @@ func _to_screen(p: Vector2) -> Vector2:
 	var center := Vector2.ZERO
 	if ZOOMS[_zoom] > 1.0 and player:
 		center = Vector2(player.global_position.x, player.global_position.z)
-	var scale: float = r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom]
+	var scale: float = r.size.x / (2.0 * 20700.0) * ZOOMS[_zoom]
 	return r.get_center() + (p - center) * scale
 
 
@@ -215,9 +215,9 @@ func _draw() -> void:
 	draw_rect(r, SEA)
 	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), PARCH)  # the page for the lists
 	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), BRASS, false, 3.0)
-	draw_arc(_to_screen(Vector2.ZERO), 6000.0 * r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom], 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
+	draw_arc(_to_screen(Vector2.ZERO), 20500.0 * r.size.x / (2.0 * 20700.0) * ZOOMS[_zoom], 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
 	var font := get_theme_default_font()
-	var scale: float = r.size.x / (2.0 * 6200.0) * ZOOMS[_zoom]
+	var scale: float = r.size.x / (2.0 * 20700.0) * ZOOMS[_zoom]
 	for i in places.size():
 		var p: Dictionary = places[i]
 		var c := _to_screen(p.center)

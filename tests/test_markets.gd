@@ -31,10 +31,10 @@ func run() -> void:
 		coins = Trade.buy(items, "cutlass", region, coins, bag)
 	var after: int = Trade.price(items, "cutlass", region)
 	check(after > first * 1.3, "buy 8 cutlasses and the next one costs more: iron is scarce now (%d -> %d coins)" % [first, after])
-	# A famine: food runs out, its price soars, and people leave other trades to fish and farm (on the smallest island
-	# with 50+ people: a near-deserted islet has nobody to change jobs, a city takes minutes to starve).
-	region = gen.ledger.values().filter(func(r: Dictionary) -> bool: return r.get("id", "") != "start" and float(r.population) >= 50.0) \
-		.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return a if float(a.population) <= float(b.population) else b)
+	# A famine: food runs out, its price soars, and people leave other trades to fish and farm (on the busiest island:
+	# small ones get only a handful of population rows under POPULATION_MAX, so one person changing job swings the share).
+	region = gen.ledger.values().filter(func(r: Dictionary) -> bool: return r.get("id", "") != "start") \
+		.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return a if float(a.population) >= float(b.population) else b)
 	var name: String = region.name
 	var food_jobs := func() -> float:
 		var mix: Dictionary = gen.population.Shares().get(name, {})

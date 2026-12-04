@@ -40,7 +40,11 @@ func run() -> void:
 	var news: Array = regions.values().reduce(func(acc: Array, r: Dictionary) -> Array: return acc + r.news, [])
 	check(news.any(func(n: Dictionary) -> bool: return n.kind == "raid"), "raids are island news: \"%s\"" % news.filter(func(n: Dictionary) -> bool: return n.kind == "raid")[0].text if news.any(func(n: Dictionary) -> bool: return n.kind == "raid") else "-")
 	# Revolt: an angry island with a weak garrison falls to the rebels.
-	var target: Dictionary = ruled[0]
+	var target: Dictionary = ruled[0]  # a kingdom's island: pirates refill their strength by raiding in the same day
+	for r: Dictionary in ruled:
+		if state.factions.get(r.control, {}).get("kind", "") == "kingdom":
+			target = r
+			break
 	target.unrest = true
 	target.mood = 0.1
 	target.population = 5000

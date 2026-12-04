@@ -155,16 +155,17 @@ func _nearest(origin: Vector2) -> int:
 func _far_view(i: int) -> void:
 	var isl: Dictionary = terrain.islands[i]
 	var size: float = float(isl.radius) * Terrain.BOUND * 2.0
-	var n := int(ceil(size / FAR_STEP))
+	var step := maxf(FAR_STEP, size / 160.0)  # big islands: coarser (seen from afar anyway), so loading stays quick
+	var n := int(ceil(size / step))
 	var origin := Vector2(isl.pos[0], isl.pos[1]) - Vector2(size, size) / 2.0
 	var heights := PackedFloat32Array()
 	heights.resize((n + 1) * (n + 1))
 	for iz in n + 1:
 		for ix in n + 1:
-			heights[iz * (n + 1) + ix] = terrain.height(origin.x + ix * FAR_STEP, origin.y + iz * FAR_STEP)
+			heights[iz * (n + 1) + ix] = terrain.height(origin.x + ix * step, origin.y + iz * step)
 	var mi := MeshInstance3D.new()
 	mi.name = "Far_%s" % str(isl.name).replace(" ", "_")
-	mi.mesh = _grid_mesh(heights, n, FAR_STEP, -FAR_SINK, i, origin)
+	mi.mesh = _grid_mesh(heights, n, step, -FAR_SINK, i, origin)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.position = Vector3(origin.x, 0.0, origin.y)

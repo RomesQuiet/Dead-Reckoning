@@ -123,7 +123,7 @@ func run() -> void:
 	if leaver:
 		var town: Dictionary = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name == good.name)[0].towns[0]
 		var new_home: Vector2 = Vector2(leaver._routine[0].place[0], leaver._routine[0].place[1])
-		check(new_home.distance_to(Vector2(town.pos[0], town.pos[1])) < 40.0, "their new routine is in the new island's town")
+		check(new_home.distance_to(Vector2(town.pos[0], town.pos[1])) < float(town.radius) + 10.0, "their new routine is in the new island's town (%.0f m from its middle, town radius %.0f)" % [new_home.distance_to(Vector2(town.pos[0], town.pos[1])), float(town.radius)])
 		check(leaver.life_log.any(func(e: Dictionary) -> bool: return e.text.begins_with("left %s for %s" % [bad.name, good.name])), "their diary says why they left")
 		var saves: Node = root.get_node("SaveGame")
 		saves.save_game()

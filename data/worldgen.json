@@ -1,8 +1,10 @@
 {
-	"_about": "World seed (S7 + M2.1 big islands): src/sim/worldgen.gd turns a seed into islands (terrain: src/sim/terrain.gd), their town, props and people. Same seed = same world. Sizes in metres: island_sizes (islet 150-300 m radius .. huge 1600-2200) is drawn first, then a template that lists that size (deserted islets up to whole city islands, developer 2026-12-04). 'reserved' = the hand-made starter islands [x, z, radius] around the origin. Islands fit inside 'world_radius' (the sea boats can sail).",
+	"_about": "World seed (S7 + M2.1 big islands): src/sim/worldgen.gd turns a seed into islands (terrain: src/sim/terrain.gd), their town, props and people. Same seed = same world. Sizes in metres: island_sizes (islet 300-600 m radius .. huge 3000-4200, developer 2026-12-04: bigger islands and more of them) is drawn first, then a template that lists that size (deserted islets up to whole city islands, developer 2026-12-04). 'reserved' = the hand-made starter islands [x, z, radius] around the origin. Islands fit inside 'world_radius' (the sea boats can sail).",
+	"named_per_island": 24,
+	"_named_per_island": "At most this many named people (full characters, Living rules, a body from the start) per island; everyone else is a population row (src/bridge/PopulationBridge.cs) that gets a body near you.",
 	"island_count": [
-		6,
-		9
+		26,
+		34
 	],
 	"peak_share": [
 		0.04,
@@ -10,7 +12,7 @@
 	],
 	"dock_length": 40,
 	"gap": 150,
-	"world_radius": 8000,
+	"world_radius": 20000,
 	"reserved": [
 		[
 			40,
@@ -2218,38 +2220,38 @@
 	"island_sizes": {
 		"islet": {
 			"radius": [
-				150,
-				300
-			],
-			"weight": 2
-		},
-		"small": {
-			"radius": [
 				300,
 				600
 			],
-			"weight": 3
+			"weight": 1
+		},
+		"small": {
+			"radius": [
+				600,
+				1200
+			],
+			"weight": 2
 		},
 		"medium": {
 			"radius": [
-				600,
-				1100
+				1200,
+				2000
 			],
 			"weight": 3
 		},
 		"large": {
 			"radius": [
-				1100,
-				1600
+				2000,
+				3000
 			],
-			"weight": 2
+			"weight": 3
 		},
 		"huge": {
 			"radius": [
-				1600,
-				2200
+				3000,
+				4200
 			],
-			"weight": 1.2
+			"weight": 2
 		}
 	},
 	"first_island": "small",
