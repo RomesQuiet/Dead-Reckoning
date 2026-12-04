@@ -179,7 +179,7 @@ func run() -> void:
 	await wait(60)
 	var down: float = top - player.global_position.y
 	var hud: Node = get_first_node_in_group("hud")
-	check(player.diving and down > player.DIVE_SPEED * 0.8 and player.breath < 1.0 and (hud == null or hud._breath_bar.visible),
+	check(player.diving and down > player.DIVE_SPEED * 0.8 and player.breath < 1.0 and (hud == null or hud.frame.breath_visible),
 		"hold dive: you swim down (%.2f m in 1 s) and hold your breath (%.0f%% left, the breath bar shows)" % [down, player.breath * 100.0])
 	Input.action_release("dive")
 	Input.action_press("jump")

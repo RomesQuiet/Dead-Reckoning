@@ -89,6 +89,7 @@ func _fetch(spec: Dictionary) -> void:
 	_download = HTTPRequest.new()
 	_download.use_threads = true
 	_download.download_file = spec.model + ".part"
+	_download.set_meta("bytes", spec.bytes)
 	add_child(_download)
 	download = "0%"
 	if _download.request(spec.url) != OK:
@@ -114,8 +115,8 @@ func _fetch(spec: Dictionary) -> void:
 
 
 func _process(_delta: float) -> void:
-	if _download and _download.get_body_size() > 0:
-		download = "%d%%" % (100 * _download.get_downloaded_bytes() / _download.get_body_size())
+	if _download:  # (Hugging Face's redirect hides the size: get_body_size() stays -1, so use the size we expect)
+		download = "%d%%" % (100 * _download.get_downloaded_bytes() / maxi(1, int(_download.get_meta("bytes"))))
 
 
 ## The downloaded `<model>.part` is kept only if its size and SHA-256 match the data (trust boundary: it came from

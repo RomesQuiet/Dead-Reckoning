@@ -1,0 +1,344 @@
+extends Control
+## The HUD the developer sketched (2026-12-04), drawn in code: minimalist baroque pirate = leather strips, brass edges, scroll ends.
+##   top left   level circle + health bar (glows when low) + thin XP bar, settings hint, mission tracker under it
+##   top centre where you are + day / year / hour
+##   top right  flag circle (faction / marine post), coins, bounty, danger of what you can see
+##   centre     aim dot; floating markers for mission points and things you can use
+##   bottom     stamina (attacks cost it), mode circles (combat / magic / sword / weapon), 8-slot attack list (key + name) at the right
+## Reads the player every frame; owns no game state (hud.gd makes it and feeds it `hud`).
+## Combat widgets hide while the game is paused (conversations): the talk box takes the bottom.
+
+const UiTheme := preload("res://src/view/ui_theme.gd")
+const Atlas := preload("res://src/sim/atlas.gd")
+const Progression := preload("res://src/sim/progression.gd")
+
+const LEATHER := UiTheme.LEATHER
+const BRASS := UiTheme.BRASS
+const GOLD := UiTheme.BRASS_LIGHT
+const TEXT := UiTheme.TEXT
+const DIM := UiTheme.DIM
+const SLOTS := 8
+const DANGER_SEE := 40.0  ## metres: hostile people you can see count towards the island's danger bar
+
+var hud: Control  ## hud.gd: the street you stand on + your ranks
+var hp_value := 0  ## what the bar shows (tests read it)
+var breath_visible := false
+var _trail := 1.0  ## pale "you just lost this" part of the health bar, eases down
+var _danger := 0.0
+var _t := 0.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	hp_value = player.health.current
+	breath_visible = player.breath < 0.999 and not get_tree().paused
+	var frac := float(player.health.current) / maxf(float(player.health.maximum), 1.0)
+	_trail = frac if frac >= _trail else maxf(frac, _trail - delta * 0.35)
+	var hostile := 0
+	for e: Node3D in get_tree().get_nodes_in_group("enemy"):  # only what you can see: the information rule
+		if not e.knocked_out and e.global_position.distance_to(player.global_position) < DANGER_SEE:
+			hostile += 1
+	_danger = move_toward(_danger, clampf(hostile / 4.0, 0.0, 1.0), delta * 0.5)
+	queue_redraw()
+
+
+## The key (or pad button) of an action, for prompts and the attack list: "E", "T"... or the pad's face button.
+func key(action: String) -> String:
+	if not Input.get_connected_joypads().is_empty():
+		for e in InputMap.action_get_events(action):
+			if e is InputEventJoypadButton:
+				return ["A", "B", "X", "Y"][clampi(e.button_index, 0, 3)] if e.button_index < 4 else ("LB" if e.button_index == JOY_BUTTON_LEFT_SHOULDER else ("RB" if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else "•"))
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey:
+			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode).replace("Escape", "Esc").replace("Quoteleft", "`")
+	return "?"
+
+
+# ---------------------------------------------------------------- drawing helpers
+
+func _title() -> Font:
+	return get_theme_font("font", "Title")
+
+
+func _body() -> Font:
+	return get_theme_default_font()
+
+
+## Text with a dark outline (readable over the 3D world). align + width: CENTER/RIGHT need a box width.
+func _text(font: Font, pos: Vector2, s: String, size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
+	draw_string_outline(font, pos, s, align, width, size, 5, Color(0, 0, 0, 0.8))
+	draw_string(font, pos, s, align, width, size, color)
+
+
+func _ctext(font: Font, center: Vector2, s: String, size: int, color: Color) -> void:
+	_text(font, Vector2(center.x - 150.0, center.y), s, size, color, HORIZONTAL_ALIGNMENT_CENTER, 300.0)
+
+
+func _strip(r: Rect2, alpha: float = 0.82, edge: float = 2.0) -> void:
+	draw_rect(r, Color(LEATHER, alpha))
+	draw_rect(r, BRASS, false, edge)
+
+
+func _bar(r: Rect2, frac: float, fill: Color, curls: int = 3, stripes: bool = false) -> void:
+	draw_rect(r, Color(LEATHER, 0.88))
+	var f := Rect2(r.position + Vector2(2, 2), Vector2((r.size.x - 4.0) * clampf(frac, 0.0, 1.0), r.size.y - 4.0))
+	draw_rect(f, fill)
+	draw_line(f.position + Vector2(0, 1), f.position + Vector2(f.size.x, 1), Color(1, 1, 1, 0.3), 1.0)
+	if stripes:  # the stamina rope: slanted ticks across the fill
+		var x := f.position.x
+		while x + r.size.y - 4.0 < f.end.x:
+			draw_line(Vector2(x, f.end.y), Vector2(x + f.size.y, f.position.y), Color(0, 0, 0, 0.22), 1.0)
+			x += 9.0
+	draw_rect(r, BRASS, false, 2.0)
+	var cr := r.size.y * 0.6
+	if curls & 1:
+		UiTheme.curl(self, Vector2(r.position.x, r.get_center().y), -1.0, cr)
+	if curls & 2:
+		UiTheme.curl(self, Vector2(r.end.x, r.get_center().y), 1.0, cr)
+
+
+func _disc(c: Vector2, r: float, ring: Color = BRASS, alpha: float = 0.9) -> void:
+	draw_circle(c, r, Color(LEATHER, alpha))
+	draw_arc(c, r, 0.0, TAU, 48, ring, 3.0, true)
+	draw_arc(c, r - 5.0, 0.0, TAU, 48, Color(ring, 0.45), 1.0, true)
+
+
+func _n(i: int) -> String:  # 12345 -> "12,345"
+	var s := str(absi(i))
+	var out := ""
+	for k in s.length():
+		if k > 0 and (s.length() - k) % 3 == 0:
+			out += ","
+		out += s[k]
+	return ("-" if i < 0 else "") + out
+
+
+# ---------------------------------------------------------------- the HUD
+
+func _draw() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null or hud == null:
+		return
+	var paused := get_tree().paused
+	_markers(player)
+	_top_left(player)
+	_banner(player)
+	_top_right(player)
+	_mission()
+	if paused:
+		return
+	draw_circle(size / 2.0, 3.6, Color(0, 0, 0, 0.6))  # the aim
+	draw_circle(size / 2.0, 2.2, GOLD)
+	_bottom(player)
+
+
+func _top_left(player: Node) -> void:
+	var cc := Vector2(58, 58)
+	_disc(cc, 42.0)
+	_ctext(_body(), cc + Vector2(0, 13), str(Progression.level_for(player.xp)), 38, GOLD)
+	var maxhp := maxf(float(player.health.maximum), 1.0)
+	var frac := float(player.health.current) / maxhp
+	var hp := Rect2(106, 24, 300, 26)
+	var low: bool = frac < 0.3 and player.health.current > 0
+	if low:  # shines when low
+		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
+		draw_rect(hp.grow(4.0), Color(1.0, 0.25, 0.2, 0.18 + 0.4 * pulse), false, 5.0)
+	draw_rect(Rect2(hp.position + Vector2(2, 2), Vector2((hp.size.x - 4.0) * _trail, hp.size.y - 4.0)), Color(1.0, 0.85, 0.7, 0.55))
+	_bar(hp, frac, Color(1.0, 0.42, 0.32) if low else Color(0.78, 0.17, 0.15), 2)
+	_ctext(_body(), Vector2(hp.get_center().x, hp.position.y + 19), "%d / %d" % [player.health.current, player.health.maximum], 16, Color.WHITE)
+	var prog := Progression.progress(player.xp)
+	_bar(Rect2(116, 56, 280, 8), float(prog.x) / maxf(float(prog.y), 1.0), Color("#d9b24a"), 0)
+	if player.guard < 99.0 or player.stunned_left > 0.0 or player.blocking:
+		_bar(Rect2(116, 70, 200, 6), player.guard / 100.0, Color(0.9, 0.5, 0.5) if player.stunned_left > 0.0 else Color(0.3, 0.55, 0.95), 0)
+	# Settings and the two menu keys, small.
+	_gear(Vector2(24, 118), 10.0)
+	var row := "%s  %s %s  %s %s" % [key("pause"), tr("Menu"), "·", key("map"), tr("Map")] + "  ·  %s %s" % [key("inventory"), tr("Bag")]
+	_text(_body(), Vector2(42, 124), row, 15, DIM)
+	if player.points > 0:
+		_text(_body(), Vector2(14, 148), "+%d  %s" % [player.points, tr("points to spend (Menu > Character)")], 15, GOLD)
+
+
+func _gear(c: Vector2, r: float) -> void:
+	for i in 8:
+		var a := i * TAU / 8.0
+		draw_line(c + Vector2(cos(a), sin(a)) * r, c + Vector2(cos(a), sin(a)) * (r + 4.0), BRASS, 3.0)
+	draw_arc(c, r, 0.0, TAU, 24, BRASS, 3.0, true)
+	draw_circle(c, 3.0, BRASS)
+
+
+func _banner(player: Node) -> void:
+	var w := 380.0
+	var r := Rect2((size.x - w) / 2.0, 8.0, w, 62.0)
+	_strip(r, 0.78)
+	UiTheme.curl(self, Vector2(r.position.x, r.get_center().y), -1.0, 11.0)
+	UiTheme.curl(self, Vector2(r.end.x, r.get_center().y), 1.0, 11.0)
+	_ctext(_title(), Vector2(r.get_center().x, r.position.y + 29), _place(player), 28, GOLD)
+	UiTheme.diamond(self, Vector2(r.get_center().x, r.position.y + 37), 3.5, BRASS, BRASS)
+	var day: int = World.clock.day()
+	var h: float = World.clock.hour()
+	_ctext(_body(), Vector2(r.get_center().x, r.position.y + 55), "%s %d  ·  %s %d  ·  %02d:%02d" % [tr("Day"), (day - 1) % 365 + 1, tr("Year"), (day - 1) / 365 + 1, int(h), int(fmod(h, 1.0) * 60.0)], 17, TEXT)
+
+
+## Where you are: the street you stand on, else an island you've been to, else the sea.
+func _place(player: Node) -> String:
+	if hud._where != "":
+		return hud._where
+	var map := get_tree().get_first_node_in_group("map_screen")
+	if map != null:
+		var id: String = Atlas.place_at(map.places, Vector2(player.global_position.x, player.global_position.z))
+		if id != "" and id in World.visited:
+			return Atlas.by_id(map.places, id).name
+		if id == "":
+			return tr("Open sea")
+	return tr("Unknown shore")
+
+
+func _top_right(player: Node) -> void:
+	var cc := Vector2(size.x - 58.0, 58.0)
+	_disc(cc, 42.0)
+	_flag(player, cc)
+	var x := cc.x - 54.0  # right edge of the text column
+	var w := 240.0
+	_text(_body(), Vector2(x - w, 28), "%s %s" % [_n(player.coins), tr("coins")], 20, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var bounty := 0
+	for v: Variant in player.bounty.values():
+		bounty += int(v)
+	if bounty > 0:
+		_text(_body(), Vector2(x - w, 50), "%s %s" % [tr("Bounty"), _n(bounty)], 20, Color(1.0, 0.5, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var ranks: String = hud._memberships(player).strip_edges()
+	if ranks != "":
+		_text(_body(), Vector2(x - w, 70), ranks, 16, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var db := Rect2(x - 200.0, 82.0, 200.0, 9.0)  # danger: how aggressive what you can see is
+	_bar(db, _danger, Color(0.35, 0.7, 0.35).lerp(Color(0.85, 0.15, 0.1), _danger), 3)
+	_text(_body(), Vector2(x - w, 114), tr("Danger"), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
+
+
+## The flag of the first crew you joined (its colour), else a plain white one; a dark crew's flag gets a skull dot.
+func _flag(player: Node, cc: Vector2) -> void:
+	var col := Color("#e8dfc6")
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen != null and not player.member_of.is_empty() and gen.politics.factions.has(player.member_of[0]):
+		col = Color(str(gen.politics.factions[player.member_of[0]].get("color", "#e8dfc6")))
+	draw_line(cc + Vector2(-12, 20), cc + Vector2(-12, -22), BRASS, 3.0)
+	var pts := PackedVector2Array([cc + Vector2(-10, -22), cc + Vector2(22, -13), cc + Vector2(-10, -3)])
+	draw_colored_polygon(pts, col)
+	pts.append(pts[0])
+	draw_polyline(pts, Color(GOLD, 0.8), 1.5)
+	if col.v < 0.3:
+		draw_circle(cc + Vector2(2, -13), 3.0, Color.WHITE)
+
+
+## The mission tracker, under the menu hint: what you were told to do (quests + favours + your job).
+func _mission() -> void:
+	var raw := (Quests.log_text() + Errands.log_text()).strip_edges()
+	if raw == "":
+		return
+	var font := _body()
+	var width := 300.0
+	var body := raw.replace("•", "◆")
+	var h: float = font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 17).y
+	var r := Rect2(14, 170, width + 24.0, h + 46.0)
+	_strip(r, 0.7, 1.5)
+	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), tr("Mission"), 22, GOLD)
+	draw_line(r.position + Vector2(12, 33), r.position + Vector2(r.size.x - 12, 33), Color(BRASS, 0.8), 1.0)
+	draw_multiline_string_outline(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, 4, Color(0, 0, 0, 0.8))
+	draw_multiline_string(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, TEXT)
+
+
+## Floating marks in the world: where a mission points, and things you can use close by (bed, chest, sign...).
+func _markers(player: Node3D) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for m: Dictionary in Quests.markers():
+		_marker(cam, player, m.pos + Vector3(0, 3.2, 0), str(m.name), true)
+	for n: Node3D in get_tree().get_nodes_in_group("interactable"):
+		var d := Vector2(n.global_position.x - player.global_position.x, n.global_position.z - player.global_position.z).length()
+		if d < 10.0 and absf(n.global_position.y - player.global_position.y) < 2.5:
+			_marker(cam, player, n.global_position + Vector3(0, 1.0, 0), tr(str(n.get_meta("kind", "")).capitalize()), false)
+
+
+func _marker(cam: Camera3D, player: Node3D, pos: Vector3, label: String, mission: bool) -> void:
+	if cam.is_position_behind(pos):
+		return
+	var p := cam.unproject_position(pos)
+	if not Rect2(Vector2(24, 24), size - Vector2(48, 48)).has_point(p):
+		return
+	UiTheme.diamond(self, p, 9.0 if mission else 5.0, GOLD if mission else Color(GOLD, 0.75))
+	_ctext(_body() if not mission else _title(), p + Vector2(0, -16 if mission else -10), label, 20 if mission else 15, GOLD if mission else TEXT)
+	if mission:
+		_ctext(_body(), p + Vector2(0, 28), "%d m" % int(player.global_position.distance_to(pos)), 15, TEXT)
+
+
+# ---------------------------------------------------------------- bottom
+
+func _bottom(player: Node) -> void:
+	var cx := size.x / 2.0
+	var by := size.y
+	# Stamina (attacks cost it): a rope of slanted ticks.
+	var tired: bool = player.tired_left > 0.0
+	var frac: float = player.stamina / player.STAMINA_MAX
+	var sr := Rect2(cx - 190.0, by - 96.0, 380.0, 12.0)
+	_bar(sr, frac, Color(0.95, 0.35, 0.25) if tired and int(_t * 12.0) % 2 == 0 else Color("#d9a441"), 3, true)
+	_text(_body(), Vector2(sr.position.x, sr.position.y - 5.0), tr("Stamina") + (" (" + tr("worn out!") + ")" if player.stamina <= 0.0 else ""), 14, DIM)
+	# Breath: only under water.
+	if breath_visible:
+		var br := Rect2(cx - 110.0, by - 124.0, 220.0, 9.0)
+		_bar(br, player.breath, Color(0.45, 0.85, 0.95), 3)
+		_text(_body(), Vector2(br.position.x, br.position.y - 4.0), tr("Breath") + (" (" + tr("drowning!") + ")" if player.breath <= 0.0 else ""), 14, DIM)
+	# Modes: combat is the one that exists today; the rest are shown as empty rings (powers and weapons come later).
+	var pill := Rect2(cx - 118.0, by - 80.0, 236.0, 70.0)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(LEATHER, 0.5)
+	box.border_color = Color(BRASS, 0.8)
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(32)
+	draw_style_box(box, pill)
+	var modes: Array = [[tr("Sea") if player._boat else tr("Combat"), 27.0, true], [tr("Magic"), 16.0, false], [tr("Sword"), 16.0, false], [tr("Weapon"), 16.0, false]]
+	var mx := pill.position.x + 14.0
+	for m: Array in modes:
+		var r: float = m[1]
+		var c := Vector2(mx + r, pill.get_center().y)
+		_disc(c, r, GOLD if m[2] else Color(BRASS, 0.45), 0.92 if m[2] else 0.55)
+		_ctext(_title(), c + Vector2(0, 6 if m[2] else 4), str(m[0]), 15 if m[2] else 11, GOLD if m[2] else Color(DIM, 0.7))
+		mx += r * 2.0 + 8.0
+	_attack_list(player)
+
+
+## Eight rows: the key and the name of the attack on it (the empty ones are for powers you make or learn).
+func _attack_list(player: Node) -> void:
+	var rows: Array = []  # [action, name, ready 0..1]
+	if player._boat:
+		var reload: float = 1.0 - Naval._reload_left / Naval.RELOAD
+		rows = [["attack", tr("Cannons"), reload], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
+	else:
+		var sw: float = 1.0 - player.shockwave_cooldown_left / maxf(float(player._shockwave.cooldown), 0.01)
+		rows = [["attack", tr("Strike"), 1.0 if player.stamina >= player.STAMINA_ATTACK else 0.3], ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
+		if player.swimming:
+			rows.append(["dive", tr("Dive"), 1.0])
+	var x := size.x - 16.0 - 262.0
+	var y0 := size.y - 16.0 - SLOTS * 28.0
+	for i in SLOTS:
+		var y := y0 + i * 28.0
+		var used: bool = i < rows.size()
+		var a := 1.0 if used else 0.38
+		var kr := Rect2(x, y, 46.0, 24.0)
+		draw_rect(kr, Color(LEATHER, 0.88 * a))
+		draw_rect(kr, Color(BRASS, a), false, 2.0)
+		var nr := Rect2(x + 52.0, y, 210.0, 24.0)
+		draw_rect(nr, Color(LEATHER, 0.8 * a))
+		if used:
+			var row: Array = rows[i]
+			var pressed := Input.is_action_pressed(row[0])
+			draw_rect(Rect2(nr.position + Vector2(1, 1), Vector2((nr.size.x - 2.0) * clampf(row[2], 0.0, 1.0), nr.size.y - 2.0)), Color(BRASS, 0.55 if pressed else 0.28))
+			_ctext(_body(), kr.get_center() + Vector2(0, 7), key(row[0]), 19, GOLD)
+			_text(_body(), nr.position + Vector2(10, 18), str(row[1]), 18, TEXT)
+		draw_rect(nr, Color(BRASS, a), false, 1.5)

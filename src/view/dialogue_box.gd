@@ -31,7 +31,14 @@ var _menu_text := ""  ## a menu (shop, bag, chest...: menu()) instead of a dialo
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # keep working while the world is paused
+	# The sketched talk box: wide, over the stamina bar and the mode circles (src/view/hud_frame.gd), room above them.
+	offset_left = 90.0
+	offset_right = -90.0
+	offset_top = -350.0
+	offset_bottom = -110.0
 	visible = false
+	visibility_changed.connect(queue_redraw)
+	resized.connect(queue_redraw)
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
 
 
@@ -85,6 +92,23 @@ func open(npc: Node) -> void:
 	_show(Dialogue.start_node(npc.dialogue, npc.memory))
 	if can_type() and Llm.is_ready():
 		_warm_up(npc)
+
+
+## Baroque dressing on the parchment: a brass inner rule, scroll corners and a name tab on the top edge.
+func _draw() -> void:
+	var Ui := preload("res://src/view/ui_theme.gd")
+	draw_rect(Rect2(7, 7, size.x - 14, size.y - 14), Color(Ui.BRASS, 0.7), false, 1.0)
+	for corner: Vector2 in [Vector2(14, 14), Vector2(size.x - 14, 14), Vector2(14, size.y - 14), Vector2(size.x - 14, size.y - 14)]:
+		Ui.curl(self, corner, 1.0 if corner.x < size.x / 2.0 else -1.0, 9.0, Ui.BRASS, 2.0, corner.y < size.y / 2.0)
+	var who: String = (_npc.display_name if _npc != null else tr("Talk"))
+	var font := get_theme_font("font", "Title")
+	var w := maxf(font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 60.0, 160.0)
+	var tab := Rect2((size.x - w) / 2.0, -22.0, w, 38.0)
+	draw_rect(tab, Color(Ui.LEATHER, 0.95))
+	draw_rect(tab, Ui.BRASS, false, 2.0)
+	draw_string(font, Vector2(tab.position.x, tab.position.y + 28.0), who, HORIZONTAL_ALIGNMENT_CENTER, w, 26, Ui.BRASS_LIGHT)
+	Ui.diamond(self, Vector2(tab.position.x - 12.0, tab.get_center().y), 5.0, Ui.BRASS, Ui.BRASS)
+	Ui.diamond(self, Vector2(tab.end.x + 12.0, tab.get_center().y), 5.0, Ui.BRASS, Ui.BRASS)
 
 
 ## Pre-loads this character's prompts into the AI (1-token answers) while the player reads, so typing is faster.

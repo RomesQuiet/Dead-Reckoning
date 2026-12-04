@@ -38,12 +38,16 @@ var _kick_left := 0.0  ## a jump from the water: gravity, not floating, for a mo
 const STAMINA_MAX := 100.0
 const STAMINA_USE := {"float": 0.6, "swim": 1.2, "crawl": 5.0, "dive": 2.0}  ## per second in the water: ~80 s of breaststroke, 20 s of crawl
 const STAMINA_BACK := 20.0  ## per second back on your feet (or on a boat)
+const STAMINA_ATTACK := 8.0  ## each punch of the combo (developer's HUD sketch: "stamina, essential for attacks"); none left = you can't swing
+const STAMINA_PAUSE := 0.5  ## seconds after a swing before stamina starts coming back
 const BREATH_SECONDS := 30.0  ## under water this long, then you drown
 const BREATH_BACK := 3.0  ## seconds with your head out to fill your lungs again
 const DROWN_DAMAGE := 8.0  ## health a second with no breath left
 const DIVE_SPEED := 2.0  ## metres a second down while you hold dive
 const HEAD := 1.6  ## your mouth is this high over your feet
 var stamina := STAMINA_MAX
+var tired_left := 0.0  ## > 0 for a moment after a swing failed for lack of stamina (the HUD bar blinks)
+var _stamina_pause_left := 0.0
 var breath := 1.0  ## 0..1 of BREATH_SECONDS left
 var diving := false  ## holding dive: swimming down
 var _drown_hurt := 0.0  ## damage owed (whole points are taken)
@@ -259,6 +263,8 @@ func _physics_process(delta: float) -> void:
 	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
 	_combo_window_left = maxf(_combo_window_left - delta, 0.0)
 	_attack_recent_left = maxf(_attack_recent_left - delta, 0.0)
+	_stamina_pause_left = maxf(_stamina_pause_left - delta, 0.0)
+	tired_left = maxf(tired_left - delta, 0.0)
 	shockwave_cooldown_left = maxf(shockwave_cooldown_left - delta, 0.0)
 	stunned_left = maxf(stunned_left - delta, 0.0)
 	_update_guard(delta)
@@ -323,7 +329,7 @@ func _tire_and_breathe(delta: float, surface: float) -> void:
 	if swimming:
 		var use: String = "dive" if diving else ("float" if Vector2(velocity.x, velocity.z).length() < 0.5 else ("crawl" if Input.is_action_pressed("sprint") else "swim"))
 		stamina = maxf(stamina - float(STAMINA_USE[use]) * delta, 0.0)
-	elif is_on_floor() or _boat:
+	elif (is_on_floor() or _boat) and _stamina_pause_left <= 0.0:
 		stamina = minf(stamina + STAMINA_BACK * delta, STAMINA_MAX)
 	if global_position.y + HEAD < surface:
 		breath = maxf(breath - delta / BREATH_SECONDS, 0.0)
@@ -385,6 +391,11 @@ func _face(direction: Vector3, weight: float) -> void:
 func _try_punch(direction: Vector3) -> void:
 	if _punch_cooldown_left > 0.0:
 		return
+	if stamina < STAMINA_ATTACK:
+		tired_left = 0.4
+		return
+	stamina -= STAMINA_ATTACK
+	_stamina_pause_left = STAMINA_PAUSE
 	var step := combo_step if _combo_window_left > 0.0 else 0
 	var hit: Dictionary = _combo[step]
 	combo_step = (step + 1) % _combo.size()

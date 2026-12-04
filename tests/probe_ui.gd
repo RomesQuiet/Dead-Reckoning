@@ -11,6 +11,14 @@ func _shot(name: String) -> void:
 func run() -> void:
 	await wait(120)
 	await _shot("hud")
+	player.health.current = 22  # low health glows; a mission shows; stamina part used
+	player.stamina = 45.0
+	player.coins = 1234
+	player.bounty = {"navy": 800}
+	root.get_node("Quests").state["start_trouble"] = "active"
+	await _shot("hud_low")
+	player.health.current = player.health.maximum
+	player.stamina = player.STAMINA_MAX
 	var pause := main.get_node("Pause") if main.has_node("Pause") else root.get_node("Pause")
 	pause.open()
 	await _shot("pause")

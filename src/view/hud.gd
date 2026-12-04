@@ -1,5 +1,5 @@
 extends Label
-## HUD: health + guard bars, clock, AI status, sailing info, quests, messages. F3 adds the debug overlay.
+## HUD info strip + prompts + hit flash; the sketched HUD itself (bars, banner, attack list) is src/view/hud_frame.gd. F3 adds the debug overlay.
 ## All player-facing text goes through tr() (data/text/pt_PT.json).
 
 const Sailing := preload("res://src/sim/sailing.gd")
@@ -7,10 +7,9 @@ const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Navigation := preload("res://src/sim/navigation.gd")
 
-var _hp_bar: ProgressBar
-var _guard_bar: ProgressBar
-var _stamina_bar: ProgressBar  ## shown only in the water / while it fills back up
-var _breath_bar: ProgressBar  ## shown only while you hold your breath
+const Frame := preload("res://src/view/hud_frame.gd")
+
+var frame: Control  ## the sketched HUD (src/view/hud_frame.gd): bars, banner, hotbar...
 var _under: ColorRect  ## blue-green tint when the camera is under the water
 var _prompt: Label
 var _flash: ColorRect
@@ -19,15 +18,11 @@ var _where_left := 0.0
 
 
 func _ready() -> void:
-	theme_type_variation = "HudPanel"  # (src/view/ui_theme.gd)
+	theme_type_variation = "HudPanel"  # (src/view/ui_theme.gd) this label is now just the info strip under the banner
 	for c in get_parent().get_children():  # a CanvasLayer doesn't pass the window's theme down: give it to each panel
 		if c is Control:
 			c.theme = get_tree().root.theme
-	preload("res://src/view/ui_theme.gd").tag.call_deferred(get_parent())  # "alpha" corner tag
-	_hp_bar = _bar(Color(0.85, 0.2, 0.2), 0)
-	_guard_bar = _bar(Color(0.3, 0.55, 0.95), 1)
-	_stamina_bar = _bar(Color(0.9, 0.75, 0.2), -1)
-	_breath_bar = _bar(Color(0.55, 0.85, 0.95), -2)
+	_place_tag.call_deferred()
 	_under = ColorRect.new()
 	_under.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_under.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,6 +30,11 @@ func _ready() -> void:
 	_under.visible = false
 	get_parent().add_child.call_deferred(_under)
 	get_parent().move_child.call_deferred(_under, 0)  # under the bars and text
+	frame = Frame.new()
+	frame.hud = self
+	frame.theme = get_tree().root.theme
+	get_parent().add_child.call_deferred(frame)
+	get_parent().move_child.call_deferred(frame, 1)  # above the water tint, under every panel
 	add_to_group("hud")
 	_flash = ColorRect.new()  # screen-wide tint when you're hurt
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -51,38 +51,18 @@ func _ready() -> void:
 	_prompt.anchor_bottom = 1.0
 	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_prompt.offset_top = -120
-	_prompt.offset_bottom = -120
+	_prompt.offset_top = -140
+	_prompt.offset_bottom = -140
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.visible = false
 	get_parent().add_child.call_deferred(_prompt)
 
 
-func _bar(color: Color, row: int) -> ProgressBar:
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(260, 18)
-	# Anchored to the bottom-left corner so it stays there at any window size (HP above Guard).
-	bar.anchor_top = 1.0
-	bar.anchor_bottom = 1.0
-	bar.offset_left = 16
-	bar.offset_right = 276
-	bar.offset_bottom = -16.0 - (1 - row) * 26
-	bar.offset_top = bar.offset_bottom - 18
-	var label := Label.new()  # the numbers, drawn on the bar
-	label.name = "Value"
-	label.theme_type_variation = "BarText"
-	label.theme = get_tree().root.theme
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(label)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = color
-	bar.add_theme_stylebox_override("fill", fill)
-	get_parent().add_child.call_deferred(bar)
-	return bar
+## The alpha tag ("Dead Reckoning · alpha 0.5.0") sits bottom-left: the bottom right belongs to the attack list.
+func _place_tag() -> void:
+	var l: Label = preload("res://src/view/ui_theme.gd").tag(get_parent())
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
+	l.grow_horizontal = Control.GROW_DIRECTION_END
 
 
 func _process(delta: float) -> void:
@@ -94,44 +74,40 @@ func _process(delta: float) -> void:
 		_where_left = 0.5
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		_where = gen.street_at(player.global_position) if gen and not player._boat else ""
-	_hp_bar.max_value = player.health.maximum
-	_hp_bar.value = player.health.current
-	_guard_bar.max_value = 100
-	_guard_bar.value = player.guard
-	_guard_bar.modulate = Color(1, 0.5, 0.5) if player.stunned_left > 0.0 else Color.WHITE
-	_hp_bar.get_node("Value").text = "%s %d / %d" % [tr("HP"), player.health.current, player.health.maximum]
-	_guard_bar.get_node("Value").text = tr("Guard") + (" " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "")
-	_stamina_bar.visible = player.stamina < player.STAMINA_MAX - 0.01
-	_stamina_bar.max_value = player.STAMINA_MAX
-	_stamina_bar.value = player.stamina
-	_stamina_bar.get_node("Value").text = tr("Stamina") + (" " + tr("(worn out!)") if player.stamina <= 0.0 else "")
-	_breath_bar.visible = player.breath < 0.999
-	_breath_bar.max_value = 1.0
-	_breath_bar.value = player.breath
-	_breath_bar.get_node("Value").text = tr("Breath") + (" " + tr("(drowning!)") if player.breath <= 0.0 else "")
 	var cam := get_viewport().get_camera_3d()
 	_under.visible = cam != null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1
 	var npc: Node = player.talk_target()
-	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
-	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "    " + tr("I: bag") + ("    F1: cheats" if OS.is_debug_build() else "") + ("    [CHEATS]" if World.cheated else "") + "\n"
-		+ World.clock.text() + ("    " + _where if _where != "" else "") + (("    %s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]) if Llm.status != "ready" else "")
-		+ (("    " + tr("Getting the better AI: %s") % Llm.download) if Llm.download not in ["", "done"] else "")
-		+ "    " + tr("Lv %d") % preload("res://src/sim/progression.gd").level_for(player.xp) + (("  (" + tr("%d points: Esc > Character") % player.points + ")") if player.points > 0 else "")
-		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
-		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s: %s" % [tr("Shockwave"), special])
-		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
-		+ ("\n\n" + tr("QUESTS") + Quests.log_text() + Errands.log_text() if Quests.log_text() + Errands.log_text() else "")
-		+ ("\n\n" + tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size() if SaveGame.data_problems else "")
-		+ (_debug_text() if World.debug_overlay else ""))
-	size = Vector2.ZERO  # shrink the panel to its text
+	# The info strip (under the banner): only what the sketch has no place for. Empty = hidden.
 	var lines: Array[String] = []
+	var status := ""
+	if Llm.status != "ready":
+		status += "%s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
+	if Llm.download not in ["", "done"]:
+		status += ("    " if status != "" else "") + tr("Getting the better AI: %s") % Llm.download
+	if World.cheated:
+		status += ("    " if status != "" else "") + "[CHEATS]"
+	if status != "":
+		lines.append(status)
+	if player._boat:
+		lines.append(_sailing_text(player._boat) + _nav_text())
+	if SaveGame.message:
+		lines.append(SaveGame.message)
+	if SaveGame.data_problems:
+		lines.append(tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size())
+	var strip := "\n".join(lines) + (_debug_text() if World.debug_overlay else "")
+	text = strip
+	visible = strip != ""
+	size = Vector2.ZERO  # shrink the panel to its text
+	var vp := get_viewport().get_visible_rect().size
+	position = Vector2(16, 230) if World.debug_overlay else Vector2((vp.x - size.x) / 2.0, 82.0)
+	var rows: Array[String] = []
 	var act: String = Errands.prompt(player)
 	if act != "":
-		lines.append("%s  %s" % [_key("interact"), act])
+		rows.append("%s  %s" % [_key("interact"), act])
 	if npc:
-		lines.append(tr("%s  Talk (%d nearby)") % [_key("type_message"), player.talk_candidates().size()])
-	_prompt.text = "\n".join(lines)
-	_prompt.visible = not lines.is_empty() and not get_tree().paused
+		rows.append(tr("%s  Talk (%d nearby)") % [_key("type_message"), player.talk_candidates().size()])
+	_prompt.text = "\n".join(rows)
+	_prompt.visible = not rows.is_empty() and not get_tree().paused
 	_prompt.size = Vector2.ZERO
 
 
@@ -141,16 +117,9 @@ func flash(color: Color) -> void:
 	create_tween().tween_property(_flash, "color:a", 0.0, 0.3)
 
 
-## The key (or pad button) of an action, for prompts: "E", "T"... or the pad's face button when a pad is connected.
+## The key (or pad button) of an action, for prompts: "E", "T"... (src/view/hud_frame.gd reads the InputMap).
 func _key(action: String) -> String:
-	if not Input.get_connected_joypads().is_empty():
-		for e in InputMap.action_get_events(action):
-			if e is InputEventJoypadButton:
-				return ["A", "B", "X", "Y"][clampi(e.button_index, 0, 3)]
-	for e in InputMap.action_get_events(action):
-		if e is InputEventKey:
-			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode)
-	return "?"
+	return frame.key(action)
 
 
 ## Factions you've joined and your rank in each (src/sim/factions.gd).

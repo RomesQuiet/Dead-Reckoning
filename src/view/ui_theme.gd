@@ -101,6 +101,27 @@ static func make() -> Theme:
 	return t
 
 
+## A baroque scroll (a spiral that tightens) growing from `p` sideways (`dir` +1 right, -1 left), curling up (`up`) or down.
+## The one ornament of the HUD (bar ends, banner ends, talk box corners): minimalist baroque.
+static func curl(ci: CanvasItem, p: Vector2, dir: float, r: float, color: Color = BRASS, width: float = 2.0, up: bool = true) -> void:
+	var c := p + Vector2(dir * r, 0)
+	var pts := PackedVector2Array()
+	for i in 22:
+		var a := PI + i * 0.3
+		var v := Vector2(cos(a), sin(a) * (1.0 if up else -1.0)) * r * (1.0 - i / 30.0)
+		pts.append(c + Vector2(v.x * dir, v.y))
+	ci.draw_polyline(pts, color, width, true)
+	ci.draw_circle(pts[-1], width * 0.9, color)
+
+
+## A small diamond stud.
+static func diamond(ci: CanvasItem, c: Vector2, r: float, fill: Color = BRASS_LIGHT, edge: Color = INK) -> void:
+	var pts := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
+	ci.draw_colored_polygon(pts, fill)
+	pts.append(pts[0])
+	ci.draw_polyline(pts, edge, 1.5)
+
+
 ## "Dead Reckoning  alpha 0.5.0" from project.godot (shown in menus and the HUD corner).
 static func version() -> String:
 	return "%s  ·  %s" % [ProjectSettings.get_setting("application/config/name", ""), ProjectSettings.get_setting("application/config/version", "")]
