@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## (traits, combat stats, reactions, dialogue file, action set). Decisions (src/sim/brain.gd) and
 ## memory (src/sim/memory.gd) are pure sim code; this script senses the world, moves the body, plays effects.
 
+const FloatText := preload("res://src/view/float_text.gd")
 const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const Brain := preload("res://src/sim/brain.gd")
@@ -445,6 +446,7 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		return
 	if not health.take_damage(amount):
 		return
+	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, str(amount), Color("#ffd34d") if stagger > 0.3 else Color.WHITE)
 	var blocked := action == "block" and not knocked_out
 	Sfx.at(self, ["cloth1"] if blocked else (["metalPot1"] if stagger > 0.3 else ["chop", "dropLeather"]))
 	if _rig and _windup_left == 0.0:
@@ -463,6 +465,17 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 	if _windup_left == 0.0:  # don't hide the yellow attack warning
 		_material.albedo_color = flash
 		create_tween().tween_property(_material, "albedo_color", _color, 0.15)
+
+
+## The player blocked at the last moment: this attack is cancelled and they reel.
+func parried(seconds: float) -> void:
+	_windup_left = 0.0
+	_stagger_left = seconds
+	_cooldown_left = maxf(_cooldown_left, seconds)
+	_material.albedo_color = Color(0.4, 0.6, 1.0)
+	create_tween().tween_property(_material, "albedo_color", _color, 0.4)
+	if _rig:
+		_rig.once("Hit_B", minf(seconds, 0.8))
 
 
 ## Remember an event if this character cares about it (data "reactions": {event: weight}).

@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## PHASE 0 PLACEHOLDER: later, movement and combat rules move into src/sim and this
 ## script will only draw the result (see CLAUDE.md, "sim vs view").
 
+const FloatText := preload("res://src/view/float_text.gd")
 const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const Save := preload("res://src/sim/save.gd")
@@ -57,6 +58,8 @@ var _combo_window_left: float = 0.0
 var _attack_recent_left: float = 0.0  ## enemies sense "the player is attacking" (they may block)
 var guard: float = 100.0
 var blocking: bool = false
+var _block_time: float = 0.0  ## seconds since block was pressed (a hit inside parry_window is a parry)
+var _shake_left: float = 0.0
 var stunned_left: float = 0.0  ## guard broken: can't act
 var _guard_regen_wait: float = 0.0
 var shockwave_cooldown_left: float = 0.0
@@ -203,6 +206,10 @@ func _toggle_boat() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_camera_from_sticks(delta)
+	_shake_left = maxf(_shake_left - delta, 0.0)
+	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
+	cam.h_offset = randf_range(-1.0, 1.0) * _shake_left * 0.4
+	cam.v_offset = randf_range(-1.0, 1.0) * _shake_left * 0.4
 	_update_indoors(delta)
 	if _boat:
 		if _rig:
@@ -309,6 +316,16 @@ func _try_punch(direction: Vector3) -> void:
 	_attack_recent_left = 0.6
 	if direction.length_squared() > 0.01:
 		_face(direction, 1.0)  # punch where you're steering
+	else:  # not steering: aim assist, turn to the nearest hostile close enough to hit
+		var near: Node3D = null
+		var near_d: float = float(hit.reach) * 1.6
+		for e: Node3D in get_tree().get_nodes_in_group("enemy"):
+			var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
+			if d < near_d and not e.knocked_out:
+				near = e
+				near_d = d
+		if near:
+			_face(near.global_position - global_position, 1.0)
 	var forward := -_model.global_basis.z
 	var landed := false
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can punch anyone; they'll remember
@@ -322,6 +339,7 @@ func _try_punch(direction: Vector3) -> void:
 	Sfx.at(self, ["knifeSlice"], -10.0)  # the swing; whoever gets hit plays the impact
 	if landed:
 		_hit_stop(0.12 if step == 2 else 0.06)
+		_shake_left = 0.25 if step == 2 else 0.1
 
 
 ## Special power (data/abilities/shockwave.json): hits everyone around you, breaks guards.
@@ -366,6 +384,7 @@ func is_attacking() -> bool:
 ## Guard: holding block drains nothing by itself; blocked hits do. Refills after a pause.
 func _update_guard(delta: float) -> void:
 	blocking = Input.is_action_pressed("block") and stunned_left == 0.0 and _boat == null and _dodge_left <= 0.0
+	_block_time = _block_time + delta if blocking else 0.0
 	_guard_regen_wait = maxf(_guard_regen_wait - delta, 0.0)
 	if not blocking and _guard_regen_wait == 0.0:
 		guard = minf(guard + _block.guard_regen_per_second * delta, _block.guard_max)
@@ -399,6 +418,13 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 	if attacker and attacker.get("sparring") and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
 		attacker.end_spar("player_lost")
 		return
+	if blocking and not health.invulnerable and _block_time <= float(_block.parry_window) and attacker != null and attacker.has_method("parried"):
+		attacker.parried(float(_block.parry_stagger))  # perfect timing: nothing lands, the attacker is thrown off
+		FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("PARRY"), Color("#7fc4ff"))
+		Sfx.at(self, ["metalPot1"])
+		_hit_stop(0.1)
+		_shake_left = 0.15
+		return
 	if blocking and not health.invulnerable:
 		guard -= amount * _block.guard_cost_per_damage
 		_guard_regen_wait = _block.regen_delay
@@ -411,6 +437,8 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 			knockback *= 0.3
 	if not health.take_damage(amount):
 		return
+	_shake_left = 0.3
+	get_tree().call_group("hud", "flash", Color(0.8, 0.05, 0.05, 0.35) if not blocking else Color(0.3, 0.5, 0.9, 0.2))
 	var broken := stunned_left > 0.0
 	Sfx.at(self, ["cloth1"] if blocking else (["metalPot1"] if broken else ["dropLeather", "chop"]))
 	if _rig:

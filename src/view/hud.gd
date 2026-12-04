@@ -10,6 +10,7 @@ const Navigation := preload("res://src/sim/navigation.gd")
 var _hp_bar: ProgressBar
 var _guard_bar: ProgressBar
 var _prompt: Label
+var _flash: ColorRect
 
 
 func _ready() -> void:
@@ -20,6 +21,12 @@ func _ready() -> void:
 	preload("res://src/view/ui_theme.gd").tag.call_deferred(get_parent())  # "alpha" corner tag
 	_hp_bar = _bar(Color(0.85, 0.2, 0.2), 0)
 	_guard_bar = _bar(Color(0.3, 0.55, 0.95), 1)
+	add_to_group("hud")
+	_flash = ColorRect.new()  # screen-wide tint when you're hurt
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.color = Color(0, 0, 0, 0)
+	get_parent().add_child.call_deferred(_flash)
 	_prompt = Label.new()  # what you can do right now: bottom centre ("E  Open your chest")
 	_prompt.theme_type_variation = "HudPanel"
 	_prompt.theme = get_tree().root.theme
@@ -96,6 +103,12 @@ func _process(_delta: float) -> void:
 	_prompt.text = "\n".join(lines)
 	_prompt.visible = not lines.is_empty() and not get_tree().paused
 	_prompt.size = Vector2.ZERO
+
+
+## A quick colour wash over the screen (taking a hit).
+func flash(color: Color) -> void:
+	_flash.color = color
+	create_tween().tween_property(_flash, "color:a", 0.0, 0.3)
 
 
 ## The key (or pad button) of an action, for prompts: "E", "T"... or the pad's face button when a pad is connected.

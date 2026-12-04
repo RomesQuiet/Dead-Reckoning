@@ -61,6 +61,36 @@ func run() -> void:
 	await _press("attack")
 	check(hp - b.health.current == 30 and b.action != "block" and b._stagger_left > 1.0, "the finisher breaks the guard: full 30 and a %.1f s stun" % b._stagger_left)
 
+	# 7. Parry: a hit inside the window right after pressing block does nothing and throws the attacker off.
+	await wait(120)
+	b.health.heal_full()
+	player.guard = 100.0
+	player.global_position = Vector3.ZERO
+	b.global_position = Vector3(0, 0, -1.3)
+	b._windup_left = 0.5
+	var php2: int = player.health.current
+	Input.action_press("block")
+	await wait(3)  # ~0.05 s after pressing: inside the 0.2 s window
+	player.take_hit(10, b.global_position, 3.0, b)
+	check(player.health.current == php2 and player.guard == 100.0, "a parried hit costs no health and no guard")
+	check(b._windup_left == 0.0 and b._stagger_left > 1.0, "the parried attacker loses its attack and staggers (%.1f s)" % b._stagger_left)
+	await wait(30)  # 0.5 s of holding block: the window is gone
+	player.take_hit(10, b.global_position, 3.0, b)
+	check(player.guard < 100.0 and player.health.current < php2 + 1, "holding block late is an ordinary block (guard drains)")
+	Input.action_release("block")
+
+	# 8. Aim assist: attacking while not steering turns you to the nearest hostile in reach.
+	await wait(60)
+	b.health.heal_full()
+	b.add_to_group("enemy")
+	player.global_position = Vector3.ZERO
+	b.global_position = Vector3(1.4, 0, 0)  # to the player's right: they face -Z
+	await wait(5)
+	var hp3: int = b.health.current
+	await _press("attack")
+	check(hp3 - b.health.current > 0, "aim assist: the punch hits a hostile beside you without steering")
+
+
 	# 4. Shockwave: hits everyone within 4, breaks guards, pushes them away, then cools down.
 	b.health.heal_full()
 	b2.health.heal_full()
@@ -114,3 +144,4 @@ func run() -> void:
 	Input.action_release("block")
 	var block_walk := player.global_position.length()
 	check(absf(block_walk / free_walk - 0.4) < 0.08, "blocking walk is ~40%% of normal (%.1f vs %.1f)" % [block_walk, free_walk])
+
