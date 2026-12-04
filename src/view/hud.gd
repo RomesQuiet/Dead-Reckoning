@@ -25,7 +25,21 @@ func _bar(color: Color, row: int) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(260, 18)
-	bar.position = Vector2(16, 650 + row * 24)
+	# Anchored to the bottom-left corner so it stays there at any window size (HP above Guard).
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_left = 16
+	bar.offset_right = 276
+	bar.offset_bottom = -16.0 - (1 - row) * 26
+	bar.offset_top = bar.offset_bottom - 18
+	var label := Label.new()  # the numbers, drawn on the bar
+	label.name = "Value"
+	label.add_theme_font_size_override("font_size", 13)
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(label)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
 	bar.add_theme_stylebox_override("fill", fill)
@@ -42,20 +56,21 @@ func _process(_delta: float) -> void:
 	_guard_bar.max_value = 100
 	_guard_bar.value = player.guard
 	_guard_bar.modulate = Color(1, 0.5, 0.5) if player.stunned_left > 0.0 else Color.WHITE
+	_hp_bar.get_node("Value").text = "%s %d / %d" % [tr("HP"), player.health.current, player.health.maximum]
+	_guard_bar.get_node("Value").text = tr("Guard") + (" " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "")
 	var npc: Node = player.talk_target()
 	var special := tr("ready") if player.shockwave_cooldown_left == 0.0 else "%.0fs" % ceilf(player.shockwave_cooldown_left)
 	text = (tr("Esc: menu & controls") + "    " + tr("M: map") + "    " + tr("I: bag") + ("    F1: cheats" if OS.is_debug_build() else "") + ("    [CHEATS]" if World.cheated else "") + "\n"
-		+ World.clock.text() + "    %s %d/%d    FPS %d    %s: %s" % [tr("HP"), player.health.current, player.health.maximum,
-			Engine.get_frames_per_second(), tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
+		+ World.clock.text() + (("    %s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]) if Llm.status != "ready" else "")
 		+ "    " + tr("Lv %d") % preload("res://src/sim/progression.gd").level_for(player.xp) + (("  (" + tr("%d points: Esc > Character") % player.points + ")") if player.points > 0 else "")
 		+ "    %s %d" % [tr("Coins"), player.coins] + _memberships(player)
-		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s %d%s    %s: %s" % [tr("Guard"), int(player.guard),
-			"  " + tr("(BROKEN!)") if player.stunned_left > 0.0 else "", tr("Shockwave"), special])
+		+ ("\n" + _sailing_text(player._boat) + _nav_text() if player._boat else "\n%s: %s" % [tr("Shockwave"), special])
 		+ ("\n\n" + tr("T: talk (%d nearby)") % player.talk_candidates().size() if npc else "")
 		+ ("\n\n" + SaveGame.message if SaveGame.message else "")
 		+ ("\n\n" + tr("QUESTS") + Quests.log_text() + Errands.log_text() if Quests.log_text() + Errands.log_text() else "")
 		+ ("\n\n" + tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size() if SaveGame.data_problems else "")
 		+ (_debug_text() if World.debug_overlay else ""))
+	size = Vector2.ZERO  # shrink the panel to its text
 
 
 ## Factions you've joined and your rank in each (src/sim/factions.gd).
@@ -73,7 +88,7 @@ func _memberships(player: Node) -> String:
 
 ## F3: every character's decision, routine and needs (readability for reviews and tuning). English only.
 func _debug_text() -> String:
-	var t := "\n\n[F3 debug]  seed %d  simulation depth %s  reflections queued %d" % [World.world_seed, Reflection.depth(), Reflection.queue.size()]
+	var t := "\n\n[F3 debug]  FPS %d  AI %s  seed %d  simulation depth %s  reflections queued %d" % [Engine.get_frames_per_second(), Llm.status, World.world_seed, Reflection.depth(), Reflection.queue.size()]
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
 		for f: Dictionary in gen.politics.get("factions", {}).values():
