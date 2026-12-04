@@ -1,5 +1,6 @@
 # Next (resume note)
 
+- **2026-12-04 (textures, one at a time, developer: "one at a time"; disk budget 10 GB, assets are 69 MB now):** terrain ground = triplanar Gravel043 grain x biome vertex colours (`terrain_view.gd`, checked in `probe_island.gd`; give it `.png` paths: `-- a.png b.png c.png`). Downloaded but unused yet: Ground054 (sand), Grass001, Rock058, Planks037A, Plaster007 -> next for the developer's review: house walls/roofs/docks per culture, then per-biome ground. Then bug list (ask), UI, interaction, combat, RPG R2-R5.
 - **2026-12-03 (order, developer):** Step 3 done -> bug fixes (first: start boat spawned inside the ground, fixed, `test_start_boat.gd`) -> textures -> UI design -> refine player interaction with the world -> refine combat -> RPG R2-R5 (ADR-004: techniques, ships, combat, powers) stay planned after that.
 - **2026-12-03 (Step 3 done):** frame cost numbers are in DEV_PLAN.md. Developer's order of work next: textures, bugs he noticed (ask him for the list), UI design, refine the player's interaction with the world, then refine combat.
 - **2026-12-03 (finance):** `FINANCE.md` = market, price (19,99 EUR), scenarios, Portugal legal checklist; REVIEW.md has a v5 note. Full suite: all pass except test_ai_talk exceeding the 120 s limit (its checks pass).

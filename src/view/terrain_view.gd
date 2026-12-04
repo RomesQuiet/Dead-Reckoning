@@ -38,6 +38,12 @@ func setup(islands: Array, biomes: Dictionary = {}) -> void:
 		_biomes.append(b)
 	_material = StandardMaterial3D.new()
 	_material.vertex_color_use_as_albedo = true
+	# Neutral grey grain (CC0 ambientCG Gravel043) multiplied onto the biome colours; x1.25 gives back some of the brightness it removes (the biome greens clip to flat if boosted more).
+	_material.albedo_texture = load("res://assets/textures/Gravel043.jpg")
+	_material.albedo_color = Color(1.25, 1.25, 1.25)
+	_material.uv1_triplanar = true
+	_material.uv1_world_triplanar = true
+	_material.uv1_scale = Vector3.ONE * 0.5
 	_material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	for i in islands.size():
