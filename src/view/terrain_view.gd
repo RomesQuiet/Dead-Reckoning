@@ -17,7 +17,8 @@ const UNLOAD_RADIUS := 330.0
 const BUILDS_PER_FRAME := 2
 const FAR_STEP := 24.0  ## metres between far-view vertices
 const FAR_SINK := 3.0
-const HIDDEN_BELOW := -1.3  ## the sea floor box covers anything lower (main.tscn SeaFloor top = -1.2)
+const HIDDEN_BELOW := -80.0  ## the sea floor is real ground now (shelves, sandbars, deep water): only this deep is dropped
+const DEEP := Color("#24414d")  ## the sea floor far down (shallows keep the island's wet sand)
 
 var terrain: Terrain
 var _chunks := {}  ## Vector2i -> StaticBody3D
@@ -43,6 +44,59 @@ func setup(islands: Array, biomes: Dictionary = {}) -> void:
 	_material.set_shader_parameter("rock_tex", load("res://assets/textures/Rock058.jpg"))
 	for i in islands.size():
 		_far_view(i)
+		_water_view(i)
+
+
+## Rivers (a ribbon on each river's surface) and lakes (a disc at their level), with the sea's own material.
+func _water_view(i: int) -> void:
+	var isl: Dictionary = terrain.islands[i]
+	if isl.get("rivers", []).is_empty() and isl.get("lakes", []).is_empty():
+		return
+	var sea := get_tree().current_scene.get_node_or_null("Water") as MeshInstance3D if get_tree().current_scene else null
+	var mat: Material = sea.get_active_material(0) if sea else null
+	if mat == null:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.1, 0.45, 0.75, 0.85)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat = m
+	for ri in isl.get("rivers", []).size():
+		var pts: Array = isl.rivers[ri].pts
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var side := []
+		for k in pts.size():
+			var a := Vector2(pts[maxi(k - 1, 0)][0], pts[maxi(k - 1, 0)][1])
+			var b := Vector2(pts[mini(k + 1, pts.size() - 1)][0], pts[mini(k + 1, pts.size() - 1)][1])
+			var across := (b - a).normalized().orthogonal() * float(pts[k][3]) * 0.5
+			var c := Vector2(pts[k][0], pts[k][1])
+			side.append([Vector3(c.x + across.x, float(pts[k][2]), c.y + across.y), Vector3(c.x - across.x, float(pts[k][2]), c.y - across.y)])
+		for k in pts.size() - 1:
+			for v: Vector3 in [side[k][0], side[k][1], side[k + 1][0], side[k][1], side[k + 1][1], side[k + 1][0]]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+		var mi := MeshInstance3D.new()
+		mi.name = "River_%d_%d" % [i, ri]
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 3000.0
+		add_child(mi)
+	for li in isl.get("lakes", []).size():
+		var lake: Dictionary = isl.lakes[li]
+		var disc := CylinderMesh.new()
+		disc.top_radius = float(lake.r)
+		disc.bottom_radius = float(lake.r)
+		disc.height = 0.02
+		disc.radial_segments = 48
+		disc.rings = 1
+		var mi := MeshInstance3D.new()
+		mi.name = "Lake_%d_%d" % [i, li]
+		mi.mesh = disc
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 4000.0
+		add_child(mi)
+		mi.position = Vector3(lake.pos[0], float(lake.level), lake.pos[1])
 
 
 func _process(_delta: float) -> void:
@@ -213,7 +267,7 @@ static func _color(h: float, biome: Dictionary, peak: float, patch: float) -> Co
 		for k: String in c:
 			c[k] = Color(c[k])
 	if h < 0.0:
-		return c.wet
+		return c.wet.lerp(DEEP, smoothstep(-0.5, -16.0, h))  # light sand in the shallows, dark down deep
 	if h < 2.2:
 		return c.sand
 	var t := clampf(h / peak, 0.0, 1.0)

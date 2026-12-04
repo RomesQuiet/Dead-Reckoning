@@ -145,8 +145,14 @@ namespace Sim
         {
             p.LifeLog.Clear();
             p.Debts = new OrderedMap();
-            var shops = isl.Traders.Where(t => t.Known).ToList();
-            var lenders = isl.Known.Where(k => k.Role != "trader" && TraitRules.Lends(k)).ToList();
+            // Built only if there are meals to tell: at world start every trader's household is "known" (Know -> Preview),
+            // and building these per person made a big world's start quadratic (110 s for 556k people).
+            List<Person> shops = null, lenders = null;
+            if (isl.Meals.Count > 0)
+            {
+                shops = isl.Traders.Where(t => t.Known).ToList();
+                lenders = isl.Known.Where(k => k.Role != "trader" && TraitRules.Lends(k)).ToList();
+            }
             double food = Living.FoodPrice;
             foreach (var (day, fed, hungry) in isl.Meals)
             {

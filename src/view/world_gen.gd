@@ -26,7 +26,8 @@ const PEOPLE_RANGE := 90.0  ## metres: generated people further than this aren't
 const FAR_SEA := 9000.0
 const BG_NEAR := 70.0  ## awake islanders within this of you get a body...
 const BG_GONE := 110.0  ## ...and lose it beyond this (their state goes back into the population)
-const POPULATION_MAX := 20000  ## all islands together (the Ledger's numbers, scaled down to fit)
+const POPULATION_MAX := 1000000  ## all islands together: every island gets its Ledger head count (556k in a typical world: 2.5 GB, 11 s to make)
+static var population_max := POPULATION_MAX  ## tests lower it (test_base: hundreds of world steps must stay quick)
 
 @export var generate_start := true  ## the real game: a small generated start island at the origin (the test world: false)
 
@@ -36,6 +37,7 @@ var ledger: Dictionary = {}  ## region numbers per island id (src/sim/ledger.gd)
 var politics: Dictionary = {}  ## factions (src/sim/factions.gd): {"factions": {id: ...}}, saved by SaveGame
 var faction_config: Dictionary = Data.load_json("res://data/factions.json")
 var population: RefCounted  ## everyone on every island as data (src/bridge/PopulationBridge.cs, Phase 1.7 C3)
+var _born := {"seed": -1, "counts": {}}  ## each island's head count when its world was made: rows are always rebuilt from these (a grown Ledger would shift every row)
 var _bg: Dictionary = {}  ## {population row: character}: the many who have a body right now (near you)
 var _config: Dictionary = {}  ## data/worldgen.json, for making their bodies
 var shipments: Array = []  ## ships at sea with cargo (ADR-001; src/sim/market.gd), saved
@@ -66,6 +68,7 @@ func build_seed(seed: int) -> void:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
+	_loading("Charting the islands", 0.05)
 	var config := Data.load_json("res://data/worldgen.json")
 	world = WorldGen.generate(seed, config, generate_start)
 	_streets = {}
@@ -74,6 +77,7 @@ func build_seed(seed: int) -> void:
 			if not _streets.has(prop.town):
 				_streets[prop.town] = []
 			_streets[prop.town].append(prop)
+	_loading("Counting the islanders", 0.2)
 	ledger = Ledger.create(world.islands, config, seed)
 	Market.set_spec(Data.load_json("res://data/goods.json"))
 	for i in world.islands.size():  # what each island's land is good for (C4 markets)
@@ -86,9 +90,11 @@ func build_seed(seed: int) -> void:
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
 	_config = config
+	_loading("Naming everyone in the world", 0.3)
 	_build_population(seed)
 	_living_minutes = -1.0
 	built_seed = seed
+	_loading("Raising the mountains and digging the rivers", 0.55)
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
@@ -98,10 +104,12 @@ func build_seed(seed: int) -> void:
 	hazards.islands = world.islands
 	add_child(hazards)
 	var before := get_child_count()
+	_loading("Building the towns", 0.75)
 	build(world.props)
 	for i in range(before, get_child_count()):  # houses, trees, docks: not drawn far away
 		for m: GeometryInstance3D in get_child(i).find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
 			m.visibility_range_end = PROP_RANGE
+	_loading("Waking the townsfolk", 0.9)
 	_people = []
 	_bg = {}
 	for i in world.people.size():
@@ -119,6 +127,16 @@ func build_seed(seed: int) -> void:
 		_set_active(npc, false)  # wakes up once the ground under them is built
 	if generate_start:
 		_place_at_start()
+	var loading := get_node_or_null("/root/Loading")
+	if loading:
+		loading.done()
+
+
+## Loading screen step (autoload Loading; absent in --script tests that run without it).
+func _loading(text: String, share: float) -> void:
+	var loading := get_node_or_null("/root/Loading")
+	if loading:
+		loading.step(text, share)
 
 
 ## Some islanders serve whoever rules their island: navy sailors on the government's island, soldiers on a
@@ -189,19 +207,22 @@ func _build_population(seed: int) -> void:
 	if population:
 		population.Finish()
 	population = load("res://src/bridge/PopulationBridge.cs").new()
+	if _born.seed != seed:  # build_seed calls this first, with a fresh Ledger
+		_born = {"seed": seed, "counts": {}}
+		for id: String in ledger:
+			_born.counts[id] = int(ledger[id].population)
 	var total := 0
-	for r: Dictionary in ledger.values():
-		total += int(r.population)
-	var scale := minf(1.0, float(POPULATION_MAX) / maxf(float(total), 1.0))
+	for id: String in _born.counts:
+		total += int(_born.counts[id])
+	var scale := minf(1.0, float(population_max) / maxf(float(total), 1.0))
 	var islands: Array = []
 	for i in world.islands.size():
 		var isl: Dictionary = world.islands[i]
-		var r: Dictionary = ledger.get(isl.get("id", "gen_%d" % i), {})
 		var roles: Array = _config.start.roles if isl.get("template") == "start" else _config.templates.get(isl.template, _config.templates.village).town.roles
 		var settlements: Array = []
 		for t: Dictionary in isl.towns:
 			settlements.append({"x": t.pos[0], "z": t.pos[1], "r": float(t.radius), "h": float(t.height), "spots": t.get("spots", [])})
-		islands.append({"name": isl.name, "count": int(float(r.get("population", 0)) * scale), "roles": roles, "settlements": settlements})
+		islands.append({"name": isl.name, "count": int(float(_born.counts.get(isl.get("id", "gen_%d" % i), 0)) * scale), "roles": roles, "settlements": settlements})
 	var roles := {}
 	for role: String in _config.roles:
 		var c: Dictionary = _config.roles[role]

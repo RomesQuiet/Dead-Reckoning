@@ -13,6 +13,7 @@ const Memory := preload("res://src/sim/memory.gd")
 const Save := preload("res://src/sim/save.gd")
 const Routine := preload("res://src/sim/routine.gd")
 const Rig := preload("res://src/view/rig.gd")
+const Player := preload("res://src/view/player/player.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
 const Living := preload("res://src/sim/living.gd")
@@ -164,9 +165,12 @@ func _refresh_name() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if global_position.y < -20.0:
+	if global_position.y < -65.0:
 		global_position = _home
-	if not is_on_floor():
+	var surface: float = Player.water_surface(global_position) if global_position.y < 200.0 else -INF
+	if global_position.y < surface - 1.3:  # deep water: they float (chest deep), like you
+		velocity.y = clampf((surface - 1.3 - global_position.y) * 5.0, -3.0, 3.0)
+	elif not is_on_floor():
 		velocity += get_gravity() * 2.0 * delta
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
 	_stagger_left = maxf(_stagger_left - delta, 0.0)

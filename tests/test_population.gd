@@ -54,7 +54,7 @@ func run() -> void:
 		await _quiet(30)
 	check(not gen._bg.has(row), "walk away and their body goes")
 	pop.Finish()
-	check(pop.IsKnown(row) and pop.IsKnown(other_row) == was_known, "the one you dealt with is known for good; the stranger you ignored folded back into the crowd (ADR-003)")
+	check(pop.IsKnown(row) and pop.IsKnown(other_row) == was_known, "the one you dealt with is known for good; the stranger you ignored folded back into the crowd (ADR-003) (%s, %s -> %s)" % [pop.IsKnown(row), was_known, pop.IsKnown(other_row)])
 	check(world.met_people.has(one_id) and world.met_people[one_id].name == one_name, "...and the map still shows where you last saw them (%s)" % world.met_people.get(one_id, {}).get("name", "?"))
 	pop.Finish()  # (never read the many while their tick runs)
 	var kept: Dictionary = pop.Person(row).state

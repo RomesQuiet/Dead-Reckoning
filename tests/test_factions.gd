@@ -49,6 +49,7 @@ func run() -> void:
 	target.mood = 0.1
 	target.population = 5000
 	state.factions[target.control].strength = 1.0
+	state.factions[target.control].wealth = 0.0  # (no treasury to hire a garrison the same day: big islands pay big taxes)
 	Factions.step(state, regions, 1.0, 50000.0, rng, fcfg)
 	check(target.control == "rebels" and target.news.any(func(n: Dictionary) -> bool: return n.kind == "revolt"), "unrest + a weak garrison = the rebels take %s" % target.name)
 	check(Factions.join_refusal(fcfg, state, "navy", 0.0, []) != "", "you can't just join: \"%s\"" % Factions.join_refusal(fcfg, state, "navy", 0.0, []))

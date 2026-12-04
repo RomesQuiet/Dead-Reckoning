@@ -25,8 +25,8 @@ static func scatter(terrain: RefCounted, i: int, biome: Dictionary, origin: Vect
 		if terrain.island_at(p.x, p.y) != i:
 			continue
 		var h: float = terrain.height(p.x, p.y)
-		if h < BEACH_TOP or not _clear(island, p):
-			continue
+		if h < BEACH_TOP or not _clear(island, p) or (island.has("rivers") and terrain.water_at(p.x, p.y) > h - 0.3):
+			continue  # (nor in a river or a lake)
 		out.append({"kind": kind, "x": p.x, "z": p.y, "y": h, "scale": scale, "yaw": yaw})
 	return out
 

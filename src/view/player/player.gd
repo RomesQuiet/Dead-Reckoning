@@ -28,6 +28,12 @@ const BOUNTY_PER_REPUTATION := 5000.0  ## coins on your head per reputation poin
 @export_group("Movement")
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 9.0
+@export var swim_speed: float = 2.6  ## breaststroke
+@export var swim_sprint_speed: float = 3.8  ## front crawl (sprint)
+const SWIM_DEPTH := 1.3  ## feet this far under the water's surface = swimming (chest deep): you float there
+const SWIM_LIFT := 1.2  ## the swim animations lie the body flat (back at ~0.7 m over the feet): lift the model so the back is just under the surface, head out
+var swimming := false  ## in deep water (sea, lake or river): floating, no fighting
+var _kick_left := 0.0  ## a jump from the water: gravity, not floating, for a moment (climb out onto the shore)
 @export var acceleration: float = 40.0  ## how fast we reach full speed (units/s^2)
 @export var jump_velocity: float = 7.0
 @export var gravity_scale: float = 2.0  ## >1 = snappier, less floaty jumps
@@ -229,10 +235,13 @@ func _physics_process(delta: float) -> void:
 	if grabbed_by or knocked_down_left > 0.0:
 		_held(delta)
 		return
-	if global_position.y < -20.0:
-		_respawn()  # fell off the world edge
+	if global_position.y < -65.0:
+		_respawn()  # fell off the world edge (the sea floor's backstop is at -60)
 		return
-	var in_water := global_position.y < WATER_LEVEL - 0.2  # feet under the surface
+	var surface := water_surface(global_position)
+	var in_water := global_position.y < surface - 0.2  # feet under the surface
+	_kick_left = maxf(_kick_left - delta, 0.0)
+	swimming = _kick_left <= 0.0 and global_position.y < surface - (SWIM_DEPTH - 0.2 if swimming else SWIM_DEPTH)  # (a little hysteresis)
 	_punch_cooldown_left = maxf(_punch_cooldown_left - delta, 0.0)
 	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
 	_combo_window_left = maxf(_combo_window_left - delta, 0.0)
@@ -246,13 +255,19 @@ func _physics_process(delta: float) -> void:
 	var direction := Basis(Vector3.UP, _yaw) * Vector3(input_dir.x, 0.0, input_dir.y)
 
 	# Gravity and jumping. In water you can always kick up, so you can climb back onto land.
-	if not is_on_floor():
+	if swimming:  # float: pulled to chest depth, no gravity
+		velocity.y = clampf((surface - SWIM_DEPTH - global_position.y) * 5.0, -3.0, 3.0)
+	elif not is_on_floor():
 		velocity += get_gravity() * gravity_scale * delta
 	if stunned_left > 0.0:
 		direction = Vector3.ZERO  # guard broken: you can't do anything for a moment
 	elif not blocking:
 		if Input.is_action_just_pressed("jump") and (is_on_floor() or in_water):
 			velocity.y = jump_velocity
+			if swimming:
+				_kick_left = 0.45  # a kick up out of the water (onto a shore or a ledge)
+				swimming = false
+	if stunned_left <= 0.0 and not blocking and not swimming:  # no fighting while you swim
 		if Input.is_action_just_pressed("attack"):
 			_try_punch(direction)
 		if Input.is_action_just_pressed("dodge"):
@@ -268,7 +283,9 @@ func _physics_process(delta: float) -> void:
 			health.invulnerable = false
 	else:
 		var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
-		if in_water:
+		if swimming:
+			speed = swim_sprint_speed if Input.is_action_pressed("sprint") else swim_speed
+		elif in_water:
 			speed *= water_speed_factor
 		if blocking:
 			speed *= _block.move_factor
@@ -281,6 +298,15 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 
 
+## The water's surface here: the sea, or a generated island's lake or river (Terrain.water_at). Characters use it too.
+static func water_surface(at: Vector3) -> float:
+	var tree := Engine.get_main_loop() as SceneTree
+	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
+	if gen and gen.get("terrain") and gen.terrain.terrain:
+		return gen.terrain.terrain.water_at(at.x, at.z)
+	return WATER_LEVEL
+
+
 ## Pose + footsteps from what the body is doing (looks only).
 func _animate(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
@@ -290,7 +316,10 @@ func _animate(delta: float) -> void:
 		Sfx.at(self, STEPS, -14.0)
 	if not _rig:
 		return
-	if blocking:
+	_model.position.y = move_toward(_model.position.y, SWIM_LIFT if swimming else 0.0, delta * 3.0)
+	if swimming:
+		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
+	elif blocking:
 		_rig.loop("Blocking")
 	elif not is_on_floor():
 		_rig.loop("Jump_Idle")

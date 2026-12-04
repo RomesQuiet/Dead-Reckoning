@@ -5,7 +5,12 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 ## islands: [{"pos": [x, z], "radius", "peak", "seed", "towns": [{"pos": [x, z], "radius", "height"}]}]
 ## (the same dictionaries src/sim/worldgen.gd makes and saves).
 
-const SEA_BED := -6.0  ## height of the sea floor around islands (the open sea is deeper)
+const SEA_BED := -6.0  ## (old flat shelf depth; kept for callers) the sea floor now varies: _seabed()
+const OPEN_SEA := -30.0  ## the open sea's floor (+- OPEN_VARY): deep blue water you swim over
+const OPEN_VARY := 8.0
+const WATER_LEVEL := -0.4  ## the sea's surface (player.gd WATER_LEVEL)
+const SHOAL_TOP := -1.7  ## sandbars rise to here, no higher: a boat's keel (y -0.3 - ~1 m) still clears them
+const CELL := 64.0  ## river index cell (m)
 const BEACH := 0.35  ## share of the radius over which the land rises out of the sea
 const WARP := 0.18  ## how much the noise bends the coastline (share of the radius)
 const BOUND := 1.0 + WARP + 0.07  ## beyond radius * BOUND an island adds nothing
@@ -28,11 +33,22 @@ var _warp: Array = []
 var _ridge: Array = []  ## ridged noise: mountain ranges
 var _mask: Array = []  ## where on the island the mountains are (the rest is plains/hills)
 var _form: Array = []  ## {shape, lobes, angle, style, bay, volcano}
+var _sea: Array = []  ## per island: the shelf's bumps and sandbars
+var _open := FastNoiseLite.new()  ## the open sea floor
+var _river_cells: Array = []  ## per island: {Vector2i cell: [[river, segment], ...]}
 
 
 func _init(island_list: Array) -> void:
 	islands = island_list
+	_open.seed = 4242
+	_open.frequency = 1.0 / 900.0
 	for isl: Dictionary in islands:
+		var sea := FastNoiseLite.new()
+		sea.seed = int(isl.seed) + 4
+		sea.frequency = 1.0 / 180.0
+		sea.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+		_sea.append(sea)
+		_river_cells.append(_index_rivers(isl))
 		var hill := FastNoiseLite.new()
 		hill.seed = int(isl.seed)
 		hill.frequency = 1.0 / 320.0
@@ -71,7 +87,7 @@ func _init(island_list: Array) -> void:
 
 
 func height(x: float, z: float) -> float:
-	var best := SEA_BED - 4.0
+	var best := OPEN_SEA + _open.get_noise_2d(x, z) * OPEN_VARY
 	for i in islands.size():
 		var isl: Dictionary = islands[i]
 		var d := Vector2(x, z).distance_to(Vector2(isl.pos[0], isl.pos[1]))
@@ -101,13 +117,35 @@ func _shape_r(f: Dictionary, local: Vector2) -> float:
 
 
 func _island_height(i: int, isl: Dictionary, x: float, z: float, d: float) -> float:
+	var h := _carve(i, isl, x, z, _ground(i, isl, x, z))
+	for town: Dictionary in isl.get("towns", []):  # towns sit on flat ground (a hill town: on its hill)
+		var td := Vector2(x, z).distance_to(Vector2(town.pos[0], town.pos[1]))
+		if td >= float(town.radius) * 1.6:
+			continue
+		var flat := 1.0 - smoothstep(float(town.radius), float(town.radius) * 1.6, td)
+		var th: float = float(town.height) if float(town.get("hill", 0.0)) <= 0.0 else TownPlan.ground_y(town, Vector2(x, z))
+		h = lerpf(h, th, flat)
+	return h
+
+
+## The sea floor round an island: a shelf falling from the beach to the deep, bumpy, with sandbars on it.
+func _seabed(i: int, x: float, z: float, r: float) -> float:
+	var t := smoothstep(1.0, BOUND, r)
+	var bed := lerpf(-2.5, OPEN_SEA, t) + _open.get_noise_2d(x, z) * OPEN_VARY * t
+	var bars := pow(maxf(_sea[i].get_noise_2d(x, z), 0.0), 3.0) * 14.0 * (1.0 - t)  # ridged noise: long sand ridges
+	return minf(bed + bars, SHOAL_TOP)
+
+
+## Land and sea floor, before rivers, lakes and towns.
+func _ground(i: int, isl: Dictionary, x: float, z: float) -> float:
 	var rad := float(isl.radius)
 	var f: Dictionary = _form[i]
 	var local := (Vector2(x, z) - Vector2(isl.pos[0], isl.pos[1])) / rad
 	var r: float = _shape_r(f, local) + _warp[i].get_noise_2d(x, z) * WARP
 	var land := smoothstep(0.0, 1.0, clampf((1.0 - r) / BEACH, 0.0, 1.0))
+	var bed := _seabed(i, x, z, r)
 	if land <= 0.0:
-		return SEA_BED
+		return bed
 	var inland := clampf(1.0 - r, 0.0, 1.0)
 	var peak := float(isl.peak)
 	var rolling: float = _hill[i].get_noise_2d(x, z) * 0.5 + 0.5
@@ -120,9 +158,9 @@ func _island_height(i: int, isl: Dictionary, x: float, z: float, d: float) -> fl
 		"hills":
 			relief = rolling * peak
 		"mountains":  # a range of ridges over low foothills
-			relief = rolling * peak * 0.25 + ridges * peak * 1.4 * maxf(where, 0.35)
+			relief = rolling * peak * 0.25 + ridges * peak * 1.8 * maxf(where, 0.35)
 		"mixed":  # mountains on one part of the island, open plains on the rest
-			relief = rolling * peak * 0.15 + ridges * peak * 1.5 * where
+			relief = rolling * peak * 0.15 + ridges * peak * 1.9 * where
 		"plateau":  # flat-topped tablelands with cliffs between steps (mesas)
 			var raw := rolling * peak * 1.2
 			var step := maxf(peak * 0.3, 6.0)
@@ -132,12 +170,212 @@ func _island_height(i: int, isl: Dictionary, x: float, z: float, d: float) -> fl
 			var vd := local.distance_to(f.volcano) / 0.6
 			var cone := pow(clampf(1.0 - vd, 0.0, 1.0), 1.7)
 			relief = rolling * peak * 0.2 + cone * peak * 1.6 - smoothstep(0.88, 1.0, 1.0 - vd) * peak * 0.35
-	var h := lerpf(SEA_BED, 1.5 + relief * smoothstep(0.0, 0.25, inland), land)
-	for town: Dictionary in isl.get("towns", []):  # towns sit on flat ground (a hill town: on its hill)
-		var td := Vector2(x, z).distance_to(Vector2(town.pos[0], town.pos[1]))
-		if td >= float(town.radius) * 1.6:
-			continue
-		var flat := 1.0 - smoothstep(float(town.radius), float(town.radius) * 1.6, td)
-		var th: float = float(town.height) if float(town.get("hill", 0.0)) <= 0.0 else TownPlan.ground_y(town, Vector2(x, z))
-		h = lerpf(h, th, flat)
+	return lerpf(bed, 1.5 + relief * smoothstep(0.0, 0.25, inland), land)
+
+
+# --- Rivers and lakes (developer 2026-12-04). Data in the island dict (island.rivers / island.lakes), planned by
+# plan_water() before any town and trimmed out of towns (trim_water), like towns themselves: the terrain only reads it.
+# river: {"pts": [[x, z, surface, width], ...], "depth"}; lake: {"pos": [x, z], "r", "level", "depth"}.
+
+func _index_rivers(isl: Dictionary) -> Dictionary:
+	var cells := {}
+	var rivers: Array = isl.get("rivers", [])
+	for ri in rivers.size():
+		var pts: Array = rivers[ri].pts
+		for si in pts.size() - 1:
+			var a := Vector2(pts[si][0], pts[si][1])
+			var b := Vector2(pts[si + 1][0], pts[si + 1][1])
+			var reach := maxf(float(pts[si][3]), float(pts[si + 1][3])) * 1.5 + 6.0  # channel + banks
+			var lo := Vector2i(floori((minf(a.x, b.x) - reach) / CELL), floori((minf(a.y, b.y) - reach) / CELL))
+			var hi := Vector2i(floori((maxf(a.x, b.x) + reach) / CELL), floori((maxf(a.y, b.y) + reach) / CELL))
+			for cx in range(lo.x, hi.x + 1):
+				for cz in range(lo.y, hi.y + 1):
+					var key := Vector2i(cx, cz)
+					if not cells.has(key):
+						cells[key] = []
+					cells[key].append([ri, si])
+	return cells
+
+
+## The nearest river spot to p: {dist, surface, width} (dist INF when no river is near).
+func _river_near(i: int, isl: Dictionary, x: float, z: float) -> Dictionary:
+	var best := {"dist": INF, "surface": WATER_LEVEL, "width": 0.0}
+	var list: Array = _river_cells[i].get(Vector2i(floori(x / CELL), floori(z / CELL)), [])
+	if list.is_empty():
+		return best
+	var p := Vector2(x, z)
+	var rivers: Array = isl.rivers
+	for e: Array in list:
+		var pts: Array = rivers[e[0]].pts
+		var pa: Array = pts[e[1]]
+		var pb: Array = pts[e[1] + 1]
+		var a := Vector2(pa[0], pa[1])
+		var b := Vector2(pb[0], pb[1])
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+		var dist := p.distance_to(a + ab * t)
+		if dist < best.dist:
+			best = {"dist": dist, "surface": lerpf(float(pa[2]), float(pb[2]), t), "width": lerpf(float(pa[3]), float(pb[3]), t), "depth": float(rivers[e[0]].depth)}
+	return best
+
+
+## Rivers cut channels with sloping banks; lakes sit in bowls.
+func _carve(i: int, isl: Dictionary, x: float, z: float, h: float) -> float:
+	if isl.has("rivers"):
+		var rv := _river_near(i, isl, x, z)
+		var half: float = rv.width * 0.5
+		if rv.dist < half:
+			h = minf(h, float(rv.surface) - float(rv.depth) * (1.0 - pow(rv.dist / half, 2.0)) - 0.05)
+		elif rv.dist < half + rv.width + 4.0:
+			h = minf(h, lerpf(float(rv.surface) + 0.15, h, smoothstep(half, half + rv.width + 4.0, rv.dist)))
+	for lake: Dictionary in isl.get("lakes", []):
+		var ld := Vector2(x, z).distance_to(Vector2(lake.pos[0], lake.pos[1]))
+		var lr := float(lake.r)
+		if ld < lr:
+			h = minf(h, float(lake.level) - float(lake.depth) * (1.0 - pow(ld / lr, 2.0)) - 0.05)
+		elif ld < lr * 1.3:
+			h = minf(h, lerpf(float(lake.level) + 0.15, h, smoothstep(lr, lr * 1.3, ld)))
 	return h
+
+
+## Where the water's surface is here: the sea (WATER_LEVEL), or a lake's or river's if you're in one. Swimming,
+## plants and settlements ask this.
+func water_at(x: float, z: float) -> float:
+	var s := WATER_LEVEL
+	for i in islands.size():
+		var isl: Dictionary = islands[i]
+		if Vector2(x, z).distance_to(Vector2(isl.pos[0], isl.pos[1])) >= float(isl.radius) * BOUND:
+			continue
+		for lake: Dictionary in isl.get("lakes", []):
+			if Vector2(x, z).distance_to(Vector2(lake.pos[0], lake.pos[1])) < float(lake.r):
+				s = maxf(s, float(lake.level))
+		if isl.has("rivers"):
+			var rv := _river_near(i, isl, x, z)
+			if rv.dist < float(rv.width) * 0.5:
+				s = maxf(s, float(rv.surface))
+	return s
+
+
+## Rivers (from high ground downhill to the sea, a lake where one gets stuck) and lakes for island i, from its own
+## seed. Call before towns exist; worldgen stores the result in the island and later trims it out of towns.
+func plan_water(i: int) -> Dictionary:
+	var isl: Dictionary = islands[i]
+	var rad := float(isl.radius)
+	var center := Vector2(isl.pos[0], isl.pos[1])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(isl.seed) + 11
+	var rivers: Array = []
+	var lakes: Array = []
+	var dry := str(isl.get("biome", "")) in ["desert", "badlands"]
+	var wet := str(isl.get("biome", "")) in ["swamp", "jungle"]
+	var n_rivers := 0 if isl.get("template") == "start" else int(round(rad / 900.0 * rng.randf_range(0.6, 1.5) * (0.3 if dry else 1.0)))
+	var step := clampf(rad / 40.0, 25.0, 70.0)
+	for attempt in n_rivers * 3:
+		if rivers.size() >= n_rivers:
+			break
+		var src := Vector2.ZERO
+		var src_h := -INF
+		for k in 14:  # the highest of a few spots inland
+			var q := center + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.05, 0.6) * rad
+			var hq := _ground(i, isl, q.x, q.y)
+			if hq > src_h:
+				src_h = hq
+				src = q
+		if src_h < 12.0:
+			continue
+		var surf := src_h - 0.6
+		var dir := (src - center).normalized() if src.distance_to(center) > 1.0 else Vector2.from_angle(rng.randf() * TAU)
+		var pts: Array = [[src.x, src.y, surf]]
+		var p := src
+		var to_sea := false
+		var stuck := false
+		for n in 160:
+			var best_q := p
+			var best_h := INF
+			var best_cost := INF
+			for a_deg: float in [-70.0, -40.0, -20.0, 0.0, 20.0, 40.0, 70.0]:
+				var q := p + dir.rotated(deg_to_rad(a_deg)) * step
+				var hq := _ground(i, isl, q.x, q.y)
+				var cost := hq + absf(a_deg) / 70.0 * 1.5  # downhill first, then straight on
+				if cost < best_cost:
+					best_cost = cost
+					best_h = hq
+					best_q = q
+			if best_h > surf + 8.0:
+				stuck = true  # a hollow: the river ends in a lake
+				break
+			dir = (best_q - p).normalized()
+			p = best_q
+			surf = maxf(minf(surf, best_h - 0.6), WATER_LEVEL)
+			pts.append([p.x, p.y, surf])
+			if best_h < WATER_LEVEL:
+				to_sea = true
+				break
+			var joined := false
+			for o: Dictionary in rivers:  # meets another river: it flows into it
+				for op: Array in o.pts:
+					if p.distance_to(Vector2(op[0], op[1])) < step * 0.8:
+						joined = true
+			if joined:
+				break
+		if pts.size() < 6:
+			continue
+		var wmax := clampf(rad / 120.0, 8.0, 26.0)
+		for k in pts.size():
+			pts[k].append(lerpf(4.0, wmax, float(k) / float(pts.size() - 1)))
+		if to_sea:
+			var last: Array = pts[-1]
+			pts.append([float(last[0]) + dir.x * step, float(last[1]) + dir.y * step, WATER_LEVEL, float(last[3]) * 1.3])  # the mouth
+		rivers.append({"pts": pts, "depth": clampf(wmax * 0.18, 1.6, 3.2)})
+		if stuck:
+			var lake := _lake_at(i, isl, p, rng.randf_range(40.0, 120.0))
+			if not lake.is_empty():
+				lakes.append(lake)
+	var n_lakes := int(round(rad / 1500.0 * rng.randf_range(0.0, 2.0) * (3.0 if wet else (0.2 if dry else 1.0))))
+	for k in n_lakes * 4:
+		if lakes.size() >= n_lakes + rivers.size():
+			break
+		var q := center + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.1, 0.65) * rad
+		var hq := _ground(i, isl, q.x, q.y)
+		if hq < 4.0 or hq > float(isl.peak) * 0.6:
+			continue
+		var lake := _lake_at(i, isl, q, rng.randf_range(50.0, minf(220.0, rad * 0.08)))
+		if not lake.is_empty():
+			lakes.append(lake)
+	return {"rivers": rivers, "lakes": lakes}
+
+
+## A lake at p if the ground round it holds the water: the level sits just under the lowest of the shore.
+func _lake_at(i: int, isl: Dictionary, p: Vector2, r: float) -> Dictionary:
+	var low := INF
+	for k in 16:
+		var q := p + Vector2.from_angle(TAU * k / 16.0) * r
+		low = minf(low, _ground(i, isl, q.x, q.y))
+	var level := low - 0.5
+	if level < _ground(i, isl, p.x, p.y) - 6.0 or level < 2.0:
+		return {}  # the ground falls away on some side (or it's the beach): no bowl to hold it
+	return {"pos": [p.x, p.y], "r": r, "level": level, "depth": clampf(r * 0.04, 2.5, 7.0)}
+
+
+## Towns come after the water: rivers stop at a town's edge (and go on beyond it), lakes in a town's way go.
+static func trim_water(island: Dictionary) -> void:
+	var towns: Array = island.get("towns", [])
+	var in_town := func(x: float, z: float, extra: float) -> bool:
+		for t: Dictionary in towns:
+			if Vector2(x, z).distance_to(Vector2(t.pos[0], t.pos[1])) < float(t.radius) * 1.6 + extra:
+				return true
+		return false
+	var kept: Array = []
+	for river: Dictionary in island.get("rivers", []):
+		var piece: Array = []
+		for pt: Array in river.pts:
+			if in_town.call(float(pt[0]), float(pt[1]), float(pt[3]) * 2.0 + 6.0):
+				if piece.size() >= 4:
+					kept.append({"pts": piece, "depth": river.depth})
+				piece = []
+			else:
+				piece.append(pt)
+		if piece.size() >= 4:
+			kept.append({"pts": piece, "depth": river.depth})
+	island.rivers = kept
+	island.lakes = island.get("lakes", []).filter(func(l: Dictionary) -> bool: return not in_town.call(float(l.pos[0]), float(l.pos[1]), float(l.r) * 1.3 + 6.0))

@@ -27,6 +27,7 @@ Quests="*res://src/view/quests.gd"
 Errands="*res://src/view/errands.gd"
 Naval="*res://src/view/naval.gd"
 Pause="*res://src/view/menu/pause_menu.gd"
+Loading="*res://src/view/loading.gd"
 
 [display]
 

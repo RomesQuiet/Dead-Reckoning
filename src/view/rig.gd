@@ -17,8 +17,8 @@ const UAL_NAMES := {"Unarmed_Idle": "Idle", "Walking_A": "Walk", "Running_A": "J
 	"Jump_Idle": "Jump", "Sit_Chair_Idle": "Sitting_Idle", "Lie_Idle": "Death01", "Lie_StandUp": "Sitting_Exit",
 	"Block_Hit": "Hit_Chest", "Death_A": "Death01", "Death_B": "Death01", "Dodge_Forward": "Roll", "Hit_A": "Hit_Chest",
 	"Hit_B": "Hit_Head", "Spellcast_Shoot": "Spell_Simple_Shoot", "Throw": "Punch_Cross", "Unarmed_Melee_Attack_Punch_A": "Punch_Jab",
-	"Unarmed_Melee_Attack_Punch_B": "Punch_Cross", "Unarmed_Melee_Attack_Kick": "Punch_Cross"}
-const LOOPS := ["Unarmed_Idle", "Walking_A", "Running_A", "Blocking", "Jump_Idle", "Sit_Chair_Idle", "Lie_Idle"]
+	"Unarmed_Melee_Attack_Punch_B": "Punch_Cross", "Unarmed_Melee_Attack_Kick": "Punch_Cross", "Swim_Fwd": "Swim_Fwd", "Swim_Idle": "Swim_Idle"}
+const LOOPS := ["Unarmed_Idle", "Walking_A", "Running_A", "Blocking", "Jump_Idle", "Sit_Chair_Idle", "Lie_Idle", "Swim_Fwd", "Swim_Idle"]
 
 var player: AnimationPlayer
 var _oneshot := false
@@ -77,7 +77,7 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 					mat = _dyed(mat, cloth)  # the island's culture dresses its people (skin keeps its own texture)
 				m.set_surface_override_material(i, mat)
 	for anim: String in LOOPS:
-		if rig._name(anim) != "Death01":  # lying down holds the fall's last pose
+		if rig._name(anim) != "Death01" and rig.player.has_animation(rig._name(anim)):  # lying down holds the fall's last pose; (KayKit has no swimming)
 			rig.player.get_animation(rig._name(anim)).loop_mode = Animation.LOOP_LINEAR
 	rig.loop("Unarmed_Idle")
 	return rig
@@ -85,6 +85,8 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 
 func loop(anim: String) -> void:
 	anim = _name(anim)
+	if not player.has_animation(anim):  # e.g. swimming on the low-detail (KayKit) bodies: walk instead
+		anim = _name("Walking_A" if anim.begins_with("Swim_Fwd") else "Unarmed_Idle")
 	if _oneshot and player.is_playing():
 		return
 	_oneshot = false

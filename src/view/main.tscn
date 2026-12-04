@@ -49,7 +49,7 @@ light_energy = 0.7
 shadow_enabled = true
 
 [node name="SeaFloor" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.7, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -60.5, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="SeaFloor"]
 shape = SubResource("shape_seafloor")

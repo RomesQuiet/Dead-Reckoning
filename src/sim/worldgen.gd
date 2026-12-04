@@ -47,7 +47,10 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 			"peak": spot.radius * rng.randf_range(config.peak_share[0], config.peak_share[1]) * float(config.biomes[biome_id].peak_mult)}
 		# The town faces the middle of the map (where you come from): on the coast, on flattened ground.
 		var to_center: Vector2 = -spot.pos.normalized()
-		var coast := _coast(Terrain.new([island]), spot.pos, to_center, spot.radius)
+		var coast := _coast(Terrain.new([island]), spot.pos, to_center, spot.radius)  # (before the rivers: a river isn't the coast)
+		var water := Terrain.new([island]).plan_water(0)  # rivers + lakes first: towns are placed round them
+		island.rivers = water.rivers
+		island.lakes = water.lakes
 		var town_houses := rng.randi_range(t.town.houses[0], t.town.houses[1])
 		var town_r := _town_radius(town_houses)
 		var town_pos: Vector2 = coast - to_center * (town_r + 30.0)
@@ -84,6 +87,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 					break  # the rest live as population rows (bodies near you): a body each at load cost 80 ms per person
 				var forced := "navigator" if i == 0 and k == 0 and p == 0 else ""
 				people.append(_person(rng, config, kind, island, homes, town, people.size(), forced))
+		Terrain.trim_water(island)  # no river runs through a town, no lake sits in one
 		_families(rng, config, people, first_here)
 	if with_start:
 		var toward: Vector2 = Vector2(islands[0].pos[0], islands[0].pos[1]).normalized() if not islands.is_empty() else Vector2.RIGHT
@@ -428,8 +432,8 @@ static func _hamlet_spot(rng: RandomNumberGenerator, ground: RefCounted, island:
 	for attempt in 40:
 		var p: Vector2 = center + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, float(island.radius) * 0.7)
 		var h: float = ground.height(p.x, p.y)
-		if h < 3.0 or h > 1.5 + float(island.peak) * 0.6:
-			continue
+		if h < 3.0 or h > 1.5 + float(island.peak) * 0.6 or ground.water_at(p.x, p.y) > h - 1.0:
+			continue  # (not in a lake or a river either)
 		var clear := true
 		for o: Dictionary in island.towns:  # flattened grounds (1.6 radii, a town may still grow) never meet
 			if p.distance_to(Vector2(o.pos[0], o.pos[1])) < (r * 1.4 + 14.0 + float(o.radius)) * 1.6 + 20.0:

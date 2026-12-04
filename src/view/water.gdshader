@@ -4,7 +4,7 @@ shader_type spatial;
 // pattern gives you something to judge your own speed and turning against. Physics uses the flat WATER_LEVEL.
 render_mode blend_mix, diffuse_toon, specular_toon;
 
-uniform vec4 water_color : source_color = vec4(0.1, 0.45, 0.75, 0.85);
+uniform vec4 water_color : source_color = vec4(0.1, 0.45, 0.75, 0.68);  // clear enough to see the sea floor: sand shallows light, the deep dark
 uniform vec4 crest_color : source_color = vec4(0.55, 0.85, 0.95, 0.9);
 uniform float wave_height = 0.15;
 uniform float wave_length = 18.0;

@@ -50,6 +50,7 @@ func _build() -> void:
 
 func new_game() -> void:
 	SaveGame.new_game()
+	Loading.step("Charting the islands", 0.0)  # up before the long build starts
 	get_tree().change_scene_to_file(GAME)
 
 
@@ -72,6 +73,7 @@ func _show_new_world() -> void:
 
 func continue_game() -> void:
 	SaveGame.continue_after_load = true
+	Loading.step("Charting the islands", 0.0)
 	get_tree().change_scene_to_file(GAME)
 
 

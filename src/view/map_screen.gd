@@ -26,6 +26,7 @@ var _built_seed := -2
 var _check_left := 0.0
 var _note := ""  ## why travel failed, shown in the list
 var _towns := {}  ## {island name: {streets: [path props], walls: [wall props], houses: [house props]}}, per world
+var _coasts := {}  ## {island name: PackedVector2Array of its coastline (world x/z)}: measured once, for islands you've been to
 
 
 func _ready() -> void:
@@ -46,6 +47,7 @@ func _refresh_places() -> void:
 		places = Atlas.places(gen.world.islands if gen else [], gen == null or not gen.generate_start)
 		_built_seed = seed
 		_towns = {}
+		_coasts = {}
 		if gen:  # each island's streets, walls and houses, for the close zooms (built once per world)
 			var island_of_tag := {}
 			for isl: Dictionary in gen.world.islands:
@@ -228,7 +230,15 @@ func _draw() -> void:
 		var gen := _gen()
 		if known and World.seen.get(p.id, {}).get("color", "") != "":
 			fill = Color(World.seen[p.id].color)  # who ruled it when you were last there
-		draw_circle(c, maxf(p.radius * scale, 3.0), fill)
+		var coast := _coast_of(p.name) if known else PackedVector2Array()
+		if coast.size() >= 3 and p.radius * scale > 3.0:  # the real coastline, with its rivers and lakes
+			var pts := PackedVector2Array()
+			for v in coast:
+				pts.append(_to_screen(v))
+			draw_colored_polygon(pts, fill)
+			_draw_water(p.name)
+		else:
+			draw_circle(c, maxf(p.radius * scale, 3.0), fill)
 		if i == _selected:
 			draw_arc(c, maxf(p.radius * scale, 3.0) + 4.0, 0, TAU, 32, Color.YELLOW, 2.0)
 		draw_string(font, c + Vector2(6, -6), p.name if known else "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
@@ -260,6 +270,47 @@ func _draw() -> void:
 		draw_circle(pp, 5.0, Color.RED)
 		draw_string(font, pp + Vector2(7, 4), tr("You"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.RED)
 	_draw_lists(font, Vector2(r.end.x + 30, 44))
+
+
+## An island's coastline: from each of 72 directions, walk in from the sea to the first land.
+func _coast_of(island_name: String) -> PackedVector2Array:
+	if _coasts.has(island_name):
+		return _coasts[island_name]
+	var out := PackedVector2Array()
+	var gen := _gen()
+	if gen and gen.terrain:
+		for isl: Dictionary in gen.world.islands:
+			if isl.name != island_name:
+				continue
+			var c := Vector2(isl.pos[0], isl.pos[1])
+			var far := float(isl.radius) * 1.25
+			for k in 72:
+				var dir := Vector2.from_angle(TAU * k / 72.0)
+				var at := c
+				for n in 48:
+					var q := c + dir * far * (1.0 - n / 48.0)
+					if gen.terrain.terrain.height(q.x, q.y) > 0.0:
+						at = q
+						break
+				out.append(at)
+	_coasts[island_name] = out
+	return out
+
+
+func _draw_water(island_name: String) -> void:
+	var gen := _gen()
+	var blue := Color("#3f7fae")
+	var scale: float = _map_rect().size.x / (2.0 * 20700.0) * ZOOMS[_zoom]
+	for isl: Dictionary in gen.world.islands:
+		if isl.name != island_name:
+			continue
+		for river: Dictionary in isl.get("rivers", []):
+			var line := PackedVector2Array()
+			for pt: Array in river.pts:
+				line.append(_to_screen(Vector2(pt[0], pt[1])))
+			draw_polyline(line, blue, maxf(float(river.pts[-1][3]) * scale, 1.5))
+		for lake: Dictionary in isl.get("lakes", []):
+			draw_circle(_to_screen(Vector2(lake.pos[0], lake.pos[1])), maxf(float(lake.r) * scale, 2.0), blue)
 
 
 ## Close up, the islands you've been to show their settlements (names), and closer still their streets, walls and

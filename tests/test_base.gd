@@ -26,6 +26,7 @@ func _start() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(saves.slot_dir))
 	for f in DirAccess.get_files_at(saves.slot_dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.slot_dir + f))
+	load("res://src/view/world_gen.gd").population_max = int(OS.get_environment("POPULATION_MAX")) if OS.get_environment("POPULATION_MAX") != "" else 20000  # the real game: 1,000,000
 	main = load(scene_path).instantiate()
 	root.add_child(main)
 	player = main.get_node("Player")

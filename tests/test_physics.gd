@@ -74,7 +74,7 @@ func run() -> void:
 	await wait(120)
 	check(player.is_on_floor() and absf(player.global_position.y + 1.2) < 0.1, "3 km out at sea you stand on the sea floor (y=%.2f)" % player.global_position.y)
 	# Safety net: if anything ever drops you below the world, you're put back at the start.
-	player.global_position = Vector3(3000, -30, 2500)
+	player.global_position = Vector3(3000, -70, 2500)
 	await wait(5)
 	check(player.global_position.length() < 2.0, "falling below the world puts you back at the start")
 
