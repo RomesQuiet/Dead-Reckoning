@@ -44,5 +44,19 @@ func _initialize() -> void:
 	_check(moved == a.size(), "every boat moves (%d of %d)" % [moved, a.size()])
 	_check(on_land == 0, "no boat is ever on an island (%d of %d samples)" % [on_land, total])
 	_check(float(faces_wrong) / float(total) < 0.03, "boats point the way they sail (%d odd of %d)" % [faces_wrong, total])
+	# Lanes sail wind-aware sea routes (ADR-005): round an island that blocks the straight line, never across it.
+	var SeaRoute := preload("res://src/sim/sea_route.gd")
+	var isles: Array = [{"pos": [0.0, 0.0], "radius": 600.0}, {"pos": [-3000.0, 0.0], "radius": 300.0}, {"pos": [3000.0, 0.0], "radius": 300.0}]
+	var router: RefCounted = SeaRoute.new(isles, func(q: Vector2) -> bool: return q.length() < 600.0 or q.distance_to(Vector2(-3000, 0)) < 300.0 or q.distance_to(Vector2(3000, 0)) < 300.0)
+	var lane := {"id": "x", "kind": "lane", "a": Vector2(-2600, 0), "b": Vector2(2600, 0), "phase": 0.0, "speed": 5.0, "size": 0.5, "from_i": 1, "to_i": 2}
+	Traffic.route_lane(lane, router, Vector2(0, 1))
+	var dry := true
+	var ends_ok := true
+	for m in range(0, 3000, 11):
+		var w := Traffic.where(lane, float(m), isles)
+		if (w.pos as Vector2).length() < 600.0:
+			dry = false
+	ends_ok = (Traffic.where(lane, 0.0, isles).pos as Vector2).distance_to(Vector2(-2600, 0)) < 200.0
+	_check(lane.has("route") and lane.route.size() > 2 and dry and ends_ok, "a lane blocked by an island sails round it (%d legs, never on it)" % (lane.route.size() - 1 if lane.has("route") else 0))
 	print("RESULT: ", "PASS" if _fails == 0 else "FAIL")
 	quit(1 if _fails > 0 else 0)

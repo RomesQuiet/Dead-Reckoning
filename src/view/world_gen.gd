@@ -18,6 +18,10 @@ const MerchantShip := preload("res://src/view/merchant_ship.gd")
 const SHIP_SIGHT := 1500.0  ## merchant ships closer than this to you are drawn (the rest sail on as data)
 const HazardsView := preload("res://src/view/hazards.gd")
 const AmbientShips := preload("res://src/view/ambient_ships.gd")
+const Order := preload("res://src/sim/order.gd")
+const Sites := preload("res://src/sim/sites.gd")
+const SeaRoute := preload("res://src/sim/sea_route.gd")
+const OrderShips := preload("res://src/view/order_ships.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
@@ -49,6 +53,11 @@ var _word_left := 0.0
 var terrain: Node3D  ## terrain_view.gd
 var ambient: Node3D  ## ambient_ships.gd: the sea's traffic
 var hazards: Node3D  ## hazards.gd: the sea's reefs and squalls
+var order: RefCounted  ## the world order (ADR-005): every pirate crew and Marine unit (src/bridge/OrderBridge.cs), saved
+var order_view: Node3D  ## order_ships.gd: the crews' and units' ships you can see
+var router: RefCounted  ## sea_route.gd: wind-aware routes round the islands, for every ship
+var yards: Dictionary = {}  ## {shipyard node name: {ship, label, length, start, days, for}}: what each shipyard is building, saved
+var _order_news_day := {}  ## {island index: [day, count]}: at most a few pieces of order news per island a day
 var _people: Array = []
 var _check_left := 0.0
 var _far_sea: MeshInstance3D
@@ -95,6 +104,8 @@ func build_seed(seed: int) -> void:
 	_config = config
 	_loading("Naming everyone in the world", 0.3)
 	_build_population(seed)
+	_loading("Raising pirate crews and the Marines", 0.45)
+	_make_order(seed)
 	_living_minutes = -1.0
 	built_seed = seed
 	_loading("Raising the mountains and digging the rivers", 0.55)
@@ -106,10 +117,16 @@ func build_seed(seed: int) -> void:
 	hazards.name = "Hazards"
 	hazards.islands = world.islands
 	add_child(hazards)
+	_loading("Charting the sea lanes", 0.65)
+	var ground: RefCounted = terrain.terrain
+	router = SeaRoute.new(world.islands, func(p: Vector2) -> bool: return ground.height(p.x, p.y) > -1.6, Data.load_json("res://data/boats/sloop.json").polar)
 	ambient = AmbientShips.new()
 	ambient.name = "Traffic"
 	ambient.setup(seed, world.islands)
 	add_child(ambient)
+	order_view = OrderShips.new()
+	order_view.name = "OrderShips"
+	add_child(order_view)
 	var before := get_child_count()
 	_loading("Building the towns", 0.75)
 	build(world.props)
@@ -137,6 +154,102 @@ func build_seed(seed: int) -> void:
 	var loading := get_node_or_null("/root/Loading")
 	if loading:
 		loading.done()
+
+
+## The world order (ADR-005): every crew and Marine unit, from this world's islands and people. The pirate factions
+## are the sea rulers; the HQ stands on the World Government's island. Then the Marine bases, fortresses, HQ and
+## the shipyards get their spots (flattened before the terrain is built: src/sim/sites.gd).
+func _make_order(seed: int) -> void:
+	var isl: Array = []
+	var index := {}
+	for i in world.islands.size():
+		var w: Dictionary = world.islands[i]
+		var rid: String = w.get("id", "gen_%d" % i)
+		index[rid] = i
+		var r: Dictionary = ledger.get(rid, {})
+		var control: String = r.get("control", "")
+		var kingdom: bool = politics.factions.has(control) and politics.factions[control].kind == "kingdom"
+		isl.append({"id": rid, "name": w.name, "x": float(w.pos[0]), "z": float(w.pos[1]), "radius": float(w.radius),
+			"population": int(float(r.get("population", 0)) * float(_born.get("scale", 1.0))), "kingdom": kingdom, "control": control})
+	var rulers: Array = []
+	var hq := 0
+	for fid: String in politics.factions:
+		var f: Dictionary = politics.factions[fid]
+		if f.kind == "pirates":
+			rulers.append({"faction": fid, "home": index.get(f.home, 0), "name": f.name, "leader": f.get("leader", "")})
+		elif f.kind == "government":
+			hq = index.get(f.home, 0)
+	order = Order.make(seed, isl, rulers, _config, hq, World.clock.minutes)
+	world.props += Sites.make(seed, world.islands, order.Sites(), Order.cfg(), preload("res://src/sim/terrain.gd").new(world.islands))
+	yards = {}
+	_order_news_day = {}
+
+
+## What a shipyard is building now: the world's own orders (a fishing boat, a sloop, a cutter, a brig, one after the
+## other, from hashes) or the ship you ordered. Made when first asked, kept in `yards` (saved).
+func yard(yard_name: String, island: int) -> Dictionary:
+	var now: float = World.clock.minutes
+	var y: Dictionary = yards.get(yard_name, {})
+	if y.is_empty() or (y.get("for", "") != "player" and now > float(y.start) + float(y.days) * 1440.0 + 720.0):
+		var n := int(y.get("n", posmod(hash([World.world_seed, yard_name]), 7))) + 1
+		var kinds := ["dinghy", "sloop", "dinghy", "cutter", "sloop", "brig", "dinghy"]
+		var kind: String = kinds[n % kinds.size()]
+		var ship := Order.ship(kind)
+		var days := float(ship.build_days)
+		var start: float = now - (float(posmod(hash([World.world_seed, yard_name, n]), 100)) / 100.0 * days * 1440.0 if y.is_empty() else 0.0)
+		y = {"ship": kind, "label": ship.label, "length": float(ship.length), "start": start, "days": days, "for": "world", "n": n, "island": island}
+		yards[yard_name] = y
+	return y
+
+
+## Order news (battles, deaths, promotions, new crews) goes up as island news where it happened: a few a day each.
+func _order_news(news: Array) -> void:
+	var by_index := {}
+	for i in world.islands.size():
+		by_index[i] = world.islands[i].get("id", "gen_%d" % i)
+	news.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ["war", "battle", "order"].find(a.kind) < ["war", "battle", "order"].find(b.kind))
+	for n: Dictionary in news:
+		var i := int(n.island)
+		var day := int(float(n.minutes) / 1440.0)
+		var seen: Array = _order_news_day.get(i, [-1, 0])
+		if seen[0] != day:
+			seen = [day, 0]
+		if seen[1] >= 3 and n.kind != "war":
+			continue
+		seen[1] += 1
+		_order_news_day[i] = seen
+		var r: Dictionary = ledger.get(by_index.get(i, ""), {})
+		if not r.is_empty():
+			r.news.append({"minutes": n.minutes, "kind": n.kind, "text": n.text})
+
+
+## The island's index in world.islands (-1 = none), by name.
+func island_index(island_name: String) -> int:
+	for i in world.islands.size():
+		if world.islands[i].name == island_name:
+			return i
+	return -1
+
+
+## Save: the whole order (a zipped string from C#) and the shipyards' work.
+func order_state() -> Dictionary:
+	return {"text": order.Save() if order else "", "yards": yards.duplicate(true)}
+
+
+func load_order(data: Variant) -> void:
+	if not data is Dictionary or order == null:
+		return
+	if data.get("text") is String and data.text != "" and not order.Load(data.text):
+		push_warning("save: the world order didn't load (kept the world's own)")
+	yards = {}
+	if data.get("yards") is Dictionary:
+		for k: Variant in data.yards:
+			var y: Variant = data.yards[k]
+			if k is String and y is Dictionary and y.get("ship") is String and Order.cfg().ships.has(y.ship) \
+					and ["start", "days", "length"].all(func(f: String) -> bool: return y.get(f) is float or y.get(f) is int):
+				yards[k] = y.duplicate()
+	for n: Node in get_tree().get_nodes_in_group("order_ship"):
+		n.queue_free()
 
 
 ## Loading screen step (autoload Loading; absent in --script tests that run without it).
@@ -444,7 +557,7 @@ func _process(delta: float) -> void:
 	_check_left = 0.5
 	_stream_people(player.global_position)
 	_sync_ships(player.global_position)
-	Naval.pirates_tick(player)
+	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
@@ -477,6 +590,16 @@ func live() -> void:
 			folk.append(npc)
 	var moves: Array = Ledger.step(ledger, hours / 24.0, now)
 	Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config)
+	if order:  # the world order's day (ADR-005): deaths, recruits, bounties, battles, hunts, promotions
+		var me := get_tree().get_first_node_in_group("player")
+		var honour: float = me.reputation.get("navy", 0.0) if me else 0.0
+		var marine: bool = me != null and "navy" in me.member_of
+		if me and order.PlayerPost != me.marine_post:
+			order.PlayerPost = me.marine_post
+		_order_news(order.Advance(now, _living_rng.state, honour, marine))
+		if me and order.PlayerPost != me.marine_post:
+			me.marine_post = order.PlayerPost  # a post fell free and you were the most honoured
+			SaveGame.say(tr("You are now %s of the Marines!") % Order.marine_rank(honour, me.marine_post))
 	for move: Dictionary in moves:
 		_migrate_someone(move, now)
 	if population:  # the Ledger's head counts are real rows: strangers move with its migrations, are born and die with it

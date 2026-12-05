@@ -75,7 +75,8 @@ func player_fire(p: Node3D) -> bool:
 		SaveGame.say(tr("Nothing in range of your guns."))
 		return false
 	_reload_left = RELOAD
-	fire(p._boat, best, 12, true)
+	var b: Node3D = p._boat
+	fire(b, best, int(12.0 * float(b.get("gun_damage") if b.get("gun_damage") != null else 1.0)), true, clampi(int(b.get("guns") if b.get("guns") != null else 6) / 2, 1, 8))  # ADR-005: your class and upgrades
 	return true
 
 
@@ -85,10 +86,15 @@ func player_fire(p: Node3D) -> bool:
 func ship_alongside(p: Node3D) -> Node3D:
 	if p._boat == null:
 		return null
-	for s: Node3D in get_tree().get_nodes_in_group("boardable"):
-		if s.global_position.distance_to(p._boat.global_position) < BOARD_RANGE and s.can_board():
-			return s
-	return null
+	var best: Node3D = null
+	var best_d := INF
+	for s: Node3D in get_tree().get_nodes_in_group("boardable"):  # (the nearest one, when several are alongside)
+		var reach: float = BOARD_RANGE + (s.hit_radius() if s.is_in_group("order_ship") else 0.0)
+		var d := s.global_position.distance_to(p._boat.global_position)
+		if d < reach and d < best_d and (s.can_board() or (s.has_method("can_hail") and s.can_hail())):
+			best = s
+			best_d = d
+	return best
 
 
 ## E next to a ship: take a surrendered merchant's cargo, or grapple and fight its crew on deck.
@@ -96,6 +102,9 @@ func board(p: Node3D) -> bool:
 	var s := ship_alongside(p)
 	if s == null or not fight.is_empty():
 		return false
+	if not s.can_board() and s.has_method("can_hail"):
+		Errands.hail(s)  # ADR-005: a ship that isn't after you: talk to its captain (join the crew, the Marines)
+		return true
 	s.on_boarded()  # the crime (merchant ships of the law) happens here, whatever comes next
 	if s.has_method("surrendered") and s.surrendered():
 		_prize(p, s)
@@ -135,6 +144,8 @@ func _grapple(p: Node3D, s: Node3D) -> void:
 			_world().add_child(npc)
 			npc.global_position = at
 		npc.set_meta("deckhand", true)
+		if s.has_method("arm_fighter"):
+			s.arm_fighter(npc, k)  # ADR-005: the crew's power, the captain first
 		if s.crew_faction() != "":
 			npc.faction = s.crew_faction()  # pirates of that crew, navy sailors: beating them is reported to their faction
 		npc.memory.remember("boarded_my_ship", "player", -35.0)
@@ -227,7 +238,7 @@ func _end_fight(won: bool) -> void:
 ## The prize: a merchant's cargo into your hold (what fits), or a pirate ship's plunder in coins. Your crew reacts.
 func _prize(p: Node3D, s: Node3D) -> void:
 	var value: float = s.prize_value()
-	var lawful: bool = s.is_in_group("merchant_ship") or s.is_in_group("traffic_ship") or s.is_in_group("navy_patrol")
+	var lawful: bool = s.is_in_group("merchant_ship") or s.is_in_group("traffic_ship") or s.is_in_group("navy_patrol") or (s.is_in_group("order_ship") and s.entry.kind == "marine")
 	var got: String = s.give_up(p)
 	SaveGame.say(got + _crew_reacts(p, value, lawful))
 

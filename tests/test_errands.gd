@@ -137,7 +137,7 @@ func run() -> void:
 		if errands.law_of(p.get_meta("island")) == "navy":
 			board = p
 	await _unpaused(70)
-	check(board != null and not board.get_node("Poster").text.begins_with("WANTED"), "...but the government island hasn't heard yet: no poster there (word travels)")
+	check(board != null and not board.get_node("Poster").text.contains(errands.WANTED_FACE), "...but the government island hasn't heard yet: no poster there (word travels)")
 	world.clock.minutes += 6.0 * 1440.0  # six days: ships have carried the news across the whole sea (16 km at 4 km/day)
 	gen.refresh_known()
 	await _unpaused(80)  # posters are redrawn once a second

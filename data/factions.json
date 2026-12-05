@@ -54,8 +54,8 @@
 			]
 		},
 		"navy": {
-			"label": "World Navy",
-			"member": "navy sailor",
+			"label": "the Marines",
+			"member": "marine",
 			"color": "#3b6fd8",
 			"strength": [
 				500,
@@ -68,25 +68,26 @@
 			"ranks": [
 				[
 					25,
-					"Recruit"
+					"Seaman Recruit"
 				],
 				[
 					60,
-					"Sailor"
+					"Seaman"
 				],
 				[
-					120,
-					"Officer"
+					100,
+					"Chief Petty Officer"
 				],
 				[
-					250,
-					"Captain"
+					160,
+					"Ensign"
 				],
 				[
-					500,
-					"Admiral"
+					200,
+					"Lieutenant Junior Grade"
 				]
-			]
+			],
+			"_ranks": "One Piece-style Marine ranks below Lieutenant (ADR-005); from Lieutenant up the world order gives posts when they fall free (player.marine_post)"
 		},
 		"kingdom": {
 			"label": "Kingdom of %s",

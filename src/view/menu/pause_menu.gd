@@ -7,6 +7,7 @@ extends CanvasLayer
 const MenuUI := preload("res://src/view/menu/menu_ui.gd")
 const Prog := preload("res://src/sim/progression.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const Order := preload("res://src/sim/order.gd")
 const MENU := "res://src/view/menu/main_menu.tscn"
 const GROUPS := [["interface", "Interface"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
 const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
@@ -290,6 +291,15 @@ func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats 
 				_page("character"))
 		b.name = "Raise_" + stat
 		b.disabled = p.points <= 0
+	# ADR-005: how strong you are in a fight (you alone, plus a crew at your back), and the ship you sail
+	_heading(body, tr("Power %d") % int(round(p.power())))
+	_line(body, tr("You alone: %.1f   ·   your crew: %.1f   (a lone pirate is about 1; a small crew's captain about 20)") % [p.own_power(), p.crew_power()])
+	var ship: Dictionary = Order.ship(p.ship_class)
+	var ups: Array = []
+	for u: String in p.upgrades:
+		if int(p.upgrades[u]) > 0:
+			ups.append("%s %d" % [tr(u.capitalize()), int(p.upgrades[u])])
+	_line(body, tr("Your ship: %s") % tr(String(ship.get("label", p.ship_class))) + (("   ·   " + ", ".join(ups)) if not ups.is_empty() else ""))
 
 
 ## What the world knows of you: your own knowledge (the information rule), per crew and law.
@@ -319,6 +329,29 @@ func _fame(body: Control) -> void:
 		shown += 1
 	if shown == 0:
 		_line(body, tr("Nobody knows your name yet."), true)
+	if gen == null or gen.order == null:
+		return
+	# ADR-005: your place in the world order
+	if p.marine_post != "" or "navy" in p.member_of:
+		_line(body, tr("The Marines: %s") % tr(Order.marine_rank(p.reputation.get("navy", 0.0), p.marine_post)))
+	if int(p.pirate_crew) >= 0:
+		var crew: Dictionary = gen.order.CrewInfo(int(p.pirate_crew))
+		if not crew.is_empty():
+			_line(body, tr("Your crew: %s, captain %s   ·   you are %s") % [String(crew.name).capitalize(), crew.captain.name, tr(Order.pirate_post(p.crew_standing))])
+	# Who is famous at sea: the Marines' top brass (everyone hears of them) and the pirates known where you are
+	_heading(body, tr("Famous at sea"))
+	var top := [Order.cfg().marines.posts.vice_admiral.label, Order.cfg().marines.posts.admiral.label, Order.cfg().marines.posts.commander.label]
+	var brass := 0
+	for n: Dictionary in gen.order.Notables(400):
+		if brass < 5 and top.any(func(l: String) -> bool: return String(n.what).begins_with(l)):
+			_line(body, "%s  —  %s" % [n.title, n.what])
+			brass += 1
+	var here: int = gen.island_index(gen.island_near(p.global_position))
+	var heard: Array = gen.order.KnownAt(here, World.clock.minutes, 6) if here >= 0 else []
+	for c: Dictionary in heard:
+		_line(body, "%s  —  %s %s (%s)   ·   %s %s" % [c.captain.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier_label)), Errands._money(float(c.bounty)), tr("coins")])
+	if brass == 0 and heard.is_empty():
+		_line(body, tr("You haven't heard of anyone yet."), true)
 
 
 func _system(body: Control) -> void:

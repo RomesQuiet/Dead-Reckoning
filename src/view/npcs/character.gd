@@ -91,6 +91,8 @@ var goods: Dictionary = {}
 var family: Array = []  ## ids of their family (partner or sibling): they share a name, a home, and grudges
 var faction := ""  ## faction id they serve (src/sim/factions.gd), "" = none
 var navigation := 0.0  ## navigator skill 0..1 (0 = not a navigator): hire them and the sea's dangers shrink
+var power := 1.0  ## ADR-005: one scale with you and every crew (an ordinary person 1, a famous pirate hundreds): scales hits both ways
+const Order := preload("res://src/sim/order.gd")
 var aboard := false  ## sailing with the player: not in the world, not on any island
 var home_island := ""
 var last_seen_pos := Vector3.ZERO
@@ -108,6 +110,7 @@ const NEAR := 15.0  ## further than this: posed 10x a second, not every frame (c
 func _ready() -> void:
 	_stats = stats if not stats.is_empty() else Data.load_json(stats_path)
 	id = _stats.id
+	power = float(_stats.get("power", 1.0))
 	real_name = _stats.name
 	display_name = _stats.name
 	_actions = Data.load_json(_stats.actions).actions
@@ -443,6 +446,10 @@ func _set_aboard(on: bool) -> void:
 ## Called by the player's punch or another character's stone. Blocking characters take 20% unless
 ## the hit breaks guards (combo finisher, Shockwave): then they're stunned for a moment.
 func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player", guard_break: bool = false) -> void:
+	if attacker == "player":  # ADR-005: your power against theirs
+		var me := get_tree().get_first_node_in_group("player")
+		if me:
+			amount = maxi(1, int(round(amount * Order.fight_factor(me.power(), power))))
 	var stagger := 0.3
 	var flash := Color.WHITE
 	if action == "block" and not knocked_out:
@@ -605,13 +612,19 @@ func _is_blocked(p: Vector2) -> bool:
 	var ground := space.intersect_ray(ray)
 	if ground.is_empty() or ground.position.y < -0.5:
 		return true  # inside something solid, a drop into the sea, or nothing underfoot
+	var under: Node = ground.collider as Node
+	if under != null and under.is_in_group("prop"):
+		return true  # the top of a crate, cart, bench or bed: people walk round those, not over them
+	if under != null and not (under.is_in_group("walkable") or under.is_in_group("building")) and float(ground.position.y) > ref_y + STEP_UP:
+		return true  # the top of something taller than a step (a block, a cart, a low wall): not ground for a walker
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _PROBE
-	q.transform = Transform3D(Basis.IDENTITY, Vector3(p.x, ground.position.y + 1.0, p.y))
+	q.transform = Transform3D(Basis.IDENTITY, Vector3(p.x, ground.position.y + 0.75, p.y))  # low enough to feel a crate beside you
 	q.collision_mask = 1  # the world: buildings, props, trunks, steep ground
 	return not space.intersect_shape(q, 1).is_empty()
 
 
+const STEP_UP := 0.45  ## the highest thing a walker steps onto (houses, docks, bridges and the ground itself are walkable)
 static var _PROBE: SphereShape3D = _make_probe()
 
 
@@ -789,6 +802,7 @@ func _knock_out() -> void:
 		var p := get_tree().get_first_node_in_group("player")
 		if p:
 			p.gain_xp("knockout")
+			p.train(power)  # ADR-005: the strong make you stronger
 	_knockout_count += 1
 	var this_knockout := _knockout_count
 	knocked_out = true

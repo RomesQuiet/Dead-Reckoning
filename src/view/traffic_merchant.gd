@@ -73,7 +73,7 @@ func _place() -> void:
 		return
 	var T := preload("res://src/sim/traffic.gd")
 	var w: Dictionary = T.where(track, _now(), islands)
-	var p: Vector2 = T.push_out(w.pos + _flee, islands)
+	var p: Vector2 = w.pos + _flee if track.has("route") and _flee.length() < 1.0 else T.push_out(w.pos + _flee, islands)  # (a route already keeps off the land)
 	global_position = Vector3(p.x, WATER_Y, p.y)
 	var heading: Vector2 = (w.dir * float(track.speed) + _flee_vel).normalized() if _flee_vel.length() > 0.5 else w.dir
 	look_at(global_position + Vector3(heading.x, 0.0, heading.y), Vector3.UP)

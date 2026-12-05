@@ -201,6 +201,124 @@
 			"y": -0.5,
 			"center": true,
 			"yaw": 180.0
+		},
+		"cannon": {
+			"files": [
+				"res://assets/models/kenney_pirate/cannon.glb"
+			],
+			"height": 1.3
+		},
+		"pirate_sloop": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
+			],
+			"length": 10.0,
+			"y": -0.52,
+			"yaw": 180.0
+		},
+		"marine_sloop": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-small.glb"
+			],
+			"length": 10.0,
+			"y": -0.52,
+			"yaw": 180.0
+		},
+		"pirate_cutter": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
+			],
+			"length": 14.0,
+			"y": -0.5680000000000001,
+			"yaw": 180.0
+		},
+		"marine_cutter": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-small.glb"
+			],
+			"length": 14.0,
+			"y": -0.5680000000000001,
+			"yaw": 180.0
+		},
+		"pirate_brig": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-medium.glb"
+			],
+			"length": 22.0,
+			"y": -0.664,
+			"yaw": 180.0
+		},
+		"marine_brig": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-medium.glb"
+			],
+			"length": 22.0,
+			"y": -0.664,
+			"yaw": 180.0
+		},
+		"pirate_frigate": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
+			],
+			"length": 32.0,
+			"y": -0.784,
+			"yaw": 180.0
+		},
+		"marine_frigate": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-large.glb"
+			],
+			"length": 32.0,
+			"y": -0.784,
+			"yaw": 180.0
+		},
+		"pirate_warship": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
+			],
+			"length": 48.0,
+			"y": -0.9760000000000001,
+			"yaw": 180.0
+		},
+		"marine_warship": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-large.glb"
+			],
+			"length": 48.0,
+			"y": -0.9760000000000001,
+			"yaw": 180.0
+		},
+		"pirate_galleon": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
+			],
+			"length": 52.0,
+			"y": -1.024,
+			"yaw": 180.0
+		},
+		"marine_galleon": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-large.glb"
+			],
+			"length": 52.0,
+			"y": -1.024,
+			"yaw": 180.0
+		},
+		"pirate_man_of_war": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
+			],
+			"length": 70.0,
+			"y": -1.24,
+			"yaw": 180.0
+		},
+		"marine_man_of_war": {
+			"files": [
+				"res://assets/models/kenney_pirate/ship-large.glb"
+			],
+			"length": 70.0,
+			"y": -1.24,
+			"yaw": 180.0
 		}
 	},
 	"recolor": {
@@ -217,5 +335,6 @@
 		"colorYellow": "#e8c84a",
 		"colorPurple": "#9a6ad0"
 	},
-	"_scale": "1:1 real scale (developer 2026-12-03): people 1.8 m, oaks 11-12 m, pines 18 m, palms 12 m, merchant ships 22 m, navy 26 m, your sloop 7 m."
+	"_scale": "1:1 real scale (developer 2026-12-03): people 1.8 m, oaks 11-12 m, pines 18 m, palms 12 m, merchant ships 22 m, navy 26 m, your sloop 7 m.",
+	"_doc_order": "ADR-005: pirate_<class> / marine_<class> = the world order ships by class (data/order.json ships), fitted to the class length; cannon = Marine batteries."
 }

@@ -28,6 +28,7 @@ static class Program
         Notables();
         Markets();
         Voyages();
+        WorldOrder();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -496,6 +497,125 @@ static class Program
         Market.Step(new List<Region> { a, b }, none, 1.0 / 144.0, next.Arrive + 1, transit, ports);
         Check(b.Market["timber"] <= stockB + 1 && b.News.Any(n => n.Text.Contains("never came")) && !transit.Contains(next),
             "a robbed ship never arrives: the price there stays high, and they hear it's lost when it's overdue");
+    }
+
+    // ADR-005: pirates, the Marines, posts, bounties, battles (data/order.json, the game's own file).
+    static Order MakeOrder(int islands, int perIsland, ulong seed = 7)
+    {
+        string dir = AppContext.BaseDirectory;
+        while (!System.IO.File.Exists(System.IO.Path.Combine(dir, "data", "order.json")))
+            dir = System.IO.Path.GetDirectoryName(dir);
+        var cfg = OrderConfig.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "data", "order.json")));
+        var isl = new List<OrderIsland>();
+        var r = new Rng(seed);
+        for (int i = 0; i < islands; i++)
+        {
+            double a = i * 2.4, d = 2000 + 500 * i;
+            isl.Add(new OrderIsland { Id = $"i{i}", Name = $"Isle{i}", X = Math.Cos(a) * d, Z = Math.Sin(a) * d, Radius = 600, Population = perIsland,
+                Kingdom = i % 5 == 1, Control = i == 3 || i == 4 ? "pirates_0" : "" });
+        }
+        var rulers = new List<(string, int, string, string)> { ("pirates_0", 3, "the Iron Tide", "Old Bram"), ("pirates_1", 9, "the Red Gulls", "") };
+        return Order.Create(seed, isl, rulers, cfg, new List<string> { "Ana", "Rui", "Tom" }, new List<string> { "Mia", "Eva" }, new List<string> { "Silva", "Hart", "Moss" }, 0, 600);
+    }
+
+    static void WorldOrder()
+    {
+        var o = MakeOrder(30, 4000);
+        int people = 30 * 4000;
+        foreach (var (tier, share) in new[] { ("small", 0.15), ("medium", 0.075), ("great", 0.02) })
+        {
+            var list = o.Crews.Where(c => c.Tier == tier).ToList();
+            double members = list.Sum(c => c.Members);
+            var t = o.C.Tiers[tier];
+            Check(Math.Abs(members / people - share) < 0.01 && list.All(c => c.Members >= t.CrewMin && c.Members <= t.CrewMax)
+                && list.All(c => c.Captain.Honour >= t.BountyMin && c.Captain.Honour <= t.BountyMax),
+                $"{tier} pirates: {members / people:P1} of all people (want {share:P1}) in {list.Count} crews of {t.CrewMin}-{t.CrewMax}, bounties in range");
+        }
+        Check(o.Crews.Count(c => c.Tier == "ruler") == 2 && o.Crews.First(c => c.Faction == "pirates_0").Captain.Name == "Old Bram"
+            && o.Crews.First(c => c.Faction == "pirates_0").Region.OrderBy(i => i).SequenceEqual(new[] { 3, 4 }),
+            "the pirate factions are the sea rulers: their leader, their islands");
+        Check(o.Crews.Where(c => c.Tier == "small").All(c => c.Region.Count is 1 or 2), "small crews keep to 1-2 islands");
+        int vas = o.Units.Count(u => u.Post == "vice_admiral"), adms = o.Units.Count(u => u.Post == "admiral");
+        var caps = o.Units.Where(u => u.Post == "captain").ToList();
+        Check(vas == 10 && adms == 3 && o.Units.Count(u => u.Post == "commander") == 1, $"10 vice-admirals keep 3 islands each, 3 admirals (4 each), 1 commander (got {vas}, {adms})");
+        bool capsOk = o.Units.Where(u => u.Post == "vice_admiral").All(v => o.Units.Count(c => c.Superior == v.Id) is >= 2 and <= 4);
+        bool ltsOk = caps.All(c => o.Units.Count(l => l.Superior == c.Id) is >= 4 and <= 6);
+        Check(capsOk && ltsOk && Enumerable.Range(0, 30).All(i => caps.Any(c => c.Islands.Contains(i))),
+            "each vice-admiral commands 2-4 captains, each captain 4-6 lieutenants, every island has a captain");
+        Check(o.Units.Where(u => u.Post == "lieutenant").All(u => u.Crew == 20) && Math.Abs(o.PowerOf(o.Units.First(u => u.Post == "lieutenant")) - 20) < 0.01
+            && o.Units.First(u => u.Post == "admiral").Crew == 1500, "a lieutenant's 20 soldiers = 20 points; an admiral's fleet has 1500");
+        var full = new Crew { Tier = "small", Members = 8, Captain = new Officer { Honour = Math.Sqrt(1e6 * 1e7) } };
+        double p = o.PowerOf(full);
+        Check(p > 17 && p < 23, $"a full small crew is ~20 points ({p:F1})");
+        // daily modes follow the posts' time split
+        var lt = o.Units.First(u => u.Post == "lieutenant" && !o.Islands[u.Main].Kingdom);
+        var ltk = o.Units.FirstOrDefault(u => u.Post == "lieutenant" && o.Islands[u.Main].Kingdom);
+        var cap = caps[0];
+        var va = o.Units.First(u => u.Post == "vice_admiral");
+        double Share(Unit u, string mode) => Enumerable.Range(0, 4000).Count(d => o.ModeOf(u, d) == mode) / 4000.0;
+        Check(Math.Abs(Share(lt, "patrol") - 0.8) < 0.03 && Math.Abs(Share(lt, "land") - 0.15) < 0.03 && Math.Abs(Share(lt, "base") - 0.05) < 0.02,
+            $"a lieutenant: 80% patrol, 15% land, 5% base ({Share(lt, "patrol"):P0}/{Share(lt, "land"):P0}/{Share(lt, "base"):P0})");
+        Check(ltk != null && Math.Abs(Share(ltk, "land") - 0.8) < 0.03 && Math.Abs(Share(ltk, "patrol") - 0.15) < 0.03, "on a kingdom's island sea and land swap");
+        Check(Math.Abs(Share(cap, "base") - 0.5) < 0.03 && Math.Abs(Share(cap, "patrol") - 0.4) < 0.03 && Math.Abs(Share(cap, "fortress") - 0.1) < 0.02
+            && Math.Abs(Share(va, "fortress") - 0.9) < 0.02 && Share(o.Units.First(u => u.Post == "admiral"), "hq") == 1.0,
+            "a captain: half at base, 40% patrol, 10% fortress; a vice-admiral 90% at the fortress; an admiral always at HQ");
+        // the most honoured of the post below takes an empty post
+        var dead = caps[0];
+        var below = o.Units.Where(u => u.Post == "lieutenant").OrderByDescending(u => u.Officer.Honour).First();
+        string heir = below.Officer.Name;
+        dead.Officer.Status = "dead";
+        var made = new List<OrderNews>();
+        typeof(Order).GetMethod("Promote", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            .Invoke(o, new object[] { new Rng(1), new List<Unit> { dead }, 1000.0, made, 0.0, false });
+        Check(dead.Officer.Name == heir && below.Officer.Status == "alive" && o.Units.All(u => u.Officer.Status == "alive"),
+            $"a captain dies: the most honoured lieutenant ({heir}) takes the post, a new officer fills theirs, no post stays empty");
+        // a great capture lets a captain take a vice-admiral's post from the least honoured one
+        var hero = caps[1];
+        var weakest = o.Units.Where(u => u.Post == "vice_admiral").OrderBy(u => u.Officer.Honour).First();
+        string heroName = hero.Officer.Name, weakName = weakest.Officer.Name;
+        hero.Officer.Honour = weakest.Officer.Honour * 0.9;
+        var great = o.Crews.First(c => c.Tier == "great");
+        great.Location = hero.Location;
+        for (int k = 0; k < 50 && !great.Gone; k++)  // keep fighting until they win and capture (power decides each fight)
+        {
+            great.Members = 2;
+            hero.Crew = 40;
+            hero.Hunt = great.Id;
+            o.Fight(new Rng((ulong)k + 5), hero, great, 2000, made, new List<Unit>());
+        }
+        Check(great.Gone && great.Captain.Status == "captured" && weakest.Officer.Name == heroName && hero.Officer.Name == weakName,
+            "a captain who captures a great pirate takes the least honoured vice-admiral's post; that one steps down");
+        // a crew whose bounty passes its tier rises
+        var riser = o.Crews.First(c => c.Tier == "small" && !c.Gone);
+        riser.Captain.Honour = 1.2e7;
+        o.Advance(o.Day * 1440.0 + 1440.0 * 2, 99, 0, false);
+        Check(riser.Gone || riser.Tier == "medium", $"a small crew worth more than 10M becomes a medium crew ({riser.Tier})");
+        // a year goes by: people die, posts are filled, crews come and go, news is made
+        int before = o.Crews.Count;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        double now = o.Day * 1440.0;
+        int news = 0;
+        for (int d = 1; d <= 365; d++)
+            news += o.Advance(now + d * 1440.0, (ulong)d * 31, 0, false).Count;
+        sw.Stop();
+        double smallShare = o.Crews.Where(c => c.Tier == "small").Sum(c => c.Members) / (double)people;
+        Check(o.Units.All(u => u.Officer.Status == "alive") && news > 20 && smallShare > 0.12 && smallShare < 0.2,
+            $"a year later every post is filled, {news} pieces of news, small pirates still ~15% ({smallShare:P1}); {sw.ElapsedMilliseconds} ms");
+        Check(o.Crews.Count(c => c.Tier == "ruler") >= 1, "the sea rulers are still there (or an heir took a seat)");
+        // what each notice board knows
+        var local = o.Crews.First(c => c.Tier == "small" && !c.Gone && c.Region.Count == 1);
+        int far = Enumerable.Range(0, 30).First(i => !local.Region.Contains(i));
+        var greats = o.Crews.Where(c => c.Tier == "great" && !c.Gone).ToList();
+        double shown = greats.Count(c => o.KnownAt(5, now).Contains(c)) / (double)Math.Max(greats.Count, 1);
+        Check(o.KnownAt(local.Home, now).Contains(local) && !o.KnownAt(far, now).Contains(local) && shown > 0.25 && shown < 0.75
+            && o.Crews.Where(c => c.Tier == "ruler" && !c.Gone).All(c => o.KnownAt(far, now).Contains(c)),
+            $"boards: a small crew only on its own island, about half of the great pirates on each board ({shown:P0}), sea rulers on all");
+        int notables = o.Notables().Count;
+        Check(notables >= o.Units.Count(u => u.Post != "lieutenant") + o.Crews.Count(c => c.Tier != "small"), $"{notables} notables: Marine captains and up, pirate captains of medium crews and up");
+        // saving
+        string saved = o.Save();
+        var copy = MakeOrder(30, 4000);
+        Check(copy.Load(saved) && copy.Save() == saved && !copy.Load("{\"crews\": 5}"), $"the order saves and loads exactly ({saved.Length / 1024} KB); a bad file changes nothing");
     }
 
     static bool Near(double x, double want) => Math.Abs(x - want) < 1e-6;

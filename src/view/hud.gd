@@ -190,6 +190,10 @@ func _hold_text(boat: Node) -> String:
 	if s:
 		if s.is_in_group("pirate_ship"):
 			t += "\n" + tr("E: board the crippled pirate ship and fight for its plunder")
+		elif s.is_in_group("traffic_boat"):
+			t += "\n" + tr("E: board the crippled fishing boat. It's a crime.")
+		elif s.is_in_group("order_ship"):
+			t += "\n" + (tr("E: board the crippled ship and fight its crew") if s.disabled() else tr("E: hail the ship"))
 		elif s.surrendered():
 			t += "\n" + tr("E: board the merchant ship: it has struck its colours (%d %s)") % [int(s.ship.amount), s.ship.good]
 		else:

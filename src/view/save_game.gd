@@ -124,6 +124,7 @@ func save_game(path: String = "") -> String:
 		data.politics = gen.politics_state()
 		data.population = gen.population_state()
 		data.shipments = gen.shipments.duplicate(true)
+		data.order = gen.order_state()
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -149,13 +150,14 @@ func load_game(path: String = "") -> String:
 		gen.build_seed(World.world_seed)  # the save is from another world: rebuild it before placing people
 	var same_world := int(Save.number(data.get("world_builder"), 0)) == WorldGen.BUILDER
 	if not same_world:  # an older game made this seed's world differently: its places and people don't line up any more
-		for key: String in ["ledger", "politics", "population", "shipments", "boats", "characters"]:
+		for key: String in ["ledger", "politics", "population", "shipments", "order", "boats", "characters"]:
 			data.erase(key)
 	if gen:
 		gen.load_ledger(data.get("ledger"))
 		gen.load_politics(data.get("politics"))
 		gen.load_population(data.get("population"))  # before the characters: bodies that must exist are made here
 		gen.load_shipments(data.get("shipments"))
+		gen.load_order(data.get("order"))
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)

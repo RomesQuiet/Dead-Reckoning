@@ -45,6 +45,9 @@ func _physics_process(delta: float) -> void:
 		var pos: Vector2 = Traffic.where(t, now, islands).pos if node == null else Vector2(node.global_position.x, node.global_position.z)
 		var d: float = pos.distance_to(here)
 		if node == null:
+			if recheck and d < DRAW + 800.0 and t.kind == "lane" and not t.has("route"):
+				var gen := get_parent()
+				Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").wind)
 			if recheck and d < DRAW:
 				_nodes[t.id] = _spawn(t)
 		elif recheck and d > GONE and not _busy(node):

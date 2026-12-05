@@ -113,6 +113,15 @@ var home := ""  ## node name of the house you own ("" = none)
 var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/sim/asks.gd), + "state"
 var word: Dictionary = Word.empty()  ## your deeds as they spread from island to island (src/sim/word.gd), saved
 var pirate_fame := 0.0  ## navy bounty already added for your pirate rank (data/factions.json "pirate_bounty")
+const Order := preload("res://src/sim/order.gd")
+var trained := 0.0  ## ADR-005: power learned by beating strong foes (Order.training)
+var marine_post := ""  ## your Marine post from Lieutenant up ("" = none yet: the order gives it when a post falls free)
+var pirate_crew := -1  ## the world-order crew you sail with (-1 = none): its ships don't attack you
+var pirate_crew_name := ""
+var crew_standing := 0.0  ## your standing in that crew (its posts: data/order.json pirates.player_posts)
+var ship_class := "sloop"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
+var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
+var ship_order: Dictionary = {}  ## a ship you ordered at a shipyard: {yard, ship, ready (game minute)}
 var job: Dictionary = {}  ## the job you're doing (src/view/errands.gd; saved via Errands.job_state)
 var indoors: Node3D = null  ## the house you're in (Errands.house_at), or null
 var _indoor_check_left := 0.0
@@ -503,6 +512,8 @@ func _try_dodge(direction: Vector3) -> void:
 func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = null) -> void:
 	if god:
 		return
+	if attacker != null and attacker.get("power") != null:  # ADR-005: a strong foe hits harder, a weak one barely scratches you
+		amount = maxi(1, int(round(amount * Order.fight_factor(float(attacker.power), power()))))
 	if attacker and attacker.get("sparring") and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
 		attacker.end_spar("player_lost")
 		return
@@ -706,12 +717,42 @@ func _apply_stats() -> void:
 	health.maximum = max_health + Progression.extra_health(stats)
 
 
+## Your power (ADR-005): your own (1 + stat points + training) plus your crew's. One scale with every crew and unit.
+func power() -> float:
+	return own_power() + crew_power()
+
+
+func own_power() -> float:
+	return Order.own_power(stats, trained)
+
+
+func crew_power() -> float:
+	var total := 0.0
+	var found := {}
+	for npc: Node in get_tree().get_nodes_in_group("npc"):
+		if npc.id in crew and not found.has(npc.id):
+			found[npc.id] = true
+			total += float(npc.power)
+	return total + float(crew.size() - found.size())  # (one away from here still counts as an ordinary sailor)
+
+
+## You beat someone of power `foe`: you grow (much from the strong, nothing from the weak).
+func train(foe: float) -> void:
+	var gain := Order.training(own_power(), foe)
+	if gain >= 0.05:
+		trained += gain
+		if gain >= 1.0:
+			SaveGame.say(tr("You grow stronger: power %d (+%d).") % [int(own_power()), int(gain)])
+
+
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
 		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
-		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate()}
+		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
+		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
+		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate()}
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -760,10 +801,25 @@ func load_state(data: Dictionary) -> void:
 	rent_until = Save.number(data.get("rent_until"), -1.0)
 	word = Word.from_save(data.get("word"))
 	pirate_fame = maxf(Save.number(data.get("pirate_fame"), 0.0), 0.0)
+	trained = maxf(Save.number(data.get("trained"), 0.0), 0.0)
+	marine_post = data.get("marine_post") if data.get("marine_post") is String and (data.marine_post == "" or Order.cfg().marines.posts.has(data.marine_post)) else ""
+	pirate_crew = int(Save.number(data.get("pirate_crew"), -1.0))
+	pirate_crew_name = data.get("pirate_crew_name") if data.get("pirate_crew_name") is String else ""
+	crew_standing = Save.number(data.get("crew_standing"), 0.0)
+	ship_class = data.get("ship_class") if data.get("ship_class") is String and Order.cfg().ships.get(data.ship_class, {}).has("player") else "sloop"
+	upgrades = {}
+	if data.get("upgrades") is Dictionary:
+		for k: Variant in data.upgrades:
+			if k is String and Order.cfg().upgrades.has(k):
+				upgrades[k] = clampi(int(Save.number(data.upgrades[k], 0)), 0, Order.cfg().upgrades[k].levels.size())
+	ship_order = data.get("ship_order") if data.get("ship_order") is Dictionary and data.ship_order.get("ship") is String and Order.cfg().ships.has(data.ship_order.ship) else {}
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:
 			member_of.append(f)
+	for b: Node in get_tree().get_nodes_in_group("boat"):  # your boat's class and upgrades (ADR-005)
+		if b.has_method("apply_class"):
+			b.apply_class(ship_class, upgrades)
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
 	stamina = STAMINA_MAX  # (a load starts you rested, lungs full)
 	breath = 1.0

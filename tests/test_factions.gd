@@ -54,7 +54,7 @@ func run() -> void:
 	check(target.control == "rebels" and target.news.any(func(n: Dictionary) -> bool: return n.kind == "revolt"), "unrest + a weak garrison = the rebels take %s" % target.name)
 	check(Factions.join_refusal(fcfg, state, "navy", 0.0, []) != "", "you can't just join: \"%s\"" % Factions.join_refusal(fcfg, state, "navy", 0.0, []))
 	check(Factions.join_refusal(fcfg, state, "navy", 30.0, [crews[0].id]) != "", "...nor serve two enemies")
-	check(Factions.join_refusal(fcfg, state, "navy", 30.0, []) == "" and Factions.rank(fcfg, f.navy, 30.0) == "Recruit" and Factions.rank(fcfg, f.navy, 130.0) == "Officer", "with a name, they take you; rank grows with reputation")
+	check(Factions.join_refusal(fcfg, state, "navy", 30.0, []) == "" and Factions.rank(fcfg, f.navy, 30.0) == "Seaman Recruit" and Factions.rank(fcfg, f.navy, 130.0) == "Chief Petty Officer", "with a name, they take you; rank grows with reputation")
 
 	# In the world: members among the people, reputation by the information rule.
 	var gen: Node = main.get_node("Generated")

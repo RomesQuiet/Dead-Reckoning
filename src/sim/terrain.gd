@@ -131,6 +131,13 @@ func _island_height(i: int, isl: Dictionary, x: float, z: float, d: float) -> fl
 		var th: float = float(town.height) if float(town.get("hill", 0.0)) <= 0.0 else TownPlan.ground_y(town, Vector2(x, z))
 		h = lerpf(h, th, flat)
 		in_town = maxf(in_town, flat)
+	for pad: Dictionary in isl.get("pads", []):  # Marine bases, fortresses, shipyards (src/sim/sites.gd): flat land, the sea stays sea
+		var pd := Vector2(x, z).distance_to(Vector2(pad.pos[0], pad.pos[1]))
+		if pd >= float(pad.radius) * 1.3 or h < -0.5:
+			continue
+		var flat := 1.0 - smoothstep(float(pad.radius), float(pad.radius) * 1.3, pd)
+		h = lerpf(h, float(pad.height), flat)
+		in_town = maxf(in_town, flat)
 	return _carve(i, isl, x, z, h, in_town)  # after the towns: a river through a town cuts its channel in the town's ground
 
 

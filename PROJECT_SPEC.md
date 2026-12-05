@@ -425,6 +425,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | | | | | |
 
 ---
+| 2026-12-05 | — | **World order** (developer brief, ADR-005): pirates in 4 tiers (small/medium/great/sea rulers: shares of people 15% / 7.5% / 2%, crew sizes, power ~20/100/500/1500, bounties 1M-6B, how widely known), the Marines' posts (lieutenant .. Great Marine Commander, crews, power, where they spend their time, whom they command), shipyards + boat upgrades, wind routes for every boat, battles, personalities, promotions by vacancy (great-pirate capture jumps a post), the player can join every faction. Developer's answers: tier shares are shares of people who are pirates (members), not of crews; power = "a mix, your crew counts, but it is possible to defeat them alone". Later: corsairs, corruption, salary. | Developer | `data/order.json`, `csharp/Sim/Order.cs`. |
 
 ## 10. Suggested Next Steps (Concrete, Small, and Reversible)
 

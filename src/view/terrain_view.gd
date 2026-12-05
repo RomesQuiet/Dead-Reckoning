@@ -220,6 +220,7 @@ func _build_chunk(key: Vector2i) -> void:
 	var mesh := _grid_mesh(heights, n, STEP, 0.0, mine if mine != -1 else _nearest(origin), origin)
 	var body := StaticBody3D.new()
 	body.name = "Chunk_%d_%d" % [key.x, key.y]
+	body.add_to_group("walkable")  # the ground itself (character._is_blocked)
 	body.collision_layer = 1
 	body.collision_mask = 0
 	add_child(body)

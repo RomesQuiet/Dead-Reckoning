@@ -14,6 +14,11 @@ const STORM_PUSH := 18.0  ## m/s of push back at the wall's heart
 const STORM_DAMAGE := 4.0  ## hull per second inside the storm
 
 var stats: Dictionary = Data.load_json("res://data/boats/sloop.json")
+const Order := preload("res://src/sim/order.gd")
+var ship_class := "sloop"  ## ADR-005: bought at a shipyard (data/order.json ships); apply_class() refits the boat
+var guns := 6
+var gun_damage := 1.0
+var _base: Dictionary = {}
 var driver: Node3D = null
 var trim: float = 0.5  ## 0 = sail out (downwind), 1 = sail in (close to the wind)
 var hull: float = 100.0
@@ -38,6 +43,7 @@ var _wheel_angle := 0.0
 
 
 func _ready() -> void:
+	_base = stats.duplicate(true)
 	_make_wheel()
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
@@ -56,6 +62,7 @@ func _make_wheel() -> void:
 	post.mesh = pm
 	post.material_override = wood
 	post.position = Vector3(0, 0.55, 1.75)
+	post.name = "WheelPost"
 	add_child(post)
 	_wheel = Node3D.new()
 	_wheel.position = Vector3(0, 1.15, 1.7)
@@ -197,7 +204,52 @@ func _squall(flat: Vector2, delta: float) -> void:
 
 
 func hit_radius() -> float:
-	return 4.5
+	return maxf(4.5, float(Order.ship(ship_class).length) * 0.45)
+
+
+## Refits the boat as a ship class with upgrades (ADR-005): hull, speed, hold, crew room, guns; a bigger class gets
+## its model, a longer hull box and the helm further aft. Same class = upgrades only (the hull keeps its damage).
+func apply_class(cls: String, levels: Dictionary) -> void:
+	if _base.is_empty():
+		_base = stats.duplicate(true)
+	var c := Order.ship(cls)
+	var u := Order.with_upgrades(cls, levels, int(_base.get("hold", 40)))
+	var changed := cls != ship_class
+	stats = _base.duplicate(true)
+	stats.hull = u.hull
+	stats.max_speed = float(_base.max_speed) * float(u.speed)
+	stats.hold = int(u.hold)
+	stats.crew = int(c.crew)
+	guns = int(u.guns)
+	gun_damage = float(u.damage)
+	hull = stats.hull if changed else minf(hull, stats.hull)
+	if not changed:
+		return
+	ship_class = cls
+	var length := float(c.length)
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col and col.shape is BoxShape3D:
+		var box: BoxShape3D = col.shape.duplicate()
+		box.size = Vector3(maxf(2.8, length * 0.25), box.size.y, maxf(7.0, length * 0.85))
+		col.shape = box
+	var aft := maxf(1.75, length * 0.33)
+	var seat := get_node_or_null("Seat") as Node3D
+	if seat:
+		seat.position.z = aft + 0.55
+		seat.position.y = 0.3 + (0.0 if cls == "sloop" else length * 0.03)
+	var wp := get_node_or_null("WheelPost") as Node3D
+	if wp:
+		wp.position.z = aft
+		wp.position.y = 0.55 + (0.0 if cls == "sloop" else length * 0.03)
+	if _wheel:
+		_wheel.position = Vector3(0, 1.15 + (0.0 if cls == "sloop" else length * 0.03), aft - 0.05)
+	var dressed := _model.get_node_or_null("Model")
+	if dressed:
+		_model.remove_child(dressed)
+		dressed.queue_free()
+	preload("res://src/view/assets.gd").dress(_model, "boat_player" if cls == "sloop" else "pirate_" + cls, 0)
+	_real_sail = _find_real_sail()
+	_real_sail_home = _real_sail.position if _real_sail else Vector3.ZERO
 
 
 func hit(damage: int, _by_player: bool) -> void:

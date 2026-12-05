@@ -1,6 +1,7 @@
 extends Node3D
 ## A fishing boat of the sea's traffic (src/sim/traffic.gd): solid (your boat crashes into it), and a hull for the guns:
-## a few hits sink it. (No crew to fight and no cargo worth taking.)
+## a few hits sink it. A very small crew (a skipper and maybe one hand, ADR-005): cripple it and you can board it for
+## its catch and the purse aboard; it's a crime against its island's law.
 
 const WATER_Y := -0.3
 var track: Dictionary = {}
@@ -12,9 +13,16 @@ var _flee_vel := Vector2.ZERO
 const FLEE_SPEED := 6.0
 
 
+const MAX_HULL := 24.0
+const DISABLED := 0.4
+var _held := false
+var _robbed := false
+
+
 func _ready() -> void:
 	add_to_group("hull")
 	add_to_group("traffic_boat")
+	add_to_group("boardable")
 	var body := StaticBody3D.new()
 	body.name = "Solid"
 	var shape := CollisionShape3D.new()
@@ -28,6 +36,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _held or disabled():
+		return  # grappled, or crippled and drifting
 	var T := preload("res://src/sim/traffic.gd")
 	_alarm = maxf(_alarm - delta, 0.0)
 	var before := _flee
@@ -65,8 +75,66 @@ func lead() -> Vector3:
 
 
 func hit(damage: int, by_player: bool) -> void:
+	var was := disabled()
 	hull -= damage
 	if by_player:
 		_alarm = 25.0
 	if hull <= 0.0:
 		queue_free()
+	elif disabled() and by_player and not was:
+		get_node("/root/SaveGame").say(tr("The fishing boat is crippled. Board it (E)!"))
+
+
+func disabled() -> bool:
+	return hull <= MAX_HULL * DISABLED
+
+
+func can_board() -> bool:
+	return disabled() and not _robbed
+
+
+func surrendered() -> bool:
+	return false
+
+
+func hold_still(on: bool) -> void:
+	_held = on
+
+
+func on_boarded() -> void:
+	var errands := get_node("/root/Errands")
+	var law: String = errands.law_of(crew_home())
+	if law != "":
+		errands._player().change_reputation(law, float(errands.ROB_REP) * 0.5)  # robbing fisherfolk: a smaller crime
+
+
+## Its skipper and maybe one hand, from the island it fishes off.
+func crew_size() -> int:
+	return 1 + absi(hash(track.get("id", ""))) % 2
+
+
+func crew_home() -> String:
+	var i := int(track.get("island", -1))
+	return String(islands[i].name) if i >= 0 and i < islands.size() else ""
+
+
+func crew_faction() -> String:
+	return ""
+
+
+func arm_fighter(npc: Node, k: int) -> void:
+	if k == 0:
+		npc.display_name = tr("Skipper %s") % String(npc.real_name)
+
+
+func prize_value() -> float:
+	return 300.0 + float(absi(hash(track.get("id", ""))) % 500)
+
+
+## Beaten: the catch and the purse aboard are yours; the boat limps home (gone from the sea this session).
+func give_up(p: Node3D) -> String:
+	var coins := int(prize_value())
+	p.coins += coins
+	_robbed = true
+	queue_free()
+	return tr("You took the fishing boat's catch and purse: %d coins.") % coins

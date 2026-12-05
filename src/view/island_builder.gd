@@ -39,6 +39,12 @@ func build(props: Array) -> void:
 				_wall(p)
 			"bridge":
 				_bridge(p)
+			"flag":
+				_flag(p)
+			"cannon":
+				_cannon(p)
+			"shipyard":
+				_shipyard(p)
 			_:
 				push_error("island layout: unknown prop type " + str(p.type))
 
@@ -162,6 +168,7 @@ func _furniture(house: Node3D, half: Vector3) -> void:
 func _thing(house: Node3D, kind: String, at: Vector3, size: Vector3, color: String) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = kind.capitalize()
+	body.add_to_group("prop")  # furniture: walked round, never over
 	house.add_child(body)
 	body.position = at
 	_box(body, size, Vector3(0, size.y / 2.0, 0), color, true, "Planks037A")
@@ -190,6 +197,8 @@ func _board(p: Dictionary) -> void:
 	body.add_child(label)
 	body.add_to_group("poster")
 	body.set_meta("island", p.get("island", ""))
+	body.add_to_group("interactable")  # E: read the notices (wanted posters, the order's news: src/view/errands.gd)
+	body.set_meta("kind", "notice")
 
 
 static func half_size(size: Vector3) -> Vector3:
@@ -224,6 +233,7 @@ func _dock(p: Dictionary) -> void:
 	var mid := (a + b) / 2.0
 	var body := _body(p.name, mid, atan2(b.x - a.x, b.z - a.z))
 	body.add_to_group("dock")  # boats moor here (player.gd)
+	body.add_to_group("walkable")  # people walk on it (character._is_blocked)
 	body.set_meta("from", a)
 	body.set_meta("to", b)
 	body.set_meta("width", float(p.width))
@@ -248,6 +258,7 @@ func _bridge(p: Dictionary) -> void:
 	var length := a.distance_to(b)
 	var w := float(p.width)
 	var body := _body(p.name, (a + b) / 2.0, atan2(b.x - a.x, b.z - a.z))
+	body.add_to_group("walkable")  # people walk over it (character._is_blocked)
 	_box(body, Vector3(w, 0.3, length), Vector3(0, -0.12, 0), "#8b5a2b", true, "Planks037A")
 	for side in [-1.0, 1.0]:
 		_box(body, Vector3(0.15, 1.0, length - 1.0), Vector3(side * (w / 2.0 - 0.08), 0.5, 0), "#6b4423", true, "Planks037A")
@@ -325,6 +336,51 @@ func _wall(p: Dictionary) -> void:
 	var h: float = float(p.height) + 2.0
 	_box(body, Vector3(p.thick, h, a.distance_to(b)), Vector3(0, h / 2.0 - 2.0, 0), p.color, true, "Rock058")
 	_box(body, Vector3(float(p.thick) + 0.3, 0.4, a.distance_to(b)), Vector3(0, h - 2.0 + 0.2, 0), p.color, false, "Rock058")  # the parapet
+
+
+## A Marine flag (ADR-005): a white pole, a blue flag with a white band (the Marines' colours).
+func _flag(p: Dictionary) -> void:
+	var body := _body(p.name, Vector3(p.pos[0], p.y, p.pos[1]), 0.0)
+	var h: float = p.height
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.08
+	pole.bottom_radius = 0.14
+	pole.height = h
+	_mesh(body, pole, Vector3(0, h / 2.0, 0), "#e8e8e8")
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.2
+	shape.height = h
+	_shape(body, shape, Vector3(0, h / 2.0, 0))
+	var w := clampf(h * 0.28, 1.6, 8.0)
+	_box(body, Vector3(0.05, w * 0.62, w), Vector3(0, h - w * 0.35, w / 2.0), p.color, false)
+	_box(body, Vector3(0.07, w * 0.14, w), Vector3(0, h - w * 0.35, w / 2.0), "#f2f2f2", false)
+
+
+## A gun on a battery or a sea wall, facing the sea (data/assets.json "cannon"; a box barrel without a pack).
+func _cannon(p: Dictionary) -> void:
+	var body := _body(p.name, Vector3(p.pos[0], p.y, p.pos[1]), deg_to_rad(p.get("rot", 0.0)))
+	body.add_to_group("building")
+	if Assets.dress(body, "cannon", hash(p.name)) == null:
+		_box(body, Vector3(0.5, 0.5, 2.2), Vector3(0, 0.7, 0.4), "#2a2a2a", false)
+	_shape(body, _box_shape(Vector3(1.2, 1.2, 2.2)), Vector3(0, 0.6, 0.2))
+
+
+func _box_shape(size: Vector3) -> BoxShape3D:
+	var b := BoxShape3D.new()
+	b.size = size
+	return b
+
+
+## A shipyard (ADR-005): a slipway running into the sea with the ship being built on it (src/view/shipyard.gd grows
+## its ribs and planks as the work goes on), and a sign: E to deal with the shipwright.
+func _shipyard(p: Dictionary) -> void:
+	var yard: Node3D = preload("res://src/view/shipyard.gd").new()
+	yard.name = p.name
+	yard.length = float(p.get("length", 26.0))
+	yard.island = int(p.get("island", -1))
+	add_child(yard)
+	yard.position = Vector3(p.pos[0], p.y, p.pos[1])
+	yard.rotation.y = deg_to_rad(p.get("rot", 0.0))
 
 
 ## A walkable ramp (stairs) from `low` to `high` (body-local), `w` wide: its top surface runs exactly between them.

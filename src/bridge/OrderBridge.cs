@@ -1,0 +1,204 @@
+// The bridge to the world order (csharp/Sim/Order.cs, ADR-005): the game hands it the islands once, steps it with
+// the clock, asks who is near, what a notice board shows, who the notables are; saves it as one (zipped) string.
+
+using Godot;
+using Godot.Collections;
+using System.Collections.Generic;
+using System.Linq;
+
+public partial class OrderBridge : RefCounted
+{
+    Sim.Order _o;
+
+    public bool Ready => _o != null;
+
+    public void Create(long seed, Array islands, Array rulers, string configText, Dictionary names, int hq, double minutes)
+    {
+        var isl = new List<Sim.OrderIsland>();
+        foreach (var v in islands)
+        {
+            var d = v.AsGodotDictionary();
+            isl.Add(new Sim.OrderIsland
+            {
+                Id = d["id"].AsString(), Name = d["name"].AsString(), X = d["x"].AsDouble(), Z = d["z"].AsDouble(), Radius = d["radius"].AsDouble(),
+                Population = d["population"].AsInt32(), Kingdom = d["kingdom"].AsBool(), Control = d["control"].AsString(),
+            });
+        }
+        var rl = new List<(string, int, string, string)>();
+        foreach (var v in rulers)
+        {
+            var d = v.AsGodotDictionary();
+            rl.Add((d["faction"].AsString(), d["home"].AsInt32(), d["name"].AsString(), d["leader"].AsString()));
+        }
+        _o = Sim.Order.Create((ulong)seed, isl, rl, Sim.OrderConfig.Parse(configText), Strings(names, "first_names"), Strings(names, "female_first_names"),
+            Strings(names, "last_names"), hq, minutes);
+    }
+
+    static List<string> Strings(Dictionary d, string key) => d.ContainsKey(key) ? d[key].AsGodotArray().Select(x => x.AsString()).ToList() : new List<string>();
+
+    /// <summary>Who controls / which islands are kingdoms now (factions change it).</summary>
+    public void SetControl(int island, string control, bool kingdom)
+    {
+        _o.Islands[island].Control = control;
+        _o.Islands[island].Kingdom = kingdom;
+    }
+
+    public Array Advance(double minutes, long rngState, double playerHonour, bool playerMarine)
+    {
+        var out_ = new Array();
+        foreach (var n in _o.Advance(minutes, (ulong)rngState, playerHonour, playerMarine))
+            out_.Add(new Dictionary { { "island", n.Island }, { "kind", n.Kind }, { "text", n.Text }, { "minutes", n.Minutes } });
+        return out_;
+    }
+
+    public long Day => _o.Day;
+    public string PlayerPost { get => _o.PlayerPost; set => _o.PlayerPost = value; }
+    public int Hq => _o.Hq;
+    public int CrewCount => _o.Crews.Count;
+    public int UnitCount => _o.Units.Count;
+
+    (double, double) Coarse(int from, int to, double depart, double arrive, double minutes)
+    {
+        var a = _o.Islands[from];
+        if (to < 0)
+            return (a.X, a.Z);
+        var b = _o.Islands[to];
+        double t = System.Math.Clamp((minutes - depart) / System.Math.Max(arrive - depart, 1), 0, 1);
+        return (a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
+    }
+
+    /// <summary>Every crew and Marine unit whose waters are within `range` of (x, z) now: what the view needs to draw them.</summary>
+    public Array Nearby(double x, double z, double range, double minutes)
+    {
+        long day = (long)(minutes / 1440.0);
+        var out_ = new Array();
+        foreach (var c in _o.Crews)
+        {
+            if (c.Gone)
+                continue;
+            var (px, pz) = Coarse(c.Location, c.To, c.Depart, c.Arrive, minutes);
+            double reach = range + (c.To < 0 ? _o.Islands[c.Location].Radius + 600 : 0);
+            if ((px - x) * (px - x) + (pz - z) * (pz - z) > reach * reach)
+                continue;
+            out_.Add(CrewDict(c, day));
+        }
+        foreach (var u in _o.Units)
+        {
+            if (u.Officer.Status != "alive")
+                continue;
+            int w = u.To >= 0 ? u.Location : _o.WatersOf(u, day);
+            var (px, pz) = Coarse(w, u.To, u.Depart, u.Arrive, minutes);
+            double reach = range + (u.To < 0 ? _o.Islands[w].Radius + 600 : 0);
+            if ((px - x) * (px - x) + (pz - z) * (pz - z) > reach * reach)
+                continue;
+            out_.Add(UnitDict(u, day));
+        }
+        return out_;
+    }
+
+    Dictionary OfficerDict(Sim.Officer o) => o == null ? new Dictionary() : new Dictionary
+    {
+        { "id", o.Id }, { "name", o.Name }, { "title", o.Title }, { "epithet", o.Epithet }, { "female", o.Female }, { "age", (int)o.Age },
+        { "honour", o.Honour }, { "status", o.Status }, { "nature", o.Nature }, { "diary", new Array(o.Diary.Select(s => (Variant)s)) },
+    };
+
+    Dictionary CrewDict(Sim.Crew c, long day)
+    {
+        var n = _o.C.Natures[c.Nature];
+        return new Dictionary
+        {
+            { "kind", "pirate" }, { "id", c.Id }, { "name", c.Name }, { "tier", c.Tier }, { "tier_label", _o.C.Tiers[c.Tier].Label }, { "nature", c.Nature },
+            { "nature_label", n.Label }, { "attacks", n.AttacksPlayer }, { "robs", n.Robs }, { "ship", c.Ship }, { "members", c.Members },
+            { "power", _o.PowerOf(c) }, { "faction", c.Faction }, { "home", c.Home }, { "island", c.Location }, { "to", c.To }, { "depart", c.Depart },
+            { "arrive", c.Arrive }, { "at_sea", _o.AtSea(c, day) }, { "captain", OfficerDict(c.Captain) }, { "mate", OfficerDict(c.Mate) },
+            { "bounty", c.Captain.Honour }, { "region", new Array(c.Region.Select(i => (Variant)i)) },
+        };
+    }
+
+    Dictionary UnitDict(Sim.Unit u, long day)
+    {
+        var p = _o.C.Posts[u.Post];
+        string mode = u.To >= 0 ? "voyage" : _o.ModeOf(u, day);
+        return new Dictionary
+        {
+            { "kind", "marine" }, { "id", u.Id }, { "post", u.Post }, { "label", p.Label }, { "ship", p.Ship }, { "ships", p.Ships }, { "escort", p.Escort ?? "" },
+            { "crew", u.Crew }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
+            { "islands", new Array(u.Islands.Select(i => (Variant)i)) }, { "base", _o.BaseIsland(u) }, { "fortress", _o.FortressIsland(u) },
+            { "to", u.To }, { "depart", u.Depart }, { "arrive", u.Arrive }, { "officer", OfficerDict(u.Officer) }, { "hunt", u.Hunt },
+        };
+    }
+
+    public Dictionary CrewInfo(int id)
+    {
+        var c = _o.CrewById(id);
+        return c == null || c.Gone ? new Dictionary() : CrewDict(c, _o.Day);
+    }
+
+    public Dictionary UnitInfo(int id)
+    {
+        var u = _o.UnitById(id);
+        return u == null ? new Dictionary() : UnitDict(u, _o.Day);
+    }
+
+    /// <summary>The wanted posters of an island's notice board, most wanted first.</summary>
+    public Array KnownAt(int island, double minutes, int max)
+    {
+        var out_ = new Array();
+        foreach (var c in _o.KnownAt(island, minutes).Take(max))
+            out_.Add(CrewDict(c, _o.Day));
+        return out_;
+    }
+
+    public bool PersonKnows(long person, int crew, int island, double minutes)
+    {
+        var c = _o.CrewById(crew);
+        return c != null && _o.PersonKnows(person, c, island, minutes);
+    }
+
+    /// <summary>Notables (ADR-005): [{officer..., what, island}], the most famous first.</summary>
+    public Array Notables(int max)
+    {
+        var out_ = new Array();
+        foreach (var (who, what, island) in _o.Notables().OrderByDescending(n => n.who.Honour).Take(max))
+        {
+            var d = OfficerDict(who);
+            d["what"] = what;
+            d["island"] = island;
+            out_.Add(d);
+        }
+        return out_;
+    }
+
+    /// <summary>Islands with a captain's base, a vice-admiral's fortress; the HQ island.</summary>
+    public Dictionary Sites() => new Dictionary
+    {
+        { "bases", new Array(_o.BaseIslands().OrderBy(i => i).Select(i => (Variant)i)) },
+        { "fortresses", new Array(_o.FortressIslands().OrderBy(i => i).Select(i => (Variant)i)) },
+        { "hq", _o.Hq },
+    };
+
+    /// <summary>The player beat a crew (its captain down, its fighters beaten): it's broken, and the world hears of it.</summary>
+    public void CrewBeaten(int id, double minutes, string where, bool captured)
+    {
+        var c = _o.CrewById(id);
+        if (c == null || c.Gone)
+            return;
+        c.Gone = true;
+        c.Captain.Status = captured ? "captured" : "beaten";
+        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"The newcomer beat {c.Captain.Title} of {c.Name}{where}." });
+    }
+
+    /// <summary>The player beat a Marine unit's crew: its officer loses honour, the unit limps home with fewer soldiers.</summary>
+    public void UnitBeaten(int id, double minutes)
+    {
+        var u = _o.UnitById(id);
+        if (u == null)
+            return;
+        u.Crew = System.Math.Max(1, u.Crew / 2);
+        u.Officer.Honour *= 0.8;
+        u.Officer.Write(minutes, "was beaten by the newcomer");
+    }
+
+    public string Save() => _o.Save();
+    public bool Load(string text) => _o.Load(text);
+}

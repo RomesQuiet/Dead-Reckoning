@@ -1,0 +1,309 @@
+extends Node3D
+## One ship of the world order you can see (ADR-005; made by src/view/order_ships.gd): a pirate crew's or a Marine
+## unit's. It sits where its course puts it at this game minute. Hostile ones (a pirate crew whose nature attacks,
+## the Marines once they know your bounty) leave their course when you sail near and come for you with broadsides.
+## Cripple it and board it (the crew fights on deck: at most data power.fighters_max at once, each with its share of
+## the crew's power, the captain first and strongest); sink it and it's gone. Either way the order hears of it.
+
+const Order := preload("res://src/sim/order.gd")
+const OrderShips := preload("res://src/view/order_ships.gd")
+const WATER_Y := -0.3
+const ENGAGE := 320.0  ## a hostile ship comes for you within this
+const LOSE := 900.0  ## and gives up beyond this
+const FIRE_RANGE := 60.0
+const FIRE_EVERY := 4.0
+const DISABLED := 0.3
+const CHASE_SPEED := 9.0
+
+var key := ""
+var entry: Dictionary = {}
+var plan: Dictionary = {}
+var hull := 100.0
+var max_hull := 100.0
+var _cls: Dictionary = {}
+var _engaged := false
+var _still := false
+var _fire_left := 2.0
+var _label: Label3D
+var _hit_r := 8.0
+var _beaten := false
+
+
+func _ready() -> void:
+	add_to_group("order_ship")
+	add_to_group("hull")
+	add_to_group("boardable")
+	var cls_id: String = entry.ship
+	_cls = Order.ship(cls_id)
+	max_hull = float(_cls.hull)
+	hull = max_hull
+	var length := float(_cls.length)
+	_hit_r = maxf(length * 0.45, 4.0)
+	var slot := ("pirate_" if entry.kind == "pirate" else "marine_") + cls_id
+	var ships := int(entry.get("ships", 1))
+	for k in ships:  # an admiral's fleet: the flagship in front, the others in a V behind (looks only: one hull)
+		var holder := Node3D.new()
+		holder.name = "Hull%d" % k
+		add_child(holder)
+		if k > 0:
+			var row := (k + 1) / 2
+			holder.position = Vector3((1 if k % 2 == 1 else -1) * row * 45.0, 0, row * 70.0)
+		var model := preload("res://src/view/assets.gd").dress(holder, slot if k == 0 else (("marine_" + String(entry.get("escort", "warship"))) if entry.kind == "marine" else slot), hash([key, k]))
+		if model == null:
+			_box(holder, Vector3(length * 0.28, 2.0, length), Vector3(0, 0.6, 0), "#2a2a2a" if entry.kind == "pirate" else "#e8e8f0")
+	var body := StaticBody3D.new()  # solid: your boat crashes into it
+	body.collision_layer = 1
+	add_child(body)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(maxf(length * 0.25, 2.2), 4.0, length * 0.85)
+	shape.shape = box
+	shape.position = Vector3(0, 0.5, 0)
+	body.add_child(shape)
+	_label = Label3D.new()
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.fixed_size = true
+	_label.pixel_size = 0.0006
+	_label.font_size = 30
+	_label.position = Vector3(0, maxf(length * 0.45, 8.0), 0)
+	_label.visibility_range_end = 400.0
+	add_child(_label)
+	_place(true)
+
+
+func _box(parent: Node3D, size: Vector3, at: Vector3, color: String) -> void:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.position = at
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(color)
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mi.material_override = m
+	parent.add_child(mi)
+
+
+## Kept drawn while it matters: chasing you, held, or being boarded.
+func busy() -> bool:
+	return _engaged or _still or disabled()
+
+
+func _player() -> Node3D:
+	return get_tree().get_first_node_in_group("player")
+
+
+func _gen() -> Node:
+	return get_tree().get_first_node_in_group("world_gen")
+
+
+## Does this ship want a fight with you? Pirates by their nature (not your own crew, not your ruler's flag);
+## the Marines once your bounty is known in these waters (and never if you're one of them).
+func hostile() -> bool:
+	var p := _player()
+	if p == null or _beaten:
+		return false
+	if entry.kind == "pirate":
+		if int(entry.id) == int(p.pirate_crew) or (entry.faction != "" and entry.faction in p.member_of):
+			return false
+		if "navy" in p.member_of and entry.nature != "adventurer":
+			return true  # a Marine is fair game for any pirate but a free spirit
+		return bool(entry.attacks)
+	if "navy" in p.member_of:
+		return false
+	var gen := _gen()
+	if gen == null:
+		return false
+	var isl: String = gen.island_near(global_position)
+	return float(gen.known_at(isl).bounty.get("navy", 0.0)) >= float(gen.faction_config.patrol.bounty) or int(p.pirate_crew) >= 0 and float(gen.known_at(isl).bounty.get("navy", 0.0)) > 0.0
+
+
+func _physics_process(delta: float) -> void:
+	var p := _player()
+	var boat: Node3D = p._boat if p else null
+	_label.text = _title()
+	if _still or disabled():
+		return
+	if boat and hostile():
+		var d := boat.global_position.distance_to(global_position)
+		if d < ENGAGE:
+			_engaged = true
+		elif d > LOSE:
+			_engaged = false
+	elif _engaged:
+		_engaged = false
+	if not _engaged:
+		_place(false)
+		return
+	var want := boat.global_position - global_position
+	want.y = 0.0
+	if want.length() > 18.0 + _hit_r:
+		var dir := _clear_way(want.normalized())
+		global_position += dir * CHASE_SPEED * float(_cls.speed) * delta
+		look_at(global_position + dir, Vector3.UP)
+	global_position.y = WATER_Y
+	_fire_left -= delta
+	if want.length() < FIRE_RANGE + _hit_r and _fire_left <= 0.0 and int(_cls.guns) > 0:
+		_fire_left = FIRE_EVERY
+		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
+
+
+func _gun_damage() -> int:
+	return int(clampf(6.0 + float(entry.power) * 0.02, 6.0, 40.0))
+
+
+func _title() -> String:
+	var share := "  %d%%%s" % [int(hull / max_hull * 100.0), "  " + tr("DISABLED") if disabled() else ""] if hull < max_hull else ""
+	if entry.kind == "marine":
+		var doing := tr("Patrolling") if entry.mode in ["patrol", "hunt", "war", "voyage"] else tr("In port")
+		return "%s\n%s%s" % [tr("Marine ship"), doing, share]
+	var gen := _gen()
+	var known := false
+	if gen:
+		var i: int = gen.island_index(gen.island_near(global_position))
+		if i >= 0:
+			for c: Dictionary in gen.order.KnownAt(i, get_node("/root/World").clock.minutes, 200):
+				if int(c.id) == int(entry.id):
+					known = true
+					break
+	return ("%s\n%s" % [String(entry.name).capitalize(), entry.captain.get("title", "")] if known else tr("Pirate ship")) + share
+
+
+## Where its course puts it now (snaps into place when it isn't near you, glides when it is).
+func _place(snap: bool) -> void:
+	var at: Dictionary = OrderShips.place(plan, get_node("/root/World").clock.minutes)
+	var target := Vector3(at.pos.x, WATER_Y, at.pos.y)
+	if snap or global_position.distance_to(target) > 150.0:
+		global_position = target
+	else:
+		global_position = global_position.move_toward(target, 25.0 * get_physics_process_delta_time())
+	var dir: Vector2 = at.dir
+	if dir.length() > 0.01:
+		look_at(global_position + Vector3(dir.x, 0, dir.y), Vector3.UP)
+
+
+func _clear_way(want: Vector3) -> Vector3:
+	var gen := _gen()
+	if gen == null or gen.router == null:
+		return want
+	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
+		var dir := want.rotated(Vector3.UP, turn)
+		var ahead := global_position + dir * (_hit_r + 25.0)
+		if gen.router.is_sea(Vector2(ahead.x, ahead.z)):
+			return dir
+	return -want
+
+
+func lead() -> Vector3:
+	return -global_basis.z * CHASE_SPEED * float(_cls.speed) if _engaged else Vector3.ZERO
+
+
+func hit_radius() -> float:
+	return _hit_r
+
+
+func hit(damage: int, by_player: bool) -> void:
+	hull -= damage
+	if by_player and not _beaten:
+		_engaged = hostile() or entry.kind == "pirate"  # you started it: pirates fight back whatever their nature
+		if entry.kind == "marine" and not _engaged:
+			_engaged = true  # shooting at the Marines makes them fight
+			var p := _player()
+			if p:
+				p.change_reputation("navy", -10.0)
+	if hull <= 0.0:
+		_sunk(by_player)
+	elif disabled() and by_player:
+		get_node("/root/SaveGame").say(tr("The ship is crippled. Board it (E)!"))
+
+
+func _sunk(by_player: bool) -> void:
+	var gen := _gen()
+	var p := _player()
+	if by_player and gen and p:
+		_beaten = true
+		if entry.kind == "pirate":
+			gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
+			p.train(float(entry.power) * 0.5)
+			p.change_reputation("navy", clampf(float(entry.power) / 10.0, 1.0, 60.0))
+		else:
+			gen.order.UnitBeaten(int(entry.id), get_node("/root/World").clock.minutes)
+			p.change_reputation("navy", -clampf(float(entry.power) / 4.0, 10.0, 150.0))
+		get_node("/root/SaveGame").say(tr("You sank the ship!"))
+	queue_free()
+
+
+func disabled() -> bool:
+	return hull <= max_hull * DISABLED
+
+
+func can_board() -> bool:
+	return disabled()
+
+
+func on_boarded() -> void:
+	if entry.kind == "marine":
+		var p := _player()
+		if p:
+			p.change_reputation("navy", -clampf(float(entry.power) / 4.0, 10.0, 150.0))  # boarding the Marines: a crime they saw
+
+
+## Alongside and not fighting: you can hail it (talk to its captain).
+func can_hail() -> bool:
+	return not disabled() and not _engaged and not _beaten
+
+
+func hold_still(on: bool) -> void:
+	_still = on
+
+
+## The crew that fights you on deck: at most fighters_max, each with its share of the crew's power.
+func crew_size() -> int:
+	return int(Order.fighters(int(entry.get("members", entry.get("crew", 1))), float(entry.power))[0])
+
+
+func crew_home() -> String:
+	var gen := _gen()
+	var i := int(entry.get("home", entry.get("island", 0)))
+	return gen.world.islands[i].name if gen and i >= 0 and i < gen.world.islands.size() else ""
+
+
+func crew_faction() -> String:
+	return "navy" if entry.kind == "marine" else String(entry.get("faction", ""))
+
+
+## Naval._grapple calls this for each fighter: power, and the captain (or officer) comes first, by name.
+func arm_fighter(npc: Node, k: int) -> void:
+	var f: Array = Order.fighters(int(entry.get("members", entry.get("crew", 1))), float(entry.power))
+	npc.power = float(f[1]) * (1.6 if k == 0 else 0.88)
+	if k == 0:
+		var who: Dictionary = entry.get("captain", entry.get("officer", {}))
+		if not who.is_empty():
+			npc.real_name = String(who.name)
+			npc.display_name = String(who.title)
+
+
+func prize_value() -> float:
+	return clampf(float(entry.power) * 400.0, 2000.0, 5000000.0)
+
+
+## Beaten on deck: plunder (pirates) or the Marines' pay chest; the crew is broken; you grow from the fight.
+func give_up(p: Node3D) -> String:
+	var gen := _gen()
+	var loot := int(prize_value())
+	p.coins += loot
+	p.train(float(entry.power))
+	_beaten = true
+	var now: float = get_node("/root/World").clock.minutes
+	var out := ""
+	if entry.kind == "pirate":
+		if gen:
+			gen.order.CrewBeaten(int(entry.id), now, " at sea", false)
+		p.change_reputation("navy", clampf(float(entry.power) / 10.0, 1.0, 60.0))
+		out = tr("You beat %s and took their plunder: %d coins!") % [String(entry.name).capitalize(), loot]
+	else:
+		if gen:
+			gen.order.UnitBeaten(int(entry.id), now)
+		out = tr("You beat the Marines on their own deck and took their pay chest: %d coins!") % loot
+	queue_free()
+	return out

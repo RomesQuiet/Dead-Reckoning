@@ -18,6 +18,7 @@ const Market := preload("res://src/sim/market.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Save := preload("res://src/sim/save.gd")
 const NavyPatrol := preload("res://src/view/navy_patrol.gd")
+const Factions := preload("res://src/sim/factions.gd")
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
 const CREW_BOARD := 40.0  ## crew this close to the boat step aboard with you
@@ -598,12 +599,223 @@ func _posters() -> void:
 		var f := law_of(board.get_meta("island", ""))
 		var amount := int(gen.known_at(board.get_meta("island", "")).bounty.get(f, 0.0))  # what's known on THIS island
 		var label: Label3D = board.get_node("Poster")
+		var top := wanted_at(board.get_meta("island", ""), 1)
 		if amount > 0:
 			label.text = "%s\n%s\n%d %s\n- %s -" % [tr("WANTED"), tr(WANTED_FACE), amount, tr("coins"), gen.politics.factions[f].name.capitalize()]
 			label.modulate = Color(0.75, 0.1, 0.05)
+		elif not top.is_empty():  # ADR-005: the most wanted pirate this island knows of
+			label.text = "%s\n%s\n%s %s\n(E)" % [tr("WANTED"), top[0].captain.title, _money(float(top[0].bounty)), tr("coins")]
+			label.modulate = Color(0.55, 0.12, 0.05)
 		else:
 			label.text = tr("NOTICES") + "\n" + tr("Nothing posted.")
 			label.modulate = Color(0.2, 0.15, 0.1)
+
+
+# ---------------------------------------------------------------- ADR-005: notice boards, shipyards, hailing ships
+
+## The pirates an island's notice board shows (by the information rule: Order.KnownAt), most wanted first.
+func wanted_at(island_name: String, count: int) -> Array:
+	var gen := _gen()
+	if gen == null or gen.order == null:
+		return []
+	var i: int = gen.island_index(island_name)
+	return gen.order.KnownAt(i, World.clock.minutes, count) if i >= 0 else []
+
+
+static func _money(x: float) -> String:
+	var s := str(int(x))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+
+## E at a notice board: every wanted poster this island knows (you too, if they know your bounty) and the news.
+func notices(island_name: String) -> void:
+	var gen := _gen()
+	var lines: Array = []
+	var f := law_of(island_name)
+	var mine := int(gen.known_at(island_name).bounty.get(f, 0.0)) if f != "" else 0
+	if mine > 0:
+		lines.append("%s: %s — %s %s" % [tr("WANTED"), tr(WANTED_FACE), _money(mine), tr("coins")])
+	for c: Dictionary in wanted_at(island_name, 12):
+		lines.append("%s — %s, %s (%s): %s %s" % [c.captain.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier_label)), _money(float(c.bounty)), tr("coins")])
+	var r := _region_named(island_name)
+	var news: Array = []
+	for n: Dictionary in r.get("news", []):
+		if n.get("kind", "") in ["battle", "order", "war"]:
+			news.append(n.text)
+	if not news.is_empty():
+		lines.append("")
+		lines.append(tr("News:"))
+		for t: String in news.slice(maxi(news.size() - 4, 0)):
+			lines.append("• " + t)
+	if lines.is_empty():
+		lines.append(tr("Nothing posted."))
+	_box().menu(tr("Notices of %s") % island_name + "\n" + "\n".join(lines), [{"text": "Close", "call": _box().close}])
+
+
+## E at a shipyard's sign: what it is building, your boat, a new ship to order, upgrades.
+func shipyard(yard_name: String) -> void:
+	var p := _player()
+	var gen := _gen()
+	var Order := preload("res://src/sim/order.gd")
+	var node := get_tree().get_first_node_in_group("world_gen").find_child(yard_name, true, false)
+	var y: Dictionary = gen.yard(yard_name, node.island if node else -1)
+	var now: float = World.clock.minutes
+	var pct := int(clampf((now - float(y.start)) / maxf(float(y.days) * 1440.0, 1.0), 0.0, 1.0) * 100.0)
+	var mine: Dictionary = Order.with_upgrades(p.ship_class, p.upgrades, 40)
+	var text := tr("The shipwright: \"On the slipway: a %s, %d%% done.\"") % [tr(String(y.label)), pct]
+	text += "\n" + tr("Your boat: %s — hull %d, speed x%.2f, %d guns, hold %d. You have %s coins.") % [tr(Order.ship(p.ship_class).label), int(mine.hull), float(mine.speed), int(mine.guns), int(mine.hold), _money(p.coins)]
+	var choices: Array = []
+	if not p.ship_order.is_empty() and p.ship_order.get("yard") == yard_name:
+		if now >= float(p.ship_order.ready):
+			choices.append({"text": tr("Take my new %s.") % tr(Order.ship(p.ship_order.ship).label), "call": _take_ship.bind(yard_name)})
+		else:
+			text += "\n" + tr("Your %s will be ready on day %d.") % [tr(Order.ship(p.ship_order.ship).label), int(float(p.ship_order.ready) / 1440.0) + 1]
+	elif p.ship_order.is_empty():
+		for id: String in Order.player_ships():
+			if id == p.ship_class:
+				continue
+			var c := Order.ship(id)
+			choices.append({"text": tr("Order a %s: %s coins, %d days.") % [tr(c.label), _money(float(c.price)), int(c.build_days)], "call": _order_ship.bind(yard_name, id)})
+	for kind: String in Order.cfg().upgrades:
+		var level := int(p.upgrades.get(kind, 0))
+		var price := Order.upgrade_price(kind, level)
+		if price > 0:
+			choices.append({"text": tr("%s, level %d: %s coins.") % [tr(Order.cfg().upgrades[kind].label), level + 1, _money(price)], "call": _upgrade.bind(yard_name, kind)})
+	choices.append({"text": "Close", "call": _box().close})
+	_box().menu(text, choices)
+
+
+func _boat_of(p: Node3D) -> Node3D:
+	if p._boat:
+		return p._boat
+	var best: Node3D = null
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position):
+			best = b
+	return best
+
+
+func _order_ship(yard_name: String, id: String) -> void:
+	var p := _player()
+	var gen := _gen()
+	var c: Dictionary = preload("res://src/sim/order.gd").ship(id)
+	if p.coins < int(c.price):
+		SaveGame.say(tr("You can't pay for that."))
+		shipyard(yard_name)
+		return
+	p.coins -= int(c.price)
+	var now: float = World.clock.minutes
+	p.ship_order = {"yard": yard_name, "ship": id, "ready": now + float(c.build_days) * 1440.0}
+	var y: Dictionary = gen.yard(yard_name, -1)
+	gen.yards[yard_name] = {"ship": id, "label": c.label, "length": float(c.length), "start": now, "days": float(c.build_days), "for": "player", "n": y.get("n", 0), "island": y.get("island", -1)}
+	SaveGame.say(tr("The keel of your %s is laid. Come back on day %d.") % [tr(c.label), int(p.ship_order.ready / 1440.0) + 1])
+	shipyard(yard_name)
+
+
+func _take_ship(yard_name: String) -> void:
+	var p := _player()
+	var gen := _gen()
+	p.ship_class = p.ship_order.ship
+	p.upgrades = {}
+	p.ship_order = {}
+	var boat := _boat_of(p)
+	if boat and boat.has_method("apply_class"):
+		boat.apply_class(p.ship_class, p.upgrades)
+	var y: Dictionary = gen.yards.get(yard_name, {})
+	y["for"] = "world"
+	y["start"] = -1e9  # the slipway is free: the yard starts its own next ship
+	SaveGame.say(tr("Your %s is yours. Fair winds!") % tr(preload("res://src/sim/order.gd").ship(p.ship_class).label))
+	_box().close()
+
+
+func _upgrade(yard_name: String, kind: String) -> void:
+	var p := _player()
+	var Order := preload("res://src/sim/order.gd")
+	var price := Order.upgrade_price(kind, int(p.upgrades.get(kind, 0)))
+	if price < 0 or p.coins < price:
+		SaveGame.say(tr("You can't pay for that."))
+		shipyard(yard_name)
+		return
+	p.coins -= price
+	p.upgrades[kind] = int(p.upgrades.get(kind, 0)) + 1
+	var boat := _boat_of(p)
+	if boat and boat.has_method("apply_class"):
+		boat.apply_class(p.ship_class, p.upgrades)
+	SaveGame.say(tr("%s done.") % tr(Order.cfg().upgrades[kind].label))
+	shipyard(yard_name)
+
+
+## Alongside a ship that isn't after you (ADR-005): talk to its captain. Pirates: ask to join (their nature and your
+## power decide), or leave their crew. The Marines: ask to join (like asking any Marine).
+func hail(ship: Node3D) -> void:
+	var p := _player()
+	var e: Dictionary = ship.entry
+	var choices: Array = []
+	var text := ""
+	if e.kind == "pirate":
+		var who: Dictionary = e.captain
+		text = tr("%s, captain of %s (%s, %s), calls across: \"What do you want?\"") % [who.title, String(e.name).capitalize(), tr(String(e.tier_label)), tr(String(e.nature_label))]
+		if int(p.pirate_crew) == int(e.id):
+			choices.append({"text": tr("I'm leaving the crew."), "call": _quit_pirate_crew})
+		else:
+			choices.append({"text": tr("Take me into your crew."), "call": _join_crew.bind(ship)})
+	else:
+		text = tr("A Marine officer, %s %s, calls across: \"State your business.\"") % [tr(String(e.label)), e.officer.get("name", "")]
+		if not "navy" in p.member_of:
+			choices.append({"text": tr("I want to join the Marines."), "call": _join_marines})
+	choices.append({"text": tr("Nothing. Fair winds."), "call": _box().close})
+	_box().menu(text, choices)
+
+
+func _join_crew(ship: Node3D) -> void:
+	var p := _player()
+	var gen := _gen()
+	var Order := preload("res://src/sim/order.gd")
+	var e: Dictionary = ship.entry
+	var why := Order.join_refusal(e, p.power(), 0.0, float(p.bounty.get("navy", 0.0)))
+	if why == "" and p.pirate_crew >= 0:
+		why = "You sail with another crew already."
+	if why == "" and "navy" in p.member_of:
+		why = "A Marine? Get off my ship before I throw you off!"
+	if why != "":
+		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}])
+		return
+	p.pirate_crew = int(e.id)
+	p.pirate_crew_name = String(e.name)
+	p.crew_standing = 0.0
+	var fame: float = float(e.bounty) * 0.02  # the Marines price a new face of a known crew
+	if e.tier != "small" and fame > 0.0:
+		p.bounty["navy"] = p.bounty.get("navy", 0.0) + fame
+		p.add_deed("navy", 0.0, fame, "")
+	SaveGame.say(tr("You joined %s as %s.") % [String(e.name).capitalize(), tr(Order.pirate_post(0.0))])
+	_box().close()
+
+
+func _quit_pirate_crew() -> void:
+	var p := _player()
+	SaveGame.say(tr("You left %s.") % String(p.pirate_crew_name).capitalize())
+	p.pirate_crew = -1
+	p.pirate_crew_name = ""
+	p.crew_standing = 0.0
+	_box().close()
+
+
+func _join_marines() -> void:
+	var p := _player()
+	var gen := _gen()
+	var why := Factions.join_refusal(gen.faction_config, gen.politics, "navy", p.reputation.get("navy", 0.0), p.member_of)
+	if why == "" and p.pirate_crew >= 0:
+		why = "Not while you sail with pirates."
+	if why != "":
+		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}])
+		return
+	p.join_faction("navy")
+	SaveGame.say(tr("You joined the Marines as %s.") % tr(preload("res://src/sim/order.gd").marine_rank(p.reputation.get("navy", 0.0), p.marine_post)))
+	_box().close()
 
 
 ## A wanted captain at sea gets a navy ship on their tail (src/view/navy_patrol.gd).
@@ -806,6 +1018,10 @@ func interact(p: Node3D) -> bool:
 				SaveGame.say(tr("Not your chest."))
 		"sign":
 			_sign(best)
+		"notice":
+			notices(best.get_meta("island", ""))
+		"shipyard":
+			shipyard(best.get_meta("yard", ""))
 	return true
 
 

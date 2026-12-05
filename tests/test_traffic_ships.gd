@@ -84,3 +84,29 @@ func run() -> void:
 	f.hit(30, true)
 	await wait(3)
 	check(not is_instance_valid(f) or f.is_queued_for_deletion(), "and it sinks when shot")
+
+	# A fishing boat has a tiny crew (ADR-005): cripple it, board it, its skipper fights first; the catch is yours.
+	wall.queue_free()  # (it is alongside your boat too)
+	var g: Node3D = TrafficBoat.new()
+	g.track = {"id": "f2", "kind": "fish", "c": Vector2(0, -400), "r": 100.0, "phase": 0.0, "speed": 0.0, "dir": 1.0, "size": 0.3, "island": -1}
+	g.islands = []
+	main.add_child(g)
+	await wait(3)
+	check(g.is_in_group("boardable") and not g.can_board() and g.crew_size() >= 1 and g.crew_size() <= 2, "a fishing boat: a skipper and at most one hand (%d)" % g.crew_size())
+	g.hit(16, true)
+	await wait(2)
+	check(g.disabled() and g.can_board(), "crippled, it can be boarded")
+	var boat2: Node3D = get_nodes_in_group("boat")[0]
+	player.global_position = boat2.global_position + Vector3(2.0, 1.0, 0)
+	await wait(3)
+	if player._boat == null:
+		player._toggle_boat()
+	await wait(3)
+	g.global_position = boat2.global_position + Vector3(8, 0, 0)
+	var naval: Node = root.get_node("Naval")
+	var coins0: int = player.coins
+	check(naval.board(player) and naval.fight.crew.size() == g.crew_size() and String(naval.fight.crew[0].display_name).begins_with("Skipper"), "you board it: %s and crew" % (naval.fight.crew[0].display_name if not naval.fight.is_empty() else "nobody"))
+	for n: Node in naval.fight.get("crew", []):
+		n.take_hit(99999, player.global_position, 0.0, "player")
+	await wait(10)
+	check(naval.fight.is_empty() and player.coins > coins0 and not is_instance_valid(g), "beaten: their catch and purse are yours (+%d coins), the boat goes home" % (player.coins - coins0))

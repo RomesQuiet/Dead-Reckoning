@@ -144,6 +144,12 @@ func crew_faction() -> String:
 	return ""
 
 
+## Every ship has someone in charge (ADR-005): the first of the crew who meets you on deck is its captain.
+func arm_fighter(npc: Node, k: int) -> void:
+	if k == 0:
+		npc.display_name = tr("Captain %s") % String(npc.real_name)
+
+
 func prize_value() -> float:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	return float(ship.amount) * Market.price(gen.ledger.get(ship.from, {}), ship.good) if gen else 0.0

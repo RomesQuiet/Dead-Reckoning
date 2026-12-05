@@ -4,6 +4,7 @@ extends RefCounted
 ## Where each one is only depends on the game minute, so every run and every save sees the same traffic.
 ## (These are looks only: the cargo ships you can board are the shipments in world_gen.gd.)
 
+const SeaRoute := preload("res://src/sim/sea_route.gd")
 const SPEED := 5.0  ## metres per game minute of a trading ship (a game minute lasts one real second at normal rate)
 const FISH_SPEED := 2.5
 const OFFSHORE := 90.0  ## how far from a shore a lane starts/ends
@@ -41,7 +42,7 @@ static func make(world_seed: int, islands: Array) -> Array:
 		var boats := 2 if float(islands[i].radius) > 1500.0 else 1
 		for n in boats:
 			var h := absi(hash([world_seed, "fish", i, n]))
-			out.append({"id": "fish_%d_%d" % [i, n], "kind": "fish", "c": ci, "r": float(islands[i].radius) + 110.0 + 70.0 * n + float(h % 60),
+			out.append({"id": "fish_%d_%d" % [i, n], "kind": "fish", "island": i, "c": ci, "r": float(islands[i].radius) + 110.0 + 70.0 * n + float(h % 60),
 				"phase": float(h / 5 % 1000) / 1000.0, "speed": FISH_SPEED, "size": float(h / 11 % 100) / 100.0, "dir": 1.0 if h % 2 == 0 else -1.0})
 	return out
 
@@ -50,6 +51,12 @@ static func make(world_seed: int, islands: Array) -> Array:
 static func where(t: Dictionary, minutes: float, islands: Array) -> Dictionary:
 	var pos := Vector2.ZERO
 	var dir := Vector2.UP
+	if t.kind == "lane" and t.has("route"):  # (a wind-aware route round the islands: ADR-005; set when it comes near you)
+		var L: float = t.length
+		var share := fposmod(minutes * float(t.speed) / (2.0 * L) + float(t.phase), 1.0)
+		var back := share > 0.5
+		var at: Dictionary = SeaRoute.along(t.route, t.acc, 2.0 - 2.0 * share if back else 2.0 * share)
+		return {"pos": at.pos, "dir": -at.dir if back else at.dir}
 	if t.kind == "lane":
 		var a: Vector2 = t.a
 		var b: Vector2 = t.b
@@ -67,6 +74,23 @@ static func where(t: Dictionary, minutes: float, islands: Array) -> Dictionary:
 		pos = c + Vector2.from_angle(ang) * r
 		dir = Vector2.from_angle(ang + float(t.dir) * PI * 0.5)
 	return {"pos": push_out(pos, islands, t.c if t.kind == "fish" else Vector2.INF), "dir": dir}
+
+
+## Give a lane its sea route (router: sea_route.gd, the wind now): it sails round headlands and tacks upwind
+## instead of the straight line. Positions are then measured along the route (same speed, same phase).
+static func route_lane(t: Dictionary, router: RefCounted, wind: Vector2) -> void:
+	if t.kind != "lane" or t.has("route") or router == null:
+		return
+	var pts: PackedVector2Array = router.plan(t.a, t.b, wind)
+	if pts.size() < 2:
+		return
+	var tm: Array = router.timing(pts, wind)
+	var length := 0.0
+	for i in range(1, pts.size()):
+		length += pts[i - 1].distance_to(pts[i])
+	t.route = pts
+	t.acc = tm[0]
+	t.length = maxf(length, 1.0)
 
 
 ## A point that would be on (or too near) an island is moved out to its limit; `own` = the island a fishing boat circles.

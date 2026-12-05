@@ -146,6 +146,7 @@ static func place(parent: Node3D, name: String, seed: int, at: Vector3, yaw: flo
 		return null
 	var body := StaticBody3D.new()
 	body.name = "Deco_" + name
+	body.add_to_group("prop")  # a low thing people walk round, never over (character._is_blocked)
 	body.position = at
 	body.rotation.y = yaw
 	parent.add_child(body)

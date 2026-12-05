@@ -1,0 +1,104 @@
+{
+	"_about": "ADR-005 world order: pirate crews, the Marines, ship classes, shipyards, upgrades. Rules: csharp/Sim/Order.cs (bridge src/bridge/OrderBridge.cs, src/sim/order.gd). Power = one scale for everyone (an ordinary person ~1, a full crew = its tier power). Bounties/honour in coins/points. Everything here is data: tune freely.",
+	"pirates": {
+		"_share": "share of ALL people who are members of crews of this tier (developer: 15, 7.5 and 2 of every 100 people)",
+		"tiers": {
+			"small": {"label": "Small crew", "share": 0.15, "crew": [5, 10], "power": 20, "bounty": [1000000, 10000000], "ship": "sloop", "known": "local", "at_sea": 0.4, "roam": "home", "growth": 0.004},
+			"medium": {"label": "Medium crew", "share": 0.075, "crew": [10, 25], "power": 100, "bounty": [10000000, 100000000], "ship": "brig", "known": "visited", "at_sea": 0.5, "roam": "world", "growth": 0.003},
+			"great": {"label": "Great pirates", "share": 0.02, "crew": [20, 75], "power": 500, "bounty": [100000000, 800000000], "ship": "frigate", "known": "half_boards", "at_sea": 0.5, "roam": "world", "growth": 0.002},
+			"ruler": {"label": "Sea ruler", "share": 0.0, "crew": [20, 150], "power": 1500, "bounty": [800000000, 6000000000], "ship": "galleon", "known": "all", "at_sea": 0.3, "roam": "territory", "growth": 0.001}
+		},
+		"order": ["small", "medium", "great", "ruler"],
+		"known_days": 60,
+		"_known_days": "a medium crew stays on an island's notice board this many days after it was last there",
+		"person_knows_medium": 0.1,
+		"natures": {
+			"cruel": {"weight": 0.25, "attacks_player": true, "robs": true, "raids": true, "label": "cruel"},
+			"greedy": {"weight": 0.35, "attacks_player": true, "robs": true, "raids": false, "label": "greedy"},
+			"adventurer": {"weight": 0.15, "attacks_player": false, "robs": false, "raids": false, "label": "free-spirited"},
+			"honourable": {"weight": 0.2, "attacks_player": false, "robs": true, "raids": false, "label": "honourable"},
+			"conqueror": {"weight": 0.05, "attacks_player": true, "robs": true, "raids": true, "label": "conquering"}
+		},
+		"posts": ["Captain", "First Mate", "Navigator", "Sniper", "Cook", "Doctor", "Shipwright", "Musician", "Helmsman"],
+		"player_posts": [[0, "Deckhand"], [30, "Crewmate"], [80, "Officer"], [150, "First Mate"]],
+		"join_power": {"small": 0, "medium": 10, "great": 60, "ruler": 200},
+		"_join_power": "your power (own + crew) a captain of this tier wants before taking you in (adventurers take anyone they like)",
+		"epithets": ["Red-Hand", "the Gull", "Iron Jaw", "Smiling", "Black Tide", "Sea Dog", "the Knife", "Thunder", "Rust", "Long Arm", "the Fox", "Salt Beard", "Cannon", "Grin", "Storm Eye", "the Wolf", "Ash", "Golden Tooth", "Barrel", "the Drowned", "Lucky", "Snake Eyes", "Big Bell", "Hook"],
+		"crew_words": ["Gull", "Shark", "Crow", "Wolf", "Blade", "Tide", "Fang", "Storm", "Anchor", "Lantern", "Kraken", "Rose", "Skull", "Wave", "Lion", "Moon", "Fire", "Bone", "Straw", "Coral"]
+	},
+	"marines": {
+		"label": "the Marines",
+		"posts": {
+			"lieutenant": {"label": "Lieutenant", "crew": 20, "power": 20, "ship": "cutter", "ships": 1, "honour": [100, 250], "age": [24, 40],
+				"time": {"patrol": 0.8, "land": 0.15, "base": 0.05}, "time_kingdom": {"patrol": 0.15, "land": 0.8, "base": 0.05}, "per_superior": [4, 6]},
+			"captain": {"label": "Captain", "crew": 40, "power": 40, "ship": "brig", "ships": 1, "honour": [300, 600], "age": [30, 50],
+				"time": {"base": 0.5, "patrol": 0.4, "fortress": 0.1}, "per_superior": [2, 4]},
+			"vice_admiral": {"label": "Vice-Admiral", "crew": 200, "power": 400, "ship": "warship", "ships": 1, "honour": [1000, 2000], "age": [38, 60],
+				"time": {"fortress": 0.9, "patrol": 0.1}, "islands": 3, "per_superior": [4, 4]},
+			"admiral": {"label": "Admiral", "crew": 1500, "power": 1450, "ship": "man_of_war", "ships": 6, "escort": "warship", "honour": [3000, 5000], "age": [45, 65],
+				"time": {"hq": 1.0}},
+			"commander": {"label": "Great Marine Commander", "crew": 0, "power": 2300, "ship": "man_of_war", "ships": 1, "honour": [8000, 8000], "age": [50, 68],
+				"time": {"hq": 1.0}}
+		},
+		"order": ["lieutenant", "captain", "vice_admiral", "admiral", "commander"],
+		"player_ranks": [[25, "Seaman Recruit"], [40, "Seaman Apprentice"], [60, "Seaman"], [80, "Petty Officer"], [100, "Chief Petty Officer"], [130, "Warrant Officer"], [160, "Ensign"], [200, "Lieutenant Junior Grade"]],
+		"_player_ranks": "honour (= your reputation with the Marines) for each rank below Lieutenant; from Lieutenant up you need a free post and to be the most honoured candidate, like everyone",
+		"honour_per_day": 0.05,
+		"capture_tier": "great",
+		"_capture_tier": "capturing a pirate of this tier or above lets an officer take a filled post above from its least honoured holder"
+	},
+	"life": {
+		"mortality": [0.0005, 0.085],
+		"_mortality": "yearly chance of dying of age = a x e^(b x age) (30: 0.6%, 50: 3.5%, 70: 19%)",
+		"illness": 0.01,
+		"home_return": 0.0004,
+		"_home_return": "yearly chance per member that a sailor quits and goes home (very, very rare)",
+		"recruit_per_day": 0.02
+	},
+	"battles": {
+		"meet_chance": 0.03,
+		"_meet_chance": "per day, for each hostile pair in the same waters",
+		"loss_share": [0.1, 0.4],
+		"officer_death": 0.15,
+		"capture_chance": 0.35,
+		"bounty_gain": 0.15,
+		"honour_gain": 0.05,
+		"hunt_bounty": 50000000,
+		"_hunt_bounty": "a vice-admiral hunts a known crew whose captain's bounty is at least this, within its islands' reach",
+		"war_chance_per_year": 0.15
+	},
+	"ships": {
+		"dinghy": {"label": "Fishing boat", "length": 6, "hull": 24, "guns": 0, "crew": 2, "speed": 0.7, "price": 3000, "build_days": 2, "slot": "boat_fishing"},
+		"sloop": {"label": "Sloop", "length": 7, "hull": 100, "guns": 6, "crew": 10, "speed": 1.0, "price": 12000, "build_days": 4, "slot": "pirate_sloop", "player": "sloop"},
+		"cutter": {"label": "Cutter", "length": 14, "hull": 160, "guns": 4, "crew": 25, "speed": 1.05, "price": 60000, "build_days": 7, "slot": "marine_cutter", "player": "cutter"},
+		"brig": {"label": "Brig", "length": 22, "hull": 260, "guns": 10, "crew": 45, "speed": 0.95, "price": 250000, "build_days": 14, "slot": "pirate_brig", "player": "brig"},
+		"frigate": {"label": "Frigate", "length": 32, "hull": 420, "guns": 20, "crew": 90, "speed": 0.92, "price": 1200000, "build_days": 25, "slot": "pirate_frigate", "player": "frigate"},
+		"warship": {"label": "Warship", "length": 48, "hull": 700, "guns": 36, "crew": 250, "speed": 0.85, "price": 6000000, "build_days": 45, "slot": "marine_warship"},
+		"galleon": {"label": "Galleon", "length": 52, "hull": 800, "guns": 40, "crew": 200, "speed": 0.8, "price": 8000000, "build_days": 50, "slot": "pirate_galleon"},
+		"man_of_war": {"label": "Man-of-war", "length": 70, "hull": 1200, "guns": 64, "crew": 600, "speed": 0.78, "price": 20000000, "build_days": 80, "slot": "marine_man_of_war"}
+	},
+	"ship_speed": 6.0,
+	"_ship_speed": "metres per game minute of a ship with speed 1.0 on an average course (the sim's voyage times)",
+	"upgrades": {
+		"plating": {"label": "Hull plating", "levels": [40000, 120000, 400000], "each": {"hull": 0.25}},
+		"sails": {"label": "Better sails", "levels": [30000, 100000, 300000], "each": {"speed": 0.08}},
+		"cannons": {"label": "More cannons", "levels": [50000, 150000, 500000], "each": {"guns": 2, "damage": 0.15}},
+		"hold": {"label": "Bigger hold", "levels": [20000, 60000, 180000], "each": {"hold": 0.3}}
+	},
+	"shipyard": {"orders_max": 3, "min_houses": 16, "_min_houses": "towns with at least this many houses have a shipyard (on the coast beside the dock)"},
+	"sites": {
+		"bases": ["watch_post", "harbour_post", "barracks", "battery", "redoubt", "star_fort", "depot", "prison"],
+		"fortresses": ["bastion", "sea_citadel", "stronghold"],
+		"hq": "marine_hq",
+		"radius": {"watch_post": 16, "harbour_post": 22, "barracks": 24, "battery": 18, "redoubt": 24, "star_fort": 30, "depot": 22, "prison": 26, "bastion": 42, "sea_citadel": 40, "stronghold": 44, "marine_hq": 75, "shipyard": 20}
+	},
+	"power": {
+		"person": 1.0,
+		"train_share": 0.15,
+		"_train_share": "beating a foe of power P makes you stronger by up to this share of P (less if they were much weaker than you)",
+		"fight_exponent": 0.6,
+		"fighters_max": 6,
+		"_fighters_max": "a boarded crew fights you with at most this many at once, each carrying its share of the crew's power"
+	},
+	"view": {"sight": 1700.0, "order_ships_max": 10, "squad_size": 4, "squad_range": 160.0}
+}
