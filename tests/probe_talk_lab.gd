@@ -2,7 +2,7 @@ extends "res://tests/test_base.gd"
 ## Headless, the REAL model: many kinds of things a player might type (in-world, off-world, rude, tricky, other
 ## languages), sent through the real dialogue box to several kinds of people. Prints every line, the label the AI
 ## picked, the reply and the time. Read it and judge; nothing here passes or fails.
-## TALK_TIER=low|high Godot --headless --path . --script tests/probe_talk_lab.gd
+## TALK_TIER=high|best Godot --headless --path . --script tests/probe_talk_lab.gd
 
 const Living := preload("res://src/sim/living.gd")
 

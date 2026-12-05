@@ -78,6 +78,22 @@ static func make() -> Theme:
 	t.set_color("font_color", "LineEdit", INK)
 	t.set_color("caret_color", "LineEdit", RUST)
 	t.set_stylebox("background", "ProgressBar", _box(LEATHER, BRASS, 2, 3, 0))
+	# Game menu tabs: ink on parchment, a brass underline; the open page is rust with a thick underline.
+	for variation: String in ["TabButton", "TabActive"]:
+		t.set_type_variation(variation, "Button")
+		t.set_font_size("font_size", variation, 28)
+		var under := StyleBoxFlat.new()
+		under.bg_color = Color(0, 0, 0, 0)
+		under.border_color = RUST if variation == "TabActive" else Color(0, 0, 0, 0)
+		under.border_width_bottom = 4
+		under.set_content_margin_all(8)
+		for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+			var box: StyleBoxFlat = under.duplicate()
+			if state == "hover" and variation == "TabButton":
+				box.border_color = BRASS
+			t.set_stylebox(state, variation, box)
+		for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			t.set_color(color_name, variation, RUST if variation == "TabActive" else INK)
 	# On the 3D world: leather strips, light text.
 	t.set_type_variation("HudPanel", "Label")
 	t.set_stylebox("normal", "HudPanel", _box(Color(LEATHER, 0.82), Color(BRASS, 0.7), 2, 3, 12))

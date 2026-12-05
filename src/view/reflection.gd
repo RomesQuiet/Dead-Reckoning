@@ -4,8 +4,8 @@ extends Node
 ## Settings "simulation_depth" (pause menu): "off" | "light" (characters on the player's
 ## island) | "deep" (everyone with goals).
 ## When it may compute, so gameplay FPS stays safe on low-end PCs:
-##   - "high" AI tier (median Steam PC, model on the GPU): any time.
-##   - "low" tier (low-end PC / the dev Mac): only while the game is paused, and never while a
+##   - "best" AI tier (strong PC, the 4B on the GPU): any time.
+##   - "high" tier (every other PC, the 2B): only while the game is paused, and never while a
 ##     conversation is waiting for an answer.
 
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
@@ -43,7 +43,7 @@ func may_compute() -> bool:
 	var box := get_tree().get_first_node_in_group("dialogue_box")
 	if box and box.busy:
 		return false
-	return Llm.tier == "high" or get_tree().paused
+	return Llm.tier == "best" or get_tree().paused
 
 
 func _queue_due() -> void:

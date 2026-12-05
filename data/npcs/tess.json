@@ -1,7 +1,7 @@
 {
 	"id": "tess",
 	"name": "Tess",
-	"model": "res://assets/models/kaykit/Mage.glb",
+	"model": "res://assets/models/quaternius/outfits/Female_Ranger.gltf",
 	"coins": 2000,
 	"wage": 200,
 	"barks": {

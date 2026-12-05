@@ -22,6 +22,14 @@ static func panel(parent: Node, title: String) -> VBoxContainer:
 	return v
 
 
+## The first key bound to an action, as text ("Esc", "Q"...).
+static func key_name(action: String) -> String:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey:
+			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode).replace("Escape", "Esc")
+	return "?"
+
+
 static func button(parent: Node, text: String, pressed: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -31,15 +39,18 @@ static func button(parent: Node, text: String, pressed: Callable) -> Button:
 	return b
 
 
-## Settings rows (language, mouse, volume, AI, simulation depth). Changes apply and save at once.
-static func settings_rows(parent: Node, translate: Callable) -> void:
-	_option(parent, translate.call("Language"), ["English", "Português"], Settings.LANGUAGES, "language")
-	_slider(parent, translate.call("Mouse sensitivity"), 0.0005, 0.01, "mouse_sensitivity")
-	_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
-	var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
-	_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
-	var detail_names: Array = Settings.PEOPLE_DETAIL.map(func(v: String) -> String: return translate.call(v))
-	_option(parent, translate.call("People detail"), detail_names, Settings.PEOPLE_DETAIL, "people_detail")  # takes effect as people appear
+## Settings rows (language, mouse, volume, AI). Changes apply and save at once.
+## `group` picks a category of the Settings screen: "interface", "audio", "controls", "game" ("" = all rows, the title screen).
+static func settings_rows(parent: Node, translate: Callable, group: String = "") -> void:
+	if group in ["", "interface"]:
+		_option(parent, translate.call("Language"), ["English", "Português"], Settings.LANGUAGES, "language")
+	if group in ["", "controls"]:
+		_slider(parent, translate.call("Mouse sensitivity"), 0.0005, 0.01, "mouse_sensitivity")
+	if group in ["", "audio"]:
+		_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
+	if group in ["", "game"]:
+		var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
+		_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
 
 
 ## The world's own settings (Settings.WORLD_KEYS). On the new-world screen they're simply chosen; in a running

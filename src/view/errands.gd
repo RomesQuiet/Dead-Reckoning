@@ -354,12 +354,17 @@ func open_bag(note: String = "") -> void:
 	_box().menu(text, choices)
 
 
-func _use(id: String) -> void:
+## Eat or bandage: takes one from the bag and heals (the game menu's Bag page and the bag talk menu both call this).
+func use_item(id: String) -> void:
 	var p := _player()
 	var it: Dictionary = items.items[id]
 	Trade.take(p.bag, id)
 	p.health.current = mini(p.health.current + int(it.heal), p.health.maximum)
-	open_bag(tr("You use the %s.") % tr(it.name))
+
+
+func _use(id: String) -> void:
+	use_item(id)
+	open_bag(tr("You use the %s.") % tr(items.items[id].name))
 
 
 # ---------------------------------------------------------------- D3 favours

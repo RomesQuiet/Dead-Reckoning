@@ -15,6 +15,7 @@ var _prompt: Label
 var _flash: ColorRect
 var _where := ""  ## the street you're on, read off its signs ("Tar Lane, Harbour Quarter")
 var _where_left := 0.0
+var _menu_open := false
 
 
 func _ready() -> void:
@@ -96,7 +97,7 @@ func _process(delta: float) -> void:
 		lines.append(tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size())
 	var strip := "\n".join(lines) + (_debug_text() if World.debug_overlay else "")
 	text = strip
-	visible = strip != ""
+	visible = strip != "" and not _menu_open
 	size = Vector2.ZERO  # shrink the panel to its text
 	var vp := get_viewport().get_visible_rect().size
 	position = Vector2(16, 230) if World.debug_overlay else Vector2((vp.x - size.x) / 2.0, 82.0)
@@ -107,8 +108,16 @@ func _process(delta: float) -> void:
 	if npc:
 		rows.append(tr("%s  Talk (%d nearby)") % [_key("type_message"), player.talk_candidates().size()])
 	_prompt.text = "\n".join(rows)
-	_prompt.visible = not rows.is_empty() and not get_tree().paused
+	_prompt.visible = not rows.is_empty() and not get_tree().paused and not _menu_open
 	_prompt.size = Vector2.ZERO
+
+
+## The game menu hides the whole HUD behind its book.
+func menu_open(on: bool) -> void:
+	_menu_open = on
+	if frame:
+		frame.visible = not on
+	_prompt.visible = false
 
 
 ## A quick colour wash over the screen (taking a hit).

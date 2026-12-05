@@ -1,12 +1,11 @@
 extends RefCounted
-## A KayKit character model (assets/models/kaykit, CC0) in place of the capsule, and its animations.
+## A Quaternius person (assets/models/quaternius, CC0) in place of the capsule, and its animations.
+## (The low-detail KayKit people were removed, developer 2026-12-05: "awful, they don't combine".)
 ## loop(name) = the ongoing pose (idle/walk/run/block); once(name) = an action that plays to the end first.
 ## Looks only: game rules never wait for an animation.
 
 const Assets := preload("res://src/view/assets.gd")
-const ANIM_DONOR := "res://assets/models/kaykit/Rogue.glb"  ## animations for models that have none
 const UAL := "res://assets/models/quaternius/anims/UAL1_Standard.glb"  ## Quaternius' shared animations (same 65-bone rig)
-const LOW := ["res://assets/models/kaykit/Rogue.glb", "res://assets/models/kaykit/Barbarian.glb", "res://assets/models/kaykit/Knight.glb", "res://assets/models/kaykit/Mage.glb"]  ## people_detail low
 const HAIR_COLORS := [Color("#3a2a20"), Color("#4a3020"), Color("#6b4528"), Color("#8f6a3a"), Color("#c9a45c"), Color("#9a4a24"), Color("#17130f"), Color("#b4aca4")]  ## black-brown... ginger, black, grey
 const BASE := "res://assets/models/quaternius/base/Superhero_%s_FullBody.gltf"
 const HEAD_BONES := ["Head", "neck_01"]
@@ -30,9 +29,6 @@ var names := {}  ## game animation name -> this model's (empty = the same)
 static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> RefCounted:
 	if path == "" or not ResourceLoader.exists(path):
 		return null
-	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
-	if path.contains("/quaternius/") and settings and settings.values.get("people_detail") == "low":
-		path = LOW[posmod(hash(model_root.get_parent().name), LOW.size())]  # a cheap look-alike: same person, simpler model
 	for old in model_root.get_children():
 		if old is MeshInstance3D:
 			old.visible = false
@@ -52,11 +48,8 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 		for part: String in [pick[posmod(seed, pick.size())]]:  # (the base body brings its own eyebrows)
 			_graft(model, HAIR + part + ".gltf")
 	var players := [] if quat else model.find_children("*", "AnimationPlayer", true, false)
-	if players.is_empty():  # KayKit 2.0 models ship without animations: borrow the 1.0 set (same Rig_Medium bones)
-		var rig_node := model.get_node_or_null("Rig_Medium")
-		if rig_node:
-			rig_node.name = "Rig"  # the 1.0 tracks say "Rig/Skeleton3D:<bone>"
-		var donor: Node = load(UAL if quat else ANIM_DONOR).instantiate()
+	if players.is_empty():  # Quaternius outfits ship without animations: the shared set
+		var donor: Node = load(UAL).instantiate()
 		var ap: AnimationPlayer = donor.find_children("*", "AnimationPlayer", true, false)[0]
 		ap.get_parent().remove_child(ap)
 		ap.owner = null

@@ -11,7 +11,7 @@ const LlmSetup := preload("res://src/sim/llm_setup.gd")
 
 var config: Dictionary = Data.load_json("res://data/llm/config.json")
 var status: String = "off"  ## "off" | "starting" | "ready" | "failed: <why>"
-var tier: String = ""  ## "low" | "high" | "best" (see llm_setup.gd)
+var tier: String = ""  ## "high" | "best" (see llm_setup.gd)
 var download: String = ""  ## the 4B model, fetched once in the background: "" | "34%" | "checking" | "done" | "failed: <why>"
 var _pid: int = -1
 var _download: HTTPRequest

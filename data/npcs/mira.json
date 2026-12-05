@@ -1,7 +1,7 @@
 {
 	"id": "mira",
 	"name": "Mira",
-	"model": "res://assets/models/kaykit/Knight.glb",
+	"model": "res://assets/models/quaternius/outfits/Female_Peasant.gltf",
 	"coins": 750,
 	"wage": 100,
 	"barks": {

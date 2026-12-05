@@ -53,8 +53,8 @@ func run() -> void:
 	check(LlmSetup.pick_tier(config, 15.9, 16) == "best", "median Steam PC (16 GB, 16 threads) gets the 4B model")
 	check(LlmSetup.pick_tier(config, 15.9, 12) == "best", "6-core/12-thread, 16 GB PC gets the 4B model")
 	check(LlmSetup.pick_tier(config, 15.9, 8) == "high" and LlmSetup.pick_tier(config, 12.0, 16) == "high", "4-core/8-thread or 12 GB PCs get the 2B model")
-	check(LlmSetup.pick_tier(config, 7.9, 8) == "low", "low-end gaming PC (8 GB RAM) gets the light 0.8B model")
-	check(LlmSetup.pick_tier(config, 16.0, 4) == "low", "the 2017 MacBook (4 threads) gets the light model")
+	check(LlmSetup.pick_tier(config, 7.9, 8) == "high", "low-end gaming PC (8 GB RAM) gets the 2B model (the 0.8B is gone)")
+	check(LlmSetup.pick_tier(config, 16.0, 4) == "high", "the 2017 MacBook (4 threads) gets the 2B model")
 	var forced := config.duplicate()
 	forced.quality = "off"
 	check(LlmSetup.pick_tier(forced, 64.0, 32) == "off", "quality 'off' turns AI talk off on any PC")
@@ -81,7 +81,7 @@ func run() -> void:
 	llm.start()
 	while llm.status == "starting":
 		await wait(10)
-	check(llm.is_ready() and llm.tier == "low", "local AI server starts (%s, tier %s, %.1f s)" % [llm.status, llm.tier, (Time.get_ticks_msec() - t) / 1000.0])
+	check(llm.is_ready() and llm.tier == "high", "local AI server starts (%s, tier %s, %.1f s)" % [llm.status, llm.tier, (Time.get_ticks_msec() - t) / 1000.0])
 	if not llm.is_ready():
 		return
 
@@ -95,11 +95,11 @@ func run() -> void:
 	print("      Mira said: ", box.get_node("Box/Label").text.replace("\n", " | "))
 	check(mira.memory.has("promised_help"), "typed promise -> AI picks 'promise' -> Mira remembers promised_help")
 	check(box.get_node("Box/Label").text.contains("Mira:  ") and not box.get_node("Box/Label").text.contains("Mira:  ..."), "Mira answers with real text")
-	check(secs < 20.0, "first typed line takes %.1f s (dev Mac; limit 20 only catches 'broken'. Target PC: ~1-2 s)" % secs)
+	check(secs < 60.0, "first typed line takes %.1f s (dev Mac, 2B; limit 60 only catches 'broken'. Target PC: ~1-2 s)" % secs)
 	t = Time.get_ticks_msec()
 	await box.say("What's your favourite food?")
 	secs = (Time.get_ticks_msec() - t) / 1000.0
-	check(secs < 20.0, "next line takes %.1f s (dev Mac, throttles when hot)" % secs)
+	check(secs < 60.0, "next line takes %.1f s (dev Mac, 2B, throttles when hot)" % secs)
 	print("      Mira said: ", box.get_node("Box/Label").text.replace("\n", " | "))
 	check(mira.memory.entries.size() == 1, "small talk changes no memory")
 	box.close()

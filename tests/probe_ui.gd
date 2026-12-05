@@ -25,11 +25,17 @@ func run() -> void:
 	player.health.current = player.health.maximum
 	player.stamina = player.STAMINA_MAX
 	var pause := main.get_node("Pause") if main.has_node("Pause") else root.get_node("Pause")
+	player.bag = {"bread": 2, "bandage": 1}
+	player.health.current = 60
 	pause.open()
 	await _shot("pause")
-	for page: String in ["settings", "character", "controls"]:
+	for page: String in ["bag", "character", "reputation", "system", "settings", "controls"]:
 		pause._page(page)
 		await _shot(page)
+	pause._group = "game"
+	pause._page("settings")
+	await _shot("settings_game")
+	player.health.current = player.health.maximum
 	pause.close()
 	var box := main.get_node("HUD/DialogueBox")
 	box.menu("Welcome aboard, stranger. The tide turns at noon, and the harbour master asks questions of anyone who sails without papers. What brings you to Tolsamar?", [{"text": "I am looking for work.", "call": func() -> void: pass}, {"text": "Just passing through.", "call": func() -> void: pass}])

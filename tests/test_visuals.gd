@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## M1.6 character models + animations (KayKit, CC0) and sound effects (Kenney, CC0).
+## M1.6 character models + animations (Quaternius, CC0) and sound effects (Kenney, CC0).
 
 
 func _anim(n: Node) -> String:
@@ -17,7 +17,7 @@ func run() -> void:
 	var hidden := []
 	for m: MeshInstance3D in mira.find_children("*", "MeshInstance3D", true, false):
 		(shown if m.is_visible_in_tree() else hidden).append(str(m.name))
-	check("Knight_Body" in shown and "1H_Sword" in hidden and "Body" in hidden, "Mira: knight body shows, sword + old capsule hidden")
+	check(shown.any(func(n: String) -> bool: return n.begins_with("Female_Peasant")) and "Body" in hidden, "Mira: a Quaternius person shows, the old capsule is hidden")
 
 	await remove_npcs(["Brawler"])
 	var b: CharacterBody3D = main.get_node("Brawler")
@@ -41,9 +41,9 @@ func run() -> void:
 	# Knockout plays the fall; it stays down; getting up works.
 	b.take_hit(999, Vector3.ZERO, 0.0)
 	await wait(2)
-	check(_anim(b) == "Death_A" and b._model.rotation.z == 0.0, "knocked out = fall animation, no capsule tip-over")
+	check(_anim(b) == b._rig._name("Death_A") and b._model.rotation.z == 0.0, "knocked out = fall animation, no capsule tip-over")
 	b._get_up(Vector3(30, 0, 30))
-	check(_anim(b) == "Lie_StandUp", "getting up = stand-up animation")
+	check(_anim(b) == b._rig._name("Lie_StandUp"), "getting up = stand-up animation")
 
 	# Sounds: every file the game asks for exists, and playing one doesn't crash.
 	var missing := []

@@ -1,7 +1,7 @@
 {
 	"id": "rook",
 	"name": "Captain Rook",
-	"model": "res://assets/models/kaykit/Barbarian.glb",
+	"model": "res://assets/models/quaternius/outfits/Male_Ranger.gltf",
 	"coins": 4000,
 	"wage": 250,
 	"grab_chance": 0.2,

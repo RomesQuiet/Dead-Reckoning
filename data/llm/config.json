@@ -5,13 +5,8 @@
 		"Windows": "res://llm/bin/win-x64/llama-server.exe"
 	},
 	"tiers": {
-		"low": {
-			"model": "res://llm/models/qwen3.5-0.8b-q4_k_m.gguf"
-		},
 		"high": {
-			"model": "res://llm/models/qwen3.5-2b-q4_k_m.gguf",
-			"min_ram_gb": 12,
-			"min_logical_cores": 8
+			"model": "res://llm/models/qwen3.5-2b-q4_k_m.gguf"
 		},
 		"best": {
 			"model": "user://models/qwen3.5-4b-q4_k_m.gguf",

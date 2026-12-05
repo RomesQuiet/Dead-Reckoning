@@ -1,7 +1,7 @@
 {
 	"id": "brawler",
 	"name": "Brawler",
-	"model": "res://assets/models/kaykit/Barbarian.glb",
+	"model": "res://assets/models/quaternius/outfits/Male_Peasant.gltf",
 	"coins": 1500,
 	"grab_chance": 0.3,
 	"knockdown_chance": 0.25,

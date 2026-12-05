@@ -1,4 +1,5 @@
 extends Control
+signal closed  ## the game menu's Map tab comes back to the menu when this fires
 ## Map + fast travel (M2.1c). M / controller Back opens it (the world pauses). Shows every island (named once
 ## you've been there, grey before), you, your boat, and the people you've met where you last saw them.
 ## Up/down picks a place, Enter travels there (places you've been only), E zooms, Esc / M closes.
@@ -122,6 +123,7 @@ func close() -> void:
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	closed.emit()
 
 
 func is_open() -> bool:

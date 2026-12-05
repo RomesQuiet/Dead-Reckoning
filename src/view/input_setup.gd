@@ -37,6 +37,8 @@ func _enter_tree() -> void:
 	_add_key_action("inventory", KEY_I)  # your bag (src/view/errands.gd)
 	_add_key_action("console", KEY_QUOTELEFT)  # cheat console (debug builds only)
 	_add_key_action("console", KEY_F1)  # ...and F1: many keyboards (Portuguese) have no plain backtick key
+	_add_key_action("tab_prev", KEY_Q)  # game menu: previous / next page (the world is paused there, so Q and E are free)
+	_add_key_action("tab_next", KEY_E)
 	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
@@ -71,6 +73,8 @@ func _enter_tree() -> void:
 	# Menus + dialogue choices: Godot's built-in ui_* actions have the D-pad but NOT (A)/(B).
 	_add_button_action("ui_accept", JOY_BUTTON_A)
 	_add_button_action("ui_cancel", JOY_BUTTON_B)
+	_add_button_action("tab_prev", JOY_BUTTON_LEFT_SHOULDER)
+	_add_button_action("tab_next", JOY_BUTTON_RIGHT_SHOULDER)
 	_add_button_action("pause", JOY_BUTTON_START)
 
 
