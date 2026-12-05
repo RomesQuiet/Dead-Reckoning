@@ -785,7 +785,7 @@ func _make_far_sea() -> void:
 		var b := TAU * (s + 1) / segments
 		var p := [Vector3(cos(a) * inner, 0, sin(a) * inner), Vector3(cos(a) * FAR_SEA, 0, sin(a) * FAR_SEA),
 			Vector3(cos(b) * inner, 0, sin(b) * inner), Vector3(cos(b) * FAR_SEA, 0, sin(b) * FAR_SEA)]
-		for v: int in [0, 2, 1, 1, 2, 3]:
+		for v: int in [0, 1, 2, 1, 3, 2]:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(p[v])
 	_far_sea = MeshInstance3D.new()
@@ -793,6 +793,7 @@ func _make_far_sea() -> void:
 	_far_sea.mesh = st.commit()
 	var mat: ShaderMaterial = water.get_surface_override_material(0).duplicate()
 	mat.set_shader_parameter("wave_height", 0.0)
+	mat.set_shader_parameter("crest_color", mat.get_shader_parameter("water_color"))  # crests are per vertex: on huge triangles they smeared into bright streaks
 	_far_sea.material_override = mat
 	_far_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_far_sea)
