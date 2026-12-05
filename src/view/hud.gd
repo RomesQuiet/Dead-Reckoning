@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 	# The info strip (under the banner): only what the sketch has no place for. Empty = hidden.
 	var lines: Array[String] = []
 	var status := ""
-	if Llm.status != "ready":
+	if Llm.status != "ready" and Settings.values.ai_quality != "off":
 		status += "%s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
 	if Llm.download not in ["", "done"]:
 		status += ("    " if status != "" else "") + tr("Getting the better AI: %s") % Llm.download

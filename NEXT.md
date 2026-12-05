@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **2026-12-05 (game menu DONE, developer: "build the game menu, separate from settings, like Ubisoft open worlds"):** see CLAUDE.md `Pause`. Developer to review: `tests/probe_ui.gd -- /abs/prefix` -> _pause (Journal), _bag, _character, _reputation, _system, _settings, _settings_game, _controls. Tabs to decide later: Crew, Ship, Codex. Also found + fixed: a stale "People detail" row in Settings (the setting was removed earlier).
+
 - **2026-12-04 (HUD from the developer's sketch DONE, developer sent a pencil drawing, "minimalist baroque pirate"):** see IDEAS.md top entry and CLAUDE.md 'UI look'. Attacks cost stamina now (8 each, 0.5 s pause before it refills): review how combat FEELS. Placeholder rings: Magic / Sword / Weapon; empty slots 5-8 of the attack list. Not yet seen in screenshots: HUD while sailing / swimming / with a bounty crew rank, mission marker in the world (needs a quest giver in sight). Developer's next: review the HUD (screens: `tests/probe_ui.gd -- /abs/prefix` -> _hud, _hud_low, _dialogue...), then decide magic/weapon modes and player-made attacks. Rest of the order unchanged: RPG R2 techniques.
 
 - **2026-12-05 (0.8B + KayKit people removed, developer):** AI tiers are now high (2B, every PC) and best (4B, strong PCs); the dev Mac runs the 2B (~25 s a line, fine: not a target). KayKit people pack + "People detail" setting deleted; the test cast wears Quaternius outfits. The 0.8B + KayKit stay in old commits (LFS storage).
