@@ -60,6 +60,8 @@ static func parse_label(talk: Dictionary, raw: String) -> String:
 static func apply(talk: Dictionary, label: String, memory: RefCounted) -> Dictionary:
 	if not talk.events.has(label):
 		return {}
+	if talk.events[label].get("only_if_hurt", false) and not memory.entries.any(func(e: Dictionary) -> bool: return e.about == "player" and float(e.weight) < 0.0):
+		return {}  # a "sorry" only counts from someone you've wronged (else everyone could be talked round for free)
 	var remember: Dictionary = {}
 	for event: String in talk.events[label].remember:
 		if not memory.has(event):
@@ -133,7 +135,7 @@ static func clean(text: String, name: String) -> String:
 	for i in text.length():
 		if text.unicode_at(i) < 0x2070:  # Latin + accents + punctuation (EN/PT); drops emoji and symbols
 			out += text[i]
-	out = out.replace("\n", " ").strip_edges().trim_prefix("\"").trim_suffix("\"").strip_edges()
+	out = out.replace("\n", " ").replace("[", "").replace("]", "").strip_edges().trim_prefix("\"").trim_suffix("\"").strip_edges()  # (brackets = our memory notes, copied)
 	if out.length() > 240:
 		out = out.substr(0, 240)
 	var end := maxi(maxi(out.rfind("."), out.rfind("!")), out.rfind("?"))

@@ -13,10 +13,10 @@ func run() -> void:
 	await wait(10)
 	# Pure: every choice becomes a label the AI may pick.
 	var talk := {"situation": "", "events": {"hire": {"means": "m", "example": "e", "remember": {}}}}
-	var t2 := NpcTalk.with_choices(talk, [{"text": "Got any work for me?"}, {"text": "Leave"}])
-	check(NpcTalk.labels(t2) == ["none", "hire", "choice_0", "choice_1"] and talk.events.size() == 1, "each choice becomes a label (the character's own talk isn't changed)")
-	check(NpcTalk.parse_label(t2, "\"choice_1\"") == "choice_1" and NpcTalk.choice_index("choice_1") == 1 and NpcTalk.choice_index("hire") == -1, "a picked label maps back to its choice")
-	check(NpcTalk.parse_label(talk, "\"choice_1\"") == "none", "without the choices, that label is refused (trust boundary)")
+	var t2 := NpcTalk.with_choices(talk, [{"text": "Got any work for me?", "next": "work"}, {"text": "Leave"}])
+	check(NpcTalk.labels(t2) == ["none", "hire", "choice_0"] and talk.events.size() == 1, "each real choice becomes a label, a bare Leave does not (the character's own talk isn't changed)")
+	check(NpcTalk.parse_label(t2, "\"choice_0\"") == "choice_0" and NpcTalk.choice_index("choice_1") == 1 and NpcTalk.choice_index("hire") == -1, "a picked label maps back to its choice")
+	check(NpcTalk.parse_label(talk, "\"choice_0\"") == "none", "without the choices, that label is refused (trust boundary)")
 	# The box, per setting.
 	var who: Node = gen._people.filter(func(n: Node) -> bool: return not n.talk.is_empty() and root.get_node("Errands").jobs.roles.has(n.role))[0]
 	who.set_physics_process(false)

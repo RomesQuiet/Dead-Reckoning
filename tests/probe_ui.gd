@@ -16,7 +16,12 @@ func run() -> void:
 	player.coins = 1234
 	player.bounty = {"navy": 800}
 	root.get_node("Quests").state["start_trouble"] = "active"
+	var brute := get_nodes_in_group("npc")[0]  # make a mission point: the quest's marker names "StartBrute"
+	brute.name = "StartBrute"
+	brute._home = player.global_position + Vector3(120, 0, -40)
 	await _shot("hud_low")
+	brute._home = player.global_position + Vector3(0, 0, 15)  # far side or behind the camera: edge arrow
+	await _shot("hud_arrow")
 	player.health.current = player.health.maximum
 	player.stamina = player.STAMINA_MAX
 	var pause := main.get_node("Pause") if main.has_node("Pause") else root.get_node("Pause")

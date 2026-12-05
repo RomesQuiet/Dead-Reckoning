@@ -267,15 +267,39 @@ func _markers(player: Node3D) -> void:
 
 
 func _marker(cam: Camera3D, player: Node3D, pos: Vector3, label: String, mission: bool) -> void:
-	if cam.is_position_behind(pos):
-		return
+	var behind := cam.is_position_behind(pos)
 	var p := cam.unproject_position(pos)
-	if not Rect2(Vector2(24, 24), size - Vector2(48, 48)).has_point(p):
+	var inside := Rect2(Vector2(24, 24), size - Vector2(48, 48)).has_point(p) and not behind
+	if not inside:
+		if mission:
+			_edge_arrow(player, pos, p, behind, label)
 		return
 	UiTheme.diamond(self, p, 9.0 if mission else 5.0, GOLD if mission else Color(GOLD, 0.75))
 	_ctext(_body() if not mission else _title(), p + Vector2(0, -16 if mission else -10), label, 20 if mission else 15, GOLD if mission else TEXT)
 	if mission:
 		_ctext(_body(), p + Vector2(0, 28), "%d m" % int(player.global_position.distance_to(pos)), 15, TEXT)
+
+
+## A mission point off screen (or behind you): an arrow on the screen edge pointing the way, with the distance.
+func _edge_arrow(player: Node3D, pos: Vector3, p: Vector2, behind: bool, label: String) -> void:
+	var c := size / 2.0
+	var dir := p - c
+	if behind:
+		dir = -dir
+	if dir.length() < 1.0:
+		dir = Vector2(0, 1)  # straight behind: point down
+	dir = dir.normalized()
+	var room_y := (c.y - 110.0) if dir.y < 0.0 else (size.y - 170.0 - c.y)  # keeps clear of the banner and the bottom widgets
+	var k := minf((c.x - 70.0) / maxf(absf(dir.x), 0.001), room_y / maxf(absf(dir.y), 0.001))
+	var e := c + dir * k
+	var perp := Vector2(-dir.y, dir.x)
+	var tri := PackedVector2Array([e + dir * 16.0, e - dir * 8.0 + perp * 12.0, e - dir * 8.0 - perp * 12.0])
+	draw_colored_polygon(tri, GOLD)
+	tri.append(tri[0])
+	draw_polyline(tri, UiTheme.INK, 1.5)
+	var inward := e - dir * 34.0
+	_ctext(_title(), inward + Vector2(0, -4), label, 18, GOLD)
+	_ctext(_body(), inward + Vector2(0, 14), "%d m" % int(player.global_position.distance_to(pos)), 15, TEXT)
 
 
 # ---------------------------------------------------------------- bottom
