@@ -5,14 +5,14 @@ const TrafficMerchant := preload("res://src/view/traffic_merchant.gd")
 const TrafficBoat := preload("res://src/view/traffic_boat.gd")
 
 
-func _track(at: Vector2) -> Dictionary:
-	return {"id": "t_" + str(at), "kind": "lane", "a": at - Vector2(60, 0), "b": at + Vector2(60, 0), "phase": 0.25, "speed": 0.0, "size": 0.2, "from_i": 0, "to_i": 1}
+func _track(at: Vector2, size := 0.2) -> Dictionary:
+	return {"id": "t_" + str(at), "kind": "lane", "a": at - Vector2(60, 0), "b": at + Vector2(60, 0), "phase": 0.25, "speed": 0.0, "size": size, "from_i": 0, "to_i": 1}
 
 
-func _ship(at: Vector2) -> Node3D:
+func _ship(at: Vector2, size := 0.2) -> Node3D:
 	var s: Node3D = TrafficMerchant.new()
 	s.ship = {"id": "t_" + str(at), "from": "x", "to": "y", "good": "timber", "amount": 20.0, "depart": 0.0, "arrive": 1.0, "fx": 0.0, "fz": 0.0, "tx": 0.0, "tz": 0.0, "robbed": false}
-	s.track = _track(at)
+	s.track = _track(at, size)
 	s.islands = []
 	main.add_child(s)
 	return s
@@ -34,6 +34,24 @@ func run() -> void:
 	s.hit(40, false)
 	await wait(3)
 	check(not is_instance_valid(s) or s.is_queued_for_deletion(), "enough cannon hits sink it")
+
+	# Weak merchants, hard warships: hulls by size, crews small, and a shot ship runs away from you.
+	var small := _ship(Vector2(100, -300), 0.0)
+	var big := _ship(Vector2(-100, -300), 1.0)
+	await wait(3)
+	var pirate_hull: float = preload("res://src/view/pirate_ship.gd").HULL
+	check(small.hull < big.hull and big.hull < pirate_hull * 0.8, "a small trader is weaker than a big one, and both far weaker than a pirate ship (%d / %d / %d)" % [small.hull, big.hull, pirate_hull])
+	check(small.crew_size() == 1 and big.crew_size() <= 3, "merchant crews are small (%d, %d)" % [small.crew_size(), big.crew_size()])
+	check(not small.has_method("fire") and not big.has_method("fire"), "merchants have no guns")
+	player.global_position = Vector3(100, 0.5, -280)
+	var gap0 := Vector2(small.global_position.x - player.global_position.x, small.global_position.z - player.global_position.z).length()
+	small.hit(2, true)
+	await wait(180)
+	var gap1 := Vector2(small.global_position.x - player.global_position.x, small.global_position.z - player.global_position.z).length()
+	check(gap1 > gap0 + 12.0, "a ship you shot at runs away from you (%.0f m -> %.0f m)" % [gap0, gap1])
+	check(absf(big.global_position.x + 100.0) < 0.5 and absf(big.global_position.z + 300.0) < 0.5, "an untouched ship stays on its lane (%.1f, %.1f)" % [big.global_position.x, big.global_position.z])
+	small.queue_free()
+	big.queue_free()
 
 	# Your boat cannot sail through a trading ship.
 	var wall := _ship(Vector2(0, -62))

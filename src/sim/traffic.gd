@@ -4,7 +4,7 @@ extends RefCounted
 ## Where each one is only depends on the game minute, so every run and every save sees the same traffic.
 ## (These are looks only: the cargo ships you can board are the shipments in world_gen.gd.)
 
-const SPEED := 7.0  ## metres per game minute of a trading ship (a game minute lasts one real second at normal rate)
+const SPEED := 5.0  ## metres per game minute of a trading ship (a game minute lasts one real second at normal rate)
 const FISH_SPEED := 2.5
 const OFFSHORE := 90.0  ## how far from a shore a lane starts/ends
 const KEEP_OFF := 70.0  ## ships never come closer to an island's middle than radius + this
@@ -66,12 +66,27 @@ static func where(t: Dictionary, minutes: float, islands: Array) -> Dictionary:
 		var c: Vector2 = t.c
 		pos = c + Vector2.from_angle(ang) * r
 		dir = Vector2.from_angle(ang + float(t.dir) * PI * 0.5)
-	for isl: Dictionary in islands:  # a lane that would cross a third island swings round it
+	return {"pos": push_out(pos, islands, t.c if t.kind == "fish" else Vector2.INF), "dir": dir}
+
+
+## A point that would be on (or too near) an island is moved out to its limit; `own` = the island a fishing boat circles.
+static func push_out(pos: Vector2, islands: Array, own := Vector2.INF) -> Vector2:
+	for isl: Dictionary in islands:
 		var c := _centre(isl)
 		var lim := float(isl.radius) + KEEP_OFF
-		if pos.distance_to(c) < lim and not (t.kind == "fish" and t.c == c):
+		if pos.distance_to(c) < lim and c != own:
 			pos = c + (pos - c).normalized() * lim
-	return {"pos": pos, "dir": dir}
+	return pos
+
+
+## A scared boat runs from the threat: its offset from its lane grows away from it (up to MAX_FLEE metres); when calm it
+## drifts back. Returns the new offset.
+const MAX_FLEE := 500.0
+static func flee_step(offset: Vector2, here: Vector2, threat: Vector2, alarmed: bool, speed: float, delta: float) -> Vector2:
+	if alarmed:
+		var away := (here - threat).normalized() if here.distance_to(threat) > 0.5 else Vector2.RIGHT
+		return (offset + away * speed * delta).limit_length(MAX_FLEE)
+	return offset.move_toward(Vector2.ZERO, speed * 0.3 * delta)
 
 
 static func _centre(isl: Dictionary) -> Vector2:

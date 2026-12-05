@@ -10,6 +10,7 @@ var _label: Label3D
 const HULL := 60.0
 const STRIKE := 0.4  ## share of hull at which they strike their colours (surrender: board without a fight)
 var hull := HULL
+var max_hull := HULL  ## traffic ships are weaker or tougher by their size (traffic_merchant.gd)
 var _attacked := false  ## the crime is counted once per ship
 var _held_at := -1.0  ## game minute it stopped (grappled or struck): the voyage resumes later
 
@@ -64,7 +65,7 @@ func _place() -> void:
 	var dir := Vector3(b.x - a.x, 0, b.y - a.y)
 	if dir.length() > 0.1:
 		look_at(global_position + dir, Vector3.UP)
-	_label.text = "%d %s%s" % [int(ship.amount), ship.good, ("  " + tr("STRUCK") if surrendered() else ("  %d%%" % int(hull / HULL * 100.0) if hull < HULL else ""))]
+	_label.text = "%d %s%s" % [int(ship.amount), ship.good, ("  " + tr("STRUCK") if surrendered() else ("  %d%%" % int(hull / max_hull * 100.0) if hull < max_hull else ""))]
 
 
 # ---------------------------------------------------------------- ADR-002: fights
@@ -100,7 +101,7 @@ func hit(damage: int, by_player: bool) -> void:
 
 
 func surrendered() -> bool:
-	return hull <= HULL * STRIKE
+	return hull <= max_hull * STRIKE
 
 
 func can_board() -> bool:
