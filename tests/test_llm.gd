@@ -32,6 +32,18 @@ func run() -> void:
 		"replies come in the game's language (not the player's last line), and nobody is told they live in a 'pirate world'")
 	var offered: Dictionary = NpcTalk.with_choices(mira.talk, [{"text": "Leave"}, {"text": "Got any work?", "action": "job"}]).events
 	check(not offered.has("choice_0") and offered.has("choice_1"), "a choice that only ends the talk is never picked by the AI (odd lines closed the box)")
+	var sorry := {"events": {"apologize": {"means": "", "example": "", "remember": {"apologized": 8}, "only_if_hurt": true}}}
+	var calm := Memory.new()
+	var hurt := Memory.new()
+	hurt.remember("insulted", "player", -12)
+	check(NpcTalk.apply(sorry, "apologize", calm).is_empty() and NpcTalk.apply(sorry, "apologize", hurt).get("apologized") == 8
+		and hurt.opinion_of("player") == -4 and NpcTalk.apply(sorry, "apologize", hurt).is_empty(),
+		"saying sorry softens a grudge once (-12 -> -4); to someone you never wronged it changes nothing")
+	var made_up := Memory.new()
+	made_up.remember("complimented", "player", 12)
+	made_up.remember("insulted", "player", -12)
+	check(NpcTalk.apply(sorry, "apologize", made_up).get("apologized") == 8, "...even when kind words already balanced the insult out (opinion 0)")
+	check(NpcTalk.clean("[The tide rolls in.] Morning!", "Otto") == "The tide rolls in. Morning!", "replies lose the [memory note] brackets the small model copies")
 	var said := [["Hi", "Morning to you."]]
 	check(NpcTalk.bad_reply("I am an AI assistant here to help.", "Are you an AI?", said) and NpcTalk.bad_reply("morning to you.", "Hey", said)
 		and NpcTalk.bad_reply("Olá! Como te chamas?", "Olá! Como te chamas?", said) and not NpcTalk.bad_reply("No, I mend nets for a living.", "Are you an AI?", said),

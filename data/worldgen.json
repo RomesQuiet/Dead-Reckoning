@@ -956,6 +956,14 @@
 		}
 	},
 	"talk_events": {
+		"apologize": {
+			"means": "the player says sorry or apologises for how they treated them",
+			"example": "Sorry about earlier, I didn't mean it.",
+			"remember": {
+				"apologized": 8
+			},
+			"only_if_hurt": true
+		},
 		"compliment": {
 			"means": "the player is friendly, kind, praises or thanks them",
 			"example": "You seem like good people.",
@@ -1074,6 +1082,14 @@
 					"remember": {
 						"insulted": -15
 					}
+				},
+				"apologize": {
+					"means": "the player says sorry or apologises for how they treated them",
+					"example": "Sorry about earlier, I didn't mean it.",
+					"remember": {
+						"apologized": 8
+					},
+					"only_if_hurt": true
 				}
 			},
 			"barks": {

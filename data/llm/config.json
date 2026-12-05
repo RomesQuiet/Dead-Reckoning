@@ -36,6 +36,7 @@
 		"defeated_brawler": "You saw the player knock out the Brawler.",
 		"defeated_rook": "You saw the player knock out Captain Rook.",
 		"insulted": "The player insulted you.",
+		"apologized": "The player said sorry for how they treated you.",
 		"joined_crew": "The player joined your crew.",
 		"thanked": "The player thanked you politely."
 	},
