@@ -26,17 +26,56 @@ var _squall_damage := 0.0
 var _squall_said := 0.0
 var cheat_speed := 1.0  ## cheat console: multiplies sailing speed
 var _storm_said := 0.0
+var _wheel: Node3D
+var _wheel_angle := 0.0
 
 @onready var seat: Node3D = $Seat
 @onready var _float_height: float = global_position.y
 @onready var _model: Node3D = _make_model_pivot()
 @onready var _sail: Node3D = $Model/Sail
+@onready var _real_sail: Node3D = _find_real_sail()  # the pack's sail (null = blockout)
+@onready var _real_sail_home: Vector3 = _real_sail.position if _real_sail else Vector3.ZERO
 
 
 func _ready() -> void:
+	_make_wheel()
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
 	_start_transform = global_transform
+
+
+## The helm: a post and a spoked wheel in front of where the skipper stands; it turns as you steer.
+func _make_wheel() -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("#6b4423")
+	wood.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	wood.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var post := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.14, 1.0, 0.14)
+	post.mesh = pm
+	post.material_override = wood
+	post.position = Vector3(0, 0.55, 1.75)
+	add_child(post)
+	_wheel = Node3D.new()
+	_wheel.position = Vector3(0, 1.15, 1.7)
+	add_child(_wheel)
+	for k in 4:  # four spokes through the middle = eight handles, plus a rim
+		var spoke := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.7, 0.05, 0.05)
+		spoke.mesh = sm
+		spoke.material_override = wood
+		spoke.rotation.z = k * PI / 4.0
+		_wheel.add_child(spoke)
+	var rim := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.28
+	tm.outer_radius = 0.34
+	rim.mesh = tm
+	rim.rotation.x = PI / 2.0
+	rim.material_override = wood
+	_wheel.add_child(rim)
 
 
 ## Hull/Mast/Sail go under one "Model" node (looks only, separate from the physics body).
@@ -49,6 +88,17 @@ func _make_model_pivot() -> Node3D:
 		n.reparent(pivot, false)
 	preload("res://src/view/assets.gd").dress(pivot, "boat_player", 0)  # a real boat model if a pack gives one
 	return pivot
+
+
+## The pack model's own sail (a node called Sail/sail inside the dressed "Model"): it swings round its own origin.
+func _find_real_sail() -> Node3D:
+	var dressed := _model.get_node_or_null("Model")
+	if dressed == null:
+		return null
+	for n in dressed.find_children("*", "Node3D", true, false):
+		if String(n.name).to_lower().begins_with("sail"):
+			return n
+	return null
 
 
 func forward_2d() -> Vector2:
@@ -98,7 +148,13 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	var right := Vector2(global_basis.x.x, global_basis.x.z)
-	_sail.rotation.y = (1.0 - trim) * 1.2 * (1.0 if World.wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
+	var swing := (1.0 - trim) * 1.2 * (1.0 if World.wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
+	_sail.rotation.y = swing
+	if _wheel:
+		_wheel_angle = lerpf(_wheel_angle, (Input.get_axis("move_right", "move_left") * 1.4) if driver else 0.0, clampf(_delta * 6.0, 0.0, 1.0))
+		_wheel.rotation.z = _wheel_angle
+	if _real_sail:  # the model's own sail swings round its mast
+		_real_sail.rotation.y = swing
 
 
 ## The barrier: a cursed storm wall rings the sea (the fixed heart of the story: uncover why, spec §9).

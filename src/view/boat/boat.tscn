@@ -50,4 +50,4 @@ mesh = SubResource("mesh_sail")
 surface_material_override/0 = SubResource("mat_sail")
 
 [node name="Seat" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 2.3)

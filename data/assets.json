@@ -3,13 +3,12 @@
 	"slots": {
 		"ship_merchant": {
 			"files": [
-				"res://assets/models/kenney_pirate/ship-medium.glb",
-				"res://assets/models/kenney_pirate/ship-small.glb",
-				"res://assets/models/kenney_watercraft/boat-sail-b.glb"
+				"res://assets/models/quaternius_ships/sail_ship.fbx"
 			],
 			"length": 22.0,
-			"y": -0.4,
-			"yaw": 0.0
+			"y": -2.2,
+			"center": true,
+			"yaw": 180.0
 		},
 		"ship_pirate": {
 			"files": [
@@ -18,7 +17,7 @@
 			],
 			"length": 20.0,
 			"y": -0.4,
-			"yaw": 0.0
+			"yaw": 180.0
 		},
 		"ship_navy": {
 			"files": [
@@ -26,7 +25,7 @@
 			],
 			"length": 26.0,
 			"y": -0.4,
-			"yaw": 0.0
+			"yaw": 180.0
 		},
 		"tree": {
 			"files": [
@@ -174,13 +173,34 @@
 			],
 			"length": 3.0
 		},
+		"boat_fishing": {
+			"files": [
+				"res://assets/models/quaternius_ships/boat.fbx",
+				"res://assets/models/quaternius_ships/lifeboat.fbx",
+				"res://assets/models/kenney_watercraft/boat-fishing-small.glb"
+			],
+			"length": 6.0,
+			"y": -0.5,
+			"center": true,
+			"yaw": 180.0
+		},
+		"boat_viking": {
+			"files": [
+				"res://assets/models/quaternius_ships/viking_boat.fbx"
+			],
+			"length": 16.0,
+			"y": -1.0,
+			"center": true,
+			"yaw": 180.0
+		},
 		"boat_player": {
 			"files": [
-				"res://assets/models/kenney_watercraft/boat-sail-a.glb"
+				"res://assets/models/quaternius_ships/boat_with_sail.fbx"
 			],
 			"length": 7.0,
-			"y": -0.2,
-			"yaw": 0.0
+			"y": -0.5,
+			"center": true,
+			"yaw": 180.0
 		}
 	},
 	"recolor": {

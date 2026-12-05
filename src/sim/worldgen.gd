@@ -197,16 +197,22 @@ static func background_stats(config: Dictionary, info: Dictionary) -> Dictionary
 		"color": info.color, "model": info.model, "traits": info.traits.duplicate(), "coins": info.coins, "wage": r.wage,
 		"navigation": 0.0, "grab_chance": r.get("grab_chance", 0.0), "knockdown_chance": r.get("knockdown_chance", 0.0),
 		"produces": info.produces, "barks": r.barks, "home": home, "home_y": info.home_y, "family": info.family.duplicate(),
-		"background": true,
+		"background": true, "stroll": true,
 		"routine": [
 			{"from": 12, "to": 13, "place": home, "doing": "eat"},
 			{"from": start_work, "to": start_work + 10, "place": work, "doing": "work"},
+			{"from": start_work + 10, "to": 21, "place": _promenade(home, work), "doing": "stroll"},
 			{"from": 21, "to": 6, "place": home, "doing": "sleep"}
 		],
 		"talk": {"persona": "%s on %s in the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). You are %s." % [r.about, info.island, Traits.describe(info.traits)],
 			"situation": "You are going about your day on %s." % info.island, "events": _events(config, r)}
 	}, true)
 	return stats
+
+
+## After work people walk part of the way home and linger there (a visible evening walk between work and home).
+static func _promenade(home: Array, work: Array) -> Array:
+	return [lerpf(float(work[0]), float(home[0]), 0.6), lerpf(float(work[1]), float(home[1]), 0.6)]
 
 
 ## How many people live in `homes` houses: a household of per_house people each (at least people[0] if set).
@@ -557,9 +563,11 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		"navigation": snappedf(rng.randf_range(r.navigation[0], r.navigation[1]), 0.01) if r.has("navigation") else 0.0,
 		"grab_chance": r.get("grab_chance", 0.0), "knockdown_chance": r.get("knockdown_chance", 0.0), "produces": r.get("produces", ""),
 		"barks": r.barks, "home": [home.x, home.y], "home_y": ground_y,
+		"stroll": true,
 		"routine": [
 			{"from": 12, "to": 13, "place": [home.x, home.y], "doing": "eat"},
 			{"from": start_work, "to": start_work + 10, "place": [work.x, work.y], "doing": "work"},
+			{"from": start_work + 10, "to": 21, "place": _promenade([home.x, home.y], [work.x, work.y]), "doing": "stroll"},
 			{"from": 21, "to": 6, "place": [home.x, home.y], "doing": "sleep"}
 		],
 		"talk": {"persona": "%s on %s in the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). You are %s." % [r.about, island.name, Traits.describe(traits)],

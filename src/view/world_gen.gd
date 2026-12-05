@@ -17,6 +17,7 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 const MerchantShip := preload("res://src/view/merchant_ship.gd")
 const SHIP_SIGHT := 1500.0  ## merchant ships closer than this to you are drawn (the rest sail on as data)
 const HazardsView := preload("res://src/view/hazards.gd")
+const AmbientShips := preload("res://src/view/ambient_ships.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
@@ -46,6 +47,7 @@ var _ports: Dictionary = {}  ## {region id: [x, z, radius]}: where each island's
 var known: Dictionary = {}  ## {island name: {rep, bounty, members}}: what each island knows of the player (src/sim/word.gd)
 var _word_left := 0.0
 var terrain: Node3D  ## terrain_view.gd
+var ambient: Node3D  ## ambient_ships.gd: the sea's traffic
 var hazards: Node3D  ## hazards.gd: the sea's reefs and squalls
 var _people: Array = []
 var _check_left := 0.0
@@ -104,6 +106,10 @@ func build_seed(seed: int) -> void:
 	hazards.name = "Hazards"
 	hazards.islands = world.islands
 	add_child(hazards)
+	ambient = AmbientShips.new()
+	ambient.name = "Traffic"
+	ambient.setup(seed, world.islands)
+	add_child(ambient)
 	var before := get_child_count()
 	_loading("Building the towns", 0.75)
 	build(world.props)

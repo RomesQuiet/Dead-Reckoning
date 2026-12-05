@@ -299,11 +299,25 @@ func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float, i
 			for v: int in [0, 1, 2, 1, 3, 2]:
 				var x := origin.x + (ix + v % 2) * step
 				var z := origin.y + (iz + (v >> 1)) * step
-				st.set_color(_color(hs[v], biome, peak, _patches.get_noise_2d(x, z)))
-				st.set_uv(Vector2(_zone(hs[v], biome, peak), 0.0))
+				if hs[v] >= 2.2 and _in_town(island, x, z):  # settlements stand on grass, never on grey rock (from above it read as water)
+					st.set_color(_color(2.4, biome, 1000.0, _patches.get_noise_2d(x, z)))
+					st.set_uv(Vector2(1.0, 0.0))
+				else:
+					st.set_color(_color(hs[v], biome, peak, _patches.get_noise_2d(x, z)))
+					st.set_uv(Vector2(_zone(hs[v], biome, peak), 0.0))
 				st.add_vertex(p[v])
 	st.generate_normals()
 	return st.commit()
+
+
+## Is ground point (x, z) inside one of island `i`'s settlements (a little beyond its streets)?
+func _in_town(i: int, x: float, z: float) -> bool:
+	if i >= terrain.islands.size():
+		return false
+	for t: Dictionary in terrain.islands[i].get("towns", []):
+		if Vector2(x - float(t.pos[0]), z - float(t.pos[1])).length() < float(t.radius) * 1.15:
+			return true
+	return false
 
 
 ## Which texture a height uses: 0 sand, 1 grass, 2 rock (blended between vertices).

@@ -26,6 +26,8 @@ const TALK_REACH := 2.2  ## walks this close before starting a conversation
 const SPAR_GIVE_UP := 20.0  ## a spar ends (no winner) if the player walks this far away
 const WINDUP_COLOR := Color(1.0, 0.85, 0.1, 0.65)  ## alpha = how strong the tint is over a model
 const THINK_INTERVAL := 0.5  ## seconds between decisions
+var _stroll_to := Vector3.ZERO  ## where an idle walker is heading now
+var _stroll_wait := 0.0
 const LEASH := 15.0  ## never wander further than this from home
 const WITNESS_RANGE := 25.0  ## sees world events this close
 const DANGER_RANGE := 7.0  ## a hostile this close = danger (keep below HELP_RANGE)
@@ -669,10 +671,23 @@ func _act() -> Vector3:
 					_cooldown_left = 2.0
 					_throw_stone(enemy)
 		_:  # idle: walk back home, look at the player when they're close
-			var to_home := _flat(_home - global_position)
-			if to_home.length() > 1.0:
-				_face(to_home)
-				return _toward(_home) * speed * 0.5
+			var goal := _home
+			if _stats.get("stroll", false) and doing != "sleep":
+				goal = _stroll_to  # people on the move: a few steps round their spot, then a rest, then somewhere else
+				if _stroll_to == Vector3.ZERO or _flat(_stroll_to - _home).length() > 11.0:
+					_stroll_to = _home
+					goal = _home
+			var to_goal := _flat(goal - global_position)
+			if to_goal.length() > 1.0:
+				_face(to_goal)
+				return _toward(goal) * speed * 0.5
+			if _stats.get("stroll", false) and doing != "sleep":
+				_stroll_wait -= get_physics_process_delta_time()
+				if _stroll_wait <= 0.0:
+					_stroll_wait = randf_range(3.0, 11.0)
+					var a := randf() * TAU
+					var r := randf_range(3.0, 10.0)
+					_stroll_to = _home + Vector3(cos(a), 0.0, sin(a)) * r
 			if to_player.length() < 8.0:
 				_face(to_player)
 	return Vector3.ZERO

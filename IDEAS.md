@@ -117,6 +117,14 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - **Textures would be cool** (2026-12-01). 📋 Planned: CC0 PBR textures (ambientCG / Poly Haven: sand, grass, rock, wood planks, plaster, thatch, sailcloth) as a "materials" table beside data/assets.json; terrain blends them per biome instead of flat colours, houses use their culture's wall/roof textures. Low-res (1K) first for the low-end PC. Budget from the developer: up to 10 GB of disk for assets (2026-12-01).
 - **Next queue (2026-12-01): notables first; then RPG mechanics (upgrades, more combat, more ships and more dynamic ones, NPCs who teach techniques/lessons); later magic powers "similar to fruits, but not fruits"** (our own original power system: no Devil Fruit copy). ✅ notables (ADR-003), ✅ R1 progression (ADR-004); 📋 R2 techniques, R3 ships, R4 combat, R5 powers.
 
+## Added 2026-12-05 (developer, boats and life)
+- **More realistic boats** (2026-12-05, "the most important"). ✅ Quaternius ship pack (CC0): your boat = `boat_with_sail` (open deck, wheel), merchant ships = the 3-mast `sail_ship`, fishing/ambient = boat/lifeboat/viking. Pirates + navy still Kenney. Not yet: realistic pirate/navy warships with gun ports, other boat types for you to buy.
+- **The boat goes forward but looks like it goes backwards** (2026-12-05). ✅ every pack's bow points +Z, the game's forward is -Z: slots `yaw` 180 (ships, fishing, yours).
+- **The player must really be in command, not sliced through the boat** (2026-12-05). ✅ stands (not sits) at a wheel on the deck (Seat in boat.tscn, Unarmed_Idle, wheel turns when you steer), the model's own sail swings.
+- **No people walking or travelling, they stand in groups** (2026-12-05). ✅ generated people stroll round their spot (`stroll` stat, `character._act`) and walk part-way home after work (`WorldGen._promenade`, doing "stroll"); test_stroll. Not yet: errands to the market/dock, visiting neighbours, patrols, people travelling between towns.
+- **No boat traffic** (2026-12-05). ✅ `src/sim/traffic.gd` + `src/view/ambient_ships.gd`: ships sail between neighbouring islands, fishing boats circle every coast (looks only, clock-driven, same every run). Not yet: they don't collide with you, don't react, can't be boarded (the boardable ones are the shipments).
+- **"The rock texture looks like grey water"** (2026-12-05, developer hint). ✅ settlements now stand on grass (terrain_view `_in_town`), and the far-sea ring was drawn upside down (grey floor showed at the horizon).
+
 ## Added 2026-12-04 (developer, bug list)
 - **NPC paths like Google Maps: they must not walk into walls** (2026-12-04). ✅ `src/sim/pathing.gd` (A* on a grid + straight-line shortcut + string pulling) + `character._toward()`; test_pathing.
 - **The seed generation will be changed** (2026-12-04, developer: "write it to remember me later"). ✅ First part decided the same day: towns (below).

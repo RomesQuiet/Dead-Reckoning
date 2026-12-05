@@ -35,6 +35,10 @@ static func dress(node: Node3D, name: String, seed: int) -> Node3D:
 	model.scale = Vector3.ONE * float(s.get("scale", 1.0)) * _fit(s, _bounds(model))
 	model.position.y = float(s.get("y", 0.0))
 	model.rotation.y = deg_to_rad(float(s.get("yaw", 0.0)))
+	if s.get("center", false):  # packs whose origin isn't the keel's middle: put the middle of the hull at the node, its bottom at "y"
+		var box := _bounds(model)
+		var off := Vector3(box.get_center().x, 0.0, box.get_center().z) * model.scale.x
+		model.position = Vector3(0.0, float(s.get("y", 0.0)) - box.position.y * model.scale.y, 0.0) - Basis(Vector3.UP, model.rotation.y) * off
 	for c in node.get_children():
 		if c is MeshInstance3D:
 			c.visible = false
