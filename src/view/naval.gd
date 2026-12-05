@@ -227,7 +227,7 @@ func _end_fight(won: bool) -> void:
 ## The prize: a merchant's cargo into your hold (what fits), or a pirate ship's plunder in coins. Your crew reacts.
 func _prize(p: Node3D, s: Node3D) -> void:
 	var value: float = s.prize_value()
-	var lawful: bool = s.is_in_group("merchant_ship") or s.is_in_group("navy_patrol")
+	var lawful: bool = s.is_in_group("merchant_ship") or s.is_in_group("traffic_ship") or s.is_in_group("navy_patrol")
 	var got: String = s.give_up(p)
 	SaveGame.say(got + _crew_reacts(p, value, lawful))
 

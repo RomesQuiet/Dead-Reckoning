@@ -5,6 +5,9 @@ extends Node3D
 
 const Traffic := preload("res://src/sim/traffic.gd")
 const Assets := preload("res://src/view/assets.gd")
+const TrafficMerchant := preload("res://src/view/traffic_merchant.gd")
+const TrafficBoat := preload("res://src/view/traffic_boat.gd")
+const GOODS := ["timber", "iron", "cloth"]
 const WATER_Y := -0.3
 const DRAW := 1700.0
 const GONE := 2000.0
@@ -12,6 +15,7 @@ const GONE := 2000.0
 var islands: Array = []
 var _all: Array = []
 var _nodes := {}  ## id -> Node3D
+var _gone := {}  ## ids of ships sunk or robbed this session: they stay gone
 var _check_left := 0.0
 
 
@@ -31,22 +35,26 @@ func _physics_process(delta: float) -> void:
 	if recheck:
 		_check_left = 0.5
 	for t: Dictionary in _all:
-		var w := Traffic.where(t, now, islands)
+		if _gone.has(t.id):
+			continue
 		var node: Node3D = _nodes.get(t.id)
-		var d: float = (w.pos as Vector2).distance_to(here)
-		if node == null:
-			if recheck and d < DRAW:
-				node = _spawn(t)
-				_nodes[t.id] = node
-			else:
-				continue
-		elif recheck and d > GONE:
-			node.queue_free()
+		if node != null and not is_instance_valid(node):  # sunk, or robbed and gone (they free themselves)
+			_gone[t.id] = true
 			_nodes.erase(t.id)
 			continue
-		var p := Vector3(w.pos.x, WATER_Y, w.pos.y)
-		node.global_position = p
-		node.look_at(p + Vector3(w.dir.x, 0.0, w.dir.y), Vector3.UP)
+		var pos: Vector2 = Traffic.where(t, now, islands).pos if node == null else Vector2(node.global_position.x, node.global_position.z)
+		var d: float = pos.distance_to(here)
+		if node == null:
+			if recheck and d < DRAW:
+				_nodes[t.id] = _spawn(t)
+		elif recheck and d > GONE and not _busy(node):
+			node.queue_free()
+			_nodes.erase(t.id)
+
+
+## Held by a boarding or a fight: it must not vanish just because you drifted away.
+func _busy(node: Node3D) -> bool:
+	return node.get("_held_at") != null and float(node.get("_held_at")) >= 0.0
 
 
 func visible_count() -> int:
@@ -54,15 +62,20 @@ func visible_count() -> int:
 
 
 func _spawn(t: Dictionary) -> Node3D:
-	var n := Node3D.new()
+	var n: Node3D
+	if t.kind == "lane":
+		n = TrafficMerchant.new()
+		var h := absi(hash(t.id))
+		var from_id: String = str(islands[int(t.from_i)].get("id", "gen_%d" % int(t.from_i)))
+		var to_id: String = str(islands[int(t.to_i)].get("id", "gen_%d" % int(t.to_i)))
+		n.ship = {"id": String(t.id), "from": from_id, "to": to_id, "good": GOODS[h % GOODS.size()], "amount": float(10 + h / 3 % 30),
+			"depart": 0.0, "arrive": 1.0, "fx": 0.0, "fz": 0.0, "tx": 0.0, "tz": 0.0, "robbed": false}
+	else:
+		n = TrafficBoat.new()
+	n.track = t
+	n.islands = islands
 	n.name = String(t.id)
 	add_child(n)
-	var slot := "boat_fishing" if t.kind == "fish" else ("boat_viking" if float(t.size) > 0.75 else "ship_merchant")
-	var seed := int(float(t.size) * 1000.0)
-	if Assets.dress(n, slot, seed) == null:  # no model: a plain hull so there is still something to see
-		var mi := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(3.0, 1.2, 9.0) if t.kind == "lane" else Vector3(1.6, 0.8, 4.5)
-		mi.mesh = box
-		n.add_child(mi)
+	if t.kind != "lane":  # (the merchant ship dresses itself)
+		Assets.dress(n, "boat_fishing", int(float(t.size) * 1000.0))
 	return n
