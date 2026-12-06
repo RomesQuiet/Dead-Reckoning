@@ -15,6 +15,13 @@ const STEP := 2.0  ## metres between chunk vertices
 const LOAD_RADIUS := 256.0
 const UNLOAD_RADIUS := 330.0
 const BUILDS_PER_FRAME := 2
+## Between the solid near chunks and the coarse far mesh: two rings of ground you can see but not walk on (no collision, no plants),
+## coarser the further out: a tile every ~1/32 of its size per vertex row. They sit a little under what is nearer, so the
+## nearer one always wins where they overlap. (2026-12-06, developer: "the islands' terrain is very low resolution".)
+const RINGS := [
+	{"name": "Mid", "size": 256.0, "step": 8.0, "load": 1500.0, "unload": 1800.0, "sink": 1.0},
+	{"name": "Fine", "size": 384.0, "step": 16.0, "load": 5200.0, "unload": 6200.0, "sink": 2.0},
+]
 const FAR_STEP := 24.0  ## metres between far-view vertices
 const FAR_SINK := 3.0
 const HIDDEN_BELOW := -80.0  ## the sea floor is real ground now (shelves, sandbars, deep water): only this deep is dropped
@@ -23,6 +30,8 @@ const DEEP := Color("#24414d")  ## the sea floor far down (shallows keep the isl
 var terrain: Terrain
 var _chunks := {}  ## Vector2i -> StaticBody3D
 var _empty := {}  ## Vector2i -> true (no land: nothing to build)
+var _tiles: Array = [{}, {}]  ## per ring: Vector2i -> MeshInstance3D
+var _tiles_empty: Array = [{}, {}]
 var _material: ShaderMaterial
 var _biomes: Array = []  ## per island: its biome (data/worldgen.json "biomes"), colours as Color
 var _patches := FastNoiseLite.new()  ## lighter / darker patches of ground (meadows, moss, snow drifts)
@@ -154,6 +163,9 @@ func _water_view(i: int) -> void:
 		mi.position = Vector3(lake.pos[0], float(lake.level), lake.pos[1])
 
 
+var _ring_wait := 0.0
+
+
 func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null or terrain == null:
@@ -161,6 +173,9 @@ func _process(_delta: float) -> void:
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	# Teleported or loaded onto land that isn't built yet: build what's under you now, so you can't fall through.
 	stream_around(here, 9 if not ground_ready(here.x, here.y) else BUILDS_PER_FRAME)
+	_ring_wait -= _delta
+	if _ring_wait <= 0.0:  # the solid ground first; then one distant tile a frame until the rings are full
+		_ring_wait = 0.04 if stream_rings(here) else 0.25  # (a tile costs ~80 ms: at most ~1 in 3 frames)
 
 
 ## Loads up to `budget` missing chunks (nearest first) and frees far ones. Tests call it with a big budget.
@@ -183,6 +198,80 @@ func stream_around(center: Vector2, budget: int) -> void:
 	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for i in mini(budget, wanted.size()):
 		_build_chunk(wanted[i][1])
+
+
+## One ring tile per call (nearest first, inner ring first); tiles beyond a ring's unload distance go. True = built one.
+func stream_rings(center: Vector2) -> bool:
+	for r in RINGS.size():
+		var ring: Dictionary = RINGS[r]
+		for key: Vector2i in _tiles[r].keys():
+			if _tile_center(ring, key).distance_to(center) > float(ring.unload):
+				_tiles[r][key].queue_free()
+				_tiles[r].erase(key)
+	for r in RINGS.size():
+		var ring: Dictionary = RINGS[r]
+		var size: float = ring.size
+		var span := int(ceil(float(ring.load) / size))
+		var c := Vector2i(floori(center.x / size), floori(center.y / size))
+		var best := INF
+		var best_key := Vector2i.ZERO
+		for dx in range(-span, span + 1):
+			for dz in range(-span, span + 1):
+				var key := c + Vector2i(dx, dz)
+				if _tiles[r].has(key) or _tiles_empty[r].has(key):
+					continue
+				var d := _tile_center(ring, key).distance_to(center)
+				if d <= float(ring.load) and d < best:
+					best = d
+					best_key = key
+		if best < INF:
+			_build_tile(r, best_key)
+			return true
+	return false
+
+
+func _tile_center(ring: Dictionary, key: Vector2i) -> Vector2:
+	return Vector2((key.x + 0.5) * float(ring.size), (key.y + 0.5) * float(ring.size))
+
+
+func _build_tile(r: int, key: Vector2i) -> void:
+	var ring: Dictionary = RINGS[r]
+	var size: float = ring.size
+	var step: float = ring.step
+	var origin := Vector2(key.x * size, key.y * size)
+	var mid := origin + Vector2(size, size) / 2.0
+	var near := false
+	for isl: Dictionary in terrain.islands:
+		if mid.distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius) * Terrain.BOUND + size * 0.75:
+			near = true
+			break
+	if not near:
+		_tiles_empty[r][key] = true
+		return
+	var n := int(size / step)
+	var heights := PackedFloat32Array()
+	heights.resize((n + 1) * (n + 1))
+	var top := -INF
+	for iz in n + 1:
+		for ix in n + 1:
+			var h := terrain.height(origin.x + ix * step, origin.y + iz * step)
+			heights[iz * (n + 1) + ix] = h
+			top = maxf(top, h)
+	if top < HIDDEN_BELOW:
+		_tiles_empty[r][key] = true
+		return
+	var mine := terrain.island_at(mid.x, mid.y)
+	var mi := MeshInstance3D.new()
+	mi.name = "%s_%d_%d" % [ring.name, key.x, key.y]
+	mi.mesh = _grid_mesh(heights, n, step, -float(ring.sink), mine if mine != -1 else _nearest(origin), origin)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.position = Vector3(origin.x, 0.0, origin.y)
+	_tiles[r][key] = mi
+
+
+func ring_tile_count(r: int) -> int:
+	return _tiles[r].size()
 
 
 ## True when the ground under this point is solid (its chunk is built), or there's no land there at all.

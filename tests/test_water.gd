@@ -110,11 +110,14 @@ func run() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for k in 3000:
-		var x := rng.randf_range(-15000, 15000)
-		var z := rng.randf_range(-15000, 15000)
+		var near: Dictionary = gen.world.islands[rng.randi() % gen.world.islands.size()]  # (the sea is huge: sample round the islands)
+		var ang := rng.randf() * TAU
+		var rr: float = float(near.radius) * rng.randf_range(1.1, 1.6)
+		var x: float = near.pos[0] + cos(ang) * rr
+		var z: float = near.pos[1] + sin(ang) * rr
 		var h: float = t.height(x, z)
 		var isl: int = t.island_at(x, z)
-		if h < 0.0 and (isl == -1 or t._shape_r(t._form[isl], (Vector2(x, z) - Vector2(gen.world.islands[isl].pos[0], gen.world.islands[isl].pos[1])) / float(gen.world.islands[isl].radius)) > 1.3):
+		if h < 0.0 and (isl == -1 or t._shape_r(t._form[isl], (Vector2(x, z) - Vector2(gen.world.islands[isl].pos[0], gen.world.islands[isl].pos[1])) / float(gen.world.islands[isl].radius)) > 1.12):  # past the beach
 			sea_pts += 1
 			deepest = minf(deepest, h)
 			shallowest = maxf(shallowest, h)

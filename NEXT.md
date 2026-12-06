@@ -100,3 +100,6 @@
 - **Piracy v1 (2026-11-30, ADR-001):** rob merchant ships from your boat (E alongside), hold + fencing, consequences through word + markets. Next: a real boarding fight, NPC pirates/escorts, or the mysteries.
 - **Ship fights + boarding fights v1 (2026-12-01, ADR-002):** full suite run 2026-12-01: one failure (the navy test waited too little for real cannonballs to land) fixed and re-run; windowed: town 28, sea 79, hamlet 60, a sea fight 44 FPS (tests/probe_seafight.gd). Next ideas: ship upgrades, crews on the guns, escorts, or the mysteries.
 - **Title decided: Dead Reckoning** (2026-12-01): main menu + project name updated. Check name clashes (a 2023 film, a 2022 pirate board game) before any store page. Currency name still open.
+
+## 2026-12-06 terrain
+- Built terrain detail/rings + slope walkability; review by walking up a mountain (should slow, then slide on cliffs). Tune data/slopes.json. Full suite not yet run since these shared changes.

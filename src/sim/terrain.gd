@@ -35,6 +35,7 @@ var islands: Array = []
 var _hill: Array = []  ## FastNoiseLite per island
 var _warp: Array = []
 var _ridge: Array = []  ## ridged noise: mountain ranges
+var _detail: Array = []  ## fine bumps and crags (a few metres across), added to the relief
 var _mask: Array = []  ## where on the island the mountains are (the rest is plains/hills)
 var _form: Array = []  ## {shape, lobes, angle, style, bay, volcano}
 var _sea: Array = []  ## per island: the shelf's bumps and sandbars
@@ -56,8 +57,13 @@ func _init(island_list: Array) -> void:
 		var hill := FastNoiseLite.new()
 		hill.seed = int(isl.seed)
 		hill.frequency = 1.0 / 320.0
-		hill.fractal_octaves = 3
+		hill.fractal_octaves = 4  # (finest ~20 m across)
 		_hill.append(hill)
+		var detail := FastNoiseLite.new()  # 2026-12-06: the bigger islands looked smooth: fine bumps on top of the hills
+		detail.seed = int(isl.seed) + 5
+		detail.frequency = 1.0 / 26.0
+		detail.fractal_octaves = 3
+		_detail.append(detail)
 		var rng := RandomNumberGenerator.new()  # its own dice: the world's rng (and so every island's place) is untouched
 		rng.seed = int(isl.seed) + 7
 		var shape: String = "round" if isl.get("template") == "start" else SHAPES.keys()[rng.randi() % SHAPES.size()]
@@ -77,8 +83,8 @@ func _init(island_list: Array) -> void:
 		var ridge := FastNoiseLite.new()
 		ridge.seed = int(isl.seed) + 2
 		ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-		ridge.fractal_octaves = 4
 		ridge.frequency = 1.0 / maxf(float(isl.radius) * 0.55, 120.0)
+		ridge.fractal_octaves = clampi(int(ceil(log(1.0 / ridge.frequency / 45.0) / log(2.0))), 4, 7)  # bigger islands: more octaves, so the finest crests stay ~45 m (not 300)
 		_ridge.append(ridge)
 		var mask := FastNoiseLite.new()
 		mask.seed = int(isl.seed) + 3
@@ -183,7 +189,8 @@ func _ground(i: int, isl: Dictionary, x: float, z: float) -> float:
 			var vd := local.distance_to(f.volcano) / 0.6
 			var cone := pow(clampf(1.0 - vd, 0.0, 1.0), 1.7)
 			relief = rolling * peak * 0.2 + cone * peak * 1.6 - smoothstep(0.88, 1.0, 1.0 - vd) * peak * 0.35
-	return lerpf(bed, 1.5 + relief * smoothstep(0.0, 0.25, inland), land)
+	var bumps: float = _detail[i].get_noise_2d(x, z) * clampf(peak * 0.02, 0.4, 2.0) * (0.25 if f.style == "plateau" else 1.0)  # (mesa tops stay flat)
+	return lerpf(bed, 1.5 + (relief + bumps) * smoothstep(0.0, 0.25, inland), land)
 
 
 # --- Rivers and lakes (developer 2026-12-04). Data in the island dict (island.rivers / island.lakes), planned by

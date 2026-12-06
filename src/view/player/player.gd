@@ -18,6 +18,7 @@ const MODEL := "res://assets/models/quaternius/outfits/Male_Ranger.gltf"  ## rea
 const PUNCH_ANIMS := ["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Punch_B", "Unarmed_Melee_Attack_Kick"]
 const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
 const Social := preload("res://src/sim/social.gd")
+const Slope := preload("res://src/sim/slope.gd")
 const GRAB_TIME := 2.5  ## seconds a grab holds you before you're thrown down
 const GRAB_ESCAPE := 6  ## presses of attack/jump to break free
 const KNOCKDOWN_TIME := 1.4  ## seconds on the ground
@@ -139,6 +140,7 @@ var _step_left: float = 0.0
 
 
 func _ready() -> void:
+	floor_max_angle = Slope.max_walk_rad()
 	health = Health.new(max_health)
 	_rig = Rig.attach(_model, MODEL)
 	mouse_sensitivity = Settings.values.mouse_sensitivity
@@ -319,7 +321,13 @@ func _physics_process(delta: float) -> void:
 		if _dodge_left <= 0.0:
 			health.invulnerable = false
 	else:
-		var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+		var sprint := Input.is_action_pressed("sprint")
+		var slope_factor := 1.0
+		if is_on_floor() and not swimming and direction.length_squared() > 0.01:  # steep ground: slower up, no sprinting up it
+			var n := get_floor_normal()
+			slope_factor = Slope.factor(n, direction)
+			sprint = sprint and Slope.can_sprint(n, direction)
+		var speed := (sprint_speed if sprint else walk_speed) * slope_factor
 		if swimming:
 			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:

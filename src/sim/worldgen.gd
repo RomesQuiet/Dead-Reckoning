@@ -9,7 +9,7 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 ## Bump whenever the same seed makes a different world (islands, towns, people's rows): saves remember it, and a save
 ## from another builder keeps only you (save_game.gd), since its places and people no longer line up.
 ## 2 = water + rivers through towns + people made per island (2026-12-04).
-const BUILDER := 4  ## 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
+const BUILDER := 5  ## 5: finer terrain (fine bumps, more ridge octaves; 2026-12-06); 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
 
 
 ## with_start: also make the small start island at the origin (the real game). Without it (the test world)

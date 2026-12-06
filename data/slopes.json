@@ -1,0 +1,8 @@
+{
+	"_about": "How steep ground is for walkers (developer 2026-12-06: 'refine what the player can walk or not: the angle of the terrain'). Angles are degrees from flat. max_walk_deg: steeper than this is not floor at all (a wall: you can't climb it, you slide down it, no jumping off it; also the CharacterBody3D floor_max_angle). slow_from_deg: above this walking uphill slows down, to uphill_min at max_walk_deg (downhill speeds up to downhill_max). sprint_max_deg: you can't sprint uphill on ground steeper than this. Used by src/sim/slope.gd (player, characters, and walker pathing).",
+	"max_walk_deg": 42,
+	"slow_from_deg": 14,
+	"uphill_min": 0.45,
+	"downhill_max": 1.12,
+	"sprint_max_deg": 24
+}

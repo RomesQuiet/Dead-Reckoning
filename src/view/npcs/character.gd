@@ -16,6 +16,7 @@ const Rig := preload("res://src/view/rig.gd")
 const Player := preload("res://src/view/player/player.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
+const Slope := preload("res://src/sim/slope.gd")
 const Living := preload("res://src/sim/living.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Dialogue := preload("res://src/sim/dialogue.gd")
@@ -108,6 +109,7 @@ const NEAR := 15.0  ## further than this: posed 10x a second, not every frame (c
 
 
 func _ready() -> void:
+	floor_max_angle = Slope.max_walk_rad()
 	_stats = stats if not stats.is_empty() else Data.load_json(stats_path)
 	id = _stats.id
 	power = float(_stats.get("power", 1.0))
@@ -208,6 +210,8 @@ func _physics_process(delta: float) -> void:
 		if not free_roam and _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
 
+	if is_on_floor() and move.length_squared() > 0.01:
+		move *= Slope.factor(get_floor_normal(), move)  # steep ground slows a walker going up it
 	velocity.x = move_toward(velocity.x, move.x, 20.0 * delta)
 	velocity.z = move_toward(velocity.z, move.z, 20.0 * delta)
 	move_and_slide()
@@ -612,6 +616,8 @@ func _is_blocked(p: Vector2) -> bool:
 	var ground := space.intersect_ray(ray)
 	if ground.is_empty() or ground.position.y < -0.5:
 		return true  # inside something solid, a drop into the sea, or nothing underfoot
+	if Slope.steep(ground.normal):
+		return true  # too steep to walk: routes go round it (the same limit as the body's floor_max_angle)
 	var under: Node = ground.collider as Node
 	if under != null and under.is_in_group("prop"):
 		return true  # the top of a crate, cart, bench or bed: people walk round those, not over them
