@@ -138,16 +138,17 @@ func run() -> void:
 			board = p
 	await _unpaused(70)
 	check(board != null and not board.get_node("Poster").text.contains(errands.WANTED_FACE), "...but the government island hasn't heard yet: no poster there (word travels)")
-	world.clock.minutes += 6.0 * 1440.0  # six days: ships have carried the news across the whole sea (16 km at 4 km/day)
+	world.clock.minutes += 30.0 * 1440.0  # a month: ships have carried the news across the whole sea (100 km at 4 km/day)
 	gen.refresh_known()
 	await _unpaused(80)  # posters are redrawn once a second
-	check(board.get_node("Poster").text.begins_with("WANTED"), "days later, word has reached it: the poster is up (%s knows %s)" % [board.get_meta("island"), gen.known_at(board.get_meta("island")).bounty])
+	check(board.get_node("Poster").text.contains(errands.WANTED_FACE), "days later, word has reached it: the poster is up (%s knows %s)" % [board.get_meta("island"), gen.known_at(board.get_meta("island")).bounty])
 	var sailor := Node.new()
 	sailor.set_script(null)
 	var navy_man: Node = null
-	for n: Node in get_nodes_in_group("npc"):
-		if n.faction == "navy":
+	for n: Node in get_nodes_in_group("npc"):  # a sailor whose island has heard of your bounty (word travels at ship speed)
+		if n.faction == "navy" and gen.known_at(gen.island_of(n)).bounty.get("navy", 0.0) >= 1.0:
 			navy_man = n
+	check(navy_man != null, "a navy sailor somewhere has heard of your bounty")
 	if navy_man:
 		player.coins = 200000
 		var fee: int = errands._bounty_price(navy_man)

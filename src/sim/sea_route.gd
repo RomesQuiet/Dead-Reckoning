@@ -35,6 +35,24 @@ func _init(islands: Array, is_land: Callable, boat_polar: Array = []) -> void:
 				var p := _point(Vector2i(x, y))
 				if p.distance_to(c) <= r and is_land.call(p):
 					land[y * size + x] = 1
+	# A cell is land if ANY of it is: a sea cell next to land also checks its 4 corners (a coast can cut ~110 m into a
+	# cell whose centre is wet, and a leg through it would clip the island). Only coastal cells: loading stays quick.
+	var coast: Array[Vector2i] = []
+	for isl: Dictionary in islands:
+		var c := Vector2(isl.pos[0], isl.pos[1])
+		var r := float(isl.radius) + 260.0
+		var lo := _cell(c - Vector2(r, r))
+		var hi := _cell(c + Vector2(r, r))
+		for y in range(maxi(lo.y, 1), mini(hi.y, size - 2) + 1):
+			for x in range(maxi(lo.x, 1), mini(hi.x, size - 2) + 1):
+				if land[y * size + x] == 0 and (land[y * size + x - 1] == 1 or land[y * size + x + 1] == 1 or land[(y - 1) * size + x] == 1 or land[(y + 1) * size + x] == 1):
+					coast.append(Vector2i(x, y))
+	for q: Vector2i in coast:
+		var p := _point(q)
+		for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			if is_land.call(p + k * CELL * 0.5):
+				land[q.y * size + q.x] = 1
+				break
 
 
 func _cell(p: Vector2) -> Vector2i:

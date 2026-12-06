@@ -28,6 +28,7 @@ static class Program
         Notables();
         Markets();
         Voyages();
+        Routes();
         WorldOrder();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
@@ -625,5 +626,20 @@ static class Program
         Console.WriteLine((ok ? "PASS  " : "FAIL  ") + what);
         if (!ok)
             _failed++;
+    }
+
+    // Walking routes (csharp/Sim/Pathing.cs, ported from src/sim/pathing.gd): round a wall, never through it.
+    static void Routes()
+    {
+        Func<Pathing.P, bool> wall = p => Math.Abs(p.Y + 6.0) < 1.4 && Math.Abs(p.X) < 12.4;  // 24 m wall at z = -6
+        var route = Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, -12), wall);
+        bool crosses = false;
+        var at = new Pathing.P(0, 0);
+        foreach (var w in route) { if (!Pathing.LineClear(at, w, wall)) crosses = true; at = w; }
+        Check(route.Count >= 2 && !crosses && Math.Abs(route[^1].Y + 12.0) < 0.01, $"a route goes round the wall's end, every leg clear ({route.Count} legs)");
+        Check(string.Join(" ", route.Select(p => $"{p.X:0.0},{p.Y:0.0}")) == "-13.2,-3.6 -13.2,-8.4 0.0,-12.0",
+            "golden route: " + string.Join(" ", route.Select(p => $"{p.X:0.0},{p.Y:0.0}")));
+        Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, 30), wall).Count == 1, "open ground: one straight leg");
+        Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0.5f, 0), wall).Count == 0, "already there: nothing to walk");
     }
 }

@@ -53,7 +53,7 @@ func run() -> void:
 	var ships := get_nodes_in_group("order_ship")
 	var dry := true
 	for s: Node3D in ships:
-		if not gen.router.is_sea(Vector2(s.global_position.x, s.global_position.z)):
+		if gen.terrain.terrain.height(s.global_position.x, s.global_position.z) > -0.4:  # real ground above the sea (moored ships lie by the shore: the route grid calls that coast)
 			dry = false
 			print("  on land: ", s.key, " ", s.global_position, " ", s.plan.kind)
 	check(ships.size() > 0 and ships.size() <= int(Order.cfg().view.order_ships_max) and dry, "%d ships of the order in sight, none on land" % ships.size())
