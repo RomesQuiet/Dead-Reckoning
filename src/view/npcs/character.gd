@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## memory (src/sim/memory.gd) are pure sim code; this script senses the world, moves the body, plays effects.
 
 const Pathing := preload("res://src/sim/pathing.gd")
+const WalkMap := preload("res://src/sim/walk_map.gd")
 const FloatText := preload("res://src/view/float_text.gd")
 const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
@@ -150,21 +151,58 @@ func _ready() -> void:
 	_material = _body.get_surface_override_material(0).duplicate()  # own copy: flashes don't recolor everyone
 	_material.albedo_color = _color
 	_body.set_surface_override_material(0, _material)
-	_rig = Rig.attach(_model, _stats.get("model", ""), Color(str(_stats.get("cloth", "")) if str(_stats.get("cloth", "")) != "" else "#ffffff"))
-	if _rig:
-		# Flashes (hit, windup warning) become a see-through tint over the whole model; invisible at rest.
-		_color = Color(1, 1, 1, 0)
-		_material = StandardMaterial3D.new()
-		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_material.albedo_color = _color
-		for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-			m.material_overlay = _material
-		_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
+	if not defer_model:
+		ensure_model()
 	_label.fixed_size = true  # like the bubble: readable, never huge
 	_label.pixel_size = 0.0006
 	_refresh_name()
 	_update_label()
+
+
+## The 3D person (skeleton, outfit, animations) is the heavy part of a character: ~720 named people kept one each
+## all the time (2026-12-06 performance pass). World people far away drop it (drop_model) and get it back when they
+## wake near you (ensure_model): name, memory, routine and everything else stay on the light body all along.
+var far_people_range := 0.0  ## > 0: world people (set by world_gen): models made later get its draw distance
+var defer_model := false  ## set before add_child: start without the model (world_gen makes it when you come near)
+var _rig_node: Node3D = null
+var _overlay: StandardMaterial3D = null
+
+
+func has_model() -> bool:
+	return _rig != null or str(_stats.get("model", "")) == ""
+
+
+func ensure_model() -> void:
+	if has_model() or not is_inside_tree():
+		return
+	var before := _model.get_child_count()
+	_rig = Rig.attach(_model, _stats.get("model", ""), Color(str(_stats.get("cloth", "")) if str(_stats.get("cloth", "")) != "" else "#ffffff"))
+	if not _rig:
+		return
+	_rig_node = _model.get_child(before) if _model.get_child_count() > before else null
+	if _overlay == null:
+		# Flashes (hit, windup warning) become a see-through tint over the whole model; invisible at rest.
+		_color = Color(1, 1, 1, 0)
+		_overlay = StandardMaterial3D.new()
+		_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_overlay.albedo_color = _color
+		_material = _overlay
+	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		m.material_overlay = _overlay
+		if far_people_range > 0.0:  # world people: no shadow of their own (rig.shadows turns it on near you), not drawn far
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.visibility_range_end = far_people_range
+	_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
+
+
+func drop_model() -> void:
+	if _rig == null or _rig_node == null or knocked_out:
+		return  # (someone lying knocked out keeps their pose)
+	_model.remove_child(_rig_node)
+	_rig_node.queue_free()
+	_rig_node = null
+	_rig = null
 
 
 ## Hidden names (generated people): "Stranger" until they've introduced themselves.
@@ -174,6 +212,8 @@ func _refresh_name() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _rig == null and not has_model():
+		ensure_model()  # (woken some other way than world_gen: crew, getting up, a test)
 	if global_position.y < -65.0:
 		global_position = _home
 	var surface: float = Player.water_surface(global_position) if global_position.y < 200.0 else -INF
@@ -567,6 +607,16 @@ var _route_goal := Vector2(INF, INF)
 var _route_age := 0.0
 var _progress_at := Vector2.ZERO
 var _progress_t := 0.0
+## A goal no route gets closer to: given up for GIVE_UP_SECONDS (each futile search cost ~120 ms in a city), unless
+## it moves. A partial route that DOES get closer is walked, and the next stretch planned from its end, as before.
+const GIVE_UP_GAIN := 2.0
+const GIVE_UP_SECONDS := 10.0
+var _give_up_goal := Vector2(INF, INF)
+var _give_up_until := -INF
+
+
+func memory_clock() -> float:
+	return Time.get_ticks_msec() / 1000.0
 
 
 func _toward(target: Vector3) -> Vector3:
@@ -583,6 +633,8 @@ func _toward(target: Vector3) -> Vector3:
 			_route_goal = Vector2(INF, INF)
 		_progress_at = here
 		_progress_t = 0.0
+	if goal.distance_to(_give_up_goal) < 2.5 and memory_clock() < _give_up_until:
+		return _follow(here) if not _route.is_empty() and here.distance_to(_route[_route.size() - 1]) > 1.0 else Vector3.ZERO
 	if goal.distance_to(_route_goal) > 2.5 or _route.is_empty() or _route_age > 4.0:
 		var frame := Engine.get_physics_frames()
 		if frame != _plan_frame:
@@ -594,6 +646,10 @@ func _toward(target: Vector3) -> Vector3:
 		_route = Pathing.find(here, goal, _is_blocked_shared)
 		_route_goal = goal
 		_route_age = 0.0
+		var end := _route[_route.size() - 1] if not _route.is_empty() else here
+		if end.distance_to(goal) > 1.0 and here.distance_to(goal) - end.distance_to(goal) < GIVE_UP_GAIN:
+			_give_up_goal = goal  # no way closer from here (walled in, or out of the search's reach): stop re-planning
+			_give_up_until = memory_clock() + GIVE_UP_SECONDS
 	return _follow(here) if not _route.is_empty() else direct
 
 
@@ -612,7 +668,59 @@ static var _block_nodes := -1
 static var _block_since := 0
 
 
+## On island ground the answer doesn't depend on who asks (the ray starts at the terrain's height), so A*'s grid
+## points go to the walkability map (src/sim/walk_map.gd): asked once, then read, until something solid near it
+## appears or goes (_world_changed). Elsewhere (docks over the sea, the hand-made test islands) the 2 s shared answers.
+static var _walk: RefCounted = null
+static var _walk_tree: SceneTree = null
+
+
+func _walk_map() -> RefCounted:
+	if _walk == null or _walk_tree != get_tree():
+		_walk = WalkMap.new()
+		_walk_tree = get_tree()
+		_walk_tree.node_added.connect(_world_changed.bind(true))
+		_walk_tree.node_removed.connect(_world_changed.bind(false))
+	return _walk
+
+
+## A solid thing (physics layer 1) appeared or went: forget the walkability round it. Added nodes are looked at a
+## frame later (callers usually set the position after add_child).
+static func _world_changed(n: Node, added: bool) -> void:
+	if not n is CollisionObject3D or not ((n as CollisionObject3D).collision_layer & 1):
+		return
+	if added:
+		_forget_round.call_deferred(n)
+	else:
+		_forget_round(n)
+
+
+static func _forget_round(n: Variant) -> void:
+	if _walk == null or not is_instance_valid(n) or not (n as Node).is_inside_tree():
+		return
+	var body := n as Node3D
+	var reach := 6.0
+	for c: Node in body.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape != null:
+			var sh: Shape3D = (c as CollisionShape3D).shape
+			var r := 100.0  # ground chunks (trimesh) and anything else: a wide margin
+			if sh is BoxShape3D:
+				r = (sh as BoxShape3D).size.length() / 2.0
+			elif sh is CylinderShape3D:
+				r = maxf((sh as CylinderShape3D).radius, (sh as CylinderShape3D).height / 2.0)
+			elif sh is SphereShape3D:
+				r = (sh as SphereShape3D).radius
+			elif sh is CapsuleShape3D:
+				r = (sh as CapsuleShape3D).height / 2.0
+			reach = maxf(reach, (c as Node3D).position.length() + r)
+	_walk.forget_area(Vector2(body.global_position.x, body.global_position.z), reach + 1.0)
+
+
 func _is_blocked_shared(p: Vector2) -> bool:
+	if WalkMap.on_grid(p):
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if gen != null and gen.terrain != null and gen.terrain.terrain != null and gen.terrain.terrain.height_fast(p.x, p.y) > -0.4:
+			return _walk_map().blocked(p, Time.get_ticks_msec() / 1000.0, _is_blocked)
 	var now := Time.get_ticks_msec()
 	var nodes := get_tree().get_node_count()
 	if nodes != _block_nodes or now - _block_since > BLOCK_MEMORY * 1000.0:

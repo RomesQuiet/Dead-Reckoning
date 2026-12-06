@@ -10,10 +10,17 @@ const MAX_NODES := 700  ## a search gives up (and returns the way to the closest
 ## True when a straight walk from a to b touches nothing blocked (sampled every half cell).
 static func line_clear(a: Vector2, b: Vector2, blocked: Callable) -> bool:
 	var n := int(ceil(a.distance_to(b) / (CELL * 0.5)))
+	var last := Vector2i(roundi(a.x / CELL), roundi(a.y / CELL))
 	for i in range(1, n + 1):
-		if blocked.call(a.lerp(b, float(i) / n)):
+		var p := a.lerp(b, float(i) / n)
+		var c := Vector2i(roundi(p.x / CELL), roundi(p.y / CELL))
+		if c == last:
+			continue
+		last = c
+		# The cell's centre, built as A* builds it: walkers remember these (src/sim/walk_map.gd), not points between.
+		if blocked.call(Vector2(c.x * CELL, c.y * CELL)):
 			return false
-	return true
+	return not blocked.call(b)  # the end as itself too: it may be the real goal, not a cell centre
 
 
 ## Waypoints from `start` to `goal` (without start), around whatever `blocked` says is solid. If the goal itself is

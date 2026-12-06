@@ -20,7 +20,7 @@ const BUILDS_PER_FRAME := 2
 ## nearer one always wins where they overlap. (2026-12-06, developer: "the islands' terrain is very low resolution".)
 const RINGS := [
 	{"name": "Mid", "size": 256.0, "step": 8.0, "load": 1500.0, "unload": 1800.0, "sink": 1.0},
-	{"name": "Fine", "size": 384.0, "step": 16.0, "load": 5200.0, "unload": 6200.0, "sink": 2.0},
+	{"name": "Fine", "size": 384.0, "step": 16.0, "load": 4200.0, "unload": 5000.0, "sink": 2.0},
 ]
 const FAR_STEP := 24.0  ## metres between far-view vertices
 const FAR_SINK := 3.0
@@ -52,8 +52,7 @@ func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callabl
 	_material.set_shader_parameter("grass_tex", load("res://assets/textures/Grass001.jpg"))
 	_material.set_shader_parameter("rock_tex", load("res://assets/textures/Rock058.jpg"))
 	for i in islands.size():
-		_far_view(i)
-		_water_view(i)
+		_water_view(i)  # (far views are built when an island comes within FAR_VIEW: _far_step)
 		if progress.is_valid():
 			progress.call(float(i + 1) / islands.size())
 
@@ -181,6 +180,7 @@ func _process(_delta: float) -> void:
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	# Teleported or loaded onto land that isn't built yet: build what's under you now, so you can't fall through.
 	stream_around(here, 9 if not ground_ready(here.x, here.y) else BUILDS_PER_FRAME)
+	_far_step(here)
 	_spray_wait -= _delta
 	if _spray_wait <= 0.0:
 		_spray_wait = 0.5
@@ -197,7 +197,7 @@ func _process(_delta: float) -> void:
 				sp.emitting = on
 	_ring_wait -= _delta
 	if _ring_wait <= 0.0:  # the solid ground first; then one distant tile a frame until the rings are full
-		_ring_wait = 0.04 if stream_rings(here) else 0.25  # (a tile costs ~80 ms: at most ~1 in 3 frames)
+		_ring_wait = 0.0 if _ring_step(here) else 0.25  # (tiles build on a worker thread: check each frame while busy)
 
 
 ## Loads up to `budget` missing chunks (nearest first) and frees far ones. Tests call it with a big budget.
@@ -233,8 +233,48 @@ func stream_around(center: Vector2, budget: int) -> void:
 
 ## One ring tile per call (nearest first, inner ring first); tiles beyond a ring's unload distance go. True = built one.
 func stream_rings(center: Vector2) -> bool:
-	if center.distance_to(_rings_settled_at) < RING_RESCAN:
+	var pick := _ring_pick(center)
+	if pick.is_empty():
 		return false
+	_build_tile(pick[0], pick[1])
+	return true
+
+
+## The game's way (from _process): the next tile is built on a worker thread; the main thread only adds the finished
+## mesh (a tile cost ~80 ms of the frame on the dev Mac). True while there is work.
+var _ring_task := -1
+var _ring_job := {}
+
+
+func _ring_step(center: Vector2) -> bool:
+	if _ring_task != -1:
+		if not WorkerThreadPool.is_task_completed(_ring_task):
+			return true
+		WorkerThreadPool.wait_for_task_completion(_ring_task)
+		_ring_task = -1
+		_place_tile(_ring_job)
+		return true
+	var pick := _ring_pick(center)
+	if pick.is_empty():
+		return false
+	_ring_job = {"r": pick[0], "key": pick[1]}
+	_ring_task = WorkerThreadPool.add_task(_tile_work.bind(_ring_job), false, "terrain ring tile")
+	return true
+
+
+func _exit_tree() -> void:
+	if _far_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_far_task)
+		_far_task = -1
+	if _ring_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_ring_task)
+		_ring_task = -1
+
+
+## Frees ring tiles beyond their unload distance; returns [ring, key] of the nearest missing tile, or [] (all built).
+func _ring_pick(center: Vector2) -> Array:
+	if center.distance_to(_rings_settled_at) < RING_RESCAN:
+		return []
 	for r in RINGS.size():
 		var ring: Dictionary = RINGS[r]
 		for key: Vector2i in _tiles[r].keys():
@@ -258,10 +298,9 @@ func stream_rings(center: Vector2) -> bool:
 					best = d
 					best_key = key
 		if best < INF:
-			_build_tile(r, best_key)
-			return true
+			return [r, best_key]
 	_rings_settled_at = center  # every ring is full round here
-	return false
+	return []
 
 
 func _tile_center(ring: Dictionary, key: Vector2i) -> Vector2:
@@ -269,18 +308,26 @@ func _tile_center(ring: Dictionary, key: Vector2i) -> Vector2:
 
 
 func _build_tile(r: int, key: Vector2i) -> void:
-	var ring: Dictionary = RINGS[r]
+	var job := {"r": r, "key": key}
+	_tile_work(job)
+	_place_tile(job)
+
+
+## The costly part of a ring tile (heights + vertex arrays), on a worker thread in the game (_ring_step).
+func _tile_work(job: Dictionary) -> void:
+	var ring: Dictionary = RINGS[job.r]
+	var key: Vector2i = job.key
 	var size: float = ring.size
 	var step: float = ring.step
 	var origin := Vector2(key.x * size, key.y * size)
 	var mid := origin + Vector2(size, size) / 2.0
+	job.empty = true
 	var near := false
 	for isl: Dictionary in terrain.islands:
 		if mid.distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius) * Terrain.BOUND + size * 0.75:
 			near = true
 			break
 	if not near:
-		_tiles_empty[r][key] = true
 		return
 	var n := int(size / step)
 	var heights := PackedFloat32Array()
@@ -292,15 +339,27 @@ func _build_tile(r: int, key: Vector2i) -> void:
 			heights[iz * (n + 1) + ix] = h
 			top = maxf(top, h)
 	if top < HIDDEN_BELOW:
-		_tiles_empty[r][key] = true
 		return
 	var mine := terrain.island_at(mid.x, mid.y)
+	job.arrays = _grid_arrays(heights, n, step, -float(ring.sink), mine if mine != -1 else _nearest(origin), origin)
+	job.origin = origin
+	job.empty = false
+
+
+## Main thread: the finished tile goes into the world (or is remembered as empty).
+func _place_tile(job: Dictionary) -> void:
+	var r: int = job.r
+	var key: Vector2i = job.key
+	if job.empty:
+		_tiles_empty[r][key] = true
+		return
+	var ring: Dictionary = RINGS[r]
 	var mi := MeshInstance3D.new()
 	mi.name = "%s_%d_%d" % [ring.name, key.x, key.y]
-	mi.mesh = _grid_mesh(heights, n, step, -float(ring.sink), mine if mine != -1 else _nearest(origin), origin)
+	mi.mesh = _mesh_from(job.arrays)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	mi.position = Vector3(origin.x, 0.0, origin.y)
+	mi.position = Vector3(job.origin.x, 0.0, job.origin.y)
 	_tiles[r][key] = mi
 
 
@@ -385,7 +444,64 @@ func _nearest(origin: Vector2) -> int:
 	return best
 
 
+## An island's coarse far view is only needed once it could be seen: the camera sees 4 km (Godot's default far
+## plane) and the fog hides it before that. Built nearest first, one at a time, on a worker thread (building all
+## ~30 at start was 76 of 92 s of a test world's loading on the dev Mac).
+const FAR_VIEW := 6000.0  ## metres from an island's edge at which its far view is made
+var _far_done := {}  ## island index -> true (made, or being made)
+var _far_task := -1
+var _far_job := {}
+
+
+func _far_step(here: Vector2) -> void:
+	if _far_task != -1:
+		if not WorkerThreadPool.is_task_completed(_far_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_far_task)
+		_far_task = -1
+		_far_place(_far_job)
+	var best := -1
+	var best_d := FAR_VIEW
+	for i in terrain.islands.size():
+		if _far_done.has(i):
+			continue
+		var isl: Dictionary = terrain.islands[i]
+		var d := here.distance_to(Vector2(isl.pos[0], isl.pos[1])) - float(isl.radius) * Terrain.BOUND
+		if d < best_d:
+			best_d = d
+			best = i
+	if best != -1:
+		_far_done[best] = true
+		_far_job = {"i": best}
+		_far_task = WorkerThreadPool.add_task(_far_work.bind(_far_job), false, "island far view")
+
+
+## Tests and probes: every island's far view now, on this thread.
+func build_far_views() -> void:
+	for i in terrain.islands.size():
+		if not _far_done.has(i):
+			_far_done[i] = true
+			_far_view(i)
+
+
 func _far_view(i: int) -> void:
+	var job := {"i": i}
+	_far_work(job)
+	_far_place(job)
+
+
+func _far_place(job: Dictionary) -> void:
+	var isl: Dictionary = terrain.islands[job.i]
+	var mi := MeshInstance3D.new()
+	mi.name = "Far_%s" % str(isl.name).replace(" ", "_")
+	mi.mesh = _mesh_from(job.arrays)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.position = Vector3(job.origin.x, 0.0, job.origin.y)
+
+
+func _far_work(job: Dictionary) -> void:
+	var i: int = job.i
 	var isl: Dictionary = terrain.islands[i]
 	var size: float = float(isl.radius) * Terrain.BOUND * 2.0
 	var step := maxf(FAR_STEP, size / 160.0)  # big islands: coarser (seen from afar anyway), so loading stays quick
@@ -396,22 +512,31 @@ func _far_view(i: int) -> void:
 	for iz in n + 1:
 		for ix in n + 1:
 			heights[iz * (n + 1) + ix] = terrain.height(origin.x + ix * step, origin.y + iz * step)
-	var mi := MeshInstance3D.new()
-	mi.name = "Far_%s" % str(isl.name).replace(" ", "_")
-	mi.mesh = _grid_mesh(heights, n, step, -FAR_SINK, i, origin)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	mi.position = Vector3(origin.x, 0.0, origin.y)
+	job.arrays = _grid_arrays(heights, n, step, -FAR_SINK, i, origin)
+	job.origin = origin
 
 
 ## A grid of (n+1)^2 heights as a coloured mesh; quads fully under the sea floor are left out.
 ## island: whose biome colours it (index in terrain.islands); origin: world x/z of vertex (0, 0).
 func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float, island: int, origin: Vector2) -> ArrayMesh:
+	return _mesh_from(_grid_arrays(heights, n, step, sink, island, origin))
+
+
+## The mesh from _grid_arrays' output (main thread: this is where the graphics server gets it).
+func _mesh_from(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if not arrays.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, _material)
+	return mesh
+
+
+## _grid_mesh's vertices, normals, colours as plain arrays: pure CPU work, safe on a worker thread.
+func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float, island: int, origin: Vector2) -> Array:
 	var biome: Dictionary = _biomes[island] if island < _biomes.size() else DEFAULT_BIOME
 	var peak: float = 1.5 + float(terrain.islands[island].peak) if island < terrain.islands.size() else 60.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(_material)
 	for iz in n:
 		for ix in n:
 			var i := iz * (n + 1) + ix
@@ -431,7 +556,8 @@ func _grid_mesh(heights: PackedFloat32Array, n: int, step: float, sink: float, i
 					st.set_uv(Vector2(_zone(hs[v], biome, peak), 0.0))
 				st.add_vertex(p[v])
 	st.generate_normals()
-	return st.commit()
+	var arrays := st.commit_to_arrays()
+	return arrays if (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0 else []
 
 
 ## Is ground point (x, z) inside one of island `i`'s settlements (a little beyond its streets)?

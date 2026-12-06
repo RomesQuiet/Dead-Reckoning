@@ -164,6 +164,7 @@ func run() -> void:
 	var mid := (Vector2(street.from[0], street.from[1]) + Vector2(street.to[0], street.to[1])) / 2.0
 	check(gen.street_at(Vector3(mid.x, float(street.y), mid.y)).begins_with(street.street), "street_at names the street you're on (%s)" % gen.street_at(Vector3(mid.x, float(street.y), mid.y)))
 	check(gen.street_at(Vector3(0, 0, 0)) == "" or gen.world.islands[0].template == "start", "off the streets it says nothing")
+	gen.stream_props(mid, 100000)  # (towns are built round you: build this one, as walking there would)
 	var sign := gen.find_child("Sign%s_0" % street.town, false, false)
 	check(sign != null and sign.find_children("*", "Label3D", true, false).size() == 1, "each street has a name sign")
 	var told: String = gen.directions(Vector3(mid.x + 300.0, 0, mid.y), Vector3(mid.x, float(street.y), mid.y))

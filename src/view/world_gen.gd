@@ -128,14 +128,8 @@ func build_seed(seed: int) -> void:
 	order_view = OrderShips.new()
 	order_view.name = "OrderShips"
 	add_child(order_view)
-	var before := get_child_count()
 	_loading("Building the towns", 0.73)
-	on_progress = func(f: float) -> void: _loading("Building the towns", 0.73 + 0.17 * f)
-	build(world.props)
-	on_progress = Callable()
-	for i in range(before, get_child_count()):  # houses, trees, docks: not drawn far away
-		for m: GeometryInstance3D in get_child(i).find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
-			m.visibility_range_end = PROP_RANGE
+	_build_props(_index_props(world.props))  # docks, shipyards, notice boards: everywhere, always (fast travel, yards)
 	_loading("Waking the townsfolk", 0.90)
 	_people = []
 	_bg = {}
@@ -145,6 +139,8 @@ func build_seed(seed: int) -> void:
 		var person: Dictionary = world.people[i]
 		var npc := CHARACTER.instantiate()
 		npc.name = person.get("node", "Gen_%d" % i)  # start island people have fixed names (quests point at them)
+		npc.defer_model = true  # their 3D person is made when you come near (_set_active)
+		npc.far_people_range = PEOPLE_RANGE
 		npc.stats = person
 		npc.stats.cloth = cloth_of(person.island)
 		npc.position = Vector3(person.home[0], float(person.get("home_y", 0.0)) + 0.3, person.home[1])
@@ -159,6 +155,128 @@ func build_seed(seed: int) -> void:
 	var loading := get_node_or_null("/root/Loading")
 	if loading:
 		loading.done()
+
+
+## Towns are built round you, not everywhere (2026-12-06 performance pass): a city world had 13,500 buildings =
+## 220k nodes = 1 GB of RAM. Props sit in PROP_CELL-metre cells; cells within PROPS_LOAD of you are built (nearest
+## first, PROPS_PER_FRAME a frame; your own cell at once), cells beyond PROPS_UNLOAD are freed. The builder is
+## deterministic (no randomness), so a cell built again is the same as before. ALWAYS_BUILT types stay everywhere.
+const PROP_CELL := 128.0
+const PROPS_LOAD := 420.0
+const PROPS_UNLOAD := 600.0
+const PROPS_PER_FRAME := 30
+const PROPS_RESCAN := 8.0  ## metres you move before the cells are looked through again
+const ALWAYS_BUILT := ["dock", "shipyard", "board", "island"]
+var _prop_cells := {}  ## Vector2i -> [prop dicts]
+var _built_cells := {}  ## Vector2i -> [nodes]
+var _building: Array = []  ## [cell, next prop index]: the cell being built a few props a frame
+var _props_settled_at := Vector2(INF, INF)
+
+
+## Sorts props into cells; returns the ones built everywhere.
+func _index_props(props: Array) -> Array:
+	_prop_cells = {}
+	_built_cells = {}
+	_building = []
+	_props_settled_at = Vector2(INF, INF)
+	var always: Array = []
+	for p: Dictionary in props:
+		if p.type in ALWAYS_BUILT:
+			always.append(p)
+			continue
+		var at := Vector2(p.pos[0], p.pos[1]) if p.has("pos") else (Vector2(p.from[0], p.from[1]) + Vector2(p.to[0], p.to[1])) / 2.0
+		var key := Vector2i(floori(at.x / PROP_CELL), floori(at.y / PROP_CELL))
+		if _prop_cells.has(key):
+			_prop_cells[key].append(p)
+		else:
+			_prop_cells[key] = [p]
+	return always
+
+
+## Builds props as children (not drawn beyond PROP_RANGE, like before) and returns their nodes.
+func _build_props(props: Array) -> Array:
+	var before := get_child_count()
+	build(props)
+	var made: Array = []
+	for i in range(before, get_child_count()):
+		var n := get_child(i)
+		made.append(n)
+		for m: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
+			m.visibility_range_end = PROP_RANGE
+	return made
+
+
+## True when the buildings round this point are in place (or there are none): people wait for them, like for ground.
+func props_ready(x: float, z: float) -> bool:
+	var at := Vector2i(floori(x / PROP_CELL), floori(z / PROP_CELL))
+	for dx in range(-1, 2):  # the cells round it too: a house filed under the next cell can stand right here
+		for dz in range(-1, 2):
+			var key := at + Vector2i(dx, dz)
+			if _prop_cells.has(key) and (not _built_cells.has(key) or (_building.size() > 0 and _building[0] == key)):
+				return false
+	return true
+
+
+## Ground AND buildings ready under a point.
+func ground_ready(x: float, z: float) -> bool:
+	return terrain.ground_ready(x, z) and props_ready(x, z)
+
+
+func prop_cells_built() -> int:
+	return _built_cells.size()
+
+
+## Builds/frees town cells round `center`. `budget` props this call (tests pass a big one to build everything near).
+func stream_props(center: Vector2, budget: int) -> void:
+	var mine := Vector2i(floori(center.x / PROP_CELL), floori(center.y / PROP_CELL))
+	if _prop_cells.has(mine) and not _built_cells.has(mine):
+		budget = maxi(budget, _prop_cells[mine].size())  # never stand in a town that isn't there
+	if _building.is_empty() and center.distance_to(_props_settled_at) < PROPS_RESCAN:
+		return
+	if _building.is_empty():
+		for key: Vector2i in _built_cells.keys():
+			if _cell_center(key).distance_to(center) > PROPS_UNLOAD:
+				for n: Variant in _built_cells[key]:
+					if is_instance_valid(n):
+						remove_child(n)
+						n.queue_free()
+				_built_cells.erase(key)
+		var best := INF
+		var best_key := Vector2i.ZERO
+		var r := int(ceil(PROPS_LOAD / PROP_CELL))
+		for dx in range(-r, r + 1):
+			for dz in range(-r, r + 1):
+				var key := mine + Vector2i(dx, dz)
+				if not _prop_cells.has(key) or _built_cells.has(key):
+					continue
+				var d := _cell_center(key).distance_to(center)
+				if d <= PROPS_LOAD and d < best:
+					best = d
+					best_key = key
+		if best == INF:
+			_props_settled_at = center
+			return
+		_built_cells[best_key] = []
+		_building = [best_key, 0]
+	while budget > 0 and not _building.is_empty():
+		var key: Vector2i = _building[0]
+		var list: Array = _prop_cells[key]
+		var from: int = _building[1]
+		var to := mini(from + budget, list.size())
+		_built_cells[key].append_array(_build_props(list.slice(from, to)))
+		budget -= to - from
+		if to >= list.size():
+			_building = []
+			if budget > 0:
+				_props_settled_at = Vector2(INF, INF)
+				stream_props(center, budget)  # the next cell, with what's left of this frame's budget
+				return
+		else:
+			_building[1] = to
+
+
+func _cell_center(key: Vector2i) -> Vector2:
+	return Vector2((key.x + 0.5) * PROP_CELL, (key.y + 0.5) * PROP_CELL)
 
 
 ## The world order (ADR-005): every crew and Marine unit, from this world's islands and people. The pirate factions
@@ -454,7 +572,7 @@ func _despawn(row: int) -> void:
 
 ## Open ground near `xz` for a body: not on a roof or in a wall, not on top of someone. INF if none (or no ground yet).
 func _free_spot(xz: Vector2) -> Vector3:
-	if not terrain.ground_ready(xz.x, xz.y):
+	if not ground_ready(xz.x, xz.y):
 		return Vector3.INF
 	var space := get_world_3d().direct_space_state
 	for k in 9:
@@ -549,6 +667,7 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	_follow(player.global_position)
+	stream_props(Vector2(player.global_position.x, player.global_position.z), PROPS_PER_FRAME)
 	_word_left -= delta
 	if _word_left <= 0.0:
 		refresh_known()
@@ -560,13 +679,14 @@ func _process(delta: float) -> void:
 	if _check_left > 0.0:
 		return
 	_check_left = 0.5
+	_models_left = MODELS_PER_CHECK
 	_stream_people(player.global_position)
 	_sync_ships(player.global_position)
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
-			var ready: bool = terrain.ground_ready(npc.global_position.x, npc.global_position.z)
+			var ready: bool = ground_ready(npc.global_position.x, npc.global_position.z)
 			if npc.get_meta("row", -1) >= 0 and not ready and not npc.following:
 				continue  # one of the many: they wait for their ground in _stream_people
 			if near and not ready and npc.following:  # crew/friends by you: stay in sight, held still until there's ground to stand on
@@ -858,14 +978,26 @@ func load_ledger(data: Variant) -> void:
 
 
 ## Frozen people don't move; their day still runs in live() above.
+const MODELS_PER_CHECK := 4  ## people models made per check (twice a second): walking into a city doesn't stutter
+var _models_left := MODELS_PER_CHECK
+
+
 func _set_active(npc: Node3D, on: bool) -> void:
 	if npc.is_physics_processing() != on:
+		if on and npc.has_method("has_model") and not npc.has_model():
+			if _models_left <= 0:
+				return  # (wakes at the next check)
+			_models_left -= 1
+			npc.ensure_model()
 		npc.set_physics_process(on)
 		npc.visible = on
 		if on:
 			npc.velocity = Vector3.ZERO
-		elif npc.get("_rig") != null:
-			npc._rig.player.active = false  # frozen far away: stop posing the skeleton (their _animate wakes it when near)
+			var ground: float = terrain.terrain.height(npc.global_position.x, npc.global_position.z)
+			if npc.global_position.y < ground - 0.5:  # (a body made with another spot's height can start inside a hill)
+				npc.global_position.y = ground + 0.3
+		elif npc.has_method("drop_model"):
+			npc.drop_model()  # frozen far away: the heavy 3D person goes (its name, memory, routine stay)
 
 
 ## Detailed water + sea floor stay under the player (snapped so the waves don't slide).

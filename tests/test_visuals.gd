@@ -9,8 +9,15 @@ func _anim(n: Node) -> String:
 func run() -> void:
 	await wait(5)
 	check(player._rig != null, "player has a model")
+	var awake_bare: Array = []
+	var asleep_dressed: Array = []
 	for npc in get_nodes_in_group("npc"):
-		check(npc._rig != null, "%s has a model" % npc.name)
+		if npc.is_physics_processing() and npc._rig == null:
+			awake_bare.append(npc.name)
+		elif not npc.is_physics_processing() and npc.far_people_range > 0.0 and npc._rig != null and not npc.knocked_out:
+			asleep_dressed.append(npc.name)  # world people frozen far away drop their 3D model (RAM: 2026-12-06)
+	check(awake_bare.is_empty(), "everyone awake has a model %s" % str(awake_bare.slice(0, 4)))
+	check(asleep_dressed.is_empty(), "world people frozen far away carry no model %s" % str(asleep_dressed.slice(0, 4)))
 	# Weapons/shields from the pack are hidden; body parts show.
 	var mira: Node = main.get_node("Mira")
 	var shown := []
