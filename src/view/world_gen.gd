@@ -80,7 +80,7 @@ func build_seed(seed: int) -> void:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
-	_loading("Charting the islands", 0.05)
+	_loading("Charting the islands", 0.0)
 	var config := Data.load_json("res://data/worldgen.json")
 	world = WorldGen.generate(seed, config, generate_start)
 	_streets = {}
@@ -89,7 +89,7 @@ func build_seed(seed: int) -> void:
 			if not _streets.has(prop.town):
 				_streets[prop.town] = []
 			_streets[prop.town].append(prop)
-	_loading("Counting the islanders", 0.2)
+	_loading("Counting the islanders", 0.04)
 	ledger = Ledger.create(world.islands, config, seed)
 	Market.set_spec(Data.load_json("res://data/goods.json"))
 	for i in world.islands.size():  # what each island's land is good for (C4 markets)
@@ -102,22 +102,22 @@ func build_seed(seed: int) -> void:
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
 	_config = config
-	_loading("Naming everyone in the world", 0.3)
+	_loading("Naming everyone in the world", 0.07)
 	_build_population(seed)
-	_loading("Raising pirate crews and the Marines", 0.45)
+	_loading("Raising pirate crews and the Marines", 0.10)
 	_make_order(seed)
 	_living_minutes = -1.0
 	built_seed = seed
-	_loading("Raising the mountains and digging the rivers", 0.55)
+	_loading("Raising the mountains and digging the rivers", 0.13)
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
-	terrain.setup(world.islands, config.biomes)
+	terrain.setup(world.islands, config.biomes, func(f: float) -> void: _loading("Raising the mountains and digging the rivers", 0.13 + 0.57 * f))
 	hazards = HazardsView.new()
 	hazards.name = "Hazards"
 	hazards.islands = world.islands
 	add_child(hazards)
-	_loading("Charting the sea lanes", 0.65)
+	_loading("Charting the sea lanes", 0.70)
 	var ground: RefCounted = terrain.terrain
 	router = SeaRoute.new(world.islands, func(p: Vector2) -> bool: return ground.height(p.x, p.y) > -1.6, Data.load_json("res://data/boats/sloop.json").polar)
 	ambient = AmbientShips.new()
@@ -128,15 +128,19 @@ func build_seed(seed: int) -> void:
 	order_view.name = "OrderShips"
 	add_child(order_view)
 	var before := get_child_count()
-	_loading("Building the towns", 0.75)
+	_loading("Building the towns", 0.73)
+	on_progress = func(f: float) -> void: _loading("Building the towns", 0.73 + 0.17 * f)
 	build(world.props)
+	on_progress = Callable()
 	for i in range(before, get_child_count()):  # houses, trees, docks: not drawn far away
 		for m: GeometryInstance3D in get_child(i).find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
 			m.visibility_range_end = PROP_RANGE
-	_loading("Waking the townsfolk", 0.9)
+	_loading("Waking the townsfolk", 0.90)
 	_people = []
 	_bg = {}
 	for i in world.people.size():
+		if i % 40 == 0:
+			_loading("Waking the townsfolk", 0.90 + 0.10 * i / world.people.size())
 		var person: Dictionary = world.people[i]
 		var npc := CHARACTER.instantiate()
 		npc.name = person.get("node", "Gen_%d" % i)  # start island people have fixed names (quests point at them)

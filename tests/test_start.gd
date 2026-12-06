@@ -91,6 +91,10 @@ func run() -> void:
 	var coins_before: int = player.coins
 	brute.set_physics_process(true)
 	brute.global_position = mentor.global_position + Vector3(4, 0.5, 0)  # in front of the mentor: she sees it
+	for off: Vector3 in [Vector3(4, 0.5, 0), Vector3(-4, 0.5, 0), Vector3(0, 0.5, 4), Vector3(0, 0.5, -4), Vector3(3, 0.5, 3)]:  # (a house may stand in the way)
+		brute.global_position = mentor.global_position + off
+		if mentor.sees(brute.global_position):
+			break
 	brute.take_hit(9999, player.global_position, 0.0, "player")
 	await wait(5)
 	quests.check_now()

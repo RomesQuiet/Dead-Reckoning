@@ -13,6 +13,7 @@ func _ready() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color(0.07, 0.09, 0.13)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
@@ -32,6 +33,8 @@ func _ready() -> void:
 	_bar = ProgressBar.new()
 	_bar.max_value = 1.0
 	_bar.show_percentage = false
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar.custom_minimum_size = Vector2(520, 14)
 	box.add_child(_bar)
 	visible = false
@@ -43,6 +46,7 @@ func step(text: String, share: float) -> void:
 		for c: Node in get_children():
 			(c as Control).theme = get_tree().root.theme
 	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # the player grabs the mouse as it is built: give it back
 	_label.text = tr(text)
 	_bar.value = clampf(share, 0.0, 1.0)
 	if DisplayServer.get_name() != "headless":
@@ -51,3 +55,6 @@ func step(text: String, share: float) -> void:
 
 func done() -> void:
 	visible = false
+	var p := get_tree().get_first_node_in_group("player")
+	if p != null and not get_tree().paused:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # into the game: the mouse steers the camera again

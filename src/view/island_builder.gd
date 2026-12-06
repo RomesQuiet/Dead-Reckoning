@@ -16,8 +16,15 @@ func _ready() -> void:
 	build(Data.load_json(layout_path).get("props", []))
 
 
+var on_progress := Callable()  ## optional: called with 0..1 while building (the loading bar)
+
+
 func build(props: Array) -> void:
+	var done := 0
 	for p: Dictionary in props:
+		done += 1
+		if on_progress.is_valid() and done % 150 == 0:
+			on_progress.call(float(done) / props.size())
 		match p.type:
 			"island":
 				_island(p)

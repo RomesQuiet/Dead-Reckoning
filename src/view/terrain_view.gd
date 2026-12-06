@@ -38,7 +38,7 @@ var _patches := FastNoiseLite.new()  ## lighter / darker patches of ground (mead
 
 
 ## biomes: data/worldgen.json "biomes" (an island's "biome" picks one; none = plain green, no plants).
-func setup(islands: Array, biomes: Dictionary = {}) -> void:
+func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callable()) -> void:
 	terrain = Terrain.new(islands)
 	_patches.frequency = 1.0 / 45.0
 	for isl: Dictionary in islands:
@@ -54,6 +54,8 @@ func setup(islands: Array, biomes: Dictionary = {}) -> void:
 	for i in islands.size():
 		_far_view(i)
 		_water_view(i)
+		if progress.is_valid():
+			progress.call(float(i + 1) / islands.size())
 
 
 ## Rivers (a ribbon on each river's surface) and lakes (a disc at their level), with the sea's own material.
