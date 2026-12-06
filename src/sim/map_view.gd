@@ -105,3 +105,39 @@ func weight(edge: float) -> float:
 
 func _clamped(p: Vector2) -> Vector2:
 	return p.limit_length(SEA_R)
+
+
+## A round number near `target`: 1, 2 or 5 times a power of ten (scale bar, grid lines).
+static func nice_step(target: float) -> float:
+	var p := pow(10.0, floor(log(maxf(target, 1.0e-6)) / log(10.0)))
+	for m: float in [1.0, 2.0, 5.0, 10.0]:
+		if p * m >= target:
+			return p * m
+	return p * 10.0
+
+
+## "850 m" / "12.4 km" / "100 km".
+static func length_text(m: float) -> String:
+	if m < 1000.0:
+		return "%d m" % int(round(m))
+	var km := m / 1000.0
+	return "%.1f km" % km if km < 10.0 and absf(km - round(km)) > 0.05 else "%d km" % int(round(km))
+
+
+## Labels that fit: `asks` = [{rect: Rect2, prio: float}]; the highest priority goes first, a label that would cover
+## one already placed is dropped. Returns the accepted indices (in priority order), all inside `bounds`.
+static func place_labels(asks: Array, bounds: Rect2, pad: float = 2.0) -> Array:
+	var order := range(asks.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return asks[a].prio > asks[b].prio or (asks[a].prio == asks[b].prio and a < b))
+	var placed: Array[Rect2] = []
+	var out := []
+	for i: int in order:
+		var r: Rect2 = asks[i].rect
+		if not bounds.encloses(r):
+			continue
+		var fat := r.grow(pad)
+		if placed.any(func(o: Rect2) -> bool: return o.intersects(fat)):
+			continue
+		placed.append(r)
+		out.append(i)
+	return out

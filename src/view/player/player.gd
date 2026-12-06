@@ -121,6 +121,9 @@ var pirate_crew_name := ""
 var crew_standing := 0.0  ## your standing in that crew (its posts: data/order.json pirates.player_posts)
 var ship_class := "sloop"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
+var marks: Array = []  ## your flags on the map: [[x, z], ...] (at most MAX_MARKS, ADR-006)
+var waypoint := -1  ## which flag is the one you head for (-1 none): the map draws a route to it, the HUD points at it
+const MAX_MARKS := 40
 var ship_order: Dictionary = {}  ## a ship you ordered at a shipyard: {yard, ship, ready (game minute)}
 var job: Dictionary = {}  ## the job you're doing (src/view/errands.gd; saved via Errands.job_state)
 var indoors: Node3D = null  ## the house you're in (Errands.house_at), or null
@@ -752,7 +755,26 @@ func save_state() -> Dictionary:
 		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate()}
+		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint}
+
+
+## Flags on the map. Adding one makes it your waypoint; the oldest goes when there are too many.
+func add_mark(at: Vector2) -> void:
+	if marks.size() >= MAX_MARKS:
+		marks.pop_front()
+	marks.append([at.x, at.y])
+	waypoint = marks.size() - 1
+
+
+func remove_mark(i: int) -> void:
+	if i < 0 or i >= marks.size():
+		return
+	marks.remove_at(i)
+	waypoint = marks.size() - 1 if waypoint >= marks.size() or waypoint == i else (waypoint - 1 if waypoint > i else waypoint)
+
+
+func waypoint_pos() -> Variant:
+	return Vector3(marks[waypoint][0], 0.0, marks[waypoint][1]) if waypoint >= 0 and waypoint < marks.size() else null
 
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
@@ -813,6 +835,12 @@ func load_state(data: Dictionary) -> void:
 			if k is String and Order.cfg().upgrades.has(k):
 				upgrades[k] = clampi(int(Save.number(data.upgrades[k], 0)), 0, Order.cfg().upgrades[k].levels.size())
 	ship_order = data.get("ship_order") if data.get("ship_order") is Dictionary and data.ship_order.get("ship") is String and Order.cfg().ships.has(data.ship_order.ship) else {}
+	marks = []
+	if data.get("marks") is Array:
+		for m: Variant in data.marks:
+			if m is Array and m.size() == 2 and marks.size() < MAX_MARKS:
+				marks.append([clampf(Save.number(m[0], 0.0), -60000.0, 60000.0), clampf(Save.number(m[1], 0.0), -60000.0, 60000.0)])
+	waypoint = clampi(int(Save.number(data.get("waypoint"), -1.0)), -1, marks.size() - 1)
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:

@@ -72,5 +72,28 @@ func _initialize() -> void:
 	t0 = Time.get_ticks_msec()
 	var far := r.plan(Vector2(-18000, -15000), Vector2(16000, 14000), Vector2(0.7, 0.3))
 	_check(far.size() >= 2 and Time.get_ticks_msec() - t0 < 1500, "a route across the whole sea: %d ms" % (Time.get_ticks_msec() - t0))
+	# 2026-12-06: the sea is 100 km across: a route from one edge to the other, round an island in the way, and in a headwind
+	var far_islands: Array = [{"pos": [0.0, 0.0], "radius": 4000.0}, {"pos": [-30000.0, 500.0], "radius": 1800.0}]
+	var far_land := func(p: Vector2) -> bool:
+		for isl: Dictionary in far_islands:
+			if p.distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius):
+				return true
+		return false
+	var fr := SeaRoute.new(far_islands, far_land)
+	t0 = Time.get_ticks_msec()
+	var across := fr.plan(Vector2(-48000, 0), Vector2(48000, 0), Vector2(0, 1))
+	var far_ms := Time.get_ticks_msec() - t0
+	var far_dry := true
+	for i in range(1, across.size()):
+		for k in 40:
+			if far_land.call(across[i - 1].lerp(across[i], k / 40.0)):
+				far_dry = false
+	var far_len := 0.0
+	for i in range(1, across.size()):
+		far_len += across[i - 1].distance_to(across[i])
+	_check(across[0] == Vector2(-48000, 0) and across[across.size() - 1] == Vector2(48000, 0) and far_dry and far_len < 96000.0 * 1.3, "a route across the whole 100 km sea goes round the islands in the way (%.0f km, %d points, %d ms)" % [far_len / 1000.0, across.size(), far_ms])
+	t0 = Time.get_ticks_msec()
+	var head := fr.plan(Vector2(-48000, 0), Vector2(48000, 0), Vector2(-1, 0))  # the wind blows straight at the ship
+	_check(head.size() >= 3 and head[head.size() - 1] == Vector2(48000, 0), "into a headwind the long route still finds its way (%d points, %d ms)" % [head.size(), Time.get_ticks_msec() - t0])
 	print("RESULT: %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)

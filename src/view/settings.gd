@@ -10,7 +10,7 @@ const AI_QUALITY := ["auto", "high", "best", "off"]  ## (an old settings file sa
 const DEPTHS := ["off", "light", "deep"]
 const CROWDS := {"few": 6, "normal": 10, "many": 16}  ## islanders with a body near you (each costs frame rate)
 const TALK_CHOICES := ["few", "all", "off"]  ## few: only what fits right now (the rest you just say); off: you only type
-const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few"}
+const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid"}
 
 ## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
 ## asks first (src/view/menu/menu_ui.gd world_rows). Each save brings its own back (save_game.gd).
@@ -47,6 +47,8 @@ func load_file() -> void:
 			values.crowds = d.crowds
 		if d.get("talk_choices") in TALK_CHOICES:
 			values.talk_choices = d.talk_choices
+		if d.get("map_off") is String:
+			values.map_off = d.map_off  # the map layers you switched off (comma-separated, ADR-006)
 		if d.get("mouse_sensitivity") is float:
 			values.mouse_sensitivity = clampf(d.mouse_sensitivity, 0.0005, 0.01)
 		if d.get("volume") is float:

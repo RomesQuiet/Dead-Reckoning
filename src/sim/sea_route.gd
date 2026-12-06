@@ -7,9 +7,9 @@ extends RefCounted
 
 const Sailing := preload("res://src/sim/sailing.gd")
 const CELL := 160.0
-const EXTENT := 20800.0  ## the grid covers -EXTENT..EXTENT on x and z (the storm wall is inside)
+const EXTENT := 51000.0  ## the grid covers -EXTENT..EXTENT on x and z (the storm wall, 50.7 km, is inside; was 20.8 km before the bigger sea of 2026-12-06)
 const MIN_SPEED := 0.12  ## share of top speed straight into the wind (a ship can still claw its way, slowly)
-const MAX_EXPAND := 9000  ## A* gives up after this many cells (then: the straight line, pushed off land by the caller)
+const MAX_EXPAND := 45000  ## A* gives up after this many cells (then: the straight line, pushed off land by the caller)
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
 	Vector2i(2, 1), Vector2i(2, -1), Vector2i(-2, 1), Vector2i(-2, -1), Vector2i(1, 2), Vector2i(1, -2), Vector2i(-1, 2), Vector2i(-1, -2)]
 

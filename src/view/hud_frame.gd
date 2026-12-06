@@ -260,6 +260,9 @@ func _markers(player: Node3D) -> void:
 		return
 	for m: Dictionary in Quests.markers():
 		_marker(cam, player, m.pos + Vector3(0, 3.2, 0), str(m.name), true)
+	var wp: Variant = player.waypoint_pos()  # your flag on the map
+	if wp != null:
+		_marker(cam, player, (wp as Vector3) + Vector3(0, 3.2, 0), tr("Waypoint"), true)
 	for n: Node3D in get_tree().get_nodes_in_group("interactable"):
 		var d := Vector2(n.global_position.x - player.global_position.x, n.global_position.z - player.global_position.z).length()
 		if d < 10.0 and absf(n.global_position.y - player.global_position.y) < 2.5:
@@ -277,7 +280,12 @@ func _marker(cam: Camera3D, player: Node3D, pos: Vector3, label: String, mission
 	UiTheme.diamond(self, p, 9.0 if mission else 5.0, GOLD if mission else Color(GOLD, 0.75))
 	_ctext(_body() if not mission else _title(), p + Vector2(0, -16 if mission else -10), label, 20 if mission else 15, GOLD if mission else TEXT)
 	if mission:
-		_ctext(_body(), p + Vector2(0, 28), "%d m" % int(player.global_position.distance_to(pos)), 15, TEXT)
+		_ctext(_body(), p + Vector2(0, 28), _far(player.global_position.distance_to(pos)), 15, TEXT)
+
+
+## 850 m / 12.4 km.
+func _far(m: float) -> String:
+	return "%d m" % int(m) if m < 1000.0 else "%.1f km" % (m / 1000.0)
 
 
 ## A mission point off screen (or behind you): an arrow on the screen edge pointing the way, with the distance.
@@ -299,7 +307,7 @@ func _edge_arrow(player: Node3D, pos: Vector3, p: Vector2, behind: bool, label: 
 	draw_polyline(tri, UiTheme.INK, 1.5)
 	var inward := e - dir * 34.0
 	_ctext(_title(), inward + Vector2(0, -4), label, 18, GOLD)
-	_ctext(_body(), inward + Vector2(0, 14), "%d m" % int(player.global_position.distance_to(pos)), 15, TEXT)
+	_ctext(_body(), inward + Vector2(0, 14), _far(player.global_position.distance_to(pos)), 15, TEXT)
 
 
 # ---------------------------------------------------------------- bottom

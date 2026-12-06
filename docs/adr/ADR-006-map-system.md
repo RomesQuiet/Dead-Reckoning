@@ -1,6 +1,6 @@
 # ADR-006: Map system with continuous zoom
 
-Status: M-A BUILT (2026-12-06: camera, zoom, pan, bands 1-3 + street band, edge arrow to you, m-per-pixel readout); M-B..M-E still proposed (developer, 2026-12-06: "plan new map controls and dynamic zooming, more coherent, like a good map system, like Ubisoft's. Just plan.")
+Status: ALL FIVE MILESTONES BUILT (2026-12-06, developer: "build them all"): M-A camera, M-B labels + scale bar + grid, M-C flags + waypoint, M-D route + wind + layers, M-E relief (developer, 2026-12-06: "plan new map controls and dynamic zooming, more coherent, like a good map system, like Ubisoft's. Just plan.")
 
 ## Context
 The sea is now 100 km across (radius 50 km: islands 1.5x bigger, 2.5x further apart, cities up to 375 houses).
@@ -76,4 +76,11 @@ M-D route line + wind layer + layers menu | M-E relief texture + polish.
 - `src/sim/map_view.gd` (pure camera: `snap/focus/zoom_at/drag/pan/step`, `band()`, `weight(edge)`), test `tests/test_map_view.gd`.
 - `map_screen.gd`: the chart is a clipped child `Chart` (the page, frame and lists are drawn by the screen itself); opens on you at 25 m/px; wheel / Q / E / right stick / triggers zoom (wheel at the pointer), drag / WASD / left stick pan, Space centres, list picks fly there; islands drawn by rectangle (big ones stay when their middle is off screen); settlement dots, then names, then streets/walls/houses fade in by zoom; unvisited islands are silhouettes with "?" until the sea band is passed.
 - Actions in `input_setup.gd`: `map_pan_*`, `map_zoom_in/out`, `map_wheel_in/out`, `map_drag`, `map_center`. Probe `tests/probe_map.gd -- /abs/prefix`; `map.show_zoom(m)` sets a zoom for probes.
-- Not yet: scale bar, label collision/priority (M-B), marks/waypoint (M-C), route/wind/layers (M-D), relief (M-E).
+
+## Built since (M-B..M-E, 2026-12-06)
+- **M-B:** `MapView.place_labels` (highest priority wins, nothing overlaps, off-chart dropped), `nice_step`, `length_text`; scale bar (bottom-left), grid (nice steps >= 80 px, labelled in km E/W/N/S).
+- **M-C:** `player.marks` (max 40, oldest goes) + `waypoint`, saved in the player's save (tolerant: older saves just have none, so no Save.VERSION bump was needed). Right click / F / X plants a flag (on an old flag = takes it away), Tab = next flag (flies there). The HUD (`hud_frame._markers`) shows the waypoint like a mission point, distance in m/km.
+- **M-D:** route line from `world_gen.router` (wind-aware: tacks into the wind) to the waypoint, or to a visited place picked in the list; arrows along it, length + sailing time (route cost / 14 m/s, the same game-minute convention as fast travel). Layers menu (L): Marine places, Quests, People you met, Your flags, Ships in sight (only ships that exist = in sight), Route, Relief, Wind, Grid; the switched-off ones are `Settings.map_off` (default "wind,grid"). **Bug found on the way: `SeaRoute.EXTENT` was still 20.8 km: ships and routes beyond that were broken on the 100 km sea; now 51 km (`MAX_EXPAND` 45000); test_sea_route checks a 98 km route.**
+- **M-E:** `src/sim/relief.gd` (heights -> shaded Image: low green, mid brown, high pale; light from the NW) drawn over visited islands; the ground is sampled 250 points a frame (a sample costs ~45 us), nearest the chart's middle first, cached per world.
+- Probe: `tests/probe_map.gd -- /abs/prefix` (opening, whole sea with wind/grid/flags/route, island, streets).
+- Not done (ideas): relief saved between sessions, route cost shown per leg, marks with names, mission-board waypoints.

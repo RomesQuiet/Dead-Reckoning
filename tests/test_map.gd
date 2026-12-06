@@ -146,4 +146,92 @@ func run() -> void:
 	map.queue_redraw()
 	await wait(3)
 	check(map.view.band() == 0 and map.view.goal_center == Vector2.ZERO, "zoomed right out it shows the whole sea")
+	# M-C flags + M-D route and layers (ADR-006)
+	map.show_zoom(25.0)
+	await wait(2)
+	var spot := player.global_position
+	player.marks = []
+	player.waypoint = -1
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.pressed = true
+	click.position = chart.get_global_transform() * (chart.size * 0.5 + Vector2(120, -60))
+	map._unhandled_input(click)
+	check(player.marks.size() == 1 and player.waypoint == 0 and Vector2(player.marks[0][0], player.marks[0][1]).distance_to(map.view.to_world(chart.size * 0.5 + Vector2(120, -60))) < 0.01, "a right click plants a flag at the pointer and makes it your waypoint")
+	check(player.waypoint_pos() != null and (player.waypoint_pos() as Vector3).x == player.marks[0][0], "the HUD gets the waypoint's place")
+	map._unhandled_input(click)
+	check(player.marks.is_empty() and player.waypoint == -1 and player.waypoint_pos() == null, "clicking on a flag takes it away")
+	for k in 3:
+		click.position = chart.get_global_transform() * (chart.size * 0.5 + Vector2(40 * k, 100))
+		map._unhandled_input(click)
+	var tab := InputEventAction.new()
+	tab.action = "map_next_mark"
+	tab.pressed = true
+	map._unhandled_input(tab)
+	check(player.marks.size() == 3 and player.waypoint == 0 and map.view.goal_center.distance_to(Vector2(player.marks[0][0], player.marks[0][1])) < 0.01, "Tab makes the next flag the waypoint and flies there")
+	for k in 45:
+		player.add_mark(Vector2(k * 10.0, 0.0))
+	check(player.marks.size() == player.MAX_MARKS and player.waypoint == player.MAX_MARKS - 1, "at most %d flags: the oldest goes" % player.MAX_MARKS)
+	player.marks = []
+	player.waypoint = -1
+	# a flag out at sea: a route is drawn to it, with its length and time in today's wind
+	world.wind_locked = true
+	world.wind = Vector2(1, 0.3)
+	var out := Vector2(spot.x, spot.z) + Vector2(0, 2500)
+	player.add_mark(out)
+	map._route_dirty = true
+	map._refresh_route()
+	check(map._route.size() >= 2 and map._route[map._route.size() - 1].distance_to(out) < 1.0 and map._route[0].distance_to(Vector2(spot.x, spot.z)) < 1.0 and map._route_text.contains("km"), "a flag far out at sea gets a route to it: %s (%d points)" % [map._route_text, map._route.size()])
+	var upwind := Vector2(spot.x, spot.z) + Vector2(-3000, 0)  # (the wind blows to +x: this is straight into it)
+	player.add_mark(upwind)
+	map._refresh_route()
+	var direct: float = Vector2(spot.x, spot.z).distance_to(upwind)
+	var length := 0.0
+	for k in range(1, map._route.size()):
+		length += map._route[k - 1].distance_to(map._route[k])
+	check(length >= direct - 1.0, "into the wind the route tacks: %.0f m for %.0f m as the crow flies" % [length, direct])
+	player.marks = []
+	player.waypoint = -1
+	# saved with you
+	player.add_mark(Vector2(123.0, -456.0))
+	player.add_mark(Vector2(-7.0, 8.0))
+	player.waypoint = 0
+	saves.save_game()
+	player.marks = []
+	player.waypoint = -1
+	saves.load_game()
+	check(player.marks.size() == 2 and player.waypoint == 0 and player.marks[1][1] == 8.0, "flags and the waypoint survive save/load")
+	player.marks = []
+	player.waypoint = -1
+	# layers: switched in a menu, remembered in the settings
+	var settings: Node = root.get_node("Settings")
+	settings.values.map_off = "wind,grid"
+	check(map.layer("route") and not map.layer("grid"), "wind and grid are off by default, the rest on")
+	map.open()
+	var key_l := InputEventAction.new()
+	key_l.action = "map_layers"
+	key_l.pressed = true
+	map._unhandled_input(key_l)
+	check(map.layers_open and map.is_open(), "L opens the layers menu")
+	var accept := InputEventAction.new()
+	accept.action = "ui_accept"
+	accept.pressed = true
+	var first: String = map.LAYER_LIST[map._layer_sel][0]
+	var was: bool = map.layer(first)
+	map._unhandled_input(accept)
+	check(map.layer(first) != was and (first in String(settings.values.map_off).split(",")) == was, "Enter switches the picked layer and the setting remembers it")
+	map._unhandled_input(accept)
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	map._unhandled_input(esc)
+	check(not map.layers_open and map.is_open(), "Esc closes the layers menu, not the map")
+	# relief: an island you have been to gets its hill shading, a few rows a frame
+	var isl_place: Dictionary = map.places[3]
+	world.visited.append(isl_place.id)
+	for k in 400:
+		map._build_relief()
+		if map._relief.has(isl_place.name) and map._relief[isl_place.name].tex != null:
+			break
+	check(map._relief.has(isl_place.name) and map._relief[isl_place.name].tex != null, "a visited island's relief is built (%d x %d ground samples)" % [map._relief[isl_place.name].n, map._relief[isl_place.name].n])
 	map.close()

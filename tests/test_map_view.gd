@@ -2,6 +2,7 @@ extends SceneTree
 ## Pure test of src/sim/map_view.gd (ADR-006 M-A): the map's camera. Zoom keeps the point under the pointer, the
 ## farthest zoom fits the whole sea, the nearest stops, the camera never leaves the sea, bands and fades are right.
 const MapView := preload("res://src/sim/map_view.gd")
+const Relief := preload("res://src/sim/relief.gd")
 var _fails := 0
 
 
@@ -72,4 +73,30 @@ func _initialize() -> void:
 	g.snap(Vector2.ZERO, 30.0)
 	var w3 := g.weight(60.0)
 	_check(w1 == 0.0 and w3 == 1.0 and w2 > 0.0 and w2 < 1.0, "details fade in across a band edge (%.1f / %.2f / %.1f)" % [w1, w2, w3])
+	# M-B: round numbers, lengths, labels that never sit on top of each other
+	_check(MapView.nice_step(130.0) == 200.0 and MapView.nice_step(70.0) == 100.0 and MapView.nice_step(4300.0) == 5000.0 and MapView.nice_step(1.0) == 1.0, "nice steps are 1, 2 or 5 times a power of ten")
+	_check(MapView.length_text(850.0) == "850 m" and MapView.length_text(12400.0) == "12 km" and MapView.length_text(2500.0) == "2.5 km" and MapView.length_text(5000.0) == "5 km", "lengths read as 850 m / 2.5 km / 12 km (%s)" % MapView.length_text(12400.0))
+	var asks := [
+		{"rect": Rect2(10, 10, 60, 14), "prio": 20.0},
+		{"rect": Rect2(40, 12, 60, 14), "prio": 80.0},  # on top of the first, more important
+		{"rect": Rect2(200, 10, 60, 14), "prio": 5.0},
+		{"rect": Rect2(-30, 50, 60, 14), "prio": 99.0},  # half off the chart
+		{"rect": Rect2(10, 100, 60, 14), "prio": 5.0},
+		{"rect": Rect2(10, 100, 60, 14), "prio": 5.0}]  # the same spot, same rank: the first asked wins
+	var got := MapView.place_labels(asks, Rect2(0, 0, 400, 400))
+	_check(got == [1, 2, 4], "labels: the most important wins an overlap, off-chart ones and double bookings are dropped (%s)" % str(got))
+	# M-E: hill shading
+	var n := 9
+	var heights := PackedFloat32Array()
+	heights.resize(n * n)
+	for y in n:
+		for x in n:
+			heights[y * n + x] = maxf(60.0 - Vector2(x - 4, y - 4).length() * 14.0, -3.0)  # one round hill, sea at the corners
+	var img := Relief.build(heights, n, 10.0, 60.0)
+	var top := img.get_pixel(4, 4)
+	var nw := img.get_pixel(3, 4)  # the hill's west face looks at the light
+	var se := img.get_pixel(5, 4)
+	_check(img.get_pixel(0, 0).a == 0.0 and top.a > 0.0, "sea stays clear, land is drawn")
+	_check(nw.get_luminance() > se.get_luminance(), "the face towards the light (NW) is brighter than the one away (%.2f vs %.2f)" % [nw.get_luminance(), se.get_luminance()])
+	_check(Relief.color(55.0, 60.0, 0.5).get_luminance() > Relief.color(2.0, 60.0, 0.5).get_luminance(), "high ground is paler than the shore")
 	quit(1 if _fails > 0 else 0)

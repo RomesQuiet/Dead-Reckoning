@@ -59,6 +59,13 @@ func _enter_tree() -> void:
 	_add_axis_action("map_zoom_in", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_add_axis_action("map_zoom_out", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_add_button_action("map_center", JOY_BUTTON_RIGHT_STICK)
+	_add_mouse_action("map_mark", MOUSE_BUTTON_RIGHT)  # a flag: place one (or take it away if you click on it)
+	_add_key_action("map_mark", KEY_F)
+	_add_button_action("map_mark", JOY_BUTTON_X)
+	_add_key_action("map_next_mark", KEY_TAB)  # the next flag is your waypoint, and the chart flies to it
+	_add_button_action("map_next_mark", JOY_BUTTON_Y)
+	_add_key_action("map_layers", KEY_L)
+	_add_button_action("map_layers", JOY_BUTTON_LEFT_SHOULDER)
 	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
