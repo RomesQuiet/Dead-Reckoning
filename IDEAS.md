@@ -143,3 +143,5 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - **Islands of many sizes, almost deserted to a city island; many sizes of towns, villages, hamlets; the town grid GENERATED, not predefined** (2026-12-04, developer, plus "including the not done yet"). ✅ island size classes + deserted/city templates, settlement classes, grown street networks, walled + hill towns, walkable storeys, street names in directions + map zoom. Not yet: NPCs walking upstairs, flat roofs you can stand on, bridges/canals, a harbour district by the dock, town names in dialogue beyond the AI.
 
 - 2026-12-06 developer: terrain too low resolution -> detail noise + Mid/Fine visual rings (built). "Refine what the player can walk or not: the angle of the terrain" -> data/slopes.json + slope.gd (built: slow uphill, no sprint uphill, steep = wall, NPC routes avoid).
+
+- 2026-12-06 developer: "make the progress bar really reflect progress, and unblock the mouse in the loading screen" -> built (bar steps per island / prop batch / person; cursor free during loading, recaptured at the end).
