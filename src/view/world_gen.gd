@@ -682,6 +682,7 @@ func _process(delta: float) -> void:
 	_models_left = MODELS_PER_CHECK
 	_stream_people(player.global_position)
 	_sync_ships(player.global_position)
+	_fly_flags(player)
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
@@ -1065,3 +1066,106 @@ func _make_far_sea() -> void:
 	_far_sea.material_override = mat
 	_far_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_far_sea)
+
+
+# --- Flags (2026-12-06, developer: "recognizing ship and land by flags, seed generated"): src/sim/flags.gd designs ---
+const Flags := preload("res://src/sim/flags.gd")
+const FLAG_RANGE := 700.0  ## ships/poles within this get their flag hung (and re-checked: islands change hands)
+var _flag_tex := {}  ## key -> ImageTexture (one per flag in the world)
+
+
+## Whose flag an island flies: its ruler's (Ledger control), or its own when nobody rules it.
+func flag_key_of_island(island_name: String) -> String:
+	for r: Dictionary in ledger.values():
+		if r.name == island_name and politics.get("factions", {}).has(String(r.get("control", ""))):
+			return "faction:" + String(r.control)
+	return "island:" + island_name
+
+
+## Whose flag a ship flies: its faction's; a free pirate crew its own; anyone else (merchants, fishers) its home port's.
+func flag_key_of_ship(s: Node) -> String:
+	var e: Variant = s.get("entry")
+	if e is Dictionary and e.get("kind") == "pirate" and String(e.get("faction", "")) == "":
+		return "crew:%s" % str(e.get("id"))
+	var f: String = s.crew_faction() if s.has_method("crew_faction") else ""
+	if politics.get("factions", {}).has(f):
+		return "faction:" + f
+	return flag_key_of_island(s.crew_home() if s.has_method("crew_home") else "")
+
+
+func flag_design(key: String) -> Dictionary:
+	var id := key.get_slice(":", 1)
+	if key.begins_with("faction:") and politics.get("factions", {}).has(id):
+		var f: Dictionary = politics.factions[id]
+		return Flags.design(World.world_seed, key, String(f.get("kind", "island")), String(f.get("color", "")))
+	return Flags.design(World.world_seed, key, "crew" if key.begins_with("crew:") else "island")
+
+
+## What the flag is called once you know it.
+func flag_name(key: String) -> String:
+	var id := key.get_slice(":", 1)
+	if key.begins_with("faction:") and politics.get("factions", {}).has(id):
+		return String(politics.factions[id].get("name", id))
+	if key.begins_with("crew:") and order:
+		return String(order.CrewInfo(int(id)).get("name", tr("a pirate crew")))
+	return tr("%s (island)") % id
+
+
+func flag_texture(key: String) -> ImageTexture:
+	if not _flag_tex.has(key):
+		_flag_tex[key] = ImageTexture.create_from_image(Flags.image(flag_design(key)))
+	return _flag_tex[key]
+
+
+## Hang `key`'s flag at height `top` on `node` (replaces the one there): a 3:2 cloth along the node's length (z).
+func fly_flag(node: Node3D, key: String, top: float, width: float) -> void:
+	var cloth: MeshInstance3D = node.get_node_or_null("Flag")
+	if cloth == null:
+		cloth = MeshInstance3D.new()
+		cloth.name = "Flag"
+		var q := QuadMesh.new()
+		q.size = Vector2(width, width / 1.5)
+		cloth.mesh = q
+		cloth.rotation.y = PI / 2.0  # (a quad faces +z: turned, it streams back along the hull)
+		cloth.position = Vector3(0, top - width / 3.0, width / 2.0)
+		cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(cloth)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = flag_texture(key)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	cloth.material_override = m
+	node.set_meta("flying", key)
+
+
+## Every ship and pole near you flies the right flag (called twice a second).
+func _fly_flags(player: Node3D) -> void:
+	var at := player.global_position
+	for s: Node3D in get_tree().get_nodes_in_group("hull"):
+		if s.global_position.distance_to(at) < FLAG_RANGE:
+			var key := flag_key_of_ship(s)
+			if s.get_meta("flying", "") != key:
+				var r: float = s.hit_radius() if s.has_method("hit_radius") else 6.0
+				fly_flag(s, key, maxf(r * 1.6, 6.0), clampf(r * 0.35, 1.2, 5.0))
+	for pole: Node3D in get_tree().get_nodes_in_group("flagpole"):
+		if pole.global_position.distance_to(at) < FLAG_RANGE:
+			var k := String(pole.get_meta("flag_key", ""))
+			var key := k if k != "" else flag_key_of_island(island_on(pole.global_position))
+			if pole.get_meta("flying", "") != key:
+				var h := float(pole.get_meta("top", 7.0))
+				fly_flag(pole, key, h, clampf(h * 0.28, 1.6, 8.0))
+	var here := island_on(at)  # standing on an island: its people tell you whose flag that is
+	if here != "" and player.has_method("learn_flag"):
+		player.learn_flag(flag_key_of_island(here))
+
+
+## The flag of the ship you can see best: nearest one in view within FLAG_SIGHT (null = none).
+const FLAG_SIGHT := 450.0
+func flag_in_view(at: Vector3, cam: Camera3D) -> Node3D:
+	var best: Node3D = null
+	for s: Node3D in get_tree().get_nodes_in_group("hull"):
+		var d := s.global_position.distance_to(at)
+		if d < FLAG_SIGHT and s.has_meta("flying") and (cam == null or cam.is_position_in_frustum(s.global_position)) \
+				and (best == null or d < best.global_position.distance_to(at)) and not s.is_in_group("boat"):
+			best = s
+	return best

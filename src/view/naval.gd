@@ -103,8 +103,14 @@ func board(p: Node3D) -> bool:
 	if s == null or not fight.is_empty():
 		return false
 	if not s.can_board() and s.has_method("can_hail"):
+		var g := get_tree().get_first_node_in_group("world_gen")
+		if g:
+			p.learn_flag(g.flag_key_of_ship(s))
 		Errands.hail(s)  # ADR-005: a ship that isn't after you: talk to its captain (join the crew, the Marines)
 		return true
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen:
+		p.learn_flag(gen.flag_key_of_ship(s))  # face to face: you know whose flag that was now
 	s.on_boarded()  # the crime (merchant ships of the law) happens here, whatever comes next
 	if s.has_method("surrendered") and s.surrendered():
 		_prize(p, s)

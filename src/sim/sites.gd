@@ -261,7 +261,7 @@ class _Frame:
 
 	func flag(x: float, z: float, h: float) -> void:
 		var p := at(x, z)
-		out.append({"type": "flag", "name": _name("Flag"), "pos": [p.x, p.y], "y": y, "height": h, "color": BLUE})
+		out.append({"type": "flag", "name": _name("Flag"), "pos": [p.x, p.y], "y": y, "height": h, "color": BLUE, "key": "faction:navy"})
 
 	func cannon(x: float, z: float) -> void:
 		var p := at(x, z)

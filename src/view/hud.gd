@@ -66,6 +66,22 @@ func _place_tag() -> void:
 	l.grow_horizontal = Control.GROW_DIRECTION_END
 
 
+var _flag_text := ""
+
+
+## The ship flag in view: named if you know it, described if you don't (information rule).
+func _flag_line(gen: Node, player: Node) -> String:
+	if gen == null or not gen.has_method("flag_in_view"):
+		return ""
+	var s: Node3D = gen.flag_in_view(player.global_position, get_viewport().get_camera_3d())
+	if s == null:
+		return ""
+	var key: String = s.get_meta("flying")
+	if player.flags_known.has(key):
+		return tr("Flag: %s") % gen.flag_name(key)
+	return tr("Unknown flag: %s") % preload("res://src/sim/flags.gd").describe(gen.flag_design(key))
+
+
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
@@ -75,6 +91,7 @@ func _process(delta: float) -> void:
 		_where_left = 0.5
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		_where = gen.street_at(player.global_position) if gen and not player._boat else ""
+		_flag_text = _flag_line(gen, player)
 	var cam := get_viewport().get_camera_3d()
 	_under.visible = cam != null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1
 	var talkers: Array = player.talk_candidates()  # (once a frame: it looks through everyone loaded)
@@ -92,6 +109,8 @@ func _process(delta: float) -> void:
 		lines.append(status)
 	if player._boat:
 		lines.append(_sailing_text(player._boat) + _nav_text())
+	if _flag_text != "":
+		lines.append(_flag_text)
 	if SaveGame.message:
 		lines.append(SaveGame.message)
 	if SaveGame.data_problems:

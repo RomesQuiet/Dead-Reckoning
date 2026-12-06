@@ -122,6 +122,7 @@ var pirate_crew_name := ""
 var crew_standing := 0.0  ## your standing in that crew (its posts: data/order.json pirates.player_posts)
 var ship_class := "boat"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
+var flags_known := {"faction:navy": true, "faction:government": true}  ## flags you can name (info rule: learned on islands, by joining, by boarding)
 var marks: Array = []  ## your flags on the map: [[x, z], ...] (at most MAX_MARKS, ADR-006)
 var waypoint := -1  ## which flag is the one you head for (-1 none): the map draws a route to it, the HUD points at it
 const MAX_MARKS := 40
@@ -642,7 +643,13 @@ func change_reputation(faction_id: String, delta: float) -> void:
 
 
 ## Joins a faction (they took you in). The people here know at once; everyone else when word arrives.
+func learn_flag(key: String) -> void:
+	if key != "":
+		flags_known[key] = true
+
+
 func join_faction(faction_id: String) -> void:
+	learn_flag("faction:" + faction_id)
 	if faction_id in member_of:
 		return
 	member_of.append(faction_id)
@@ -766,7 +773,7 @@ func save_state() -> Dictionary:
 		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint}
+		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys()}
 
 
 ## Flags on the map. Adding one makes it your waypoint; the oldest goes when there are too many.
@@ -849,6 +856,11 @@ func load_state(data: Dictionary) -> void:
 				upgrades[k] = clampi(int(Save.number(data.upgrades[k], 0)), 0, Order.cfg().upgrades[k].levels.size())
 	ship_order = data.get("ship_order") if data.get("ship_order") is Dictionary and data.ship_order.get("ship") is String and Order.cfg().ships.has(data.ship_order.ship) else {}
 	marks = []
+	flags_known = {"faction:navy": true, "faction:government": true}
+	if data.get("flags_known") is Array:
+		for k: Variant in data.flags_known:
+			if k is String:
+				flags_known[k] = true
 	if data.get("marks") is Array:
 		for m: Variant in data.marks:
 			if m is Array and m.size() == 2 and marks.size() < MAX_MARKS:

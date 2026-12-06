@@ -249,6 +249,7 @@ func _dock(p: Dictionary) -> void:
 	body.set_meta("to", b)
 	body.set_meta("width", float(p.width))
 	_box(body, Vector3(p.width, 0.3, length), Vector3(0, DOCK_TOP - 0.15, 0), "#8b5a2b", true)
+	_pole(body, Vector3(-p.width / 2.0 + 0.2, DOCK_TOP, -length / 2.0 + 0.6), 7.0, "")  # whose harbour this is (world_gen flies the flag)
 	for k in 3:  # harbour clutter at the land end (data/assets.json "deco_dock"; none if no pack)
 		if posmod(hash([p.name, k]), 3) != 0:
 			Assets.place(body, "deco_dock", hash([p.name, k, 1]), Vector3(p.width / 2.0 - 0.35, DOCK_TOP, -length / 2.0 + 1.5 + k * 1.4), hash([p.name, k, 2]) % 360 * 0.0174)  # along one edge: the walkway stays clear
@@ -349,22 +350,32 @@ func _wall(p: Dictionary) -> void:
 	_box(body, Vector3(float(p.thick) + 0.3, 0.4, a.distance_to(b)), Vector3(0, h - 2.0 + 0.2, 0), p.color, false, "Rock058")  # the parapet
 
 
-## A Marine flag (ADR-005): a white pole, a blue flag with a white band (the Marines' colours).
+## A flagpole (ADR-005 sites, docks): world_gen hangs the right flag on it (its `flag_key` meta, else the island's ruler).
 func _flag(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], p.y, p.pos[1]), 0.0)
 	var h: float = p.height
-	var pole := CylinderMesh.new()
-	pole.top_radius = 0.08
-	pole.bottom_radius = 0.14
-	pole.height = h
-	_mesh(body, pole, Vector3(0, h / 2.0, 0), "#e8e8e8")
+	_pole(body, Vector3.ZERO, h, String(p.get("key", "")))
 	var shape := CylinderShape3D.new()
 	shape.radius = 0.2
 	shape.height = h
 	_shape(body, shape, Vector3(0, h / 2.0, 0))
-	var w := clampf(h * 0.28, 1.6, 8.0)
-	_box(body, Vector3(0.05, w * 0.62, w), Vector3(0, h - w * 0.35, w / 2.0), p.color, false)
-	_box(body, Vector3(0.07, w * 0.14, w), Vector3(0, h - w * 0.35, w / 2.0), "#f2f2f2", false)
+
+
+## The pole alone (looks only; group "flagpole", meta "top" = its height, "flag_key" = whose flag, "" = the island ruler's).
+func _pole(parent: Node3D, at: Vector3, h: float, key: String) -> Node3D:
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.08
+	pole.bottom_radius = 0.14
+	pole.height = h
+	var holder := Node3D.new()
+	holder.name = "Flagpole"
+	holder.position = at
+	holder.add_to_group("flagpole")
+	holder.set_meta("top", h)
+	holder.set_meta("flag_key", key)
+	parent.add_child(holder)
+	_mesh(holder, pole, Vector3(0, h / 2.0, 0), "#e8e8e8")
+	return holder
 
 
 ## A gun on a battery or a sea wall, facing the sea (data/assets.json "cannon"; a box barrel without a pack).
