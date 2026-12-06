@@ -2,13 +2,17 @@ extends Control
 signal closed  ## the game menu's Map tab comes back to the menu when this fires
 ## Map + fast travel (M2.1c). M / controller Back opens it (the world pauses). Shows every island (named once
 ## you've been there, grey before), you, your boat, and the people you've met where you last saw them.
-## Up/down picks a place, Enter travels there (places you've been only), E zooms, Esc / M closes.
+## Up/down picks a place (the chart flies there), Enter travels there (places you've been only), Esc / M closes.
+## The chart's camera is src/sim/map_view.gd (ADR-006): wheel / Q / E / right stick zoom, drag / WASD / left stick pan, Space centres on you.
 ## Rules: src/sim/atlas.gd. Visited places live in World.visited (saved).
 
 const Atlas := preload("res://src/sim/atlas.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
-const ZOOMS := [1.0, 20.0, 100.0, 300.0]  ## 1 = the whole sea; higher = closer around you (40+: streets of towns you've been to)
+const MapView := preload("res://src/sim/map_view.gd")
+const WHEEL_STEP := 0.8  ## one wheel notch = this much closer (or 1 / this farther)
+const ZOOM_RATE := 1.8  ## octaves per second with a key or the stick held
+const OPEN_MPP := 25.0  ## the chart opens on you at this zoom
 const TownPlan := preload("res://src/sim/town_plan.gd")
 ## The chart: a parchment-framed sea chart with a parchment page for the lists (ship's-log look, ui_theme.gd).
 const SEA := Color("#2f6a8a")
@@ -22,7 +26,9 @@ const ENEMY_RANGE := 30.0
 
 var places: Array = []
 var _selected := 0
-var _zoom := 0
+var view := MapView.new()  ## the chart's camera
+var _c: Control  ## the chart itself (clips what spills past its frame)
+var _dragging := false
 var _built_seed := -2
 var _check_left := 0.0
 var _note := ""  ## why travel failed, shown in the list
@@ -34,6 +40,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE  # (mouse events reach _unhandled_input: wheel zoom, drag)
+	_c = Control.new()
+	_c.name = "Chart"
+	_c.clip_contents = true
+	_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_c.draw.connect(_draw_chart)
+	add_child(_c)
 	add_to_group("map_screen")
 
 
@@ -69,7 +82,16 @@ func _refresh_places() -> void:
 func _process(delta: float) -> void:
 	_refresh_places()
 	if visible:
+		_fit_chart()
+		var pan := Input.get_vector("map_pan_left", "map_pan_right", "map_pan_up", "map_pan_down")
+		if pan != Vector2.ZERO:
+			view.pan(pan, delta)
+		var zoom := Input.get_axis("map_zoom_out", "map_zoom_in")
+		if zoom != 0.0:
+			view.zoom_at(view.size / 2.0, pow(0.5, zoom * ZOOM_RATE * delta))
+		view.step(delta)
 		queue_redraw()
+		_c.queue_redraw()
 		return
 	_check_left -= delta
 	if _check_left > 0.0 or get_tree().paused:
@@ -99,21 +121,71 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("map") or event.is_action_pressed("ui_cancel"):
 		close()
-	elif event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up"):
+	elif not event is InputEventJoypadMotion and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):  # (the left stick pans: only keys and the D-pad pick)
 		_selected = posmod(_selected + (1 if event.is_action_pressed("ui_down") else -1), places.size())
 		_note = ""
+		_fly_to(places[_selected])
 	elif event.is_action_pressed("ui_accept"):
 		_note = travel(places[_selected].id)
-	elif event.is_action_pressed("interact"):
-		_zoom = (_zoom + 1) % ZOOMS.size()
+	elif event.is_action_pressed("map_center"):
+		_center_on_player(-1.0)
+	elif event is InputEventMouseButton and (event.is_action_pressed("map_wheel_in") or event.is_action_pressed("map_wheel_out")):
+		var at := _chart_point(event.position)
+		if _over_chart(at):
+			view.zoom_at(at, WHEEL_STEP if event.is_action_pressed("map_wheel_in") else 1.0 / WHEEL_STEP)
+	elif event is InputEventMouseButton and event.is_action("map_drag"):
+		_dragging = event.is_pressed() and _over_chart(_chart_point((event as InputEventMouseButton).position))
+	elif event is InputEventMouseMotion and _dragging:
+		view.drag((event as InputEventMouseMotion).relative)
 	else:
 		return
 	get_viewport().set_input_as_handled()
 
 
+## Screen (viewport) point -> the chart's own pixels.
+func _chart_point(p: Vector2) -> Vector2:
+	return _c.get_global_transform().affine_inverse() * p
+
+
+func _over_chart(local: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, _c.size).has_point(local)
+
+
+func _fit_chart() -> void:
+	var r := _map_rect()
+	_c.position = r.position
+	_c.size = r.size
+	view.size = r.size
+
+
+func _player() -> Node3D:
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+
+## The camera on you (at `m` metres per pixel; -1 keeps the zoom).
+func _center_on_player(m: float) -> void:
+	var player := _player()
+	view.focus(Vector2(player.global_position.x, player.global_position.z) if player else Vector2.ZERO, m)
+
+
+## A place picked in the list: fly there, close enough to see the whole island (never farther out than now).
+func _fly_to(place: Dictionary) -> void:
+	view.focus(place.center, minf(view.goal_mpp, maxf(float(place.radius) * 2.6 / maxf(minf(view.size.x, view.size.y), 1.0), 6.0)))
+
+
+## Looks at you from `m` metres per pixel at once (the whole sea when m is big). Probes and tests use this.
+func show_zoom(m: float) -> void:
+	_fit_chart()
+	var player := _player()
+	view.snap(Vector2(player.global_position.x, player.global_position.z) if player and m < view.max_mpp() * 0.9 else Vector2.ZERO, m)
+
+
 func open() -> void:
 	_refresh_places()
 	_note = ""
+	_fit_chart()
+	var player := _player()
+	view.snap(Vector2(player.global_position.x, player.global_position.z) if player else Vector2.ZERO, OPEN_MPP)
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -200,78 +272,95 @@ func _map_rect() -> Rect2:
 	return Rect2(Vector2(20, 20), Vector2(size.y - 40, size.y - 40))
 
 
-## World (x, z) -> screen. Zoom 1 shows the whole sea; closer zooms centre on the player.
+## World (x, z) -> the chart's own pixels (the camera: view = src/sim/map_view.gd).
 func _to_screen(p: Vector2) -> Vector2:
-	var r := _map_rect()
-	var player := get_tree().get_first_node_in_group("player") as Node3D
-	var center := Vector2.ZERO
-	if ZOOMS[_zoom] > 1.0 and player:
-		center = Vector2(player.global_position.x, player.global_position.z)
-	var scale: float = r.size.x / (2.0 * 50700.0) * ZOOMS[_zoom]
-	return r.get_center() + (p - center) * scale
+	return view.to_screen(p)
 
 
+## The page: backdrop, paper frame, sea, the list page. The chart's contents are drawn by _draw_chart.
 func _draw() -> void:
 	var r := _map_rect()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.02, 0.7))
 	draw_rect(r.grow(10), PARCH)  # the chart's paper frame
 	draw_rect(r.grow(10), BRASS, false, 3.0)
-	draw_rect(r, SEA)
 	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), PARCH)  # the page for the lists
 	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), BRASS, false, 3.0)
-	draw_arc(_to_screen(Vector2.ZERO), 50500.0 * r.size.x / (2.0 * 50700.0) * ZOOMS[_zoom], 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
+	_draw_lists(get_theme_default_font(), Vector2(r.end.x + 30, 44))
+
+
+func _draw_chart() -> void:
+	var r := Rect2(Vector2.ZERO, _c.size)
+	var scale := view.scale()
+	_c.draw_rect(r, SEA)
+	_c.draw_arc(_to_screen(Vector2.ZERO), MapView.SEA_R * 0.996 * scale, 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
 	var font := get_theme_default_font()
-	var scale: float = r.size.x / (2.0 * 50700.0) * ZOOMS[_zoom]
+	var names := view.weight(MapView.BANDS[0] * 2.0)  # (every island's name shows up well before the towns do)
 	for i in places.size():
 		var p: Dictionary = places[i]
 		var c := _to_screen(p.center)
-		if not r.has_point(c):
+		var reach: float = float(p.radius) * scale
+		if not r.grow(reach + 4.0).has_point(c):
 			continue
 		var known: bool = p.id in World.visited
 		var fill := LAND if known else UNKNOWN
-		var gen := _gen()
 		if known and World.seen.get(p.id, {}).get("color", "") != "":
 			fill = Color(World.seen[p.id].color)  # who ruled it when you were last there
 		var coast := _coast_of(p.name) if known else PackedVector2Array()
-		if coast.size() >= 3 and p.radius * scale > 3.0:  # the real coastline, with its rivers and lakes
+		if coast.size() >= 3 and reach > 3.0:  # the real coastline, with its rivers and lakes
 			var pts := PackedVector2Array()
 			for v in coast:
 				pts.append(_to_screen(v))
-			draw_colored_polygon(pts, fill)
+			_c.draw_colored_polygon(pts, fill)
 			_draw_water(p.name)
 		else:
-			draw_circle(c, maxf(p.radius * scale, 3.0), fill)
+			_c.draw_circle(c, maxf(reach, 3.0), fill)
 		if i == _selected:
-			draw_arc(c, maxf(p.radius * scale, 3.0) + 4.0, 0, TAU, 32, Color.YELLOW, 2.0)
-		draw_string(font, c + Vector2(6, -6), p.name if known else "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+			_c.draw_arc(c, maxf(reach, 3.0) + 4.0, 0, TAU, 32, Color.YELLOW, 2.0)
+		if known or names > 0.0:
+			var at := c + Vector2(6, -6)
+			if reach > 40.0:  # big on screen: the name sits in the island, not off to one side
+				at = c + Vector2(-p.name.length() * 3.4, 4.0)
+			_c.draw_string(font, at, p.name if known else "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 1.0 if known else names))
 	_draw_towns(font, r, scale)
 	for npc: Node in get_tree().get_nodes_in_group("npc"):  # people you've met, where you last saw them
 		if npc.met() and npc.last_seen_minutes >= 0.0:
 			var s := _to_screen(Vector2(npc.last_seen_pos.x, npc.last_seen_pos.z))
 			if r.has_point(s):
-				draw_circle(s, 3.0, Color.ORANGE)
-				draw_string(font, s + Vector2(5, 12), npc.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
+				_c.draw_circle(s, 3.0, Color.ORANGE)
+				_c.draw_string(font, s + Vector2(5, 12), npc.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
 	for id: String in World.met_people:  # islanders you met whose body has gone: where you last saw them
 		var m: Dictionary = World.met_people[id]
 		var s := _to_screen(Vector2(m.x, m.z))
 		if r.has_point(s):
-			draw_circle(s, 3.0, Color.ORANGE)
-			draw_string(font, s + Vector2(5, 12), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
+			_c.draw_circle(s, 3.0, Color.ORANGE)
+			_c.draw_string(font, s + Vector2(5, 12), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.ORANGE)
 	for m: Dictionary in Quests.markers():  # where someone told you to go
 		var s := _to_screen(Vector2(m.pos.x, m.pos.z))
 		if r.has_point(s):
-			draw_line(s + Vector2(-6, -6), s + Vector2(6, 6), Color.YELLOW, 3.0)
-			draw_line(s + Vector2(-6, 6), s + Vector2(6, -6), Color.YELLOW, 3.0)
-			draw_string(font, s + Vector2(8, -6), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.YELLOW)
+			_c.draw_line(s + Vector2(-6, -6), s + Vector2(6, 6), Color.YELLOW, 3.0)
+			_c.draw_line(s + Vector2(-6, 6), s + Vector2(6, -6), Color.YELLOW, 3.0)
+			_c.draw_string(font, s + Vector2(8, -6), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.YELLOW)
 	var boat := get_tree().get_first_node_in_group("boat") as Node3D
 	if boat:
-		draw_circle(_to_screen(Vector2(boat.global_position.x, boat.global_position.z)), 4.0, Color("#8b5a2b"))
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+		_c.draw_circle(_to_screen(Vector2(boat.global_position.x, boat.global_position.z)), 4.0, Color("#8b5a2b"))
+	var player := _player()
 	if player:
 		var pp := _to_screen(Vector2(player.global_position.x, player.global_position.z))
-		draw_circle(pp, 5.0, Color.RED)
-		draw_string(font, pp + Vector2(7, 4), tr("You"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.RED)
-	_draw_lists(font, Vector2(r.end.x + 30, 44))
+		_edge_marker(r, pp, font)
+	_c.draw_string(font, Vector2(8, r.size.y - 8), tr("%s m per pixel") % ("%.1f" % view.mpp if view.mpp < 10.0 else str(int(view.mpp))), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.8))
+
+
+## You: a red dot; off the chart, an arrow on its edge pointing back at you (Space centres on you).
+func _edge_marker(r: Rect2, pp: Vector2, font: Font) -> void:
+	if r.grow(-10.0).has_point(pp):
+		_c.draw_circle(pp, 5.0, Color.RED)
+		_c.draw_string(font, pp + Vector2(7, 4), tr("You"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.RED)
+		return
+	var from := r.get_center()
+	var dir := (pp - from).normalized()
+	var tip := from + dir * (minf(r.size.x, r.size.y) / 2.0 - 14.0)
+	var side := dir.orthogonal() * 7.0
+	_c.draw_colored_polygon(PackedVector2Array([tip + dir * 8.0, tip - dir * 6.0 + side, tip - dir * 6.0 - side]), Color.RED)
 
 
 ## An island's coastline: from each of 72 directions, walk in from the sea to the first land.
@@ -302,7 +391,7 @@ func _coast_of(island_name: String) -> PackedVector2Array:
 func _draw_water(island_name: String) -> void:
 	var gen := _gen()
 	var blue := Color("#3f7fae")
-	var scale: float = _map_rect().size.x / (2.0 * 50700.0) * ZOOMS[_zoom]
+	var scale := view.scale()
 	for isl: Dictionary in gen.world.islands:
 		if isl.name != island_name:
 			continue
@@ -310,25 +399,31 @@ func _draw_water(island_name: String) -> void:
 			var line := PackedVector2Array()
 			for pt: Array in river.pts:
 				line.append(_to_screen(Vector2(pt[0], pt[1])))
-			draw_polyline(line, blue, maxf(float(river.pts[-1][3]) * scale, 1.5))
+			_c.draw_polyline(line, blue, maxf(float(river.pts[-1][3]) * scale, 1.5))
 		for lake: Dictionary in isl.get("lakes", []):
-			draw_circle(_to_screen(Vector2(lake.pos[0], lake.pos[1])), maxf(float(lake.r) * scale, 2.0), blue)
+			_c.draw_circle(_to_screen(Vector2(lake.pos[0], lake.pos[1])), maxf(float(lake.r) * scale, 2.0), blue)
 
 
 ## Close up, the islands you've been to show their settlements (names), and closer still their streets, walls and
 ## houses, with the street names (you've walked them: the signs told you). Never an island you haven't seen.
 func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
-	if ZOOMS[_zoom] < 20.0:
+	var dots := view.weight(MapView.BANDS[0])  # archipelago and closer: settlements appear as dots
+	if dots <= 0.0:
 		return
 	var gen := _gen()
 	if gen == null:
 		return
+	var seen_world := view.world_rect()
+	var labels := view.weight(MapView.BANDS[1] * 1.6)  # island band: their names
+	var streets := view.weight(MapView.BANDS[2])  # street band: streets, walls, houses
+	var street_names := view.weight(1.0)
 	for i in places.size():
 		var place: Dictionary = places[i]
-		if not place.id in World.visited or not _towns.has(place.name):
+		if not place.id in World.visited or not _towns.has(place.name) or not seen_world.grow(float(place.radius)).has_point(place.center):
 			continue
 		var layer: Dictionary = _towns[place.name]
-		if ZOOMS[_zoom] >= 100.0:
+		if streets > 0.0:
+			var tint := Color(1, 1, 1, streets)
 			for h: Dictionary in layer.houses:
 				var c := _to_screen(Vector2(h.pos[0], h.pos[1]))
 				if r.grow(20).has_point(c):
@@ -336,38 +431,44 @@ func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
 					var pts := PackedVector2Array()
 					for v in box:
 						pts.append(_to_screen(v))
-					draw_colored_polygon(pts, Color("#8a5a3a"))
+					_c.draw_colored_polygon(pts, Color("#8a5a3a") * tint)
 			var named := {}  # the longest piece of each street carries its name
 			for st: Dictionary in layer.streets:
 				var a := _to_screen(Vector2(st.from[0], st.from[1]))
 				var b := _to_screen(Vector2(st.to[0], st.to[1]))
 				if r.has_point(a) or r.has_point(b):
-					draw_line(a, b, PARCH, maxf(float(st.width) * scale, 1.5))
+					_c.draw_line(a, b, PARCH * tint, maxf(float(st.width) * scale, 1.5))
 					if not named.has(st.street) or a.distance_to(b) > named[st.street][1]:
 						named[st.street] = [(a + b) / 2.0, a.distance_to(b)]
 			for w: Dictionary in layer.walls:
 				var a := _to_screen(Vector2(w.from[0], w.from[1]))
 				var b := _to_screen(Vector2(w.to[0], w.to[1]))
 				if r.has_point(a) or r.has_point(b):
-					draw_line(a, b, Color("#3a3530"), maxf(float(w.thick) * scale, 2.0))
-			if ZOOMS[_zoom] >= 300.0:
+					_c.draw_line(a, b, Color("#3a3530") * tint, maxf(float(w.thick) * scale, 2.0))
+			if street_names > 0.0:
 				for street: String in named:
 					var at: Vector2 = named[street][0]
-					draw_string(font, at + Vector2(-street.length() * 2.6, 4), street, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
+					_c.draw_string(font, at + Vector2(-street.length() * 2.6, 4), street, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK * Color(1, 1, 1, street_names))
 		for isl: Dictionary in gen.world.islands:
 			if isl.name != place.name:
 				continue
 			for town: Dictionary in isl.get("towns", []):
 				var c := _to_screen(Vector2(town.pos[0], town.pos[1]))
-				if r.has_point(c) and town.get("name", "") != "":
-					var label := "%s (%s)" % [town.name, tr(String(town.get("rank", "")))]
-					draw_string(font, c + Vector2(-label.length() * 3.2, -float(town.radius) * scale - 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if ZOOMS[_zoom] < 100.0 else 16, Color.WHITE if ZOOMS[_zoom] < 100.0 else RUST)
+				if not r.has_point(c) or town.get("name", "") == "":
+					continue
+				if labels <= 0.0 or streets >= 1.0 and float(town.radius) * scale > 60.0:
+					_c.draw_circle(c, 3.0, Color(RUST, dots))  # (a dot until the name fits; right over a big town the streets say it)
+					continue
+				var label := "%s (%s)" % [town.name, tr(String(town.get("rank", "")))]
+				var ink := Color.WHITE.lerp(RUST, streets)
+				ink.a = labels
+				_c.draw_string(font, c + Vector2(-label.length() * 3.2, -float(town.radius) * scale - 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if streets < 0.5 else 16, ink)
 
 
 func _draw_lists(font: Font, at: Vector2) -> void:
 	var line := 22.0
 	var y := at.y
-	draw_string(font, Vector2(at.x, y), tr("PLACES  (Enter: travel, E: zoom, M: close)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RUST)
+	draw_string(font, Vector2(at.x, y), tr("PLACES  (Enter: travel, wheel/Q/E: zoom, WASD/drag: move, Space: centre, M: close)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RUST)
 	y += line
 	for i in places.size():
 		var p: Dictionary = places[i]

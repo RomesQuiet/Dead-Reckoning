@@ -162,13 +162,13 @@ func run() -> void:
 	main.get_node("HUD/CheatConsole").run("reveal")
 	var map := main.get_node("HUD/MapScreen")
 	map.open()
-	map._zoom = 0
+	map.show_zoom(130.0)
 	await wait(10)
 	await _snap("map_revealed_world")
-	map._zoom = 2
+	map.show_zoom(6.3)
 	await wait(10)
 	await _snap("map_zoom_island")
-	map._zoom = 3
+	map.show_zoom(1.0)
 	await wait(10)
 	await _snap("map_zoom_streets")
 	map.close()

@@ -1,6 +1,6 @@
-# ADR-006: Map system with continuous zoom (PLAN ONLY, nothing built yet)
+# ADR-006: Map system with continuous zoom
 
-Status: proposed (developer, 2026-12-06: "plan new map controls and dynamic zooming, more coherent, like a good map system, like Ubisoft's. Just plan.")
+Status: M-A BUILT (2026-12-06: camera, zoom, pan, bands 1-3 + street band, edge arrow to you, m-per-pixel readout); M-B..M-E still proposed (developer, 2026-12-06: "plan new map controls and dynamic zooming, more coherent, like a good map system, like Ubisoft's. Just plan.")
 
 ## Context
 The sea is now 100 km across (radius 50 km: islands 1.5x bigger, 2.5x further apart, cities up to 375 houses).
@@ -15,7 +15,7 @@ at another island, plan a route, or place a mark.
 | Action | Mouse + keyboard | Gamepad |
 |---|---|---|
 | Open / close | M, Esc closes | Back / B |
-| Pan | drag with left button, or WASD / arrows (speed grows when zoomed out) | left stick |
+| Pan | drag with left button, or WASD (same pixels per second at any zoom) | left stick |
 | Zoom | mouse wheel (towards the cursor) or Q / E | right stick up/down, or LT / RT |
 | Centre on you | Space | R3 |
 | Jump to the selected place | Enter on the list | A |
@@ -23,7 +23,7 @@ at another island, plan a route, or place a mark.
 | Cycle marks | Tab | Y |
 | Layers menu | L | LB |
 | Fast travel | confirm button on a visited place (as now) | A |
-Edge scrolling is NOT used (the pause menu eats the mouse). Keys come from ACTIONS in `input_setup.gd` only.
+Arrow keys / D-pad still pick places in the list (the chart flies to the pick), so they do not pan. Edge scrolling is NOT used (the pause menu eats the mouse). Keys come from ACTIONS in `input_setup.gd` only.
 
 ### Zoom
 - A single float `zoom` in log scale (`zoom = 2^k`), `k` smooth-lerped (0.15 s) to its target so wheel steps glide.
@@ -71,3 +71,9 @@ M-D route line + wind layer + layers menu | M-E relief texture + polish.
 ## Consequences
 - The world is 100 km wide, so every band must stay cheap (draw only what is on screen: islands culled by rectangle).
 - Needs `Save.VERSION` bump for marks. Interim (2026-12-06): `ZOOMS` rescaled to [1, 20, 100, 300] so the existing steps keep showing the same detail on the bigger sea.
+
+## Built so far (M-A, 2026-12-06)
+- `src/sim/map_view.gd` (pure camera: `snap/focus/zoom_at/drag/pan/step`, `band()`, `weight(edge)`), test `tests/test_map_view.gd`.
+- `map_screen.gd`: the chart is a clipped child `Chart` (the page, frame and lists are drawn by the screen itself); opens on you at 25 m/px; wheel / Q / E / right stick / triggers zoom (wheel at the pointer), drag / WASD / left stick pan, Space centres, list picks fly there; islands drawn by rectangle (big ones stay when their middle is off screen); settlement dots, then names, then streets/walls/houses fade in by zoom; unvisited islands are silhouettes with "?" until the sea band is passed.
+- Actions in `input_setup.gd`: `map_pan_*`, `map_zoom_in/out`, `map_wheel_in/out`, `map_drag`, `map_center`. Probe `tests/probe_map.gd -- /abs/prefix`; `map.show_zoom(m)` sets a zoom for probes.
+- Not yet: scale bar, label collision/priority (M-B), marks/waypoint (M-C), route/wind/layers (M-D), relief (M-E).

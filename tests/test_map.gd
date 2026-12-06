@@ -99,3 +99,51 @@ func run() -> void:
 	check(world.seen[target.id].population == real_pop, "...the map still shows what you saw, not what it is now (nobody told you)")
 	gen.ledger[target.id].population = real_pop
 
+
+	# The chart's camera (ADR-006 M-A): opens on you, the wheel zooms at the pointer, a drag moves it, the list flies, Space centres.
+	map.open()
+	await wait(3)
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	check(map.view.goal_center.distance_to(here) < 0.01 and map.view.goal_mpp == map.OPEN_MPP, "the map opens centred on you (%.0f m per pixel)" % map.view.goal_mpp)
+	var chart: Control = map.get_node("Chart")
+	var over := chart.get_global_transform() * (chart.size * 0.75)  # a point in the chart's lower right
+	var under: Vector2 = map.view.to_world(chart.size * 0.75)
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = over
+	map._unhandled_input(wheel)
+	map.view.step(5.0)
+	check(map.view.mpp < map.OPEN_MPP and map.view.to_world(chart.size * 0.75).distance_to(under) < 0.05, "the wheel zooms in at the pointer (%.1f m per pixel, the spot under it stays put)" % map.view.mpp)
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = over
+	map._unhandled_input(down)
+	var move := InputEventMouseMotion.new()
+	move.position = over + Vector2(50, 0)
+	move.relative = Vector2(50, 0)
+	var c0: Vector2 = map.view.center
+	map._unhandled_input(move)
+	check(is_equal_approx(c0.x - map.view.center.x, 50.0 * map.view.mpp), "dragging 50 px moves the map with the pointer")
+	down.pressed = false
+	map._unhandled_input(down)
+	map._unhandled_input(move)
+	check(is_equal_approx(c0.x - map.view.center.x, 50.0 * map.view.mpp), "letting go ends the drag")
+	var far_place: Dictionary = map.places[map.places.size() - 1]
+	map._selected = map.places.size() - 2
+	var key_down := InputEventAction.new()
+	key_down.action = "ui_down"
+	key_down.pressed = true
+	map._unhandled_input(key_down)
+	check(map.view.goal_center.distance_to(far_place.center) < 0.01, "picking a place in the list flies the chart to it (%s)" % far_place.name)
+	var space := InputEventAction.new()
+	space.action = "map_center"
+	space.pressed = true
+	map._unhandled_input(space)
+	check(map.view.goal_center.distance_to(Vector2(player.global_position.x, player.global_position.z)) < 0.01, "Space brings the chart back to you")
+	map.show_zoom(1.0e9)
+	map.queue_redraw()
+	await wait(3)
+	check(map.view.band() == 0 and map.view.goal_center == Vector2.ZERO, "zoomed right out it shows the whole sea")
+	map.close()

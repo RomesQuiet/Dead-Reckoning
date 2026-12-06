@@ -39,6 +39,26 @@ func _enter_tree() -> void:
 	_add_key_action("console", KEY_F1)  # ...and F1: many keyboards (Portuguese) have no plain backtick key
 	_add_key_action("tab_prev", KEY_Q)  # game menu: previous / next page (the world is paused there, so Q and E are free)
 	_add_key_action("tab_next", KEY_E)
+	# The map (ADR-006): the world is paused while it is open, so these share keys with the game's own.
+	_add_key_action("map_pan_up", KEY_W)
+	_add_key_action("map_pan_down", KEY_S)
+	_add_key_action("map_pan_left", KEY_A)
+	_add_key_action("map_pan_right", KEY_D)
+	_add_key_action("map_zoom_in", KEY_E)
+	_add_key_action("map_zoom_out", KEY_Q)
+	_add_key_action("map_center", KEY_SPACE)
+	_add_mouse_action("map_wheel_in", MOUSE_BUTTON_WHEEL_UP)
+	_add_mouse_action("map_wheel_out", MOUSE_BUTTON_WHEEL_DOWN)
+	_add_mouse_action("map_drag", MOUSE_BUTTON_LEFT)
+	_add_axis_action("map_pan_up", JOY_AXIS_LEFT_Y, -1.0)
+	_add_axis_action("map_pan_down", JOY_AXIS_LEFT_Y, 1.0)
+	_add_axis_action("map_pan_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_axis_action("map_pan_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_axis_action("map_zoom_in", JOY_AXIS_RIGHT_Y, -1.0)
+	_add_axis_action("map_zoom_out", JOY_AXIS_RIGHT_Y, 1.0)
+	_add_axis_action("map_zoom_in", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_add_axis_action("map_zoom_out", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_button_action("map_center", JOY_BUTTON_RIGHT_STICK)
 	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd

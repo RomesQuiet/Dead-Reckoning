@@ -76,7 +76,7 @@ func run() -> void:
 	root.get_node("World").visited.append(place_id)
 	map.open()
 	for z in [2, 3]:
-		map._zoom = z
+		map.show_zoom(6.3 if z == 2 else 1.0)
 		map.queue_redraw()
 		await wait(10)
 		root.get_texture().get_image().save_png("%s_map%d.png" % [prefix, z])
