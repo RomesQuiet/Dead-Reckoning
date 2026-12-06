@@ -67,15 +67,17 @@
 		"_hunt_bounty": "a vice-admiral hunts a known crew whose captain's bounty is at least this, within its islands' reach",
 		"war_chance_per_year": 0.15
 	},
+	"_ships": "Real age-of-sail sizes (2026-12-06): boat = a 7 m sailing launch with swivel guns (your first boat); sloop ~20 m, cutter ~18 m, brig ~30 m, frigate ~45 m, 4th-rate warship ~48 m, galleon ~45 m (short, tall castles), man-of-war = HMS Victory: 69 m, 100 guns, 800 men. Speeds stay game speeds.",
 	"ships": {
 		"dinghy": {"label": "Fishing boat", "length": 6, "hull": 24, "guns": 0, "crew": 2, "speed": 0.7, "price": 3000, "build_days": 2, "slot": "boat_fishing"},
-		"sloop": {"label": "Sloop", "length": 7, "hull": 100, "guns": 6, "crew": 10, "speed": 1.0, "price": 12000, "build_days": 4, "slot": "pirate_sloop", "player": "sloop"},
-		"cutter": {"label": "Cutter", "length": 14, "hull": 160, "guns": 4, "crew": 25, "speed": 1.05, "price": 60000, "build_days": 7, "slot": "marine_cutter", "player": "cutter"},
-		"brig": {"label": "Brig", "length": 22, "hull": 260, "guns": 10, "crew": 45, "speed": 0.95, "price": 250000, "build_days": 14, "slot": "pirate_brig", "player": "brig"},
-		"frigate": {"label": "Frigate", "length": 32, "hull": 420, "guns": 20, "crew": 90, "speed": 0.92, "price": 1200000, "build_days": 25, "slot": "pirate_frigate", "player": "frigate"},
-		"warship": {"label": "Warship", "length": 48, "hull": 700, "guns": 36, "crew": 250, "speed": 0.85, "price": 6000000, "build_days": 45, "slot": "marine_warship"},
-		"galleon": {"label": "Galleon", "length": 52, "hull": 800, "guns": 40, "crew": 200, "speed": 0.8, "price": 8000000, "build_days": 50, "slot": "pirate_galleon"},
-		"man_of_war": {"label": "Man-of-war", "length": 70, "hull": 1200, "guns": 64, "crew": 600, "speed": 0.78, "price": 20000000, "build_days": 80, "slot": "marine_man_of_war"}
+		"boat": {"label": "Sailing boat", "length": 7, "hull": 100, "guns": 4, "crew": 4, "speed": 1.0, "price": 12000, "build_days": 3, "slot": "boat_player", "player": "boat"},
+		"sloop": {"label": "Sloop", "length": 20, "hull": 200, "guns": 10, "crew": 60, "speed": 1.0, "price": 45000, "build_days": 6, "slot": "pirate_sloop", "player": "sloop"},
+		"cutter": {"label": "Cutter", "length": 18, "hull": 180, "guns": 10, "crew": 50, "speed": 1.05, "price": 60000, "build_days": 7, "slot": "marine_cutter", "player": "cutter"},
+		"brig": {"label": "Brig", "length": 30, "hull": 300, "guns": 16, "crew": 100, "speed": 0.95, "price": 250000, "build_days": 14, "slot": "pirate_brig", "player": "brig"},
+		"frigate": {"label": "Frigate", "length": 45, "hull": 500, "guns": 36, "crew": 280, "speed": 0.92, "price": 1200000, "build_days": 25, "slot": "pirate_frigate", "player": "frigate"},
+		"warship": {"label": "Warship", "length": 48, "hull": 700, "guns": 50, "crew": 350, "speed": 0.85, "price": 6000000, "build_days": 45, "slot": "marine_warship"},
+		"galleon": {"label": "Galleon", "length": 45, "hull": 750, "guns": 40, "crew": 300, "speed": 0.8, "price": 8000000, "build_days": 50, "slot": "pirate_galleon"},
+		"man_of_war": {"label": "Man-of-war", "length": 69, "hull": 1200, "guns": 100, "crew": 800, "speed": 0.78, "price": 20000000, "build_days": 80, "slot": "marine_man_of_war"}
 	},
 	"ship_speed": 6.0,
 	"_ship_speed": "metres per game minute of a ship with speed 1.0 on an average course (the sim's voyage times)",

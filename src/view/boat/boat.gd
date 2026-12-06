@@ -15,7 +15,7 @@ const STORM_DAMAGE := 4.0  ## hull per second inside the storm
 
 var stats: Dictionary = Data.load_json("res://data/boats/sloop.json")
 const Order := preload("res://src/sim/order.gd")
-var ship_class := "sloop"  ## ADR-005: bought at a shipyard (data/order.json ships); apply_class() refits the boat
+var ship_class := "boat"  ## ADR-005: bought at a shipyard (data/order.json ships); apply_class() refits the boat
 var guns := 6
 var gun_damage := 1.0
 var _base: Dictionary = {}
@@ -236,18 +236,18 @@ func apply_class(cls: String, levels: Dictionary) -> void:
 	var seat := get_node_or_null("Seat") as Node3D
 	if seat:
 		seat.position.z = aft + 0.55
-		seat.position.y = 0.3 + (0.0 if cls == "sloop" else length * 0.03)
+		seat.position.y = 0.3 + (0.0 if cls == "boat" else length * 0.03)
 	var wp := get_node_or_null("WheelPost") as Node3D
 	if wp:
 		wp.position.z = aft
-		wp.position.y = 0.55 + (0.0 if cls == "sloop" else length * 0.03)
+		wp.position.y = 0.55 + (0.0 if cls == "boat" else length * 0.03)
 	if _wheel:
-		_wheel.position = Vector3(0, 1.15 + (0.0 if cls == "sloop" else length * 0.03), aft - 0.05)
+		_wheel.position = Vector3(0, 1.15 + (0.0 if cls == "boat" else length * 0.03), aft - 0.05)
 	var dressed := _model.get_node_or_null("Model")
 	if dressed:
 		_model.remove_child(dressed)
 		dressed.queue_free()
-	preload("res://src/view/assets.gd").dress(_model, "boat_player" if cls == "sloop" else "pirate_" + cls, 0)
+	preload("res://src/view/assets.gd").dress(_model, "boat_player" if cls == "boat" else "pirate_" + cls, 0)
 	_real_sail = _find_real_sail()
 	_real_sail_home = _real_sail.position if _real_sail else Vector3.ZERO
 

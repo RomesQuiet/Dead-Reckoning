@@ -5,7 +5,7 @@
 			"files": [
 				"res://assets/models/quaternius_ships/sail_ship.fbx"
 			],
-			"length": 22.0,
+			"length": 28.0,
 			"y": -2.2,
 			"center": true,
 			"yaw": 180.0
@@ -23,7 +23,7 @@
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
-			"length": 26.0,
+			"length": 32.0,
 			"y": -0.4,
 			"yaw": 180.0
 		},
@@ -212,64 +212,64 @@
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
 			],
-			"length": 10.0,
-			"y": -0.52,
+			"length": 20.0,
+			"y": -0.64,
 			"yaw": 180.0
 		},
 		"marine_sloop": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-small.glb"
 			],
-			"length": 10.0,
-			"y": -0.52,
+			"length": 20.0,
+			"y": -0.64,
 			"yaw": 180.0
 		},
 		"pirate_cutter": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
 			],
-			"length": 14.0,
-			"y": -0.5680000000000001,
+			"length": 18.0,
+			"y": -0.616,
 			"yaw": 180.0
 		},
 		"marine_cutter": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-small.glb"
 			],
-			"length": 14.0,
-			"y": -0.5680000000000001,
+			"length": 18.0,
+			"y": -0.616,
 			"yaw": 180.0
 		},
 		"pirate_brig": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-medium.glb"
 			],
-			"length": 22.0,
-			"y": -0.664,
+			"length": 30.0,
+			"y": -0.76,
 			"yaw": 180.0
 		},
 		"marine_brig": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-medium.glb"
 			],
-			"length": 22.0,
-			"y": -0.664,
+			"length": 30.0,
+			"y": -0.76,
 			"yaw": 180.0
 		},
 		"pirate_frigate": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
 			],
-			"length": 32.0,
-			"y": -0.784,
+			"length": 45.0,
+			"y": -0.94,
 			"yaw": 180.0
 		},
 		"marine_frigate": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
-			"length": 32.0,
-			"y": -0.784,
+			"length": 45.0,
+			"y": -0.94,
 			"yaw": 180.0
 		},
 		"pirate_warship": {
@@ -277,7 +277,7 @@
 				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
 			],
 			"length": 48.0,
-			"y": -0.9760000000000001,
+			"y": -0.976,
 			"yaw": 180.0
 		},
 		"marine_warship": {
@@ -285,39 +285,39 @@
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
 			"length": 48.0,
-			"y": -0.9760000000000001,
+			"y": -0.976,
 			"yaw": 180.0
 		},
 		"pirate_galleon": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
 			],
-			"length": 52.0,
-			"y": -1.024,
+			"length": 45.0,
+			"y": -0.94,
 			"yaw": 180.0
 		},
 		"marine_galleon": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
-			"length": 52.0,
-			"y": -1.024,
+			"length": 45.0,
+			"y": -0.94,
 			"yaw": 180.0
 		},
 		"pirate_man_of_war": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
 			],
-			"length": 70.0,
-			"y": -1.24,
+			"length": 69.0,
+			"y": -1.228,
 			"yaw": 180.0
 		},
 		"marine_man_of_war": {
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
-			"length": 70.0,
-			"y": -1.24,
+			"length": 69.0,
+			"y": -1.228,
 			"yaw": 180.0
 		}
 	},

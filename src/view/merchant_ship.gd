@@ -71,7 +71,7 @@ func _place() -> void:
 # ---------------------------------------------------------------- ADR-002: fights
 
 func hit_radius() -> float:
-	return 10.0
+	return 12.5  # a 28 m merchant brig (real size, 2026-12-06)
 
 
 ## Its speed over the sea (m per real second: 1 game minute each), for gunners to lead it. Zero while held.

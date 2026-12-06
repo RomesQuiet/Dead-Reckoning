@@ -122,7 +122,7 @@ func _grapple(p: Node3D, s: Node3D) -> void:
 	deck.global_transform = Transform3D(s.global_basis, s.global_position + Vector3.UP * 2.0)  # real-scale deck height
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(6.5, 0.4, 18.0)  # a 22 m ship's deck
+	box.size = Vector3(7.0, 0.4, 24.0)  # a 28 m merchant's deck
 	shape.shape = box
 	deck.add_child(shape)
 	# The crew are real people from the ship's home port (the population): names, traits, families, memories. They

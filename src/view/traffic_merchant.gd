@@ -20,7 +20,7 @@ func _ready() -> void:
 	body.name = "Solid"
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(5.0, 4.0, 18.0)
+	box.size = Vector3(7.0, 4.0, 24.0)  # a 28 m merchant: 7 m beam
 	shape.shape = box
 	shape.position.y = 1.0
 	body.add_child(shape)

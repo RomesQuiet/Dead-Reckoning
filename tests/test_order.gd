@@ -175,6 +175,14 @@ func run() -> void:
 	player.upgrades = {}
 	player.load_state(pst)
 	check(player.ship_class == "cutter" and player.upgrades.get("sails", 0) == 1, "your ship class and upgrades are saved")
+	var old_save := pst.duplicate()
+	old_save.erase("save_ships")
+	old_save.ship_class = "sloop"
+	player.load_state(old_save)
+	var old_class: String = player.ship_class
+	pst.ship_class = "sloop"
+	player.load_state(pst)
+	check(old_class == "boat" and player.ship_class == "sloop" and Order.ship("boat").length < 10 and Order.ship("sloop").length >= 18, "a save from before real ship sizes keeps its 7 m starter boat; a real sloop (%d m) stays one" % Order.ship("sloop").length)
 
 
 func _texts(n: Node) -> String:

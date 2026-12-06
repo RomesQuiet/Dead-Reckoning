@@ -120,7 +120,7 @@ var marine_post := ""  ## your Marine post from Lieutenant up ("" = none yet: th
 var pirate_crew := -1  ## the world-order crew you sail with (-1 = none): its ships don't attack you
 var pirate_crew_name := ""
 var crew_standing := 0.0  ## your standing in that crew (its posts: data/order.json pirates.player_posts)
-var ship_class := "sloop"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
+var ship_class := "boat"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
 var marks: Array = []  ## your flags on the map: [[x, z], ...] (at most MAX_MARKS, ADR-006)
 var waypoint := -1  ## which flag is the one you head for (-1 none): the map draws a route to it, the HUD points at it
@@ -760,7 +760,7 @@ func train(foe: float) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
+	return {"save_ships": 2, "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
 		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
@@ -839,7 +839,9 @@ func load_state(data: Dictionary) -> void:
 	pirate_crew = int(Save.number(data.get("pirate_crew"), -1.0))
 	pirate_crew_name = data.get("pirate_crew_name") if data.get("pirate_crew_name") is String else ""
 	crew_standing = Save.number(data.get("crew_standing"), 0.0)
-	ship_class = data.get("ship_class") if data.get("ship_class") is String and Order.cfg().ships.get(data.ship_class, {}).has("player") else "sloop"
+	ship_class = data.get("ship_class") if data.get("ship_class") is String and Order.cfg().ships.get(data.ship_class, {}).has("player") else "boat"
+	if ship_class == "sloop" and data.get("save_ships", 0) < 2:
+		ship_class = "boat"  # saves before 2026-12-06 called the 7 m starter a "sloop" (the real sloop is a 20 m ship now)
 	upgrades = {}
 	if data.get("upgrades") is Dictionary:
 		for k: Variant in data.upgrades:

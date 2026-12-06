@@ -24,7 +24,7 @@ func _ready() -> void:
 
 
 func hit_radius() -> float:
-	return 12.0
+	return 14.5  # a 32 m sloop-of-war
 
 
 func can_board() -> bool:
