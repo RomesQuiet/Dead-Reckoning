@@ -414,7 +414,7 @@ static func _place(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary
 		var front := Vector2(sin(deg_to_rad(lot.rot)), cos(deg_to_rad(lot.rot)))
 		var door := _corners(lot.p + front * (lot.d / 2.0 + 1.7), 3.0, 3.2, lot.rot)  # the space before the door stays free
 		if _on_street(box, lot.p, _nearby(grid, segs, lot.p, lot.p, 12.0)) or taken.any(func(o: Dictionary) -> bool:
-				return o.p.distance_to(lot.p) < 21.0 and (_overlap(o.box, box) or _overlap(o.door, box) or _overlap(o.box, door))):
+				return o.p.distance_to(lot.p) < 30.0 and (_overlap(o.box, box) or _overlap(o.door, box) or _overlap(o.box, door))):
 			continue
 		taken.append({"p": lot.p, "box": box, "door": door})
 		var height: float = floor_h * lot.floors + (0.4 if lot.floors > 1 else 0.6)
@@ -539,7 +539,14 @@ static func _corners(p: Vector2, w: float, d: float, rot_deg: float) -> PackedVe
 
 
 ## Two rectangles overlap unless one of their edge directions separates them (separating axis test).
-static func _overlap(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+static func _overlap(a0: PackedVector2Array, b0: PackedVector2Array) -> bool:
+	var origin := a0[0]  # (measure from one corner: 32-bit numbers 37 km out are only good to ~4 mm, enough to flip a 0.3 m test)
+	var a := PackedVector2Array()
+	var b := PackedVector2Array()
+	for v in a0:
+		a.append(v - origin)
+	for v in b0:
+		b.append(v - origin)
 	for poly: PackedVector2Array in [a, b]:
 		for k in 2:
 			var axis := (poly[k + 1] - poly[k]).normalized()

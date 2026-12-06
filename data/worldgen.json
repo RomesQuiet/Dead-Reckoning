@@ -11,8 +11,8 @@
 		0.14
 	],
 	"dock_length": 40,
-	"gap": 150,
-	"world_radius": 20000,
+	"gap": 375,
+	"world_radius": 50000,
 	"reserved": [
 		[
 			40,
@@ -355,7 +355,7 @@
 			"town": {
 				"houses": [
 					60,
-					150
+					375
 				],
 				"people": [
 					40,
@@ -1273,7 +1273,7 @@
 		"city": {
 			"population": [
 				8000,
-				20000
+				50000
 			],
 			"food_per_person": [
 				0.7,
@@ -2236,36 +2236,36 @@
 	"island_sizes": {
 		"islet": {
 			"radius": [
-				300,
-				600
+				450,
+				900
 			],
 			"weight": 1
 		},
 		"small": {
 			"radius": [
-				600,
-				1200
+				900,
+				1800
 			],
 			"weight": 2
 		},
 		"medium": {
 			"radius": [
-				1200,
-				2000
+				1800,
+				3000
 			],
 			"weight": 3
 		},
 		"large": {
 			"radius": [
-				2000,
-				3000
+				3000,
+				4500
 			],
 			"weight": 3
 		},
 		"huge": {
 			"radius": [
-				3000,
-				4200
+				4500,
+				6300
 			],
 			"weight": 2
 		}

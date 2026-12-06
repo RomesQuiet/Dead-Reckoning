@@ -4,12 +4,12 @@ extends CharacterBody3D
 ## Rules: src/sim/sailing.gd. Stats: data/boats/sloop.json. Wind: World autoload.
 ## Physics height is locked (flat water); the model sits still on it (no bobbing: it confused navigation).
 
-const WORLD_RADIUS := 20700.0  ## keep boats in the sea the islands are in (data/worldgen.json world_radius + margin)
+const WORLD_RADIUS := 50700.0  ## keep boats in the sea the islands are in (data/worldgen.json world_radius + margin)
 const Save := preload("res://src/sim/save.gd")
 const Data := preload("res://src/sim/data.gd")
 const Sailing := preload("res://src/sim/sailing.gd")
 const Sfx := preload("res://src/view/sfx.gd")
-const STORM_START := 20300.0  ## the storm wall: from here the boat is pushed back and battered (world_gen.gd draws it)
+const STORM_START := 50300.0  ## the storm wall: from here the boat is pushed back and battered (world_gen.gd draws it)
 const STORM_PUSH := 18.0  ## m/s of push back at the wall's heart
 const STORM_DAMAGE := 4.0  ## hull per second inside the storm
 

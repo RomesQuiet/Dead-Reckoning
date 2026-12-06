@@ -8,7 +8,7 @@ signal closed  ## the game menu's Map tab comes back to the menu when this fires
 const Atlas := preload("res://src/sim/atlas.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
-const ZOOMS := [1.0, 8.0, 40.0, 120.0]  ## 1 = the whole sea; higher = closer around you (40+: streets of towns you've been to)
+const ZOOMS := [1.0, 20.0, 100.0, 300.0]  ## 1 = the whole sea; higher = closer around you (40+: streets of towns you've been to)
 const TownPlan := preload("res://src/sim/town_plan.gd")
 ## The chart: a parchment-framed sea chart with a parchment page for the lists (ship's-log look, ui_theme.gd).
 const SEA := Color("#2f6a8a")
@@ -207,7 +207,7 @@ func _to_screen(p: Vector2) -> Vector2:
 	var center := Vector2.ZERO
 	if ZOOMS[_zoom] > 1.0 and player:
 		center = Vector2(player.global_position.x, player.global_position.z)
-	var scale: float = r.size.x / (2.0 * 20700.0) * ZOOMS[_zoom]
+	var scale: float = r.size.x / (2.0 * 50700.0) * ZOOMS[_zoom]
 	return r.get_center() + (p - center) * scale
 
 
@@ -219,9 +219,9 @@ func _draw() -> void:
 	draw_rect(r, SEA)
 	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), PARCH)  # the page for the lists
 	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), BRASS, false, 3.0)
-	draw_arc(_to_screen(Vector2.ZERO), 20500.0 * r.size.x / (2.0 * 20700.0) * ZOOMS[_zoom], 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
+	draw_arc(_to_screen(Vector2.ZERO), 50500.0 * r.size.x / (2.0 * 50700.0) * ZOOMS[_zoom], 0, TAU, 128, Color(0.1, 0.1, 0.15), 6.0)  # the storm wall
 	var font := get_theme_default_font()
-	var scale: float = r.size.x / (2.0 * 20700.0) * ZOOMS[_zoom]
+	var scale: float = r.size.x / (2.0 * 50700.0) * ZOOMS[_zoom]
 	for i in places.size():
 		var p: Dictionary = places[i]
 		var c := _to_screen(p.center)
@@ -302,7 +302,7 @@ func _coast_of(island_name: String) -> PackedVector2Array:
 func _draw_water(island_name: String) -> void:
 	var gen := _gen()
 	var blue := Color("#3f7fae")
-	var scale: float = _map_rect().size.x / (2.0 * 20700.0) * ZOOMS[_zoom]
+	var scale: float = _map_rect().size.x / (2.0 * 50700.0) * ZOOMS[_zoom]
 	for isl: Dictionary in gen.world.islands:
 		if isl.name != island_name:
 			continue
@@ -318,7 +318,7 @@ func _draw_water(island_name: String) -> void:
 ## Close up, the islands you've been to show their settlements (names), and closer still their streets, walls and
 ## houses, with the street names (you've walked them: the signs told you). Never an island you haven't seen.
 func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
-	if ZOOMS[_zoom] < 8.0:
+	if ZOOMS[_zoom] < 20.0:
 		return
 	var gen := _gen()
 	if gen == null:
@@ -328,7 +328,7 @@ func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
 		if not place.id in World.visited or not _towns.has(place.name):
 			continue
 		var layer: Dictionary = _towns[place.name]
-		if ZOOMS[_zoom] >= 40.0:
+		if ZOOMS[_zoom] >= 100.0:
 			for h: Dictionary in layer.houses:
 				var c := _to_screen(Vector2(h.pos[0], h.pos[1]))
 				if r.grow(20).has_point(c):
@@ -350,7 +350,7 @@ func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
 				var b := _to_screen(Vector2(w.to[0], w.to[1]))
 				if r.has_point(a) or r.has_point(b):
 					draw_line(a, b, Color("#3a3530"), maxf(float(w.thick) * scale, 2.0))
-			if ZOOMS[_zoom] >= 120.0:
+			if ZOOMS[_zoom] >= 300.0:
 				for street: String in named:
 					var at: Vector2 = named[street][0]
 					draw_string(font, at + Vector2(-street.length() * 2.6, 4), street, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
@@ -361,7 +361,7 @@ func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
 				var c := _to_screen(Vector2(town.pos[0], town.pos[1]))
 				if r.has_point(c) and town.get("name", "") != "":
 					var label := "%s (%s)" % [town.name, tr(String(town.get("rank", "")))]
-					draw_string(font, c + Vector2(-label.length() * 3.2, -float(town.radius) * scale - 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if ZOOMS[_zoom] < 40.0 else 16, Color.WHITE if ZOOMS[_zoom] < 40.0 else RUST)
+					draw_string(font, c + Vector2(-label.length() * 3.2, -float(town.radius) * scale - 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if ZOOMS[_zoom] < 100.0 else 16, Color.WHITE if ZOOMS[_zoom] < 100.0 else RUST)
 
 
 func _draw_lists(font: Font, at: Vector2) -> void:

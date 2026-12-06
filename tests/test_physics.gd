@@ -10,6 +10,7 @@ func run() -> void:
 	brawler.global_position = Vector3(0, 0, -3)
 	await wait(30)
 	check(brawler.is_on_floor(), "enemy stands on the ground")
+	brawler.global_position = Vector3(0, brawler.global_position.y, -3)  # (he may have strolled sideways in those frames: the new world's seed made him)
 	brawler.set_physics_process(false)  # stand still (still solid) so only the player moves
 	Input.action_press("move_forward")
 	await wait(60)
@@ -56,7 +57,7 @@ func run() -> void:
 	check(player.global_position.y > -0.1 and player.is_on_floor(), "player climbed out of the water (y=%.2f)" % player.global_position.y)
 
 	# 4. Boats stay inside the world edge.
-	boat.global_position = Vector3(20695, boat.global_position.y, 0)  # the sea ends at 20700 m (boat.gd WORLD_RADIUS)
+	boat.global_position = Vector3(50695, boat.global_position.y, 0)  # the sea ends at 50700 m (boat.gd WORLD_RADIUS)
 	boat.rotation.y = -PI / 2  # bow toward +X
 	boat.driver = player  # drive it remotely; no need to sit in it
 	Input.action_press("move_forward")
@@ -64,7 +65,7 @@ func run() -> void:
 	Input.action_release("move_forward")
 	boat.driver = null
 	var r := Vector2(boat.global_position.x, boat.global_position.z).length()
-	check(r < 20695.0 and r <= 20700.01, "the storm wall at the edge pushes the boat back inside (r=%.1f)" % r)
+	check(r < 50695.0 and r <= 50700.01, "the storm wall at the edge pushes the boat back inside (r=%.1f)" % r)
 
 	# 5. Boat never leaves the water height, whatever it hit.
 	check(absf(boat.global_position.y + 0.3) < 0.01, "boat stays at water height (y=%.2f)" % boat.global_position.y)
