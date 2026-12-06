@@ -106,6 +106,34 @@ func height(x: float, z: float) -> float:
 	return best
 
 
+## height() on a HEIGHT_GRID-metre grid, remembered (the terrain never changes within a world) and blended between the
+## 4 corners: ~10x cheaper. For callers that only need the ground roughly (within a few cm), e.g. walkers' routes.
+const HEIGHT_GRID := 0.6
+const HEIGHT_CACHE_MAX := 600000  ## corners remembered before the store is emptied (~60 MB at most)
+var _hcache := {}
+
+
+func height_fast(x: float, z: float) -> float:
+	var gx := x / HEIGHT_GRID
+	var gz := z / HEIGHT_GRID
+	var ix := floori(gx)
+	var iz := floori(gz)
+	var fx := gx - ix
+	var fz := gz - iz
+	return lerpf(lerpf(_corner(ix, iz), _corner(ix + 1, iz), fx), lerpf(_corner(ix, iz + 1), _corner(ix + 1, iz + 1), fx), fz)
+
+
+func _corner(ix: int, iz: int) -> float:
+	var key := Vector2i(ix, iz)
+	var h: Variant = _hcache.get(key)
+	if h == null:
+		if _hcache.size() >= HEIGHT_CACHE_MAX:
+			_hcache.clear()
+		h = height(ix * HEIGHT_GRID, iz * HEIGHT_GRID)
+		_hcache[key] = h
+	return h
+
+
 ## Which island (index) covers this point, or -1 for open sea.
 func island_at(x: float, z: float) -> int:
 	for i in islands.size():

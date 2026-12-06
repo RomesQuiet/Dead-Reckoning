@@ -77,7 +77,8 @@ func _process(delta: float) -> void:
 		_where = gen.street_at(player.global_position) if gen and not player._boat else ""
 	var cam := get_viewport().get_camera_3d()
 	_under.visible = cam != null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1
-	var npc: Node = player.talk_target()
+	var talkers: Array = player.talk_candidates()  # (once a frame: it looks through everyone loaded)
+	var npc: Node = talkers[0] if not talkers.is_empty() else null
 	# The info strip (under the banner): only what the sketch has no place for. Empty = hidden.
 	var lines: Array[String] = []
 	var status := ""
@@ -106,7 +107,7 @@ func _process(delta: float) -> void:
 	if act != "":
 		rows.append("%s  %s" % [_key("interact"), act])
 	if npc:
-		rows.append(tr("%s  Talk (%d nearby)") % [_key("type_message"), player.talk_candidates().size()])
+		rows.append(tr("%s  Talk (%d nearby)") % [_key("type_message"), talkers.size()])
 	_prompt.text = "\n".join(rows)
 	_prompt.visible = not rows.is_empty() and not get_tree().paused and not _menu_open
 	_prompt.size = Vector2.ZERO

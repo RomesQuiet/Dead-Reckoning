@@ -106,8 +106,10 @@ func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
 	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	puff.material = mist
 	spray.mesh = puff
-	spray.visibility_range_end = 400.0
+	spray.visibility_range_end = SPRAY_RANGE
+	spray.emitting = false  # _process turns it on when you're near (hundreds of falls: only the ones in sight move)
 	sheet.add_child(spray)
+	_sprays.append(spray)
 	spray.position = (f0 + f1) / 2.0
 
 
@@ -166,6 +168,10 @@ func _water_view(i: int) -> void:
 
 
 var _ring_wait := 0.0
+const SPRAY_RANGE := 400.0  ## a waterfall's spray is drawn and simulated only this close (Settings "effects")
+var ring_scale := 1.0  ## x every ring's load/unload distance (Settings "view_distance")
+var _sprays: Array[CPUParticles3D] = []
+var _spray_wait := 0.0
 
 
 func _process(_delta: float) -> void:
@@ -175,13 +181,35 @@ func _process(_delta: float) -> void:
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	# Teleported or loaded onto land that isn't built yet: build what's under you now, so you can't fall through.
 	stream_around(here, 9 if not ground_ready(here.x, here.y) else BUILDS_PER_FRAME)
+	_spray_wait -= _delta
+	if _spray_wait <= 0.0:
+		_spray_wait = 0.5
+		var settings := get_node_or_null("/root/Settings")
+		var spray_range: float = settings.effects_distance() if settings else SPRAY_RANGE
+		var scale: float = settings.view_scale() if settings else 1.0
+		if scale != ring_scale:  # View distance changed in Settings: the rings grow or shrink from here
+			ring_scale = scale
+			_rings_settled_at = Vector2(INF, INF)
+		for sp: CPUParticles3D in _sprays:
+			sp.visibility_range_end = spray_range
+			var on := sp.global_position.distance_squared_to(player.global_position) < spray_range * spray_range
+			if sp.emitting != on:
+				sp.emitting = on
 	_ring_wait -= _delta
 	if _ring_wait <= 0.0:  # the solid ground first; then one distant tile a frame until the rings are full
 		_ring_wait = 0.04 if stream_rings(here) else 0.25  # (a tile costs ~80 ms: at most ~1 in 3 frames)
 
 
 ## Loads up to `budget` missing chunks (nearest first) and frees far ones. Tests call it with a big budget.
+var _settled_at := Vector2(INF, INF)  ## where a scan last found every chunk in place (no need to look again close by)
+var _rings_settled_at := Vector2(INF, INF)
+const RESCAN := 4.0  ## metres you move before chunks are looked through again (once everything round you is built)
+const RING_RESCAN := 32.0  ## the same for the distant rings (their tiles are 256-384 m)
+
+
 func stream_around(center: Vector2, budget: int) -> void:
+	if center.distance_to(_settled_at) < RESCAN:
+		return  # (nothing was missing a few metres from here: hundreds of checks a frame saved)
 	for key: Vector2i in _chunks.keys():
 		if _center(key).distance_to(center) > UNLOAD_RADIUS:
 			_chunks[key].queue_free()
@@ -200,20 +228,23 @@ func stream_around(center: Vector2, budget: int) -> void:
 	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for i in mini(budget, wanted.size()):
 		_build_chunk(wanted[i][1])
+	_settled_at = center if wanted.size() <= budget else Vector2(INF, INF)
 
 
 ## One ring tile per call (nearest first, inner ring first); tiles beyond a ring's unload distance go. True = built one.
 func stream_rings(center: Vector2) -> bool:
+	if center.distance_to(_rings_settled_at) < RING_RESCAN:
+		return false
 	for r in RINGS.size():
 		var ring: Dictionary = RINGS[r]
 		for key: Vector2i in _tiles[r].keys():
-			if _tile_center(ring, key).distance_to(center) > float(ring.unload):
+			if _tile_center(ring, key).distance_to(center) > float(ring.unload) * ring_scale:
 				_tiles[r][key].queue_free()
 				_tiles[r].erase(key)
 	for r in RINGS.size():
 		var ring: Dictionary = RINGS[r]
 		var size: float = ring.size
-		var span := int(ceil(float(ring.load) / size))
+		var span := int(ceil(float(ring.load) * ring_scale / size))
 		var c := Vector2i(floori(center.x / size), floori(center.y / size))
 		var best := INF
 		var best_key := Vector2i.ZERO
@@ -223,12 +254,13 @@ func stream_rings(center: Vector2) -> bool:
 				if _tiles[r].has(key) or _tiles_empty[r].has(key):
 					continue
 				var d := _tile_center(ring, key).distance_to(center)
-				if d <= float(ring.load) and d < best:
+				if d <= float(ring.load) * ring_scale and d < best:
 					best = d
 					best_key = key
 		if best < INF:
 			_build_tile(r, best_key)
 			return true
+	_rings_settled_at = center  # every ring is full round here
 	return false
 
 

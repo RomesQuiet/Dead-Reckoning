@@ -17,6 +17,7 @@ var _all: Array = []
 var _nodes := {}  ## id -> Node3D
 var _gone := {}  ## ids of ships sunk or robbed this session: they stay gone
 var _check_left := 0.0
+var _scale := 1.0  ## x DRAW and GONE (Settings "view_distance")
 
 
 func setup(world_seed: int, isles: Array) -> void:
@@ -34,6 +35,8 @@ func _physics_process(delta: float) -> void:
 	var recheck := _check_left <= 0.0
 	if recheck:
 		_check_left = 0.5
+		var settings := get_node_or_null("/root/Settings")
+		_scale = settings.view_scale() if settings else 1.0  # Settings "view_distance"
 	for t: Dictionary in _all:
 		if _gone.has(t.id):
 			continue
@@ -42,15 +45,17 @@ func _physics_process(delta: float) -> void:
 			_gone[t.id] = true
 			_nodes.erase(t.id)
 			continue
+		if not recheck:
+			continue  # (where each ship is only matters at the twice-a-second check: hundreds of them)
 		var pos: Vector2 = Traffic.where(t, now, islands).pos if node == null else Vector2(node.global_position.x, node.global_position.z)
 		var d: float = pos.distance_to(here)
 		if node == null:
-			if recheck and d < DRAW + 800.0 and t.kind == "lane" and not t.has("route"):
+			if recheck and d < DRAW * _scale + 800.0 and t.kind == "lane" and not t.has("route"):
 				var gen := get_parent()
 				Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").wind)
-			if recheck and d < DRAW:
+			if recheck and d < DRAW * _scale:
 				_nodes[t.id] = _spawn(t)
-		elif recheck and d > GONE and not _busy(node):
+		elif recheck and d > GONE * _scale and not _busy(node):
 			node.queue_free()
 			_nodes.erase(t.id)
 

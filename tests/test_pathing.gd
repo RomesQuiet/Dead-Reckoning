@@ -40,5 +40,36 @@ func _initialize() -> void:
 	var box := func(p: Vector2) -> bool: return (absf(p.x) < 6.0 and absf(p.y) < 6.0) and not (absf(p.x) < 4.5 and absf(p.y) < 4.5)
 	var shut := Pathing.find(Vector2(-12, 0), Vector2(0, 0), box)
 	_check(not shut.is_empty() and not box.call(shut[shut.size() - 1]), "a sealed room: the route stops at the wall instead of looping")
+	# Walkability map (src/sim/walk_map.gd): asks the world once per cell, then reads; forgetting an area asks again.
+	var WalkMap = load("res://src/sim/walk_map.gd")
+	check_cell_size(WalkMap)
+	var wm = WalkMap.new()
+	var calls := [0]
+	var strip := func(q: Vector2) -> bool:
+		calls[0] += 1
+		return absf(q.y + 6.0) < 1.0
+	var same := true
+	for x in range(-20, 21):
+		for z in range(-12, 4):
+			var q := Vector2(x * Pathing.CELL, z * Pathing.CELL)
+			same = same and wm.blocked(q, 0.0, strip) == (absf(q.y + 6.0) < 1.0)
+			same = same and WalkMap.on_grid(q)
+	_check(same, "the map gives the probe's answer at every cell (and A*'s points are on its grid)")
+	var first: int = calls[0]
+	for x in range(-20, 21):
+		for z in range(-12, 4):
+			wm.blocked(Vector2(x * Pathing.CELL, z * Pathing.CELL), 1.0, strip)
+	_check(calls[0] == first, "asked again over the same streets: read from the map, no new probes (%d -> %d)" % [first, calls[0]])
+	wm.forget_area(Vector2(0, -6), 2.0)
+	wm.blocked(Vector2(0, -5 * Pathing.CELL), 2.0, strip)
+	_check(calls[0] > first, "a forgotten area is asked again")
+	var later: int = calls[0]
+	wm.blocked(Vector2(0, 0), 2.0 + WalkMap.MAX_AGE + 1.0, strip)
+	_check(calls[0] == later + 1, "a tile older than MAX_AGE is asked again (things that move)")
+	_check(not WalkMap.on_grid(Vector2(0.37, 1.0)), "points between cells (string pulling) are not stored")
 	print("RESULT: " + ("PASS" if _fails == 0 else "FAIL"))
 	quit(0 if _fails == 0 else 1)
+
+
+func check_cell_size(WalkMap) -> void:
+	_check(is_equal_approx(WalkMap.CELL, Pathing.CELL), "the walkability map uses the route grid (CELL %.1f)" % WalkMap.CELL)

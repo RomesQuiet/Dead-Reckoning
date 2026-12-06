@@ -195,7 +195,10 @@ func talk_candidates() -> Array:
 		return []
 	var now := Time.get_ticks_msec()
 	var entries: Array = []
+	var reach := maxf(Social.TALK_RADIUS, Social.SPOKE_RADIUS)
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
+		if global_position.distance_squared_to(npc.global_position) > reach * reach:
+			continue  # (out of reach either way: skip the costlier checks; hundreds of people are loaded)
 		if npc.can_talk() and npc.is_visible_in_tree():
 			entries.append({"npc": npc, "distance": global_position.distance_to(npc.global_position),
 				"spoke_ago": (now - npc.last_spoke_msec) / 1000.0 if npc.last_spoke_msec >= 0 else INF})

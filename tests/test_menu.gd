@@ -77,8 +77,23 @@ func run() -> void:
 	f.close()
 	settings.load_file()
 	check(settings.values.language == "en" and settings.values.volume == 1.0 and settings.values.ai_quality == "auto", "a broken settings file falls back to safe values")
+	f = FileAccess.open(settings.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"fps_limit": "60", "shadows": "maximum", "view_distance": 3}))
+	f.close()
+	settings.load_file()
+	check(settings.values.fps_limit == "60" and settings.values.shadows == "high" and settings.values.view_distance == "normal", "graphics settings load; unknown values fall back to the defaults")
+	settings.apply()
+	check(Engine.max_fps == 60, "the frame rate limit applies at once (%d)" % Engine.max_fps)
+	settings.set_value("shadows", "off")
+	var sun: DirectionalLight3D = main.get_node("Sun")
+	check(not sun.shadow_enabled, "Shadows off turns the sun's shadows off")
+	settings.set_value("shadows", "low")
+	check(sun.shadow_enabled and is_equal_approx(sun.directional_shadow_max_distance, settings.SHADOWS.low), "Shadows low: on, shorter reach")
+	settings.set_value("people_distance", "near")
+	check(settings.people_distance() < settings.PEOPLE_DISTANCES.normal, "People drawn within: near is closer than normal")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.path))
 	settings.reset_to_defaults()
+	check(Engine.max_fps == 0 and sun.shadow_enabled, "defaults: no frame cap, shadows on")
 
 	# 4. AI talk 'off' in Settings really turns it off.
 	settings.values.ai_quality = "off"
@@ -94,6 +109,9 @@ func run() -> void:
 	pause._page("settings")
 	check(pause._root.find_child("language", true, false) != null, "settings are reachable from the pause menu (Interface)")
 	check(pause._root.find_child("volume", true, false) == null, "...and split in categories (Audio is another page)")
+	pause._group = "graphics"
+	pause._page("settings")
+	check(pause._root.find_child("view_distance", true, false) != null and pause._root.find_child("fps_limit", true, false) != null, "Graphics page: view distance, frame rate limit...")
 	pause._group = "game"
 	pause._page("settings")
 	var crowds: OptionButton = pause._root.find_child("crowds", true, false)

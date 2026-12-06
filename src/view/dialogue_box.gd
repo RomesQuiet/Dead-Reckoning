@@ -237,7 +237,7 @@ func close() -> void:
 	_text_box.visible = false
 	_npc = null
 	get_tree().paused = false
-	Engine.max_fps = 0
+	Engine.max_fps = get_node("/root/Settings").fps_cap()  # back to your own cap
 
 
 func is_open() -> bool:

@@ -10,6 +10,10 @@ const DOCK_TOP := 0.0  ## same height as the island tops, so you walk straight o
 @export_file("*.json") var layout_path := "res://data/islands/layout.json"
 
 var _materials := {}
+## Identical meshes and collision shapes are ONE shared resource (most walls, posts and roofs repeat a size): a city
+## world had 97k mesh instances but only 13k different meshes. Same look and the same collisions, far less RAM.
+## Nothing changes a prop's mesh or shape after it's built (if something ever must: duplicate() it first).
+var _shared := {}
 
 
 func _ready() -> void:
@@ -399,14 +403,14 @@ func _ramp(body: Node3D, vis: Node3D, low: Vector3, high: Vector3, w: float, col
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(w, 0.2, along.length())
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	mi.mesh = _share(mesh)
 	mi.material_override = _material(color, "Planks037A")
 	mi.transform = xf
 	vis.add_child(mi)
 	var shape := BoxShape3D.new()
 	shape.size = mesh.size
 	var col := CollisionShape3D.new()
-	col.shape = shape
+	col.shape = _share(shape)
 	col.transform = xf
 	body.add_child(col)
 
@@ -434,17 +438,41 @@ func _box(parent: Node3D, size: Vector3, offset: Vector3, color: String, solid: 
 
 func _shape(parent: Node3D, shape: Shape3D, offset: Vector3) -> void:
 	var col := CollisionShape3D.new()
-	col.shape = shape
+	col.shape = _share(shape)
 	col.position = offset
 	parent.add_child(col)
 
 
 func _mesh(parent: Node3D, mesh: Mesh, offset: Vector3, color: String, tex := "") -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	mi.mesh = _share(mesh)
 	mi.position = offset
 	mi.material_override = _material(color, tex)
 	parent.add_child(mi)
+
+
+## The one shared copy of a primitive mesh or shape with these exact settings (anything else is kept as it is).
+func _share(res: Resource) -> Resource:
+	var key: Variant = null
+	if res is BoxMesh:
+		key = ["box", res.size, res.subdivide_width, res.subdivide_height, res.subdivide_depth, res.material]
+	elif res is CylinderMesh:
+		key = ["cyl", res.top_radius, res.bottom_radius, res.height, res.radial_segments, res.rings, res.cap_top, res.cap_bottom, res.material]
+	elif res is SphereMesh:
+		key = ["sph", res.radius, res.height, res.radial_segments, res.rings, res.is_hemisphere, res.material]
+	elif res is PrismMesh:
+		key = ["prism", res.left_to_right, res.size, res.material]
+	elif res is PlaneMesh:
+		key = ["plane", res.size, res.orientation, res.center_offset, res.subdivide_width, res.subdivide_depth, res.material]
+	elif res is BoxShape3D:
+		key = ["boxs", res.size, res.margin]
+	elif res is CylinderShape3D:
+		key = ["cyls", res.radius, res.height, res.margin]
+	if key == null or (res is PrimitiveMesh and (res.flip_faces or res.add_uv2)):
+		return res
+	if not _shared.has(key):
+		_shared[key] = res
+	return _shared[key]
 
 
 ## Wood browns (docks, floors, posts, trunks) get planks unless a texture is named.

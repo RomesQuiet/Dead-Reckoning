@@ -10,7 +10,22 @@ const AI_QUALITY := ["auto", "high", "best", "off"]  ## (an old settings file sa
 const DEPTHS := ["off", "light", "deep"]
 const CROWDS := {"few": 6, "normal": 10, "many": 16}  ## islanders with a body near you (each costs frame rate)
 const TALK_CHOICES := ["few", "all", "off"]  ## few: only what fits right now (the rest you just say); off: you only type
-const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid"}
+## Graphics & performance (the player's own, not the world's). Each list's first value is the default; the numbers
+## are what the game uses. CPU and memory: view_distance (distant ground tiles, sea traffic), people_distance
+## (how far people are drawn and animated), effects (waterfall spray), fps_limit. Graphics card: render_scale, shadows.
+const FPS_LIMITS := {"off": 0, "30": 30, "60": 60, "120": 120}
+const VSYNC := ["on", "off"]
+const WINDOW := ["windowed", "fullscreen"]
+const RENDER_SCALES := {"100%": 1.0, "85%": 0.85, "70%": 0.7, "50%": 0.5}
+const SHADOWS := {"high": 300.0, "low": 80.0, "off": 0.0}  ## how far the sun's shadows reach (metres; off = none)
+const VIEW_DISTANCES := {"normal": 1.0, "near": 0.5, "far": 1.5}  ## x the distant ground rings and sea traffic range
+const PEOPLE_DISTANCES := {"normal": 35.0, "near": 22.0, "far": 60.0}  ## metres people are drawn and animated
+const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray is drawn and simulated
+const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
+	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "render_scale": "100%", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal"}
+## Each graphics key and the values it may take (load_file keeps only these).
+const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "render_scale": RENDER_SCALES, "shadows": SHADOWS,
+	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS}
 
 ## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
 ## asks first (src/view/menu/menu_ui.gd world_rows). Each save brings its own back (save_game.gd).
@@ -49,6 +64,9 @@ func load_file() -> void:
 			values.talk_choices = d.talk_choices
 		if d.get("map_off") is String:
 			values.map_off = d.map_off  # the map layers you switched off (comma-separated, ADR-006)
+		for key: String in GRAPHICS:
+			if d.get(key) is String and d[key] in GRAPHICS[key]:
+				values[key] = d[key]
 		if d.get("mouse_sensitivity") is float:
 			values.mouse_sensitivity = clampf(d.mouse_sensitivity, 0.0005, 0.01)
 		if d.get("volume") is float:
@@ -100,7 +118,48 @@ func save_file() -> void:
 func apply() -> void:
 	TranslationServer.set_locale(values.language)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(values.volume, 0.0001)))
+	Engine.max_fps = fps_cap()
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync == "on" else DisplayServer.VSYNC_DISABLED)
+		var full: bool = values.window_mode == "fullscreen"
+		if (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN) != full:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
 	if is_inside_tree():
+		get_tree().root.scaling_3d_scale = float(RENDER_SCALES[values.render_scale])
 		var player := get_tree().get_first_node_in_group("player")
 		if player:
 			player.mouse_sensitivity = values.mouse_sensitivity
+		apply_scene()
+
+
+## The settings that live on the running scene's nodes (the sun's shadows). Also called when a world's scene starts.
+func apply_scene(scene: Node = null) -> void:
+	if scene == null:
+		scene = get_tree().current_scene if is_inside_tree() else null
+	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D if scene else null
+	if sun == null and is_inside_tree():  # (a world loaded under another scene: tests, the new-world screen)
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		sun = gen.get_parent().get_node_or_null("Sun") as DirectionalLight3D if gen else null
+	if sun:
+		var reach: float = SHADOWS[values.shadows]
+		sun.shadow_enabled = reach > 0.0
+		if reach > 0.0:
+			sun.directional_shadow_max_distance = reach
+
+
+## The frame-rate cap you chose (0 = none). The conversation box lowers it while you talk, then puts this back.
+func fps_cap() -> int:
+	return int(FPS_LIMITS[values.fps_limit])
+
+
+## Graphics numbers the world reads (view scripts ask, a few times a second, so a change shows at once).
+func view_scale() -> float:
+	return float(VIEW_DISTANCES[values.view_distance])
+
+
+func people_distance() -> float:
+	return float(PEOPLE_DISTANCES[values.people_distance])
+
+
+func effects_distance() -> float:
+	return float(EFFECTS[values.effects])

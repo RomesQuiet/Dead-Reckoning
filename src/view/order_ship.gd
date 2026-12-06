@@ -118,10 +118,16 @@ func hostile() -> bool:
 	return float(gen.known_at(isl).bounty.get("navy", 0.0)) >= float(gen.faction_config.patrol.bounty) or int(p.pirate_crew) >= 0 and float(gen.known_at(isl).bounty.get("navy", 0.0)) > 0.0
 
 
+var _title_left := 0.0
+
+
 func _physics_process(delta: float) -> void:
 	var p := _player()
 	var boat: Node3D = p._boat if p else null
-	_label.text = _title()
+	_title_left -= delta
+	if _title_left <= 0.0:  # (4 times a second: a pirate's name asks the world order who's known here)
+		_title_left = 0.25
+		_label.text = _title()
 	if _still or disabled():
 		return
 	if boat and hostile():

@@ -69,6 +69,7 @@ var _streets: Dictionary = {}  ## {town tag: [street path props]}: what street_a
 
 func _ready() -> void:
 	add_to_group("world_gen")
+	get_node("/root/Settings").apply_scene(get_parent())  # the sun's shadows as you chose them
 	_make_far_sea()
 	_make_storm_wall()
 	build_seed(World.world_seed)
@@ -863,6 +864,8 @@ func _set_active(npc: Node3D, on: bool) -> void:
 		npc.visible = on
 		if on:
 			npc.velocity = Vector3.ZERO
+		elif npc.get("_rig") != null:
+			npc._rig.player.active = false  # frozen far away: stop posing the skeleton (their _animate wakes it when near)
 
 
 ## Detailed water + sea floor stay under the player (snapped so the waves don't slide).

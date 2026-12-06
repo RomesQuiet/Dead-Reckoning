@@ -61,3 +61,37 @@ func run() -> void:
 	var d2 := Vector2(b.global_position.x - player.global_position.x, b.global_position.z - player.global_position.z).length()
 	check(d2 < 3.5 and highest < 0.3, "the brawler walked round the crates to the player (%.1f m away, never on top: %s)" % [d2, "yes" if highest < 0.3 else "climbed %.1f m" % highest])
 	b.sparring = false
+
+	# Speed-ups (2026-12-06) must not change answers: shared "is this solid?" answers equal the direct ones, a wall
+	# placed afterwards is seen at once (adding a node forgets them), and the remembered terrain height is within cm.
+	for c: Node in crates:
+		c.queue_free()
+	await wait(2)
+	var same := true
+	for x in range(-8, 9, 2):
+		for z in range(-10, 4, 2):
+			var q := Vector2(x * 1.2, z * 1.2)
+			same = same and b._is_blocked_shared(q) == b._is_blocked(q)
+	check(same, "shared answers match the direct check everywhere round the test spot")
+	var spot := Vector2(3.6, -3.6)
+	check(not b._is_blocked_shared(spot), "the spot is free before the new wall")
+	var w2 := StaticBody3D.new()
+	var s2 := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(3, 4, 3)
+	s2.shape = bx
+	w2.add_child(s2)
+	main.add_child(w2)
+	w2.global_position = Vector3(spot.x, 2, spot.y)
+	await wait(2)
+	check(b._is_blocked_shared(spot), "a wall placed afterwards is solid at once for routes (no stale answer)")
+	var gen := main.get_node_or_null("Generated")
+	if gen and gen.terrain and gen.terrain.terrain:
+		var t = gen.terrain.terrain
+		var isl: Dictionary = t.islands[t.islands.size() - 1]
+		var worst := 0.0
+		for i in 200:
+			var px := float(isl.pos[0]) + sin(i * 1.7) * float(isl.radius) * 0.6
+			var pz := float(isl.pos[1]) + cos(i * 2.3) * float(isl.radius) * 0.6
+			worst = maxf(worst, absf(t.height_fast(px, pz) - t.height(px, pz)))
+		check(worst < 0.25, "remembered terrain height stays close to the real one (worst %.3f m over 200 points)" % worst)

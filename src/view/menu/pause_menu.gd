@@ -9,7 +9,7 @@ const Prog := preload("res://src/sim/progression.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Order := preload("res://src/sim/order.gd")
 const MENU := "res://src/view/menu/main_menu.tscn"
-const GROUPS := [["interface", "Interface"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
+const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
 const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
 
 var _root: Control

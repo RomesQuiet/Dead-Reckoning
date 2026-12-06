@@ -263,7 +263,7 @@ func _markers(player: Node3D) -> void:
 	var wp: Variant = player.waypoint_pos()  # your flag on the map
 	if wp != null:
 		_marker(cam, player, (wp as Vector3) + Vector3(0, 3.2, 0), tr("Waypoint"), true)
-	for n: Node3D in get_tree().get_nodes_in_group("interactable"):
+	for n: Node3D in Errands.interactables_near(player.global_position, 10.0):
 		var d := Vector2(n.global_position.x - player.global_position.x, n.global_position.z - player.global_position.z).length()
 		if d < 10.0 and absf(n.global_position.y - player.global_position.y) < 2.5:
 			_marker(cam, player, n.global_position + Vector3(0, 1.0, 0), tr(str(n.get_meta("kind", "")).capitalize()), false)

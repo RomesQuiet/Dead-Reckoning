@@ -100,6 +100,7 @@ var last_seen_pos := Vector3.ZERO
 const SEEN_RANGE := 25.0
 const WANTED_KEEN := 300000.0  ## bounty (coins) at which a soldier is as keen as can be to catch you
 const FAR := 35.0  ## further than this from the player: not drawn, not animated (cheap; households made towns crowded)
+var _far := FAR  ## FAR, or what Settings chose
 const NEAR := 15.0  ## further than this: posed 10x a second, not every frame (crowds)
 
 @onready var _model: Node3D = $Model
@@ -196,6 +197,7 @@ func _physics_process(delta: float) -> void:
 		_think_left -= delta
 		if _think_left <= 0.0:
 			_think_left = THINK_INTERVAL
+			_far = Settings.people_distance()  # (Settings "people_distance": how far people are drawn and animated)
 			_update_routine()
 			_share_rumors()
 			_social_tick()
@@ -222,7 +224,7 @@ func _animate() -> void:
 	if not _rig:
 		return
 	var d := global_position.distance_to(_player().global_position)
-	var far := d > FAR
+	var far := d > _far
 	_rig.player.active = not far  # nobody sees it: don't pose the skeleton
 	_model.visible = not far
 	_label.visible = not far
@@ -589,7 +591,7 @@ func _toward(target: Vector3) -> Vector3:
 		if _plans_this_frame >= 2:  # a few plans per frame at most; keep the old route meanwhile
 			return _follow(here) if not _route.is_empty() else direct
 		_plans_this_frame += 1
-		_route = Pathing.find(here, goal, _is_blocked)
+		_route = Pathing.find(here, goal, _is_blocked_shared)
 		_route_goal = goal
 		_route_age = 0.0
 	return _follow(here) if not _route.is_empty() else direct
@@ -602,13 +604,36 @@ func _follow(here: Vector2) -> Vector3:
 	return Vector3(to.x, 0.0, to.y).normalized()
 
 
+## _is_blocked, with answers shared by every walker: routes re-plan often over the same streets. Forgotten whenever
+## anything is added to or removed from the world (a wall, a crate, a chunk of ground) and at least every BLOCK_MEMORY s.
+const BLOCK_MEMORY := 2.0
+static var _block_memory := {}
+static var _block_nodes := -1
+static var _block_since := 0
+
+
+func _is_blocked_shared(p: Vector2) -> bool:
+	var now := Time.get_ticks_msec()
+	var nodes := get_tree().get_node_count()
+	if nodes != _block_nodes or now - _block_since > BLOCK_MEMORY * 1000.0:
+		_block_memory.clear()
+		_block_nodes = nodes
+		_block_since = now
+	var key := Vector3(p.x, p.y, snappedf(global_position.y, 2.0))  # (off an island the ray starts at the walker's height)
+	var known: Variant = _block_memory.get(key)
+	if known == null:
+		known = _is_blocked(p)
+		_block_memory[key] = known
+	return known
+
+
 ## Is this ground point solid for a walker (a wall, a prop, a trunk, steep ground, or the sea)?
 func _is_blocked(p: Vector2) -> bool:
 	var space := get_world_3d().direct_space_state
 	var ref_y := global_position.y  # where the ground probably is: on a generated island, the terrain's own height there
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen != null and gen.terrain != null and gen.terrain.terrain != null:
-		var th: float = gen.terrain.terrain.height(p.x, p.y)
+		var th: float = gen.terrain.terrain.height_fast(p.x, p.y)  # (only places the ray: a few cm off is fine)
 		if th > -0.4:
 			ref_y = th
 	# Ray from just above that ground: a wall or prop starts the ray inside it (no hit = solid), open ground is hit.

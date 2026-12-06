@@ -1028,12 +1028,46 @@ func interact(p: Node3D) -> bool:
 func _nearest_interactable(p: Node3D) -> Node3D:
 	var best: Node3D = null
 	var best_d := REACH
-	for n: Node3D in get_tree().get_nodes_in_group("interactable"):
+	for n: Node3D in interactables_near(p.global_position, REACH):
 		var d := Vector2(n.global_position.x - p.global_position.x, n.global_position.z - p.global_position.z).length()
 		if d < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
 			best = n
 			best_d = d
 	return best
+
+
+## Everything you could use (beds, chests, signs, things, notice boards) within about `radius` metres of `pos` (flat
+## distance; callers check the exact distance). The world has thousands of them, so they're kept in a grid of
+## GRID-metre cells, rebuilt when the set changes (count) or after GRID_REFRESH seconds; never stale for long.
+const GRID := 16.0
+const GRID_REFRESH := 1.0
+var _grid := {}
+var _grid_count := -1
+var _grid_time := -INF
+
+
+func interactables_near(pos: Vector3, radius: float) -> Array:
+	var now := Time.get_ticks_msec() / 1000.0
+	var count := get_tree().get_node_count_in_group("interactable")
+	if count != _grid_count or now - _grid_time > GRID_REFRESH:
+		_grid = {}
+		_grid_count = count
+		_grid_time = now
+		for n: Node3D in get_tree().get_nodes_in_group("interactable"):
+			var key := Vector2i(floori(n.global_position.x / GRID), floori(n.global_position.z / GRID))
+			if _grid.has(key):
+				_grid[key].append(n)
+			else:
+				_grid[key] = [n]
+	var out: Array = []
+	var r := int(ceil(radius / GRID))
+	var c := Vector2i(floori(pos.x / GRID), floori(pos.z / GRID))
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			for n: Variant in _grid.get(c + Vector2i(dx, dz), []):
+				if is_instance_valid(n) and (n as Node3D).is_inside_tree():
+					out.append(n)
+	return out
 
 
 ## What the interact key would do right now, for the on-screen prompt ("" = nothing in reach). Mirrors player.gd's E.

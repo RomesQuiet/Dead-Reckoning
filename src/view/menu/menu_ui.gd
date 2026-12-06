@@ -40,7 +40,7 @@ static func button(parent: Node, text: String, pressed: Callable) -> Button:
 
 
 ## Settings rows (language, mouse, volume, AI). Changes apply and save at once.
-## `group` picks a category of the Settings screen: "interface", "audio", "controls", "game" ("" = all rows, the title screen).
+## `group` picks a category of the Settings screen: "interface", "graphics", "audio", "controls", "game" ("" = all rows, the title screen).
 static func settings_rows(parent: Node, translate: Callable, group: String = "") -> void:
 	if group in ["", "interface"]:
 		_option(parent, translate.call("Language"), ["English", "Português"], Settings.LANGUAGES, "language")
@@ -48,6 +48,12 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 		_slider(parent, translate.call("Mouse sensitivity"), 0.0005, 0.01, "mouse_sensitivity")
 	if group in ["", "audio"]:
 		_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
+	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
+		for row: Array in [["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"], ["window_mode", "Window"], ["render_scale", "3D resolution"],
+				["shadows", "Shadows"], ["view_distance", "View distance"], ["people_distance", "People drawn within"], ["effects", "Effects"]]:
+			var opts: Variant = Settings.GRAPHICS[row[0]]
+			var vals: Array = opts.keys() if opts is Dictionary else opts
+			_option(parent, translate.call(row[1]), vals.map(func(v: String) -> String: return translate.call(v)), vals, row[0])
 	if group in ["", "game"]:
 		var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
 		_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
