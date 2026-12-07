@@ -129,7 +129,7 @@ func run() -> void:
 	esc_s.pressed = true
 	pause._unhandled_input(esc_s)
 	check(pause.is_open() and pause._root.find_child("Tab_system", true, false) != null, "Esc in Settings goes back to the game menu (System page)")
-	for id: String in ["journal", "bag", "character", "reputation", "system"]:
+	for id: String in ["journal", "bag", "combat", "character", "reputation", "system"]:
 		pause._page(id)
 		var tab: Button = pause._root.find_child("Tab_" + id, true, false)
 		check(tab != null and tab.theme_type_variation == "TabActive", "game menu page %s opens with its tab lit" % id)
@@ -138,7 +138,7 @@ func run() -> void:
 	step.pressed = true
 	pause._page("bag")
 	pause._unhandled_input(step)
-	check(pause._tab == "character", "E turns to the next page (Bag -> Character)")
+	check(pause._tab == "combat", "E turns to the next page (Bag -> Combat)")
 	step.action = "tab_prev"
 	pause._page("journal")
 	pause._unhandled_input(step)

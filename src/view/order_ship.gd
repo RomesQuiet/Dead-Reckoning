@@ -6,6 +6,7 @@ extends Node3D
 ## the crew's power, the captain first and strongest); sink it and it's gone. Either way the order hears of it.
 
 const Order := preload("res://src/sim/order.gd")
+const Combat := preload("res://src/sim/combat.gd")
 const OrderShips := preload("res://src/view/order_ships.gd")
 const WATER_Y := -0.3
 const ENGAGE := 320.0  ## a hostile ship comes for you within this
@@ -347,6 +348,8 @@ func arm_fighter(npc: Node, k: int) -> void:
 	if not who.is_empty():
 		npc.real_name = String(who.name)
 		npc.display_name = String(who.title)
+	var carries := "captain" if k == 0 else ("pirate" if entry.kind == "pirate" else "soldier")
+	npc.weapon = Combat.npc_weapon(carries, str(npc.real_name))
 
 
 func prize_value() -> float:

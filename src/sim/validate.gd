@@ -22,6 +22,8 @@ static func check_all() -> Array[String]:
 			problems += _keys(Data.load_json("res://data/quests/" + file), ["id", "title", "text", "giver", "start_when", "done_when"], "data/quests/" + file)
 	problems += _keys(Data.load_json("res://data/abilities/punch.json"), PUNCH_KEYS, "data/abilities/punch.json")
 	problems += _keys(Data.load_json("res://data/llm/config.json"), LLM_KEYS, "data/llm/config.json")
+	problems += _keys(Data.load_json("res://data/combat.json"), ["power", "ranks", "role_power", "parry", "enemy_guard_refill", "heavy",
+		"perfect_dodge", "adrenaline", "mastery", "styles", "npc"], "data/combat.json")
 	return problems
 
 

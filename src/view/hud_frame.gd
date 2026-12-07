@@ -17,6 +17,7 @@ const BRASS := UiTheme.BRASS
 const GOLD := UiTheme.BRASS_LIGHT
 const TEXT := UiTheme.TEXT
 const DIM := UiTheme.DIM
+const Combat := preload("res://src/sim/combat.gd")
 const SLOTS := 8
 const DANGER_SEE := 40.0  ## metres: hostile people you can see count towards the island's danger bar
 
@@ -56,6 +57,9 @@ func key(action: String) -> String:
 		for e in InputMap.action_get_events(action):
 			if e is InputEventJoypadButton:
 				return ["A", "B", "X", "Y"][clampi(e.button_index, 0, 3)] if e.button_index < 4 else ("LB" if e.button_index == JOY_BUTTON_LEFT_SHOULDER else ("RB" if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else "•"))
+		for e in InputMap.action_get_events(action):
+			if e is InputEventJoypadMotion:
+				return "LT" if e.axis == JOY_AXIS_TRIGGER_LEFT else "RT"
 	for e in InputMap.action_get_events(action):
 		if e is InputEventKey:
 			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode).replace("Escape", "Esc").replace("Quoteleft", "`")
@@ -329,7 +333,22 @@ func _bottom(player: Node) -> void:
 		_text(_body(), Vector2(br.position.x, br.position.y - 4.0), tr("Breath") + (" (" + tr("drowning!") + ")" if player.breath <= 0.0 else ""), 14, DIM)
 	if not player._boat:
 		_hotbar(player)
+		if not player.swimming:
+			_fight_pips(player, sr)
 	_attack_list(player)
+
+
+## ADR-008, over the stamina rope: three adrenaline bars in the middle, your parries as diamonds on the right.
+func _fight_pips(player: Node, sr: Rect2) -> void:
+	var y := sr.position.y - 14.0
+	for i in 3:
+		var r := Rect2(sr.get_center().x - 71.0 + i * 48.0, y, 46.0, 8.0)
+		draw_rect(r, Color(LEATHER, 0.88))
+		var full := clampf(player.fight.adrenaline - i, 0.0, 1.0)
+		draw_rect(Rect2(r.position + Vector2(1, 1), Vector2((r.size.x - 2.0) * full, r.size.y - 2.0)), Color("#ff8c33") if full >= 1.0 else Color("#a85a24"))
+		draw_rect(r, BRASS, false, 1.5)
+	for i in player.fight.parry_max():
+		UiTheme.diamond(self, Vector2(sr.end.x - 8.0 - i * 18.0, y + 3.0), 7.0, Color("#7fc4ff") if i < player.fight.parries() else Color(LEATHER, 0.9), BRASS)
 
 
 ## The weapon slots, like Fortnite: number key, picture, name; the one in your hand is raised and gold.
@@ -386,7 +405,7 @@ func _weapon_icon(c: Vector2, look: String, color: Color) -> void:
 
 ## Eight rows: the key and the name of the attack on it (the empty ones are for powers you make or learn).
 func _attack_list(player: Node) -> void:
-	var rows: Array = []  # [action, name, ready 0..1]
+	var rows: Array = []  # [action, name, ready 0..1, dimmed]
 	if player._boat:
 		var reload: float = 1.0 - Naval._reload_left / Naval.RELOAD
 		rows = [["attack", tr("Cannons"), reload], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
@@ -396,7 +415,13 @@ func _attack_list(player: Node) -> void:
 		var strike: Array = ["attack", tr("Strike"), 1.0 if player.stamina >= player.STAMINA_ATTACK else 0.3]
 		if gun.get("kind") == "gun":
 			strike = ["attack", tr("Fire"), 1.0 - player.reload_left / float(gun.reload)]
-		rows = [strike, ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
+		var heavy: Array = ["heavy", tr("Butt strike") if gun.get("kind") == "gun" else tr("Heavy blow"), 1.0 if player.stamina >= float(Combat.cfg().heavy.stamina) else 0.3]
+		rows = [strike, heavy, ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
+		var abilities: Array = Combat.abilities(player.fight.style())
+		for i in 2:
+			var p: Dictionary = abilities[i]
+			var owned: bool = player.fight.ranks_of(p.id) > 0
+			rows.append(["ability_%d" % (i + 1), tr(p.name), minf(player.fight.adrenaline / float(p.cost), 1.0) if owned else 0.0, not owned])
 		if player.swimming:
 			rows.append(["dive", tr("Dive"), 1.0])
 	var x := size.x - 16.0 - 262.0
@@ -415,5 +440,5 @@ func _attack_list(player: Node) -> void:
 			var pressed := Input.is_action_pressed(row[0])
 			draw_rect(Rect2(nr.position + Vector2(1, 1), Vector2((nr.size.x - 2.0) * clampf(row[2], 0.0, 1.0), nr.size.y - 2.0)), Color(BRASS, 0.55 if pressed else 0.28))
 			_ctext(_body(), kr.get_center() + Vector2(0, 7), key(row[0]), 19, GOLD)
-			_text(_body(), nr.position + Vector2(10, 18), str(row[1]), 18, TEXT)
+			_text(_body(), nr.position + Vector2(10, 18), str(row[1]), 18, Color(DIM, 0.55) if row.size() > 3 and row[3] else TEXT)
 		draw_rect(nr, Color(BRASS, a), false, 1.5)

@@ -36,6 +36,12 @@ func _enter_tree() -> void:
 	_add_key_action("debug_overlay", KEY_F3)
 	_add_key_action("block", KEY_C)  # hold
 	_add_key_action("special", KEY_R)
+	_add_key_action("heavy", KEY_V)  # ADR-008
+	_add_axis_action("heavy", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_add_key_action("ability_1", KEY_G)
+	_add_axis_action("ability_1", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_key_action("ability_2", KEY_H)
+	_add_button_action("ability_2", JOY_BUTTON_DPAD_DOWN)
 	_add_key_action("dive", KEY_CTRL)  # hold while swimming: swim down (Space under water: swim up)
 	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
 	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)

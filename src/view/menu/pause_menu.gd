@@ -12,7 +12,8 @@ const MENU := "res://src/view/menu/main_menu.tscn"
 const PirateName := preload("res://src/sim/pirate_name.gd")
 const Flags := preload("res://src/sim/flags.gd")
 const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
-const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
+const Combat := preload("res://src/sim/combat.gd")
+const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["combat", "Combat"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
 
 var _root: Control
 var _tab := "journal"  ## the page the menu opens on: the last one you used
@@ -204,6 +205,8 @@ func _book(which: String) -> void:
 			_journal(body)
 		"bag":
 			_bag(body)
+		"combat":
+			_combat(body)
 		"character":
 			_character(body)
 		"reputation":
@@ -284,6 +287,37 @@ func _bag(body: Control) -> void:
 				_page("bag")).name = "Hold_" + id
 
 
+## ADR-008: your rank, and a column of mastery, points and moves for each fighting style.
+func _combat(body: Control) -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	_heading(body, tr("Rank: %s") % tr(str(Combat.rank(p.power()).name)) + "  ·  " + tr("Power %d") % int(round(p.power())))
+	_line(body, tr("%s strike   ·   %s heavy blow (breaks guard)   ·   %s guard, press just before a blow to parry   ·   %s dodge   ·   %s and %s abilities") % [
+		MenuUI.key_name("attack"), MenuUI.key_name("heavy"), MenuUI.key_name("block"), MenuUI.key_name("dodge"), MenuUI.key_name("ability_1"), MenuUI.key_name("ability_2")])
+	_line(body, tr("A yellow warning can be parried. A red one cannot: get out of the way."), true)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 24)
+	body.add_child(columns)
+	for style: String in Combat.cfg().styles:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 6)
+		columns.add_child(col)
+		_heading(col, tr("%s mastery %d") % [tr(Combat.cfg().styles[style].name), p.fight.level(style)])
+		var at: Array = Combat.progress(int(p.fight.xp[style]))
+		_line(col, (tr("%d / %d to the next level") % at if at[1] > 0 else tr("Mastered")) + "\n" + tr("Points to spend: %d") % p.fight.points(style))
+		for perk: Dictionary in Combat.cfg().styles[style].perks:
+			var have: int = p.fight.ranks_of(perk.id)
+			var kind := tr("ability, %d adrenaline") % int(perk.cost) if perk.has("cost") else "%d / %d" % [have, int(perk.ranks)]
+			var b := MenuUI.button(col, "%s  (%s)%s" % [tr(perk.name), kind, "   +" if Combat.can_buy(perk.id, p.fight.xp, p.fight.perks) else ""],
+				func() -> void:
+					p.fight.buy(perk.id)
+					_page("combat"))
+			b.name = "Perk_" + perk.id
+			b.disabled = not Combat.can_buy(perk.id, p.fight.xp, p.fight.perks)
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD
+			_line(col, tr(perk.text) + ("   " + tr("Learned.") if have > 0 and perk.has("cost") else ""), true)
+
+
 func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats to raise
 	var p := get_tree().get_first_node_in_group("player")
 	var at: Vector2i = Prog.progress(p.xp)
@@ -299,7 +333,7 @@ func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats 
 		b.name = "Raise_" + stat
 		b.disabled = p.points <= 0
 	# ADR-005: how strong you are in a fight (you alone, plus a crew at your back), and the ship you sail
-	_heading(body, tr("Power %d") % int(round(p.power())))
+	_heading(body, tr("Power %d") % int(round(p.power())) + "  ·  " + tr(str(Combat.rank(p.power()).name)))
 	_line(body, tr("You alone: %.1f   ·   your crew: %.1f   (a lone pirate is about 1; a small crew's captain about 20)") % [p.own_power(), p.crew_power()])
 	var ship: Dictionary = Order.ship(p.ship_class)
 	var ups: Array = []

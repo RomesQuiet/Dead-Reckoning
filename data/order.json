@@ -107,7 +107,6 @@
 		"person": 1.0,
 		"train_share": 0.15,
 		"_train_share": "beating a foe of power P makes you stronger by up to this share of P (less if they were much weaker than you)",
-		"fight_exponent": 0.6,
 		"fighters_max": 6,
 		"_fighters_max": "a boarded crew fights you with at most this many at once, each carrying its share of the crew's power"
 	},

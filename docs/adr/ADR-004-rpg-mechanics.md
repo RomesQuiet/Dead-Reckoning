@@ -18,7 +18,7 @@ gives every person a memory, traits and money, so progression should come from t
 3. **R3 Ships and upgrades.** A shipwright in every town: hull, cannons, hold, sails, crew berths; new ship classes
    (sloop, brig, frigate) in `data/ships.json`. More and livelier ships at sea: fishing boats, convoys with escorts,
    pirate hunters, navy frigates that chase.
-4. **R4 More combat.** Weapon moves (cutlass, club, pistol), enemy styles from traits, notable bosses, crews that fight
+4. **R4 More combat** (mostly built 2026-12-07, see ADR-008; bosses and group tactics are not). Weapon moves (cutlass, club, pistol), enemy styles from traits, notable bosses, crews that fight
    as a group on deck.
 5. **R5 Powers (later).** An original system tied to the storm wall's curse, not a copy of Devil Fruits: the name,
    look and rules are the developer's to decide first.

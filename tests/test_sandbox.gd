@@ -39,6 +39,7 @@ func run() -> void:
 	# --- S2 coins: knock someone out = take half their purse; quests pay; coins survive save/load.
 	player.coins = 0
 	brawler.coins = 30.0
+	brawler.global_position = Vector3(0, 0, -2)  # you can only take coins from someone beside you
 	brawler.take_hit(9999, player.global_position, 0.0, "player")
 	check(player.coins == 15 and is_equal_approx(brawler.coins, 15.0), "knocking out the Brawler takes half his 30 coins (%d)" % player.coins)
 	mira.memory.remember("promised_help", "player", 10)

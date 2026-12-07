@@ -4,6 +4,7 @@ extends RefCounted
 ## power (yours and how it scales a fight), ranks, ship classes and upgrades. Data: data/order.json.
 
 const Data := preload("res://src/sim/data.gd")
+const Combat := preload("res://src/sim/combat.gd")
 static var _cfg: Dictionary = {}
 
 
@@ -36,9 +37,9 @@ static func training(own: float, foe: float) -> float:
 	return float(cfg().power.train_share) * foe * clampf(foe / maxf(own, 1.0), 0.0, 1.0)
 
 
-## How much a hit counts between two powers: (attacker / target)^exponent, 0.1..10. Equal powers = 1.
+## How much a hit counts between two powers (ADR-008: src/sim/combat.gd). Equal powers = 1.
 static func fight_factor(attacker: float, target: float) -> float:
-	return clampf(pow(maxf(attacker, 0.1) / maxf(target, 0.1), float(cfg().power.fight_exponent)), 0.1, 10.0)
+	return Combat.fight_factor(attacker, target)
 
 
 ## A boarded crew's fighters: at most fighters_max at once, each carrying its share of the crew's power.

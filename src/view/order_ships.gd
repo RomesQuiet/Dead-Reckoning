@@ -332,7 +332,7 @@ func soldier(key: String, k: int, at: Vector2, y: float, walking: bool) -> Dicti
 	var last: Array = cfg.last_names
 	var h := absi(hash([key, k]))
 	stats.merge({"id": "marine_%s_%d" % [key, k], "name": "%s %s" % [names[h % names.size()], last[(h / 7) % last.size()]], "hidden_name": true,
-		"island": "", "role": "soldier", "faction": "navy", "faction_label": "Marine soldier", "stroll": walking, "power": 1.0,
+		"island": "", "role": "soldier", "faction": "navy", "faction_label": "Marine soldier", "stroll": walking,
 		"traits": {"bravery": 0.7, "aggression": 0.4, "kindness": 0.5, "curiosity": 0.3, "honesty": 0.7, "loyalty": 0.8, "pride": 0.6, "greed": 0.2},
 		"coins": 120, "home": [at.x + (k - 1.5) * 1.2, at.y + 2.0], "home_y": y, "color": "#e8e8f0", "cloth": "#dfe6f5",
 		"barks": {"stranger": ["Move along, citizen.", "The Marines keep the peace here."], "trouble": ["Halt! In the name of the Marines!"], "friend": ["Fair winds."]}}, true)

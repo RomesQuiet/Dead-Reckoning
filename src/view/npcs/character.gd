@@ -105,6 +105,15 @@ var faction := ""  ## faction id they serve (src/sim/factions.gd), "" = none
 var navigation := 0.0  ## navigator skill 0..1 (0 = not a navigator): hire them and the sea's dangers shrink
 var power := 1.0  ## ADR-005: one scale with you and every crew (an ordinary person 1, a famous pirate hundreds): scales hits both ways
 const Order := preload("res://src/sim/order.gd")
+const Combat := preload("res://src/sim/combat.gd")
+const Weapons := preload("res://src/view/weapons.gd")
+## ADR-008: what they fight with, and what runs out: parries and guard (how many and how much by their rank).
+var weapon := ""  ## an item id from data/items.json ("" = fists), drawn when they fight
+var _parries_used := 0
+var _parry_clock := 0.0
+var _guard_used := 0.0
+var _guard_wait := 0.0
+var _gun_wait := 0.0  ## loading
 var aboard := false  ## sailing with the player: not in the world, not on any island
 var home_island := ""
 var last_seen_pos := Vector3.ZERO
@@ -124,7 +133,6 @@ func _ready() -> void:
 	floor_max_angle = Slope.max_walk_rad()
 	_stats = stats if not stats.is_empty() else Data.load_json(stats_path)
 	id = _stats.id
-	power = float(_stats.get("power", 1.0))
 	real_name = _stats.name
 	display_name = _stats.name
 	_actions = Data.load_json(_stats.actions).actions
@@ -136,6 +144,8 @@ func _ready() -> void:
 	island = _stats.get("island", "")
 	role = _stats.get("role", "")
 	traits = _stats.traits
+	power = float(_stats.get("power", Combat.cfg().role_power.get(role, 1.0)))
+	weapon = str(_stats.get("weapon", Combat.npc_weapon(role, str(id) + str(_stats.name))))
 	memory.insult_scale = Traits.insult_scale(traits)  # proud people feel insults more (src/sim/traits.gd)
 	produces = _stats.get("produces", "")
 	faction = _stats.get("faction", "")
@@ -204,6 +214,7 @@ func ensure_model() -> void:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			m.visibility_range_end = far_people_range
 	_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
+	_draw_weapon()
 
 
 func drop_model() -> void:
@@ -234,6 +245,7 @@ func _physics_process(delta: float) -> void:
 		velocity += get_gravity() * 2.0 * delta
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
 	_stagger_left = maxf(_stagger_left - delta, 0.0)
+	_recover(delta)
 	_bubble_left -= delta
 	_bubble.visible = _bubble_left > 0.0
 
@@ -502,48 +514,96 @@ func _set_aboard(on: bool) -> void:
 	$CollisionShape3D.set_deferred("disabled", on)
 
 
-## Called by the player's punch or another character's stone. Blocking characters take 20% unless
-## the hit breaks guards (combo finisher, Shockwave): then they're stunned for a moment.
-func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player", guard_break: bool = false) -> void:
-	if attacker == "player":  # ADR-005: your power against theirs
-		var me := get_tree().get_first_node_in_group("player")
-		if me:
-			amount = maxi(1, int(round(amount * Order.fight_factor(me.power(), power))))
-	var stagger := 0.3
+## Called by the player's blows or another character's stone. Blocking characters take 20% while their guard
+## lasts; a guard breaker (heavy, combo finisher, Shockwave) stuns them. With a parry left, one who is guarding
+## turns your ordinary blow aside and you reel (ADR-008). True if the blow landed.
+func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player", guard_break: bool = false) -> bool:
+	var me := get_tree().get_first_node_in_group("player") if attacker == "player" else null
+	if me:  # ADR-005: your power against theirs
+		amount = maxi(1, int(round(amount * Order.fight_factor(me.power(), power))))
+		_size_up()
+	var rank: Dictionary = Combat.rank(power)
+	var stagger := 0.3 * float(rank.stagger)
 	var flash := Color.WHITE
-	if action == "block" and not knocked_out:
-		if guard_break:
+	var blocked := action == "block" and not knocked_out
+	var broke := false
+	if blocked:
+		if me and not guard_break and parries_left() > 0:
+			_parry(me)
+			return false
+		_guard_used += amount
+		_guard_wait = float(Combat.cfg().enemy_guard_refill)
+		if guard_break or _guard_used >= float(rank.guard):
 			_set_action("idle")
-			stagger = GUARD_BREAK_STUN
+			_guard_used = 0.0
+			broke = true
+			blocked = false
+			stagger = GUARD_BREAK_STUN * maxf(float(rank.stagger), 0.7)
 			flash = Color(1.0, 0.5, 0.1)
-		else:
+		if not guard_break:
 			amount = ceili(amount * 0.2)
 			knockback *= 0.2
-			flash = Color(0.4, 0.6, 1.0)
+			flash = flash if broke else Color(0.4, 0.6, 1.0)
 	if sparring and Social.spar_over(health.current - amount, health.maximum):
 		end_spar("player_won")
-		return
+		return true
 	if not health.take_damage(amount):
-		return
-	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, str(amount), Color("#ffd34d") if stagger > 0.3 else Color.WHITE)
-	var blocked := action == "block" and not knocked_out
-	Sfx.at(self, ["cloth1"] if blocked else (["metalPot1"] if stagger > 0.3 else ["chop", "dropLeather"]))
+		return false
+	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, str(amount), Color("#ffd34d") if broke else Color.WHITE)
+	Sfx.at(self, ["cloth1"] if blocked else (["metalPot1"] if broke else ["chop", "dropLeather"]))
 	if _rig and _windup_left == 0.0:
-		_rig.once("Block_Hit" if blocked else ("Hit_B" if stagger > 0.3 else "Hit_A"), maxf(stagger, 0.4))
+		_rig.once("Block_Hit" if blocked else ("Hit_B" if broke else "Hit_A"), maxf(stagger, 0.4))
 	_last_attacker = attacker
 	if not sparring:
 		react("hit_me", attacker)
 	_update_label()
 	if health.current == 0:
 		_knock_out()
-		return
+		return true
 	velocity = _flat(global_position - from).normalized() * knockback + Vector3.UP * 2.0
 	_stagger_left = stagger
-	if stagger > 0.3:
-		_windup_left = 0.0  # a guard break also cancels their attack
+	if broke or _attack_kind == "shot":
+		_windup_left = 0.0  # a guard break cancels their attack; any blow spoils an aim
+		_attack_kind = "punch"
 	if _windup_left == 0.0:  # don't hide the yellow attack warning
 		_material.albedo_color = flash
 		create_tween().tween_property(_material, "albedo_color", _color, 0.15)
+	return true
+
+
+func parries_left() -> int:
+	return maxi(int(Combat.rank(power).parries) - _parries_used, 0)
+
+
+func _parry(me: Node3D) -> void:
+	_parries_used += 1
+	_windup_left = 0.0
+	react("hit_me", "player")  # you still went for them
+	me.thrown_off(float(Combat.cfg().parry.enemy_stagger))
+	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("Parried!" if parries_left() > 0 else "Their last parry!"), Color("#ff9d5c"))
+	Sfx.at(self, ["metalPot1"])
+	if _rig:
+		_rig.once("Block_Hit", 0.4)
+	_cooldown_left = minf(_cooldown_left, 0.3)  # and they come back at you
+
+
+## Parries come back one at a time; a guard fills up again if you let it be.
+func _recover(delta: float) -> void:
+	_gun_wait = maxf(_gun_wait - delta, 0.0)
+	_guard_wait = maxf(_guard_wait - delta, 0.0)
+	if _guard_wait == 0.0:
+		_guard_used = 0.0
+	if _parries_used > 0:
+		_parry_clock += delta
+		if _parry_clock >= float(Combat.cfg().parry.enemy_refill):
+			_parries_used -= 1
+			_parry_clock = 0.0
+
+
+## Trading blows is how you find out how good someone is (information rule).
+func _size_up() -> void:
+	if Combat.rank_index(power) > 0:
+		learn(str(Combat.rank(power).name))
 
 
 ## The player blocked at the last moment: this attack is cancelled and they reel.
@@ -607,7 +667,14 @@ func _set_action(new_action: String) -> void:
 		add_to_group("enemy")
 	else:
 		remove_from_group("enemy")
+	_draw_weapon()
 	_update_label()
+
+
+## Steel and pistols come out for a fight and go away after it.
+func _draw_weapon() -> void:
+	if weapon != "":
+		Weapons.hold(_model, str(Errands.items.items.get(weapon, {}).get("look", "")) if action in ["attack_player", "block"] else "")
 
 
 ## Carry out the current decision. Returns the velocity we want.
@@ -798,14 +865,23 @@ func _act() -> Vector3:
 				return _toward(to) * speed * (0.5 if _holding else 1.0)
 		"attack_player":
 			_face(to_player)
-			if to_player.length() > _stats.attack_range:
+			if _can_shoot(player, to_player.length()):
+				_attack_kind = "shot"
+				_windup_left = float(Combat.cfg().npc.gun.aim)
+				_material.albedo_color = HEAVY_COLOR
+				if _rig:
+					_rig.once("Pistol_Idle", _windup_left)
+				return Vector3.ZERO
+			if to_player.length() > _reach():
 				return _toward(player.global_position) * speed
 			if _cooldown_left == 0.0:
-				_windup_left = _stats.attack_windup
 				_attack_kind = "punch" if sparring else Social.attack_kind(_stats.traits, _stats, randf())
-				_material.albedo_color = WINDUP_COLOR if _attack_kind == "punch" else HEAVY_COLOR
+				if _attack_kind == "punch" and not sparring and randf() < float(Combat.rank(power).heavy):
+					_attack_kind = "heavy"
+				_windup_left = float(_stats.attack_windup) * (float(Combat.cfg().heavy.enemy_windup) if _attack_kind == "heavy" else 1.0)
+				_material.albedo_color = WINDUP_COLOR if _attack_kind == "punch" else HEAVY_COLOR  # yellow: parry it; red: get out of the way
 				if _rig:  # the slow wind-back IS the warning: dodge before the fist lands
-					_rig.once("Unarmed_Melee_Attack_Punch_A", float(_stats.attack_windup) + 0.25)
+					_rig.once("Sword_Attack" if _blade() != {} else "Unarmed_Melee_Attack_Punch_A", _windup_left + 0.25)
 		"approach":
 			_face(to_player)
 			if to_player.length() > 2.5:
@@ -871,16 +947,58 @@ func _finish_attack() -> void:
 		tween.tween_property(_fist, "position:z", -1.0, 0.06)
 		tween.tween_property(_fist, "position:z", -0.45, 0.15)
 	var player := _player()
-	if _flat(player.global_position - global_position).length() <= _stats.attack_range:
+	if _attack_kind == "shot":
+		_fire(player)
+	elif _flat(player.global_position - global_position).length() <= _reach():
+		_size_up()
+		var damage := int(round(float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)))
 		match _attack_kind:
 			"grab":
 				player.grab(self)
 			"knockdown":
-				player.take_hit(int(_stats.attack_damage), global_position, _stats.attack_knockback * 1.5, self)
-				player.knock_down()
+				if player.take_hit(damage, global_position, _stats.attack_knockback * 1.5, self, true):
+					player.knock_down()
+			"heavy":
+				player.take_hit(int(round(damage * float(Combat.cfg().heavy.enemy_damage))), global_position, _stats.attack_knockback * 1.5, self, true)
 			_:
-				player.take_hit(int(_stats.attack_damage), global_position, _stats.attack_knockback, self)
+				player.take_hit(damage, global_position, _stats.attack_knockback, self)
 	_attack_kind = "punch"
+
+
+## The blade in their hand ({} = fists or a pistol).
+func _blade() -> Dictionary:
+	var item: Dictionary = Errands.items.items.get(weapon, {})
+	return item if item.get("kind") == "weapon" else {}
+
+
+func _reach() -> float:
+	return float(_stats.attack_range) + float(_blade().get("reach", 0.0))
+
+
+func _can_shoot(player: Node3D, distance: float) -> bool:
+	var gun: Dictionary = Combat.cfg().npc.gun
+	return weapon == "pistol" and not sparring and _gun_wait == 0.0 and _cooldown_left == 0.0 \
+		and distance >= float(gun.min) and distance <= float(gun.range) and _clear_shot(player)
+
+
+func _clear_shot(player: Node3D) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.4, player.global_position + Vector3.UP * 1.1, 1)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+## The aim is over: a dodge, a wall or distance saves you.
+func _fire(player: Node3D) -> void:
+	var gun: Dictionary = Combat.cfg().npc.gun
+	_gun_wait = float(gun.reload)
+	_face(_flat(player.global_position - global_position))
+	_size_up()
+	var muzzle := global_position + Vector3.UP * 1.4
+	player.shot_effect(muzzle, player.global_position + Vector3.UP * 1.1)
+	Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)
+	if _rig:
+		_rig.once("Pistol_Shoot", 0.5)
+	if global_position.distance_to(player.global_position) <= float(gun.range) and _clear_shot(player):
+		player.take_hit(int(gun.damage), global_position, 3.0, self, true)
 
 
 ## You beat up someone: their faction hears it from them (they report in); a faction that hates theirs only
@@ -962,6 +1080,7 @@ func _knock_out() -> void:
 		var p := get_tree().get_first_node_in_group("player")
 		if p:
 			p.gain_xp("knockout")
+			p.fight.knocked_someone_out()
 			p.train(power)  # ADR-005: the strong make you stronger
 	var world := get_node("/root/World")
 	_down_until = world.clock.minutes + float(world.config.knockout_hours) * 60.0
@@ -1009,7 +1128,7 @@ func _wake_later() -> void:
 	var world := get_node("/root/World")
 	while mine == _knockout_count and world.clock.minutes < _down_until:
 		await get_tree().create_timer(0.5).timeout
-	if mine == _knockout_count:
+	if mine == _knockout_count and knocked_out:  # (already up some other way: leave them be)
 		_get_up(global_position)
 
 

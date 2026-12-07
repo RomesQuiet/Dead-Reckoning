@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **RESUME HERE (2026-12-07, combat ADR-008 DONE):** developer to PLAY IT in a window (only tests and screenshots so far): pick a fight with a soldier (parries, red warnings, a pistol), try V, G/H after Esc > Combat, check the keys feel right. Numbers to tune in `data/combat.json`: parry count and refill, how fast mastery levels, enemy gun damage (30), the power curve.
+
 - **2026-12-07 (weapons DONE):** developer to check in a window: buy from a trader (or cheats `give cutlass; give pistol; give shot 12`), keys 1-6 and the wheel, shoot someone. Not seen: the sword swing and the shot sound (never heard).
 
 - **2026-12-07 (knockouts and bodies DONE):** developer to check in a window: knock someone out (down ~4 real minutes), E > Kill them, watch who comes for the body. Not seen in a window: a body in a busy town, a witness shouting.

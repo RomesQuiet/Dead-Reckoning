@@ -84,6 +84,11 @@ var _attack_recent_left: float = 0.0  ## enemies sense "the player is attacking"
 var guard: float = 100.0
 var blocking: bool = false
 var _block_time: float = 0.0  ## seconds since block was pressed (a hit inside parry_window is a parry)
+var _unblocked_for: float = 10.0  ## re-pressing guard too soon opens no parry window (no mashing)
+var _heavy_left: float = 0.0  ## winding up a heavy blow
+var _lunge_left: float = 0.0
+var _lunge: Dictionary = {}
+var _perfect := false  ## this dodge already counted as a perfect one
 var _shake_left: float = 0.0
 var stunned_left: float = 0.0  ## guard broken: can't act
 var _guard_regen_wait: float = 0.0
@@ -113,6 +118,9 @@ var reload_left := 0.0  ## a flintlock takes a while to load again
 var _held_look := ""
 const Trade := preload("res://src/sim/trade.gd")
 const Weapons := preload("res://src/view/weapons.gd")
+const Combat := preload("res://src/sim/combat.gd")
+const Fighting := preload("res://src/view/player/fighting.gd")
+var fight := Fighting.new(self)  ## ADR-008: parries, adrenaline, mastery, abilities
 const SLOTS := 6
 var stash: Dictionary = {}  ## {item id: count} in the chest at home
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
@@ -246,7 +254,7 @@ func _try_shoot(gun: Dictionary) -> void:
 		reload_left = 0.5
 		return
 	Trade.take(bag, "shot")
-	reload_left = float(gun.reload)
+	reload_left = float(gun.reload) * fight.reload_mult()
 	_attack_recent_left = 0.6
 	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
 	var middle := get_viewport().get_visible_rect().size / 2.0
@@ -282,22 +290,27 @@ func _try_shoot(gun: Dictionary) -> void:
 			end = wall.position
 	_face(end - global_position, 1.0)
 	if target:
-		var damage := float(gun.damage) * Progression.damage_mult(stats) * (float(gun.head) if head else 1.0)
+		if fight.deadeye_left > 0.0:
+			head = true
+			fight.deadeye_left = 0.0
+		var damage := float(gun.damage) * Progression.damage_mult(stats) * fight.damage_mult("guns") * (float(gun.head) if head else 1.0)
+		fight.landed("guns")  # (before the blow: a knockout teaches guns)
 		if head:
 			FloatText.at(get_parent(), end + Vector3.UP * 0.9, tr("Head shot!"), Color("#ff5040"))
+			fight.gain("head")
 		target.take_hit(int(round(damage)), global_position, 4.0, "player", true)
 		if head and target.knocked_out and target.power < float(gun.head_kills_below_power):
 			target.kill()  # (the strong only go down)
 		_hit_stop(0.05)
-	_shot_effect(muzzle + (end - muzzle).normalized() * 0.5, end)
+	shot_effect(muzzle + (end - muzzle).normalized() * 0.5, end)
 	_shake_left = 0.15
 	if _rig:
 		_rig.once("Pistol_Shoot", 0.5)
 	Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)  # (the cannon, small and sharp)
 
 
-## A bright line where the ball flew and a puff of smoke.
-func _shot_effect(from: Vector3, to: Vector3) -> void:
+## A bright line where the ball flew and a puff of smoke (yours, or an enemy gunner's).
+func shot_effect(from: Vector3, to: Vector3) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -453,7 +466,12 @@ func _physics_process(delta: float) -> void:
 	tired_left = maxf(tired_left - delta, 0.0)
 	shockwave_cooldown_left = maxf(shockwave_cooldown_left - delta, 0.0)
 	stunned_left = maxf(stunned_left - delta, 0.0)
+	fight.tick(delta)
 	_update_guard(delta)
+	if _heavy_left > 0.0:
+		_heavy_left -= delta
+		if _heavy_left <= 0.0:
+			_finish_heavy()
 
 	# Move relative to where the camera is looking (not relative to the player).
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -488,6 +506,11 @@ func _physics_process(delta: float) -> void:
 			_try_dodge(direction)
 		if Input.is_action_just_pressed("special"):
 			_try_shockwave()
+		if Input.is_action_just_pressed("heavy"):
+			_try_heavy(direction)
+		for i in 2:
+			if Input.is_action_just_pressed("ability_%d" % (i + 1)):
+				fight.use_ability(i)
 
 	if _dodge_left > 0.0:
 		_dodge_left -= delta
@@ -495,6 +518,16 @@ func _physics_process(delta: float) -> void:
 		velocity.z = _dodge_direction.z * dodge_speed
 		if _dodge_left <= 0.0:
 			health.invulnerable = false
+	elif _lunge_left > 0.0:  # a lunge: dash ahead, cut the first one you reach
+		_lunge_left -= delta
+		var ahead := -_model.global_basis.z
+		velocity.x = ahead.x * float(_lunge.speed)
+		velocity.z = ahead.z * float(_lunge.speed)
+		if swing(blade_damage() * float(_lunge.damage), 1.9, 0.5, float(_lunge.knockback), true, "blades", ""):
+			_lunge_left = 0.0
+		if _lunge_left <= 0.0:  # (a dash ends where it ends: no sliding on)
+			velocity.x = 0.0
+			velocity.z = 0.0
 	else:
 		var sprint := Input.is_action_pressed("sprint")
 		var slope_factor := 1.0
@@ -507,7 +540,7 @@ func _physics_process(delta: float) -> void:
 			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:
 			speed *= water_speed_factor
-		if blocking:
+		if blocking or _heavy_left > 0.0:
 			speed *= _block.move_factor
 		velocity.x = move_toward(velocity.x, direction.x * speed, acceleration * delta)
 		velocity.z = move_toward(velocity.z, direction.z * speed, acceleration * delta)
@@ -599,33 +632,105 @@ func _try_punch(direction: Vector3) -> void:
 	combo_step = (step + 1) % _combo.size()
 	_combo_window_left = hit.window
 	_punch_cooldown_left = hit.recovery
-	_attack_recent_left = 0.6
-	if direction.length_squared() > 0.01:
-		_face(direction, 1.0)  # punch where you're steering
-	else:  # not steering: aim assist, turn to the nearest hostile close enough to hit
-		var near: Node3D = null
-		var near_d: float = float(hit.reach) * 1.6
-		for e: Node3D in get_tree().get_nodes_in_group("enemy"):
-			var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
-			if d < near_d and not e.knocked_out:
-				near = e
-				near_d = d
-		if near:
-			_face(near.global_position - global_position, 1.0)
-	var forward := -_model.global_basis.z
-	var landed := false
-	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can punch anyone; they'll remember
-		var to_npc := npc.global_position - global_position
-		to_npc.y = 0.0
-		if to_npc.length() <= hit.reach and forward.dot(to_npc.normalized()) >= hit.arc_dot and not npc.knocked_out:
-			npc.take_hit(int(round((int(hit.damage) + Errands.weapon_bonus()) * Progression.damage_mult(stats))), global_position, hit.knockback, "player", hit.get("guard_break", false))
-			landed = true
-	if _rig:
-		_rig.once("Sword_Attack" if blade.get("kind") == "weapon" else PUNCH_ANIMS[step], hit.recovery + 0.15)
-	Sfx.at(self, ["knifeSlice"], -10.0)  # the swing; whoever gets hit plays the impact
+	_aim(direction, float(hit.reach))
+	var base := float(hit.damage) + Errands.weapon_bonus()
+	var landed := swing(base, float(hit.reach), float(hit.arc_dot), float(hit.knockback), hit.get("guard_break", false), fight.style(),
+		"Sword_Attack" if blade.get("kind") == "weapon" else str(PUNCH_ANIMS[step]), float(hit.recovery) + 0.15)
 	if landed:
 		_hit_stop(0.12 if step == 2 else 0.06)
 		_shake_left = 0.25 if step == 2 else 0.1
+
+
+## Turn the blow where you're steering; not steering = aim assist, the nearest hostile close enough to hit.
+func _aim(direction: Vector3, reach: float) -> void:
+	if direction.length_squared() > 0.01:
+		_face(direction, 1.0)
+		return
+	var near: Node3D = null
+	var near_d := reach * 1.6
+	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
+		var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
+		if d < near_d and not e.knocked_out:
+			near = e
+			near_d = d
+	if near:
+		_face(near.global_position - global_position, 1.0)
+
+
+## Your blade's own cut: the first hit of the combo plus the weapon (the abilities scale from it).
+func blade_damage() -> float:
+	return float(_combo[0].damage) + Errands.weapon_bonus()
+
+
+## One blow at everyone within `reach` in front of you (arc_dot -1 = all round). `style` is the mastery it
+## trains and is paid by. True if it landed on anyone (a parry is not a landing).
+func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_break: bool, style: String, anim: String, seconds: float = 0.5, heavy: bool = false) -> bool:
+	_attack_recent_left = 0.6
+	var forward := -_model.global_basis.z
+	var total := damage * Progression.damage_mult(stats) * fight.damage_mult(style)
+	var landed := false
+	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can hit anyone; they'll remember
+		var to_npc := npc.global_position - global_position
+		to_npc.y = 0.0
+		if to_npc.length() <= reach and (arc_dot <= -1.0 or forward.dot(to_npc.normalized()) >= arc_dot) and not npc.knocked_out:
+			fight.last_style = style  # (set before the blow: a knockout teaches this style)
+			if npc.take_hit(int(round(total)), global_position, knockback, "player", guard_break):
+				fight.landed(style, heavy)
+				landed = true
+	if anim != "":
+		if _rig:
+			_rig.once(anim, seconds)
+		Sfx.at(self, ["knifeSlice"], -10.0)  # the swing; whoever gets hit plays the impact
+	return landed
+
+
+## Heavy blow: slow to start, breaks guards, can't be parried. With a pistol: the butt of it.
+func _try_heavy(direction: Vector3) -> void:
+	var cfg: Dictionary = Combat.cfg().heavy
+	if _punch_cooldown_left > 0.0:
+		return
+	if stamina < float(cfg.stamina):
+		tired_left = 0.4
+		return
+	stamina -= float(cfg.stamina)
+	_stamina_pause_left = STAMINA_PAUSE
+	_heavy_left = float(cfg.windup)
+	_punch_cooldown_left = float(cfg.windup) + float(cfg.recovery)
+	_attack_recent_left = float(cfg.windup) + 0.2
+	combo_step = 0
+	_aim(direction, float(cfg.reach))
+	if _rig:
+		_rig.once("Sword_Attack" if held().get("kind") == "weapon" else "Unarmed_Melee_Attack_Kick", float(cfg.windup) + float(cfg.recovery))
+
+
+func _finish_heavy() -> void:
+	var cfg: Dictionary = Combat.cfg().heavy
+	var blade := held()
+	Sfx.at(self, ["knifeSlice"], -6.0, 0.7)
+	if swing(float(cfg.damage) + Errands.weapon_bonus(), float(cfg.reach) + float(blade.get("reach", 0.0)), float(cfg.arc_dot), float(cfg.knockback), true, fight.style(), "", 0.5, true):
+		_hit_stop(0.14)
+		_shake_left = 0.3
+
+
+func start_lunge(p: Dictionary) -> void:
+	_lunge = p
+	_lunge_left = float(p.seconds)
+	_attack_recent_left = 0.6
+	if _rig:
+		_rig.once("Sword_Attack", float(p.seconds) + 0.3)
+	Sfx.at(self, ["knifeSlice"], -6.0)
+
+
+## An enemy turned your blow aside: you reel.
+func thrown_off(seconds: float) -> void:
+	stunned_left = maxf(stunned_left, seconds)
+	combo_step = 0
+	_combo_window_left = 0.0
+	_heavy_left = 0.0
+	_lunge_left = 0.0
+	_shake_left = 0.2
+	if _rig:
+		_rig.once("Hit_B", seconds)
 
 
 ## Special power (data/abilities/shockwave.json): hits everyone around you, breaks guards.
@@ -633,6 +738,7 @@ func _try_shockwave() -> void:
 	if shockwave_cooldown_left > 0.0:
 		return
 	shockwave_cooldown_left = _shockwave.cooldown
+	fight.last_style = ""
 	_attack_recent_left = 0.6
 	var landed := false
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
@@ -669,7 +775,11 @@ func is_attacking() -> bool:
 
 ## Guard: holding block drains nothing by itself; blocked hits do. Refills after a pause.
 func _update_guard(delta: float) -> void:
+	var was := blocking
 	blocking = Input.is_action_pressed("block") and stunned_left == 0.0 and _boat == null and _dodge_left <= 0.0
+	if blocking and not was:
+		_block_time = 0.0 if _unblocked_for >= float(Combat.cfg().parry.rearm) else 10.0
+	_unblocked_for = 0.0 if blocking else _unblocked_for + delta
 	_block_time = _block_time + delta if blocking else 0.0
 	_guard_regen_wait = maxf(_guard_regen_wait - delta, 0.0)
 	if not blocking and _guard_regen_wait == 0.0:
@@ -688,7 +798,9 @@ func _try_dodge(direction: Vector3) -> void:
 		return
 	_dodge_direction = direction.normalized() if direction.length_squared() > 0.01 else -_model.global_basis.z
 	_dodge_left = dodge_time
-	_dodge_cooldown_left = dodge_time + dodge_cooldown * Progression.dodge_mult(stats)
+	_dodge_cooldown_left = dodge_time + dodge_cooldown * Progression.dodge_mult(stats) * fight.dodge_mult()
+	_perfect = false
+	_heavy_left = 0.0
 	health.invulnerable = true
 	_face(_dodge_direction, 1.0)
 	if _rig:
@@ -697,23 +809,27 @@ func _try_dodge(direction: Vector3) -> void:
 
 
 ## Called by enemies. Ignored while dodging (health is invulnerable). Blocking takes a fraction of the
-## damage and drains guard; guard at 0 = guard break (stunned).
-func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = null) -> void:
+## damage and drains guard; guard at 0 = guard break (stunned). `unblockable` = a red attack (heavy, knockdown,
+## gunshot): no guard, no parry. True if you were actually hurt.
+func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = null, unblockable: bool = false) -> bool:
 	if god:
-		return
+		return false
+	_near_miss()
 	if attacker != null and attacker.get("power") != null:  # ADR-005: a strong foe hits harder, a weak one barely scratches you
 		amount = maxi(1, int(round(amount * Order.fight_factor(float(attacker.power), power()))))
 	if attacker and attacker.get("sparring") and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
 		attacker.end_spar("player_lost")
-		return
-	if blocking and not health.invulnerable and _block_time <= float(_block.parry_window) and attacker != null and attacker.has_method("parried"):
+		return false
+	if not unblockable and blocking and not health.invulnerable and _block_time <= float(_block.parry_window) and attacker != null and attacker.has_method("parried") and fight.use_parry():
+		fight.gain("parry")
 		attacker.parried(float(_block.parry_stagger))  # perfect timing: nothing lands, the attacker is thrown off
 		FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("PARRY"), Color("#7fc4ff"))
 		Sfx.at(self, ["metalPot1"])
 		_hit_stop(0.1)
 		_shake_left = 0.15
-		return
-	if blocking and not health.invulnerable:
+		return false
+	var guarded := blocking and not unblockable and not health.invulnerable
+	if guarded:
 		guard -= amount * _block.guard_cost_per_damage
 		_guard_regen_wait = _block.regen_delay
 		if guard <= 0.0:
@@ -724,19 +840,25 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 			amount = ceili(amount * _block.damage_taken)
 			knockback *= 0.3
 	if not health.take_damage(amount):
-		return
+		return false
 	_shake_left = 0.3
-	get_tree().call_group("hud", "flash", Color(0.8, 0.05, 0.05, 0.35) if not blocking else Color(0.3, 0.5, 0.9, 0.2))
+	_heavy_left = 0.0
+	_lunge_left = 0.0
+	guarded = guarded and blocking  # (not if this blow broke the guard)
+	if not guarded:
+		fight.gain("hurt")
+	get_tree().call_group("hud", "flash", Color(0.8, 0.05, 0.05, 0.35) if not guarded else Color(0.3, 0.5, 0.9, 0.2))
 	var broken := stunned_left > 0.0
-	Sfx.at(self, ["cloth1"] if blocking else (["metalPot1"] if broken else ["dropLeather", "chop"]))
+	Sfx.at(self, ["cloth1"] if guarded else (["metalPot1"] if broken else ["dropLeather", "chop"]))
 	if _rig:
-		_rig.once("Block_Hit" if blocking else ("Hit_B" if broken else "Hit_A"), 0.4)
+		_rig.once("Block_Hit" if guarded else ("Hit_B" if broken else "Hit_A"), 0.4)
 	if health.current == 0:
 		_die()
-		return
+		return true
 	var push := global_position - from
 	push.y = 0.0
 	velocity += push.normalized() * knockback + Vector3.UP * 3.0
+	return true
 
 
 ## Grabbed or on the ground: no normal control.
@@ -774,8 +896,18 @@ func _held(delta: float) -> void:
 			_rig.once("Lie_StandUp", 0.8)
 
 
+## The blow arrived just as you moved: a perfect dodge (once per dodge).
+func _near_miss() -> void:
+	if _dodge_left > 0.0 and not _perfect and dodge_time - _dodge_left <= float(Combat.cfg().perfect_dodge):
+		_perfect = true
+		fight.gain("perfect_dodge")
+		FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("Perfect dodge"), Color("#9fe870"))
+		_hit_stop(0.15)
+
+
 ## A rough character grabbed you (dodging = they miss).
 func grab(by: Node3D) -> void:
+	_near_miss()
 	if health.invulnerable or grabbed_by or _boat or SaveGame.dying:
 		return
 	grabbed_by = by
@@ -1057,6 +1189,9 @@ func _respawn() -> void:
 	health.heal_full()
 	guard = _block.guard_max
 	stunned_left = 0.0
+	_heavy_left = 0.0
+	_lunge_left = 0.0
+	fight.rest()
 
 
 ## Experience for something you did (data/progression.json "xp"): levels up give stat points.
@@ -1089,7 +1224,7 @@ func power() -> float:
 
 
 func own_power() -> float:
-	return Order.own_power(stats, trained)
+	return Order.own_power(stats, trained) + fight.power_bonus()
 
 
 func crew_power() -> float:
@@ -1120,7 +1255,8 @@ func save_state() -> Dictionary:
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(),
 		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
-		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname}
+		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
+		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate()}
 
 
 ## Flags on the map. Adding one makes it your waypoint; the oldest goes when there are too many.
@@ -1171,6 +1307,12 @@ func load_state(data: Dictionary) -> void:
 			if f is String:
 				reputation[f] = Save.number(saved_rep[f], 0.0)
 	bag = Save.counts(data.get("bag"))
+	var learned: Array = Combat.clean(data.get("mastery"), data.get("perks"))
+	fight.xp = learned[0]
+	fight.perks = learned[1]
+	fight.rest()
+	_heavy_left = 0.0
+	_lunge_left = 0.0
 	weapon = str(data.get("weapon", ""))
 	if not weapon in hotbar():
 		weapon = ""
