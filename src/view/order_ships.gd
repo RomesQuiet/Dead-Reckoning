@@ -10,11 +10,14 @@ const Sailing := preload("res://src/sim/sailing.gd")
 const Order := preload("res://src/sim/order.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const LOOP_OUT := 380.0  ## patrols and roaming crews circle this far off an island's coast
+const MARCH_RADIUS := 14.0
 const COVE_OUT := 70.0  ## a pirate crew at anchor lies this far off its cove's shore
 
 var _left := 0.0
 var _squads: Dictionary = {}  ## {key: [characters]}
 var placed := 0  ## how many ships are drawn (tests, F3)
+var _march_left := 0.0
+var _legs: Dictionary = {}  ## {squad key: [town centre, which corner the leader walks to]}
 
 
 func _gen() -> Node:
@@ -22,6 +25,10 @@ func _gen() -> Node:
 
 
 func _physics_process(delta: float) -> void:
+	_march_left -= delta
+	if _march_left <= 0.0:
+		_march_left = 0.2
+		march()
 	_left -= delta
 	if _left > 0.0:
 		return
@@ -50,6 +57,10 @@ func refresh(at: Vector3) -> void:
 			wanted.append([d, e, plan])
 	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	wanted = wanted.slice(0, int(view.order_ships_max))
+	var mine := _my_unit(now)  # your own unit sailing with you is always there
+	if not mine.is_empty():
+		wanted = wanted.filter(func(w: Array) -> bool: return _key(w[1]) != _key(mine[1]))
+		wanted.append(mine)
 	var keep := {}
 	for w: Array in wanted:
 		keep[_key(w[1])] = w
@@ -74,6 +85,25 @@ func refresh(at: Vector3) -> void:
 			add_child(s)
 	placed = get_tree().get_nodes_in_group("order_ship").size()
 	_squads_near(at, now)
+
+
+## [0, unit, course] for your unit when it sails with you: off your boat's quarter, or at the nearest dock.
+func _my_unit(now: float) -> Array:
+	var gen := _gen()
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p == null or p.marine_order != "escort" or gen.order.PlayerUnit < 0:
+		return []
+	var e: Dictionary = gen.order.UnitInfo(gen.order.PlayerUnit)
+	if e.is_empty():
+		return []
+	var island: int = gen.island_index(gen.island_near(p.global_position))
+	if p._boat:
+		var b: Node3D = p._boat
+		var at: Vector3 = b.global_position + b.global_basis.x * 35.0 + b.global_basis.z * 30.0
+		return [0.0, e, {"kind": "moor", "pos": Vector2(at.x, at.z), "dir": Vector2(-b.global_basis.z.x, -b.global_basis.z.z)}]
+	if island < 0:
+		return []
+	return [0.0, e, {"kind": "moor", "pos": anchor(island, "dock", int(e.id)), "dir": _out(island)}]
 
 
 static func _key(e: Dictionary) -> String:
@@ -206,6 +236,9 @@ func _squads_near(at: Vector3, now: float) -> void:
 			var spot := Vector2(t.pos[0], t.pos[1])
 			if spot.distance_to(here) < float(view.squad_range):
 				want["squad_%d" % e.id] = [spot, float(t.height), int(view.squad_size), e.officer.get("name", "")]
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null:  # your soldiers come ashore with you
+		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, int(view.squad_size), ""]
 	for isl: Dictionary in gen.world.islands:
 		for s: Dictionary in isl.get("sites", []):
 			var spot := Vector2(s.pos[0], s.pos[1]) + Vector2(s.dir[0], s.dir[1]) * float(s.radius) * 0.8
@@ -217,6 +250,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 				if is_instance_valid(n) and not n.knocked_out:
 					n.queue_free()
 			_squads.erase(key)
+			_legs.erase(key)
 	for key: String in want:
 		if _squads.has(key):
 			continue
@@ -225,12 +259,64 @@ func _squads_near(at: Vector3, now: float) -> void:
 		for k in int(w[2]):
 			var npc := CHARACTER.instantiate()
 			npc.name = "Marine_%s_%d" % [key, k]
-			npc.stats = soldier(key, k, w[0], float(w[1]), key.begins_with("squad"))
+			npc.stats = soldier(key, k, w[0], float(w[1]), false)
+			if key.begins_with("squad"):
+				npc.stats.move_speed = march_speed(npc.stats.move_speed, k)
 			gen.add_child(npc)
 			npc.global_position = Vector3(w[0].x + (k - 1.5) * 1.2, float(w[1]) + 0.4, w[0].y + 2.0)
 			npc.faction = "navy"
+			npc.following = key == "mine"
 			bodies.append(npc)
 		_squads[key] = bodies
+		if key.begins_with("squad"):
+			_legs[key] = [w[0], 0]
+
+
+## Town squads march: the leader walks the corners of a square round the town's middle, the others walk in the
+## leader's footsteps, two abreast (everyone just walks to their "home", which this keeps moving).
+func march() -> void:
+	for key: String in _squads:
+		if not _legs.has(key):
+			continue
+		var bodies: Array = _squads[key].filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out)
+		if bodies.is_empty():
+			continue
+		var leg: Array = _legs[key]  # [town middle, corner, the leader's trail (newest first), calls spent not moving]
+		if leg.size() == 2:
+			leg.append_array([[], 0])
+		var lead: Node3D = bodies[0]
+		var trail: Array = leg[2]
+		if trail.is_empty() or lead.global_position.distance_to(trail[0]) > 0.4:
+			trail.push_front(lead.global_position)
+			trail.resize(mini(trail.size(), 24))
+			leg[3] = 0
+		else:
+			leg[3] += 1
+		var corner: Vector2 = leg[0] + Vector2.from_angle(PI / 4.0 + int(leg[1]) * PI / 2.0) * MARCH_RADIUS
+		if Vector2(lead.global_position.x, lead.global_position.z).distance_to(corner) < 2.0 or leg[3] > 15:  # there, or something is in the way
+			leg[1] = (int(leg[1]) + 1) % 4
+			leg[3] = 0
+		lead._home = Vector3(corner.x, lead._home.y, corner.y)
+		for k in range(1, bodies.size()):
+			var slot := _back_along(trail, 1.6 * float((k + 1) / 2))
+			var side := Vector3(corner.x - slot.x, 0, corner.y - slot.z).normalized().cross(Vector3.UP)
+			slot += side * (0.5 if k % 2 == 1 else -0.5)
+			bodies[k]._home = Vector3(slot.x, bodies[k]._home.y, slot.z)
+
+
+## The point `distance` metres back along a trail (newest first).
+static func _back_along(trail: Array, distance: float) -> Vector3:
+	for i in range(1, trail.size()):
+		var step: float = trail[i - 1].distance_to(trail[i])
+		if step >= distance:
+			return trail[i - 1].lerp(trail[i], distance / step)
+		distance -= step
+	return trail.back()
+
+
+## The leader walks slower than the others, so they can keep their places.
+static func march_speed(speed: float, k: int) -> float:
+	return speed * (0.75 if k == 0 else 1.4)
 
 
 ## A Marine soldier's stats: the start brute's fighting, a white-and-blue uniform, on patrol (strolls) or on guard.

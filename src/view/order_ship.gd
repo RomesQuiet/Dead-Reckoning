@@ -103,6 +103,8 @@ func hostile() -> bool:
 	var p := _player()
 	if p == null or _beaten:
 		return false
+	if float(p.bribed.get(key, 0.0)) > get_node("/root/World").clock.minutes:
+		return false  # paid to leave you be
 	if entry.kind == "pirate":
 		if int(entry.id) == int(p.pirate_crew) or (entry.faction != "" and entry.faction in p.member_of):
 			return false
@@ -117,7 +119,10 @@ func hostile() -> bool:
 	var isl: String = gen.island_near(global_position)
 	var known: Dictionary = gen.known_at(isl)
 	var price := float(known.bounty.get("navy", 0.0))
-	var pirate: bool = int(p.pirate_crew) >= 0 or p.flag_up and "own_flag" in known.members  # ADR-007: a flag they've heard of
+	if p.corsair and "corsair" in known.members:
+		return false  # they have heard you hold a letter
+	var in_crew: bool = int(p.pirate_crew) >= 0 and not gen.order.CrewInfo(int(p.pirate_crew)).get("corsair", false)
+	var pirate: bool = in_crew or p.flag_up and "own_flag" in known.members  # ADR-007: a flag they've heard of
 	return price >= float(gen.faction_config.patrol.bounty) or pirate and price > 0.0
 
 
@@ -133,6 +138,7 @@ func _physics_process(delta: float) -> void:
 		_label.text = _title()
 	if _still or disabled():
 		return
+	_escort(p, delta)
 	if boat and hostile():
 		var d := boat.global_position.distance_to(global_position)
 		if d < ENGAGE:
@@ -155,6 +161,29 @@ func _physics_process(delta: float) -> void:
 	if want.length() < FIRE_RANGE + _hit_r and _fire_left <= 0.0 and int(_cls.guns) > 0:
 		_fire_left = FIRE_EVERY
 		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
+
+
+## Your own unit sailing with you shoots at whatever pirate is coming for you.
+func _escort(p: Node3D, delta: float) -> void:
+	if p == null or not entry.get("player", false) or p.marine_order != "escort":
+		return
+	_fire_left -= delta
+	if _fire_left > 0.0 or int(_cls.guns) <= 0:
+		return
+	for other: Node3D in get_tree().get_nodes_in_group("order_ship"):
+		if other != self and other.entry.kind == "pirate" and other.engaged() and global_position.distance_to(other.global_position) < FIRE_RANGE * 2.0:
+			_fire_left = FIRE_EVERY
+			get_node("/root/Naval").fire(self, other, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
+			return
+
+
+func engaged() -> bool:
+	return _engaged
+
+
+## Stops coming for you (paid off).
+func stand_down() -> void:
+	_engaged = false
 
 
 func _gun_damage() -> int:
@@ -213,6 +242,8 @@ func hit_radius() -> float:
 
 func hit(damage: int, by_player: bool) -> void:
 	hull -= damage
+	if by_player and _player():
+		_player().bribed.erase(key)  # shoot at them and the deal is off
 	if by_player and not _beaten:
 		_engaged = hostile() or entry.kind == "pirate"  # you started it: pirates fight back whatever their nature
 		if entry.kind == "marine" and not _engaged:
@@ -240,6 +271,8 @@ func _sunk(by_player: bool) -> void:
 			p.change_reputation("navy", -clampf(float(entry.power) / 4.0, 10.0, 150.0))
 		get_node("/root/SaveGame").say(tr("You sank the ship!"))
 		p.deed_of_note("sink")
+	elif entry.kind == "pirate" and gen:  # your escort (or a stray ball) finished them
+		gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
 	queue_free()
 
 
@@ -260,7 +293,9 @@ func on_boarded() -> void:
 
 ## Alongside and not fighting: you can hail it (talk to its captain).
 func can_hail() -> bool:
-	return not disabled() and not _engaged and not _beaten
+	var p := _player()
+	var may: bool = not _engaged or entry.kind == "marine" or (p != null and "navy" in p.member_of)  # (money talks)
+	return not disabled() and not _beaten and may
 
 
 func hold_still(on: bool) -> void:
@@ -286,11 +321,17 @@ func crew_faction() -> String:
 func arm_fighter(npc: Node, k: int) -> void:
 	var f: Array = Order.fighters(int(entry.get("members", entry.get("crew", 1))), float(entry.power))
 	npc.power = float(f[1]) * (1.6 if k == 0 else 0.88)
-	if k == 0:
-		var who: Dictionary = entry.get("captain", entry.get("officer", {}))
-		if not who.is_empty():
-			npc.real_name = String(who.name)
-			npc.display_name = String(who.title)
+	var who: Dictionary = entry.get("captain", entry.get("officer", {})) if k == 0 else {}
+	if k > 0 and entry.kind == "pirate" and _gen():  # then the first mate, the navigator, the sniper...
+		var named: Array = [entry.get("mate", {})]
+		named.append_array(_gen().order.CrewInfo(int(entry.id)).get("officers", []))
+		named = named.filter(func(o: Dictionary) -> bool: return not o.is_empty())
+		if k - 1 < named.size():
+			who = named[k - 1]
+			npc.power = float(f[1]) * 1.15
+	if not who.is_empty():
+		npc.real_name = String(who.name)
+		npc.display_name = String(who.title)
 
 
 func prize_value() -> float:

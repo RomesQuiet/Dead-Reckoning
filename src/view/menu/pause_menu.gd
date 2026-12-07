@@ -317,6 +317,7 @@ func _allegiance(body: Control, p: Node) -> void:
 		_line(body, tr("Captain of your own crew") if not p.crew.is_empty() else tr("Solo pirate"))
 	elif p.serving() != "":
 		_line(body, tr("You serve %s") % p.serving())
+	_service(body, p)
 	MenuUI.button(body, tr("Change your flag") if p.flag_up else tr("Raise your flag"), _page.bind("flag")).name = "RaiseFlag"
 	if p.flag_up:
 		MenuUI.button(body, tr("Take your flag down"), func() -> void:
@@ -329,6 +330,50 @@ func _allegiance(body: Control, p: Node) -> void:
 		MenuUI.button(body, text, func() -> void:
 			p.leave_service()
 			_page("character")).name = "LeaveService"
+
+
+## ADR-005: your letter, your Marine rank, pay and unit, or the officers of the crew you sail with.
+func _service(body: Control, p: Node) -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or gen.order == null:
+		return
+	if p.corsair:
+		_line(body, tr("You hold a letter of marque."))
+	if p.pirate_crew >= 0:
+		var officers: Array = gen.order.CrewInfo(p.pirate_crew).get("officers", [])
+		if not officers.is_empty():
+			_line(body, tr("With them: %s.") % ", ".join(officers.map(func(o: Dictionary) -> String: return "%s %s" % [tr(String(o.post)), o.name])))
+	if not "navy" in p.member_of:
+		return
+	var honour: float = p.reputation.get("navy", 0.0)
+	_line(body, tr("%s, paid %d coins every %d days") % [tr(Order.marine_rank(honour, p.marine_post)), Order.salary(honour, p.marine_post), int(Order.cfg().marines.salary.every_days)])
+	var unit: Dictionary = gen.order.UnitInfo(gen.order.PlayerUnit) if gen.order.PlayerUnit >= 0 else {}
+	if unit.is_empty():
+		return
+	var doing := tr("patrolling its islands")
+	if p.marine_order == "escort":
+		doing = tr("sailing with you")
+	elif p.marine_order == "hunt" and int(unit.hunt) >= 0:
+		doing = tr("hunting %s") % String(gen.order.CrewInfo(int(unit.hunt)).get("name", "")).capitalize()
+	_line(body, tr("Your unit: %d soldiers, %s.") % [int(unit.crew), doing])
+	MenuUI.button(body, tr("Order: sail with me"), command.bind("escort", -1)).name = "OrderEscort"
+	MenuUI.button(body, tr("Order: patrol your islands"), command.bind("patrol", -1)).name = "OrderPatrol"
+	var island: int = gen.island_index(gen.island_near(p.global_position))
+	if island >= 0:  # only crews you can read about on the board here
+		for c: Dictionary in gen.order.KnownAt(island, World.clock.minutes, 4).filter(func(x: Dictionary) -> bool: return not x.corsair).slice(0, 2):
+			MenuUI.button(body, tr("Order: hunt %s") % String(c.name).capitalize(), command.bind("hunt", int(c.id)))
+
+
+## Your order to your Marine unit.
+func command(what: String, crew: int) -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	p.marine_order = what
+	if what == "escort":
+		gen.order.Station(gen.island_index(gen.island_near(p.global_position)))
+	else:
+		gen.order.PlayerOrder(crew, World.clock.minutes)
+	_page("character")
 
 
 ## ADR-007: the flag pop-up. Every button steps to the next choice, so mouse, keys and pad all work.

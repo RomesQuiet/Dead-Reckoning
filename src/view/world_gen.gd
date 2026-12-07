@@ -720,12 +720,22 @@ func live() -> void:
 		var me := get_tree().get_first_node_in_group("player")
 		var honour: float = me.reputation.get("navy", 0.0) if me else 0.0
 		var marine: bool = me != null and "navy" in me.member_of
-		if me and order.PlayerPost != me.marine_post:
-			order.PlayerPost = me.marine_post
+		if me:
+			order.PlayerName = me.player_name
+			if order.PlayerPost != me.marine_post:
+				order.PlayerPost = me.marine_post  # (takes command of a unit of that post)
 		_order_news(order.Advance(now, _living_rng.state, honour, marine))
 		if me and order.PlayerPost != me.marine_post:
 			me.marine_post = order.PlayerPost  # a post fell free and you were the most honoured
 			SaveGame.say(tr("You are now %s of the Marines!") % Order.marine_rank(honour, me.marine_post))
+		for s: Dictionary in order.Seized():  # a sea ruler took an island from another: its flag changes
+			var region: String = world.islands[int(s.island)].get("id", "gen_%d" % int(s.island))
+			if ledger.has(region):
+				ledger[region].control = String(s.faction)
+		if me:
+			me.marine_pay(now)
+			if me.marine_order == "escort" and order.PlayerUnit >= 0:
+				order.Station(island_index(island_near(me.global_position)))
 	for move: Dictionary in moves:
 		_migrate_someone(move, now)
 	if population:  # the Ledger's head counts are real rows: strangers move with its migrations, are born and die with it

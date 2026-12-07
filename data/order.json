@@ -3,10 +3,10 @@
 	"pirates": {
 		"_share": "share of ALL people who are members of crews of this tier (developer: 15, 7.5 and 2 of every 100 people)",
 		"tiers": {
-			"small": {"label": "Small crew", "share": 0.15, "crew": [5, 10], "power": 20, "bounty": [1000000, 10000000], "ship": "sloop", "known": "local", "at_sea": 0.4, "roam": "home", "growth": 0.004},
-			"medium": {"label": "Medium crew", "share": 0.075, "crew": [10, 25], "power": 100, "bounty": [10000000, 100000000], "ship": "brig", "known": "visited", "at_sea": 0.5, "roam": "world", "growth": 0.003},
-			"great": {"label": "Great pirates", "share": 0.02, "crew": [20, 75], "power": 500, "bounty": [100000000, 800000000], "ship": "frigate", "known": "half_boards", "at_sea": 0.5, "roam": "world", "growth": 0.002},
-			"ruler": {"label": "Sea ruler", "share": 0.0, "crew": [20, 150], "power": 1500, "bounty": [800000000, 6000000000], "ship": "galleon", "known": "all", "at_sea": 0.3, "roam": "territory", "growth": 0.001}
+			"small": {"label": "Small crew", "share": 0.15, "crew": [5, 10], "power": 20, "bounty": [1000000, 10000000], "ship": "sloop", "known": "local", "at_sea": 0.4, "roam": "home", "growth": 0.004, "officers": 1},
+			"medium": {"label": "Medium crew", "share": 0.075, "crew": [10, 25], "power": 100, "bounty": [10000000, 100000000], "ship": "brig", "known": "visited", "at_sea": 0.5, "roam": "world", "growth": 0.003, "officers": 2},
+			"great": {"label": "Great pirates", "share": 0.02, "crew": [20, 75], "power": 500, "bounty": [100000000, 800000000], "ship": "frigate", "known": "half_boards", "at_sea": 0.5, "roam": "world", "growth": 0.002, "officers": 4},
+			"ruler": {"label": "Sea ruler", "share": 0.0, "crew": [20, 150], "power": 1500, "bounty": [800000000, 6000000000], "ship": "galleon", "known": "all", "at_sea": 0.3, "roam": "territory", "growth": 0.001, "officers": 7}
 		},
 		"order": ["small", "medium", "great", "ruler"],
 		"known_days": 60,
@@ -45,8 +45,15 @@
 		"_player_ranks": "honour (= your reputation with the Marines) for each rank below Lieutenant; from Lieutenant up you need a free post and to be the most honoured candidate, like everyone",
 		"honour_per_day": 0.05,
 		"capture_tier": "great",
+		"salary": {"every_days": 7, "ranks": [2000, 2500, 3000, 4000, 5000, 7000, 9000, 12000], "lieutenant": 20000, "captain": 45000, "vice_admiral": 150000, "admiral": 400000, "commander": 900000},
+		"_salary": "Marine pay every 'every_days' days: ranks[] follows player_ranks, then by post (a meal is 150 coins)",
 		"_capture_tier": "capturing a pirate of this tier or above lets an officer take a filled post above from its least honoured holder"
 	},
+	"corsairs": {"seats": 5, "tiers": ["medium", "great"], "join_power": 30},
+	"_corsairs": "crews with a World Government letter (never cruel or conquering): Marines leave them be, their bounty stops growing, they fight other pirates. join_power = yours to be offered one",
+	"corruption": {"share": 0.1, "exposed_per_year": 0.35, "bribe_per_power": 250, "bribe_min": 5000, "caught_per_bribe": 0.08},
+	"_corruption": "share of Marine officers who take money (unknown to everyone); they let pirates pass. As a Marine each bribe you take adds caught_per_bribe to the chance of being thrown out on pay day",
+	"ruler_war": {"chance_per_year": 0.3, "days": 6},
 	"life": {
 		"mortality": [0.0005, 0.085],
 		"_mortality": "yearly chance of dying of age = a x e^(b x age) (30: 0.6%, 50: 3.5%, 70: 19%)",

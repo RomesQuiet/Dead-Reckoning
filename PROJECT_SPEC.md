@@ -427,6 +427,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-05 | — | **Game menu separated from Settings** (developer: "like Ubisoft's open worlds"): Esc = a tabbed book (Journal, Map, Bag, Character, Fame, System); Settings = its own screen with categories. | Developer request. |
 | | | | | |
 | 2026-12-07 | — | Own pirate flag only as captain of your own crew or solo pirate, and easy to become one; flag built from parts in a pop-up; nickname from flag + deeds; player name capped at 10. | Developer | Details in ADR-007 (proposed). |
+| 2026-12-07 | — | Build the rest of ADR-005: corsairs, corruption, salary, commanding a unit, formations, crew officers, ruler wars. | Developer | The rules and numbers are Claude's; listed at the end of ADR-005. |
 
 | 2026-12-06 | Flags | Every faction, free pirate crew and unruled island has a seed-made flag; ships and harbours fly them; you can name only flags you learned (information rule). |
 ---

@@ -619,7 +619,9 @@ func wanted_at(island_name: String, count: int) -> Array:
 	if gen == null or gen.order == null:
 		return []
 	var i: int = gen.island_index(island_name)
-	return gen.order.KnownAt(i, World.clock.minutes, count) if i >= 0 else []
+	if i < 0:
+		return []
+	return gen.order.KnownAt(i, World.clock.minutes, count).filter(func(c: Dictionary) -> bool: return not c.corsair)  # corsairs aren't wanted
 
 
 static func _money(x: float) -> String:
@@ -762,14 +764,25 @@ func hail(ship: Node3D) -> void:
 	if e.kind == "pirate":
 		var who: Dictionary = e.captain
 		text = tr("%s, captain of %s (%s, %s), calls across: \"What do you want?\"") % [who.title, String(e.name).capitalize(), tr(String(e.tier_label)), tr(String(e.nature_label))]
+		var officers: Array = _gen().order.CrewInfo(int(e.id)).get("officers", [])
+		if not officers.is_empty():
+			text += "\n" + tr("With them: %s.") % ", ".join(officers.map(func(o: Dictionary) -> String: return "%s %s" % [tr(String(o.post)), o.name]))
 		if int(p.pirate_crew) == int(e.id):
 			choices.append({"text": tr("I'm leaving the crew."), "call": _quit_pirate_crew})
+		elif "navy" in p.member_of:
+			choices.append({"text": tr("Pay me and I saw nothing. (%d coins)") % (preload("res://src/sim/order.gd").bribe(float(e.power)) / 2), "call": _take_bribe.bind(ship)})
 		else:
 			choices.append({"text": tr("Take me into your crew."), "call": _join_crew.bind(ship)})
 	else:
 		text = tr("A Marine officer, %s %s, calls across: \"State your business.\"") % [tr(String(e.label)), e.officer.get("name", "")]
-		if not "navy" in p.member_of:
+		if ship.hostile():
+			var price: int = preload("res://src/sim/order.gd").bribe(float(e.power))
+			if p.coins >= price:
+				choices.append({"text": tr("Look the other way. (%d coins)") % price, "call": _bribe.bind(ship)})
+		elif not "navy" in p.member_of:
 			choices.append({"text": tr("I want to join the Marines."), "call": _join_marines})
+			if p.flag_up and not p.corsair and e.post != "lieutenant":
+				choices.append({"text": tr("Give me a letter of marque."), "call": _ask_letter})
 	choices.append({"text": tr("Nothing. Fair winds."), "call": _box().close})
 	_box().menu(text, choices)
 
@@ -800,6 +813,44 @@ func _join_crew(ship: Node3D, flag_ok := false) -> void:
 		p.bounty["navy"] = p.bounty.get("navy", 0.0) + fame
 		p.add_deed("navy", 0.0, fame, "")
 	SaveGame.say(tr("You joined %s as %s.") % [String(e.name).capitalize(), tr(Order.pirate_post(0.0))])
+	_box().close()
+
+
+## ADR-005: offer a Marine officer money. Only a corrupt one takes it (you find out which by trying).
+func _bribe(ship: Node3D) -> void:
+	var p := _player()
+	var price: int = preload("res://src/sim/order.gd").bribe(float(ship.entry.power))
+	if ship.entry.get("corrupt", false) and p.coins >= price:
+		p.coins -= price
+		ship.stand_down()
+		p.bribed[ship.key] = World.clock.minutes + 1440.0
+		_box().menu(tr("\"I saw nothing today.\""), [{"text": "Close", "call": _box().close}])
+		return
+	p.change_reputation("navy", -5.0)
+	_box().menu(tr("\"A bribe? That goes on your poster.\""), [{"text": "Close", "call": _box().close}])
+
+
+## ADR-005: you are the Marine, and the pirate pays to be let go (the cruel and the conquerors pay nobody).
+func _take_bribe(ship: Node3D) -> void:
+	var p := _player()
+	if ship.entry.nature in ["cruel", "conqueror"]:
+		_box().menu(tr("\"Pay you? Come and take it.\""), [{"text": "Close", "call": _box().close}])
+		return
+	if float(p.bribed.get(ship.key, 0.0)) <= World.clock.minutes:  # once a day
+		p.coins += preload("res://src/sim/order.gd").bribe(float(ship.entry.power)) / 2
+		p.bribes += 1
+		p.bribed[ship.key] = World.clock.minutes + 1440.0
+		ship.stand_down()
+	_box().menu(tr("\"Then we never met.\""), [{"text": "Close", "call": _box().close}])
+
+
+func _ask_letter() -> void:
+	var p := _player()
+	var need := float(preload("res://src/sim/order.gd").cfg().corsairs.join_power)
+	if p.power() < need:
+		_box().menu(tr("\"Letters go to captains with a name (power %d, you have %d).\"") % [int(need), int(p.power())], [{"text": "Close", "call": _box().close}])
+		return
+	p.take_letter()
 	_box().close()
 
 

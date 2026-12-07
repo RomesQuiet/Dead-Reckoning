@@ -52,7 +52,32 @@ public partial class OrderBridge : RefCounted
     }
 
     public long Day => _o.Day;
-    public string PlayerPost { get => _o.PlayerPost; set => _o.PlayerPost = value; }
+    public string PlayerPost { get => _o.PlayerPost; set => _o.Claim(value); }
+    public string PlayerName { get => _o.PlayerName; set => _o.PlayerName = value; }
+    public int PlayerUnit => _o.PlayerUnit;
+    public void PlayerOrder(int hunt, double minutes) => _o.PlayerOrder(hunt, minutes);
+    public void Station(int island) => _o.Station(island);
+
+    /// <summary>Islands a sea ruler took since the last call: [{island, faction}].</summary>
+    public Array Seized()
+    {
+        var out_ = new Array();
+        foreach (var (island, faction) in _o.Seized)
+            out_.Add(new Dictionary { { "island", island }, { "faction", faction } });
+        _o.Seized.Clear();
+        return out_;
+    }
+
+    public void StartRulerWar(int attacker, int defender, double minutes)
+    {
+        var a = _o.CrewById(attacker);
+        var b = _o.CrewById(defender);
+        if (a != null && b != null)
+            _o.StartRulerWar(a, b, minutes, _o.News);
+    }
+
+    /// <summary>The ids of the sea rulers' crews.</summary>
+    public Array Rulers() => new Array(_o.Crews.Where(c => c.Tier == "ruler" && !c.Gone).Select(c => (Variant)c.Id));
     public int Hq => _o.Hq;
     public int CrewCount => _o.Crews.Count;
     public int UnitCount => _o.Units.Count;
@@ -111,7 +136,7 @@ public partial class OrderBridge : RefCounted
             { "nature_label", n.Label }, { "attacks", n.AttacksPlayer }, { "robs", n.Robs }, { "ship", c.Ship }, { "members", c.Members },
             { "power", _o.PowerOf(c) }, { "faction", c.Faction }, { "home", c.Home }, { "island", c.Location }, { "to", c.To }, { "depart", c.Depart },
             { "arrive", c.Arrive }, { "at_sea", _o.AtSea(c, day) }, { "captain", OfficerDict(c.Captain) }, { "mate", OfficerDict(c.Mate) },
-            { "bounty", c.Captain.Honour }, { "region", new Array(c.Region.Select(i => (Variant)i)) },
+            { "bounty", c.Captain.Honour }, { "region", new Array(c.Region.Select(i => (Variant)i)) }, { "corsair", c.Corsair },
         };
     }
 
@@ -125,13 +150,25 @@ public partial class OrderBridge : RefCounted
             { "crew", u.Crew }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
             { "islands", new Array(u.Islands.Select(i => (Variant)i)) }, { "base", _o.BaseIsland(u) }, { "fortress", _o.FortressIsland(u) },
             { "to", u.To }, { "depart", u.Depart }, { "arrive", u.Arrive }, { "officer", OfficerDict(u.Officer) }, { "hunt", u.Hunt },
+            { "corrupt", _o.IsCorrupt(u.Officer) }, { "player", u.Officer.Id == Sim.Order.PlayerId },
         };
     }
 
     public Dictionary CrewInfo(int id)
     {
         var c = _o.CrewById(id);
-        return c == null || c.Gone ? new Dictionary() : CrewDict(c, _o.Day);
+        if (c == null || c.Gone)
+            return new Dictionary();
+        var d = CrewDict(c, _o.Day);
+        var officers = new Array();
+        foreach (var (post, who) in _o.Officers(c))
+        {
+            var o = OfficerDict(who);
+            o["post"] = post;
+            officers.Add(o);
+        }
+        d["officers"] = officers;
+        return d;
     }
 
     public Dictionary UnitInfo(int id)

@@ -60,6 +60,25 @@ static func marine_rank(honour: float, post: String) -> String:
 	return title
 
 
+## A Marine's pay (data/order.json marines.salary): by post, else by the rank your honour gives.
+static func salary(honour: float, post: String) -> int:
+	var pay: Dictionary = cfg().marines.salary
+	if post != "":
+		return int(pay[post])
+	var ranks: Array = cfg().marines.player_ranks
+	var out := int(pay.ranks[0])
+	for i in ranks.size():
+		if honour >= float(ranks[i][0]):
+			out = int(pay.ranks[i])
+	return out
+
+
+## What it costs to make this Marine officer look away (or what a pirate pays a Marine: half).
+static func bribe(power: float) -> int:
+	var c: Dictionary = cfg().corruption
+	return int(maxf(float(c.bribe_min), power * float(c.bribe_per_power)))
+
+
 ## Your place in a pirate crew you joined, from your standing with it.
 static func pirate_post(standing: float) -> String:
 	var title := ""

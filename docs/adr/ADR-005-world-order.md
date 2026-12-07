@@ -1,6 +1,6 @@
 # ADR-005: The world order — pirate crews, the Marines, ships and shipyards
 
-Status: accepted (developer, 2026-12-05). Built v1 the same day.
+Status: accepted (developer, 2026-12-05). Built v1 the same day; the missing pieces built 2026-12-07 (see the end).
 
 ## Context
 
@@ -57,4 +57,20 @@ Developer answers (2026-12-05):
 - Saves carry the whole order (compact arrays); `WorldGen.BUILDER` is 3 (pads flatten new ground: old saves keep only the player).
 - Also part of this step: every ship has someone in charge (merchant captains, fishing skippers lead their crew on deck); fishing boats carry 1-2 people and can be crippled and boarded (their catch + purse, a smaller crime); traffic lanes sail the same wind routes (planned when a lane comes within ~2.5 km of you); walkers treat the tops of props and anything taller than a step (0.45 m) as solid when they plan a route (`character._is_blocked`: groups `prop`, `walkable`, `building`).
 - Your power, ship, Marine post and pirate crew are on the game menu's Character/Fame pages, with the famous at sea (vice-admirals and up, the pirates known where you are).
-- Not built yet: corsairs, corruption, salary, the player commanding a Marine unit/fleet, marine soldiers patrolling streets in formation (squads walk the town), crews' own named officers below the captain/first mate, ruler-vs-ruler wars.
+- The seven pieces v1 left out are built (below).
+
+## The second half (2026-12-07)
+
+Developer: "implement better what isn't implemented" of this ADR. All numbers are in `data/order.json`; every choice here is Claude's, change any of them.
+
+| Piece | What was built |
+|---|---|
+| Corsairs | 5 medium/great crews (never cruel or conquering) hold a World Government letter: Marines don't hunt or fight them, they have no wanted poster, they go after other pirates. You can ask a Marine captain or higher for a letter if you fly your own flag and have power 30: your navy price is forgiven. Marines leave you be once word of it reached those waters. Crossing the navy, lowering your flag or joining anyone ends it. |
+| Corruption | About 1 officer in 10 takes money. Nobody is told which; they don't hunt, they let crews pass, and some are exposed and dismissed (news). Chased by Marines, you can shout across and offer coins: a corrupt one looks away for a day, an honest one adds to your bounty. As a Marine, pirates pay you to be let go; each bribe raises the chance of being thrown out on pay day. |
+| Salary | Marines are paid every 7 days, by rank (2,000 to 900,000 coins). |
+| Your own command | From Lieutenant up you command a real unit. Character page orders: sail with me (your ship stays by you and shoots at pirates coming for you; your soldiers follow ashore), patrol your islands, hunt a crew known where you are. |
+| Formation | A squad ashore marches round the town: one leads, the others walk in the leader's footsteps. |
+| Crew officers | Navigator, sniper, cook... (1 small, 2 medium, 4 great, 7 ruler), always the same people for the same crew. They fight on deck by name. |
+| Ruler wars | Now and then two sea rulers fight over an island; the winner takes it and its flag changes; the loser's captain may fall. |
+
+Left simple on purpose: the escort is one ship (no formation of escorts), a bribe lasts one day, crew officers don't age or die, the old navy patrol boat (`navy_patrol.gd`) takes no bribes.

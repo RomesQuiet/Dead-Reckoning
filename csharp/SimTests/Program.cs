@@ -617,6 +617,72 @@ static class Program
         string saved = o.Save();
         var copy = MakeOrder(30, 4000);
         Check(copy.Load(saved) && copy.Save() == saved && !copy.Load("{\"crews\": 5}"), $"the order saves and loads exactly ({saved.Length / 1024} KB); a bad file changes nothing");
+        OrderExtras();
+    }
+
+    // ADR-005, the second half: corsairs, corruption, crews' officers, sea rulers' wars, the player's own unit.
+    static void OrderExtras()
+    {
+        var o = MakeOrder(30, 4000);
+        double now = o.Day * 1440.0;
+        double fresh = o.Units.Count(u => o.IsCorrupt(u.Officer)) / (double)o.Units.Count;
+        var corsairs = o.Crews.Where(c => c.Corsair).ToList();
+        Check(corsairs.Count == o.C.CorsairSeats && corsairs.All(c => o.C.CorsairTiers.Contains(c.Tier) && c.Nature != "cruel" && c.Nature != "conqueror"),
+            $"{corsairs.Count} crews hold the World Government's letter, none cruel");
+        for (int d = 1; d <= 60; d++)
+            o.Advance(now + d * 1440.0, (ulong)d * 17, 0, false);
+        now += 60 * 1440.0;
+        Check(o.Crews.Count(c => c.Corsair && !c.Gone) == o.C.CorsairSeats, "an empty seat is filled again");
+        double share = o.Units.Count(u => o.IsCorrupt(u.Officer)) / (double)o.Units.Count;
+        Check(fresh > 0.05 && fresh < 0.16 && share < 0.3, $"some officers take pirates' money ({fresh:P0} at first, {share:P0} after 60 days: they dodge fights), fixed by who they are");
+        var crew = o.Crews.First(c => c.Tier == "great" && !c.Gone);
+        var a = o.Officers(crew);
+        var b = o.Officers(crew);
+        Check(a.Count == 4 && a[0].post == "Navigator" && a.Select(x => x.who.Name).SequenceEqual(b.Select(x => x.who.Name))
+            && o.Officers(o.Crews.First(c => c.Tier == "ruler" && !c.Gone)).Count == 7, "a crew's navigator, sniper, cook... are always the same people (4 great, 7 ruler)");
+        // two sea rulers fight over an island
+        var rulers = o.Crews.Where(c => c.Tier == "ruler" && !c.Gone).ToList();
+        if (rulers.Count >= 2)
+        {
+            var made = new List<OrderNews>();
+            o.RulerA = -1;
+            var loser = rulers[1].Region.Count > 1 ? rulers[1] : rulers[0];
+            var winner = loser == rulers[1] ? rulers[0] : rulers[1];
+            loser.Members = 1;
+            winner.Members = 5000;
+            winner.Captain.Honour = 5e9;
+            o.StartRulerWar(winner, loser, now, made);
+            int prize = o.RulerIsland;
+            for (int d = 1; d <= 8; d++)
+                o.Advance(now + d * 1440.0, (ulong)d, 0, false);
+            now += 8 * 1440.0;
+            Check(o.RulerA < 0 && o.Seized.Any(s => s.island == prize && s.faction == winner.Faction) && o.Islands[prize].Control == winner.Faction
+                && winner.Region.Contains(prize) && !loser.Region.Contains(prize), "the stronger ruler takes the island they fought over");
+        }
+        else
+            Check(false, "two sea rulers to fight");
+        // the player's own unit
+        o.PlayerName = "Marta";
+        o.Claim("captain");
+        var mine = o.UnitById(o.PlayerUnit);
+        Check(mine != null && mine.Post == "captain" && mine.Officer.Name == "Marta", "a player captain commands a captain's unit");
+        for (int d = 1; d <= 200; d++)
+            o.Advance(now + d * 1440.0, (ulong)d * 7, 500, true);
+        now += 200 * 1440.0;
+        mine = o.UnitById(o.PlayerUnit);
+        Check(mine != null && mine.Officer.Id == Order.PlayerId && mine.Officer.Status == "alive" && o.Units.Count(u => u.Officer.Id == Order.PlayerId) == 1,
+            "200 days on it is still theirs (or a higher one): never two, never taken by age");
+        var prey = o.Crews.First(c => c.Tier == "small" && !c.Gone);
+        o.PlayerOrder(prey.Id, now);
+        Check(mine.Hunt == prey.Id, "your order sends it hunting that crew");
+        string saved = o.Save();
+        var copy = MakeOrder(30, 4000);
+        Check(copy.Load(saved) && copy.PlayerUnit == mine.Id && copy.Crews.Count(c => c.Corsair) == o.Crews.Count(c => c.Corsair) && copy.Save() == saved,
+            "your unit, the corsairs and the wars are saved");
+        int was = mine.Id;
+        o.Claim("");
+        o.Advance(now + 1440.0, 3, 0, false);
+        Check(o.PlayerUnit < 0 && o.UnitById(was).Officer.Status == "alive" && o.UnitById(was).Officer.Id != Order.PlayerId, "leave, and another officer takes the post");
     }
 
     static bool Near(double x, double want) => Math.Abs(x - want) < 1e-6;
