@@ -426,6 +426,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-04 | — | **New in-game HUD from the developer's pencil sketch** (style "minimalist baroque pirate"): level circle + health (shines when low) + XP, place/day/year/hour banner, flag circle + bounty/coins + danger, mission tracker, aim dot + world markers, stamina rope, mode circles (combat/magic/sword/weapon), 8-slot attack list (key + name; predefined or player-made later), wide talk box. **Attacks cost stamina** (the sketch says "essential for attacks"). Crew position and magic/sword/weapon modes wait. | Developer's own sketch (confirmed). |
 | 2026-12-05 | — | **Game menu separated from Settings** (developer: "like Ubisoft's open worlds"): Esc = a tabbed book (Journal, Map, Bag, Character, Fame, System); Settings = its own screen with categories. | Developer request. |
 | | | | | |
+| 2026-12-07 | — | Own pirate flag only as captain of your own crew or solo pirate, and easy to become one; flag built from parts in a pop-up; nickname from flag + deeds; player name capped at 10. | Developer | Details in ADR-007 (proposed). |
 
 | 2026-12-06 | Flags | Every faction, free pirate crew and unruled island has a seed-made flag; ships and harbours fly them; you can name only flags you learned (information rule). |
 ---
