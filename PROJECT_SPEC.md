@@ -434,6 +434,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-07 | — | Add many sounds and free-to-use soundtracks. | Developer | CC0 only; picks are Claude's, sources in assets/audio/cc0/LICENSE.txt. |
 | 2026-12-07 | — | Knocked-out people stay down for hours; you can kill them; a body stays until someone finds or hears of it and removes it. | Developer | 4 h down, 6 h to be found out of your sight, the confirm menu and the reputation cost are Claude's numbers. |
 | 2026-12-07 | — | Switch weapons with keys like Fortnite (bottom UI shows the selected one); swords, blades, pistols and shots. | Developer | The six weapons and their numbers are Claude's (`data/items.json`). |
+| 2026-12-07 | — | Head and body shots differ; very strong people survive even a head shot. | Developer | x3 on the head, death under power 10, body shots never kill: Claude's numbers. |
 
 | 2026-12-06 | Flags | Every faction, free pirate crew and unruled island has a seed-made flag; ships and harbours fly them; you can name only flags you learned (information rule). |
 ---

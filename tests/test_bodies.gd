@@ -84,6 +84,7 @@ func run() -> void:
 	var other: Node = gen._spawn(row, spot + Vector3(0, 0.3, 0))
 	await wait(5)
 	var heads: int = gen.population.CountOn(isle)
+	player.global_position = spot + Vector3(1.2, 0.2, 0)
 	other.take_hit(100000, spot + Vector3.RIGHT, 0.0)
 	await wait(2)
 	other.kill()

@@ -230,7 +230,13 @@ func _show_held() -> void:
 		Weapons.hold(_model, look)
 
 
-## A pistol ball: along where the camera looks (level), to the first person near that line you could really see.
+## A pistol ball goes where the dot in the middle of the screen is. On the head = a head shot (much harder; it kills
+## all but the strong). Anywhere else in line with someone = a body shot (no need to be exact up and down).
+const HEAD_HEIGHT := 1.65
+const HEAD_RADIUS := 0.22
+const BODY_HALF_WIDTH := 0.55
+
+
 func _try_shoot(gun: Dictionary) -> void:
 	if reload_left > 0.0:
 		return
@@ -242,36 +248,48 @@ func _try_shoot(gun: Dictionary) -> void:
 	Trade.take(bag, "shot")
 	reload_left = float(gun.reload)
 	_attack_recent_left = 0.6
-	var cam := get_viewport().get_camera_3d()
-	var aim := -(cam.global_basis.z if cam else _model.global_basis.z)
-	aim = Vector3(aim.x, 0.0, aim.z).normalized()
+	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
+	var middle := get_viewport().get_visible_rect().size / 2.0
+	var from := cam.project_ray_origin(middle)
+	var dir := cam.project_ray_normal(middle)
+	var flat_dir := Vector2(dir.x, dir.z).normalized()
 	var muzzle := global_position + Vector3.UP * 1.4
 	var space := get_world_3d().direct_space_state
 	var target: Node3D = null
+	var head := false
 	var best := float(gun.range)
+	var end := Vector3.ZERO
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
-		var to := npc.global_position - global_position
-		var flat := Vector3(to.x, 0.0, to.z)
-		if npc.knocked_out or not npc.visible or flat.length() > best or flat.length() < 0.3:
+		var away := Vector2(npc.global_position.x - global_position.x, npc.global_position.z - global_position.z)
+		if npc.knocked_out or not npc.visible or away.length() > best or away.length() < 0.3 or away.dot(flat_dir) <= 0.0:
 			continue
-		if flat.angle_to(aim) > maxf(atan(0.7 / flat.length()), deg_to_rad(4.0)):  # within a body's width of the line
+		var skull := npc.global_position + Vector3.UP * HEAD_HEIGHT
+		var on_head: bool = (skull - from - dir * (skull - from).dot(dir)).length() <= HEAD_RADIUS
+		var side := Vector2(npc.global_position.x - from.x, npc.global_position.z - from.z)
+		if not on_head and absf(side.cross(flat_dir)) > BODY_HALF_WIDTH:
 			continue
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, npc.global_position + Vector3.UP * 1.1, 1)).is_empty():
+		var at := skull if on_head else npc.global_position + Vector3.UP * 1.1
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, at, 1)).is_empty():
 			continue  # a wall or a hill is in the way
 		target = npc
-		best = flat.length()
-	var end := muzzle + aim * float(gun.range)
-	if target:
-		end = target.global_position + Vector3.UP * 1.1
-	else:
+		head = on_head
+		end = at
+		best = away.length()
+	if not target:
+		end = muzzle + Vector3(flat_dir.x, 0.0, flat_dir.y) * float(gun.range)
 		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, end, 1))
 		if not wall.is_empty():
 			end = wall.position
 	_face(end - global_position, 1.0)
 	if target:
-		target.take_hit(int(round(float(gun.damage) * Progression.damage_mult(stats))), global_position, 4.0, "player", true)
+		var damage := float(gun.damage) * Progression.damage_mult(stats) * (float(gun.head) if head else 1.0)
+		if head:
+			FloatText.at(get_parent(), end + Vector3.UP * 0.9, tr("Head shot!"), Color("#ff5040"))
+		target.take_hit(int(round(damage)), global_position, 4.0, "player", true)
+		if head and target.knocked_out and target.power < float(gun.head_kills_below_power):
+			target.kill()  # (the strong only go down)
 		_hit_stop(0.05)
-	_shot_effect(muzzle + aim * 0.5, end)
+	_shot_effect(muzzle + (end - muzzle).normalized() * 0.5, end)
 	_shake_left = 0.15
 	if _rig:
 		_rig.once("Pistol_Shoot", 0.5)
@@ -401,7 +419,7 @@ func _physics_process(delta: float) -> void:
 	_update_camera_from_sticks(delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
 	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
-	cam.h_offset = randf_range(-1.0, 1.0) * _shake_left * 0.4
+	cam.h_offset = (0.7 if _held_look == "pistol" else 0.0) + randf_range(-1.0, 1.0) * _shake_left * 0.4  # a pistol looks over your shoulder: your head isn't on the dot
 	cam.v_offset = randf_range(-1.0, 1.0) * _shake_left * 0.4
 	_update_indoors(delta)
 	if _boat:

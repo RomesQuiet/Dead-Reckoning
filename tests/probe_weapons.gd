@@ -26,11 +26,18 @@ func run() -> void:
 		await wait(3)
 		_shot(id)
 	game_cam.current = true
+	player._pitch = 0.0
+	player._apply_camera_rotation()
+	await wait(20)
 	var foe: Node3D = main.find_child("Brawler", true, false)
 	var aim := -game_cam.global_basis.z
 	foe.set_physics_process(false)
-	foe.global_position = player.global_position + Vector3(aim.x, 0, aim.z).normalized() * 10.0
+	aim = Vector3(aim.x, 0, aim.z).normalized()
+	var side: Vector3 = game_cam.project_ray_origin(root.get_viewport().get_visible_rect().size / 2.0) - player.global_position
+	side -= aim * side.dot(aim)
+	foe.global_position = player.global_position + aim * 8.0 + Vector3(side.x, 0, side.z)
 	await wait(20)
+	_shot("aim")
 	player._try_shoot(player.held())
 	await wait(5)
 	_shot("shot")

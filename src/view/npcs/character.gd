@@ -972,7 +972,7 @@ func _knock_out() -> void:
 		memory.remember("beat_me_up", "player", -20.0)  # they know who did it; their family only learns when told (Living)
 		_report_to_factions()
 		Errands.on_beaten(self)  # a bully taught a lesson, a debtor made to pay (src/view/errands.gd)
-		var taken := Social.loot(coins)
+		var taken := Social.loot(coins) if _player().global_position.distance_to(global_position) < 4.0 else 0  # (not from across the street)
 		if taken > 0:
 			coins -= taken
 			_player().coins += taken
@@ -1028,7 +1028,7 @@ func kill() -> void:
 	_knowers = []
 	var factions := {}
 	for other: Node in get_tree().get_nodes_in_group("npc"):
-		if other != self and other.is_physics_processing() and other.sees(global_position):
+		if other != self and other.is_physics_processing() and other.sees(global_position) and other.sees(player.global_position):  # (a shot from out of sight: they see them fall, not who)
 			other.memory.remember("saw_me_kill", "player", -60.0)
 			_knowers.append(other)
 			if other.faction != "":

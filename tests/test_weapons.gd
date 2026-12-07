@@ -19,13 +19,15 @@ func _attack() -> void:
 	await wait(2)
 
 
-## Puts the brawler `ahead` metres in front of the camera, full health, held still.
+## Puts the brawler `ahead` metres away on the line of the screen's middle, full health, held still.
 func _place(foe: Node3D, ahead: float) -> void:
 	var cam := root.get_viewport().get_camera_3d()
 	var aim := -cam.global_basis.z
 	aim = Vector3(aim.x, 0, aim.z).normalized()
+	var side: Vector3 = cam.project_ray_origin(root.get_viewport().get_visible_rect().size / 2.0) - player.global_position
+	side -= aim * side.dot(aim)  # (the camera looks over your shoulder with a pistol)
 	foe.set_physics_process(false)
-	foe.global_position = player.global_position + aim * ahead
+	foe.global_position = player.global_position + aim * ahead + Vector3(side.x, 0, side.z)
 	foe.health.heal_full()
 	await wait(2)
 
@@ -63,6 +65,10 @@ func run() -> void:
 	# 3. The pistol
 	await wait(60)
 	_press("slot_4")
+	await wait(5)
+	var view := root.get_viewport().get_camera_3d()
+	var on_screen := view.unproject_position(player.global_position + Vector3.UP * 1.5)
+	check(on_screen.x < root.get_viewport().get_visible_rect().size.x / 2.0 - 40.0, "with the pistol out you stand left of the dot, not on it")
 	await _place(foe, 12.0)
 	await _attack()
 	check(foe.health.maximum - foe.health.current == 45 and player.bag.shot == 2, "a shot hits at 12 m for 45 and costs one ball (%d)" % (foe.health.maximum - foe.health.current))
@@ -90,6 +96,28 @@ func run() -> void:
 	await _place(foe, 8.0)
 	await _attack()
 	check(foe.health.current == foe.health.maximum and not player.bag.has("shot"), "no powder and shot: nothing happens")
+	# 3b. The head. Level the camera and put the middle of the screen on their head.
+	player._pitch = 0.0
+	player._apply_camera_rotation()
+	await wait(30)
+	for strong: bool in [false, true]:
+		foe._get_up(foe.global_position)
+		foe.power = 400.0 if strong else 1.0
+		player.bag.shot = 2
+		await wait(150)
+		await _place(foe, 10.0)
+		var cam := root.get_viewport().get_camera_3d()
+		var middle := root.get_viewport().get_visible_rect().size / 2.0
+		var from := cam.project_ray_origin(middle)
+		var dir := cam.project_ray_normal(middle)
+		var along := Vector2(foe.global_position.x - from.x, foe.global_position.z - from.z).length() / Vector2(dir.x, dir.z).length()
+		foe.global_position.y = from.y + dir.y * along - player.HEAD_HEIGHT  # their head where the dot is
+		await wait(2)
+		await _attack()
+		if strong:
+			check(not foe.dead, "the very strong don't die of a head shot (%d of %d health left, down: %s)" % [foe.health.current, foe.health.maximum, foe.knocked_out])
+		else:
+			check(foe.dead, "a head shot kills an ordinary man")
 	# 4. Buying: a pack of six, and what you buy is in your hand
 	var items: Dictionary = errands.items
 	var bag := {}
