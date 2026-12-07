@@ -32,7 +32,7 @@ func _physics_process(delta: float) -> void:
 	_left -= delta
 	if _left > 0.0:
 		return
-	_left = 0.5
+	_left = 1.0
 	var gen := _gen()
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if gen == null or gen.order == null or player == null or gen.world.is_empty():
@@ -47,7 +47,8 @@ func refresh(at: Vector3) -> void:
 	var now: float = get_node("/root/World").clock.minutes
 	var here := Vector2(at.x, at.z)
 	var wanted: Array = []
-	for e: Dictionary in gen.order.Nearby(at.x, at.z, float(view.sight), now):
+	var me := get_tree().get_first_node_in_group("player")
+	for e: Dictionary in gen.order.Drawable(at.x, at.z, float(view.sight), now, int(view.order_ships_max) * 6, me.pirate_crew if me else -1):
 		var plan := course(e, now)
 		if plan.is_empty():
 			continue
@@ -227,15 +228,14 @@ func _squads_near(at: Vector3, now: float) -> void:
 	var view: Dictionary = Order.cfg().view
 	var want := {}
 	var here := Vector2(at.x, at.z)
-	for e: Dictionary in gen.order.Nearby(at.x, at.z, float(view.squad_range) + 400.0, now):
-		if e.kind == "marine" and e.mode == "land" and int(e.to) < 0:
-			var isl: Dictionary = gen.world.islands[int(e.island)]
-			if isl.get("towns", []).is_empty():
-				continue
-			var t: Dictionary = isl.towns[0]
-			var spot := Vector2(t.pos[0], t.pos[1])
-			if spot.distance_to(here) < float(view.squad_range):
-				want["squad_%d" % e.id] = [spot, float(t.height), int(view.squad_size), e.officer.get("name", "")]
+	for e: Dictionary in gen.order.LandUnits(at.x, at.z, float(view.squad_range) + 400.0, now):
+		var isl: Dictionary = gen.world.islands[int(e.island)]
+		if isl.get("towns", []).is_empty():
+			continue
+		var t: Dictionary = isl.towns[0]
+		var spot := Vector2(t.pos[0], t.pos[1])
+		if spot.distance_to(here) < float(view.squad_range):
+			want["squad_%d" % e.id] = [spot, float(t.height), int(view.squad_size), e.officer.get("name", "")]
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null:  # your soldiers come ashore with you
 		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, int(view.squad_size), ""]

@@ -481,6 +481,40 @@ func _mesh(parent: Node3D, mesh: Mesh, offset: Vector3, color: String, tex := ""
 	parent.add_child(mi)
 
 
+static var _merged := {}  ## [material, shadows, parts] -> one mesh: identical houses share it
+
+
+## One draw call per material per node instead of one per plank: a town was thousands of boxes. Only the plain
+## unnamed pieces; anything with a name, a group (lamps), children or hidden stays as it was.
+func merge_boxes(node: Node) -> void:
+	var batches := {}
+	for c: Node in node.get_children():
+		var m := c as MeshInstance3D
+		if m and m.visible and m.material_override and m.get_child_count() == 0 and m.get_groups().is_empty() \
+				and str(m.name).begins_with("@") and m.mesh.get_surface_count() == 1:
+			batches.get_or_add([m.material_override, m.cast_shadow], []).append(m)
+		else:
+			merge_boxes(c)
+	for key: Array in batches:
+		var parts: Array = batches[key]
+		if parts.size() < 2:
+			continue
+		var id: Array = key + parts.map(func(m: MeshInstance3D) -> Array: return [m.mesh, m.transform])
+		if not _merged.has(id):
+			var st := SurfaceTool.new()
+			for m: MeshInstance3D in parts:
+				st.append_from(m.mesh, 0, m.transform)
+			_merged[id] = st.commit()
+		var one := MeshInstance3D.new()
+		one.mesh = _merged[id]
+		one.material_override = key[0]
+		one.cast_shadow = key[1]
+		node.add_child(one)
+		for m: MeshInstance3D in parts:
+			node.remove_child(m)
+			m.free()
+
+
 ## The one shared copy of a primitive mesh or shape with these exact settings (anything else is kept as it is).
 func _share(res: Resource) -> Resource:
 	var key: Variant = null

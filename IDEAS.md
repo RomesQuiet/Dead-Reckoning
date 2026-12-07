@@ -20,6 +20,7 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
+- **Drastically better performance: "I can't even test it correctly"** (2026-12-07). 🔶 Much better, big cities still slow on the Mac (CLAUDE.md 'Performance pass 3').
 - **No adrenaline: stamina is that** (2026-12-07). ✅ Removed; abilities cost stamina.
 - **Abilities created by the player** (2026-12-07). ⏳ Later: the developer will design the system. The six ready-made ones are placeholders.
 - **Better power scale; a mastery for each fighting style (guns, blades, fists); combat organised like AC Odyssey but with guns; parry isn't infinite for you or enemies; RPG points for each** (2026-12-07). ✅ ADR-008: power ranks (Ordinary..Legend) and a gentler curve; parries as charges and finite guards on both sides; heavy blow (V), 6 abilities (G/H, cost stamina); fists/blades/guns mastery with its own points on a new Combat menu page; enemies draw blades and fire pistols (yellow warning = parry, red = dodge). Not done: dropped weapons, enemies coordinating, boss moves.

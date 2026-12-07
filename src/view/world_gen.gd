@@ -27,7 +27,11 @@ const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game 
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this aren't drawn (dev Mac FPS)
-const ACTIVE_RANGE := 200.0  ## generated people further than this are frozen + hidden (no ground loaded there)
+const INDOOR_RANGE := 30.0  ## beds and chests: only seen through a door or from inside
+const SMALL_PROP := 3.0  ## smaller than this (m): clutter, furniture, panes
+const SMALL_PROP_RANGE := 70.0  ## each piece is its own draw call, and past this it is a few pixels
+const ACTIVE_RANGE := 90.0  ## generated people further than this are frozen: they are not drawn past 35 m and see 25 m
+const ERRAND_RANGE := 200.0  ## ...except followers and body carriers
 const PEOPLE_RANGE := 90.0  ## metres: generated people further than this aren't drawn (and cast no shadow)
 const FAR_SEA := 9000.0
 const BG_NEAR := 70.0  ## awake islanders within this of you get a body...
@@ -207,8 +211,13 @@ func _build_props(props: Array) -> Array:
 	for i in range(before, get_child_count()):
 		var n := get_child(i)
 		made.append(n)
+		merge_boxes(n)
 		for m: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
-			m.visibility_range_end = PROP_RANGE
+			var small := m is MeshInstance3D and m.material_override != SkyView.glass() and (m.global_transform * m.get_aabb()).get_longest_axis_size() < SMALL_PROP
+			var indoors := str(m.get_parent().name).begins_with("Bed") or str(m.get_parent().name).begins_with("Chest")
+			m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else PROP_RANGE
+			if small or indoors:
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
 	return made
 
 
@@ -753,7 +762,8 @@ func _process(delta: float) -> void:
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
-			var near: bool = npc.global_position.distance_to(player.global_position) < ACTIVE_RANGE
+			var errand: bool = npc.following or npc.fetching != null  # they must keep walking while you move on
+			var near: bool = npc.global_position.distance_to(player.global_position) < (ERRAND_RANGE if errand else ACTIVE_RANGE)
 			var ready: bool = ground_ready(npc.global_position.x, npc.global_position.z)
 			if npc.get_meta("row", -1) >= 0 and not ready and not npc.following:
 				continue  # one of the many: they wait for their ground in _stream_people

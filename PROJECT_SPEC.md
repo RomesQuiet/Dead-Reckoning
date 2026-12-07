@@ -395,6 +395,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 
 | Date | Question # | Decision / Answer | Decided by | Notes |
 |------|-----------|-------------------|------------|-------|
+| 2026-12-07 | — | Performance pass 3: 3D drawn at normal size on Retina screens ("auto"), shorter shadows, small things drawn less far, far people frozen from 90 m. | Developer asked for drastically better performance; details Claude's | Looks slightly softer on the Mac; Settings > Graphics > 3D resolution 100% brings it back. |
 | 2026-11-29 | — | Engine **not** yet chosen. Godot proposed (see §3.A); Unreal available as alternative. | — | Re-evaluate at end of Phase 0.5 (§8.5). |
 | 2026-11-29 | — | Godot 4.6 (GDScript) is the working engine; developer installed it and proceeded. | Developer (implicit) | Re-evaluate at end of Phase 0.5. |
 | 2026-11-29 | — | Workflow: Claude builds all scenes/code; developer only reviews. Memory lives in the .md files. Pushes via GitHub Desktop. | Developer | Recorded in CLAUDE.md. |

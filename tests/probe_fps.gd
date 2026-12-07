@@ -1,0 +1,113 @@
+extends "res://tests/test_base.gd"
+## NOT headless: what the player actually gets in the REAL game: loading time, frame times (standing, walking, in the
+## biggest town) and, one at a time, what each part costs (shadows, resolution, people, sky, HUD...).
+## POPULATION_MAX=1000000 Godot --path . --resolution 1280x720 --script tests/probe_fps.gd
+
+
+class Clock extends Node:
+	var frames: Array[float] = []
+	var _last := 0
+
+	func _process(_delta: float) -> void:
+		var now := Time.get_ticks_usec()
+		if _last > 0:
+			frames.append((now - _last) / 1000.0)
+		_last = now
+
+
+var _clock := Clock.new()
+
+
+func _init() -> void:
+	scene_path = "res://src/view/main.tscn"
+
+
+func _measure(label: String, seconds: float = 6.0) -> void:
+	root.get_node("Pause").close()  # (losing focus can open it)
+	await create_timer(1.5).timeout  # settle
+	_clock.frames.clear()
+	var ticks := Engine.get_physics_frames()
+	var proc := 0.0
+	var phys := 0.0
+	var n := 0
+	var started := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < int(seconds * 1000.0):
+		await process_frame
+		proc += Performance.get_monitor(Performance.TIME_PROCESS)
+		phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+		n += 1
+	var f := _clock.frames.duplicate()
+	if f.is_empty():
+		return
+	f.sort()
+	var total := 0.0
+	for ms: float in f:
+		total += ms
+	print("FPS %-34s %5.1f fps | median %5.1f ms, worst 5%% %6.1f ms, worst %6.0f ms | process %5.1f, physics %5.1f ms | %.1f ticks/frame | %dk tris, %d draws" % [
+		label, 1000.0 * f.size() / total, f[f.size() / 2], f[int(f.size() * 0.95)], f[-1], proc * 1000.0 / n, phys * 1000.0 / n,
+		float(Engine.get_physics_frames() - ticks) / f.size(),
+		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+
+
+func run() -> void:
+	print("LOAD world ready after %.1f s (population cap %s)" % [Time.get_ticks_msec() / 1000.0, OS.get_environment("POPULATION_MAX")])
+	var settings: Node = root.get_node("Settings")
+	var gen: Node = main.get_node("Generated")
+	settings.values.vsync = "off"  # measure the real cost, not the screen's 60 Hz
+	settings.apply()
+	root.add_child(_clock)
+	await create_timer(4.0).timeout
+	print("MEM %d MB static" % (OS.get_static_memory_usage() / 1048576))
+	await _measure("start, standing")
+	Input.action_press("move_forward")
+	await _measure("start, walking")
+	Input.action_release("move_forward")
+	# What each part costs: switch one off, measure, switch it back.
+	settings.values.shadows = "off"
+	settings.apply()
+	await _measure("no shadows")
+	settings.values.shadows = "high"
+	settings.values.resolution_3d = "100%"
+	settings.apply()
+	await _measure("full Retina resolution")
+	settings.values.resolution_3d = "auto"
+	settings.apply()
+	var hud: CanvasLayer = main.get_node("HUD")
+	hud.visible = false
+	await _measure("no HUD")
+	hud.visible = true
+	var people := get_nodes_in_group("npc")
+	for p: Node in people:
+		p.process_mode = Node.PROCESS_MODE_DISABLED
+		p.visible = false
+	await _measure("no people (%d hidden)" % people.size())
+	for p: Node in people:
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.visible = true
+	for part: String in ["Sky", "Terrain", "Traffic", "OrderShips", "Hazards"]:
+		var node: Node = gen.get_node_or_null(part)
+		if node:
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+			await _measure("%s not updating" % part, 4.0)
+			node.process_mode = Node.PROCESS_MODE_INHERIT
+	gen.process_mode = Node.PROCESS_MODE_DISABLED
+	await _measure("whole generated world frozen", 4.0)
+	gen.process_mode = Node.PROCESS_MODE_INHERIT
+	await _measure("start, standing (again: heat check)")
+	var best: Dictionary = {}
+	for isl: Dictionary in gen.world.islands:
+		for t: Dictionary in isl.get("towns", []):
+			if best.is_empty() or int(t.get("houses", 0)) > int(best.houses):
+				best = t
+	var p := Vector3(best.pos[0], 0.0, best.pos[1])
+	var t0 := Time.get_ticks_msec()
+	gen.terrain.stream_around(Vector2(p.x, p.z), 999)
+	p.y = gen.terrain.terrain.height(p.x, p.z) + 1.5
+	player.global_position = p
+	print("LOAD jump to the biggest town (%d houses): %.1f s" % [int(best.houses), (Time.get_ticks_msec() - t0) / 1000.0])
+	await create_timer(12.0).timeout
+	await _measure("biggest town, standing", 8.0)
+	Input.action_press("move_forward")
+	await _measure("biggest town, walking", 8.0)
+	Input.action_release("move_forward")
+	print("MEM %d MB static, %d MB video" % [OS.get_static_memory_usage() / 1048576, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576])

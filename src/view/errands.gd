@@ -608,23 +608,31 @@ func law_of(island: String) -> String:
 	return "navy" if gen.politics.factions[r.control].kind == "government" else r.control
 
 
+const POSTER_SIGHT := 300.0  ## further than this nobody can read a board, so it isn't repainted
+
+
 func _posters() -> void:
-	var p := _player()
+	var at: Vector3 = _player().global_position
+	for board: Node3D in get_tree().get_nodes_in_group("poster"):
+		if board.global_position.distance_squared_to(at) < POSTER_SIGHT * POSTER_SIGHT:
+			_paint_poster(board)
+
+
+func _paint_poster(board: Node3D) -> void:
 	var gen := _gen()
-	for board: Node in get_tree().get_nodes_in_group("poster"):
-		var f := law_of(board.get_meta("island", ""))
-		var amount := int(gen.known_at(board.get_meta("island", "")).bounty.get(f, 0.0))  # what's known on THIS island
-		var label: Label3D = board.get_node("Poster")
-		var top := wanted_at(board.get_meta("island", ""), 1)
-		if amount > 0:
-			label.text = "%s\n%s\n%d %s\n- %s -" % [tr("WANTED"), tr(WANTED_FACE), amount, tr("coins"), gen.politics.factions[f].name.capitalize()]
-			label.modulate = Color(0.75, 0.1, 0.05)
-		elif not top.is_empty():  # ADR-005: the most wanted pirate this island knows of
-			label.text = "%s\n%s\n%s %s\n(E)" % [tr("WANTED"), top[0].captain.title, _money(float(top[0].bounty)), tr("coins")]
-			label.modulate = Color(0.55, 0.12, 0.05)
-		else:
-			label.text = tr("NOTICES") + "\n" + tr("Nothing posted.")
-			label.modulate = Color(0.2, 0.15, 0.1)
+	var f := law_of(board.get_meta("island", ""))
+	var amount := int(gen.known_at(board.get_meta("island", "")).bounty.get(f, 0.0))  # what's known on THIS island
+	var label: Label3D = board.get_node("Poster")
+	var top: Array = gen.board_posters(board.get_meta("island", ""))  # the board's own sheet: redrawn only after news
+	if amount > 0:
+		label.text = "%s\n%s\n%d %s\n- %s -" % [tr("WANTED"), tr(WANTED_FACE), amount, tr("coins"), gen.politics.factions[f].name.capitalize()]
+		label.modulate = Color(0.75, 0.1, 0.05)
+	elif not top.is_empty():  # ADR-005: the most wanted pirate this island knows of
+		label.text = "%s\n%s\n%s %s\n(E)" % [tr("WANTED"), top[0].title, _money(float(top[0].bounty)), tr("coins")]
+		label.modulate = Color(0.55, 0.12, 0.05)
+	else:
+		label.text = tr("NOTICES") + "\n" + tr("Nothing posted.")
+		label.modulate = Color(0.2, 0.15, 0.1)
 
 
 # ---------------------------------------------------------------- ADR-005: notice boards, shipyards, hailing ships

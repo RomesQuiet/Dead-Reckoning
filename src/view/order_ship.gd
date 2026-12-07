@@ -202,14 +202,8 @@ func _title() -> String:
 		var doing := tr("Patrolling") if entry.mode in ["patrol", "hunt", "war", "voyage"] else tr("In port")
 		return "%s\n%s%s" % [tr("Marine ship"), doing, share]
 	var gen := _gen()
-	var known := false
-	if gen:
-		var i: int = gen.island_index(gen.island_near(global_position))
-		if i >= 0:
-			for c: Dictionary in gen.order.KnownAt(i, get_node("/root/World").clock.minutes, 200):
-				if int(c.id) == int(entry.id):
-					known = true
-					break
+	var i: int = gen.island_index(gen.island_near(global_position)) if gen else -1
+	var known: bool = i >= 0 and gen.order.BoardShows(int(entry.id), i, get_node("/root/World").clock.minutes)
 	return ("%s\n%s" % [String(entry.name).capitalize(), entry.captain.get("title", "")] if known else tr("Pirate ship")) + share
 
 

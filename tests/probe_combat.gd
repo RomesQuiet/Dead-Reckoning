@@ -36,6 +36,8 @@ func run() -> void:
 		foe._set_action("idle")
 		foe._set_action("attack_player")
 		foe._material.albedo_color = shot[3]
+		if foe._rig:
+			foe._wear_tint()  # (its physics, which does this, is frozen here)
 		foe.learn("Veteran")
 		if foe._rig:
 			foe._rig.once("Sword_Attack" if shot[1] == "cutlass" else "Pistol_Idle", 5.0)

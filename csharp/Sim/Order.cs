@@ -1240,35 +1240,28 @@ namespace Sim
 
         // ------------------------------------------------------------------ what people know
 
-        /// <summary>The crews an island's notice board shows, by the information rule (data "known").</summary>
-        public List<Crew> KnownAt(int island, double now)
+        /// <summary>Whether an island's notice board shows this crew, by the information rule (data "known").</summary>
+        public bool BoardShows(Crew c, int island, double now)
         {
-            var list = new List<Crew>();
-            foreach (var c in Crews)
+            if (c.Captain.Status != "alive")
+                return false;
+            switch (C.Tiers[c.Tier].Known)
             {
-                if (c.Captain.Status != "alive")
-                    continue;
-                switch (C.Tiers[c.Tier].Known)
-                {
-                    case "local":
-                        if (c.Region.Contains(island))
-                            list.Add(c);
-                        break;
-                    case "visited":
-                        if (c.Visited.TryGetValue(island, out var when) && now - when < C.KnownDays * 1440.0)
-                            list.Add(c);
-                        break;
-                    case "half_boards":
-                        if (Hash01((long)Seed, c.Id, island, 13) < 0.5)
-                            list.Add(c);
-                        break;
-                    default:
-                        list.Add(c);
-                        break;
-                }
+                case "local":
+                    return c.Region.Contains(island);
+                case "visited":
+                    return c.Visited.TryGetValue(island, out var when) && now - when < C.KnownDays * 1440.0;
+                case "half_boards":
+                    return Hash01((long)Seed, c.Id, island, 13) < 0.5;
+                default:
+                    return true;
             }
-            return list.OrderByDescending(c => c.Captain.Honour).ToList();
         }
+
+        /// <summary>The crews an island's board shows, most wanted first. Goes through every crew: for one crew
+        /// ask BoardShows, and don't call this every frame.</summary>
+        public List<Crew> KnownAt(int island, double now) =>
+            Crews.Where(c => BoardShows(c, island, now)).OrderByDescending(c => c.Captain.Honour).ToList();
 
         /// <summary>Whether one person knows a crew: everyone knows the great and the rulers, 10% a given medium crew.</summary>
         public bool PersonKnows(long person, Crew c, int island, double now)

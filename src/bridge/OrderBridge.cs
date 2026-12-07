@@ -132,6 +132,49 @@ public partial class OrderBridge : RefCounted
         return out_;
     }
 
+    /// <summary>The ships worth drawing: those Nearby would list, but only the most notorious few per island (a big
+    /// island's waters hold thousands of crews and you see ten ships). keepCrew (yours) is always in. Building
+    /// every record cost a third of a second.</summary>
+    public Array Drawable(double x, double z, double range, double minutes, int perIsland, int keepCrew)
+    {
+        long day = (long)(minutes / 1440.0);
+        var out_ = new Array();
+        bool Within(int from, int to, double depart, double arrive)
+        {
+            var (px, pz) = Coarse(from, to, depart, arrive, minutes);
+            double reach = range + (to < 0 ? _o.Islands[from].Radius + 600 : 0);
+            return (px - x) * (px - x) + (pz - z) * (pz - z) <= reach * reach;
+        }
+        var crews = _o.Crews.Where(c => !c.Gone && Within(c.Location, c.To, c.Depart, c.Arrive));
+        foreach (var here in crews.GroupBy(c => (c.Location, c.To < 0)))
+            foreach (var c in here.OrderByDescending(c => c.Id == keepCrew ? double.MaxValue : c.Captain.Honour).Take(perIsland))
+                out_.Add(CrewDict(c, day));
+        var units = _o.Units.Where(u => u.Officer.Status == "alive")
+            .Select(u => (u, w: u.To >= 0 ? u.Location : _o.WatersOf(u, day)))
+            .Where(p => Within(p.w, p.u.To, p.u.Depart, p.u.Arrive));
+        foreach (var here in units.GroupBy(p => (p.w, p.u.To < 0)))
+            foreach (var (u, _) in here.OrderByDescending(p => p.u.Officer.Honour).Take(perIsland))
+                out_.Add(UnitDict(u, day));
+        return out_;
+    }
+
+    /// <summary>The Marine units ashore today on an island near (x, z): their soldiers walk its town.</summary>
+    public Array LandUnits(double x, double z, double range, double minutes)
+    {
+        long day = (long)(minutes / 1440.0);
+        var out_ = new Array();
+        foreach (var u in _o.Units)
+        {
+            if (u.Officer.Status != "alive" || u.To >= 0 || _o.ModeOf(u, day) != "land")
+                continue;
+            var island = _o.Islands[_o.WatersOf(u, day)];
+            double reach = range + island.Radius + 600;
+            if ((island.X - x) * (island.X - x) + (island.Z - z) * (island.Z - z) <= reach * reach)
+                out_.Add(UnitDict(u, day));
+        }
+        return out_;
+    }
+
     Dictionary OfficerDict(Sim.Officer o) => o == null ? new Dictionary() : new Dictionary
     {
         { "id", o.Id }, { "name", o.Name }, { "title", o.Title }, { "epithet", o.Epithet }, { "female", o.Female }, { "age", (int)o.Age },
@@ -195,6 +238,12 @@ public partial class OrderBridge : RefCounted
         foreach (var c in _o.KnownAt(island, minutes).Take(max))
             out_.Add(CrewDict(c, _o.Day));
         return out_;
+    }
+
+    public bool BoardShows(int crew, int island, double minutes)
+    {
+        var c = _o.CrewById(crew);
+        return c != null && _o.BoardShows(c, island, minutes);
     }
 
     public bool PersonKnows(long person, int crew, int island, double minutes)

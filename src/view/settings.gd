@@ -12,19 +12,19 @@ const CROWDS := {"few": 6, "normal": 10, "many": 16}  ## islanders with a body n
 const TALK_CHOICES := ["few", "all", "off"]  ## few: only what fits right now (the rest you just say); off: you only type
 ## Graphics & performance (the player's own, not the world's). Each list's first value is the default; the numbers
 ## are what the game uses. CPU and memory: view_distance (distant ground tiles, sea traffic), people_distance
-## (how far people are drawn and animated), effects (waterfall spray), fps_limit. Graphics card: render_scale, shadows.
+## (how far people are drawn and animated), effects (waterfall spray), fps_limit. Graphics card: resolution_3d, shadows.
 const FPS_LIMITS := {"off": 0, "30": 30, "60": 60, "120": 120}
 const VSYNC := ["on", "off"]
 const WINDOW := ["windowed", "fullscreen"]
-const RENDER_SCALES := {"100%": 1.0, "85%": 0.85, "70%": 0.7, "50%": 0.5}
-const SHADOWS := {"high": 300.0, "low": 80.0, "off": 0.0}  ## how far the sun's shadows reach (metres; off = none)
+const RENDER_SCALES := {"auto": 0.0, "100%": 1.0, "85%": 0.85, "70%": 0.7, "50%": 0.5}
+const SHADOWS := {"high": 100.0, "low": 50.0, "off": 0.0}  ## how far the sun's shadows reach (metres; off = none)
 const VIEW_DISTANCES := {"normal": 1.0, "near": 0.5, "far": 1.5}  ## x the distant ground rings and sea traffic range
 const PEOPLE_DISTANCES := {"normal": 35.0, "near": 22.0, "far": 60.0}  ## metres people are drawn and animated
 const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray is drawn and simulated
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
-	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "render_scale": "100%", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal"}
+	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal"}
 ## Each graphics key and the values it may take (load_file keeps only these).
-const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "render_scale": RENDER_SCALES, "shadows": SHADOWS,
+const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
 	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS}
 
 ## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
@@ -127,7 +127,10 @@ func apply() -> void:
 		if (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN) != full:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
 	if is_inside_tree():
-		get_tree().root.scaling_3d_scale = float(RENDER_SCALES[values.render_scale])
+		var scale := float(RENDER_SCALES[values.resolution_3d])
+		if scale == 0.0:  # auto: a Retina screen has 4x the pixels; draw the 3D at the normal size (menus stay sharp)
+			scale = 1.0 / maxf(DisplayServer.screen_get_scale(), 1.0)
+		get_tree().root.scaling_3d_scale = scale
 		var player := get_tree().get_first_node_in_group("player")
 		if player:
 			player.mouse_sensitivity = values.mouse_sensitivity
@@ -147,6 +150,8 @@ func apply_scene(scene: Node = null) -> void:
 		sun.shadow_enabled = reach > 0.0
 		if reach > 0.0:
 			sun.directional_shadow_max_distance = reach
+			# every split draws the shadowed world once more
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if values.shadows == "high" else DirectionalLight3D.SHADOW_ORTHOGONAL
 
 
 ## The frame-rate cap you chose (0 = none). The conversation box lowers it while you talk, then puts this back.

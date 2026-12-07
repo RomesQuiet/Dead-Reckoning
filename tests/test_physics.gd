@@ -18,6 +18,19 @@ func run() -> void:
 	var gap := Vector2(player.global_position.x - brawler.global_position.x, player.global_position.z - brawler.global_position.z).length()
 	check(gap > 0.7 and gap < 0.85, "player is blocked by the enemy body (gap %.2f, radii sum 0.75)" % gap)
 
+	# (2026-12-07: someone standing still skips the physics step; being moved or pushed must wake it again)
+	player.global_position = Vector3(12, 0, 8)  # (out of his sight and reach)
+	brawler.set_physics_process(true)
+	await wait(20)
+	var stood := brawler.global_position.y
+	brawler._set_action("idle")
+	brawler.global_position.y += 2.0
+	await wait(90)
+	check(brawler.is_on_floor() and absf(brawler.global_position.y - stood) < 0.05, "lifted into the air, he falls back to the ground (%.2f, was %.2f)" % [brawler.global_position.y, stood])
+	var was := brawler.global_position
+	brawler.velocity.x = 5.0
+	await wait(20)
+	check(brawler.global_position.distance_to(was) > 0.3, "a push moves someone who stood still (%.2f m)" % brawler.global_position.distance_to(was))
 	await remove_npcs()
 	player.global_position = Vector3.ZERO
 	player.health.heal_full()

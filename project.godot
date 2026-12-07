@@ -50,6 +50,11 @@ project/assembly_name="GameSim"
 3d_physics/layer_3="boats"
 3d_physics/layer_4="characters"
 
+[physics]
+
+; a slow machine slows down instead of piling up physics steps until it freezes
+common/max_physics_steps_per_frame=4
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

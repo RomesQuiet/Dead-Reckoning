@@ -30,6 +30,7 @@ const WINDUP_COLOR := Color(1.0, 0.85, 0.1, 0.65)  ## alpha = how strong the tin
 const THINK_INTERVAL := 0.5  ## seconds between decisions
 var _stroll_to := Vector3.ZERO  ## where an idle walker is heading now
 var _stroll_wait := 0.0
+var _rest_at := Vector3.INF  ## where the last physics step left them
 const LEASH := 15.0  ## never wander further than this from home
 const WITNESS_RANGE := 25.0  ## sees world events this close
 const DANGER_RANGE := 7.0  ## a hostile this close = danger (keep below HELP_RANGE)
@@ -209,12 +210,26 @@ func ensure_model() -> void:
 		_overlay.albedo_color = _color
 		_material = _overlay
 	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		m.material_overlay = _overlay
 		if far_people_range > 0.0:  # world people: no shadow of their own (rig.shadows turns it on near you), not drawn far
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			m.visibility_range_end = far_people_range
 	_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
+	_tinted = false
+	_wear_tint()
 	_draw_weapon()
+
+
+var _tinted := false
+
+
+## The tint layer draws the whole body a second time, so it is worn only while a flash shows.
+func _wear_tint() -> void:
+	var on := _overlay.albedo_color.a > 0.01
+	if on == _tinted:
+		return
+	_tinted = on
+	for m: MeshInstance3D in _rig._meshes:
+		m.material_overlay = _overlay if on else null
 
 
 func drop_model() -> void:
@@ -280,7 +295,11 @@ func _physics_process(delta: float) -> void:
 		move *= Slope.factor(get_floor_normal(), move)  # steep ground slows a walker going up it
 	velocity.x = move_toward(velocity.x, move.x, 20.0 * delta)
 	velocity.z = move_toward(velocity.z, move.z, 20.0 * delta)
-	move_and_slide()
+	# Standing still on the ground there is nothing to work out, and the physics step is the dear part of a crowd.
+	# Anything that moves them (a push, a teleport, ground going away under a jump) changes velocity or position.
+	if not (is_on_floor() and global_position == _rest_at and velocity.x == 0.0 and velocity.z == 0.0 and velocity.y <= 0.0 and not swimming):
+		move_and_slide()
+		_rest_at = global_position
 	_carry(delta)
 	_animate()
 
@@ -295,6 +314,7 @@ func _animate() -> void:
 	_label.visible = not far
 	if far:
 		return
+	_wear_tint()
 	# Mid-distance people pose 10 times a second instead of every frame: crowds cost a lot less, looks the same.
 	var lod := AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if d > NEAR else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 	if _rig.player.callback_mode_process != lod:
@@ -648,12 +668,15 @@ func _share_rumors() -> void:
 		return
 	var reach: float = world.config.rumor_range
 	var min_weight: float = world.config.rumor_min_weight
+	# Nothing to tell (most people): don't look round for a listener, there are hundreds of characters to look through.
+	var news: Array = memory.entries.filter(func(e: Dictionary) -> bool:
+		return e.about == "player" and not e.event.begins_with("heard_") and absf(e.weight) >= min_weight)
+	if news.is_empty():
+		return
 	for other in get_tree().get_nodes_in_group("npc"):
 		if other == self or other.knocked_out or global_position.distance_to(other.global_position) > reach:
 			continue
-		for e: Dictionary in memory.entries:
-			if e.about != "player" or e.event.begins_with("heard_") or absf(e.weight) < min_weight:
-				continue
+		for e: Dictionary in news:
 			if not other.memory.has_about(e.event, "player") and not other.memory.has_about("heard_" + e.event, "player"):
 				other.memory.remember("heard_" + e.event, "player", e.weight * 0.5)
 
