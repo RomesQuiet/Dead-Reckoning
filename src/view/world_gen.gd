@@ -57,6 +57,8 @@ var order: RefCounted  ## the world order (ADR-005): every pirate crew and Marin
 var order_view: Node3D  ## order_ships.gd: the crews' and units' ships you can see
 var router: RefCounted  ## sea_route.gd: wind-aware routes round the islands, for every ship
 var yards: Dictionary = {}  ## {shipyard node name: {ship, label, length, start, days, for}}: what each shipyard is building, saved
+var mail: Array = []  ## war news still at sea: {arrive, island (index), text}
+var boards: Dictionary = {}  ## {island name: {stamp, posters}}: what its notice board shows
 var _order_news_day := {}  ## {island index: [day, count]}: at most a few pieces of order news per island a day
 var _people: Array = []
 var _check_left := 0.0
@@ -344,6 +346,43 @@ func _order_news(news: Array) -> void:
 		var r: Dictionary = ledger.get(by_index.get(i, ""), {})
 		if not r.is_empty():
 			r.news.append({"minutes": n.minutes, "kind": n.kind, "text": n.text})
+		if n.kind == "war" and i >= 0 and i < world.islands.size():  # big news sails to every other island
+			var from := Vector2(world.islands[i].pos[0], world.islands[i].pos[1])
+			for j in world.islands.size():
+				if j != i:
+					var km := from.distance_to(Vector2(world.islands[j].pos[0], world.islands[j].pos[1])) / 1000.0
+					mail.append({"arrive": float(n.minutes) + km / float(World.config.word_km_per_day) * 1440.0, "island": j, "text": n.text})
+
+
+## Mail that has reached its island by now goes into that island's news.
+func deliver_mail(now: float) -> void:
+	var at_sea: Array = []
+	for m: Dictionary in mail:
+		if float(m.arrive) > now:
+			at_sea.append(m)
+			continue
+		var r: Dictionary = ledger.get(world.islands[int(m.island)].get("id", "gen_%d" % int(m.island)), {})
+		if not r.is_empty():
+			r.news.append({"minutes": m.arrive, "kind": "war", "text": m.text})
+	mail = at_sea
+
+
+## The wanted posters on an island's board. They are redrawn only after news reached the island since the last time.
+# shortcut: redrawn when next read, so it shows the bounties of that day; redraw on arrival if that ever matters.
+func board_posters(island_name: String) -> Array:
+	var i := island_index(island_name)
+	if i < 0 or order == null:
+		return []
+	var newest := 0.0
+	for n: Dictionary in ledger.get(world.islands[i].get("id", "gen_%d" % i), {}).get("news", []):
+		newest = maxf(newest, float(n.minutes))
+	if not boards.has(island_name) or newest > float(boards[island_name].stamp):
+		var posters: Array = []
+		for c: Dictionary in order.KnownAt(i, World.clock.minutes, 12):
+			if not c.corsair:
+				posters.append({"title": c.captain.title, "name": c.name, "tier": c.tier_label, "bounty": c.bounty})
+		boards[island_name] = {"stamp": newest, "posters": posters}
+	return boards[island_name].posters
 
 
 ## The island's index in world.islands (-1 = none), by name.
@@ -356,7 +395,7 @@ func island_index(island_name: String) -> int:
 
 ## Save: the whole order (a zipped string from C#) and the shipyards' work.
 func order_state() -> Dictionary:
-	return {"text": order.Save() if order else "", "yards": yards.duplicate(true)}
+	return {"text": order.Save() if order else "", "yards": yards.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true)}
 
 
 func load_order(data: Variant) -> void:
@@ -364,6 +403,17 @@ func load_order(data: Variant) -> void:
 		return
 	if data.get("text") is String and data.text != "" and not order.Load(data.text):
 		push_warning("save: the world order didn't load (kept the world's own)")
+	mail = []
+	for m: Variant in (data.mail if data.get("mail") is Array else []):
+		if m is Dictionary and m.get("text") is String and (m.get("arrive") is float or m.get("arrive") is int) \
+				and (m.get("island") is float or m.get("island") is int) and int(m.island) >= 0 and int(m.island) < world.islands.size():
+			mail.append(m.duplicate())
+	boards = {}
+	if data.get("boards") is Dictionary:
+		for k: Variant in data.boards:
+			var b: Variant = data.boards[k]
+			if k is String and b is Dictionary and b.get("posters") is Array and (b.get("stamp") is float or b.get("stamp") is int):
+				boards[k] = {"stamp": float(b.stamp), "posters": b.posters.filter(func(c: Variant) -> bool: return c is Dictionary and c.has_all(["title", "name", "tier", "bounty"]))}
 	yards = {}
 	if data.get("yards") is Dictionary:
 		for k: Variant in data.yards:
@@ -725,6 +775,9 @@ func live() -> void:
 			if order.PlayerPost != me.marine_post:
 				order.PlayerPost = me.marine_post  # (takes command of a unit of that post)
 		_order_news(order.Advance(now, _living_rng.state, honour, marine))
+		deliver_mail(now)
+		if me:
+			me.hear_news()
 		if me:
 			me.new_post(order.PlayerPost)
 			for g: Dictionary in order.TakeEarned():
@@ -1164,8 +1217,7 @@ func _fly_flags(player: Node3D) -> void:
 		elif s.global_position.distance_to(at) < FLAG_RANGE:
 			var key := flag_key_of_ship(s)
 			if s.get_meta("flying", "") != key:
-				var r: float = s.hit_radius() if s.has_method("hit_radius") else 6.0
-				fly_flag(s, key, maxf(r * 1.6, 6.0), clampf(r * 0.35, 1.2, 5.0))
+				_hang(s, key, s.hit_radius() if s.has_method("hit_radius") else 6.0)
 	for pole: Node3D in get_tree().get_nodes_in_group("flagpole"):
 		if pole.global_position.distance_to(at) < FLAG_RANGE:
 			var k := String(pole.get_meta("flag_key", ""))
@@ -1192,10 +1244,20 @@ func _fly_own(boat: Node3D, player: Node3D) -> void:
 	boat.remove_meta("flying")
 	boat.set_meta("own_flag", now)
 	if key != "":
-		var width := clampf(r * 0.35, 1.2, 5.0)
-		var mast := mast_top(boat)
-		fly_flag(boat, key, mast.y, width)
-		boat.get_node("Flag").position += Vector3(mast.x, 0.0, mast.z)  # from the mast, streaming aft
+		_hang(boat, key, r)
+
+
+## From the top of the mast, streaming aft. The flags that came with the ship's model are taken down.
+func _hang(ship: Node3D, key: String, r: float) -> void:
+	var width := clampf(r * 0.35, 1.2, 5.0)
+	if ship.has_node("Flag"):
+		fly_flag(ship, key, 0.0, width)  # (already hung: only repaint)
+		return
+	for part: Node3D in ship.find_children("flag*", "MeshInstance3D", true, false):
+		part.hide()
+	var mast := mast_top(ship)
+	fly_flag(ship, key, mast.y, width)
+	ship.get_node("Flag").position += Vector3(mast.x, 0.0, mast.z)
 
 
 ## The highest point of a ship's visible model, in the ship's own space (its mainmast's top).
@@ -1203,7 +1265,9 @@ func mast_top(ship: Node3D) -> Vector3:
 	var best := Vector3(0, -INF, 0)
 	var to_ship := ship.global_transform.affine_inverse()
 	var model := ship.get_node_or_null("Model")
-	for m: MeshInstance3D in (model.find_children("*", "MeshInstance3D", true, false) if model else []):
+	if model == null:
+		model = ship.get_node_or_null("Hull0")  # (a fleet's flagship)
+	for m: MeshInstance3D in (model if model else ship).find_children("*", "MeshInstance3D", true, false):
 		if m.mesh == null or not m.is_visible_in_tree():
 			continue
 		var xf := to_ship * m.global_transform

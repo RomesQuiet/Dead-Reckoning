@@ -644,8 +644,8 @@ func notices(island_name: String) -> void:
 		if "nickname" in gen.known_at(island_name).members:  # ADR-007: only once word of the name got here
 			face = "%s, %s" % [_player().title(), face]
 		lines.append("%s: %s — %s %s" % [tr("WANTED"), face, _money(mine), tr("coins")])
-	for c: Dictionary in wanted_at(island_name, 12):
-		lines.append("%s — %s, %s (%s): %s %s" % [c.captain.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier_label)), _money(float(c.bounty)), tr("coins")])
+	for c: Dictionary in gen.board_posters(island_name):
+		lines.append("%s — %s, %s (%s): %s %s" % [c.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier)), _money(float(c.bounty)), tr("coins")])
 	var r := _region_named(island_name)
 	var news: Array = []
 	for n: Dictionary in r.get("news", []):

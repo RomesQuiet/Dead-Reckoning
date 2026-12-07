@@ -12,6 +12,7 @@ const DEATH_DELAY := 1.5  ## seconds of "You died" before the save loads
 var slot_dir := "user://"  ## tests point this at their own folder so they never touch real saves
 
 var message: String = ""  ## shown by the HUD for a few seconds
+var popups: Array = []  ## [title, text] waiting to be shown big (fame, great news), one after another
 var continue_after_load := false  ## main menu "Continue": load the quick slot once the game scene is up
 var data_problems: Array[String] = []
 var pending_name := ""  ## the name typed for a new game, picked up by the player when the world is built
@@ -180,6 +181,12 @@ func load_game(path: String = "") -> String:
 
 
 ## Short on-screen message (also used by quests).
+func announce(title: String, text: String) -> void:
+	popups.append([title, text])
+	if popups.size() > 4:
+		popups.pop_front()
+
+
 func say(text: String) -> void:
 	message = text
 	_message_left = 3.0

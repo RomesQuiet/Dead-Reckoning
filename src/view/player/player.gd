@@ -129,6 +129,7 @@ var corsair := false  ## you hold the World Government's letter of marque (your 
 var marine_order := "patrol"  ## what your Marine unit does: "patrol" its islands, "escort" you, "hunt" a crew
 var pay_since := -1.0  ## game minute your Marine pay was last counted from (-1 = not serving)
 var bribes := 0  ## times you took a pirate's money as a Marine (each makes being found out likelier)
+var heard: Array = []  ## great news already told to you
 var bribed: Dictionary = {}  ## {order ship key: game minute until it leaves you be}
 var ship_class := "boat"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
@@ -637,7 +638,11 @@ func knock_down() -> void:
 
 ## Reputation changes only through what a faction learns (callers follow the information rule).
 func change_reputation(faction_id: String, delta: float) -> void:
+	var rank := Order.marine_rank(reputation.get("navy", 0.0), "")
 	reputation[faction_id] = reputation.get(faction_id, 0.0) + delta
+	var risen := Order.marine_rank(reputation.get("navy", 0.0), "")
+	if delta > 0.0 and risen != rank and "navy" in member_of and marine_post == "":
+		SaveGame.announce(tr("The Marines"), tr("You are now %s of the Marines!") % tr(risen))
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen == null or not gen.politics.factions.has(faction_id):
 		return
@@ -652,7 +657,7 @@ func change_reputation(faction_id: String, delta: float) -> void:
 		var price := -delta * BOUNTY_PER_REPUTATION
 		bounty[law] = bounty.get(law, 0.0) + price
 		add_deed(law, 0.0, price, "")
-		SaveGame.say(tr("Your bounty with %s is now %d coins.") % [gen.politics.factions[law].name.capitalize(), int(bounty[law])])
+		SaveGame.announce(tr("WANTED"), tr("Your bounty with %s is now %d coins.") % [gen.politics.factions[law].name.capitalize(), int(bounty[law])])
 	_pirate_fame()
 
 
@@ -736,7 +741,7 @@ func new_post(post: String) -> void:
 	var down := posts.find(post) < posts.find(marine_post)
 	marine_post = post
 	var rank := tr(Order.marine_rank(reputation.get("navy", 0.0), post))
-	SaveGame.say(tr("Another officer's great capture: you step down to %s.") % rank if down else tr("You are now %s of the Marines!") % rank)
+	SaveGame.announce(tr("The Marines"), tr("Another officer's great capture: you step down to %s.") % rank if down else tr("You are now %s of the Marines!") % rank)
 
 
 ## Marines are paid every few days; whoever took pirates' money may be found out on pay day.
@@ -759,6 +764,21 @@ func marine_pay(now: float) -> void:
 	SaveGame.say(tr("Marine pay: %d coins.") % pay)
 
 
+## Great news posted on the island you stand on is told to you, once.
+func hear_news() -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var here: String = gen.island_on(global_position) if gen else ""
+	var i: int = gen.island_index(here) if here != "" else -1
+	if i < 0:
+		return
+	for n: Dictionary in gen.ledger.get(gen.world.islands[i].get("id", "gen_%d" % i), {}).get("news", []):
+		if n.get("kind", "") == "war" and not n.text in heard:
+			heard.append(n.text)
+			if heard.size() > 60:
+				heard.pop_front()
+			SaveGame.announce(tr("News in %s") % here, n.text)
+
+
 ## A letter of marque: the navy forgets your price, and word travels that you are theirs to leave alone.
 func take_letter() -> void:
 	corsair = true
@@ -767,7 +787,7 @@ func take_letter() -> void:
 		bounty["navy"] = 0.0
 		add_deed("navy", 0.0, -price, "")
 	add_deed("", 0.0, 0.0, "corsair")
-	SaveGame.say(tr("You are a corsair of the World Government now."))
+	SaveGame.announce(tr("Letter of marque"), tr("You are a corsair of the World Government now."))
 
 
 ## Your own flag goes up (no requirements): you leave what you served. false = not a real design.
@@ -806,7 +826,7 @@ func deed_of_note(kind: String) -> void:
 		return
 	nickname = PirateName.nickname(own_flag, kind, hash([World.world_seed, player_name, int(World.clock.minutes)]))
 	add_deed("", 0.0, 0.0, "nickname")
-	SaveGame.say(tr("They are calling you \"%s\" now.") % nickname)
+	SaveGame.announce(tr("A name at sea"), tr("They are calling you \"%s\" now.") % nickname)
 
 
 func join_faction(faction_id: String) -> void:
@@ -936,7 +956,7 @@ func save_state() -> Dictionary:
 		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(),
 		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname}
 
@@ -1015,6 +1035,7 @@ func load_state(data: Dictionary) -> void:
 	marine_order = data.get("marine_order") if data.get("marine_order") in ["patrol", "escort", "hunt"] else "patrol"
 	pay_since = Save.number(data.get("pay_since"), -1.0)
 	bribes = int(Save.number(data.get("bribes"), 0.0))
+	heard = data.heard.filter(func(t: Variant) -> bool: return t is String) if data.get("heard") is Array else []
 	bribed = {}
 	if data.get("bribed") is Dictionary:
 		for k: Variant in data.bribed:

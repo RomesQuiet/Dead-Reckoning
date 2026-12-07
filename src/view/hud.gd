@@ -12,6 +12,8 @@ const Frame := preload("res://src/view/hud_frame.gd")
 var frame: Control  ## the sketched HUD (src/view/hud_frame.gd): bars, banner, hotbar...
 var _under: ColorRect  ## blue-green tint when the camera is under the water
 var _prompt: Label
+var popup: Label
+var _popup_left := 0.0
 var _flash: ColorRect
 var _where := ""  ## the street you're on, read off its signs ("Tar Lane, Harbour Quarter")
 var _where_left := 0.0
@@ -57,6 +59,21 @@ func _ready() -> void:
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.visible = false
 	get_parent().add_child.call_deferred(_prompt)
+	popup = Label.new()  # fame and great news: upper middle, a few seconds, never pauses
+	popup.theme_type_variation = "HudPanel"
+	popup.theme = get_tree().root.theme
+	popup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	popup.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	popup.custom_minimum_size = Vector2(620, 0)
+	popup.add_theme_font_size_override("font_size", 28)
+	popup.anchor_left = 0.5
+	popup.anchor_right = 0.5
+	popup.anchor_top = 0.2
+	popup.anchor_bottom = 0.2
+	popup.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup.visible = false
+	get_parent().add_child.call_deferred(popup)
 
 
 ## The alpha tag ("Dead Reckoning · alpha 0.5.0") sits bottom-left: the bottom right belongs to the attack list.
@@ -86,6 +103,14 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
 		return
+	_popup_left -= delta
+	if _popup_left <= 0.0 and popup.is_inside_tree():
+		popup.visible = not SaveGame.popups.is_empty()
+		if popup.visible:
+			var next: Array = SaveGame.popups.pop_front()
+			popup.text = "%s\n%s" % [String(next[0]).to_upper(), next[1]]
+			popup.reset_size()
+			_popup_left = 6.0
 	_where_left -= delta
 	if _where_left <= 0.0:
 		_where_left = 0.5

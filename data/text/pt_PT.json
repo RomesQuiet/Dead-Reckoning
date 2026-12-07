@@ -251,5 +251,10 @@
 	"Musician": "Músico",
 	"Helmsman": "Timoneiro",
 	"Your unit won a fight off %s: +%d honour.": "A tua unidade venceu um combate ao largo de %s: +%d de honra.",
-	"Another officer's great capture: you step down to %s.": "Outro oficial fez uma grande captura: desces para %s."
+	"Another officer's great capture: you step down to %s.": "Outro oficial fez uma grande captura: desces para %s.",
+	"The Marines": "Os Marines",
+	"Letter of marque": "Carta de corso",
+	"A name at sea": "Um nome no mar",
+	"News in %s": "Notícias em %s",
+	"WANTED": "PROCURADO"
 }
