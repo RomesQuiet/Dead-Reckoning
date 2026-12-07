@@ -679,10 +679,55 @@ static class Program
         var copy = MakeOrder(30, 4000);
         Check(copy.Load(saved) && copy.PlayerUnit == mine.Id && copy.Crews.Count(c => c.Corsair) == o.Crews.Count(c => c.Corsair) && copy.Save() == saved,
             "your unit, the corsairs and the wars are saved");
+        CaptureJumps();
         int was = mine.Id;
         o.Claim("");
         o.Advance(now + 1440.0, 3, 0, false);
         Check(o.PlayerUnit < 0 && o.UnitById(was).Officer.Status == "alive" && o.UnitById(was).Officer.Id != Order.PlayerId, "leave, and another officer takes the post");
+    }
+
+    // A great capture moves the player up, an NPC's great capture can move them down, and their unit's own wins count little.
+    static void CaptureJumps()
+    {
+        var o = MakeOrder(30, 4000);
+        o.PlayerName = "Marta";
+        o.Claim("captain");
+        var mine = o.UnitById(o.PlayerUnit);
+        var weakest = o.Units.Where(u => u.Post == "vice_admiral").OrderBy(u => u.Officer.Honour).First();
+        double honour = weakest.Officer.Honour * 0.9;
+        Check(!o.PlayerCapture("medium", honour, 1000) && o.PlayerPost == "captain", "a medium pirate wins you no post");
+        Check(!o.PlayerCapture("great", weakest.Officer.Honour * 0.4, 1000) && o.PlayerPost == "captain", "nor a great one while the holder has over twice your honour");
+        string weakName = weakest.Officer.Name;
+        Check(o.PlayerCapture("great", honour, 1000) && o.PlayerPost == "vice_admiral" && o.PlayerUnit == weakest.Id && weakest.Officer.Id == Order.PlayerId
+            && mine.Officer.Name == weakName, "your great capture takes the least honoured vice-admiral's post; they take yours");
+        // now an NPC captain captures a great pirate while you are the least honoured vice-admiral
+        var hero = o.Units.First(u => u.Post == "captain");
+        weakest.Officer.Honour = 1;
+        hero.Officer.Honour = 5000;
+        var great = o.Crews.First(c => c.Tier == "great" && !c.Gone);
+        great.Location = hero.Location;
+        for (int k = 0; k < 50 && !great.Gone; k++)
+        {
+            great.Members = 2;
+            hero.Crew = 40;
+            hero.Hunt = great.Id;
+            o.Fight(new Rng((ulong)k + 5), hero, great, 2000, new List<OrderNews>(), new List<Unit>());
+        }
+        Check(great.Gone && o.PlayerPost == "captain" && o.PlayerUnit == hero.Id && hero.Officer.Id == Order.PlayerId && weakest.Officer.Id != Order.PlayerId,
+            "another officer's great capture pushes you down to their post");
+        // your unit wins without you
+        var small = o.Crews.First(c => c.Tier == "small" && !c.Gone);
+        small.Location = hero.Location;
+        o.Earned.Clear();
+        double had = hero.Officer.Honour;
+        for (int k = 0; k < 50 && o.Earned.Count == 0; k++)
+        {
+            hero.Crew = 40;
+            o.Fight(new Rng((ulong)k + 5), hero, small, 3000, new List<OrderNews>(), new List<Unit>());
+        }
+        double want = Math.Clamp(o.PowerOf(small) / 10.0, 1.0, 60.0) * o.C.UnitOnlyShare;
+        Check(o.Earned.Count == 1 && o.Earned[0].honour <= 60 * o.C.UnitOnlyShare && Near(hero.Officer.Honour - had, o.Earned[0].honour),
+            $"your unit's own win is worth little to you ({(o.Earned.Count > 0 ? o.Earned[0].honour : 0):F1}, about {want:F1})");
     }
 
     static bool Near(double x, double want) => Math.Abs(x - want) < 1e-6;

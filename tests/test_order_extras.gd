@@ -81,6 +81,41 @@ func run() -> void:
 	pause.command("patrol", -1)
 	check(int(o.UnitInfo(o.PlayerUnit).hunt) == -1, "\"patrol\" calls it back")
 	pause.close()
+	# 2b. Honour: alone counts double, with your unit there as it is, your unit without you a fifth
+	for sh: Node in get_nodes_in_group("order_ship"):
+		sh.free()
+	gen.order_view.set_physics_process(false)
+	for n: Node in get_nodes_in_group("npc"):
+		if String(n.name).begins_with("Marine_mine"):
+			n.free()
+	var had: float = player.reputation.get("navy", 0.0)
+	player.fight_honour(10.0)
+	check(not player.unit_here() and player.reputation.navy == had + 20.0, "alone, a fight is worth double (+%d for 10)" % int(player.reputation.navy - had))
+	var beside := _ship(gen, o.UnitInfo(o.PlayerUnit), "mine")
+	beside.global_position = player.global_position + Vector3(0, 0, 100)
+	had = player.reputation.navy
+	player.fight_honour(10.0)
+	check(player.unit_here() and player.reputation.navy == had + 10.0, "with your unit there, even only watching, it counts as it is (+%d)" % int(player.reputation.navy - had))
+	var great: Array = []
+	for e: Dictionary in o.Nearby(player.global_position.x, player.global_position.z, 200000.0, world.clock.minutes):
+		if e.kind == "pirate" and e.tier == "great" and great.size() < 2:
+			great.append(e)
+	var worth: float = clampf(float(great[0].power) / 10.0, 1.0, 60.0)
+	var sunk := _ship(gen, great[0], "sunk")
+	sunk._unit_shot = true
+	had = player.reputation.navy
+	sunk.hit(999999, false)
+	check(is_equal_approx(player.reputation.navy - had, worth * 0.2), "your unit sinking a crew without you is worth a fifth (+%.1f of %.1f)" % [player.reputation.navy - had, worth])
+	beside.free()
+	# 2c. Your own great capture wins the post above
+	player.reputation["navy"] = 5000.0
+	var taken := _ship(gen, great[1], "taken")
+	taken.give_up(player)
+	check(player.marine_post == "vice_admiral" and o.PlayerPost == "vice_admiral" and o.UnitInfo(o.PlayerUnit).post == "vice_admiral",
+		"capturing a great pirate with the honour for it makes you %s" % player.marine_post)
+	gen.live()
+	check(player.marine_post == "vice_admiral", "and the post stays yours")
+	gen.order_view.set_physics_process(true)
 	# 3. Soldiers march in formation
 	gen.order_view.set_physics_process(false)
 	var town: Vector3 = player.global_position

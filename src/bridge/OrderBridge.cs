@@ -55,6 +55,17 @@ public partial class OrderBridge : RefCounted
     public string PlayerPost { get => _o.PlayerPost; set => _o.Claim(value); }
     public string PlayerName { get => _o.PlayerName; set => _o.PlayerName = value; }
     public int PlayerUnit => _o.PlayerUnit;
+    public bool PlayerCapture(string tier, double honour, double minutes) => _o.PlayerCapture(tier, honour, minutes);
+
+    /// <summary>Your unit's victories since the last call: [{island, honour}].</summary>
+    public Array TakeEarned()
+    {
+        var out_ = new Array();
+        foreach (var (island, honour) in _o.Earned)
+            out_.Add(new Dictionary { { "island", island }, { "honour", honour } });
+        _o.Earned.Clear();
+        return out_;
+    }
     public void PlayerOrder(int hunt, double minutes) => _o.PlayerOrder(hunt, minutes);
     public void Station(int island) => _o.Station(island);
 

@@ -45,6 +45,8 @@
 		"_player_ranks": "honour (= your reputation with the Marines) for each rank below Lieutenant; from Lieutenant up you need a free post and to be the most honoured candidate, like everyone",
 		"honour_per_day": 0.05,
 		"capture_tier": "great",
+		"honour_share": {"alone": 2.0, "with_unit": 1.0, "unit_only": 0.2},
+		"_honour_share": "once you command a unit: honour for a fight with no soldier or ship of yours around, with them there (even only watching), or won by them without you",
 		"salary": {"every_days": 7, "ranks": [2000, 2500, 3000, 4000, 5000, 7000, 9000, 12000], "lieutenant": 20000, "captain": 45000, "vice_admiral": 150000, "admiral": 400000, "commander": 900000},
 		"_salary": "Marine pay every 'every_days' days: ranks[] follows player_ranks, then by post (a meal is 150 coins)",
 		"_capture_tier": "capturing a pirate of this tier or above lets an officer take a filled post above from its least honoured holder"

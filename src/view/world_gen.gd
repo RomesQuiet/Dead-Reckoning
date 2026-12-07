@@ -725,9 +725,11 @@ func live() -> void:
 			if order.PlayerPost != me.marine_post:
 				order.PlayerPost = me.marine_post  # (takes command of a unit of that post)
 		_order_news(order.Advance(now, _living_rng.state, honour, marine))
-		if me and order.PlayerPost != me.marine_post:
-			me.marine_post = order.PlayerPost  # a post fell free and you were the most honoured
-			SaveGame.say(tr("You are now %s of the Marines!") % Order.marine_rank(honour, me.marine_post))
+		if me:
+			me.new_post(order.PlayerPost)
+			for g: Dictionary in order.TakeEarned():
+				var isl: Dictionary = world.islands[int(g.island)]
+				me.unit_report(String(isl.name), Vector3(isl.pos[0], 0.0, isl.pos[1]), float(g.honour))
 		for s: Dictionary in order.Seized():  # a sea ruler took an island from another: its flag changes
 			var region: String = world.islands[int(s.island)].get("id", "gen_%d" % int(s.island))
 			if ledger.has(region):

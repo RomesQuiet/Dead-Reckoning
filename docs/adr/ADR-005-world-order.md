@@ -74,3 +74,9 @@ Developer: "implement better what isn't implemented" of this ADR. All numbers ar
 | Ruler wars | Now and then two sea rulers fight over an island; the winner takes it and its flag changes; the loser's captain may fall. |
 
 Left simple on purpose: the escort is one ship (no formation of escorts), a bribe lasts one day, crew officers don't age or die, the old navy patrol boat (`navy_patrol.gd`) takes no bribes.
+
+### Honour and posts for the player (developer, 2026-12-07)
+
+- The great-capture rule works for you too: capture a great pirate or a sea ruler yourself (board and beat them; sinking is not a capture), or your unit captures one, and you take the post above from its least honoured holder. Another officer's great capture can push you down the same way. It needs a post, so it starts at Lieutenant. As for everyone, it needs the holder to have less than twice your honour and never reaches Great Marine Commander.
+- Developer: your unit's victories count "way less" than fights with your unit, and fights alone count "way more"; alone means no unit around at all, not you fighting while it watches. Once you command a unit (numbers are Claude's, `marines.honour_share`): alone x2, with your unit there x1, your unit without you x0.2.
+

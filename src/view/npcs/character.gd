@@ -881,7 +881,10 @@ func _report_to_factions() -> void:
 			continue
 		if faction != "" and Factions.relation(gen.politics, f, faction) < -50.0:
 			credited[f] = true
-			player.change_reputation(f, 8.0)
+			if f == "navy":
+				player.fight_honour(8.0)
+			else:
+				player.change_reputation(f, 8.0)
 		elif faction == "" or Factions.relation(gen.politics, f, faction) > 50.0:
 			player.change_reputation(f, -5.0)  # beating up someone they stand with, in front of them
 

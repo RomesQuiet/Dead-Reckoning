@@ -698,6 +698,47 @@ func leave_service() -> void:
 	bribes = 0
 
 
+## Honour for a fight of yours. Once you command a unit: alone it counts double, with your unit there (fighting or
+## only watching) it counts as it is.
+func fight_honour(amount: float, unit_fought := false) -> void:
+	if marine_post != "":
+		var share: Dictionary = Order.cfg().marines.honour_share
+		amount *= float(share.with_unit if unit_fought or unit_here() else share.alone)
+	change_reputation("navy", amount)
+
+
+## Is your unit around: its ship in sight of you, or one of its soldiers close by?
+func unit_here() -> bool:
+	for s: Node in get_tree().get_nodes_in_group("order_ship"):
+		if s.entry.get("player", false) and (s as Node3D).global_position.distance_to(global_position) < 600.0:
+			return true
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if String(n.name).begins_with("Marine_mine") and not n.knocked_out and (n as Node3D).global_position.distance_to(global_position) < 60.0:
+			return true
+	return false
+
+
+## Your unit won somewhere without you: a little honour; the story starts where it happened.
+func unit_report(island: String, at: Vector3, amount: float) -> void:
+	reputation["navy"] = reputation.get("navy", 0.0) + amount
+	word.deeds.append(Word.deed("navy", amount, 0.0, "", island, at, World.clock.minutes))
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen:
+		gen.refresh_known()
+	SaveGame.say(tr("Your unit won a fight off %s: +%d honour.") % [island, maxi(1, int(amount))])
+
+
+## The order moved you to another post (a post fell free, or a great capture).
+func new_post(post: String) -> void:
+	if post == marine_post:
+		return
+	var posts: Array = Order.cfg().marines.order
+	var down := posts.find(post) < posts.find(marine_post)
+	marine_post = post
+	var rank := tr(Order.marine_rank(reputation.get("navy", 0.0), post))
+	SaveGame.say(tr("Another officer's great capture: you step down to %s.") % rank if down else tr("You are now %s of the Marines!") % rank)
+
+
 ## Marines are paid every few days; whoever took pirates' money may be found out on pay day.
 func marine_pay(now: float) -> void:
 	if not "navy" in member_of:

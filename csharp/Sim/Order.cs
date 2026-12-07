@@ -50,6 +50,7 @@ namespace Sim
         public Dictionary<string, ShipClass> Ships = new();
         public List<string> Epithets = new(), CrewWords = new(), PiratePosts = new();
         public int CorsairSeats;
+        public double UnitOnlyShare;  // your unit's victories without you count this much
         public List<string> CorsairTiers = new();
         public double CorruptShare, ExposedPerYear, RulerWarPerYear, RulerWarDays = 6;
         public double KnownDays = 60, PersonKnowsMedium = 0.1, HonourPerDay = 0.05, ShipSpeed = 6.0;
@@ -121,6 +122,7 @@ namespace Sim
                 c.PostOrder.Add(S(x));
             c.HonourPerDay = D(m["honour_per_day"], 0.05);
             c.CaptureTier = S(m["capture_tier"], "great");
+            c.UnitOnlyShare = D(m["honour_share"]["unit_only"]);
             var life = root["life"];
             c.MortA = D(life["mortality"][0]);
             c.MortB = D(life["mortality"][1]);
@@ -248,6 +250,7 @@ namespace Sim
         public List<(int island, string faction)> Seized = new();  // islands that changed hands: the game takes them
         public int PlayerUnit = -1;  // the Marine unit the player commands
         public string PlayerName = "";
+        public List<(int island, double honour)> Earned = new();  // your unit's victories: the game adds them to your honour
 
         public const int PlayerId = -2;  // the officer id that means "the player"
 
@@ -846,13 +849,22 @@ namespace Sim
             string who = $"{C.Posts[u.Post].Label} {u.Officer.Name}";
             if (marinesWin)
             {
-                u.Officer.Honour += C.HonourGain * pc * 10.0;
+                bool mine = u.Officer.Id == PlayerId;
+                if (mine)  // won without you: your own scale, and only a small part of it
+                {
+                    double got = Math.Clamp(pc / 10.0, 1.0, 60.0) * C.UnitOnlyShare;
+                    u.Officer.Honour += got;
+                    Earned.Add((c.Location, got));
+                }
+                else
+                    u.Officer.Honour += C.HonourGain * pc * 10.0;
                 if (r.Float() < C.CaptureChance || u.Hunt == c.Id)
                 {
                     c.Gone = true;
                     c.CapturedBy = u.Id;
                     c.Captain.Status = "captured";
-                    u.Officer.Honour += c.Captain.Honour / 1000000.0;
+                    if (!mine)
+                        u.Officer.Honour += c.Captain.Honour / 1000000.0;
                     u.Officer.Write(now, $"captured {c.Captain.Title} of {c.Name} off {where}");
                     Say(made, c.Location, now, "battle", $"{who} captured {c.Captain.Title} of {c.Name} off {where}!");
                     if (u.Hunt == c.Id)
@@ -994,9 +1006,16 @@ namespace Sim
                 return;
             string above = C.PostOrder[pi + 1];
             var low = Units.Where(x => x.Post == above && x.Officer.Status == "alive" && !vacant.Contains(x)).OrderBy(x => x.Officer.Honour).FirstOrDefault();
-            if (low == null || low.Officer.Honour >= u.Officer.Honour * 2.0 || low.Officer.Id == PlayerId || u.Officer.Id == PlayerId)
+            if (low == null || low.Officer.Honour >= u.Officer.Honour * 2.0)
                 return;
             (u.Officer, low.Officer) = (low.Officer, u.Officer);
+            foreach (var x in new[] { u, low })  // you can rise this way, and be pushed down this way
+                if (x.Officer.Id == PlayerId)
+                {
+                    PlayerUnit = x.Id;
+                    PlayerPost = x.Post;
+                    x.Hunt = -1;
+                }
             Say(made, low.Main, now, "order", $"For the great capture, {low.Officer.Name} is made {C.Posts[above].Label}; {u.Officer.Name} steps down to {C.Posts[u.Post].Label}.");
             low.Officer.Write(now, $"was made {C.Posts[above].Label} for a great capture");
         }
@@ -1083,6 +1102,18 @@ namespace Sim
             var u = Units.Where(x => x.Post == post && x.Officer.Status == "alive").OrderBy(x => x.Officer.Honour).FirstOrDefault();
             if (u != null)
                 Give(u, u.Officer.Honour);
+        }
+
+        /// <summary>You captured a pirate yourself: a great one or above may win you the post above. true = it did.</summary>
+        public bool PlayerCapture(string tier, double honour, double now)
+        {
+            var u = UnitById(PlayerUnit);
+            if (u == null || C.TierOrder.IndexOf(tier) < C.TierOrder.IndexOf(C.CaptureTier))
+                return false;
+            string before = u.Post;
+            u.Officer.Honour = honour;
+            JumpPost(u, now, News, new List<Unit>());
+            return PlayerPost != before;
         }
 
         /// <summary>Your order to your unit: hunt that crew, or (hunt -1) sail home and keep your own islands.</summary>

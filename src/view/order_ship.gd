@@ -27,6 +27,8 @@ var _fire_left := 2.0
 var _label: Label3D
 var _hit_r := 8.0
 var _beaten := false
+var _you_shot := false
+var _unit_shot := false  ## your unit's guns were in this fight
 
 
 func _ready() -> void:
@@ -173,6 +175,7 @@ func _escort(p: Node3D, delta: float) -> void:
 	for other: Node3D in get_tree().get_nodes_in_group("order_ship"):
 		if other != self and other.entry.kind == "pirate" and other.engaged() and global_position.distance_to(other.global_position) < FIRE_RANGE * 2.0:
 			_fire_left = FIRE_EVERY
+			other._unit_shot = true
 			get_node("/root/Naval").fire(self, other, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
 			return
 
@@ -242,6 +245,7 @@ func hit_radius() -> float:
 
 func hit(damage: int, by_player: bool) -> void:
 	hull -= damage
+	_you_shot = _you_shot or by_player
 	if by_player and _player():
 		_player().bribed.erase(key)  # shoot at them and the deal is off
 	if by_player and not _beaten:
@@ -265,7 +269,7 @@ func _sunk(by_player: bool) -> void:
 		if entry.kind == "pirate":
 			gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
 			p.train(float(entry.power) * 0.5)
-			p.change_reputation("navy", clampf(float(entry.power) / 10.0, 1.0, 60.0))
+			p.fight_honour(_honour(), _unit_shot)
 		else:
 			gen.order.UnitBeaten(int(entry.id), get_node("/root/World").clock.minutes)
 			p.change_reputation("navy", -clampf(float(entry.power) / 4.0, 10.0, 150.0))
@@ -273,7 +277,16 @@ func _sunk(by_player: bool) -> void:
 		p.deed_of_note("sink")
 	elif entry.kind == "pirate" and gen:  # your escort (or a stray ball) finished them
 		gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
+		if p and _unit_shot and _you_shot:
+			p.fight_honour(_honour(), true)
+		elif p and _unit_shot:  # your unit did it alone
+			p.change_reputation("navy", _honour() * float(Order.cfg().marines.honour_share.unit_only))
 	queue_free()
+
+
+## What beating this pirate crew is worth to the Marines.
+func _honour() -> float:
+	return clampf(float(entry.power) / 10.0, 1.0, 60.0)
 
 
 func disabled() -> bool:
@@ -350,7 +363,9 @@ func give_up(p: Node3D) -> String:
 	if entry.kind == "pirate":
 		if gen:
 			gen.order.CrewBeaten(int(entry.id), now, " at sea", false)
-		p.change_reputation("navy", clampf(float(entry.power) / 10.0, 1.0, 60.0))
+		p.fight_honour(_honour(), _unit_shot)
+		if gen and p.marine_post != "" and gen.order.PlayerCapture(String(entry.tier), p.reputation.get("navy", 0.0), now):
+			p.new_post(gen.order.PlayerPost)
 		out = tr("You beat %s and took their plunder: %d coins!") % [String(entry.name).capitalize(), loot]
 	else:
 		if gen:
