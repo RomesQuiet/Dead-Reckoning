@@ -21,7 +21,7 @@ const SHADOWS := {"high": 300.0, "low": 80.0, "off": 0.0}  ## how far the sun's 
 const VIEW_DISTANCES := {"normal": 1.0, "near": 0.5, "far": 1.5}  ## x the distant ground rings and sea traffic range
 const PEOPLE_DISTANCES := {"normal": 35.0, "near": 22.0, "far": 60.0}  ## metres people are drawn and animated
 const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray is drawn and simulated
-const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
+const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "render_scale": "100%", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "render_scale": RENDER_SCALES, "shadows": SHADOWS,
@@ -71,6 +71,8 @@ func load_file() -> void:
 			values.mouse_sensitivity = clampf(d.mouse_sensitivity, 0.0005, 0.01)
 		if d.get("volume") is float:
 			values.volume = clampf(d.volume, 0.0, 1.0)
+		if d.get("music_volume") is float:
+			values.music_volume = clampf(d.music_volume, 0.0, 1.0)
 
 
 func world_state() -> Dictionary:

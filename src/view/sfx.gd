@@ -9,7 +9,9 @@ static func at(where: Node3D, names: Array, volume_db: float = 0.0) -> void:
 	if not where.is_inside_tree():
 		return
 	var p := AudioStreamPlayer3D.new()
-	p.stream = load(DIR + str(names.pick_random()) + ".ogg")
+	var n := str(names.pick_random())
+	p.stream = load(n if n.begins_with("res://") else DIR + n + ".ogg")
+	p.unit_size = 10.0 if not n.begins_with("res://") else 60.0  # (cannons carry far)
 	p.volume_db = volume_db
 	p.pitch_scale = randf_range(0.9, 1.1)  # the same sample twice in a row sounds robotic
 	p.process_mode = Node.PROCESS_MODE_ALWAYS

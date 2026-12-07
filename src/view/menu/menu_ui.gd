@@ -48,6 +48,7 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 		_slider(parent, translate.call("Mouse sensitivity"), 0.0005, 0.01, "mouse_sensitivity")
 	if group in ["", "audio"]:
 		_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
+		_slider(parent, translate.call("Music volume"), 0.0, 1.0, "music_volume")
 	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
 		for row: Array in [["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"], ["window_mode", "Window"], ["render_scale", "3D resolution"],
 				["shadows", "Shadows"], ["view_distance", "View distance"], ["people_distance", "People drawn within"], ["effects", "Effects"]]:

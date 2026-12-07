@@ -1,0 +1,16 @@
+Everything in this folder is CC0 1.0 (public domain: any use, no credit required), downloaded from opengameart.org on
+2026-12-07; the licence was checked on each page (https://opengameart.org/content/<name>).
+
+music/title_1      a-sailors-chant
+music/sea_1        pirate-ship-theme-loop
+music/sea_2        pirate-game-tune
+music/battle_1     battle-theme-a (cynicmusic)
+music/town_1..2    jrpg-pack-2-towns (Juhani Junkala)
+music/wild_1..2    jrpg-pack-1-exploration (Juhani Junkala)
+music/night_1      jrpg-pack-1-exploration (Juhani Junkala)
+music/night_2      jrpg-pack-4-calm (Juhani Junkala)
+ambience/wave_1..4 beach-ocean-waves (converted from FLAC to mono WAV)
+ambience/gull_1..4 solo-seagull-sound-effects
+ambience/crickets  crickets-ambient-noise-loopable
+ambience/rain      rain-loopable
+ambience/cannon    cannon-fire

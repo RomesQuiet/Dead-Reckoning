@@ -49,6 +49,7 @@ func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int
 	var side := (target.global_position - from.global_position)
 	side.y = 0.0
 	var along := side.normalized().cross(Vector3.UP)
+	preload("res://src/view/sfx.gd").at(from, ["res://assets/audio/cc0/ambience/cannon.ogg"])
 	for k in count:
 		var b := Cannonball.new()
 		b.shooter = from

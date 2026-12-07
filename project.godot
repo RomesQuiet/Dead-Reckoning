@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 
 InputSetup="*res://src/view/input_setup.gd"
 Settings="*res://src/view/settings.gd"
+Music="*res://src/view/music.gd"
 Llm="*res://src/view/llm.gd"
 World="*res://src/view/world.gd"
 SaveGame="*res://src/view/save_game.gd"
