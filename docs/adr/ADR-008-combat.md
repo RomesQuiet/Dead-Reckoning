@@ -1,4 +1,4 @@
-# ADR-008: Combat (power ranks, parries that run out, adrenaline, masteries, armed enemies)
+# ADR-008: Combat (power ranks, parries that run out, stamina abilities, masteries, armed enemies)
 
 Status: built 2026-12-07. Numbers live in `data/combat.json`; tune them there.
 
@@ -27,8 +27,8 @@ and a few stat points made you hit far harder (`(attacker/target)^0.6` is very s
 | Light attack | click, F / X | the three-hit combo; with a pistol: a shot |
 | Heavy attack | V / right trigger | slow, more stamina, breaks guards, can't be parried; with a pistol: a strike with the butt |
 | Guard / parry | C / LB | guard soaks, a press just before the blow parries |
-| Dodge | Q / B | a perfect dodge (the blow arrives as you start) feeds adrenaline |
-| Abilities | G, H / left trigger, D-pad down | spend adrenaline; they follow the weapon in your hand |
+| Dodge | Q / B | a perfect dodge (the blow arrives as you start) gives stamina back |
+| Abilities | G, H / left trigger, D-pad down | cost stamina; they follow the weapon in your hand |
 | Shockwave | R / RB | as before |
 
 Enemy warnings: **yellow** = you can parry it; **red** (grab, knockdown, heavy, gunshot) = get out of the way.
@@ -39,8 +39,12 @@ Enemy warnings: **yellow** = you can parry it; **red** (grab, knockdown, heavy, 
 - Enemies: 0 to 4 by rank, one back every 8 s. A guarding enemy with a parry left turns your light hit and staggers you.
 - Enemy guard is now finite too: soaked damage drains it; at zero they are broken and stunned, then it refills.
 
-### Adrenaline and abilities
-Three bars. Hits, parries, perfect dodges and head shots fill them. Each ability costs one or two.
+### Stamina pays for everything
+No second bar (developer, 2026-12-07: stamina is the one resource, as in the HUD sketch). Abilities cost 25 to 60
+stamina; a parry or a perfect dodge gives 20 back; Second Wind also needs 30 s between uses.
+
+**The six abilities are placeholders.** Later the player creates their own abilities, in a system the developer will
+design. Don't add more ready-made ones.
 
 ### Mastery: Fists, Blades, Guns
 - Landing hits and knocking people out with a style raises it (levels 0 to 10). Each level: +2% damage with that style,
@@ -67,5 +71,5 @@ they reload and close in.
 
 ## Consequences
 - New: `data/combat.json`, `src/sim/combat.gd` (pure rules), `src/view/player/fighting.gd`, a Combat page in the
-  game menu, `tests/test_combat_v3.gd`. Mastery and perks are saved; adrenaline and charges are not.
+  game menu, `tests/test_combat_v3.gd`. Mastery and perks are saved; parry charges are not.
 - Not built: weapons dropping from the beaten, enemies fighting as a coordinated group, boss moves (ADR-004 R4).

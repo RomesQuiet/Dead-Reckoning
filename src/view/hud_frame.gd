@@ -338,15 +338,9 @@ func _bottom(player: Node) -> void:
 	_attack_list(player)
 
 
-## ADR-008, over the stamina rope: three adrenaline bars in the middle, your parries as diamonds on the right.
+## ADR-008, over the stamina rope on the right: your parries as diamonds.
 func _fight_pips(player: Node, sr: Rect2) -> void:
 	var y := sr.position.y - 14.0
-	for i in 3:
-		var r := Rect2(sr.get_center().x - 71.0 + i * 48.0, y, 46.0, 8.0)
-		draw_rect(r, Color(LEATHER, 0.88))
-		var full := clampf(player.fight.adrenaline - i, 0.0, 1.0)
-		draw_rect(Rect2(r.position + Vector2(1, 1), Vector2((r.size.x - 2.0) * full, r.size.y - 2.0)), Color("#ff8c33") if full >= 1.0 else Color("#a85a24"))
-		draw_rect(r, BRASS, false, 1.5)
 	for i in player.fight.parry_max():
 		UiTheme.diamond(self, Vector2(sr.end.x - 8.0 - i * 18.0, y + 3.0), 7.0, Color("#7fc4ff") if i < player.fight.parries() else Color(LEATHER, 0.9), BRASS)
 
@@ -421,7 +415,7 @@ func _attack_list(player: Node) -> void:
 		for i in 2:
 			var p: Dictionary = abilities[i]
 			var owned: bool = player.fight.ranks_of(p.id) > 0
-			rows.append(["ability_%d" % (i + 1), tr(p.name), minf(player.fight.adrenaline / float(p.cost), 1.0) if owned else 0.0, not owned])
+			rows.append(["ability_%d" % (i + 1), tr(p.name), minf(player.stamina / float(p.cost), 1.0) if owned else 0.0, not owned])
 		if player.swimming:
 			rows.append(["dive", tr("Dive"), 1.0])
 	var x := size.x - 16.0 - 262.0

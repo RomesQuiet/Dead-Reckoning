@@ -120,7 +120,7 @@ const Trade := preload("res://src/sim/trade.gd")
 const Weapons := preload("res://src/view/weapons.gd")
 const Combat := preload("res://src/sim/combat.gd")
 const Fighting := preload("res://src/view/player/fighting.gd")
-var fight := Fighting.new(self)  ## ADR-008: parries, adrenaline, mastery, abilities
+var fight := Fighting.new(self)  ## ADR-008: parries, mastery, abilities
 const SLOTS := 6
 var stash: Dictionary = {}  ## {item id: count} in the chest at home
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
@@ -297,7 +297,6 @@ func _try_shoot(gun: Dictionary) -> void:
 		fight.landed("guns")  # (before the blow: a knockout teaches guns)
 		if head:
 			FloatText.at(get_parent(), end + Vector3.UP * 0.9, tr("Head shot!"), Color("#ff5040"))
-			fight.gain("head")
 		target.take_hit(int(round(damage)), global_position, 4.0, "player", true)
 		if head and target.knocked_out and target.power < float(gun.head_kills_below_power):
 			target.kill()  # (the strong only go down)
@@ -615,6 +614,12 @@ func _face(direction: Vector3, weight: float) -> void:
 	_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-direction.x, -direction.z), weight)
 
 
+## Fighting costs stamina, and it only starts coming back after a short pause.
+func spend_stamina(amount: float) -> void:
+	stamina = maxf(stamina - amount, 0.0)
+	_stamina_pause_left = STAMINA_PAUSE
+
+
 ## 3-hit combo (data/abilities/combo.json). Each hit opens a short window for the next.
 func _try_punch(direction: Vector3) -> void:
 	if _punch_cooldown_left > 0.0:
@@ -622,8 +627,7 @@ func _try_punch(direction: Vector3) -> void:
 	if stamina < STAMINA_ATTACK:
 		tired_left = 0.4
 		return
-	stamina -= STAMINA_ATTACK
-	_stamina_pause_left = STAMINA_PAUSE
+	spend_stamina(STAMINA_ATTACK)
 	var step := combo_step if _combo_window_left > 0.0 else 0
 	var hit: Dictionary = _combo[step].duplicate()
 	var blade := held()  # a weapon reaches further, and swings quicker or slower
@@ -692,8 +696,7 @@ func _try_heavy(direction: Vector3) -> void:
 	if stamina < float(cfg.stamina):
 		tired_left = 0.4
 		return
-	stamina -= float(cfg.stamina)
-	_stamina_pause_left = STAMINA_PAUSE
+	spend_stamina(float(cfg.stamina))
 	_heavy_left = float(cfg.windup)
 	_punch_cooldown_left = float(cfg.windup) + float(cfg.recovery)
 	_attack_recent_left = float(cfg.windup) + 0.2
@@ -845,8 +848,6 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 	_heavy_left = 0.0
 	_lunge_left = 0.0
 	guarded = guarded and blocking  # (not if this blow broke the guard)
-	if not guarded:
-		fight.gain("hurt")
 	get_tree().call_group("hud", "flash", Color(0.8, 0.05, 0.05, 0.35) if not guarded else Color(0.3, 0.5, 0.9, 0.2))
 	var broken := stunned_left > 0.0
 	Sfx.at(self, ["cloth1"] if guarded else (["metalPot1"] if broken else ["dropLeather", "chop"]))

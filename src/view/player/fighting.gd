@@ -1,5 +1,5 @@
 extends RefCounted
-## Your side of ADR-008: parries that run out, adrenaline, mastery of fists / blades / guns and the abilities it buys.
+## Your side of ADR-008: parries that run out, mastery of fists / blades / guns and the abilities it buys.
 ## Rules and numbers: src/sim/combat.gd + data/combat.json. player.gd moves the body and saves xp + perks.
 
 const Combat := preload("res://src/sim/combat.gd")
@@ -7,7 +7,7 @@ const Combat := preload("res://src/sim/combat.gd")
 var me: Node3D  ## the player
 var xp := {"fists": 0, "blades": 0, "guns": 0}
 var perks := {}  ## {perk id: ranks bought}
-var adrenaline := 0.0  ## 0 .. adrenaline.max, one bar = 1.0
+var _wind_wait := 0.0  ## Second Wind needs a rest between uses
 var parries_used := 0
 var _parry_clock := 0.0
 var deadeye_left := 0.0  ## > 0: the next shot that hits is a head shot
@@ -34,6 +34,7 @@ func ranks_of(id: String) -> int:
 
 func tick(delta: float) -> void:
 	deadeye_left = maxf(deadeye_left - delta, 0.0)
+	_wind_wait = maxf(_wind_wait - delta, 0.0)
 	if parries_used <= 0:
 		_parry_clock = 0.0
 		return
@@ -60,13 +61,14 @@ func use_parry() -> bool:
 	return true
 
 
+## A parry or a perfect dodge gives some stamina back.
 func gain(what: String) -> void:
-	adrenaline = minf(adrenaline + float(Combat.cfg().adrenaline[what]), float(Combat.cfg().adrenaline.max))
+	me.stamina = minf(me.stamina + float(Combat.cfg().stamina_back[what]), me.STAMINA_MAX)
 
 
 ## Fresh again (a new life, a loaded save).
 func rest() -> void:
-	adrenaline = 0.0
+	_wind_wait = 0.0
 	parries_used = 0
 	deadeye_left = 0.0
 
@@ -117,7 +119,6 @@ func landed(of: String, heavy: bool = false) -> void:
 	if of == "":
 		return
 	learn(of, int(Combat.cfg().mastery.heavy if heavy else Combat.cfg().mastery.hit))
-	gain("heavy" if heavy else "hit")
 
 
 func knocked_someone_out() -> void:
@@ -142,13 +143,13 @@ func ability(slot: int) -> Dictionary:
 
 func ready_to_use(slot: int) -> bool:
 	var p := ability(slot)
-	if p.is_empty() or adrenaline < float(p.cost):
+	if p.is_empty() or me.stamina < float(p.cost):
 		return false
 	match str(p.id):
 		"quick_load":
 			return me.reload_left > 0.0  # (nothing to load: don't waste a bar)
 		"second_wind":
-			return me.health.current < me.health.maximum or me.stamina < me.STAMINA_MAX
+			return _wind_wait == 0.0 and me.health.current < me.health.maximum
 	return true
 
 
@@ -156,14 +157,14 @@ func use_ability(slot: int) -> bool:
 	if not ready_to_use(slot):
 		return false
 	var p := ability(slot)
-	adrenaline -= float(p.cost)
+	me.spend_stamina(float(p.cost))
 	last_style = ""
 	match str(p.id):
 		"kick":
 			me.swing(float(p.damage), float(p.reach), 0.4, float(p.knockback), true, "fists", "Unarmed_Melee_Attack_Kick")
 		"second_wind":
 			me.health.current = mini(me.health.current + int(p.heal), me.health.maximum)
-			me.stamina = me.STAMINA_MAX
+			_wind_wait = float(p.cooldown)
 		"whirlwind":
 			me.swing(me.blade_damage() * float(p.damage), float(p.radius), -1.0, float(p.knockback), true, "blades", "Sword_Attack")
 		"lunge":

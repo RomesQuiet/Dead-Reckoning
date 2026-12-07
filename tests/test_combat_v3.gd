@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## ADR-008: the power curve and ranks, parries that run out (yours and theirs), finite guards, heavy blows, red
-## attacks, adrenaline and abilities, mastery points, armed enemies and gunners, and what a save keeps.
+## attacks, abilities paid in stamina, mastery points, armed enemies and gunners, and what a save keeps.
 
 const Combat := preload("res://src/sim/combat.gd")
 
@@ -131,14 +131,16 @@ func run() -> void:
 	var want := int(round(32 * Combat.fight_factor(player.power(), 4.0)))
 	check(foe.health.maximum - foe.health.current == want and foe.action != "block" and foe.parries_left() == 1 and player.stunned_left == 0.0,
 		"then it goes through the guard unparried (%d)" % (foe.health.maximum - foe.health.current))
-	check(player.stamina < player.STAMINA_MAX - 10.0 and player.fight.adrenaline > 0.2, "it costs stamina and fills adrenaline")
+	check(player.stamina < player.STAMINA_MAX - 10.0, "it costs stamina")
 
 	# 7. Perfect dodge
 	await _setup(1.3)
+	player.stamina = 40.0
 	await _press("dodge")
 	hp = player.health.current
+	var tired: float = player.stamina
 	player.take_hit(10, foe.global_position, 0.0, foe)
-	check(player.health.current == hp and is_equal_approx(player.fight.adrenaline, 0.5), "a blow dodged at the last moment fills adrenaline")
+	check(player.health.current == hp and player.stamina == tired + 20.0, "a blow dodged at the last moment gives stamina back")
 	foe._attack_kind = "knockdown"
 	foe.global_position = player.global_position + Vector3(0, 0, -1.0)
 	foe._finish_attack()
@@ -161,38 +163,35 @@ func run() -> void:
 
 	# 9. Abilities
 	await _setup(1.8)
-	check(not player.fight.use_ability(0), "no adrenaline, no kick")
-	player.fight.adrenaline = 1.5
+	player.stamina = 20.0
+	check(not player.fight.use_ability(0), "too tired to kick")
+	player.stamina = player.STAMINA_MAX
 	check(not player.fight.use_ability(1), "Second Wind not learned")
 	await _press("ability_1")
-	check(foe.health.current < foe.health.maximum - 20 and foe.velocity.z < -8.0 and is_equal_approx(player.fight.adrenaline, 0.5 + 0.12),
-		"Kick hurts, throws them back and spends a bar")
+	check(foe.health.current < foe.health.maximum - 20 and foe.velocity.z < -8.0 and player.stamina < 75.0,
+		"Kick hurts, throws them back and costs stamina (%.0f left)" % player.stamina)
 	# a blade: Lunge moves you, hits, and stops at walls
 	player.bag = {"cutlass": 1, "pistol": 1, "shot": 5}
 	player.weapon = "cutlass"
 	player.fight.learn("blades", 60)
 	check(player.fight.buy("lunge") and player.fight.buy("whirlwind"), "blade points buy blade moves")
 	await _setup(40.0)
-	player.fight.adrenaline = 1.0
 	await _press("ability_2")
 	await wait(40)
 	check(absf(-player.global_position.z - 5.0) < 1.0 and absf(player.global_position.y) < 0.2, "a lunge carries you about 5 m (%.1f)" % -player.global_position.z)
 	await _setup(4.0)
-	player.fight.adrenaline = 1.0
 	await _press("ability_2")
 	await wait(40)
 	check(foe.health.current < foe.health.maximum and -player.global_position.z < 3.8, "it cuts whoever is in the way and stops there (%.1f)" % -player.global_position.z)
 	await _setup(40.0)
 	var wall := _wall(-2.0)
 	await wait(3)
-	player.fight.adrenaline = 1.0
 	await _press("ability_2")
 	await wait(40)
 	check(player.global_position.z > -1.8 and player.global_position.z < -0.8, "and a wall stops it (z %.2f)" % player.global_position.z)
 	wall.free()
 	await _setup(2.0)
 	foe.global_position = Vector3(0, 0, 2.0)  # behind you
-	player.fight.adrenaline = 1.0
 	await _press("ability_1")
 	check(foe.health.current < foe.health.maximum, "Whirlwind reaches behind you")
 	var blade_xp: int = player.fight.xp.blades
@@ -207,7 +206,6 @@ func run() -> void:
 	player.fight.learn("guns", 60)
 	check(player.fight.buy("quick_load") and player.fight.buy("deadeye"), "gun points buy gun moves")
 	player.fight.rest()
-	player.fight.adrenaline = 3.0
 	player.reload_left = 2.0
 	check(player.fight.use_ability(0) and player.reload_left == 0.0, "Quick Load")
 	check(player.fight.use_ability(1) and player.fight.deadeye_left > 0.0, "Deadeye is armed")
@@ -272,6 +270,12 @@ func run() -> void:
 	perk.pressed.emit()
 	pause.close()
 	check(player.fight.ranks_of("second_wind") == 1, "a button spends the point")
+	player.weapon = ""
+	player.stamina = player.STAMINA_MAX
+	player.health.current = 20
+	check(player.fight.use_ability(1) and player.health.current == 55, "Second Wind gives some health back")
+	player.stamina = player.STAMINA_MAX
+	check(not player.fight.use_ability(1), "and not again straight away")
 	var saved: Dictionary = player.save_state()
 	var xp: Dictionary = player.fight.xp.duplicate()
 	var perks: Dictionary = player.fight.perks.duplicate()

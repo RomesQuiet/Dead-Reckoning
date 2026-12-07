@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## NOT headless: a swordsman's yellow warning, a gunner's red aim, your parries and adrenaline, the Combat page.
+## NOT headless: a swordsman's yellow warning, a gunner's red aim, your parries, the Combat page.
 ## Godot --path . --script tests/probe_combat.gd -- /abs/prefix  -> _sword.png, _gunner.png, _page.png
 
 
@@ -19,7 +19,7 @@ func run() -> void:
 	player.select_weapon("cutlass")
 	player.fight.learn("blades", 60)
 	player.fight.buy("lunge")
-	player.fight.adrenaline = 1.6
+	player.stamina = 35.0
 	player.fight.parries_used = 1
 	player._pitch = -0.15
 	player._apply_camera_rotation()

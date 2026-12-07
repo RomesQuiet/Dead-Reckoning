@@ -436,6 +436,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-07 | — | Switch weapons with keys like Fortnite (bottom UI shows the selected one); swords, blades, pistols and shots. | Developer | The six weapons and their numbers are Claude's (`data/items.json`). |
 | 2026-12-07 | — | Head and body shots differ; very strong people survive even a head shot. | Developer | x3 on the head, death under power 10, body shots never kill: Claude's numbers. |
 | 2026-12-07 | — | Combat: a mastery with RPG points for each fighting style (fists, blades, guns); organised like AC Odyssey, with guns; parries limited for you and enemies; a better power scale. | Developer | Ranks, moves, abilities, numbers and the power curve are Claude's (ADR-008, `data/combat.json`). |
+| 2026-12-07 | — | No adrenaline bar: stamina is the one resource. Abilities are to be created by the player later, in a system the developer designs. | Developer | Ability costs (25-60 stamina) are Claude's numbers; the six ready-made abilities are placeholders. |
 
 | 2026-12-06 | Flags | Every faction, free pirate crew and unruled island has a seed-made flag; ships and harbours fly them; you can name only flags you learned (information rule). |
 ---

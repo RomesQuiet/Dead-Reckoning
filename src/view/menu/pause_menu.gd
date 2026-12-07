@@ -307,7 +307,7 @@ func _combat(body: Control) -> void:
 		_line(col, (tr("%d / %d to the next level") % at if at[1] > 0 else tr("Mastered")) + "\n" + tr("Points to spend: %d") % p.fight.points(style))
 		for perk: Dictionary in Combat.cfg().styles[style].perks:
 			var have: int = p.fight.ranks_of(perk.id)
-			var kind := tr("ability, %d adrenaline") % int(perk.cost) if perk.has("cost") else "%d / %d" % [have, int(perk.ranks)]
+			var kind := tr("ability, %d stamina") % int(perk.cost) if perk.has("cost") else "%d / %d" % [have, int(perk.ranks)]
 			var b := MenuUI.button(col, "%s  (%s)%s" % [tr(perk.name), kind, "   +" if Combat.can_buy(perk.id, p.fight.xp, p.fight.perks) else ""],
 				func() -> void:
 					p.fight.buy(perk.id)

@@ -289,7 +289,7 @@
 	"Kick": "Pontapé",
 	"Breaks their guard and throws them back.": "Quebra a defesa e atira-os para trás.",
 	"Second Wind": "Novo Fôlego",
-	"Get back health and stamina.": "Recupera vida e energia.",
+	"Get back some health. Once every half minute.": "Recuperas alguma vida. Uma vez por meio minuto.",
 	"Heavy Hands": "Mãos Pesadas",
 	"+8% damage with your fists per rank.": "+8% de dano com os punhos por nível.",
 	"Footwork": "Jogo de Pés",
@@ -324,6 +324,6 @@
 	"%d / %d to the next level": "%d / %d para o próximo nível",
 	"Mastered": "Dominada",
 	"Points to spend: %d": "Pontos por gastar: %d",
-	"ability, %d adrenaline": "habilidade, %d de adrenalina",
+	"ability, %d stamina": "habilidade, %d de energia",
 	"Learned.": "Aprendida."
 }
