@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **2026-12-07 (day and night DONE):** a day lasts 24 real minutes; cheats `time 23`, `weather rain`. Check in a window: walk through a town at night, sail at night, rain, and the frame rate. Missing: ambient sounds (needs a CC0 sound pack).
+
 - **2026-12-07 (pop-ups, boards, ship flags DONE):** check in a window: a bounty or rank pop-up; a ship's flag at its mast top; a notice board far from a war doesn't mention it until the news arrives (about 1 day per 4 km). Only touched tests were run.
 
 - **RESUME HERE (2026-12-07, ADR-005 second half BUILT):** developer to check IN A WINDOW: join the Marines (pay every 7 days); at Lieutenant or higher, Esc > Character gives your unit orders; as a flagged pirate ask a Marine captain at sea for a letter of marque; offer a chasing Marine coins; watch a squad march in town. Quick way there: cheat console. Also built: honour x2 alone / x1 with your unit / x0.2 unit only (from Lieutenant), great-capture post jumps up and down. Not seen in a window: your escort ship fighting, the bribe menus, a ruler war. Full suite 2026-12-07: all pass except test_population once ("2 indoors" in the spawn check), which passed when run alone: probably flaky, watch it.

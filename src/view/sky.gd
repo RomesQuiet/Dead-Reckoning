@@ -1,0 +1,278 @@
+extends Node3D
+## Day and night (node "Generated/Sky"): turns the scene's sun into the sun or the moon, colours the sky, air and
+## ambient light, lights the lamps and windows after dark, and draws stars, a moon, blocky clouds and rain.
+
+const Daylight := preload("res://src/sim/daylight.gd")
+const Data := preload("res://src/sim/data.gd")
+const LAMPS := 6  ## real lights at once, on the lamps nearest you (the rest only glow)
+const LAMP_RANGE := 90.0
+const CLOUDS := 70
+const CLOUD_SPAN := 3600.0  ## clouds wrap round you in a square this wide
+
+static var _glass: StandardMaterial3D
+
+var data: Dictionary = Data.load_json("res://data/sky.json")
+var force_weather := ""  ## tests and cheats
+var night := 0.0
+var weather := "clear"
+var lights: Array[OmniLight3D] = []
+var clouds: MultiMeshInstance3D
+var stars: MultiMeshInstance3D
+var rain: CPUParticles3D
+var _moon: MeshInstance3D
+var _sun: DirectionalLight3D
+var _env: Environment
+var _cloud_mat: StandardMaterial3D
+var _drift := Vector2.ZERO
+var _cloud_at: Array[Transform3D] = []  ## where each cloud ball sits in the repeating square
+var _spots: Array[Vector3] = []
+var _left := 0.0
+var _lamp_left := 0.0
+var _dim := 1.0  ## weather and place values glide, so a change never pops
+var _grey := 0.0
+var _fog := 1.0
+var _tint := Color(1, 1, 1, 0)
+
+
+## The one material of every window pane and lamp glass: dark by day, warm after dark.
+static func glass() -> StandardMaterial3D:
+	if _glass == null:
+		_glass = StandardMaterial3D.new()
+		_glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_glass.albedo_color = Color(0.16, 0.2, 0.26)
+	return _glass
+
+
+## A glowing pane or lantern as a child of `parent`; `lamp` ones can also throw real light near you.
+static func pane(parent: Node3D, size: Vector3, at: Vector3, lamp := false) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = glass()
+	mi.position = at
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if lamp:
+		mi.add_to_group("lamp")
+	parent.add_child(mi)
+	return mi
+
+
+func _ready() -> void:
+	var scene := get_parent().get_parent()
+	_sun = scene.get_node_or_null("Sun")
+	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we:
+		_env = we.environment.duplicate(true)
+		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		we.environment = _env
+	for k in LAMPS:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.7, 0.35)
+		l.omni_range = 11.0
+		l.visible = false
+		add_child(l)
+		lights.append(l)
+	_make_clouds()
+	_make_stars()
+	_make_rain()
+	apply(true)
+
+
+func _flat(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = color
+	m.disable_fog = true
+	return m
+
+
+func _many(mesh: Mesh, count: int, material: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mesh.surface_set_material(0, material)
+	mm.mesh = mesh
+	mm.instance_count = count
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
+
+
+## Deliberately crude: each cloud is three squashed five-sided balls.
+func _make_clouds() -> void:
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 5
+	ball.rings = 2
+	_cloud_mat = _flat(Color(1, 1, 1, 0.85))
+	var arrays := ball.get_mesh_arrays()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	clouds = _many(mesh, CLOUDS * 3, _cloud_mat)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for c in CLOUDS:
+		var middle := Vector3(rng.randf() * CLOUD_SPAN, rng.randf_range(230.0, 330.0), rng.randf() * CLOUD_SPAN)
+		var size := rng.randf_range(35.0, 80.0)
+		for k in 3:
+			var s := size * (1.0 if k == 0 else 0.65)
+			var at := middle + Vector3((k - 1) * size * 0.8, 0, rng.randf_range(-0.4, 0.4) * size)
+			_cloud_at.append(Transform3D(Basis().scaled(Vector3(s, s * 0.3, s * 0.7)), at))
+			clouds.multimesh.set_instance_transform(c * 3 + k, _cloud_at.back())
+
+
+func _make_stars() -> void:
+	var dot := QuadMesh.new()
+	dot.size = Vector2(6, 6)
+	var m := _flat(Color(1, 1, 0.92, 0.0))
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	stars = _many(dot, 250, m)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	for i in 250:
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.08, 1), rng.randf_range(-1, 1)).normalized()
+		stars.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.6, 1.7)), dir * 3200.0))
+	var ball := SphereMesh.new()
+	ball.radius = 70.0
+	ball.height = 140.0
+	ball.radial_segments = 10
+	ball.rings = 5
+	ball.material = _flat(Color(0.9, 0.93, 1.0, 0.0))
+	_moon = MeshInstance3D.new()
+	_moon.mesh = ball
+	add_child(_moon)
+
+
+func _make_rain() -> void:
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.02, 0.5, 0.02)
+	drop.material = _flat(Color(0.75, 0.82, 0.95, 0.6))
+	rain = CPUParticles3D.new()
+	rain.mesh = drop
+	rain.amount = 600
+	rain.lifetime = 0.9
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(18, 1, 18)
+	rain.direction = Vector3.DOWN
+	rain.spread = 3.0
+	rain.gravity = Vector3.ZERO
+	rain.initial_velocity_min = 18.0
+	rain.initial_velocity_max = 22.0
+	rain.local_coords = false
+	rain.emitting = false
+	add_child(rain)
+
+
+func _process(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var at := cam.global_position
+	var wind: Vector2 = get_node("/root/World").wind
+	_drift += wind * delta * 6.0
+	stars.global_position = at
+	rain.global_position = at + Vector3(0, 9, 0)
+	_left -= delta
+	if _left <= 0.0:
+		_left = 0.5
+		apply(false)
+		move_clouds(at)
+	_lamp_left -= delta
+	if _lamp_left <= 0.0:
+		_lamp_left = 0.7
+		light_lamps(at)
+
+
+## The clouds live in a square that repeats for ever: each one is drawn in the copy nearest you.
+func move_clouds(at: Vector3) -> void:
+	for i in _cloud_at.size():
+		clouds.multimesh.set_instance_transform(i, cloud_spot(i, at))
+
+
+func cloud_spot(i: int, at: Vector3) -> Transform3D:
+	var half := CLOUD_SPAN / 2.0
+	var t: Transform3D = _cloud_at[i]
+	t.origin.x = at.x + wrapf(t.origin.x + _drift.x - at.x, -half, half)
+	t.origin.z = at.z + wrapf(t.origin.z + _drift.y - at.z, -half, half)
+	return t
+
+
+## Sets everything for the clock's hour. `now` = jump straight to the weather instead of gliding.
+func apply(now: bool) -> void:
+	var world := get_node("/root/World")
+	var hour: float = world.clock.hour()
+	var l: Dictionary = Daylight.at(data, hour)
+	weather = force_weather if force_weather != "" else Daylight.weather(data, world.world_seed, world.clock.minutes)
+	var w: Dictionary = data.weathers[weather]
+	var place := _place()
+	var step := 1.0 if now else 0.08
+	_dim = lerpf(_dim, float(w.dim), step)
+	_grey = lerpf(_grey, float(w.grey), step)
+	_fog = lerpf(_fog, float(w.fog) * float(place.get("fog", 1.0)), step)
+	var tint := Color(String(place.tint)) if place.has("tint") else Color(1, 1, 1)
+	tint.a = 0.45 if place.has("tint") else 0.0
+	_tint = _tint.lerp(tint, step)
+	night = l.night
+	var grey := func(c: Color) -> Color: return c.lerp(Color(c.v, c.v, c.v * 1.04) * 0.9, _grey)
+	var horizon: Color = grey.call(l.horizon)
+	horizon = horizon.lerp(Color(_tint.r, _tint.g, _tint.b) * horizon.v, _tint.a)
+	if _env:
+		var sky := _env.sky.sky_material as ProceduralSkyMaterial
+		sky.sky_top_color = grey.call(l.top)
+		sky.sky_horizon_color = horizon
+		sky.ground_horizon_color = horizon
+		sky.ground_bottom_color = horizon * 0.4
+		_env.ambient_light_color = grey.call(l.ambient)
+		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4)
+		_env.fog_light_color = horizon
+		_env.fog_density = float(data.fog_density) * _fog
+		_env.fog_sky_affect = clampf(0.3 * _fog, 0.0, 0.9)
+	if _sun:
+		var moon := hour < 5.5 or hour >= 19.5
+		var t := fposmod(hour - (19.5 if moon else 5.5), 24.0) / (10.0 if moon else 14.0)  # 0 = rising .. 1 = setting
+		var up := deg_to_rad(maxf(sin(t * PI) * 62.0, 8.0))
+		var round := lerpf(-PI / 2.0, PI / 2.0, t) + deg_to_rad(30.0)
+		_sun.rotation = Vector3(-up, round, 0)
+		_sun.light_color = l.sun
+		_sun.light_energy = float(l.energy) * _dim
+		_moon.global_position = stars.global_position + _sun.global_basis.z * 3000.0
+	(stars.multimesh.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey)
+	(_moon.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey * 0.9)
+	var cloud := Color(1, 1, 1).lerp(l.horizon, 0.45) * lerpf(1.0, 0.25, night) * lerpf(1.0, 0.65, _grey)
+	cloud.a = 0.85
+	_cloud_mat.albedo_color = cloud
+	clouds.multimesh.visible_instance_count = int(CLOUDS * float(w.clouds)) * 3
+	rain.emitting = bool(w.rain)
+	glass().albedo_color = Color(0.16, 0.2, 0.26).lerp(Color(1.0, 0.78, 0.38), clampf(night * 1.4, 0.0, 1.0))
+
+
+## The air of the island you're on ({} = open sea or an ordinary island).
+func _place() -> Dictionary:
+	var gen := get_parent()
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p == null or gen.world.is_empty():
+		return {}
+	var i: int = gen.island_index(gen.island_on(p.global_position))
+	return data.places.get(String(gen.world.islands[i].get("biome", "")), {}) if i >= 0 else {}
+
+
+## The real lights go to the lamps nearest `at`; off by day.
+func light_lamps(at: Vector3) -> void:
+	_spots.clear()
+	if night > 0.2:
+		for lamp: Node3D in get_tree().get_nodes_in_group("lamp"):
+			var p := lamp.global_position
+			if p.distance_squared_to(at) < LAMP_RANGE * LAMP_RANGE:
+				_spots.append(p)
+		_spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(at) < b.distance_squared_to(at))
+	for k in lights.size():
+		lights[k].visible = k < _spots.size()
+		if lights[k].visible:
+			lights[k].global_position = _spots[k]
+			lights[k].light_energy = 1.6 * night

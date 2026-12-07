@@ -14,6 +14,7 @@ reveal                      discover every island on the map
 coins <n>                   add coins      heal      full health + guard      god      toggle invulnerable
 repair                      mend the boat  speed <x> boat speed multiplier (1 = normal)
 time <hour>   day <n>       set the clock  skip <days>   let the world live on for n days (max 60)
+weather <name>  clear cloudy haze mist overcast rain (no name = the world's own)
 wind <deg> <strength 0-1>   lock the wind  wind off
 factions                    list factions  rep <faction> <n>   join <faction>   (faction = id, kind or name)
 famine <place>   revolt <place>   shake an island's numbers
@@ -172,6 +173,11 @@ func _exec(cmd: String, args: Array) -> String:
 				World.clock.minutes += 60.0
 				gen.live()
 			return "%d days passed. %s" % [days, World.clock.text()]
+		"weather":
+			var sky: Node = gen.sky
+			sky.force_weather = args[0] if args.size() > 0 and sky.data.weathers.has(args[0]) else ""
+			sky.apply(true)
+			return "weather: " + sky.weather + " (" + ", ".join(sky.data.weathers.keys()) + "; nothing = the world's own)"
 		"wind":
 			if not args.is_empty() and args[0] == "off":
 				World.wind_locked = false

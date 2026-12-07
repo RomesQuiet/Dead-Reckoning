@@ -70,6 +70,8 @@ func _ready() -> void:
 	_label.position = Vector3(0, maxf(length * 0.45, 8.0), 0)
 	_label.visibility_range_end = 400.0
 	add_child(_label)
+	var stern := length * 0.42
+	preload("res://src/view/sky.gd").pane(self, Vector3(0.6, 0.8, 0.6), Vector3(0, 4.0, stern), true)  # a stern lantern
 	_place(true)
 
 

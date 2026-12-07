@@ -430,6 +430,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-07 | — | Build the rest of ADR-005: corsairs, corruption, salary, commanding a unit, formations, crew officers, ruler wars. | Developer | The rules and numbers are Claude's; listed at the end of ADR-005. |
 | 2026-12-07 | — | Great-capture post jump applies to the player both ways. Honour for fights: alone (no unit around) counts way more than with the unit there; unit-only victories count way less. | Developer | x2 / x1 / x0.2 are Claude's numbers. |
 | 2026-12-07 | — | Pop-ups for fame and important world news. Notice boards update only when new information reaches the island. | Developer | "Important" = wars, for now (Claude's call). |
+| 2026-12-07 | — | Day and night, many kinds of light and ambience, very low quality clouds. | Developer | Weather kinds and numbers are Claude's (`data/sky.json`). |
 
 | 2026-12-06 | Flags | Every faction, free pirate crew and unruled island has a seed-made flag; ships and harbours fly them; you can name only flags you learned (information rule). |
 ---

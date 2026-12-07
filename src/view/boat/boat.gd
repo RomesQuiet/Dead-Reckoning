@@ -45,6 +45,7 @@ var _wheel_angle := 0.0
 func _ready() -> void:
 	_base = stats.duplicate(true)
 	_make_wheel()
+	preload("res://src/view/sky.gd").pane($Seat, Vector3(0.18, 0.24, 0.18), Vector3(0.7, 1.1, 0.6), true)  # your lantern
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
 	_start_transform = global_transform

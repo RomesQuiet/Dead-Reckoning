@@ -29,17 +29,24 @@ func build(props: Array) -> void:
 		done += 1
 		if on_progress.is_valid() and done % 150 == 0:
 			on_progress.call(float(done) / props.size())
+		if p.type == "dock":  # a lantern at the sea end of every dock
+			_dock(p)
+			var dock := get_child(get_child_count() - 1) as Node3D
+			var end := Vector2(p.from[0], p.from[1]).distance_to(Vector2(p.to[0], p.to[1])) / 2.0 - 0.4
+			_box(dock, Vector3(0.12, 1.9, 0.12), Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP + 0.95, end), "#3a2a1a", false)
+			SkyView.pane(dock, Vector3(0.3, 0.35, 0.3), Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP + 2.05, end), true)
+			continue
 		match p.type:
 			"island":
 				_island(p)
 			"house", "stall":
 				_house(p)
+				if p.type == "house":
+					_lights(get_child(get_child_count() - 1), p)
 			"tower":
 				_tower(p)
 			"board":
 				_board(p)
-			"dock":
-				_dock(p)
 			"tree":
 				_tree(p)
 			"path":
@@ -82,6 +89,18 @@ const RAMP_W := 1.1  ## the stairs up (a ramp along the left wall, low end at th
 
 
 const Assets := preload("res://src/view/assets.gd")
+const SkyView := preload("res://src/view/sky.gd")
+
+
+## A lantern by the door and two windows a storey on the street side (they glow after dark).
+func _lights(body: Node3D, p: Dictionary) -> void:
+	var half := Vector3(p.size[0], p.size[1], p.size[2]) / 2.0
+	SkyView.pane(body, Vector3(0.22, 0.3, 0.18), Vector3(DOOR.x / 2.0 + 0.35, 2.25, half.z + 0.1), true)
+	for f in maxi(int(p.get("floors", 1)), 1):
+		var storey: Node3D = body if f == 0 else body.get_node_or_null("Storey%d" % f)
+		for side in [-1, 1]:
+			if storey:
+				SkyView.pane(storey, Vector3(0.9, 1.0, 0.06), Vector3(side * (DOOR.x / 2.0 + half.x) / 2.0, FLOOR_H * f + 1.6, half.z + 0.02))
 
 
 ## Barrels, crates and the like beside a house's front corners (data/assets.json "deco_house"), from its name: the

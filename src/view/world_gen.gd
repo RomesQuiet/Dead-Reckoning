@@ -17,6 +17,7 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 const MerchantShip := preload("res://src/view/merchant_ship.gd")
 const SHIP_SIGHT := 1500.0  ## merchant ships closer than this to you are drawn (the rest sail on as data)
 const HazardsView := preload("res://src/view/hazards.gd")
+var sky: Node3D
 const AmbientShips := preload("res://src/view/ambient_ships.gd")
 const Order := preload("res://src/sim/order.gd")
 const Sites := preload("res://src/sim/sites.gd")
@@ -127,6 +128,9 @@ func build_seed(seed: int) -> void:
 	ambient.name = "Traffic"
 	ambient.setup(seed, world.islands)
 	add_child(ambient)
+	sky = SkyView.new()
+	sky.name = "Sky"
+	add_child(sky)
 	order_view = OrderShips.new()
 	order_view.name = "OrderShips"
 	add_child(order_view)

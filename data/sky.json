@@ -1,0 +1,33 @@
+{
+	"_about": "Day and night. keys: the light at each hour (blended in between). night 0..1 = how lit the lamps and stars are. weathers: drawn per 6-hour block from the world seed; 'mist' only counts in the morning. places: an island's own air.",
+	"keys": [
+		{"hour": 0.0, "sun": "#8fa8e0", "energy": 0.18, "top": "#050a1c", "horizon": "#14213f", "ambient": "#3a4a78", "night": 1.0},
+		{"hour": 4.8, "sun": "#8fa8e0", "energy": 0.16, "top": "#0b1230", "horizon": "#24325a", "ambient": "#3a4a78", "night": 1.0},
+		{"hour": 6.0, "sun": "#ff9a6a", "energy": 0.3, "top": "#3d4f8f", "horizon": "#f2a285", "ambient": "#8a7a90", "night": 0.4},
+		{"hour": 7.5, "sun": "#ffd9a8", "energy": 0.6, "top": "#4a82cc", "horizon": "#d9dde8", "ambient": "#98a8c8", "night": 0.0},
+		{"hour": 12.0, "sun": "#ffffff", "energy": 0.7, "top": "#4080d9", "horizon": "#b3d9f2", "ambient": "#a8bede", "night": 0.0},
+		{"hour": 16.5, "sun": "#fff0d0", "energy": 0.66, "top": "#4078c8", "horizon": "#c4d4e6", "ambient": "#a6b4d0", "night": 0.0},
+		{"hour": 18.3, "sun": "#ffae4a", "energy": 0.55, "top": "#4a5a9a", "horizon": "#ffbe72", "ambient": "#a88a80", "night": 0.1},
+		{"hour": 19.5, "sun": "#e0607a", "energy": 0.2, "top": "#2a2a60", "horizon": "#b0587a", "ambient": "#66507a", "night": 0.7},
+		{"hour": 21.0, "sun": "#8fa8e0", "energy": 0.18, "top": "#070d24", "horizon": "#18264a", "ambient": "#3a4a78", "night": 1.0}
+	],
+	"weathers": {
+		"clear": {"chance": 0.5, "dim": 1.0, "grey": 0.0, "fog": 1.0, "clouds": 0.4, "rain": false},
+		"cloudy": {"chance": 0.18, "dim": 0.85, "grey": 0.25, "fog": 1.1, "clouds": 1.0, "rain": false},
+		"haze": {"chance": 0.08, "dim": 0.95, "grey": 0.15, "fog": 2.2, "clouds": 0.2, "rain": false},
+		"mist": {"chance": 0.08, "dim": 0.85, "grey": 0.35, "fog": 5.0, "clouds": 0.3, "rain": false},
+		"overcast": {"chance": 0.1, "dim": 0.55, "grey": 0.7, "fog": 1.6, "clouds": 1.0, "rain": false},
+		"rain": {"chance": 0.06, "dim": 0.45, "grey": 0.8, "fog": 2.4, "clouds": 1.0, "rain": true}
+	},
+	"fog_density": 0.0012,
+	"places": {
+		"volcanic": {"tint": "#8a5a4a", "fog": 1.6},
+		"swamp": {"tint": "#7f9a70", "fog": 2.0},
+		"jungle": {"tint": "#86b89a", "fog": 1.5},
+		"desert": {"tint": "#e8cf9a", "fog": 1.2},
+		"badlands": {"tint": "#d89a70", "fog": 1.2},
+		"snowy": {"tint": "#e8f0ff", "fog": 1.4},
+		"blossom": {"tint": "#f2c8dc", "fog": 1.1},
+		"autumn": {"tint": "#e0b890", "fog": 1.1}
+	}
+}
