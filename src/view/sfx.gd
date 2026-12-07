@@ -5,7 +5,7 @@ const DIR := "res://assets/audio/kenney/"
 
 
 ## A sound in the world at `where` (gets quieter with distance). Pass several names to pick one at random.
-static func at(where: Node3D, names: Array, volume_db: float = 0.0) -> void:
+static func at(where: Node3D, names: Array, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if not where.is_inside_tree():
 		return
 	var p := AudioStreamPlayer3D.new()
@@ -13,7 +13,7 @@ static func at(where: Node3D, names: Array, volume_db: float = 0.0) -> void:
 	p.stream = load(n if n.begins_with("res://") else DIR + n + ".ogg")
 	p.unit_size = 10.0 if not n.begins_with("res://") else 60.0  # (cannons carry far)
 	p.volume_db = volume_db
-	p.pitch_scale = randf_range(0.9, 1.1)  # the same sample twice in a row sounds robotic
+	p.pitch_scale = pitch * randf_range(0.9, 1.1)  # the same sample twice in a row sounds robotic
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	p.finished.connect(p.queue_free)
 	where.get_tree().root.add_child(p)

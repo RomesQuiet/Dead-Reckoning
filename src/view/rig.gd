@@ -17,7 +17,7 @@ const UAL_NAMES := {"Unarmed_Idle": "Idle", "Walking_A": "Walk", "Running_A": "J
 	"Block_Hit": "Hit_Chest", "Death_A": "Death01", "Death_B": "Death01", "Dodge_Forward": "Roll", "Hit_A": "Hit_Chest",
 	"Hit_B": "Hit_Head", "Spellcast_Shoot": "Spell_Simple_Shoot", "Throw": "Punch_Cross", "Unarmed_Melee_Attack_Punch_A": "Punch_Jab",
 	"Unarmed_Melee_Attack_Punch_B": "Punch_Cross", "Unarmed_Melee_Attack_Kick": "Punch_Cross", "Swim_Fwd": "Swim_Fwd", "Swim_Idle": "Swim_Idle"}
-const LOOPS := ["Unarmed_Idle", "Walking_A", "Running_A", "Blocking", "Jump_Idle", "Sit_Chair_Idle", "Lie_Idle", "Swim_Fwd", "Swim_Idle"]
+const LOOPS := ["Unarmed_Idle", "Walking_A", "Running_A", "Blocking", "Jump_Idle", "Sit_Chair_Idle", "Lie_Idle", "Swim_Fwd", "Swim_Idle", "Pistol_Idle"]
 
 var player: AnimationPlayer
 var _oneshot := false

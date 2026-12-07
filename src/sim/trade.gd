@@ -35,7 +35,7 @@ static func price(items: Dictionary, item: String, region: Dictionary, seller: D
 
 ## A greedy buyer pays you less for it, a generous one more.
 static func sell_price(items: Dictionary, item: String, region: Dictionary, buyer: Dictionary = {}) -> int:
-	return maxi(int(price(items, item, region) * float(items.sell_share) / Traits.price_factor(buyer)), 1)
+	return maxi(int(price(items, item, region) * float(items.sell_share) / float(items.items[item].get("pack", 1)) / Traits.price_factor(buyer)), 1)
 
 
 ## Buys one: changes `bag` ({item: count}) and returns the coins left, or -1 if you can't afford it.
@@ -43,7 +43,7 @@ static func buy(items: Dictionary, item: String, region: Dictionary, coins: int,
 	var cost := price(items, item, region, seller, discount)
 	if cost > coins:
 		return -1
-	bag[item] = int(bag.get(item, 0)) + 1
+	bag[item] = int(bag.get(item, 0)) + int(items.items[item].get("pack", 1))
 	if items.items[item].has("good"):
 		Market.take(region, items.items[item].good, float(items.items[item].units))  # a run on the market: the price rises
 	return coins - cost
@@ -56,7 +56,7 @@ static func sell(items: Dictionary, item: String, region: Dictionary, bag: Dicti
 	var got := sell_price(items, item, region, buyer)
 	take(bag, item)
 	if items.items[item].has("good"):
-		Market.take(region, items.items[item].good, -float(items.items[item].units))  # back on the market
+		Market.take(region, items.items[item].good, -float(items.items[item].units) / float(items.items[item].get("pack", 1)))  # back on the market
 	return got
 
 
@@ -66,14 +66,13 @@ static func take(bag: Dictionary, item: String) -> void:
 		bag.erase(item)
 
 
-## Extra punch damage from the best weapon in the bag.
-static func weapon_bonus(items: Dictionary, bag: Dictionary) -> int:
-	var best := 0
-	for item: String in bag:
-		var it: Dictionary = items.items.get(item, {})
-		if it.get("kind") == "weapon":
-			best = maxi(best, int(it.damage))
-	return best
+## The hotbar: fists ("") first, then every weapon you carry, in data/items.json order.
+static func hotbar(items: Dictionary, bag: Dictionary) -> Array:
+	var out: Array = [""]
+	for item: String in items.items:
+		if items.items[item].kind in ["weapon", "gun"] and int(bag.get(item, 0)) > 0:
+			out.append(item)
+	return out
 
 
 ## The first food in the bag ("" if none): sorted so it's the same every time.

@@ -1,0 +1,107 @@
+extends "res://tests/test_base.gd"
+## The weapon hotbar (number keys), blades that hit harder and reach further, pistols: range, walls, ammunition,
+## reloading, and what's in your hand surviving a reload.
+
+const Trade := preload("res://src/sim/trade.gd")
+
+
+func _press(action: String) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	player._unhandled_input(e)
+
+
+func _attack() -> void:
+	Input.action_press("attack")
+	await wait(2)
+	Input.action_release("attack")
+	await wait(2)
+
+
+## Puts the brawler `ahead` metres in front of the camera, full health, held still.
+func _place(foe: Node3D, ahead: float) -> void:
+	var cam := root.get_viewport().get_camera_3d()
+	var aim := -cam.global_basis.z
+	aim = Vector3(aim.x, 0, aim.z).normalized()
+	foe.set_physics_process(false)
+	foe.global_position = player.global_position + aim * ahead
+	foe.health.heal_full()
+	await wait(2)
+
+
+func run() -> void:
+	var errands: Node = root.get_node("Errands")
+	await remove_npcs(["Brawler"])
+	await wait(30)
+	var foe: Node3D = main.find_child("Brawler", true, false)
+	# 1. The hotbar
+	check(player.hotbar() == [""] and player.held().is_empty(), "empty hands: just your fists")
+	player.bag = {"pistol": 1, "cutlass": 1, "knife": 1, "shot": 3}
+	check(player.hotbar() == ["", "knife", "cutlass", "pistol"], "what you carry fills the slots in order (%s)" % str(player.hotbar()))
+	_press("slot_3")
+	await wait(2)
+	check(player.weapon == "cutlass" and errands.weapon_bonus() == 12, "3 draws the cutlass (+12)")
+	check(player._model.find_child("Held", true, false) != null, "...and it is in your hand")
+	_press("slot_6")
+	check(player.weapon == "cutlass", "an empty slot changes nothing")
+	_press("weapon_next")
+	check(player.weapon == "pistol", "the wheel goes to the next one")
+	_press("weapon_next")
+	await wait(2)
+	check(player.weapon == "" and player._model.find_child("Held", true, false) == null, "...and round to bare hands")
+	# 2. A blade reaches where a fist can't, and hits harder
+	await _place(foe, 2.1)
+	await _attack()
+	check(foe.health.current == foe.health.maximum, "2.1 m is out of a fist's reach")
+	await wait(60)
+	player.stamina = player.STAMINA_MAX
+	_press("slot_3")
+	await _place(foe, 2.1)
+	await _attack()
+	check(foe.health.maximum - foe.health.current == 15 + 12, "the cutlass reaches it for 27 (%d)" % (foe.health.maximum - foe.health.current))
+	# 3. The pistol
+	await wait(60)
+	_press("slot_4")
+	await _place(foe, 12.0)
+	await _attack()
+	check(foe.health.maximum - foe.health.current == 45 and player.bag.shot == 2, "a shot hits at 12 m for 45 and costs one ball (%d)" % (foe.health.maximum - foe.health.current))
+	await _attack()
+	check(foe.health.maximum - foe.health.current == 45 and player.bag.shot == 2, "no second shot while reloading")
+	await wait(150)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(5, 5, 5)
+	shape.shape = box
+	wall.add_child(shape)
+	main.add_child(wall)
+	await _place(foe, 14.0)
+	wall.global_position = player.global_position.lerp(foe.global_position, 0.5) + Vector3.UP
+	await wait(2)
+	await _attack()
+	check(foe.health.current == foe.health.maximum and player.bag.shot == 1, "a wall stops the ball")
+	wall.free()
+	await wait(150)
+	await _place(foe, 40.0)
+	await _attack()
+	check(foe.health.current == foe.health.maximum, "40 m is out of range")
+	await wait(150)
+	await _place(foe, 8.0)
+	await _attack()
+	check(foe.health.current == foe.health.maximum and not player.bag.has("shot"), "no powder and shot: nothing happens")
+	# 4. Buying: a pack of six, and what you buy is in your hand
+	var items: Dictionary = errands.items
+	var bag := {}
+	var left := Trade.buy(items, "shot", {}, 1000000, bag)
+	check(bag.get("shot") == 6, "powder and shot come six at a time")
+	check(Trade.sell_price(items, "shot", {}) * 6 <= (1000000 - left), "...and selling them back singly never makes money")
+	# 5. Saved
+	player.bag = {"sabre": 1}
+	player.select_weapon("sabre")
+	var saved: Dictionary = player.save_state()
+	player.weapon = ""
+	player.load_state(saved)
+	check(player.weapon == "sabre", "what's in your hand survives a reload")
+	player.bag.erase("sabre")
+	check(player.held().is_empty() and player.weapon == "", "sold or taken, it is out of your hand")

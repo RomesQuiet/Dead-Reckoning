@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **2026-12-07 (weapons DONE):** developer to check in a window: buy from a trader (or cheats `give cutlass; give pistol; give shot 12`), keys 1-6 and the wheel, shoot someone. Not seen: the sword swing and the shot sound (never heard).
+
 - **2026-12-07 (knockouts and bodies DONE):** developer to check in a window: knock someone out (down ~4 real minutes), E > Kill them, watch who comes for the body. Not seen in a window: a body in a busy town, a witness shouting.
 
 - **2026-12-07 (day and night DONE):** a day lasts 24 real minutes; cheats `time 23`, `weather rain`. Check in a window: walk through a town at night, sail at night, rain, and the frame rate. Sounds and music added the same day (`src/view/music.gd`): NOT yet heard by anyone: check levels, which track fits which moment, loop seams.

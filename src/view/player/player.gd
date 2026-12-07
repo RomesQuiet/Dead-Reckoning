@@ -108,6 +108,12 @@ var god := false  ## cheat: nothing hurts you
 var reputation: Dictionary = {}  ## {faction id: -inf..inf} what each faction knows of you (src/sim/factions.gd)
 var member_of: Array = []  ## factions you've joined
 var bag: Dictionary = {}  ## {item id: count} what you carry (data/items.json; I opens it)
+var weapon := ""  ## the item in your hand ("" = fists), picked with the number keys
+var reload_left := 0.0  ## a flintlock takes a while to load again
+var _held_look := ""
+const Trade := preload("res://src/sim/trade.gd")
+const Weapons := preload("res://src/view/weapons.gd")
+const SLOTS := 6
 var stash: Dictionary = {}  ## {item id: count} in the chest at home
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
 var home := ""  ## node name of the house you own ("" = none)
@@ -167,6 +173,15 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_camera(-event.relative.x * mouse_sensitivity, -event.relative.y * mouse_sensitivity)
+	elif event.is_action_pressed("weapon_next"):
+		_cycle_weapon(1)
+	elif event.is_action_pressed("weapon_prev"):
+		_cycle_weapon(-1)
+	elif _slot_pressed(event) >= 0:
+		var bar := hotbar()
+		var i := _slot_pressed(event)
+		if i < bar.size():
+			select_weapon(bar[i])
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("interact"):
@@ -175,6 +190,127 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_boat()
 		elif not Errands.interact(self):  # a crate, a bed, a chest, a sign right here comes first
 			_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
+
+
+func hotbar() -> Array:
+	return Trade.hotbar(Errands.items, bag)
+
+
+## The item in your hand ({} = fists). One you no longer carry (sold, taken) is out of your hand.
+func held() -> Dictionary:
+	if weapon != "" and int(bag.get(weapon, 0)) <= 0:
+		weapon = ""
+	return Errands.items.items.get(weapon, {})
+
+
+func select_weapon(id: String) -> void:
+	if id == "" or id in hotbar():
+		if id != weapon:
+			Sfx.at(self, ["cloth1"], -8.0)
+		weapon = id
+
+
+func _cycle_weapon(step: int) -> void:
+	var bar := hotbar()
+	select_weapon(bar[posmod(bar.find(weapon) + step, bar.size())])
+
+
+func _slot_pressed(event: InputEvent) -> int:
+	for i in SLOTS:
+		if event.is_action_pressed("slot_%d" % (i + 1)):
+			return i
+	return -1
+
+
+## What's in your hand shows on your body.
+func _show_held() -> void:
+	var look: String = str(held().get("look", "")) if _boat == null and not swimming else ""
+	if look != _held_look:
+		_held_look = look
+		Weapons.hold(_model, look)
+
+
+## A pistol ball: along where the camera looks (level), to the first person near that line you could really see.
+func _try_shoot(gun: Dictionary) -> void:
+	if reload_left > 0.0:
+		return
+	if int(bag.get("shot", 0)) <= 0:
+		SaveGame.say(tr("No powder and shot left. Traders sell them."))
+		Sfx.at(self, ["metalPot1"], -14.0)
+		reload_left = 0.5
+		return
+	Trade.take(bag, "shot")
+	reload_left = float(gun.reload)
+	_attack_recent_left = 0.6
+	var cam := get_viewport().get_camera_3d()
+	var aim := -(cam.global_basis.z if cam else _model.global_basis.z)
+	aim = Vector3(aim.x, 0.0, aim.z).normalized()
+	var muzzle := global_position + Vector3.UP * 1.4
+	var space := get_world_3d().direct_space_state
+	var target: Node3D = null
+	var best := float(gun.range)
+	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
+		var to := npc.global_position - global_position
+		var flat := Vector3(to.x, 0.0, to.z)
+		if npc.knocked_out or not npc.visible or flat.length() > best or flat.length() < 0.3:
+			continue
+		if flat.angle_to(aim) > maxf(atan(0.7 / flat.length()), deg_to_rad(4.0)):  # within a body's width of the line
+			continue
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, npc.global_position + Vector3.UP * 1.1, 1)).is_empty():
+			continue  # a wall or a hill is in the way
+		target = npc
+		best = flat.length()
+	var end := muzzle + aim * float(gun.range)
+	if target:
+		end = target.global_position + Vector3.UP * 1.1
+	else:
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, end, 1))
+		if not wall.is_empty():
+			end = wall.position
+	_face(end - global_position, 1.0)
+	if target:
+		target.take_hit(int(round(float(gun.damage) * Progression.damage_mult(stats))), global_position, 4.0, "player", true)
+		_hit_stop(0.05)
+	_shot_effect(muzzle + aim * 0.5, end)
+	_shake_left = 0.15
+	if _rig:
+		_rig.once("Pistol_Shoot", 0.5)
+	Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)  # (the cannon, small and sharp)
+
+
+## A bright line where the ball flew and a puff of smoke.
+func _shot_effect(from: Vector3, to: Vector3) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.9, 0.6, 0.9)
+	var line := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.02, 0.02, from.distance_to(to))
+	box.material = mat
+	line.mesh = box
+	line.name = "Tracer"
+	get_parent().add_child(line)
+	line.global_position = (from + to) / 2.0
+	if from.distance_to(to) > 0.1:
+		line.look_at(to)
+	var smoke := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	var grey := mat.duplicate() as StandardMaterial3D
+	grey.albedo_color = Color(0.8, 0.8, 0.8, 0.7)
+	ball.material = grey
+	ball.radius = 0.2
+	ball.height = 0.4
+	smoke.mesh = ball
+	get_parent().add_child(smoke)
+	smoke.global_position = from
+	var t := line.create_tween()
+	t.tween_property(mat, "albedo_color:a", 0.0, 0.15)
+	t.tween_callback(line.queue_free)
+	var puff := smoke.create_tween()
+	puff.tween_property(smoke, "scale", Vector3.ONE * 2.5, 0.6)
+	puff.parallel().tween_property(grey, "albedo_color:a", 0.0, 0.6)
+	puff.tween_callback(smoke.queue_free)
 
 
 ## A dock within mooring distance of this point, or null.
@@ -260,6 +396,8 @@ func _toggle_boat() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	reload_left = maxf(reload_left - delta, 0.0)
+	_show_held()
 	_update_camera_from_sticks(delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
 	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
@@ -324,7 +462,10 @@ func _physics_process(delta: float) -> void:
 				swimming = false
 	if stunned_left <= 0.0 and not blocking and not swimming:  # no fighting while you swim
 		if Input.is_action_just_pressed("attack"):
-			_try_punch(direction)
+			if held().get("kind") == "gun":
+				_try_shoot(held())
+			else:
+				_try_punch(direction)
 		if Input.is_action_just_pressed("dodge"):
 			_try_dodge(direction)
 		if Input.is_action_just_pressed("special"):
@@ -416,7 +557,7 @@ func _animate(delta: float) -> void:
 	elif speed > 0.5:
 		_rig.loop("Walking_A")
 	else:
-		_rig.loop("Unarmed_Idle")
+		_rig.loop("Pistol_Idle" if held().get("kind") == "gun" else "Unarmed_Idle")
 
 ## Turn the visible model toward a direction (model faces -Z). weight 1.0 = snap.
 func _face(direction: Vector3, weight: float) -> void:
@@ -433,7 +574,10 @@ func _try_punch(direction: Vector3) -> void:
 	stamina -= STAMINA_ATTACK
 	_stamina_pause_left = STAMINA_PAUSE
 	var step := combo_step if _combo_window_left > 0.0 else 0
-	var hit: Dictionary = _combo[step]
+	var hit: Dictionary = _combo[step].duplicate()
+	var blade := held()  # a weapon reaches further, and swings quicker or slower
+	hit.reach = float(hit.reach) + float(blade.get("reach", 0.0))
+	hit.recovery = float(hit.recovery) * float(blade.get("swing", 1.0))
 	combo_step = (step + 1) % _combo.size()
 	_combo_window_left = hit.window
 	_punch_cooldown_left = hit.recovery
@@ -459,7 +603,7 @@ func _try_punch(direction: Vector3) -> void:
 			npc.take_hit(int(round((int(hit.damage) + Errands.weapon_bonus()) * Progression.damage_mult(stats))), global_position, hit.knockback, "player", hit.get("guard_break", false))
 			landed = true
 	if _rig:
-		_rig.once(PUNCH_ANIMS[step], hit.recovery + 0.15)
+		_rig.once("Sword_Attack" if blade.get("kind") == "weapon" else PUNCH_ANIMS[step], hit.recovery + 0.15)
 	Sfx.at(self, ["knifeSlice"], -10.0)  # the swing; whoever gets hit plays the impact
 	if landed:
 		_hit_stop(0.12 if step == 2 else 0.06)
@@ -953,7 +1097,7 @@ func save_state() -> Dictionary:
 	return {"save_ships": 2, "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
-		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
+		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(),
@@ -1009,6 +1153,10 @@ func load_state(data: Dictionary) -> void:
 			if f is String:
 				reputation[f] = Save.number(saved_rep[f], 0.0)
 	bag = Save.counts(data.get("bag"))
+	weapon = str(data.get("weapon", ""))
+	if not weapon in hotbar():
+		weapon = ""
+	reload_left = 0.0
 	stash = Save.counts(data.get("stash"))
 	bounty = {}
 	if data.get("bounty") is Dictionary:

@@ -4,7 +4,7 @@ extends Control
 ##   top centre where you are + day / year / hour
 ##   top right  flag circle (faction / marine post), coins, bounty, danger of what you can see
 ##   centre     aim dot; floating markers for mission points and things you can use
-##   bottom     stamina (attacks cost it), mode circles (combat / magic / sword / weapon), 8-slot attack list (key + name) at the right
+##   bottom     stamina (attacks cost it), weapon hotbar (number keys), 8-slot attack list (key + name) at the right
 ## Reads the player every frame; owns no game state (hud.gd makes it and feeds it `hud`).
 ## Combat widgets hide while the game is paused (conversations): the talk box takes the bottom.
 
@@ -327,23 +327,61 @@ func _bottom(player: Node) -> void:
 		var br := Rect2(cx - 110.0, by - 124.0, 220.0, 9.0)
 		_bar(br, player.breath, Color(0.45, 0.85, 0.95), 3)
 		_text(_body(), Vector2(br.position.x, br.position.y - 4.0), tr("Breath") + (" (" + tr("drowning!") + ")" if player.breath <= 0.0 else ""), 14, DIM)
-	# Modes: combat is the one that exists today; the rest are shown as empty rings (powers and weapons come later).
-	var pill := Rect2(cx - 118.0, by - 80.0, 236.0, 70.0)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(LEATHER, 0.5)
-	box.border_color = Color(BRASS, 0.8)
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(32)
-	draw_style_box(box, pill)
-	var modes: Array = [[tr("Sea") if player._boat else tr("Combat"), 27.0, true], [tr("Magic"), 16.0, false], [tr("Sword"), 16.0, false], [tr("Weapon"), 16.0, false]]
-	var mx := pill.position.x + 14.0
-	for m: Array in modes:
-		var r: float = m[1]
-		var c := Vector2(mx + r, pill.get_center().y)
-		_disc(c, r, GOLD if m[2] else Color(BRASS, 0.45), 0.92 if m[2] else 0.55)
-		_ctext(_title(), c + Vector2(0, 6 if m[2] else 4), str(m[0]), 15 if m[2] else 11, GOLD if m[2] else Color(DIM, 0.7))
-		mx += r * 2.0 + 8.0
+	if not player._boat:
+		_hotbar(player)
 	_attack_list(player)
+
+
+## The weapon slots, like Fortnite: number key, picture, name; the one in your hand is raised and gold.
+func _hotbar(player: Node) -> void:
+	var bar: Array = player.hotbar()
+	var items: Dictionary = Errands.items.items
+	player.held()  # (drops a sold weapon from your hand before we draw)
+	var w := 62.0
+	var x: float = size.x / 2.0 - (w + 6.0) * player.SLOTS / 2.0 + 3.0
+	for i in player.SLOTS:
+		var used: bool = i < bar.size()
+		var id: String = bar[i] if used else ""
+		var on: bool = used and id == player.weapon
+		var r := Rect2(x + i * (w + 6.0), size.y - (80.0 if on else 72.0), w, 68.0 if on else 60.0)
+		draw_rect(r, Color(LEATHER, 0.92 if on else (0.7 if used else 0.35)))
+		if on:
+			draw_rect(r.grow(-2.0), Color(BRASS, 0.3))
+		draw_rect(r, GOLD if on else Color(BRASS, 0.8 if used else 0.35), false, 3.0 if on else 1.5)
+		_text(_body(), r.position + Vector2(5, 15), str(i + 1), 14, GOLD if used else Color(DIM, 0.5))
+		if not used:
+			continue
+		var it: Dictionary = items.get(id, {})
+		_weapon_icon(r.get_center() + Vector2(0, -6), str(it.get("look", "fist")), GOLD if on else TEXT)
+		_ctext(_body(), Vector2(r.get_center().x, r.end.y - 6.0), tr(str(it.get("name", "Fists"))).get_slice(" ", tr(str(it.get("name", "Fists"))).get_slice_count(" ") - 1).capitalize(), 13, TEXT)
+		if it.get("kind") == "gun":
+			_text(_body(), Vector2(r.position.x, r.position.y + 15), str(int(player.bag.get("shot", 0))), 15, GOLD if player.bag.get("shot", 0) > 0 else Color(1.0, 0.45, 0.35), HORIZONTAL_ALIGNMENT_RIGHT, w - 5.0)
+			if player.reload_left > 0.0:
+				draw_rect(Rect2(r.position.x + 3.0, r.end.y - 4.0, (w - 6.0) * (1.0 - player.reload_left / float(it.reload)), 3.0), GOLD)
+
+
+## Little pictures of each weapon, in lines.
+func _weapon_icon(c: Vector2, look: String, color: Color) -> void:
+	match look:
+		"knife":
+			draw_line(c + Vector2(-9, 9), c + Vector2(-3, 3), color, 5.0)
+			draw_line(c + Vector2(-3, 3), c + Vector2(10, -10), color, 3.0)
+		"club":
+			draw_line(c + Vector2(-12, 12), c + Vector2(2, -2), color, 3.0)
+			draw_line(c + Vector2(2, -2), c + Vector2(11, -11), color, 8.0)
+		"cutlass", "sabre":
+			var far := 15.0 if look == "sabre" else 12.0
+			draw_line(c + Vector2(-13, 13), c + Vector2(-7, 7), color, 4.0)
+			draw_line(c + Vector2(-12, 2), c + Vector2(-2, 12), color, 3.0)
+			draw_polyline(PackedVector2Array([c + Vector2(-6, 6), c + Vector2(4, -6), c + Vector2(far, -far)]), color, 4.0 if look == "cutlass" else 2.5)
+		"pistol":
+			draw_line(c + Vector2(-8, -3), c + Vector2(15, -3), color, 5.0)
+			draw_line(c + Vector2(-6, -2), c + Vector2(-12, 10), color, 7.0)
+			draw_arc(c + Vector2(-1, 1), 4.0, 0.0, PI, 8, color, 1.5)
+		_:  # a fist
+			draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 13)), color)
+			for k in 3:
+				draw_line(c + Vector2(-4.5 + k * 4.5, -6), c + Vector2(-4.5 + k * 4.5, 0), Color(LEATHER, 0.9), 1.5)
 
 
 ## Eight rows: the key and the name of the attack on it (the empty ones are for powers you make or learn).
@@ -354,7 +392,11 @@ func _attack_list(player: Node) -> void:
 		rows = [["attack", tr("Cannons"), reload], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
 	else:
 		var sw: float = 1.0 - player.shockwave_cooldown_left / maxf(float(player._shockwave.cooldown), 0.01)
-		rows = [["attack", tr("Strike"), 1.0 if player.stamina >= player.STAMINA_ATTACK else 0.3], ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
+		var gun: Dictionary = player.held()
+		var strike: Array = ["attack", tr("Strike"), 1.0 if player.stamina >= player.STAMINA_ATTACK else 0.3]
+		if gun.get("kind") == "gun":
+			strike = ["attack", tr("Fire"), 1.0 - player.reload_left / float(gun.reload)]
+		rows = [strike, ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
 		if player.swimming:
 			rows.append(["dive", tr("Dive"), 1.0])
 	var x := size.x - 16.0 - 262.0

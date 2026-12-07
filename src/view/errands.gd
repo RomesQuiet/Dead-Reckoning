@@ -88,9 +88,11 @@ func _say(npc: Node, line: String, seconds: float = 5.0) -> void:
 	npc.say_line(tr(line), seconds)
 
 
+## Extra hit damage from the weapon in your hand (a gun is no club: 0).
 func weapon_bonus() -> int:
 	var p := _player()
-	return Trade.weapon_bonus(items, p.bag) if p else 0
+	var it: Dictionary = p.held() if p else {}
+	return int(it.damage) if it.get("kind") == "weapon" else 0
 
 
 # ---------------------------------------------------------------- conversation choices
@@ -283,7 +285,8 @@ func drop_job(why: String) -> void:
 
 # ---------------------------------------------------------------- D2 shop + bag
 
-func open_shop(npc: Node, note: String = "") -> void:
+## Two pages (food and bandages, then weapons and powder): one list would run off the screen.
+func open_shop(npc: Node, note: String = "", arms := false) -> void:
 	var p := _player()
 	var region := _region(npc)
 	var text := tr("%s:  What'll it be? You have %d coins.") % [npc.display_name, p.coins]
@@ -295,10 +298,16 @@ func open_shop(npc: Node, note: String = "") -> void:
 	var choices: Array = []
 	for id: String in items.items:
 		var it: Dictionary = items.items[id]
+		if (it.kind in ["weapon", "gun", "ammo"]) != arms:
+			continue
 		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits, _charm())], "call": _buy.bind(npc, id)})
-	if not p.bag.is_empty():
-		choices.append({"text": "Sell something.", "call": _sell_menu.bind(npc)})
-	choices.append({"text": "Leave", "call": _box().close})
+	if arms:
+		choices.append({"text": "Back", "call": open_shop.bind(npc)})
+	else:
+		choices.append({"text": "Weapons and powder.", "call": open_shop.bind(npc, "", true)})
+		if not p.bag.is_empty():
+			choices.append({"text": "Sell something.", "call": _sell_menu.bind(npc)})
+		choices.append({"text": "Leave", "call": _box().close})
 	_box().menu(text, choices, npc)
 
 
@@ -307,12 +316,15 @@ func _buy(npc: Node, id: String) -> void:
 	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag, npc.traits, _charm())
 	if left >= 0:
 		p.gain_xp("trade")
+	var arms: bool = items.items[id].kind in ["weapon", "gun", "ammo"]
 	if left < 0:
-		open_shop(npc, "You can't afford that.")
+		open_shop(npc, "You can't afford that.", arms)
 		return
 	npc.coins += float(p.coins - left)
 	p.coins = left
-	open_shop(npc, tr("Bought: %s.") % tr(items.items[id].name))
+	if items.items[id].kind in ["weapon", "gun"]:
+		p.select_weapon(id)  # what you've just bought is in your hand
+	open_shop(npc, tr("Bought: %s.") % tr(items.items[id].name), arms)
 
 
 func _sell_menu(npc: Node) -> void:
@@ -349,8 +361,12 @@ func open_bag(note: String = "") -> void:
 		var it: Dictionary = items.items.get(id, {})
 		if it.get("kind") in ["food", "medicine"]:
 			choices.append({"text": tr("Use %s x%d  (+%d HP)") % [tr(it.name), p.bag[id], int(it.heal)], "call": _use.bind(id)})
-		elif it.get("kind") == "weapon":
-			choices.append({"text": tr("%s  (your punches +%d)") % [tr(it.name), int(it.damage)], "call": open_bag})
+		elif it.get("kind") in ["weapon", "gun"]:
+			choices.append({"text": tr("Hold the %s  (damage %d)") % [tr(it.name), int(it.damage)], "call": func() -> void:
+				p.select_weapon(id)
+				open_bag()})
+		elif it.get("kind") == "ammo":
+			choices.append({"text": "%s x%d" % [tr(it.name), p.bag[id]], "call": open_bag})
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices)
 

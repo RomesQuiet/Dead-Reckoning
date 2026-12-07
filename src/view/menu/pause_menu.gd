@@ -278,11 +278,10 @@ func _bag(body: Control) -> void:
 			MenuUI.button(row, tr("Use  (+%d HP)") % int(it.heal), func() -> void:
 				Errands.use_item(id)
 				_page("bag")).name = "Use_" + id
-		elif it.get("kind") == "weapon":
-			var w := Label.new()
-			w.text = tr("your punches +%d") % int(it.damage)
-			w.theme_type_variation = "Tag"
-			row.add_child(w)
+		elif it.get("kind") in ["weapon", "gun"]:
+			MenuUI.button(row, tr("In your hand") if p.weapon == id else tr("Hold  (damage %d)") % int(it.damage), func() -> void:
+				p.select_weapon(id)
+				_page("bag")).name = "Hold_" + id
 
 
 func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats to raise

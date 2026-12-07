@@ -1,5 +1,5 @@
 {
-	"_about": "Phase 1.6 D2: things you can carry (your bag: I) and buy from traders ('Let's trade.'). kind: food (eat: heal hp), weapon (carry it: your punches hit harder by damage; the best one counts), medicine (heal hp). price: coins. Food's price follows the island's meal price (src/sim/ledger.gd price), x 'meals' (scarce food = dear). You sell back for 'sell_share' of the price. Rules: src/sim/trade.gd.",
+	"_about": "Phase 1.6 D2: things you can carry (your bag: I) and buy from traders ('Let's trade.'). kind: food (eat: heal hp), weapon (hold it with its number key: hits are harder by damage, reach longer by reach m, swing = time between hits), gun (damage, range m, reload s, one 'shot' each), ammo (bought pack at a time). 'look' = how it looks in your hand (src/view/weapons.gd); the hotbar order is the order here, medicine (heal hp). price: coins. Food's price follows the island's meal price (src/sim/ledger.gd price), x 'meals' (scarce food = dear). You sell back for 'sell_share' of the price. Rules: src/sim/trade.gd.",
 	"sell_share": 0.5,
 	"items": {
 		"fish": {
@@ -27,19 +27,62 @@
 			"good": "cloth",
 			"units": 3
 		},
+		"knife": {
+			"name": "Knife",
+			"kind": "weapon",
+			"look": "knife",
+			"damage": 7,
+			"reach": 0.0,
+			"swing": 0.7,
+			"good": "iron",
+			"units": 8
+		},
 		"club": {
 			"name": "Wooden club",
 			"kind": "weapon",
+			"look": "club",
 			"damage": 5,
+			"reach": 0.2,
+			"swing": 1.0,
 			"good": "timber",
 			"units": 25
 		},
 		"cutlass": {
 			"name": "Cutlass",
 			"kind": "weapon",
+			"look": "cutlass",
 			"damage": 12,
+			"reach": 0.4,
+			"swing": 1.0,
 			"good": "iron",
 			"units": 20
+		},
+		"sabre": {
+			"name": "Sabre",
+			"kind": "weapon",
+			"look": "sabre",
+			"damage": 18,
+			"reach": 0.6,
+			"swing": 1.15,
+			"good": "iron",
+			"units": 45
+		},
+		"pistol": {
+			"name": "Flintlock pistol",
+			"kind": "gun",
+			"look": "pistol",
+			"damage": 45,
+			"range": 30,
+			"reload": 2.5,
+			"good": "iron",
+			"units": 60
+		},
+		"shot": {
+			"name": "Powder and shot",
+			"kind": "ammo",
+			"pack": 6,
+			"good": "iron",
+			"units": 2
 		}
 	},
 	"_goods": "Non-food items are made of a trade good (data/goods.json): price = units x the island's market price for it (x the trader's greed). Buying takes those units out of the island's stock (the price rises); selling puts them back."
