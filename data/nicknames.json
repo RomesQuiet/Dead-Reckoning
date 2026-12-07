@@ -1,0 +1,18 @@
+{
+	"_about": "ADR-007: your nickname = a word from your flag (its colour, or its emblem's word below) + a word for the first deed of note under it.",
+	"emblems": {
+		"skull": "Skull",
+		"swords": "Blade",
+		"star": "Star",
+		"crown": "Crown",
+		"anchor": "Anchor",
+		"sun": "Sun",
+		"moon": "Moon",
+		"diamond": "Diamond"
+	},
+	"deeds": {
+		"rob": ["Raider", "Magpie", "Hand"],
+		"sink": ["Reaper", "Tide", "Hammer"],
+		"beat": ["Wolf", "Fang", "Shark"]
+	}
+}

@@ -1,6 +1,6 @@
 # Next (resume note)
 
-- **RESUME HERE (2026-12-07):** `docs/adr/ADR-007-pirate-flag-and-name.md` (own pirate flag, nickname, player name) is written and waits for the developer's approval. Nothing built. After approval: plan, then build.
+- **RESUME HERE (2026-12-07, ADR-007 BUILT: own pirate flag, nickname, player name):** developer to check IN A WINDOW: New game asks your name; Esc > Character > Raise your flag; the flag on your boat and top right; rob or sink a ship to get a nickname; a notice board far away doesn't know it. Skipped: recruiting more crew, NPC talk using your name, Portuguese for colour/pattern words. Still open from before: the full suite run, RPG R2.
 
 - **2026-12-06 (flags DONE, developer: "a recognizing ship and land system by flags, seed generated"):** see CLAUDE.md 'Flags'. Developer to check IN A WINDOW (headless only so far): ships at sea and dock poles fly painted flags; the info strip under the banner says "Flag: X" for flags you know and "Unknown flag: black, white skull" for ones you don't. Skipped (ponytail): notice boards don't teach crew flags yet, flags don't wave (flat cloth), the flag picture isn't on the map or the pause Fame page, your own ship flies no flag. Risk: flag size/height on very big ships is a guess (hit radius x1.6).
 

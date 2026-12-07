@@ -1,6 +1,6 @@
 # ADR-007: Your own pirate flag, nickname and name
 
-**Status:** Proposed (2026-12-07), waiting for the developer's approval. Nothing built.
+**Status:** Accepted and built (2026-12-07). Developer to review in a window.
 
 ## Context
 Developer: think better about how the player joins a faction; a pirate designs their flag in a pop-up, it then flies on their ship and shows top right, and a nickname comes from the flag and what they did; the player has a name capped at about 10 letters.

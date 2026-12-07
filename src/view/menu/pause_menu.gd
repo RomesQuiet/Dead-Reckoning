@@ -9,6 +9,8 @@ const Prog := preload("res://src/sim/progression.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Order := preload("res://src/sim/order.gd")
 const MENU := "res://src/view/menu/main_menu.tscn"
+const PirateName := preload("res://src/sim/pirate_name.gd")
+const Flags := preload("res://src/sim/flags.gd")
 const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
 const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
 
@@ -17,6 +19,7 @@ var _tab := "journal"  ## the page the menu opens on: the last one you used
 var _screen := ""  ## "" = a page of the book, else "settings" / "controls" (own screens)
 var _group := "interface"  ## the Settings screen's open category
 var _from_menu := false  ## the map was opened from the Map tab: closing it comes back here
+var _draft: Dictionary = {}  ## the flag being designed (ADR-007), nothing until OK
 
 
 func _ready() -> void:
@@ -29,7 +32,7 @@ func is_open() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_open() and (event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next")):
+	if is_open() and _screen != "flag" and (event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next")):
 		var step := 1 if event.is_action_pressed("tab_next") else -1
 		var list: Array = TABS if _screen == "" else GROUPS
 		var ids: Array = list.map(func(t: Array) -> String: return t[0])
@@ -46,7 +49,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if is_open():
 		if _screen != "":
-			_page("system")  # Esc backs out of Settings / Controls first
+			_page("character" if _screen == "flag" else "system")  # Esc backs out of the flag / Settings first
 		else:
 			close()
 	elif get_tree().get_first_node_in_group("player") and not get_tree().paused:
@@ -97,6 +100,10 @@ func _page(which: String) -> void:
 	if which == "settings":
 		_screen = "settings"
 		_settings_screen()
+		return
+	if which == "flag":
+		_screen = "flag"
+		_flag_screen()
 		return
 	_screen = ""
 	_tab = which
@@ -281,6 +288,7 @@ func _bag(body: Control) -> void:
 func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats to raise
 	var p := get_tree().get_first_node_in_group("player")
 	var at: Vector2i = Prog.progress(p.xp)
+	_allegiance(body, p)
 	_heading(body, tr("Level %d") % Prog.level_for(p.xp))
 	_line(body, tr("%d / %d XP   ·   Points to spend: %d") % [at.x, at.y, p.points])
 	var says := {"strength": tr("hits harder"), "toughness": tr("more health"), "agility": tr("dodge again sooner"), "seamanship": tr("sail faster"), "charisma": tr("better prices")}
@@ -302,11 +310,93 @@ func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats 
 	_line(body, tr("Your ship: %s") % tr(String(ship.get("label", p.ship_class))) + (("   ·   " + ", ".join(ups)) if not ups.is_empty() else ""))
 
 
+## ADR-007: who you are and who you sail for.
+func _allegiance(body: Control, p: Node) -> void:
+	_heading(body, p.title())
+	if p.flag_up:
+		_line(body, tr("Captain of your own crew") if not p.crew.is_empty() else tr("Solo pirate"))
+	elif p.serving() != "":
+		_line(body, tr("You serve %s") % p.serving())
+	MenuUI.button(body, tr("Change your flag") if p.flag_up else tr("Raise your flag"), _page.bind("flag")).name = "RaiseFlag"
+	if p.flag_up:
+		MenuUI.button(body, tr("Take your flag down"), func() -> void:
+			p.strike_flag()
+			_page("character")).name = "StrikeFlag"
+	elif p.serving() != "":
+		var text := tr("Leave %s") % p.serving()
+		if "navy" in p.member_of:
+			text += "  " + tr("(desertion)")
+		MenuUI.button(body, text, func() -> void:
+			p.leave_service()
+			_page("character")).name = "LeaveService"
+
+
+## ADR-007: the flag pop-up. Every button steps to the next choice, so mouse, keys and pad all work.
+func _flag_screen() -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	_draft = p.own_flag.duplicate(true) if not p.own_flag.is_empty() else PirateName.flag(
+		{"pattern": "plain", "colors": ["#151515", "#8b1a1a", "#f2f2f2"], "emblem": "skull"})
+	var col := _shell(420)
+	var title := Label.new()
+	title.text = tr("Raise your flag")
+	title.theme_type_variation = "Title"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	var preview := TextureRect.new()
+	preview.name = "Preview"
+	preview.custom_minimum_size = Vector2(288, 192)
+	preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	col.add_child(preview)
+	var rows: Array = [["pattern", tr("Pattern")], ["color0", tr("First colour")], ["color1", tr("Second colour")],
+		["color2", tr("Third colour")], ["emblem", tr("Emblem")]]
+	var buttons := {}
+	var show := func() -> void:
+		preview.texture = ImageTexture.create_from_image(Flags.image(_draft))
+		for r: Array in rows:
+			var value: String = _draft.colors[int(r[0].right(1))] if r[0].begins_with("color") else _draft[r[0]]
+			var word: String = Flags.COLOR_NAMES.get(value, value) if r[0].begins_with("color") else value.replace("_", " ")
+			buttons[r[0]].text = "%s:  < %s >" % [r[1], tr(word)]
+	for r: Array in rows:
+		var key: String = r[0]
+		var b := MenuUI.button(col, "", func() -> void:
+			var next: Dictionary = _draft.duplicate(true)
+			if key.begins_with("color"):
+				var i := int(key.right(1))
+				next.colors[i] = PirateName.COLOURS[(PirateName.COLOURS.find(next.colors[i]) + 1) % PirateName.COLOURS.size()]
+			else:
+				var list: Array = Flags.PATTERNS if key == "pattern" else Flags.EMBLEMS
+				next[key] = list[(list.find(next[key]) + 1) % list.size()]
+			_draft = PirateName.flag(next)
+			show.call())
+		b.name = "Cycle_" + key
+		buttons[key] = b
+	show.call()
+	if p.serving() != "":
+		_line(col, tr("Raising it means leaving %s.") % p.serving())
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 12)
+	col.add_child(bar)
+	MenuUI.button(bar, tr("Random"), func() -> void:
+		_draft = PirateName.random_flag()
+		show.call()).name = "FlagRandom"
+	var ok := MenuUI.button(bar, tr("OK"), func() -> void:
+		p.raise_flag(_draft)
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if gen:
+			gen._fly_flags(p)
+		_page("character"))
+	ok.name = "FlagOk"
+	ok.grab_focus.call_deferred()
+	MenuUI.button(bar, tr("Cancel"), _page.bind("character")).name = "FlagCancel"
+
+
 ## What the world knows of you: your own knowledge (the information rule), per crew and law.
 func _fame(body: Control) -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	var gen := get_tree().get_first_node_in_group("world_gen")
-	_heading(body, tr("Your name"))
+	_heading(body, p.title())
 	var ids: Array = p.reputation.keys()
 	for id: String in p.member_of:
 		if not id in ids:

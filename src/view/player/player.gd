@@ -119,6 +119,11 @@ var trained := 0.0  ## ADR-005: power learned by beating strong foes (Order.trai
 var marine_post := ""  ## your Marine post from Lieutenant up ("" = none yet: the order gives it when a post falls free)
 var pirate_crew := -1  ## the world-order crew you sail with (-1 = none): its ships don't attack you
 var pirate_crew_name := ""
+const PirateName := preload("res://src/sim/pirate_name.gd")
+var player_name := PirateName.DEFAULT  ## ADR-007: typed on the New world screen, saved
+var own_flag: Dictionary = {}  ## your own flag's design (kept even when it's down), saved
+var flag_up := false  ## you fly it: a solo pirate, or the captain of your own crew
+var nickname := ""  ## given by your first deed of note under your flag; never changes
 var crew_standing := 0.0  ## your standing in that crew (its posts: data/order.json pirates.player_posts)
 var ship_class := "boat"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
@@ -141,6 +146,7 @@ var _step_left: float = 0.0
 
 
 func _ready() -> void:
+	player_name = PirateName.clean(SaveGame.pending_name)
 	floor_max_angle = Slope.max_walk_rad()
 	health = Health.new(max_health)
 	_rig = Rig.attach(_model, MODEL)
@@ -648,7 +654,79 @@ func learn_flag(key: String) -> void:
 		flags_known[key] = true
 
 
+## ADR-007: `"Red Reaper" Marta` once you have a nickname, else your name.
+func title() -> String:
+	return "\"%s\" %s" % [nickname, player_name] if nickname != "" else player_name
+
+
+## What you serve now ("" = nobody): a crew you sail with, or the factions you joined.
+func serving() -> String:
+	if pirate_crew >= 0:
+		return pirate_crew_name.capitalize()
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var names: Array = member_of.map(func(f: String) -> String:
+		return String(gen.politics.factions[f].name).capitalize() if gen and gen.politics.factions.has(f) else f)
+	return ", ".join(names)
+
+
+## One allegiance at a time: "" if `faction_id` ("" = a sea crew) may take you in, else what to tell the player.
+func join_block(faction_id: String) -> String:
+	if serving() == "" or faction_id in member_of:
+		return ""
+	return tr("You already serve %s. Leave them first (Character page).") % serving()
+
+
+## Leave whatever you serve. Walking out on the Marines is desertion.
+func leave_service() -> void:
+	if "navy" in member_of:
+		change_reputation("navy", -50.0)
+	member_of = []
+	marine_post = ""
+	pirate_crew = -1
+	pirate_crew_name = ""
+	crew_standing = 0.0
+
+
+## Your own flag goes up (no requirements): you leave what you served. false = not a real design.
+func raise_flag(design: Dictionary) -> bool:
+	var d := PirateName.flag(design)
+	if d.is_empty():
+		return false
+	leave_service()
+	own_flag = d
+	flag_up = true
+	learn_flag(flag_key())
+	add_deed("", 0.0, 0.0, "own_flag")  # those who see it talk; elsewhere when word gets there
+	return true
+
+
+func strike_flag() -> void:
+	flag_up = false
+
+
+## The flag you sail under: yours, your crew's or your faction's ("" = none).
+func flag_key() -> String:
+	if flag_up:
+		return "player:%d" % hash(str(own_flag))
+	if pirate_crew >= 0:
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		var info: Dictionary = gen.order.CrewInfo(pirate_crew) if gen and gen.order else {}
+		var f := String(info.get("faction", ""))
+		return "faction:" + f if f != "" else "crew:%d" % pirate_crew
+	return "faction:" + String(member_of[0]) if not member_of.is_empty() else ""
+
+
+## You robbed ("rob") or sank ("sink") a ship, or beat a captain ("beat"): under your flag, the first one names you.
+func deed_of_note(kind: String) -> void:
+	if not flag_up or nickname != "":
+		return
+	nickname = PirateName.nickname(own_flag, kind, hash([World.world_seed, player_name, int(World.clock.minutes)]))
+	add_deed("", 0.0, 0.0, "nickname")
+	SaveGame.say(tr("They are calling you \"%s\" now.") % nickname)
+
+
 func join_faction(faction_id: String) -> void:
+	flag_up = false  # one allegiance: yours comes down
 	learn_flag("faction:" + faction_id)
 	if faction_id in member_of:
 		return
@@ -773,7 +851,8 @@ func save_state() -> Dictionary:
 		"bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys()}
+		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
+		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname}
 
 
 ## Flags on the map. Adding one makes it your waypoint; the oldest goes when there are too many.
@@ -870,6 +949,10 @@ func load_state(data: Dictionary) -> void:
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:
 			member_of.append(f)
+	player_name = PirateName.clean(data.get("name"))
+	own_flag = PirateName.flag(data.get("own_flag"))
+	flag_up = data.get("flag_up") == true and not own_flag.is_empty()
+	nickname = data.nickname.left(24) if data.get("nickname") is String else ""
 	for b: Node in get_tree().get_nodes_in_group("boat"):  # your boat's class and upgrades (ADR-005)
 		if b.has_method("apply_class"):
 			b.apply_class(ship_class, upgrades)

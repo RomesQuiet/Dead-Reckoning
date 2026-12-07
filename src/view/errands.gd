@@ -638,7 +638,10 @@ func notices(island_name: String) -> void:
 	var f := law_of(island_name)
 	var mine := int(gen.known_at(island_name).bounty.get(f, 0.0)) if f != "" else 0
 	if mine > 0:
-		lines.append("%s: %s — %s %s" % [tr("WANTED"), tr(WANTED_FACE), _money(mine), tr("coins")])
+		var face := tr(WANTED_FACE)
+		if "nickname" in gen.known_at(island_name).members:  # ADR-007: only once word of the name got here
+			face = "%s, %s" % [_player().title(), face]
+		lines.append("%s: %s — %s %s" % [tr("WANTED"), face, _money(mine), tr("coins")])
 	for c: Dictionary in wanted_at(island_name, 12):
 		lines.append("%s — %s, %s (%s): %s %s" % [c.captain.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier_label)), _money(float(c.bounty)), tr("coins")])
 	var r := _region_named(island_name)
@@ -771,19 +774,24 @@ func hail(ship: Node3D) -> void:
 	_box().menu(text, choices)
 
 
-func _join_crew(ship: Node3D) -> void:
+func _join_crew(ship: Node3D, flag_ok := false) -> void:
 	var p := _player()
 	var gen := _gen()
 	var Order := preload("res://src/sim/order.gd")
 	var e: Dictionary = ship.entry
 	var why := Order.join_refusal(e, p.power(), 0.0, float(p.bounty.get("navy", 0.0)))
-	if why == "" and p.pirate_crew >= 0:
-		why = "You sail with another crew already."
 	if why == "" and "navy" in p.member_of:
 		why = "A Marine? Get off my ship before I throw you off!"
 	if why != "":
 		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}])
 		return
+	if p.join_block("") != "":
+		_box().menu(p.join_block(""), [{"text": "Close", "call": _box().close}])
+		return
+	if p.flag_up and not flag_ok:
+		_warn_flag(String(e.name).capitalize(), _join_crew.bind(ship, true))
+		return
+	p.strike_flag()
 	p.pirate_crew = int(e.id)
 	p.pirate_crew_name = String(e.name)
 	p.crew_standing = 0.0
@@ -804,14 +812,25 @@ func _quit_pirate_crew() -> void:
 	_box().close()
 
 
-func _join_marines() -> void:
+## ADR-007: joining anyone takes your own flag down: asked first.
+func _warn_flag(who: String, join: Callable) -> void:
+	_box().menu(tr("Joining %s takes your own flag down.") % who, [
+		{"text": tr("Take it down and join."), "call": join},
+		{"text": tr("Keep my flag."), "call": _box().close}])
+
+
+func _join_marines(flag_ok := false) -> void:
 	var p := _player()
 	var gen := _gen()
 	var why := Factions.join_refusal(gen.faction_config, gen.politics, "navy", p.reputation.get("navy", 0.0), p.member_of)
-	if why == "" and p.pirate_crew >= 0:
-		why = "Not while you sail with pirates."
 	if why != "":
 		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}])
+		return
+	if p.join_block("navy") != "":
+		_box().menu(p.join_block("navy"), [{"text": "Close", "call": _box().close}])
+		return
+	if p.flag_up and not flag_ok:
+		_warn_flag("the Marines", _join_marines.bind(true))
 		return
 	p.join_faction("navy")
 	SaveGame.say(tr("You joined the Marines as %s.") % tr(preload("res://src/sim/order.gd").marine_rank(p.reputation.get("navy", 0.0), p.marine_post)))

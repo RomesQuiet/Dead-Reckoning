@@ -72,6 +72,8 @@ func hit(damage: int, by_player: bool) -> void:
 		if by_player:
 			get_node("/root/Errands")._player().change_reputation("navy", get_node("/root/Naval").SINK_NAVY_REP)
 		get_node("/root/SaveGame").say(tr("You sank the navy ship! They won't forget this."))
+		if by_player:
+			get_node("/root/Errands")._player().deed_of_note("sink")
 		queue_free()
 
 

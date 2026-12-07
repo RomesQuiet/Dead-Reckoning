@@ -1095,6 +1095,9 @@ func flag_key_of_ship(s: Node) -> String:
 
 func flag_design(key: String) -> Dictionary:
 	var id := key.get_slice(":", 1)
+	var me := get_tree().get_first_node_in_group("player")
+	if key.begins_with("player:") and me and not me.own_flag.is_empty():
+		return me.own_flag
 	if key.begins_with("faction:") and politics.get("factions", {}).has(id):
 		var f: Dictionary = politics.factions[id]
 		return Flags.design(World.world_seed, key, String(f.get("kind", "island")), String(f.get("color", "")))
@@ -1104,6 +1107,8 @@ func flag_design(key: String) -> Dictionary:
 ## What the flag is called once you know it.
 func flag_name(key: String) -> String:
 	var id := key.get_slice(":", 1)
+	if key.begins_with("player:"):
+		return tr("Your flag")
 	if key.begins_with("faction:") and politics.get("factions", {}).has(id):
 		return String(politics.factions[id].get("name", id))
 	if key.begins_with("crew:") and order:
@@ -1142,7 +1147,9 @@ func fly_flag(node: Node3D, key: String, top: float, width: float) -> void:
 func _fly_flags(player: Node3D) -> void:
 	var at := player.global_position
 	for s: Node3D in get_tree().get_nodes_in_group("hull"):
-		if s.global_position.distance_to(at) < FLAG_RANGE:
+		if s.is_in_group("boat"):
+			_fly_own(s, player)
+		elif s.global_position.distance_to(at) < FLAG_RANGE:
 			var key := flag_key_of_ship(s)
 			if s.get_meta("flying", "") != key:
 				var r: float = s.hit_radius() if s.has_method("hit_radius") else 6.0
@@ -1157,6 +1164,42 @@ func _fly_flags(player: Node3D) -> void:
 	var here := island_on(at)  # standing on an island: its people tell you whose flag that is
 	if here != "" and player.has_method("learn_flag"):
 		player.learn_flag(flag_key_of_island(here))
+
+
+## ADR-007: your boat flies what you sail under (nothing for a nobody), at the size of the ship you have now.
+func _fly_own(boat: Node3D, player: Node3D) -> void:
+	var key: String = player.flag_key() if player.has_method("flag_key") else ""
+	var r: float = boat.hit_radius()
+	var now := "%s|%.1f" % [key, r]
+	if boat.get_meta("own_flag", "") == now:
+		return
+	var old := boat.get_node_or_null("Flag")
+	if old:
+		boat.remove_child(old)
+		old.queue_free()
+	boat.remove_meta("flying")
+	boat.set_meta("own_flag", now)
+	if key != "":
+		var width := clampf(r * 0.35, 1.2, 5.0)
+		var mast := mast_top(boat)
+		fly_flag(boat, key, mast.y, width)
+		boat.get_node("Flag").position += Vector3(mast.x, 0.0, mast.z)  # from the mast, streaming aft
+
+
+## The highest point of a ship's visible model, in the ship's own space (its mainmast's top).
+func mast_top(ship: Node3D) -> Vector3:
+	var best := Vector3(0, -INF, 0)
+	var to_ship := ship.global_transform.affine_inverse()
+	var model := ship.get_node_or_null("Model")
+	for m: MeshInstance3D in (model.find_children("*", "MeshInstance3D", true, false) if model else []):
+		if m.mesh == null or not m.is_visible_in_tree():
+			continue
+		var xf := to_ship * m.global_transform
+		for v: Vector3 in m.mesh.get_faces():
+			var at := xf * v
+			if at.y > best.y:
+				best = at
+	return best if best.y > -INF else Vector3(0, 6.0, 0)
 
 
 ## The flag of the ship you can see best: nearest one in view within FLAG_SIGHT (null = none).

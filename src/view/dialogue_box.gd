@@ -179,10 +179,24 @@ func _run(choice: Dictionary) -> void:
 			var why := Factions.join_refusal(gen.faction_config, gen.politics, f.id, rep, known.members.filter(func(m: String) -> bool: return m in player.member_of))
 			if why != "":
 				npc.say_line(tr(why), 6.0)
+			elif player.join_block(f.id) != "":
+				SaveGame.say(player.join_block(f.id))
+			elif player.flag_up:  # ADR-007: warned first
+				menu(tr("Joining %s takes your own flag down.") % f.name, [
+					{"text": tr("Take it down and join."), "call": func() -> void:
+						close()
+						_enlist(npc, f)},
+					{"text": tr("Keep my flag."), "call": close}])
 			else:
-				player.join_faction(f.id)
-				npc.say_line(tr("Welcome. Don't make us regret it."), 5.0)
-				SaveGame.say(tr("You joined %s as %s.") % [f.name, Factions.rank(gen.faction_config, f, player.reputation.get(f.id, 0.0))])
+				_enlist(npc, f)
+
+
+func _enlist(npc: Node, f: Dictionary) -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var player := get_tree().get_first_node_in_group("player")
+	player.join_faction(f.id)
+	npc.say_line(tr("Welcome. Don't make us regret it."), 5.0)
+	SaveGame.say(tr("You joined %s as %s.") % [f.name, Factions.rank(gen.faction_config, f, player.reputation.get(f.id, 0.0))])
 
 
 ## Asks a navigator to join your crew. Returns {"ok", "line" (what they say), "note" (for the AI reply)}.

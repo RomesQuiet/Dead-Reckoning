@@ -115,7 +115,10 @@ func hostile() -> bool:
 	if gen == null:
 		return false
 	var isl: String = gen.island_near(global_position)
-	return float(gen.known_at(isl).bounty.get("navy", 0.0)) >= float(gen.faction_config.patrol.bounty) or int(p.pirate_crew) >= 0 and float(gen.known_at(isl).bounty.get("navy", 0.0)) > 0.0
+	var known: Dictionary = gen.known_at(isl)
+	var price := float(known.bounty.get("navy", 0.0))
+	var pirate: bool = int(p.pirate_crew) >= 0 or p.flag_up and "own_flag" in known.members  # ADR-007: a flag they've heard of
+	return price >= float(gen.faction_config.patrol.bounty) or pirate and price > 0.0
 
 
 var _title_left := 0.0
@@ -236,6 +239,7 @@ func _sunk(by_player: bool) -> void:
 			gen.order.UnitBeaten(int(entry.id), get_node("/root/World").clock.minutes)
 			p.change_reputation("navy", -clampf(float(entry.power) / 4.0, 10.0, 150.0))
 		get_node("/root/SaveGame").say(tr("You sank the ship!"))
+		p.deed_of_note("sink")
 	queue_free()
 
 

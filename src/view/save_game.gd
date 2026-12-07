@@ -14,6 +14,7 @@ var slot_dir := "user://"  ## tests point this at their own folder so they never
 var message: String = ""  ## shown by the HUD for a few seconds
 var continue_after_load := false  ## main menu "Continue": load the quick slot once the game scene is up
 var data_problems: Array[String] = []
+var pending_name := ""  ## the name typed for a new game, picked up by the player when the world is built
 var _message_left: float = 0.0
 var _autosave_left: float = 0.0
 var _last_day := -1
@@ -47,6 +48,7 @@ func _ready() -> void:
 
 ## Fresh world for "New game" (autoloads keep state between scenes).
 func new_game() -> void:
+	pending_name = ""
 	World.reset()
 	World.world_seed = randi_range(1, 999999999)  # every new game is a new world (tests use data/world.json's seed)
 	Quests.state.clear()

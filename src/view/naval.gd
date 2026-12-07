@@ -245,8 +245,10 @@ func _end_fight(won: bool) -> void:
 func _prize(p: Node3D, s: Node3D) -> void:
 	var value: float = s.prize_value()
 	var lawful: bool = s.is_in_group("merchant_ship") or s.is_in_group("traffic_ship") or s.is_in_group("navy_patrol") or (s.is_in_group("order_ship") and s.entry.kind == "marine")
+	var captain: bool = s.is_in_group("order_ship") or s.is_in_group("pirate_ship") or s.is_in_group("navy_patrol")
 	var got: String = s.give_up(p)
 	SaveGame.say(got + _crew_reacts(p, value, lawful))
+	p.deed_of_note("beat" if captain else "rob")  # ADR-007
 
 
 ## Your crew's own minds (traits + memory): the honest don't like robbing honest ships, the greedy love a fat prize,

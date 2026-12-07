@@ -94,6 +94,8 @@ func hit(damage: int, by_player: bool) -> void:
 			if law != "":
 				get_node("/root/Errands")._player().change_reputation(law, get_node("/root/Naval").SINK_MERCHANT_REP)
 		get_node("/root/SaveGame").say(tr("The %s ship sinks with its cargo.") % ship.good)
+		if by_player:
+			get_node("/root/Errands")._player().deed_of_note("sink")
 		queue_free()
 	elif surrendered() and _held_at < 0.0:
 		hold_still(true)

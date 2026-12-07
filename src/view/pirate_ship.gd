@@ -83,6 +83,8 @@ func hit(damage: int, by_player: bool) -> void:
 	hull -= damage
 	if hull <= 0.0:
 		get_node("/root/SaveGame").say(tr("You sank %s's ship!") % crew_name)
+		if by_player:
+			get_node("/root/Errands")._player().deed_of_note("sink")
 		queue_free()
 	elif disabled() and by_player:
 		get_node("/root/SaveGame").say(tr("%s's ship is crippled. Board it (E) for its plunder!") % crew_name.capitalize())

@@ -80,6 +80,8 @@ func hit(damage: int, by_player: bool) -> void:
 	if by_player:
 		_alarm = 25.0
 	if hull <= 0.0:
+		if by_player:
+			get_node("/root/Errands")._player().deed_of_note("sink")
 		queue_free()
 	elif disabled() and by_player and not was:
 		get_node("/root/SaveGame").say(tr("The fishing boat is crippled. Board it (E)!"))

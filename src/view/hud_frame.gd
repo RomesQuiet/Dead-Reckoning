@@ -221,19 +221,20 @@ func _top_right(player: Node) -> void:
 	_text(_body(), Vector2(x - w, 114), tr("Danger"), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
 
 
-## The flag of the first crew you joined (its colour), else a plain white one; a dark crew's flag gets a skull dot.
+## The flag you sail under (yours, your crew's, your faction's), else a plain white pennant.
 func _flag(player: Node, cc: Vector2) -> void:
-	var col := Color("#e8dfc6")
 	var gen := get_tree().get_first_node_in_group("world_gen")
-	if gen != null and not player.member_of.is_empty() and gen.politics.factions.has(player.member_of[0]):
-		col = Color(str(gen.politics.factions[player.member_of[0]].get("color", "#e8dfc6")))
-	draw_line(cc + Vector2(-12, 20), cc + Vector2(-12, -22), BRASS, 3.0)
-	var pts := PackedVector2Array([cc + Vector2(-10, -22), cc + Vector2(22, -13), cc + Vector2(-10, -3)])
-	draw_colored_polygon(pts, col)
+	var key: String = player.flag_key()
+	draw_line(cc + Vector2(-17, 20), cc + Vector2(-17, -22), BRASS, 3.0)
+	if gen != null and key != "":
+		var r := Rect2(cc + Vector2(-15, -20), Vector2(36, 24))
+		draw_texture_rect(gen.flag_texture(key), r, false)
+		draw_rect(r, Color(GOLD, 0.8), false, 1.5)
+		return
+	var pts := PackedVector2Array([cc + Vector2(-15, -22), cc + Vector2(17, -13), cc + Vector2(-15, -3)])
+	draw_colored_polygon(pts, Color("#e8dfc6"))
 	pts.append(pts[0])
 	draw_polyline(pts, Color(GOLD, 0.8), 1.5)
-	if col.v < 0.3:
-		draw_circle(cc + Vector2(2, -13), 3.0, Color.WHITE)
 
 
 ## The mission tracker, under the menu hint: what you were told to do (quests + favours + your job).

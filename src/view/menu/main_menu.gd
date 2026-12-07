@@ -50,8 +50,14 @@ func _build() -> void:
 
 func new_game() -> void:
 	SaveGame.new_game()
+	if is_instance_valid(_name_edit):
+		SaveGame.pending_name = _name_edit.text
 	Loading.step("Charting the islands", 0.0)  # up before the long build starts
 	get_tree().change_scene_to_file(GAME)
+
+
+const PirateName := preload("res://src/sim/pirate_name.gd")
+var _name_edit: LineEdit
 
 
 ## Before a new world is made: its own settings, chosen now and kept with it (Settings.WORLD_KEYS).
@@ -66,6 +72,18 @@ func _show_new_world() -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	l.custom_minimum_size = Vector2(520, 0)
 	v.add_child(l)
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var name_label := Label.new()
+	name_label.text = tr("Your name")
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	_name_edit = LineEdit.new()
+	_name_edit.name = "PlayerName"
+	_name_edit.max_length = PirateName.MAX_NAME
+	_name_edit.placeholder_text = PirateName.DEFAULT
+	_name_edit.custom_minimum_size = Vector2(220, 0)
+	row.add_child(_name_edit)
 	MenuUI.world_rows(v, tr, false)
 	MenuUI.button(v, tr("Start"), new_game).grab_focus.call_deferred()
 	MenuUI.button(v, tr("Back"), _build)
