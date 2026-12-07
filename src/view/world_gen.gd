@@ -539,13 +539,13 @@ func _stream_people(p: Vector3) -> void:
 		if not is_instance_valid(n):
 			_bg.erase(row)
 			continue
-		var busy_with_you: bool = n.following or n.aboard or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
+		var busy_with_you: bool = n.following or n.aboard or n.knocked_out or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
 		if not busy_with_you and n.global_position.distance_to(p) > BG_GONE:
 			_despawn(row)
 	var most: int = Settings.CROWDS.get(Settings.values.get("crowds", "normal"), 10)  # (16 cost the dev Mac ~10 FPS in a busy town)
 	while _bg.size() > most:  # turned down in the settings: the furthest go first
 		var far_row: int = _bg.keys().reduce(func(a: int, b: int) -> int: return a if _bg[a].global_position.distance_to(p) > _bg[b].global_position.distance_to(p) else b)
-		if _bg[far_row].following or _bg[far_row].aboard:
+		if _bg[far_row].following or _bg[far_row].aboard or _bg[far_row].knocked_out:
 			break
 		_despawn(far_row)
 	if _bg.size() >= most:
@@ -612,16 +612,29 @@ func _notable_arrives(row: int, npc: Node, goal: String) -> void:
 
 func _despawn(row: int) -> void:
 	var n: Node = _bg[row]
-	if n.get_meta("goal", "") in ["revenge", "collect"] and n.knocked_out:  # beaten again: they give it up
+	if n.get_meta("goal", "") in ["revenge", "collect"] and n.has_meta("beaten"):  # beaten again: they give it up
 		n.memory.remember("lost_to_newcomer_again", "player", -5.0)
 		population.SetGoal(row, "")
 	if n.met() and n.last_seen_minutes >= 0.0:  # you've met them: the map keeps where you last saw them
 		World.met_people[n.id] = {"name": n.display_name, "x": n.last_seen_pos.x, "z": n.last_seen_pos.z, "minutes": n.last_seen_minutes}
 	population.Unbind(row, n.save_state())
+	if n.dead:
+		population.Die(row)  # (any way a dead one's body leaves the world: they never come back)
 	_bg.erase(row)
 	_people.erase(n)
 	remove_child(n)
 	n.queue_free()
+
+
+## A death the town now knows of: it's news there, one head fewer; a face from the crowd leaves for good.
+func buried(npc: Node) -> void:
+	var r := region_of(npc)
+	if not r.is_empty():
+		r.news.append({"minutes": World.clock.minutes, "kind": "death", "text": "%s was found dead." % npc.real_name})
+		r.population = maxi(int(r.population) - 1, 0)
+	var row: int = npc.get_meta("row", -1)
+	if _bg.get(row) == npc:
+		_despawn(row)
 
 
 ## Open ground near `xz` for a body: not on a roof or in a wall, not on top of someone. INF if none (or no ground yet).
@@ -690,7 +703,7 @@ func population_state() -> Dictionary:
 		var n: Node = _bg[row]
 		if is_instance_valid(n):
 			bodies[row] = n.save_state()
-			if n.following or n.aboard:
+			if n.following or n.aboard or n.knocked_out:
 				keep.append(row)
 	return {"rows": population.SaveState(bodies), "keep": keep, "crowd": population.CrowdState()}
 

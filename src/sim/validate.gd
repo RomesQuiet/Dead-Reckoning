@@ -5,8 +5,7 @@ extends RefCounted
 const Data := preload("res://src/sim/data.gd")
 
 const NPC_KEYS := ["id", "name", "color", "traits", "actions", "max_health", "move_speed", "aggro_range",
-	"attack_range", "attack_windup", "attack_cooldown", "attack_damage", "attack_knockback", "help_damage",
-	"respawn_time"]
+	"attack_range", "attack_windup", "attack_cooldown", "attack_damage", "attack_knockback", "help_damage"]
 const TRAITS := ["bravery", "aggression", "kindness", "curiosity"]
 const PUNCH_KEYS := ["damage", "reach", "arc_dot", "cooldown", "knockback"]
 const LLM_KEYS := ["quality", "servers", "tiers", "keep_vram_free_mb", "port", "context", "reply_tokens",

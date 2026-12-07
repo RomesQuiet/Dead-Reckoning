@@ -432,6 +432,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-07 | — | Pop-ups for fame and important world news. Notice boards update only when new information reaches the island. | Developer | "Important" = wars, for now (Claude's call). |
 | 2026-12-07 | — | Day and night, many kinds of light and ambience, very low quality clouds. | Developer | Weather kinds and numbers are Claude's (`data/sky.json`). |
 | 2026-12-07 | — | Add many sounds and free-to-use soundtracks. | Developer | CC0 only; picks are Claude's, sources in assets/audio/cc0/LICENSE.txt. |
+| 2026-12-07 | — | Knocked-out people stay down for hours; you can kill them; a body stays until someone finds or hears of it and removes it. | Developer | 4 h down, 6 h to be found out of your sight, the confirm menu and the reputation cost are Claude's numbers. |
 
 | 2026-12-06 | Flags | Every faction, free pirate crew and unruled island has a seed-made flag; ships and harbours fly them; you can name only flags you learned (information rule). |
 ---

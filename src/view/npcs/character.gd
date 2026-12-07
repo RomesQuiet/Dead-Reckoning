@@ -48,6 +48,16 @@ var dialogue: Dictionary = {}
 var talk: Dictionary = {}  ## free-text AI talk: persona + allowed events (see src/sim/npc_talk.gd)
 var action: String = "idle"  ## the current decision: an id from data/ai/*.json
 var knocked_out: bool = false
+var dead := false  ## killed: the body lies there (knocked_out stays true, so everything that skips the senseless skips them)
+var gone := false  ## the body has been taken away
+var _down_until := 0.0  ## game minutes at which a knocked-out one comes round
+var _died_minutes := 0.0
+var _knowers: Array = []  ## who saw it happen, saw the body, or was told: any of them may come for it
+var fetching: Node3D = null  ## a body they're going to get
+var _holding := false  ## ...and have on their shoulder
+var _carry_to := Vector3.ZERO
+var _fetch_left := 0.0
+const FETCH_SECONDS := 40.0  ## then they give up (can't get there), or have carried it far enough
 var _stats: Dictionary
 var _actions: Array
 var _home: Vector3
@@ -246,9 +256,11 @@ func _physics_process(delta: float) -> void:
 				chosen = "attack_player"
 			elif following and not chosen in ["help_player", "flee", "seek_talk"]:
 				chosen = "follow"
+			elif fetching and not chosen in ["flee", "attack_player"]:
+				chosen = "fetch_body"
 			_set_action(chosen)
 		move = _act()
-		var free_roam := following or sparring
+		var free_roam := following or sparring or fetching != null
 		if not free_roam and _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
 
@@ -257,6 +269,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, move.x, 20.0 * delta)
 	velocity.z = move_toward(velocity.z, move.z, 20.0 * delta)
 	move_and_slide()
+	_carry(delta)
 	_animate()
 
 
@@ -369,7 +382,7 @@ func _social_tick() -> void:
 		SaveGame.say(tr("%s is now your friend!") % display_name)
 		say_line(tr("Good to have you around, friend."))
 	_bark_left -= THINK_INTERVAL
-	if _bark_left <= 0.0 and d < BARK_RANGE and not knocked_out and action != "flee" and not _barks.is_empty():
+	if _bark_left <= 0.0 and d < BARK_RANGE and not knocked_out and fetching == null and action != "flee" and not _barks.is_empty():
 		var world := get_node_or_null("/root/World")
 		var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, doing)
 		var line := Social.bark(_barks, vars.player_feeling, randf())
@@ -554,13 +567,13 @@ func react(event: String, about: String) -> void:
 ## Called on every character when something happens in the world (see _knock_out).
 ## culprit = who did it (the id of whoever landed the final hit); you don't "witness" your own deed.
 func witness(event: String, where: Vector3, culprit: String = "player") -> void:
-	if culprit != id and sees(where):
+	if culprit != id and (event == "defeated_" + id or sees(where)):  # (your own beating you know of, senseless or not)
 		react(event, culprit)
 
 
 ## Can they see that spot: close enough, and no house or hill in between (layer 1 = the world)?
 func sees(where: Vector3) -> bool:
-	if global_position.distance_to(where) >= WITNESS_RANGE:
+	if knocked_out or global_position.distance_to(where) >= WITNESS_RANGE:
 		return false
 	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.6, where + Vector3.UP * 1.2, 1)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -778,6 +791,11 @@ func _act() -> Vector3:
 	var to_player := _flat(player.global_position - global_position)
 	var speed: float = _stats.move_speed
 	match action:
+		"fetch_body":
+			if fetching:
+				var to := _carry_to if _holding else fetching.global_position
+				_face(_flat(to - global_position))
+				return _toward(to) * speed * (0.5 if _holding else 1.0)
 		"attack_player":
 			_face(to_player)
 			if to_player.length() > _stats.attack_range:
@@ -945,20 +963,10 @@ func _knock_out() -> void:
 		if p:
 			p.gain_xp("knockout")
 			p.train(power)  # ADR-005: the strong make you stronger
-	_knockout_count += 1
-	var this_knockout := _knockout_count
-	knocked_out = true
-	_set_action("idle")
-	_windup_left = 0.0
-	_material.albedo_color = _color
-	if _rig:
-		_rig.once("Death_A")  # ends lying on the ground and stays there
-	else:
-		_model.rotation.z = PI / 2.0  # lie down
-		_model.position.y = 0.4
-	set_physics_process(false)
-	$CollisionShape3D.set_deferred("disabled", true)
-	_update_label()
+	var world := get_node("/root/World")
+	_down_until = world.clock.minutes + float(world.config.knockout_hours) * 60.0
+	set_meta("beaten", true)
+	_lie()
 	get_tree().call_group("npc", "witness", "defeated_" + id, global_position, _last_attacker)
 	if _last_attacker == "player":
 		memory.remember("beat_me_up", "player", -20.0)  # they know who did it; their family only learns when told (Living)
@@ -969,9 +977,158 @@ func _knock_out() -> void:
 			coins -= taken
 			_player().coins += taken
 			SaveGame.say(tr("You took %d coins from %s.") % [taken, display_name])
-	await get_tree().create_timer(float(_stats.respawn_time)).timeout
-	if this_knockout == _knockout_count:  # not cancelled by a load meanwhile
-		_get_up(_home)
+	_wake_later()
+
+
+## Down on the ground, out cold or dead.
+func _lie() -> void:
+	_knockout_count += 1  # (cancels anything waiting for them to get up)
+	knocked_out = true
+	_drop_fetch()
+	_set_action("idle")
+	_windup_left = 0.0
+	velocity = Vector3.ZERO
+	ensure_model()
+	_material.albedo_color = _color
+	_model.visible = true
+	if _rig:
+		_rig.player.active = true
+		_rig.player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		_rig.once("Death_A")  # ends lying on the ground and stays there
+	else:
+		_model.rotation.z = PI / 2.0  # lie down
+		_model.position.y = 0.4
+	set_physics_process(false)
+	$CollisionShape3D.set_deferred("disabled", true)
+	_update_label()
+
+
+## Hours later (game time) they come round where they lie.
+func _wake_later() -> void:
+	var mine := _knockout_count
+	var world := get_node("/root/World")
+	while mine == _knockout_count and world.clock.minutes < _down_until:
+		await get_tree().create_timer(0.5).timeout
+	if mine == _knockout_count:
+		_get_up(global_position)
+
+
+## You finish off someone who's out cold. Only those who SEE it know who did it.
+func kill() -> void:
+	if not knocked_out or dead or aboard:
+		return
+	dead = true
+	health.current = 0
+	_died_minutes = get_node("/root/World").clock.minutes
+	_lie()
+	var player := _player()
+	player.asks.erase(id)  # nobody left to do the favour for
+	player.crew.erase(id)
+	following = false
+	_knowers = []
+	var factions := {}
+	for other: Node in get_tree().get_nodes_in_group("npc"):
+		if other != self and other.is_physics_processing() and other.sees(global_position):
+			other.memory.remember("saw_me_kill", "player", -60.0)
+			_knowers.append(other)
+			if other.faction != "":
+				factions[other.faction] = true
+	if not _knowers.is_empty():
+		var law: String = Errands.law_of(island)
+		if law != "":
+			factions[law] = true
+		if faction != "":
+			factions[faction] = true
+		for f: String in factions:
+			player.change_reputation(f, -30.0)
+		_knowers[0].say_line(tr("Murder! Murder!"), 3.0)
+	_wait_for_finder()
+
+
+## A body lies until somebody sees it or is told, then comes and takes it away. Out of your sight, a body in a
+## town is found within hours; one out in the wild stays.
+func _wait_for_finder() -> void:
+	var mine := _knockout_count
+	var world := get_node("/root/World")
+	while mine == _knockout_count and not gone:
+		await get_tree().create_timer(1.0).timeout
+		if mine != _knockout_count or gone or get_tree().paused:
+			continue
+		var player := _player()
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if player.global_position.distance_to(global_position) > 100.0 and gen and not gen.town_at(global_position).is_empty() \
+				and world.clock.minutes - _died_minutes >= float(world.config.body_found_hours) * 60.0:
+			take_away()
+			continue
+		_knowers = _knowers.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out)
+		var carried := false
+		var best: Node = null
+		for n: Node in get_tree().get_nodes_in_group("npc"):
+			if n == self or n.knocked_out or n.aboard or not n.is_physics_processing():
+				continue
+			carried = carried or n.fetching == self
+			if not n in _knowers and (n.sees(global_position) or _knowers.any(func(k: Node) -> bool: return k.global_position.distance_to(n.global_position) <= float(world.config.rumor_range))):
+				_knowers.append(n)
+			if n in _knowers and n.fetching == null and not n.following and not n.action in ["flee", "attack_player"] \
+					and (best == null or n.global_position.distance_to(global_position) < best.global_position.distance_to(global_position)):
+				best = n
+		if not carried and best:
+			best.fetch(self)
+
+
+func fetch(body: Node3D) -> void:
+	fetching = body
+	_holding = false
+	_fetch_left = FETCH_SECONDS
+	_think_left = 0.0
+	say_line(tr("Somebody's dead! Help me move them."), 4.0)
+
+
+## The fetcher's side: reach the body, get it up, walk it somewhere out of sight.
+func _carry(delta: float) -> void:
+	if fetching == null:
+		return
+	if not is_instance_valid(fetching) or not fetching.dead or fetching.gone:
+		fetching = null
+		return
+	_fetch_left -= delta
+	if not _holding:
+		if _flat(fetching.global_position - global_position).length() < 1.5:
+			_holding = true
+			_fetch_left = FETCH_SECONDS
+			var away := _flat(_home - global_position)
+			if away.length() < 20.0:
+				away = (away.normalized() if away.length() > 0.5 else Vector3.FORWARD) * 25.0
+			_carry_to = global_position + away.limit_length(30.0)
+		elif _fetch_left <= 0.0:
+			_drop_fetch()
+		return
+	fetching.global_position = global_position + Vector3.UP * 1.1
+	if _flat(_carry_to - global_position).length() < 2.0 or _fetch_left <= 0.0:
+		var body := fetching
+		fetching = null
+		_holding = false
+		body.take_away()
+
+
+func _drop_fetch() -> void:
+	if _holding and is_instance_valid(fetching):
+		fetching.global_position = global_position
+	fetching = null
+	_holding = false
+
+
+## The body is taken care of: out of the world, and the island hears of the death.
+func take_away() -> void:
+	if not dead or gone:
+		return
+	gone = true
+	visible = false
+	if _player().global_position.distance_to(global_position) < 30.0:
+		SaveGame.say(tr("%s's body was carried away.") % display_name)
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen:
+		gen.buried(self)  # (last: one of the crowd leaves the tree here)
 
 
 func _get_up(where: Vector3) -> void:
@@ -983,15 +1140,19 @@ func _get_up(where: Vector3) -> void:
 		_rig.once("Lie_StandUp", 1.2)
 	health.heal_full()
 	knocked_out = false
+	dead = false
+	if gone:
+		gone = false
+		visible = true
 	$CollisionShape3D.set_deferred("disabled", false)
 	set_physics_process(true)
 	_update_label()
 
 
-## Save/load (src/view/save_game.gd). shortcut: a knocked-out character is saved as "back up at home,
-## full health" (what happens a few seconds later anyway); save the timer if that ever matters.
+## Save/load (src/view/save_game.gd). Someone down is saved where they lie, with when they come round (or that they're dead).
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(_home if knocked_out else global_position),
+	return {"position": Save.vec_to(global_position),
+		"down_until": _down_until if knocked_out and not dead else 0.0, "dead": dead, "gone": gone, "died": _died_minutes,
 		"health": health.maximum if knocked_out else health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
@@ -1055,6 +1216,22 @@ func load_state(data: Dictionary) -> void:
 		if f is String:
 			known.append(f)
 	_last_minutes = -1.0  # don't count the time jump of a load as hours of hunger
+	_down_until = Save.number(data.get("down_until"), 0.0)
+	_died_minutes = Save.number(data.get("died"), 0.0)
+	_knowers = []  # shortcut: who knew isn't saved; whoever sees the body again finds it
+	if data.get("dead") == true:
+		dead = true
+		health.current = 0
+		_lie()
+		if data.get("gone") == true:
+			gone = true
+			visible = false
+		else:
+			_wait_for_finder()
+	elif _down_until > get_node("/root/World").clock.minutes:
+		_lie()
+		health.current = 0
+		_wake_later()
 	_update_label()
 
 
@@ -1066,10 +1243,10 @@ func _update_label() -> void:
 		if not known.is_empty():
 			parts.append(", ".join(known.map(func(f: String) -> String: return tr(f))))
 		if health.current < health.maximum or knocked_out:
-			parts.append(tr("knocked out") if knocked_out else "%d/%d" % [health.current, health.maximum])
+			parts.append(tr("dead") if dead else (tr("knocked out") if knocked_out else "%d/%d" % [health.current, health.maximum]))
 		_label.text = "  ·  ".join(parts)
 		return
-	var state := tr("knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " ")))
+	var state := tr("dead" if dead else ("knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " "))))
 	_label.text = "%s (%s)  %d/%d" % [display_name, state, health.current, health.maximum]
 
 

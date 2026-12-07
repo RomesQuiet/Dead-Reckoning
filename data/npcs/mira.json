@@ -38,7 +38,6 @@
 	"attack_damage": 5,
 	"attack_knockback": 3.0,
 	"help_damage": 5,
-	"respawn_time": 6.0,
 	"reactions": {
 		"hit_me": -15,
 		"defeated_brawler": 20

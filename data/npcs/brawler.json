@@ -36,6 +36,5 @@
 	"attack_damage": 10,
 	"attack_knockback": 6.0,
 	"help_damage": 0,
-	"respawn_time": 4.0,
 	"reactions": {}
 }

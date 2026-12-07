@@ -371,7 +371,7 @@ func _use(id: String) -> void:
 # ---------------------------------------------------------------- D3 favours
 
 func _folk(npc: Node) -> Array:
-	return get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == npc.island and n.island != "")
+	return get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == npc.island and n.island != "" and not n.dead)
 
 
 func _ask(npc: Node) -> void:
@@ -1072,7 +1072,28 @@ func house_at(pos: Vector3) -> Node3D:
 # ---------------------------------------------------------------- E and the quest log
 
 ## E: the nearest crate, bed, chest or sign within reach. False if nothing is (then E is the boat key).
+## Someone lying out cold at your feet (alive).
+func _downed_near(p: Node3D) -> Node3D:
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.knocked_out and not n.dead and not n.aboard and n.global_position.distance_to(p.global_position) < REACH:
+			return n
+	return null
+
+
+## Killing is always asked, never a stray punch.
+func _downed_menu(npc: Node) -> void:
+	_box().menu(tr("%s is out cold.") % npc.display_name, [
+		{"text": tr("Leave them."), "call": func() -> void: _box().close()},
+		{"text": tr("Kill them."), "call": func() -> void:
+			_box().close()
+			npc.kill()}])
+
+
 func interact(p: Node3D) -> bool:
+	var down: Node3D = null if p._boat else _downed_near(p)
+	if down:
+		_downed_menu(down)
+		return true
 	var best := _nearest_interactable(p)
 	if best == null:
 		return false
@@ -1144,6 +1165,9 @@ func interactables_near(pos: Vector3, radius: float) -> Array:
 func prompt(p: Node3D) -> String:
 	if p._boat:
 		return "" if Naval.ship_alongside(p) != null else tr("Leave the boat")  # a ship alongside has its own lines in the HUD
+	var down := _downed_near(p)
+	if down:
+		return tr("%s is out cold.") % down.display_name
 	var n := _nearest_interactable(p)
 	if n != null:
 		match n.get_meta("kind"):

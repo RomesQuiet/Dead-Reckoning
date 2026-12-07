@@ -867,13 +867,15 @@ namespace Sim
             Moved[p.Row] = island;
         }
 
-        /// <summary>A stranger dies (famine, old age): out of every list, their row stays empty (Island "").</summary>
+        /// <summary>Someone dies: out of every list, their row stays empty (Island "").</summary>
         public void Die(Person p)
         {
             var isl = IslandOf(p);
             if (isl == null)
                 return;
-            isl.Purse -= isl.Average;
+            if (p.Out) { p.Out = false; isl.OutCount--; }  // their money left with the body
+            else if (p.Known) { Forget(p); isl.Purse -= p.Coins; }
+            else isl.Purse -= isl.Average;
             isl.All.Remove(p);
             isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
             p.Island = "";

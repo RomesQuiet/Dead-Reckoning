@@ -25,6 +25,7 @@ func _start() -> void:
 	for f in DirAccess.get_files_at(saves.slot_dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.slot_dir + f))
 	load("res://src/view/world_gen.gd").population_max = int(OS.get_environment("POPULATION_MAX")) if OS.get_environment("POPULATION_MAX") != "" else 20000  # the real game: 1,000,000
+	root.get_node("World").config.knockout_hours = 4.0 / 60.0  # 4 s, not 4 game hours: tests wait for people to get up
 	main = load(scene_path).instantiate()
 	root.add_child(main)
 	player = main.get_node("Player")

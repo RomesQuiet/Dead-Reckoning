@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **2026-12-07 (knockouts and bodies DONE):** developer to check in a window: knock someone out (down ~4 real minutes), E > Kill them, watch who comes for the body. Not seen in a window: a body in a busy town, a witness shouting.
+
 - **2026-12-07 (day and night DONE):** a day lasts 24 real minutes; cheats `time 23`, `weather rain`. Check in a window: walk through a town at night, sail at night, rain, and the frame rate. Sounds and music added the same day (`src/view/music.gd`): NOT yet heard by anyone: check levels, which track fits which moment, loop seams.
 
 - **2026-12-07 (pop-ups, boards, ship flags DONE):** check in a window: a bounty or rank pop-up; a ship's flag at its mast top; a notice board far from a war doesn't mention it until the news arrives (about 1 day per 4 km). Only touched tests were run.

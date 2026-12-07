@@ -38,7 +38,6 @@
 	"attack_damage": 15,
 	"attack_knockback": 7.0,
 	"help_damage": 8,
-	"respawn_time": 5.0,
 	"reactions": {
 		"defeated_rook": 40
 	},

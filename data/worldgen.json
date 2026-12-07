@@ -950,7 +950,6 @@
 		"attack_damage": 8,
 		"attack_knockback": 4.0,
 		"help_damage": 6,
-		"respawn_time": 6.0,
 		"reactions": {
 			"hit_me": -15
 		}
@@ -1159,7 +1158,6 @@
 			"attack_damage": 10,
 			"attack_knockback": 6.0,
 			"help_damage": 0,
-			"respawn_time": 4.0,
 			"grab_chance": 0.3,
 			"knockdown_chance": 0.25,
 			"reactions": {},

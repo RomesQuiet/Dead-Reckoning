@@ -205,6 +205,13 @@ public partial class PopulationBridge : RefCounted
         _pop.Release(p);  // remembers you: known from now on; else back into the crowd
     }
 
+    /// <summary>Someone you killed: out of the population (saved with the other dead). After Unbind.</summary>
+    public void Die(int i)
+    {
+        _pop.Finish();
+        _pop.Die(_pop.People[i]);
+    }
+
     /// <summary>For the save file: everyone who remembers you (and their state). bodies: {row: save_state} of the
     /// people who have a body right now (their body is the truth while it exists).</summary>
     public Array SaveState(Dictionary bodies)

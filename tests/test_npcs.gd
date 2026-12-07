@@ -82,5 +82,9 @@ func run() -> void:
 	check(Dialogue.start_node(rook.dialogue, rook.memory) == "respect", "beaten Rook now respects you")
 	check(Dialogue.start_node(tess.dialogue, tess.memory) == "rook_beaten", "Tess witnessed it and talks about it")
 	player.health.heal_full()
-	await wait(360)  # Rook gets back up after 5 s
+	for i in 360:  # Rook comes round after 4 s of game time (a conversation would stop the clock)
+		await wait(1)
+		var chat := get_first_node_in_group("dialogue_box")
+		if chat.is_open():
+			chat.close()
 	check(not rook.knocked_out and rook.action != "attack_player", "Rook gets up and no longer attacks (action: %s)" % rook.action)
