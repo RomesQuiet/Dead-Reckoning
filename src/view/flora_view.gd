@@ -49,12 +49,20 @@ static func add(body: StaticBody3D, plants: Array, origin: Vector2, rock_color: 
 			var basis := Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.scale * (float(Assets.slot("flora_" + kind).get("scale", 1.0)) if model else 1.0))
 			mm.set_instance_transform(n, Transform3D(basis, Vector3(p.x - origin.x, p.y - 0.2, p.z - origin.y)))  # a bit sunk: slopes leave no gap
 			if not spec.solid.is_empty():
-				var shape := CylinderShape3D.new()
-				shape.radius = spec.solid[0] * p.scale
-				shape.height = spec.solid[1] * p.scale
 				var col := CollisionShape3D.new()
-				col.shape = shape
-				col.position = Vector3(p.x - origin.x, p.y + shape.height / 2.0 - 0.2, p.z - origin.y)
+				if kind == "rock" and model:  # what you see is what stops you: a rock model is wider than a post
+					var seen: AABB = Transform3D(basis, Vector3(p.x - origin.x, p.y - 0.2, p.z - origin.y)) * model.get_aabb()
+					var box := BoxShape3D.new()
+					box.size = Vector3(model.get_aabb().size.x * 0.8, model.get_aabb().size.y, model.get_aabb().size.z * 0.8) * basis.get_scale().x
+					col.shape = box
+					col.position = seen.get_center()
+					col.rotation.y = p.yaw
+				else:
+					var shape := CylinderShape3D.new()
+					shape.radius = spec.solid[0] * p.scale
+					shape.height = spec.solid[1] * p.scale
+					col.shape = shape
+					col.position = Vector3(p.x - origin.x, p.y + shape.height / 2.0 - 0.2, p.z - origin.y)
 				body.add_child(col)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Flora_" + kind

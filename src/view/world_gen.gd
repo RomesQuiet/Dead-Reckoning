@@ -28,6 +28,7 @@ const TerrainView := preload("res://src/view/terrain_view.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this aren't drawn (dev Mac FPS)
 const INDOOR_RANGE := 30.0  ## beds and chests: only seen through a door or from inside
+const LANDMARK_RANGE := 2500.0  ## walls, towers and halls of Marine places: seen from the sea
 const SMALL_PROP := 3.0  ## smaller than this (m): clutter, furniture, panes
 const SMALL_PROP_RANGE := 70.0  ## each piece is its own draw call, and past this it is a few pixels
 const ACTIVE_RANGE := 90.0  ## generated people further than this are frozen: they are not drawn past 35 m and see 25 m
@@ -191,7 +192,7 @@ func _index_props(props: Array) -> Array:
 	_props_settled_at = Vector2(INF, INF)
 	var always: Array = []
 	for p: Dictionary in props:
-		if p.type in ALWAYS_BUILT:
+		if p.type in ALWAYS_BUILT or p.has("site"):  # Marine places are landmarks: there from far off
 			always.append(p)
 			continue
 		var at := Vector2(p.pos[0], p.pos[1]) if p.has("pos") else (Vector2(p.from[0], p.from[1]) + Vector2(p.to[0], p.to[1])) / 2.0
@@ -215,7 +216,7 @@ func _build_props(props: Array) -> Array:
 		for m: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
 			var small := m is MeshInstance3D and m.material_override != SkyView.glass() and (m.global_transform * m.get_aabb()).get_longest_axis_size() < SMALL_PROP
 			var indoors := str(m.get_parent().name).begins_with("Bed") or str(m.get_parent().name).begins_with("Chest")
-			m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else PROP_RANGE
+			m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else LANDMARK_RANGE if str(n.name).begins_with("Marine") else PROP_RANGE
 			if small or indoors:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
 	return made

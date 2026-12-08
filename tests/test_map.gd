@@ -235,3 +235,23 @@ func run() -> void:
 			break
 	check(map._relief.has(isl_place.name) and map._relief[isl_place.name].tex != null, "a visited island's relief is built (%d x %d ground samples)" % [map._relief[isl_place.name].n, map._relief[isl_place.name].n])
 	map.close()
+
+	# Flags stand in the world as columns of light, and the cheat console takes you there.
+	player.marks = []
+	player.waypoint = -1
+	player.add_mark(Vector2(30, 40))
+	player.add_mark(Vector2(-60, 10))
+	await process_frame
+	await process_frame
+	var beams: Array = player.get_children().filter(func(n: Node) -> bool: return n.get_script() == player.MarkBeams)[0].get_children()
+	var lit: Array = beams.filter(func(b: Node3D) -> bool: return b.visible)
+	check(lit.size() == 2 and Vector2(lit[0].global_position.x, lit[0].global_position.z) == Vector2(30, 40), "each flag has a beam where it was planted (%d lit of %d, paused %s)" % [lit.size(), beams.size(), paused])
+	var console: Node = main.get_node("HUD/CheatConsole")
+	console.run("tp flag 1")
+	check(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(30, 40)) < 1.0, "tp flag 1 goes to the first flag")
+	console.run("tp flag")
+	check(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(-60, 10)) < 1.0, "tp flag goes to the waypoint")
+	player.remove_mark(0)
+	await process_frame
+	await process_frame
+	check(beams.filter(func(b: Node3D) -> bool: return b.visible).size() == 1, "a flag taken away takes its beam with it")

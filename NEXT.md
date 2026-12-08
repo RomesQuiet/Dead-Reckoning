@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **RESUME HERE (2026-12-08, markers, Marine places, cliffs, fighting back):** developer to PLAY: M > right click plants a flag (a beam of light stands there), cheats `tp flag`, `tp hq`, `tp fort`, `tp barracks`; run up a steep mountain (you slide down, never hang); kill someone in a crowd (the brave attack); meet Marines with a bounty. Watch: long slides on big mountains may feel too long; many brave townsfolk may be a hard fight (dials: `OUTRAGE` in character.gd, bravery 0.55 in data/ai/townsfolk.json). Seen, not touched: the Marine HQ's moored fleet stands in tight rows.
+
 - **RESUME HERE (2026-12-07, performance pass 3, developer: "I can't even test it correctly myself!"):** developer to PLAY it, with the browser closed, and say if it is usable. On the Mac: start island 3 -> about 27-30 fps once settled, biggest city 2 -> about 10 fps (still slow). In the city, Settings > Graphics > Shadows off adds a few fps. If still too slow, next levers: fewer people awake, merge whole city blocks into one mesh, loading (26 s).
 
 - **RESUME HERE (2026-12-07, combat ADR-008 DONE):** developer to PLAY IT in a window (only tests and screenshots so far): pick a fight with a soldier (parries, red warnings, a pistol), try V, G/H after Esc > Combat (they cost stamina; the player-made ability system waits for the developer's design), check the keys feel right. Numbers to tune in `data/combat.json`: parry count and refill, how fast mastery levels, enemy gun damage (30), the power curve.

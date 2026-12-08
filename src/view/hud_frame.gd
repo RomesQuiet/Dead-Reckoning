@@ -265,9 +265,13 @@ func _markers(player: Node3D) -> void:
 		return
 	for m: Dictionary in Quests.markers():
 		_marker(cam, player, m.pos + Vector3(0, 3.2, 0), str(m.name), true)
-	var wp: Variant = player.waypoint_pos()  # your flag on the map
-	if wp != null:
-		_marker(cam, player, (wp as Vector3) + Vector3(0, 3.2, 0), tr("Waypoint"), true)
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	for i in player.marks.size():  # your flags on the map: the waypoint is followed off screen too
+		var at := Vector3(player.marks[i][0], 0.0, player.marks[i][1])
+		if gen and gen.terrain:
+			at.y = maxf(gen.terrain.terrain.height_fast(at.x, at.z), 0.0)
+		var main_one: bool = i == player.waypoint
+		_marker(cam, player, at + Vector3(0, 3.2, 0), tr("Waypoint") if main_one else tr("Flag %d") % (i + 1), main_one)
 	for n: Node3D in Errands.interactables_near(player.global_position, 10.0):
 		var d := Vector2(n.global_position.x - player.global_position.x, n.global_position.z - player.global_position.z).length()
 		if d < 10.0 and absf(n.global_position.y - player.global_position.y) < 2.5:

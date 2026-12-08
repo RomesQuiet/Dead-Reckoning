@@ -232,7 +232,7 @@
 		]
 	},
 	"patrol": {
-		"bounty": 200000,
+		"bounty": 1,
 		"speed": 11.0,
 		"spawn_at": 320,
 		"lose_at": 750,

@@ -33,6 +33,8 @@ var _empty := {}  ## Vector2i -> true (no land: nothing to build)
 var _tiles: Array = [{}, {}]  ## per ring: Vector2i -> MeshInstance3D
 var _tiles_empty: Array = [{}, {}]
 var _material: ShaderMaterial
+var _coarse: ShaderMaterial  ## rings and far views: the same, cut away where the real chunks are
+const NEAR_CUT := 190.0  ## inside LOAD_RADIUS less a chunk: the chunks always cover this
 var _biomes: Array = []  ## per island: its biome (data/worldgen.json "biomes"), colours as Color
 var _patches := FastNoiseLite.new()  ## lighter / darker patches of ground (meadows, moss, snow drifts)
 
@@ -51,6 +53,8 @@ func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callabl
 	_material.set_shader_parameter("sand_tex", load("res://assets/textures/Ground054.jpg"))
 	_material.set_shader_parameter("grass_tex", load("res://assets/textures/Grass001.jpg"))
 	_material.set_shader_parameter("rock_tex", load("res://assets/textures/Rock058.jpg"))
+	_coarse = _material.duplicate()
+	_coarse.set_shader_parameter("near_cut", NEAR_CUT)
 	for i in islands.size():
 		_water_view(i)  # (far views are built when an island comes within FAR_VIEW: _far_step)
 		if progress.is_valid():
@@ -357,6 +361,7 @@ func _place_tile(job: Dictionary) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "%s_%d_%d" % [ring.name, key.x, key.y]
 	mi.mesh = _mesh_from(job.arrays)
+	mi.material_override = _coarse
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.position = Vector3(job.origin.x, 0.0, job.origin.y)
@@ -495,6 +500,7 @@ func _far_place(job: Dictionary) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Far_%s" % str(isl.name).replace(" ", "_")
 	mi.mesh = _mesh_from(job.arrays)
+	mi.material_override = _coarse
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.position = Vector3(job.origin.x, 0.0, job.origin.y)

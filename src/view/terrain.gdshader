@@ -5,6 +5,7 @@ uniform sampler2D sand_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D grass_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D rock_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform float tiles_per_m = 0.4;
+uniform float near_cut = 0.0; // the rough far copies are not drawn this close: they poke above the real ground, with nothing to stand on
 uniform vec3 boost = vec3(1.8, 3.0, 3.0); // 1 / each texture's mean brightness (sand, grass, rock): only the grain is used, the biome colour sets the hue
 varying vec3 wpos;
 varying vec3 wnor;
@@ -21,6 +22,9 @@ vec3 tri(sampler2D t, vec3 w) {
 }
 
 void fragment() {
+	if (near_cut > 0.0 && distance(wpos.xz, CAMERA_POSITION_WORLD.xz) < near_cut) {
+		discard;
+	}
 	float z = UV.x;
 	float ws = clamp(1.0 - z, 0.0, 1.0);
 	float wg = clamp(1.0 - abs(z - 1.0), 0.0, 1.0);

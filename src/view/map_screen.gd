@@ -536,7 +536,8 @@ func _draw_flags(font: Font, r: Rect2, player: Node) -> void:
 		_ask(font, tr("Flag %d") % (i + 1), at + Vector2(6, 6), 12, col, 92.0 if i == player.waypoint else 70.0)
 
 
-## Marine places on islands you have been to (an HQ, fortresses, bases, shipyards): the chart only knows what you saw.
+## Marine places: the HQ and the fortresses are on every chart (the whole sea knows them); bases and shipyards
+## only on islands you have been to.
 func _draw_sites(font: Font, r: Rect2, scale: float) -> void:
 	var w := view.weight(MapView.BANDS[0])
 	if w <= 0.0:
@@ -545,9 +546,10 @@ func _draw_sites(font: Font, r: Rect2, scale: float) -> void:
 	if gen == null:
 		return
 	for isl: Dictionary in gen.world.islands:
-		if not _visited_island(isl.name):
-			continue
+		var seen := _visited_island(isl.name)
 		for s: Dictionary in isl.get("sites", []):
+			if not seen and not s.kind in ["hq", "fortress"]:
+				continue
 			var at := _to_screen(Vector2(s.pos[0], s.pos[1]))
 			if not r.has_point(at):
 				continue

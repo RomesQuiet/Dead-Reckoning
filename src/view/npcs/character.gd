@@ -288,7 +288,8 @@ func _physics_process(delta: float) -> void:
 			_set_action(chosen)
 		move = _act()
 		var free_roam := following or sparring or fetching != null
-		if not free_roam and _flat(global_position - _home).length() > LEASH and move.dot(global_position - _home) > 0.0:
+		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
+		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
 
 	if is_on_floor() and move.length_squared() > 0.01:
@@ -386,9 +387,13 @@ func sense() -> Dictionary:
 		var price: float = known.bounty.get(faction, 0.0)
 		if price >= 1.0:  # your face is on their posters; the bigger the price, the keener
 			c.dislike = minf(c.dislike + 0.3 + price / WANTED_KEEN, 1.0)
+	c.wanted = 1.0 if _to_arrest(c.dislike, player, gen) else 0.0
 	var d := _flat(player.global_position - global_position).length()
 	c.player_near = 1.0 if d < 8.0 else 0.0
-	c.player_in_aggro = 1.0 if d < float(_stats.aggro_range) else 0.0
+	var reach := float(_stats.aggro_range)
+	if c.wanted == 1.0 or c.dislike >= OUTRAGE:
+		reach = maxf(reach, OUTRAGE_REACH)  # they come for you, not only if you walk into them
+	c.player_in_aggro = 1.0 if d < reach else 0.0
 	c.danger = 1.0 if _hostile_near(global_position, DANGER_RANGE) else 0.0
 	c.fight_near = 1.0 if d < 15.0 and _hostile_near(player.global_position, 6.0) else 0.0
 	c.player_attacking = 1.0 if d < 4.0 and player.has_method("is_attacking") and player.is_attacking() else 0.0
@@ -396,6 +401,21 @@ func sense() -> Dictionary:
 	var calm: bool = c.fight_near == 0.0 and c.danger == 0.0  # news can wait until the fight is over
 	c.has_news = 1.0 if calm and can_talk() and not sparring and Social.has_news(memory, _last_talk_minutes) else 0.0
 	return c
+
+
+const OUTRAGE := 0.6  ## dislike (0..1) at which the brave go for you (data/ai/townsfolk.json)
+const OUTRAGE_REACH := 22.0
+
+
+## A Marine (any soldier) goes for anyone they know to be wanted, or saw do something as bad, whatever their own nerve.
+## Not their own comrades, nor a corsair known as one.
+func _to_arrest(dislike: float, player: Node3D, gen: Node) -> bool:
+	if str(_stats.get("role", "")) != "soldier" or faction == "" or gen == null or player.get("word") == null:
+		return false
+	var known: Dictionary = gen.known_at(gen.island_of(self))
+	if faction in player.member_of or (player.corsair and "corsair" in known.members):
+		return false
+	return float(known.bounty.get(faction, 0.0)) >= 1.0 or dislike >= OUTRAGE
 
 
 ## Every think: passing lines, becoming friends, a spar the player walked away from.

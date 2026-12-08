@@ -9,6 +9,8 @@ const Navigation := preload("res://src/sim/navigation.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Asks := preload("res://src/sim/asks.gd")
 const HELP := """tp <place|number|next|prev|x z>   go there (islands: see 'places'); boat comes along
+tp flag [n]                 go to your waypoint (or to flag n on the map)
+tp hq | fort | barracks...  go to the nearest Marine place of that kind
 places                      list islands (number, name, ruler)
 reveal                      discover every island on the map
 coins <n>                   add coins      heal      full health + guard      god      toggle invulnerable
@@ -329,6 +331,16 @@ func _near(player: Node3D, radius: float) -> Array:
 func _tp(args: Array) -> String:
 	var player := _player()
 	var gen := _gen()
+	if not args.is_empty() and str(args[0]).to_lower() == "flag":
+		var i: int = int(args[1]) - 1 if args.size() > 1 else player.waypoint
+		if i < 0 or i >= player.marks.size():
+			return "No such flag. Plant one on the map (M, then right click)."
+		return _tp([str(player.marks[i][0]), str(player.marks[i][1])])
+	var site := _site(str(args[0]).to_lower() if args.size() == 1 else "")
+	if not site.is_empty():
+		var gate := Vector2(site.pos[0], site.pos[1]) + Vector2(site.dir[0], site.dir[1]) * float(site.radius) * 0.7  # in the yard, sea side
+		_tp([str(gate.x), str(gate.y)])
+		return "Teleported to the %s." % str(site.type).replace("_", " ")
 	if args.size() == 2 and str(args[0]).is_valid_float() and str(args[1]).is_valid_float():
 		var spot := Vector2(float(args[0]), float(args[1]))
 		if gen.terrain:
@@ -348,6 +360,21 @@ func _tp(args: Array) -> String:
 		World.visited.append(place.id)
 	_map().arrive_at(place, false)
 	return "Teleported to %s." % place.name
+
+
+## The nearest Marine place of a kind (hq, fort, base, shipyard) or type (barracks, prison, star_fort...).
+func _site(what: String) -> Dictionary:
+	var best := {}
+	var gen := _gen()
+	if what == "" or gen.world.is_empty():
+		return best
+	var kind := "fortress" if what == "fort" else what
+	var here := Vector2(_player().global_position.x, _player().global_position.z)
+	for isl: Dictionary in gen.world.islands:
+		for s: Dictionary in isl.get("sites", []):
+			if (s.kind == kind or s.type == kind) and (best.is_empty() or here.distance_to(Vector2(s.pos[0], s.pos[1])) < here.distance_to(Vector2(best.pos[0], best.pos[1]))):
+				best = s
+	return best
 
 
 ## A place by number, name (part of it), "next" / "prev" from where you are.

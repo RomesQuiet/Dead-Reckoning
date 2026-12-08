@@ -176,6 +176,10 @@ func _ready() -> void:
 	_outdoor_arm = _spring_arm.spring_length
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_apply_camera_rotation()
+	add_child(MarkBeams.new())
+
+
+const MarkBeams := preload("res://src/view/mark_beams.gd")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -546,8 +550,74 @@ func _physics_process(delta: float) -> void:
 
 	if direction.length_squared() > 0.01:
 		_face(direction, turn_speed * delta)
-	move_and_slide()
+	if not _cliff(delta):
+		move_and_slide()
 	_animate(delta)
+
+
+## Too steep to stand on = you slide down it. Moved along the ground's own shape, not by the physics: pressed into a
+## crease of a cliff the engine can't move the body at all, not even with a jump (developer, 2026-12-07: stuck for ever).
+## And if you still go nowhere in mid-"fall" (a narrow gully, a rock against a face), you are set on the nearest footing.
+const SLIDE_SPEED := 7.0
+const HANG_AFTER := 0.6  ## seconds in the air going less than HANG_MOVE metres
+const HANG_MOVE := 0.5
+var _hang_time := 0.0
+var _hang_from := Vector3.ZERO
+
+
+func _cliff(delta: float) -> bool:
+	if is_on_floor() or swimming or global_position.distance_to(_hang_from) > HANG_MOVE:
+		_hang_from = global_position
+		_hang_time = 0.0
+		if is_on_floor() or swimming:
+			return false
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or gen.terrain == null or gen.terrain.terrain == null:
+		return false
+	var ground: RefCounted = gen.terrain.terrain
+	var at := Vector2(global_position.x, global_position.z)
+	var h: float = ground.height(at.x, at.y)
+	if global_position.y > h + 1.5 or global_position.y < h - 1.0:
+		return false  # in the air above it, or under a roof of it
+	_hang_time += delta
+	if _hang_time > HANG_AFTER:
+		_find_footing(ground, at)
+		return true
+	var rise := _rise(ground, at)
+	if velocity.y > 0.0 or rise.length() <= tan(floor_max_angle):
+		return false
+	var down := -rise.normalized()
+	at += down * SLIDE_SPEED * delta
+	global_position = Vector3(at.x, ground.height(at.x, at.y) + 0.1, at.y)
+	velocity = Vector3(down.x * SLIDE_SPEED, 0.0, down.y * SLIDE_SPEED)
+	return true
+
+
+func _rise(ground: RefCounted, at: Vector2) -> Vector2:
+	return Vector2(ground.height(at.x + 0.5, at.y) - ground.height(at.x - 0.5, at.y), ground.height(at.x, at.y + 0.5) - ground.height(at.x, at.y - 0.5))
+
+
+## The nearest spot you can stand on that isn't up the mountain (water counts: you swim).
+func _find_footing(ground: RefCounted, from: Vector2) -> void:
+	var best := from
+	var lowest := INF
+	for r in range(1, 31):
+		for k in 16:
+			var p := from + Vector2.from_angle(k * TAU / 16.0) * float(r)
+			var h: float = ground.height(p.x, p.y)
+			if h < lowest:
+				lowest = h
+				best = p
+			if h < global_position.y + 0.5 and _rise(ground, p).length() < tan(floor_max_angle) * 0.8:
+				best = p
+				lowest = -INF  # found: stop at this ring
+				break
+		if lowest == -INF:
+			break
+	global_position = Vector3(best.x, ground.height(best.x, best.y) + 0.2, best.y)
+	velocity = Vector3.ZERO
+	_hang_time = 0.0
+	_hang_from = global_position
 
 
 ## Stamina goes while you swim (faster on a crawl or a dive) and comes back on your feet; breath goes while your
