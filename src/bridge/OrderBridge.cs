@@ -181,6 +181,13 @@ public partial class OrderBridge : RefCounted
         return new Array(_o.Ashore(island, day).Select(u => (Variant)UnitDict(u, day)));
     }
 
+    public void SoldierKilled(int id)
+    {
+        var u = _o.UnitById(id);
+        if (u != null && u.Crew > 1)
+            u.Crew--;
+    }
+
     /// <summary>An officer killed ashore: dead for good, the post is filled on the next day.</summary>
     public void OfficerKilled(int id, double minutes)
     {

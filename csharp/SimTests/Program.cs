@@ -539,10 +539,10 @@ static class Program
         int vas = o.Units.Count(u => u.Post == "vice_admiral"), adms = o.Units.Count(u => u.Post == "admiral");
         var caps = o.Units.Where(u => u.Post == "captain").ToList();
         Check(vas == 10 && adms == 3 && o.Units.Count(u => u.Post == "commander") == 1, $"10 vice-admirals keep 3 islands each, 3 admirals (4 each), 1 commander (got {vas}, {adms})");
-        bool capsOk = o.Units.Where(u => u.Post == "vice_admiral").All(v => o.Units.Count(c => c.Superior == v.Id) is >= 2 and <= 4);
+        bool capsOk = o.Units.Where(u => u.Post == "vice_admiral").All(v => o.Units.Count(c => c.Superior == v.Id) is >= 2 and <= 4) && caps.All(c => c.Islands.Count == 1);
         bool ltsOk = caps.All(c => o.Units.Count(l => l.Superior == c.Id) is >= 4 and <= 6);
         Check(capsOk && ltsOk && Enumerable.Range(0, 30).All(i => caps.Any(c => c.Islands.Contains(i))),
-            "each vice-admiral commands 2-4 captains, each captain 4-6 lieutenants, every island has a captain");
+            "each vice-admiral commands 2-4 captains, each captain one island and 4-6 lieutenants, every island has a captain");
         Check(o.Units.Where(u => u.Post == "lieutenant").All(u => u.Crew == 20) && Math.Abs(o.PowerOf(o.Units.First(u => u.Post == "lieutenant")) - 20) < 0.01
             && o.Units.First(u => u.Post == "admiral").Crew == 1500, "a lieutenant's 20 soldiers = 20 points; an admiral's fleet has 1500");
         var full = new Crew { Tier = "small", Members = 8, Captain = new Officer { Honour = Math.Sqrt(1e6 * 1e7) } };
@@ -603,6 +603,10 @@ static class Program
         Check(o.Units.All(u => u.Officer.Status == "alive") && news > 20 && smallShare > 0.12 && smallShare < 0.2,
             $"a year later every post is filled, {news} pieces of news, small pirates still ~15% ({smallShare:P1}); {sw.ElapsedMilliseconds} ms");
         Check(o.Crews.Count(c => c.Tier == "ruler") >= 1, "the sea rulers are still there (or an heir took a seat)");
+        var fallen = o.Crews.First(c => c.Tier == "ruler" && !c.Gone);
+        fallen.Gone = true;  // as when you beat them, or an admiral takes them
+        o.Advance((o.Day + 1) * 1440.0, 99, 0, false);
+        Check(o.Crews.Any(c => c != fallen && c.Tier == "ruler" && !c.Gone && c.Faction == fallen.Faction), "a fallen sea ruler's seat goes to a great pirate, however they fell");
         // what each notice board knows
         var local = o.Crews.First(c => c.Tier == "small" && !c.Gone && c.Region.Count == 1);
         int far = Enumerable.Range(0, 30).First(i => !local.Region.Contains(i));

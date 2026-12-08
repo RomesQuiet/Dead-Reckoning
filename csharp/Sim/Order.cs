@@ -602,6 +602,10 @@ namespace Sim
             int people = Islands.Sum(i => i.Population);
             foreach (var c in Crews.Where(c => !c.Gone).ToList())
                 StepCrew(r, c, now, made);
+            // however a sea ruler fell (age, a fight, you), the seat passes on (ADR-005)
+            foreach (var c in Crews.Where(c => c.Gone && c.Tier == "ruler").ToList())
+                if (!Crews.Any(x => !x.Gone && x.Tier == "ruler" && x.Faction == c.Faction))
+                    Succession(c, now, made);
             Crews.RemoveAll(c => c.Gone);  // (their end is in the news; hunts of them stop)
             // new small crews form when there are fewer pirates than the data's share
             var small = C.Tiers["small"];
@@ -712,7 +716,7 @@ namespace Sim
             else if (sea && c.Id != RulerA && c.Id != RulerB)  // (rulers at war stay where the war is)
             {
                 var roam = t.Roam;
-                List<int> pool = roam == "home" || roam == "territory" ? c.Region : Islands[c.Location].Near.Take(5).ToList();
+                List<int> pool = roam == "home" ? c.Region : Islands[c.Location].Near.Take(5).ToList();
                 if (pool.Count > 1 || (pool.Count == 1 && pool[0] != c.Location))
                 {
                     int to = pool[(int)(r.Float() * pool.Count)];

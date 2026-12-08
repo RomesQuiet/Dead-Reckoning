@@ -1187,6 +1187,8 @@ func kill() -> void:
 	if has_meta("unit"):  # a Marine officer: gone from the order too
 		var world_gen := get_tree().get_first_node_in_group("world_gen")
 		world_gen.order.OfficerKilled(int(get_meta("unit")), get_node("/root/World").clock.minutes)
+	if has_meta("soldier_of"):  # one fewer in that officer's unit
+		get_tree().get_first_node_in_group("world_gen").order.SoldierKilled(int(get_meta("soldier_of")))
 	player.asks.erase(id)  # nobody left to do the favour for
 	player.crew.erase(id)
 	following = false
@@ -1405,11 +1407,14 @@ func _update_label() -> void:
 		var parts: Array = []
 		if memory.has("introduced"):
 			parts.append(real_name)
-		if not known.is_empty():
+		if not known.is_empty() and not has_meta("soldier_of"):  # (in ranks the uniform says it: only the officer is named)
 			parts.append(", ".join(known.map(func(f: String) -> String: return tr(f))))
 		if health.current < health.maximum or knocked_out:
 			parts.append(tr("dead") if dead else (tr("knocked out") if knocked_out else "%d/%d" % [health.current, health.maximum]))
 		_label.text = "  ·  ".join(parts)
+		return
+	if has_meta("unit") and health.current == health.maximum and not knocked_out:  # an officer at ease: rank and name only
+		_label.text = display_name
 		return
 	var state := tr("dead" if dead else ("knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " "))))
 	_label.text = "%s (%s)  %d/%d" % [display_name, state, health.current, health.maximum]

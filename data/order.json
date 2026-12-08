@@ -6,7 +6,7 @@
 			"small": {"label": "Small crew", "share": 0.15, "crew": [5, 10], "power": 20, "bounty": [1000000, 10000000], "ship": "sloop", "known": "local", "at_sea": 0.4, "roam": "home", "growth": 0.004, "officers": 1},
 			"medium": {"label": "Medium crew", "share": 0.075, "crew": [10, 25], "power": 100, "bounty": [10000000, 100000000], "ship": "brig", "known": "visited", "at_sea": 0.5, "roam": "world", "growth": 0.003, "officers": 2},
 			"great": {"label": "Great pirates", "share": 0.02, "crew": [20, 75], "power": 500, "bounty": [100000000, 800000000], "ship": "frigate", "known": "half_boards", "at_sea": 0.5, "roam": "world", "growth": 0.002, "officers": 4},
-			"ruler": {"label": "Sea ruler", "share": 0.0, "crew": [20, 150], "power": 1500, "bounty": [800000000, 6000000000], "ship": "galleon", "known": "all", "at_sea": 0.3, "roam": "territory", "growth": 0.001, "officers": 7}
+			"ruler": {"label": "Sea ruler", "share": 0.0, "crew": [20, 150], "power": 1500, "bounty": [800000000, 6000000000], "ship": "galleon", "known": "all", "at_sea": 0.3, "roam": "world", "growth": 0.001, "officers": 7}
 		},
 		"order": ["small", "medium", "great", "ruler"],
 		"known_days": 60,
@@ -32,7 +32,7 @@
 			"lieutenant": {"label": "Lieutenant", "crew": 20, "power": 20, "ship": "cutter", "ships": 1, "honour": [100, 250], "age": [24, 40],
 				"time": {"patrol": 0.8, "land": 0.15, "base": 0.05}, "time_kingdom": {"patrol": 0.15, "land": 0.8, "base": 0.05}, "per_superior": [4, 6]},
 			"captain": {"label": "Captain", "crew": 40, "power": 40, "ship": "brig", "ships": 1, "honour": [300, 600], "age": [30, 50],
-				"time": {"base": 0.5, "patrol": 0.4, "fortress": 0.1}, "per_superior": [2, 4]},
+				"time": {"base": 0.5, "patrol": 0.4, "fortress": 0.1}, "per_superior": [3, 4]},
 			"vice_admiral": {"label": "Vice-Admiral", "crew": 200, "power": 400, "ship": "warship", "ships": 1, "honour": [1000, 2000], "age": [38, 60],
 				"time": {"fortress": 0.9, "patrol": 0.1}, "islands": 3, "per_superior": [4, 4]},
 			"admiral": {"label": "Admiral", "crew": 1500, "power": 1450, "ship": "man_of_war", "ships": 6, "escort": "warship", "honour": [3000, 5000], "age": [45, 65],
@@ -110,5 +110,6 @@
 		"fighters_max": 6,
 		"_fighters_max": "a boarded crew fights you with at most this many at once, each carrying its share of the crew's power"
 	},
-	"view": {"sight": 1700.0, "order_ships_max": 10, "squad_size": 4, "squad_range": 160.0}
+	"view": {"sight": 1700.0, "order_ships_max": 10, "squad_size": 4, "squad_range": 160.0,
+		"teams": {"lieutenant": 3, "captain": 5, "vice_admiral": 10, "admiral": 14, "commander": 0}, "yard_max": 16}
 }

@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **RESUME HERE (2026-12-08, soldier teams + ADR-005 audit):** developer to check: `tp hq` (admirals with soldiers behind them), `tp fort` (vice-admiral and ~10), a town where a lieutenant patrols. OLD SAVES keep only your character (BUILDER 6). Not built: rebellions for vice-admirals, people talking about pirate crews. Not seen in a window: the yard with its teams, and its frame rate at the HQ.
+
 - **RESUME HERE (2026-12-08, ADR-005 officers, ships, building names):** developer to check: `tp hq` (commander + admirals in the yard), `tp fort` (vice-admiral), `tp base` (a captain about half the days); 7 ship classes at sea. NOTE: with a bounty they all attack you. Ships still share one model family (sloop, brig, warship, galleon, man-of-war): truly different warship models would need a new CC0 pack (developer's OK to download).
 
 - **RESUME HERE (2026-12-08, markers, Marine places, cliffs, fighting back):** developer to PLAY: M > right click plants a flag (a beam of light stands there), cheats `tp flag`, `tp hq`, `tp fort`, `tp barracks`; run up a steep mountain (you slide down, never hang); kill someone in a crowd (the brave attack); meet Marines with a bounty. Watch: long slides on big mountains may feel too long; many brave townsfolk may be a hard fight (dials: `OUTRAGE` in character.gd, bravery 0.55 in data/ai/townsfolk.json). Seen, not touched: the Marine HQ's moored fleet stands in tight rows.

@@ -24,13 +24,37 @@ func run() -> void:
 	for n: Node in seen:
 		strong = strong and n.power > 4.0 and n.global_position.distance_to(Vector3(site.pos[0], site.y, site.pos[1])) < float(site.radius)
 	check(strong, "inside the walls, and stronger than a soldier")
+	var view: Node = gen.get_node("OrderShips")
+	var team := func(id: int) -> Array: return get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.has_meta("soldier_of") and int(n.get_meta("soldier_of")) == id)
+	var total := 0
+	var behind := true
+	for e: Dictionary in due:
+		var men: Array = team.call(int(e.id))
+		total += men.size()
+		behind = behind and (men.is_empty() == (e.post == "commander"))
+		for n: Node in men:
+			behind = behind and n.global_position.distance_to(Vector3(site.pos[0], site.y, site.pos[1])) < float(site.radius)
+	check(behind and total >= due.size() and total <= int(load("res://src/sim/order.gd").cfg().view.yard_max) + due.size(),
+		"every officer but the commander has soldiers of his own in the yard (%d soldiers)" % total)
+	var admiral: Array = due.filter(func(e: Dictionary) -> bool: return e.post == "admiral")
+	if admiral:
+		var id := int(admiral[0].id)
+		var man: Node = team.call(id)[0]
+		var had := int(gen.order.UnitInfo(id).crew)
+		man.take_hit(1000000, man.global_position + Vector3(1, 0, 0), 0.0, "player")
+		await wait(2)
+		man.kill()
+		check(int(gen.order.UnitInfo(id).crew) == had - 1, "a killed soldier is one fewer in that admiral's unit")
 	if seen:
-		var who: Node = seen[0]
+		var who: Node = seen.filter(func(n: Node) -> bool: return not team.call(int(n.get_meta("unit"))).is_empty())[0]
 		var unit := int(who.get_meta("unit"))
 		who.take_hit(1000000, who.global_position + Vector3(1, 0, 0), 0.0, "player")
 		await wait(2)
 		who.kill()
 		check(who.dead and gen.order.Ashore(int(site.island), now).all(func(e: Dictionary) -> bool: return int(e.id) != unit), "a killed officer is dead in the world order too")
+		view.refresh(player.global_position)
+		await wait(2)
+		check(not team.call(unit).is_empty(), "his soldiers don't vanish in front of you")
 	# A fortress: its vice-admiral is there on his fortress days.
 	var forts := 0
 	var held := 0

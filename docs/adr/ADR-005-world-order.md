@@ -81,6 +81,20 @@ Left simple on purpose: the escort is one ship (no formation of escorts), a brib
 - Officers stand in their building's yard on the days the time split puts them there; one killed there is dead in the order and the post is filled like any vacancy.
 - Each of the 7 sea-going classes looks different (data/assets.json: other model, `stretch`, `gun_decks`).
 
+### The audit (developer, 2026-12-08: "does simulation respect the adr?")
+
+Checked rule by rule against `Order.cs`, `data/order.json` and what the view draws. Fixed:
+
+- Officers now have their own soldiers behind them (yard) or with them (a lieutenant leads the town squad). Drawn numbers are small on purpose (`view.teams`, at most `yard_max` per yard): the real 20 / 40 / 200 / 1500 stay in the order. A killed soldier is one fewer in the unit.
+- A sea ruler who fell of age, in a fight, to an admiral or to you got no successor (only the two kinds of war gave one). Now any fall does.
+- Some captains held 2 islands: a vice-admiral now has 3-4 captains (inside "2-4"), so each keeps 0.5-1 island. `WorldGen.BUILDER` 6: older saves keep only the player.
+- Sea rulers stayed in their own waters; they now sail the world like medium and great crews.
+
+Still not built:
+
+- Vice-admirals don't leave to put down a rebellion (nothing in the world makes one against the Marines).
+- "10% of people know a given medium crew" is in the sim (`PersonKnows`), but no conversation brings up crews yet.
+
 ### Honour and posts for the player (developer, 2026-12-07)
 
 - The great-capture rule works for you too: capture a great pirate or a sea ruler yourself (board and beat them; sinking is not a capture), or your unit captures one, and you take the post above from its least honoured holder. Another officer's great capture can push you down the same way. It needs a post, so it starts at Lieutenant. As for everyone, it needs the holder to have less than twice your honour and never reaches Great Marine Commander.

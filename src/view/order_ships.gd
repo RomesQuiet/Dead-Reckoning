@@ -222,10 +222,10 @@ static func place(plan: Dictionary, now: float) -> Dictionary:
 
 # ---------------------------------------------------------------- Marines ashore
 
-## A squad of Marine soldiers walks the town of an island whose unit is ashore today ("land" days), and two guards
-## stand at every base, fortress or HQ you come near, with the officers who are there today in the yard (ADR-005:
-## a captain half his days, a vice-admiral nearly all of them, the admirals and the commander always at the HQ).
-## Bodies only near you; gone when you leave.
+## A lieutenant and his soldiers walk the town of an island on their "land" days, and two guards stand at every base,
+## fortress or HQ you come near, with the officers who are there today in the yard, each with his soldiers behind him
+## (ADR-005: a captain half his days, a vice-admiral nearly all of them, the admirals and the commander always at the
+## HQ). Bodies only near you; gone when you leave.
 func _squads_near(at: Vector3, now: float) -> void:
 	var gen := _gen()
 	var view: Dictionary = Order.cfg().view
@@ -238,26 +238,29 @@ func _squads_near(at: Vector3, now: float) -> void:
 		var t: Dictionary = isl.towns[0]
 		var spot := Vector2(t.pos[0], t.pos[1])
 		if spot.distance_to(here) < float(view.squad_range):
-			want["squad_%d" % e.id] = [spot, float(t.height), int(view.squad_size), e.officer.get("name", "")]
+			want["squad_%d" % e.id] = [spot, float(t.height), team_size(e) + (0 if e.player else 1), e]
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null:  # your soldiers come ashore with you
-		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, int(view.squad_size), ""]
+		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, int(view.squad_size), {}]
 	for isl: Dictionary in gen.world.islands:
 		for s: Dictionary in isl.get("sites", []):
 			var spot := Vector2(s.pos[0], s.pos[1]) + Vector2(s.dir[0], s.dir[1]) * float(s.radius) * 0.8
 			if s.kind != "shipyard" and spot.distance_to(here) < float(view.squad_range):
-				want["guard_%s_%d" % [s.type, int(s.island)]] = [spot, float(s.y), 2, ""]
+				want["guard_%s_%d" % [s.type, int(s.island)]] = [spot, float(s.y), 2, {}]
 				var out := Vector2(s.dir[0], s.dir[1])
 				var row := 0
-				for e: Dictionary in gen.order.Ashore(int(s.island), now):
-					if e.mode != s.kind:
-						continue
-					var side := (float((row + 1) / 2) * (1.0 if row % 2 == 1 else -1.0)) * 6.0  # (apart: long names must not run together)
+				var there: Array = gen.order.Ashore(int(s.island), now).filter(func(e: Dictionary) -> bool: return e.mode == s.kind)
+				var asked := 0
+				for e: Dictionary in there:
+					asked += team_size(e)
+				var scale := minf(1.0, float(view.yard_max) / maxf(asked, 1.0))  # one yard, only so many bodies
+				for e: Dictionary in there:
+					var side := (float((row + 1) / 2) * (1.0 if row % 2 == 1 else -1.0)) * 8.0  # (apart: long names must not run together)
 					var yard := Vector2(s.pos[0], s.pos[1]) + out * (float(s.radius) * 0.5 - float(row % 2) * 4.0) + out.orthogonal() * side
-					want["officer_%d" % e.id] = [yard, float(s.y), 1, e]
+					want["officer_%d" % e.id] = [yard, float(s.y), 1 + team_size(e, scale), e, out]
 					row += 1
 	for key: String in _squads.keys():
-		if not want.has(key):
+		if not want.has(key) and not _leaderless(key, here):
 			for n: Variant in _squads[key]:
 				if is_instance_valid(n) and not n.knocked_out:
 					n.queue_free()
@@ -274,23 +277,51 @@ func _squads_near(at: Vector3, now: float) -> void:
 			var npc := CHARACTER.instantiate()
 			npc.name = "Marine_%s_%d" % [key, k]
 			npc.stats = soldier(key, k, w[0], float(w[1]), false)
-			var unit: Dictionary = w[3] if w[3] is Dictionary else {}
-			if not unit.is_empty():  # an officer: known by rank and name, in the dark blue coat
+			var unit: Dictionary = w[3]
+			var officer: bool = k == 0 and not unit.is_empty() and not unit.player
+			var stand: Vector2 = w[0] + Vector2((k - 1.5) * 1.2, 2.0)
+			if w.size() > 4:  # in the yard: the officer in front, his soldiers four abreast behind him
+				stand = w[0]
+				if k > 0:
+					stand += -w[4] * 1.8 * float((k - 1) / 4 + 1) + w[4].orthogonal() * (float((k - 1) % 4) - 1.5) * 1.2
+				npc.stats.home = [stand.x, stand.y]
+			if officer:  # an officer: known by rank and name, in the dark blue coat
 				npc.stats.merge({"name": "%s %s" % [unit.label, unit.officer.name], "hidden_name": false, "faction_label": "Marine " + str(unit.label).to_lower(), "cloth": "#39508f", "color": "#f2c14e"}, true)
+			elif not unit.is_empty():
+				npc.stats.barks = {}  # ranks stand silent: a dozen speech bubbles bury the officer's name
 			if key.begins_with("squad"):
 				npc.stats.move_speed = march_speed(npc.stats.move_speed, k)
 			gen.add_child(npc)
-			npc.global_position = Vector3(w[0].x + (k - 1.5) * 1.2, float(w[1]) + 0.4, w[0].y + 2.0)
+			npc.global_position = Vector3(stand.x, float(w[1]) + 0.4, stand.y)
 			npc.faction = "navy"
 			npc.following = key == "mine"
-			if not unit.is_empty():  # as strong as when you meet them on their own deck (order_ship.arm_fighter)
+			if not officer and not unit.is_empty():
+				npc.set_meta("soldier_of", int(unit.id))
+			if officer:  # as strong as when you meet them on their own deck (order_ship.arm_fighter)
 				npc.set_meta("unit", int(unit.id))
 				npc.power = float(Order.fighters(int(unit.crew), float(unit.power))[1]) * 1.6
 				npc.weapon = Combat.npc_weapon("captain", str(npc.stats.name))
+				npc._update_label()
 			bodies.append(npc)
 		_squads[key] = bodies
 		if key.begins_with("squad"):
 			_legs[key] = [w[0], 0]
+
+
+## How many soldiers are drawn behind an officer: more for a higher post, fewer as the unit loses men. The unit's
+## real count (20 / 40 / 200 / 1500) stays in the order: drawing them all would stop the game.
+static func team_size(unit: Dictionary, scale: float = 1.0) -> int:
+	var full := float(Order.cfg().marines.posts[unit.post].crew)
+	if full <= 0.0:  # the commander leads admirals, not soldiers
+		return 0
+	return maxi(1, roundi(float(Order.cfg().view.teams[unit.post]) * scale * float(unit.crew) / full))
+
+
+## You killed their officer: his soldiers stay while you are there (the order no longer lists him).
+func _leaderless(key: String, here: Vector2) -> bool:
+	var first: Variant = _squads[key][0] if not _squads[key].is_empty() else null
+	return is_instance_valid(first) and first.dead and first.has_meta("unit") \
+		and Vector2(first.global_position.x, first.global_position.z).distance_to(here) < float(Order.cfg().view.squad_range)
 
 
 ## Town squads march: the leader walks the corners of a square round the town's middle, the others walk in the
