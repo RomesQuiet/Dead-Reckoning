@@ -1184,6 +1184,9 @@ func kill() -> void:
 	_died_minutes = get_node("/root/World").clock.minutes
 	_lie()
 	var player := _player()
+	if has_meta("unit"):  # a Marine officer: gone from the order too
+		var world_gen := get_tree().get_first_node_in_group("world_gen")
+		world_gen.order.OfficerKilled(int(get_meta("unit")), get_node("/root/World").clock.minutes)
 	player.asks.erase(id)  # nobody left to do the favour for
 	player.crew.erase(id)
 	following = false

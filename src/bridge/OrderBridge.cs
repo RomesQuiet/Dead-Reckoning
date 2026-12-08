@@ -175,6 +175,22 @@ public partial class OrderBridge : RefCounted
         return out_;
     }
 
+    public Array Ashore(int island, double minutes)
+    {
+        long day = (long)(minutes / 1440.0);
+        return new Array(_o.Ashore(island, day).Select(u => (Variant)UnitDict(u, day)));
+    }
+
+    /// <summary>An officer killed ashore: dead for good, the post is filled on the next day.</summary>
+    public void OfficerKilled(int id, double minutes)
+    {
+        var u = _o.UnitById(id);
+        if (u == null || u.Officer.Status != "alive" || u.Officer.Id == Sim.Order.PlayerId)
+            return;
+        u.Officer.Status = "dead";
+        _o.News.Add(new Sim.OrderNews { Island = u.Main, Minutes = minutes, Kind = "order", Text = $"{_o.C.Posts[u.Post].Label} {u.Officer.Name} of the Marines was killed." });
+    }
+
     Dictionary OfficerDict(Sim.Officer o) => o == null ? new Dictionary() : new Dictionary
     {
         { "id", o.Id }, { "name", o.Name }, { "title", o.Title }, { "epithet", o.Epithet }, { "female", o.Female }, { "age", (int)o.Age },

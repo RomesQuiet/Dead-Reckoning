@@ -20,6 +20,7 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
+- **Boat sizes and variety as in ADR-005; only the buildings in ADR-005 (no "barracks"); Marine officers in the Marine buildings** (2026-12-08). ✅
 - **Marines fight you for any bounty; brave people fight a killer instead of only carrying bodies away** (2026-12-07). ✅ Marines act on any bounty they have HEARD of (information rule).
 - **Fix: stuck on cliffs for ever; ground and rocks without a hitbox** (2026-12-07). ✅
 - **Map markers that show in the world; cheat teleport to them; see the Marine HQ, forts and barracks** (2026-12-07). ✅ They existed but vanished past 120 m. HQ and fortresses are now on every chart.

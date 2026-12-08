@@ -10,7 +10,7 @@ const Factions := preload("res://src/sim/factions.gd")
 const Asks := preload("res://src/sim/asks.gd")
 const HELP := """tp <place|number|next|prev|x z>   go there (islands: see 'places'); boat comes along
 tp flag [n]                 go to your waypoint (or to flag n on the map)
-tp hq | fort | barracks...  go to the nearest Marine place of that kind
+tp hq | fort | base         go to the nearest Marine place of that kind
 places                      list islands (number, name, ruler)
 reveal                      discover every island on the map
 coins <n>                   add coins      heal      full health + guard      god      toggle invulnerable
@@ -340,7 +340,7 @@ func _tp(args: Array) -> String:
 	if not site.is_empty():
 		var gate := Vector2(site.pos[0], site.pos[1]) + Vector2(site.dir[0], site.dir[1]) * float(site.radius) * 0.7  # in the yard, sea side
 		_tp([str(gate.x), str(gate.y)])
-		return "Teleported to the %s." % str(site.type).replace("_", " ")
+		return "Teleported to the %s." % {"hq": "Marine HQ", "fortress": "Marine fortress", "base": "Marine base", "shipyard": "shipyard"}[site.kind]
 	if args.size() == 2 and str(args[0]).is_valid_float() and str(args[1]).is_valid_float():
 		var spot := Vector2(float(args[0]), float(args[1]))
 		if gen.terrain:
@@ -362,7 +362,7 @@ func _tp(args: Array) -> String:
 	return "Teleported to %s." % place.name
 
 
-## The nearest Marine place of a kind (hq, fort, base, shipyard) or type (barracks, prison, star_fort...).
+## The nearest Marine place of a kind (hq, fort, base, shipyard) or layout (data/order.json sites).
 func _site(what: String) -> Dictionary:
 	var best := {}
 	var gen := _gen()

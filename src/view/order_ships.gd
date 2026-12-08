@@ -8,6 +8,7 @@ const OrderShip := preload("res://src/view/order_ship.gd")
 const SeaRoute := preload("res://src/sim/sea_route.gd")
 const Sailing := preload("res://src/sim/sailing.gd")
 const Order := preload("res://src/sim/order.gd")
+const Combat := preload("res://src/sim/combat.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const LOOP_OUT := 380.0  ## patrols and roaming crews circle this far off an island's coast
 const MARCH_RADIUS := 14.0
@@ -222,7 +223,9 @@ static func place(plan: Dictionary, now: float) -> Dictionary:
 # ---------------------------------------------------------------- Marines ashore
 
 ## A squad of Marine soldiers walks the town of an island whose unit is ashore today ("land" days), and two guards
-## stand at every base, fortress or HQ you come near. Bodies only near you; gone when you leave.
+## stand at every base, fortress or HQ you come near, with the officers who are there today in the yard (ADR-005:
+## a captain half his days, a vice-admiral nearly all of them, the admirals and the commander always at the HQ).
+## Bodies only near you; gone when you leave.
 func _squads_near(at: Vector3, now: float) -> void:
 	var gen := _gen()
 	var view: Dictionary = Order.cfg().view
@@ -244,6 +247,15 @@ func _squads_near(at: Vector3, now: float) -> void:
 			var spot := Vector2(s.pos[0], s.pos[1]) + Vector2(s.dir[0], s.dir[1]) * float(s.radius) * 0.8
 			if s.kind != "shipyard" and spot.distance_to(here) < float(view.squad_range):
 				want["guard_%s_%d" % [s.type, int(s.island)]] = [spot, float(s.y), 2, ""]
+				var out := Vector2(s.dir[0], s.dir[1])
+				var row := 0
+				for e: Dictionary in gen.order.Ashore(int(s.island), now):
+					if e.mode != s.kind:
+						continue
+					var side := (float((row + 1) / 2) * (1.0 if row % 2 == 1 else -1.0)) * 6.0  # (apart: long names must not run together)
+					var yard := Vector2(s.pos[0], s.pos[1]) + out * (float(s.radius) * 0.5 - float(row % 2) * 4.0) + out.orthogonal() * side
+					want["officer_%d" % e.id] = [yard, float(s.y), 1, e]
+					row += 1
 	for key: String in _squads.keys():
 		if not want.has(key):
 			for n: Variant in _squads[key]:
@@ -257,15 +269,24 @@ func _squads_near(at: Vector3, now: float) -> void:
 		var w: Array = want[key]
 		var bodies: Array = []
 		for k in int(w[2]):
+			if gen.has_node("Marine_%s_%d" % [key, k]):
+				continue  # still lying where you left them
 			var npc := CHARACTER.instantiate()
 			npc.name = "Marine_%s_%d" % [key, k]
 			npc.stats = soldier(key, k, w[0], float(w[1]), false)
+			var unit: Dictionary = w[3] if w[3] is Dictionary else {}
+			if not unit.is_empty():  # an officer: known by rank and name, in the dark blue coat
+				npc.stats.merge({"name": "%s %s" % [unit.label, unit.officer.name], "hidden_name": false, "faction_label": "Marine " + str(unit.label).to_lower(), "cloth": "#39508f", "color": "#f2c14e"}, true)
 			if key.begins_with("squad"):
 				npc.stats.move_speed = march_speed(npc.stats.move_speed, k)
 			gen.add_child(npc)
 			npc.global_position = Vector3(w[0].x + (k - 1.5) * 1.2, float(w[1]) + 0.4, w[0].y + 2.0)
 			npc.faction = "navy"
 			npc.following = key == "mine"
+			if not unit.is_empty():  # as strong as when you meet them on their own deck (order_ship.arm_fighter)
+				npc.set_meta("unit", int(unit.id))
+				npc.power = float(Order.fighters(int(unit.crew), float(unit.power))[1]) * 1.6
+				npc.weapon = Combat.npc_weapon("captain", str(npc.stats.name))
 			bodies.append(npc)
 		_squads[key] = bodies
 		if key.begins_with("squad"):

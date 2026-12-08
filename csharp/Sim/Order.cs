@@ -505,6 +505,10 @@ namespace Sim
             }
         }
 
+        /// <summary>The officers who are in their building on this island today (ADR-005's time split; not the player).</summary>
+        public IEnumerable<Unit> Ashore(int island, long day) => Units.Where(u => u.Officer.Status == "alive" && u.Officer.Id != PlayerId && u.To < 0
+            && ModeOf(u, day) is "base" or "fortress" or "hq" && WatersOf(u, day) == island);
+
         public Unit UnitById(int id) => Units.FirstOrDefault(x => x.Id == id);
         public Crew CrewById(int id) => Crews.FirstOrDefault(x => x.Id == id);
 

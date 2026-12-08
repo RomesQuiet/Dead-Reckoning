@@ -75,6 +75,12 @@ Developer: "implement better what isn't implemented" of this ADR. All numbers ar
 
 Left simple on purpose: the escort is one ship (no formation of escorts), a bribe lasts one day, crew officers don't age or die, the old navy patrol boat (`navy_patrol.gd`) takes no bribes.
 
+### Officers ashore, buildings, ship looks (developer, 2026-12-08)
+
+- The buildings are base, fortress, HQ and shipyard, nothing else: the 8 base layouts are all called "Marine base".
+- Officers stand in their building's yard on the days the time split puts them there; one killed there is dead in the order and the post is filled like any vacancy.
+- Each of the 7 sea-going classes looks different (data/assets.json: other model, `stretch`, `gun_decks`).
+
 ### Honour and posts for the player (developer, 2026-12-07)
 
 - The great-capture rule works for you too: capture a great pirate or a sea ruler yourself (board and beat them; sinking is not a capture), or your unit captures one, and you take the post above from its least honoured holder. Another officer's great capture can push you down the same way. It needs a post, so it starts at Lieutenant. As for everyone, it needs the holder to have less than twice your honour and never reaches Great Marine Commander.

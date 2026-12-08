@@ -536,6 +536,9 @@ func _draw_flags(font: Font, r: Rect2, player: Node) -> void:
 		_ask(font, tr("Flag %d") % (i + 1), at + Vector2(6, 6), 12, col, 92.0 if i == player.waypoint else 70.0)
 
 
+const SITE_NAMES := {"hq": "Marine HQ", "fortress": "Marine fortress", "base": "Marine base", "shipyard": "Shipyard"}  ## ADR-005: no other kinds of building (the 8 base shapes are all just bases)
+
+
 ## Marine places: the HQ and the fortresses are on every chart (the whole sea knows them); bases and shipyards
 ## only on islands you have been to.
 func _draw_sites(font: Font, r: Rect2, scale: float) -> void:
@@ -562,7 +565,7 @@ func _draw_sites(font: Font, r: Rect2, scale: float) -> void:
 				_c.draw_rect(Rect2(at - Vector2(size_px, size_px), Vector2(size_px, size_px) * 2.0), col)
 				_c.draw_rect(Rect2(at - Vector2(size_px, size_px), Vector2(size_px, size_px) * 2.0), Color(0.1, 0.05, 0.05, w), false, 1.5)
 			if view.mpp < 30.0:
-				_ask(font, tr(String(s.type).replace("_", " ").capitalize()), at + Vector2(8, 4), 12, Color(1, 1, 1, w), 85.0 if s.kind == "hq" else 58.0)
+				_ask(font, tr(SITE_NAMES[s.kind]), at + Vector2(8, 4), 12, Color(1, 1, 1, w), 85.0 if s.kind == "hq" else 58.0)
 
 
 func _visited_island(island_name: String) -> bool:

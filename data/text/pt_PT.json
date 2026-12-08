@@ -325,5 +325,9 @@
 	"Mastered": "Dominada",
 	"Points to spend: %d": "Pontos por gastar: %d",
 	"ability, %d stamina": "habilidade, %d de energia",
-	"Learned.": "Aprendida."
+	"Learned.": "Aprendida.",
+	"Marine HQ": "Quartel-general da Marinha",
+	"Marine fortress": "Fortaleza da Marinha",
+	"Marine base": "Base da Marinha",
+	"Shipyard": "Estaleiro"
 }

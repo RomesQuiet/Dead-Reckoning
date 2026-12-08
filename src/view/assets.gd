@@ -32,7 +32,8 @@ static func dress(node: Node3D, name: String, seed: int) -> Node3D:
 	var s := slot(name)
 	var model := scene.instantiate() as Node3D
 	model.name = "Model"
-	model.scale = Vector3.ONE * float(s.get("scale", 1.0)) * _fit(s, _bounds(model))
+	var stretch: Array = s.get("stretch", [1.0, 1.0])  # [width, height] against its length: a galleon is the same hull, fat and tall
+	model.scale = Vector3(float(stretch[0]), float(stretch[1]), 1.0) * float(s.get("scale", 1.0)) * _fit(s, _bounds(model))
 	model.position.y = float(s.get("y", 0.0))
 	model.rotation.y = deg_to_rad(float(s.get("yaw", 0.0)))
 	if s.get("center", false):  # packs whose origin isn't the keel's middle: put the middle of the hull at the node, its bottom at "y"
@@ -46,7 +47,51 @@ static func dress(node: Node3D, name: String, seed: int) -> Node3D:
 		for i in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(i, matte(mi.get_active_material(i)))
 	node.add_child(model)
+	if s.has("gun_decks"):
+		_gun_ports(node, model, name, int(s.gun_decks), float(s.length))
 	return model
+
+
+static var _ports := {}  ## slot -> where its gun ports go
+
+
+## Rows of black gun ports on both sides of a hull, so a line-of-battle ship reads as one. Each is set on the planks
+## found by looking sideways at the model there (nothing is drawn where there is no hull).
+static func _gun_ports(node: Node3D, model: Node3D, name: String, decks: int, length: float) -> void:
+	if not _ports.has(name):
+		var faces := PackedVector3Array()
+		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			faces.append_array((model.transform * _to_root(mi, model)) * mi.mesh.get_faces())
+		var found: Array[Vector3] = []
+		var each := int(length / 5.0)
+		for deck in decks:
+			var y := 0.9 + deck * length * 0.036
+			for k in each:
+				var z := lerpf(-0.28, 0.28, k / float(each - 1)) * length
+				for side: float in [-1.0, 1.0]:
+					var out := 0.0
+					for t in range(0, faces.size(), 3):
+						var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(side * length, y, z), Vector3(-side, 0, 0), faces[t], faces[t + 1], faces[t + 2])
+						if hit != null and (hit as Vector3).x * side > out and (hit as Vector3).x * side < length * 0.22:
+							out = (hit as Vector3).x * side
+					if out > 0.0:
+						found.append(Vector3(side * (out + 0.06), y, z))
+		_ports[name] = found
+	var port := BoxMesh.new()
+	port.size = Vector3(0.2, length * 0.018, length * 0.024)
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.04, 0.03, 0.03)
+	port.material = black
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = port
+	mm.instance_count = _ports[name].size()
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, _ports[name][i]))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "GunPorts"
+	mmi.multimesh = mm
+	model.add_sibling(mmi)
 
 
 ## Size fit: "height" (m, up) or "length" (m, the longest flat side) in the slot makes any pack's model the right size.
