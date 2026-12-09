@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **RESUME HERE (2026-12-09, first Windows run):** launched with `Godot_v4.6.3-stable_mono_win64.exe --path .` after `dotnet build GameSim.csproj`. C# packages are now vendored in `csharp/godotsharp` and `NuGet.config` points there (offline, macOS + Windows). .NET 8 SDK is user-local at `%USERPROFILE%\.dotnet`.
+
 - **RESUME HERE (2026-12-08, soldier teams + ADR-005 audit):** developer to check: `tp hq` (admirals with soldiers behind them), `tp fort` (vice-admiral and ~10), a town where a lieutenant patrols. OLD SAVES keep only your character (BUILDER 6). Not built: rebellions for vice-admirals, people talking about pirate crews. Not seen in a window: the yard with its teams, and its frame rate at the HQ.
 
 - **RESUME HERE (2026-12-08, ADR-005 officers, ships, building names):** developer to check: `tp hq` (commander + admirals in the yard), `tp fort` (vice-admiral), `tp base` (a captain about half the days); 7 ship classes at sea. NOTE: with a bounty they all attack you. Ships still share one model family (sloop, brig, warship, galleon, man-of-war): truly different warship models would need a new CC0 pack (developer's OK to download).
