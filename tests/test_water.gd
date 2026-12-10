@@ -229,8 +229,12 @@ func run() -> void:
 	var map: Control = root.find_child("MapScreen", true, false)
 	map._built_seed = -2  # (rebuild its per-world caches)
 	map.open()
-	map.close()
 	var isl_d: Dictionary = gen.world.islands[lake_isl]
+	for i in 1200:  # coasts are charted on a worker thread while the map is open
+		if not map._coast_of(isl_d.name).is_empty():
+			break
+		await process_frame
+	map.close()
 	var coast: PackedVector2Array = map._coast_of(isl_d.name)
 	var c := Vector2(isl_d.pos[0], isl_d.pos[1])
 	var dists := Array(coast).map(func(p: Vector2) -> float: return p.distance_to(c))

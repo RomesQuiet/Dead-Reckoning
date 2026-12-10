@@ -1,7 +1,7 @@
 {
 	"_doc": "3D asset slots (src/view/assets.gd). Each slot lists model files (.glb/.gltf, CC0 only, licence kept next to them in assets/models/<pack>/). Missing or empty = the blockout shape is drawn instead, so the game always runs. A thing picks one file by its own seed, so the same ship/tree always looks the same. scale/y/yaw fit a model to the blockout's size and facing. flora_<kind> slots replace plants (drawn as one MultiMesh per kind: the model's first mesh is used). height (m) or length (m, longest flat side) fit a model to the blockout's size automatically. Packs in use: Kenney Pirate Kit + Nature Kit (CC0, LICENSE.txt beside them).",
 	"slots": {
-		"ship_merchant": {
+		"ship_merchant": {"build": "merchant", "livery": "merchant", 
 			"files": [
 				"res://assets/models/quaternius_ships/sail_ship.fbx"
 			],
@@ -10,7 +10,7 @@
 			"center": true,
 			"yaw": 180.0
 		},
-		"ship_pirate": {
+		"ship_pirate": {"build": "sloop", "livery": "pirate", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-medium.glb",
 				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
@@ -19,7 +19,7 @@
 			"y": -0.4,
 			"yaw": 180.0
 		},
-		"ship_navy": {
+		"ship_navy": {"build": "brig", "livery": "navy", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
@@ -173,7 +173,7 @@
 			],
 			"length": 3.0
 		},
-		"boat_fishing": {
+		"boat_fishing": {"build": "dinghy", "livery": "fishing", 
 			"files": [
 				"res://assets/models/quaternius_ships/boat.fbx",
 				"res://assets/models/quaternius_ships/lifeboat.fbx",
@@ -193,7 +193,7 @@
 			"center": true,
 			"yaw": 180.0
 		},
-		"boat_player": {
+		"boat_player": {"build": "boat", "livery": "player", 
 			"files": [
 				"res://assets/models/quaternius_ships/boat_with_sail.fbx"
 			],
@@ -208,7 +208,7 @@
 			],
 			"height": 1.3
 		},
-		"pirate_sloop": {
+		"pirate_sloop": {"build": "sloop", "livery": "pirate", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-small.glb"
 			],
@@ -216,7 +216,7 @@
 			"y": -0.64,
 			"yaw": 180.0
 		},
-		"marine_sloop": {
+		"marine_sloop": {"build": "sloop", "livery": "navy", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-small.glb"
 			],
@@ -224,7 +224,7 @@
 			"y": -0.64,
 			"yaw": 180.0
 		},
-		"pirate_cutter": {
+		"pirate_cutter": {"build": "cutter", "livery": "pirate", 
 			"files": [
 				"res://assets/models/quaternius_ships/boat_with_sail.fbx"
 			],
@@ -233,7 +233,7 @@
 			"center": true,
 			"yaw": 180.0
 		},
-		"marine_cutter": {
+		"marine_cutter": {"build": "cutter", "livery": "navy", 
 			"files": [
 				"res://assets/models/quaternius_ships/boat_with_sail.fbx"
 			],
@@ -242,7 +242,7 @@
 			"center": true,
 			"yaw": 180.0
 		},
-		"pirate_brig": {
+		"pirate_brig": {"build": "brig", "livery": "pirate", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-medium.glb"
 			],
@@ -250,7 +250,7 @@
 			"y": -0.76,
 			"yaw": 180.0
 		},
-		"marine_brig": {
+		"marine_brig": {"build": "brig", "livery": "navy", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-medium.glb"
 			],
@@ -258,7 +258,7 @@
 			"y": -0.76,
 			"yaw": 180.0
 		},
-		"pirate_frigate": {
+		"pirate_frigate": {"build": "frigate", "livery": "pirate", 
 			"files": [
 				"res://assets/models/quaternius_ships/sail_ship.fbx"
 			],
@@ -267,7 +267,7 @@
 			"center": true,
 			"yaw": 180.0
 		},
-		"marine_frigate": {
+		"marine_frigate": {"build": "frigate", "livery": "navy", 
 			"files": [
 				"res://assets/models/quaternius_ships/sail_ship.fbx"
 			],
@@ -276,7 +276,7 @@
 			"center": true,
 			"yaw": 180.0
 		},
-		"pirate_warship": {
+		"pirate_warship": {"build": "warship", "livery": "pirate", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
 			],
@@ -285,7 +285,7 @@
 			"yaw": 180.0,
 			"gun_decks": 2
 		},
-		"marine_warship": {
+		"marine_warship": {"build": "warship", "livery": "navy", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
@@ -294,7 +294,7 @@
 			"yaw": 180.0,
 			"gun_decks": 2
 		},
-		"pirate_galleon": {
+		"pirate_galleon": {"build": "galleon", "livery": "pirate", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
 			],
@@ -306,7 +306,7 @@
 				1.2
 			]
 		},
-		"marine_galleon": {
+		"marine_galleon": {"build": "galleon", "livery": "navy", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],
@@ -318,7 +318,7 @@
 				1.2
 			]
 		},
-		"pirate_man_of_war": {
+		"pirate_man_of_war": {"build": "man_of_war", "livery": "pirate", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-pirate-large.glb"
 			],
@@ -327,7 +327,7 @@
 			"yaw": 180.0,
 			"gun_decks": 3
 		},
-		"marine_man_of_war": {
+		"marine_man_of_war": {"build": "man_of_war", "livery": "navy", 
 			"files": [
 				"res://assets/models/kenney_pirate/ship-large.glb"
 			],

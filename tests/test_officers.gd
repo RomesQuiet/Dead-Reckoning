@@ -70,11 +70,11 @@ func run() -> void:
 	var looks := {}
 	for id: String in ["sloop", "cutter", "brig", "frigate", "warship", "galleon", "man_of_war"]:
 		var s: Dictionary = Assets.slot("marine_" + id)
-		looks[str([s.files, s.get("stretch"), s.get("gun_decks")])] = true
+		looks[str([s.get("build"), s.get("livery"), s.get("length"), s.get("gun_decks")])] = true
 		var holder := Node3D.new()
 		main.add_child(holder)
 		var model: Node3D = Assets.dress(holder, "marine_" + id, 1)
-		var ports := holder.get_node_or_null("GunPorts")
+		var ports := holder.find_child("GunPorts", true, false)
 		if int(s.get("gun_decks", 0)) > 0:
 			check(model != null and ports != null and ports.multimesh.instance_count >= int(s.gun_decks) * 10, "%s has its gun decks (%d ports)" % [id, ports.multimesh.instance_count if ports else 0])
 		holder.free()

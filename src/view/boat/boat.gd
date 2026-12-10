@@ -2,7 +2,8 @@ extends CharacterBody3D
 ## Sailboat. While a driver is aboard: W = sail (wind-powered, or row if the wind is against you),
 ## S = row backwards, A/D = steer, Z/X = ease the sail out / pull it in (trim; pad LB/RB).
 ## Rules: src/sim/sailing.gd. Stats: data/boats/sloop.json. Wind: World autoload.
-## Physics height is locked (flat water); the model sits still on it (no bobbing: it confused navigation).
+## The physics body stays level on the flat sea; the model, the helm and you ride the waves (floating.gd).
+## A bigger ship is heavier: slower to gather way and to come about, she carries her way and slips to leeward.
 
 const WORLD_RADIUS := 100700.0  ## keep boats in the sea the islands are in (data/worldgen.json world_radius + margin)
 const Save := preload("res://src/sim/save.gd")
@@ -31,6 +32,9 @@ var _squall_damage := 0.0
 var _squall_said := 0.0
 var cheat_speed := 1.0  ## cheat console: multiplies sailing speed
 var _storm_said := 0.0
+var _yaw_rate := 0.0
+var _riders: Array = []  ## [node, where it stands on a level boat]: they move with the hull
+var _sails: Array = []
 var _wheel: Node3D
 var _wheel_angle := 0.0
 
@@ -38,13 +42,12 @@ var _wheel_angle := 0.0
 @onready var _float_height: float = global_position.y
 @onready var _model: Node3D = _make_model_pivot()
 @onready var _sail: Node3D = $Model/Sail
-@onready var _real_sail: Node3D = _find_real_sail()  # the pack's sail (null = blockout)
-@onready var _real_sail_home: Vector3 = _real_sail.position if _real_sail else Vector3.ZERO
 
 
 func _ready() -> void:
 	_base = stats.duplicate(true)
 	_make_wheel()
+	_find_sails()
 	preload("res://src/view/sky.gd").pane($Seat, Vector3(0.18, 0.24, 0.18), Vector3(0.7, 1.1, 0.6), true)  # your lantern
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
@@ -98,15 +101,14 @@ func _make_model_pivot() -> Node3D:
 	return pivot
 
 
-## The pack model's own sail (a node called Sail/sail inside the dressed "Model"): it swings round its own origin.
-func _find_real_sail() -> Node3D:
+## The model's sails (nodes called Sail... inside the dressed "Model") and the things that stand on its deck.
+func _find_sails() -> void:
 	var dressed := _model.get_node_or_null("Model")
-	if dressed == null:
-		return null
-	for n in dressed.find_children("*", "Node3D", true, false):
-		if String(n.name).to_lower().begins_with("sail"):
-			return n
-	return null
+	_sails = dressed.find_children("Sail*", "Node3D", true, false) if dressed else []
+	_riders = []
+	for n: Node3D in [seat, get_node_or_null("WheelPost"), _wheel]:
+		if n:
+			_riders.append([n, Transform3D(Basis.IDENTITY, n.position)])
 
 
 func forward_2d() -> Vector2:
@@ -134,12 +136,21 @@ func _physics_process(delta: float) -> void:
 		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle * cheat_speed * _seamanship()
 	elif throttle < 0.0:
 		target = throttle * stats.reverse_speed
-	_speed = move_toward(_speed, target, stats.acceleration * delta)
-	# Boats turn better when moving; keep a little turning so you can't get stuck.
-	rotate_y(steer * stats.turn_rate * delta * clampf(absf(_speed) / 4.0, 0.3, 1.0))
+	var weight := clampf(sqrt(7.0 / float(Order.ship(ship_class).length)), 0.35, 1.0)
+	var push: float = stats.acceleration * weight
+	if throttle >= 0.0 and absf(target) < absf(_speed):
+		push *= 0.6  # sails off, she carries her way and slows only by the water's drag
+	_speed = move_toward(_speed, target, push * delta)
+	# The rudder bites with way on; a hull takes a moment to start swinging and to stop.
+	var swing_rate: float = steer * stats.turn_rate * weight * clampf(absf(_speed) / 4.0, 0.3, 1.0)
+	_yaw_rate = move_toward(_yaw_rate, swing_rate, stats.turn_rate * 3.0 * weight * delta)
+	rotate_y(_yaw_rate * delta)
 
 	var speed_before := absf(_speed)
 	velocity = -global_basis.z * _speed  # stays flat on the water: no gravity
+	if driver:  # leeway: a wind on the beam slips her sideways a little
+		var side := global_basis.x
+		velocity += side * World.wind.dot(Vector2(side.x, side.z)) * 0.05 * absf(_speed)
 	move_and_slide()
 	# Hitting land/characters costs speed instead of keeping full throttle; hard hits damage the hull.
 	_speed = get_real_velocity().dot(-global_basis.z)
@@ -164,9 +175,14 @@ func _process(_delta: float) -> void:
 	_sail.rotation.y = swing
 	if _wheel:
 		_wheel_angle = lerpf(_wheel_angle, (Input.get_axis("move_right", "move_left") * 1.4) if driver else 0.0, clampf(_delta * 6.0, 0.0, 1.0))
-		_wheel.rotation.z = _wheel_angle
-	if _real_sail:  # the model's own sail swings round its mast
-		_real_sail.rotation.y = swing
+	for s: Node3D in _sails:  # each sail swings round its mast: yards less than a boom
+		s.rotation.y = swing * float(s.get_meta("swing", 1.0))
+	var dressed := _model.get_node_or_null("Model")
+	var motion: Transform3D = dressed.motion if dressed and "motion" in dressed else Transform3D.IDENTITY
+	for r: Array in _riders:
+		(r[0] as Node3D).transform = motion * (r[1] as Transform3D)
+	if _wheel:
+		_wheel.rotate_object_local(Vector3.BACK, _wheel_angle)
 
 
 ## The barrier: a cursed storm wall rings the sea (the fixed heart of the story: uncover why, spec §9).
@@ -237,24 +253,21 @@ func apply_class(cls: String, levels: Dictionary) -> void:
 		var box: BoxShape3D = col.shape.duplicate()
 		box.size = Vector3(maxf(2.8, length * 0.25), box.size.y, maxf(7.0, length * 0.85))
 		col.shape = box
-	var aft := maxf(1.75, length * 0.33)
-	var seat := get_node_or_null("Seat") as Node3D
-	if seat:
-		seat.position.z = aft + 0.55
-		seat.position.y = 0.3 + (0.0 if cls == "boat" else length * 0.03)
-	var wp := get_node_or_null("WheelPost") as Node3D
-	if wp:
-		wp.position.z = aft
-		wp.position.y = 0.55 + (0.0 if cls == "boat" else length * 0.03)
-	if _wheel:
-		_wheel.position = Vector3(0, 1.15 + (0.0 if cls == "boat" else length * 0.03), aft - 0.05)
 	var dressed := _model.get_node_or_null("Model")
 	if dressed:
 		_model.remove_child(dressed)
 		dressed.queue_free()
-	preload("res://src/view/assets.gd").dress(_model, "boat_player" if cls == "boat" else "pirate_" + cls, 0)
-	_real_sail = _find_real_sail()
-	_real_sail_home = _real_sail.position if _real_sail else Vector3.ZERO
+	var made: Node3D = preload("res://src/view/assets.gd").dress(_model, "boat_player" if cls == "boat" else "pirate_" + cls, 0)
+	var helm: Vector3 = made.get_meta("helm", Vector3(0, 0.3, 2.3)) if made else Vector3(0, 0.3, 2.3)
+	if cls == "boat":
+		helm = Vector3(0, 0.3, 2.3)
+	seat.position = helm
+	var wp := get_node_or_null("WheelPost") as Node3D
+	if wp:
+		wp.position = helm + Vector3(0, 0.25, -0.55)
+	if _wheel:
+		_wheel.position = helm + Vector3(0, 0.85, -0.6)
+	_find_sails()
 
 
 func hit(damage: int, _by_player: bool) -> void:

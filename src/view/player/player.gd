@@ -1491,6 +1491,10 @@ func _update_indoors(delta: float) -> void:
 	if _indoor_check_left > 0.0:
 		return
 	_indoor_check_left = 0.2
+	if _boat:  # a bigger ship, a camera further back: or you look out from inside her sails
+		_spring_arm.spring_length = maxf(_outdoor_arm, float(Order.ship(_boat.ship_class).length) * 0.6)
+	elif indoors == null:
+		_spring_arm.spring_length = _outdoor_arm
 	var house: Node3D = null if _boat else Errands.house_at(global_position)
 	var storey := 0 if house == null else maxi(0, floori((global_position.y - house.global_position.y + 0.6) / IslandBuilder.FLOOR_H))
 	if house == indoors and storey == indoor_storey:

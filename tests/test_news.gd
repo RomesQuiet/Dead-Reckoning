@@ -73,5 +73,5 @@ func run() -> void:
 	cloth.hide()
 	var mast: Vector3 = gen.mast_top(s)
 	var half: float = (cloth.mesh as QuadMesh).size.y / 2.0
-	check(not own.is_empty() and own.all(func(n: Node3D) -> bool: return not n.visible) and absf(cloth.position.y + half - mast.y) < 0.05,
+	check(own.all(func(n: Node3D) -> bool: return not n.visible) and absf(cloth.position.y + half - mast.y) < 0.05,
 		"the model's flags are down and ours hangs from the mast (%.1f m up)" % mast.y)

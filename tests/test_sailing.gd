@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## M1.8 sailing v2: wind + trim, bobbing (looks only), crash damage + sinking, docking.
+## M1.8 sailing v2: wind + trim, riding the waves (looks only), weight, crash damage + sinking, docking.
 
 const Sailing := preload("res://src/sim/sailing.gd")
 
@@ -47,12 +47,30 @@ func run() -> void:
 	check(d_down > d_up * 2.5, "5 s downwind: %.1f units, into the wind: %.1f units" % [d_down, d_up])
 	check(absf(boat.global_position.y + 0.3) < 0.001, "the physics hull stays exactly at water height (y=%.3f)" % boat.global_position.y)
 
-	# 3. Bobbing is looks only: the model moves, the body doesn't.
+	# 3. She rides the waves: the model heaves and the helm with it; the physics body stays level.
+	var Waves := load("res://src/sim/waves.gd")
+	Waves.state = 1.0
 	var ys := []
-	for i in 30:  # ~1 s of real time: the bob follows the clock, and headless frames can be very fast
+	var tilts := []
+	var model: Node3D = boat.get_node("Model/Model")
+	for i in 60:  # ~2 s of real time: the waves follow the clock, and headless frames can be very fast
 		await create_timer(0.03).timeout
-		ys.append(boat.get_node("Model").position.y)
-	check(ys.max() - ys.min() < 0.001, "the boat sits still on the water: no bobbing (it confused navigation) (range %.3f)" % (ys.max() - ys.min()))
+		Waves.state = 1.0
+		ys.append(model.position.y)
+		tilts.append(model.rotation.x)
+	check(ys.max() - ys.min() > 0.1 and tilts.max() - tilts.min() > 0.02, "in a rough sea she heaves %.2f m and pitches %.1f degrees" % [ys.max() - ys.min(), rad_to_deg(tilts.max() - tilts.min())])
+	check(absf(boat.seat.position.y - (model.motion * Vector3(0, 0.3, 2.3)).y) < 0.05 and absf(boat.global_position.y + 0.3) < 0.001, "the helm rides with the hull, the physics body doesn't move")
+	var w4: Array[Vector4] = Waves.uniforms(12.0)
+	check(absf(Waves.height(10.0, 20.0, w4)) <= (w4[0].z + w4[1].z + w4[2].z + w4[3].z) + 0.0001 and Waves.height(10.0, 20.0, w4) != Waves.height(30.0, 20.0, w4), "waves are bounded and differ from place to place")
+	# a heavy ship answers more slowly than a launch
+	await _place(Vector3(60, 0, -60), -PI / 2)
+	var small := await _sail(90)
+	boat.apply_class("frigate", {})
+	await _place(Vector3(60, 0, -60), -PI / 2)
+	var big := await _sail(90)
+	check(big < small * 0.75, "a frigate gathers way more slowly than the launch (%.1f against %.1f m in 1.5 s)" % [big, small])
+	boat.apply_class("boat", {})
+	boat.hull = stats.hull
 
 	# 4. Crash damage: ramming the island downwind hurts the hull; a slow bump doesn't.
 	await _place(Vector3(-45, 0, 0), -PI / 2)  # west of StartIsland (edge x=-30), heading +X downwind

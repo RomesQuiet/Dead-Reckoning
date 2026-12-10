@@ -25,6 +25,7 @@ const SeaRoute := preload("res://src/sim/sea_route.gd")
 const OrderShips := preload("res://src/view/order_ships.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
+const Waves := preload("res://src/sim/waves.gd")
 const TerrainCache := preload("res://src/view/terrain_cache.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this aren't drawn (dev Mac FPS)
@@ -119,6 +120,7 @@ func build_seed(seed: int) -> void:
 	_make_order(seed)
 	_living_minutes = -1.0
 	built_seed = seed
+	Waves.swell = float(posmod(seed, 628)) / 100.0
 	_loading("Raising the mountains and digging the rivers", 0.13)
 	TerrainCache.open(seed, WorldGen.BUILDER, world.islands)  # ground worked out before is not worked out again
 	terrain = TerrainView.new()
@@ -759,6 +761,7 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	_follow(player.global_position)
+	_sea(player.global_position, delta)
 	stream_props(Vector2(player.global_position.x, player.global_position.z), PROPS_PER_FRAME)
 	_word_left -= delta
 	if _word_left <= 0.0:
@@ -1125,6 +1128,31 @@ func _follow(p: Vector3) -> void:
 		wall.visible = Vector2(p.x, p.z).length() > 48000.0  # from far inside it only showed as odd pale panels in the fog
 
 
+## The state of the sea round you (rough in a wind and far from land, calm in harbour), and the waves' phase for
+## the water shader (ships read the same waves: floating.gd).
+var _shelter_left := 0.0
+var _open_water := 0.3
+
+
+func _sea(p: Vector3, delta: float) -> void:
+	_shelter_left -= delta
+	if _shelter_left <= 0.0 and world.has("islands"):
+		_shelter_left = 0.5
+		var gap := INF
+		for isl: Dictionary in world.islands:
+			gap = minf(gap, Vector2(p.x, p.z).distance_to(Vector2(isl.pos[0], isl.pos[1])) - float(isl.radius))
+		_open_water = lerpf(0.2, 1.0, smoothstep(40.0, 600.0, gap))
+		var hz := get_tree().get_first_node_in_group("hazards")
+		if hz and not hz.squall_at(Vector2(p.x, p.z)).is_empty():
+			_open_water += 0.6
+	Waves.state = move_toward(Waves.state, _open_water * lerpf(0.4, 1.0, World.wind.length()), delta * 0.15)
+	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
+	if water:
+		var mat := water.get_surface_override_material(0) as ShaderMaterial
+		if mat:
+			mat.set_shader_parameter("waves", Waves.uniforms())
+
+
 ## The barrier at the edge of the world: a dark wall of storm all round the sea (boat.gd pushes you back).
 func _make_storm_wall() -> void:
 	var wall := MeshInstance3D.new()
@@ -1169,8 +1197,8 @@ func _make_far_sea() -> void:
 	_far_sea.name = "FarSea"
 	_far_sea.mesh = st.commit()
 	var mat: ShaderMaterial = water.get_surface_override_material(0).duplicate()
-	mat.set_shader_parameter("wave_height", 0.0)
-	mat.set_shader_parameter("crest_color", mat.get_shader_parameter("water_color"))  # crests are per vertex: on huge triangles they smeared into bright streaks
+	mat.set_shader_parameter("waves", [Vector4(), Vector4(), Vector4(), Vector4()])
+	mat.set_shader_parameter("pattern", 0.0)  # (crests are per vertex: on huge triangles they smeared into bright streaks)
 	_far_sea.material_override = mat
 	_far_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_far_sea)
@@ -1310,6 +1338,9 @@ func mast_top(ship: Node3D) -> Vector3:
 	var model := ship.get_node_or_null("Model")
 	if model == null:
 		model = ship.get_node_or_null("Hull0")  # (a fleet's flagship)
+	var hull := model if model == null or "motion" in model else model.get_node_or_null("Model")
+	if hull and "motion" in hull:  # measured as if she lay level (floating.gd then moves the flag with her)
+		to_ship = (hull.motion as Transform3D).affine_inverse() * to_ship
 	for m: MeshInstance3D in (model if model else ship).find_children("*", "MeshInstance3D", true, false):
 		if m.mesh == null or not m.is_visible_in_tree():
 			continue

@@ -32,6 +32,7 @@
 - **NPC phrases less repetitive** (2026-12-10). ✅ Line pool (data/lines.json). Was: all generated people share `data/dialogue/stranger.json` (one text per state) and 2-3 barks per role (`data/worldgen.json`); with the AI blocked there is nothing else.
 - **Very good improvements to the graphics** (2026-12-10). ⏳ Announced; details to come from the developer.
 - **Very good improvements to the player's interaction with the world** (2026-12-10). ⏳ Announced; details to come.
+- **Realistic boats with real sea physics** (2026-12-10). ✅ Built: code-made ships (planked hulls, masts, sails, rigging, gun ports), swells the water draws and ships ride, bigger = heavier. To review.
 - **Solve Windows blocking the AI server** (2026-12-10). 🔶 Cause found (Smart App Control + unsigned llama.cpp files); fix on the dev PC is the developer's choice, release needs code signing (NEXT.md).
 - **Officers with their soldier teams, and the simulation must respect ADR-005** (2026-12-08). ✅ Teams built, 3 mismatches fixed; left: rebellions for vice-admirals, people talking about crews. See the audit in ADR-005.
 - **Boat sizes and variety as in ADR-005; only the buildings in ADR-005 (no "barracks"); Marine officers in the Marine buildings** (2026-12-08). ✅

@@ -57,7 +57,7 @@ static func _spot(seed: int, isl: Dictionary, i: int, kind: String, type: String
 		var dir := town_dir.rotated(a * turn)
 		var coast: Vector2 = WorldGen._coast(ground, c, dir, float(isl.radius))
 		var at: Vector2 = coast - dir * (r * (0.35 if kind == "shipyard" else 1.0) + (2.0 if kind == "shipyard" else 8.0))
-		if not _free(isl, at, r, kind):
+		if not _free(isl, at, r, kind) or (kind != "shipyard" and _wet(ground, at, r)):
 			continue
 		var h: float = ground.height(at.x, at.y)
 		if kind != "shipyard" and (h < 0.5 or h > 45.0):
@@ -66,6 +66,15 @@ static func _spot(seed: int, isl: Dictionary, i: int, kind: String, type: String
 		return {"kind": kind, "type": type, "pos": [at.x, at.y], "dir": [dir.x, dir.y], "y": y, "radius": r, "island": i,
 			"pier": [at.x + dir.x * (r + 30.0), at.y + dir.y * (r + 30.0)]}
 	return {}
+
+
+## A river or a lake anywhere on the spot (its buildings would stand in the water).
+static func _wet(ground: RefCounted, at: Vector2, r: float) -> bool:
+	for k in 17:
+		var p := at if k == 16 else at + Vector2.from_angle(TAU * k / 16.0) * r * (1.0 if k % 2 == 0 else 0.55)
+		if ground.water_at(p.x, p.y) > -0.39:
+			return true
+	return false
 
 
 static func _free(isl: Dictionary, at: Vector2, r: float, kind: String) -> bool:

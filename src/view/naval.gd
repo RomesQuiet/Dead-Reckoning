@@ -123,6 +123,7 @@ func board(p: Node3D) -> bool:
 func _grapple(p: Node3D, s: Node3D) -> void:
 	var boat: Node3D = p._boat
 	s.hold_still(true)
+	s.set_meta("calm", true)  # grappled: she lies steady while you fight on her deck
 	var deck := StaticBody3D.new()
 	deck.name = "BoardingDeck"
 	_world().add_child(deck)
@@ -227,6 +228,8 @@ func _end_fight(won: bool) -> void:
 			gen._despawn(row)  # home with what happened in their memory: they'll talk about it
 		else:
 			n.queue_free()
+	if is_instance_valid(fight.ship):
+		fight.ship.remove_meta("calm")
 	fight.deck.queue_free()
 	var boat: Node3D = fight.boat
 	fight = {}

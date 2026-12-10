@@ -3,6 +3,7 @@ extends RefCounted
 ## dress(): a model added to a node (its blockout meshes hidden). mesh(): a model's first mesh, for MultiMeshes.
 
 const Data := preload("res://src/sim/data.gd")
+const ShipModel := preload("res://src/view/ship_model.gd")
 static var _slots: Dictionary = {}
 static var _loaded := false
 static var _meshes := {}
@@ -23,6 +24,14 @@ static func files(name: String) -> Array:
 ## Puts slot `name`'s model (picked by `seed`) on `node` and hides the blockout meshes already there.
 ## Returns the model, or null (no model: the blockout stays).
 static func dress(node: Node3D, name: String, seed: int) -> Node3D:
+	if slot(name).has("build"):  # a sailing ship built in code (ship_model.gd)
+		var s2 := slot(name)
+		var made: Node3D = ShipModel.make(String(s2.build), float(s2.get("length", 12.0)), String(s2.get("livery", "pirate")), int(s2.get("gun_decks", 0)))
+		for c in node.get_children():
+			if c is MeshInstance3D:
+				c.visible = false
+		node.add_child(made)
+		return made
 	var list := files(name)
 	if list.is_empty():
 		return null
@@ -47,51 +56,7 @@ static func dress(node: Node3D, name: String, seed: int) -> Node3D:
 		for i in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(i, matte(mi.get_active_material(i)))
 	node.add_child(model)
-	if s.has("gun_decks"):
-		_gun_ports(node, model, name, int(s.gun_decks), float(s.length))
 	return model
-
-
-static var _ports := {}  ## slot -> where its gun ports go
-
-
-## Rows of black gun ports on both sides of a hull, so a line-of-battle ship reads as one. Each is set on the planks
-## found by looking sideways at the model there (nothing is drawn where there is no hull).
-static func _gun_ports(node: Node3D, model: Node3D, name: String, decks: int, length: float) -> void:
-	if not _ports.has(name):
-		var faces := PackedVector3Array()
-		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			faces.append_array((model.transform * _to_root(mi, model)) * mi.mesh.get_faces())
-		var found: Array[Vector3] = []
-		var each := int(length / 5.0)
-		for deck in decks:
-			var y := 0.9 + deck * length * 0.036
-			for k in each:
-				var z := lerpf(-0.28, 0.28, k / float(each - 1)) * length
-				for side: float in [-1.0, 1.0]:
-					var out := 0.0
-					for t in range(0, faces.size(), 3):
-						var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(side * length, y, z), Vector3(-side, 0, 0), faces[t], faces[t + 1], faces[t + 2])
-						if hit != null and (hit as Vector3).x * side > out and (hit as Vector3).x * side < length * 0.22:
-							out = (hit as Vector3).x * side
-					if out > 0.0:
-						found.append(Vector3(side * (out + 0.06), y, z))
-		_ports[name] = found
-	var port := BoxMesh.new()
-	port.size = Vector3(0.2, length * 0.018, length * 0.024)
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0.04, 0.03, 0.03)
-	port.material = black
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = port
-	mm.instance_count = _ports[name].size()
-	for i in mm.instance_count:
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, _ports[name][i]))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "GunPorts"
-	mmi.multimesh = mm
-	model.add_sibling(mmi)
 
 
 ## Size fit: "height" (m, up) or "length" (m, the longest flat side) in the slot makes any pack's model the right size.
