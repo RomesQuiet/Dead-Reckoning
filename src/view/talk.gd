@@ -62,8 +62,12 @@ static func standing(npc: Node) -> String:
 	return "rep_good" if best >= 10.0 else ""
 
 
+static func _t(s: String) -> String:
+	return str(TranslationServer.translate(s))
+
+
 static func line(npc: Node, kind: String) -> String:
-	var out := Chatter.pick(pool(kind), context(npc), randf())
+	var out := _t(Chatter.pick(pool(kind), context(npc), randf()))
 	var time: String = Dialogue.template_vars("", npc.memory, _node(npc, "World").clock.hour(), "").time_of_day
 	return out.replace("{time_of_day}", TranslationServer.translate(time))
 
@@ -139,13 +143,13 @@ static func _town(box: Node, npc: Node) -> void:
 	var out := line(npc, kind)
 	var town: Dictionary = gen.town_at(npc.global_position) if gen else {}
 	if town.get("name", "") != "":
-		out = "This is %s. %s" % [town.name, out]
+		out = _t("This is %s. %s") % [town.name, out]
 	_answer(box, npc, out)
 
 
 static func _news(box: Node, npc: Node) -> void:
 	var out := news(npc)
-	_answer(box, npc, out if out != "" else "Nothing worth the breath, today.")
+	_answer(box, npc, out if out != "" else _t("Nothing worth the breath, today."))
 
 
 ## Directions: people know their own island.
@@ -158,11 +162,11 @@ static func _where(box: Node, npc: Node, what: String) -> void:
 		if best == null or n.global_position.distance_to(npc.global_position) < best.global_position.distance_to(npc.global_position):
 			best = n
 	if best == npc:
-		_answer(box, npc, "You're looking at the trader. Ask me to trade.")
+		_answer(box, npc, _t("You're looking at the trader. Ask me to trade."))
 	elif best == null or gen == null or best.global_position.distance_to(npc.global_position) > 3000.0:
-		_answer(box, npc, "Not round here, as far as I know.")
+		_answer(box, npc, _t("Not round here, as far as I know."))
 	else:
-		var name := "The dock" if what == "dock" else "The trader"
+		var name := _t("The dock" if what == "dock" else "The trader")
 		_answer(box, npc, "%s? %s." % [name, _upper_first(gen.directions(npc.global_position, best.global_position))])
 
 
