@@ -50,7 +50,8 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 		_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
 		_slider(parent, translate.call("Music volume"), 0.0, 1.0, "music_volume")
 	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
-		for row: Array in [["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"], ["window_mode", "Window"], ["resolution_3d", "3D resolution"],
+		for row: Array in [["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["anti_aliasing", "Smooth edges"],
+				["fov", "Field of view"], ["ui_size", "Text and buttons"], ["show_fps", "Show frame rate"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"],
 				["shadows", "Shadows"], ["view_distance", "View distance"], ["people_distance", "People drawn within"], ["effects", "Effects"]]:
 			var opts: Variant = Settings.GRAPHICS[row[0]]
 			var vals: Array = opts.keys() if opts is Dictionary else opts

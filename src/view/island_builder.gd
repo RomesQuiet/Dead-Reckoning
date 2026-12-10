@@ -23,6 +23,19 @@ func _ready() -> void:
 var on_progress := Callable()  ## optional: called with 0..1 while building (the loading bar)
 
 
+var into: Node = null  ## where built props go (null = straight under this node). world_gen builds them aside, merges,
+## then adds the result: taking 14,000 merged boxes back out of the live scene was a quarter of the loading time
+
+
+func _put(node: Node) -> void:
+	(into if into else self).add_child(node)
+
+
+func _last_built() -> Node:
+	var holder: Node = into if into else self
+	return holder.get_child(holder.get_child_count() - 1)
+
+
 func build(props: Array) -> void:
 	var done := 0
 	for p: Dictionary in props:
@@ -31,7 +44,7 @@ func build(props: Array) -> void:
 			on_progress.call(float(done) / props.size())
 		if p.type == "dock":  # a lantern at the sea end of every dock
 			_dock(p)
-			var dock := get_child(get_child_count() - 1) as Node3D
+			var dock := _last_built() as Node3D
 			var end := Vector2(p.from[0], p.from[1]).distance_to(Vector2(p.to[0], p.to[1])) / 2.0 - 0.4
 			_box(dock, Vector3(0.12, 1.9, 0.12), Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP + 0.95, end), "#3a2a1a", false)
 			SkyView.pane(dock, Vector3(0.3, 0.35, 0.3), Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP + 2.05, end), true)
@@ -42,7 +55,7 @@ func build(props: Array) -> void:
 			"house", "stall":
 				_house(p)
 				if p.type == "house":
-					_lights(get_child(get_child_count() - 1), p)
+					_lights(_last_built(), p)
 			"tower":
 				_tower(p)
 			"board":
@@ -332,7 +345,7 @@ func _path(p: Dictionary) -> void:
 	var b := Vector3(p.to[0], p.get("y2", p.get("y", 0.0)), p.to[1])  # y2: on a hill the street slopes
 	var node := Node3D.new()
 	node.name = "Path"
-	add_child(node)
+	_put(node)
 	node.position = (a + b) / 2.0
 	node.rotation.y = atan2(b.x - a.x, b.z - a.z)
 	node.rotation.x = -atan2(b.y - a.y, Vector2(b.x - a.x, b.z - a.z).length())
@@ -348,7 +361,7 @@ func _path(p: Dictionary) -> void:
 func _sign(p: Dictionary) -> void:
 	var node := Node3D.new()
 	node.name = p.name
-	add_child(node)
+	_put(node)
 	node.position = Vector3(p.pos[0], p.get("y", 0.0), p.pos[1])
 	node.rotation.y = deg_to_rad(p.get("rot", 0.0))
 	_box(node, Vector3(0.12, 2.6, 0.12), Vector3(0, 1.3, 0), "#5c3a1e", false)
@@ -426,7 +439,7 @@ func _shipyard(p: Dictionary) -> void:
 	yard.name = p.name
 	yard.length = float(p.get("length", 26.0))
 	yard.island = int(p.get("island", -1))
-	add_child(yard)
+	_put(yard)
 	yard.position = Vector3(p.pos[0], p.y, p.pos[1])
 	SiteStyle.yard(self, yard)
 	yard.rotation.y = deg_to_rad(p.get("rot", 0.0))
@@ -456,7 +469,7 @@ func _ramp(body: Node3D, vis: Node3D, low: Vector3, high: Vector3, w: float, col
 func _body(node_name: String, where: Vector3, yaw: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
-	add_child(body)
+	_put(body)
 	body.position = where
 	body.rotation.y = yaw
 	return body
@@ -494,33 +507,74 @@ static var _merged := {}  ## [material, shadows, parts] -> one mesh: identical h
 
 ## One draw call per material per node instead of one per plank: a town was thousands of boxes. Only the plain
 ## unnamed pieces; anything with a name, a group (lamps), children or hidden stays as it was.
+const DETAIL_SIZE := 1.3  ## metres: a plain box smaller than this is detail (world_gen draws it only near)
+
+
 func merge_boxes(node: Node) -> void:
 	var batches := {}
 	for c: Node in node.get_children():
 		var m := c as MeshInstance3D
 		if m and m.visible and m.material_override and m.get_child_count() == 0 and m.get_groups().is_empty() \
 				and str(m.name).begins_with("@") and m.mesh.get_surface_count() == 1:
-			batches.get_or_add([m.material_override, m.cast_shadow], []).append(m)
+			var box := m.mesh.get_aabb().size
+			var fine := maxf(box.x, maxf(box.y, box.z)) < DETAIL_SIZE  # trim, shutters, jars: batched apart so they can stop early
+			batches.get_or_add([m.material_override, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if fine else m.cast_shadow, fine], []).append(m)
 		else:
 			merge_boxes(c)
 	for key: Array in batches:
 		var parts: Array = batches[key]
 		if parts.size() < 2:
+			if key[2]:
+				(parts[0] as MeshInstance3D).set_meta("fine", true)
+				(parts[0] as MeshInstance3D).cast_shadow = key[1]
 			continue
 		var id: Array = key + parts.map(func(m: MeshInstance3D) -> Array: return [m.mesh, m.transform])
 		if not _merged.has(id):
-			var st := SurfaceTool.new()
-			for m: MeshInstance3D in parts:
-				st.append_from(m.mesh, 0, m.transform)
-			_merged[id] = st.commit()
+			_merged[id] = _joined(parts)
 		var one := MeshInstance3D.new()
 		one.mesh = _merged[id]
 		one.material_override = key[0]
 		one.cast_shadow = key[1]
+		if key[2]:
+			one.set_meta("fine", true)
 		node.add_child(one)
 		for m: MeshInstance3D in parts:
 			node.remove_child(m)
 			m.free()
+
+
+## The parts as one surface. (Each shared primitive is read from the graphics card once: SurfaceTool.append_from
+## read it again for every part, a good share of the time a town took to build.)
+static var _arrays := {}  ## mesh -> its surface arrays
+
+
+static func _joined(parts: Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var index := PackedInt32Array()
+	for m: MeshInstance3D in parts:
+		if not _arrays.has(m.mesh):
+			_arrays[m.mesh] = m.mesh.surface_get_arrays(0)
+		var a: Array = _arrays[m.mesh]
+		var base := verts.size()
+		verts.append_array(m.transform * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		normals.append_array(Transform3D(m.transform.basis.orthonormalized(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+		uvs.append_array(a[Mesh.ARRAY_TEX_UV])
+		var from: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var n := index.size()
+		index.resize(n + from.size())
+		for i in from.size():
+			index[n + i] = base + from[i]
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_TEX_UV] = uvs
+	out[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return mesh
 
 
 ## The one shared copy of a primitive mesh or shape with these exact settings (anything else is kept as it is).

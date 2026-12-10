@@ -113,7 +113,10 @@ static func yard(b: Node3D, body: Node3D) -> void:
 
 
 ## Inside the ground floor: a rug, a hearth, shelves with jars, stools, a hanging lantern. Against the walls, looks only.
-static func interior(b: Node3D, body: Node3D, half: Vector3, name: String) -> void:
+static func interior(b: Node3D, house: Node3D, half: Vector3, name: String) -> void:
+	var body := Node3D.new()  # its own node: drawn only near (world_gen.INDOOR_RANGE)
+	body.name = "Inside"
+	house.add_child(body)
 	var wall_x := half.x - 0.3
 	var rug: String = ["#8a3b32", "#35597a", "#6a7a3a", "#7a5a8a", "#a0702f"][_pick(name, "rug", 5)]
 	b._box(body, Vector3(minf(half.x, 2.4), 0.02, minf(half.z, 1.8)), Vector3(0, 0.11, 0.4), rug, false)

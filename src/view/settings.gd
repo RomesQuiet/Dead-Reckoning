@@ -21,11 +21,20 @@ const SHADOWS := {"high": 100.0, "low": 50.0, "off": 0.0}  ## how far the sun's 
 const VIEW_DISTANCES := {"normal": 1.0, "near": 0.5, "far": 1.5}  ## x the distant ground rings and sea traffic range
 const PEOPLE_DISTANCES := {"normal": 35.0, "near": 22.0, "far": 60.0}  ## metres people are drawn and animated
 const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray is drawn and simulated
+## Screen and picture (2026-12-10, developer: "graphics settings like resolution"). "auto" keeps the window as it is.
+const RESOLUTIONS := {"auto": Vector2i.ZERO, "1280x720": Vector2i(1280, 720), "1600x900": Vector2i(1600, 900), "1920x1080": Vector2i(1920, 1080),
+	"2560x1440": Vector2i(2560, 1440), "3840x2160": Vector2i(3840, 2160)}
+const ANTI_ALIASING := {"off": Viewport.MSAA_DISABLED, "2x": Viewport.MSAA_2X, "4x": Viewport.MSAA_4X, "8x": Viewport.MSAA_8X}  ## smooths jagged edges
+const FOVS := {"75": 75.0, "60": 60.0, "70": 70.0, "85": 85.0, "95": 95.0}  ## how wide the camera sees (degrees)
+const UI_SIZES := {"100%": 1.0, "80%": 0.8, "90%": 0.9, "115%": 1.15, "130%": 1.3}
+const SHOW_FPS := ["off", "on"]
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
-	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal"}
+	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal",
+	"resolution": "auto", "anti_aliasing": "off", "fov": "75", "ui_size": "100%", "show_fps": "off"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
-	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS}
+	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS,
+	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS}
 
 ## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
 ## asks first (src/view/menu/menu_ui.gd world_rows). Each save brings its own back (save_game.gd).
@@ -127,6 +136,7 @@ func apply() -> void:
 		if (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN) != full:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
 	if is_inside_tree():
+		_apply_screen()
 		var scale := float(RENDER_SCALES[values.resolution_3d])
 		if scale == 0.0:  # auto: a Retina screen has 4x the pixels; draw the 3D at the normal size (menus stay sharp)
 			scale = 1.0 / maxf(DisplayServer.screen_get_scale(), 1.0)
@@ -137,6 +147,41 @@ func apply() -> void:
 		apply_scene()
 
 
+var _fps: Label
+var _sized := ""  ## the resolution last given to the window (so other changes don't move it)
+
+
+func _apply_screen() -> void:
+	var root := get_tree().root
+	root.msaa_3d = ANTI_ALIASING[values.anti_aliasing]
+	root.content_scale_factor = UI_SIZES[values.ui_size]
+	var size: Vector2i = RESOLUTIONS[values.resolution]
+	var windowed: bool = values.window_mode == "windowed" and DisplayServer.get_name() != "headless"
+	if windowed and size != Vector2i.ZERO and _sized != values.resolution:
+		var screen := DisplayServer.window_get_current_screen()
+		var room := DisplayServer.screen_get_usable_rect(screen)
+		DisplayServer.window_set_size(size.min(room.size))
+		DisplayServer.window_set_position(room.position + (room.size - size.min(room.size)) / 2)
+	_sized = values.resolution if windowed else ""
+	if values.show_fps == "on" and _fps == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 100
+		add_child(layer)
+		_fps = Label.new()
+		_fps.theme = root.theme
+		_fps.theme_type_variation = "CornerTag"
+		_fps.position = Vector2(14, 140)
+		layer.add_child(_fps)
+	if _fps:
+		_fps.visible = values.show_fps == "on"
+	set_process(values.show_fps == "on")
+
+
+func _process(_delta: float) -> void:
+	if _fps and _fps.visible:
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+
+
 ## The settings that live on the running scene's nodes (the sun's shadows). Also called when a world's scene starts.
 func apply_scene(scene: Node = null) -> void:
 	if scene == null:
@@ -145,6 +190,10 @@ func apply_scene(scene: Node = null) -> void:
 	if sun == null and is_inside_tree():  # (a world loaded under another scene: tests, the new-world screen)
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		sun = gen.get_parent().get_node_or_null("Sun") as DirectionalLight3D if gen else null
+	var player := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	var camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D if player else null
+	if camera:
+		camera.fov = FOVS[values.fov]
 	if sun:
 		var reach: float = SHADOWS[values.shadows]
 		sun.shadow_enabled = reach > 0.0

@@ -19,7 +19,11 @@ void vertex() {
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
+// (flat ground needs one look-up, not three; only slopes get the three-sided kind)
 vec3 tri(sampler2D t, vec3 w, float scale) {
+	if (abs(wnor.y) > 0.93) {
+		return textureGrad(t, w.xz * scale, dFdx(w.xz * scale), dFdy(w.xz * scale)).rgb;
+	}
 	vec3 b = pow(abs(wnor), vec3(4.0));
 	b /= b.x + b.y + b.z;
 	return texture(t, w.zy * scale).rgb * b.x + texture(t, w.xz * scale).rgb * b.y + texture(t, w.xy * scale).rgb * b.z;
@@ -33,8 +37,17 @@ void fragment() {
 	float ws = clamp(1.0 - z, 0.0, 1.0);
 	float wg = clamp(1.0 - abs(z - 1.0), 0.0, 1.0);
 	float wr = clamp(z - 1.0, 0.0, 1.0);
-	vec3 rock = tri(rock_tex, wpos, tiles_per_m * 0.6);
-	vec3 tex = tri(sand_tex, wpos, tiles_per_m) * boost.x * ws + tri(grass_tex, wpos, tiles_per_m) * boost.y * wg + rock * boost.z * wr;
+	// only the textures this spot actually shows are read
+	vec3 tex = vec3(0.0);
+	if (ws > 0.0) {
+		tex += tri(sand_tex, wpos, tiles_per_m) * boost.x * ws;
+	}
+	if (wg > 0.0) {
+		tex += tri(grass_tex, wpos, tiles_per_m) * boost.y * wg;
+	}
+	if (wr > 0.0) {
+		tex += tri(rock_tex, wpos, tiles_per_m * 0.6) * boost.z * wr;
+	}
 	float grain = dot(tex, vec3(0.333)); // texture as brightness only
 	vec3 color = grain * COLOR.rgb;
 
@@ -42,14 +55,17 @@ void fragment() {
 	float patch = texture(noise_tex, wpos.xz * 0.017 + vec2(0.37, 0.11)).r; // ~60 m: bare earth
 	float fine = texture(noise_tex, wpos.xz * 0.11).r; // a few metres: breaks up the repeating squares
 
-	vec3 pebbles = tri(gravel_tex, wpos, tiles_per_m * 0.8);
-	float pebble = dot(pebbles, vec3(0.333)) * 2.2;
 	float earth = smoothstep(0.58, 0.72, patch + (fine - 0.5) * 0.3) * wg;
-	color = mix(color, pebble * mix(COLOR.rgb, vec3(0.30, 0.21, 0.13), 0.7), earth * 0.8);
+	if (earth > 0.01) {
+		float pebble = dot(tri(gravel_tex, wpos, tiles_per_m * 0.8), vec3(0.333)) * 2.2;
+		color = mix(color, pebble * mix(COLOR.rgb, vec3(0.30, 0.21, 0.13), 0.7), earth * 0.8);
+	}
 
 	float steep = (1.0 - smoothstep(0.68, 0.84, wnor.y + (fine - 0.5) * 0.12)) * (1.0 - ws);
-	float stone = dot(rock, vec3(0.333)) * boost.z;
-	color = mix(color, stone * mix(vec3(0.30, 0.27, 0.24), COLOR.rgb, 0.3), steep);
+	if (steep > 0.01) {
+		float stone = dot(tri(rock_tex, wpos, tiles_per_m * 0.6), vec3(0.333)) * boost.z;
+		color = mix(color, stone * mix(vec3(0.30, 0.27, 0.24), COLOR.rgb, 0.3), steep);
+	}
 
 	color *= mix(0.55, 1.0, smoothstep(-0.3, 0.55, wpos.y)) + 0.45 * (1.0 - step(-0.5, wpos.y)); // wet sand at the tide line
 	color *= (0.84 + 0.32 * wide) * (0.9 + 0.2 * fine);

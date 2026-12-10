@@ -197,13 +197,25 @@ static func _hide(model: Node3D, part: String) -> void:
 
 
 ## Moves a rigged part's meshes (hair, eyebrows) onto `model`'s skeleton: they follow its bones.
-static var _heads := {}  ## base body path -> its head-and-neck-only mesh (cut once, shared)
+static var _heads := {}  ## base body path -> [the whole body mesh, its head-and-neck-only mesh] (cut once, shared)
+static var _parts := {}  ## [path, only] -> [[name, mesh, skin, transform]]
 
 
 static func _graft(model: Node3D, path: String, head_only := false, only := "") -> void:
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	if _parts.has([path, only]):  # taken from the file once: opening it for every person was slow
+		for p: Array in _parts[[path, only]]:
+			var copy := MeshInstance3D.new()
+			copy.name = p[0]
+			copy.mesh = p[1]
+			copy.skin = p[2]
+			copy.transform = p[3]
+			skel.add_child(copy)
+			copy.skeleton = NodePath("..")
+		return
 	if not ResourceLoader.exists(path):
 		return
+	var taken: Array = []
 	var part: Node = load(path).instantiate()
 	for m: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
 		if only != "" and not str(m.name).contains(only):
@@ -212,10 +224,12 @@ static func _graft(model: Node3D, path: String, head_only := false, only := "") 
 		m.owner = null
 		skel.add_child(m)
 		m.skeleton = NodePath("..")
-		if head_only and m.mesh.get_faces().size() > 9000 * 3:  # the whole body (12k tris): keep the head + neck only
-			if not _heads.has(path):
-				_heads[path] = _cut(m, HEAD_BONES)
-			m.mesh = _heads[path]
+		if head_only and not _heads.has(path) and m.mesh.get_faces().size() > 9000 * 3:  # the whole body (12k tris): keep the head + neck only
+			_heads[path] = [m.mesh, _cut(m, HEAD_BONES)]
+		if head_only and _heads.has(path) and _heads[path][0] == m.mesh:
+			m.mesh = _heads[path][1]
+		taken.append([m.name, m.mesh, m.skin, m.transform])
+	_parts[[path, only]] = taken
 	part.free()
 
 
