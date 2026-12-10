@@ -1188,6 +1188,8 @@ func interact(p: Node3D) -> bool:
 			_sign(best)
 		"notice":
 			notices(best.get_meta("island", ""))
+		"cannon":
+			p.land_gun.man(best)
 		"shipyard":
 			shipyard(best.get_meta("yard", ""))
 		"boatshop":
@@ -1255,6 +1257,8 @@ func prompt(p: Node3D) -> String:
 		match n.get_meta("kind"):
 			"boatshop":
 				return "Boats for sale"
+			"cannon":
+				return "" if p.land_gun.post else "Man the cannon"
 			"treasure":
 				return "Open the chest"
 			"thing":

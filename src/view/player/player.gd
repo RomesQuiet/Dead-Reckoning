@@ -100,6 +100,7 @@ var _dodge_cooldown_left: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
 var _rig: Rig  ## null if the model file is missing (then the capsule shows)
 var climb: RefCounted = preload("res://src/view/player/climbing.gd").new(self)  ## walls, cliffs, ship sides
+var land_gun: RefCounted = preload("res://src/view/player/land_gun.gd").new(self)  ## a cannon ashore you're at
 var coins: int = 0
 const Progression := preload("res://src/sim/progression.gd")
 var xp := 0  ## ADR-004 R1: experience from what you do; levels give stat points
@@ -201,7 +202,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("interact"):
-		if _boat:
+		if land_gun.post:
+			land_gun.leave()
+		elif _boat:
 			if not at_helm and _boat.deck.near_helm(position):
 				take_helm()
 			elif not at_helm and not _boat.deck.gun_near(position).is_empty():
@@ -546,6 +549,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if global_position.y < -65.0:
 		_respawn()  # fell off the world edge (the sea floor's backstop is at -60)
+		return
+	if land_gun.tick():
+		cam.h_offset += 1.6
+		cam.v_offset += 1.8
 		return
 	if climb.tick(delta):
 		return  # on a wall: climbing.gd moves you

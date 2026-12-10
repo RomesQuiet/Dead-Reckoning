@@ -134,7 +134,13 @@ func _house(p: Dictionary) -> void:
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
 	if p.type == "stall":
 		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true, "Plaster007")
-		Assets.dress(body, "stall", hash(p.name))  # a real market stall if a pack gives one
+		var stall: Node3D = Assets.dress(body, "stall", hash(p.name))  # a real market stall if a pack gives one
+		if stall:  # then its own shape is what stops you, not the blockout box round it
+			for c in body.get_children():
+				if c is CollisionShape3D:
+					body.remove_child(c)
+					c.free()
+			Assets.fit_collision(body, stall)
 		if posmod(hash([p.name, "sq"]), 2) == 0:  # a cart, lantern or bench beside it
 			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), Vector3(half_size(size).x + 1.2, 0.0, 0.0), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
 	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
@@ -312,6 +318,9 @@ func _bench(p: Dictionary) -> void:
 	for x: float in [-0.85, 0.85]:
 		_box(body, Vector3(0.12, 0.46, 0.4), Vector3(x, 0.23, 0), "#5c3a1e", false)
 		_box(body, Vector3(0.1, 0.5, 0.07), Vector3(x, 0.72, -0.22), "#5c3a1e", false)
+	var low := _box_shape(Vector3(1.9, 0.5, 0.46))
+	_shape(body, low, Vector3(0, 0.25, 0))
+	body.add_to_group("prop")
 	for x: float in [-0.45, 0.45]:
 		var seat := Node3D.new()
 		seat.name = "Seat"
@@ -471,9 +480,14 @@ func _pole(parent: Node3D, at: Vector3, h: float, key: String) -> Node3D:
 func _cannon(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], p.y, p.pos[1]), deg_to_rad(p.get("rot", 0.0)))
 	body.add_to_group("building")
-	if Assets.dress(body, "cannon", hash(p.name)) == null:
+	var model: Node3D = Assets.dress(body, "cannon", hash(p.name))
+	if model:
+		Assets.fit_collision(body, model)  # what you see is what stops you
+	else:
 		_box(body, Vector3(0.5, 0.5, 2.2), Vector3(0, 0.7, 0.4), "#2a2a2a", false)
-	_shape(body, _box_shape(Vector3(1.2, 1.2, 2.2)), Vector3(0, 0.6, 0.2))
+		_shape(body, _box_shape(Vector3(1.2, 1.2, 2.2)), Vector3(0, 0.6, 0.2))
+	body.add_to_group("interactable")  # E: man it (src/view/player/land_gun.gd)
+	body.set_meta("kind", "cannon")
 
 
 func _box_shape(size: Vector3) -> BoxShape3D:

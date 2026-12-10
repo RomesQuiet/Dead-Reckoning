@@ -200,3 +200,4 @@ Suggested order: O1, O3, O4 first (they change how every day plays).
 | S2 Climbing | climb walls, towers, cliffs, masts, hulls; ledges, leaps, stamina, mantle | next |
 | S3 Crews | every ship carries real named people who live, work, eat, talk aboard | after S2 |
 | S4 Boarding | anyone boards any ship (you and NPCs); fights on moving decks | after S3 |
+| S2b Hitboxes + land cannons (added 2026-12-10) | props collide with their own shape; cannons ashore: E to man, aim, fire; balls hit ground and people | done, needs review |

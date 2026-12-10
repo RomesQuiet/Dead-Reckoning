@@ -27,7 +27,11 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_age += delta
 	velocity.y -= GRAVITY * delta
+	var before := global_position
 	global_position += velocity * delta
+	if _hits_land(before):
+		queue_free()
+		return
 	for h in get_tree().get_nodes_in_group("hull"):  # untyped: a ship sunk this frame may be in the list, freed
 		if not is_instance_valid(h) or h.is_queued_for_deletion() or h == shooter:
 			continue
@@ -39,6 +43,33 @@ func _physics_process(delta: float) -> void:
 			return
 	if global_position.y < -1.0 or _age > LIFE:
 		queue_free()  # a splash: missed
+
+
+const BLAST := 3.0  ## metres round the impact that hurt
+
+
+## The ground, a wall or a person in the way: dust and splinters, and everyone close is hurt.
+func _hits_land(before: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(before, global_position, 1)
+	if shooter is CollisionObject3D:
+		q.exclude = [shooter.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and _age < 0.2 and "Wall" in String(hit.collider.name):
+		hit = {}  # a gun on a battery fires through the gap in its own parapet
+	var at: Vector3 = hit.position if not hit.is_empty() else global_position
+	if hit.is_empty():
+		var direct := false
+		for n: Node3D in get_tree().get_nodes_in_group("npc"):
+			if not n.knocked_out and _age > 0.15 and (n.global_position + Vector3.UP).distance_to(at) < 1.1:
+				direct = true
+				break
+		if not direct:
+			return false
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if not n.knocked_out and (n.global_position + Vector3.UP).distance_to(at) < BLAST:
+			n.take_hit(damage, at, 7.0, "player" if by_player else "cannon", true)
+	puff(get_parent(), at, Vector3.UP * 4.0, Color(0.5, 0.42, 0.3, 0.9), 1.1)
+	return true
 
 
 ## Starting velocity to land on `target` from `from` with a fixed level speed (solves the arc for the distance).

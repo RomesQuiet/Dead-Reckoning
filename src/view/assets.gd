@@ -161,13 +161,35 @@ static func place(parent: Node3D, name: String, seed: int, at: Vector3, yaw: flo
 	body.rotation.y = yaw
 	parent.add_child(body)
 	var model := dress(body, name, seed)
-	var box := _bounds(model)
-	box = Transform3D(Basis.IDENTITY.scaled(model.scale), model.position) * box
-	if box.size.length() > 0.01:
-		var shape := BoxShape3D.new()
-		shape.size = box.size
-		var col := CollisionShape3D.new()
-		col.shape = shape
-		col.position = box.get_center()
-		body.add_child(col)
+	if model:
+		fit_collision(body, model)
 	return body
+
+
+static var _hulls := {}  ## [mesh, transform] -> the shape (shared: thousands of props, a few dozen shapes)
+
+
+## The model's own triangles as the collider (developer, 2026-12-10: "refine the hitboxes"): you can walk between a
+## cart's wheels' sides and a lamp post blocks only where the post is. Scale is baked in (physics shapes can't stretch).
+static func fit_collision(body: Node3D, model: Node3D) -> void:
+	var parts: Array = model.find_children("*", "MeshInstance3D", true, false)
+	if model is MeshInstance3D:
+		parts.append(model)
+	for mi: MeshInstance3D in parts:
+		var xf := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != null and n != body:
+			if n is Node3D:
+				xf = n.transform * xf
+			n = n.get_parent()
+		var key := [mi.mesh, xf]
+		if not _hulls.has(key):
+			var faces := mi.mesh.get_faces()
+			for i in faces.size():
+				faces[i] = xf * faces[i]
+			var shape := ConcavePolygonShape3D.new()
+			shape.set_faces(faces)
+			_hulls[key] = shape
+		var col := CollisionShape3D.new()
+		col.shape = _hulls[key]
+		body.add_child(col)
