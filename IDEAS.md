@@ -187,3 +187,5 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 
 - 2026-12-10: "Refine the NPC's animation and actions even more, and add more docks where you can buy ships too." Done: benches, chats, evening dancing, work tools, nods, crouching; up to 3 extra docks per island, every dock sells ready boats.
 - 2026-12-10: "Install and activate the ponytail skill." Done: .claude/skills/ponytail (the skill text only, not the plugin).
+- 2026-12-10: "Are all the screenshots organized in the project folder (and repo)?" Done: one dated folder per day plus an index.
+- 2026-12-10: "Enhance the boat simulation: all of them are in the starter island, way too confusing." Done: 2 per island, spaced, 6 at most; the screen says what the ship in view is doing.

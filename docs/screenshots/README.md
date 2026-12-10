@@ -1,5 +1,7 @@
-# Screenshots (2026-12-05, alpha 0.5.0)
-Taken with `tests/probe_world.gd` (real generated world, AI off) and `tests/probe_farsea.gd`.
-01 arrival, 02 start town, 03 talking, 04 combat, 05 shop, 06 game menu, 14 city street, 15-17 revealed map and its zooms,
-18 river, 19 lake, 22 swimming, 24 sailing, 25 cannon reload, 26 far sea after the fix.
-30 title screen, 31-35 game menu pages (Journal, Bag, Character, Fame, System), 36-38 Settings screen (Interface, Game, Controls).
+﻿# Screenshots
+One folder per day (`tests/save_shots.ps1 <folder>` puts new ones there as JPG).
+
+- `2026-12-05/` - first tour of the generated world (PNG, with its own notes)
+- `2026-12-10/` - the file name starts with the subject: `anim_` animation and cloth, `hail_` captain and shipwright talk,
+  `land_` ground and grass, `life_` benches, tools and boat sellers, `map_` map page, `people_`, `settings_`,
+  `ships_` boats, `shot_` speech, `sites_` forts, stalls and yards, `town_` towns, `sea_` ship traffic

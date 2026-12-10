@@ -94,9 +94,12 @@ func _flag_line(gen: Node, player: Node) -> String:
 	if s == null:
 		return ""
 	var key: String = s.get_meta("flying")
+	var does := ""
+	if "plan" in s:  # what you can see it doing, and how far off
+		does = " - %s, %d m" % [{"loop": "patrolling", "moor": "at anchor", "route": "under way"}.get(s.plan.get("kind", ""), "under way"), int(s.global_position.distance_to(player.global_position))]
 	if player.flags_known.has(key):
-		return tr("Flag: %s") % gen.flag_name(key)
-	return tr("Unknown flag: %s") % preload("res://src/sim/flags.gd").describe(gen.flag_design(key))
+		return tr("Flag: %s") % gen.flag_name(key) + does
+	return tr("Unknown flag: %s") % preload("res://src/sim/flags.gd").describe(gen.flag_design(key)) + does
 
 
 func _process(delta: float) -> void:

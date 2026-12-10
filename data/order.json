@@ -110,6 +110,6 @@
 		"fighters_max": 6,
 		"_fighters_max": "a boarded crew fights you with at most this many at once, each carrying its share of the crew's power"
 	},
-	"view": {"sight": 1700.0, "order_ships_max": 10, "squad_size": 4, "squad_range": 160.0,
+	"view": {"sight": 1700.0, "order_ships_max": 6, "per_island": 2, "apart": 150.0, "squad_size": 4, "squad_range": 160.0,
 		"teams": {"lieutenant": 3, "captain": 5, "vice_admiral": 10, "admiral": 14, "commander": 0}, "yard_max": 16}
 }

@@ -1,7 +1,8 @@
 extends Node3D
 ## The world order you can see (ADR-005): the crews' and Marine units' ships near you, each where its day puts it
 ## (moored at a base / fortress / HQ pier or a town dock or a pirate cove, patrolling round its islands, or on a
-## voyage along a wind-aware sea route), nearest first, at most data/order.json view.order_ships_max. Also Marine
+## voyage along a wind-aware sea route), nearest first, at most data/order.json view.order_ships_max, and only
+## view.per_island of those hanging round one island, view.apart metres from each other (a crowd read as nonsense). Also Marine
 ## squads walking a town on their "land" days and guards at the bases you come near. Node "Generated/OrderShips".
 
 const OrderShip := preload("res://src/view/order_ship.gd")
@@ -56,9 +57,15 @@ func refresh(at: Vector3) -> void:
 		var pos: Vector2 = place(plan, now).pos
 		var d := pos.distance_to(here)
 		if d < float(view.sight):
-			wanted.append([d, e, plan])
+			wanted.append([d, e, plan, pos])
+	var shown := {}
+	for n: Node in get_tree().get_nodes_in_group("order_ship"):
+		shown[n.key] = true
+	for w: Array in wanted:  # a ship you already see keeps its place: no swapping as they sail round
+		if shown.has(_key(w[1])):
+			w[0] -= 500.0
 	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	wanted = wanted.slice(0, int(view.order_ships_max))
+	wanted = thin(wanted, view)
 	var mine := _my_unit(now)  # your own unit sailing with you is always there
 	if not mine.is_empty():
 		wanted = wanted.filter(func(w: Array) -> bool: return _key(w[1]) != _key(mine[1]))
@@ -87,6 +94,25 @@ func refresh(at: Vector3) -> void:
 			add_child(s)
 	placed = get_tree().get_nodes_in_group("order_ship").size()
 	_squads_near(at, now)
+
+
+## `wanted` = [distance, unit, course, pos], best first: the ones to draw.
+func thin(wanted: Array, view: Dictionary) -> Array:
+	var out: Array = []
+	var at_island := {}
+	for w: Array in wanted:
+		var island := int(w[1].island)
+		var hanging: bool = w[2].kind != "route"  # (a ship on a voyage is only passing)
+		if hanging and at_island.get(island, 0) >= int(view.per_island):
+			continue
+		if out.any(func(o: Array) -> bool: return o[3].distance_to(w[3]) < float(view.apart)):
+			continue
+		if hanging:
+			at_island[island] = at_island.get(island, 0) + 1
+		out.append(w)
+		if out.size() >= int(view.order_ships_max):
+			break
+	return out
 
 
 ## [0, unit, course] for your unit when it sails with you: off your boat's quarter, or at the nearest dock.
@@ -203,7 +229,7 @@ func _loop(island: int, id: int, now: float) -> Dictionary:
 	var isl: Dictionary = _gen().world.islands[island]
 	var r := float(isl.radius) + LOOP_OUT + float(posmod(id, 4)) * 60.0
 	return {"kind": "loop", "c": Vector2(isl.pos[0], isl.pos[1]), "r": r, "phase": float(posmod(hash([id, "loop"]), 1000)) / 1000.0 * TAU,
-		"dir": 1.0 if posmod(id, 2) == 0 else -1.0, "speed": 4.0}
+		"dir": 1.0 if island % 2 == 0 else -1.0, "speed": 4.0}  # (all the same way round: they never meet head on)
 
 
 ## {pos, dir} on a course at this minute.

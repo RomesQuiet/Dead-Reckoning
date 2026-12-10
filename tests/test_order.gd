@@ -57,6 +57,15 @@ func run() -> void:
 			dry = false
 			print("  on land: ", s.key, " ", s.global_position, " ", s.plan.kind)
 	check(ships.size() > 0 and ships.size() <= int(Order.cfg().view.order_ships_max) and dry, "%d ships of the order in sight, none on land" % ships.size())
+	# A crowd of ships round one island is thinned: two hang about it, spaced; one passing through still shows.
+	var drawer: Node = ships[0].get_parent()
+	var crowd: Array = []
+	for i in 9:
+		crowd.append([100.0 + i, {"island": 0}, {"kind": "loop"}, Vector2(i * 200.0, 0)])
+	crowd.append([200.0, {"island": 0}, {"kind": "route"}, Vector2(0, 900)])
+	crowd.append([201.0, {"island": 1}, {"kind": "moor"}, Vector2(10, 900)])
+	var kept: Array = drawer.thin(crowd, Order.cfg().view)
+	check(kept.size() == 3 and kept[2][2].kind == "route", "of nine patrols and a pile-up only %d are drawn" % kept.size())
 	var marine: Node3D = null
 	var pirate: Node3D = null
 	for s: Node3D in ships:
