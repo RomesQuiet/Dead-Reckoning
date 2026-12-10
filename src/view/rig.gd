@@ -10,7 +10,12 @@ const HAIR_COLORS := [Color("#3a2a20"), Color("#4a3020"), Color("#6b4528"), Colo
 const BASE := "res://assets/models/quaternius/base/Superhero_%s_FullBody.gltf"
 const HEAD_BONES := ["Head", "neck_01"]
 const HAIR := "res://assets/models/quaternius/hair/"
-const HAIRS := {"Male": ["Hair_SimpleParted", "Hair_Buzzed", "Hair_Long", "Hair_Beard"], "Female": ["Hair_Long", "Hair_Buns", "Hair_BuzzedFemale"]}
+const HAIRS := {"Male": ["Hair_SimpleParted", "Hair_Buzzed", "Hair_Long", ""], "Female": ["Hair_Long", "Hair_Buns", "Hair_BuzzedFemale"]}  ## "" = bald
+const OUTFIT := "res://assets/models/quaternius/outfits/%s_%s.gltf"
+## No two people alike (2026-12-10, developer: "add more different people"): the same four outfits and heads, told
+## apart by height and build, skin, the dye of their clothes, a beard, and pieces borrowed from the other outfit.
+const SKINS := [Color(1, 1, 1), Color(1, 0.93, 0.88), Color(0.93, 0.82, 0.70), Color(0.78, 0.62, 0.49), Color(0.62, 0.47, 0.37), Color(0.50, 0.37, 0.30)]
+const DYES := [Color(1, 1, 1), Color(1.0, 0.72, 0.66), Color(0.68, 0.80, 1.0), Color(0.76, 0.96, 0.70), Color(1.0, 0.90, 0.62), Color(0.62, 0.62, 0.66), Color(0.92, 0.74, 0.95), Color(0.66, 0.92, 0.92), Color(1.0, 1.0, 0.92), Color(0.80, 0.62, 0.48)]
 ## The game asks for KayKit animation names; Quaternius people play the nearest move they have.
 const UAL_NAMES := {"Unarmed_Idle": "Idle", "Walking_A": "Walk", "Running_A": "Jog_Fwd", "Blocking": "Sword_Idle",
 	"Jump_Idle": "Jump", "Sit_Chair_Idle": "Sitting_Idle", "Lie_Idle": "Death01", "Lie_StandUp": "Sitting_Exit",
@@ -43,10 +48,19 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 	if quat:  # a Quaternius person: outfit (with its body) + a hairstyle + eyebrows, all on one skeleton
 		var sex := "Female" if path.get_file().begins_with("Female") else "Male"
 		var pick: Array = HAIRS[sex]
-		var seed := hash(model_root.get_parent().name)
+		var who := str(model_root.get_parent().name)
+		var seed := hash(who)
 		_graft(model, BASE % sex, true)  # the outfits have no head: take it (and the eyes) from the base body
-		for part: String in [pick[posmod(seed, pick.size())]]:  # (the base body brings its own eyebrows)
-			_graft(model, HAIR + part + ".gltf")
+		var hair: String = pick[posmod(seed, pick.size())]  # (the base body brings its own eyebrows)
+		if hair != "":
+			_graft(model, HAIR + hair + ".gltf")
+		if sex == "Male" and _roll(who, "beard", 3) == 0:
+			_graft(model, HAIR + "Hair_Beard.gltf")
+		if who != "Player":
+			_vary(model, who, sex, path.contains("Peasant"))
+			var tall := 0.92 + 0.15 * _roll(who, "height", 100) / 100.0
+			var broad := tall * (0.93 + 0.15 * _roll(who, "build", 100) / 100.0)
+			model.scale = Vector3(broad, tall, broad)
 	var players := [] if quat else model.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():  # Quaternius outfits ship without animations: the shared set
 		var donor: Node = load(UAL).instantiate()
@@ -64,10 +78,18 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 		for m: MeshInstance3D in rig._meshes:  # matte like every other model: no plastic sky sheen on skin, hair and cloth
 			for i in m.mesh.get_surface_count():
 				var mat := Assets.matte(m.mesh.surface_get_material(i))
+				var who := str(model_root.get_parent().name)
+				if who != "Player" and mat is BaseMaterial3D and (mat.resource_name.begins_with("MI_Regular") or mat.resource_name.begins_with("MI_Superhero")):
+					m.set_surface_override_material(i, _dyed(mat, SKINS[_roll(who, "skin", SKINS.size())]))
+					continue
 				if mat is BaseMaterial3D and mat.albedo_texture and mat.albedo_texture.resource_path.contains("T_Hair"):
 					mat = _dyed(mat, tint)  # the pack's hair texture is grey: the game supplies the colour
-				elif cloth != Color.WHITE and mat is BaseMaterial3D and mat.albedo_texture and (mat.albedo_texture.resource_path.contains("/T_Peasant_") or mat.albedo_texture.resource_path.contains("/T_Ranger_")):
-					mat = _dyed(mat, cloth)  # the island's culture dresses its people (skin keeps its own texture)
+				elif mat is BaseMaterial3D and mat.albedo_texture and (mat.albedo_texture.resource_path.contains("/T_Peasant_") or mat.albedo_texture.resource_path.contains("/T_Ranger_")):
+					var piece := str(m.name).get_slice("_", 2)  # Body, Legs, Feet...: each can be its own colour
+					var own: Color = DYES[_roll(who, "dye_" + piece, DYES.size())] if who != "Player" else Color.WHITE
+					if who != "Player" and mat.albedo_texture.resource_path.contains("/T_Ranger_"):
+						mat = _faded(mat)  # the pack's rangers are all green: greyed first, so a dye can colour them
+					mat = _dyed(mat, cloth * own)  # the island's culture dresses its people (skin keeps its own texture)
 				m.set_surface_override_material(i, mat)
 	for anim: String in LOOPS:
 		if rig._name(anim) != "Death01" and rig.player.has_animation(rig._name(anim)):  # lying down holds the fall's last pose; (KayKit has no swimming)
@@ -110,6 +132,22 @@ func _name(anim: String) -> String:
 	return names.get(anim, anim)
 
 
+static var _grey := {}  ## material -> its copy with a washed-out texture
+
+
+static func _faded(mat: Material) -> Material:
+	if not _grey.has(mat):
+		var c := mat.duplicate() as BaseMaterial3D
+		var img: Image = c.albedo_texture.get_image()
+		if img != null and (not img.is_compressed() or img.decompress() == OK):
+			img.convert(Image.FORMAT_RGBA8)
+			img.adjust_bcs(1.35, 1.0, 0.25)
+			img.generate_mipmaps()
+			c.albedo_texture = ImageTexture.create_from_image(img)
+		_grey[mat] = c
+	return _grey[mat]
+
+
 static var _dye := {}  ## (hair material, colour) -> the dyed copy
 
 
@@ -122,16 +160,54 @@ static func _dyed(mat: Material, color: Color) -> Material:
 	return _dye[key]
 
 
+## A number 0..n-1 that is always the same for this person and this question (no random draws).
+static func _roll(who: String, what: String, n: int) -> int:
+	return posmod(hash(who + "/" + what), n)
+
+
+## Mix and match: a villager may wear a ranger's boots, belt or bracers; a ranger may go without hood or pauldron.
+static func _vary(model: Node3D, who: String, sex: String, peasant: bool) -> void:
+	if peasant:
+		var other := OUTFIT % [sex, "Ranger"]
+		if _roll(who, "boots", 3) == 0:
+			_hide(model, "_Peasant_Feet")
+			_graft(model, other, false, "_Feet")
+		if _roll(who, "legs", 4) == 0:
+			_hide(model, "_Peasant_Legs")
+			_graft(model, other, false, "_Legs")
+		if _roll(who, "belt", 3) == 0:
+			_graft(model, other, false, "_Belt_1")
+		if _roll(who, "bracer", 5) == 0:
+			_graft(model, other, false, "_Bracer")
+		if _roll(who, "hood", 12) == 0:
+			_graft(model, other, false, "_Hood")
+	else:
+		for part: Array in [["_Head_Hood", 3], ["_Pauldron", 2], ["_Bracer", 2], ["_Belt", 4]]:
+			if _roll(who, part[0], part[1]) != 0:
+				_hide(model, part[0])
+		if _roll(who, "legs", 4) == 0:
+			_hide(model, "_Ranger_Legs")
+			_graft(model, OUTFIT % [sex, "Peasant"], false, "_Legs")
+
+
+static func _hide(model: Node3D, part: String) -> void:
+	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if str(m.name).contains(part):
+			m.visible = false
+
+
 ## Moves a rigged part's meshes (hair, eyebrows) onto `model`'s skeleton: they follow its bones.
 static var _heads := {}  ## base body path -> its head-and-neck-only mesh (cut once, shared)
 
 
-static func _graft(model: Node3D, path: String, head_only := false) -> void:
+static func _graft(model: Node3D, path: String, head_only := false, only := "") -> void:
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	if not ResourceLoader.exists(path):
 		return
 	var part: Node = load(path).instantiate()
 	for m: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+		if only != "" and not str(m.name).contains(only):
+			continue
 		m.get_parent().remove_child(m)
 		m.owner = null
 		skel.add_child(m)

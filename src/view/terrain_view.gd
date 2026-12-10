@@ -11,7 +11,7 @@ const FloraView := preload("res://src/view/flora_view.gd")
 const DEFAULT_BIOME := {"colors": {"wet": "#b8a36f", "sand": "#d9c48f", "low": "#4e9e3a", "high": "#3f7f31", "patch": "#4e9e3a", "rock": "#8a8a80", "top": "#8a8a80"},
 	"rock_above": 0.55, "top_above": 2.0, "density": 0, "flora": {}}
 const CHUNK := 64.0
-const STEP := 2.0  ## metres between chunk vertices
+const STEP := 4.0 / 3.0  ## metres between chunk vertices (2 until 2026-12-10, developer: "more triangles")
 const LOAD_RADIUS := 256.0
 const UNLOAD_RADIUS := 330.0
 const BUILDS_PER_FRAME := 2
@@ -19,10 +19,10 @@ const BUILDS_PER_FRAME := 2
 ## coarser the further out: a tile every ~1/32 of its size per vertex row. They sit a little under what is nearer, so the
 ## nearer one always wins where they overlap. (2026-12-06, developer: "the islands' terrain is very low resolution".)
 const RINGS := [
-	{"name": "Mid", "size": 256.0, "step": 8.0, "load": 1500.0, "unload": 1800.0, "sink": 1.0},
-	{"name": "Fine", "size": 384.0, "step": 16.0, "load": 4200.0, "unload": 5000.0, "sink": 2.0},
+	{"name": "Mid", "size": 256.0, "step": 4.0, "load": 1500.0, "unload": 1800.0, "sink": 1.0},
+	{"name": "Fine", "size": 384.0, "step": 12.0, "load": 4200.0, "unload": 5000.0, "sink": 2.0},
 ]
-const FAR_STEP := 24.0  ## metres between far-view vertices
+const FAR_STEP := 18.0  ## metres between far-view vertices
 const FAR_SINK := 3.0
 const HIDDEN_BELOW := -80.0  ## the sea floor is real ground now (shelves, sandbars, deep water): only this deep is dropped
 const DEEP := Color("#24414d")  ## the sea floor far down (shallows keep the island's wet sand)
@@ -53,6 +53,16 @@ func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callabl
 	_material.set_shader_parameter("sand_tex", load("res://assets/textures/Ground054.jpg"))
 	_material.set_shader_parameter("grass_tex", load("res://assets/textures/Grass001.jpg"))
 	_material.set_shader_parameter("rock_tex", load("res://assets/textures/Rock058.jpg"))
+	_material.set_shader_parameter("gravel_tex", load("res://assets/textures/Gravel043.jpg"))
+	var noise := NoiseTexture2D.new()
+	noise.width = 512
+	noise.height = 512
+	noise.seamless = true
+	var shape := FastNoiseLite.new()
+	shape.frequency = 1.0 / 64.0
+	shape.fractal_octaves = 4
+	noise.noise = shape
+	_material.set_shader_parameter("noise_tex", noise)
 	_coarse = _material.duplicate()
 	_coarse.set_shader_parameter("near_cut", NEAR_CUT)
 	for i in islands.size():
@@ -183,7 +193,10 @@ func _process(_delta: float) -> void:
 		return
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	# Teleported or loaded onto land that isn't built yet: build what's under you now, so you can't fall through.
-	stream_around(here, 9 if not ground_ready(here.x, here.y) else BUILDS_PER_FRAME)
+	if ground_ready(here.x, here.y):
+		_chunk_step(here)  # heights and vertices on a worker thread: a chunk costs ~60 ms of one
+	else:
+		stream_around(here, 9)
 	_far_step(here)
 	_spray_wait -= _delta
 	if _spray_wait <= 0.0:
@@ -212,24 +225,10 @@ const RING_RESCAN := 32.0  ## the same for the distant rings (their tiles are 25
 
 
 func stream_around(center: Vector2, budget: int) -> void:
+	_chunk_finish()
 	if center.distance_to(_settled_at) < RESCAN:
 		return  # (nothing was missing a few metres from here: hundreds of checks a frame saved)
-	for key: Vector2i in _chunks.keys():
-		if _center(key).distance_to(center) > UNLOAD_RADIUS:
-			_chunks[key].queue_free()
-			_chunks.erase(key)
-	var wanted: Array = []
-	var r := int(ceil(LOAD_RADIUS / CHUNK))
-	var c := Vector2i(floori(center.x / CHUNK), floori(center.y / CHUNK))
-	for dx in range(-r, r + 1):
-		for dz in range(-r, r + 1):
-			var key := c + Vector2i(dx, dz)
-			if _chunks.has(key) or _empty.has(key):
-				continue
-			var d := _center(key).distance_to(center)
-			if d <= LOAD_RADIUS:
-				wanted.append([d, key])
-	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var wanted := _missing(center)
 	for i in mini(budget, wanted.size()):
 		_build_chunk(wanted[i][1])
 	_settled_at = center if wanted.size() <= budget else Vector2(INF, INF)
@@ -266,7 +265,60 @@ func _ring_step(center: Vector2) -> bool:
 	return true
 
 
+var _chunk_task := -1
+var _chunk_job := {}
+
+
+## The game's way: the next missing chunk is computed on a worker thread; the main thread only adds it.
+func _chunk_step(center: Vector2) -> void:
+	if _chunk_task != -1:
+		if not WorkerThreadPool.is_task_completed(_chunk_task):
+			return
+		_chunk_finish()
+	if center.distance_to(_settled_at) < RESCAN:
+		return
+	var wanted := _missing(center)
+	if wanted.is_empty():
+		_settled_at = center
+		return
+	_chunk_job = {"key": wanted[0][1]}
+	_chunk_task = WorkerThreadPool.add_task(_chunk_work.bind(_chunk_job), false, "terrain chunk")
+
+
+func _chunk_finish() -> void:
+	if _chunk_task == -1:
+		return
+	WorkerThreadPool.wait_for_task_completion(_chunk_task)
+	_chunk_task = -1
+	if not _chunks.has(_chunk_job.key):
+		_chunk_place(_chunk_job)
+
+
+## Frees far chunks; returns [distance, key] of the missing ones, nearest first.
+func _missing(center: Vector2) -> Array:
+	for key: Vector2i in _chunks.keys():
+		if _center(key).distance_to(center) > UNLOAD_RADIUS:
+			_chunks[key].queue_free()
+			_chunks.erase(key)
+	var wanted: Array = []
+	var r := int(ceil(LOAD_RADIUS / CHUNK))
+	var c := Vector2i(floori(center.x / CHUNK), floori(center.y / CHUNK))
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var key := c + Vector2i(dx, dz)
+			if _chunks.has(key) or _empty.has(key):
+				continue
+			var d := _center(key).distance_to(center)
+			if d <= LOAD_RADIUS:
+				wanted.append([d, key])
+	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return wanted
+
+
 func _exit_tree() -> void:
+	if _chunk_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_chunk_task)
+		_chunk_task = -1
 	if _far_task != -1:
 		WorkerThreadPool.wait_for_task_completion(_far_task)
 		_far_task = -1
@@ -387,11 +439,19 @@ func _center(key: Vector2i) -> Vector2:
 
 
 func _build_chunk(key: Vector2i) -> void:
+	var job := {"key": key}
+	_chunk_work(job)
+	_chunk_place(job)
+
+
+## The costly part of a chunk (heights + vertex arrays): pure CPU work, safe on a worker thread.
+func _chunk_work(job: Dictionary) -> void:
+	var key: Vector2i = job.key
 	var origin := Vector2(key.x * CHUNK, key.y * CHUNK)
+	job.empty = true
 	if terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0) == -1 and not _near_island(origin):
-		_empty[key] = true
 		return
-	var n := int(CHUNK / STEP)
+	var n := roundi(CHUNK / STEP)
 	var heights := PackedFloat32Array()
 	heights.resize((n + 1) * (n + 1))
 	var top := -INF
@@ -401,10 +461,20 @@ func _build_chunk(key: Vector2i) -> void:
 			heights[iz * (n + 1) + ix] = h
 			top = maxf(top, h)
 	if top < HIDDEN_BELOW:
-		_empty[key] = true
 		return
 	var mine := terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0)
-	var mesh := _grid_mesh(heights, n, STEP, 0.0, mine if mine != -1 else _nearest(origin), origin)
+	job.arrays = _grid_arrays(heights, n, STEP, 0.0, mine if mine != -1 else _nearest(origin), origin)
+	job.empty = false
+
+
+## Main thread: the chunk goes into the world with its collision and plants.
+func _chunk_place(job: Dictionary) -> void:
+	var key: Vector2i = job.key
+	if job.empty:
+		_empty[key] = true
+		return
+	var origin := Vector2(key.x * CHUNK, key.y * CHUNK)
+	var mesh := _mesh_from(job.arrays)
 	var body := StaticBody3D.new()
 	body.name = "Chunk_%d_%d" % [key.x, key.y]
 	body.add_to_group("walkable")  # the ground itself (character._is_blocked)

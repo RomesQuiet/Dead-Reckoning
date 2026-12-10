@@ -133,6 +133,13 @@ func build_seed(seed: int) -> void:
 	ambient.name = "Traffic"
 	ambient.setup(seed, world.islands)
 	add_child(ambient)
+	var grass := preload("res://src/view/grass_view.gd").new()
+	grass.name = "Grass"
+	grass.setup(terrain, world.props)
+	add_child(grass)
+	var air := preload("res://src/view/ambience_view.gd").new()
+	air.name = "Ambience"
+	add_child(air)
 	sky = SkyView.new()
 	sky.name = "Sky"
 	add_child(sky)

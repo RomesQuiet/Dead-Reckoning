@@ -224,3 +224,7 @@ static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int) -> void:
 	var at := Vector3(side * half.x * 0.55, half.y * 2.0 + h / 2.0, -half.z * 0.45)
 	b._box(top, Vector3(0.7, h, 0.7), at, STONE, false, "Rock058")
 	b._box(top, Vector3(0.9, 0.2, 0.9), at + Vector3(0, h / 2.0, 0), STONE, false, "Rock058")
+	var mouth := Marker3D.new()  # where its smoke comes out (src/view/ambience_view.gd)
+	mouth.position = at + Vector3(0, h / 2.0 + 0.2, 0)
+	mouth.add_to_group("chimney")
+	top.add_child(mouth)

@@ -1,9 +1,13 @@
 shader_type spatial;
 render_mode diffuse_toon, specular_disabled;
-// Ground: sand / grass / rock textures (CC0 ambientCG) blended by zone (UV.x: 0 sand, 1 grass, 2 rock), tinted by the biome's vertex colour.
-uniform sampler2D sand_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D grass_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D rock_tex : source_color, repeat_enable, filter_linear_mipmap;
+// Ground: sand / grass / rock textures (CC0 ambientCG) blended by zone (UV.x: 0 sand, 1 grass, 2 rock), tinted by the
+// biome's vertex colour. On top: patches of bare earth and pebbles, bare rock on steep ground, wet sand at the tide
+// line, and two sizes of light and dark so the textures don't visibly repeat.
+uniform sampler2D sand_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D rock_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D gravel_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap; // grey noise, made in terrain_view.gd
 uniform float tiles_per_m = 0.4;
 uniform float near_cut = 0.0; // the rough far copies are not drawn this close: they poke above the real ground, with nothing to stand on
 uniform vec3 boost = vec3(1.8, 3.0, 3.0); // 1 / each texture's mean brightness (sand, grass, rock): only the grain is used, the biome colour sets the hue
@@ -15,10 +19,10 @@ void vertex() {
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
-vec3 tri(sampler2D t, vec3 w) {
+vec3 tri(sampler2D t, vec3 w, float scale) {
 	vec3 b = pow(abs(wnor), vec3(4.0));
 	b /= b.x + b.y + b.z;
-	return texture(t, w.zy * tiles_per_m).rgb * b.x + texture(t, w.xz * tiles_per_m).rgb * b.y + texture(t, w.xy * tiles_per_m).rgb * b.z;
+	return texture(t, w.zy * scale).rgb * b.x + texture(t, w.xz * scale).rgb * b.y + texture(t, w.xy * scale).rgb * b.z;
 }
 
 void fragment() {
@@ -29,8 +33,26 @@ void fragment() {
 	float ws = clamp(1.0 - z, 0.0, 1.0);
 	float wg = clamp(1.0 - abs(z - 1.0), 0.0, 1.0);
 	float wr = clamp(z - 1.0, 0.0, 1.0);
-	vec3 tex = tri(sand_tex, wpos) * boost.x * ws + tri(grass_tex, wpos) * boost.y * wg + tri(rock_tex, wpos) * boost.z * wr;
+	vec3 rock = tri(rock_tex, wpos, tiles_per_m * 0.6);
+	vec3 tex = tri(sand_tex, wpos, tiles_per_m) * boost.x * ws + tri(grass_tex, wpos, tiles_per_m) * boost.y * wg + rock * boost.z * wr;
 	float grain = dot(tex, vec3(0.333)); // texture as brightness only
-	ALBEDO = grain * COLOR.rgb;
+	vec3 color = grain * COLOR.rgb;
+
+	float wide = texture(noise_tex, wpos.xz * 0.0031).r; // ~300 m: whole meadows lighter or darker
+	float patch = texture(noise_tex, wpos.xz * 0.017 + vec2(0.37, 0.11)).r; // ~60 m: bare earth
+	float fine = texture(noise_tex, wpos.xz * 0.11).r; // a few metres: breaks up the repeating squares
+
+	vec3 pebbles = tri(gravel_tex, wpos, tiles_per_m * 0.8);
+	float pebble = dot(pebbles, vec3(0.333)) * 2.2;
+	float earth = smoothstep(0.58, 0.72, patch + (fine - 0.5) * 0.3) * wg;
+	color = mix(color, pebble * mix(COLOR.rgb, vec3(0.30, 0.21, 0.13), 0.7), earth * 0.8);
+
+	float steep = (1.0 - smoothstep(0.68, 0.84, wnor.y + (fine - 0.5) * 0.12)) * (1.0 - ws);
+	float stone = dot(rock, vec3(0.333)) * boost.z;
+	color = mix(color, stone * mix(vec3(0.30, 0.27, 0.24), COLOR.rgb, 0.3), steep);
+
+	color *= mix(0.55, 1.0, smoothstep(-0.3, 0.55, wpos.y)) + 0.45 * (1.0 - step(-0.5, wpos.y)); // wet sand at the tide line
+	color *= (0.84 + 0.32 * wide) * (0.9 + 0.2 * fine);
+	ALBEDO = color;
 	ROUGHNESS = 1.0;
 }
