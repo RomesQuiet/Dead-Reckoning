@@ -192,3 +192,11 @@ Mechanics only, never that game's story, names or art. Built one whole step at a
 | O9 Story shape | branching quest choices, romance, a hidden society to unmask | dialogue choices, simple quests, memory | all three |
 
 Suggested order: O1, O3, O4 first (they change how every day plays).
+
+## Living sea, climbing, boarding, water (developer, 2026-12-10: "don't make these requests simple")
+| Step | Done when | Status |
+|---|---|---|
+| S1 Water | foam on crests and shores, depth colours, ripples, sun glitter, wakes | in progress |
+| S2 Climbing | climb walls, towers, cliffs, masts, hulls; ledges, leaps, stamina, mantle | next |
+| S3 Crews | every ship carries real named people who live, work, eat, talk aboard | after S2 |
+| S4 Boarding | anyone boards any ship (you and NPCs); fights on moving decks | after S3 |

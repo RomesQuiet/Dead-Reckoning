@@ -84,12 +84,15 @@ func _ready() -> void:
 	get_node("/root/Settings").apply_scene(get_parent())  # the sun's shadows as you chose them
 	_make_far_sea()
 	_make_storm_wall()
+	var wakes: MeshInstance3D = preload("res://src/view/wake.gd").new()
+	wakes.name = "Wakes"
+	add_child(wakes)
 	build_seed(World.world_seed)
 
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name == "StormWall":
+		if c == _far_sea or c.name in ["StormWall", "Wakes"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
