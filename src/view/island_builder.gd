@@ -76,6 +76,8 @@ func build(props: Array) -> void:
 				_cannon(p)
 			"shipyard":
 				_shipyard(p)
+			"bench":
+				_bench(p)
 			_:
 				push_error("island layout: unknown prop type " + str(p.type))
 
@@ -283,6 +285,8 @@ func _dock(p: Dictionary) -> void:
 	var body := _body(p.name, mid, atan2(b.x - a.x, b.z - a.z))
 	body.add_to_group("dock")  # boats moor here (player.gd)
 	body.add_to_group("walkable")  # people walk on it (character._is_blocked)
+	if str(p.name).begins_with("Gen") or str(p.name).begins_with("Start"):
+		_boat_sign(body, float(p.width), length)
 	body.set_meta("from", a)
 	body.set_meta("to", b)
 	body.set_meta("width", float(p.width))
@@ -298,6 +302,52 @@ func _dock(p: Dictionary) -> void:
 			post.bottom_radius = 0.15
 			post.height = 1.6
 			_mesh(body, post, Vector3(side * (p.width / 2.0 - 0.2), -0.8, -length / 2.0 + i), "#5c3a1e")
+
+
+## A bench with two places to sit (src/view/pastime.gd). No collider: people walk up to it and sit.
+func _bench(p: Dictionary) -> void:
+	var body := _body(p.name, Vector3(p.pos[0], float(p.get("y", 0.0)), p.pos[1]), deg_to_rad(float(p.get("rot", 0.0))))
+	_box(body, Vector3(1.9, 0.08, 0.46), Vector3(0, 0.46, 0), "#8b5a2b", false, "Planks037A")
+	_box(body, Vector3(1.9, 0.3, 0.07), Vector3(0, 0.82, -0.22), "#8b5a2b", false, "Planks037A")
+	for x: float in [-0.85, 0.85]:
+		_box(body, Vector3(0.12, 0.46, 0.4), Vector3(x, 0.23, 0), "#5c3a1e", false)
+		_box(body, Vector3(0.1, 0.5, 0.07), Vector3(x, 0.72, -0.22), "#5c3a1e", false)
+	for x: float in [-0.45, 0.45]:
+		var seat := Node3D.new()
+		seat.name = "Seat"
+		seat.position = Vector3(x, 0.0, 0.28)  # where the sitter's feet go
+		seat.add_to_group("seat")
+		body.add_child(seat, true)
+
+
+## Every dock of the world sells boats: a sign at the land end (E = errands.boatshop).
+func _boat_sign(body: Node3D, width: float, length: float) -> void:
+	var sign := Node3D.new()
+	sign.name = "BoatSign"
+	sign.position = Vector3(-width / 2.0 + 0.15, DOCK_TOP, -length / 2.0 + 3.0)
+	body.add_child(sign)
+	sign.add_to_group("interactable")
+	sign.set_meta("kind", "boatshop")
+	sign.set_meta("dock", String(body.name))
+	_box(sign, Vector3(0.1, 1.2, 0.1), Vector3(0, 0.6, 0), "#5c3a1e", false)
+	var board := MeshInstance3D.new()
+	board.name = "Board"
+	var slab := BoxMesh.new()
+	slab.size = Vector3(0.08, 0.5, 1.1)
+	board.mesh = slab
+	board.material_override = _material("#c9a56a", "")
+	board.position = Vector3(0, 1.45, 0)
+	sign.add_child(board)
+	var text := Label3D.new()
+	text.text = "BOATS\nFOR SALE"
+	text.font_size = 48
+	text.pixel_size = 0.0035
+	text.modulate = Color("#2a1a0c")
+	text.outline_size = 0
+	text.position = Vector3(0.05, 1.45, 0)
+	text.rotation.y = PI / 2.0
+	text.visibility_range_end = 60.0
+	sign.add_child(text)
 
 
 ## A street's bridge over a river in a town (worldgen._river_through): a plank deck level with the street (its ends rest

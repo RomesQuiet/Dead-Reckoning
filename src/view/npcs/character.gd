@@ -15,6 +15,10 @@ const Save := preload("res://src/sim/save.gd")
 const Routine := preload("res://src/sim/routine.gd")
 const Rig := preload("res://src/view/rig.gd")
 const BodyLife := preload("res://src/view/body_life.gd")
+const Pastime := preload("res://src/view/pastime.gd")
+var pastime := Pastime.new()
+var _held := "?"  ## the look in their hand right now
+var _near_you := false
 const Player := preload("res://src/view/player/player.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
@@ -273,6 +277,9 @@ func _physics_process(delta: float) -> void:
 			_update_routine()
 			_share_rumors()
 			_social_tick()
+			var spare: bool = action == "idle" and not knocked_out and fetching == null and doing in ["stroll", "eat"] and _stats.get("stroll", false) and global_position.distance_to(_player().global_position) < 60.0
+			var clock := get_node_or_null("/root/World")
+			pastime.think(self, THINK_INTERVAL, spare, clock.clock.hour() if clock else 12.0)
 			var chosen := Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {}))
 			if sparring:
 				chosen = "attack_player"
@@ -334,6 +341,12 @@ func _animate() -> void:
 	if _rig.look:  # near enough and at ease, they look at you
 		var calm := not knocked_out and not dead and doing != "sleep" and global_position.distance_to(_player().global_position) < 6.0
 		_rig.look.at = _player().global_position + Vector3(0, 1.6, 0) if calm else Vector3.INF
+	if _in_hand() != _held:
+		_draw_weapon()
+	var close := d < 4.0
+	if close and not _near_you and _rig.look and action == "idle" and not knocked_out:
+		_rig.look.nod()
+	_near_you = close
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")  # (KayKit people have no swim animation: rig.gd walks them)
 	elif action == "block":
@@ -343,12 +356,16 @@ func _animate() -> void:
 		_rig.loop(gait[0], gait[1])
 	elif doing == "sleep" and action == "idle":
 		_rig.loop("Lie_Idle")
+	elif action == "watch" and float(_stats.traits.get("bravery", 0.5)) < 0.35:
+		_rig.loop("Crouch_Idle", _life.tempo())  # the timid make themselves small
+	elif action == "idle" and pastime.there(self) and _bubble_left <= 0.0:
+		_rig.loop(pastime.pose(self), _life.tempo())
 	elif _bubble_left > 0.0:
 		_rig.loop("Idle_Talking", _life.tempo())  # hands move while they speak
 	else:
 		_rig.loop("Unarmed_Idle", _life.tempo())
 		if action == "idle" and not knocked_out and d <= NEAR:
-			var act: String = _life.fidget(step, doing, role)
+			var act: String = _life.fidget(step, "chop" if doing == "work" and produces in Pastime.SWING else doing, role)
 			if act != "":
 				_rig.gesture(act)
 
@@ -753,8 +770,17 @@ func _set_action(new_action: String) -> void:
 
 ## Steel and pistols come out for a fight and go away after it.
 func _draw_weapon() -> void:
-	if weapon != "":
-		Weapons.hold(_model, str(Errands.items.items.get(weapon, {}).get("look", "")) if action in ["attack_player", "block"] else "")
+	_held = _in_hand()
+	Weapons.hold(_model, _held)
+
+
+## A weapon in a fight, the tool of their trade at work, else nothing.
+func _in_hand() -> String:
+	if weapon != "" and action in ["attack_player", "block"]:
+		return str(Errands.items.items.get(weapon, {}).get("look", ""))
+	if doing == "work" and action == "idle" and not knocked_out:
+		return str(Pastime.TOOLS.get(produces, ""))
+	return ""
 
 
 ## Carry out the current decision. Returns the velocity we want.
@@ -997,6 +1023,15 @@ func _act() -> Vector3:
 					_cooldown_left = 2.0
 					_throw_stone(enemy)
 		_:  # idle: walk back home, look at the player when they're close
+			if pastime.kind != "":
+				if not pastime.there(self):
+					_face(_flat(pastime.spot - global_position))
+					return _toward(pastime.spot) * speed * 0.5
+				if pastime.kind == "chat" and is_instance_valid(pastime.partner):
+					_face(_flat(pastime.partner.global_position - global_position))
+				else:
+					rotation.y = pastime.yaw
+				return Vector3.ZERO
 			var goal := _home
 			if _stats.get("stroll", false) and doing != "sleep":
 				goal = _stroll_to  # people on the move: a few steps round their spot, then a rest, then somewhere else

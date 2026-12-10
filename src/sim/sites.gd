@@ -87,6 +87,9 @@ static func _free(isl: Dictionary, at: Vector2, r: float, kind: String) -> bool:
 			return false
 	if isl.has("dock") and kind == "shipyard" and at.distance_to(Vector2(isl.dock[0], isl.dock[1])) < r + 12.0:
 		return false
+	for w: Array in isl.get("wharves", []):
+		if at.distance_to(Vector2(w[0], w[1])) < r + 14.0:
+			return false
 	return true
 
 

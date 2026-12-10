@@ -369,7 +369,8 @@ func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
 	var yaw := atan2(-along.x, -along.z)
 	if (-boat.global_basis.z).dot(along) < 0.0:
 		yaw += PI  # keep the bow pointing the way it already roughly faced
-	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + 1.8), yaw)  # half the 2.8 m hull + a gap
+	var hull := maxf(2.8, float(Order.ship(boat.ship_class).length) * 0.25)  # (boat.apply_class's box)
+	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + hull / 2.0 + 0.4), yaw)
 	return on_line + Vector3.UP
 
 

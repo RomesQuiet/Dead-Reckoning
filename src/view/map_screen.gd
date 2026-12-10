@@ -646,6 +646,12 @@ func _draw_sites(font: Font, r: Rect2, scale: float) -> void:
 		return
 	for isl: Dictionary in gen.world.islands:
 		var seen := _visited_island(isl.name)
+		if seen and view.mpp < 30.0 and isl.has("dock"):  # every dock sells boats
+			for d: Array in [isl.dock] + isl.get("wharves", []):
+				var spot := _to_screen(Vector2(d[0], d[1]))
+				if r.has_point(spot):
+					_c.draw_circle(spot, 3.5, Color(0.55, 0.35, 0.16, w))
+					_ask(font, "Dock", spot + Vector2(6, 4), 11, Color(1, 1, 1, w), 40.0)
 		for s: Dictionary in isl.get("sites", []):
 			if not seen and not s.kind in ["hq", "fortress"]:
 				continue

@@ -38,6 +38,29 @@ func run() -> void:
 	check(boat.moored and boat_dock < start.radius + 60.0, "your boat is tied up at the start dock (%.0f m out)" % boat_dock)
 	check(world.visited == ["start"], "the map knows the start island")
 
+	# Every dock sells boats: a ready one costs more than a built one and is moored clear of the planks.
+	var errands: Node = root.get_node("Errands")
+	var signs := get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return n.get_meta("kind") == "boatshop" and n.get_meta("dock") == "StartDock")
+	check(signs.size() == 1 and errands.ready_price("sloop") > int(preload("res://src/sim/order.gd").ship("sloop").price), "the start dock has a boat seller")
+	var was: Array = [player.coins, player.ship_class, boat.global_transform]
+	player.coins = 100
+	errands.buy_ready(signs[0], "sloop")
+	check(player.coins == 100 and player.ship_class == was[1], "no coin, no ship")
+	player.coins = 1000000
+	errands.buy_ready(signs[0], "sloop")
+	await wait(5)
+	var dock: Node3D = signs[0].get_parent()
+	var land: Vector3 = dock.get_meta("from")
+	var head: Vector3 = dock.get_meta("to")
+	var flat := Vector3(boat.global_position.x, 0, boat.global_position.z)
+	var sloop_gap := flat.distance_to(Geometry3D.get_closest_point_to_segment(flat, land, head)) - float(dock.get_meta("width")) / 2.0 - float(preload("res://src/sim/order.gd").ship("sloop").length) * 0.125
+	check(player.ship_class == "sloop" and player.coins == 1000000 - errands.ready_price("sloop") and boat.moored and sloop_gap > 0.0, "the sloop is yours, tied up %.1f m clear of the dock" % sloop_gap)
+	root.get_node("Pause").get_tree().paused = false
+	player.coins = was[0]
+	player.ship_class = was[1]
+	boat.apply_class(was[1], {})
+	boat.global_transform = was[2]
+
 	# Different seeds, different start islands.
 	var config := Data.load_json("res://data/worldgen.json")
 	var a := WorldGen.generate(11, config, true)

@@ -9,6 +9,7 @@ const ACTS := {
 	"stroll": ["Idle_Talking", "Interact", "Idle_Talking", "", ""],
 	"eat": ["PickUp_Table", "Interact", "Idle_Talking", ""],
 	"guard": ["", "", "Idle_Talking", ""],
+	"chop": ["Sword_Attack", "Sword_Attack", "PickUp_Table", "Sword_Attack", ""],
 	"": ["Idle_Talking", "Interact", "", ""],
 }
 const ONCE_ONLY := ["Interact", "PickUp_Table", "Fixing_Kneeling"]

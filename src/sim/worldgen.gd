@@ -9,7 +9,7 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 ## Bump whenever the same seed makes a different world (islands, towns, people's rows): saves remember it, and a save
 ## from another builder keeps only you (save_game.gd), since its places and people no longer line up.
 ## 2 = water + rivers through towns + people made per island (2026-12-04).
-const BUILDER := 8  ## 7: islands twice as far apart in a 100 km sea (2026-12-10); 6: every island's captain keeps one island, so some gain a Marine base (2026-12-08); 5: finer terrain (fine bumps, more ridge octaves; 2026-12-06); 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
+const BUILDER := 9  ## 9: more docks, benches in squares (2026-12-10); 7: islands twice as far apart in a 100 km sea (2026-12-10); 6: every island's captain keeps one island, so some gain a Marine base (2026-12-08); 5: finer terrain (fine bumps, more ridge octaves; 2026-12-06); 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
 
 
 ## with_start: also make the small start island at the origin (the real game). Without it (the test world)
@@ -92,6 +92,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 				var forced := "navigator" if i == 0 and k == 0 and p == 0 else ""
 				people.append(_person(rng, config, kind, island, homes, town, people.size(), forced))
 		Terrain.trim_water(island)  # no river runs through a town, no lake sits in one
+		island.wharves = _wharves(island, float(config.dock_length), i, props)
 		_families(rng, config, people, first_here)
 	if with_start:
 		var toward: Vector2 = Vector2(islands[0].pos[0], islands[0].pos[1]).normalized() if not islands.is_empty() else Vector2.RIGHT
@@ -488,6 +489,38 @@ static func _square(rng: RandomNumberGenerator, town: Vector2, y: float, kind: D
 		var p: Vector2 = town + Vector2.from_angle(TAU * k / maxf(n, 1) + 0.6) * sq * 0.68
 		out.append({"type": "stall", "name": "GenStall%s_%d" % [tag, k], "pos": [p.x, p.y], "y": y, "size": [3.2, 2.4, 2.0],
 			"rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y)), "color": "#9c7b5b", "roof": ["#c0392b", "#e0b040", "#2980b9", "#ecf0f1"][rng.randi() % 4]})
+	for k in 4:  # benches round the square, facing the middle
+		var p: Vector2 = town + Vector2.from_angle(TAU * k / 4.0 + 0.6 + TAU / 8.0) * sq * 0.84
+		out.append({"type": "bench", "name": "GenBench%s_%d" % [tag, k], "pos": [p.x, p.y], "y": y, "rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y))})
+	return out
+
+
+## More docks than the one by the town: below each settlement's stretch of coast and on the far side of the island,
+## where there's a low beach with the sea in front. Boats are sold at every one (island_builder, errands.gd).
+static func _wharves(island: Dictionary, dock_length: float, tag: int, props: Array) -> Array:
+	var ground := Terrain.new([island])
+	var c := Vector2(island.pos[0], island.pos[1])
+	var taken: Array[Vector2] = [Vector2(island.dock[0], island.dock[1])]
+	var dirs: Array[Vector2] = [(c - taken[0]).normalized()]
+	for k in range(1, island.towns.size()):
+		dirs.append((Vector2(island.towns[k].pos[0], island.towns[k].pos[1]) - c).normalized())
+	for turn: float in [PI / 2.0, -PI / 2.0]:
+		dirs.append((taken[0] - c).normalized().rotated(turn))
+	var out: Array = []
+	for dir: Vector2 in dirs:
+		if out.size() >= 3:
+			break
+		var coast := _coast(ground, c, dir, float(island.radius))
+		var inland := ground.height(coast.x - dir.x * 10.0, coast.y - dir.y * 10.0)
+		if taken.any(func(o: Vector2) -> bool: return o.distance_to(coast) < 250.0) or inland > 5.0 or inland < 0.3:
+			continue
+		if ground.height(coast.x + dir.x * 30.0, coast.y + dir.y * 30.0) > -0.5 or ground.height(coast.x + dir.x * 90.0, coast.y + dir.y * 90.0) > -0.5:
+			continue  # (a pool or a creek, not the open sea)
+		taken.append(coast)
+		var from := coast - dir * 4.0
+		var to := coast + dir * dock_length
+		props.append({"type": "dock", "name": "GenWharf%d_%d" % [tag, out.size()], "from": [from.x, from.y], "to": [to.x, to.y], "width": 2.5})
+		out.append([coast.x, coast.y])
 	return out
 
 

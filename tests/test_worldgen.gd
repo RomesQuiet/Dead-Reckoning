@@ -8,6 +8,10 @@ const Data := preload("res://src/sim/data.gd")
 
 
 func run() -> void:
+	var sea := WorldGen.generate(11, preload("res://src/sim/data.gd").load_json("res://data/worldgen.json"), true)
+	var wharves: Array = sea.props.filter(func(p: Dictionary) -> bool: return str(p.name).begins_with("GenWharf"))
+	var water: RefCounted = preload("res://src/sim/terrain.gd").new(sea.islands)
+	check(wharves.size() >= 10 and wharves.all(func(p: Dictionary) -> bool: return water.height(p.to[0], p.to[1]) < -0.4), "%d more docks round the islands, each reaching the sea" % wharves.size())
 	var config := Data.load_json("res://data/worldgen.json")
 	var a := WorldGen.generate(42, config)
 	check(JSON.stringify(a) == JSON.stringify(WorldGen.generate(42, config)), "same seed = exactly the same world")

@@ -11,6 +11,11 @@ const LOOKS := {
 	"club": [[Vector3(0.05, 0.3, 0.05), Vector3(0, 0.08, 0), WOOD], [Vector3(0.1, 0.28, 0.1), Vector3(0, 0.36, 0), WOOD]],
 	"cutlass": [[Vector3(0.04, 0.14, 0.04), Vector3(0, 0, 0), WOOD], [Vector3(0.05, 0.03, 0.17), Vector3(0, 0.09, 0), BRASS], [Vector3(0.016, 0.62, 0.08), Vector3(0, 0.41, 0), IRON]],
 	"sabre": [[Vector3(0.04, 0.16, 0.04), Vector3(0, 0, 0), DARK], [Vector3(0.1, 0.03, 0.18), Vector3(0, 0.1, 0), BRASS], [Vector3(0.015, 0.88, 0.055), Vector3(0, 0.55, 0), IRON]],
+	"hoe": [[Vector3(0.035, 1.05, 0.035), Vector3(0, 0.25, 0), WOOD], [Vector3(0.18, 0.03, 0.1), Vector3(0.06, 0.78, 0), DARK]],
+	"axe": [[Vector3(0.04, 0.6, 0.04), Vector3(0, 0.18, 0), WOOD], [Vector3(0.2, 0.14, 0.035), Vector3(0.08, 0.43, 0), IRON]],
+	"hammer": [[Vector3(0.035, 0.36, 0.035), Vector3(0, 0.1, 0), WOOD], [Vector3(0.16, 0.08, 0.08), Vector3(0, 0.3, 0), DARK]],
+	"rod": [[Vector3(0.025, 1.7, 0.025), Vector3(0, 0.65, 0), WOOD], [Vector3(0.004, 0.004, 0.5), Vector3(0, 1.5, 0.25), DARK]],
+	"basket": [[Vector3(0.26, 0.18, 0.2), Vector3(0, -0.04, 0), BRASS], [Vector3(0.02, 0.14, 0.2), Vector3(0, 0.1, 0), WOOD]],
 	"pistol": [[Vector3(0.045, 0.05, 0.13), Vector3(0, 0, -0.015), WOOD], [Vector3(0.05, 0.28, 0.05), Vector3(0, 0.11, 0.045), WOOD], [Vector3(0.028, 0.3, 0.028), Vector3(0, 0.17, 0.075), DARK]],
 }
 

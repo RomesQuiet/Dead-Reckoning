@@ -413,7 +413,7 @@ static func _place(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary
 		var box := _corners(lot.p, lot.w, lot.d, lot.rot)
 		var front := Vector2(sin(deg_to_rad(lot.rot)), cos(deg_to_rad(lot.rot)))
 		var door := _corners(lot.p + front * (lot.d / 2.0 + 1.7), 3.0, 3.2, lot.rot)  # the space before the door stays free
-		if _on_street(box, lot.p, _nearby(grid, segs, lot.p, lot.p, 12.0)) or taken.any(func(o: Dictionary) -> bool:
+		if _on_street(box, lot.p, _nearby(grid, segs, lot.p, lot.p, half * 1.5 + 12.0), 0.35) or taken.any(func(o: Dictionary) -> bool:
 				return o.p.distance_to(lot.p) < 30.0 and (_overlap(o.box, box) or _overlap(o.door, box) or _overlap(o.box, door))):
 			continue
 		taken.append({"p": lot.p, "box": box, "door": door})
@@ -567,7 +567,7 @@ static func _overlap(a0: PackedVector2Array, b0: PackedVector2Array) -> bool:
 
 ## A house is on a street if its corners, edge middles or centre fall on one (shortcut: 9 sample points, fine
 ## for streets narrower than the smallest house; check the polygon edges if narrower houses ever come).
-static func _on_street(box: PackedVector2Array, p: Vector2, segs: Array) -> bool:
+static func _on_street(box: PackedVector2Array, p: Vector2, segs: Array, margin: float = 0.3) -> bool:
 	var points: Array = [p]
 	for k in 4:
 		points.append(box[k])
@@ -576,7 +576,7 @@ static func _on_street(box: PackedVector2Array, p: Vector2, segs: Array) -> bool
 		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, s.a, s.b)) > 20.0:
 			continue
 		for q: Vector2 in points:
-			if q.distance_to(Geometry2D.get_closest_point_to_segment(q, s.a, s.b)) < s.w / 2.0 + 0.3:
+			if q.distance_to(Geometry2D.get_closest_point_to_segment(q, s.a, s.b)) < s.w / 2.0 + margin:
 				return true
 	return false
 

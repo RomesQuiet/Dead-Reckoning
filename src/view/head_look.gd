@@ -3,6 +3,12 @@ extends SkeletonModifier3D
 
 var at := Vector3.INF  ## world point to look at; INF = look ahead
 var _turn := Vector2.ZERO  ## current yaw, pitch (rad)
+var _nod := 0.0
+
+
+## A quick dip of the head: how people greet you in passing.
+func nod() -> void:
+	_nod = 1.0
 
 
 func _process_modification() -> void:
@@ -18,7 +24,9 @@ func _process_modification() -> void:
 		if absf(yaw) < 1.7:  # nobody turns their head right round
 			want = Vector2(clampf(yaw, -1.1, 1.1), clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.5, 0.5))
 	_turn = _turn.lerp(want, 0.12)
-	if _turn.length() < 0.005:
+	_nod = maxf(_nod - 0.025, 0.0)
+	var dip := sin((1.0 - _nod) * PI) * 0.35 if _nod > 0.0 else 0.0
+	if _turn.length() < 0.005 and dip == 0.0:
 		return
-	pose.basis = Basis(Vector3.UP, _turn.x) * Basis(Vector3.RIGHT, -_turn.y) * pose.basis
+	pose.basis = Basis(Vector3.UP, _turn.x) * Basis(Vector3.RIGHT, dip - _turn.y) * pose.basis
 	skel.set_bone_global_pose(head, pose)

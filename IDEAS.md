@@ -184,3 +184,6 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - 2026-12-06 developer: terrain too low resolution -> detail noise + Mid/Fine visual rings (built). "Refine what the player can walk or not: the angle of the terrain" -> data/slopes.json + slope.gd (built: slow uphill, no sprint uphill, steep = wall, NPC routes avoid).
 
 - 2026-12-06 developer: "make the progress bar really reflect progress, and unblock the mouse in the loading screen" -> built (bar steps per island / prop batch / person; cursor free during loading, recaptured at the end).
+
+- 2026-12-10: "Refine the NPC's animation and actions even more, and add more docks where you can buy ships too." Done: benches, chats, evening dancing, work tools, nods, crouching; up to 3 extra docks per island, every dock sells ready boats.
+- 2026-12-10: "Install and activate the ponytail skill." Done: .claude/skills/ponytail (the skill text only, not the plugin).

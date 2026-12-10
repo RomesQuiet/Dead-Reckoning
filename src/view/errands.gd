@@ -718,6 +718,51 @@ func shipyard(yard_name: String) -> void:
 	_box().menu(text, choices, node)
 
 
+## A dock's boat seller (every dock in the world): a ready boat today, for more than a shipyard asks to build one.
+const READY_PRICE := 1.2
+
+
+func ready_boats(dock_name: String) -> Array:
+	return ["boat", "sloop", "cutter", "brig"] if dock_name.begins_with("GenDock") else ["boat", "sloop", "cutter"]  # (a town's dock has the bigger one)
+
+
+func ready_price(id: String) -> int:
+	return int(float(preload("res://src/sim/order.gd").ship(id).price) * READY_PRICE)
+
+
+func boatshop(sign: Node3D) -> void:
+	var p := _player()
+	var Order := preload("res://src/sim/order.gd")
+	var text := "\"Ready to sail today, if you have the coin.\"\nYour boat: %s. You have %s coins." % [Order.ship(p.ship_class).label, _money(p.coins)]
+	var choices: Array = []
+	for id: String in ready_boats(str(sign.get_meta("dock"))):
+		if id != p.ship_class:
+			var c := Order.ship(id)
+			choices.append({"text": "Buy a %s now (%d guns, hull %d): %s coins." % [c.label, int(c.guns), int(c.hull), _money(float(ready_price(id)))], "call": buy_ready.bind(sign, id)})
+	choices.append({"text": "Close", "call": _box().close})
+	_box().menu(text, choices, sign)
+
+
+func buy_ready(sign: Node3D, id: String) -> void:
+	var p := _player()
+	var price := ready_price(id)
+	if p.coins < price:
+		SaveGame.say(tr("You can't pay for that."))
+		boatshop(sign)
+		return
+	p.coins -= price
+	p.ship_class = id
+	p.upgrades = {}
+	var boat := _boat_of(p)
+	var dock: Node3D = sign.get_parent()
+	if boat and boat.has_method("apply_class"):
+		boat.apply_class(id, p.upgrades)
+		boat.global_position = Vector3(dock.get_meta("to").x, boat.global_position.y, dock.get_meta("to").z)
+		p.moor_at_dock(boat, dock)  # (it waits for you here)
+	SaveGame.say("The %s is yours, moored at this dock." % preload("res://src/sim/order.gd").ship(id).label)
+	_box().close()
+
+
 func _boat_of(p: Node3D) -> Node3D:
 	if p._boat:
 		return p._boat
@@ -1145,6 +1190,8 @@ func interact(p: Node3D) -> bool:
 			notices(best.get_meta("island", ""))
 		"shipyard":
 			shipyard(best.get_meta("yard", ""))
+		"boatshop":
+			boatshop(best)
 	return true
 
 
@@ -1203,6 +1250,8 @@ func prompt(p: Node3D) -> String:
 	var n := _nearest_interactable(p)
 	if n != null:
 		match n.get_meta("kind"):
+			"boatshop":
+				return "Boats for sale"
 			"thing":
 				return tr("Pick up the %s") % tr(p.job.thing) if not p.job.is_empty() and n in p.job.things else ""
 			"bed":

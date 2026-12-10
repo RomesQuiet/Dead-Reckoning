@@ -144,3 +144,6 @@
 
 ## 2026-12-06 terrain
 - Built terrain detail/rings + slope walkability; review by walking up a mountain (should slow, then slide on cliffs). Tune data/slopes.json. Full suite not yet run since these shared changes.
+
+## 2026-12-10: pastimes + boat sellers (waiting for review)
+Start a NEW world. See: a town square bench in the day/evening (people sit, chat, dance after 18:00), workers carrying tools, a "BOATS FOR SALE" sign on every dock (E), extra docks on the map (zoom in on a visited island). Cheat for money: F1, then give.

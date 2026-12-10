@@ -1,4 +1,4 @@
-﻿extends "res://tests/test_base.gd"
+extends "res://tests/test_base.gd"
 ## People move with variety, hands talk while they speak, cloth gets the wind.
 
 const BodyLife := preload("res://src/view/body_life.gd")
@@ -41,6 +41,31 @@ func run() -> void:
 		rig.once("Hit_A", 1.0)
 		rig.loop("Walking_A")
 		check(rig.player.current_animation == "Hit_Chest", "a blow still plays out")
+	# pastimes: a seat taken is nobody else's, a chat is two who face each other, and their pose follows
+	var people := get_nodes_in_group("npc")
+	var one: Node3D = people[0]
+	var two: Node3D = people[1]
+	var bench := Node3D.new()
+	main.add_child(bench)
+	bench.global_position = one.global_position
+	one.pastime.start_sit(one, bench, 20.0)
+	check(one.pastime.there(one) and one.pastime.pose(one).begins_with("Sit") and not two.pastime._free_seat(bench), "they sit on a bench, and the place is taken")
+	one.pastime.stop()
+	check(two.pastime._free_seat(bench), "getting up frees it")
+	one.pastime.start_chat(one, two, 10.0)
+	check(two.pastime.partner == one and one.pastime.spot.distance_to(two.pastime.spot) > 1.0 and one.pastime.spot.distance_to(two.pastime.spot) < 1.6, "two stop for a chat, a pace apart")
+	check(one.pastime.pose(one) != two.pastime.pose(two), "one talks while the other listens")
+	one.pastime.think(one, 0.5, false, 12.0)
+	check(one.pastime.kind == "", "something more pressing ends it")
+	two.pastime.stop()
+	bench.queue_free()
+	one.produces = "timber"
+	one.doing = "work"
+	one._set_action("idle")
+	check(one._in_hand() == "axe", "at work they carry the tool of their trade")
+	one.doing = "stroll"
+	check(one._in_hand() == "", "and put it away after")
+
 	var flag := Cloth.material(Cloth.FLAG)
 	var banner := Cloth.striped(Color.BLUE, Color.WHITE)
 	Cloth.blow(Vector2(0.3, -0.7))
