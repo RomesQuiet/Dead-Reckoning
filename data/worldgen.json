@@ -11,8 +11,8 @@
 		0.14
 	],
 	"dock_length": 40,
-	"gap": 375,
-	"world_radius": 50000,
+	"gap": 750,
+	"world_radius": 100000,
 	"reserved": [
 		[
 			40,

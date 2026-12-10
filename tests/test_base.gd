@@ -20,6 +20,7 @@ func _start() -> void:
 	root.get_node("Settings").reset_to_defaults()  # English, AI auto, depth light: a player's settings can't change results
 	root.get_node("Settings").values.talk_choices = "all"  # old tests pick choices by number; test_talk_choices covers the others
 	var saves := root.get_node("SaveGame")
+	load("res://src/view/terrain_cache.gd").dir = "user://test_terrain"
 	saves.slot_dir = "user://test_slots/"  # never touch (or die into) the player's real saves
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(saves.slot_dir))
 	for f in DirAccess.get_files_at(saves.slot_dir):

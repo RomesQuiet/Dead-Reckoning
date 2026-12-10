@@ -4,6 +4,7 @@ extends Node
 ## Collects each node's save_state() (player, boats, characters by node name); format: src/sim/save.gd.
 
 const Save := preload("res://src/sim/save.gd")
+const TerrainCache := preload("res://src/view/terrain_cache.gd")
 const Validate := preload("res://src/sim/validate.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const SAFE_RANGE := 20.0  ## no autosave with an enemy this close
@@ -136,6 +137,7 @@ func save_game(path: String = "") -> String:
 	for npc in get_tree().get_nodes_in_group("npc"):
 		data.characters[npc.name] = npc.save_state()
 	var err := Save.write(path, data)
+	TerrainCache.save()  # the ground worked out so far goes to disk with the save
 	return tr("Saved") if err == OK else tr("Save FAILED (%s)") % error_string(err)
 
 

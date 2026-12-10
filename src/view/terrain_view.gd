@@ -8,6 +8,7 @@ extends Node3D
 const Terrain := preload("res://src/sim/terrain.gd")
 const Flora := preload("res://src/sim/flora.gd")
 const FloraView := preload("res://src/view/flora_view.gd")
+const Cache := preload("res://src/view/terrain_cache.gd")
 const DEFAULT_BIOME := {"colors": {"wet": "#b8a36f", "sand": "#d9c48f", "low": "#4e9e3a", "high": "#3f7f31", "patch": "#4e9e3a", "rock": "#8a8a80", "top": "#8a8a80"},
 	"rock_above": 0.55, "top_above": 2.0, "density": 0, "flora": {}}
 const CHUNK := 64.0
@@ -386,15 +387,8 @@ func _tile_work(job: Dictionary) -> void:
 	if not near:
 		return
 	var n := int(size / step)
-	var heights := PackedFloat32Array()
-	heights.resize((n + 1) * (n + 1))
-	var top := -INF
-	for iz in n + 1:
-		for ix in n + 1:
-			var h := terrain.height(origin.x + ix * step, origin.y + iz * step)
-			heights[iz * (n + 1) + ix] = h
-			top = maxf(top, h)
-	if top < HIDDEN_BELOW:
+	var heights := _heights(Cache.Kind.MID if job.r == 0 else Cache.Kind.FINE, key, origin, n, step)
+	if heights.is_empty():
 		return
 	var mine := terrain.island_at(mid.x, mid.y)
 	job.arrays = _grid_arrays(heights, n, step, -float(ring.sink), mine if mine != -1 else _nearest(origin), origin)
@@ -452,15 +446,8 @@ func _chunk_work(job: Dictionary) -> void:
 	if terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0) == -1 and not _near_island(origin):
 		return
 	var n := roundi(CHUNK / STEP)
-	var heights := PackedFloat32Array()
-	heights.resize((n + 1) * (n + 1))
-	var top := -INF
-	for iz in n + 1:
-		for ix in n + 1:
-			var h := terrain.height(origin.x + ix * STEP, origin.y + iz * STEP)
-			heights[iz * (n + 1) + ix] = h
-			top = maxf(top, h)
-	if top < HIDDEN_BELOW:
+	var heights := _heights(Cache.Kind.CHUNK, key, origin, n, STEP)
+	if heights.is_empty():
 		return
 	var mine := terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0)
 	job.arrays = _grid_arrays(heights, n, STEP, 0.0, mine if mine != -1 else _nearest(origin), origin)
@@ -583,13 +570,36 @@ func _far_work(job: Dictionary) -> void:
 	var step := maxf(FAR_STEP, size / 160.0)  # big islands: coarser (seen from afar anyway), so loading stays quick
 	var n := int(ceil(size / step))
 	var origin := Vector2(isl.pos[0], isl.pos[1]) - Vector2(size, size) / 2.0
-	var heights := PackedFloat32Array()
-	heights.resize((n + 1) * (n + 1))
-	for iz in n + 1:
-		for ix in n + 1:
-			heights[iz * (n + 1) + ix] = terrain.height(origin.x + ix * step, origin.y + iz * step)
+	var heights: Variant = Cache.fetch(Cache.Kind.FAR, i)
+	if heights == null or heights.size() != (n + 1) * (n + 1):
+		heights = PackedFloat32Array()
+		heights.resize((n + 1) * (n + 1))
+		for iz in n + 1:
+			for ix in n + 1:
+				heights[iz * (n + 1) + ix] = terrain.height(origin.x + ix * step, origin.y + iz * step)
+		Cache.keep(Cache.Kind.FAR, i, 0, heights)
 	job.arrays = _grid_arrays(heights, n, step, -FAR_SINK, i, origin)
 	job.origin = origin
+
+
+## The (n+1)^2 ground heights of a square: from the cache, or worked out now and kept (terrain_cache.gd).
+## Empty = nothing there to draw (all deep sea).
+func _heights(kind: int, key: Vector2i, origin: Vector2, n: int, step: float) -> PackedFloat32Array:
+	var found: Variant = Cache.fetch(kind, key.x, key.y)
+	if found != null and (found.is_empty() or found.size() == (n + 1) * (n + 1)):
+		return found
+	var heights := PackedFloat32Array()
+	heights.resize((n + 1) * (n + 1))
+	var top := -INF
+	for iz in n + 1:
+		for ix in n + 1:
+			var h := terrain.height(origin.x + ix * step, origin.y + iz * step)
+			heights[iz * (n + 1) + ix] = h
+			top = maxf(top, h)
+	if top < HIDDEN_BELOW:
+		heights = PackedFloat32Array()
+	Cache.keep(kind, key.x, key.y, heights)
+	return heights
 
 
 ## A grid of (n+1)^2 heights as a coloured mesh; quads fully under the sea floor are left out.

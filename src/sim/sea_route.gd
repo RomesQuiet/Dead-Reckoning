@@ -1,13 +1,13 @@
 extends RefCounted
-## Sea routes like a map app, but for sailing ships (ADR-005): A* over a grid of 160 m sea cells, where a step costs
+## Sea routes like a map app, but for sailing ships (ADR-005): A* over a grid of 320 m sea cells, where a step costs
 ## its length divided by how fast a ship sails on that heading in this wind (data/boats/sloop.json polar). Straight
 ## into the wind is nearly impossible, so routes tack (zigzag) upwind and run straight downwind, and go round islands.
 ## Pure: the world says which points are land (a Callable on the sea plane), the wind is a Vector2 ("blows to").
 ## Routes are cached by start cell, end cell and the wind's direction (16 sectors).
 
 const Sailing := preload("res://src/sim/sailing.gd")
-const CELL := 160.0
-const EXTENT := 51000.0  ## the grid covers -EXTENT..EXTENT on x and z (the storm wall, 50.7 km, is inside; was 20.8 km before the bigger sea of 2026-12-06)
+const CELL := 320.0  ## (160 until the sea doubled, 2026-12-10: the same number of cells to search for twice the way)
+const EXTENT := 101000.0  ## the grid covers -EXTENT..EXTENT on x and z (the storm wall, 100.7 km, is inside)
 const MIN_SPEED := 0.12  ## share of top speed straight into the wind (a ship can still claw its way, slowly)
 const MAX_EXPAND := 45000  ## A* gives up after this many cells (then: the straight line, pushed off land by the caller)
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
@@ -35,7 +35,7 @@ func _init(islands: Array, is_land: Callable, boat_polar: Array = []) -> void:
 				var p := _point(Vector2i(x, y))
 				if p.distance_to(c) <= r and is_land.call(p):
 					land[y * size + x] = 1
-	# A cell is land if ANY of it is: a sea cell next to land also checks its 4 corners (a coast can cut ~110 m into a
+	# A cell is land if ANY of it is: a sea cell next to land also checks points all over it (a coast can cut ~220 m into a
 	# cell whose centre is wet, and a leg through it would clip the island). Only coastal cells: loading stays quick.
 	var coast: Array[Vector2i] = []
 	for isl: Dictionary in islands:
@@ -49,8 +49,8 @@ func _init(islands: Array, is_land: Callable, boat_polar: Array = []) -> void:
 					coast.append(Vector2i(x, y))
 	for q: Vector2i in coast:
 		var p := _point(q)
-		for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-			if is_land.call(p + k * CELL * 0.5):
+		for k in 25:  # a 5 x 5 net over the cell, 80 m apart
+			if is_land.call(p + (Vector2(k % 5, k / 5) / 4.0 - Vector2(0.5, 0.5)) * CELL):
 				land[q.y * size + q.x] = 1
 				break
 

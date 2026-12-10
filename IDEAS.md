@@ -20,6 +20,7 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
+- **Islands 2x farther apart; keep the map's ground in memory (on disk when saving) so it isn't always loading; refine the map and its interaction** (2026-12-10). 🔶 Built; awaiting review.
 - **Optimize even more; graphics settings like resolution, but no quality setting while quality is still low** (2026-12-10). 🔶 Built; awaiting review.
 - **Forget the Portuguese** (2026-12-10). ✅ No more translations written.
 - **Add grass and particles; terrain with more textures and triangles; more different people** (2026-12-10). 🔶 Built; awaiting review.

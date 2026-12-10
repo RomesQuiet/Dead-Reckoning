@@ -122,5 +122,5 @@ func run() -> void:
 	Save.write(PATH, {"player": {"position": "here", "health": 9999}, "boats": {"Boat": {"position": [99999, 0, 99999]}}})
 	saves.load_game(PATH)
 	check(player.health.current == player.health.maximum, "an impossible health value is clamped")
-	check(Vector2(boat.global_position.x, boat.global_position.z).length() <= 50700.01, "a boat saved off the map is pulled back inside the world")
+	check(Vector2(boat.global_position.x, boat.global_position.z).length() <= 100700.01, "a boat saved off the map is pulled back inside the world")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))

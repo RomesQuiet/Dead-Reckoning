@@ -11,6 +11,8 @@ const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
 const MapView := preload("res://src/sim/map_view.gd")
 const Relief := preload("res://src/sim/relief.gd")
+const Cache := preload("res://src/view/terrain_cache.gd")
+const ROW := 22.0  ## height of a line in the list of places
 const WHEEL_STEP := 0.8  ## one wheel notch = this much closer (or 1 / this farther)
 const ZOOM_RATE := 1.8  ## octaves per second with a key or the stick held
 const OPEN_MPP := 25.0  ## the chart opens on you at this zoom
@@ -37,10 +39,18 @@ var _route := PackedVector2Array()  ## the sea route to your waypoint (or the pl
 var _route_text := ""
 var _route_dirty := true
 var _pick_target: Variant = null  ## a visited place picked in the list: its route shows when you have no waypoint
-var _relief := {}  ## {island name: {n, cell, origin, h, i, tex}}: hill shading, built a few rows per frame
+var _relief := {}  ## {island name: {n, cell, origin, tex}}: hill shading, made on a worker thread
+var _task := -1  ## the worker making one island's coast and shading
+var _job := {}
+var _order: Array = []  ## place numbers as listed: places you know first, nearest first
+var _top := 0  ## first listed row on show
+var _rows := ROWS_MIN
+const ROWS_MIN := 6
+var _hover := -1  ## island under the pointer
+var _hits: Array = []  ## [Rect2, Callable] on the page: rows and buttons (rebuilt each draw)
+var _moved := 0.0  ## how far the pointer went while held: a click if next to nothing
 const LAYER_LIST := [["sites", "Marine places"], ["quests", "Quests"], ["people", "People you met"], ["marks", "Your flags"], ["ships", "Ships in sight"],
 	["route", "Route"], ["relief", "Relief"], ["wind", "Wind"], ["grid", "Grid"]]
-const RELIEF_BUDGET := 250  ## ground samples per frame (a sample is ~45 us: about 11 ms of a frame)
 const CRUISE := 14.0  ## m/s a ship makes at full speed (atlas.gd): sailing time = route cost / this
 var _built_seed := -2
 var _check_left := 0.0
@@ -73,6 +83,9 @@ func _refresh_places() -> void:
 	if seed != _built_seed:
 		places = Atlas.places(gen.world.islands if gen else [], gen == null or not gen.generate_start)
 		_built_seed = seed
+		_finish_job()
+		_selected = 0
+		_make_order()
 		_towns = {}
 		_coasts = {}
 		_relief = {}
@@ -115,6 +128,7 @@ func _process(delta: float) -> void:
 	if _check_left > 0.0 or get_tree().paused:
 		return
 	_check_left = 0.5
+	_build_relief()  # islands you know are charted ahead of time, so the map opens complete
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		return
@@ -157,11 +171,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("map_next_mark") and not event.is_echo():
 		_next_flag()
 	elif not event is InputEventJoypadMotion and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):  # (the left stick pans: only keys and the D-pad pick)
-		_selected = posmod(_selected + (1 if event.is_action_pressed("ui_down") else -1), places.size())
-		_note = ""
-		_fly_to(places[_selected])
-		_pick_target = places[_selected].arrive if places[_selected].id in World.visited else null
-		_route_dirty = true
+		var row := posmod(_order.find(_selected) + (1 if event.is_action_pressed("ui_down") else -1), _order.size())
+		select(_order[row], true)
 	elif event.is_action_pressed("ui_accept"):
 		_note = travel(places[_selected].id)
 	elif event.is_action_pressed("map_center"):
@@ -170,13 +181,86 @@ func _unhandled_input(event: InputEvent) -> void:
 		var at := _chart_point(event.position)
 		if _over_chart(at):
 			view.zoom_at(at, WHEEL_STEP if event.is_action_pressed("map_wheel_in") else 1.0 / WHEEL_STEP)
+		else:  # over the page: the list scrolls
+			_top = clampi(_top + (-3 if event.is_action_pressed("map_wheel_in") else 3), 0, maxi(_order.size() - _rows, 0))
 	elif event is InputEventMouseButton and event.is_action("map_drag"):
-		_dragging = event.is_pressed() and _over_chart(_chart_point((event as InputEventMouseButton).position))
-	elif event is InputEventMouseMotion and _dragging:
-		view.drag((event as InputEventMouseMotion).relative)
+		var button := event as InputEventMouseButton
+		var at := _chart_point(button.position)
+		if event.is_pressed():
+			_moved = 0.0
+			_dragging = _over_chart(at)
+			if not _dragging:
+				_click_page(get_global_transform().affine_inverse() * button.position)
+			elif button.double_click and island_at(at) >= 0:
+				select(island_at(at), true)
+		else:
+			if _dragging and _moved < 6.0 and island_at(at) >= 0:  # a click, not a drag
+				select(island_at(at), false)
+			_dragging = false
+	elif event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		var at := _chart_point(motion.position)
+		_hover = island_at(at) if _over_chart(at) else -1
+		if _dragging:
+			_moved += motion.relative.length()
+			view.drag(motion.relative)
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+## The island at a point of the chart (-1 = open water).
+func island_at(at: Vector2) -> int:
+	var best := -1
+	var best_d := INF
+	for i in places.size():
+		var d := _to_screen(places[i].center).distance_to(at)
+		if d <= maxf(float(places[i].radius) * view.scale(), 10.0) + 4.0 and d < best_d:
+			best = i
+			best_d = d
+	return best
+
+
+## Picks a place (from the list, the keys or a click on the chart); `fly` takes the chart there.
+func select(i: int, fly: bool) -> void:
+	_selected = i
+	_note = ""
+	if fly:
+		_fly_to(places[i])
+	_pick_target = places[i].arrive if places[i].id in World.visited else null
+	_route_dirty = true
+	var row := _order.find(i)
+	if row >= 0:
+		_top = clampi(_top, maxi(row - _rows + 1, 0), row)
+
+
+## A flag on the picked place, as your waypoint (the route is drawn to it).
+func set_course() -> void:
+	var player := _player()
+	if player and _selected < places.size():
+		var p: Dictionary = places[_selected]
+		player.add_mark(p.arrive if p.id in World.visited else p.center)
+		_route_dirty = true
+
+
+func _click_page(at: Vector2) -> void:
+	for hit: Array in _hits:
+		if (hit[0] as Rect2).has_point(at):
+			(hit[1] as Callable).call()
+			return
+
+
+## Places you know first, then the rest, each nearest first.
+func _make_order() -> void:
+	var player := _player()
+	var here := Vector2(player.global_position.x, player.global_position.z) if player else Vector2.ZERO
+	_order = range(places.size())
+	_order.sort_custom(func(a: int, b: int) -> bool:
+		var ka: bool = places[a].id in World.visited
+		var kb: bool = places[b].id in World.visited
+		if ka != kb:
+			return ka
+		return here.distance_squared_to(places[a].center) < here.distance_squared_to(places[b].center))
 
 
 ## Is a map layer on? (Settings.map_off lists the ones you turned off.)
@@ -265,6 +349,12 @@ func open() -> void:
 	_fit_chart()
 	var player := _player()
 	view.snap(Vector2(player.global_position.x, player.global_position.z) if player else Vector2.ZERO, OPEN_MPP)
+	_make_order()
+	_top = 0
+	_hover = -1
+	_dragging = false
+	if not _order.is_empty():
+		_selected = _order[0]  # where you are, or the nearest place you know
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -348,7 +438,8 @@ func _nearest_dock(point: Vector2) -> Node3D:
 # --- Drawing -----------------------------------------------------------------------------------------
 
 func _map_rect() -> Rect2:
-	return Rect2(Vector2(20, 20), Vector2(size.y - 40, size.y - 40))
+	var side := maxf(minf(size.y - 40, size.x - 460.0), 200.0)  # a narrow window: the page keeps its room
+	return Rect2(Vector2(20, 20), Vector2(side, size.y - 40))
 
 
 ## World (x, z) -> the chart's own pixels (the camera: view = src/sim/map_view.gd).
@@ -400,6 +491,8 @@ func _draw_chart() -> void:
 			_c.draw_circle(c, maxf(reach, 3.0), fill)
 		if i == _selected:
 			_c.draw_arc(c, maxf(reach, 3.0) + 4.0, 0, TAU, 32, Color.YELLOW, 2.0)
+		elif i == _hover:
+			_c.draw_arc(c, maxf(reach, 3.0) + 4.0, 0, TAU, 32, Color(1, 1, 1, 0.8), 2.0)
 		if known or names > 0.0:
 			var at := c + Vector2(6, -6)
 			if reach > 40.0:  # big on screen: the name sits in the island, not off to one side
@@ -442,6 +535,9 @@ func _draw_chart() -> void:
 		_c.draw_circle(_to_screen(Vector2(boat.global_position.x, boat.global_position.z)), 4.0, Color("#8b5a2b"))
 	if player:
 		_edge_marker(r, _to_screen(Vector2(player.global_position.x, player.global_position.z)), font)
+	if _hover >= 0 and _hover < places.size():
+		var h: Dictionary = places[_hover]
+		_ask(font, h.name if h.id in World.visited else tr("Unknown island"), _to_screen(h.center) + Vector2(10, 18), 15, Color.WHITE, 99.0)
 	_flush_labels(font, r)
 	_draw_scale_bar(font, r)
 	if layers_open:
@@ -482,7 +578,7 @@ func _draw_grid(font: Font, r: Rect2) -> void:
 func _draw_scale_bar(font: Font, r: Rect2) -> void:
 	var len_m := MapView.nice_step(view.mpp * 110.0)
 	var px := len_m / view.mpp
-	var y := r.size.y - 26.0
+	var y := r.size.y - 44.0  # (clear of the version tag in the corner)
 	var x := 12.0
 	_c.draw_line(Vector2(x, y), Vector2(x + px, y), Color.WHITE, 3.0)
 	_c.draw_line(Vector2(x, y - 5), Vector2(x, y + 5), Color.WHITE, 2.0)
@@ -610,40 +706,75 @@ func _draw_relief(island_name: String, reach: float) -> void:
 	_c.draw_texture_rect(e.tex, Rect2(_to_screen(e.origin), Vector2(size_px, size_px)), false)
 
 
-## Samples the ground of the islands you have been to, nearest the chart's middle first, RELIEF_BUDGET points a frame.
+## Charts the islands you have been to (coastline and hill shading), nearest the chart's middle first, one at a
+## time on a worker thread. The ground samples are kept with the rest of the ground (terrain_cache.gd).
 func _build_relief() -> void:
-	var gen := _gen()
-	if gen == null or gen.terrain == null or not layer("relief"):
-		return
-	var budget := RELIEF_BUDGET
-	var pending: Array = []
-	for p: Dictionary in places:
-		if p.id in World.visited and not (_relief.has(p.name) and _relief[p.name].tex != null):
-			pending.append(p)
-	pending.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.center.distance_to(view.center) < b.center.distance_to(view.center))
-	for p: Dictionary in pending:
-		if budget <= 0:
+	if _task != -1:
+		if not WorkerThreadPool.is_task_completed(_task):
 			return
-		var isl := _island(p.name)
-		if isl.is_empty():
-			continue
-		if not _relief.has(p.name):
-			var cell := clampf(float(isl.radius) / 70.0, 12.0, 90.0)
-			var n := int(ceil(2.5 * float(isl.radius) / cell))
-			var h := PackedFloat32Array()
-			h.resize(n * n)
-			_relief[p.name] = {"n": n, "cell": cell, "origin": Vector2(isl.pos[0], isl.pos[1]) - Vector2(n, n) * cell / 2.0, "h": h, "i": 0, "tex": null}
-		var e: Dictionary = _relief[p.name]
-		var total: int = e.n * e.n
-		while e.i < total and budget > 0:
-			var at: Vector2 = e.origin + Vector2(e.i % e.n + 0.5, e.i / e.n + 0.5) * e.cell
-			e.h[e.i] = gen.terrain.terrain.height(at.x, at.y)
-			e.i += 1
-			budget -= 1
-		if e.i >= total:
-			e.tex = ImageTexture.create_from_image(Relief.build(e.h, e.n, e.cell, float(isl.get("peak", 100.0))))
-		return  # one island at a time
+		_finish_job()
+	var gen := _gen()
+	if gen == null or gen.terrain == null:
+		return
+	var best := {}
+	for p: Dictionary in places:
+		if p.id in World.visited and not _relief.has(p.name) and (best.is_empty() or p.center.distance_squared_to(view.center) < best.center.distance_squared_to(view.center)) and not _island(p.name).is_empty():
+			best = p
+	if best.is_empty():
+		return
+	var isl := _island(best.name)
+	_job = {"name": best.name, "i": gen.world.islands.find(isl), "isl": isl, "terrain": gen.terrain.terrain}
+	_task = WorkerThreadPool.add_task(_chart_work.bind(_job), false, "map chart")
 
+
+func _chart_work(job: Dictionary) -> void:
+	var isl: Dictionary = job.isl
+	var c := Vector2(isl.pos[0], isl.pos[1])
+	var coast: Variant = Cache.fetch(Cache.Kind.COAST, job.i)
+	if coast == null:  # from each of 72 directions, walk in from the sea to the first land
+		coast = PackedVector2Array()
+		var far := float(isl.radius) * 1.25
+		for k in 72:
+			var dir := Vector2.from_angle(TAU * k / 72.0)
+			var at := c
+			for n in 48:
+				var q := c + dir * far * (1.0 - n / 48.0)
+				if job.terrain.height(q.x, q.y) > 0.0:
+					at = q
+					break
+			coast.append(at)
+		Cache.keep(Cache.Kind.COAST, job.i, 0, coast)
+	var cell := clampf(float(isl.radius) / 70.0, 12.0, 90.0)
+	var n := int(ceil(2.5 * float(isl.radius) / cell))
+	var origin := c - Vector2(n, n) * cell / 2.0
+	var h: Variant = Cache.fetch(Cache.Kind.RELIEF, job.i)
+	if h == null or h.size() != n * n:
+		h = PackedFloat32Array()
+		h.resize(n * n)
+		for k in n * n:
+			var at: Vector2 = origin + Vector2(k % n + 0.5, k / n + 0.5) * cell
+			h[k] = job.terrain.height(at.x, at.y)
+		Cache.keep(Cache.Kind.RELIEF, job.i, 0, h)
+	job.coast = coast
+	job.chart = {"n": n, "cell": cell, "origin": origin}
+	job.image = Relief.build(h, n, cell, float(isl.get("peak", 100.0)))
+
+
+func _finish_job() -> void:
+	if _task == -1:
+		return
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	_coasts[_job.name] = _job.coast
+	var e: Dictionary = _job.chart
+	e.tex = ImageTexture.create_from_image(_job.image)
+	_relief[_job.name] = e
+
+
+func _exit_tree() -> void:
+	if _task != -1:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
 
 func _island(island_name: String) -> Dictionary:
 	var gen := _gen()
@@ -706,30 +837,9 @@ func _edge_marker(r: Rect2, pp: Vector2, font: Font) -> void:
 	_c.draw_colored_polygon(PackedVector2Array([tip + dir * 8.0, tip - dir * 6.0 + side, tip - dir * 6.0 - side]), Color.RED)
 
 
-## An island's coastline: from each of 72 directions, walk in from the sea to the first land.
+## An island's coastline (empty until it has been charted: a circle is drawn meanwhile).
 func _coast_of(island_name: String) -> PackedVector2Array:
-	if _coasts.has(island_name):
-		return _coasts[island_name]
-	var out := PackedVector2Array()
-	var gen := _gen()
-	if gen and gen.terrain:
-		for isl: Dictionary in gen.world.islands:
-			if isl.name != island_name:
-				continue
-			var c := Vector2(isl.pos[0], isl.pos[1])
-			var far := float(isl.radius) * 1.25
-			for k in 72:
-				var dir := Vector2.from_angle(TAU * k / 72.0)
-				var at := c
-				for n in 48:
-					var q := c + dir * far * (1.0 - n / 48.0)
-					if gen.terrain.terrain.height(q.x, q.y) > 0.0:
-						at = q
-						break
-				out.append(at)
-	_coasts[island_name] = out
-	return out
-
+	return _coasts.get(island_name, PackedVector2Array())
 
 func _draw_water(island_name: String) -> void:
 	var gen := _gen()
@@ -808,45 +918,91 @@ func _draw_towns(font: Font, r: Rect2, scale: float) -> void:
 				_ask(font, label, c + Vector2(-label.length() * 3.2, -float(town.radius) * scale - 6.0), 14 if streets < 0.5 else 16, ink, 70.0 - 5.0 * ["city", "town", "village", "hamlet"].find(String(town.get("rank", "hamlet"))))
 
 
+## The page beside the chart: the places (nearest first, those you know on top), the picked one in full with its
+## buttons, and the people you've met.
 func _draw_lists(font: Font, at: Vector2) -> void:
-	var line := 22.0
+	_hits = []
+	var width := size.x - at.x - 36.0
+	var bottom := size.y - 34.0
+	var player := _player()
+	var here := Vector2(player.global_position.x, player.global_position.z) if player else Vector2.ZERO
 	var y := at.y
-	draw_string(font, Vector2(at.x, y), tr("PLACES  (Enter: travel, M: close)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RUST)
-	y += line * 0.8
-	draw_string(font, Vector2(at.x, y), tr("wheel / Q / E zoom · drag / WASD move · Space centre · F flag · Tab next flag · L layers"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#5a3a1e"))
-	y += line
-	for i in places.size():
+	draw_string(font, Vector2(at.x, y), tr("PLACES"), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, RUST)
+	y += 10.0
+	_rows = clampi(int((size.y * 0.40) / ROW), ROWS_MIN, 16)
+	_top = clampi(_top, 0, maxi(_order.size() - _rows, 0))
+	for k in range(_top, mini(_top + _rows, _order.size())):
+		var i: int = _order[k]
 		var p: Dictionary = places[i]
 		var known: bool = p.id in World.visited
-		var text: String = ("▶ " if i == _selected else "   ") + (p.name if known else tr("??? (not visited)"))
-		if known and p.has("biome"):  # what you saw: the land and the kind of town (diversity)
-			text += "  (%s%s)" % [tr(String(p.biome)), ", " + tr(String(p.culture_name)) if p.get("culture_name", "") != "" else ""]
-		var gen := _gen()
-		if known and World.seen.has(p.id):  # what you SAW there, last time (nobody tells the map what changed since)
-			var r: Dictionary = World.seen[p.id]
-			text += "   " + tr("pop %d · food %d days · mood %d%%%s") % [r.population, int(r.stock), int(r.mood * 100.0), tr(" · UNREST") if r.unrest else ""]
-			text += "   " + (tr("ruled by %s") % r.ruler if r.ruler != "" else tr("free"))
-			if r.has("prices"):
-				text += "   " + tr("meal %d · timber %d · iron %d · cloth %d") % [r.prices.food, r.prices.timber, r.prices.iron, r.prices.cloth]
-			text += "   " + tr("(seen %s)") % Atlas.seen_text(r.minutes, World.clock.minutes)
-		draw_string(font, Vector2(at.x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#1d4f7a") if i == _selected else (INK if known else Color("#8b7b5a")))
-		y += line
+		var row := Rect2(at.x - 6.0, y, width + 12.0, ROW)
+		if i == _selected:
+			draw_rect(row, Color(BRASS, 0.3))
+		var colour := INK if known else Color("#8b7b5a")
+		draw_string(font, Vector2(at.x, y + 16.0), p.name if known else tr("Unknown island"), HORIZONTAL_ALIGNMENT_LEFT, width - 90.0, 16, colour)
+		draw_string(font, Vector2(at.x, y + 16.0), MapView.length_text(here.distance_to(p.center)), HORIZONTAL_ALIGNMENT_RIGHT, width, 14, colour)
+		_hits.append([row, select.bind(i, true)])
+		y += ROW
+	draw_string(font, Vector2(at.x, y + 14.0), tr("%d of %d known · wheel to scroll") % [World.visited.size(), places.size()], HORIZONTAL_ALIGNMENT_LEFT, width, 12, Color("#5a3a1e"))
+	y += 24.0
+	draw_line(Vector2(at.x, y), Vector2(at.x + width, y), BRASS, 2.0)
+	y += 28.0
+
+	if _selected >= places.size():
+		return
+	var p: Dictionary = places[_selected]
+	var known: bool = p.id in World.visited
+	draw_string(font, Vector2(at.x, y), p.name if known else tr("Unknown island"), HORIZONTAL_ALIGNMENT_LEFT, width, 22, RUST)
+	y += 24.0
+	var minutes := Atlas.travel_minutes(here, p.center)
+	var lines: Array[String] = []
+	if known and p.has("biome"):
+		lines.append(tr(String(p.biome)) + ("" if p.get("culture_name", "") == "" else " · " + tr(String(p.culture_name))))
+	lines.append(tr("%s away · about %d h %02d min at sea") % [MapView.length_text(here.distance_to(p.center)), int(minutes / 60.0), int(minutes) % 60])
+	if known and World.seen.has(p.id):  # what you SAW there, last time (nobody tells the map what changed since)
+		var seen: Dictionary = World.seen[p.id]
+		lines.append((tr("ruled by %s") % seen.ruler if seen.ruler != "" else tr("free")) + tr(" · pop %d · food %d days · mood %d%%%s") % [seen.population, int(seen.stock), int(seen.mood * 100.0), tr(" · UNREST") if seen.unrest else ""])
+		if seen.has("prices"):
+			lines.append(tr("meal %d · timber %d · iron %d · cloth %d") % [seen.prices.food, seen.prices.timber, seen.prices.iron, seen.prices.cloth])
+		lines.append(tr("(seen %s)") % Atlas.seen_text(seen.minutes, World.clock.minutes))
+	elif not known:
+		lines.append(tr("You haven't set foot there."))
+	for line in lines:
+		draw_multiline_string(font, Vector2(at.x, y), line, HORIZONTAL_ALIGNMENT_LEFT, width, 15, -1, INK)
+		y += font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, 15).y + 3.0
+	y += 4.0
+	var x := at.x
+	for b: Array in [[tr("Travel there (Enter)"), known, func() -> void: _note = travel(places[_selected].id)], [tr("Set course"), true, set_course]]:
+		var wide := font.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 28.0
+		var rect := Rect2(x, y, wide, 30.0)
+		draw_rect(rect, Color("#4a3020") if b[1] else Color("#a89877"))
+		draw_rect(rect, BRASS, false, 2.0)
+		draw_string(font, Vector2(x + 14.0, y + 20.0), b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PARCH)
+		if b[1]:
+			_hits.append([rect, b[2]])
+		x += wide + 12.0
+	y += 48.0
 	if _note != "":
-		draw_string(font, Vector2(at.x, y), _note, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#a02a10"))
-		y += line
-	y += line
-	draw_string(font, Vector2(at.x, y), tr("PEOPLE YOU'VE MET (last seen)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RUST)
-	y += line
+		draw_string(font, Vector2(at.x, y), _note, HORIZONTAL_ALIGNMENT_LEFT, width, 15, Color("#a02a10"))
+		y += ROW
+
+	var people: Array = []  # [name, minutes, x, z]
 	for npc: Node in get_tree().get_nodes_in_group("npc"):
 		if npc.met() and npc.last_seen_minutes >= 0.0:
-			var where := Atlas.place_at(places, Vector2(npc.last_seen_pos.x, npc.last_seen_pos.z))
-			var place_name: String = Atlas.by_id(places, where).get("name", tr("at sea"))
-			draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [npc.display_name, place_name, Atlas.seen_text(npc.last_seen_minutes, World.clock.minutes)],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#5a3a1e"))
-			y += line
+			people.append([npc.display_name, npc.last_seen_minutes, npc.last_seen_pos.x, npc.last_seen_pos.z])
 	for id: String in World.met_people:
 		var m: Dictionary = World.met_people[id]
-		var where := Atlas.place_at(places, Vector2(m.x, m.z))
-		draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [m.name, Atlas.by_id(places, where).get("name", tr("at sea")), Atlas.seen_text(m.minutes, World.clock.minutes)],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#5a3a1e"))
-		y += line
+		people.append([m.name, m.minutes, m.x, m.z])
+	people.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	if not people.is_empty() and y + ROW * 2.0 < bottom - 36.0:
+		draw_string(font, Vector2(at.x, y), tr("PEOPLE YOU'VE MET (last seen)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, RUST)
+		y += ROW
+		for who: Array in people:
+			if y > bottom - 36.0:
+				break
+			var where := Atlas.place_at(places, Vector2(who[2], who[3]))
+			draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [who[0], Atlas.by_id(places, where).get("name", tr("at sea")), Atlas.seen_text(who[1], World.clock.minutes)],
+				HORIZONTAL_ALIGNMENT_LEFT, width, 14, Color("#5a3a1e"))
+			y += ROW
+	draw_multiline_string(font, Vector2(at.x, bottom - 14.0), tr("Click an island or a name · wheel / Q / E zoom · drag / WASD move · Space centre · F or right click flag · Tab next flag · L layers · M close"),
+		HORIZONTAL_ALIGNMENT_LEFT, width, 12, -1, Color("#5a3a1e"))

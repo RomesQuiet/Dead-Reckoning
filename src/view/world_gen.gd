@@ -25,6 +25,7 @@ const SeaRoute := preload("res://src/sim/sea_route.gd")
 const OrderShips := preload("res://src/view/order_ships.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
+const TerrainCache := preload("res://src/view/terrain_cache.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this aren't drawn (dev Mac FPS)
 const INDOOR_RANGE := 30.0  ## beds and chests: only seen through a door or from inside
@@ -119,6 +120,7 @@ func build_seed(seed: int) -> void:
 	_living_minutes = -1.0
 	built_seed = seed
 	_loading("Raising the mountains and digging the rivers", 0.13)
+	TerrainCache.open(seed, WorldGen.BUILDER, world.islands)  # ground worked out before is not worked out again
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
@@ -1128,8 +1130,8 @@ func _make_storm_wall() -> void:
 	var wall := MeshInstance3D.new()
 	wall.name = "StormWall"
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 50500.0
-	cyl.bottom_radius = 50500.0
+	cyl.top_radius = 100500.0
+	cyl.bottom_radius = 100500.0
 	cyl.height = 600.0
 	cyl.radial_segments = 128
 	cyl.cap_top = false

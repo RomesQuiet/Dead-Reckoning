@@ -131,7 +131,8 @@ func run() -> void:
 	map._unhandled_input(move)
 	check(is_equal_approx(c0.x - map.view.center.x, 50.0 * map.view.mpp), "letting go ends the drag")
 	var far_place: Dictionary = map.places[map.places.size() - 1]
-	map._selected = map.places.size() - 2
+	map._selected = map._order[map._order.size() - 2]
+	far_place = map.places[map._order[map._order.size() - 1]]
 	var key_down := InputEventAction.new()
 	key_down.action = "ui_down"
 	key_down.pressed = true
@@ -229,11 +230,34 @@ func run() -> void:
 	# relief: an island you have been to gets its hill shading, a few rows a frame
 	var isl_place: Dictionary = map.places[3]
 	world.visited.append(isl_place.id)
-	for k in 400:
+	for k in 3000:
 		map._build_relief()
-		if map._relief.has(isl_place.name) and map._relief[isl_place.name].tex != null:
+		if map._relief.has(isl_place.name):
 			break
+		OS.delay_msec(5)
 	check(map._relief.has(isl_place.name) and map._relief[isl_place.name].tex != null, "a visited island's relief is built (%d x %d ground samples)" % [map._relief[isl_place.name].n, map._relief[isl_place.name].n])
+	# Clicking: an island on the chart picks it, a row picks and flies, "set course" plants a flag there.
+	map.show_zoom(1.0e9)
+	await wait(3)
+	var target_i: int = map._order[map._order.size() - 1]
+	var press_at := InputEventMouseButton.new()
+	press_at.button_index = MOUSE_BUTTON_LEFT
+	press_at.pressed = true
+	press_at.position = chart.get_global_transform() * map.view.to_screen(map.places[target_i].center)
+	map._unhandled_input(press_at)
+	press_at.pressed = false
+	map._unhandled_input(press_at)
+	check(map._selected == map.island_at(map.view.to_screen(map.places[target_i].center)), "clicking an island on the chart picks it")
+	map.queue_redraw()
+	await wait(3)
+	check(map._hits.size() >= 7, "the page has clickable rows and buttons (%d)" % map._hits.size())
+	map._click_page((map._hits[0][0] as Rect2).get_center())
+	check(map._selected == map._order[map._top] and map.view.goal_center.distance_to(map.places[map._selected].center) < 0.01, "clicking a name picks it and flies there")
+	player.marks = []
+	map.set_course()
+	check(player.marks.size() == 1, "set course puts a flag on the picked place")
+	player.marks = []
+	player.waypoint = -1
 	map.close()
 
 	# Flags stand in the world as columns of light, and the cheat console takes you there.

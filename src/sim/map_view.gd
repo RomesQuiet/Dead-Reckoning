@@ -4,7 +4,7 @@ extends RefCounted
 ## (`goal_*`), so wheel steps and key presses feel smooth; zooming at a point keeps that point under the pointer.
 ## Detail comes in bands by mpp (BANDS) and fades across each edge (`weight`).
 
-const SEA_R := 50700.0  ## the sea's radius (boat.gd WORLD_RADIUS)
+const SEA_R := 100700.0  ## the sea's radius (boat.gd WORLD_RADIUS)
 const MIN_MPP := 0.25  ## closest: a house is ~40 px wide
 const BANDS := [60.0, 15.0, 3.0]  ## edges: sea | archipelago | island | street, in metres per pixel
 const GLIDE := 14.0  ## how fast the camera catches up with its goal (per second)

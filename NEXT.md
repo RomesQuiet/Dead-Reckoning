@@ -1,6 +1,7 @@
 # Next (resume note)
 
-- **RESUME HERE (2026-12-10, speed + settings):** developer to try Esc > System > Settings > Graphics. Frame rate back to about this morning's with all the new things; loading 18 s.
+- **RESUME HERE (2026-12-10, bigger sea + map):** developer to try the map (M): click islands, Set course, Travel. New world needed (older saves keep only your character). Not run: the full test suite.
+- (earlier, 2026-12-10, speed + settings):** developer to try Esc > System > Settings > Graphics. Frame rate back to about this morning's with all the new things; loading 18 s.
 - (earlier, 2026-12-10, grass, people, sites):** developer to PLAY: walk a field (grass, leaves, fireflies at night), look at a crowd, a market stall, a Marine post, a shipyard, inside a house. Pictures: docs/screenshots/2026-12-10/. Open: new interior and shipyard pieces are mostly looks-only (you walk through); Mac speed unchecked; AI talk still blocked.
 - (earlier, 2026-12-10, speech over heads + chatter + houses):** developer to PLAY: press T by someone (their words above them, your choices below), the Ask / Say menus, hail a ship, walk a town. Review the houses. Not seen in a window: a ship hail bubble, the shipwright's bubble. Open: a speaker behind a wall is only seen by their words; new lines have no PT-PT; AI talk still blocked on this PC (below).
 

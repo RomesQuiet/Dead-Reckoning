@@ -139,7 +139,7 @@ func run() -> void:
 	await _unpaused(70)
 	errands._paint_poster(board)
 	check(board != null and not board.get_node("Poster").text.contains(errands.WANTED_FACE), "...but the government island hasn't heard yet: no poster there (word travels)")
-	world.clock.minutes += 30.0 * 1440.0  # a month: ships have carried the news across the whole sea (100 km at 4 km/day)
+	world.clock.minutes += 60.0 * 1440.0  # two months: ships have carried the news across the whole sea (200 km at 4 km/day)
 	gen.refresh_known()
 	errands._paint_poster(board)  # (only boards you're near repaint by themselves)
 	check(board.get_node("Poster").text.contains(errands.WANTED_FACE), "days later, word has reached it: the poster is up (%s knows %s)" % [board.get_meta("island"), gen.known_at(board.get_meta("island")).bounty])
