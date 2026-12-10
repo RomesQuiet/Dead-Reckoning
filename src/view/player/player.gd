@@ -202,6 +202,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("interact"):
+		if climb.up_mast:
+			return  # hands full: come down first
 		if land_gun.post:
 			land_gun.leave()
 		elif _boat:
@@ -431,6 +433,8 @@ func take_helm() -> void:
 
 ## What E would do aboard, for the prompt.
 func deck_prompt() -> String:
+	if climb.up_mast:
+		return ""
 	if at_helm:
 		return "Leave the boat"
 	if _boat.deck.near_helm(position):
@@ -527,6 +531,9 @@ func _physics_process(delta: float) -> void:
 	_update_indoors(delta)
 	if _boat:
 		_boat.deck.man(crew.size())
+		if not at_helm and climb.mast(delta, true):
+			_boat.deck.show_arc({})
+			return
 		if not at_helm:
 			_on_deck(delta)
 		else:
@@ -556,8 +563,8 @@ func _physics_process(delta: float) -> void:
 		cam.h_offset += 1.6
 		cam.v_offset += 1.8
 		return
-	if climb.tick(delta):
-		return  # on a wall: climbing.gd moves you
+	if climb.mast(delta, false) or climb.tick(delta):
+		return  # up a mast or on a wall: climbing.gd moves you
 	var surface := water_surface(global_position)
 	var in_water := global_position.y < surface - 0.2  # feet under the surface
 	_kick_left = maxf(_kick_left - delta, 0.0)

@@ -406,6 +406,10 @@ func _attack_list(player: Node) -> void:
 	var rows: Array = []  # [action, name, ready 0..1, dimmed]
 	if player.land_gun.post:
 		rows = [["attack", "Fire the cannon", 1.0 - player.land_gun.reload_left() / 4.0], ["interact", "Leave the cannon", 1.0]]
+	elif player.climb.up_mast:
+		rows = [["dive", "Slide down", 1.0]]
+		if not player._boat:
+			rows.append(["jump", "Leap off", 1.0])
 	elif player.climb.active:
 		rows = [["jump", "Leap (with back: kick off)", 1.0], ["dive", "Let go", 1.0]]
 	elif player._boat:

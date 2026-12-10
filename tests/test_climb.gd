@@ -2,6 +2,11 @@ extends "res://tests/test_base.gd"
 ## Climbing: up a wall and over its top, letting go, kicking off, vaulting, stamina, and roofs you can stand on.
 
 
+class Hull extends Node3D:
+	func hit_radius() -> float:
+		return 4.0
+
+
 func _wall(at: Vector3, size: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
@@ -114,3 +119,30 @@ func run() -> void:
 		if not hit.is_empty() and hit.position.y > h.global_position.y + half.y * 2.0 - 0.05:
 			roofs += 1
 	check(tried > 0 and roofs == tried, "every house has a roof you can stand on (%d of %d)" % [roofs, tried])
+
+	# up a ship's mast
+	var ship := Hull.new()
+	ship.add_to_group("hull")
+	var model := Node3D.new()
+	model.name = "Model"
+	model.set_meta("masts", [[Vector3(0, 0, 0), 8.0]])
+	ship.add_child(model)
+	main.add_child(ship)
+	ship.global_position = Vector3(20, floor_y, 210)
+	_wall(Vector3(20, floor_y - 1, 210), Vector3(8, 1, 8))
+	await wait(5)
+	await _stand(Vector3(20, floor_y + 0.05, 210.8))
+	await _tap("jump")
+	check(player.climb.up_mast, "jump beside a mast takes you up it")
+	Input.action_press("move_forward")
+	await wait(120)
+	Input.action_release("move_forward")
+	check(player.global_position.y > floor_y + 3.5, "forward climbs the rigging (%.1f m)" % (player.global_position.y - floor_y))
+	ship.global_position += Vector3(2, 0, 0)
+	await wait(3)
+	check(absf(player.global_position.x - 22.0) < 0.2, "the mast carries you as she moves")
+	Input.action_press("dive")
+	await wait(90)
+	Input.action_release("dive")
+	await wait(20)
+	check(not player.climb.up_mast and player.global_position.y < floor_y + 0.5, "slide down to the deck")

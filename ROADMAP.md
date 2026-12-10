@@ -197,7 +197,7 @@ Suggested order: O1, O3, O4 first (they change how every day plays).
 | Step | Done when | Status |
 |---|---|---|
 | S1 Water | foam on crests and shores, depth colours, ripples, sun glitter, wakes | done, needs review |
-| S2 Climbing | climb walls, towers, cliffs, masts, hulls; ledges, leaps, stamina, mantle (not yet: ship masts) | done, needs review |
-| S3 Crews | every ship carries real named people who live, work, eat, talk aboard (near ships: up to 6 people on 4 ships) | done, needs review |
-| S4 Boarding | anyone boards any ship (you and NPCs); fights on the deck, held level while grappled (not yet: fighting on a ship still under way) | done, needs review |
+| S2 Climbing | climb walls, towers, cliffs, masts, hulls; ledges, leaps, stamina, mantle and ship masts | done, needs review |
+| S3 Crews | every ship carries real named people who live, work, eat, talk aboard (near ships: up to 14 a ship, 6 ships, 40 people) | done, needs review |
+| S4 Boarding | anyone boards any ship (you and NPCs); fights on the deck, held level while grappled, ships keep sailing during the fight | done, needs review |
 | S2b Hitboxes + land cannons (added 2026-12-10) | props collide with their own shape; cannons ashore: E to man, aim, fire; balls hit ground and people | done, needs review |

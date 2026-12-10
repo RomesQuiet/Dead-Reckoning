@@ -19,6 +19,11 @@ const STEEP := 0.72  ## a surface whose normal points up less than this can't be
 
 var p: CharacterBody3D  ## the player
 var active := false  ## on a wall or pulling over its top
+var up_mast := false  ## ...or up a ship's mast
+var _mast_model: Node3D = null
+var _mast_foot := Vector3.ZERO
+var _mast_top := 0.0
+var _mast_height := 0.0
 var _out := Vector3.BACK  ## from the wall toward you (flat)
 var _anchor: Node3D = null  ## what you hold
 var _local := Vector3.ZERO
@@ -60,7 +65,60 @@ func tick(delta: float) -> bool:
 	return true
 
 
+## Jump beside a mast: up you go. True while you're on one. `deck` = the mast of your own ship (you can't leap off
+## her from the helm side of things: you come down to the deck).
+func mast(delta: float, own: bool) -> bool:
+	if not up_mast:
+		if not Input.is_action_just_pressed("jump") or _cooldown > 0.0 or p.stamina <= 5.0:
+			return false
+		for ship: Node3D in p.get_tree().get_nodes_in_group("boat" if own else "hull"):
+			var model := ship.get_node_or_null("Model/Model") as Node3D  # (your boat dresses its own "Model")
+			if model == null:
+				model = ship.get_node_or_null("Model") as Node3D
+			if model == null:
+				model = ship.get_node_or_null("Hull0/Model") as Node3D
+			if model == null or not model.has_meta("masts"):
+				continue
+			for m: Array in model.get_meta("masts"):
+				var foot: Vector3 = model.global_transform * (m[0] as Vector3)
+				if Vector2(foot.x - p.global_position.x, foot.z - p.global_position.z).length() < 1.2 and absf(foot.y - p.global_position.y) < 2.5:
+					up_mast = true
+					_mast_model = model
+					_mast_foot = m[0]
+					_mast_top = m[1]
+					_mast_height = 0.3
+					return true
+		return false
+	if not is_instance_valid(_mast_model):
+		stop()
+		return false
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var climb := -input.y
+	if Input.is_action_pressed("dive"):
+		climb = -2.5  # slide down
+	if Input.is_action_just_pressed("jump") and not own:  # a leap off, into the sea or onto them
+		var away := Basis(Vector3.UP, p._yaw) * Vector3.FORWARD
+		stop(0.5)
+		p.velocity = away * 6.0 + Vector3.UP * 3.0
+		_flying = 0.4
+		return true
+	_mast_height = clampf(_mast_height + climb * SPEED * delta, 0.0, _mast_top)
+	p.spend_stamina((MOVE_COST if absf(climb) > 0.2 else 0.0) * delta)  # (the rigging lets you rest)
+	var foot := _mast_foot + Vector3(0, _mast_height, 0.4)
+	p.global_position = _mast_model.global_transform * foot
+	p.velocity = Vector3.ZERO
+	var toward: Vector3 = -_mast_model.global_basis.z
+	_out = -Vector3(toward.x, 0.0, toward.z).normalized()
+	p._face(-_out, 1.0)
+	_animate(delta, absf(climb) > 0.2)
+	if (_mast_height <= 0.0 and climb < 0.0) or p.stamina <= 0.0:
+		p.global_position = _mast_model.global_transform * (_mast_foot + Vector3(0, 0.05, 1.0))
+		stop(0.5)
+	return true
+
+
 func stop(cooldown := 0.4) -> void:
+	up_mast = false
 	active = false
 	_over = 0.0
 	_leap_left = 0.0
@@ -275,5 +333,7 @@ func _animate(delta: float, moving: bool) -> void:
 		skels[0].add_child(_pose)
 	_pose.active = true
 	_pose.into = -_out
-	if moving:
-		_pose.phase += delta * (14.0 if _leap_left > 0.0 else 7.0)
+	_pose.leap = 1.0 if _leap_left > 0.0 else 0.0
+	_pose.over = _over
+	if moving and _leap_left <= 0.0 and _over <= 0.0:
+		_pose.phase += delta * 5.0

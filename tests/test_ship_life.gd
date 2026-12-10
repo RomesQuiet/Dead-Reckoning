@@ -20,6 +20,7 @@ func _trader(gen: Node, at: Vector3) -> Node3D:
 
 
 func run() -> void:
+	# (the town's crowd limit must leave crews alone)
 	await wait(60)
 	var gen: Node = main.get_node("Generated")
 	var life: Node = gen.get_node("ShipLife")
@@ -73,7 +74,7 @@ func run() -> void:
 	await wait(120)
 	check(not life.raid.is_empty() and life.raid.raiders.size() >= 2 and life.raid.defenders.size() >= 2, "pirates board a trader: two crews on one deck")
 	check(life.raid.raiders.any(func(n: Node) -> bool: return is_instance_valid(n.foe) and n.foe in life.raid.defenders), "and they go for each other")
-	for n: Node in life.raid.defenders:
+	for n: Variant in life.raid.get("defenders", []).filter(func(x: Variant) -> bool: return is_instance_valid(x)):
 		n.knocked_out = true
 	await wait(60)
 	check(life.raid.is_empty() and prey.ship.robbed, "the pirates win: she is stripped")
@@ -117,3 +118,12 @@ func run() -> void:
 			break
 	Input.action_release("move_forward")
 	check(not naval.fight.is_empty() and naval.fight.ship == tall, "over her rail: that's boarding")
+
+	# she sails on while you fight, and the fight goes with her
+	var one: Node3D = naval.fight.crew[0]
+	var off: float = one.global_position.distance_to(tall.global_position)
+	var on_deck: float = player.global_position.distance_to(tall.global_position)
+	tall.ship.fx += 40.0
+	tall.ship.tx += 40.0
+	await wait(10)
+	check(absf(one.global_position.distance_to(tall.global_position) - off) < 3.0 and absf(player.global_position.distance_to(tall.global_position) - on_deck) < 3.0 and not naval.fight.is_empty(), "she moves 40 m and everyone aboard moves with her")

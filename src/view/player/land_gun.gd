@@ -34,6 +34,8 @@ func man(cannon: Node3D) -> void:
 
 
 func leave() -> void:
+	if is_instance_valid(post):
+		post.remove_meta("reported")
 	post = null
 	if is_instance_valid(_arc):
 		_arc.queue_free()
@@ -110,4 +112,19 @@ func fire(at: Vector3) -> bool:
 	preload("res://src/view/sfx.gd").at(post, ["res://assets/audio/cc0/ambience/cannon.ogg"])
 	Cannonball.puff(p.get_parent(), shot.start, post.global_basis.z * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)
 	p._shake_left = 0.2
+	_report()
 	return true
+
+
+## Every battery is the Marines' (ADR-005): one who sees you fire their gun holds it against you (and only then).
+func _report() -> void:
+	if "navy" in p.member_of or post.get_meta("reported", false):
+		return
+	for n: Node in p.get_tree().get_nodes_in_group("npc"):
+		if n.faction == "navy" and n.sees(p.global_position):
+			post.set_meta("reported", true)
+			n.memory.remember("fired_our_guns", "player", -40.0)
+			n._think_left = 0.0
+			n.say_line(p.tr("Get away from that gun!"))
+			p.change_reputation("navy", -10.0)
+			return

@@ -73,6 +73,10 @@ static func make(kind: String, length: float, livery: String, gun_decks: int = 0
 	root.set_meta("helm", parts.helm)
 	root.set_meta("kind", kind)  # (ship_life.gd stands the crew on this deck)
 	root.set_meta("length", length)
+	var masts: Array = []  # [foot of the mast (model space), how high you can climb it]
+	for m: Array in CLASSES[kind].masts:
+		masts.append([Vector3(0, float(CLASSES[kind].deck), (float(m[0]) - 0.5) * length), length * float(m[1]) * 0.8])
+	root.set_meta("masts", masts)
 	return root
 
 

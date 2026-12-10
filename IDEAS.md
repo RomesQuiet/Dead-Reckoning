@@ -196,3 +196,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - 2026-12-10: "This version is now alpha 1.0; export it to an exe or whatever Steam needs and see how it goes." Version set; export waits on Godot's export templates.
 - 2026-12-10: "The living simulation must be included in the sea, so the player sees who is on each boat; add a climbing mechanic like Assassin's Creed's; the player and any NPC can board any boat, with combat in each boat; enhance the water's graphics. Don't make these requests simple." In progress: ROADMAP, steps S1-S4.
 - 2026-12-10: "Refine the hitboxes, especially on props, and cannons on land should be usable by the player." In progress.
+- 2026-12-10: "Fix the limits" (masts, fights on moving ships, more crew shown, firing Marine guns a crime, nicer climbing, new exe): built, needs review.

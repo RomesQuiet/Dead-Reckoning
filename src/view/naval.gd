@@ -228,15 +228,64 @@ func boarding(ship: Node3D) -> bool:
 	return life != null and (life.raid.get("pirate") == ship or life.raid.get("prey") == ship)
 
 
-## A deck to fight on, laid over a grappled ship (the ship's own body stays a hull).
+var _was := Transform3D.IDENTITY  ## where the grappled ship was a step ago
+
+
+func _physics_process(_delta: float) -> void:
+	if fight.is_empty() or not is_instance_valid(fight.ship):
+		return
+	var s: Node3D = fight.ship
+	var moved := s.global_transform * _was.affine_inverse()
+	_was = s.global_transform
+	var aboard: Array = [fight.deck] + fight.crew + fight.mates
+	var p := _player()
+	if p and p._boat == null:
+		aboard.append(p)
+		if is_instance_valid(fight.boat):
+			aboard.append(fight.boat)  # lashed alongside
+	carry(moved, aboard)
+
+
+## Move everything aboard as the ship moved this step.
+func carry(moved: Transform3D, bodies: Array) -> void:
+	if moved.origin.length() < 0.0001 and moved.basis.is_equal_approx(Basis.IDENTITY):
+		return
+	for n: Variant in bodies:
+		if not is_instance_valid(n):
+			continue
+		n.global_position = moved * n.global_position
+		if "_home" in n:  # a person's post goes with the ship, and any old route is stale
+			n._home = moved * n._home
+			n._route = PackedVector2Array()
+
+
+## A grappled ship's hull box would hold the fighters up in the air: off while the deck is fought over.
+func _walls(s: Node3D, on: bool) -> void:
+	for body: Node in s.find_children("*", "StaticBody3D", true, false):
+		for c: Node in body.get_children():
+			if c is CollisionShape3D:
+				c.set_deferred("disabled", not on)
+
+
+## A deck to fight on, laid over a grappled ship at the height of the one you see.
 func make_deck(s: Node3D) -> StaticBody3D:
 	var deck := StaticBody3D.new()
 	deck.name = "BoardingDeck"
 	_world().add_child(deck)
-	deck.global_transform = Transform3D(s.global_basis, s.global_position + Vector3.UP * 2.0)  # real-scale deck height
+	var size := Vector3(7.0, 0.4, 24.0)  # a 28 m merchant's deck
+	var high := 2.0
+	var model := s.get_node_or_null("Model") as Node3D
+	if model == null:
+		model = s.get_node_or_null("Hull0/Model") as Node3D
+	if model and model.has_meta("kind"):
+		var c: Dictionary = preload("res://src/view/ship_model.gd").CLASSES[model.get_meta("kind")]
+		var length: float = model.get_meta("length")
+		size = Vector3(maxf(length * float(c.beam) * 0.85, 3.5), 0.4, maxf(length * 0.8, 10.0))
+		high = float(c.deck) - 0.25  # (the model sits 0.1 low; the slab is 0.4 thick)
+	deck.global_transform = Transform3D(s.global_basis, s.global_position + Vector3.UP * high)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(7.0, 0.4, 24.0)  # a 28 m merchant's deck
+	box.size = size
 	shape.shape = box
 	deck.add_child(shape)
 	return deck
@@ -259,9 +308,10 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		boat = get_tree().get_first_node_in_group("boat")
 	var g := _gen()
 	var life: Node = g.get_node_or_null("ShipLife") if g else null
-	var aboard: Array = life.release(s) if life else []  # the people you saw on her deck
-	s.hold_still(true)
-	s.set_meta("calm", true)  # grappled: she lies steady while you fight on her deck
+	var aboard: Array = life.release(s, maxi(int(s.crew_size()), 1)) if life else []  # the people you saw on her deck
+	# She keeps sailing while you fight (and everyone aboard goes with her); only a crippled ship lies dead.
+	s.hold_still((s.has_method("disabled") and s.disabled()) or (s.has_method("surrendered") and s.surrendered()))
+	s.set_meta("calm", true)  # grappled: she rides level
 	var deck := make_deck(s)
 	if mine:  # the fight is on your own boat's deck
 		deck.global_transform = Transform3D(boat.global_basis, boat.global_position + Vector3.UP * 0.2)
@@ -298,6 +348,8 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		p._toggle_boat()  # off your boat...
 	p.global_position = deck.global_position + deck.global_basis.z * 3.3 + Vector3.UP * 0.8  # ...onto the deck (the near end)
 	var mates := _crew_on_deck(p, deck, deck)
+	_was = s.global_transform
+	_walls(s, false)
 	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat, "calm": 0.0, "age": 0.0, "mates": mates, "mine": mine}
 	if mine:
 		SaveGame.say("They're boarding you! %d come over your rail." % crew.size())
@@ -370,7 +422,7 @@ func _process(delta: float) -> void:
 	elif fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0:
 		SaveGame.say(tr("The crew backs off and gives up: nobody wants to fight you."))  # traits: the timid don't die for cargo
 		_end_fight(true)
-	elif p._boat != null or p.global_position.distance_to(fight.deck.global_position) > 16.0 or not is_instance_valid(s):
+	elif p._boat != null or p.global_position.distance_to(fight.deck.global_position) > maxf(16.0, (fight.deck.get_child(0) as CollisionShape3D).shape.size.z * 0.65) or not is_instance_valid(s):
 		_end_fight(false)
 
 
@@ -389,6 +441,7 @@ func _end_fight(won: bool) -> void:
 			n.queue_free()
 	if is_instance_valid(fight.ship):
 		fight.ship.remove_meta("calm")
+		_walls(fight.ship, true)
 	if is_instance_valid(fight.boat):
 		fight.boat.remove_meta("calm")
 	fight.deck.queue_free()

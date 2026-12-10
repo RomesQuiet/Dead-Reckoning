@@ -8,13 +8,15 @@ extends Node
 const ShipModel := preload("res://src/view/ship_model.gd")
 const NEAR := 130.0  ## ships this close have their people on deck
 const GONE := 170.0
-const SHIPS := 4  ## ships crewed at once (the nearest)
-const MOST := 6  ## people drawn on one deck
+const SHIPS := 6  ## ships crewed at once (the nearest)
+const MOST := 14  ## people on one deck
+const ALL := 40  ## ...and on all of them together (each is a full person: the frame rate pays for more)
 const RAID_REACH := 45.0  ## a pirate this close to a trader boards her
 ## u (0 bow .. 1 stern), x (share of the half beam), what they do
 const POSTS := [
 	[0.84, 0.0, "helm"], [0.14, 0.0, "lookout"], [0.55, 0.55, "mend"], [0.62, -0.55, "sit"],
-	[0.40, 0.2, "talk"], [0.45, -0.25, "walk"],
+	[0.40, 0.2, "talk"], [0.45, -0.25, "walk"], [0.40, -0.2, "talk"], [0.72, 0.5, "mend"],
+	[0.28, -0.55, "sit"], [0.22, 0.4, "mend"], [0.70, -0.4, "walk"], [0.33, 0.55, "lookout"], [0.78, 0.45, "sit"], [0.5, 0.0, "walk"],
 ]
 const POSE := {"helm": "Unarmed_Idle", "lookout": "Unarmed_Idle", "mend": "Fixing_Kneeling", "sit": "Sit_Chair_Idle",
 	"talk": "Idle_Talking", "walk": "Walking_A", "sleep": "Lie_Idle"}
@@ -46,6 +48,12 @@ func _physics_process(delta: float) -> void:
 		_muster()
 		_raid_tick()
 	_carry()
+	if not raid.is_empty() and is_instance_valid(raid.prey):
+		var moved: Transform3D = raid.prey.global_transform * (raid.was as Transform3D).affine_inverse()
+		raid.was = raid.prey.global_transform
+		Naval.carry(moved, [raid.deck] + raid.raiders + raid.defenders)
+		if is_instance_valid(raid.pirate):
+			raid.pirate.global_position = raid.prey.global_transform * (raid.off as Vector3)
 	_talk -= delta
 	if _talk <= 0.0:
 		_talk = 5.0 + fposmod(_age * 3.7, 4.0)
@@ -77,7 +85,14 @@ func _crew(ship: Node3D) -> void:
 	var gen := _gen()
 	if gen.population == null or gen.population.Busy:
 		return
-	var count := clampi(int(ship.crew_size()), 1, MOST)  # (the ones you see are the ones who fight)
+	var model := ship.get_node_or_null("Model") as Node3D
+	var long: float = model.get_meta("length") if model and model.has_meta("length") else float(ship.hit_radius()) * 2.0
+	var taken := 0
+	for other: Variant in crews:
+		taken += crews[other].size()
+	# a longer ship has more hands about; never fewer than will fight for her
+	var count := clampi(maxi(int(ship.crew_size()), int(long / 3.0)), 1, MOST)
+	count = clampi(mini(count, ALL - taken), 1, MOST)
 	var rows: Array = gen.population.Pick(ship.crew_home(), count * 2, hash([ship.name, "crew"]))  # (the same every time)
 	var people: Array = []
 	var next := 0
@@ -150,12 +165,16 @@ func _spot(ship: Node3D, post: Array) -> Transform3D:
 
 
 ## Her people, handed over to whoever is boarding her (they fight on their own legs from here).
-func release(ship: Node3D) -> Array:
+func release(ship: Node3D, most: int = MOST) -> Array:
 	if not crews.has(ship):
 		_crew(ship)
 	var out: Array = []
 	for c: Dictionary in crews.get(ship, []):
-		if is_instance_valid(c.npc) and not c.npc.knocked_out:
+		if not is_instance_valid(c.npc):
+			continue
+		if out.size() >= most:
+			send(c.npc)  # the rest get below
+		elif not c.npc.knocked_out:
 			c.npc.remove_meta("on_ship")
 			c.npc.set_physics_process(true)
 			out.append(c.npc)
@@ -165,7 +184,7 @@ func release(ship: Node3D) -> Array:
 
 ## Who is aboard her, for you to see.
 func aboard(ship: Node3D) -> Array:
-	return crews.get(ship, []).map(func(c: Dictionary) -> Node: return c.npc).filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	return crews.get(ship, []).filter(func(c: Dictionary) -> bool: return is_instance_valid(c.npc)).map(func(c: Dictionary) -> Node: return c.npc)
 
 
 func _send_home(ship: Variant) -> void:
@@ -222,6 +241,8 @@ func _raid_tick() -> void:
 	var prey: Variant = raid.prey
 	raid.t += 0.5
 	var up := func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out
+	if is_instance_valid(pirate) and is_instance_valid(prey):
+		pirate.global_position = prey.global_transform * raid.off
 	var raiders: Array = raid.raiders.filter(up)
 	var defenders: Array = raid.defenders.filter(up)
 	if not is_instance_valid(pirate) or not is_instance_valid(prey) or raiders.is_empty() or defenders.is_empty() or raid.t > 60.0:
@@ -247,9 +268,9 @@ func start_raid(pirate: Node3D, prey: Node3D) -> void:
 		return
 	var raiders := release(pirate)
 	var defenders := release(prey)
+	prey.set_meta("calm", true)  # both keep sailing: the pirate holds on alongside
 	pirate.hold_still(true)
-	prey.hold_still(true)
-	prey.set_meta("calm", true)
+	Naval._walls(prey, false)
 	var deck := Naval.make_deck(prey)
 	for i in raiders.size() + defenders.size():
 		var raider := i < raiders.size()
@@ -259,7 +280,7 @@ func start_raid(pirate: Node3D, prey: Node3D) -> void:
 			+ prey.global_basis.x * (0.8 if k % 2 else -0.8) + Vector3.UP * 0.6
 		n.set_meta("on_ship", true)  # (the sea's, not the island's: streaming leaves them be)
 		n._think_left = 0.0
-	raid = {"pirate": pirate, "prey": prey, "deck": deck, "raiders": raiders, "defenders": defenders, "t": 0.0}
+	raid = {"was": prey.global_transform, "off": prey.global_transform.affine_inverse() * pirate.global_position, "pirate": pirate, "prey": prey, "deck": deck, "raiders": raiders, "defenders": defenders, "t": 0.0}
 
 
 ## Over: the trader is stripped if the pirates won; either way everyone still standing goes back to their own ship.
@@ -276,6 +297,7 @@ func _end_raid(taken: bool) -> void:
 		r.pirate.hold_still(false)
 	if is_instance_valid(r.prey):
 		r.prey.remove_meta("calm")
+		Naval._walls(r.prey, true)
 		r.prey.hold_still(false)
 		if taken and "ship" in r.prey:
 			r.prey.ship.amount = 0.0

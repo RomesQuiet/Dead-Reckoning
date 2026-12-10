@@ -579,12 +579,14 @@ func _stream_people(p: Vector3) -> void:
 		if not busy_with_you and n.global_position.distance_to(p) > BG_GONE:
 			_despawn(row)
 	var most: int = Settings.CROWDS.get(Settings.values.get("crowds", "normal"), 10)  # (16 cost the dev Mac ~10 FPS in a busy town)
-	while _bg.size() > most:  # turned down in the settings: the furthest go first
-		var far_row: int = _bg.keys().reduce(func(a: int, b: int) -> int: return a if _bg[a].global_position.distance_to(p) > _bg[b].global_position.distance_to(p) else b)
+	var ashore: Array = _bg.keys().filter(func(r: int) -> bool: return not _bg[r].has_meta("on_ship"))  # (crews don't count)
+	while ashore.size() > most:  # turned down in the settings: the furthest go first
+		var far_row: int = ashore.reduce(func(a: int, b: int) -> int: return a if _bg[a].global_position.distance_to(p) > _bg[b].global_position.distance_to(p) else b)
 		if _bg[far_row].following or _bg[far_row].aboard or _bg[far_row].knocked_out:
 			break
 		_despawn(far_row)
-	if _bg.size() >= most:
+		ashore.erase(far_row)
+	if ashore.size() >= most:
 		return
 	for row: int in population.Nearby(p.x, p.z, BG_NEAR, 2):
 		_spawn(row)
