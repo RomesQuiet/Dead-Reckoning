@@ -87,12 +87,15 @@ func _ready() -> void:
 	var wakes: MeshInstance3D = preload("res://src/view/wake.gd").new()
 	wakes.name = "Wakes"
 	add_child(wakes)
+	var ship_life: Node = load("res://src/view/ship_life.gd").new()  # who is on each boat
+	ship_life.name = "ShipLife"
+	add_child(ship_life)
 	build_seed(World.world_seed)
 
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -570,6 +573,8 @@ func _stream_people(p: Vector3) -> void:
 		if not is_instance_valid(n):
 			_bg.erase(row)
 			continue
+		if n.has_meta("on_ship"):
+			continue  # at sea: src/view/ship_life.gd looks after them
 		var busy_with_you: bool = n.following or n.aboard or n.knocked_out or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
 		if not busy_with_you and n.global_position.distance_to(p) > BG_GONE:
 			_despawn(row)
@@ -790,6 +795,8 @@ func _process(delta: float) -> void:
 			var ready: bool = ground_ready(npc.global_position.x, npc.global_position.z)
 			if npc.get_meta("row", -1) >= 0 and not ready and not npc.following:
 				continue  # one of the many: they wait for their ground in _stream_people
+			if npc.has_meta("on_ship"):
+				continue  # carried by their ship
 			if near and not ready and npc.following:  # crew/friends by you: stay in sight, held still until there's ground to stand on
 				npc.set_physics_process(false)
 				npc.visible = true
@@ -884,7 +891,7 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 	if _living_rng.randf() > minf(0.15 * move.people, 0.6):
 		return
 	var movers := _people.filter(func(n: Node) -> bool:
-		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.id.begins_with("start_"))
+		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.has_meta("on_ship") and not n.id.begins_with("start_"))
 	if movers.is_empty():
 		return
 	var who: Node = movers[_living_rng.randi() % movers.size()]

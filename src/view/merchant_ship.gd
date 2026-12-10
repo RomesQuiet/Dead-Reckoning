@@ -161,7 +161,7 @@ func prize_value() -> float:
 func crew_size() -> int:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	var value: float = float(ship.amount) * Market.price(gen.ledger.get(ship.from, {}), ship.good) if gen else 0.0
-	return clampi(1 + int(value / 40000.0), 1, 5)
+	return clampi(2 + int(value / 40000.0), 2, 5)  # (nobody sails a 28 m ship alone)
 
 
 ## The prize: the cargo into your hold (what fits; the rest goes overboard). The ship never arrives.

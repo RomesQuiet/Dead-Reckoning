@@ -251,6 +251,17 @@ func _pull_over(delta: float) -> void:
 	if _over >= 1.0:
 		stop(0.2)
 		p.velocity = Vector3.ZERO
+		_aboard()
+
+
+## Up a ship's side and over the rail: that's boarding her.
+func _aboard() -> void:
+	var under := _ray(p.global_position + Vector3.UP * 0.5, p.global_position + Vector3.DOWN * 1.0)
+	var n: Node = under.get("collider")
+	while n and not n.is_in_group("boardable"):
+		n = n.get_parent()
+	if n:
+		p.get_node("/root/Naval").board_by_force(p, n)
 
 
 func _animate(delta: float, moving: bool) -> void:

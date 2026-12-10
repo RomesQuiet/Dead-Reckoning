@@ -457,6 +457,8 @@ func _on_deck(delta: float) -> void:
 	_show_aim()
 	if Input.is_action_just_pressed("attack") and not _boat.deck.gun_near(position).is_empty():
 		Naval.gun_fire(self, _boat.deck.gun_near(position))
+	elif Input.is_action_just_pressed("jump") and Naval.in_leap(self):  # over to the ship alongside
+		Naval.board_by_force(self, Naval.in_leap(self))
 
 
 ## The arc of the shot you would fire now: your own gun, or (at the helm, with crew) the side you look over.

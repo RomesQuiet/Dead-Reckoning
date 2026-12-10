@@ -1,0 +1,282 @@
+extends Node
+## Who is on each boat (developer, 2026-12-10: "the living simulation must be included in the sea"). Every ship near
+## you carries real people from her home port (the population: names, traits, families, memories), each at a job:
+## helm, lookout, mending, resting, talking, walking the deck; at night half of them sleep. They are the same people
+## every time you meet her, and the ones who fight when someone boards. Pirates also board traders near you: the two
+## crews fight on deck. Node "Generated/ShipLife".
+
+const ShipModel := preload("res://src/view/ship_model.gd")
+const NEAR := 130.0  ## ships this close have their people on deck
+const GONE := 170.0
+const SHIPS := 4  ## ships crewed at once (the nearest)
+const MOST := 6  ## people drawn on one deck
+const RAID_REACH := 45.0  ## a pirate this close to a trader boards her
+## u (0 bow .. 1 stern), x (share of the half beam), what they do
+const POSTS := [
+	[0.84, 0.0, "helm"], [0.14, 0.0, "lookout"], [0.55, 0.55, "mend"], [0.62, -0.55, "sit"],
+	[0.40, 0.2, "talk"], [0.45, -0.25, "walk"],
+]
+const POSE := {"helm": "Unarmed_Idle", "lookout": "Unarmed_Idle", "mend": "Fixing_Kneeling", "sit": "Sit_Chair_Idle",
+	"talk": "Idle_Talking", "walk": "Walking_A", "sleep": "Lie_Idle"}
+const LINES := {
+	"helm": ["Steady as she goes.", "Wind's shifting.", "Keep her off the shallows."],
+	"lookout": ["Sail ho... no, a gull.", "All clear ahead.", "Land's out there somewhere."],
+	"mend": ["This line's near worn through.", "Hand me the twine.", "She leaks like a basket."],
+	"sit": ["My feet are done for.", "When do we eat?", "Another week of salt pork."],
+	"talk": ["...and then the whole barrel went over.", "You owe me from last port.", "I'll see my family at month's end."],
+	"walk": ["Make way.", "Deck's slick, mind it.", "Where did I leave that bucket?"],
+}
+
+var crews: Dictionary = {}  ## ship -> [{"npc", "post"}]
+var raid: Dictionary = {}  ## pirates boarding a trader: {"pirate", "prey", "t"}
+var _look := 0.0
+var _talk := 4.0
+var _age := 0.0
+
+
+func _gen() -> Node:
+	return get_parent()
+
+
+func _physics_process(delta: float) -> void:
+	_age += delta
+	_look -= delta
+	if _look <= 0.0:
+		_look = 0.5
+		_muster()
+		_raid_tick()
+	_carry()
+	_talk -= delta
+	if _talk <= 0.0:
+		_talk = 5.0 + fposmod(_age * 3.7, 4.0)
+		_chatter()
+
+
+## Crew the ships near you; send home those of ships now far (or gone).
+func _muster() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	var at: Vector3 = player.global_position
+	for ship: Variant in crews.keys():
+		if not is_instance_valid(ship) or ship.is_queued_for_deletion() or ship.global_position.distance_to(at) > GONE:
+			if raid.get("pirate") != ship and raid.get("prey") != ship:
+				_send_home(ship)
+	var near: Array = get_tree().get_nodes_in_group("boardable").filter(func(s: Node3D) -> bool:
+		return s.global_position.distance_to(at) < NEAR)
+	near.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
+	for ship: Node3D in near:
+		if crews.size() >= SHIPS:
+			break
+		if not crews.has(ship) and not Naval.boarding(ship):
+			_crew(ship)
+
+
+## Put her people aboard (now, for tests and for a boarding that comes before the muster).
+func _crew(ship: Node3D) -> void:
+	var gen := _gen()
+	if gen.population == null or gen.population.Busy:
+		return
+	var count := clampi(int(ship.crew_size()), 1, MOST)  # (the ones you see are the ones who fight)
+	var rows: Array = gen.population.Pick(ship.crew_home(), count * 2, hash([ship.name, "crew"]))  # (the same every time)
+	var people: Array = []
+	var next := 0
+	for k in count:
+		var npc: Node3D = null
+		while npc == null and next < rows.size():
+			if not gen._bg.has(rows[next]):  # not someone already walking about ashore
+				npc = gen._spawn(rows[next], _spot(ship, POSTS[k]).origin)
+			next += 1
+		if npc == null:
+			npc = Naval.hand(k, ship.global_position)  # an outsider signed on for the voyage
+		npc.set_meta("on_ship", true)
+		npc.set_physics_process(false)  # the ship carries them
+		if ship.is_in_group("order_ship"):
+			npc.learn("marine" if ship.entry.kind == "marine" else "pirate")  # you see whose deck they work
+		else:
+			npc.learn("sailor")
+		people.append({"npc": npc, "post": k})
+	crews[ship] = people
+
+
+## Everyone stays where their ship takes them.
+func _carry() -> void:
+	var clock := get_node_or_null("/root/World")
+	var hour: float = clock.clock.hour() if clock else 12.0
+	var night := hour >= 22.0 or hour < 6.0
+	for ship: Variant in crews:
+		if not is_instance_valid(ship):
+			continue
+		for c: Dictionary in crews[ship]:
+			var npc: Node3D = c.npc if is_instance_valid(c.npc) else null
+			if npc == null:
+				continue
+			var post: Array = POSTS[c.post]
+			var does: String = post[2]
+			if npc.knocked_out or (night and c.post % 2 == 1):
+				does = "sleep"
+			var spot := _spot(ship, post)
+			if does == "walk":  # fore and aft along the deck
+				var there := _spot(ship, [0.45 + sin(_age * 0.12) * 0.28, post[1], does])
+				var way: Vector3 = there.origin - spot.origin
+				spot.origin = there.origin
+				spot.basis = Basis.looking_at((-ship.global_basis.z) * signf(cos(_age * 0.12)), Vector3.UP) if way.length() > 0.0 else spot.basis
+			npc.global_position = spot.origin
+			var rig: Variant = npc.get("_rig")
+			if rig:
+				rig.loop(POSE[does])
+			var model := npc.get_node_or_null("Model") as Node3D
+			if model:
+				var face := -spot.basis.z
+				if does == "talk" or does == "mend":
+					face = ship.global_basis.x * (-signf(float(post[1])))
+				model.global_rotation.y = atan2(-face.x, -face.z)
+
+
+## Where a post is in the world right now (on the deck of the model as the sea moves it).
+func _spot(ship: Node3D, post: Array) -> Transform3D:
+	var model := ship.get_node_or_null("Model") as Node3D
+	if model == null:
+		model = ship.get_node_or_null("Hull0/Model") as Node3D
+	var u := float(post[0])
+	var forward := Basis.looking_at(-Vector3(ship.global_basis.z.x, 0.0, ship.global_basis.z.z).normalized(), Vector3.UP)
+	if model and model.has_meta("kind"):
+		var c: Dictionary = ShipModel.CLASSES[model.get_meta("kind")]
+		var length: float = model.get_meta("length")
+		var x := float(post[1]) * length * float(c.beam) * 0.5 * ShipModel._plan(u) * 0.75
+		return Transform3D(forward, model.global_transform * Vector3(x, ShipModel._deck(c, length, u) + 0.05, (u - 0.5) * length))
+	var r: float = ship.hit_radius()
+	return Transform3D(forward, ship.global_transform * Vector3(float(post[1]) * r * 0.2, 0.4, (u - 0.5) * r))
+
+
+## Her people, handed over to whoever is boarding her (they fight on their own legs from here).
+func release(ship: Node3D) -> Array:
+	if not crews.has(ship):
+		_crew(ship)
+	var out: Array = []
+	for c: Dictionary in crews.get(ship, []):
+		if is_instance_valid(c.npc) and not c.npc.knocked_out:
+			c.npc.remove_meta("on_ship")
+			c.npc.set_physics_process(true)
+			out.append(c.npc)
+	crews.erase(ship)
+	return out
+
+
+## Who is aboard her, for you to see.
+func aboard(ship: Node3D) -> Array:
+	return crews.get(ship, []).map(func(c: Dictionary) -> Node: return c.npc).filter(func(n: Variant) -> bool: return is_instance_valid(n))
+
+
+func _send_home(ship: Variant) -> void:
+	for c: Dictionary in crews.get(ship, []):
+		if is_instance_valid(c.npc):
+			send(c.npc)
+	crews.erase(ship)
+
+
+## Off the deck and back into the population (or gone, for an outsider).
+func send(npc: Node) -> void:
+	var gen := _gen()
+	var row: int = npc.get_meta("row", -1)
+	npc.remove_meta("on_ship")
+	if row >= 0 and gen._bg.get(row) == npc and not gen.population.Busy:
+		npc.faction = ""
+		gen._despawn(row)
+	elif row < 0:
+		npc.queue_free()
+	else:  # (the population is busy: the ordinary streaming takes them in a moment)
+		npc.set_physics_process(true)
+
+
+func _chatter() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	for ship: Variant in crews:
+		if not is_instance_valid(ship) or ship.global_position.distance_to(player.global_position) > 60.0:
+			continue
+		var people: Array = crews[ship].filter(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and not c.npc.knocked_out)
+		if people.is_empty():
+			continue
+		var c: Dictionary = people[int(_age) % people.size()]
+		var lines: Array = LINES[POSTS[c.post][2]]
+		c.npc.say_line(tr(lines[int(_age * 7.0) % lines.size()]))
+		return
+
+
+# ---------------------------------------------------------------- pirates board traders
+
+func _raid_tick() -> void:
+	if raid.is_empty():
+		for pirate: Variant in crews.keys():
+			if not _is_pirate(pirate) or (pirate.has_method("engaged") and pirate.engaged()):
+				continue  # (one coming for you has other things to do)
+			for prey: Variant in crews.keys():
+				if prey != pirate and is_instance_valid(prey) and prey.is_in_group("merchant_ship") \
+						and pirate.global_position.distance_to(prey.global_position) < RAID_REACH:
+					start_raid(pirate, prey)
+					return
+		return
+	var pirate: Variant = raid.pirate
+	var prey: Variant = raid.prey
+	raid.t += 0.5
+	var up := func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out
+	var raiders: Array = raid.raiders.filter(up)
+	var defenders: Array = raid.defenders.filter(up)
+	if not is_instance_valid(pirate) or not is_instance_valid(prey) or raiders.is_empty() or defenders.is_empty() or raid.t > 60.0:
+		_end_raid(not raiders.is_empty() and defenders.is_empty())
+		return
+	for side: Array in [[raiders, defenders], [defenders, raiders]]:  # each picks the nearest of the other crew
+		for n: Node3D in side[0]:
+			if not is_instance_valid(n.foe) or n.foe.knocked_out:
+				var best: Node3D = side[1][0]
+				for other: Node3D in side[1]:
+					if n.global_position.distance_to(other.global_position) < n.global_position.distance_to(best.global_position):
+						best = other
+				n.foe = best
+
+
+static func _is_pirate(ship: Variant) -> bool:
+	return is_instance_valid(ship) and (ship.is_in_group("pirate_ship") or (ship.is_in_group("order_ship") and ship.entry.kind == "pirate"))
+
+
+## Grapple: both lie still, the pirates go over the rail, and the two crews fight on the trader's deck.
+func start_raid(pirate: Node3D, prey: Node3D) -> void:
+	if not raid.is_empty():
+		return
+	var raiders := release(pirate)
+	var defenders := release(prey)
+	pirate.hold_still(true)
+	prey.hold_still(true)
+	prey.set_meta("calm", true)
+	var deck := Naval.make_deck(prey)
+	for i in raiders.size() + defenders.size():
+		var raider := i < raiders.size()
+		var k := i if raider else i - raiders.size()
+		var n: Node3D = raiders[k] if raider else defenders[k]
+		n.global_position = deck.global_position + prey.global_basis.z * ((1.0 if raider else -1.0) * (2.0 + k / 2)) \
+			+ prey.global_basis.x * (0.8 if k % 2 else -0.8) + Vector3.UP * 0.6
+		n.set_meta("on_ship", true)  # (the sea's, not the island's: streaming leaves them be)
+		n._think_left = 0.0
+	raid = {"pirate": pirate, "prey": prey, "deck": deck, "raiders": raiders, "defenders": defenders, "t": 0.0}
+
+
+## Over: the trader is stripped if the pirates won; either way everyone still standing goes back to their own ship.
+func _end_raid(taken: bool) -> void:
+	var r := raid
+	raid = {}
+	for n: Variant in r.raiders + r.defenders:
+		if is_instance_valid(n):
+			n.foe = null
+			send(n)
+	if is_instance_valid(r.deck):
+		r.deck.queue_free()
+	if is_instance_valid(r.pirate):
+		r.pirate.hold_still(false)
+	if is_instance_valid(r.prey):
+		r.prey.remove_meta("calm")
+		r.prey.hold_still(false)
+		if taken and "ship" in r.prey:
+			r.prey.ship.amount = 0.0
+			r.prey.ship.robbed = true

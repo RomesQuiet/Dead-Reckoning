@@ -71,6 +71,8 @@ static func make(kind: String, length: float, livery: String, gun_decks: int = 0
 		ports.multimesh = parts.ports
 		root.add_child(ports)
 	root.set_meta("helm", parts.helm)
+	root.set_meta("kind", kind)  # (ship_life.gd stands the crew on this deck)
+	root.set_meta("length", length)
 	return root
 
 

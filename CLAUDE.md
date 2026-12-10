@@ -166,3 +166,7 @@ These .md files are the project's memory across sessions and devices. At the end
 ## Windows AI server (2026-12-10)
 - Smart App Control blocks the unsigned `llm/bin/win-x64`. The game prefers `llm/bin/ollama-win/` (git-ignored). To set it up: download `ollama-windows-amd64.zip` v0.40.21 from github.com/ollama/ollama/releases, check its SHA-256, copy `lib/ollama/*.exe` + `*.dll` and `lib/ollama/vulkan/*.dll` into that folder (leave the cuda folders). All signed by Ollama Inc.
 - Export: `export_presets.cfg` (Windows, scripts as text: `terrain_cache` hashes terrain.gd's source), output `build/` (ignored); `llm/` is copied next to the exe.
+
+## Climbing, crews, boarding (2026-12-10)
+- Climbing = `src/view/player/climbing.gd` (+ `climb_pose.gd`): jump / sprint / mid-air push into a wall; roofs are solid (`house_style._roof_solid`, node `Top/Roof`). Land cannons = `player/land_gun.gd` (interactable kind `cannon`); cannonballs hit ground and people. Prop colliders = `Assets.fit_collision` (the model's own triangles). Wakes = `view/wake.gd`.
+- Crews = `src/view/ship_life.gd` (`Generated/ShipLife`): up to 6 real people on the 4 nearest ships, physics off and carried (meta `on_ship`: streaming and migration skip them); `release()` hands them to a fight. Anyone boards anyone: `Naval.board_by_force` (leap from your deck, climb up a side), pirates coming over your rail (`_watch_rails`), pirates raiding traders (`ShipLife.start_raid`). Tests: test_climb, test_land_cannon, test_ship_life.

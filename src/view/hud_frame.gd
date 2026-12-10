@@ -415,6 +415,8 @@ func _attack_list(player: Node) -> void:
 		else:
 			var gun: Dictionary = player._boat.deck.gun_near(player.position)
 			rows = [["attack", "Fire the cannon", 0.3 if gun.is_empty() else 1.0 - float(gun.left) / Naval.RELOAD], ["interact", player.deck_prompt(), 1.0]]
+			if Naval.in_leap(player):
+				rows.append(["jump", "Leap aboard", 1.0])
 	else:
 		var sw: float = 1.0 - player.shockwave_cooldown_left / maxf(float(player._shockwave.cooldown), 0.01)
 		var gun: Dictionary = player.held()
