@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **Windows PC check (2026-12-10):** i9-9900K (8c/16t), 32 GB, RX 5700 XT. C# build OK, `test_pathing` PASS (but Godot then crashed with AccessViolation while shutting down, exit -1073741819). Smart App Control is ON and blocks `llm/bin/win-x64/llama-server.exe` (AI talk can't start) and `csharp/SimTests.exe`. `git` is not on PATH (GitHub Desktop's copy: `%LOCALAPPDATA%\GitHubDesktop\app-*\resources\app\git\cmd\git.exe`); `dotnet` is in `%USERPROFILE%\.dotnet`. Not checked yet: window, FPS, full suite. Shipping risk (M4.2): players with Smart App Control would have the unsigned AI server blocked too.
+
 - **RESUME HERE (2026-12-09, first Windows run):** launched with `Godot_v4.6.3-stable_mono_win64.exe --path .` after `dotnet build GameSim.csproj`. C# packages are now vendored in `csharp/godotsharp` and `NuGet.config` points there (offline, macOS + Windows). .NET 8 SDK is user-local at `%USERPROFILE%\.dotnet`. Assets needed one import pass (`--headless --path . --import`): `.godot/imported` was empty, so the first run had no models/shaders/fonts; now imported (328 files).
 
 - **RESUME HERE (2026-12-08, soldier teams + ADR-005 audit):** developer to check: `tp hq` (admirals with soldiers behind them), `tp fort` (vice-admiral and ~10), a town where a lieutenant patrols. OLD SAVES keep only your character (BUILDER 6). Not built: rebellions for vice-admirals, people talking about pirate crews. Not seen in a window: the yard with its teams, and its frame rate at the HQ.
