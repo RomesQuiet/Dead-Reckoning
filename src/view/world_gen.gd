@@ -26,6 +26,7 @@ const OrderShips := preload("res://src/view/order_ships.gd")
 const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const Waves := preload("res://src/sim/waves.gd")
+const Cloth := preload("res://src/view/cloth.gd")
 const TerrainCache := preload("res://src/view/terrain_cache.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PROP_RANGE := 120.0  ## metres: generated houses/trees further than this aren't drawn (dev Mac FPS)
@@ -1146,6 +1147,7 @@ func _sea(p: Vector3, delta: float) -> void:
 		if hz and not hz.squall_at(Vector2(p.x, p.z)).is_empty():
 			_open_water += 0.6
 	Waves.state = move_toward(Waves.state, _open_water * lerpf(0.4, 1.0, World.wind.length()), delta * 0.15)
+	Cloth.blow(World.wind)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water:
 		var mat := water.get_surface_override_material(0) as ShaderMaterial
@@ -1266,15 +1268,16 @@ func fly_flag(node: Node3D, key: String, top: float, width: float) -> void:
 		cloth.name = "Flag"
 		var q := QuadMesh.new()
 		q.size = Vector2(width, width / 1.5)
+		q.subdivide_width = 14
+		q.subdivide_depth = 4
 		cloth.mesh = q
+		cloth.extra_cull_margin = width * 1.5  # (the wind lays it out well away from where the quad is)
 		cloth.rotation.y = PI / 2.0  # (a quad faces +z: turned, it streams back along the hull)
 		cloth.position = Vector3(0, top - width / 3.0, width / 2.0)
 		cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(cloth)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = flag_texture(key)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var m := Cloth.material(Cloth.FLAG, flag_texture(key))
+	m.set_shader_parameter("width", (cloth.mesh as QuadMesh).size.x)
 	cloth.material_override = m
 	node.set_meta("flying", key)
 

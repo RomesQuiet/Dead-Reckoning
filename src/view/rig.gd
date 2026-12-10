@@ -5,6 +5,9 @@ extends RefCounted
 ## Looks only: game rules never wait for an animation.
 
 const Assets := preload("res://src/view/assets.gd")
+const HeadLook := preload("res://src/view/head_look.gd")
+const Cape := preload("res://src/view/cape.gd")
+const CAPES := [Color("#6e2a24"), Color("#2c3f63"), Color("#3d4a2e"), Color("#4a3626"), Color("#2b2733"), Color("#7a5a2a")]
 const UAL := "res://assets/models/quaternius/anims/UAL1_Standard.glb"  ## Quaternius' shared animations (same 65-bone rig)
 const HAIR_COLORS := [Color("#3a2a20"), Color("#4a3020"), Color("#6b4528"), Color("#8f6a3a"), Color("#c9a45c"), Color("#9a4a24"), Color("#17130f"), Color("#b4aca4")]  ## black-brown... ginger, black, grey
 const BASE := "res://assets/models/quaternius/base/Superhero_%s_FullBody.gltf"
@@ -22,10 +25,13 @@ const UAL_NAMES := {"Unarmed_Idle": "Idle", "Walking_A": "Walk", "Running_A": "J
 	"Block_Hit": "Hit_Chest", "Death_A": "Death01", "Death_B": "Death01", "Dodge_Forward": "Roll", "Hit_A": "Hit_Chest",
 	"Hit_B": "Hit_Head", "Spellcast_Shoot": "Spell_Simple_Shoot", "Throw": "Punch_Cross", "Unarmed_Melee_Attack_Punch_A": "Punch_Jab",
 	"Unarmed_Melee_Attack_Punch_B": "Punch_Cross", "Unarmed_Melee_Attack_Kick": "Punch_Cross", "Swim_Fwd": "Swim_Fwd", "Swim_Idle": "Swim_Idle"}
-const LOOPS := ["Unarmed_Idle", "Walking_A", "Running_A", "Blocking", "Jump_Idle", "Sit_Chair_Idle", "Lie_Idle", "Swim_Fwd", "Swim_Idle", "Pistol_Idle"]
+const LOOPS := ["Idle_Talking", "Sprint", "Walk_Formal", "Unarmed_Idle", "Walking_A", "Running_A", "Blocking", "Jump_Idle", "Sit_Chair_Idle", "Lie_Idle", "Swim_Fwd", "Swim_Idle", "Pistol_Idle"]
 
 var player: AnimationPlayer
 var _oneshot := false
+var _fidget := false
+var phase := 0.0  ## where in a cycle this person starts (seconds)
+var look: HeadLook  ## turns the head (null on the old models)
 var names := {}  ## game animation name -> this model's (empty = the same)
 
 
@@ -91,6 +97,15 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 						mat = _faded(mat)  # the pack's rangers are all green: greyed first, so a dye can colour them
 					mat = _dyed(mat, cloth * own)  # the island's culture dresses its people (skin keeps its own texture)
 				m.set_surface_override_material(i, mat)
+	if quat:
+		var me := str(model_root.get_parent().name)
+		rig.phase = _roll(me, "phase", 300) / 100.0
+		var skels := model.find_children("*", "Skeleton3D", true, false)
+		if not skels.is_empty():
+			rig.look = HeadLook.new()
+			skels[0].add_child(rig.look)
+		if me == "Player" or _roll(me, "cape", 5) == 0:
+			Cape.wear(model, Color("#7a2e26") if me == "Player" else CAPES[_roll(me, "cape_dye", CAPES.size())])
 	for anim: String in LOOPS:
 		if rig._name(anim) != "Death01" and rig.player.has_animation(rig._name(anim)):  # lying down holds the fall's last pose; (KayKit has no swimming)
 			rig.player.get_animation(rig._name(anim)).loop_mode = Animation.LOOP_LINEAR
@@ -98,26 +113,44 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 	return rig
 
 
-func loop(anim: String) -> void:
+## `rate`: how fast to play it (so feet keep up with the ground, and no two people move in step).
+func loop(anim: String, rate: float = 1.0) -> void:
 	anim = _name(anim)
 	if not player.has_animation(anim):  # e.g. swimming on the low-detail (KayKit) bodies: walk instead
 		anim = _name("Walking_A" if anim.begins_with("Swim_Fwd") else "Unarmed_Idle")
-	if _oneshot and player.is_playing():
-		return
+	if _oneshot and player.is_playing() and not (_fidget and anim != _name("Unarmed_Idle") and anim != _name("Idle_Talking")):
+		return  # (a small gesture gives way as soon as there's something to do; a blow or a fall plays out)
 	_oneshot = false
+	_fidget = false
+	player.speed_scale = rate
 	if player.assigned_animation == anim and (player.is_playing() or anim == "Death01"):
 		return  # (a fall that ended stays down)
 	if player.current_animation != anim:
-		player.play(anim, 0.15)
+		player.play(anim, 0.25)
+		player.seek(fposmod(phase, player.get_animation(anim).length))  # not everyone on the same foot
 
 
 ## seconds > 0 squeezes the animation to that length (the pack's punches are slow, ~1.5 s).
-func once(anim: String, seconds: float = 0.0) -> void:
+func once(anim: String, seconds: float = 0.0, blend: float = 0.05) -> void:
 	anim = _name(anim)
+	_fidget = false
+	player.speed_scale = 1.0
 	_oneshot = true
 	var speed := player.get_animation(anim).length / seconds if seconds > 0.0 else 1.0
 	player.stop()
-	player.play(anim, 0.05, speed)
+	player.play(anim, blend, speed)
+
+
+## A small idle gesture: eased into, and dropped the moment they move.
+func gesture(anim: String) -> void:
+	if (_oneshot and player.is_playing()) or not player.has_animation(_name(anim)):
+		return
+	once(anim, 0.0, 0.3)
+	_fidget = true
+
+
+func busy() -> bool:
+	return _oneshot and player.is_playing()
 
 
 var _meshes: Array = []  ## the visible model meshes (filled on attach)

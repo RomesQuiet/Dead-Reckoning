@@ -5,6 +5,7 @@ extends RefCounted
 ## waterline. One shared mesh per kind of ship; each sail is its own node so the helmsman's trim can swing it.
 
 const Floating := preload("res://src/view/floating.gd")
+const Cloth := preload("res://src/view/cloth.gd")
 const STATIONS := 26
 
 ## beam / draft as shares of the length; deck = height of the main deck over the water (m); fore / aft = how much the
@@ -35,6 +36,7 @@ const ROPE := Color("#2a231c")
 
 static var _made := {}  ## "class|livery|length|gundecks" -> the shared meshes
 static var _mat: StandardMaterial3D
+static var _canvas: ShaderMaterial
 
 
 ## A new "Model" node for one ship. Its meta "helm" is where the helmsman stands (ship space).
@@ -55,6 +57,10 @@ static func make(kind: String, length: float, livery: String, gun_decks: int = 0
 	for i in parts.sails.size():
 		var s: Dictionary = parts.sails[i]
 		var sail := _instance(s.mesh, "Sail%d" % i)
+		if _canvas == null:
+			_canvas = Cloth.material(Cloth.SAIL)
+		sail.material_override = _canvas
+		sail.extra_cull_margin = 1.0
 		sail.position = s.at
 		sail.set_meta("swing", s.swing)
 		sail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # canvas shading itself made dark smears
@@ -336,13 +342,16 @@ static func _gun_ports(c: Dictionary, length: float, decks: int) -> MultiMesh:
 
 # ---------------------------------------------------------------- pieces
 
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
-	for tri: Array in [[a, b, c], [a, c, d]]:
-		if (tri[1] - tri[0]).cross(tri[2] - tri[0]).length_squared() < 1.0e-9:
+## `free`: how loose each corner is (canvas only; cloth.gdshader flutters it).
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, free: Array = [0.0, 0.0, 0.0, 0.0]) -> void:
+	var corner := [a, b, c, d]
+	for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+		if (corner[tri[1]] - corner[tri[0]]).cross(corner[tri[2]] - corner[tri[0]]).length_squared() < 1.0e-9:
 			continue
-		for v: Vector3 in tri:
+		for k: int in tri:
 			st.set_color(color)
-			st.add_vertex(v)
+			st.set_uv(Vector2(free[k], 0.0))
+			st.add_vertex(corner[k])
 
 
 ## A round spar from a to b, tapering.
@@ -375,9 +384,12 @@ static func _sail(st: SurfaceTool, tl: Vector3, tr: Vector3, br: Vector3, bl: Ve
 		var s := i / float(COLS)
 		var t := j / float(ROWS)
 		return tl.lerp(tr, s).lerp(bl.lerp(br, s), t) + belly * sin(PI * clampf(s, 0.06, 0.94)) * sin(PI * clampf(t, 0.05, 0.85))
+	var loose := func(i: int, j: int) -> float:
+		return sin(PI * i / float(COLS)) * sin(PI * clampf(j / float(ROWS), 0.0, 0.92))
 	for i in COLS:
 		for j in ROWS:
 			var color := cloth.darkened(0.06 if i % 2 == 0 else 0.0)  # the seams between cloths
 			if patched and (i * 7 + j * 13) % 11 == 3:
 				color = cloth.darkened(0.3)
-			_quad(st, point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1), color)
+			_quad(st, point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1), color,
+				[loose.call(i, j), loose.call(i + 1, j), loose.call(i + 1, j + 1), loose.call(i, j + 1)])

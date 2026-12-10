@@ -14,6 +14,7 @@ const Memory := preload("res://src/sim/memory.gd")
 const Save := preload("res://src/sim/save.gd")
 const Routine := preload("res://src/sim/routine.gd")
 const Rig := preload("res://src/view/rig.gd")
+const BodyLife := preload("res://src/view/body_life.gd")
 const Player := preload("res://src/view/player/player.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
@@ -299,6 +300,9 @@ func _physics_process(delta: float) -> void:
 	_animate()
 
 
+var _life: BodyLife
+
+
 func _animate() -> void:
 	if not _rig:
 		return
@@ -321,18 +325,32 @@ func _animate() -> void:
 			_rig.player.advance(_pose_wait)
 			_pose_wait = 0.0
 	var speed := Vector2(velocity.x, velocity.z).length()
+	var step := get_physics_process_delta_time()
+	if _life == null:
+		_life = BodyLife.new(str(name))
 	if not knocked_out:
-		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming else 0.0, get_physics_process_delta_time() * 3.0)
+		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming else 0.0, step * 3.0)
+		_life.settle(_model, rotation.y, speed, step)
+	if _rig.look:  # near enough and at ease, they look at you
+		var calm := not knocked_out and not dead and doing != "sleep" and global_position.distance_to(_player().global_position) < 6.0
+		_rig.look.at = _player().global_position + Vector3(0, 1.6, 0) if calm else Vector3.INF
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")  # (KayKit people have no swim animation: rig.gd walks them)
 	elif action == "block":
 		_rig.loop("Blocking")
 	elif speed > 0.5:
-		_rig.loop("Running_A" if speed > float(_stats.move_speed) * 0.8 else "Walking_A")
+		var gait: Array = _life.gait(speed, role == "soldier" or float(_stats.traits.get("pride", 0.5)) > 0.75)
+		_rig.loop(gait[0], gait[1])
 	elif doing == "sleep" and action == "idle":
 		_rig.loop("Lie_Idle")
+	elif _bubble_left > 0.0:
+		_rig.loop("Idle_Talking", _life.tempo())  # hands move while they speak
 	else:
-		_rig.loop("Unarmed_Idle")
+		_rig.loop("Unarmed_Idle", _life.tempo())
+		if action == "idle" and not knocked_out and d <= NEAR:
+			var act: String = _life.fidget(step, doing, role)
+			if act != "":
+				_rig.gesture(act)
 
 
 ## Needs follow the clock; "home" (where idle walks to, and the leash centre) follows the routine.

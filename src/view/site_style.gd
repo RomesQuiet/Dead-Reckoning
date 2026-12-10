@@ -4,6 +4,7 @@ extends RefCounted
 ## boxes (merged into few draw calls); which goods a stall shows comes from its name, never a random draw.
 
 const SkyView := preload("res://src/view/sky.gd")
+const Cloth := preload("res://src/view/cloth.gd")
 
 const WOOD := "#5c3a1e"
 const PLANK := "#8a6a42"
@@ -16,9 +17,22 @@ static func _pick(name: String, what: String, n: int) -> int:
 	return posmod(hash(name + "/" + what), n)
 
 
+## A banner or valance that stirs in the wind (its own node, so it is never merged into the walls).
+static func _hang(body: Node3D, width: float, drop: float, top: Vector3, color: Color, taper: float) -> MeshInstance3D:
+	var cloth := Cloth.sheet(width, drop, color, taper)
+	cloth.name = "Hanging"
+	cloth.position = top
+	cloth.visibility_range_end = 120.0
+	body.add_child(cloth, true)
+	return cloth
+
+
 ## A market stall: crates of goods in front, sacks and a barrel beside it, a lantern on a post.
 static func stall(b: Node3D, body: Node3D, size: Vector3, name: String) -> void:
 	var front := size.z / 2.0 + 0.45
+	for k in 7:  # a valance of cloth flaps along the front
+		var tone: String = GOODS[_pick(name, "valance", GOODS.size())] if k % 2 == 0 else "#e4dcc4"
+		_hang(body, size.x / 7.0, 0.42, Vector3((k - 3) * size.x / 7.0, size.y + 0.05, size.z / 2.0 + 0.08), Color(tone), 0.55)
 	for k in 3:
 		var x := (k - 1) * size.x * 0.33
 		b._box(body, Vector3(0.8, 0.45, 0.55), Vector3(x, 0.22, front), PLANK, false, "Planks037A")
@@ -80,8 +94,8 @@ static func marine(b: Node3D, body: Node3D, size: Vector3) -> void:
 		b._box(body, Vector3(0.35, 3.0, 0.35), Vector3(side * 1.25, 1.5, half.z + 0.45), "#e8e4da", false, "Plaster007")
 		var x: float = side * maxf(half.x * 0.72, 2.0)
 		var drop := minf(size.y - 1.4, 5.0)
-		b._box(body, Vector3(0.9, drop, 0.06), Vector3(x, size.y - 0.8 - drop / 2.0, half.z + 0.1), NAVY, false)
-		b._box(body, Vector3(0.3, drop * 0.7, 0.04), Vector3(x, size.y - 0.9 - drop * 0.35, half.z + 0.14), "#e8e4da", false)
+		var banner := _hang(body, 0.9, drop, Vector3(x, size.y - 0.8, half.z + 0.2), Color(NAVY), 1.0)
+		banner.material_override = Cloth.striped(Color(NAVY), Color("#e8e4da"))
 		b._box(body, Vector3(1.1, 0.1, 0.12), Vector3(x, size.y - 0.75, half.z + 0.12), WOOD, false)
 	b._box(body, Vector3(3.1, 0.35, 0.9), Vector3(0, 3.15, half.z + 0.35), "#e8e4da", false, "Plaster007")
 	b._box(body, Vector3(1.4, 0.5, 0.08), Vector3(0, 3.55, half.z + 0.1), "#d8b24a", false)

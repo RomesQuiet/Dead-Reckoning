@@ -129,6 +129,7 @@ var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/s
 var word: Dictionary = Word.empty()  ## your deeds as they spread from island to island (src/sim/word.gd), saved
 var pirate_fame := 0.0  ## navy bounty already added for your pirate rank (data/factions.json "pirate_bounty")
 const Order := preload("res://src/sim/order.gd")
+const BodyLife := preload("res://src/view/body_life.gd")
 var trained := 0.0  ## ADR-005: power learned by beating strong foes (Order.training)
 var marine_post := ""  ## your Marine post from Lieutenant up ("" = none yet: the order gives it when a post falls free)
 var pirate_crew := -1  ## the world-order crew you sail with (-1 = none): its ships don't attack you
@@ -656,6 +657,11 @@ static func water_surface(at: Vector3) -> float:
 	return WATER_LEVEL
 
 
+var _life := BodyLife.new("Player")
+var _grounded := true
+var _fall := 0.0  ## how fast you were coming down last frame
+
+
 ## Pose + footsteps from what the body is doing (looks only).
 func _animate(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
@@ -671,13 +677,20 @@ func _animate(delta: float) -> void:
 	elif blocking:
 		_rig.loop("Blocking")
 	elif not is_on_floor():
+		if _grounded and velocity.y > 0.5:
+			_rig.once("Jump_Start", 0.35)
 		_rig.loop("Jump_Idle")
-	elif speed > walk_speed + 1.0:
-		_rig.loop("Running_A")
 	elif speed > 0.5:
-		_rig.loop("Walking_A")
+		if not _grounded and _fall > 6.0:
+			_rig.once("Jump_Land", 0.3)
+		var gait: Array = _life.gait(speed, false)
+		_rig.loop(gait[0], gait[1])
 	else:
+		if not _grounded and _fall > 3.0:
+			_rig.once("Jump_Land", 0.55)
 		_rig.loop("Pistol_Idle" if held().get("kind") == "gun" else "Unarmed_Idle")
+	_grounded = is_on_floor() or swimming
+	_fall = 0.0 if _grounded else maxf(-velocity.y, 0.0)
 
 ## Turn the visible model toward a direction (model faces -Z). weight 1.0 = snap.
 func _face(direction: Vector3, weight: float) -> void:
