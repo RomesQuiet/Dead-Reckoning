@@ -91,6 +91,7 @@ const RAMP_W := 1.1  ## the stairs up (a ramp along the left wall, low end at th
 const Assets := preload("res://src/view/assets.gd")
 const SkyView := preload("res://src/view/sky.gd")
 const HouseStyle := preload("res://src/view/house_style.gd")
+const SiteStyle := preload("res://src/view/site_style.gd")
 
 
 ## A lantern by the door and two windows a storey on the street side (they glow after dark).
@@ -165,6 +166,7 @@ func _house(p: Dictionary) -> void:
 		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, false, "Plaster007")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
 		body.set_meta("half", half)
 		_furniture(body, half)
+		SiteStyle.interior(self, body, half, String(p.get("name", "House")))
 		if p.get("for_sale", false):
 			var sign := _thing(body, "sign", Vector3(DOOR.x / 2.0 + 0.9, 0, half.z + 0.8), Vector3(0.9, 0.6, 0.1), "#d8c08a")
 			sign.set_meta("island", p.get("island", ""))
@@ -177,10 +179,13 @@ func _house(p: Dictionary) -> void:
 			sign.add_child(label)
 	if p.type == "house":
 		HouseStyle.dress(self, body, body.get_node("Top"), p)
+		if p.get("kind", "") == "marine":
+			SiteStyle.marine(self, body, size)
 		return
 	var roof := PrismMesh.new()
 	roof.size = Vector3(size.x + 0.6, 0.6, size.z + 0.6)
 	_mesh(body, roof, Vector3(0, size.y + 0.3, 0), p.roof, "Planks037A")
+	SiteStyle.stall(self, body, size, String(p.get("name", "Stall")))
 
 
 ## Phase 1.6 D6: a bed and a chest against the back wall (E uses them in YOUR house), a table if there's room.
@@ -253,6 +258,8 @@ func _tower(p: Dictionary) -> void:
 	_mesh(body, top, Vector3(0, p.height + 0.75, 0), p.roof, "Planks037A")
 	if String(p.name).begins_with("GenWell"):
 		Assets.dress(body, "well", hash(p.name))  # the square's fountain, if a pack gives one
+	else:
+		SiteStyle.tower(self, body, float(p.radius), float(p.height))
 
 
 func _dock(p: Dictionary) -> void:
@@ -366,6 +373,7 @@ func _wall(p: Dictionary) -> void:
 	var h: float = float(p.height) + 2.0
 	_box(body, Vector3(p.thick, h, a.distance_to(b)), Vector3(0, h / 2.0 - 2.0, 0), p.color, true, "Rock058")
 	_box(body, Vector3(float(p.thick) + 0.3, 0.4, a.distance_to(b)), Vector3(0, h - 2.0 + 0.2, 0), p.color, false, "Rock058")  # the parapet
+	SiteStyle.wall(self, body, a.distance_to(b), float(p.height), float(p.thick))
 
 
 ## A flagpole (ADR-005 sites, docks): world_gen hangs the right flag on it (its `flag_key` meta, else the island's ruler).
@@ -420,6 +428,7 @@ func _shipyard(p: Dictionary) -> void:
 	yard.island = int(p.get("island", -1))
 	add_child(yard)
 	yard.position = Vector3(p.pos[0], p.y, p.pos[1])
+	SiteStyle.yard(self, yard)
 	yard.rotation.y = deg_to_rad(p.get("rot", 0.0))
 
 

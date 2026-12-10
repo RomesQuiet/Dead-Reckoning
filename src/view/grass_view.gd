@@ -31,6 +31,11 @@ func setup(view: Node3D, props: Array) -> void:
 		if p.type in ["house", "stall"]:
 			var size: Array = p.size
 			_block(Vector2(p.pos[0], p.pos[1]), Vector2(size[0], size[2]) / 2.0 + Vector2(0.35, 0.35), deg_to_rad(float(p.get("rot", 0.0))))
+		elif p.type == "tower":  # (the town fountain is one, and wider than its post)
+			var r: float = float(p.radius) + (3.0 if str(p.name).begins_with("GenWell") else 0.4)
+			_block(Vector2(p.pos[0], p.pos[1]), Vector2(r, r), 0.0)
+		elif p.type == "shipyard":
+			_block(Vector2(p.pos[0], p.pos[1]), Vector2(12.0, float(p.get("length", 26.0))), deg_to_rad(float(p.get("rot", 0.0))))
 		elif p.type in ["path", "dock", "bridge"] and p.has("from"):
 			var a := Vector2(p.from[0], p.from[1])
 			var b := Vector2(p.to[0], p.to[1])

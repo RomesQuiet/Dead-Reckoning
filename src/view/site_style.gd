@@ -1,0 +1,143 @@
+extends RefCounted
+## The same care house_style.gd gives house fronts, for everything else (2026-12-10): market stalls, towers, walls,
+## Marine buildings, shipyards and the inside of houses. `b` is island_builder.gd (its _box/_mesh). Plain unnamed
+## boxes (merged into few draw calls); which goods a stall shows comes from its name, never a random draw.
+
+const SkyView := preload("res://src/view/sky.gd")
+
+const WOOD := "#5c3a1e"
+const PLANK := "#8a6a42"
+const STONE := "#7d7466"
+const NAVY := "#2f4f86"
+const GOODS := ["#c8372f", "#e0a526", "#5c9a3a", "#b0623a", "#d9d2c0", "#7a4a8a"]
+
+
+static func _pick(name: String, what: String, n: int) -> int:
+	return posmod(hash(name + "/" + what), n)
+
+
+## A market stall: crates of goods in front, sacks and a barrel beside it, a lantern on a post.
+static func stall(b: Node3D, body: Node3D, size: Vector3, name: String) -> void:
+	var front := size.z / 2.0 + 0.45
+	for k in 3:
+		var x := (k - 1) * size.x * 0.33
+		b._box(body, Vector3(0.8, 0.45, 0.55), Vector3(x, 0.22, front), PLANK, false, "Planks037A")
+		var color: String = GOODS[_pick(name, "crate%d" % k, GOODS.size())]
+		for i in 6:
+			b._box(body, Vector3(0.2, 0.18, 0.2), Vector3(x - 0.24 + 0.24 * (i % 3), 0.52 + 0.02 * (i % 2), front - 0.11 + 0.22 * (i / 3)), color, false)
+	for k in 3:  # sacks
+		b._box(body, Vector3(0.55, 0.5 - 0.1 * k, 0.45), Vector3(-size.x / 2.0 - 0.45, 0.25 - 0.05 * k, 0.5 - 0.5 * k), "#b79a6a", false, "Plaster007")
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.33
+	barrel.bottom_radius = 0.33
+	barrel.height = 0.9
+	b._mesh(body, barrel, Vector3(size.x / 2.0 + 0.5, 0.45, -0.4), PLANK, "Planks037A")
+	b._box(body, Vector3(0.1, 2.3, 0.1), Vector3(size.x / 2.0 + 0.4, 1.15, front), WOOD, false)
+	SkyView.pane(body, Vector3(0.2, 0.28, 0.2), Vector3(size.x / 2.0 + 0.4, 2.35, front), true)
+
+
+## A round tower: stone foot, a gallery under the roof with teeth, arrow slits, a door.
+static func tower(b: Node3D, body: Node3D, radius: float, height: float) -> void:
+	for ring: Array in [[0.5, radius * 1.1, 1.0], [height * 0.55, radius * 0.94, 0.25], [height - 0.6, radius * 1.05, 0.5]]:
+		var m := CylinderMesh.new()
+		m.top_radius = ring[1]
+		m.bottom_radius = ring[1]
+		m.height = ring[2]
+		b._mesh(body, m, Vector3(0, ring[0], 0), "#8d8576", "Rock058")
+	for i in 12:
+		var a := TAU * i / 12.0
+		b._box(body, Vector3(0.4, 0.55, 0.4), Vector3(sin(a) * radius * 0.98, height - 0.08, cos(a) * radius * 0.98), "#d6d0c2", false, "Plaster007")
+	for level in range(1, int(height / 3.5)):
+		var y := level * 3.5
+		var out := radius * (1.0 - 0.2 * y / height) + 0.02
+		for i in 4:
+			var a := TAU * i / 4.0 + level * 0.7
+			b._box(body, Vector3(0.24, 0.8, 0.24), Vector3(sin(a) * (out - 0.08), y, cos(a) * (out - 0.08)), "#1c1712", false)
+	b._box(body, Vector3(1.2, 2.1, 0.3), Vector3(0, 1.05, radius * 0.97), "#3f2a18", false, "Planks037A")
+	b._box(body, Vector3(1.6, 0.25, 0.5), Vector3(0, 2.25, radius * 0.97), STONE, false, "Rock058")
+
+
+## A wall: battlements along the top, a thicker foot, a buttress every few metres on both faces.
+static func wall(b: Node3D, body: Node3D, length: float, height: float, thick: float) -> void:
+	var teeth := maxi(int(length / 1.6), 1)
+	for i in teeth:
+		var z := -length / 2.0 + (i + 0.5) * length / teeth
+		for side in [-1.0, 1.0]:
+			b._box(body, Vector3(0.3, 0.55, 0.8), Vector3(side * thick / 2.0, height + 0.65, z), "#d6d0c2", false, "Plaster007")
+	b._box(body, Vector3(thick + 0.35, 0.7, length), Vector3(0, 0.1, 0), STONE, false, "Rock058")
+	for i in range(1, maxi(int(length / 6.0), 1)):
+		var z := -length / 2.0 + i * length / maxi(int(length / 6.0), 1)
+		for side in [-1.0, 1.0]:
+			b._box(body, Vector3(0.45, height * 0.75, 0.8), Vector3(side * (thick / 2.0 + 0.2), height * 0.375 - 0.2, z), STONE, false, "Rock058")
+
+
+## What marks a building as the Marines': a blue band, pillars and a lintel at the door, two long banners.
+static func marine(b: Node3D, body: Node3D, size: Vector3) -> void:
+	var half := size / 2.0
+	var top: Node3D = body.get_node("Top")
+	b._box(top, Vector3(size.x + 0.12, 0.45, size.z + 0.12), Vector3(0, size.y - 0.35, 0), NAVY, false, "Plaster007")
+	for side in [-1.0, 1.0]:
+		b._box(body, Vector3(0.35, 3.0, 0.35), Vector3(side * 1.25, 1.5, half.z + 0.45), "#e8e4da", false, "Plaster007")
+		var x: float = side * maxf(half.x * 0.72, 2.0)
+		var drop := minf(size.y - 1.4, 5.0)
+		b._box(body, Vector3(0.9, drop, 0.06), Vector3(x, size.y - 0.8 - drop / 2.0, half.z + 0.1), NAVY, false)
+		b._box(body, Vector3(0.3, drop * 0.7, 0.04), Vector3(x, size.y - 0.9 - drop * 0.35, half.z + 0.14), "#e8e4da", false)
+		b._box(body, Vector3(1.1, 0.1, 0.12), Vector3(x, size.y - 0.75, half.z + 0.12), WOOD, false)
+	b._box(body, Vector3(3.1, 0.35, 0.9), Vector3(0, 3.15, half.z + 0.35), "#e8e4da", false, "Plaster007")
+	b._box(body, Vector3(1.4, 0.5, 0.08), Vector3(0, 3.55, half.z + 0.1), "#d8b24a", false)
+
+
+## Round the slipway: an open shed, stacked timber, a crane with a load, barrels, a workbench.
+static func yard(b: Node3D, body: Node3D) -> void:
+	for x in [6.5, 11.5]:
+		for z in [-8.0, -2.0]:
+			b._box(body, Vector3(0.3, 3.2, 0.3), Vector3(x, 1.6, z), WOOD, true, "Planks037A")
+	for side in [-1.0, 1.0]:
+		b._box(body, Vector3(3.1, 0.15, 7.0), Vector3(9.0 + side * 1.45, 3.55, -5.0), "#7a3b32", false, "Planks037A")
+		(body.get_child(body.get_child_count() - 1) as Node3D).rotation.z = -side * 0.28
+	b._box(body, Vector3(3.0, 0.15, 1.1), Vector3(9.0, 0.95, -6.5), PLANK, true, "Planks037A")  # the bench
+	for i in 12:  # timber
+		b._box(body, Vector3(0.35, 0.3, 5.0), Vector3(-9.5 + 0.4 * (i % 5) + 0.2 * (i / 5), 0.15 + 0.31 * (i / 5), 1.0), PLANK if i % 2 == 0 else WOOD, false, "Planks037A")
+	b._box(body, Vector3(1.9, 0.9, 5.0), Vector3(-8.7, 0.45, 1.0), PLANK, true)
+	(body.get_child(body.get_child_count() - 2) as Node3D).visible = false  # (that box is only there to be solid)
+	b._box(body, Vector3(0.4, 5.5, 0.4), Vector3(6.2, 2.75, 3.0), WOOD, true, "Planks037A")  # the crane
+	b._box(body, Vector3(4.0, 0.25, 0.25), Vector3(4.4, 5.4, 3.0), WOOD, false, "Planks037A")
+	b._box(body, Vector3(0.05, 2.2, 0.05), Vector3(2.7, 4.2, 3.0), "#b79a6a", false)
+	b._box(body, Vector3(0.9, 0.7, 0.9), Vector3(2.7, 2.75, 3.0), PLANK, false, "Planks037A")
+	for k in 3:
+		var barrel := CylinderMesh.new()
+		barrel.top_radius = 0.38
+		barrel.bottom_radius = 0.38
+		barrel.height = 1.0
+		b._mesh(body, barrel, Vector3(6.4 + 0.85 * k, 0.5, -1.0), PLANK, "Planks037A")
+
+
+## Inside the ground floor: a rug, a hearth, shelves with jars, stools, a hanging lantern. Against the walls, looks only.
+static func interior(b: Node3D, body: Node3D, half: Vector3, name: String) -> void:
+	var wall_x := half.x - 0.3
+	var rug: String = ["#8a3b32", "#35597a", "#6a7a3a", "#7a5a8a", "#a0702f"][_pick(name, "rug", 5)]
+	b._box(body, Vector3(minf(half.x, 2.4), 0.02, minf(half.z, 1.8)), Vector3(0, 0.11, 0.4), rug, false)
+	b._box(body, Vector3(minf(half.x, 2.4) - 0.4, 0.02, minf(half.z, 1.8) - 0.4), Vector3(0, 0.115, 0.4), "#d9c9a0", false)
+	b._box(body, Vector3(minf(half.x, 2.4) - 0.8, 0.02, minf(half.z, 1.8) - 0.8), Vector3(0, 0.12, 0.4), rug, false)
+	var z := minf(half.z - 1.4, 2.0)  # the hearth, right wall, toward the front
+	b._box(body, Vector3(0.5, 1.5, 1.6), Vector3(wall_x - 0.25, 0.85, z), STONE, false, "Rock058")
+	b._box(body, Vector3(0.05, 0.7, 0.9), Vector3(wall_x - 0.5, 0.55, z), "#14100c", false)
+	SkyView.pane(body, Vector3(0.06, 0.3, 0.6), Vector3(wall_x - 0.53, 0.4, z))
+	b._box(body, Vector3(0.65, 0.12, 1.8), Vector3(wall_x - 0.3, 1.65, z), WOOD, false, "Planks037A")
+	for row in 2:
+		var y := 1.45 + 0.6 * row
+		b._box(body, Vector3(0.3, 0.07, 1.6), Vector3(wall_x - 0.15, y, -half.z * 0.45), PLANK, false, "Planks037A")
+		for i in 5:
+			var tall := 0.16 + 0.06 * _pick(name, "jar%d%d" % [row, i], 4)
+			b._box(body, Vector3(0.18, tall, 0.18), Vector3(wall_x - 0.16, y + 0.04 + tall / 2.0, -half.z * 0.45 - 0.62 + 0.31 * i), GOODS[_pick(name, "tint%d%d" % [row, i], GOODS.size())], false)
+	if half.x >= 3.0:  # stools at the table, a candle on it
+		for dz in [-0.75, 0.75]:
+			b._box(body, Vector3(0.45, 0.08, 0.45), Vector3(half.x - 1.3, 0.55, 0.3 + dz), PLANK, false, "Planks037A")
+			b._box(body, Vector3(0.1, 0.45, 0.1), Vector3(half.x - 1.3, 0.32, 0.3 + dz), WOOD, false)
+		b._box(body, Vector3(0.08, 0.2, 0.08), Vector3(half.x - 1.3, 1.0, 0.3), "#eadfc0", false)
+	b._box(body, Vector3(0.04, 0.5, 0.04), Vector3(0, 2.95, 0), "#1c1712", false)
+	SkyView.pane(body, Vector3(0.24, 0.3, 0.24), Vector3(0, 2.6, 0))
+	for side in [-1.0, 1.0]:  # curtains inside the front windows
+		var x: float = side * (0.8 + half.x) / 2.0
+		for edge in [-0.55, 0.55]:
+			b._box(body, Vector3(0.22, 1.2, 0.05), Vector3(x + edge, 1.6, half.z - 0.33), rug, false)
