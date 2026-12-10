@@ -47,7 +47,7 @@ func run() -> void:
 	await wait(60)
 	check(life.aboard(ship).is_empty(), "far away, they're data again")
 	boat.global_position = sea
-	boat.global_position = sea + Vector3(15, 0, 0)
+	boat.global_position = ship.global_position + ship.global_basis.x * 9.0
 	player.global_position = boat.global_position
 	await wait(90)
 	var again: Array = life.aboard(ship).map(func(n: Node) -> String: return n.real_name)
@@ -77,3 +77,43 @@ func run() -> void:
 		n.knocked_out = true
 	await wait(60)
 	check(life.raid.is_empty() and prey.ship.robbed, "the pirates win: she is stripped")
+
+	# pirates come over your own rail
+	player.global_position = boat.global_position + Vector3(2.0, 1.0, 0)
+	await wait(3)
+	if player._boat == null:
+		player._toggle_boat()
+	var foe := _trader(gen, boat.global_position + Vector3(18, 0, 0))
+	await wait(60)
+	naval._grapple(player, foe, true)
+	await wait(40)
+	check(not naval.fight.is_empty() and player._boat == null and player.global_position.distance_to(boat.global_position) < 8.0, "you fight them on your own deck")
+	check(naval.fight.crew.all(func(n: Node) -> bool: return n.global_position.distance_to(boat.global_position) < 10.0 and n.global_position.y > -0.5), "and they are on it, not in the sea")
+	for n: Node in naval.fight.crew:
+		n.knocked_out = true
+	await wait(30)
+	check(naval.fight.is_empty() and player._boat != null, "beaten off, you're back at your boat")
+
+	# up a ship's side from the water
+	player._toggle_boat()
+	var tall := _trader(gen, boat.global_position + Vector3(60, 0, 0))
+	await wait(30)
+	player.climb.stop(0.0)
+	player.global_position = tall.global_position + tall.global_basis.x * 4.3 + Vector3.DOWN
+	player.velocity = Vector3.ZERO
+	var toward: Vector3 = -tall.global_basis.x
+	player._yaw = atan2(-toward.x, -toward.z)
+	player._face(toward, 1.0)
+	player.stamina = 100.0
+	await wait(20)
+	Input.action_press("jump")
+	await wait(2)
+	Input.action_release("jump")
+	check(player.climb.active, "from the water you can catch hold of her side")
+	Input.action_press("move_forward")
+	for i in 300:
+		await wait(1)
+		if not naval.fight.is_empty():
+			break
+	Input.action_release("move_forward")
+	check(not naval.fight.is_empty() and naval.fight.ship == tall, "over her rail: that's boarding")

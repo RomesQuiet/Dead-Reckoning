@@ -16,15 +16,7 @@ func _ready() -> void:
 	max_hull = 36.0 + 40.0 * float(track.get("size", 0.5))  # a small trader is two or three hits, a big one five or six
 	hull = max_hull
 	super._ready()
-	var body := StaticBody3D.new()  # layer 1 = the world: boats and walkers can't pass through it
-	body.name = "Solid"
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(7.0, 4.0, 24.0)  # a 28 m merchant: 7 m beam
-	shape.shape = box
-	shape.position.y = 1.0
-	body.add_child(shape)
-	add_child(body)
+	($Solid as StaticBody3D).collision_layer = 1  # (layer 1 = the world: boats crash into traffic)
 
 
 func _now() -> float:

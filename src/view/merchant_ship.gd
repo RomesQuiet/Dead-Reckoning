@@ -33,6 +33,16 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	preload("res://src/view/assets.gd").dress(self, "ship_merchant", hash(name))  # a real ship model if a pack gives one
+	var solid := StaticBody3D.new()  # her sides: you can climb them and stand on her
+	solid.name = "Solid"
+	solid.collision_layer = 4  # (the boats' layer: walkers and climbers meet her, boats don't ram into her)
+	var side := CollisionShape3D.new()
+	var beam := BoxShape3D.new()
+	beam.size = Vector3(7.0, 4.0, 24.0)  # a 28 m merchant: 7 m beam
+	side.shape = beam
+	side.position.y = 1.0
+	solid.add_child(side)
+	add_child(solid)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.fixed_size = true

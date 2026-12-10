@@ -29,9 +29,6 @@ func _physics_process(delta: float) -> void:
 	velocity.y -= GRAVITY * delta
 	var before := global_position
 	global_position += velocity * delta
-	if _hits_land(before):
-		queue_free()
-		return
 	for h in get_tree().get_nodes_in_group("hull"):  # untyped: a ship sunk this frame may be in the list, freed
 		if not is_instance_valid(h) or h.is_queued_for_deletion() or h == shooter:
 			continue
@@ -41,6 +38,9 @@ func _physics_process(delta: float) -> void:
 			puff(get_parent(), global_position, Vector3.UP * 3.0, Color(0.45, 0.3, 0.18), 0.5)  # splinters
 			queue_free()
 			return
+	if _hits_land(before):  # (after the ships: a hull is solid too, and a hit on it is the ship's)
+		queue_free()
+		return
 	if global_position.y < -1.0 or _age > LIFE:
 		queue_free()  # a splash: missed
 
