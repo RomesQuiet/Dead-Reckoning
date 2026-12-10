@@ -36,6 +36,32 @@ static func context(npc: Node) -> Dictionary:
 	return {"role": npc.role, "traits": npc.traits, "time": vars.time_of_day, "weather": node.weather if node else "clear"}
 
 
+## What this person has HEARD about you (their island's news only, never your real totals): the pool that fits, or "".
+static func standing(npc: Node) -> String:
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	if gen == null or not gen.has_method("known_at"):
+		return ""
+	var known: Dictionary = gen.known_at(gen.island_of(npc))
+	var owed := 0.0
+	for v in known.get("bounty", {}).values():
+		owed += float(v)
+	if owed > 0.0:
+		return "rep_wanted"
+	var members: Array = known.get("members", [])
+	if "navy" in members:
+		return "rep_navy"
+	if members.any(func(m) -> bool: return str(m).contains("pirate") or str(m).contains("crew")):
+		return "rep_pirate"
+	var worst := 0.0
+	var best := 0.0
+	for v in known.get("rep", {}).values():
+		worst = minf(worst, float(v))
+		best = maxf(best, float(v))
+	if worst <= -10.0:
+		return "rep_bad"
+	return "rep_good" if best >= 10.0 else ""
+
+
 static func line(npc: Node, kind: String) -> String:
 	var out := Chatter.pick(pool(kind), context(npc), randf())
 	var time: String = Dialogue.template_vars("", npc.memory, _node(npc, "World").clock.hour(), "").time_of_day
@@ -46,7 +72,11 @@ static func line(npc: Node, kind: String) -> String:
 static func fill_chatter(text: String, npc: Node) -> String:
 	for kind: String in ["hello", "again", "friend", "cold", "farewell"]:
 		if text.contains("{%s}" % kind):
-			text = text.replace("{%s}" % kind, line(npc, kind))
+			var said := line(npc, kind)
+			var heard := standing(npc)  # news of you sometimes comes with the greeting (never over a grudge)
+			if heard != "" and kind in ["hello", "again"] and randf() < 0.6:
+				said = line(npc, heard)
+			text = text.replace("{%s}" % kind, said)
 	return text
 
 
@@ -65,6 +95,7 @@ static func ask_menu(box: Node, npc: Node) -> void:
 		{"text": "Heard any news?", "call": _news.bind(box, npc)},
 		{"text": "Where can I trade?", "call": _where.bind(box, npc, "trader")},
 		{"text": "Where's the dock?", "call": _where.bind(box, npc, "dock")},
+		{"text": "What do they say about me?", "call": _about_me.bind(box, npc)},
 		{"text": "Never mind.", "call": box.close}], npc)
 
 
@@ -84,6 +115,11 @@ static func _answer(box: Node, npc: Node, text: String) -> void:
 	box.close()
 	npc.say_line(text, 7.0)
 	box.last_line = text
+
+
+static func _about_me(box: Node, npc: Node) -> void:
+	var kind := standing(npc)
+	_answer(box, npc, line(npc, kind if kind != "" else "rep_unknown"))
 
 
 static func _job(box: Node, npc: Node) -> void:

@@ -109,6 +109,30 @@
 	"gift_again": ["I've had enough from you today.", "Keep it for the road."],
 	"gift_none": ["Your hands are empty, friend.", "Give me what, exactly?"],
 
+	"rep_wanted": [
+		"There's a price on your head. I can read, you know.", "You're the one on the poster. Keep walking.", "I never saw you, and you never saw me.",
+		{"t": "That bounty would feed my family a year...", "trait": "greed"}, {"t": "Wanted or not, you don't scare me.", "trait": "bravery"},
+		{"t": "Please, take what you want and go.", "low": "bravery"}, {"t": "That face is on my list. Give me one reason.", "role": "soldier"},
+		{"t": "A price on you already? Respect.", "role": "pirate"}
+	],
+	"rep_good": [
+		"I've heard good things about you.", "So you're the one folk speak well of.", "Word is you're all right.",
+		{"t": "The law speaks highly of you. Honoured.", "role": "soldier"}, {"t": "The law's pet. Watch your tongue near me.", "role": "pirate"}
+	],
+	"rep_bad": [
+		"I've heard about you. None of it good.", "Your name travels. It doesn't travel well.", "Folk say you're trouble.",
+		{"t": "I don't judge on talk. Much.", "trait": "kindness"}, {"t": "I've got orders about people like you.", "role": "soldier"}
+	],
+	"rep_navy": [
+		"One of the Marines, I hear. Keep the peace, then.", "A Marine. Mind where you put those boots.", "They tell me you wear the Marines' colours.",
+		{"t": "Good to have the law on the island.", "trait": "honesty"}, {"t": "Comrade. Report when you're ready.", "role": "soldier"}
+	],
+	"rep_pirate": [
+		"You sail under a black flag, so they say.", "Pirate, are you? Pay for what you take.", "My shutters stay closed when your sort's in port.",
+		{"t": "Got room aboard for one more?", "trait": "curiosity"}, {"t": "Brother of the coast! Drinks are on you.", "role": "pirate"}
+	],
+	"rep_unknown": ["Can't say I've heard your name.", "Nobody's told me a thing about you.", "Should I have? You're new to me."],
+
 	"job_fisher": ["I fish. When the sea lets me.", "Nets, lines, and a great deal of waiting."],
 	"job_trader": ["I buy cheap and sell dear. Don't tell anyone.", "Trade. Whatever floats in, I can find a buyer."],
 	"job_farmer": ["I grow what this soil will give.", "Fields. Up before the sun, down after it."],

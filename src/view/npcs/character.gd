@@ -433,7 +433,9 @@ func _social_tick() -> void:
 		var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, doing)
 		var line := ""
 		if str(_stats.get("dialogue", "")).ends_with("stranger.json"):  # world people: the whole pool, no repeats
-			line = Chatter.pick(Talk.pool("bark_" + str(vars.player_feeling), _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
+			var heard := Talk.standing(self)  # now and then, what they've heard about you
+			var kind: String = heard if heard != "" and randf() < 0.35 else "bark_" + str(vars.player_feeling)
+			line = Chatter.pick(Talk.pool(kind, [] if kind == heard else _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
 		else:
 			line = Social.bark(_barks, vars.player_feeling, randf())
 		if line != "":
