@@ -59,6 +59,7 @@ static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 		_hip(b, top, p, half)
 	else:
 		_gable(b, top, p, half)
+	_roof_solid(top, p, half)
 	if not flat and _roll(p, "chimney", 5) < 3:
 		_chimney(b, top, half, _roll(p, "chimney_side", 2) * 2 - 1)
 
@@ -202,6 +203,41 @@ static func _hip(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
 	var spread := Basis.from_scale(Vector3(half.x + 0.55, 1.0, half.z + 0.55))
 	_slab(b, top, cone, Transform3D(spread * Basis(Vector3.UP, PI / 4.0), Vector3(0, half.y * 2.0 + rise / 2.0, 0)), p.roof, "Planks037A")
 	b._box(top, Vector3(half.x * 2.0 + 1.0, 0.18, half.z * 2.0 + 1.0), Vector3(0, half.y * 2.0 - 0.02, 0), TRIM, false)  # eaves board
+
+
+## What you stand on up there (2026-12-10: climbing), shaped like the roof you see.
+static func _roof_solid(top: Node3D, p: Dictionary, half: Vector3) -> void:
+	var points := PackedVector3Array()
+	var y := half.y * 2.0
+	var kind := roof_kind(p)
+	if kind == "flat":
+		for x in [-1.0, 1.0]:
+			for z in [-1.0, 1.0]:
+				for h: float in [-0.1, 0.25]:
+					points.append(Vector3(x * (half.x + 0.15), y + h, z * (half.z + 0.15)))
+	elif kind == "hip":
+		var rise := clampf(minf(half.x, half.z) * 0.6, 1.5, 3.6)
+		for x in [-1.0, 1.0]:
+			for z in [-1.0, 1.0]:
+				points.append(Vector3(x * (half.x + 0.5), y - 0.1, z * (half.z + 0.5)))
+				points.append(Vector3(x * 0.2 * half.x, y + rise, z * 0.2 * half.z))
+	else:
+		var across := _roll(p, "ridge", 3) == 0
+		var span := half.z if across else half.x
+		var long := half.x if across else half.z
+		var rise := clampf(span * 0.65, 1.6, 4.2)
+		var turn := Basis(Vector3.UP, PI / 2.0 if across else 0.0)
+		for z in [-1.0, 1.0]:
+			for corner: Vector2 in [Vector2(-span - 0.5, -0.1), Vector2(span + 0.5, -0.1), Vector2(0.0, rise + 0.15)]:
+				points.append(turn * Vector3(corner.x, corner.y, z * (long + 0.4)) + Vector3(0, y, 0))
+	var body := StaticBody3D.new()
+	body.name = "Roof"
+	var col := CollisionShape3D.new()
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	col.shape = shape
+	body.add_child(col)
+	top.add_child(body)
 
 
 ## A flat roof with a walled edge and teeth on it.

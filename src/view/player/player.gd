@@ -99,6 +99,7 @@ var _dodge_left: float = 0.0
 var _dodge_cooldown_left: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
 var _rig: Rig  ## null if the model file is missing (then the capsule shows)
+var climb: RefCounted = preload("res://src/view/player/climbing.gd").new(self)  ## walls, cliffs, ship sides
 var coins: int = 0
 const Progression := preload("res://src/sim/progression.gd")
 var xp := 0  ## ADR-004 R1: experience from what you do; levels give stat points
@@ -540,11 +541,14 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return  # dead: no control until the save loads
 	if grabbed_by or knocked_down_left > 0.0:
+		climb.stop()
 		_held(delta)
 		return
 	if global_position.y < -65.0:
 		_respawn()  # fell off the world edge (the sea floor's backstop is at -60)
 		return
+	if climb.tick(delta):
+		return  # on a wall: climbing.gd moves you
 	var surface := water_surface(global_position)
 	var in_water := global_position.y < surface - 0.2  # feet under the surface
 	_kick_left = maxf(_kick_left - delta, 0.0)
@@ -987,6 +991,7 @@ func _try_dodge(direction: Vector3) -> void:
 func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = null, unblockable: bool = false) -> bool:
 	if god:
 		return false
+	climb.stop()  # a blow knocks you off a wall
 	_near_miss()
 	if attacker != null and attacker.get("power") != null:  # ADR-005: a strong foe hits harder, a weak one barely scratches you
 		amount = maxi(1, int(round(amount * Order.fight_factor(float(attacker.power), power()))))
@@ -1610,8 +1615,14 @@ func _update_indoors(delta: float) -> void:
 				s.visible = true
 		if house != indoors:
 			_spring_arm.remove_excluded_object(indoors.get_rid())
+			var old_roof := indoors.get_node_or_null("Top/Roof") as CollisionObject3D
+			if old_roof:
+				_spring_arm.remove_excluded_object(old_roof.get_rid())
 	if house and house != indoors:
 		_spring_arm.add_excluded_object(house.get_rid())  # its walls don't push the camera into your head
+		var roof := house.get_node_or_null("Top/Roof") as CollisionObject3D
+		if roof:
+			_spring_arm.add_excluded_object(roof.get_rid())
 	indoors = house
 	indoor_storey = storey
 	if house:

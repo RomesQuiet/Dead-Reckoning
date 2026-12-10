@@ -1,0 +1,116 @@
+extends "res://tests/test_base.gd"
+## Climbing: up a wall and over its top, letting go, kicking off, vaulting, stamina, and roofs you can stand on.
+
+
+func _wall(at: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	main.add_child(body)
+	body.global_position = at + Vector3(0, size.y / 2.0, 0)
+	return body
+
+
+func _tap(action: String) -> void:
+	Input.action_press(action)
+	await wait(2)
+	Input.action_release(action)
+
+
+## Stand the player 0.6 m south of a face at z, looking north at it.
+func _stand(at: Vector3) -> void:
+	player.climb.stop(0.0)
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player._yaw = 0.0
+	player._face(Vector3.FORWARD, 1.0)
+	player.stamina = 100.0
+	await wait(20)
+
+
+func run() -> void:
+	await wait(10)
+	await remove_npcs([])
+	var floor_y := 60.0
+	_wall(Vector3(0, floor_y - 1, 200), Vector3(60, 1, 60))
+	_wall(Vector3(0, floor_y, 196), Vector3(4, 7, 4))  # a tower: its south face at z = 198
+	_wall(Vector3(0, floor_y, 184), Vector3(4, 7, 20))  # a deep top behind it, to walk on
+	await wait(5)
+	var start := Vector3(0, floor_y + 0.05, 198.7)
+
+	await _stand(start)
+	await _tap("jump")
+	check(player.climb.active, "jumping at a wall grabs it")
+	Input.action_press("move_forward")
+	await wait(60)
+	check(player.global_position.y > floor_y + 1.2, "holding forward climbs (%.1f m up)" % (player.global_position.y - floor_y))
+	check(absf(player.global_position.z - 198.45) < 0.1, "the body hangs just off the face")
+	var least := 100.0
+	for i in 240:
+		await wait(1)
+		least = minf(least, player.stamina)
+		if not player.climb.active:
+			break
+	Input.action_release("move_forward")
+	await wait(20)
+	check(not player.climb.active and player.is_on_floor() and absf(player.global_position.y - floor_y - 7.0) < 0.2, "over the top and standing on it (%.2f)" % (player.global_position.y - floor_y))
+	check(least < 95.0, "climbing cost stamina (down to %.0f)" % least)
+
+	await _stand(start)
+	await _tap("jump")
+	Input.action_press("move_forward")
+	await wait(40)
+	Input.action_release("move_forward")
+	var held := player.global_position.y
+	await wait(30)
+	check(player.climb.active and absf(player.global_position.y - held) < 0.01, "no key: you hang where you are")
+	await _tap("dive")
+	await wait(60)
+	check(not player.climb.active and player.global_position.y < floor_y + 0.3, "letting go drops you")
+
+	await _stand(start)
+	await _tap("jump")
+	Input.action_press("move_right")
+	await wait(90)
+	Input.action_release("move_right")
+	check(player.climb.active and player.global_position.x > 2.1 and player.global_position.z < 198.0, "sideways, round the corner (x %.2f z %.2f)" % [player.global_position.x, player.global_position.z])
+
+	await _stand(start)
+	await _tap("jump")
+	Input.action_press("move_forward")
+	await wait(40)
+	Input.action_release("move_forward")
+	Input.action_press("move_back")
+	await _tap("jump")
+	Input.action_release("move_back")
+	await wait(15)
+	check(not player.climb.active and player.global_position.z > 199.0, "jump with back kicks off the wall (z %.2f)" % player.global_position.z)
+
+	await _stand(start)
+	await _tap("jump")
+	player.stamina = 0.2
+	await wait(20)
+	check(not player.climb.active, "worn out, you fall")
+
+	_wall(Vector3(10, floor_y, 197), Vector3(3, 1.1, 2))  # a low block
+	await wait(5)
+	await _stand(Vector3(10, floor_y + 0.05, 198.7))
+	await _tap("jump")
+	await wait(50)
+	check(absf(player.global_position.y - floor_y - 1.1) < 0.2, "something low: straight up onto it (%.2f)" % (player.global_position.y - floor_y))
+
+	var roofs := 0
+	var tried := 0
+	for h: Node3D in get_nodes_in_group("building"):
+		if not h.has_meta("half"):
+			continue
+		var half: Vector3 = h.get_meta("half")
+		tried += 1
+		var q := PhysicsRayQueryParameters3D.create(h.global_position + Vector3(0.3, half.y * 2.0 + 8.0, 0.3), h.global_position + Vector3(0.3, 0.5, 0.3), 1)
+		var hit := h.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and hit.position.y > h.global_position.y + half.y * 2.0 - 0.05:
+			roofs += 1
+	check(tried > 0 and roofs == tried, "every house has a roof you can stand on (%d of %d)" % [roofs, tried])

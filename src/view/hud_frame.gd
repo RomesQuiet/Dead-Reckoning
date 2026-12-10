@@ -404,7 +404,9 @@ func _weapon_icon(c: Vector2, look: String, color: Color) -> void:
 ## Eight rows: the key and the name of the attack on it (the empty ones are for powers you make or learn).
 func _attack_list(player: Node) -> void:
 	var rows: Array = []  # [action, name, ready 0..1, dimmed]
-	if player._boat:
+	if player.climb.active:
+		rows = [["jump", "Leap (with back: kick off)", 1.0], ["dive", "Let go", 1.0]]
+	elif player._boat:
 		var reload: float = 1.0 - Naval._reload_left / Naval.RELOAD
 		if player.at_helm:
 			rows = [["attack", "Order: fire!", reload if not player.crew.is_empty() else 0.3], ["jump", "Leave the helm", 1.0], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
