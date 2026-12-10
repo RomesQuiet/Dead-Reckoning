@@ -5,21 +5,7 @@ const Chatter := preload("res://src/sim/chatter.gd")
 const Data := preload("res://src/sim/data.gd")
 
 
-func _translated() -> void:
-	var pt: Dictionary = load("res://src/sim/data.gd").load_json("res://data/text/pt_PT.json")
-	var missing: Array = []
-	var all: Dictionary = load("res://src/view/talk.gd").lines()
-	for kind: String in all:
-		if kind != "_about":
-			for l in all[kind]:
-				var text: String = l if l is String else l.t
-				if not pt.has(text):
-					missing.append(text)
-	check(missing.is_empty(), "every spoken line has Portuguese %s" % [missing.slice(0, 5)])
-
-
 func run() -> void:
-	_translated()
 	var lines: Dictionary = Data.load_json("res://data/lines.json")
 	var fisher := {"role": "fisher", "traits": {"kindness": 0.9}, "time": "morning", "weather": "rain"}
 	check(not Chatter.fits({"t": "x", "role": "trader"}, fisher) and Chatter.fits({"t": "x", "role": "fisher"}, fisher), "a job line only fits that job")

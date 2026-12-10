@@ -20,6 +20,10 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
+- **Forget the Portuguese** (2026-12-10). ✅ No more translations written.
+- **Add grass and particles; terrain with more textures and triangles; more different people** (2026-12-10). 🔶 Built; awaiting review.
+- **Do everything not done yet except AI talk** (reputation lines, shipyards, Marine buildings, stalls, interiors, captain speech) (2026-12-10). 🔶 Built; awaiting review.
+- **Every screenshot goes in the project folder and the commits** (2026-12-10). ✅ docs/screenshots/<date>/, tests/save_shots.ps1.
 - **Every sentence, ships included, appears over the speaker, not in the box; the box is only what the player creates** (2026-12-10). ✅
 - **Better architecture: the buildings in the game** (2026-12-10). 🔶 First pass built (roofs, windows, doors, framing, balconies, chimneys); awaiting review. Not yet: shipyards, Marine buildings, stalls, interiors.
 - **Better interaction with NPCs** (2026-12-10). 🔶 Built: ask menu (job, town, news, trader, dock), compliment, threaten, give food; awaiting review.
