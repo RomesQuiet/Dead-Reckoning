@@ -1,0 +1,226 @@
+extends RefCounted
+## What makes a house look built (developer, 2026-12-10: "better architecture"): roofs with real eaves and gables,
+## framed windows on every side, a door, stonework, timber framing, balconies, chimneys. Looks only: no colliders,
+## so walking and the camera are as before. Which a house gets comes from its name (no random draws: the world a
+## seed makes stays the same). Plain unnamed boxes, so island_builder.merge_boxes folds them into a few draw calls.
+
+const SkyView := preload("res://src/view/sky.gd")
+
+const TRIM := "#5c3a1e"
+const STONE := "#7d7466"
+const SHUTTERS := ["#3f6b5a", "#7a3b32", "#3d5575", "#6b4423", "#8a6a42"]
+
+
+static func _roll(p: Dictionary, what: String, n: int) -> int:
+	return posmod(hash([String(p.get("name", "House")), what]), n)
+
+
+## "flat" (the culture's own), "hip" (four slopes) or "gable", with the ridge along or across the street.
+static func roof_kind(p: Dictionary) -> String:
+	if p.get("roof_style", "pitched") == "flat":
+		return "flat"
+	return "hip" if _roll(p, "roof", 4) == 0 else "gable"
+
+
+## `b` is the island builder; `body` the house; `top` the node holding what is hidden while you're inside.
+static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
+	var size := Vector3(p.size[0], p.size[1], p.size[2])
+	var half := size / 2.0
+	var floors := maxi(int(p.get("floors", 1)), 1)
+	var flat := roof_kind(p) == "flat"
+	var framed := not flat and _roll(p, "frame", 5) < 2
+	var shutter: String = SHUTTERS[_roll(p, "shutter", SHUTTERS.size())]
+
+	_stonework(b, body, half)
+	_door(b, body, half, shutter)
+	for f in floors:
+		var storey: Node3D = body if f == 0 else body.get_node_or_null("Storey%d" % f)
+		if storey == null:
+			continue
+		var base: float = b.FLOOR_H * f
+		var high: float = minf(b.FLOOR_H, size.y - base)
+		if framed:
+			_timber(b, storey, half, base, high, f)
+		var y := base + minf(1.6, high - 0.9)
+		var front_x: float = (b.DOOR.x / 2.0 + half.x) / 2.0
+		for side in [-1.0, 1.0]:
+			_window(b, storey, Vector3(side * front_x, y, half.z), 0.0, shutter)
+			if size.z >= 5.0:
+				_window(b, storey, Vector3(side * half.x, y, 0.0), side * PI / 2.0, shutter)
+				SkyView.pane(storey, Vector3(0.06, 1.0, 0.9), Vector3(side * (half.x + 0.02), y, 0.0))
+			_window(b, storey, Vector3(side * size.x * 0.25, y, -half.z), PI, shutter)
+			SkyView.pane(storey, Vector3(0.9, 1.0, 0.06), Vector3(side * size.x * 0.25, y, -half.z - 0.02))
+	if floors > 1 and _roll(p, "balcony", 3) == 0:
+		_balcony(b, body.get_node("Storey1"), half, b.FLOOR_H)
+
+	if flat:
+		_parapet(b, top, p, half)
+	elif roof_kind(p) == "hip":
+		_hip(b, top, p, half)
+	else:
+		_gable(b, top, p, half)
+	if not flat and _roll(p, "chimney", 5) < 3:
+		_chimney(b, top, half, _roll(p, "chimney_side", 2) * 2 - 1)
+
+
+## A stone footing round the walls and cornerstones up the ground floor.
+static func _stonework(b: Node3D, body: Node3D, half: Vector3) -> void:
+	for side in [-1.0, 1.0]:
+		b._box(body, Vector3(0.12, 0.45, half.z * 2.0 + 0.16), Vector3(side * (half.x + 0.02), 0.22, 0), STONE, false, "Rock058")
+		b._box(body, Vector3(half.x - 0.8, 0.45, 0.12), Vector3(side * (half.x + 0.8) / 2.0 + side * 0.04, 0.22, half.z + 0.02), STONE, false, "Rock058")
+		for z in [-1.0, 1.0]:
+			for k in 5:  # long, short, long...
+				var w := 0.55 if k % 2 == 0 else 0.35
+				b._box(body, Vector3(w, 0.32, w), Vector3(side * (half.x - w / 2.0 + 0.06), 0.62 + 0.45 * k, z * (half.z - w / 2.0 + 0.06)), STONE, false, "Rock058")
+	b._box(body, Vector3(half.x * 2.0 + 0.16, 0.45, 0.12), Vector3(0, 0.22, -half.z - 0.02), STONE, false, "Rock058")
+
+
+## A frame, a hood on two brackets, a doorstep and the door itself, standing open against the wall.
+static func _door(b: Node3D, body: Node3D, half: Vector3, paint: String) -> void:
+	var w: float = b.DOOR.x
+	var h: float = b.DOOR.y
+	var z := half.z + 0.06
+	for side in [-1.0, 1.0]:
+		b._box(body, Vector3(0.16, h, 0.16), Vector3(side * (w / 2.0 + 0.08), h / 2.0, z), TRIM, false)
+		b._box(body, Vector3(0.1, 0.4, 0.5), Vector3(side * (w / 2.0 - 0.05), h + 0.22, half.z + 0.25), TRIM, false)  # bracket
+	b._box(body, Vector3(w + 0.5, 0.2, 0.2), Vector3(0, h + 0.1, z), TRIM, false)
+	b._box(body, Vector3(w + 0.9, 0.12, 0.85), Vector3(0, h + 0.48, half.z + 0.4), TRIM, false)  # the hood
+	b._box(body, Vector3(w + 0.4, 0.08, 0.55), Vector3(0, 0.04, half.z + 0.28), STONE, false, "Rock058")  # step
+	b._box(body, Vector3(w * 0.92, h - 0.1, 0.09), Vector3(-(w / 2.0 + 0.16 + w * 0.46), (h - 0.1) / 2.0, half.z + 0.09), paint, false, "Planks037A")
+	b._box(body, Vector3(0.08, 0.08, 0.12), Vector3(-(w / 2.0 + 0.16 + w * 0.8), 1.05, half.z + 0.17), "#2e2a26", false)  # handle
+
+
+## Frame, sill, a cross of glazing bars and two shutters thrown back. `at` is on the wall face; yaw turns +Z outward.
+static func _window(b: Node3D, parent: Node3D, at: Vector3, yaw: float, shutter: String) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	var piece := func(size: Vector3, offset: Vector3, color: String) -> void:
+		var abs_size := (turn * size).abs()
+		b._box(parent, abs_size, at + turn * offset, color, false)
+	piece.call(Vector3(1.1, 0.1, 0.12), Vector3(0, 0.55, 0.05), TRIM)
+	piece.call(Vector3(1.24, 0.12, 0.22), Vector3(0, -0.56, 0.1), TRIM)  # sill
+	piece.call(Vector3(0.05, 1.0, 0.05), Vector3(0, 0, 0.07), TRIM)
+	piece.call(Vector3(0.9, 0.05, 0.05), Vector3(0, 0.05, 0.07), TRIM)
+	for side in [-1.0, 1.0]:
+		piece.call(Vector3(0.1, 1.2, 0.12), Vector3(side * 0.5, 0, 0.05), TRIM)
+		piece.call(Vector3(0.42, 1.06, 0.07), Vector3(side * 0.78, 0, 0.06), shutter)
+
+
+## Half-timbering: posts, rails and a brace in each corner bay.
+static func _timber(b: Node3D, storey: Node3D, half: Vector3, base: float, high: float, f: int) -> void:
+	var mid := base + high / 2.0
+	var from := 0.45 if f == 0 else 0.0
+	for z in [-1.0, 1.0]:
+		var face: float = z * (half.z + 0.025)
+		b._box(storey, Vector3(half.x * 2.0 + 0.1, 0.18, 0.06), Vector3(0, base + high - 0.09, face), TRIM, false)
+		for x in [-1.0, -0.12, 0.12, 1.0]:
+			if f == 0 and z > 0.0 and absf(x) < 0.5:
+				continue  # the doorway
+			b._box(storey, Vector3(0.17, high - from, 0.06), Vector3(x * (half.x - 0.08), mid + from / 2.0, face), TRIM, false)
+		for side in [-1.0, 1.0]:
+			_brace(b, storey, Vector3(side * (half.x - 0.2), base + from + 0.2, face), Vector3(side * (half.x - 1.1), base + high - 0.2, face))
+	for side in [-1.0, 1.0]:
+		var face: float = side * (half.x + 0.025)
+		b._box(storey, Vector3(0.06, 0.18, half.z * 2.0 + 0.1), Vector3(face, base + high - 0.09, 0), TRIM, false)
+		for z in [-1.0, 1.0]:
+			b._box(storey, Vector3(0.06, high - from, 0.17), Vector3(face, mid + from / 2.0, z * (half.z - 0.08)), TRIM, false)
+			_brace(b, storey, Vector3(face, base + from + 0.2, z * (half.z - 0.2)), Vector3(face, base + high - 0.2, z * (half.z - 1.1)))
+
+
+## A beam from one point to another on a wall.
+static func _brace(b: Node3D, parent: Node3D, low: Vector3, high: Vector3) -> void:
+	var along := high - low
+	var box := BoxMesh.new()
+	box.size = Vector3(0.12, 0.12, along.length())
+	_slab(b, parent, box, Transform3D(Basis.looking_at(along, Vector3.UP), (low + high) / 2.0), TRIM, "Planks037A")
+
+
+static func _slab(b: Node3D, parent: Node3D, mesh: Mesh, xf: Transform3D, color: String, tex: String) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = b._share(mesh)
+	mi.transform = xf
+	mi.material_override = b._material(color, tex)
+	parent.add_child(mi)
+
+
+static func _balcony(b: Node3D, storey: Node3D, half: Vector3, base: float) -> void:
+	var w := minf(half.x * 1.1, 4.0)
+	var z := half.z + 0.5
+	b._box(storey, Vector3(w, 0.14, 1.0), Vector3(0, base + 0.05, z), TRIM, false)
+	b._box(storey, Vector3(w, 0.09, 0.09), Vector3(0, base + 1.05, z + 0.46), TRIM, false)
+	var posts := int(w / 0.4)
+	for i in posts + 1:
+		b._box(storey, Vector3(0.06, 1.0, 0.06), Vector3(-w / 2.0 + w * i / posts, base + 0.55, z + 0.46), TRIM, false)
+	for side in [-1.0, 1.0]:
+		b._box(storey, Vector3(0.09, 0.09, 1.0), Vector3(side * w / 2.0, base + 1.05, z), TRIM, false)
+
+
+## Two slopes with eaves, the gable ends in the wall's own colour, a ridge beam and boards along the edges.
+static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
+	var across := _roll(p, "ridge", 3) == 0  # ridge along the street instead of toward it
+	var span := half.z if across else half.x
+	var long := half.x if across else half.z
+	var rise := clampf(span * 0.65, 1.6, 4.2)
+	var roof := Node3D.new()
+	roof.position.y = half.y * 2.0
+	roof.rotation.y = PI / 2.0 if across else 0.0
+	top.add_child(roof)
+	var end := PrismMesh.new()
+	end.size = Vector3(span * 2.0, rise, long * 2.0)
+	_slab(b, roof, end, Transform3D(Basis(), Vector3(0, rise / 2.0, 0)), p.color, "Plaster007")
+	var over := 0.5  # eaves
+	var eave := Vector2(span + over, -over * rise / span)
+	var ridge := Vector2(0.0, rise + 0.1)
+	var run := ridge - eave
+	for side in [-1.0, 1.0]:
+		var tilt: float = -side * atan2(run.y, -run.x)  # up toward the ridge from either side
+		var mid := Vector3(side * (eave.x + ridge.x) / 2.0, (eave.y + ridge.y) / 2.0, 0)
+		b_slab(b, roof, Vector3(run.length(), 0.16, long * 2.0 + over * 1.6), mid, tilt, p.roof, "Planks037A")
+		for z in [-1.0, 1.0]:  # bargeboards
+			b_slab(b, roof, Vector3(run.length(), 0.24, 0.1), mid + Vector3(0, -0.04, z * (long + over * 0.8)), tilt, TRIM, "Planks037A")
+	b._box(roof, Vector3(0.26, 0.2, long * 2.0 + over * 1.8), Vector3(0, rise + 0.17, 0), TRIM, false)
+	for z in [-1.0, 1.0]:  # a little window up in the gable
+		if rise > 2.2:
+			b._box(roof, Vector3(0.7, 0.6, 0.08), Vector3(0, rise * 0.35, z * (long + 0.03)), "#2e2a26", false)
+			b._box(roof, Vector3(0.9, 0.1, 0.16), Vector3(0, rise * 0.35 - 0.35, z * (long + 0.05)), TRIM, false)
+
+
+static func b_slab(b: Node3D, parent: Node3D, size: Vector3, at: Vector3, tilt: float, color: String, tex: String) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	_slab(b, parent, box, Transform3D(Basis(Vector3.BACK, tilt), at), color, tex)
+
+
+## Four slopes meeting in a short top.
+static func _hip(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
+	var rise := clampf(minf(half.x, half.z) * 0.6, 1.5, 3.6)
+	var cone := CylinderMesh.new()
+	cone.radial_segments = 4
+	cone.rings = 1
+	cone.bottom_radius = sqrt(2.0)  # turned 45 degrees: a square of side 2
+	cone.top_radius = 0.28
+	cone.height = rise
+	var spread := Basis.from_scale(Vector3(half.x + 0.55, 1.0, half.z + 0.55))
+	_slab(b, top, cone, Transform3D(spread * Basis(Vector3.UP, PI / 4.0), Vector3(0, half.y * 2.0 + rise / 2.0, 0)), p.roof, "Planks037A")
+	b._box(top, Vector3(half.x * 2.0 + 1.0, 0.18, half.z * 2.0 + 1.0), Vector3(0, half.y * 2.0 - 0.02, 0), TRIM, false)  # eaves board
+
+
+## A flat roof with a walled edge and teeth on it.
+static func _parapet(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
+	var y := half.y * 2.0
+	b._box(top, Vector3(half.x * 2.0 + 0.3, 0.25, half.z * 2.0 + 0.3), Vector3(0, y + 0.12, 0), p.roof, false, "Plaster007")
+	for side in [-1.0, 1.0]:
+		b._box(top, Vector3(half.x * 2.0 + 0.3, 0.45, 0.22), Vector3(0, y + 0.45, side * half.z), p.color, false, "Plaster007")
+		b._box(top, Vector3(0.22, 0.45, half.z * 2.0), Vector3(side * half.x, y + 0.45, 0), p.color, false, "Plaster007")
+		var teeth := int(half.x * 2.0 / 1.2)
+		for i in teeth + 1:
+			b._box(top, Vector3(0.45, 0.35, 0.26), Vector3(-half.x + half.x * 2.0 * i / maxi(teeth, 1), y + 0.85, side * half.z), p.color, false, "Plaster007")
+	for i in 4:  # beam ends under the roof
+		b._box(top, Vector3(0.16, 0.16, 0.4), Vector3(-half.x * 0.75 + half.x * 0.5 * i, y - 0.28, half.z + 0.15), TRIM, false)
+
+
+static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int) -> void:
+	var rise := clampf(half.x * 0.65, 1.6, 4.2)
+	var h := rise + 0.7
+	var at := Vector3(side * half.x * 0.55, half.y * 2.0 + h / 2.0, -half.z * 0.45)
+	b._box(top, Vector3(0.7, h, 0.7), at, STONE, false, "Rock058")
+	b._box(top, Vector3(0.9, 0.2, 0.9), at + Vector3(0, h / 2.0, 0), STONE, false, "Rock058")

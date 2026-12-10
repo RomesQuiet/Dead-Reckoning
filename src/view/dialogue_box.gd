@@ -10,6 +10,9 @@ const Social := preload("res://src/sim/social.gd")
 const Living := preload("res://src/sim/living.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Traits := preload("res://src/sim/traits.gd")
+const Speech := preload("res://src/view/speech.gd")
+const Talk := preload("res://src/view/talk.gd")
+const SPOKEN_SECONDS := 20.0  ## a line said in conversation stays up this long (the world is paused meanwhile anyway)
 ## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
 ## and someone who dislikes you won't sail with you at any price.
 const HIRE_PRICES := [[30.0, 1500], [10.0, 3000], [0.0, 6000]]  ## [min opinion, coins]
@@ -24,6 +27,8 @@ var busy := false  ## waiting for the AI (reflection.gd waits for this too)
 var last_label := ""  ## what the AI made of the last typed line (tests/probe_talk_lab.gd prints it)
 var _picker: Array = []  ## talk button: the people to choose from (empty = not picking)
 var _menu_text := ""  ## a menu (shop, bag, chest...: menu()) instead of a dialogue node
+var last_line := ""  ## the last thing someone said to you (it floats over them, not in this box)
+var _speaker: Node3D  ## who is talking: a character, a ship or a yard
 
 @onready var _label: Label = $Box/Label
 @onready var _text_box: LineEdit = $Box/Input
@@ -36,7 +41,12 @@ func _ready() -> void:
 	offset_right = -90.0
 	offset_top = -350.0
 	offset_bottom = -110.0
+	grow_vertical = Control.GROW_DIRECTION_BEGIN  # a long list grows upward, never over the bottom HUD
 	visible = false
+	visibility_changed.connect(func() -> void:  # the "T Talk" prompt would sit on top of the box
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud and visible:
+			hud._prompt.visible = false)
 	visibility_changed.connect(queue_redraw)
 	resized.connect(queue_redraw)
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
@@ -87,11 +97,61 @@ func open(npc: Node) -> void:
 	_npc = npc
 	_history = []
 	npc.talked()
+	_attend(npc)
 	get_tree().paused = true
 	Engine.max_fps = 10  # world is frozen anyway; frees the 2-core CPU for the AI (14 s -> ~4 s per reply)
 	_show(Dialogue.start_node(npc.dialogue, npc.memory))
 	if can_type() and Llm.is_ready():
 		_warm_up(npc)
+
+
+## Someone has something to say as they reach you: over their head, no box (T answers).
+func greet(npc: Node) -> void:
+	var node := Dialogue.start_node(npc.dialogue, npc.memory)
+	if node != "":
+		npc.say_line(_line_of(npc, node), 8.0)
+		last_line = npc._bubble.text
+
+
+## What `npc` says at dialogue node `node_id`, ready to read.
+func _line_of(npc: Node, node_id: String) -> String:
+	var vars := Dialogue.template_vars(npc.display_name, npc.memory, World.clock.hour(), npc.doing)
+	for key: String in ["player_feeling", "time_of_day", "doing"]:
+		vars[key] = tr(vars[key])
+	vars.news = Talk.news(npc)
+	vars.merge(npc._stats.get("vars", {}))  # what this person knows (the mentor: where the brute is)
+	var text: String = Talk.fill_chatter(tr(npc.dialogue.nodes[node_id].text), npc)
+	return Dialogue.fill(text, vars).strip_edges()
+
+
+## Words go over the speaker's head (never in the box).
+func _speak(line: String) -> void:
+	last_line = line
+	if not is_instance_valid(_speaker) or line == "":
+		return
+	if _speaker.has_method("say_line"):
+		_speaker.say_line(line, SPOKEN_SECONDS)
+	else:
+		Speech.over(_speaker, line, 9.0, SPOKEN_SECONDS)
+
+
+## Both of you turn to each other, so you can read what they say.
+func _attend(who: Node3D) -> void:
+	_hush()
+	_speaker = who
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	player.look_toward(who.global_position)
+	if who.has_method("in_talk"):
+		who.in_talk(true)
+		who.face_towards(player.global_position)
+
+
+func _hush() -> void:
+	if is_instance_valid(_speaker) and _speaker.has_method("in_talk"):
+		_speaker.in_talk(false)
+	_speaker = null
 
 
 ## Baroque dressing on the parchment: a brass inner rule, scroll corners and a name tab on the top edge.
@@ -125,9 +185,17 @@ func _warm_up(npc: Node) -> void:
 
 ## A menu in the box (src/view/errands.gd: shop, bag, chest, favours): choices are {"text", "call": Callable};
 ## the callable decides what's next (another menu, or close()). npc may be null (your bag).
-func menu(text: String, choices: Array, npc: Node = null) -> void:
+func menu(text: String, choices: Array, speaker: Node = null) -> void:
 	_picker = []
-	_npc = npc
+	_npc = speaker if speaker != null and speaker.has_method("say_line") else null
+	if speaker != null:  # the first line is what they SAY (over their head); the rest is for your eyes, here
+		if speaker != _speaker:
+			_attend(speaker)
+		var said := text.get_slice("\n", 0)
+		var colon := said.find(":  ")
+		said = said.substr(colon + 3) if colon >= 0 else said
+		_speak(said.trim_prefix("\"").trim_suffix("\""))
+		text = text.substr(text.get_slice("\n", 0).length()).strip_edges()
 	_menu_text = text
 	_choices = choices
 	_selected = 0
@@ -241,10 +309,13 @@ func _extra_choices() -> Array:
 			if secret:
 				_npc.learn(_npc._stats.get("faction_label", _npc.faction))  # they just told you, quietly
 			extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join", "generic": true})
+	extra.append({"text": "Ask about something.", "generic": true, "call": Talk.ask_menu.bind(self, _npc)})
+	extra.append({"text": "Say something to them.", "generic": true, "call": Talk.say_menu.bind(self, _npc)})
 	return Errands.choices_for(_npc) + extra
 
 
 func close() -> void:
+	_hush()
 	_picker = []
 	_menu_text = ""
 	visible = false
@@ -271,10 +342,12 @@ func say(text: String) -> void:
 	_text_box.clear()
 	if not Llm.is_ready():
 		_label.text = tr("%s doesn't seem to hear you.  (AI: %s, try again in a few seconds)") % [npc.display_name, Llm.status]
+		_speak("...")
 		return
 	busy = true
 	_text_box.editable = false
-	_label.text = tr("You:  %s\n\n%s is thinking...") % [text, npc.display_name]
+	_label.text = tr("You:  %s") % text
+	_speak("...")
 	var talk := NpcTalk.with_choices(npc.talk, _all_choices)  # anything you could pick, you can just say
 	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text), LABEL_SLOT))
 	last_label = label
@@ -310,7 +383,8 @@ func say(text: String) -> void:
 		note += tr("\n   (%s will remember that: %s %+d)") % [npc.display_name, event.replace("_", " "), remembered[event]]
 	if not hired.is_empty() and not hired.ok:
 		note += "\n   (" + hired.line + ")"
-	_label.text = tr("You:  %s\n%s:  %s%s") % [text, npc.display_name, reply, note]
+	_speak(reply)
+	_label.text = tr("You:  %s") % text + note
 	if not hired.is_empty() and hired.ok:
 		await get_tree().create_timer(2.5, true, false, true).timeout
 		close()  # they leave to get their charts
@@ -364,6 +438,7 @@ func _show(node_id: String) -> void:
 	_text_box.placeholder_text = tr("Type what you say, then Enter  (Esc leaves)")
 	_selected = 0
 	_node_id = node_id
+	_speak(_line_of(_npc, node_id))
 	_redraw()
 	visible = true
 	if _choices.is_empty() and can_type():
@@ -374,25 +449,22 @@ var _node_id := ""
 var _all_choices: Array = []  ## every choice, shown or not: what you type can match any of them
 
 
+## The box: only what YOU can say.
 func _redraw() -> void:
+	var lines: Array = []
 	if _menu_text != "":
-		var t := _menu_text + "\n"
-		for i in _choices.size():
-			t += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, tr(_choices[i].text)]
-		_label.text = t
-		return
-	var vars := Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
-	for key: String in ["player_feeling", "time_of_day", "doing"]:
-		vars[key] = tr(vars[key])
-	var gen := get_tree().get_first_node_in_group("world_gen")  # what their simulated day (or island) was like
-	vars.news = gen.news_for(_npc) if gen else Living.news_line(_npc, World.clock.minutes)
-	vars.merge(_npc._stats.get("vars", {}))  # what this person knows (the mentor: where the brute is)
-	var text: String = "%s:  %s\n" % [_npc.display_name, Dialogue.fill(tr(_npc.dialogue.nodes[_node_id].text), vars)]
+		lines.append(_menu_text)
+	var vars := {}
+	if _npc != null and _menu_text == "":
+		vars = Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
+		for key: String in ["player_feeling", "time_of_day", "doing"]:
+			vars[key] = tr(vars[key])
+		vars.merge(_npc._stats.get("vars", {}))
 	for i in _choices.size():
-		text += "\n %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)]
-	if can_type() and not _text_box.visible:
-		text += "\n      " + tr("T)  Say anything (type)")
-	_label.text = text
+		lines.append(" %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)])
+	if _menu_text == "" and can_type() and not _text_box.visible:
+		lines.append("      " + tr("T)  Say anything (type)"))
+	_label.text = "\n".join(lines)
 
 
 func _type() -> void:

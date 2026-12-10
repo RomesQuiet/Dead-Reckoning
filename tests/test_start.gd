@@ -82,7 +82,7 @@ func run() -> void:
 	check(box.is_open() and not box._picker.is_empty() and box._picker[0] == mentor, "T opens 'who do you talk to?' with the person who just spoke first")
 	check(box.get_node("Box/Label").text.contains("Feeling better?"), "the list shows what they said")
 	box._pick(0)
-	check(mentor.display_name != "Stranger" and box.get_node("Box/Label").text.contains(mentor.real_name), "the mentor introduces themselves (%s)" % mentor.real_name)
+	check(mentor.display_name != "Stranger" and box.last_line.contains(mentor.real_name), "the mentor introduces themselves (%s)" % mentor.real_name)
 	box.choose(1)  # "Is there anything I can do?"
 	box.choose(0)  # "I'll handle him."
 	box.close()

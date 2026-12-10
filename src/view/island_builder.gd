@@ -90,6 +90,7 @@ const RAMP_W := 1.1  ## the stairs up (a ramp along the left wall, low end at th
 
 const Assets := preload("res://src/view/assets.gd")
 const SkyView := preload("res://src/view/sky.gd")
+const HouseStyle := preload("res://src/view/house_style.gd")
 
 
 ## A lantern by the door and two windows a storey on the street side (they glow after dark).
@@ -157,8 +158,7 @@ func _house(p: Dictionary) -> void:
 			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007", body)
 			for side in [-1, 1]:
 				_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), p.color, true, "Plaster007", body)
-				_box(storey, Vector3(0.9, 1.2, 0.08), Vector3(side * size.x * 0.25, base + 1.5, half.z + 0.04), "#4a3424", false)  # shutters
-			_box(storey, Vector3(size.x + 0.16, 0.22, size.z + 0.16), Vector3(0, base, 0), "#5c3a1e", false)  # a timber band: count the storeys
+				_box(storey, Vector3(size.x + 0.16, 0.22, size.z + 0.16), Vector3(0, base, 0), "#5c3a1e", false)  # a timber band: count the storeys
 		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
 		body.add_child(top)
@@ -175,13 +175,12 @@ func _house(p: Dictionary) -> void:
 			label.modulate = Color(0.25, 0.12, 0.05)
 			label.position = Vector3(0, 0.3, 0.06)  # on the board
 			sign.add_child(label)
-	var holder: Node3D = body.get_node("Top") if body.has_node("Top") else body
-	if p.get("roof_style", "pitched") == "flat" and p.type == "house":  # flat roof with a low rim (adobe, whitewash)
-		_box(holder, Vector3(size.x + 0.3, 0.35, size.z + 0.3), Vector3(0, size.y + 0.17, 0), p.roof, false, "Planks037A")
+	if p.type == "house":
+		HouseStyle.dress(self, body, body.get_node("Top"), p)
 		return
 	var roof := PrismMesh.new()
-	roof.size = Vector3(size.x + 0.6, clampf(minf(size.x, size.z) * 0.3, 1.4, 3.0) if p.type == "house" else 0.6, size.z + 0.6)
-	_mesh(holder, roof, Vector3(0, size.y + roof.size.y / 2.0, 0), p.roof, "Planks037A")
+	roof.size = Vector3(size.x + 0.6, 0.6, size.z + 0.6)
+	_mesh(body, roof, Vector3(0, size.y + 0.3, 0), p.roof, "Planks037A")
 
 
 ## Phase 1.6 D6: a bed and a chest against the back wall (E uses them in YOUR house), a table if there's room.

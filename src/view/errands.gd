@@ -401,7 +401,7 @@ func _ask(npc: Node) -> void:
 		problem.target_name = _npc_by_id(problem.target).real_name
 		problem.target_where = _where_lives(_npc_by_id(problem.target), npc)
 	var where := (" " + tr("(%s lives %s.)") % [problem.target_name, problem.target_where]) if problem.get("target_where", "") != "" else ""
-	_box().menu("%s:  %s%s" % [npc.display_name, tr(problem.text), where], [
+	_box().menu("%s:  %s\n%s" % [npc.display_name, tr(problem.text), where.strip_edges()], [
 		{"text": "I'll do it.", "call": _accept.bind(npc, problem)},
 		{"text": "Not now.", "call": _box().close}], npc)
 
@@ -695,7 +695,7 @@ func shipyard(yard_name: String) -> void:
 	var now: float = World.clock.minutes
 	var pct := int(clampf((now - float(y.start)) / maxf(float(y.days) * 1440.0, 1.0), 0.0, 1.0) * 100.0)
 	var mine: Dictionary = Order.with_upgrades(p.ship_class, p.upgrades, 40)
-	var text := tr("The shipwright: \"On the slipway: a %s, %d%% done.\"") % [tr(String(y.label)), pct]
+	var text := tr("\"On the slipway: a %s, %d%% done.\"") % [tr(String(y.label)), pct]
 	text += "\n" + tr("Your boat: %s — hull %d, speed x%.2f, %d guns, hold %d. You have %s coins.") % [tr(Order.ship(p.ship_class).label), int(mine.hull), float(mine.speed), int(mine.guns), int(mine.hold), _money(p.coins)]
 	var choices: Array = []
 	if not p.ship_order.is_empty() and p.ship_order.get("yard") == yard_name:
@@ -715,7 +715,7 @@ func shipyard(yard_name: String) -> void:
 		if price > 0:
 			choices.append({"text": tr("%s, level %d: %s coins.") % [tr(Order.cfg().upgrades[kind].label), level + 1, _money(price)], "call": _upgrade.bind(yard_name, kind)})
 	choices.append({"text": "Close", "call": _box().close})
-	_box().menu(text, choices)
+	_box().menu(text, choices, node)
 
 
 func _boat_of(p: Node3D) -> Node3D:
@@ -778,6 +778,13 @@ func _upgrade(yard_name: String, kind: String) -> void:
 	shipyard(yard_name)
 
 
+var _hailed: Node3D  ## the ship you are talking to: its replies float over it
+
+
+func _speaker_ship() -> Node3D:
+	return _hailed if is_instance_valid(_hailed) else null
+
+
 ## Alongside a ship that isn't after you (ADR-005): talk to its captain. Pirates: ask to join (their nature and your
 ## power decide), or leave their crew. The Marines: ask to join (like asking any Marine).
 func hail(ship: Node3D) -> void:
@@ -785,9 +792,10 @@ func hail(ship: Node3D) -> void:
 	var e: Dictionary = ship.entry
 	var choices: Array = []
 	var text := ""
+	_hailed = ship
 	if e.kind == "pirate":
 		var who: Dictionary = e.captain
-		text = tr("%s, captain of %s (%s, %s), calls across: \"What do you want?\"") % [who.title, String(e.name).capitalize(), tr(String(e.tier_label)), tr(String(e.nature_label))]
+		text = tr("\"What do you want?\"") + "\n" + tr("%s, captain of %s (%s, %s).") % [who.title, String(e.name).capitalize(), tr(String(e.tier_label)), tr(String(e.nature_label))]
 		var officers: Array = _gen().order.CrewInfo(int(e.id)).get("officers", [])
 		if not officers.is_empty():
 			text += "\n" + tr("With them: %s.") % ", ".join(officers.map(func(o: Dictionary) -> String: return "%s %s" % [tr(String(o.post)), o.name]))
@@ -798,7 +806,7 @@ func hail(ship: Node3D) -> void:
 		else:
 			choices.append({"text": tr("Take me into your crew."), "call": _join_crew.bind(ship)})
 	else:
-		text = tr("A Marine officer, %s %s, calls across: \"State your business.\"") % [tr(String(e.label)), e.officer.get("name", "")]
+		text = tr("\"State your business.\"") + "\n" + tr("A Marine officer, %s %s.") % [tr(String(e.label)), e.officer.get("name", "")]
 		if ship.hostile():
 			var price: int = preload("res://src/sim/order.gd").bribe(float(e.power))
 			if p.coins >= price:
@@ -808,7 +816,7 @@ func hail(ship: Node3D) -> void:
 			if p.flag_up and not p.corsair and e.post != "lieutenant":
 				choices.append({"text": tr("Give me a letter of marque."), "call": _ask_letter})
 	choices.append({"text": tr("Nothing. Fair winds."), "call": _box().close})
-	_box().menu(text, choices)
+	_box().menu(text, choices, ship)
 
 
 func _join_crew(ship: Node3D, flag_ok := false) -> void:
@@ -820,7 +828,7 @@ func _join_crew(ship: Node3D, flag_ok := false) -> void:
 	if why == "" and "navy" in p.member_of:
 		why = "A Marine? Get off my ship before I throw you off!"
 	if why != "":
-		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}])
+		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}], _speaker_ship())
 		return
 	if p.join_block("") != "":
 		_box().menu(p.join_block(""), [{"text": "Close", "call": _box().close}])
@@ -848,31 +856,31 @@ func _bribe(ship: Node3D) -> void:
 		p.coins -= price
 		ship.stand_down()
 		p.bribed[ship.key] = World.clock.minutes + 1440.0
-		_box().menu(tr("\"I saw nothing today.\""), [{"text": "Close", "call": _box().close}])
+		_box().menu(tr("\"I saw nothing today.\""), [{"text": "Close", "call": _box().close}], ship)
 		return
 	p.change_reputation("navy", -5.0)
-	_box().menu(tr("\"A bribe? That goes on your poster.\""), [{"text": "Close", "call": _box().close}])
+	_box().menu(tr("\"A bribe? That goes on your poster.\""), [{"text": "Close", "call": _box().close}], ship)
 
 
 ## ADR-005: you are the Marine, and the pirate pays to be let go (the cruel and the conquerors pay nobody).
 func _take_bribe(ship: Node3D) -> void:
 	var p := _player()
 	if ship.entry.nature in ["cruel", "conqueror"]:
-		_box().menu(tr("\"Pay you? Come and take it.\""), [{"text": "Close", "call": _box().close}])
+		_box().menu(tr("\"Pay you? Come and take it.\""), [{"text": "Close", "call": _box().close}], ship)
 		return
 	if float(p.bribed.get(ship.key, 0.0)) <= World.clock.minutes:  # once a day
 		p.coins += preload("res://src/sim/order.gd").bribe(float(ship.entry.power)) / 2
 		p.bribes += 1
 		p.bribed[ship.key] = World.clock.minutes + 1440.0
 		ship.stand_down()
-	_box().menu(tr("\"Then we never met.\""), [{"text": "Close", "call": _box().close}])
+	_box().menu(tr("\"Then we never met.\""), [{"text": "Close", "call": _box().close}], ship)
 
 
 func _ask_letter() -> void:
 	var p := _player()
 	var need := float(preload("res://src/sim/order.gd").cfg().corsairs.join_power)
 	if p.power() < need:
-		_box().menu(tr("\"Letters go to captains with a name (power %d, you have %d).\"") % [int(need), int(p.power())], [{"text": "Close", "call": _box().close}])
+		_box().menu(tr("\"Letters go to captains with a name (power %d, you have %d).\"") % [int(need), int(p.power())], [{"text": "Close", "call": _box().close}], _speaker_ship())
 		return
 	p.take_letter()
 	_box().close()
@@ -899,7 +907,7 @@ func _join_marines(flag_ok := false) -> void:
 	var gen := _gen()
 	var why := Factions.join_refusal(gen.faction_config, gen.politics, "navy", p.reputation.get("navy", 0.0), p.member_of)
 	if why != "":
-		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}])
+		_box().menu("\"%s\"" % tr(why), [{"text": "Close", "call": _box().close}], _speaker_ship())
 		return
 	if p.join_block("navy") != "":
 		_box().menu(p.join_block("navy"), [{"text": "Close", "call": _box().close}])

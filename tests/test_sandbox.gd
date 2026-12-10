@@ -70,10 +70,9 @@ func run() -> void:
 	player.global_position = mira.global_position + Vector3(7, 0, 0)
 	for i in 400:
 		await wait(1)
-		if box.is_open():
+		if box.last_line != "" and mira.action != "seek_talk" and mira._bubble.visible and player.global_position.distance_to(mira.global_position) < 4.0:
 			break
-	check(box.is_open() and box._npc == mira, "with news, Mira walks over and starts the conversation herself")
-	box.close()
+	check(not box.is_open() and mira._bubble.visible and box.last_line == mira._bubble.text, "with news, Mira walks over and says it; the box is yours to open")
 	await wait(30)
 	check(not box.is_open() and mira.action != "seek_talk", "after talking she doesn't chase you again")
 

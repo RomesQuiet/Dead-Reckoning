@@ -98,7 +98,7 @@ func run() -> void:
 	check(person.display_name == "Stranger" and not person._label.text.contains(person.real_name), "you don't know a stranger's name yet (nothing over their head: \"%s\")" % person._label.text)
 	var box: Node = get_first_node_in_group("dialogue_box")
 	box.open(person)
-	check(person.display_name == person.real_name and box.get_node("Box/Label").text.contains(person.real_name), "talking to them: they introduce themselves (%s)" % person.real_name)
+	check(person.display_name == person.real_name and box.last_line.contains(person.real_name), "talking to them: they introduce themselves (%s)" % person.real_name)
 	box.close()
 
 	# Save in this world, then load it from a different world: the saved world comes back.

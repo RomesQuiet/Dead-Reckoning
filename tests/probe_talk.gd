@@ -20,7 +20,7 @@ func run() -> void:
 	box._type()
 	var t := Time.get_ticks_msec()
 	await box.say(args[1] if args.size() > 1 else "Don't worry, I'll beat that Brawler for you!")
-	print("Reply in %.1f s: %s" % [(Time.get_ticks_msec() - t) / 1000.0, box.get_node("Box/Label").text])
+	print("Reply in %.1f s: %s" % [(Time.get_ticks_msec() - t) / 1000.0, box.last_line])
 	await process_frame
 	await process_frame
 	root.get_texture().get_image().save_png(args[0] if args.size() > 0 else "user://talk.png")

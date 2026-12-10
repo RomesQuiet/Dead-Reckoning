@@ -1234,6 +1234,16 @@ func _pirate_fame() -> void:
 
 
 ## Conversations shouldn't start while you're grabbed, down or fighting.
+## Turn the camera to someone you're talking to (their words float over their head).
+func look_toward(point: Vector3) -> void:
+	var d := point - global_position
+	if Vector2(d.x, d.z).length() < 0.5:
+		return
+	_yaw = atan2(-d.x, -d.z) - (_boat.global_rotation.y if _boat else 0.0)
+	_pitch = clampf(-0.2, min_pitch, max_pitch)
+	_pivot.rotation = Vector3(_pitch, atan2(-d.x, -d.z), 0.0)
+
+
 func is_busy() -> bool:
 	return grabbed_by != null or knocked_down_left > 0.0 or is_attacking()
 

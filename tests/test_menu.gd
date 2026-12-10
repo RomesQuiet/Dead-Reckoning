@@ -60,7 +60,7 @@ func run() -> void:
 	var mira: Node = main.get_node("Mira")
 	var box: Node = get_first_node_in_group("dialogue_box")
 	box.open(mira)
-	check(box.get_node("Box/Label").text.contains("Aquele brutamontes roxo"), "Mira speaks Portuguese")
+	check(box.last_line.contains("Aquele brutamontes roxo"), "Mira speaks Portuguese")
 	box.close()
 	settings.values.language = "en"
 	settings.apply()

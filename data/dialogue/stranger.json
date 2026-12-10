@@ -8,22 +8,22 @@
 	],
 	"nodes": {
 		"hello": {
-			"text": "Name's {name}. Don't think I've seen you around here.",
+			"text": "{hello} Name's {name}.",
 			"choices": [
 				{"text": "Nice to meet you, {name}.", "remember": {"met": 4}, "next": "met"},
 				{"text": "Just passing through.", "remember": {"met": 1}, "next": "met"},
 				{"text": "Out of my way.", "remember": {"insulted": -12}, "next": "cold"}
 			]
 		},
-		"met": {"text": "Alright. Good {time_of_day} to you, then."},
+		"met": {"text": "{farewell}"},
 		"again": {
-			"text": "Oh, you again. Good {time_of_day}. {news}",
+			"text": "{again} {news}",
 			"choices": [
 				{"text": "Good {time_of_day}, {name}.", "remember": {"greeted": 2}},
 				{"text": "Leave"}
 			]
 		},
-		"friend": {"text": "Good to see you, friend! {news}"},
-		"cold": {"text": "You've got some nerve talking to me."}
+		"friend": {"text": "{friend} {news}"},
+		"cold": {"text": "{cold}"}
 	}
 }

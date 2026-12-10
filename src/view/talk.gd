@@ -1,0 +1,168 @@
+extends RefCounted
+## Gives the line pool (data/lines.json + src/sim/chatter.gd) what it needs from the world, and the things you can
+## always ask or say to anyone ("Ask about something." / "Say something to them.").
+
+const Chatter := preload("res://src/sim/chatter.gd")
+const Data := preload("res://src/sim/data.gd")
+const Dialogue := preload("res://src/sim/dialogue.gd")
+const Living := preload("res://src/sim/living.gd")
+const Trade := preload("res://src/sim/trade.gd")
+const Ledger := preload("res://src/sim/ledger.gd")
+const Traits := preload("res://src/sim/traits.gd")
+
+static var _lines: Dictionary = {}
+
+
+static func lines() -> Dictionary:
+	if _lines.is_empty():
+		_lines = Data.load_json("res://data/lines.json")
+	return _lines
+
+
+## The lines of one kind, plus any this person brought from their own data.
+static func pool(kind: String, extra: Array = []) -> Array:
+	return lines().get(kind, []) + extra
+
+
+static func _node(npc: Node, name: String) -> Node:
+	return npc.get_node("/root/" + name)
+
+
+## Who is talking and what it's like out there: decides which lines fit.
+static func context(npc: Node) -> Dictionary:
+	var vars := Dialogue.template_vars("", npc.memory, _node(npc, "World").clock.hour(), "")
+	var sky := npc.get_tree().get_first_node_in_group("world_gen")
+	var node: Node = sky.get_node_or_null("Sky") if sky else null
+	return {"role": npc.role, "traits": npc.traits, "time": vars.time_of_day, "weather": node.weather if node else "clear"}
+
+
+static func line(npc: Node, kind: String) -> String:
+	var out := Chatter.pick(pool(kind), context(npc), randf())
+	var time: String = Dialogue.template_vars("", npc.memory, _node(npc, "World").clock.hour(), "").time_of_day
+	return out.replace("{time_of_day}", TranslationServer.translate(time))
+
+
+## "{hello}", "{again}", "{friend}", "{cold}", "{farewell}" in a dialogue text become a line that fits.
+static func fill_chatter(text: String, npc: Node) -> String:
+	for kind: String in ["hello", "again", "friend", "cold", "farewell"]:
+		if text.contains("{%s}" % kind):
+			text = text.replace("{%s}" % kind, line(npc, kind))
+	return text
+
+
+## Something that happened: their own day, their island, or (for traders) word from elsewhere. Only what reached them.
+static func news(npc: Node) -> String:
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	return gen.news_for(npc) if gen else Living.news_line(npc, _node(npc, "World").clock.minutes)
+
+
+# ---------------------------------------------------------------- Ask / say (menus in the talk box)
+
+static func ask_menu(box: Node, npc: Node) -> void:
+	box.menu("", [
+		{"text": "What do you do?", "call": _job.bind(box, npc)},
+		{"text": "What's this place like?", "call": _town.bind(box, npc)},
+		{"text": "Heard any news?", "call": _news.bind(box, npc)},
+		{"text": "Where can I trade?", "call": _where.bind(box, npc, "trader")},
+		{"text": "Where's the dock?", "call": _where.bind(box, npc, "dock")},
+		{"text": "Never mind.", "call": box.close}], npc)
+
+
+static func say_menu(box: Node, npc: Node) -> void:
+	var choices: Array = [
+		{"text": "Compliment them.", "call": _compliment.bind(box, npc)},
+		{"text": "Threaten them.", "call": _threaten.bind(box, npc)}]
+	var errands := _node(npc, "Errands")
+	var food: String = Trade.any_food(errands.items, npc.get_tree().get_first_node_in_group("player").bag)
+	if food != "":
+		choices.append({"text": "Give them food.", "call": _gift.bind(box, npc, food)})
+	choices.append({"text": "Never mind.", "call": box.close})
+	box.menu("", choices, npc)
+
+
+static func _answer(box: Node, npc: Node, text: String) -> void:
+	box.close()
+	npc.say_line(text, 7.0)
+	box.last_line = text
+
+
+static func _job(box: Node, npc: Node) -> void:
+	var kind: String = "job_" + String(npc.role)
+	npc.talked()  # they told you
+	_answer(box, npc, line(npc, kind if lines().has(kind) else "job_other"))
+
+
+static func _town(box: Node, npc: Node) -> void:
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	var region: Dictionary = gen.region_of(npc) if gen else {}
+	var kind := "town_good"
+	if not region.is_empty() and Ledger.price(region) > Ledger.BASE_PRICE * 1.5:
+		kind = "town_food_dear"
+	elif not region.is_empty() and float(region.get("wealth", 1000.0)) < 500.0:
+		kind = "town_poor"
+	var out := line(npc, kind)
+	var town: Dictionary = gen.town_at(npc.global_position) if gen else {}
+	if town.get("name", "") != "":
+		out = "This is %s. %s" % [town.name, out]
+	_answer(box, npc, out)
+
+
+static func _news(box: Node, npc: Node) -> void:
+	var out := news(npc)
+	_answer(box, npc, out if out != "" else "Nothing worth the breath, today.")
+
+
+## Directions: people know their own island.
+static func _where(box: Node, npc: Node, what: String) -> void:
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	var best: Node3D = null
+	for n: Node3D in npc.get_tree().get_nodes_in_group("dock" if what == "dock" else "npc"):
+		if what == "trader" and (n.role != "trader" or n.dead or n.island != npc.island):
+			continue
+		if best == null or n.global_position.distance_to(npc.global_position) < best.global_position.distance_to(npc.global_position):
+			best = n
+	if best == npc:
+		_answer(box, npc, "You're looking at the trader. Ask me to trade.")
+	elif best == null or gen == null or best.global_position.distance_to(npc.global_position) > 3000.0:
+		_answer(box, npc, "Not round here, as far as I know.")
+	else:
+		var name := "The dock" if what == "dock" else "The trader"
+		_answer(box, npc, "%s? %s." % [name, _upper_first(gen.directions(npc.global_position, best.global_position))])
+
+
+static func _upper_first(s: String) -> String:
+	return s.left(1).to_upper() + s.substr(1)
+
+
+## True the first time today (so kindness can't be farmed).
+static func _first_today(npc: Node, key: String) -> bool:
+	var day: int = _node(npc, "World").clock.day()
+	if int(npc.get_meta(key, -1)) == day:
+		return false
+	npc.set_meta(key, day)
+	return true
+
+
+static func _compliment(box: Node, npc: Node) -> void:
+	if npc.memory.opinion_of("player") <= -10.0:
+		_answer(box, npc, line(npc, "compliment_bad"))
+	elif not _first_today(npc, "praised_day"):
+		_answer(box, npc, line(npc, "compliment_again"))
+	else:
+		npc.memory.remember("complimented", "player", 5.0 if Traits.of(npc.traits, "pride") >= 0.65 else 3.0)
+		_answer(box, npc, line(npc, "compliment_good"))
+
+
+static func _threaten(box: Node, npc: Node) -> void:
+	npc.memory.remember("insulted", "player", -12.0)
+	var brave: bool = Traits.of(npc.traits, "bravery") >= 0.5
+	_answer(box, npc, line(npc, "threat_brave" if brave else "threat_timid"))
+
+
+static func _gift(box: Node, npc: Node, food: String) -> void:
+	if not _first_today(npc, "gift_day"):
+		_answer(box, npc, line(npc, "gift_again"))
+		return
+	Trade.take(npc.get_tree().get_first_node_in_group("player").bag, food)
+	npc.memory.remember("gave_food", "player", 8.0)
+	_answer(box, npc, line(npc, "gift_good"))

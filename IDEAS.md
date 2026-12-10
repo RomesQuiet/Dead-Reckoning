@@ -20,9 +20,10 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
-- **Better architecture** (2026-12-10). ⏳ To clarify: buildings in the world or the code's structure.
-- **Better interaction with NPCs** (2026-12-10). ⏳ To design.
-- **NPC phrases less repetitive** (2026-12-10). ⏳ Cause: all generated people share `data/dialogue/stranger.json` (one text per state) and 2-3 barks per role (`data/worldgen.json`); with the AI blocked there is nothing else.
+- **Every sentence, ships included, appears over the speaker, not in the box; the box is only what the player creates** (2026-12-10). ✅
+- **Better architecture: the buildings in the game** (2026-12-10). 🔶 First pass built (roofs, windows, doors, framing, balconies, chimneys); awaiting review. Not yet: shipyards, Marine buildings, stalls, interiors.
+- **Better interaction with NPCs** (2026-12-10). 🔶 Built: ask menu (job, town, news, trader, dock), compliment, threaten, give food; awaiting review.
+- **NPC phrases less repetitive** (2026-12-10). ✅ Line pool (data/lines.json). Was: all generated people share `data/dialogue/stranger.json` (one text per state) and 2-3 barks per role (`data/worldgen.json`); with the AI blocked there is nothing else.
 - **Very good improvements to the graphics** (2026-12-10). ⏳ Announced; details to come from the developer.
 - **Very good improvements to the player's interaction with the world** (2026-12-10). ⏳ Announced; details to come.
 - **Solve Windows blocking the AI server** (2026-12-10). 🔶 Cause found (Smart App Control + unsigned llama.cpp files); fix on the dev PC is the developer's choice, release needs code signing (NEXT.md).

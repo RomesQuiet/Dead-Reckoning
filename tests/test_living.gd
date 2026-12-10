@@ -106,5 +106,5 @@ func run() -> void:
 	again.memory.remember("met", "player", 1)
 	var box: Node = get_first_node_in_group("dialogue_box")
 	box.open(again)
-	check(box.get_node("Box/Label").text.contains("I argued with Kai Hook earlier."), "talking to them, they mention their day: \"%s\"" % box.get_node("Box/Label").text.get_slice("\n", 0))
+	check(box.last_line.contains("I argued with Kai Hook earlier."), "talking to them, they mention their day: \"%s\"" % box.last_line)
 	box.close()

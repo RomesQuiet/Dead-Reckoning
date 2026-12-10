@@ -1,0 +1,128 @@
+{
+	"_about": "Everything people say that isn't story: picked by src/sim/chatter.gd. A line is a string or {t, role?, trait? (high), low?, time?, weather?}. {time_of_day} is filled in. Add as many as you like.",
+
+	"hello": [
+		"Don't think I've seen you around here.", "A new face. We don't get many.", "Hello there.", "Good {time_of_day}.",
+		"You're not from this island, are you?", "Come in on the last tide, did you?", "Looking for someone?",
+		{"t": "Hello! Welcome, welcome.", "trait": "kindness"}, {"t": "Yes? Make it quick.", "low": "kindness"},
+		{"t": "Well, well. What's your story?", "trait": "curiosity"}, {"t": "I don't talk to just anybody.", "trait": "pride"},
+		{"t": "Hands where I can see them, stranger.", "low": "bravery"}, {"t": "Got coin? Then we can talk.", "trait": "greed"},
+		{"t": "Mind the nets, you're standing on my living.", "role": "fisher"}, {"t": "Welcome! Have a look, touching costs extra.", "role": "trader"},
+		{"t": "Careful of the furrows, I only just sowed them.", "role": "farmer"}, {"t": "You've wandered into the wrong alley, friend.", "role": "thug"},
+		{"t": "A visitor. The gulls did warn me.", "role": "hermit"}, {"t": "Another soul who thinks they can sail, I suppose.", "role": "navigator"},
+		{"t": "Stand clear of the axe.", "role": "woodcutter"}, {"t": "Pardon the dust. It never washes off.", "role": "miner"},
+		{"t": "Careful, that bolt of cloth is worth more than my house.", "role": "weaver"},
+		{"t": "Halt. Your name and your business.", "role": "soldier"}, {"t": "Fresh off a ship? I can smell the salt.", "role": "pirate"},
+		{"t": "Out late, aren't you?", "time": "night"}, {"t": "Up early like me, eh?", "time": "morning"},
+		{"t": "Filthy weather to be meeting people.", "weather": "rain"}, {"t": "Can hardly see you through this mist.", "weather": "mist"}
+	],
+
+	"again": [
+		"Oh, you again.", "Back already?", "Good {time_of_day} to you.", "We meet again.", "I remember you.", "Still on the island, then?",
+		"What is it this time?", "There you are.", "Didn't expect to see you so soon.", "Hello again.",
+		{"t": "Nice to see you again.", "trait": "kindness"}, {"t": "You do keep turning up.", "low": "kindness"},
+		{"t": "Any news from the road? I'm all ears.", "trait": "curiosity"}, {"t": "Came back for my company, did you? Wise.", "trait": "pride"},
+		{"t": "Brought coin this time?", "trait": "greed"}, {"t": "The fish were shy today.", "role": "fisher"},
+		{"t": "My returning customer!", "role": "trader"}, {"t": "The crops don't wait, so talk while I work.", "role": "farmer"},
+		{"t": "Still breathing? Good for you.", "role": "thug"}, {"t": "Move along or speak up.", "role": "soldier"},
+		{"t": "You should be in bed. So should I.", "time": "night"}, {"t": "Long day, wasn't it?", "time": "evening"},
+		{"t": "You're soaked through.", "weather": "rain"}, {"t": "Fine day for it, at least.", "weather": "clear"}
+	],
+
+	"friend": [
+		"Good to see you, friend!", "My favourite face on the whole island.", "Pull up a barrel and sit.", "I was hoping you'd come by.",
+		"Anything you need, you ask me first.", "There's my friend.", "You look well.", "Safe back from sea, thank the stars.",
+		{"t": "I saved you something to eat. Well, I thought about it.", "trait": "kindness"}, {"t": "Don't tell the others, but I missed you.", "trait": "pride"},
+		{"t": "Friend! Special price today. Slightly special.", "role": "trader"}, {"t": "Come fishing with me one of these mornings.", "role": "fisher"},
+		{"t": "We should raise a cup tonight.", "time": "evening"}, {"t": "Get under the roof, friend, you'll catch your death.", "weather": "rain"}
+	],
+
+	"cold": [
+		"You've got some nerve talking to me.", "I've nothing to say to you.", "Walk away.", "Not you. Not today.",
+		"I haven't forgotten, you know.", "Keep your distance.", "You've some cheek.", "Go bother someone else.",
+		{"t": "I forgive plenty. Not that. Not yet.", "trait": "kindness"}, {"t": "One more step and you'll regret it.", "trait": "bravery"},
+		{"t": "Please... I don't want trouble.", "low": "bravery"}, {"t": "No sale. Not for you.", "role": "trader"},
+		{"t": "Say one more word and I'll have you in irons.", "role": "soldier"}
+	],
+
+	"farewell": [
+		"Alright. Good {time_of_day} to you, then.", "Mind how you go.", "Fair winds.", "Off you go, then.", "Until next time.",
+		"Watch your step out there.", "Right. Back to it.",
+		{"t": "Take care of yourself, truly.", "trait": "kindness"}, {"t": "Tight lines.", "role": "fisher"}, {"t": "Come again, and bring your purse.", "role": "trader"}
+	],
+
+	"bark_stranger": [
+		"Good {time_of_day}.", "Hm. New face.", "Morning's work won't do itself.", "Did you hear that? No? Never mind.",
+		"My back's not what it was.", "I could eat a whole cask of herring.", "Where did I put that rope?",
+		{"t": "Lovely day to be alive.", "weather": "clear"}, {"t": "Rain again. Of course.", "weather": "rain"},
+		{"t": "Smells like a storm.", "weather": "overcast"}, {"t": "This mist gets in your bones.", "weather": "mist"},
+		{"t": "Too hot to think.", "weather": "haze"}, {"t": "Clouds are on the march.", "weather": "cloudy"},
+		{"t": "Watch the dark corners.", "time": "night"}, {"t": "Can't sleep either?", "time": "night"},
+		{"t": "First light's the best light.", "time": "morning"}, {"t": "Supper's calling.", "time": "evening"},
+		{"t": "Nets won't mend themselves.", "role": "fisher"}, {"t": "Gutted fifty fish before breakfast.", "role": "fisher"}, {"t": "The tide keeps its own hours.", "role": "fisher"},
+		{"t": "Fresh goods! Nearly fresh!", "role": "trader"}, {"t": "Prices won't stay this low.", "role": "trader"}, {"t": "Buying? Selling? Talk to me.", "role": "trader"},
+		{"t": "Soil's thirsty this week.", "role": "farmer"}, {"t": "Those crows again.", "role": "farmer"}, {"t": "Good rain would save the beans.", "role": "farmer"},
+		{"t": "What are you staring at?", "role": "thug"}, {"t": "Nice coins you've got. Shame if you lost them.", "role": "thug"},
+		{"t": "The tide told me something this morning.", "role": "hermit"}, {"t": "People. Always people.", "role": "hermit"},
+		{"t": "Wind's backing. Feel it?", "role": "navigator"}, {"t": "A chart is only as good as the last fool who drew it.", "role": "navigator"},
+		{"t": "One more cord and I'm done.", "role": "woodcutter"}, {"t": "Dust in my lungs, iron in my hands.", "role": "miner"},
+		{"t": "Sailcloth for half the harbour this week.", "role": "weaver"},
+		{"t": "Move along, citizen.", "role": "soldier"}, {"t": "The Marines keep the peace here.", "role": "soldier"},
+		{"t": "A ship, a crew, and no questions. That's the life.", "role": "pirate"}
+	],
+
+	"bark_friend": [
+		"There's my friend!", "Hey, friend!", "Good {time_of_day}, friend!", "Come by when you're free.", "Look who's still afloat!",
+		"You owe me a story.", "Good to have you around.",
+		{"t": "The fish are biting, friend.", "role": "fisher"}, {"t": "For you, a friend's price.", "role": "trader"},
+		{"t": "Want an apple? It's only a bit bruised.", "role": "farmer"}, {"t": "Stay dry, friend!", "weather": "rain"}
+	],
+
+	"bark_trouble": [
+		"You again...", "Not you.", "Keep walking.", "I've got my eye on you.", "Some people have no shame.",
+		{"t": "Try that again. Go on.", "trait": "bravery"}, {"t": "Stay back!", "low": "bravery"}, {"t": "I'm watching you.", "role": "soldier"}
+	],
+
+	"compliment_good": [
+		"Well! That's kind of you to say.", "Flatterer. Don't stop.", "You made my {time_of_day}.", "Oh. Thank you.",
+		{"t": "Of course I am. Good that you noticed.", "trait": "pride"}, {"t": "Kind words cost nothing, and I'll take every one.", "trait": "kindness"}
+	],
+	"compliment_again": [
+		"Alright, alright, you've said that.", "Twice in a day? What are you after?", "Save some for tomorrow."
+	],
+	"compliment_bad": [
+		"Keep your sweet words.", "After what you did? Spare me.", "Flattery won't fix it."
+	],
+
+	"threat_brave": [
+		"Is that so? Come and try.", "I've eaten bigger threats for breakfast.", "Careful. I bite.",
+		{"t": "Nobody speaks to me like that. Nobody.", "trait": "pride"}, {"t": "Threaten a Marine? Bold, and stupid.", "role": "soldier"}
+	],
+	"threat_timid": [
+		"Alright! Alright, I want no trouble.", "Please, I have family.", "I didn't do anything to you!", "I'll stay out of your way, I swear."
+	],
+
+	"gift_good": [
+		"For me? You're a decent sort.", "I won't say no to that.", "That's my supper sorted. Thank you.", "Well, now. I'll remember this.",
+		{"t": "Free food is the best food.", "trait": "greed"}, {"t": "You didn't have to. Thank you, truly.", "trait": "kindness"}
+	],
+	"gift_again": ["I've had enough from you today.", "Keep it for the road."],
+	"gift_none": ["Your hands are empty, friend.", "Give me what, exactly?"],
+
+	"job_fisher": ["I fish. When the sea lets me.", "Nets, lines, and a great deal of waiting."],
+	"job_trader": ["I buy cheap and sell dear. Don't tell anyone.", "Trade. Whatever floats in, I can find a buyer."],
+	"job_farmer": ["I grow what this soil will give.", "Fields. Up before the sun, down after it."],
+	"job_thug": ["I collect things. Often from people.", "Bit of this, bit of that. Don't ask about that."],
+	"job_hermit": ["I keep to myself. It's a full day's work.", "I watch the weather and mind my own."],
+	"job_navigator": ["I read the sea so captains don't drown.", "Charts, stars and a good nose."],
+	"job_woodcutter": ["Timber. Every hull starts with my axe.", "I fell trees. The trees disapprove."],
+	"job_miner": ["I dig. Iron mostly, hope mostly.", "Down the shaft all day."],
+	"job_weaver": ["Cloth and sail. My fingers know it blind.", "I weave. Half the sails you see are mine."],
+	"job_soldier": ["I keep order. Give me no reason to.", "Service. The pay's poor and the boots are worse."],
+	"job_pirate": ["Salvage. Let's call it salvage.", "I sail, and things come to me."],
+	"job_other": ["Whatever needs doing.", "Odd work, here and there."],
+
+	"town_food_dear": ["Bread costs like gold here lately.", "Food's dear. Folk are tightening their belts."],
+	"town_good": ["It's a decent place. You could do worse.", "Quiet, and nobody starves. I'll take that.", "I was born here and I'll likely sink here."],
+	"town_poor": ["Times are lean. Don't expect much from us.", "It's seen better years, I'll say that."]
+}

@@ -92,21 +92,21 @@ func run() -> void:
 	t = Time.get_ticks_msec()
 	await box.say("Don't worry, I'll beat that Brawler for you!")
 	var secs := (Time.get_ticks_msec() - t) / 1000.0
-	print("      Mira said: ", box.get_node("Box/Label").text.replace("\n", " | "))
+	print("      Mira said: ", box.last_line)
 	check(mira.memory.has("promised_help"), "typed promise -> AI picks 'promise' -> Mira remembers promised_help")
-	check(box.get_node("Box/Label").text.contains("Mira:  ") and not box.get_node("Box/Label").text.contains("Mira:  ..."), "Mira answers with real text")
+	check(box.last_line != "" and box.last_line != "...", "Mira answers with real text")
 	check(secs < 60.0, "first typed line takes %.1f s (dev Mac, 2B; limit 60 only catches 'broken'. Target PC: ~1-2 s)" % secs)
 	t = Time.get_ticks_msec()
 	await box.say("What's your favourite food?")
 	secs = (Time.get_ticks_msec() - t) / 1000.0
 	check(secs < 60.0, "next line takes %.1f s (dev Mac, 2B, throttles when hot)" % secs)
-	print("      Mira said: ", box.get_node("Box/Label").text.replace("\n", " | "))
+	print("      Mira said: ", box.last_line)
 	check(mira.memory.entries.size() == 1, "small talk changes no memory")
 	box.close()
 
 	box.open(rook)
 	await box.say("Your crew is a bunch of clowns.")
-	print("      Rook said: ", box.get_node("Box/Label").text.replace("\n", " | "))
+	print("      Rook said: ", box.last_line)
 	check(rook.memory.has("insulted"), "typed insult -> Rook remembers insulted (so his own AI will choose to attack)")
 	box.close()
 

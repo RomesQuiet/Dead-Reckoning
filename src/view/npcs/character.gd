@@ -17,6 +17,9 @@ const Rig := preload("res://src/view/rig.gd")
 const Player := preload("res://src/view/player/player.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
+const Speech := preload("res://src/view/speech.gd")
+const Chatter := preload("res://src/sim/chatter.gd")
+const Talk := preload("res://src/view/talk.gd")
 const Slope := preload("res://src/sim/slope.gd")
 const Living := preload("res://src/sim/living.gd")
 const Factions := preload("res://src/sim/factions.gd")
@@ -155,16 +158,7 @@ func _ready() -> void:
 	for relative: String in family:
 		memory.remember("family", relative, 40.0)  # (a loaded save replaces memory with what was saved)
 	_barks = _stats.get("barks", {})
-	_bubble = Label3D.new()
-	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_bubble.position = Vector3(0, 2.8, 0)
-	_bubble.font_size = 36
-	_bubble.outline_size = 10
-	_bubble.pixel_size = 0.0007
-	_bubble.fixed_size = true  # same size on screen near or far: no wall of text when the camera is close
-	_bubble.width = 400.0
-	_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_bubble.visible = false
+	_bubble = Speech.make(2.55)
 	add_child(_bubble)
 	health = Health.new(int(_stats.max_health))
 	_home = global_position
@@ -434,15 +428,38 @@ func _social_tick() -> void:
 		SaveGame.say(tr("%s is now your friend!") % display_name)
 		say_line(tr("Good to have you around, friend."))
 	_bark_left -= THINK_INTERVAL
-	if _bark_left <= 0.0 and d < BARK_RANGE and not knocked_out and fetching == null and action != "flee" and not _barks.is_empty():
+	if _bark_left <= 0.0 and d < BARK_RANGE and not knocked_out and fetching == null and action != "flee" and not _barks.is_empty() and not _someone_talking_near():
 		var world := get_node_or_null("/root/World")
 		var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, doing)
-		var line := Social.bark(_barks, vars.player_feeling, randf())
+		var line := ""
+		if str(_stats.get("dialogue", "")).ends_with("stranger.json"):  # world people: the whole pool, no repeats
+			line = Chatter.pick(Talk.pool("bark_" + str(vars.player_feeling), _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
+		else:
+			line = Social.bark(_barks, vars.player_feeling, randf())
 		if line != "":
 			for key: String in ["player_feeling", "time_of_day", "doing"]:
 				vars[key] = tr(vars[key])
 			say_line(Dialogue.fill(tr(line), vars))
 			_bark_left = BARK_COOLDOWN
+
+
+## One passing remark at a time in a spot: two bubbles on top of each other can't be read.
+func _someone_talking_near() -> bool:
+	for other: Node in get_tree().get_nodes_in_group("npc"):
+		if other != self and other._bubble_left > 0.0 and other.global_position.distance_to(global_position) < 12.0:
+			return true
+	return false
+
+
+## While you're talking to them their words show through walls and stay; after, they fade in a few seconds.
+func in_talk(on: bool) -> void:
+	_bubble.no_depth_test = on
+	if not on:
+		_bubble_left = minf(_bubble_left, 4.0)
+
+
+func face_towards(point: Vector3) -> void:
+	_face(_flat(point - global_position))
 
 
 ## A speech bubble over the head for a few seconds (no conversation needed). They turn to you if you're close.
@@ -1078,7 +1095,7 @@ func _start_talk() -> void:
 		return
 	if _hostile_near(player.global_position, 12.0):
 		return
-	box.open(self)
+	box.greet(self)  # they say it over their head; only YOU open the talk box (T)
 
 
 ## The player broke free of this character's grab: they stumble.
