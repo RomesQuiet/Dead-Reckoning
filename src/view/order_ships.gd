@@ -13,6 +13,8 @@ const Combat := preload("res://src/sim/combat.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const LOOP_OUT := 380.0  ## patrols and roaming crews circle this far off an island's coast
 const MARCH_RADIUS := 14.0
+const Raids := preload("res://src/view/raids.gd")
+var raids := Raids.new()  ## pirates ashore
 const COVE_OUT := 70.0  ## a pirate crew at anchor lies this far off its cove's shore
 
 var _left := 0.0
@@ -24,6 +26,11 @@ var _legs: Dictionary = {}  ## {squad key: [town centre, which corner the leader
 
 func _gen() -> Node:
 	return get_parent()
+
+
+func _ready() -> void:
+	raids.name = "Raids"
+	add_child(raids)
 
 
 func _physics_process(delta: float) -> void:
@@ -317,8 +324,8 @@ func _squads_near(at: Vector3, now: float) -> void:
 				npc.stats.barks = {}  # ranks stand silent: a dozen speech bubbles bury the officer's name
 			if key.begins_with("squad"):
 				npc.stats.move_speed = march_speed(npc.stats.move_speed, k)
+			npc.position = Vector3(stand.x, float(w[1]) + 0.4, stand.y)  # (before add_child: where they stand then is home)
 			gen.add_child(npc)
-			npc.global_position = Vector3(stand.x, float(w[1]) + 0.4, stand.y)
 			npc.faction = "navy"
 			npc.following = key == "mine"
 			if not officer and not unit.is_empty():

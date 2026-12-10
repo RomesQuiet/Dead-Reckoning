@@ -1192,6 +1192,8 @@ func interact(p: Node3D) -> bool:
 			shipyard(best.get_meta("yard", ""))
 		"boatshop":
 			boatshop(best)
+		"treasure":
+			get_tree().get_first_node_in_group("world_gen").get_node("OrderShips/Raids").take(best)
 	return true
 
 
@@ -1252,6 +1254,8 @@ func prompt(p: Node3D) -> String:
 		match n.get_meta("kind"):
 			"boatshop":
 				return "Boats for sale"
+			"treasure":
+				return "Open the chest"
 			"thing":
 				return tr("Pick up the %s") % tr(p.job.thing) if not p.job.is_empty() and n in p.job.things else ""
 			"bed":

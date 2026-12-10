@@ -17,6 +17,11 @@ const Rig := preload("res://src/view/rig.gd")
 const BodyLife := preload("res://src/view/body_life.gd")
 const Pastime := preload("res://src/view/pastime.gd")
 var pastime := Pastime.new()
+var foe: Node3D  ## someone who isn't you that they are fighting (src/view/raids.gd)
+var fright: Node3D  ## who they are running from
+var hunts := false  ## goes for you on sight
+var task := ""  ## "dig": a pirate after treasure
+var _swing_at: Node3D
 var _held := "?"  ## the look in their hand right now
 var _near_you := false
 const Player := preload("res://src/view/player/player.gd")
@@ -287,9 +292,17 @@ func _physics_process(delta: float) -> void:
 				chosen = "follow"
 			elif fetching and not chosen in ["flee", "attack_player"]:
 				chosen = "fetch_body"
+			# (a quarrel of their own comes before you, unless you are right on them and they were after you)
+			if not sparring and not (chosen == "attack_player" and global_position.distance_to(_player().global_position) < 4.0):
+				if hunts:
+					chosen = "attack_player"
+				elif is_instance_valid(foe) and not foe.knocked_out:
+					chosen = "fight_foe"
+				elif is_instance_valid(fright) and not fright.knocked_out:
+					chosen = "flee"
 			_set_action(chosen)
 		move = _act()
-		var free_roam := following or sparring or fetching != null
+		var free_roam := following or sparring or fetching != null or action == "fight_foe" or hunts
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
@@ -343,6 +356,8 @@ func _animate() -> void:
 		_rig.look.at = _player().global_position + Vector3(0, 1.6, 0) if calm else Vector3.INF
 	if _in_hand() != _held:
 		_draw_weapon()
+	if task == "dig" and action == "idle" and speed < 0.2 and not _rig.busy():
+		_rig.once("Sword_Attack", 1.4)  # (the swing of a spade)
 	var close := d < 4.0
 	if close and not _near_you and _rig.look and action == "idle" and not knocked_out:
 		_rig.look.nod()
@@ -776,8 +791,10 @@ func _draw_weapon() -> void:
 
 ## A weapon in a fight, the tool of their trade at work, else nothing.
 func _in_hand() -> String:
-	if weapon != "" and action in ["attack_player", "block"]:
+	if weapon != "" and action in ["attack_player", "block", "fight_foe"]:
 		return str(Errands.items.items.get(weapon, {}).get("look", ""))
+	if task == "dig" and action == "idle" and not knocked_out:
+		return "hoe"
 	if doing == "work" and action == "idle" and not knocked_out:
 		return str(Pastime.TOOLS.get(produces, ""))
 	return ""
@@ -996,13 +1013,25 @@ func _act() -> Vector3:
 			_face(-to_player)
 			return -to_player.normalized() * speed
 		"flee":
-			var threat := _hostile_near(global_position, DANGER_RANGE * 2.0)
+			var threat: Node3D = fright if is_instance_valid(fright) else _hostile_near(global_position, DANGER_RANGE * 2.0)
 			if threat:
 				var away := _flat(global_position - threat.global_position).normalized()
 				_face(away)
 				return away * speed * 1.3
 		"watch", "block":
 			_face(to_player)
+		"fight_foe":
+			if is_instance_valid(foe):
+				var to_foe := _flat(foe.global_position - global_position)
+				_face(to_foe)
+				if to_foe.length() > _reach():
+					return _toward(foe.global_position) * speed
+				if _cooldown_left == 0.0:
+					_swing_at = foe
+					_attack_kind = "foe"
+					_windup_left = float(_stats.attack_windup)
+					if _rig:
+						_rig.once("Sword_Attack" if _blade() != {} else "Unarmed_Melee_Attack_Punch_A", _windup_left + 0.25)
 		"follow":
 			_face(to_player)
 			if to_player.length() > 3.0:
@@ -1062,7 +1091,11 @@ func _finish_attack() -> void:
 		tween.tween_property(_fist, "position:z", -1.0, 0.06)
 		tween.tween_property(_fist, "position:z", -0.45, 0.15)
 	var player := _player()
-	if _attack_kind == "shot":
+	if _attack_kind == "foe":  # one of them hits another
+		if is_instance_valid(_swing_at) and not _swing_at.knocked_out and _flat(_swing_at.global_position - global_position).length() <= _reach() + 0.4:
+			var blow := float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)
+			_swing_at.take_hit(maxi(1, int(round(blow * Order.fight_factor(power, _swing_at.power)))), global_position, _stats.attack_knockback, str(name))
+	elif _attack_kind == "shot":
 		_fire(player)
 	elif _flat(player.global_position - global_position).length() <= _reach():
 		_size_up()
@@ -1248,7 +1281,7 @@ func _wake_later() -> void:
 
 
 ## You finish off someone who's out cold. Only those who SEE it know who did it.
-func kill() -> void:
+func kill(by: String = "player") -> void:
 	if not knocked_out or dead or aboard:
 		return
 	dead = true
@@ -1267,7 +1300,7 @@ func kill() -> void:
 	_knowers = []
 	var factions := {}
 	for other: Node in get_tree().get_nodes_in_group("npc"):
-		if other != self and other.is_physics_processing() and other.sees(global_position) and other.sees(player.global_position):  # (a shot from out of sight: they see them fall, not who)
+		if by == "player" and other != self and other.is_physics_processing() and other.sees(global_position) and other.sees(player.global_position):  # (a shot from out of sight: they see them fall, not who)
 			other.memory.remember("saw_me_kill", "player", -60.0)
 			_knowers.append(other)
 			if other.faction != "":

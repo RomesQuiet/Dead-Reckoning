@@ -11,6 +11,7 @@ const Asks := preload("res://src/sim/asks.gd")
 const HELP := """tp <place|number|next|prev|x z>   go there (islands: see 'places'); boat comes along
 tp flag [n]                 go to your waypoint (or to flag n on the map)
 tp hq | fort | base         go to the nearest Marine place of that kind
+tp pirates                   go to the nearest pirates ashore
 places                      list islands (number, name, ruler)
 reveal                      discover every island on the map
 coins <n>                   add coins      heal      full health + guard      god      toggle invulnerable
@@ -336,6 +337,20 @@ func _tp(args: Array) -> String:
 		if i < 0 or i >= player.marks.size():
 			return "No such flag. Plant one on the map (M, then right click)."
 		return _tp([str(player.marks[i][0]), str(player.marks[i][1])])
+	if args.size() == 1 and str(args[0]).to_lower() == "pirates":
+		var raids: Node = gen.order_view.raids
+		var best: Dictionary = {}
+		var spot := Vector2.INF
+		var me := Vector2(player.global_position.x, player.global_position.z)
+		for e: Dictionary in raids.moored(player.global_position, 400000.0):
+			var at: Vector2 = raids.spot_for(e, raids.task_of(e, World.clock.day()))
+			if at.distance_to(me) < spot.distance_to(me):
+				best = e
+				spot = at
+		if best.is_empty():
+			return "No crew is lying at any island right now."
+		_tp([str(spot.x + 14.0), str(spot.y + 14.0)])
+		return "Teleported near %s (%s)." % [best.name, raids.task_of(best, World.clock.day())]
 	var site := _site(str(args[0]).to_lower() if args.size() == 1 else "")
 	if not site.is_empty():
 		var gate := Vector2(site.pos[0], site.pos[1]) + Vector2(site.dir[0], site.dir[1]) * float(site.radius) * 0.7  # in the yard, sea side

@@ -1341,6 +1341,9 @@ func train(foe: float) -> void:
 			SaveGame.say(tr("You grow stronger: power %d (+%d).") % [int(own_power()), int(gain)])
 
 
+var dug: Array = []  ## pirate treasures you have already taken (src/view/raids.gd)
+
+
 func save_state() -> Dictionary:
 	return {"save_ships": 2, "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
@@ -1348,7 +1351,7 @@ func save_state() -> Dictionary:
 		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(),
 		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate()}
@@ -1440,6 +1443,7 @@ func load_state(data: Dictionary) -> void:
 	bribes = int(Save.number(data.get("bribes"), 0.0))
 	heard = data.heard.filter(func(t: Variant) -> bool: return t is String) if data.get("heard") is Array else []
 	bribed = {}
+	dug = data.dug.filter(func(k: Variant) -> bool: return k is String) if data.get("dug") is Array else []
 	if data.get("bribed") is Dictionary:
 		for k: Variant in data.bribed:
 			bribed[str(k)] = Save.number(data.bribed[k], 0.0)

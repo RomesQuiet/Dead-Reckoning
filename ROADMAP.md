@@ -175,3 +175,20 @@ Spec scope: **1 island, 1 boat, 1 melee style + 1 special ability, 3–5 autonom
 - 2026-11-29: M0.5.7 AI talk v0. Bake-off on the 2017 MacBook (12 test lines, "which event did the player do?"): LFM2.5-350M 3/12, Qwen2.5-0.5B 7/12, LFM2.5-1.2B 6/12 (6 s), **Qwen3.5-0.8B 11/12 in ~1 s** → chosen (Apache-2.0, 533 MB).
 - 2026-11-29: M0.5.6 character interaction v0 built (memory, brain, dialogue; 3 characters; Harbor Isle).
 - 2026-11-29: Roadmap created. M0.1–M0.2 done; M0.5.1–M0.5.4 built in one pass, awaiting review.
+
+## Odyssey mechanics, and more (developer, 2026-12-10: "All AC Odyssey mechanics plus even more")
+Mechanics only, never that game's story, names or art. Built one whole step at a time; status checked 2026-12-10.
+
+| Step | Mechanics | Have now | Missing |
+|---|---|---|---|
+| O1 Sea combat | ramming, arrow and javelin volleys, bracing, rowing sprint, weak points, sinking vs boarding, plunder | cannons, boarding, crippling, cargo | ramming, volleys, brace, sprint |
+| O2 Your crew and ship | recruit people you beat, lieutenants with bonuses, upgrade parts, cosmetic looks | navigator, crew, shipyard upgrades, ready boats | recruit-by-beating, lieutenants |
+| O3 Stealth | crouch, hide, silent takedown, hide bodies, alarms and reinforcements | bodies are found and carried, witnesses | the whole stealth system |
+| O4 Hunters and bounties | mercenaries who track you, a ladder of them, paying a bounty off | bounty, posters, Marine arrests | hunters who come for you |
+| O5 Places to take | clear forts: captain, chest, supplies to burn; island control and sea battles for it | Marine forts and officers, island control in the sim | objectives, battles you can join |
+| O6 Moving | climbing, horses or carts, diving for sunken loot, a scouting bird | swimming and diving, fast travel | climbing, riding, scout view |
+| O7 Gear and skills | bow, spear, armour, loot rarity, crafting, skill trees | weapons, pistols, stats, mastery, two abilities | bow, armour, crafting, trees |
+| O8 Things to find | treasure maps, riddles, tombs, animals to hunt, viewpoints | pirate treasure parties | the rest |
+| O9 Story shape | branching quest choices, romance, a hidden society to unmask | dialogue choices, simple quests, memory | all three |
+
+Suggested order: O1, O3, O4 first (they change how every day plays).

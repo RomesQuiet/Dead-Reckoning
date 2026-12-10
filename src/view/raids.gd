@@ -1,0 +1,232 @@
+extends Node
+## Pirates ashore (developer, 2026-12-10): a crew lying at an island puts a party on land that digs for treasure,
+## robs, or raids the town, and it and the Marines fight each other. Only near you; which crew is where is the
+## world order's. ponytail: pirates killed here don't shrink their crew's head count; add an Order call when it matters.
+
+const Order := preload("res://src/sim/order.gd")
+const CHARACTER := preload("res://src/view/npcs/character.tscn")
+const PARTY := 4
+const NEAR := 260.0  ## a party is landed when its spot is this close to you
+const SIGHT := 30.0  ## how far a pirate or a soldier looks for a fight
+const PREY := 22.0  ## how far a raider looks for someone to rob
+const SPARED := ["mentor", "trader", "navigator", "soldier", "pirate"]  ## never finished off by a raid
+const BOUNTY_SHOUT := ["Your purse. Now.", "Hand it over!", "Nobody has to die. Probably."]
+
+var parties: Dictionary = {}  ## key -> {task, spot, bodies: Array, chest: Node3D or null, nature, robs}
+var _left := 0.0
+var _look := 0.0
+
+
+func _gen() -> Node:
+	return get_parent().get_parent()
+
+
+func _physics_process(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var gen := _gen()
+	if player == null or gen.get("order") == null or gen.world.is_empty():
+		return
+	_look -= delta
+	if _look <= 0.0:
+		_look = 2.0
+		land(player.global_position)
+	_left -= delta
+	if _left <= 0.0:
+		_left = 0.5
+		fight(player)
+
+
+## What a crew does ashore today.
+static func task_of(e: Dictionary, day: int) -> String:
+	var roll := posmod(hash([int(e.id), day, "ashore"]), 100)
+	match String(e.nature):
+		"cruel", "conqueror":
+			return "raid" if roll < 70 else "dig"
+		"greedy":
+			return "raid" if roll < 45 else "dig"
+	return "dig"
+
+
+## Crews lying at an island near `at`, one per island.
+func moored(at: Vector3, reach: float) -> Array:
+	var gen := _gen()
+	var now: float = get_node("/root/World").clock.minutes
+	var seen := {}
+	var out: Array = []
+	for e: Dictionary in gen.order.Drawable(at.x, at.z, reach, now, 200, -1):
+		var i := int(e.island)
+		if e.kind != "pirate" or int(e.to) >= 0 or e.at_sea or seen.has(i) or i < 0 or i >= gen.world.islands.size() or gen.world.islands[i].get("towns", []).is_empty():
+			continue
+		seen[i] = true
+		out.append(e)
+	return out
+
+
+## Where a party goes: raiders to the town, diggers to open ground outside it.
+func spot_for(e: Dictionary, task: String) -> Vector2:
+	var gen := _gen()
+	var isl: Dictionary = gen.world.islands[int(e.island)]
+	var town: Dictionary = isl.towns[0]
+	var middle := Vector2(town.pos[0], town.pos[1])
+	if task == "raid":
+		return middle
+	var start := float(posmod(hash([int(e.id), "dig"]), 628)) / 100.0
+	for k in 12:
+		var p: Vector2 = middle + Vector2.from_angle(start + k * TAU / 12.0) * (float(town.radius) + 35.0)
+		if gen.terrain == null or (gen.terrain.terrain.height(p.x, p.y) > 1.0 and gen.terrain.terrain.water_at(p.x, p.y) < gen.terrain.terrain.height(p.x, p.y)):
+			return p
+	return middle
+
+
+func land(at: Vector3) -> void:
+	var day := int(get_node("/root/World").clock.minutes / 1440.0)
+	var here := Vector2(at.x, at.z)
+	var want := {}
+	for e: Dictionary in moored(at, 1700.0):
+		var task := task_of(e, day)
+		var spot := spot_for(e, task)
+		if spot.distance_to(here) < NEAR:
+			want["%d_%d" % [int(e.id), day]] = [e, task, spot]
+	for key: String in parties.keys():
+		var p: Dictionary = parties[key]
+		if not want.has(key) and (p.spot as Vector2).distance_to(here) > NEAR:  # (never vanishes in front of you)
+			for n: Variant in p.bodies:
+				if is_instance_valid(n) and not n.knocked_out:
+					n.queue_free()
+			if is_instance_valid(p.chest):
+				p.chest.queue_free()
+			parties.erase(key)
+	for key: String in want:
+		if not parties.has(key):
+			spawn(key, want[key][0], want[key][1], want[key][2])
+
+
+func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionary:
+	var gen := _gen()
+	if gen.terrain:
+		gen.terrain.stream_around(spot, 40.0)
+	var y: float = gen.terrain.terrain.height(spot.x, spot.y) if gen.terrain else 0.0
+	var bodies: Array = []
+	for k in PARTY:
+		var node := "Shore_%s_%d" % [key, k]
+		if gen.has_node(node):
+			continue
+		var npc := CHARACTER.instantiate()
+		npc.name = node
+		npc.stats = get_parent().soldier(node, k, spot, y, task == "raid")  # (a soldier's build and fighting, in a pirate's clothes)
+		npc.stats.merge({"id": node.to_lower(), "role": "pirate", "faction": "", "faction_label": "Pirate of " + str(e.name), "cloth": "#4a2a24", "color": "#2b2b2b",
+			"barks": {"stranger": ["Keep walking.", "Seen nothing, you hear?"], "trouble": ["Cut them down!"], "friend": ["Hah!"]}}, true)
+		npc.position = Vector3(spot.x + (k - 1.5) * 1.6, y + 0.4, spot.y)  # (before add_child: where they stand then is home)
+		gen.add_child(npc)
+		npc.faction = ""
+		npc.task = task
+		npc.weapon = preload("res://src/sim/combat.gd").npc_weapon("pirate", str(npc.stats.name))
+		bodies.append(npc)
+	var chest: Node3D = null
+	var player := get_tree().get_first_node_in_group("player")
+	if task == "dig" and not (player and key in player.dug):
+		chest = _chest(Vector3(spot.x, y, spot.y + 1.6), key)
+	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature)}
+	return parties[key]
+
+
+## What they are digging up: yours if the diggers are down (E).
+func _chest(at: Vector3, key: String) -> Node3D:
+	var chest := Node3D.new()
+	chest.name = "Treasure"
+	for part: Array in [[Vector3(0.9, 0.45, 0.55), 0.2, "#5c3a1e"], [Vector3(0.94, 0.12, 0.59), 0.48, "#b08a3e"]]:
+		var m := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[0]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(part[2])
+		mat.roughness = 1.0
+		box.material = mat
+		m.mesh = box
+		m.position.y = part[1]
+		chest.add_child(m)
+	chest.add_to_group("interactable")
+	chest.set_meta("kind", "treasure")
+	chest.set_meta("party", key)
+	_gen().add_child(chest)
+	chest.global_position = at
+	return chest
+
+
+## You open it: only once nobody is guarding it.
+func take(chest: Node3D) -> void:
+	var key: String = chest.get_meta("party")
+	var player := get_tree().get_first_node_in_group("player")
+	if parties.has(key) and _up(parties[key].bodies).any(func(n: Node3D) -> bool: return n.global_position.distance_to(chest.global_position) < 20.0):
+		SaveGame.say("The diggers aren't going to let you have that.")
+		return
+	var coins := 400 + posmod(hash([key, "gold"]), 40) * 100
+	player.coins += coins
+	player.dug.append(key)
+	SaveGame.say("The pirates' treasure: %d coins." % coins)
+	chest.queue_free()
+
+
+static func _up(list: Array) -> Array:
+	return list.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out)
+
+
+static func _nearest(from: Node3D, list: Array, reach: float) -> Node3D:
+	var best: Node3D = null
+	for n: Node3D in list:
+		var d := from.global_position.distance_to(n.global_position)
+		if d < reach and (best == null or d < from.global_position.distance_to(best.global_position)):
+			best = n
+	return best
+
+
+## Who fights whom, who runs, and what happens to those who go down.
+func fight(player: Node3D) -> void:
+	if parties.is_empty():
+		return  # (nobody ashore: leave everyone's quarrels alone)
+	var pirates: Array = []
+	var task := {}
+	for key: String in parties:
+		for n: Variant in parties[key].bodies:
+			if is_instance_valid(n) and not n.knocked_out:
+				pirates.append(n)
+				task[n] = parties[key]
+	var marines: Array = []
+	var people: Array = []
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.knocked_out or n in pirates or not n.is_physics_processing():
+			continue
+		if n.role == "soldier" and n.faction == "navy":
+			marines.append(n)
+		else:
+			people.append(n)
+	for p: Node3D in pirates:
+		var party: Dictionary = task[p]
+		var was: Variant = p.foe
+		if is_instance_valid(was) and was.knocked_out and not was.dead:
+			_beaten(p, was, party)
+		var foe := _nearest(p, marines, SIGHT)
+		if foe == null and party.task == "raid":
+			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed")), PREY)
+		p.foe = foe
+		p.hunts = party.nature in ["cruel", "conqueror"] and player.get("_boat") == null and p.global_position.distance_to(player.global_position) < 10.0
+		if foe and party.task == "raid":
+			p._home = foe.global_position  # (the raid goes where its victim runs)
+	for m: Node3D in marines:
+		m.foe = _nearest(m, pirates, SIGHT)
+	for v: Node3D in people:
+		var threat := _nearest(v, pirates.filter(func(p: Node3D) -> bool: return p.foe != null), 16.0)
+		var brave: bool = float(v._stats.traits.get("bravery", 0.5)) > 0.75
+		v.foe = threat if brave else null
+		v.fright = null if brave else threat
+
+
+func _beaten(pirate: Node3D, victim: Node3D, party: Dictionary) -> void:
+	if victim.role != "soldier" and not victim.has_meta("robbed"):
+		victim.set_meta("robbed", true)
+		pirate.coins += victim.coins
+		victim.coins = 0
+		pirate.say_line(BOUNTY_SHOUT[posmod(hash(str(victim.name)), BOUNTY_SHOUT.size())], 3.0)
+	var spared: bool = str(victim.name).begins_with("Start") or victim.role in SPARED and victim.role != "soldier"
+	if party.nature == "cruel" and not spared and posmod(hash([str(victim.name), "end"]), 100) < 50:
+		victim.kill("pirates")
