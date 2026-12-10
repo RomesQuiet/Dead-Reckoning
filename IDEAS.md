@@ -20,6 +20,9 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
+- **Very good improvements to the graphics** (2026-12-10). ⏳ Announced; details to come from the developer.
+- **Very good improvements to the player's interaction with the world** (2026-12-10). ⏳ Announced; details to come.
+- **Solve Windows blocking the AI server** (2026-12-10). 🔶 Cause found (Smart App Control + unsigned llama.cpp files); fix on the dev PC is the developer's choice, release needs code signing (NEXT.md).
 - **Officers with their soldier teams, and the simulation must respect ADR-005** (2026-12-08). ✅ Teams built, 3 mismatches fixed; left: rebellions for vice-admirals, people talking about crews. See the audit in ADR-005.
 - **Boat sizes and variety as in ADR-005; only the buildings in ADR-005 (no "barracks"); Marine officers in the Marine buildings** (2026-12-08). ✅
 - **Marines fight you for any bounty; brave people fight a killer instead of only carrying bodies away** (2026-12-07). ✅ Marines act on any bounty they have HEARD of (information rule).
