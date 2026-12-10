@@ -47,10 +47,17 @@ func run() -> void:
 	# Your broadside.
 	naval._reload_left = 0.0
 	var bounty0: float = player.bounty.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0)
-	check(naval.player_fire(player), "attack on your boat fires a broadside at the nearest ship")
+	check(naval.player_fire(player, m.global_position + Vector3.UP * 0.8), "attack on your boat fires a broadside where you aim")
 	check(get_tree_balls() == 3, "...three cannonballs fly")
 	await wait(120)
 	check(m.hull < m.HULL, "they hit its hull (%d%%)" % int(m.hull / m.HULL * 100.0))
+	m.hull = m.HULL  # (the next broadside is only to try the reloads)
+	# Each side of the boat has its own guns: the other rail is still loaded.
+	naval._guns_left = [0.0, 0.0]
+	var near_side := 1 if (m.global_position - boat.global_position).dot(boat.global_basis.x) >= 0.0 else 0
+	check(naval.player_fire(player, m.global_position + Vector3.UP * 0.8) and not naval.player_fire(player, m.global_position + Vector3.UP * 0.8), "a side fires once, then reloads")
+	check(float(naval._guns_left[near_side]) > 0.0 and float(naval._guns_left[1 - near_side]) == 0.0, "only the side that fired is reloading")
+	await wait(120)
 	check(player.bounty.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0) > bounty0, "firing on a lawful ship is a crime: there's a price on you")
 	check(get_tree_balls() == 0, "...and spent cannonballs are gone (hit or splashed)")
 	# Beaten, it strikes its colours and stops.

@@ -181,7 +181,7 @@ Mechanics only, never that game's story, names or art. Built one whole step at a
 
 | Step | Mechanics | Have now | Missing |
 |---|---|---|---|
-| O1 Sea combat | ramming, arrow and javelin volleys, bracing, rowing sprint, weak points, sinking vs boarding, plunder | cannons, boarding, crippling, cargo | ramming, volleys, brace, sprint |
+| O1 Sea combat | cannons fired by people, crew on your order, boarding, sinking, plunder (developer 2026-12-10: no ramming, volleys, bracing or sprint) | walkable deck, manned cannons per side, order from the helm, boarding, crippling, cargo | crewmates who walk to a gun and load it |
 | O2 Your crew and ship | recruit people you beat, lieutenants with bonuses, upgrade parts, cosmetic looks | navigator, crew, shipyard upgrades, ready boats | recruit-by-beating, lieutenants |
 | O3 Stealth | crouch, hide, silent takedown, hide bodies, alarms and reinforcements | bodies are found and carried, witnesses | the whole stealth system |
 | O4 Hunters and bounties | mercenaries who track you, a ladder of them, paying a bounty off | bounty, posters, Marine arrests | hunters who come for you |

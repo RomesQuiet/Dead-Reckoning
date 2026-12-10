@@ -81,7 +81,7 @@ func run() -> void:
 	llm.start()
 	while llm.status == "starting":
 		await wait(10)
-	check(llm.is_ready() and llm.tier == "high", "local AI server starts (%s, tier %s, %.1f s)" % [llm.status, llm.tier, (Time.get_ticks_msec() - t) / 1000.0])
+	check(llm.is_ready() and llm.tier in ["high", "best"], "local AI server starts (%s, tier %s, %.1f s)" % [llm.status, llm.tier, (Time.get_ticks_msec() - t) / 1000.0])
 	if not llm.is_ready():
 		return
 

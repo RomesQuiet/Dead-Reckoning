@@ -1245,7 +1245,8 @@ func interactables_near(pos: Vector3, radius: float) -> Array:
 ## What the interact key would do right now, for the on-screen prompt ("" = nothing in reach). Mirrors player.gd's E.
 func prompt(p: Node3D) -> String:
 	if p._boat:
-		return "" if Naval.ship_alongside(p) != null else tr("Leave the boat")  # a ship alongside has its own lines in the HUD
+		var does: String = p.deck_prompt()
+		return "" if does == "Leave the boat" and Naval.ship_alongside(p) != null else does  # a ship alongside has its own lines in the HUD
 	var down := _downed_near(p)
 	if down:
 		return tr("%s is out cold.") % down.display_name

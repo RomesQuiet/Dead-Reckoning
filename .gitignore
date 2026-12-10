@@ -3,3 +3,5 @@ export/
 .DS_Store
 csharp/**/bin/
 csharp/**/obj/
+build/
+llm/bin/ollama-win/

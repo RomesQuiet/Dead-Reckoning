@@ -15,6 +15,7 @@ const BOUNTY_SHOUT := ["Your purse. Now.", "Hand it over!", "Nobody has to die. 
 var parties: Dictionary = {}  ## key -> {task, spot, bodies: Array, chest: Node3D or null, nature, robs}
 var _left := 0.0
 var _look := 0.0
+var _day := -1
 
 
 func _gen() -> Node:
@@ -26,6 +27,10 @@ func _physics_process(delta: float) -> void:
 	var gen := _gen()
 	if player == null or gen.get("order") == null or gen.world.is_empty():
 		return
+	var day := int(get_node("/root/World").clock.minutes / 1440.0)
+	if _day >= 0 and day > _day:
+		away(day, player.global_position)
+	_day = day
 	_look -= delta
 	if _look <= 0.0:
 		_look = 2.0
@@ -34,6 +39,36 @@ func _physics_process(delta: float) -> void:
 	if _left <= 0.0:
 		_left = 0.5
 		fight(player)
+
+
+## Raids you are not there for: the island loses goods (and now and then a life), and hears of it. A Marine post
+## drives them off. Returns what happened, for tests.
+# ponytail: once a day when the clock turns; days jumped over with a cheat count as one.
+func away(day: int, here: Vector3) -> Array:
+	var gen := _gen()
+	var out: Array = []
+	for e: Dictionary in moored(Vector3.ZERO, 400000.0):
+		var i := int(e.island)
+		var roll := posmod(hash([int(e.id), day, "away"]), 100)
+		if task_of(e, day) != "raid" or roll >= 35 or spot_for(e, "raid").distance_to(Vector2(here.x, here.z)) < NEAR:
+			continue
+		var isl: Dictionary = gen.world.islands[i]
+		var region: Dictionary = gen.ledger.get(isl.get("id", "gen_%d" % i), {})
+		if region.is_empty():
+			continue
+		var guarded: bool = isl.get("sites", []).any(func(s: Dictionary) -> bool: return s.kind != "shipyard")
+		var text := "The Marines drove %s off the town." % e.name
+		if guarded:
+			gen.order.PirateKilled(int(e.id))
+		else:
+			var killed: bool = String(e.nature) == "cruel" and roll < 15
+			region.wealth = float(region.wealth) * 0.98
+			if killed:
+				region.population = maxi(int(region.population) - 1, 0)
+			text = "%s raided the town: purses were taken%s." % [str(e.name).capitalize(), " and someone was killed" if killed else ""]
+		region.news.append({"minutes": float(day) * 1440.0, "kind": "battle", "text": text})
+		out.append({"island": i, "crew": int(e.id), "guarded": guarded, "text": text})
+	return out
 
 
 ## What a crew does ashore today.
@@ -120,6 +155,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		gen.add_child(npc)
 		npc.faction = ""
 		npc.task = task
+		npc.set_meta("pirate_of", int(e.id))
 		npc.weapon = preload("res://src/sim/combat.gd").npc_weapon("pirate", str(npc.stats.name))
 		bodies.append(npc)
 	var chest: Node3D = null

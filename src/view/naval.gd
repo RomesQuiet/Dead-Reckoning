@@ -15,7 +15,7 @@ const Market := preload("res://src/sim/market.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const BALL_SPEED := 35.0  ## m/s, level
 const RELOAD := 3.0  ## seconds between your broadsides
-const GUN_RANGE := 80.0  ## your guns reach this far
+const GUN_RANGE := 140.0  ## your guns reach this far
 const BOARD_RANGE := 25.0
 const PIRATE_SIGHT := 700.0  ## a crew's ship is out when you're this far off its hideout's shore (or closer)
 const PIRATE_ROB_RANGE := 1500.0  ## merchant ships passing this close to a hideout may be taken
@@ -25,7 +25,12 @@ const SINK_NAVY_REP := -40.0
 const YIELD_AFTER := 3.0  ## seconds with nobody willing to fight: the crew gives up
 const SHARE := 0.05  ## each crewmate's share of a prize's value
 
-var _reload_left := 0.0
+var _guns_left: Array = [0.0, 0.0]  ## seconds until the port / starboard guns are loaded again
+var _reload_left: float:  ## the side you are looking over
+	get:
+		return float(_guns_left[side_looked_at()])
+	set(v):
+		_guns_left = [v, v]
 var fight: Dictionary = {}  ## the boarding fight going on: {ship, deck, crew: [characters], boat}
 var _config: Dictionary = Data.load_json("res://data/worldgen.json")
 
@@ -62,24 +67,99 @@ func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int
 		if target.has_method("lead"):  # where it will be when the ball gets there (ships move)
 			aim_at += target.lead() * (Vector2(aim_at.x - start.x, aim_at.z - start.z).length() / BALL_SPEED)
 		b.velocity = Cannonball.aim(start, aim_at, BALL_SPEED)
+		Cannonball.puff(_world(), start, side.normalized() * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)  # powder smoke
 
 
-## Attack while sailing: a broadside at the nearest ship in range (the guns on that side). Reloads in RELOAD s.
-func player_fire(p: Node3D) -> bool:
-	if p._boat == null or _reload_left > 0.0:
+const GUN_ARC := 1.0  ## radians a gun swings either side of straight out over its rail
+const SEA := -0.4
+
+
+## Where you are aiming: what the middle dot lies on (a ship, or the sea). Looking at the sky = as far as the guns reach.
+func aim_point(boat: Node3D) -> Vector3:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return boat.global_position + boat.global_basis.x * 40.0
+	var middle := get_viewport().get_visible_rect().size / 2.0
+	var from := cam.project_ray_origin(middle)
+	var dir := cam.project_ray_normal(middle)
+	var hulls: Array = get_tree().get_nodes_in_group("hull").filter(func(h: Node) -> bool: return h != boat)
+	for k in 400:
+		var at: Vector3 = from + dir * (k * 1.0)
+		if at.y <= SEA:
+			return at
+		for h: Node3D in hulls:
+			if Vector2(h.global_position.x - at.x, h.global_position.z - at.z).length() < h.hit_radius() * 0.7 and at.y < h.global_position.y + 4.0:
+				return at
+		if Vector2(at.x - boat.global_position.x, at.z - boat.global_position.z).length() >= GUN_RANGE:
+			break
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	var far := boat.global_position + flat * GUN_RANGE
+	return Vector3(far.x, SEA, far.z)
+
+
+## One gun laid on `at`: {start, velocity}. It only swings so far, and only reaches GUN_RANGE.
+func lay(boat: Node3D, gun: Dictionary, at: Vector3) -> Dictionary:
+	var out: Vector3 = boat.global_basis.x * float(gun.side)
+	out = Vector3(out.x, 0.0, out.z).normalized()
+	var start: Vector3 = gun.node.global_position + out * 0.7 + Vector3.UP * 0.4
+	var to := Vector3(at.x - start.x, 0.0, at.z - start.z)
+	var far := clampf(to.length(), 6.0, GUN_RANGE)
+	var swing := clampf(out.signed_angle_to(to, Vector3.UP), -GUN_ARC, GUN_ARC)
+	var target := start + out.rotated(Vector3.UP, swing) * far
+	target.y = at.y
+	return {"start": start, "velocity": Cannonball.aim(start, target, BALL_SPEED)}
+
+
+## 0 = port (left), 1 = starboard: the side of the boat `at` is on.
+func side_of(boat: Node3D, at: Vector3) -> int:
+	return 1 if (at - boat.global_position).dot(boat.global_basis.x) >= 0.0 else 0
+
+
+func side_looked_at() -> int:
+	var p := _player()
+	return 1 if p == null or p.get("_boat") == null else side_of(p._boat, aim_point(p._boat))
+
+
+## Your crew's broadside, on your order: that side's guns fire where you aim (`at`, for tests; else the middle dot).
+## Each side reloads on its own.
+func player_fire(p: Node3D, at: Variant = null) -> bool:
+	if p._boat == null:
 		return false
-	var best: Node3D = null
-	for h: Node3D in get_tree().get_nodes_in_group("hull"):
-		if h != p._boat and h.global_position.distance_to(p._boat.global_position) < GUN_RANGE and (best == null or h.global_position.distance_to(p._boat.global_position) < best.global_position.distance_to(p._boat.global_position)):
-			best = h
-	if best == null:
-		SaveGame.say(tr("Nothing in range of your guns."))
-		return false
-	_reload_left = RELOAD
 	var b: Node3D = p._boat
-	fire(b, best, int(12.0 * float(b.get("gun_damage") if b.get("gun_damage") != null else 1.0)), true, clampi(int(b.get("guns") if b.get("guns") != null else 6) / 2, 1, 8))  # ADR-005: your class and upgrades
+	var target: Vector3 = at if at != null else aim_point(b)
+	var side := side_of(b, target)
+	if float(_guns_left[side]) > 0.0:
+		return false
+	_guns_left[side] = RELOAD
+	var rail: Array = b.deck.guns.filter(func(g: Dictionary) -> bool: return (g.side > 0.0) == (side == 1))
+	var count := clampi(int(b.guns) / 2, 1, 8)  # ADR-005: your class and upgrades
+	for k in count:
+		_launch(b, rail[k % rail.size()], target + b.global_basis.z * (k - (count - 1) / 2.0) * 1.6)
 	return true
 
+
+## You at one gun yourself: one ball, laid where you aim.
+func gun_fire(p: Node3D, gun: Dictionary, at: Variant = null) -> bool:
+	var b: Node3D = p._boat
+	if b == null or float(gun.left) > 0.0:
+		return false
+	gun.left = RELOAD
+	_launch(b, gun, at if at != null else aim_point(b))
+	return true
+
+
+func _launch(b: Node3D, gun: Dictionary, at: Vector3) -> void:
+	var shot := lay(b, gun, at)
+	var ball := Cannonball.new()
+	ball.shooter = b
+	ball.damage = int(12.0 * float(b.gun_damage))
+	ball.by_player = true
+	_world().add_child(ball)
+	ball.global_position = shot.start
+	ball.velocity = shot.velocity
+	preload("res://src/view/sfx.gd").at(b, ["res://assets/audio/cc0/ambience/cannon.ogg"])
+	var out: Vector3 = b.global_basis.x * float(gun.side)
+	Cannonball.puff(_world(), shot.start, out * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)  # powder smoke
 
 # ---------------------------------------------------------------- boarding
 
@@ -197,7 +277,7 @@ func _deckhand(k: int, at: Vector3) -> Dictionary:
 
 
 func _process(delta: float) -> void:
-	_reload_left = maxf(_reload_left - delta, 0.0)
+	_guns_left = [maxf(float(_guns_left[0]) - delta, 0.0), maxf(float(_guns_left[1]) - delta, 0.0)]
 	if fight.is_empty() or get_tree().paused:
 		return
 	var p := _player()

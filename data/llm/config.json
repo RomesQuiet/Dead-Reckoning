@@ -4,6 +4,8 @@
 		"macOS": "res://llm/bin/mac-x64/llama-server",
 		"Windows": "res://llm/bin/win-x64/llama-server.exe"
 	},
+	"windows_signed": "res://llm/bin/ollama-win/llama-server.exe",
+	"_windows_signed": "llama-server from Ollama's official ollama-windows-amd64.zip (v0.40.21): signed, so Smart App Control allows it. Not in git (85 MB): setup in CLAUDE.md. Preferred over servers.Windows when present.",
 	"tiers": {
 		"high": {
 			"model": "res://llm/models/qwen3.5-2b-q4_k_m.gguf"

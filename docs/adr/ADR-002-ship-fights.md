@@ -65,3 +65,10 @@ B gives real ship fights and real deck fights now. C's moving decks can come lat
 6. [x] Navy patrol: hull + cannonballs.
 7. [x] Fewer, bigger, more varied merchant voyages.
 8. [x] Tests: ballistics, hits, surrender, boarding fight, pirates rob ships, physics (balls fall and splash, ships on the water, you stand on the deck).
+
+## Amendment (2026-12-10, developer)
+Replaces decision 2 (the automatic broadside at the nearest ship) and the "aiming by hand / crew manning the guns" items under "To revisit".
+- Cannons need a person. You walk the deck (leaving the wheel: nobody steers) and fire one gun, or your crew fires a side on your order from the helm.
+- You aim where you look: no target is picked for you and there is no "nothing in range" message. The shot's arc is drawn; guns swing about 57 degrees either side of straight out, and reach 140 m.
+- Not wanted: ramming, bracing, a sprint, arrow volleys.
+- Computer ships still aim themselves.

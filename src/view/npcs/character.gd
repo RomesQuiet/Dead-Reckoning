@@ -1294,6 +1294,8 @@ func kill(by: String = "player") -> void:
 		world_gen.order.OfficerKilled(int(get_meta("unit")), get_node("/root/World").clock.minutes)
 	if has_meta("soldier_of"):  # one fewer in that officer's unit
 		get_tree().get_first_node_in_group("world_gen").order.SoldierKilled(int(get_meta("soldier_of")))
+	if has_meta("pirate_of"):
+		get_tree().get_first_node_in_group("world_gen").order.PirateKilled(int(get_meta("pirate_of")))
 	player.asks.erase(id)  # nobody left to do the favour for
 	player.crew.erase(id)
 	following = false

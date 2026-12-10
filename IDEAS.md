@@ -190,4 +190,7 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - 2026-12-10: "Are all the screenshots organized in the project folder (and repo)?" Done: one dated folder per day plus an index.
 - 2026-12-10: "Enhance the boat simulation: all of them are in the starter island, way too confusing." Done: 2 per island, spaced, 6 at most; the screen says what the ship in view is doing.
 - 2026-12-10: "All AC Odyssey mechanics plus even more." Planned: ROADMAP, steps O1-O9.
+- 2026-12-10: "Do it" (pirates act when you are away, dead pirates shrink their crew, then sea combat). Done.
+- 2026-12-10: "No ramming, no bracing, no sprint, no arrow volleys: cannons. Only crew on cannons; the player is free on the boat and loses control of it if he goes to shoot a cannon; later the crew shoots the cannons at the player's order." Done: walk the deck, fire one gun yourself, crew fires on your order from the helm.
 - 2026-12-10: "Are pirates on land? Searching for treasures? Fighting the Marines or robbing and killing people?" Done: landing parties that dig or raid, and fight the Marines.
+- 2026-12-10: "This version is now alpha 1.0; export it to an exe or whatever Steam needs and see how it goes." Version set; export waits on Godot's export templates.

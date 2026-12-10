@@ -246,5 +246,6 @@ func _hold_text(boat: Node) -> String:
 			t += "\n" + tr("E: board the merchant ship: it has struck its colours (%d %s)") % [int(s.ship.amount), s.ship.good]
 		else:
 			t += "\n" + tr("E: board the merchant ship and fight its crew (%d %s). It's a crime.") % [int(s.ship.amount), s.ship.good]
-	t += "\n" + (tr("Attack: fire the cannons") if Naval._reload_left <= 0.0 else tr("Reloading... %.0fs") % Naval._reload_left)
+	if player and not player.crew.is_empty() and player.at_helm:
+		t += "\n" + (tr("Attack: fire the cannons") if Naval._reload_left <= 0.0 else tr("Reloading... %.0fs") % Naval._reload_left)
 	return t

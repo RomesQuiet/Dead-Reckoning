@@ -34,6 +34,7 @@ func _physics_process(delta: float) -> void:
 		var d := Vector2(h.global_position.x - global_position.x, h.global_position.z - global_position.z).length()
 		if d < h.hit_radius() and global_position.y < h.global_position.y + 4.0 and global_position.y > h.global_position.y - 1.5:
 			h.hit(damage, by_player)
+			puff(get_parent(), global_position, Vector3.UP * 3.0, Color(0.45, 0.3, 0.18), 0.5)  # splinters
 			queue_free()
 			return
 	if global_position.y < -1.0 or _age > LIFE:
@@ -46,3 +47,48 @@ static func aim(from: Vector3, target: Vector3, level_speed: float) -> Vector3:
 	var t := maxf(flat.length() / level_speed, 0.05)
 	var vy := (target.y - from.y) / t + 0.5 * GRAVITY * t
 	return flat.normalized() * level_speed + Vector3.UP * vy
+
+
+## A short burst: powder smoke at a muzzle, splinters off a hull, water where a ball falls. Gone in two seconds.
+static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: float) -> void:
+	var p := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	var dot := GradientTexture2D.new()  # round and soft, not a square
+	dot.gradient = Gradient.new()
+	dot.gradient.set_color(0, Color.WHITE)
+	dot.gradient.set_color(1, Color(1, 1, 1, 0))
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(0.5, 0.0)
+	mat.albedo_texture = dot
+	quad.material = mat
+	p.mesh = quad
+	p.color = color
+	var fade := Gradient.new()
+	fade.set_color(0, Color.WHITE)  # (a new gradient starts black)
+	fade.set_color(1, Color(1, 1, 1, 0))
+	p.color_ramp = fade
+	p.amount = 12
+	p.lifetime = 1.4
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.direction = drift.normalized()
+	p.spread = 25.0
+	p.initial_velocity_min = drift.length() * 0.4
+	p.initial_velocity_max = drift.length()
+	p.damping_min = 2.0
+	p.damping_max = 4.0
+	p.gravity = Vector3(0, -9.0 if color.b > color.r or size < 0.55 else 0.4, 0)  # water and wood fall, smoke hangs
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.6
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = at
+	parent.add_child(p)
+	p.emitting = true
+	p.get_tree().create_timer(2.0).timeout.connect(p.queue_free)

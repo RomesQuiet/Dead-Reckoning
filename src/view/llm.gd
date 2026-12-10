@@ -44,8 +44,11 @@ func start() -> void:
 	if config.tiers[tier].has("url") and not FileAccess.file_exists(config.tiers[tier].model):
 		_fetch(config.tiers[tier])  # first run: get it in the background...
 		tier = "high"  # ...and talk with the 2B meanwhile
-	var server := ProjectSettings.globalize_path(config.servers[OS.get_name()])
-	var model := ProjectSettings.globalize_path(config.tiers[tier].model)
+	var server := real_path(config.servers[OS.get_name()])
+	# Windows Smart App Control blocks unsigned programs: use the signed server (from Ollama) when it is there.
+	if OS.get_name() == "Windows" and FileAccess.file_exists(real_path(config.get("windows_signed", ""))):
+		server = real_path(config.windows_signed)
+	var model := real_path(config.tiers[tier].model)
 	if not FileAccess.file_exists(server) or not FileAccess.file_exists(model):
 		status = "failed: missing llm/ files (Git LFS not pulled?)"
 		return
@@ -60,6 +63,13 @@ func start() -> void:
 			status = "ready"
 			return
 	status = "failed: server did not start"
+
+
+## A res:// or user:// path as the computer sees it. In an exported game llm/ lies next to the exe, not inside it.
+static func real_path(path: String) -> String:
+	if path.begins_with("res://") and OS.has_feature("template"):
+		return OS.get_executable_path().get_base_dir().path_join(path.trim_prefix("res://"))
+	return ProjectSettings.globalize_path(path)
 
 
 ## Sends a chat request (see src/sim/npc_talk.gd) and returns the text answer, or "" if anything failed.

@@ -35,6 +35,9 @@ var _storm_said := 0.0
 var _yaw_rate := 0.0
 var _riders: Array = []  ## [node, where it stands on a level boat]: they move with the hull
 var _sails: Array = []
+const Deck := preload("res://src/view/boat/deck.gd")
+var deck := Deck.new()  ## where you walk, and the cannons
+var holding := false  ## nobody at the helm while under way: she runs on as she was
 var _wheel: Node3D
 var _wheel_angle := 0.0
 
@@ -52,6 +55,9 @@ func _ready() -> void:
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
 	_start_transform = global_transform
+	deck.name = "Deck"
+	add_child(deck)
+	deck.fit(ship_class, guns, seat.position)
 
 
 ## The helm: a post and a spoked wheel in front of where the skipper stands; it turns as you steer.
@@ -131,7 +137,7 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector3.ZERO
 			return
 
-	var target := 0.0
+	var target := _speed if holding and driver == null else 0.0
 	if throttle > 0.0:
 		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle * cheat_speed * _seamanship()
 	elif throttle < 0.0:
@@ -181,6 +187,7 @@ func _process(_delta: float) -> void:
 	var motion: Transform3D = dressed.motion if dressed and "motion" in dressed else Transform3D.IDENTITY
 	for r: Array in _riders:
 		(r[0] as Node3D).transform = motion * (r[1] as Transform3D)
+	deck.transform = motion
 	if _wheel:
 		_wheel.rotate_object_local(Vector3.BACK, _wheel_angle)
 
@@ -268,6 +275,7 @@ func apply_class(cls: String, levels: Dictionary) -> void:
 	if _wheel:
 		_wheel.position = helm + Vector3(0, 0.85, -0.6)
 	_find_sails()
+	deck.fit(ship_class, guns, helm)
 
 
 func hit(damage: int, _by_player: bool) -> void:

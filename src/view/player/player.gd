@@ -72,7 +72,9 @@ var _drown_hurt := 0.0  ## damage owed (whole points are taken)
 
 var _yaw: float = 0.0
 var _pitch: float = -0.35
-var _boat: Node3D = null  ## the boat we are driving, or null when on foot
+var _boat: Node3D = null  ## the boat we are aboard, or null when on foot
+var at_helm := true  ## aboard: steering, or walking the deck
+const DECK_SPEED := 3.0
 var health: Health
 var _combo: Array = Data.load_json("res://data/abilities/combo.json").hits
 var _block: Dictionary = Data.load_json("res://data/abilities/block.json")
@@ -199,7 +201,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED  # click = grab mouse again
 	elif event.is_action_pressed("interact"):
 		if _boat:
-			if not Errands.board_ship(self):  # a merchant ship alongside: board it (ADR-001); else E leaves the boat
+			if not at_helm and _boat.deck.near_helm(position):
+				take_helm()
+			elif not at_helm and not _boat.deck.gun_near(position).is_empty():
+				Naval.gun_fire(self, _boat.deck.gun_near(position))
+			elif not Errands.board_ship(self):  # a merchant ship alongside: board it (ADR-001); else E leaves the boat
 				_toggle_boat()
 		elif not Errands.interact(self):  # a crate, a bed, a chest, a sign right here comes first
 			_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
@@ -396,10 +402,78 @@ func talk_target() -> Node3D:
 	return c[0] if not c.is_empty() else null
 
 
+## Aboard: step away from the wheel and walk about. She runs on as she was: nobody steers.
+func leave_helm() -> void:
+	if _boat == null or not at_helm:
+		return
+	at_helm = false
+	_boat.driver = null
+	_boat.holding = not _boat.moored
+	reparent(_boat.deck, false)
+	transform = Transform3D.IDENTITY
+	position = _boat.deck.clamp_to_deck(_boat.deck.helm + Vector3(0, 0, -1.6))
+
+
+func take_helm() -> void:
+	if _boat == null or at_helm:
+		return
+	at_helm = true
+	_boat.holding = false
+	_boat.driver = self
+	reparent(_boat.seat, false)
+	transform = Transform3D.IDENTITY
+	_model.rotation.y = 0.0
+
+
+## What E would do aboard, for the prompt.
+func deck_prompt() -> String:
+	if at_helm:
+		return "Leave the boat"
+	if _boat.deck.near_helm(position):
+		return "Take the helm"
+	return "Fire the cannon" if not _boat.deck.gun_near(position).is_empty() else "Leave the boat"
+
+
+## From the helm the guns are your crew's: you give the order.
+func order_broadside() -> bool:
+	if crew.is_empty():
+		SaveGame.say("Nobody is at your guns. Leave the helm (Space) and fire one yourself.")
+		return false
+	return Naval.player_fire(self)
+
+
+func _on_deck(delta: float) -> void:
+	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := Vector3(move.x, 0, move.y).rotated(Vector3.UP, _yaw)
+	position = _boat.deck.clamp_to_deck(position + dir * DECK_SPEED * delta)
+	if dir.length() > 0.1:
+		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-turn_speed * delta))
+	if _rig:
+		_rig.loop("Walking_A" if dir.length() > 0.1 else "Unarmed_Idle")
+	_show_aim()
+	if Input.is_action_just_pressed("attack") and not _boat.deck.gun_near(position).is_empty():
+		Naval.gun_fire(self, _boat.deck.gun_near(position))
+
+
+## The arc of the shot you would fire now: your own gun, or (at the helm, with crew) the side you look over.
+func _show_aim() -> void:
+	var gun: Dictionary = {}
+	var at: Vector3 = Naval.aim_point(_boat)
+	if not at_helm:
+		gun = _boat.deck.gun_near(position)
+	elif not crew.is_empty():
+		var side: float = 1.0 if Naval.side_of(_boat, at) == 1 else -1.0
+		gun = _boat.deck.guns.filter(func(g: Dictionary) -> bool: return g.side == side)[0]
+	_boat.deck.show_arc({} if gun.is_empty() else Naval.lay(_boat, gun, at))
+
+
 func _toggle_boat() -> void:
 	if _boat:
 		var boat := _boat
+		boat.deck.show_arc({})
 		_boat = null
+		at_helm = true
+		boat.holding = false
 		boat.driver = null
 		var exit_position := boat.global_position + boat.global_basis.x * 2.3 + Vector3.UP
 		var dock := _dock_near(boat.global_position)
@@ -417,6 +491,8 @@ func _toggle_boat() -> void:
 	for boat: Node3D in get_tree().get_nodes_in_group("boat"):
 		if global_position.distance_to(boat.global_position) < 6.0:  # half the 7 m hull + an arm
 			_boat = boat
+			at_helm = true
+			boat.holding = false
 			boat.driver = self
 			_dodge_left = 0.0
 			health.invulnerable = false
@@ -439,13 +515,23 @@ func _physics_process(delta: float) -> void:
 	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
 	cam.h_offset = (0.7 if _held_look == "pistol" else 0.0) + randf_range(-1.0, 1.0) * _shake_left * 0.4  # a pistol looks over your shoulder: your head isn't on the dot
 	cam.v_offset = randf_range(-1.0, 1.0) * _shake_left * 0.4
+	if _boat and not at_helm and not _boat.deck.gun_near(position).is_empty():  # laying a gun: up and over, to see the arc
+		cam.h_offset += 1.6
+		cam.v_offset += 1.8
 	_update_indoors(delta)
 	if _boat:
-		if _rig:
-			_rig.loop("Unarmed_Idle")  # stands at the helm (sitting sank the hips through the deck)
-		if Input.is_action_just_pressed("attack"):
-			Naval.player_fire(self)  # a broadside from the guns facing the nearest ship (ADR-002)
-		return  # the boat moves us; boat.gd reads the movement keys
+		_boat.deck.man(crew.size())
+		if not at_helm:
+			_on_deck(delta)
+		else:
+			_show_aim()
+			if _rig:
+				_rig.loop("Unarmed_Idle")  # stands at the helm (sitting sank the hips through the deck)
+			if Input.is_action_just_pressed("attack"):
+				order_broadside()
+			elif Input.is_action_just_pressed("jump"):
+				leave_helm()
+		return  # the boat moves us; boat.gd reads the movement keys (only while you steer)
 
 	if SaveGame.dying:
 		velocity = Vector3(0, velocity.y, 0)

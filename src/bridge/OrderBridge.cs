@@ -181,6 +181,16 @@ public partial class OrderBridge : RefCounted
         return new Array(_o.Ashore(island, day).Select(u => (Variant)UnitDict(u, day)));
     }
 
+    /// <summary>A pirate of this crew killed ashore: one fewer (the last one aboard stays).</summary>
+    public void PirateKilled(int id)
+    {
+        var c = _o.CrewById(id);
+        if (c != null && c.Members > 1)
+            c.Members--;
+    }
+
+    public int CrewMembers(int id) => _o.CrewById(id)?.Members ?? 0;
+
     public void SoldierKilled(int id)
     {
         var u = _o.UnitById(id);
