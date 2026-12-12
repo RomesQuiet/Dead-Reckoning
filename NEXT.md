@@ -152,3 +152,5 @@
 Start a NEW world. See: a town square bench in the day/evening (people sit, chat, dance after 18:00), workers carrying tools, a "BOATS FOR SALE" sign on every dock (E), extra docks on the map (zoom in on a visited island). Cheat for money: F1, then give.
 - Boats thinned round islands: check that the sea by the start island now reads clearly.
 - Pirates ashore: F1, tp pirates. Next big step (developer to pick): O1 sea combat, O3 stealth or O4 hunters (ROADMAP).
+
+- **Patch 1.0.1-alpha (2026-12-12):** death screen with your saves, no autosave, spread living-sim steps (a 130 ms hitch every 10 s is now ~60 ms), steadier shadows. Not found: the rare ~5 s stutter (not reproduced; autosave is gone). Open: save 12 s / load 40 s in a full world.

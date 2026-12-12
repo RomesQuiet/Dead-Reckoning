@@ -238,7 +238,8 @@ func apply(now: bool) -> void:
 		var t := fposmod(hour - (19.5 if moon else 5.5), 24.0) / (10.0 if moon else 14.0)  # 0 = rising .. 1 = setting
 		var up := deg_to_rad(maxf(sin(t * PI) * 62.0, 8.0))
 		var round := lerpf(-PI / 2.0, PI / 2.0, t) + deg_to_rad(30.0)
-		_sun.rotation = Vector3(-up, round, 0)
+		# the sun moves in half-degree steps: a shadow map redrawn every frame at a slightly new angle shimmered
+		_sun.rotation = Vector3(-deg_to_rad(snappedf(rad_to_deg(up), 0.5)), deg_to_rad(snappedf(rad_to_deg(round), 0.5)), 0)
 		_sun.light_color = l.sun
 		_sun.light_energy = float(l.energy) * _dim
 		_moon.global_position = stars.global_position + _sun.global_basis.z * 3000.0

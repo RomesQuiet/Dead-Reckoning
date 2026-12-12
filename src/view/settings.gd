@@ -199,6 +199,12 @@ func apply_scene(scene: Node = null) -> void:
 		sun.shadow_enabled = reach > 0.0
 		if reach > 0.0:
 			sun.directional_shadow_max_distance = reach
+			# steady shadows: a bigger push off surfaces (no speckle on walls), a little blur, split edges blended
+			sun.shadow_bias = 0.06
+			sun.shadow_normal_bias = 1.6
+			sun.shadow_blur = 1.4
+			sun.directional_shadow_blend_splits = true
+			sun.directional_shadow_fade_start = 0.85
 			# every split draws the shadowed world once more
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if values.shadows == "high" else DirectionalLight3D.SHADOW_ORTHOGONAL
 

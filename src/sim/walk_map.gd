@@ -8,7 +8,7 @@ extends RefCounted
 const CELL := 1.2  ## metres per cell: MUST match Pathing.CELL (A* asks for exactly these cell centres)
 const TILE_CELLS := 27  ## cells per tile side (27 x 1.2 = 32.4 m)
 const TILE := CELL * TILE_CELLS
-const MAX_AGE := 30.0  ## seconds a tile is trusted before it is asked again
+const MAX_AGE := 90.0  ## seconds a tile is trusted before it is asked again (each tile gets up to twice this, so they never all expire together)
 const MAX_TILES := 4000  ## tiles kept (~2.9 MB); beyond it the store starts over
 const UNKNOWN := 0
 const FREE := 1
@@ -35,7 +35,7 @@ func blocked(p: Vector2, now: float, probe: Callable) -> bool:
 	var c := cell_of(p)
 	var t := Vector2i(floori(float(c.x) / TILE_CELLS), floori(float(c.y) / TILE_CELLS))
 	var cells: PackedByteArray
-	if _tiles.has(t) and now - float(_born[t]) <= MAX_AGE:
+	if _tiles.has(t) and now - float(_born[t]) <= MAX_AGE * (1.0 + float(absi(t.x * 73 + t.y * 151) % 100) / 100.0):
 		cells = _tiles[t]
 	else:
 		if _tiles.size() >= MAX_TILES:

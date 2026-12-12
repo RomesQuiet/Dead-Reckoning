@@ -529,8 +529,10 @@ func _system(body: Control) -> void:
 	v.add_theme_constant_override("separation", 10)
 	body.add_child(v)
 	MenuUI.button(v, tr("Resume"), close)
-	MenuUI.button(v, tr("Save"), func() -> void: SaveGame.say(SaveGame.save_game()); close())
-	MenuUI.button(v, tr("Load"), func() -> void: close(); SaveGame.say(SaveGame.load_game()))
+	MenuUI.button(v, tr("Save"), func() -> void: SaveGame.say(SaveGame.save_new()); close())
+	MenuUI.button(v, tr("Load"), func() -> void:
+		close()
+		SaveGame.open_load_list(get_tree().root, func(path: String) -> void: SaveGame.say(SaveGame.load_game(path))))
 	MenuUI.button(v, tr("Settings"), _page.bind("settings"))
 	if OS.is_debug_build():  # the developer's cheat console (src/view/cheats.gd); release exports don't have it
 		MenuUI.button(v, tr("Cheats (F1)"), func() -> void:

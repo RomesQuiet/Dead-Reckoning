@@ -33,8 +33,10 @@ func run() -> void:
 	player.health.current = 30
 	check(not saves.autosave(), "no autosave under half health")
 	player.health.heal_full()
-	check(saves.autosave() and FileAccess.file_exists(saves.auto_slot()), "autosave writes when it's safe")
-	check(saves.latest_slot() == saves.auto_slot(), "the newest save is the autosave")
+	check(not saves.autosave() and not FileAccess.file_exists(saves.auto_slot()), "there is no autosave at all (not built yet)")
+	var before: int = saves.list_saves().size()
+	check(saves.save_new() == "Saved" and saves.list_saves().size() == before + 1, "Save makes a new save of its own")
+	check(saves.latest_slot() == saves.list_saves()[0].path, "the newest save is the one just made")
 
 	# --- S2 coins: knock someone out = take half their purse; quests pay; coins survive save/load.
 	player.coins = 0

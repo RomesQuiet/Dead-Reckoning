@@ -41,6 +41,11 @@ func _build() -> void:
 	preload("res://src/view/ui_theme.gd").tag(_main)
 	if SaveGame.latest_slot() != "":
 		MenuUI.button(v, tr("Continue"), continue_game).grab_focus.call_deferred()
+	if SaveGame.latest_slot() != "":
+		MenuUI.button(v, tr("Load game"), func() -> void:
+			SaveGame.open_load_list(self, func(path: String) -> void:
+				SaveGame.continue_path = path
+				continue_game()))
 	var new_button := MenuUI.button(v, tr("New game"), _show_new_world)
 	if SaveGame.latest_slot() == "":
 		new_button.grab_focus.call_deferred()  # keyboard/controller can start without a mouse

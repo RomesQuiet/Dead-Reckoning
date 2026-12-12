@@ -1,6 +1,6 @@
 extends Node
-## Autoload "SaveGame": F5 = quick save, F9 = quick load, autosave, death (= load the newest save), and the
-## startup data check. Autosave: every world.json autosave_seconds, on docking, each new day; never mid-fight.
+## Autoload "SaveGame": F5 = quick save, F9 = quick load, saves you make yourself (Esc > System > Save makes a new one),
+## death (you choose one of your saves), and the startup data check. There is NO autosave (developer, 2026-12-12).
 ## Collects each node's save_state() (player, boats, characters by node name); format: src/sim/save.gd.
 
 const Save := preload("res://src/sim/save.gd")
@@ -8,13 +8,18 @@ const TerrainCache := preload("res://src/view/terrain_cache.gd")
 const Validate := preload("res://src/sim/validate.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const SAFE_RANGE := 20.0  ## no autosave with an enemy this close
-const DEATH_DELAY := 1.5  ## seconds of "You died" before the save loads
+const DEATH_DELAY := 2.5  ## seconds of "You died" (the screen fades to red) before you choose a save
+const SaveList := preload("res://src/view/menu/save_list.gd")
+const AUTOSAVE := false  ## not built yet: the game never saves on its own
 
 var slot_dir := "user://"  ## tests point this at their own folder so they never touch real saves
 
 var message: String = ""  ## shown by the HUD for a few seconds
 var popups: Array = []  ## [title, text] waiting to be shown big (fame, great news), one after another
-var continue_after_load := false  ## main menu "Continue": load the quick slot once the game scene is up
+var continue_after_load := false  ## main menu "Continue" / "Load game": load `continue_path` (or the newest) once the game scene is up
+var continue_path := ""
+var _chooser: Node = null
+var _fade: CanvasLayer = null
 var data_problems: Array[String] = []
 var pending_name := ""  ## the name typed for a new game, picked up by the player when the world is built
 var _message_left: float = 0.0
@@ -31,13 +36,62 @@ func auto_slot() -> String:
 	return slot_dir + "autosave.json"
 
 
-## The newest existing save (quick or auto), or "" if there's none.
+## Every save you made, newest first: [{path, time, label}]. (autosave.json from older versions is left out.)
+func list_saves() -> Array:
+	var out: Array = []
+	var dir := DirAccess.open(slot_dir)
+	if dir == null:
+		return out
+	for f: String in dir.get_files():
+		if f.begins_with("save_") and f.ends_with(".json"):
+			var path := slot_dir + f
+			var info := _info(path)
+			var when := int(FileAccess.get_modified_time(path))
+			var label := String(info.get("name", ""))
+			var where := String(info.get("where", ""))
+			var stamp := Time.get_datetime_string_from_unix_time(when, true)
+			var title := tr("Quick save") if f == "save_1.json" else tr("Save")
+			out.append({"path": path, "time": when, "label": "%s  -  %s%s%s\n%s" % [title, label if label != "" else tr("(unnamed)"), ("  -  " + tr("Day %d") % int(info.get("day", 1))) if info.has("day") else "", ("  -  " + where) if where != "" else "", stamp]})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.time) > int(b.time))
+	return out
+
+
+## The newest save you made, or "" if there's none.
 func latest_slot() -> String:
-	var best := ""
-	for path in [quick_slot(), auto_slot()]:
-		if FileAccess.file_exists(path) and (best == "" or FileAccess.get_modified_time(path) > FileAccess.get_modified_time(best)):
-			best = path
-	return best
+	var all := list_saves()
+	return String(all[0].path) if not all.is_empty() else ""
+
+
+func _info(path: String) -> Dictionary:
+	var f := FileAccess.open(path + ".info", FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	return parsed if parsed is Dictionary else {}
+
+
+func _write_info(path: String) -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var info := {"name": "", "day": World.clock.day(), "where": ""}
+	if player:
+		info.name = String(player.get("player_name"))
+		if gen:
+			var near: String = gen.island_near(player.global_position)
+			info.where = near if near != "" else "Open sea"
+	var f := FileAccess.open(path + ".info", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(info))
+
+
+## A new save of its own (the Save button): never overwrites an older one.
+func save_new() -> String:
+	var stamp := int(Time.get_unix_time_from_system())
+	var path := slot_dir + "save_%d.json" % stamp
+	while FileAccess.file_exists(path):
+		stamp += 1
+		path = slot_dir + "save_%d.json" % stamp
+	return save_game(path)
 
 
 func _ready() -> void:
@@ -61,15 +115,9 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if continue_after_load and player:
 		continue_after_load = false
-		say(load_game(latest_slot()))
-	if player and not get_tree().paused and not dying:
-		_autosave_left -= delta
-		if World.clock.day() != _last_day:
-			if _last_day != -1:
-				_autosave_left = 0.0  # a new day: save
-			_last_day = World.clock.day()
-		if _autosave_left <= 0.0:
-			_autosave_left = 10.0 if not autosave() else float(World.config.autosave_seconds)  # unsafe now: retry soon
+		var pick := continue_path if continue_path != "" else latest_slot()
+		continue_path = ""
+		say(load_game(pick))
 	_message_left -= delta
 	if _message_left <= 0.0:
 		message = ""
@@ -84,8 +132,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		say(load_game())
 
 
-## Saves to the autosave slot if it's safe (no enemy near, HP at least half). Returns true if it saved.
+## Autosave is not built (the game never saves by itself); kept so old callers do nothing.
 func autosave() -> bool:
+	if not AUTOSAVE:
+		return false
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null or dying or player.health.current * 2 < player.health.maximum:
 		return false
@@ -98,28 +148,89 @@ func autosave() -> bool:
 	return true
 
 
-## The player died: a moment of "You died", then the newest save loads (or a fresh start if there's none).
+## The player died: the screen fades to red ("You died"), then YOU choose which of your saves to go back to.
 func player_died() -> void:
 	if dying:
 		return
 	dying = true
 	say(tr("You died."))
+	_fade = CanvasLayer.new()
+	_fade.layer = 90
+	_fade.process_mode = Node.PROCESS_MODE_ALWAYS
+	var red := ColorRect.new()
+	red.color = Color(0.35, 0.0, 0.0, 0.0)
+	red.set_anchors_preset(Control.PRESET_FULL_RECT)
+	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.add_child(red)
+	add_child(_fade)
+	create_tween().tween_property(red, "color:a", 0.75, DEATH_DELAY * 0.9)
 	await get_tree().create_timer(DEATH_DELAY).timeout
-	dying = false
+	choose_after_death()
+
+
+## The death screen: your saves (newest first), or "Start again" when there are none.
+func choose_after_death() -> void:
+	if _chooser:
+		return
+	var saves := list_saves()
+	var extras: Array = [["menu", tr("Quit to menu")]]
+	if saves.is_empty():
+		extras.push_front(["again", tr("Start again")])
+	_chooser = SaveList.new()
+	add_child(_chooser)
+	_chooser.setup(tr("You died"), tr("Choose a save to go back to.") if not saves.is_empty() else tr("You have no saves yet."), saves, extras, false, Color(0, 0, 0, 0.0))
+	_chooser.chosen.connect(after_death.bind(false))
+	_chooser.extra_pressed.connect(func(id: String) -> void:
+		if id == "again":
+			after_death("", true)
+		else:
+			_close_death()
+			get_node("/root/Pause").quit_to_menu())
+	get_tree().paused = true
+
+
+## You picked a save (or "start again"): the death screen goes and the game goes on.
+func after_death(path: String, again: bool) -> void:
+	_close_death()
 	var player := get_tree().get_first_node_in_group("player")
-	var slot := latest_slot()
-	if slot != "":
-		var result := load_game(slot)
-		say(tr("You died. Back to your last save.") if result == tr("Loaded") else result)
-	elif player:
-		player._respawn()
+	if again:
+		if player:
+			player._respawn()
 		say(tr("You died. No save yet: back to the start."))
+		return
+	var result := load_game(path)
+	say(tr("You died. Back to your save.") if result == tr("Loaded") else result)
+
+
+func _close_death() -> void:
+	dying = false
+	if _chooser:
+		_chooser.queue_free()
+		_chooser = null
+	if _fade:
+		_fade.queue_free()
+		_fade = null
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Load from a list: Esc > System > Load, and the title screen. `then` gets the chosen path.
+func open_load_list(parent: Node, then: Callable) -> void:
+	var saves := list_saves()
+	var list := SaveList.new()
+	parent.add_child(list)
+	list.setup(tr("Load game"), tr("You have no saves yet.") if saves.is_empty() else "", saves, [], true, Color(0, 0, 0, 0.55))
+	list.chosen.connect(func(path: String) -> void:
+		list.queue_free()
+		then.call(path))
+	list.cancelled.connect(list.queue_free)
 
 
 ## Returns a short message for the player.
 func save_game(path: String = "") -> String:
 	if path == "":
 		path = quick_slot()
+	Loading.step(tr("Saving your game"), 0.0)  # (a big world takes a few seconds: the screen says so, instead of freezing)
 	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}, "world_settings": Settings.world_state(),
 		"world_builder": WorldGen.BUILDER}
 	var gen := get_tree().get_first_node_in_group("world_gen")
@@ -137,15 +248,19 @@ func save_game(path: String = "") -> String:
 	for npc in get_tree().get_nodes_in_group("npc"):
 		data.characters[npc.name] = npc.save_state()
 	var err := Save.write(path, data)
+	_write_info(path)
 	TerrainCache.save()  # the ground worked out so far goes to disk with the save
+	Loading.done()
 	return tr("Saved") if err == OK else tr("Save FAILED (%s)") % error_string(err)
 
 
 func load_game(path: String = "") -> String:
 	if path == "":
 		path = quick_slot()
+	Loading.step(tr("Loading your game"), 0.0)
 	var data := Save.read(path)
 	if data.has("error"):
+		Loading.done()
 		return tr("Can't load: %s") % tr(data.error)
 	if data.get("world") is Dictionary:
 		World.load_state(data.world)
@@ -177,6 +292,7 @@ func load_game(path: String = "") -> String:
 		player.load_state(data.player)
 		if not same_world:
 			player._respawn()  # (where you stood may be sea or rock now)
+	Loading.done()
 	if not same_world:
 		return tr("Loaded from an older version: the world was rebuilt. You keep yourself (coins, bag, skills, name), back at the start.")
 	return tr("Loaded")

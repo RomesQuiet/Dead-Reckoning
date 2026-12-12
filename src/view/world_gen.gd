@@ -780,7 +780,10 @@ func _process(delta: float) -> void:
 	_living_left -= delta
 	if _living_left <= 0.0:
 		_living_left = LIVING_EVERY
-		live()
+		live(true)
+	if not _living_batches.is_empty():  # (the people's day, a few islands a frame: one big step was a hitch every 10 s)
+		var batch: Array = _living_batches.pop_front()
+		Living.step(batch, _living_ctx[0], _living_ctx[1], _living_rng, _living_ctx[2], politics)
 	_check_left -= delta
 	if _check_left > 0.0:
 		return
@@ -808,7 +811,12 @@ func _process(delta: float) -> void:
 
 ## Everyone on every island lives on (src/sim/living.gd), near or far: frozen people catch up on their
 ## routine first (needs, wages, what they're doing), then meals, debts and meetings are worked out.
-func live() -> void:
+var _living_batches: Array = []  ## groups of people still waiting for their day (live(true))
+var _living_ctx: Array = []
+
+
+## `sliced`: the people's part is spread over the next frames (the game); tests call it plain and get it all at once.
+func live(sliced: bool = false) -> void:
 	var now: float = World.clock.minutes
 	_living_rng.seed = hash([World.world_seed, int(now)])
 	if _living_minutes < 0.0:
@@ -863,12 +871,30 @@ func live() -> void:
 			population.Follow(_row_moves, targets, now)
 			_row_moves = []
 	var by_name := {}
+	var wage := {}
 	for r: Dictionary in ledger.values():
 		by_name[r.name] = r
+		wage[r.name] = Ledger.wage_factor(r)
 	for npc: Node in folk:
-		var r := region_of(npc)
-		npc.wage_factor = Ledger.wage_factor(r) if not r.is_empty() else 1.0
-	Living.step(folk, now, hours, _living_rng, by_name, politics)
+		npc.wage_factor = float(wage.get(npc.island, 1.0))
+	if sliced:
+		_living_batches.clear()  # (a slow frame rate: the last round is dropped, not stacked)
+		var groups := {}
+		for npc: Node in folk:
+			if not groups.has(npc.island):
+				groups[npc.island] = []
+			groups[npc.island].append(npc)
+		var batch: Array = []
+		for g: Array in groups.values():
+			batch.append_array(g)
+			if batch.size() >= 120:
+				_living_batches.append(batch)
+				batch = []
+		if not batch.is_empty():
+			_living_batches.append(batch)
+		_living_ctx = [now, hours, by_name]
+	else:
+		Living.step(folk, now, hours, _living_rng, by_name, politics)
 	if population:
 		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
 		Naval.rob_passing(self, now, _living_rng)  # pirates take ships passing their hideouts, near you or not (ADR-002)
