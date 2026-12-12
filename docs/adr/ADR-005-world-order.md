@@ -100,3 +100,6 @@ Still not built:
 - The great-capture rule works for you too: capture a great pirate or a sea ruler yourself (board and beat them; sinking is not a capture), or your unit captures one, and you take the post above from its least honoured holder. Another officer's great capture can push you down the same way. It needs a post, so it starts at Lieutenant. As for everyone, it needs the holder to have less than twice your honour and never reaches Great Marine Commander.
 - Developer: your unit's victories count "way less" than fights with your unit, and fights alone count "way more"; alone means no unit around at all, not you fighting while it watches. Once you command a unit (numbers are Claude's, `marines.honour_share`): alone x2, with your unit there x1, your unit without you x0.2.
 
+
+### Ships show their real crew (2026-12-12)
+- The people drawn on deck are the crew's real count (small pirates 5-10 on a 20 m sloop, medium 10-25 on a 30 m brig, great 20-75 on a 45 m frigate, sea rulers on the 69 m man-of-war; Marines: lieutenant cutter 20, captain brig 40, vice-admiral warship 200, commander man-of-war 800), up to 14 a ship on show. Merchants 2-5, traffic merchants 1-3, fishers 1-2, patrol boat 4. Only ighters_max (6) fight you at once.

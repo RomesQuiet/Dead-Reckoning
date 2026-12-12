@@ -6,7 +6,7 @@
 			"small": {"label": "Small crew", "share": 0.15, "crew": [5, 10], "power": 20, "bounty": [1000000, 10000000], "ship": "sloop", "known": "local", "at_sea": 0.4, "roam": "home", "growth": 0.004, "officers": 1},
 			"medium": {"label": "Medium crew", "share": 0.075, "crew": [10, 25], "power": 100, "bounty": [10000000, 100000000], "ship": "brig", "known": "visited", "at_sea": 0.5, "roam": "world", "growth": 0.003, "officers": 2},
 			"great": {"label": "Great pirates", "share": 0.02, "crew": [20, 75], "power": 500, "bounty": [100000000, 800000000], "ship": "frigate", "known": "half_boards", "at_sea": 0.5, "roam": "world", "growth": 0.002, "officers": 4},
-			"ruler": {"label": "Sea ruler", "share": 0.0, "crew": [20, 150], "power": 1500, "bounty": [800000000, 6000000000], "ship": "galleon", "known": "all", "at_sea": 0.3, "roam": "world", "growth": 0.001, "officers": 7}
+			"ruler": {"label": "Sea ruler", "share": 0.0, "crew": [20, 150], "power": 1500, "bounty": [800000000, 6000000000], "ship": "man_of_war", "known": "all", "at_sea": 0.3, "roam": "world", "growth": 0.001, "officers": 7}
 		},
 		"order": ["small", "medium", "great", "ruler"],
 		"known_days": 60,

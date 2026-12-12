@@ -85,13 +85,13 @@ func _crew(ship: Node3D) -> void:
 	var gen := _gen()
 	if gen.population == null or gen.population.Busy:
 		return
-	var model := ship.get_node_or_null("Model") as Node3D
-	var long: float = model.get_meta("length") if model and model.has_meta("length") else float(ship.hit_radius()) * 2.0
 	var taken := 0
 	for other: Variant in crews:
 		taken += crews[other].size()
-	# a longer ship has more hands about; never fewer than will fight for her
-	var count := clampi(maxi(int(ship.crew_size()), int(long / 3.0)), 1, MOST)
+	# the people you see are her real crew (ADR-005: small pirates 5-10, Marine lieutenant 20, ...), as many as fit on show;
+	# traders and fishers have the few their data gives. (Only up to `fighters_max` of them fight you at once.)
+	var real: int = int(ship.entry.get("members", ship.entry.get("crew", ship._cls.crew))) if "entry" in ship else 0
+	var count := clampi(maxi(int(ship.crew_size()), real), 1, MOST)
 	count = clampi(mini(count, ALL - taken), 1, MOST)
 	var rows: Array = gen.population.Pick(ship.crew_home(), count * 2, hash([ship.name, "crew"]))  # (the same every time)
 	var people: Array = []
