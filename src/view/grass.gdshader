@@ -1,5 +1,14 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_toon, specular_disabled;
+
+// Vertex colours: Compatibility hands them over as they look; Forward+ wants them converted from sRGB.
+vec3 vcol(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return pow(c, vec3(2.2));
+#endif
+}
 // Grass and wild flowers (src/view/grass_view.gd): the instance colour, darker at the root, swaying in the wind,
 // shrinking away at the far edge. UV.y: 0 root, 1 tip. UV.x 1: a flower's green stem.
 uniform float fade_end = 56.0;
@@ -14,11 +23,11 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = COLOR.rgb;
+	vec3 c = vcol(COLOR.rgb);
 	if (UV.x > 0.5) {
 		c = vec3(0.18, 0.36, 0.12);
 	}
-	ALBEDO = c * mix(0.75, 1.15, UV.y);
+	ALBEDO = c * mix(0.7, 1.0, UV.y);
 	NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz; // lit like the ground under it, both sides
 	ROUGHNESS = 1.0;
 }

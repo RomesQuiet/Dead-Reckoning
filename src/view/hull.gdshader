@@ -6,6 +6,14 @@ render_mode cull_disabled, diffuse_toon, specular_disabled;
 uniform sampler2D planks : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile = 0.35;
 
+// Vertex colours: Compatibility hands them over as they look; Forward+ wants them converted from sRGB.
+vec3 vcol(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return pow(c, vec3(2.2));
+#endif
+}
 varying vec3 lp;
 varying vec3 ln;
 varying float wy;
@@ -28,7 +36,7 @@ void fragment() {
 	vec3 b = pow(abs(ln), vec3(4.0));
 	b /= (b.x + b.y + b.z + 0.00001);
 	vec3 t = texture(planks, lp.zy * tile).rgb * b.x + texture(planks, lp.zx * tile).rgb * b.y + texture(planks, lp.xy * tile).rgb * b.z;
-	vec3 base = COLOR.rgb;
+	vec3 base = vcol(COLOR.rgb);
 	float wet = 1.0 - smoothstep(-0.7, 0.6, wy);
 	float grime = vnoise(lp.zy * 0.9) * 0.6 + vnoise(lp.zy * 4.0 + lp.x) * 0.4;
 	float streak = vnoise(vec2(lp.z * 2.5, lp.y * 0.25));

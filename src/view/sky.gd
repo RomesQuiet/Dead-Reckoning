@@ -23,6 +23,9 @@ var _moon: MeshInstance3D
 var _sun: DirectionalLight3D
 var _env: Environment
 var _cloud_mat: StandardMaterial3D
+static var FORWARD: bool = RenderingServer.get_current_rendering_method() == "forward_plus"  ## (the look was tuned on Compatibility first)
+const AMBIENT_BOOST := 2.0
+const SUN_BOOST := 1.7
 var _wet := 0.0  ## how wet props look (rain darkens them, then they dry)
 var _drift := Vector2.ZERO
 var _cloud_at: Array[Transform3D] = []  ## where each cloud ball sits in the repeating square
@@ -72,6 +75,23 @@ func _ready() -> void:
 		_env.glow_strength = 0.9
 		_env.glow_bloom = 0.04
 		_env.glow_hdr_threshold = 0.9
+		if FORWARD:  # Forward+ only: real ambient occlusion, real light shafts in the air, tone mapping, HDR bloom
+			_env.ssao_enabled = true
+			_env.ssao_radius = 1.6
+			_env.ssao_intensity = 1.3
+			_env.ssao_power = 1.2
+			_env.ssao_detail = 0.6
+			_env.ssil_enabled = false
+			_env.volumetric_fog_enabled = true
+			_env.volumetric_fog_density = 0.0012
+			_env.volumetric_fog_length = 90.0
+			_env.volumetric_fog_albedo = Color(1, 1, 1)
+			_env.volumetric_fog_anisotropy = 0.6
+			_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR  # (filmic and ACES washed the greens out)
+			_env.tonemap_exposure = 1.0
+			_env.adjustment_saturation = 1.16
+			_env.glow_hdr_threshold = 1.0
+			_env.glow_intensity = 0.45
 		_env.adjustment_enabled = true
 		_env.adjustment_contrast = 1.03
 		_env.adjustment_saturation = 1.06
@@ -240,7 +260,7 @@ func apply(now: bool) -> void:
 		sky.ground_horizon_color = horizon
 		sky.ground_bottom_color = horizon * 0.4
 		_env.ambient_light_color = grey.call(l.ambient)
-		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4)
+		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0)
 		_env.fog_light_color = horizon
 		_env.fog_density = float(data.fog_density) * _fog
 		_env.fog_sky_affect = clampf(0.3 * _fog, 0.0, 0.9)
@@ -252,7 +272,7 @@ func apply(now: bool) -> void:
 		# the sun moves in half-degree steps: a shadow map redrawn every frame at a slightly new angle shimmered
 		_sun.rotation = Vector3(-deg_to_rad(snappedf(rad_to_deg(up), 0.5)), deg_to_rad(snappedf(rad_to_deg(round), 0.5)), 0)
 		_sun.light_color = l.sun
-		_sun.light_energy = float(l.energy) * _dim
+		_sun.light_energy = float(l.energy) * _dim * (SUN_BOOST if FORWARD else 1.0)
 		_moon.global_position = stars.global_position + _sun.global_basis.z * 3000.0
 	(stars.multimesh.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey)
 	(_moon.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey * 0.9)

@@ -11,6 +11,14 @@ uniform vec4 stripe : source_color = vec4(0.0);  // a banner's middle band (alph
 uniform vec2 wind = vec2(0.5, 0.0);  // blows-to, length 0..1
 uniform sampler2D weave : source_color, filter_linear_mipmap, repeat_enable;  // sail canvas (UV2 in metres; UV2.x < 0 = a spar or rope on the same mesh)
 uniform bool woven = false;
+// Vertex colours: Compatibility hands them over as they look; Forward+ wants them converted from sRGB.
+vec3 vcol(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return pow(c, vec3(2.2));
+#endif
+}
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -63,7 +71,7 @@ void fragment() {
 	if (textured) {
 		c *= texture(image, UV);
 	} else if (mode == 0) {
-		c *= vec4(COLOR.rgb, 1.0);
+		c *= vec4(vcol(COLOR.rgb), 1.0);
 		if (woven && UV2.x > -0.5) {
 			vec3 w = texture(weave, UV2).rgb;
 			float stain = vnoise(UV2 * 0.45) * 0.5 + vnoise(UV2 * 2.1) * 0.3 + vnoise(UV2 * 9.0) * 0.2;  // sun-bleached and salt-stained
