@@ -41,6 +41,8 @@ func run() -> void:
 		Input.action_press("move_forward")
 		await wait(90)
 		Input.action_release("move_forward")
+		if player.climb.active:  # (walking into a cliff face grabs it: climbing.gd, 2026-12-10) let go and slide
+			player.climb.stop(30.0)
 		var footing := false
 		for i in 3600:  # a long slide down a high mountain takes a while
 			await wait(1)
@@ -48,5 +50,6 @@ func run() -> void:
 				footing = true
 				break
 		if not footing:
-			hung.append("%s %.1f m up" % [str(p.round()), player.global_position.y - ground.height(player.global_position.x, player.global_position.z)])
+			var at := Vector2(player.global_position.x, player.global_position.z)
+			hung.append("%s %.1f m up (moved %.1f m, slope %.0f deg, wall %s, vel %s)" % [str(p.round()), player.global_position.y - ground.height(at.x, at.y), at.distance_to(p), rad_to_deg(atan(player._rise(ground, at).length())), player.is_on_wall(), str(player.velocity.round())])
 	check(hung.is_empty(), "never left hanging on a cliff %s" % str(hung))

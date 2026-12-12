@@ -20,6 +20,8 @@ var _spray_pool: Array[CPUParticles3D] = []
 var _spray_wait := 0.0
 var _wet_wait := 0.0
 var _wash_wait := 0.0
+var _shown_wet := -1.0
+var _shown_on: Node = null
 static var _overlay: ShaderMaterial = null
 
 
@@ -140,6 +142,11 @@ func _show_wet(n: Node3D, w: float, in_water: bool) -> void:
 	if _overlay == null:
 		_overlay = ShaderMaterial.new()
 		_overlay.shader = load("res://src/view/wet.gdshader")
+	var shown: float = n.get_meta("wet_shown", -1.0)
+	if absf(shown - w) < 0.01 and (w > 0.03) == (shown > 0.03):
+		_drip(n, w, in_water)
+		return  # (nothing to change: a body dries over minutes)
+	n.set_meta("wet_shown", w)
 	for m: Node in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		if not mi.get_parent() is Skeleton3D:
@@ -149,6 +156,10 @@ func _show_wet(n: Node3D, w: float, in_water: bool) -> void:
 		mi.material_overlay = _overlay if w > 0.03 else null
 		if w > 0.03:
 			mi.set_instance_shader_parameter("wet", w)
+	_drip(n, w, in_water)
+
+
+func _drip(n: Node3D, w: float, in_water: bool) -> void:
 	var drips := n.get_node_or_null("Drips") as CPUParticles3D
 	var dripping := w > 0.3 and not in_water
 	if drips == null and dripping:
@@ -166,12 +177,12 @@ func _show_wet(n: Node3D, w: float, in_water: bool) -> void:
 		drips.gravity = Vector3(0, -9.8, 0)
 		drips.local_coords = false
 		var q := QuadMesh.new()
-		q.size = Vector2(0.03, 0.06)
+		q.size = Vector2(0.014, 0.07)
 		var dm := StandardMaterial3D.new()
 		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		dm.albedo_color = Color(0.85, 0.93, 1.0, 0.7)
+		dm.albedo_color = Color(0.85, 0.93, 1.0, 0.45)
 		q.material = dm
 		drips.mesh = q
 		drips.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -227,9 +238,13 @@ func _deck_wash(delta: float, player: Node3D) -> void:
 func _wet_decks(dressed: Node) -> void:
 	if dressed == null or DisplayServer.get_name() == "headless":
 		return
-	var hull := load("res://src/view/hull.gdshader")
+	if absf(deck_wet - _shown_wet) < 0.004 and dressed == _shown_on:
+		return  # (unchanged: dries over minutes)
+	_shown_wet = deck_wet
+	_shown_on = dressed
 	var list: Array = dressed.get_meta("hull_meshes", [])
 	if list.is_empty():
+		var hull := load("res://src/view/hull.gdshader")
 		for m: Node in dressed.find_children("*", "MeshInstance3D", true, false):
 			var mat := (m as MeshInstance3D).material_override as ShaderMaterial
 			if mat == null and (m as MeshInstance3D).mesh and (m as MeshInstance3D).mesh.get_surface_count() > 0:

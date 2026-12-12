@@ -13,7 +13,7 @@ func _init() -> void:
 
 
 func run() -> void:
-	await wait(120)
+	await wait(int(OS.get_environment("SETTLE")) if OS.get_environment("SETTLE") != "" else 120)
 	if OS.get_environment("WHERE") == "city":
 		var gen: Node = main.get_node("Generated")
 		var best: Dictionary = {}

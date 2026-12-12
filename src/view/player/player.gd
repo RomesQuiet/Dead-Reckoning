@@ -738,7 +738,8 @@ func _rise(ground: RefCounted, at: Vector2) -> Vector2:
 func _find_footing(ground: RefCounted, from: Vector2) -> void:
 	var best := from
 	var lowest := INF
-	for r in range(1, 31):
+	var radii: Array = range(1, 31) + range(34, 151, 4)  # (a steep pit or crease can be wider than 30 m)
+	for r: int in radii:
 		for k in 16:
 			var p := from + Vector2.from_angle(k * TAU / 16.0) * float(r)
 			var h: float = ground.height(p.x, p.y)
@@ -789,7 +790,7 @@ func _tire_and_breathe(delta: float, surface: float) -> void:
 static func water_flow(at: Vector3) -> Vector2:
 	var tree := Engine.get_main_loop() as SceneTree
 	var world: Node = tree.root.get_node_or_null("World") if tree else null
-	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
+	var gen := _world_gen()
 	var flat := Vector2(at.x, at.z)
 	var push := -WaterSim.slope_at(at) * 9.81 * 0.45  # water runs down the slope of a ripple or wake
 	if gen and gen.get("terrain") and gen.terrain.terrain:
@@ -804,8 +805,7 @@ static func water_flow(at: Vector3) -> Vector2:
 ## The water's surface here: the sea (with its swell, as deep water lets it stand), or a generated island's lake or
 ## river (Terrain.water_at), plus the simulated ripples near you. Characters, bodies and floating things use it too.
 static func water_surface(at: Vector3) -> float:
-	var tree := Engine.get_main_loop() as SceneTree
-	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
+	var gen := _world_gen()
 	var level := WATER_LEVEL
 	if gen and gen.get("terrain") and gen.terrain.terrain:
 		level = gen.terrain.terrain.water_at(at.x, at.z)
@@ -814,10 +814,20 @@ static func water_surface(at: Vector3) -> float:
 	return level + WaterSim.height_at(at)
 
 
+static var _gen_seen: Node = null
+
+
+## The generated world (looked up once, not every call: the water questions are asked thousands of times a second).
+static func _world_gen() -> Node:
+	if _gen_seen == null or not is_instance_valid(_gen_seen) or not _gen_seen.is_inside_tree():
+		var tree := Engine.get_main_loop() as SceneTree
+		_gen_seen = tree.get_first_node_in_group("world_gen") if tree else null
+	return _gen_seen
+
+
 ## How deep the sea is under `at` (for the waves: they rear up over a shelf, lie down on a beach). 60 = open sea.
 static func sea_depth(at: Vector3) -> float:
-	var tree := Engine.get_main_loop() as SceneTree
-	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
+	var gen := _world_gen()
 	if gen and gen.get("terrain") and gen.terrain.terrain:
 		return clampf(WATER_LEVEL - gen.terrain.terrain.height_fast(at.x, at.z), 0.0, 60.0)
 	return 60.0

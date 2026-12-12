@@ -84,14 +84,20 @@ func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
 	var f1: Vector3 = foot[1]
 	var back := (l0 + l1) / 2.0 - (f0 + f1) / 2.0
 	var out := Vector3(back.x, 0, back.z).normalized() * -0.15  # just in front of the water sheet (downstream)
+	var across := l0.distance_to(l1)
+	var length := (l0 + l1).distance_to(f0 + f1) / 2.0
+	var corner := {l0: Vector2(0, 0), l1: Vector2(1, 0), f0: Vector2(0, 1), f1: Vector2(1, 1)}
 	for v: Vector3 in [l0, l1, f0, l1, f1, f0]:
+		var c: Vector2 = corner[v]
 		st.set_normal(out.normalized())
+		st.set_uv(Vector2(c.x * across, c.y * length))  # metres: the streaks keep their size on any fall
+		st.set_uv2(c)
 		st.add_vertex(v + out + Vector3.UP * 0.05)
-	var foam := StandardMaterial3D.new()
-	foam.albedo_color = Color(0.92, 0.96, 1.0, 0.8)
-	foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	foam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	foam.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if _veil_mat == null:
+		_veil_mat = ShaderMaterial.new()
+		_veil_mat.shader = preload("res://src/view/fall_veil.gdshader")
+		_veil_mat.set_shader_parameter("noise_tex", _material.get_shader_parameter("noise_tex"))
+	var foam := _veil_mat
 	var sheet := MeshInstance3D.new()
 	sheet.name = "Fall_%d_%d_%d" % [i, ri, k]
 	sheet.mesh = st.commit()
@@ -134,9 +140,8 @@ func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
 	out_dir = out_dir.normalized()
 	var drop := maxf(lip_mid.y - foot_mid.y, 0.5)
 	var pour := _pour(sheet, l0, l1, foot_mid, out_dir, drop)
-	if pour:
-		sheet.mesh = null  # the falling particles ARE the waterfall (the flat foam sheet stays only where they can't run)
-	falls.append({"lip": lip_mid, "foot": foot_mid, "across": l1 - l0, "out": out_dir, "drop": drop, "power": clampf(drop / 6.0, 0.5, 2.0), "pour": pour})
+	# Close up the falling particles ARE the waterfall; from further than they run, the veil shows it (_process swaps them).
+	falls.append({"lip": lip_mid, "foot": foot_mid, "across": l1 - l0, "out": out_dir, "drop": drop, "power": clampf(drop / 6.0, 0.5, 2.0), "pour": pour, "sheet": sheet, "veil": sheet.mesh})
 
 
 ## A waterfall's falling water as real particles (developer, 2026-12-12: "the water falling from rivers should be
@@ -456,6 +461,7 @@ var _sprays: Array[CPUParticles3D] = []
 ## water_sim.gd churns the pools; fall_push() throws whoever stands or swims under one.
 var falls: Array[Dictionary] = []
 var _spray_wait := 0.0
+var _veil_mat: ShaderMaterial = null
 
 
 func _process(_delta: float) -> void:
@@ -492,6 +498,11 @@ func _process(_delta: float) -> void:
 				var near: bool = (f.foot as Vector3).distance_squared_to(player.global_position) < pour_range * pour_range
 				if pour.get("emitting") != near:
 					pour.set("emitting", near)
+				# the veil goes once the particles have had time to fill the fall (you walked in from pour_range)
+				var close: bool = (f.foot as Vector3).distance_squared_to(player.global_position) < pour_range * pour_range * 0.6
+				var want: Mesh = null if close else f.veil
+				if (f.sheet as MeshInstance3D).mesh != want:
+					(f.sheet as MeshInstance3D).mesh = want
 	_ring_wait -= _delta
 	if _ring_wait <= 0.0:  # the solid ground first; then one distant tile a frame until the rings are full
 		_ring_wait = 0.0 if _ring_step(here) else 0.25  # (tiles build on a worker thread: check each frame while busy)
@@ -898,37 +909,58 @@ func _mesh_from(arrays: Array) -> ArrayMesh:
 
 ## _grid_mesh's vertices, normals, colours as plain arrays: pure CPU work, safe on a worker thread.
 func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float, island: int, origin: Vector2) -> Array:
+	# Each grid point is ONE vertex shared by its quads (an index list says which three make each triangle): six times
+	# fewer vertices for the graphics card and for this code than one per triangle corner, same picture (2026-12-12).
 	var road := _road_field(n, step, origin)  # distance to the nearest street edge per vertex (empty = no street here)
 	var biome: Dictionary = _biomes[island] if island < _biomes.size() else DEFAULT_BIOME
 	var peak: float = 1.5 + float(terrain.islands[island].peak) if island < terrain.islands.size() else 60.0
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var m := n + 1
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var norms := PackedVector3Array()
+	verts.resize(m * m)
+	cols.resize(m * m)
+	uvs.resize(m * m)
+	norms.resize(m * m)
+	var idx := PackedInt32Array()
 	for iz in n:
 		for ix in n:
-			var i := iz * (n + 1) + ix
-			var hs := [heights[i], heights[i + 1], heights[i + n + 1], heights[i + n + 2]]
-			if hs.max() < HIDDEN_BELOW:
+			var i := iz * m + ix
+			if maxf(maxf(heights[i], heights[i + 1]), maxf(heights[i + m], heights[i + m + 1])) < HIDDEN_BELOW:
 				continue
-			var p := [Vector3(ix * step, hs[0] + sink, iz * step), Vector3((ix + 1) * step, hs[1] + sink, iz * step),
-				Vector3(ix * step, hs[2] + sink, (iz + 1) * step), Vector3((ix + 1) * step, hs[3] + sink, (iz + 1) * step)]
-			for v: int in [0, 1, 2, 1, 3, 2]:
-				var x := origin.x + (ix + v % 2) * step
-				var z := origin.y + (iz + (v >> 1)) * step
-				if hs[v] >= 2.2 and _in_town(island, x, z):  # settlements stand on grass, never on grey rock (from above it read as water)
-					st.set_color(_color(2.4, biome, 1000.0, _patches.get_noise_2d(x, z)))
-					st.set_uv(Vector2(1.0, 0.0))
-				else:
-					st.set_color(_color(hs[v], biome, peak, _patches.get_noise_2d(x, z)))
-					st.set_uv(Vector2(_zone(hs[v], biome, peak), 0.0))
-				if not road.is_empty():
-					st.set_uv(Vector2(st_uv_x(road, hs[v], biome, peak, x, z, island), road[(iz + (v >> 1)) * (n + 1) + ix + v % 2]))
-				else:
-					st.set_uv(Vector2(_zone(hs[v], biome, peak), ROAD_NONE))
-				st.add_vertex(p[v])
-	st.generate_normals()
-	var arrays := st.commit_to_arrays()
-	return arrays if (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0 else []
-
+			idx.append_array([i, i + 1, i + m, i + 1, i + m + 1, i + m])
+	if idx.is_empty():
+		return []
+	var two := 2.0 * step
+	for iz in m:
+		for ix in m:
+			var i := iz * m + ix
+			var h := heights[i]
+			var x := origin.x + ix * step
+			var z := origin.y + iz * step
+			verts[i] = Vector3(ix * step, h + sink, iz * step)
+			if h >= 2.2 and _in_town(island, x, z):  # settlements stand on grass, never on grey rock (from above it read as water)
+				cols[i] = _color(2.4, biome, 1000.0, _patches.get_noise_2d(x, z))
+			else:
+				cols[i] = _color(h, biome, peak, _patches.get_noise_2d(x, z))
+			uvs[i] = Vector2(st_uv_x(road, h, biome, peak, x, z, island), road[i]) if not road.is_empty() else Vector2(_zone(h, biome, peak), ROAD_NONE)
+			# the slope from the neighbours on each side (one side at the grid's edge)
+			var hl := heights[i - 1] if ix > 0 else h
+			var hr := heights[i + 1] if ix < n else h
+			var hu := heights[i - m] if iz > 0 else h
+			var hd := heights[i + m] if iz < n else h
+			var dx := two if ix > 0 and ix < n else step
+			var dz := two if iz > 0 and iz < n else step
+			norms[i] = Vector3(-(hr - hl) / dx, 1.0, -(hd - hu) / dz).normalized()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	return arrays
 
 ## --- Streets are the ground itself (developer, 2026-12-12: "for the streets instead of a new object it should be the own terrain with new textures").
 ## UV.y of every ground vertex = metres to the nearest street EDGE (negative = on the street); the ground shader paints

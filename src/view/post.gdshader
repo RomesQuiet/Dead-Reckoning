@@ -21,10 +21,10 @@ void fragment() {
 			float a = float(i) * 0.785398;
 			soft += texture(screen, uv + vec2(cos(a), sin(a) * aspect) * 0.006).rgb;
 		}
-		col = mix(col, soft / 8.0, 0.7 * under);
+		col = mix(col, soft / 8.0, 0.35 * under);
 		float lum0 = dot(col, vec3(0.3, 0.59, 0.11));
 		vec3 water = vec3(0.05, 0.32, 0.36) * (0.45 + 0.9 * (1.0 - SCREEN_UV.y));
-		col = mix(col, water + col * vec3(0.25, 0.6, 0.6), 0.65 * under);
+		col = mix(col, water + col * vec3(0.35, 0.75, 0.75), 0.4 * under);
 		col += vec3(0.6, 0.9, 0.85) * pow(max(1.0 - SCREEN_UV.y * 1.4, 0.0), 3.0) * 0.25 * under * lum0;  // light from above
 	}
 	if (shafts > 0.001) {

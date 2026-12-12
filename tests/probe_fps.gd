@@ -29,12 +29,18 @@ func _measure(label: String, seconds: float = 6.0) -> void:
 	var ticks := Engine.get_physics_frames()
 	var proc := 0.0
 	var phys := 0.0
+	var gpu := 0.0
+	var cpu_draw := 0.0
 	var n := 0
+	var vp := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
 	var started := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - started < int(seconds * 1000.0):
 		await process_frame
 		proc += Performance.get_monitor(Performance.TIME_PROCESS)
 		phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		cpu_draw += RenderingServer.viewport_get_measured_render_time_cpu(vp)
 		n += 1
 	var f := _clock.frames.duplicate()
 	if f.is_empty():
@@ -43,8 +49,8 @@ func _measure(label: String, seconds: float = 6.0) -> void:
 	var total := 0.0
 	for ms: float in f:
 		total += ms
-	print("FPS %-34s %5.1f fps | median %5.1f ms, worst 5%% %6.1f ms, worst %6.0f ms | process %5.1f, physics %5.1f ms | %.1f ticks/frame | %dk tris, %d draws" % [
-		label, 1000.0 * f.size() / total, f[f.size() / 2], f[int(f.size() * 0.95)], f[-1], proc * 1000.0 / n, phys * 1000.0 / n,
+	print("FPS %-34s %5.1f fps | median %5.1f ms, worst 5%% %6.1f ms, worst %6.0f ms | process %5.1f, physics %5.1f, render cpu %5.1f, gpu %5.1f ms | %.1f ticks/frame | %dk tris, %d draws" % [
+		label, 1000.0 * f.size() / total, f[f.size() / 2], f[int(f.size() * 0.95)], f[-1], proc * 1000.0 / n, phys * 1000.0 / n, cpu_draw / n, gpu / n,
 		float(Engine.get_physics_frames() - ticks) / f.size(),
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 
@@ -67,6 +73,24 @@ func run() -> void:
 		settings.values.water = q
 		await create_timer(3.0).timeout
 		await _measure("water %s" % q)
+	# The Forward+ extras one at a time (GPU side).
+	var env: Environment = gen.get_node("Sky").get("_env")
+	if env:
+		for fx: String in ["ssao_enabled", "volumetric_fog_enabled", "glow_enabled", "sdfgi_enabled", "ssil_enabled", "ssr_enabled"]:
+			if env.get(fx):
+				env.set(fx, false)
+				await _measure("no %s" % fx, 4.0)
+				env.set(fx, true)
+	for part: String in ["Grass", "Ambience", "WaterLife"]:
+		var node3: Node = gen.get_node_or_null(part)
+		if node3 and "visible" in node3:
+			node3.visible = false
+			await _measure("%s hidden" % part, 4.0)
+			node3.visible = true
+	for fxl: Node in get_nodes_in_group("post_fx"):
+		fxl.visible = false
+		await _measure("no post effects (shafts, vignette)", 4.0)
+		fxl.visible = true
 	settings.values.shadows = "off"
 	settings.apply()
 	await _measure("no shadows")

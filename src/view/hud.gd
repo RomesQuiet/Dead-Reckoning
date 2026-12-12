@@ -76,7 +76,7 @@ func _ready() -> void:
 	get_parent().add_child.call_deferred(popup)
 
 
-## The alpha tag ("Dead Reckoning · alpha 0.5.0") sits bottom-left: the bottom right belongs to the attack list.
+## The alpha tag ("Dead Reckoning Â· alpha 0.5.0") sits bottom-left: the bottom right belongs to the attack list.
 func _place_tag() -> void:
 	var l: Label = preload("res://src/view/ui_theme.gd").tag(get_parent())
 	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)
@@ -144,9 +144,10 @@ func _process(delta: float) -> void:
 	if SaveGame.data_problems:
 		lines.append(tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size())
 	var strip := "\n".join(lines) + (_debug_text() if World.debug_overlay else "")
-	text = strip
+	if strip != text:  # (setting the text lays the panel out again: only when it changed)
+		text = strip
+		size = Vector2.ZERO  # shrink the panel to its text
 	visible = strip != "" and not _menu_open
-	size = Vector2.ZERO  # shrink the panel to its text
 	var vp := get_viewport().get_visible_rect().size
 	position = Vector2(16, 230) if World.debug_overlay else Vector2((vp.x - size.x) / 2.0, 82.0)
 	var rows: Array[String] = []
@@ -155,9 +156,11 @@ func _process(delta: float) -> void:
 		rows.append("%s  %s" % [_key("interact"), act])
 	if npc:
 		rows.append(tr("%s  Talk (%d nearby)") % [_key("type_message"), talkers.size()])
-	_prompt.text = "\n".join(rows)
+	var prompt_text := "\n".join(rows)
+	if prompt_text != _prompt.text:
+		_prompt.text = prompt_text
+		_prompt.size = Vector2.ZERO
 	_prompt.visible = not rows.is_empty() and not get_tree().paused and not _menu_open
-	_prompt.size = Vector2.ZERO
 
 
 ## The game menu hides the whole HUD behind its book.

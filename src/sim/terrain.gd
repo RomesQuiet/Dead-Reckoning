@@ -288,7 +288,36 @@ func _carve(i: int, isl: Dictionary, x: float, z: float, h: float, in_town := 0.
 			var edge := float(rv.surface) + 0.15
 			var f := smoothstep(half, half + bank, rv.dist)
 			h = lerpf(edge, h, f) if h > edge else lerpf(edge + 0.3, h, f * f)
+		if rv.dist >= half and rv.dist < INF:
+			h = maxf(h, _other_banks(i, isl, x, z, h, bank))
 	return h
+
+
+## Two channels side by side at different levels (a river passing a lower one, or itself further down): the lower
+## one's banks must not cut away the higher one's. The highest bank any river nearby needs here (-INF = none).
+func _other_banks(i: int, isl: Dictionary, x: float, z: float, h: float, bank: float) -> float:
+	var list: Array = _river_cells[i].get(Vector2i(floori(x / CELL), floori(z / CELL)), [])
+	var need := -INF
+	if list.size() < 2:
+		return need
+	var p := Vector2(x, z)
+	var rivers: Array = isl.rivers
+	for e: Array in list:
+		var pts: Array = rivers[e[0]].pts
+		var pa: Array = pts[e[1]]
+		var pb: Array = pts[e[1] + 1]
+		var a := Vector2(pa[0], pa[1])
+		var ab := Vector2(pb[0], pb[1]) - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+		var dist := p.distance_to(a + ab * t)
+		var half := lerpf(float(pa[3]), float(pb[3]), t) * 0.5
+		if dist < half or dist >= half + bank:
+			continue
+		var edge := lerpf(float(pa[2]), float(pb[2]), t) + 0.15
+		if edge > h:
+			var f := smoothstep(half, half + bank, dist)
+			need = maxf(need, lerpf(edge + 0.3, h, f * f))
+	return need
 
 
 ## Where the water's surface is here: the sea (WATER_LEVEL), or a lake's or river's if you're in one. Swimming,
@@ -476,8 +505,9 @@ static func is_fall(a: Array, b: Array) -> bool:
 func _lake_at(i: int, isl: Dictionary, p: Vector2, r: float) -> Dictionary:
 	var low := INF
 	for k in 16:
-		var q := p + Vector2.from_angle(TAU * k / 16.0) * r
-		low = minf(low, _ground(i, isl, q.x, q.y))
+		for reach: float in [1.0, 1.35]:  # (and a little beyond: a lake on a ledge of a hillside spills over its rim)
+			var q := p + Vector2.from_angle(TAU * k / 16.0) * r * reach
+			low = minf(low, _ground(i, isl, q.x, q.y))
 	var level := low - 0.5
 	if level < _ground(i, isl, p.x, p.y) - 6.0 or level < 2.0:
 		return {}  # the ground falls away on some side (or it's the beach): no bowl to hold it

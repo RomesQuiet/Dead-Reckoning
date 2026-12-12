@@ -123,7 +123,7 @@ func _fill() -> void:
 	var start := Time.get_ticks_usec()
 	var near_land := _islands_near(ground)
 	while Time.get_ticks_usec() - start < FILL_BUDGET_USEC or not near_land:
-		var want: PackedInt32Array = bridge.Wanted(256 if near_land else 4096)
+		var want: PackedInt32Array = bridge.Wanted(48 if near_land else 4096)  # (small batches near land: the time budget holds)
 		if want.is_empty():
 			break
 		var n := want.size() / 3

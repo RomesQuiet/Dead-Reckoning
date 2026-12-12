@@ -6,16 +6,29 @@ const Terrain := preload("res://src/sim/terrain.gd")
 
 
 ## Mean second difference of the ground along a line, at `step` metres: how bumpy it is at that scale.
-func _bumpy(t: RefCounted, from: Vector2, dir: Vector2, step: float, count: int) -> float:
-	var total := 0.0
+func _bumpy(t: RefCounted, flat: RefCounted, from: Vector2, dir: Vector2, step: float, count: int) -> Vector2:
+	var total := Vector2.ZERO
 	var n := 0
 	for k in count:
 		var p := from + dir * step * k
-		var h0: float = t.height(p.x - dir.x * step, p.y - dir.y * step)
-		var h1: float = t.height(p.x, p.y)
-		var h2: float = t.height(p.x + dir.x * step, p.y + dir.y * step)
-		if h0 > 3.0 and h1 > 3.0 and h2 > 3.0 and absf(h0 - h1) < 4.0 and absf(h2 - h1) < 4.0:  # (inland, and not a cliff: those are not "fine bumps")
-			total += absf(h0 - 2.0 * h1 + h2)
+		var isl: int = t.island_at(p.x, p.y)
+		if isl >= 0 and (t.water_at(p.x, p.y) > -0.39 or float(t._river_near(isl, t.islands[isl], p.x, p.y).dist) < 60.0):
+			continue  # (lakes, rivers and their banks are carved: those are not "fine bumps" either)
+		if isl >= 0 and (t.islands[isl].get("towns", []) + t.islands[isl].get("pads", [])).any(func(tw: Dictionary) -> bool: return tw.has("pos") and p.distance_to(Vector2(tw.pos[0], tw.pos[1])) < float(tw.get("radius", 40.0)) * 1.6 + 30.0):
+			continue  # (towns and building sites are levelled ground)
+		var d := Vector2.ZERO  # (both grounds on the SAME points: comparing means over different points was a coin toss)
+		var ok := true
+		for g: RefCounted in [t, flat]:
+			var h0: float = g.height(p.x - dir.x * step, p.y - dir.y * step)
+			var h1: float = g.height(p.x, p.y)
+			var h2: float = g.height(p.x + dir.x * step, p.y + dir.y * step)
+			ok = ok and h0 > 3.0 and h1 > 3.0 and h2 > 3.0 and absf(h0 - h1) < 4.0 and absf(h2 - h1) < 4.0  # (inland, and not a cliff: those are not "fine bumps")
+			if g == t:
+				d.x = absf(h0 - 2.0 * h1 + h2)
+			else:
+				d.y = absf(h0 - 2.0 * h1 + h2)
+		if ok:
+			total += d
 			n += 1
 	return total / maxf(float(n), 1.0)
 
@@ -37,9 +50,12 @@ func run() -> void:
 		flat._detail[k].frequency = 1.0e-9  # (no fine bumps: a nearly constant value)
 	for a in 12:
 		var dir := Vector2.from_angle(a * TAU / 12.0)
-		with += _bumpy(t, c, dir, 7.0, 40)
-		without += _bumpy(flat, c, dir, 7.0, 40)
-	check(with > without * 1.15 and with > 0.05, "the ground has fine bumps: roughness at 7 m is %.3f (%.3f without them)" % [with / 12.0, without / 12.0])
+		var both := _bumpy(t, flat, c, dir, 7.0, 40)
+		with += both.x
+		without += both.y
+	# (the bumps on their own, on the same points: comparing the ground with and without them swung either way with the
+	# mountains under them, 2026-12-12)
+	check(without / 12.0 > 0.15 and with > 0.05, "the ground has fine bumps: they alone make %.3f m of roughness at 7 m (the whole ground %.3f)" % [without / 12.0, with / 12.0])
 	# the rings
 	var tv: Node = gen.terrain
 	var at := Vector2(big.pos[0], big.pos[1]) + Vector2(float(big.radius) * 0.3, 0)

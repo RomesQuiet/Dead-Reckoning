@@ -256,7 +256,7 @@ func _physics_process(delta: float) -> void:
 		ensure_model()  # (woken some other way than world_gen: crew, getting up, a test)
 	if global_position.y < -65.0:
 		global_position = _home
-	var surface: float = Player.water_surface(global_position) if global_position.y < 200.0 else -INF
+	var surface: float = _surface_here()
 	swimming = global_position.y < surface - ((0.2 if knocked_out else 1.1) if swimming else 1.3)  # deep water: they float (chest deep), like you; a body floats at the top
 	if swimming:
 		velocity.y = clampf((surface - (0.35 if knocked_out else 1.3) - global_position.y) * 5.0, -3.0, 3.0)  # (out cold or dead: the body floats at the top)
@@ -326,6 +326,21 @@ func _physics_process(delta: float) -> void:
 
 
 var _life: BodyLife
+var _dry_at := Vector3.INF  ## where they last stood on dry ground (the water check is skipped until they move off it)
+
+
+## The water's surface under them (-INF: certainly dry). Someone standing on dry ground stays dry until they walk
+## 2 m: the surface (lakes, rivers, swell, ripples) is the dear question in a crowd, asked 60 times a second each.
+func _surface_here() -> float:
+	var p := global_position
+	if p.y >= 200.0:
+		return -INF
+	if not swimming and is_on_floor() and _flat(p - _dry_at).length_squared() < 4.0 and absf(p.y - _dry_at.y) < 0.5:
+		return -INF
+	var s := Player.water_surface(p)
+	_dry_at = p if not swimming and is_on_floor() and p.y > s + 0.6 else Vector3.INF
+	return s
+
 
 
 func _animate() -> void:
@@ -1523,7 +1538,7 @@ func _update_label() -> void:
 			parts.append(", ".join(known.map(func(f: String) -> String: return tr(f))))
 		if health.current < health.maximum or knocked_out:
 			parts.append(tr("dead") if dead else (tr("knocked out") if knocked_out else "%d/%d" % [health.current, health.maximum]))
-		_label.text = "  ·  ".join(parts)
+		_label.text = "  Â·  ".join(parts)
 		return
 	if has_meta("unit") and health.current == health.maximum and not knocked_out:  # an officer at ease: rank and name only
 		_label.text = display_name

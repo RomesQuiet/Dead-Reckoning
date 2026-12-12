@@ -39,10 +39,13 @@ func _process(_dt: float) -> void:
 ## soft and blue-green, and the fog closes in to a few metres (put back as it was when you come up).
 var under := 0.0
 var _kept_fog := []
+var _player_script: GDScript = null
 
 
 func _underwater(cam: Camera3D, dt: float) -> void:
-	var surface: float = load("res://src/view/player/player.gd").water_surface(cam.global_position)
+	if _player_script == null:
+		_player_script = load("res://src/view/player/player.gd")
+	var surface: float = _player_script.water_surface(cam.global_position)
 	var want := 1.0 if cam.global_position.y < surface - 0.05 else 0.0
 	under = move_toward(under, want, dt * 6.0)
 	_mat.set_shader_parameter("under", under)
@@ -53,7 +56,7 @@ func _underwater(cam: Camera3D, dt: float) -> void:
 		_kept_fog = [env.fog_enabled, env.fog_density, env.fog_light_color, env.fog_sky_affect]
 	if want > 0.0:
 		env.fog_enabled = true
-		env.fog_density = 0.09
+		env.fog_density = 0.05  # clear close by, gone by ~40 m
 		env.fog_light_color = Color(0.06, 0.3, 0.33)
 		env.fog_sky_affect = 1.0
 	elif not _kept_fog.is_empty():

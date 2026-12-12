@@ -167,14 +167,20 @@ func _physics_process(delta: float) -> void:
 		velocity += side * wind.dot(Vector2(side.x, side.z)) * 0.05 * absf(_speed)
 	var carried := Vector3(drift.x, 0.0, drift.y) if driver != null or holding else Vector3.ZERO  # (nobody aboard and not running on: she lies at anchor)
 	velocity += carried  # the current carries the hull (and everyone aboard) along
+	var was_at := global_position
 	move_and_slide()
-	# Hitting land/characters costs speed instead of keeping full throttle; hard hits damage the hull.
-	_speed = (get_real_velocity() - carried).dot(-global_basis.z)  # (speed through the water: the current is not her own way)
+	global_position.y = _float_height  # collisions must never lift or sink the boat
+	# Hitting land/characters costs speed instead of keeping full throttle; hard hits damage the hull. The speed is how far
+	# she really went this step (pushed up a beach and dropped back to the water, she went nowhere, whatever the slide said).
+	var went := (global_position - was_at) / maxf(delta, 0.0001)
+	went.y = 0.0
+	_speed = (went - carried).dot(-global_basis.z)  # (speed through the water: the current is not her own way)
+	if get_slide_collision_count() > 0 and absf(went.dot(-global_basis.z)) < absf(_speed):
+		_speed = went.dot(-global_basis.z)  # aground or against a hull: the water running past is not way on her
 	if driver and driver.get("sailed") != null:
 		driver.sailed += absf(_speed) * delta  # experience: every metre sailed makes you a better navigator
 	if get_slide_collision_count() > 0:
 		take_damage(Sailing.crash_damage(stats, speed_before - absf(_speed)))
-	global_position.y = _float_height  # collisions must never lift or sink the boat
 
 	var flat := Vector2(global_position.x, global_position.z)
 	_storm(flat, delta)

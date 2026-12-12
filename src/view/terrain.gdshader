@@ -93,6 +93,16 @@ void fragment() {
 	}
 	color *= mix(0.55, 1.0, smoothstep(-0.3, 0.55, wpos.y)) + 0.45 * (1.0 - step(-0.5, wpos.y)); // wet sand at the tide line
 	color *= (0.84 + 0.32 * wide) * (0.9 + 0.2 * fine);
+	// Under the sea: light focused by the moving surface makes bright wavering lines on the floor (caustics),
+	// strongest a metre or two down and fading with depth.
+	if (wpos.y < -0.55) {
+		float d = -0.4 - wpos.y;
+		vec2 cp = wpos.xz * 0.21;
+		float c1 = texture(noise_tex, cp + vec2(TIME * 0.021, TIME * 0.013)).r;
+		float c2 = texture(noise_tex, cp * 1.37 + vec2(-TIME * 0.017, TIME * 0.024) + vec2(0.31, 0.77)).r;
+		float caust = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 5.0);
+		color *= 1.0 + caust * 0.9 * smoothstep(0.15, 1.2, d) * exp(-d * 0.11);
+	}
 	// sunlit rolling light and shade, a little saturation (the ground was the dull part of the picture)
 	float lum = dot(color, vec3(0.3, 0.59, 0.11));
 	color = mix(vec3(lum), color, 1.18);
