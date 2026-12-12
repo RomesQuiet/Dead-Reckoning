@@ -71,6 +71,7 @@ static func weave_texture() -> ImageTexture:
 
 static func blow(now: Vector2) -> void:
 	wind = now
+	RenderingServer.global_shader_parameter_set("wind", now)  # (trees and plants sway to the same wind)
 	for i in range(_all.size() - 1, -1, -1):
 		var m: ShaderMaterial = _all[i].get_ref()
 		if m:

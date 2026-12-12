@@ -253,6 +253,10 @@ static func _build(c: Dictionary, length: float, paint: Dictionary, gun_decks: i
 	var sails: Array = []
 	var cloth := Color(paint.sail)
 	var masts: Array = c.masts
+	var heads := SurfaceTool.new()  # headsails are canvas too: their own mesh, so they get the cloth shader, not the wood one
+	heads.begin(Mesh.PRIMITIVE_TRIANGLES)
+	heads.set_smooth_group(-1)
+	var head_count := 0
 	for m in masts.size():
 		var u := float(masts[m][0])
 		var rig: String = masts[m][2]
@@ -322,7 +326,10 @@ static func _build(c: Dictionary, length: float, paint: Dictionary, gun_decks: i
 				var tack := bow.lerp(sprit, 1.0 - j * 0.42)
 				var head := foot.lerp(top, 0.82 - j * 0.14)
 				var clew := Vector3(half_beam * 0.25, float(c.deck) + float(c.rail) + 0.4, z - length * (0.05 + j * 0.07))
-				_sail(st, tack, head, clew, clew.lerp(tack, 0.97), Vector3(length * 0.025, 0, 0), cloth.darkened(0.05), patched)
+				_sail(heads, tack, head, clew, clew.lerp(tack, 0.97), Vector3(length * 0.025, 0, 0), cloth.darkened(0.05), patched)
+				head_count += 1
+	if head_count > 0:
+		sails.append({"mesh": heads.commit(), "at": Vector3.ZERO, "swing": 0.0})
 	st.generate_normals()
 	for s: Dictionary in sails:
 		var again := SurfaceTool.new()

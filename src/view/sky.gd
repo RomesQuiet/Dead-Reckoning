@@ -92,6 +92,8 @@ func _ready() -> void:
 			_env.adjustment_saturation = 1.16
 			_env.glow_hdr_threshold = 1.0
 			_env.glow_intensity = 0.45
+			_env.fog_height = 8.0  # a low morning mist that thins with height
+			_env.fog_height_density = 0.006
 		_env.adjustment_enabled = true
 		_env.adjustment_contrast = 1.03
 		_env.adjustment_saturation = 1.06

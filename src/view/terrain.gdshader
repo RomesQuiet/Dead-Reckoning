@@ -11,7 +11,14 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap; // grey noise
 uniform float tiles_per_m = 0.4;
 uniform float near_cut = 0.0; // the rough far copies are not drawn this close: they poke above the real ground, with nothing to stand on
 uniform vec3 boost = vec3(1.8, 3.0, 3.0); // 1 / each texture's mean brightness (sand, grass, rock): only the grain is used, the biome colour sets the hue
-varying vec3 wpos;
+// Vertex colours: Compatibility hands them over as they look; Forward+ wants them converted from sRGB.
+vec3 vcol(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return pow(c, vec3(2.2));
+#endif
+}varying vec3 wpos;
 varying vec3 wnor;
 
 void vertex() {
@@ -49,7 +56,8 @@ void fragment() {
 		tex += tri(rock_tex, wpos, tiles_per_m * 0.6) * boost.z * wr;
 	}
 	float grain = dot(tex, vec3(0.333)); // texture as brightness only
-	vec3 color = grain * COLOR.rgb;
+	vec3 biome = vcol(COLOR.rgb) * 1.35;  // (Forward+: the converted colours are darker than the Compatibility ones the biomes were picked in)
+	vec3 color = grain * biome;
 
 	float wide = texture(noise_tex, wpos.xz * 0.0031).r; // ~300 m: whole meadows lighter or darker
 	float patch = texture(noise_tex, wpos.xz * 0.017 + vec2(0.37, 0.11)).r; // ~60 m: bare earth
@@ -58,17 +66,20 @@ void fragment() {
 	float earth = smoothstep(0.58, 0.72, patch + (fine - 0.5) * 0.3) * wg;
 	if (earth > 0.01) {
 		float pebble = dot(tri(gravel_tex, wpos, tiles_per_m * 0.8), vec3(0.333)) * 2.2;
-		color = mix(color, pebble * mix(COLOR.rgb, vec3(0.30, 0.21, 0.13), 0.7), earth * 0.8);
+		color = mix(color, pebble * mix(biome, vec3(0.30, 0.21, 0.13), 0.7), earth * 0.8);
 	}
 
 	float steep = (1.0 - smoothstep(0.68, 0.84, wnor.y + (fine - 0.5) * 0.12)) * (1.0 - ws);
 	if (steep > 0.01) {
 		float stone = dot(tri(rock_tex, wpos, tiles_per_m * 0.6), vec3(0.333)) * boost.z;
-		color = mix(color, stone * mix(vec3(0.30, 0.27, 0.24), COLOR.rgb, 0.3), steep);
+		color = mix(color, stone * mix(vec3(0.30, 0.27, 0.24), biome, 0.3), steep);
 	}
 
 	color *= mix(0.55, 1.0, smoothstep(-0.3, 0.55, wpos.y)) + 0.45 * (1.0 - step(-0.5, wpos.y)); // wet sand at the tide line
 	color *= (0.84 + 0.32 * wide) * (0.9 + 0.2 * fine);
+	// sunlit rolling light and shade, a little saturation (the ground was the dull part of the picture)
+	float lum = dot(color, vec3(0.3, 0.59, 0.11));
+	color = mix(vec3(lum), color, 1.18);
 	ALBEDO = color;
 	ROUGHNESS = 1.0;
 }

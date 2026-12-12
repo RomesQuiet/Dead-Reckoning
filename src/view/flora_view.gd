@@ -25,7 +25,7 @@ const KINDS := {
 }
 
 static var _meshes := {}
-static var _material: StandardMaterial3D
+static var _material: ShaderMaterial
 
 
 ## Adds the plants (world coordinates) to `body`, a StaticBody3D at (origin.x, 0, origin.y).
@@ -114,10 +114,8 @@ static func _mesh(kind: String, recolor: String) -> ArrayMesh:
 	return mesh
 
 
-static func material() -> StandardMaterial3D:
+static func material() -> ShaderMaterial:
 	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED  # matte (see CLAUDE.md lighting gotchas)
+		_material = ShaderMaterial.new()  # flora.gdshader: matte, vertex-coloured, swaying in the wind
+		_material.shader = preload("res://src/view/flora.gdshader")
 	return _material

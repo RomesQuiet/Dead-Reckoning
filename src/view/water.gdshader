@@ -3,7 +3,7 @@ shader_type spatial;
 // Only water at sea level near the camera is lifted: rivers, lakes and the far ring stay flat.
 // Colour comes from how much water you look through (shallows turquoise, the deep navy), foam from the shore,
 // from the tops of the swells and from patches the wind drags along; small ripples catch the sun.
-render_mode blend_mix, cull_disabled, specular_schlick_ggx;
+render_mode blend_mix, cull_disabled, specular_schlick_ggx, depth_draw_always;
 
 uniform vec4 water_color : source_color = vec4(0.04, 0.27, 0.47, 0.9);  // deep
 uniform vec4 shallow_color : source_color = vec4(0.16, 0.66, 0.66, 0.35);  // over sand: you see the floor
@@ -13,6 +13,7 @@ uniform vec3 sky_color : source_color = vec3(0.62, 0.78, 0.93);  // what it mirr
 uniform vec4 waves[4];  // (kx, kz, amplitude, phase)
 uniform float pattern = 1.0;  // the fixed light patches that let you judge your speed (0 on the far ring)
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
+uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;  // what lies under the surface, bent by the ripples
 
 varying vec3 at;  // world position
 varying float lift;
@@ -93,8 +94,19 @@ void fragment() {
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	c.rgb = mix(c.rgb, sky_color, fresnel * 0.65);
 
-	ALBEDO = mix(c.rgb, foam_color, foam);
-	ALPHA = max(mix(c.a, 1.0, fresnel * 0.7), foam);
+	// Refraction: the sea floor / hull below is seen through the water, bent by the slope, and absorbed with depth.
+	vec2 bend = n.xz * 0.035 * clamp(depth * 0.4, 0.0, 1.0) * near;
+	vec3 under = textureLod(screen_tex, clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999)), 0.0).rgb;
+	float absorb = mix(shallow_color.a, water_color.a, 1.0 - exp(-depth * 0.22));
+	vec3 seen = mix(under * mix(vec3(1.0), shallow_color.rgb * 1.6, 0.45), c.rgb, clamp(absorb, 0.0, 1.0));
+	// Sun glitter: bright flecks where a ripple faces the sun (the sun's direction is the first directional light)
+	float glint = 0.0;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	glint = pow(clamp(dot(reflect(-VIEW, NORMAL), normalize((VIEW_MATRIX * vec4(0.35, 0.8, 0.3, 0.0)).xyz)), 0.0, 1.0), 220.0) * near * 2.0;
+#endif
+	ALBEDO = mix(seen, foam_color, foam);
+	EMISSION = vec3(1.0, 0.95, 0.8) * glint * (1.0 - foam);
+	ALPHA = 1.0;
 	ROUGHNESS = mix(0.12, 0.9, foam);
 	SPECULAR = 0.6;
 }
