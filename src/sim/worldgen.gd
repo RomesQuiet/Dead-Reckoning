@@ -458,6 +458,27 @@ static func _river_through(island: Dictionary, town: Dictionary, plan: Dictionar
 				var to: Vector2 = x + along * span / 2.0
 				bridges.append({"type": "bridge", "name": "Bridge%s_%d_%d" % [tag, ri, bridges.size()], "from": [from.x, from.y], "to": [to.x, to.y],
 					"width": float(st.width) + 1.0, "y": y, "street": st.get("street", "")})
+		if bridges.is_empty():  # no street happens to cross it: a footbridge at the river's nearest point to the square (a town split in two needs one)
+			var best := INF
+			var at := Vector2.ZERO
+			var flow := Vector2.RIGHT
+			var half := 1.0
+			var water := 0.0
+			for k in pts.size() - 1:
+				var a := Vector2(pts[k][0], pts[k][1])
+				var b := Vector2(pts[k + 1][0], pts[k + 1][1])
+				var q := Geometry2D.get_closest_point_to_segment(c, a, b)
+				if c.distance_to(q) < best:
+					best = c.distance_to(q)
+					at = q
+					flow = (b - a).normalized()
+					half = maxf(float(pts[k][3]), float(pts[k + 1][3])) * 0.5 + Terrain.TOWN_BANK
+					water = lerpf(float(pts[k][2]), float(pts[k + 1][2]), a.distance_to(q) / maxf(a.distance_to(b), 0.01))
+			if best < INF:
+				var across := flow.orthogonal()
+				var span := half * 2.0 + 2.0
+				bridges.append({"type": "bridge", "name": "Bridge%s_%d_0" % [tag, ri], "from": [(at - across * span / 2.0).x, (at - across * span / 2.0).y],
+					"to": [(at + across * span / 2.0).x, (at + across * span / 2.0).y], "width": 2.5, "y": water + 1.4, "street": ""})  # (the deck 1.4 m over THIS water: the ground there is not the town's flat)
 		plan.streets.append_array(bridges)
 	town.rivers_through = through
 
