@@ -161,3 +161,9 @@ Start a NEW world. See: a town square bench in the day/evening (people sit, chat
 - SeaRoute.plan/timing take a Vector2 (one wind, old) or minutes (weather grid 4 km, rebuilt per 3 game hours; router.climate_seed set in world_gen). World.weather_for(minutes) picks. Costs use speed made good along a leg incl. current.
 - river.gdshader (streaks run downstream), splash.gd (entry/cannonball splashes), lamps 16 real lights on Forward+, chunk step 1 m.
 - Tests: test_sea_climate (new), test_water (flow), test_sailing (drift), test_sea_route/test_traffic/test_sky still pass. Not checked visually: splashes, wave turning at sea.
+
+## 1.0.4-alpha (2026-12-12)
+- Streets = ground paint: terrain_view.set_streets(world.props) -> _road_field (UV.y = metres to the street edge, 9 = none) -> terrain.gdshader. island_builder no longer builds town path planes. Chunk STEP 0.8, Mid ring 3 m.
+- Storms: SeaClimate.storm_at, World.storm; world_gen._sea sea state = open_water * (wind + storm*4.8); sky forces rain in storms; water.gdshader Gerstner crests; boat.gd storm drag (small hulls, head seas); floating.gd fits a plane on 7x3 points.
+- Rivers: terrain_view._river_surface (fine smoothed mesh; KEEP the custom_aabb tight: a huge box quantised the vertices away) + river.gdshader (waves travel with the flow, rapids, bank foam, depth).
+- Tests: test_sea_climate (storms, hull balance), test_water, test_towns pass. Open: swimmers in storm seas, wading push, lakes.

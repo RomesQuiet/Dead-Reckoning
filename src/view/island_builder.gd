@@ -408,9 +408,12 @@ func _path(p: Dictionary) -> void:
 	node.position = (a + b) / 2.0
 	node.rotation.y = atan2(b.x - a.x, b.z - a.z)
 	node.rotation.x = -atan2(b.y - a.y, Vector2(b.x - a.x, b.z - a.z).length())
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(p.width, a.distance_to(b))
-	_mesh(node, plane, Vector3(0, 0.05, 0), p.get("color", "#a8865a"), "Ground054")  # no collision: it's paint on the grass
+	if p.has("town"):
+		pass  # a town street is painted on the terrain itself now (terrain_view.set_streets + terrain.gdshader)
+	else:  # (any other path stays a flat object)
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(p.width, a.distance_to(b))
+		_mesh(node, plane, Vector3(0, 0.05, 0), p.get("color", "#a8865a"), "Ground054")
 	if p.has("street"):
 		node.name = p.name
 		node.set_meta("street", p.street)

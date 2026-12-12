@@ -75,6 +75,22 @@ void fragment() {
 		color = mix(color, stone * mix(vec3(0.30, 0.27, 0.24), biome, 0.3), steep);
 	}
 
+	// Streets are the ground itself: UV.y = metres to the nearest street edge (< 0 = on it, 9 = none near).
+	// The edge wanders (noise), the verge is trampled, the middle is packed earth with patches of cobbles and stains.
+	if (UV.y < 3.5) {
+		float jit = (texture(noise_tex, wpos.xz * 0.33).r - 0.5) * 1.5 + (fine - 0.5) * 0.7 + (patch - 0.5) * 0.8;
+		float road = 1.0 - smoothstep(-0.3, 0.5, UV.y + jit);
+		float worn = 1.0 - smoothstep(0.0, 2.4, UV.y + jit * 1.6);
+		float cobble = smoothstep(0.46, 0.64, texture(noise_tex, wpos.xz * 0.05 + vec2(0.7, 0.2)).r + (fine - 0.5) * 0.25);
+		float stain = smoothstep(0.55, 0.8, texture(noise_tex, wpos.xz * 0.09 + vec2(0.1, 0.6)).r);
+		float g_earth = dot(tri(gravel_tex, wpos, tiles_per_m * 1.1), vec3(0.333)) * 2.2;
+		float g_stone = dot(tri(rock_tex, wpos, tiles_per_m * 1.9), vec3(0.333)) * boost.z;
+		vec3 earth_c = g_earth * mix(vec3(0.66, 0.54, 0.38), biome * 1.5, 0.15);
+		vec3 stone_c = g_stone * vec3(0.5, 0.47, 0.43);
+		vec3 roadcol = mix(earth_c, stone_c, cobble * 0.75) * (0.82 + 0.36 * fine) * (1.0 - 0.28 * stain);
+		color = mix(color, color * 0.78 + earth_c * 0.2, worn * 0.5);
+		color = mix(color, roadcol, road);
+	}
 	color *= mix(0.55, 1.0, smoothstep(-0.3, 0.55, wpos.y)) + 0.45 * (1.0 - step(-0.5, wpos.y)); // wet sand at the tide line
 	color *= (0.84 + 0.32 * wide) * (0.9 + 0.2 * fine);
 	// sunlit rolling light and shade, a little saturation (the ground was the dull part of the picture)

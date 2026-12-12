@@ -50,6 +50,13 @@ void vertex() {
 		h += waves[i].z * sin(waves[i].x * world.x + waves[i].y * world.z + waves[i].w);
 		full += waves[i].z;
 	}
+	// Gerstner crests: the water also moves sideways toward the crests, so a big sea has sharp tops and wide troughs
+	vec2 push = vec2(0.0);
+	for (int i = 0; i < 4; i++) {
+		float a = waves[i].x * world.x + waves[i].y * world.z + waves[i].w;
+		push += normalize(waves[i].xy) * waves[i].z * 0.9 * cos(a) * min(waves[i].z * 6.0, 1.0);
+	}
+	VERTEX.xz += push * fade;
 	VERTEX.y += h * fade;
 	lift = clamp(h / full, -1.0, 1.0) * fade * min(full * 2.0, 1.0);
 	rough = clamp(full * 1.4, 0.0, 1.0) * fade;

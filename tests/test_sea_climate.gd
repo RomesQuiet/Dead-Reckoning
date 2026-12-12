@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 ## Pure test of src/sim/sea_climate.gd + the weather-aware sea routes (developer 2026-12-12: real currents, many wind directions).
 const Climate := preload("res://src/sim/sea_climate.gd")
 const SeaRoute := preload("res://src/sim/sea_route.gd")
@@ -68,5 +68,51 @@ func _initialize() -> void:
 		var against := r._cost(q2 + along, q2)
 		best_gain = maxf(best_gain, absf(against - with_it))
 	_check(best_gain > 100.0, "a leg costs less with the current than against it (best gap %.0f)" % best_gain)
+	# 4. Storms: a tenth or so of the sea, a gale inside, and a sea state that builds big waves.
+	var inside := 0
+	var gale_ok := true
+	for i in 600:
+		var q := Vector2(float(hash([i, 7]) % 180000) - 90000.0, float(hash([i, 8]) % 180000) - 90000.0)
+		var st := Climate.storm_at(seed, q, 2000.0)
+		if st > 0.5:
+			inside += 1
+			if Climate.wind_at(seed, q, 2000.0).length() < 0.78:
+				gale_ok = false
+	_check(inside >= 12 and inside <= 220, "storms cover part of the open sea, not all of it (%d of 600 spots)" % inside)
+	_check(gale_ok, "inside a storm the wind is a gale")
+	var Waves := load("res://src/sim/waves.gd")
+	Waves.state = 6.0
+	var big: Array[Vector4] = Waves.uniforms(5.0)
+	var tallest := 0.0
+	for i in 400:
+		tallest = maxf(tallest, absf(Waves.height(float(i) * 7.3, float(i) * 3.1, big)))
+	Waves.state = 1.0
+	_check(tallest > 2.5, "a storm sea throws waves taller than a house floor (%.1f m above the mean)" % tallest)
+	# 5. A long hull averages the waves out; a small one is thrown about (the same sea, 400 places).
+	Waves.state = 5.0
+	var Floating := load("res://src/view/floating.gd")
+	var pitched := {}
+	for len_ in [7.0, 20.0, 69.0]:
+		var holder := Node3D.new()
+		var fl: Node3D = Floating.new()
+		fl.length = len_
+		fl.beam = len_ * 0.3
+		holder.add_child(fl)
+		root.add_child(holder)
+		await process_frame
+		var most := 0.0
+		for i in 300:
+			holder.global_position = Vector3(float(i) * 11.7, 0.0, float(i) * 5.3)
+			holder.rotation.y = float(i) * 0.37
+			fl._at = Vector3.INF
+			fl._x = Vector3.ZERO
+			fl._v = Vector3.ZERO
+			for k in 40:
+				fl._process(0.05)
+			most = maxf(most, absf(fl._x.y))
+		pitched[len_] = most
+		holder.queue_free()
+	Waves.state = 1.0
+	_check(pitched[7.0] > pitched[69.0] * 1.5 and pitched[7.0] > 0.08, "on one storm sea a 7 m launch pitches %.2f rad, a 69 m ship only %.2f" % [pitched[7.0], pitched[69.0]])
 	print("RESULT: " + ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(1 if _fails > 0 else 0)

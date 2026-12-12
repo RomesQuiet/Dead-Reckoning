@@ -13,6 +13,7 @@ var world_seed: int
 var debug_overlay := false
 var wind := Vector2(1, 0)  ## where the wind blows to (x, z); length = strength 0..1
 var current := Vector2.ZERO  ## the sea current where the player is (m/s)
+var storm := 0.0  ## 0..1: how deep in a storm the player is (the sea state and the sky follow)
 var forced_current: Variant = null  ## tests: a fixed current everywhere (a Vector2)
 var wind_locked := false  ## tests set a fixed wind (and no current)
 var cheated := false  ## the cheat console was used in this game (shown on the HUD, saved)
@@ -41,6 +42,7 @@ func _process(delta: float) -> void:
 		var here := Vector2(p.global_position.x, p.global_position.z) if p else Vector2.ZERO
 		wind = Climate.wind_at(world_seed, here, clock.minutes)
 		current = Climate.current_at(world_seed, here, clock.minutes)
+		storm = Climate.storm_at(world_seed, here, clock.minutes)
 
 
 ## The wind (blows to, length 0..1) at a point on the sea plane (x, z), now.

@@ -12,7 +12,7 @@ const Cache := preload("res://src/view/terrain_cache.gd")
 const DEFAULT_BIOME := {"colors": {"wet": "#b8a36f", "sand": "#d9c48f", "low": "#4e9e3a", "high": "#3f7f31", "patch": "#4e9e3a", "rock": "#8a8a80", "top": "#8a8a80"},
 	"rock_above": 0.55, "top_above": 2.0, "density": 0, "flora": {}}
 const CHUNK := 64.0
-const STEP := 1.0  ## metres between chunk vertices (2 until 2026-12-10, 4/3 until 2026-12-12: developer: "more triangles")
+const STEP := 0.8  ## metres between chunk vertices (2 until 2026-12-10, 4/3, then 1 on 2026-12-12: developer: "more triangles")
 const LOAD_RADIUS := 256.0
 const UNLOAD_RADIUS := 330.0
 const BUILDS_PER_FRAME := 2
@@ -140,30 +140,17 @@ func _water_view(i: int) -> void:
 		mat = m
 	for ri in isl.get("rivers", []).size():
 		var pts: Array = isl.rivers[ri].pts
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var side := []
-		var along := [0.0]  # metres along the course (UV.y: the flow shader scrolls with it)
-		for k in range(1, pts.size()):
-			along.append(along[k - 1] + Vector2(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]).length())
 		for k in pts.size():
 			var a := Vector2(pts[maxi(k - 1, 0)][0], pts[maxi(k - 1, 0)][1])
 			var b := Vector2(pts[mini(k + 1, pts.size() - 1)][0], pts[mini(k + 1, pts.size() - 1)][1])
 			var across := (b - a).normalized().orthogonal() * float(pts[k][3]) * 0.5
 			var c := Vector2(pts[k][0], pts[k][1])
 			side.append([Vector3(c.x + across.x, float(pts[k][2]), c.y + across.y), Vector3(c.x - across.x, float(pts[k][2]), c.y - across.y)])
-		for k in pts.size() - 1:
-			var run := Vector2(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]).length()
-			var speed := 5.5 if Terrain.is_fall(pts[k], pts[k + 1]) else clampf(0.35 + 9.0 * sqrt(maxf(float(pts[k][2]) - float(pts[k + 1][2]), 0.0) / maxf(run, 0.1)), 0.3, 3.5)
-			var quad := [[side[k][0], 0.0, along[k]], [side[k][1], 1.0, along[k]], [side[k + 1][0], 0.0, along[k + 1]], [side[k][1], 1.0, along[k]], [side[k + 1][1], 1.0, along[k + 1]], [side[k + 1][0], 0.0, along[k + 1]]]
-			for q: Array in quad:
-				st.set_normal(Vector3.UP)
-				st.set_uv(Vector2(q[1], q[2]))
-				st.set_color(Color(speed / 6.0, 0.0 if (q[1] > 0.2 and q[1] < 0.8) else 1.0, 0.0))
-				st.add_vertex(q[0])
+		var st := _river_surface(pts)
 		var mi := MeshInstance3D.new()
 		mi.name = "River_%d_%d" % [i, ri]
-		mi.mesh = st.commit()
+		mi.mesh = st
 		mi.material_override = _river_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 3000.0
@@ -187,6 +174,68 @@ func _water_view(i: int) -> void:
 		mi.visibility_range_end = 4000.0
 		add_child(mi)
 		mi.position = Vector3(lake.pos[0], float(lake.level), lake.pos[1])
+
+
+## The water of one river as a fine mesh: the course smoothed (Catmull-Rom through its points), a cross-section of 9 vertices
+## a little wider than the carved channel (the banks hide the edges), a vertex every ~2 m along. The shader lifts the
+## vertices into waves that run downstream (river.gdshader), so this is real geometry that moves, not a flat picture.
+## A step that is a waterfall stays one straight piece. UV.x = 0..1 across, UV.y = metres along, COLOR.r = speed / 6.
+func _river_surface(pts: Array) -> ArrayMesh:
+	var centre: Array = []  # [Vector2 xz, surface, width, speed, metres along]
+	var along := 0.0
+	for k in pts.size() - 1:
+		var p0 := Vector2(pts[maxi(k - 1, 0)][0], pts[maxi(k - 1, 0)][1])
+		var p1 := Vector2(pts[k][0], pts[k][1])
+		var p2 := Vector2(pts[k + 1][0], pts[k + 1][1])
+		var p3 := Vector2(pts[mini(k + 2, pts.size() - 1)][0], pts[mini(k + 2, pts.size() - 1)][1])
+		var run := p1.distance_to(p2)
+		var fall := Terrain.is_fall(pts[k], pts[k + 1])
+		var speed := 5.5 if fall else clampf(0.35 + 9.0 * sqrt(maxf(float(pts[k][2]) - float(pts[k + 1][2]), 0.0) / maxf(run, 0.1)), 0.3, 3.5)
+		var n := 1 if fall else clampi(ceili(run / 2.0), 1, 60)
+		for j in n:
+			var f := float(j) / n
+			var xz := p1.lerp(p2, f) if fall else p1.cubic_interpolate(p2, p0, p3, f)
+			centre.append([xz, lerpf(float(pts[k][2]), float(pts[k + 1][2]), f), lerpf(float(pts[k][3]), float(pts[k + 1][3]), f), speed, along + run * f])
+		along += run
+	centre.append([Vector2(pts[-1][0], pts[-1][1]), float(pts[-1][2]), float(pts[-1][3]), centre[-1][3] if not centre.is_empty() else 0.5, along])
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	const ACROSS := 9
+	for k in centre.size():
+		var a: Vector2 = centre[maxi(k - 1, 0)][0]
+		var b: Vector2 = centre[mini(k + 1, centre.size() - 1)][0]
+		var side := (b - a).normalized().orthogonal()
+		var half := float(centre[k][2]) * 0.5 * 1.3
+		for u in ACROSS:
+			var f := float(u) / (ACROSS - 1)
+			var o := (f * 2.0 - 1.0) * half
+			verts.append(Vector3(centre[k][0].x + side.x * o, float(centre[k][1]), centre[k][0].y + side.y * o))
+			uvs.append(Vector2(f, float(centre[k][4])))
+			cols.append(Color(float(centre[k][3]) / 6.0, 0.0, 0.0))
+	for k in centre.size() - 1:
+		for u in ACROSS - 1:
+			var i0 := k * ACROSS + u
+			idx.append_array([i0, i0 + 1, i0 + ACROSS, i0 + 1, i0 + ACROSS + 1, i0 + ACROSS])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	# (Godot stores vertices relative to the mesh's box: a huge box would round positions to metres. Keep it tight, a little taller for the waves.)
+	var box := AABB(verts[0], Vector3.ZERO)
+	for v: Vector3 in verts:
+		box = box.expand(v)
+	mesh.custom_aabb = box.grow(0.6)
+	return mesh
 
 
 static var _river_mat: ShaderMaterial = null
@@ -638,6 +687,7 @@ func _mesh_from(arrays: Array) -> ArrayMesh:
 
 ## _grid_mesh's vertices, normals, colours as plain arrays: pure CPU work, safe on a worker thread.
 func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float, island: int, origin: Vector2) -> Array:
+	var road := _road_field(n, step, origin)  # distance to the nearest street edge per vertex (empty = no street here)
 	var biome: Dictionary = _biomes[island] if island < _biomes.size() else DEFAULT_BIOME
 	var peak: float = 1.5 + float(terrain.islands[island].peak) if island < terrain.islands.size() else 60.0
 	var st := SurfaceTool.new()
@@ -659,10 +709,77 @@ func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float,
 				else:
 					st.set_color(_color(hs[v], biome, peak, _patches.get_noise_2d(x, z)))
 					st.set_uv(Vector2(_zone(hs[v], biome, peak), 0.0))
+				if not road.is_empty():
+					st.set_uv(Vector2(st_uv_x(road, hs[v], biome, peak, x, z, island), road[(iz + (v >> 1)) * (n + 1) + ix + v % 2]))
+				else:
+					st.set_uv(Vector2(_zone(hs[v], biome, peak), ROAD_NONE))
 				st.add_vertex(p[v])
 	st.generate_normals()
 	var arrays := st.commit_to_arrays()
 	return arrays if (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0 else []
+
+
+## --- Streets are the ground itself (developer, 2026-12-12: "for the streets instead of a new object it should be the own terrain with new textures").
+## UV.y of every ground vertex = metres to the nearest street EDGE (negative = on the street); the ground shader paints
+## worn earth / cobbles there with an irregular edge. ROAD_NONE = no street near.
+const ROAD_NONE := 9.0
+const ROAD_CELL := 32.0
+var _street_cells := {}  ## Vector2i -> Array of [ax, az, bx, bz, half width]
+
+
+## world.props: every "path" with a street (not docks or bridges, those are objects) becomes a segment of the ground paint.
+func set_streets(props: Array) -> void:
+	_street_cells = {}
+	for p: Dictionary in props:
+		if p.type != "path" or not p.has("town") or not p.has("from"):
+			continue
+		var a := Vector2(p.from[0], p.from[1])
+		var b := Vector2(p.to[0], p.to[1])
+		var reach := float(p.width) * 0.5 + 6.0
+		var seg := [a.x, a.y, b.x, b.y, float(p.width) * 0.5]
+		for cx in range(floori((minf(a.x, b.x) - reach) / ROAD_CELL), floori((maxf(a.x, b.x) + reach) / ROAD_CELL) + 1):
+			for cz in range(floori((minf(a.y, b.y) - reach) / ROAD_CELL), floori((maxf(a.y, b.y) + reach) / ROAD_CELL) + 1):
+				var k := Vector2i(cx, cz)
+				if not _street_cells.has(k):
+					_street_cells[k] = []
+				_street_cells[k].append(seg)
+
+
+## Distance to the nearest street edge for each vertex of an (n+1)^2 grid; empty when no street is near the grid.
+func _road_field(n: int, step: float, origin: Vector2) -> PackedFloat32Array:
+	if _street_cells.is_empty():
+		return PackedFloat32Array()
+	var size := n * step
+	var any := false
+	for cx in range(floori(origin.x / ROAD_CELL), floori((origin.x + size) / ROAD_CELL) + 1):
+		for cz in range(floori(origin.y / ROAD_CELL), floori((origin.y + size) / ROAD_CELL) + 1):
+			if _street_cells.has(Vector2i(cx, cz)):
+				any = true
+	if not any:
+		return PackedFloat32Array()
+	var out := PackedFloat32Array()
+	out.resize((n + 1) * (n + 1))
+	for iz in n + 1:
+		for ix in n + 1:
+			var x := origin.x + ix * step
+			var z := origin.y + iz * step
+			var best := ROAD_NONE
+			var list: Array = _street_cells.get(Vector2i(floori(x / ROAD_CELL), floori(z / ROAD_CELL)), [])
+			for s: Array in list:
+				var ab := Vector2(s[2] - s[0], s[3] - s[1])
+				var t := clampf((Vector2(x - s[0], z - s[1])).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+				var d := Vector2(x, z).distance_to(Vector2(s[0], s[1]) + ab * t) - float(s[4])
+				if d < best:
+					best = d
+			out[iz * (n + 1) + ix] = clampf(best, -3.0, ROAD_NONE)
+	return out
+
+
+## (the zone number the shader reads in UV.x, same rules as the plain ground)
+func st_uv_x(_road: PackedFloat32Array, h: float, biome: Dictionary, peak: float, x: float, z: float, island: int) -> float:
+	if h >= 2.2 and _in_town(island, x, z):
+		return 1.0
+	return _zone(h, biome, peak)
 
 
 ## Is ground point (x, z) inside one of island `i`'s settlements (a little beyond its streets)?

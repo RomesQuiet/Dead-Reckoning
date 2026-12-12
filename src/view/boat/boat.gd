@@ -146,6 +146,11 @@ func _physics_process(delta: float) -> void:
 	elif throttle < 0.0:
 		target = throttle * stats.reverse_speed
 	var weight := clampf(sqrt(7.0 / float(Order.ship(ship_class).length)), 0.35, 1.0)
+	if target > 0.0:  # a big sea slows her, most heading into it, and a small hull suffers far more than a big ship
+		var Waves := preload("res://src/sim/waves.gd")
+		var into := maxf(-forward_2d().dot(Vector2.from_angle(Waves.swell)), 0.0)
+		var size_share := clampf(float(Order.ship(ship_class).length) / 70.0, 0.0, 1.0)
+		target *= 1.0 - clampf(clampf(Waves.state / 6.0, 0.0, 1.0) * (0.12 + 0.38 * into) * lerpf(1.5, 0.45, size_share), 0.0, 0.65)
 	var push: float = stats.acceleration * weight
 	if throttle >= 0.0 and absf(target) < absf(_speed):
 		push *= 0.6  # sails off, she carries her way and slows only by the water's drag

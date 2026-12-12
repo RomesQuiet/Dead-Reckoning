@@ -247,6 +247,8 @@ func apply(now: bool) -> void:
 	var hour: float = world.clock.hour()
 	var l: Dictionary = Daylight.at(data, hour)
 	weather = force_weather if force_weather != "" else Daylight.weather(data, world.world_seed, world.clock.minutes)
+	if force_weather == "" and world.storm > 0.45:
+		weather = "rain"  # in a storm it pours, whatever the seed's weather says
 	var w: Dictionary = data.weathers[weather]
 	var place := _place()
 	var step := 1.0 if now else 0.08

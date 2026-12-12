@@ -35,13 +35,29 @@ func _process(delta: float) -> void:
 	var right := Vector3(basis.x.x, 0.0, basis.x.z).normalized()
 	var waves := Waves.uniforms()
 	var at := func(p: Vector3) -> float: return Waves.height(p.x, p.z, waves)
-	var bow: float = at.call(here + forward * length * 0.42)
-	var stern: float = at.call(here - forward * length * 0.42)
-	var port: float = at.call(here - right * beam * 0.5)
-	var starboard: float = at.call(here + right * beam * 0.5)
-	var middle: float = at.call(here)
-	var want := Vector3((bow + stern + port + starboard + middle) / 5.0,
-		atan2(bow - stern, length * 0.84), atan2(starboard - port, beam) * 0.7)
+	# The hull sits on the water over its whole footprint: 7 x 3 points on the waterplane, a plane fitted to them
+	# (heave = the average, pitch = the slope along her, roll = the slope across). A hull longer than the waves
+	# averages them out and hardly pitches; a launch on the same sea is thrown about (the size and area of the hull decide).
+	var sum := 0.0
+	var along_cov := 0.0
+	var along_var := 0.0
+	var across_cov := 0.0
+	var across_var := 0.0
+	var count := 0
+	for ia in 7:
+		var sa := (float(ia) / 6.0 - 0.5) * length * 0.9
+		for ib in 3:
+			var sb := (float(ib) / 2.0 - 0.5) * beam * 0.9
+			var hh: float = at.call(here + forward * sa + right * sb)
+			sum += hh
+			along_cov += hh * sa
+			along_var += sa * sa
+			across_cov += hh * sb
+			across_var += sb * sb
+			count += 1
+	var pitch_slope := along_cov / maxf(along_var, 0.001)
+	var roll_slope := across_cov / maxf(across_var, 0.001)
+	var want := Vector3(sum / count, clampf(atan(pitch_slope), -0.6, 0.6), clampf(atan(roll_slope) * 0.8, -0.7, 0.7))
 	var yaw := atan2(forward.x, forward.z)
 	if _at.is_finite() and _at.distance_to(here) < 5.0:
 		_speed = lerpf(_speed, _at.distance_to(here) / delta, minf(delta * 3.0, 1.0))

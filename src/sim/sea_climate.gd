@@ -41,6 +41,13 @@ static func _wave(seed_: int, k: int, p: Vector2, minutes: float, wavelength: fl
 	return 0.5 * (sin(kk * d1.dot(p) + w * minutes + c) + sin(kk * 0.83 * d2.dot(p) - w * 0.7 * minutes + b))
 
 
+## 0..1: how deep inside a storm the sea is at p. Storms are big slow systems (50 km across, a day or two) that cover
+## about a tenth of the sea at any time; each one drives a gale and a huge sea (developer, 2026-12-12: storms in the open ocean).
+static func storm_at(seed_: int, p: Vector2, minutes: float) -> float:
+	var s := _wave(seed_, 30, p, minutes, 52000.0, 30.0) * 0.7 + _wave(seed_, 31, p, minutes, 21000.0, 14.0) * 0.3
+	return smoothstep(0.42, 0.8, s)
+
+
 static func wind_at(seed_: int, p: Vector2, minutes: float) -> Vector2:
 	# the belt: one prevailing direction that turns with latitude (like trades and westerlies)
 	var belt := _h(seed_, 1) * TAU + sin(p.y / 38000.0 + _h(seed_, 2) * TAU) * 1.1
@@ -55,6 +62,7 @@ static func wind_at(seed_: int, p: Vector2, minutes: float) -> Vector2:
 	var strength := 0.56 + 0.3 * big + 0.1 * mid + 0.05 * day
 	var gust := _wave(seed_, 22, p, minutes * 24.0, 380.0, 2.0)  # minutes * 24: a gust passes in a few real seconds
 	strength *= 1.0 + 0.16 * gust * clampf(strength + 0.2, 0.0, 1.0)
+	strength = maxf(strength, 0.78 + 0.22 * storm_at(seed_, p, minutes) if storm_at(seed_, p, minutes) > 0.05 else strength)  # a storm is a gale
 	angle += 0.09 * gust  # gusts also shift a few degrees
 	return Vector2.from_angle(angle) * clampf(strength, WIND_FLOOR, 1.0)
 

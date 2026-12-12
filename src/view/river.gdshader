@@ -1,16 +1,20 @@
 shader_type spatial;
-// A river's surface (developer, 2026-12-12: "real water flow"): the streaks, ripples and foam run DOWNSTREAM at the speed
-// the water really moves (terrain.gd flow_at: faster down a steep bed, in mid-channel, over a fall). UV.x = 0..1 across,
-// UV.y = metres along the course, COLOR.r = that stretch's speed / 6, COLOR.g = share of bank (0 mid, 1 edge).
+// A river as a LIQUID (developer, 2026-12-12: "water should be a liquid, not a texture"). The surface is real geometry:
+// travelling waves run DOWNSTREAM at the water's own speed and stand up into rapids where the bed is steep; the colour
+// comes from how deep the water is over what is under it (seen through, bent by the ripples); foam gathers on the banks
+// and on the rapids. UV.x = 0..1 across, UV.y = metres along the course, COLOR.r = speed / 6 (terrain.gd flow_at).
 render_mode blend_mix, cull_disabled, depth_draw_always, specular_schlick_ggx;
 
-uniform vec4 deep_color : source_color = vec4(0.05, 0.3, 0.42, 0.85);
-uniform vec4 shallow_color : source_color = vec4(0.2, 0.55, 0.52, 0.55);
+uniform vec4 deep_color : source_color = vec4(0.03, 0.25, 0.34, 1.0);
+uniform vec4 shallow_color : source_color = vec4(0.22, 0.58, 0.52, 1.0);
 uniform vec3 foam_color : source_color = vec3(0.93, 0.97, 0.98);
+uniform vec3 sky_color : source_color = vec3(0.62, 0.78, 0.93);
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
+uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 
 varying float speed;
-varying float edge;
+varying float across;
+varying float lift;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -20,20 +24,35 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+// height of the surface at (u across -1..1, s along in metres, v speed): waves that travel with the flow
+float surf(float u, float s, float v, float t) {
+	float rough = 0.025 + 0.11 * clamp(v / 3.5, 0.0, 1.0);
+	float mid = 1.0 - 0.5 * u * u;  // the middle runs fastest and heaps up
+	float h = sin(s * 0.75 - t * v * 1.5 + u * 3.0) * 0.6 + sin(s * 1.9 - t * v * 2.4 - u * 5.0) * 0.3 + sin(s * 3.6 - t * v * 3.4 + u * 9.0) * 0.1;
+	return h * rough * mid;
+}
+
 void vertex() {
 	speed = COLOR.r * 6.0;
-	edge = COLOR.g;
+	across = UV.x * 2.0 - 1.0;
+	float h = surf(across, UV.y, speed, TIME);
+	VERTEX.y += h;
+	lift = h;
 }
 
 void fragment() {
-	float v = max(speed, 0.2);
-	// the pattern is sampled in (across, along - speed * time): everything drifts downstream at the water's own speed
-	vec2 q = vec2(UV.x * 7.0, UV.y * 0.9 - TIME * v * 0.9);
-	float lines = noise(q * vec2(1.0, 0.45)) * 0.55 + noise(q * vec2(2.7, 1.3) + 5.0) * 0.45;
-	float streak = smoothstep(0.55, 0.85, lines);
-	vec2 slope = vec2(noise(q + vec2(0.2, 0.0)) - noise(q - vec2(0.2, 0.0)), noise(q + vec2(0.0, 0.2)) - noise(q - vec2(0.0, 0.2)));
-	vec3 n = normalize(vec3(-slope.x * 0.5, 1.0, -slope.y * 0.5));
+	float v = max(speed, 0.25);
+	float e = 0.15;
+	float s0 = UV.y;
+	float h0 = surf(across, s0, v, TIME);
+	float dhs = (surf(across, s0 + e, v, TIME) - h0) / e;
+	float dhu = (surf(across + 0.05, s0, v, TIME) - h0) / (0.05 * 0.5);
+	// fine ripples drifting with the flow: sampled in a frame that moves downstream
+	vec2 q = vec2(UV.x * 18.0, s0 * 1.3 - TIME * v * 1.1);
+	vec2 rip = vec2(noise(q + vec2(0.0, 0.2)) - noise(q - vec2(0.0, 0.2)), noise(q + vec2(0.2, 0.0)) - noise(q - vec2(0.2, 0.0)));
+	vec3 n = normalize(vec3(-dhu * 0.5 - rip.x * 0.25, 1.0, -dhs - rip.y * 0.25 * (0.4 + v * 0.3)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+
 	float d = texture(depth_tex, SCREEN_UV).r;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	vec3 ndc = vec3(SCREEN_UV, d) * 2.0 - 1.0;
@@ -42,13 +61,25 @@ void fragment() {
 #endif
 	vec4 below = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	float depth = max(VERTEX.z - below.z / below.w, 0.0);
-	vec4 c = mix(shallow_color, deep_color, 1.0 - exp(-depth * 0.5));
-	float whitewater = smoothstep(2.0, 5.0, speed) * smoothstep(0.45, 0.8, lines) + (1.0 - smoothstep(0.02, 0.35, depth)) * 0.6 * smoothstep(0.4, 0.7, lines);
+
+	vec4 c = mix(shallow_color, deep_color, 1.0 - exp(-depth * 0.9));
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	c.rgb = mix(c.rgb, vec3(0.62, 0.78, 0.93), fresnel * 0.5);
-	c.rgb += streak * 0.07;
-	ALBEDO = mix(c.rgb, foam_color, clamp(whitewater, 0.0, 1.0));
-	ALPHA = mix(c.a, 1.0, clamp(whitewater + fresnel * 0.3, 0.0, 1.0));
-	ROUGHNESS = mix(0.1, 0.8, clamp(whitewater, 0.0, 1.0));
-	SPECULAR = 0.6;
+	c.rgb = mix(c.rgb, sky_color, fresnel * 0.6);
+	vec2 bend = n.xz * 0.05 * clamp(depth * 0.8, 0.0, 1.0);
+	vec3 under = textureLod(screen_tex, clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999)), 0.0).rgb;
+	float clear = exp(-depth * 1.1) * 0.8;  // shallow: you see the bed
+	vec3 seen = mix(c.rgb, under * vec3(0.85, 1.0, 0.95), clear);
+
+	// foam: on the banks where it is shallow, along the heaped crests of the rapids, and in streaks that run with the flow
+	float lace = noise(q * vec2(0.6, 0.6) + 7.0) * 0.6 + noise(q * vec2(1.7, 1.2)) * 0.4;
+	float bank = (1.0 - smoothstep(0.0, 0.25, depth)) * smoothstep(0.35, 0.65, lace + 0.2 * sin(depth * 14.0 - TIME * 2.0));
+	float rapid = smoothstep(1.6, 3.2, speed) * smoothstep(0.02, 0.12, lift) * smoothstep(0.42, 0.7, lace);
+	float edge_foam = smoothstep(0.82, 1.0, abs(across)) * smoothstep(0.45, 0.7, lace) * 0.8;
+	float foam = clamp(max(bank, max(rapid, edge_foam)), 0.0, 1.0);
+
+	ALBEDO = mix(seen, foam_color, foam);
+	EMISSION = vec3(0.0);
+	ALPHA = clamp(smoothstep(0.0, 0.08, depth) + foam, 0.0, 1.0);  // it thins to nothing where the bed comes up to the surface  // it thins to nothing where the bed comes up to the surface
+	ROUGHNESS = mix(0.08, 0.85, foam);
+	SPECULAR = 0.7;
 }

@@ -133,6 +133,7 @@ func build_seed(seed: int) -> void:
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
+	terrain.set_streets(world.props)  # streets are painted on the ground (terrain.gdshader), not laid as flat objects
 	terrain.setup(world.islands, config.biomes, func(f: float) -> void: _loading("Raising the mountains and digging the rivers", 0.13 + 0.57 * f))
 	hazards = HazardsView.new()
 	hazards.name = "Hazards"
@@ -1187,7 +1188,9 @@ func _sea(p: Vector3, delta: float) -> void:
 		var hz := get_tree().get_first_node_in_group("hazards")
 		if hz and not hz.squall_at(Vector2(p.x, p.z)).is_empty():
 			_open_water += 0.6
-	Waves.state = move_toward(Waves.state, _open_water * lerpf(0.2, 1.1, World.wind.length()), delta * 0.15)  # (the stronger the wind here, the bigger the sea)
+	# Sea state: a fresh wind = 1; a gale from a storm piles it up to ~6 (a 10 m sea, crest to trough) in open water.
+	var want: float = _open_water * (lerpf(0.2, 1.1, World.wind.length()) + World.storm * 4.8)
+	Waves.state = move_toward(Waves.state, want, delta * (0.15 + 0.25 * World.storm))  # (the stronger the wind here, the bigger the sea)
 	Waves.follow(Vector2(p.x, p.z), World.wind, World.current, delta)  # the swell runs with the wind and rears up against a current
 	Cloth.blow(World.wind)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
