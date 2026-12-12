@@ -9,6 +9,16 @@ uniform bool textured = false;
 uniform float width = 2.0;  // a flag's length
 uniform vec4 stripe : source_color = vec4(0.0);  // a banner's middle band (alpha 0 = none)
 uniform vec2 wind = vec2(0.5, 0.0);  // blows-to, length 0..1
+uniform sampler2D weave : source_color, filter_linear_mipmap, repeat_enable;  // sail canvas (UV2 in metres; UV2.x < 0 = a spar or rope on the same mesh)
+uniform bool woven = false;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 
 void vertex() {
 	vec3 here = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -53,7 +63,27 @@ void fragment() {
 	if (textured) {
 		c *= texture(image, UV);
 	} else if (mode == 0) {
-		c *= vec4(pow(COLOR.rgb, vec3(2.2)), 1.0);
+		c *= vec4(COLOR.rgb, 1.0);
+		if (woven && UV2.x > -0.5) {
+			vec3 w = texture(weave, UV2).rgb;
+			float stain = vnoise(UV2 * 0.45) * 0.5 + vnoise(UV2 * 2.1) * 0.3 + vnoise(UV2 * 9.0) * 0.2;  // sun-bleached and salt-stained
+			c.rgb *= w * (0.78 + 0.42 * stain);
+			if (COLOR.a < 0.9) {  // a patched, ragged sail (pirates): sewn patches of other cloth, and holes
+				vec2 q = UV2 * vec2(0.8, 0.7) + (vec2(vnoise(UV2 * 3.0), vnoise(UV2 * 3.0 + 5.0)) - 0.5) * 0.12;  // hand-cut, wobbly edges
+				vec2 cell = floor(q);
+				vec2 in_cell = fract(q);
+				float h = hash(cell);
+				if (h > 0.86 && in_cell.x > 0.15 && in_cell.x < 0.85 && in_cell.y > 0.15 && in_cell.y < 0.85) {
+					float edge = min(min(in_cell.x - 0.15, 0.85 - in_cell.x), min(in_cell.y - 0.15, 0.85 - in_cell.y));
+					float stitch = step(edge, 0.035) * step(0.5, fract(UV2.x * 14.0 + UV2.y * 14.0));
+					c.rgb = mix(c.rgb * mix(vec3(0.78, 0.7, 0.58), vec3(0.62, 0.66, 0.7), step(0.93, h)), c.rgb * 0.45, stitch);
+				}
+				if (vnoise(UV2 * 1.9 + 11.0) > 0.88) {
+					discard;
+				}
+			}
+			EMISSION = c.rgb * 0.12;  // canvas lets light through: shade is never black
+		}
 	}
 	if (mode == 2) {
 		if (stripe.a > 0.5 && abs(UV.x - 0.5) < 0.17 && UV.y < 0.72) {

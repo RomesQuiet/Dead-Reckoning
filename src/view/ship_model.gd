@@ -35,7 +35,7 @@ const DECK_B := Color("#97724a")
 const ROPE := Color("#2a231c")
 
 static var _made := {}  ## "class|livery|length|gundecks" -> the shared meshes
-static var _mat: StandardMaterial3D
+static var _mat: ShaderMaterial
 static var _grain: ImageTexture
 static var _canvas: ShaderMaterial
 
@@ -60,6 +60,8 @@ static func make(kind: String, length: float, livery: String, gun_decks: int = 0
 		var sail := _instance(s.mesh, "Sail%d" % i)
 		if _canvas == null:
 			_canvas = Cloth.material(Cloth.SAIL)
+			_canvas.set_shader_parameter("weave", Cloth.weave_texture())
+			_canvas.set_shader_parameter("woven", true)
 		sail.material_override = _canvas
 		sail.extra_cull_margin = 1.0
 		sail.position = s.at
@@ -90,18 +92,11 @@ static func _instance(mesh: ArrayMesh, node_name: String) -> MeshInstance3D:
 	return mi
 
 
-static func _material() -> StandardMaterial3D:
+static func _material() -> ShaderMaterial:
 	if _mat == null:
-		_mat = StandardMaterial3D.new()
-		_mat.vertex_color_use_as_albedo = true
-		_mat.vertex_color_is_srgb = true
-		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED  # planking and canvas are seen from both sides
-		_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		_mat.albedo_texture = _planks()  # wood grain and plank seams, wrapped on from three sides (no UVs needed)
-		_mat.uv1_triplanar = true
-		_mat.uv1_scale = Vector3(0.35, 0.35, 0.35)
-		_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_mat = ShaderMaterial.new()
+		_mat.shader = preload("res://src/view/hull.gdshader")  # wood: planks from three sides, wet waterline, grime, rim
+		_mat.set_shader_parameter("planks", _planks())
 	return _mat
 
 
@@ -390,7 +385,7 @@ static func _gun_ports(c: Dictionary, length: float, decks: int) -> MultiMesh:
 # ---------------------------------------------------------------- pieces
 
 ## `free`: how loose each corner is (canvas only; cloth.gdshader flutters it).
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, free: Array = [0.0, 0.0, 0.0, 0.0], size: float = 0.0) -> void:
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, free: Array = [0.0, 0.0, 0.0, 0.0], size: float = 0.0, uv2: Array = []) -> void:
 	var corner := [a, b, c, d]
 	for tri: Array in [[0, 1, 2], [0, 2, 3]]:
 		if (corner[tri[1]] - corner[tri[0]]).cross(corner[tri[2]] - corner[tri[0]]).length_squared() < 1.0e-9:
@@ -398,6 +393,7 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 		for k: int in tri:
 			st.set_color(color)
 			st.set_uv(Vector2(free[k], size))  # (canvas: x = how loose, y = how big a belly it can take)
+			st.set_uv2(uv2[k] if not uv2.is_empty() else Vector2(-1, -1))  # (canvas: metres along the cloth; -1 = wood or rope)
 			st.add_vertex(corner[k])
 
 
@@ -427,6 +423,10 @@ static func _box(st: SurfaceTool, lo: Vector3, hi: Vector3, color: Color) -> voi
 static func _sail(st: SurfaceTool, tl: Vector3, tr: Vector3, br: Vector3, bl: Vector3, belly: Vector3, cloth: Color, patched: bool) -> void:
 	const COLS := 12
 	const ROWS := 9
+	var wide := tl.distance_to(tr)
+	var tall := tl.distance_to(bl)
+	var metres := func(i: int, j: int) -> Vector2:
+		return Vector2(i / float(COLS) * wide, j / float(ROWS) * tall)
 	var point := func(i: int, j: int) -> Vector3:
 		var s := i / float(COLS)
 		var t := j / float(ROWS)
@@ -435,8 +435,9 @@ static func _sail(st: SurfaceTool, tl: Vector3, tr: Vector3, br: Vector3, bl: Ve
 		return sin(PI * i / float(COLS)) * sin(PI * clampf(j / float(ROWS), 0.0, 0.92))
 	for i in COLS:
 		for j in ROWS:
-			var color := cloth.darkened(0.06 if i % 2 == 0 else 0.0)  # the seams between cloths
-			if patched and (i * 7 + j * 13) % 11 == 3:
-				color = cloth.darkened(0.3)
+			var color := cloth
+			if patched:
+				color.a = 0.5  # (the canvas shader sews patches and tears holes in these)
 			_quad(st, point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1), color,
-				[loose.call(i, j), loose.call(i + 1, j), loose.call(i + 1, j + 1), loose.call(i, j + 1)], belly.length())
+				[loose.call(i, j), loose.call(i + 1, j), loose.call(i + 1, j + 1), loose.call(i, j + 1)], belly.length(),
+				[metres.call(i, j), metres.call(i + 1, j), metres.call(i + 1, j + 1), metres.call(i, j + 1)])

@@ -41,6 +41,34 @@ static func striped(color: Color, stripe: Color) -> ShaderMaterial:
 	return _plain[key]
 
 
+## The sail canvas: fine thread weave, a seam and its stitching every half metre (tile = 1 m), near-white so livery leads.
+static var _weave: ImageTexture
+
+
+static func weave_texture() -> ImageTexture:
+	if _weave == null:
+		var n := 256
+		var img := Image.create(n, n, true, Image.FORMAT_RGB8)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		for y in n:
+			for x in n:
+				var thread := 0.93 + 0.05 * float(((x / 3) + (y / 3)) % 2) + rng.randf_range(-0.035, 0.035)
+				var slub := 0.03 * sin(x * 0.21 + sin(y * 0.07) * 2.0)  # uneven yarn
+				var v := thread + slub
+				var sx := x % 128
+				if sx < 2:
+					v *= 0.66  # the seam
+				elif (sx == 5 or sx == 123) and y % 8 < 5:
+					v *= 0.8  # its stitching
+				elif sx > 125:
+					v *= 0.9
+				img.set_pixel(x, y, Color(v, v * 0.985, v * 0.95))
+		img.generate_mipmaps()
+		_weave = ImageTexture.create_from_image(img)
+	return _weave
+
+
 static func blow(now: Vector2) -> void:
 	wind = now
 	for i in range(_all.size() - 1, -1, -1):
