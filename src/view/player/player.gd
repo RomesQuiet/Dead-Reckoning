@@ -8,6 +8,8 @@ const Health := preload("res://src/sim/health.gd")
 const Data := preload("res://src/sim/data.gd")
 const Save := preload("res://src/sim/save.gd")
 const Word := preload("res://src/sim/word.gd")
+const WaterSim := preload("res://src/view/water_sim.gd")
+const Waves := preload("res://src/sim/waves.gd")
 const WATER_LEVEL := -0.4  ## must match the Water node height in main.tscn
 var respawn_point := Vector3.ZERO  ## the real game moves it onto the generated start island (world_gen.gd)
 const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
@@ -32,6 +34,7 @@ const BOUNTY_PER_REPUTATION := 5000.0  ## coins on your head per reputation poin
 @export var swim_speed: float = 2.6  ## breaststroke
 @export var swim_sprint_speed: float = 3.8  ## front crawl (sprint)
 const SWIM_DEPTH := 1.3  ## feet this far under the water's surface = swimming (chest deep): you float there
+const SWIM_ACCEL := 3.5  ## how fast you change speed swimming (m/s a second; on land: acceleration)
 const SWIM_LIFT := 1.2  ## the swim animations lie the body flat (back at ~0.7 m over the feet): lift the model so the back is just under the surface, head out
 var swimming := false  ## in deep water (sea, lake or river): floating, no fighting
 var _kick_left := 0.0  ## a jump from the water: gravity, not floating, for a moment (climb out onto the shore)
@@ -656,14 +659,29 @@ func _physics_process(delta: float) -> void:
 			speed *= water_speed_factor
 		if blocking or _heavy_left > 0.0:
 			speed *= _block.move_factor
-		velocity.x = move_toward(velocity.x, direction.x * speed, acceleration * delta)
-		velocity.z = move_toward(velocity.z, direction.z * speed, acceleration * delta)
+		var grip := acceleration
+		if swimming:
+			grip = SWIM_ACCEL  # the water holds you back: you glide, and a stroke takes a moment to get going
+		elif in_water:
+			grip = acceleration * lerpf(1.0, 0.35, clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0))
+		velocity.x = move_toward(velocity.x, direction.x * speed, grip * delta)
+		velocity.z = move_toward(velocity.z, direction.z * speed, grip * delta)
 
 	if direction.length_squared() > 0.01:
 		_face(direction, turn_speed * delta)
 	var carried := Vector2.ZERO
 	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
 		carried = water_flow(global_position) * (1.0 if swimming else clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0) * 0.6)
+		if swimming and global_position.y + HEAD < surface - 0.3:  # under the water, slow eddies turn you about
+			var t := Time.get_ticks_msec() / 1000.0
+			carried += Vector2(sin(global_position.z * 0.21 + t * 0.31), cos(global_position.x * 0.17 - t * 0.27)) * 0.45
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.get("terrain") and gen.terrain.has_method("fall_push"):  # under a waterfall: pressed down and thrown out
+		var fp: Vector3 = gen.terrain.fall_push(global_position)
+		if fp != Vector3.ZERO:
+			carried += Vector2(fp.x, fp.z)
+			velocity.y += fp.y * (0.6 if swimming else delta * 3.0)
+	if carried != Vector2.ZERO:
 		velocity.x += carried.x
 		velocity.z += carried.y
 	if not _cliff(delta):
@@ -766,21 +784,25 @@ func _tire_and_breathe(delta: float, surface: float) -> void:
 			_die()
 
 
-## The water's surface here: the sea, or a generated island's lake or river (Terrain.water_at). Characters use it too.
-## How the water carries you here (m/s): a river's or lake's own movement, else the sea's current.
+## How the water carries you here (m/s): a river's or lake's own movement, else the sea's current, plus the to-and-fro
+## of the waves (a big sea throws you about) and the push of the simulated water near you (a passing ship's wake).
 static func water_flow(at: Vector3) -> Vector2:
 	var tree := Engine.get_main_loop() as SceneTree
 	var world: Node = tree.root.get_node_or_null("World") if tree else null
 	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
 	var flat := Vector2(at.x, at.z)
+	var push := -WaterSim.slope_at(at) * 9.81 * 0.45  # water runs down the slope of a ripple or wake
 	if gen and gen.get("terrain") and gen.terrain.terrain:
 		var wind: Vector2 = world.wind_at(flat) if world else Vector2.ZERO
 		var f: Vector2 = gen.terrain.terrain.flow_at(at.x, at.z, wind)
 		if f != Vector2.ZERO or gen.terrain.terrain.water_at(at.x, at.z) > WATER_LEVEL + 0.01:
-			return f
-	return world.current_at(flat) if world else Vector2.ZERO
+			return f + push
+	var sea: Vector2 = world.current_at(flat) if world else Vector2.ZERO
+	return sea + Waves.orbital(at.x, at.z, sea_depth(at)) * 0.8 + push
 
 
+## The water's surface here: the sea (with its swell, as deep water lets it stand), or a generated island's lake or
+## river (Terrain.water_at), plus the simulated ripples near you. Characters, bodies and floating things use it too.
 static func water_surface(at: Vector3) -> float:
 	var tree := Engine.get_main_loop() as SceneTree
 	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
@@ -788,9 +810,17 @@ static func water_surface(at: Vector3) -> float:
 	if gen and gen.get("terrain") and gen.terrain.terrain:
 		level = gen.terrain.terrain.water_at(at.x, at.z)
 	if level == WATER_LEVEL:  # the open sea heaves: a swimmer rides the same swell the water shader draws (and the ships ride)
-		level += load("res://src/sim/waves.gd").surface_at(at.x, at.z)
-	return level
+		level += Waves.surface_at(at.x, at.z, sea_depth(at) if at.y < WATER_LEVEL + 4.0 else 60.0)
+	return level + WaterSim.height_at(at)
 
+
+## How deep the sea is under `at` (for the waves: they rear up over a shelf, lie down on a beach). 60 = open sea.
+static func sea_depth(at: Vector3) -> float:
+	var tree := Engine.get_main_loop() as SceneTree
+	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
+	if gen and gen.get("terrain") and gen.terrain.terrain:
+		return clampf(WATER_LEVEL - gen.terrain.terrain.height_fast(at.x, at.z), 0.0, 60.0)
+	return 60.0
 
 var _life := BodyLife.new("Player")
 var _grounded := true

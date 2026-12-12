@@ -80,6 +80,7 @@ func run() -> void:
 	await wait(2)
 	root.get_texture().get_image().save_png(prefix + "_dive.png")
 	Input.action_release("move_forward")
+	await _fluids(gen, t, beach, prefix)
 	# The loading screen.
 	root.get_node("Loading").step("Raising the mountains and digging the rivers", 0.55)
 	await wait(3)
@@ -97,6 +98,72 @@ func _shot(gen: Node, cam: Camera3D, from: Vector3, to: Vector3, path: String) -
 	_close_menus()
 	await wait(10)
 	root.get_texture().get_image().save_png(path)
+
+
+## Real water (2026-12-12): a swimmer's wake close up, breakers on a beach, a storm sea, a ship going down.
+func _fluids(gen: Node, t: RefCounted, beach: Vector2, prefix: String) -> void:
+	var Waves: GDScript = load("res://src/sim/waves.gd")
+	var cam := Camera3D.new()
+	cam.far = 6000.0
+	main.add_child(cam)
+	var sea := Vector3(beach.x + 260.0, -1.7, beach.y)
+	Waves.locked_state = 0.4
+	player.global_position = sea
+	player.velocity = Vector3.ZERO
+	await wait(30)
+	Input.action_press("move_forward")
+	await wait(150)
+	cam.current = true
+	var p: Vector3 = player.global_position
+	var back: Vector3 = player._model.global_basis.z
+	cam.global_position = p + Vector3(back.x, 0, back.z).normalized() * 5.0 + Vector3(0, 3.5, 0)
+	cam.look_at(p + Vector3(0, -0.5, 0))
+	await wait(20)
+	_close_menus()
+	await wait(4)
+	root.get_texture().get_image().save_png(prefix + "_wake.png")
+	Input.action_release("move_forward")
+	# Breakers: a fresh sea rolling onto the beach, seen from the sand.
+	Waves.locked_state = 2.5
+	var sand := beach - Vector2(6.0, 0.0)
+	player.global_position = Vector3(beach.x + 8.0, -1.0, beach.y)
+	cam.global_position = Vector3(sand.x, maxf(t.height(sand.x, sand.y), -0.2) + 2.2, sand.y)
+	cam.look_at(Vector3(beach.x + 60.0, -0.4, beach.y + 10.0))
+	await wait(200)
+	_close_menus()
+	await wait(4)
+	root.get_texture().get_image().save_png(prefix + "_breakers.png")
+	# A storm at sea.
+	Waves.locked_state = 5.5
+	var far_sea := Vector3(beach.x + 900.0, -1.7, beach.y)
+	player.global_position = far_sea
+	await wait(200)
+	cam.global_position = far_sea + Vector3(-25.0, 7.0, 0.0)
+	cam.look_at(far_sea + Vector3(40.0, -1.0, 10.0))
+	await wait(10)
+	_close_menus()
+	await wait(4)
+	root.get_texture().get_image().save_png(prefix + "_storm.png")
+	# A ship going down.
+	Waves.locked_state = 0.8
+	var hull := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(6, 4, 24)
+	hull.mesh = box
+	var ship := Node3D.new()
+	ship.add_child(hull)
+	main.add_child(ship)
+	ship.global_position = far_sea + Vector3(30.0, 0.5, 0.0)
+	var wreck: Node3D = load("res://src/view/wreck.gd").sink(ship, 24.0)
+	ship.queue_free()
+	await wait(int(wreck.duration * 0.55 * 60.0))
+	cam.global_position = far_sea + Vector3(0.0, 6.0, -8.0)
+	cam.look_at(far_sea + Vector3(30.0, -1.0, 0.0))
+	_close_menus()
+	await wait(4)
+	root.get_texture().get_image().save_png(prefix + "_wreck.png")
+	Waves.locked_state = -1.0
+	cam.current = false
 
 
 func _close_menus() -> void:

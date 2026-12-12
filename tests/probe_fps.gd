@@ -63,6 +63,10 @@ func run() -> void:
 	await _measure("start, walking")
 	Input.action_release("move_forward")
 	# What each part costs: switch one off, measure, switch it back.
+	for q: String in ["off", "high", "ultra", "high"]:  # the water (2026-12-12): simulated ripples + the fine sea mesh
+		settings.values.water = q
+		await create_timer(3.0).timeout
+		await _measure("water %s" % q)
 	settings.values.shadows = "off"
 	settings.apply()
 	await _measure("no shadows")

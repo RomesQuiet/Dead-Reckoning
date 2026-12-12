@@ -74,6 +74,7 @@ func hit(damage: int, by_player: bool) -> void:
 		get_node("/root/SaveGame").say(tr("You sank the navy ship! They won't forget this."))
 		if by_player:
 			get_node("/root/Errands")._player().deed_of_note("sink")
+		load("res://src/view/wreck.gd").sink(self)
 		queue_free()
 
 

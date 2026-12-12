@@ -106,6 +106,7 @@ func hit(damage: int, by_player: bool) -> void:
 		get_node("/root/SaveGame").say(tr("The %s ship sinks with its cargo.") % ship.good)
 		if by_player:
 			get_node("/root/Errands")._player().deed_of_note("sink")
+		load("res://src/view/wreck.gd").sink(self)
 		queue_free()
 	elif surrendered() and _held_at < 0.0:
 		hold_still(true)

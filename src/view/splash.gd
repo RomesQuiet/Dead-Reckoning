@@ -1,4 +1,4 @@
-﻿extends RefCounted
+extends RefCounted
 ## Splashes (developer, 2026-12-12: "water splash and motion physics"): something hits the water and throws up droplets
 ## and a ring of ripple that spreads and fades. Looks only; `power` 0..1 (a stone .. a cannonball .. a man falling off a mast).
 
@@ -6,7 +6,10 @@ const LIFE := 1.6
 
 
 static func burst(tree: SceneTree, at: Vector3, power: float) -> void:
-	var root := tree.current_scene
+	# The real water takes the blow: a crater that rings outward (water_sim.gd), with foam.
+	var sim := load("res://src/view/water_sim.gd")
+	sim.poke(at, 0.5 + 1.3 * clampf(power, 0.1, 1.5), -0.22 * clampf(power, 0.1, 1.5), 1.2)
+	var root: Node = tree.current_scene if tree.current_scene else tree.root
 	if root == null:
 		return
 	power = clampf(power, 0.1, 1.5)
@@ -35,6 +38,9 @@ static func burst(tree: SceneTree, at: Vector3, power: float) -> void:
 	drops.mesh = quad
 	root.add_child(drops)
 	drops.global_position = at
+	tree.create_timer(LIFE + 0.5).timeout.connect(drops.queue_free)
+	if sim.live and sim.live.bridge:
+		return  # (the simulated water makes the ring itself)
 	# the ring: a flat torus-ish disc growing from the point
 	var ring := MeshInstance3D.new()
 	var disc := TorusMesh.new()
@@ -57,4 +63,3 @@ static func burst(tree: SceneTree, at: Vector3, power: float) -> void:
 	tw.tween_property(ring, "scale", Vector3(1.0 + 3.0 * power, 0.05, 1.0 + 3.0 * power), LIFE)
 	tw.tween_property(rm, "albedo_color:a", 0.0, LIFE)
 	tw.chain().tween_callback(ring.queue_free)
-	tree.create_timer(LIFE + 0.5).timeout.connect(drops.queue_free)

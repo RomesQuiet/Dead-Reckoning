@@ -6,6 +6,7 @@ const WorldGen := preload("res://src/sim/worldgen.gd")
 const Terrain := preload("res://src/sim/terrain.gd")
 const Flora := preload("res://src/sim/flora.gd")
 const Data := preload("res://src/sim/data.gd")
+const Waves := preload("res://src/sim/waves.gd")
 
 
 func _init() -> void:
@@ -45,15 +46,25 @@ func run() -> void:
 				for town: Dictionary in isl.towns:
 					if not town.get("river", false) and Vector2(pt[0], pt[1]).distance_to(Vector2(town.pos[0], town.pos[1])) < float(town.radius) * 1.6:
 						in_town.append("%s in %s" % [isl.name, town.name])
-			for k in river.pts.size() - 1:
-				falls += 1 if Terrain.is_fall(river.pts[k], river.pts[k + 1]) else 0
+			for k in river.pts.size() - 1:  # (a run of steep pieces is one cascade)
+				pass
+			var kk := 0
+			while kk < river.pts.size() - 1:  # the same grouping as terrain_view._water_view
+				if Terrain.is_fall(river.pts[kk], river.pts[kk + 1]):
+					var e := kk + 1
+					while e < river.pts.size() - 1 and Terrain.is_fall(river.pts[e], river.pts[e + 1]) and float(river.pts[kk][2]) - float(river.pts[e + 1][2]) < 40.0:
+						e += 1
+					falls += 1
+					kk = e
+				else:
+					kk += 1
 		lakes += isl.get("lakes", []).size()
 	check(rivers >= 8 and lakes >= 4, "the islands have rivers and lakes (%d rivers, %d lakes)" % [rivers, lakes])
 	check(uphill.is_empty(), "rivers only flow downhill %s" % str(uphill.slice(0, 3)))
 	check(to_sea >= 3, "rivers reach the sea (%d of %d; the rest end in lakes or other rivers)" % [to_sea, rivers])
 	check(dry_bed.is_empty(), "each river's bed is cut under its water %s" % str(dry_bed.slice(0, 3)))
 	check(in_town.is_empty(), "rivers stop at a town's edge unless they run through it (bridged) %s" % str(in_town.slice(0, 3)))
-	check(falls >= 1 and gen.terrain.find_children("Fall_*", "MeshInstance3D", false, false).size() == falls, "where a river drops steeply it's a waterfall, drawn with white water and spray (%d)" % falls)
+	check(falls >= 1 and gen.terrain.find_children("Fall_*", "MeshInstance3D", false, false).size() == falls, "where a river drops steeply it's a waterfall (one per cascade), its falling water drawn (%d)" % falls)
 	# Flow: a river carries things downstream (along its course, never up it); the open sea has the current instead.
 	var flowing := 0
 	var wrong_way := 0
@@ -156,6 +167,7 @@ func run() -> void:
 		if t.island_at(sea_spot.x, sea_spot.z) == -1:
 			break
 		sea_spot.x -= 700.0
+	Waves.locked_state = 0.0  # (a still sea for the measuring: swimmers ride the swell, test_fluid checks that)
 	player.global_position = sea_spot
 	player.velocity = Vector3.ZERO
 	await wait(90)
@@ -247,6 +259,7 @@ func run() -> void:
 		npc.global_position = sea_spot + Vector3(4, 0, 0)
 		npc.velocity = Vector3.ZERO
 		await wait(150)
+		Waves.locked_state = -1.0
 		check(absf(npc.global_position.y - (Terrain.WATER_LEVEL - 1.3)) < 0.15 and npc.swimming and npc._model.position.y > 0.8, "a character in deep water floats too, swimming (feet %.2f, body lifted %.2f)" % [npc.global_position.y, npc._model.position.y])
 
 	# 6. The map draws a visited island's real coastline (not a circle), with its rivers and lakes.

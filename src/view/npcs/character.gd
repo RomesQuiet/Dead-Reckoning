@@ -257,9 +257,9 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -65.0:
 		global_position = _home
 	var surface: float = Player.water_surface(global_position) if global_position.y < 200.0 else -INF
-	swimming = global_position.y < surface - (1.1 if swimming else 1.3)  # deep water: they float (chest deep), like you
+	swimming = global_position.y < surface - ((0.2 if knocked_out else 1.1) if swimming else 1.3)  # deep water: they float (chest deep), like you; a body floats at the top
 	if swimming:
-		velocity.y = clampf((surface - 1.3 - global_position.y) * 5.0, -3.0, 3.0)
+		velocity.y = clampf((surface - (0.35 if knocked_out else 1.3) - global_position.y) * 5.0, -3.0, 3.0)  # (out cold or dead: the body floats at the top)
 	elif not is_on_floor():
 		velocity += get_gravity() * 2.0 * delta
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)

@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 		_where = gen.street_at(player.global_position) if gen and not player._boat else ""
 		_flag_text = _flag_line(gen, player)
 	var cam := get_viewport().get_camera_3d()
-	_under.visible = cam != null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1
+	_under.visible = cam != null and get_tree().get_first_node_in_group("post_fx") == null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1  # (post_fx.gd draws the real underwater view)
 	var talkers: Array = player.talk_candidates()  # (once a frame: it looks through everyone loaded)
 	var npc: Node = talkers[0] if not talkers.is_empty() else null
 	# The info strip (under the banner): only what the sketch has no place for. Empty = hidden.

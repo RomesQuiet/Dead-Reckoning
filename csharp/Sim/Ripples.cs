@@ -1,0 +1,347 @@
+// The water near the player as a real simulated surface (developer, 2026-12-12: "real fluid physics, with the
+// interaction of the player, NPCs and waves"). A height field on a square of cells that follows the player: every cell
+// holds how far the water there stands above or below its resting level, and the wave equation moves it each step, so
+// a push anywhere spreads out as rings, bounces off the shore and off anything solid, and dies away. Bodies in the water
+// push it (Poke); rain drops hit it; a river carries its ripples downstream and sheds swirls behind rocks.
+//
+// Storage is a ring buffer in WORLD cells (cell (wx, wz) lives at [wx mod N, wz mod N]), so following the player never
+// copies anything: only the row or column that comes into view is cleared and asked about (Wanted -> SetCells).
+// Each cell also knows its resting LEVEL (sea, lake or river surface; NaN = dry land), the DEPTH of water under it and
+// the FLOW of a river through it. Cells at very different levels (a waterfall's lip and pool) don't touch.
+// Pure: no Godot types. The bridge (src/bridge/RipplesBridge.cs) turns it into a texture every frame.
+
+using System;
+using System.Collections.Generic;
+
+namespace Sim
+{
+    public sealed class RippleField
+    {
+        public readonly int N;
+        public readonly float Cell;
+        public float Speed = 1.9f;        // m/s ripples travel (a 1-2 m gravity ripple)
+        public float Damping = 0.55f;     // per second: how fast the rings fade
+        public const float StepTime = 1f / 60f;
+        const int Edge = 10;              // cells at the window's edge where waves are soaked up (no false echo)
+        const float LevelGap = 0.35f;     // neighbours whose resting levels differ more than this are not joined
+
+        float[] _h, _prev; readonly float[] _level, _depth, _fx, _fz, _foam, _adv;
+        readonly bool[] _known;
+        int _cx, _cz;                     // world cell at the window's middle
+        bool _placed;
+        float _time;
+        double _accum;
+        readonly Queue<int> _wanted = new Queue<int>();  // storage indices waiting for their level/depth
+        uint _rng = 2463534242u;
+
+        public RippleField(int n, float cell)
+        {
+            N = Math.Max(16, n);
+            Cell = cell;
+            int c = N * N;
+            _h = new float[c]; _prev = new float[c]; _level = new float[c]; _depth = new float[c];
+            _fx = new float[c]; _fz = new float[c]; _adv = new float[c]; _foam = new float[c]; _known = new bool[c];
+            for (int i = 0; i < c; i++) { _level[i] = float.NaN; }
+        }
+
+        public int CenterX => _cx;
+        public int CenterZ => _cz;
+        public int WaitingCells => _wanted.Count;
+        public bool DepthDirty = true;  // a cell's depth changed since the last ExportHalf(withDepth)
+
+        static int Mod(int a, int n) { int m = a % n; return m < 0 ? m + n : m; }
+        int Index(int wx, int wz) => Mod(wz, N) * N + Mod(wx, N);
+        public int CellOf(float x) => (int)Math.Floor(x / Cell);
+
+        /// <summary>World cell (wx, wz) of storage index i, for the window centred where it is now.</summary>
+        public void WorldOf(int i, out int wx, out int wz)
+        {
+            int sx = i % N, sz = i / N;
+            int x0 = _cx - N / 2, z0 = _cz - N / 2;
+            wx = x0 + Mod(sx - x0, N);
+            wz = z0 + Mod(sz - z0, N);
+        }
+
+        /// <summary>Follow (x, z): cells that leave the window are wiped and the new ones queued to be asked about.</summary>
+        public void Recenter(float x, float z)
+        {
+            int cx = CellOf(x), cz = CellOf(z);
+            if (_placed && cx == _cx && cz == _cz)
+                return;
+            if (!_placed || Math.Abs(cx - _cx) >= N || Math.Abs(cz - _cz) >= N)
+            {
+                _cx = cx; _cz = cz; _placed = true;
+                _wanted.Clear();
+                // Nearest first, so the water round the player is right at once.
+                var order = new List<(int d, int i)>(N * N);
+                for (int i = 0; i < N * N; i++)
+                {
+                    Wipe(i);
+                    WorldOf(i, out int wx, out int wz);
+                    order.Add((Math.Max(Math.Abs(wx - cx), Math.Abs(wz - cz)), i));
+                }
+                order.Sort((a, b) => a.d.CompareTo(b.d));
+                foreach (var o in order) _wanted.Enqueue(o.i);
+                return;
+            }
+            int ox0 = _cx - N / 2, oz0 = _cz - N / 2;
+            int nx0 = cx - N / 2, nz0 = cz - N / 2;
+            _cx = cx; _cz = cz;
+            for (int wz = nz0; wz < nz0 + N; wz++)
+                for (int wx = nx0; wx < nx0 + N; wx++)
+                {
+                    bool was = wx >= ox0 && wx < ox0 + N && wz >= oz0 && wz < oz0 + N;
+                    if (was) continue;
+                    int i = Index(wx, wz);
+                    Wipe(i);
+                    _wanted.Enqueue(i);
+                }
+        }
+
+        void Wipe(int i)
+        {
+            _h[i] = 0; _prev[i] = 0; _foam[i] = 0; _fx[i] = 0; _fz[i] = 0; _depth[i] = 30f;
+            _level[i] = float.NaN; _known[i] = false; DepthDirty = true;
+        }
+
+        /// <summary>Up to `max` cells that need their level, depth and flow: (wx, wz) pairs plus the storage index.</summary>
+        public List<(int wx, int wz, int i)> Wanted(int max)
+        {
+            var list = new List<(int, int, int)>();
+            while (list.Count < max && _wanted.Count > 0)
+            {
+                int i = _wanted.Dequeue();
+                if (_known[i]) continue;
+                WorldOf(i, out int wx, out int wz);
+                list.Add((wx, wz, i));
+            }
+            return list;
+        }
+
+        /// <summary>What lies at storage cell i: the resting water level (NaN = dry), the water's depth there and a river's flow.</summary>
+        public void SetCell(int i, float level, float depth, float fx, float fz)
+        {
+            if (i < 0 || i >= _h.Length) return;
+            _level[i] = level; _depth[i] = Math.Max(depth, 0f); _fx[i] = fx; _fz[i] = fz; _known[i] = true; DepthDirty = true;
+            if (float.IsNaN(level)) { _h[i] = 0; _prev[i] = 0; }
+        }
+
+        public bool IsWater(int i) => !float.IsNaN(_level[i]) || !_known[i];
+
+        bool Inside(int wx, int wz) => Math.Abs(wx - _cx) < N / 2 - 1 && Math.Abs(wz - _cz) < N / 2 - 1;
+
+        /// <summary>Push the water at (x, z): a smooth bump of `height` metres (negative = a dip) over `radius`, and foam.</summary>
+        public void Poke(float x, float z, float radius, float height, float foam = 0f)
+        {
+            if (!_placed) return;
+            radius = Math.Max(radius, Cell * 0.75f);
+            int r = (int)Math.Ceiling(radius / Cell);
+            int cx = CellOf(x), cz = CellOf(z);
+            for (int dz = -r; dz <= r; dz++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int wx = cx + dx, wz = cz + dz;
+                    if (!Inside(wx, wz)) continue;
+                    float px = (wx + 0.5f) * Cell - x, pz = (wz + 0.5f) * Cell - z;
+                    float q = (px * px + pz * pz) / (radius * radius);
+                    if (q >= 1f) continue;
+                    float w = (1f - q) * (1f - q);
+                    int i = Index(wx, wz);
+                    if (!IsWater(i)) continue;
+                    _h[i] += height * w;
+                    _prev[i] += height * w;  // (a shape, not a kick: Speed moves it from here)
+                    _foam[i] = Math.Min(_foam[i] + foam * w, 1.5f);
+                }
+        }
+
+        /// <summary>Raindrops: `perSquareMetre` drops a second land at random cells, each a small dip.</summary>
+        public void Rain(float perSquareMetre, float dt, float size)
+        {
+            if (!_placed || perSquareMetre <= 0f) return;
+            float area = N * Cell * N * Cell;
+            double drops = perSquareMetre * area * dt;
+            int n = (int)drops + (Next() < drops - Math.Floor(drops) ? 1 : 0);
+            for (int k = 0; k < n; k++)
+            {
+                int i = (int)(Next() * N * N) % (N * N);
+                if (!IsWater(i)) continue;
+                _h[i] -= size; _prev[i] -= size;
+            }
+        }
+
+        double Next()
+        {
+            _rng ^= _rng << 13; _rng ^= _rng >> 17; _rng ^= _rng << 5;
+            return _rng / 4294967296.0;
+        }
+
+        /// <summary>Runs the water forward by dt (fixed 1/60 s steps, at most 4 a call so a hitch can't spiral).</summary>
+        public int Step(float dt)
+        {
+            if (!_placed) return 0;
+            _accum = Math.Min(_accum + dt, StepTime * 2);  // (a slow frame: the water slows a little rather than costing more)
+            int steps = 0;
+            while (_accum >= StepTime)
+            {
+                _accum -= StepTime;
+                One(StepTime);
+                steps++;
+            }
+            return steps;
+        }
+
+        void One(float dt)
+        {
+            _time += dt;
+            float c2 = Speed * Speed * dt * dt / (Cell * Cell);
+            c2 = Math.Min(c2, 0.45f);  // (stability)
+            float keep = (float)Math.Exp(-Damping * dt);
+            float foamKeep = (float)Math.Exp(-0.45f * dt);
+            int x0 = _cx - N / 2, z0 = _cz - N / 2;
+            var next = _prev;  // written in place of the old previous step (it is not needed after this cell)
+            for (int sz = 0; sz < N; sz++)
+            {
+                int wz = z0 + Mod(sz - z0, N);
+                int ez = Math.Min(wz - z0, z0 + N - 1 - wz);
+                int up = Mod(sz - 1, N) * N, down = Mod(sz + 1, N) * N, row = sz * N;
+                for (int sx = 0; sx < N; sx++)
+                {
+                    int i = row + sx;
+                    float lv = _level[i];
+                    if (_known[i] && float.IsNaN(lv)) { next[i] = 0f; continue; }
+                    int wx = x0 + Mod(sx - x0, N);
+                    int ex = Math.Min(wx - x0, x0 + N - 1 - wx);
+                    float h = _h[i];
+                    int l = row + Mod(sx - 1, N), r = row + Mod(sx + 1, N), u = up + sx, d = down + sx;
+                    float sum = Side(l, h, lv) + Side(r, h, lv) + Side(u, h, lv) + Side(d, h, lv);
+                    float lap = sum - 4f * h;
+                    float v = (h - _prev[i]) * keep + c2 * lap;
+                    float nh = h + v;
+                    int e = Math.Min(ex, ez);
+                    if (e < Edge) nh *= 0.80f + 0.02f * e;  // soak up at the window's edge
+                    // Shallow water can't hold a big wave: it breaks (loses height, makes foam).
+                    float dep = _depth[i];
+                    float cap = 0.15f + dep * 0.6f;
+                    if (Math.Abs(nh) > cap) { _foam[i] = Math.Min(_foam[i] + (Math.Abs(nh) - cap) * 2f, 1.5f); nh = Math.Sign(nh) * cap; }
+                    float f = _foam[i] * foamKeep + Math.Abs(lap) * 0.8f * dt * 60f * 0.02f;
+                    // A river carries its ripples and foam downstream (upwind), and sheds swirls off anything in its way.
+                    float fx = _fx[i], fz = _fz[i];
+                    if (fx != 0f || fz != 0f)
+                    {
+                        float ax = fx * dt / Cell, az = fz * dt / Cell;
+                        float hx = fx > 0 ? h - Get(l, h) : Get(r, h) - h;
+                        float hz = fz > 0 ? h - Get(u, h) : Get(d, h) - h;
+                        _adv[i] = ax * hx + az * hz;
+                        nh -= _adv[i];
+                        float ffx = fx > 0 ? _foam[i] - GetF(l) : GetF(r) - _foam[i];
+                        float ffz = fz > 0 ? _foam[i] - GetF(u) : GetF(d) - _foam[i];
+                        f -= ax * ffx + az * ffz;
+                        int upstream = Math.Abs(fx) > Math.Abs(fz) ? (fx > 0 ? l : r) : (fz > 0 ? u : d);
+                        if (_known[upstream] && float.IsNaN(_level[upstream]))
+                        {
+                            float sp = (float)Math.Sqrt(fx * fx + fz * fz);
+                            nh += (float)Math.Sin(_time * (5f + (i % 7)) + i) * 0.012f * sp;
+                            f += 0.04f * sp * dt * 60f * 0.05f;
+                        }
+                    }
+                    next[i] = nh;
+                    _foam[i] = Math.Clamp(f, 0f, 1.5f);
+                }
+            }
+            // swap: what was "previous" now holds the new heights
+            (_h, _prev) = (_prev, _h);
+            // the water that was carried along keeps its own speed: move the previous heights with it too
+            for (int i = 0; i < _adv.Length; i++)
+                if (_adv[i] != 0f) { _prev[i] -= _adv[i]; _adv[i] = 0f; }
+        }
+
+        float Side(int j, float h, float lv)
+        {
+            float o = _level[j];
+            if (_known[j] && float.IsNaN(o)) return h;           // the shore: it reflects
+            if (!float.IsNaN(lv) && !float.IsNaN(o) && Math.Abs(o - lv) > LevelGap) return h;  // a fall's lip and its pool don't touch
+            return _h[j];
+        }
+
+        float Get(int j, float h) => _known[j] && float.IsNaN(_level[j]) ? h : _h[j];
+        float GetF(int j) => _known[j] && float.IsNaN(_level[j]) ? 0f : _foam[j];
+
+        bool Sample(float x, float z, float[] a, out float v)
+        {
+            v = 0f;
+            if (!_placed) return false;
+            float gx = x / Cell - 0.5f, gz = z / Cell - 0.5f;
+            int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz);
+            if (!Inside(ix, iz) || !Inside(ix + 1, iz + 1)) return false;
+            float tx = gx - ix, tz = gz - iz;
+            float a00 = a[Index(ix, iz)], a10 = a[Index(ix + 1, iz)], a01 = a[Index(ix, iz + 1)], a11 = a[Index(ix + 1, iz + 1)];
+            v = (a00 * (1 - tx) + a10 * tx) * (1 - tz) + (a01 * (1 - tx) + a11 * tx) * tz;
+            return true;
+        }
+
+        /// <summary>Height of the simulated water above its resting level at (x, z) (0 outside the window).</summary>
+        public float Height(float x, float z) => Sample(x, z, _h, out float v) ? v : 0f;
+        public float FoamAt(float x, float z) => Sample(x, z, _foam, out float v) ? v : 0f;
+
+        /// <summary>The surface's slope (dh/dx, dh/dz) at (x, z): water runs down it and pushes what floats.</summary>
+        public (float x, float z) Slope(float x, float z)
+        {
+            float e = Cell;
+            return ((Height(x + e, z) - Height(x - e, z)) / (2 * e), (Height(x, z + e) - Height(x, z - e)) / (2 * e));
+        }
+
+        /// <summary>How fast the surface rises at (x, z) (m/s): a lift for anything floating.</summary>
+        public float Rise(float x, float z)
+        {
+            float now = Height(x, z);
+            float before = Sample(x, z, _prev, out float v) ? v : 0f;
+            return (now - before) / StepTime;
+        }
+
+        /// <summary>Total height of the water in the window (a check: a poke that is left alone should not grow).</summary>
+        public double Energy()
+        {
+            double s = 0;
+            for (int i = 0; i < _h.Length; i++) s += _h[i] * _h[i];
+            return s;
+        }
+
+        /// <summary>The picture the shaders read, as half floats in storage order: `main` 4 a cell = height, slope x, slope z,
+        /// foam (slopes worked out here once, so a pixel reads 4 values instead of 20); `depth` 1 a cell = metres of water
+        /// (0 = dry), written only when `withDepth` (it changes only when cells come in).</summary>
+        public void ExportHalf(ushort[] main, ushort[] depth, bool withDepth)
+        {
+            float inv = 1f / (2f * Cell);
+            for (int sz = 0; sz < N; sz++)
+            {
+                int row = sz * N, up = Mod(sz - 1, N) * N, down = Mod(sz + 1, N) * N;
+                for (int sx = 0; sx < N; sx++)
+                {
+                    int i = row + sx;
+                    float gx = (_h[row + Mod(sx + 1, N)] - _h[row + Mod(sx - 1, N)]) * inv;
+                    float gz = (_h[down + sx] - _h[up + sx]) * inv;
+                    int k = i * 4;
+                    main[k] = BitConverter.HalfToUInt16Bits((Half)_h[i]);
+                    main[k + 1] = BitConverter.HalfToUInt16Bits((Half)gx);
+                    main[k + 2] = BitConverter.HalfToUInt16Bits((Half)gz);
+                    main[k + 3] = BitConverter.HalfToUInt16Bits((Half)_foam[i]);
+                    if (withDepth)
+                        depth[i] = BitConverter.HalfToUInt16Bits((Half)(_known[i] && float.IsNaN(_level[i]) ? 0f : Math.Min(_depth[i], 60f)));
+                }
+            }
+        }
+
+        /// <summary>Copies the field into `rgba` (4 values a cell, storage order): height, depth, foam, water(1)/dry(0).</summary>
+        public void Export(float[] rgba)
+        {
+            for (int i = 0; i < _h.Length; i++)
+            {
+                int k = i * 4;
+                rgba[k] = _h[i];
+                rgba[k + 1] = Math.Min(_depth[i], 60f);
+                rgba[k + 2] = _foam[i];
+                rgba[k + 3] = _known[i] && float.IsNaN(_level[i]) ? 0f : 1f;
+            }
+        }
+    }
+}

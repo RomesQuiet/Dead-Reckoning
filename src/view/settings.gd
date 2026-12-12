@@ -28,12 +28,15 @@ const ANTI_ALIASING := {"off": Viewport.MSAA_DISABLED, "2x": Viewport.MSAA_2X, "
 const FOVS := {"75": 75.0, "60": 60.0, "70": 70.0, "85": 85.0, "95": 95.0}  ## how wide the camera sees (degrees)
 const UI_SIZES := {"100%": 1.0, "80%": 0.8, "90%": 0.9, "115%": 1.15, "130%": 1.3}
 const SHOW_FPS := ["off", "on"]
+## The water (2026-12-12, developer: "real fluid physics, whatever it costs"): how big and fine the simulated water round
+## you is (water_sim.gd) and how fine the near sea is drawn (sea_mesh.gd), waterfalls, spray. "off" = wave maths only.
+const WATER := ["high", "medium", "low", "ultra", "off"]
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
-	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal",
+	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
 	"resolution": "auto", "anti_aliasing": "off", "fov": "75", "ui_size": "100%", "show_fps": "off"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
-	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS,
+	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS, "water": WATER,
 	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS}
 
 ## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later

@@ -66,6 +66,7 @@ func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callabl
 	_material.set_shader_parameter("noise_tex", noise)
 	_coarse = _material.duplicate()
 	_coarse.set_shader_parameter("near_cut", NEAR_CUT)
+	falls.clear()
 	for i in islands.size():
 		_water_view(i)  # (far views are built when an island comes within FAR_VIEW: _far_step)
 		if progress.is_valid():
@@ -125,7 +126,158 @@ func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
 	sheet.add_child(spray)
 	_sprays.append(spray)
 	spray.position = (f0 + f1) / 2.0
+	var lip_mid := (l0 + l1) / 2.0
+	var foot_mid := (f0 + f1) / 2.0
+	var out_dir := Vector3(foot_mid.x - lip_mid.x, 0.0, foot_mid.z - lip_mid.z)
+	if out_dir.length() < 0.01:
+		out_dir = (l1 - l0).cross(Vector3.UP)
+	out_dir = out_dir.normalized()
+	var drop := maxf(lip_mid.y - foot_mid.y, 0.5)
+	var pour := _pour(sheet, l0, l1, foot_mid, out_dir, drop)
+	if pour:
+		sheet.mesh = null  # the falling particles ARE the waterfall (the flat foam sheet stays only where they can't run)
+	falls.append({"lip": lip_mid, "foot": foot_mid, "across": l1 - l0, "out": out_dir, "drop": drop, "power": clampf(drop / 6.0, 0.5, 2.0), "pour": pour})
 
+
+## A waterfall's falling water as real particles (developer, 2026-12-12: "the water falling from rivers should be
+## simulated"): drops leave the lip at the river's speed, fall under gravity in an arc, hit the pool (a collision box at
+## its surface) and bounce up as spray. GPU particles: Forward+ only (the Compatibility renderer keeps the foam sheet).
+func _pour(sheet: Node3D, l0: Vector3, l1: Vector3, foot: Vector3, out: Vector3, drop: float) -> Node:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility" or DisplayServer.get_name() == "headless":
+		return null
+	var lip := (l0 + l1) / 2.0
+	var width := maxf(l0.distance_to(l1), 1.0)
+	var fall_time := sqrt(2.0 * drop / 9.81)
+	var pour := GPUParticles3D.new()
+	pour.name = "Pour"
+	pour.amount = clampi(int(width * drop * 45.0), 400, 4000)
+	pour.lifetime = fall_time * 1.6 + 1.5  # (down a cascade it runs over the rock: slower than a free fall)
+	pour.local_coords = false
+	pour.emitting = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(width * 0.5, 0.15, 0.2)
+	pm.direction = Vector3(0.0, -0.15, 1.0)
+	pm.spread = 7.0
+	pm.initial_velocity_min = 1.8
+	pm.initial_velocity_max = 3.6
+	pm.particle_flag_align_y = true  # each drop stretched along the way it moves: streaks of falling water
+	pm.turbulence_enabled = true  # the sheet breaks up into ropes and lumps as it falls
+	pm.turbulence_noise_strength = 0.8
+	pm.turbulence_noise_scale = 3.0
+	pm.turbulence_influence_min = 0.04
+	pm.turbulence_influence_max = 0.12
+	pm.damping_min = 0.0
+	pm.damping_max = 0.3
+	pm.gravity = Vector3(0.0, -9.81, 0.0)
+	pm.scale_min = 0.8
+	pm.scale_max = 1.8
+	pm.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	pm.collision_bounce = 0.12
+	pm.collision_friction = 0.0  # (friction is taken on every frame of contact: any at all and the water stops on the rock instead of running down it)
+	pm.sub_emitter_mode = ParticleProcessMaterial.SUB_EMITTER_AT_COLLISION
+	pm.sub_emitter_amount_at_collision = 1
+	pour.process_material = pm
+	pour.draw_pass_1 = _drop_mesh(0.8, 0.85, true)
+	pour.visibility_aabb = AABB(Vector3(-width, -drop - 3.0, -2.0), Vector3(2.0 * width, drop + 5.0, drop + 8.0))
+	sheet.add_child(pour)
+	pour.global_transform = Transform3D(Basis(Vector3.UP.cross(out).normalized(), Vector3.UP, out), lip + out * 0.15 + Vector3.UP * 0.05)
+	var splash := GPUParticles3D.new()
+	splash.name = "PourSplash"
+	splash.amount = pour.amount
+	splash.lifetime = 1.1
+	splash.local_coords = false
+	splash.emitting = false
+	var sm := ParticleProcessMaterial.new()
+	sm.direction = Vector3.UP
+	sm.spread = 55.0
+	sm.initial_velocity_min = 1.5
+	sm.initial_velocity_max = 4.5
+	sm.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	sm.collision_bounce = 0.1
+	sm.gravity = Vector3(0.0, -9.81, 0.0)
+	sm.scale_min = 0.6
+	sm.scale_max = 1.4
+	splash.process_material = sm
+	splash.draw_pass_1 = _drop_mesh(0.35, 0.55)
+	splash.visibility_aabb = pour.visibility_aabb
+	sheet.add_child(splash)
+	splash.global_position = foot
+	pour.sub_emitter = pour.get_path_to(splash)
+	if get_node_or_null("FallRocks") == null:  # the rocks round you, for the falling water to hit and run off
+		var rocks := GPUParticlesCollisionHeightField3D.new()
+		rocks.name = "FallRocks"
+		rocks.size = Vector3(200.0, 120.0, 200.0)
+		rocks.resolution = GPUParticlesCollisionHeightField3D.RESOLUTION_1024
+		rocks.follow_camera_enabled = true
+		rocks.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_WHEN_MOVED
+		add_child(rocks)
+	var pool := GPUParticlesCollisionBox3D.new()  # the pool's surface: the falling water stops here
+	pool.name = "Pool"
+	pool.size = Vector3(width * 2.0 + 4.0, 2.0, drop + 10.0)
+	sheet.add_child(pool)
+	pool.global_transform = Transform3D(pour.global_basis, foot + out * (drop * 0.4) - Vector3.UP * 1.0)
+	return pour
+
+
+static var _drop_mats := {}
+static var _drop_tex: Texture2D = null
+
+
+## A soft round drop (bright middle, fading edge), so the falling water is not made of squares.
+static func _drop_texture() -> Texture2D:
+	if _drop_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 32
+		t.height = 32
+		_drop_tex = t
+	return _drop_tex
+
+
+static func _drop_mesh(size: float, alpha: float, streak := false) -> QuadMesh:
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size * (3.2 if streak else 1.2))
+	var key := "%.2f%s" % [alpha, streak]
+	if not _drop_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if streak else BaseMaterial3D.BILLBOARD_PARTICLES  # (a streak keeps its length along its fall and turns to face you)
+		m.billboard_keep_scale = true
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = _drop_texture()
+		m.albedo_color = Color(0.86, 0.94, 1.0, alpha)
+		_drop_mats[key] = m
+	q.material = _drop_mats[key]
+	return q
+
+
+## How a waterfall throws whoever is under it (m/s to add): pressed down and out under the falling water, pushed out
+## and under in the churning pool at its foot. Zero away from every fall.
+func fall_push(p: Vector3) -> Vector3:
+	for f: Dictionary in falls:
+		var foot: Vector3 = f.foot
+		if absf(p.x - foot.x) > 20.0 or absf(p.z - foot.z) > 20.0:
+			continue
+		var out: Vector3 = f.out
+		var across: Vector3 = f.across
+		var half := across.length() * 0.5 + 0.5
+		var rel := p - foot
+		var side := absf(rel.dot(across.normalized()))
+		var ahead := rel.dot(out)  # metres downstream of the foot
+		if side > half or ahead < -1.5 or ahead > 4.0 or p.y > float(f.lip.y) + 0.5:
+			continue
+		var power: float = f.power
+		var under := 1.0 - smoothstep(1.0, 4.0, ahead)
+		return out * (1.5 + 2.0 * under) * power + Vector3.DOWN * 3.5 * under * power
+	return Vector3.ZERO
 
 func _water_view(i: int) -> void:
 	var isl: Dictionary = terrain.islands[i]
@@ -155,9 +307,16 @@ func _water_view(i: int) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 3000.0
 		add_child(mi)
-		for k in pts.size() - 1:
+		var k := 0
+		while k < pts.size() - 1:  # a run of steep pieces is one cascade: one waterfall from its top to its foot
 			if Terrain.is_fall(pts[k], pts[k + 1]):
-				_waterfall(i, ri, k, side[k], side[k + 1])
+				var e := k + 1
+				while e < pts.size() - 1 and Terrain.is_fall(pts[e], pts[e + 1]) and float(pts[k][2]) - float(pts[e + 1][2]) < 40.0:  # (a long cascade down a mountain: a fall every 40 m or so)
+					e += 1
+				_waterfall(i, ri, k, side[k], side[e])
+				k = e
+			else:
+				k += 1
 	for li in isl.get("lakes", []).size():
 		var lake: Dictionary = isl.lakes[li]
 		var mi := MeshInstance3D.new()
@@ -189,9 +348,9 @@ func _river_surface(pts: Array) -> ArrayMesh:
 		for j in n:
 			var f := float(j) / n
 			var xz := p1.lerp(p2, f) if fall else p1.cubic_interpolate(p2, p0, p3, f)
-			centre.append([xz, lerpf(float(pts[k][2]), float(pts[k + 1][2]), f), lerpf(float(pts[k][3]), float(pts[k + 1][3]), f), speed, along + run * f])
+			centre.append([xz, lerpf(float(pts[k][2]), float(pts[k + 1][2]), f), lerpf(float(pts[k][3]), float(pts[k + 1][3]), f), speed, along + run * f, fall])
 		along += run
-	centre.append([Vector2(pts[-1][0], pts[-1][1]), float(pts[-1][2]), float(pts[-1][3]), centre[-1][3] if not centre.is_empty() else 0.5, along])
+	centre.append([Vector2(pts[-1][0], pts[-1][1]), float(pts[-1][2]), float(pts[-1][3]), centre[-1][3] if not centre.is_empty() else 0.5, along, false])
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var cols := PackedColorArray()
@@ -209,6 +368,8 @@ func _river_surface(pts: Array) -> ArrayMesh:
 			uvs.append(Vector2(f, float(centre[k][4])))
 			cols.append(Color(float(centre[k][3]) / 6.0, 0.0, 0.0))
 	for k in centre.size() - 1:
+		if centre[k][5]:
+			continue  # over a waterfall there is no sheet of river: the falling water is particles (_pour)
 		for u in ACROSS - 1:
 			var i0 := k * ACROSS + u
 			idx.append_array([i0, i0 + 1, i0 + ACROSS, i0 + 1, i0 + ACROSS + 1, i0 + ACROSS])
@@ -291,6 +452,9 @@ var _ring_wait := 0.0
 const SPRAY_RANGE := 400.0  ## a waterfall's spray is drawn and simulated only this close (Settings "effects")
 var ring_scale := 1.0  ## x every ring's load/unload distance (Settings "view_distance")
 var _sprays: Array[CPUParticles3D] = []
+## Every waterfall: {lip, foot, across (lip vector), out (downstream, flat), drop (m), power, pour (its falling water)}.
+## water_sim.gd churns the pools; fall_push() throws whoever stands or swims under one.
+var falls: Array[Dictionary] = []
 var _spray_wait := 0.0
 
 
@@ -319,6 +483,15 @@ func _process(_delta: float) -> void:
 			var on := sp.global_position.distance_squared_to(player.global_position) < spray_range * spray_range
 			if sp.emitting != on:
 				sp.emitting = on
+		var pour_range := minf(spray_range, 160.0)
+		if settings and str(settings.values.get("water", "high")) == "off":
+			pour_range = 0.0
+		for f: Dictionary in falls:
+			var pour: Node = f.pour
+			if pour:
+				var near: bool = (f.foot as Vector3).distance_squared_to(player.global_position) < pour_range * pour_range
+				if pour.get("emitting") != near:
+					pour.set("emitting", near)
 	_ring_wait -= _delta
 	if _ring_wait <= 0.0:  # the solid ground first; then one distant tile a frame until the rings are full
 		_ring_wait = 0.0 if _ring_step(here) else 0.25  # (tiles build on a worker thread: check each frame while busy)

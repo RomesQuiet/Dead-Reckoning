@@ -278,6 +278,7 @@ func _sunk(by_player: bool) -> void:
 			p.fight_honour(_honour(), true)
 		elif p and _unit_shot:  # your unit did it alone
 			p.change_reputation("navy", _honour() * float(Order.cfg().marines.honour_share.unit_only))
+	load("res://src/view/wreck.gd").sink(self)  # she goes down where she lies
 	queue_free()
 
 

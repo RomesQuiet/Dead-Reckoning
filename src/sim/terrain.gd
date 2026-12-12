@@ -269,14 +269,7 @@ func _river_near(i: int, isl: Dictionary, x: float, z: float) -> Dictionary:
 
 ## Rivers cut channels with sloping banks; lakes sit in bowls.
 func _carve(i: int, isl: Dictionary, x: float, z: float, h: float, in_town := 0.0) -> float:
-	if isl.has("rivers"):
-		var rv := _river_near(i, isl, x, z)
-		var half: float = rv.width * 0.5
-		var bank: float = lerpf(rv.width + 4.0, TOWN_BANK, in_town)  # in a town: a narrow stone-edged channel, the streets right up to it
-		if rv.dist < half:
-			h = minf(h, float(rv.surface) - float(rv.depth) * (1.0 - pow(rv.dist / half, 2.0)) - 0.05)
-		elif rv.dist < half + bank:
-			h = minf(h, lerpf(float(rv.surface) + 0.15, h, smoothstep(half, half + bank, rv.dist)))
+	# lakes first: a river's banks win over a lake's rim (a lake beside a river must not cut its bank away)
 	for lake: Dictionary in isl.get("lakes", []):
 		var ld := Vector2(x, z).distance_to(Vector2(lake.pos[0], lake.pos[1]))
 		var lr := float(lake.r)
@@ -284,6 +277,17 @@ func _carve(i: int, isl: Dictionary, x: float, z: float, h: float, in_town := 0.
 			h = minf(h, float(lake.level) - float(lake.depth) * (1.0 - pow(ld / lr, 2.0)) - 0.05)
 		elif ld < lr * 1.3:
 			h = minf(h, lerpf(float(lake.level) + 0.15, h, smoothstep(lr, lr * 1.3, ld)))
+	if isl.has("rivers"):
+		var rv := _river_near(i, isl, x, z)
+		var half: float = rv.width * 0.5
+		var bank: float = lerpf(rv.width + 4.0, TOWN_BANK, in_town)  # in a town: a narrow stone-edged channel, the streets right up to it
+		# The bed is the bed even over a dip, and the banks rise to hold the water there (a levee): no river hangs in the air.
+		if rv.dist < half:
+			h = float(rv.surface) - float(rv.depth) * (1.0 - pow(rv.dist / half, 2.0)) - 0.05
+		elif rv.dist < half + bank:
+			var edge := float(rv.surface) + 0.15
+			var f := smoothstep(half, half + bank, rv.dist)
+			h = lerpf(edge, h, f) if h > edge else lerpf(edge + 0.3, h, f * f)
 	return h
 
 
@@ -408,6 +412,25 @@ func plan_water(i: int) -> Dictionary:
 				break
 		if pts.size() < 6:
 			continue
+		# A long step down a mountainside follows the ground in short steps (2026-12-12: a step of 70 m kept its water at the
+		# top and then dropped 290 m at once: a river hanging in the air over the slope and a 290 m slab of a waterfall).
+		# Down a slope the water now runs in rapids; only where the ground itself drops like a cliff is it a waterfall.
+		var dense: Array = [pts[0]]
+		for j in range(1, pts.size()):
+			var a: Array = dense[-1]
+			var b: Array = pts[j]
+			var pa := Vector2(a[0], a[1])
+			var pb := Vector2(b[0], b[1])
+			if true:  # (every step: a dip between two points must not leave the water hanging over it either)
+				var steep := float(a[2]) - float(b[2]) > FALL_MIN * 0.5
+				var pieces := clampi(ceili(pa.distance_to(pb) / (5.0 if steep else 9.0)), 1, 30)
+				var s := float(a[2])
+				for m in range(1, pieces):
+					var q := pa.lerp(pb, float(m) / pieces)
+					s = maxf(minf(s, _ground(i, isl, q.x, q.y) - 0.6), float(b[2]))
+					dense.append([q.x, q.y, s])
+			dense.append(b)
+		pts = dense
 		# Where the water drops more than FALL_MIN in one step it runs level, then falls (a waterfall: is_fall()).
 		var k := 1
 		while k < pts.size():

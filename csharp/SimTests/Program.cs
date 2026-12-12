@@ -30,6 +30,7 @@ static class Program
         Voyages();
         Routes();
         WorldOrder();
+        Ripples();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -757,4 +758,64 @@ static class Program
         Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, 30), wall).Count == 1, "open ground: one straight leg");
         Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0.5f, 0), wall).Count == 0, "already there: nothing to walk");
     }
-}
+
+    // The simulated water near the player (csharp/Sim/Ripples.cs): rings spread at the ripple speed, the shore
+    // reflects them, nothing leaks through dry land or between a fall's lip and its pool, and they die away.
+    static RippleField Pond(Func<int, int, float> level)
+    {
+        var f = new RippleField(128, 0.5f);
+        f.Recenter(0, 0);
+        foreach (var (wx, wz, i) in f.Wanted(1 << 20))
+            f.SetCell(i, level(wx, wz), 8f, 0f, 0f);
+        return f;
+    }
+
+    static void Ripples()
+    {
+        var f = Pond((x, z) => 0f);
+        Check(f.WaitingCells == 0, "ripples: every cell of the window was asked about");
+        f.Poke(0, 0, 1.0f, 0.5f);
+        for (int k = 0; k < 120; k++) f.Step(1f / 60f);  // 2 s
+        float ring = 0f, inside = Math.Abs(f.Height(0.25f, 0.25f));
+        for (float r = 2.5f; r <= 5.5f; r += 0.25f) ring = Math.Max(ring, Math.Abs(f.Height(r, 0.25f)));
+        float far = Math.Abs(f.Height(20f, 0.25f));
+        Check(ring > 0.004f && far < 0.0005f, $"ripples: after 2 s the ring is 2.5-5.5 m out (peak {ring:F4} m), nothing yet at 20 m ({far:F5})");
+        Check(Math.Abs(f.Height(-4f, 0.25f) - f.Height(4f, 0.25f)) < 1e-4f && Math.Abs(f.Height(0.25f, 4f) - f.Height(4f, 0.25f)) < 2e-3f,
+            "ripples: the ring is round (same height east, west and north)");
+        double e0 = f.Energy();
+        for (int k = 0; k < 600; k++) f.Step(1f / 60f);  // 10 s more
+        Check(f.Energy() < e0 * 0.05, $"ripples: they die away (energy {f.Energy() / e0:P1} of what it was after 10 s)");
+
+        // A wall of dry land at x = 3 m: nothing gets through it.
+        var w = Pond((x, z) => x >= 6 && x <= 7 ? float.NaN : 0f);
+        w.Poke(0, 0, 1.0f, 0.5f);
+        float behind = 0f;
+        for (int k = 0; k < 240; k++) { w.Step(1f / 60f); behind = Math.Max(behind, Math.Abs(w.Height(6f, 0.25f))); }
+        Check(behind < 1e-6f, $"ripples: dry land stops them ({behind:E1} m behind the wall)");
+        float echo = 0f;
+        for (int k = 0; k < 30; k++) { w.Step(1f / 60f); echo = Math.Max(echo, Math.Abs(w.Height(1.5f, 0.25f))); }
+        Check(echo > 0.001f, $"ripples: the shore throws them back ({echo:F4} m of echo)");
+
+        // A fall: the pool (x > 2 m) lies 3 m below the lip: a ring on the lip stays up there.
+        var fall = Pond((x, z) => x >= 4 ? -3f : 0f);
+        fall.Poke(0, 0, 1.0f, 0.5f);
+        float pool = 0f;
+        for (int k = 0; k < 240; k++) { fall.Step(1f / 60f); pool = Math.Max(pool, Math.Abs(fall.Height(5f, 0.25f))); }
+        Check(pool < 1e-6f, "ripples: a fall's lip and its pool don't share ripples");
+
+        // Following the player: moving 10 cells east asks only about the 10 new columns.
+        var m = Pond((x, z) => 0f);
+        m.Recenter(5.2f, 0f);
+        Check(m.WaitingCells == 10 * 128, $"ripples: moving 10 cells asks about 10 columns ({m.WaitingCells} cells)");
+
+        // A river carries a bump downstream.
+        var river = new RippleField(128, 0.5f);
+        river.Recenter(0, 0);
+        foreach (var (wx, wz, i) in river.Wanted(1 << 20)) river.SetCell(i, 0f, 2f, 2.0f, 0f);
+        river.Poke(0, 0, 1.5f, 0.3f);
+        river.Damping = 0f;
+        for (int k = 0; k < 60; k++) river.Step(1f / 60f);
+        float down = 0f, up = 0f;
+        for (float r = 0.5f; r <= 6f; r += 0.25f) { down += Math.Abs(river.Height(r, 0.25f)); up += Math.Abs(river.Height(-r, 0.25f)); }
+        Check(down > up * 1.3f, $"ripples: a river carries them downstream ({down:F3} below vs {up:F3} above)");
+    }}

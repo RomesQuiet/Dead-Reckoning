@@ -1,4 +1,4 @@
-﻿shader_type canvas_item;
+shader_type canvas_item;
 // The light of the picture (src/view/post_fx.gd): sun shafts streaming from the sun through gaps (trees, towers, sails),
 // a soft vignette, and a gentle colour grade. Sees only the 3D picture; the HUD draws over it.
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
@@ -7,9 +7,26 @@ uniform float shafts = 0.0;
 uniform vec3 shaft_color : source_color = vec3(1.0, 0.9, 0.7);
 uniform float vignette = 0.22;
 uniform float aspect = 1.78;
+uniform float under = 0.0;  // 0..1: the camera is under the water (post_fx.gd)
 
 void fragment() {
-	vec3 col = texture(screen, SCREEN_UV).rgb;
+	vec2 uv = SCREEN_UV;
+	if (under > 0.001) {  // under the water: the picture wavers
+		uv += vec2(sin(uv.y * 28.0 + TIME * 2.1), cos(uv.x * 23.0 + TIME * 1.7)) * 0.004 * under;
+	}
+	vec3 col = texture(screen, uv).rgb;
+	if (under > 0.001) {  // ...is soft (light scattered in the water) and blue-green, darker the further down you look
+		vec3 soft = vec3(0.0);
+		for (int i = 0; i < 8; i++) {
+			float a = float(i) * 0.785398;
+			soft += texture(screen, uv + vec2(cos(a), sin(a) * aspect) * 0.006).rgb;
+		}
+		col = mix(col, soft / 8.0, 0.7 * under);
+		float lum0 = dot(col, vec3(0.3, 0.59, 0.11));
+		vec3 water = vec3(0.05, 0.32, 0.36) * (0.45 + 0.9 * (1.0 - SCREEN_UV.y));
+		col = mix(col, water + col * vec3(0.25, 0.6, 0.6), 0.65 * under);
+		col += vec3(0.6, 0.9, 0.85) * pow(max(1.0 - SCREEN_UV.y * 1.4, 0.0), 3.0) * 0.25 * under * lum0;  // light from above
+	}
 	if (shafts > 0.001) {
 		vec2 d = sun_uv - SCREEN_UV;
 		float reach = length(d * vec2(aspect, 1.0));

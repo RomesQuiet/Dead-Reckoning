@@ -5,6 +5,8 @@ render_mode cull_disabled, diffuse_toon, specular_disabled;
 
 uniform sampler2D planks : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile = 0.35;
+instance uniform float deck_wet = 0.0;  // a sea came over the rail (water_life.gd): the decks are soaked, drying off
+global uniform float wetness;  // rain (sky.gd)
 
 // Vertex colours: Compatibility hands them over as they look; Forward+ wants them converted from sRGB.
 vec3 vcol(vec3 c) {
@@ -42,6 +44,7 @@ void fragment() {
 	float streak = vnoise(vec2(lp.z * 2.5, lp.y * 0.25));
 	vec3 c = base * t * (1.0 - 0.22 * grime) * (1.0 - 0.12 * streak);
 	c = mix(c, c * vec3(0.5, 0.58, 0.55), wet * 0.8);
+	c *= 1.0 - 0.38 * max(wetness, deck_wet) * smoothstep(0.4, 0.9, ln.y);  // wet decks and tops go dark
 	ALBEDO = c;
 	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	EMISSION = c * rim * 0.18;

@@ -82,11 +82,18 @@ var _streets: Dictionary = {}  ## {town tag: [street path props]}: what street_a
 func _ready() -> void:
 	add_to_group("world_gen")
 	get_node("/root/Settings").apply_scene(get_parent())  # the sun's shadows as you chose them
+	_make_sea_mesh()
 	_make_far_sea()
 	_make_storm_wall()
 	var wakes: MeshInstance3D = preload("res://src/view/wake.gd").new()
 	wakes.name = "Wakes"
 	add_child(wakes)
+	var water_sim: Node = load("res://src/view/water_sim.gd").new()  # the real water round you (ripples, wakes, splashes)
+	water_sim.name = "WaterSim"
+	add_child(water_sim)
+	var water_life: Node = load("res://src/view/water_life.gd").new()  # spray, wet people, seas over the rail
+	water_life.name = "WaterLife"
+	add_child(water_life)
 	var ship_life: Node = load("res://src/view/ship_life.gd").new()  # who is on each boat
 	ship_life.name = "ShipLife"
 	add_child(ship_life)
@@ -95,7 +102,7 @@ func _ready() -> void:
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "WaterLife"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -1159,8 +1166,10 @@ func _set_active(npc: Node3D, on: bool) -> void:
 func _follow(p: Vector3) -> void:
 	var main := get_parent()
 	var water := main.get_node_or_null("Water") as Node3D
-	if water:
-		water.global_position = Vector3(snappedf(p.x, 4.0), water.global_position.y, snappedf(p.z, 4.0))
+	if water:  # round the camera (its rings are finest in the middle), not snapped: the waves are drawn in world space
+		var cam := get_viewport().get_camera_3d()
+		var c := cam.global_position if cam else p
+		water.global_position = Vector3(c.x, water.global_position.y, c.z)
 	var floor_body := main.get_node_or_null("SeaFloor") as Node3D
 	if floor_body:
 		floor_body.global_position = Vector3(snappedf(p.x, 10.0), floor_body.global_position.y, snappedf(p.z, 10.0))
@@ -1190,7 +1199,7 @@ func _sea(p: Vector3, delta: float) -> void:
 			_open_water += 0.6
 	# Sea state: a fresh wind = 1; a gale from a storm piles it up to ~6 (a 10 m sea, crest to trough) in open water.
 	var want: float = _open_water * (lerpf(0.2, 1.1, World.wind.length()) + World.storm * 4.8)
-	Waves.state = move_toward(Waves.state, want, delta * (0.15 + 0.25 * World.storm))  # (the stronger the wind here, the bigger the sea)
+	Waves.state = move_toward(Waves.state, want, delta * (0.15 + 0.25 * World.storm)) if Waves.locked_state < 0.0 else Waves.locked_state  # (the stronger the wind here, the bigger the sea)
 	Waves.follow(Vector2(p.x, p.z), World.wind, World.current, delta)  # the swell runs with the wind and rears up against a current
 	Cloth.blow(World.wind)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
@@ -1198,6 +1207,25 @@ func _sea(p: Vector3, delta: float) -> void:
 		var mat := water.get_surface_override_material(0) as ShaderMaterial
 		if mat:
 			mat.set_shader_parameter("waves", Waves.uniforms())
+			mat.set_shader_parameter("chop", clampf(0.4 + Waves.state * 0.45, 0.4, 2.6))  # short chop grows with the sea
+			if _sea_quality != str(Settings.values.get("water", "high")):
+				_make_sea_mesh()
+
+
+## The near sea's mesh, as fine as Settings "water" asks (src/view/sea_mesh.gd).
+var _sea_quality := ""
+
+
+func _make_sea_mesh() -> void:
+	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
+	if water == null:
+		return
+	_sea_quality = str(Settings.values.get("water", "high"))
+	var SeaMesh := preload("res://src/view/sea_mesh.gd")
+	var spec: Array = SeaMesh.spec_for(_sea_quality)
+	water.mesh = SeaMesh.make(float(spec[0]), int(spec[1]))
+	water.extra_cull_margin = 16.0
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (water casts no shadow: drawing it again for the sun cost a third of the frame)
 
 
 ## The barrier at the edge of the world: a dark wall of storm all round the sea (boat.gd pushes you back).
@@ -1246,6 +1274,7 @@ func _make_far_sea() -> void:
 	var mat: ShaderMaterial = water.get_surface_override_material(0).duplicate()
 	mat.set_shader_parameter("waves", [Vector4(), Vector4(), Vector4(), Vector4()])
 	mat.set_shader_parameter("pattern", 0.0)  # (crests are per vertex: on huge triangles they smeared into bright streaks)
+	mat.set_shader_parameter("chop", 0.0)
 	_far_sea.material_override = mat
 	_far_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_far_sea)

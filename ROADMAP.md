@@ -201,3 +201,5 @@ Suggested order: O1, O3, O4 first (they change how every day plays).
 | S3 Crews | every ship carries real named people who live, work, eat, talk aboard (near ships: up to 14 a ship, 6 ships, 40 people) | done, needs review |
 | S4 Boarding | anyone boards any ship (you and NPCs); fights on the deck, held level while grappled, ships keep sailing during the fight | done, needs review |
 | S2b Hitboxes + land cannons (added 2026-12-10) | props collide with their own shape; cannons ashore: E to man, aim, fire; balls hit ground and people | done, needs review |
+| S5 Sea weather (1.0.3-1.0.4, 2026-12-12) | currents, winds by place, storms with a 10 m sea, liquid rivers and lakes, streets painted on the ground | done, needs review |
+| S6 Real water (1.0.5, 2026-12-12) | a simulated water surface round you (bodies, ships, rain, falls and splashes make waves that spread, bounce and push); swimmers ride the swell and feel the water; floating barrels/crates/planks; ships sink as wrecks; waterfalls of real falling water; breakers on beaches; spray, wet people and decks, seas over the rail; underwater view; Water setting | done, needs review |

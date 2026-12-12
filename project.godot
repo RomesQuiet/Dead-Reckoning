@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Dead Reckoning"
-config/version="1.0.4-alpha"
+config/version="1.0.5-alpha"
 run/main_scene="res://src/view/menu/main_menu.tscn"
 config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 
@@ -63,6 +63,26 @@ mesh_lod/lod_change/threshold_pixels=6.0
 
 [shader_globals]
 
+rain={
+"type": "float",
+"value": 0.0
+}
+ripple_area={
+"type": "vec4",
+"value": Vector4(1, 1, 0, 0)
+}
+ripple_center={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+ripple_depth={
+"type": "sampler2D",
+"value": ""
+}
+ripple_tex={
+"type": "sampler2D",
+"value": ""
+}
 wetness={
 "type": "float",
 "value": 0.0

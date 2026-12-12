@@ -1,14 +1,14 @@
 extends RefCounted
 ## The sea's waves (developer, 2026-12-10: "real sea physics"): four swells added together, with real deep-water
 ## speeds (long waves travel faster). The water shader draws exactly this (it gets uniforms() every frame) and ships
-## ride exactly this (height()), so a hull is always on the water you see. Purely visual: the physics world, swimming
-## and docks stay on the flat SEA_LEVEL.
+## ride exactly this (height()), so a hull is always on the water you see; swimmers and floating things ride it too.
 
 const SEA_LEVEL := -0.4
 ## [angle from the main swell (rad), wavelength (m), height at a fresh wind (m, half crest-to-trough)]
 const SET := [[0.0, 71.0, 0.42], [0.55, 41.0, 0.22], [-0.8, 23.0, 0.11], [1.7, 13.0, 0.05]]
 
 static var state := 0.25  ## how rough: 0 flat .. 1 a fresh wind in open water (world_gen sets it)
+static var locked_state := -1.0  ## tests: >= 0 holds the sea at this state
 static var swell := 0.6  ## the way the main swell runs: it turns slowly to follow the wind HERE (follow() keeps the waves round you unbroken)
 static var _fix: Array[float] = [0.0, 0.0, 0.0, 0.0]  ## phase corrections so a turning swell does not jump where you are
 static var opposed := 0.0  ## -0.25..0.7: waves stand up steeper against a current, lie down with it
@@ -50,15 +50,36 @@ static var _cache: Array[Vector4] = []
 
 
 ## The swell at (x, z) right now, using one set of uniforms per frame (swimmers and people ask this many times a frame).
-## Only in a real sea (state above 1.5: a gale and up): in lesser seas people swim on the flat level, as before.
-static func surface_at(x: float, z: float) -> float:
-	if state < 1.5:
-		return 0.0
+## `depth` = how deep the water is there: waves rear up over a shelf and lie down on a beach, exactly as the water
+## shader draws them (shoal()). Swimmers, people, bodies and floating things ride it (2026-12-12: in every sea).
+static func surface_at(x: float, z: float, depth := 60.0) -> float:
+	return height(x, z, _now()) * shoal(depth)
+
+
+## How the water itself moves at the surface here (m/s, x and z): forward under a crest, back in a trough. Zero on
+## average, but it rocks a swimmer to and fro and a big sea throws them about (orbital motion of a real wave).
+static func orbital(x: float, z: float, depth := 60.0) -> Vector2:
+	var out := Vector2.ZERO
+	for w in _now():
+		var k := Vector2(w.x, w.y).length()
+		if k <= 0.0:
+			continue
+		out += Vector2(w.x, w.y) / k * w.z * sqrt(9.81 * k) * sin(w.x * x + w.y * z + w.w)
+	return out * shoal(depth)
+
+
+## How much bigger (over a shelf) or smaller (on a beach) the swell is in water this deep. The water shader has the
+## same formula (water.gdshader vertex()).
+static func shoal(depth: float) -> float:
+	return lerpf(0.25, 1.0, smoothstep(0.0, 3.0, depth)) * (1.0 + 0.55 * (1.0 - smoothstep(2.0, 12.0, depth)))
+
+
+static func _now() -> Array[Vector4]:
 	var frame := Engine.get_process_frames()
 	if frame != _cache_frame:
 		_cache_frame = frame
 		_cache = uniforms()
-	return height(x, z, _cache) * smoothstep(1.5, 2.5, state)
+	return _cache
 
 
 ## Height of the sea above SEA_LEVEL at world (x, z).

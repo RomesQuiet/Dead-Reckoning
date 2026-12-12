@@ -1,0 +1,153 @@
+// The bridge to the simulated water near the player (csharp/Sim/Ripples.cs). The view (src/view/water_sim.gd) tells it
+// what lies under each new cell, collects the pushes, and starts each step on a worker thread (StepAsync) so the game
+// does not wait for it; Finish() waits before anything changes the cells. The picture for the shaders is made on that
+// thread too: Picture() / DepthPicture() only hand over the latest one.
+
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+public partial class RipplesBridge : RefCounted
+{
+    Sim.RippleField _f;
+    ushort[] _main, _depth;
+    byte[] _mainBytes, _depthBytes;
+    Image _image, _depthImage;
+    bool _fresh, _depthFresh;
+    Task _task;
+    readonly object _lock = new object();
+    readonly List<(float x, float z, float r, float h, float foam)> _pokes = new List<(float, float, float, float, float)>();
+    (float rate, float dt, float size) _rain;
+
+    public void Setup(int n, float cell)
+    {
+        Finish();
+        _f = new Sim.RippleField(n, cell);
+        _main = new ushort[n * n * 4];
+        _depth = new ushort[n * n];
+        _mainBytes = new byte[n * n * 8];
+        _depthBytes = new byte[n * n * 2];
+        _image = null;
+        _depthImage = null;
+    }
+
+    public int Size() => _f?.N ?? 0;
+    public float Cell() => _f?.Cell ?? 1f;
+    public int Waiting() => _f?.WaitingCells ?? 0;
+    public Vector2I Center() => _f == null ? Vector2I.Zero : new Vector2I(_f.CenterX, _f.CenterZ);
+
+    /// <summary>Waits for the step running on the worker thread (call before changing the cells).</summary>
+    public void Finish()
+    {
+        var t = _task;
+        if (t != null) { t.Wait(); _task = null; }
+    }
+
+    public void Recenter(float x, float z) { Finish(); _f?.Recenter(x, z); }
+
+    /// <summary>Cells that still need their level/depth/flow: [wx, wz, index] triples.</summary>
+    public int[] Wanted(int max)
+    {
+        if (_f == null) return Array.Empty<int>();
+        Finish();
+        var list = _f.Wanted(max);
+        var o = new int[list.Count * 3];
+        for (int k = 0; k < list.Count; k++) { o[k * 3] = list[k].wx; o[k * 3 + 1] = list[k].wz; o[k * 3 + 2] = list[k].i; }
+        return o;
+    }
+
+    public void SetCells(int[] index, float[] level, float[] depth, float[] fx, float[] fz)
+    {
+        if (_f == null) return;
+        Finish();
+        for (int k = 0; k < index.Length; k++) _f.SetCell(index[k], level[k], depth[k], fx[k], fz[k]);
+    }
+
+    /// <summary>A push on the water: taken in at the start of the next step (safe from any thread, any time).</summary>
+    public void Poke(float x, float z, float radius, float height, float foam)
+    {
+        if (_f == null) return;
+        lock (_lock) _pokes.Add((x, z, radius, height, foam));
+    }
+
+    public void Rain(float perSquareMetre, float dt, float size) { lock (_lock) _rain = (perSquareMetre, _rain.dt + dt, size); }
+
+    /// <summary>Runs dt of water on the worker thread, then makes the picture there.</summary>
+    public void StepAsync(float dt)
+    {
+        if (_f == null) return;
+        Finish();
+        _task = Task.Run(() => Work(dt));
+    }
+
+    /// <summary>The same, here and now (tests).</summary>
+    public int Step(float dt)
+    {
+        if (_f == null) return 0;
+        Finish();
+        return Work(dt);
+    }
+
+    int Work(float dt)
+    {
+        List<(float x, float z, float r, float h, float foam)> pokes;
+        (float rate, float dt, float size) rain;
+        lock (_lock) { pokes = new List<(float, float, float, float, float)>(_pokes); _pokes.Clear(); rain = _rain; _rain = (0f, 0f, 0f); }
+        foreach (var p in pokes) _f.Poke(p.x, p.z, p.r, p.h, p.foam);
+        if (rain.rate > 0f) _f.Rain(rain.rate, rain.dt, rain.size);
+        int steps = _f.Step(dt);
+        bool withDepth = _f.DepthDirty;
+        _f.DepthDirty = false;
+        _f.ExportHalf(_main, _depth, withDepth);
+        lock (_lock)
+        {
+            Buffer.BlockCopy(_main, 0, _mainBytes, 0, _mainBytes.Length);
+            _fresh = true;
+            if (withDepth) { Buffer.BlockCopy(_depth, 0, _depthBytes, 0, _depthBytes.Length); _depthFresh = true; }
+        }
+        return steps;
+    }
+
+    public void SetSpeed(float speed, float damping) { if (_f != null) { Finish(); _f.Speed = speed; _f.Damping = damping; } }
+    public float Height(float x, float z) => _f?.Height(x, z) ?? 0f;
+    public float Foam(float x, float z) => _f?.FoamAt(x, z) ?? 0f;
+    public float Rise(float x, float z) => _f?.Rise(x, z) ?? 0f;
+    public double Energy() { Finish(); return _f?.Energy() ?? 0.0; }
+
+    public Vector2 Slope(float x, float z)
+    {
+        if (_f == null) return Vector2.Zero;
+        var s = _f.Slope(x, z);
+        return new Vector2(s.x, s.z);
+    }
+
+    /// <summary>The latest picture (RGBA half: height, slope x, slope z, foam; storage order: it wraps), or null if there
+    /// is nothing new since the last call.</summary>
+    public Image Picture()
+    {
+        if (_f == null) return null;
+        lock (_lock)
+        {
+            if (!_fresh) return null;
+            _fresh = false;
+            if (_image == null) _image = Image.CreateFromData(_f.N, _f.N, false, Image.Format.Rgbah, _mainBytes);
+            else _image.SetData(_f.N, _f.N, false, Image.Format.Rgbah, _mainBytes);
+        }
+        return _image;
+    }
+
+    /// <summary>The water's depth under each cell (R half, metres; 0 = dry), or null when it hasn't changed.</summary>
+    public Image DepthPicture()
+    {
+        if (_f == null) return null;
+        lock (_lock)
+        {
+            if (!_depthFresh) return null;
+            _depthFresh = false;
+            if (_depthImage == null) _depthImage = Image.CreateFromData(_f.N, _f.N, false, Image.Format.Rh, _depthBytes);
+            else _depthImage.SetData(_f.N, _f.N, false, Image.Format.Rh, _depthBytes);
+        }
+        return _depthImage;
+    }
+}

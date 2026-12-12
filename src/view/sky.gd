@@ -28,6 +28,7 @@ static var FORWARD: bool = RenderingServer.get_current_rendering_method() == "fo
 const AMBIENT_BOOST := 2.0
 const SUN_BOOST := 1.7
 var _wet := 0.0  ## how wet props look (rain darkens them, then they dry)
+var rain_now := 0.0  ## 0..1 how hard it rains here now (drops on the water: water_sim.gd, water.gdshader "rain"; wet people)
 var _drift := Vector2.ZERO
 var _cloud_at: Array[Transform3D] = []  ## where each cloud ball sits in the repeating square
 var _spots: Array[Vector3] = []
@@ -292,6 +293,8 @@ func apply(now: bool) -> void:
 	rain.emitting = bool(w.rain)
 	_wet = lerpf(_wet, 1.0 if bool(w.rain) else 0.0, step * 0.5)
 	RenderingServer.global_shader_parameter_set("wetness", _wet)  # props darken in rain, dry off after
+	rain_now = lerpf(rain_now, (0.6 + 0.4 * clampf(float(world.storm), 0.0, 1.0)) if bool(w.rain) else 0.0, step)
+	RenderingServer.global_shader_parameter_set("rain", rain_now)  # rings on the water
 	glass().albedo_color = Color(0.16, 0.2, 0.26).lerp(Color(1.0, 0.78, 0.38), clampf(night * 1.4, 0.0, 1.0))
 
 

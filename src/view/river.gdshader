@@ -11,10 +11,30 @@ uniform vec3 foam_color : source_color = vec3(0.93, 0.97, 0.98);
 uniform vec3 sky_color : source_color = vec3(0.62, 0.78, 0.93);
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+global uniform sampler2D ripple_tex;  // the simulated water near you (water_sim.gd): swimmers, splashes, rain, churn under falls
+global uniform vec4 ripple_area;
+global uniform vec2 ripple_center;
+global uniform float rain;
 
 varying float speed;
 varying float across;
 varying float lift;
+varying vec3 wpos;
+
+int wrap_cell(int c, int n) { return c - n * int(floor(float(c) / float(n))); }
+vec4 rip_cell(ivec2 c) { int n = int(ripple_area.y); return texelFetch(ripple_tex, ivec2(wrap_cell(c.x, n), wrap_cell(c.y, n)), 0); }
+float rip_fade(vec2 xz) {
+	if (ripple_area.z < 0.5) { return 0.0; }
+	vec2 d = abs(xz - ripple_center) / (ripple_area.x * ripple_area.y * 0.5);
+	return 1.0 - smoothstep(0.78, 0.94, max(d.x, d.y));
+}
+vec4 ripv(vec2 xz) {
+	vec2 g = xz / ripple_area.x - 0.5;
+	vec2 fl = floor(g);
+	ivec2 i = ivec2(fl);
+	vec2 f = g - fl;
+	return mix(mix(rip_cell(i), rip_cell(i + ivec2(1, 0)), f.x), mix(rip_cell(i + ivec2(0, 1)), rip_cell(i + ivec2(1, 1)), f.x), f.y);
+}
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -36,8 +56,12 @@ void vertex() {
 	speed = COLOR.r * 6.0;
 	across = UV.x * 2.0 - 1.0;
 	float h = surf(across, UV.y, speed, TIME);
-	VERTEX.y += h;
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float rf = rip_fade(w.xz);
+	float r = rf > 0.0 ? ripv(w.xz).r * rf : 0.0;
+	VERTEX.y += h + r;
 	lift = h;
+	wpos = w;
 }
 
 void fragment() {
@@ -51,6 +75,13 @@ void fragment() {
 	vec2 q = vec2(UV.x * 18.0, s0 * 1.3 - TIME * v * 1.1);
 	vec2 rip = vec2(noise(q + vec2(0.0, 0.2)) - noise(q - vec2(0.0, 0.2)), noise(q + vec2(0.2, 0.0)) - noise(q - vec2(0.2, 0.0)));
 	vec3 n = normalize(vec3(-dhu * 0.5 - rip.x * 0.25, 1.0, -dhs - rip.y * 0.25 * (0.4 + v * 0.3)));
+	float rf = rip_fade(wpos.xz);
+	float churn = 0.0;
+	if (rf > 0.0) {  // (in world axes: the mesh's own slope above is along/across the course, close enough to add)
+		vec4 here = ripv(wpos.xz);  // (height, slope x, slope z, foam)
+		n = normalize(n + vec3(-here.g, 0.0, -here.b) * 1.6 * rf);
+		churn = here.a * rf;
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	float d = texture(depth_tex, SCREEN_UV).r;
@@ -75,7 +106,7 @@ void fragment() {
 	float bank = (1.0 - smoothstep(0.0, 0.25, depth)) * smoothstep(0.35, 0.65, lace + 0.2 * sin(depth * 14.0 - TIME * 2.0));
 	float rapid = smoothstep(1.6, 3.2, speed) * smoothstep(0.02, 0.12, lift) * smoothstep(0.42, 0.7, lace);
 	float edge_foam = smoothstep(0.82, 1.0, abs(across)) * smoothstep(0.45, 0.7, lace) * 0.8;
-	float foam = clamp(max(bank, max(rapid, edge_foam)), 0.0, 1.0);
+	float foam = clamp(max(max(bank, smoothstep(0.08, 0.6, churn) * smoothstep(0.25, 0.55, lace + churn * 0.3)), max(rapid, edge_foam)), 0.0, 1.0);
 
 	ALBEDO = mix(seen, foam_color, foam);
 	EMISSION = vec3(0.0);

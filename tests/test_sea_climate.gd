@@ -88,7 +88,7 @@ func _initialize() -> void:
 		tallest = maxf(tallest, absf(Waves.height(float(i) * 7.3, float(i) * 3.1, big)))
 	Waves.state = 1.0
 	_check(tallest > 2.5, "a storm sea throws waves taller than a house floor (%.1f m above the mean)" % tallest)
-	# a swimmer rides the swell in a real sea, and keeps the flat level in a light one
+	# a swimmer rides the swell in every sea (2026-12-12): a storm's is tall, a light sea's small
 	Waves.state = 5.0
 	var lo_s := 9.0
 	var hi_s := -9.0
@@ -98,7 +98,14 @@ func _initialize() -> void:
 		hi_s = maxf(hi_s, hs)
 		await process_frame
 	Waves.state = 1.0
-	_check(hi_s - lo_s > 1.5 and Waves.surface_at(10.0, 10.0) == 0.0, "in a storm swimmers rise and fall with the swell (%.1f m range); in a light sea the level stays flat" % (hi_s - lo_s))
+	await process_frame
+	var lo_l := 9.0
+	var hi_l := -9.0
+	for i in 200:
+		var hl: float = Waves.surface_at(float(i) * 9.1, float(i) * 4.7)
+		lo_l = minf(lo_l, hl)
+		hi_l = maxf(hi_l, hl)
+	_check(hi_s - lo_s > 1.5 and hi_l - lo_l > 0.1 and hi_l - lo_l < (hi_s - lo_s) * 0.35, "swimmers rise and fall with the swell: %.1f m in a storm, %.1f m in a light sea" % [hi_s - lo_s, hi_l - lo_l])
 	# 5. A long hull averages the waves out; a small one is thrown about (the same sea, 400 places).
 	Waves.state = 5.0
 	var Floating := load("res://src/view/floating.gd")

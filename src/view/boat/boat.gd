@@ -315,6 +315,7 @@ func take_damage(amount: int) -> void:
 
 ## Wrecked: the driver swims home (respawn), the boat is "salvaged" back at its starting dock spot.
 func _sink() -> void:
+	load("res://src/view/wreck.gd").sink(self)  # she goes down there (a copy): the boat itself is towed home
 	var d := driver
 	if d:
 		d._respawn()
