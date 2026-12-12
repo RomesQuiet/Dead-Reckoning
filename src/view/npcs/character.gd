@@ -314,7 +314,12 @@ func _physics_process(delta: float) -> void:
 	# Standing still on the ground there is nothing to work out, and the physics step is the dear part of a crowd.
 	# Anything that moves them (a push, a teleport, ground going away under a jump) changes velocity or position.
 	if not (is_on_floor() and global_position == _rest_at and velocity.x == 0.0 and velocity.z == 0.0 and velocity.y <= 0.0 and not swimming):
+		var carried := Player.water_flow(global_position) if swimming else Vector2.ZERO  # a river or the current carries a swimmer
+		velocity.x += carried.x
+		velocity.z += carried.y
 		move_and_slide()
+		velocity.x -= carried.x
+		velocity.z -= carried.y
 		_rest_at = global_position
 	_carry(delta)
 	_animate()

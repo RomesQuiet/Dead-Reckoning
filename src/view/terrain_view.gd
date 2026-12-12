@@ -12,7 +12,7 @@ const Cache := preload("res://src/view/terrain_cache.gd")
 const DEFAULT_BIOME := {"colors": {"wet": "#b8a36f", "sand": "#d9c48f", "low": "#4e9e3a", "high": "#3f7f31", "patch": "#4e9e3a", "rock": "#8a8a80", "top": "#8a8a80"},
 	"rock_above": 0.55, "top_above": 2.0, "density": 0, "flora": {}}
 const CHUNK := 64.0
-const STEP := 4.0 / 3.0  ## metres between chunk vertices (2 until 2026-12-10, developer: "more triangles")
+const STEP := 1.0  ## metres between chunk vertices (2 until 2026-12-10, 4/3 until 2026-12-12: developer: "more triangles")
 const LOAD_RADIUS := 256.0
 const UNLOAD_RADIUS := 330.0
 const BUILDS_PER_FRAME := 2
@@ -20,7 +20,7 @@ const BUILDS_PER_FRAME := 2
 ## coarser the further out: a tile every ~1/32 of its size per vertex row. They sit a little under what is nearer, so the
 ## nearer one always wins where they overlap. (2026-12-06, developer: "the islands' terrain is very low resolution".)
 const RINGS := [
-	{"name": "Mid", "size": 256.0, "step": 4.0, "load": 1500.0, "unload": 1800.0, "sink": 1.0},
+	{"name": "Mid", "size": 256.0, "step": 3.0, "load": 1500.0, "unload": 1800.0, "sink": 1.0},
 	{"name": "Fine", "size": 384.0, "step": 12.0, "load": 4200.0, "unload": 5000.0, "sink": 2.0},
 ]
 const FAR_STEP := 18.0  ## metres between far-view vertices
@@ -143,6 +143,9 @@ func _water_view(i: int) -> void:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var side := []
+		var along := [0.0]  # metres along the course (UV.y: the flow shader scrolls with it)
+		for k in range(1, pts.size()):
+			along.append(along[k - 1] + Vector2(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]).length())
 		for k in pts.size():
 			var a := Vector2(pts[maxi(k - 1, 0)][0], pts[maxi(k - 1, 0)][1])
 			var b := Vector2(pts[mini(k + 1, pts.size() - 1)][0], pts[mini(k + 1, pts.size() - 1)][1])
@@ -150,13 +153,18 @@ func _water_view(i: int) -> void:
 			var c := Vector2(pts[k][0], pts[k][1])
 			side.append([Vector3(c.x + across.x, float(pts[k][2]), c.y + across.y), Vector3(c.x - across.x, float(pts[k][2]), c.y - across.y)])
 		for k in pts.size() - 1:
-			for v: Vector3 in [side[k][0], side[k][1], side[k + 1][0], side[k][1], side[k + 1][1], side[k + 1][0]]:
+			var run := Vector2(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]).length()
+			var speed := 5.5 if Terrain.is_fall(pts[k], pts[k + 1]) else clampf(0.35 + 9.0 * sqrt(maxf(float(pts[k][2]) - float(pts[k + 1][2]), 0.0) / maxf(run, 0.1)), 0.3, 3.5)
+			var quad := [[side[k][0], 0.0, along[k]], [side[k][1], 1.0, along[k]], [side[k + 1][0], 0.0, along[k + 1]], [side[k][1], 1.0, along[k]], [side[k + 1][1], 1.0, along[k + 1]], [side[k + 1][0], 0.0, along[k + 1]]]
+			for q: Array in quad:
 				st.set_normal(Vector3.UP)
-				st.add_vertex(v)
+				st.set_uv(Vector2(q[1], q[2]))
+				st.set_color(Color(speed / 6.0, 0.0 if (q[1] > 0.2 and q[1] < 0.8) else 1.0, 0.0))
+				st.add_vertex(q[0])
 		var mi := MeshInstance3D.new()
 		mi.name = "River_%d_%d" % [i, ri]
 		mi.mesh = st.commit()
-		mi.material_override = mat
+		mi.material_override = _river_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 3000.0
 		add_child(mi)
@@ -179,6 +187,17 @@ func _water_view(i: int) -> void:
 		mi.visibility_range_end = 4000.0
 		add_child(mi)
 		mi.position = Vector3(lake.pos[0], float(lake.level), lake.pos[1])
+
+
+static var _river_mat: ShaderMaterial = null
+
+
+## One shared material for every river: streaks and foam that run downstream (river.gdshader).
+static func _river_material() -> ShaderMaterial:
+	if _river_mat == null:
+		_river_mat = ShaderMaterial.new()
+		_river_mat.shader = load("res://src/view/river.gdshader")
+	return _river_mat
 
 
 var _ring_wait := 0.0

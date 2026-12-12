@@ -305,6 +305,45 @@ func water_at(x: float, z: float) -> float:
 	return s
 
 
+## How the water moves here (m/s, x and z): a river runs downstream, faster the steeper its bed and in mid-channel,
+## and fast over a waterfall; a lake only drifts a little before the wind (Terrain callers add the sea's own current
+## for the open sea: World.current_at). Zero on land. Swimmers, boats and anything floating ask this.
+func flow_at(x: float, z: float, wind := Vector2.ZERO) -> Vector2:
+	for i in islands.size():
+		var isl: Dictionary = islands[i]
+		if Vector2(x, z).distance_to(Vector2(isl.pos[0], isl.pos[1])) >= float(isl.radius) * BOUND:
+			continue
+		if isl.has("rivers"):
+			var rv := _river_near(i, isl, x, z)
+			if rv.dist < float(rv.width) * 0.5:
+				var list: Array = _river_cells[i].get(Vector2i(floori(x / CELL), floori(z / CELL)), [])
+				var p := Vector2(x, z)
+				var best := INF
+				var out := Vector2.ZERO
+				for e: Array in list:
+					var pts: Array = isl.rivers[e[0]].pts
+					var pa: Array = pts[e[1]]
+					var pb: Array = pts[e[1] + 1]
+					var a := Vector2(pa[0], pa[1])
+					var b := Vector2(pb[0], pb[1])
+					var ab := b - a
+					var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+					var d := p.distance_to(a + ab * t)
+					if d < best and ab.length() > 0.01:
+						best = d
+						var drop := maxf(float(pa[2]) - float(pb[2]), 0.0)
+						var slope := drop / ab.length()
+						var speed := clampf(0.35 + 9.0 * sqrt(slope), 0.3, 3.5)
+						if is_fall(pa, pb):
+							speed = 5.5  # over the lip of a waterfall
+						out = ab.normalized() * speed * (1.0 - 0.55 * pow(d / maxf(float(rv.width) * 0.5, 0.01), 2.0))  # slower at the banks
+				return out
+		for lake: Dictionary in isl.get("lakes", []):
+			if Vector2(x, z).distance_to(Vector2(lake.pos[0], lake.pos[1])) < float(lake.r):
+				return wind * 0.2  # a lake: the surface drifts before the wind
+	return Vector2.ZERO
+
+
 ## Rivers (from high ground downhill to the sea, a lake where one gets stuck) and lakes for island i, from its own
 ## seed. Call before towns exist; worldgen stores the result in the island and later trims it out of towns.
 func plan_water(i: int) -> Dictionary:

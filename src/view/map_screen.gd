@@ -808,11 +808,11 @@ func _refresh_route() -> void:
 	if to == null:
 		return
 	var from := Vector2(player.global_position.x, player.global_position.z)
-	_route = gen.router.plan(from, to, World.wind)
+	_route = gen.router.plan(from, to, World.weather_for(World.clock.minutes))
 	var length := 0.0
 	for k in range(1, _route.size()):
 		length += _route[k - 1].distance_to(_route[k])
-	var minutes: float = float(gen.router.timing(_route, World.wind)[1]) / CRUISE
+	var minutes: float = float(gen.router.timing(_route, World.weather_for(World.clock.minutes))[1]) / CRUISE
 	_route_text = "%s · %d h %02d min" % [MapView.length_text(length), int(minutes / 60.0), int(minutes) % 60]
 
 

@@ -225,7 +225,7 @@ func _out(island: int) -> Vector2:
 
 func _route(a: Vector2, b: Vector2, depart: float, arrive: float) -> Dictionary:
 	var gen := _gen()
-	var wind := Sailing.wind_at(get_node("/root/World").world_seed, depart)
+	var wind: Variant = get_node("/root/World").weather_for(depart)
 	var pts: PackedVector2Array = gen.router.plan(a, b, wind) if gen.router else PackedVector2Array([a, b])
 	var tm: Array = gen.router.timing(pts, wind) if gen.router else [PackedFloat32Array([0.0, a.distance_to(b)]), a.distance_to(b)]
 	return {"kind": "route", "pts": pts, "acc": tm[0], "depart": depart, "arrive": maxf(arrive, depart + 1.0)}

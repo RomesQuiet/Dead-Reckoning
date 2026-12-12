@@ -137,9 +137,12 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector3.ZERO
 			return
 
+	var flat_here := Vector2(global_position.x, global_position.z)
+	var wind: Vector2 = World.wind_at(flat_here)  # the wind HERE (it differs from place to place)
+	var drift: Vector2 = World.current_at(flat_here)  # the sea itself moves
 	var target := _speed if holding and driver == null else 0.0
 	if throttle > 0.0:
-		target = Sailing.target_speed(stats, forward_2d(), World.wind, trim) * throttle * cheat_speed * _seamanship()
+		target = Sailing.target_speed(stats, forward_2d(), wind, trim) * throttle * cheat_speed * _seamanship()
 	elif throttle < 0.0:
 		target = throttle * stats.reverse_speed
 	var weight := clampf(sqrt(7.0 / float(Order.ship(ship_class).length)), 0.35, 1.0)
@@ -156,10 +159,12 @@ func _physics_process(delta: float) -> void:
 	velocity = -global_basis.z * _speed  # stays flat on the water: no gravity
 	if driver:  # leeway: a wind on the beam slips her sideways a little
 		var side := global_basis.x
-		velocity += side * World.wind.dot(Vector2(side.x, side.z)) * 0.05 * absf(_speed)
+		velocity += side * wind.dot(Vector2(side.x, side.z)) * 0.05 * absf(_speed)
+	var carried := Vector3(drift.x, 0.0, drift.y) if driver != null or holding else Vector3.ZERO  # (nobody aboard and not running on: she lies at anchor)
+	velocity += carried  # the current carries the hull (and everyone aboard) along
 	move_and_slide()
 	# Hitting land/characters costs speed instead of keeping full throttle; hard hits damage the hull.
-	_speed = get_real_velocity().dot(-global_basis.z)
+	_speed = (get_real_velocity() - carried).dot(-global_basis.z)  # (speed through the water: the current is not her own way)
 	if driver and driver.get("sailed") != null:
 		driver.sailed += absf(_speed) * delta  # experience: every metre sailed makes you a better navigator
 	if get_slide_collision_count() > 0:
@@ -177,7 +182,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	var right := Vector2(global_basis.x.x, global_basis.x.z)
-	var swing := (1.0 - trim) * 1.2 * (1.0 if World.wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
+	var local_wind: Vector2 = World.wind_at(Vector2(global_position.x, global_position.z))
+	var swing := (1.0 - trim) * 1.2 * (1.0 if local_wind.dot(right) >= 0.0 else -1.0)  # eased = swung out
 	_sail.rotation.y = swing
 	if _wheel:
 		_wheel_angle = lerpf(_wheel_angle, (Input.get_axis("move_right", "move_left") * 1.4) if driver else 0.0, clampf(_delta * 6.0, 0.0, 1.0))

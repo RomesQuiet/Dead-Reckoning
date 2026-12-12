@@ -154,3 +154,10 @@ Start a NEW world. See: a town square bench in the day/evening (people sit, chat
 - Pirates ashore: F1, tp pirates. Next big step (developer to pick): O1 sea combat, O3 stealth or O4 hunters (ROADMAP).
 
 - **Patch 1.0.1-alpha (2026-12-12):** death screen with your saves, no autosave, spread living-sim steps (a 130 ms hitch every 10 s is now ~60 ms), steadier shadows. Not found: the rare ~5 s stutter (not reproduced; autosave is gone). Open: save 12 s / load 40 s in a full world.
+
+## 1.0.3-alpha (2026-12-12): sea weather
+- NEW src/sim/sea_climate.gd: wind_at(seed, p, minutes) differs by place (belt + weather systems + gusts), current_at = curl of a stream function (loops, max 2.6 m/s). World.wind/current are the player's place; World.wind_at(p)/current_at(p); tests lock them (wind_locked, forced_current).
+- Boats are carried by the current (boat.gd), swimmers and people by rivers/currents (Player.water_flow, Terrain.flow_at). Waves.follow turns the swell to the local wind and raises it against a current.
+- SeaRoute.plan/timing take a Vector2 (one wind, old) or minutes (weather grid 4 km, rebuilt per 3 game hours; router.climate_seed set in world_gen). World.weather_for(minutes) picks. Costs use speed made good along a leg incl. current.
+- river.gdshader (streaks run downstream), splash.gd (entry/cannonball splashes), lamps 16 real lights on Forward+, chunk step 1 m.
+- Tests: test_sea_climate (new), test_water (flow), test_sailing (drift), test_sea_route/test_traffic/test_sky still pass. Not checked visually: splashes, wave turning at sea.

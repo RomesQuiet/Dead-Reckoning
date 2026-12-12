@@ -52,7 +52,7 @@ func _physics_process(delta: float) -> void:
 		if node == null:
 			if recheck and d < DRAW * _scale + 800.0 and t.kind == "lane" and not t.has("route"):
 				var gen := get_parent()
-				Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").wind)
+				Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").weather_for(get_node("/root/World").clock.minutes))
 			if recheck and d < DRAW * _scale:
 				_nodes[t.id] = _spawn(t)
 		elif recheck and d > GONE * _scale and not _busy(node):

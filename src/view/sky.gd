@@ -4,7 +4,8 @@ extends Node3D
 
 const Daylight := preload("res://src/sim/daylight.gd")
 const Data := preload("res://src/sim/data.gd")
-const LAMPS := 6  ## real lights at once, on the lamps nearest you (the rest only glow)
+const LAMPS := 6  ## real lights at once, on the lamps nearest you (the rest only glow); Forward+ lights LAMPS_FORWARD
+const LAMPS_FORWARD := 16  ## (clustered lighting: a street of lanterns each throws its own warm pool, with soft shadows on the nearest few)
 const LAMP_RANGE := 90.0
 const CLOUDS := 70
 const CLOUD_SPAN := 3600.0  ## clouds wrap round you in a square this wide
@@ -98,10 +99,14 @@ func _ready() -> void:
 		_env.adjustment_contrast = 1.03
 		_env.adjustment_saturation = 1.06
 		we.environment = _env
-	for k in LAMPS:
+	for k in (LAMPS_FORWARD if FORWARD else LAMPS):
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.7, 0.35)
 		l.omni_range = 11.0
+		l.omni_attenuation = 1.6  # a lantern: a bright core and a soft fall-off
+		l.light_specular = 0.6
+		l.shadow_enabled = FORWARD and k < 3  # the three nearest cast shadows (windows, doors, stalls throw them across the street)
+		l.shadow_bias = 0.05
 		l.visible = false
 		add_child(l)
 		lights.append(l)

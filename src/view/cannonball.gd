@@ -42,6 +42,8 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	if global_position.y < -1.0 or _age > LIFE:
+		if global_position.y < -1.0:
+			load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, -0.4, global_position.z), 0.9)
 		queue_free()  # a splash: missed
 
 

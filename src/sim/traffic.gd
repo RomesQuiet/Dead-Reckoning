@@ -78,7 +78,7 @@ static func where(t: Dictionary, minutes: float, islands: Array) -> Dictionary:
 
 ## Give a lane its sea route (router: sea_route.gd, the wind now): it sails round headlands and tacks upwind
 ## instead of the straight line. Positions are then measured along the route (same speed, same phase).
-static func route_lane(t: Dictionary, router: RefCounted, wind: Vector2) -> void:
+static func route_lane(t: Dictionary, router: RefCounted, wind: Variant) -> void:
 	if t.kind != "lane" or t.has("route") or router == null:
 		return
 	var pts: PackedVector2Array = router.plan(t.a, t.b, wind)

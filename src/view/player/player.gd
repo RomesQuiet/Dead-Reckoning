@@ -568,7 +568,10 @@ func _physics_process(delta: float) -> void:
 	var surface := water_surface(global_position)
 	var in_water := global_position.y < surface - 0.2  # feet under the surface
 	_kick_left = maxf(_kick_left - delta, 0.0)
+	var was_swimming := swimming
 	swimming = _kick_left <= 0.0 and global_position.y < surface - (SWIM_DEPTH - 0.2 if swimming else SWIM_DEPTH)  # (a little hysteresis)
+	if swimming and not was_swimming and not DisplayServer.get_name() == "headless":  # into the water: droplets and a ring of ripple
+		load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, surface, global_position.z), clampf(_fall / 9.0 + 0.25, 0.25, 1.2))
 	_punch_cooldown_left = maxf(_punch_cooldown_left - delta, 0.0)
 	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
 	_combo_window_left = maxf(_combo_window_left - delta, 0.0)
@@ -658,8 +661,16 @@ func _physics_process(delta: float) -> void:
 
 	if direction.length_squared() > 0.01:
 		_face(direction, turn_speed * delta)
+	var carried := Vector2.ZERO
+	if swimming:  # rivers and currents carry a swimmer (you swim against them, or let them take you)
+		carried = water_flow(global_position)
+		velocity.x += carried.x
+		velocity.z += carried.y
 	if not _cliff(delta):
 		move_and_slide()
+	if carried != Vector2.ZERO:
+		velocity.x -= carried.x
+		velocity.z -= carried.y
 	_animate(delta)
 
 
@@ -756,6 +767,20 @@ func _tire_and_breathe(delta: float, surface: float) -> void:
 
 
 ## The water's surface here: the sea, or a generated island's lake or river (Terrain.water_at). Characters use it too.
+## How the water carries you here (m/s): a river's or lake's own movement, else the sea's current.
+static func water_flow(at: Vector3) -> Vector2:
+	var tree := Engine.get_main_loop() as SceneTree
+	var world: Node = tree.root.get_node_or_null("World") if tree else null
+	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
+	var flat := Vector2(at.x, at.z)
+	if gen and gen.get("terrain") and gen.terrain.terrain:
+		var wind: Vector2 = world.wind_at(flat) if world else Vector2.ZERO
+		var f: Vector2 = gen.terrain.terrain.flow_at(at.x, at.z, wind)
+		if f != Vector2.ZERO or gen.terrain.terrain.water_at(at.x, at.z) > WATER_LEVEL + 0.01:
+			return f
+	return world.current_at(flat) if world else Vector2.ZERO
+
+
 static func water_surface(at: Vector3) -> float:
 	var tree := Engine.get_main_loop() as SceneTree
 	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null

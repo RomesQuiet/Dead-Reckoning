@@ -47,6 +47,18 @@ func run() -> void:
 	check(d_down > d_up * 2.5, "5 s downwind: %.1f units, into the wind: %.1f units" % [d_down, d_up])
 	check(absf(boat.global_position.y + 0.3) < 0.001, "the physics hull stays exactly at water height (y=%.3f)" % boat.global_position.y)
 
+	# 2b. The sea itself moves: a current carries her (and you) along, without changing her speed through the water.
+	await _place(Vector3(60, 0, -60), PI / 2)
+	boat.holding = true
+	world.forced_current = Vector2(2.0, 0.0)
+	var drift_from: Vector3 = boat.global_position
+	await wait(120)  # 2 s, nobody on the throttle
+	var drift := Vector2(boat.global_position.x - drift_from.x, boat.global_position.z - drift_from.z).length()
+	check(drift > 3.2 and drift < 4.8 and boat.global_position.x > 62.5, "a 2 m/s current carries her about 4 m in 2 s (%.1f)" % drift)
+	check(absf(boat._speed) < 0.5, "the current is not her own speed through the water (%.2f)" % boat._speed)
+	world.forced_current = null
+	boat.holding = false
+
 	# 3. She rides the waves: the model heaves and the helm with it; the physics body stays level.
 	var Waves := load("res://src/sim/waves.gd")
 	Waves.state = 1.0

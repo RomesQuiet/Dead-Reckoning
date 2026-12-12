@@ -54,6 +54,30 @@ func run() -> void:
 	check(dry_bed.is_empty(), "each river's bed is cut under its water %s" % str(dry_bed.slice(0, 3)))
 	check(in_town.is_empty(), "rivers stop at a town's edge unless they run through it (bridged) %s" % str(in_town.slice(0, 3)))
 	check(falls >= 1 and gen.terrain.find_children("Fall_*", "MeshInstance3D", false, false).size() == falls, "where a river drops steeply it's a waterfall, drawn with white water and spray (%d)" % falls)
+	# Flow: a river carries things downstream (along its course, never up it); the open sea has the current instead.
+	var flowing := 0
+	var wrong_way := 0
+	var fall_fast := 0.0
+	var calm_max := 0.0
+	for isl: Dictionary in gen.world.islands:
+		for river: Dictionary in isl.get("rivers", []):
+			var pts: Array = river.pts
+			for k in range(0, pts.size() - 1):
+				var mid := Vector2((float(pts[k][0]) + float(pts[k + 1][0])) * 0.5, (float(pts[k][1]) + float(pts[k + 1][1])) * 0.5)
+				var f: Vector2 = t.flow_at(mid.x, mid.y)
+				if f == Vector2.ZERO:
+					continue
+				flowing += 1
+				var course := Vector2(float(pts[k + 1][0]) - float(pts[k][0]), float(pts[k + 1][1]) - float(pts[k][1]))
+				if f.dot(course) <= 0.0:
+					wrong_way += 1
+				if Terrain.is_fall(pts[k], pts[k + 1]):
+					fall_fast = maxf(fall_fast, f.length())
+				else:
+					calm_max = maxf(calm_max, f.length())
+	check(flowing >= 20 and wrong_way <= flowing / 20, "rivers carry the water downstream (%d spots, %d against the course)" % [flowing, wrong_way])
+	check(calm_max <= 3.6 and (fall_fast == 0.0 or fall_fast > calm_max * 0.8), "a river runs at a swimmable pace, a waterfall faster (%.1f vs %.1f m/s)" % [calm_max, fall_fast])
+	check(t.flow_at(1.0e7, 1.0e7) == Vector2.ZERO, "no river flow in the open sea (the sea's own current is World.current_at)")
 	# Rivers through towns: under the streets, no house in them, a bridge where a street crosses.
 	var river_towns := 0
 	var bridges: Array = gen.world.props.filter(func(q: Dictionary) -> bool: return q.type == "bridge")

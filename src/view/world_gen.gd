@@ -141,6 +141,7 @@ func build_seed(seed: int) -> void:
 	_loading("Charting the sea lanes", 0.70)
 	var ground: RefCounted = terrain.terrain
 	router = SeaRoute.new(world.islands, func(p: Vector2) -> bool: return ground.height(p.x, p.y) > -1.6, Data.load_json("res://data/boats/sloop.json").polar)
+	router.climate_seed = int(seed)  # routes read the wind and current of each place and time (sea_climate.gd)
 	ambient = AmbientShips.new()
 	ambient.name = "Traffic"
 	ambient.setup(seed, world.islands)
@@ -1186,7 +1187,8 @@ func _sea(p: Vector3, delta: float) -> void:
 		var hz := get_tree().get_first_node_in_group("hazards")
 		if hz and not hz.squall_at(Vector2(p.x, p.z)).is_empty():
 			_open_water += 0.6
-	Waves.state = move_toward(Waves.state, _open_water * lerpf(0.4, 1.0, World.wind.length()), delta * 0.15)
+	Waves.state = move_toward(Waves.state, _open_water * lerpf(0.2, 1.1, World.wind.length()), delta * 0.15)  # (the stronger the wind here, the bigger the sea)
+	Waves.follow(Vector2(p.x, p.z), World.wind, World.current, delta)  # the swell runs with the wind and rears up against a current
 	Cloth.blow(World.wind)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water:

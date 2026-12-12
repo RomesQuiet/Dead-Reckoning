@@ -5,13 +5,16 @@ extends Node
 const Data := preload("res://src/sim/data.gd")
 const WorldClock := preload("res://src/sim/world_clock.gd")
 const Sailing := preload("res://src/sim/sailing.gd")
+const Climate := preload("res://src/sim/sea_climate.gd")
 
 var config: Dictionary = Data.load_json("res://data/world.json")
 var clock: WorldClock
 var world_seed: int
 var debug_overlay := false
 var wind := Vector2(1, 0)  ## where the wind blows to (x, z); length = strength 0..1
-var wind_locked := false  ## tests set a fixed wind
+var current := Vector2.ZERO  ## the sea current where the player is (m/s)
+var forced_current: Variant = null  ## tests: a fixed current everywhere (a Vector2)
+var wind_locked := false  ## tests set a fixed wind (and no current)
 var cheated := false  ## the cheat console was used in this game (shown on the HUD, saved)
 var met_people: Dictionary = {}  ## {id: {name, x, z, minutes}}: islanders you met whose body has gone (the map remembers them)
 var seen: Dictionary = {}  ## {place id: what you saw there last time (population, stock, mood, unrest, ruler, color, minutes)}
@@ -33,8 +36,28 @@ func reset() -> void:
 
 func _process(delta: float) -> void:
 	clock.advance(delta)
-	if not wind_locked:
-		wind = Sailing.wind_at(world_seed, clock.minutes)
+	if not wind_locked:  # the wind and current where YOU are (they differ from place to place: see wind_at / current_at)
+		var p := get_tree().get_first_node_in_group("player") as Node3D if is_inside_tree() else null
+		var here := Vector2(p.global_position.x, p.global_position.z) if p else Vector2.ZERO
+		wind = Climate.wind_at(world_seed, here, clock.minutes)
+		current = Climate.current_at(world_seed, here, clock.minutes)
+
+
+## The wind (blows to, length 0..1) at a point on the sea plane (x, z), now.
+func wind_at(p: Vector2) -> Vector2:
+	return wind if wind_locked else Climate.wind_at(world_seed, p, clock.minutes)
+
+
+## What a route is planned in: the sea's real weather at that time (minutes), or one fixed wind while tests/cheats lock it.
+func weather_for(minutes: float) -> Variant:
+	return wind if wind_locked else minutes
+
+
+## The sea current (m/s) at a point on the sea plane, now. None while the wind is locked (tests, cheats).
+func current_at(p: Vector2) -> Vector2:
+	if forced_current != null:
+		return forced_current
+	return Vector2.ZERO if wind_locked else Climate.current_at(world_seed, p, clock.minutes)
 
 
 func _unhandled_input(event: InputEvent) -> void:

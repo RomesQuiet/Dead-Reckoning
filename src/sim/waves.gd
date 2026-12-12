@@ -9,7 +9,26 @@ const SEA_LEVEL := -0.4
 const SET := [[0.0, 71.0, 0.42], [0.55, 41.0, 0.22], [-0.8, 23.0, 0.11], [1.7, 13.0, 0.05]]
 
 static var state := 0.25  ## how rough: 0 flat .. 1 a fresh wind in open water (world_gen sets it)
-static var swell := 0.6  ## the way the main swell runs (fixed for a world: a turning swell would jump far from the origin)
+static var swell := 0.6  ## the way the main swell runs: it turns slowly to follow the wind HERE (follow() keeps the waves round you unbroken)
+static var _fix: Array[float] = [0.0, 0.0, 0.0, 0.0]  ## phase corrections so a turning swell does not jump where you are
+static var opposed := 0.0  ## -0.25..0.7: waves stand up steeper against a current, lie down with it
+const TURN_RATE := 0.035  ## rad/s the swell can turn (2 degrees a second)
+
+
+## The swell follows the wind where `ref` is (the player), turning slowly; round `ref` the waves never jump (the phases
+## are corrected there; far away it is a slow change nobody sees). Against the current they stand steeper.
+static func follow(ref: Vector2, wind: Vector2, current: Vector2, dt: float) -> void:
+	if wind.length() > 0.03:
+		var diff := wrapf(wind.angle() - swell, -PI, PI)
+		var step := clampf(diff, -TURN_RATE * dt, TURN_RATE * dt)
+		if step != 0.0:
+			for i in SET.size():
+				var k := TAU / float(SET[i][1])
+				var before := Vector2.from_angle(swell + float(SET[i][0])).dot(ref) * k
+				var after := Vector2.from_angle(swell + step + float(SET[i][0])).dot(ref) * k
+				_fix[i] = fposmod(_fix[i] + before - after, TAU)
+			swell = wrapf(swell + step, -PI, PI)
+	opposed = lerpf(opposed, clampf(-current.dot(Vector2.from_angle(swell)) * 0.3, -0.25, 0.7), clampf(dt * 0.5, 0.0, 1.0))
 
 
 static func now() -> float:
@@ -22,7 +41,7 @@ static func uniforms(t: float = now()) -> Array[Vector4]:
 	for w: Array in SET:
 		var k := TAU / float(w[1])
 		var dir := Vector2.from_angle(swell + float(w[0]))
-		out.append(Vector4(dir.x * k, dir.y * k, float(w[2]) * state, fposmod(-sqrt(9.81 * k) * t, TAU)))
+		out.append(Vector4(dir.x * k, dir.y * k, float(w[2]) * state * (1.0 + opposed), fposmod(-sqrt(9.81 * k) * t + _fix[out.size()], TAU)))
 	return out
 
 
