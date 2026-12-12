@@ -6,7 +6,7 @@ extends RefCounted
 
 const Floating := preload("res://src/view/floating.gd")
 const Cloth := preload("res://src/view/cloth.gd")
-const STATIONS := 26
+const STATIONS := 44  ## hull cross-cuts (was 26: smoother curves, more planking)
 
 ## beam / draft as shares of the length; deck = height of the main deck over the water (m); fore / aft = how much the
 ## fo'c'sle and quarterdeck stand above it. masts: [place along the hull (0 bow..1 stern), height share, rig].
@@ -36,6 +36,7 @@ const ROPE := Color("#2a231c")
 
 static var _made := {}  ## "class|livery|length|gundecks" -> the shared meshes
 static var _mat: StandardMaterial3D
+static var _grain: ImageTexture
 static var _canvas: ShaderMaterial
 
 
@@ -97,7 +98,35 @@ static func _material() -> StandardMaterial3D:
 		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED  # planking and canvas are seen from both sides
 		_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		_mat.albedo_texture = _planks()  # wood grain and plank seams, wrapped on from three sides (no UVs needed)
+		_mat.uv1_triplanar = true
+		_mat.uv1_scale = Vector3(0.35, 0.35, 0.35)
+		_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return _mat
+
+
+## A procedural plank texture (light, so the livery colours still lead): seams every 16 px, grain streaks, butt joints.
+static func _planks() -> ImageTexture:
+	if _grain == null:
+		var n := 128
+		var img := Image.create(n, n, true, Image.FORMAT_RGB8)
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.045
+		noise.seed = 11
+		for y in n:
+			var plank := y / 16
+			var tone := 0.88 + 0.1 * sin(plank * 12.9898 * 43758.5453)
+			for x in n:
+				var g := 0.5 + 0.5 * noise.get_noise_2d(x * 0.35 + plank * 37.0, y * 3.2)
+				var v := tone * (0.82 + 0.18 * g)
+				if y % 16 == 0 or y % 16 == 15:
+					v *= 0.55
+				elif (x + plank * 41) % 64 == 0:
+					v *= 0.7
+				img.set_pixel(x, y, Color(v, v * 0.97, v * 0.93))
+		img.generate_mipmaps()
+		_grain = ImageTexture.create_from_image(img)
+	return _grain
 
 
 # ---------------------------------------------------------------- the shape of a hull
@@ -170,13 +199,25 @@ static func _build(c: Dictionary, length: float, paint: Dictionary, gun_decks: i
 		var wb := half_beam * _plan(cuts[i + 1]) * (0.86 if open else 0.92)
 		var za: float = (cuts[i] - 0.5) * length
 		var zb: float = (cuts[i + 1] - 0.5) * length
-		var planks := 6
+		var planks := 10
 		for p in planks:
 			var l := -1.0 + 2.0 * p / planks
 			var r := -1.0 + 2.0 * (p + 1) / planks
 			_quad(st, Vector3(l * wa, da, za), Vector3(l * wb, db, zb), Vector3(r * wb, db, zb), Vector3(r * wa, da, za), DECK_A if p % 2 == 0 else DECK_B)
 		if not open and absf(db - da) > 0.3 and zb - za < 0.1 * length:  # the face of a raised deck
 			_quad(st, Vector3(-wa, da, za), Vector3(wa, da, za), Vector3(wb, db, zb), Vector3(-wb, db, zb), WOOD)
+	# rail stanchions: posts along both sides, every couple of metres
+	if float(c.rail) > 0.0:
+		var posts := int(length / 2.4)
+		for k in posts + 1:
+			var u := lerpf(0.06, 0.97, k / float(maxi(posts, 1)))
+			var sec := _section(c, length, u)
+			var px: float = (sec[8] as Vector3).x
+			var py: float = (sec[8] as Vector3).y
+			var pz: float = (sec[8] as Vector3).z
+			var w := maxf(length * 0.004, 0.05)
+			for side: float in [-1.0, 1.0]:
+				_box(st, Vector3(side * px - w, py, pz - w), Vector3(side * px + w, py + float(c.rail), pz + w), WOOD.darkened(0.1))
 	# the transom, with stern windows on the bigger ships
 	var end := _section(c, length, 1.0)
 	for k in end.size() - 1:
@@ -349,14 +390,14 @@ static func _gun_ports(c: Dictionary, length: float, decks: int) -> MultiMesh:
 # ---------------------------------------------------------------- pieces
 
 ## `free`: how loose each corner is (canvas only; cloth.gdshader flutters it).
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, free: Array = [0.0, 0.0, 0.0, 0.0]) -> void:
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, free: Array = [0.0, 0.0, 0.0, 0.0], size: float = 0.0) -> void:
 	var corner := [a, b, c, d]
 	for tri: Array in [[0, 1, 2], [0, 2, 3]]:
 		if (corner[tri[1]] - corner[tri[0]]).cross(corner[tri[2]] - corner[tri[0]]).length_squared() < 1.0e-9:
 			continue
 		for k: int in tri:
 			st.set_color(color)
-			st.set_uv(Vector2(free[k], 0.0))
+			st.set_uv(Vector2(free[k], size))  # (canvas: x = how loose, y = how big a belly it can take)
 			st.add_vertex(corner[k])
 
 
@@ -384,8 +425,8 @@ static func _box(st: SurfaceTool, lo: Vector3, hi: Vector3, color: Color) -> voi
 
 ## Canvas between four corners (top left, top right, bottom right, bottom left), bellied out by `belly`.
 static func _sail(st: SurfaceTool, tl: Vector3, tr: Vector3, br: Vector3, bl: Vector3, belly: Vector3, cloth: Color, patched: bool) -> void:
-	const COLS := 7
-	const ROWS := 5
+	const COLS := 12
+	const ROWS := 9
 	var point := func(i: int, j: int) -> Vector3:
 		var s := i / float(COLS)
 		var t := j / float(ROWS)
@@ -398,4 +439,4 @@ static func _sail(st: SurfaceTool, tl: Vector3, tr: Vector3, br: Vector3, bl: Ve
 			if patched and (i * 7 + j * 13) % 11 == 3:
 				color = cloth.darkened(0.3)
 			_quad(st, point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1), color,
-				[loose.call(i, j), loose.call(i + 1, j), loose.call(i + 1, j + 1), loose.call(i, j + 1)])
+				[loose.call(i, j), loose.call(i + 1, j), loose.call(i + 1, j + 1), loose.call(i, j + 1)], belly.length())

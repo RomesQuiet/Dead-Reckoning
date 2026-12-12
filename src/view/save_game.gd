@@ -247,6 +247,16 @@ func save_game(path: String = "") -> String:
 		data.boats[boat.name] = boat.save_state()
 	for npc in get_tree().get_nodes_in_group("npc"):
 		data.characters[npc.name] = npc.save_state()
+	var blob: Variant = data.get("population", {}).get("blob") if data.get("population") is Dictionary else null
+	if data.get("population") is Dictionary:
+		data.population.erase("blob")
+	if blob is PackedByteArray and blob.size() > 0:  # the known people, binary, beside the save (written first: the .json is the one that counts)
+		var pf := FileAccess.open(path + ".pop", FileAccess.WRITE)
+		if pf:
+			pf.store_buffer(blob)
+			pf.close()
+	elif FileAccess.file_exists(path + ".pop"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".pop"))
 	var err := Save.write(path, data)
 	_write_info(path)
 	TerrainCache.save()  # the ground worked out so far goes to disk with the save
@@ -275,7 +285,8 @@ func load_game(path: String = "") -> String:
 	if gen:
 		gen.load_ledger(data.get("ledger"))
 		gen.load_politics(data.get("politics"))
-		gen.load_population(data.get("population"))  # before the characters: bodies that must exist are made here
+		var pop_file := path + ".pop"
+		gen.load_population(data.get("population"), FileAccess.get_file_as_bytes(pop_file) if FileAccess.file_exists(pop_file) else PackedByteArray())  # before the characters: bodies that must exist are made here
 		gen.load_shipments(data.get("shipments"))
 		gen.load_order(data.get("order"))
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})

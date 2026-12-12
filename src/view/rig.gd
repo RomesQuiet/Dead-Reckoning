@@ -6,8 +6,6 @@ extends RefCounted
 
 const Assets := preload("res://src/view/assets.gd")
 const HeadLook := preload("res://src/view/head_look.gd")
-const Cape := preload("res://src/view/cape.gd")
-const CAPES := [Color("#6e2a24"), Color("#2c3f63"), Color("#3d4a2e"), Color("#4a3626"), Color("#2b2733"), Color("#7a5a2a")]
 const UAL := "res://assets/models/quaternius/anims/UAL1_Standard.glb"  ## Quaternius' shared animations (same 65-bone rig)
 const HAIR_COLORS := [Color("#3a2a20"), Color("#4a3020"), Color("#6b4528"), Color("#8f6a3a"), Color("#c9a45c"), Color("#9a4a24"), Color("#17130f"), Color("#b4aca4")]  ## black-brown... ginger, black, grey
 const BASE := "res://assets/models/quaternius/base/Superhero_%s_FullBody.gltf"
@@ -104,8 +102,6 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 		if not skels.is_empty():
 			rig.look = HeadLook.new()
 			skels[0].add_child(rig.look)
-		if me == "Player" or _roll(me, "cape", 5) == 0:
-			Cape.wear(model, Color("#7a2e26") if me == "Player" else CAPES[_roll(me, "cape_dye", CAPES.size())])
 	for anim: String in LOOPS:
 		if rig._name(anim) != "Death01" and rig.player.has_animation(rig._name(anim)):  # lying down holds the fall's last pose; (KayKit has no swimming)
 			rig.player.get_animation(rig._name(anim)).loop_mode = Animation.LOOP_LINEAR

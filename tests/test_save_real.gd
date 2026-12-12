@@ -10,6 +10,25 @@ func run() -> void:
 	var sg: Node = root.get_node("SaveGame")
 	await wait(60)
 	var gen: Node = main.get_node("Generated")
+	# -- the people: every known person comes back exactly (the fast binary file beside the save)
+	gen.live()
+	root.get_node("World").clock.minutes += 120.0
+	gen.live()
+	await wait(30)
+	var before := _fingerprint(gen)
+	check(before.known > 0, "there are known people to save (%d)" % before.known)
+	check(sg.save_new() == "Saved" and FileAccess.file_exists(sg.latest_slot() + ".pop"), "the people go to a .pop file")
+	var pop_path: String = sg.latest_slot()
+	await wait(2)
+	gen.live()
+	root.get_node("World").clock.minutes += 300.0
+	gen.live()
+	await wait(30)
+	check(_fingerprint(gen).hash != before.hash, "(the world moved on)")
+	check(sg.load_game(pop_path) == "Loaded", "load it")
+	await wait(5)
+	var after := _fingerprint(gen)
+	check(after.known == before.known and after.hash == before.hash, "the same people, purses, diaries and memories (%d known, %s vs %s)" % [after.known, str(after.hash), str(before.hash)])
 	# -- on foot
 	player.global_position += Vector3(3, 0, 2)
 	await wait(5)
@@ -64,5 +83,18 @@ func run() -> void:
 	await wait(10)
 	check(player._boat == null and player.global_position.distance_to(at) < 1.5, "you step off and stand where you saved on foot (boat %s, %s)" % [str(player._boat), str(player.global_position)])
 	# -- two loads in a row, and a save list
-	check(sg.list_saves().size() == 2, "both saves are listed")
+	check(sg.list_saves().size() == 3, "all three saves are listed")
 	check(sg.load_game(path2) == "Loaded" and sg.load_game(path) == "Loaded", "loading twice in a row works")
+
+
+func _fingerprint(gen: Node) -> Dictionary:
+	var pop: Object = gen.population
+	pop.Finish()
+	var h := 0
+	var known := 0
+	for i in pop.Count:
+		if pop.IsKnown(i):
+			known += 1
+			var st: Dictionary = pop.Person(i).state
+			h = hash([h, i, st.coins, st.life_log.size(), st.memory.size(), st.debts, st.goods, st.ate_day, st.role])
+	return {"known": known, "hash": h}

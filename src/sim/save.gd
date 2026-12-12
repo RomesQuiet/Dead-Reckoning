@@ -14,7 +14,7 @@ static func write(path: String, data: Dictionary) -> Error:
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify(data, "\t"))
+	file.store_string(JSON.stringify(data))  # (compact: a full world's save is tens of MB)
 	file.close()
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
 

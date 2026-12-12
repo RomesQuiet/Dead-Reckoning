@@ -221,13 +221,132 @@ public partial class PopulationBridge : RefCounted
         foreach (var p in _pop.People)
         {
             var st = bodies.ContainsKey(p.Row) ? bodies[p.Row].AsGodotDictionary() : null;
-            if (!p.Known && !(st != null && Remembers(st)))  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
+            if (st == null)
+                continue;  // (the ones without a body are in SaveBlob: fast and compact)
+            if (!p.Known && !Remembers(st))  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
                 continue;
             var d = st != null ? st.Duplicate(true) : State(p);
             d["row"] = p.Row;
             out_.Add(d);
         }
         return out_;
+    }
+
+    /// <summary>For the save file, FAST: every known person without a body, as compressed binary chunks written in parallel
+    /// (Godot Dictionaries for 260,000 people took seconds). The game keeps it beside the save file (save_x.json.pop).</summary>
+    public byte[] SaveBlob(Dictionary bodies)
+    {
+        _pop.Finish();
+        var rows = new List<Sim.Person>();
+        foreach (var p in _pop.People)
+            if (p.Known && !bodies.ContainsKey(p.Row))
+                rows.Add(p);
+        int parts = System.Math.Max(1, System.Math.Min(16, rows.Count / 2000));
+        var chunks = new byte[parts][];
+        System.Threading.Tasks.Parallel.For(0, parts, k =>
+        {
+            using var ms = new System.IO.MemoryStream();
+            using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Fastest, true))
+            using (var w = new System.IO.BinaryWriter(gz, System.Text.Encoding.UTF8))
+            {
+                int from = (int)((long)rows.Count * k / parts), to = (int)((long)rows.Count * (k + 1) / parts);
+                w.Write(to - from);
+                for (int i = from; i < to; i++)
+                {
+                    var p = rows[i];
+                    w.Write(p.Row); w.Write(p.Role ?? ""); w.Write(p.Notable); w.Write(p.Goal ?? ""); w.Write(p.TravelTo ?? "");
+                    w.Write(p.ArriveAt); w.Write(p.Coins); w.Write(p.AteDay);
+                    WriteMap(w, p.Debts); WriteMap(w, p.Goods);
+                    w.Write(p.LifeLog.Count);
+                    foreach (var e in p.LifeLog) { w.Write(e.Minutes); w.Write(e.Text ?? ""); w.Write(e.With ?? ""); }
+                    w.Write(p.Memory.Entries.Count);
+                    foreach (var e in p.Memory.Entries) { w.Write(e.Event ?? ""); w.Write(e.About ?? ""); w.Write(e.Weight); w.Write(e.Minutes.HasValue); w.Write(e.Minutes ?? 0.0); }
+                }
+            }
+            chunks[k] = ms.ToArray();
+        });
+        using var all = new System.IO.MemoryStream();
+        using (var w = new System.IO.BinaryWriter(all))
+        {
+            w.Write(1);  // format
+            w.Write(parts);
+            foreach (var c in chunks) { w.Write(c.Length); w.Write(c); }
+        }
+        return all.ToArray();
+    }
+
+    static void WriteMap(System.IO.BinaryWriter w, Sim.OrderedMap m)
+    {
+        w.Write(m.Keys.Count);
+        foreach (var k in m.Keys) { w.Write(k); w.Write(m.Get(k)); }
+    }
+
+    sealed class Row
+    {
+        public int Id; public string Role = "", Goal = "", TravelTo = ""; public bool Notable; public double ArriveAt, Coins; public long AteDay;
+        public List<(string, double)> Debts = new(), Goods = new();
+        public List<Sim.LogEntry> Log = new();
+        public List<Sim.MemEntry> Mem = new();
+    }
+
+    /// <summary>Reads what SaveBlob wrote (decoded in parallel, then applied one by one). False if the data is broken.</summary>
+    public bool LoadBlob(byte[] data)
+    {
+        _pop.Finish();
+        Row[][] decoded;
+        try
+        {
+            using var all = new System.IO.BinaryReader(new System.IO.MemoryStream(data));
+            if (all.ReadInt32() != 1)
+                return false;
+            int parts = all.ReadInt32();
+            var raw = new byte[parts][];
+            for (int k = 0; k < parts; k++)
+                raw[k] = all.ReadBytes(all.ReadInt32());
+            decoded = new Row[parts][];
+            System.Threading.Tasks.Parallel.For(0, parts, k =>
+            {
+                using var gz = new System.IO.Compression.GZipStream(new System.IO.MemoryStream(raw[k]), System.IO.Compression.CompressionMode.Decompress);
+                using var r = new System.IO.BinaryReader(gz, System.Text.Encoding.UTF8);
+                int n = r.ReadInt32();
+                var list = new Row[n];
+                for (int i = 0; i < n; i++)
+                {
+                    var d = new Row { Id = r.ReadInt32(), Role = r.ReadString(), Notable = r.ReadBoolean(), Goal = r.ReadString(), TravelTo = r.ReadString(), ArriveAt = r.ReadDouble(), Coins = r.ReadDouble(), AteDay = r.ReadInt64() };
+                    for (int m = r.ReadInt32(); m > 0; m--) d.Debts.Add((r.ReadString(), r.ReadDouble()));
+                    for (int m = r.ReadInt32(); m > 0; m--) d.Goods.Add((r.ReadString(), r.ReadDouble()));
+                    for (int m = r.ReadInt32(); m > 0; m--) d.Log.Add(new Sim.LogEntry { Minutes = r.ReadDouble(), Text = r.ReadString(), With = r.ReadString() });
+                    for (int m = r.ReadInt32(); m > 0; m--)
+                    {
+                        var e = new Sim.MemEntry { Event = r.ReadString(), About = r.ReadString(), Weight = r.ReadDouble() };
+                        bool has = r.ReadBoolean(); double mins = r.ReadDouble();
+                        e.Minutes = has ? mins : null;
+                        d.Mem.Add(e);
+                    }
+                    list[i] = d;
+                }
+                decoded[k] = list;
+            });
+        }
+        catch (System.Exception)
+        {
+            return false;
+        }
+        foreach (var part in decoded)
+            foreach (var d in part)
+            {
+                if (d.Id < 0 || d.Id >= _pop.People.Count)
+                    continue;
+                var p = _pop.People[d.Id];
+                p.Coins = d.Coins; p.Notable = d.Notable; p.Goal = d.Goal; p.TravelTo = d.TravelTo; p.ArriveAt = d.ArriveAt; p.AteDay = d.AteDay;
+                p.Debts = new Sim.OrderedMap(); foreach (var (k, v) in d.Debts) p.Debts.Set(k, v);
+                p.Goods = new Sim.OrderedMap(); foreach (var (k, v) in d.Goods) p.Goods.Set(k, v);
+                p.LifeLog.Clear(); p.LifeLog.AddRange(d.Log);
+                p.Memory.Entries.Clear(); p.Memory.Entries.AddRange(d.Mem);
+                if (d.Role != "") _pop.ChangeRole(p, d.Role);
+                _pop.Know(p, true, false);
+            }
+        return true;
     }
 
     /// <summary>For the save file: each island's crowd (purse, meals) and the strangers whose job changed.</summary>

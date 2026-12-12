@@ -70,4 +70,4 @@ func run() -> void:
 	var banner := Cloth.striped(Color.BLUE, Color.WHITE)
 	Cloth.blow(Vector2(0.3, -0.7))
 	check(flag.get_shader_parameter("wind") == Vector2(0.3, -0.7) and banner.get_shader_parameter("wind") == Vector2(0.3, -0.7), "every piece of cloth gets the wind")
-	check(player._model.find_child("Cape", true, false) != null, "you wear a cape")
+	check(player._model.find_child("Cape", true, false) == null, "no capes (developer, 2026-12-12)")

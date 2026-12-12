@@ -16,10 +16,17 @@ void vertex() {
 	vec2 dir = force > 0.001 ? wind / force : vec2(1.0, 0.0);
 	float phase = here.x * 0.13 + here.z * 0.17;
 	float gust = 0.8 + 0.2 * sin(TIME * 0.7 + phase) + 0.12 * sin(TIME * 1.9 + phase * 2.3);
-	if (mode == 0) {  // canvas: it breathes, and shivers where it's slack
-		float breathe = sin(TIME * 1.3 + here.y * 0.25 + phase) * 0.22 * force;
-		float shiver = sin(TIME * 7.0 + here.y * 1.7 + here.x * 1.1 + here.z * 1.3) * (0.03 + 0.07 * (1.0 - force));
-		VERTEX += NORMAL * UV.x * (breathe + shiver) * gust;
+	if (mode == 0) {  // canvas: the wind PRESSES it (belly goes with the side the wind hits), a gust runs through it, and it luffs when edge-on
+		vec3 nrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
+		vec3 wd = vec3(dir.x, 0.0, dir.y);
+		float push = dot(nrm, wd);                        // +1 wind straight into the face, 0 edge-on
+		float amp = max(UV.y, 0.05);                      // how much belly this sail can take (its size)
+		float full = sign(push) * (0.3 + 0.7 * abs(push)) * force * 0.9;
+		float along = dot(here.xz, dir);
+		float gustwave = sin(TIME * 1.6 - along * 0.35 + here.y * 0.2) * 0.35 * force;  // gusts travelling down the wind
+		float luff = (1.0 - abs(push)) * (0.25 + 0.75 * (1.0 - force));                 // edge-on or slack: it flaps
+		float flap = sin(TIME * 8.0 + here.y * 1.9 + here.x * 1.3 + here.z * 1.5) * luff;
+		VERTEX += NORMAL * UV.x * amp * (full * (1.0 + gustwave) * 0.55 + flap * 0.18) * gust;
 	} else if (mode == 1) {  // a flag: laid out from the hoist along the wind, rippling, drooping in a calm
 		mat3 turn = mat3(MODEL_MATRIX);
 		float out_by = (1.0 - UV.x) * width;

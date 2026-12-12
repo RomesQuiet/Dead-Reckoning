@@ -743,10 +743,10 @@ func population_state() -> Dictionary:
 			bodies[row] = n.save_state()
 			if n.following or n.aboard or n.knocked_out:
 				keep.append(row)
-	return {"rows": population.SaveState(bodies), "keep": keep, "crowd": population.CrowdState()}
+	return {"rows": population.SaveState(bodies), "keep": keep, "crowd": population.CrowdState(), "blob": population.SaveBlob(bodies)}  # ("blob" = the known people, binary: SaveGame writes it beside the save)
 
 
-func load_population(data: Variant) -> void:
+func load_population(data: Variant, blob: PackedByteArray = PackedByteArray()) -> void:
 	for row: int in _bg.keys():
 		var n: Node = _bg[row]
 		_people.erase(n)
@@ -759,6 +759,8 @@ func load_population(data: Variant) -> void:
 		return
 	if data.get("crowd") is Dictionary:
 		population.LoadCrowd(data.crowd)  # ...each island's crowd and the strangers' job changes (ADR-003)...
+	if blob.size() > 0 and not population.LoadBlob(blob):
+		push_warning("save: the people file is damaged (the crowd was kept as the seed made it)")
 	if data.get("rows") is Array:
 		population.LoadState(data.rows)  # ...then the ones who matter as they were
 	for row: Variant in data.get("keep", []) if data.get("keep") is Array else []:
