@@ -36,7 +36,7 @@ func run() -> void:
 	world.clock.minutes += 10.0
 	gen.live()  # you're seen here...
 	pop.Finish()
-	for k in 40:  # word sails to them, then they sail here: both at ship speed (half-days)
+	for k in 300:  # (the sea is 100 km wide now: word and ship each take up to ~25 days at 4 km/day) word sails to them, then they sail here: both at ship speed (half-days)
 		world.clock.minutes += 720.0
 		gen.live()
 		pop.Finish()
