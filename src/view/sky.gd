@@ -23,6 +23,7 @@ var _moon: MeshInstance3D
 var _sun: DirectionalLight3D
 var _env: Environment
 var _cloud_mat: StandardMaterial3D
+var _wet := 0.0  ## how wet props look (rain darkens them, then they dry)
 var _drift := Vector2.ZERO
 var _cloud_at: Array[Transform3D] = []  ## where each cloud ball sits in the repeating square
 var _spots: Array[Vector3] = []
@@ -66,6 +67,14 @@ func _ready() -> void:
 		_env = we.environment.duplicate(true)
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		_env.glow_enabled = true  # sun glare, lanterns and bright sails bloom a little
+		_env.glow_intensity = 0.3
+		_env.glow_strength = 0.9
+		_env.glow_bloom = 0.04
+		_env.glow_hdr_threshold = 0.9
+		_env.adjustment_enabled = true
+		_env.adjustment_contrast = 1.03
+		_env.adjustment_saturation = 1.06
 		we.environment = _env
 	for k in LAMPS:
 		var l := OmniLight3D.new()
@@ -77,6 +86,8 @@ func _ready() -> void:
 	_make_clouds()
 	_make_stars()
 	_make_rain()
+	if DisplayServer.get_name() != "headless":
+		add_child(preload("res://src/view/post_fx.gd").new())  # sun shafts, vignette, grade
 	apply(true)
 
 
@@ -250,6 +261,8 @@ func apply(now: bool) -> void:
 	_cloud_mat.albedo_color = cloud
 	clouds.multimesh.visible_instance_count = int(CLOUDS * float(w.clouds)) * 3
 	rain.emitting = bool(w.rain)
+	_wet = lerpf(_wet, 1.0 if bool(w.rain) else 0.0, step * 0.5)
+	RenderingServer.global_shader_parameter_set("wetness", _wet)  # props darken in rain, dry off after
 	glass().albedo_color = Color(0.16, 0.2, 0.26).lerp(Color(1.0, 0.78, 0.38), clampf(night * 1.4, 0.0, 1.0))
 
 

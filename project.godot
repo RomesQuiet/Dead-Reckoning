@@ -60,3 +60,10 @@ common/max_physics_steps_per_frame=4
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 mesh_lod/lod_change/threshold_pixels=6.0
+
+[shader_globals]
+
+wetness={
+"type": "float",
+"value": 0.0
+}

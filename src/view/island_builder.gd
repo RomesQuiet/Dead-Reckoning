@@ -665,6 +665,7 @@ func _share(res: Resource) -> Resource:
 	return _shared[key]
 
 
+const PROP_SHADER := preload("res://src/view/prop.gdshader")
 ## Wood browns (docks, floors, posts, trunks) get planks unless a texture is named.
 const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
 ## Texture name -> world-space tiles per metre (CC0 ambientCG, assets/textures). Triplanar, so boxes of any size don't stretch it.
@@ -673,21 +674,19 @@ const TEX_SCALE := {"Plaster007": 0.3, "Planks037A": 0.3, "Rock058": 0.25, "Grou
 const TEX_BOOST := {"Plaster007": 1.0, "Planks037A": 4.5, "Rock058": 1.8, "Ground054": 1.4}
 
 
-func _material(color: String, tex := "") -> StandardMaterial3D:
+func _material(color: String, tex := "") -> ShaderMaterial:
 	if tex == "" and color in WOOD:
 		tex = "Planks037A"
 	var key := color + tex
 	if not _materials.has(key):
-		var m := StandardMaterial3D.new()
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED  # matte (see CLAUDE.md lighting gotchas)
-		m.albedo_color = Color(color)
+		var m := ShaderMaterial.new()  # prop.gdshader: matte, two-scale triplanar, ambient, wet in rain
+		m.shader = PROP_SHADER
+		m.set_shader_parameter("tint", Color(color))
 		if tex != "":
-			m.albedo_texture = load("res://assets/textures/%s.jpg" % tex)
-			m.uv1_triplanar = true
-			m.uv1_world_triplanar = true
-			m.uv1_scale = Vector3.ONE * float(TEX_SCALE[tex])
+			m.set_shader_parameter("tex", load("res://assets/textures/%s.jpg" % tex))
+			m.set_shader_parameter("textured", true)
+			m.set_shader_parameter("tile", float(TEX_SCALE[tex]))
 			# The texture darkens the colour: lift it so culture colours still read. Wood keeps the texture's own brown.
-			m.albedo_color = Color.WHITE if color in WOOD else Color(color) * float(TEX_BOOST[tex])
+			m.set_shader_parameter("tint", Color.WHITE if color in WOOD else Color(color) * float(TEX_BOOST[tex]))
 		_materials[key] = m
 	return _materials[key]
