@@ -662,8 +662,8 @@ func _physics_process(delta: float) -> void:
 	if direction.length_squared() > 0.01:
 		_face(direction, turn_speed * delta)
 	var carried := Vector2.ZERO
-	if swimming:  # rivers and currents carry a swimmer (you swim against them, or let them take you)
-		carried = water_flow(global_position)
+	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
+		carried = water_flow(global_position) * (1.0 if swimming else clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0) * 0.6)
 		velocity.x += carried.x
 		velocity.z += carried.y
 	if not _cliff(delta):
@@ -784,9 +784,12 @@ static func water_flow(at: Vector3) -> Vector2:
 static func water_surface(at: Vector3) -> float:
 	var tree := Engine.get_main_loop() as SceneTree
 	var gen: Node = tree.get_first_node_in_group("world_gen") if tree else null
+	var level := WATER_LEVEL
 	if gen and gen.get("terrain") and gen.terrain.terrain:
-		return gen.terrain.terrain.water_at(at.x, at.z)
-	return WATER_LEVEL
+		level = gen.terrain.terrain.water_at(at.x, at.z)
+	if level == WATER_LEVEL:  # the open sea heaves: a swimmer rides the same swell the water shader draws (and the ships ride)
+		level += load("res://src/sim/waves.gd").surface_at(at.x, at.z)
+	return level
 
 
 var _life := BodyLife.new("Player")

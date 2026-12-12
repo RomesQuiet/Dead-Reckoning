@@ -160,16 +160,10 @@ func _water_view(i: int) -> void:
 				_waterfall(i, ri, k, side[k], side[k + 1])
 	for li in isl.get("lakes", []).size():
 		var lake: Dictionary = isl.lakes[li]
-		var disc := CylinderMesh.new()
-		disc.top_radius = float(lake.r)
-		disc.bottom_radius = float(lake.r)
-		disc.height = 0.02
-		disc.radial_segments = 48
-		disc.rings = 1
 		var mi := MeshInstance3D.new()
 		mi.name = "Lake_%d_%d" % [i, li]
-		mi.mesh = disc
-		mi.material_override = mat
+		mi.mesh = _lake_surface(float(lake.r) * 1.05)
+		mi.material_override = _river_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 4000.0
 		add_child(mi)
@@ -235,6 +229,50 @@ func _river_surface(pts: Array) -> ArrayMesh:
 	for v: Vector3 in verts:
 		box = box.expand(v)
 	mesh.custom_aabb = box.grow(0.6)
+	return mesh
+
+
+## A lake: a disc of rings and spokes (local to its centre) with the same liquid shader, flowing slowly (a gentle drift).
+## UV.x = 0..1 across (west-east), UV.y = metres from the west edge, so the waves run eastward.
+func _lake_surface(r: float) -> ArrayMesh:
+	var rings := clampi(ceili(r / 6.0), 4, 40)
+	var spokes := clampi(ceili(r / 3.0), 24, 96)
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	verts.append(Vector3.ZERO)
+	uvs.append(Vector2(0.5, r))
+	cols.append(Color(0.12, 0.0, 0.0))
+	for ri in range(1, rings + 1):
+		for si in spokes:
+			var a := TAU * si / spokes
+			var o := Vector2.from_angle(a) * r * ri / rings
+			verts.append(Vector3(o.x, 0.0, o.y))
+			uvs.append(Vector2(o.x / (2.0 * r) + 0.5, o.x + r))
+			cols.append(Color(0.12, 0.0, 0.0))
+	for si in spokes:
+		idx.append_array([0, 1 + si, 1 + (si + 1) % spokes])
+	for ri in range(1, rings):
+		for si in spokes:
+			var a0 := 1 + (ri - 1) * spokes + si
+			var a1 := 1 + (ri - 1) * spokes + (si + 1) % spokes
+			var b0 := 1 + ri * spokes + si
+			var b1 := 1 + ri * spokes + (si + 1) % spokes
+			idx.append_array([a0, b0, a1, a1, b0, b1])
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.custom_aabb = AABB(Vector3(-r, -0.6, -r), Vector3(2.0 * r, 1.2, 2.0 * r))
 	return mesh
 
 

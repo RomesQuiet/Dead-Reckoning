@@ -167,3 +167,4 @@ Start a NEW world. See: a town square bench in the day/evening (people sit, chat
 - Storms: SeaClimate.storm_at, World.storm; world_gen._sea sea state = open_water * (wind + storm*4.8); sky forces rain in storms; water.gdshader Gerstner crests; boat.gd storm drag (small hulls, head seas); floating.gd fits a plane on 7x3 points.
 - Rivers: terrain_view._river_surface (fine smoothed mesh; KEEP the custom_aabb tight: a huge box quantised the vertices away) + river.gdshader (waves travel with the flow, rapids, bank foam, depth).
 - Tests: test_sea_climate (storms, hull balance), test_water, test_towns pass. Open: swimmers in storm seas, wading push, lakes.
+- 1.0.4 follow-up: rivers push waders (60% of the flow, scaled by depth), lakes use river.gdshader (terrain_view._lake_surface), swimmers rise and fall with the swell once Waves.state > 1.5 (Waves.surface_at, one uniform set per frame).

@@ -45,6 +45,22 @@ static func uniforms(t: float = now()) -> Array[Vector4]:
 	return out
 
 
+static var _cache_frame := -1
+static var _cache: Array[Vector4] = []
+
+
+## The swell at (x, z) right now, using one set of uniforms per frame (swimmers and people ask this many times a frame).
+## Only in a real sea (state above 1.5: a gale and up): in lesser seas people swim on the flat level, as before.
+static func surface_at(x: float, z: float) -> float:
+	if state < 1.5:
+		return 0.0
+	var frame := Engine.get_process_frames()
+	if frame != _cache_frame:
+		_cache_frame = frame
+		_cache = uniforms()
+	return height(x, z, _cache) * smoothstep(1.5, 2.5, state)
+
+
 ## Height of the sea above SEA_LEVEL at world (x, z).
 static func height(x: float, z: float, waves: Array[Vector4]) -> float:
 	var h := 0.0
