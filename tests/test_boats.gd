@@ -65,6 +65,37 @@ func run() -> void:
 	player._toggle_boat()
 	check(Naval.take_over(player) and player._boat == prize, "E beside her and you take her helm")
 
+	# --- anyone may take a drifting ship, and her people are saved with her ---
+	player._toggle_boat()
+	player.global_position = Vector3.ZERO
+	var sailor: Node3D = Naval.hand(1, prize.global_position + Vector3.UP)
+	var sleeper: Node3D = Naval.hand(2, prize.global_position + Vector3.UP)
+	await wait(5)
+	sleeper._knock_out()
+	prize.souls = [[sleeper, Vector3(0, 2.0, 0)]]
+	sleeper.set_meta("on_ship", true)
+	sleeper.set_physics_process(false)
+	sailor.global_position = prize.global_position + Vector3(1.0, 1.0, 0)
+	prize.moored = false
+	for i in 5:
+		prize.look_for_hand(2.0)
+	check(prize.hand == sailor, "a character beside a drifting ship takes her helm")
+	var from: Vector3 = prize.global_position
+	await wait(120)
+	check(prize.global_position.distance_to(from) > 2.0 or prize.moored, "and sails her (%.1f m)" % prize.global_position.distance_to(from))
+	var saved: Dictionary = prize.save_state()
+	check(saved.get("souls", []).size() >= 1, "her people are in the save")
+	sailor.queue_free()
+	sleeper.queue_free()
+	await wait(3)
+	prize.load_state(JSON.parse_string(JSON.stringify(saved)))
+	await wait(3)
+	check(prize.souls.size() == saved.souls.size() and prize.souls.all(func(r: Array) -> bool: return is_instance_valid(r[0]) and r[0].global_position.distance_to(prize.global_position) < 20.0), "and they are back on her deck (%d)" % prize.souls.size())
+	check(prize.souls.any(func(r: Array) -> bool: return r[0].knocked_out), "the senseless one still senseless")
+	player.global_position = prize.global_position + Vector3(2.0, 1.0, 0)
+	player._toggle_boat()
+	check(player._boat == prize and prize.hand == null, "you can still take the helm from them")
+
 	# --- a sunk prize is gone for good ---
 	prize.take_damage(100000)
 	t = 0

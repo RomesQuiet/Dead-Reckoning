@@ -591,7 +591,8 @@ func _claim_adrift(delta: float) -> void:
 	_adrift = 2.0
 	var p := _player()
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if not b.prize or b.driver or b.captor or b.sinking >= 0.0 or (p and p.global_position.distance_to(b.global_position) < 40.0):
+		b.look_for_hand(2.0)
+		if not b.prize or b.driver or b.captor or b.hand or b.moored or b.sinking >= 0.0 or (p and p.global_position.distance_to(b.global_position) < 40.0):
 			continue
 		for s: Node3D in get_tree().get_nodes_in_group("order_ship"):
 			if not s.disabled() and not boarding(s) and s.global_position.distance_to(b.global_position) < 120.0:

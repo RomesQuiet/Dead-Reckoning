@@ -516,6 +516,7 @@ func _toggle_boat() -> void:
 	near.sort_custom(func(a: Node3D, b: Node3D) -> bool: return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position))
 	for boat: Node3D in near:
 			boat.release_captor()  # the helm is yours now
+			boat.hand = null
 			_boat = boat
 			at_helm = true
 			boat.holding = false

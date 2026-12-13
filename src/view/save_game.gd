@@ -271,6 +271,9 @@ func _load_prizes(boats: Variant) -> void:
 		return
 	for old: Node in get_tree().get_nodes_in_group("boat"):
 		if old.prize:
+			for r: Array in old.souls:  # (the save brings its own)
+				if is_instance_valid(r[0]) and r[0].get_meta("row", -1) < 0:
+					r[0].queue_free()
 			old.remove_from_group("boat")
 			old.name = "Gone"
 			old.queue_free()
