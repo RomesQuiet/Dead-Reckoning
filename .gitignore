@@ -5,3 +5,5 @@ csharp/**/bin/
 csharp/**/obj/
 build/
 llm/bin/ollama-win/
+
+llm/bench/

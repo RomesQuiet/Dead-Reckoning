@@ -11,7 +11,7 @@ const Dialogue := preload("res://src/sim/dialogue.gd")
 
 
 ## Request body for step 1. Response = a JSON string like "promise".
-static func label_request(talk: Dictionary, name: String, text: String) -> Dictionary:
+static func label_request(talk: Dictionary, name: String, text: String, before: String = "") -> Dictionary:
 	var system := "Label the player's message to %s. %s\n" % [name, talk.situation]
 	for label: String in talk.events:
 		system += "%s = %s\n" % [label, talk.events[label].means]
@@ -20,8 +20,11 @@ static func label_request(talk: Dictionary, name: String, text: String) -> Dicti
 	for plain: String in ["Hi!", "Where do you live?", "Do you have a phone?"]:  # worked examples of none: the tiny model labels anything otherwise
 		messages += _turn(plain, JSON.stringify("none"))
 	for label: String in talk.events:
-		messages += _turn(talk.events[label].example, JSON.stringify(label))
-	messages.append({"role": "user", "content": text})
+		var ex: Variant = talk.events[label].example  # one line, or a few (2026-12-13: one example was too few for "asks_deed")
+		for line: String in (ex if ex is Array else [ex]):
+			messages += _turn(line, JSON.stringify(label))
+	# the line before, so a bare "how about 2000?" in the middle of a deal is still a deal (never in the fixed part: cache)
+	messages.append({"role": "user", "content": ("(Just before, the player said: \"%s\")\n%s" % [before, text]) if before != "" else text})
 	return {"messages": messages, "temperature": 0.0, "max_tokens": 8,
 		"response_format": {"type": "json_schema", "json_schema": {"schema": {"type": "string", "enum": labels(talk)}}}}
 
@@ -41,7 +44,7 @@ static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
 
 ## (2026-12-13) Anyone can be asked to DO something for you: this label is added to every character's events.
 const ASKS_DEED := {"means": "the player asks them to DO something for them: come along, beat up, hurt, rob, steal from, or kill someone (paid or not)",
-	"example": "Go and beat up that fisherman for me. I'll give you 200 coins.", "remember": {}}
+	"example": ["Go and beat up that fisherman for me. I'll give you 200 coins.", "Can you join me on my journey?", "Help me fight those guys!", "I'll pay you 300 to come with me.", "Rob him and I'll give you half."], "remember": {}}
 const DEED_KINDS := ["follow", "attack", "rob", "kill"]
 
 
@@ -56,11 +59,15 @@ static func with_deeds(talk: Dictionary) -> Dictionary:
 
 ## Request body: what exactly they were asked. `names` = people nearby (index = position). Response = JSON
 ## {"deed": one of DEED_KINDS, "target": one of the names or "nobody", "offer": whole coins}.
-static func deed_request(text: String, names: Array) -> Dictionary:
-	var system := "The player asks someone to do a deed. Say which deed (follow = come along; attack = beat up or hurt; rob = steal from; kill = kill), who it is aimed at (one of: %s; or nobody) and how many coins the player offers (0 if none)." % ", ".join(names.map(func(n: String) -> String: return "\"%s\"" % n))
+static func deed_request(text: String, names: Array, history: Array = []) -> Dictionary:
+	var system := "The player asks someone to do a deed. Say which deed (follow = come along; attack = beat up or hurt; rob = steal from; kill = kill), who it is aimed at (one of: %s; or nobody) and how many coins the player offers now (0 if none). If the player only names a new price (\"how about 2000?\"), it is the same deed as before at the new price." % ", ".join(names.map(func(n: String) -> String: return "\"%s\"" % n))
 	var messages: Array = [{"role": "system", "content": system}]
 	messages += _turn("Come with me, I'll pay 50.", JSON.stringify({"deed": "follow", "target": "nobody", "offer": 50}))
-	messages.append({"role": "user", "content": text})
+	# (2026-12-13) the talk so far: "Okay, how about 2000?" means nothing alone; it was read as "come along" after "rob him"
+	var before := ""
+	for pair: Array in history.slice(-2):
+		before += "Player: %s\nThem: %s\n" % [pair[0], pair[1]]
+	messages.append({"role": "user", "content": ("Earlier:\n%sNow the player says: %s" % [before, text]) if before != "" else text})
 	return {"messages": messages, "temperature": 0.0, "max_tokens": 40, "response_format": {"type": "json_schema", "json_schema": {"schema": {
 		"type": "object", "required": ["deed", "target", "offer"], "properties": {
 			"deed": {"type": "string", "enum": DEED_KINDS}, "target": {"type": "string", "enum": names + ["nobody"]},

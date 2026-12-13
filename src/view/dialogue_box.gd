@@ -13,6 +13,7 @@ const Traits := preload("res://src/sim/traits.gd")
 const Speech := preload("res://src/view/speech.gd")
 const Talk := preload("res://src/view/talk.gd")
 const Deeds := preload("res://src/view/deeds.gd")
+const WorldGen := preload("res://src/sim/worldgen.gd")
 const SPOKEN_SECONDS := 20.0  ## a line said in conversation stays up this long (the world is paused meanwhile anyway)
 ## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
 ## and someone who dislikes you won't sail with you at any price.
@@ -350,7 +351,9 @@ func say(text: String) -> void:
 	_label.text = tr("You:  %s") % text
 	_speak("...")
 	var talk := NpcTalk.with_deeds(NpcTalk.with_choices(npc.talk, _all_choices))  # anything you could pick, you can just say; and ask anyone for a deed
-	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text), LABEL_SLOT))
+	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text, _history[-1][0] if not _history.is_empty() else ""), LABEL_SLOT))
+	if label in ["none", "threat"] and last_label == "asks_deed" and RegEx.create_from_string("\\d").search(text) != null:
+		label = "asks_deed"  # a sum named right after a deal was asked for is haggling over it (the AI missed "Alright, 300 then. Deal?")
 	last_label = label
 	if NpcTalk.choice_index(label) >= 0:
 		busy = false
@@ -368,12 +371,12 @@ func say(text: String) -> void:
 	if label == "asks_deed":  # the AI only says WHAT was asked; persuasion.gd decides (src/view/deeds.gd)
 		var near: Array = Deeds.people_near(npc)
 		var names: Array = near.map(func(n: Node) -> String: return String(n.display_name))
-		var what := NpcTalk.parse_deed(await Llm.chat(NpcTalk.deed_request(text, names), LABEL_SLOT), names)
+		var what := NpcTalk.parse_deed(await Llm.chat(NpcTalk.deed_request(text, names, _history), LABEL_SLOT), names)
 		if not what.is_empty() and _npc == npc:
 			deed = Deeds.ask(npc, what.deed, near[what.target] if what.target >= 0 else null, what.offer)
 			outcome = deed.note
 	var ask := NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
-		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
+		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
 	var reply := NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
 	if NpcTalk.bad_reply(reply, text, _history) and _npc == npc:  # once more, hotter; then a plain line rather than a broken one
 		ask.temperature = 1.0
@@ -417,6 +420,60 @@ func _home_note(npc: Node) -> String:
 			if work != "":
 				out += " You work on %s." % work
 			break
+	return out
+
+
+## What this person knows of the world, for the AI (2026-12-13: with nothing to go on, every model invented
+## continents and pirates called Blackbeard). Only what reached them (information rule): their own island, its dock and
+## shipyard, the islands near it (sailors and traders know further), the pirates on their island's notice board, who
+## rules them, the date. The model is told these are the only places and names it may use.
+const KNOWS_KM := {"": 25.0, "trader": 80.0, "navigator": 120.0, "pirate": 80.0, "soldier": 60.0, "fisher": 40.0}
+
+
+func _world_note(npc: Node) -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or not gen.world.has("islands"):
+		return ""
+	var here_name: String = gen.island_of(npc)
+	var here: Dictionary = {}
+	for isl: Dictionary in gen.world.islands:
+		if isl.name == here_name:
+			here = isl
+	if here.is_empty():
+		return ""
+	var at := Vector2(here.pos[0], here.pos[1])
+	var day: int = World.clock.day()
+	var out := " WHAT YOU KNOW (true; never invent other places, rulers or famous people):"
+	var ruler: Dictionary = gen.ruler_of(gen.region_of(npc))
+	out += " You are on %s%s." % [here_name, (", ruled by " + String(ruler.get("name", ""))) if ruler.get("name", "") != "" else ", which no one rules"]
+	out += " Today is day %d of year %d." % [(day - 1) % 365 + 1, (day - 1) / 365 + 1]
+	if here.has("dock"):
+		out += " The dock is %s; boats are sold there." % gen.directions(npc.global_position, Vector3(here.dock[0], 0, here.dock[1]))
+	for s: Dictionary in here.get("sites", []):
+		if s.kind == "shipyard":
+			out += " A shipyard builds ships %s." % gen.directions(npc.global_position, Vector3(s.pos[0], 0, s.pos[1]))
+			break
+	var reach: float = float(KNOWS_KM.get(npc.role, KNOWS_KM[""])) * 1000.0
+	var known: Array = []
+	for isl: Dictionary in gen.world.islands:
+		var d := at.distance_to(Vector2(isl.pos[0], isl.pos[1]))
+		if isl.name != here_name and d < reach:
+			known.append({"name": isl.name, "d": d, "dir": WorldGen.compass(Vector2(isl.pos[0], isl.pos[1]) - at), "r": float(isl.radius)})
+	if known.is_empty():
+		out += " You know of no other island."
+	else:
+		known.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
+		out += " Islands you know: " + ", ".join(known.slice(0, 4).map(func(k: Dictionary) -> String: return "%s (%d km %s)" % [k.name, int(round(k.d / 1000.0)), k.dir])) + "."
+		known.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.r > b.r)
+		var big: Dictionary = known[0] if known[0].r > float(here.radius) else here
+		out += " The biggest island you have heard of is %s." % big.name
+	var posters: Array = gen.board_posters(here_name)
+	posters.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.bounty) > float(b.bounty))
+	if posters.is_empty():
+		out += " No pirate's name has reached this island."
+	else:
+		out += " Pirates named on the notice board here: " + ", ".join(posters.slice(0, 2).map(func(p: Dictionary) -> String: return "%s of %s (bounty %d)" % [p.title, p.name, int(p.bounty)])) + "."
+	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns."
 	return out
 
 
