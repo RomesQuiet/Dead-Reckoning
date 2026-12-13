@@ -39,6 +39,85 @@ static func button(parent: Node, text: String, pressed: Callable) -> Button:
 	return b
 
 
+## The Settings screen's categories (one list for the title screen and the game menu).
+const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
+
+
+## A parchment sheet filling `parent` (less `side_margin` left/right, 60 top/bottom); returns its column.
+static func sheet(parent: Control, side_margin: int) -> VBoxContainer:
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, side_margin)
+	for side: String in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 60)
+	parent.add_child(margin)
+	var page := PanelContainer.new()
+	margin.add_child(page)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	page.add_child(col)
+	return col
+
+
+## A scroll area that takes the rest of `col`; returns the column inside it.
+static func scroll_area(col: Control, separation: int = 12) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", separation)
+	scroll.add_child(v)
+	return v
+
+
+## THE Settings screen (2026-12-13, developer: "make the main menu settings the same as the in-game menu settings"):
+## title, category tabs (Q / E), the category's rows in a scroll area, Back. `pick(group)` reopens it on another
+## category; `in_world` = a world is running (its own settings show under Game, a change asks first).
+static func settings_screen(col: VBoxContainer, translate: Callable, group: String, pick: Callable, back: Callable, in_world: bool) -> void:
+	var title := Label.new()
+	title.text = translate.call("Settings")
+	title.theme_type_variation = "Title"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 6)
+	col.add_child(bar)
+	bar.add_child(_tag(key_name("tab_prev")))
+	for g: Array in GROUPS:
+		var b := button(bar, translate.call(g[1]), pick.bind(g[0]))
+		b.name = "Group_" + g[0]
+		b.theme_type_variation = "TabActive" if g[0] == group else "TabButton"
+		b.focus_mode = Control.FOCUS_NONE
+	bar.add_child(_tag(key_name("tab_next")))
+	col.add_child(HSeparator.new())
+	var v := scroll_area(col)
+	settings_rows(v, translate, group)
+	if group == "controls":
+		var l := Label.new()
+		l.text = translate.call("CONTROLS_TEXT")
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		v.add_child(l)
+	if group == "game":
+		var note := _tag(translate.call("This world's own settings") if in_world else translate.call("Each world's own settings (simulation depth, crowds, talk choices) are chosen when you make a new world."))
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD
+		v.add_child(note)
+		if in_world:
+			world_rows(v, translate, true)  # a change asks first
+	button(col, translate.call("Back"), back).grab_focus.call_deferred()
+
+
+static func _tag(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.theme_type_variation = "Tag"
+	return l
+
+
 ## Settings rows (language, mouse, volume, AI). Changes apply and save at once.
 ## `group` picks a category of the Settings screen: "interface", "graphics", "audio", "controls", "game" ("" = all rows, the title screen).
 static func settings_rows(parent: Node, translate: Callable, group: String = "") -> void:

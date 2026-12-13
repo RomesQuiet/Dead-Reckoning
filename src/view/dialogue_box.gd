@@ -32,7 +32,7 @@ var _menu_text := ""  ## a menu (shop, bag, chest...: menu()) instead of a dialo
 var last_line := ""  ## the last thing someone said to you (it floats over them, not in this box)
 var _speaker: Node3D  ## who is talking: a character, a ship or a yard
 
-@onready var _label: Label = $Box/Label
+@onready var _label: RichTextLabel = $Box/Label  ## (a RichTextLabel: long menus scroll, 2026-12-13)
 @onready var _text_box: LineEdit = $Box/Input
 
 
@@ -537,6 +537,8 @@ func _redraw() -> void:
 	if _menu_text == "" and can_type() and not _text_box.visible:
 		lines.append("      " + tr("T)  Say anything (type)"))
 	_label.text = "\n".join(lines)
+	if not _choices.is_empty():  # long lists scroll (2026-12-13): keep the highlighted choice in view
+		_label.scroll_to_paragraph.call_deferred(_selected + (1 if _menu_text != "" else 0))
 
 
 func _type() -> void:

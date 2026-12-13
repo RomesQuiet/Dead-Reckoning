@@ -11,7 +11,7 @@ const Order := preload("res://src/sim/order.gd")
 const MENU := "res://src/view/menu/main_menu.tscn"
 const PirateName := preload("res://src/sim/pirate_name.gd")
 const Flags := preload("res://src/sim/flags.gd")
-const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
+const GROUPS := MenuUI.GROUPS
 const Combat := preload("res://src/sim/combat.gd")
 const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["combat", "Combat"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
 
@@ -114,44 +114,12 @@ func _page(which: String) -> void:
 # ---------------------------------------------------------------- the Settings screen (not a page of the book)
 
 func _settings_screen() -> void:
-	var col := _shell(240)
-	var title := Label.new()
-	title.text = tr("Settings")
-	title.theme_type_variation = "Title"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 6)
-	col.add_child(bar)
-	bar.add_child(_hint(MenuUI.key_name("tab_prev")))
-	for g: Array in GROUPS:
-		var b := MenuUI.button(bar, tr(g[1]), func() -> void:
-			_group = g[0]
-			_page("settings"))
-		b.name = "Group_" + g[0]
-		b.theme_type_variation = "TabActive" if g[0] == _group else "TabButton"
-		b.focus_mode = Control.FOCUS_NONE
-	bar.add_child(_hint(MenuUI.key_name("tab_next")))
-	col.add_child(HSeparator.new())
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 12)
-	scroll.add_child(v)
-	MenuUI.settings_rows(v, tr, _group)
-	if _group == "controls":
-		var l := Label.new()
-		l.text = tr("CONTROLS_TEXT")
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		v.add_child(l)
-	if _group == "game":
-		_line(v, tr("This world's own settings"), true)
-		MenuUI.world_rows(v, tr, true)  # a change asks first
-	MenuUI.button(col, tr("Back"), _page.bind("system")).grab_focus.call_deferred()
+	MenuUI.settings_screen(_shell(240), tr, _group, _pick_group, _page.bind("system"), true)  # (the same screen as the title screen's: menu_ui.gd)
+
+
+func _pick_group(g: String) -> void:
+	_group = g
+	_page("settings")
 
 
 # ---------------------------------------------------------------- the book
@@ -163,19 +131,7 @@ func _shell(side_margin: int) -> VBoxContainer:
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.add_child(dim)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, side_margin)
-	for side: String in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 60)
-	r.add_child(margin)
-	var sheet := PanelContainer.new()
-	margin.add_child(sheet)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	sheet.add_child(col)
-	return col
+	return MenuUI.sheet(r, side_margin)
 
 
 func _book(which: String) -> void:
@@ -192,14 +148,7 @@ func _book(which: String) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 	bar.add_child(_hint(MenuUI.key_name("tab_next")))
 	col.add_child(HSeparator.new())
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 10)
-	scroll.add_child(body)
+	var body := MenuUI.scroll_area(col, 10)
 	match which:
 		"journal":
 			_journal(body)

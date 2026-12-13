@@ -252,9 +252,11 @@ script = ExtResource("6_dialogue")
 
 [node name="Box" type="VBoxContainer" parent="HUD/DialogueBox"]
 
-[node name="Label" type="Label" parent="HUD/DialogueBox/Box"]
+[node name="Label" type="RichTextLabel" parent="HUD/DialogueBox/Box"]
 size_flags_vertical = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/normal_font_size = 22
+scroll_active = true
+selection_enabled = false
 autowrap_mode = 3
 
 [node name="Input" type="LineEdit" parent="HUD/DialogueBox/Box"]

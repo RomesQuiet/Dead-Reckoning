@@ -71,7 +71,13 @@ func _show_new_world() -> void:
 	_settings = Control.new()
 	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_settings)
-	var v := MenuUI.panel(_settings, tr("New world"))
+	var page := MenuUI.sheet(_settings, 300)  # (a page with a scroll area: it grows with every new world setting)
+	var title := Label.new()
+	title.text = tr("New world")
+	title.theme_type_variation = "Title"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	page.add_child(title)
+	var v := MenuUI.scroll_area(page)
 	var l := Label.new()
 	l.text = tr("These shape how your world lives. They stay with it: change them later only if you mean to.")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -90,8 +96,8 @@ func _show_new_world() -> void:
 	_name_edit.custom_minimum_size = Vector2(220, 0)
 	row.add_child(_name_edit)
 	MenuUI.world_rows(v, tr, false)
-	MenuUI.button(v, tr("Start"), new_game).grab_focus.call_deferred()
-	MenuUI.button(v, tr("Back"), _build)
+	MenuUI.button(page, tr("Start"), new_game).grab_focus.call_deferred()
+	MenuUI.button(page, tr("Back"), _build)
 
 
 func continue_game() -> void:
@@ -100,11 +106,30 @@ func continue_game() -> void:
 	get_tree().change_scene_to_file(GAME)
 
 
-func _show_settings() -> void:
+var _group := "interface"  ## the Settings screen's open category (as in the game menu)
+
+
+## The same Settings screen as the game menu's (2026-12-13): categories, Q / E, scroll bars (menu_ui.gd settings_screen).
+func _show_settings(group: String = "") -> void:
+	if group != "":
+		_group = group
+	if is_instance_valid(_settings):
+		_settings.queue_free()
 	_main.visible = false
 	_settings = Control.new()
+	_settings.name = "Settings"
 	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_settings)
-	var v := MenuUI.panel(_settings, tr("Settings"))
-	MenuUI.settings_rows(v, tr)
-	MenuUI.button(v, tr("Back"), _build).grab_focus.call_deferred()  # rebuild = new language shows at once
+	MenuUI.settings_screen(MenuUI.sheet(_settings, 240), tr, _group, _show_settings, _build, false)  # Back rebuilds: a new language shows at once
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (is_instance_valid(_settings) and _settings.name == "Settings" and not _main.visible):
+		return
+	if event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next"):
+		var ids: Array = MenuUI.GROUPS.map(func(g: Array) -> String: return g[0])
+		_show_settings(ids[posmod(ids.find(_group) + (1 if event.is_action_pressed("tab_next") else -1), ids.size())])
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+		_build()
+		get_viewport().set_input_as_handled()

@@ -140,6 +140,27 @@ static func make() -> Theme:
 	t.set_color("font_color", "Label", INK)
 	t.set_constant("outline_size", "Label", 0)
 	t.set_color("title_color", "Window", INK)
+	t.set_color("default_color", "RichTextLabel", INK)  # the talk box scrolls (2026-12-13)
+	# Scroll bars (2026-12-13, developer: "more scroll bars in everything"): a dark leather track and a brass grip,
+	# wide enough to see and to grab with the mouse.
+	for bar: String in ["VScrollBar", "HScrollBar"]:
+		var track := _box(Color(LEATHER, 0.45), Color(BRASS, 0.5), 1, 6, 0)
+		track.shadow_size = 0
+		var grip := _box(BRASS, Color("#7a5a2a"), 1, 6, 0)
+		grip.shadow_size = 0
+		var grip_hot := _box(BRASS_LIGHT, BRASS, 1, 6, 0)
+		grip_hot.shadow_size = 0
+		if bar == "VScrollBar":
+			track.content_margin_left = 6
+			track.content_margin_right = 6
+		else:
+			track.content_margin_top = 6
+			track.content_margin_bottom = 6
+		t.set_stylebox("scroll", bar, track)
+		t.set_stylebox("scroll_focus", bar, track)
+		t.set_stylebox("grabber", bar, grip)
+		t.set_stylebox("grabber_highlight", bar, grip_hot)
+		t.set_stylebox("grabber_pressed", bar, grip_hot)
 	var line := StyleBoxLine.new()
 	line.color = BRASS
 	line.thickness = 2

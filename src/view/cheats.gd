@@ -30,7 +30,7 @@ favour                      the nearest person gives you their favour now   job 
 const READ_ONLY := ["help", "places", "factions"]
 
 var _line: LineEdit
-var _out: Label
+var _out: RichTextLabel
 var _history: Array = []
 
 
@@ -46,10 +46,12 @@ func _ready() -> void:
 	add_child(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
-	_out = Label.new()
+	_out = RichTextLabel.new()  # (scrolls, with a bar: 2026-12-13)
+	_out.scroll_following = true
+	_out.selection_enabled = true
 	_out.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_out.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_out.add_theme_font_size_override("font_size", 15)
+	_out.add_theme_font_size_override("normal_font_size", 15)
 	box.add_child(_out)
 	_line = LineEdit.new()
 	_line.placeholder_text = "cheat command (help)  -  F1 or Esc closes"
@@ -89,7 +91,7 @@ func _submit(text: String) -> void:
 		return
 	_history.append("> " + text)
 	_history.append(run(text))
-	_out.text = "\n".join(_history.slice(-14))
+	_out.text = "\n".join(_history.slice(-200))
 	_line.call_deferred("grab_focus")
 
 

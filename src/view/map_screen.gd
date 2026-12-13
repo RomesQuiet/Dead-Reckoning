@@ -25,6 +25,7 @@ const PARCH := Color("#e8dbbb")
 const BRASS := Color("#b8893b")
 const INK := Color("#2b1d12")
 const RUST := Color("#8a3b1e")
+const LEATHER := Color("#2a1c12")
 const ENEMY_RANGE := 30.0
 
 var places: Array = []
@@ -949,6 +950,13 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 		draw_string(font, Vector2(at.x, y + 16.0), MapView.length_text(here.distance_to(p.center)), HORIZONTAL_ALIGNMENT_RIGHT, width, 14, colour)
 		_hits.append([row, select.bind(i, true)])
 		y += ROW
+	if _order.size() > _rows:  # a scroll bar beside the list (2026-12-13): where you are in it, how much more there is
+		var track := Rect2(at.x + width + 10.0, at.y + 10.0, 8.0, _rows * ROW)
+		draw_rect(track, Color(LEATHER, 0.45))
+		draw_rect(track, Color(BRASS, 0.5), false, 1.0)
+		var grip_h := maxf(track.size.y * float(_rows) / float(_order.size()), 14.0)
+		var grip_y := track.position.y + (track.size.y - grip_h) * float(_top) / float(maxi(_order.size() - _rows, 1))
+		draw_rect(Rect2(track.position.x + 1.0, grip_y, track.size.x - 2.0, grip_h), BRASS)
 	draw_string(font, Vector2(at.x, y + 14.0), tr("%d of %d known · wheel to scroll") % [World.visited.size(), places.size()], HORIZONTAL_ALIGNMENT_LEFT, width, 12, Color("#5a3a1e"))
 	y += 24.0
 	draw_line(Vector2(at.x, y), Vector2(at.x + width, y), BRASS, 2.0)
