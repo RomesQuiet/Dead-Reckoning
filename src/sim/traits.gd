@@ -9,7 +9,43 @@ extends RefCounted
 ## Missing traits (hand-made characters' older data) count as the middle, 0.5, so nothing changes for them.
 
 const ALL := ["bravery", "aggression", "kindness", "curiosity", "greed", "honesty", "loyalty", "pride"]
+## (2026-12-13) eight more, worked out from the person's name + role (data/traits.json): no random draw, so every
+## old world and save gets them and nothing else in the world changes. complete() adds them to a traits dictionary.
+const EXTRA := ["faith", "cunning", "patience", "humor", "superstition", "ambition", "energy", "sociability"]
+const Data := preload("res://src/sim/data.gd")
+static var _data: Dictionary = {}
 const GREEDY := 0.65
+
+
+static func extra_data() -> Dictionary:
+	if _data.is_empty():
+		_data = Data.load_json("res://data/traits.json").extra
+	return _data
+
+
+## Adds any missing EXTRA trait, the same every time for the same person (`who` = their name, `role` their job).
+static func complete(traits: Dictionary, who: String, role: String) -> Dictionary:
+	for t: String in EXTRA:
+		if traits.has(t):
+			continue
+		var span: Array = extra_data()[t].roles.get(role, [0.0, 1.0])
+		var roll := float(posmod(hash([who, t]), 10007)) / 10006.0
+		traits[t] = snappedf(lerpf(float(span[0]), float(span[1]), roll), 0.01)
+	return traits
+
+
+## Words for the extra traits that stand out (high or low), for the AI's persona: "devout, sly, restless".
+static func describe_extra(traits: Dictionary) -> String:
+	var words: Array = []
+	for t: String in EXTRA:
+		if not traits.has(t):
+			continue
+		var v := of(traits, t)
+		if v >= 0.7:
+			words.append(extra_data()[t].high)
+		elif v <= 0.25:
+			words.append(extra_data()[t].low)
+	return ", ".join(words)
 const GENEROUS := 0.3
 const LIAR := 0.35
 

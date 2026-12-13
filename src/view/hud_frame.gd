@@ -86,7 +86,21 @@ func _ctext(font: Font, center: Vector2, s: String, size: int, color: Color) -> 
 	_text(font, Vector2(center.x - 150.0, center.y), s, size, color, HORIZONTAL_ALIGNMENT_CENTER, 300.0)
 
 
+var _leathers := {}
+
+
+## Stitched leather (ui_theme.gd), one box per alpha (2026-12-13: the HUD strips were flat colour).
+func _leather(alpha: float) -> StyleBox:
+	var key := snappedf(alpha, 0.05)
+	if not _leathers.has(key):
+		_leathers[key] = UiTheme.leather(key)
+	return _leathers[key]
+
+
 func _strip(r: Rect2, alpha: float = 0.82, edge: float = 2.0) -> void:
+	if r.size.y >= 30.0:
+		draw_style_box(_leather(alpha), r)
+		return
 	draw_rect(r, Color(LEATHER, alpha))
 	draw_rect(r, BRASS, false, edge)
 
@@ -443,7 +457,7 @@ func _attack_list(player: Node) -> void:
 		var used: bool = i < rows.size()
 		var a := 1.0 if used else 0.38
 		var kr := Rect2(x, y, 46.0, 24.0)
-		draw_rect(kr, Color(LEATHER, 0.88 * a))
+		draw_rect(kr, Color(LEATHER, 0.88 * a))  # (small rows stay plain: stitches crowded the text)
 		draw_rect(kr, Color(BRASS, a), false, 2.0)
 		var nr := Rect2(x + 52.0, y, 210.0, 24.0)
 		draw_rect(nr, Color(LEATHER, 0.8 * a))

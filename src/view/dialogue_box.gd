@@ -12,6 +12,7 @@ const Factions := preload("res://src/sim/factions.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Speech := preload("res://src/view/speech.gd")
 const Talk := preload("res://src/view/talk.gd")
+const Deeds := preload("res://src/view/deeds.gd")
 const SPOKEN_SECONDS := 20.0  ## a line said in conversation stays up this long (the world is paused meanwhile anyway)
 ## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
 ## and someone who dislikes you won't sail with you at any price.
@@ -348,7 +349,7 @@ func say(text: String) -> void:
 	_text_box.editable = false
 	_label.text = tr("You:  %s") % text
 	_speak("...")
-	var talk := NpcTalk.with_choices(npc.talk, _all_choices)  # anything you could pick, you can just say
+	var talk := NpcTalk.with_deeds(NpcTalk.with_choices(npc.talk, _all_choices))  # anything you could pick, you can just say; and ask anyone for a deed
 	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text), LABEL_SLOT))
 	last_label = label
 	if NpcTalk.choice_index(label) >= 0:
@@ -363,8 +364,16 @@ func say(text: String) -> void:
 	if label == "hire" and npc.navigation > 0.0 and not npc.aboard:  # asked in your own words: same rules as the choice
 		hired = hire(npc)
 		outcome = hired.note
+	var deed := {}
+	if label == "asks_deed":  # the AI only says WHAT was asked; persuasion.gd decides (src/view/deeds.gd)
+		var near: Array = Deeds.people_near(npc)
+		var names: Array = near.map(func(n: Node) -> String: return String(n.display_name))
+		var what := NpcTalk.parse_deed(await Llm.chat(NpcTalk.deed_request(text, names), LABEL_SLOT), names)
+		if not what.is_empty() and _npc == npc:
+			deed = Deeds.ask(npc, what.deed, near[what.target] if what.target >= 0 else null, what.offer)
+			outcome = deed.note
 	var ask := NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
-		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
+		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
 	var reply := NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
 	if NpcTalk.bad_reply(reply, text, _history) and _npc == npc:  # once more, hotter; then a plain line rather than a broken one
 		ask.temperature = 1.0
@@ -409,6 +418,12 @@ func _home_note(npc: Node) -> String:
 				out += " You work on %s." % work
 			break
 	return out
+
+
+## The extra traits (data/traits.json) that stand out, for the AI: "You are also devout, sly."
+static func _traits_note(npc: Node) -> String:
+	var words := Traits.describe_extra(npc.traits)
+	return (" You are also %s." % words) if words != "" else ""
 
 
 ## A notable's goal, for the AI (ADR-003): what they came for, so the reply tells the real story.

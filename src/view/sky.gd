@@ -284,6 +284,11 @@ func apply(now: bool) -> void:
 		_sun.light_color = l.sun
 		_sun.light_energy = float(l.energy) * _dim * (SUN_BOOST if FORWARD else 1.0)
 		_moon.global_position = stars.global_position + _sun.global_basis.z * 3000.0
+		# the sea's glitter faces the real sun (w = how bright it is: the moon's is faint)
+		var to_sun := _sun.global_basis.z.normalized()
+		RenderingServer.global_shader_parameter_set("sun_dir", Vector4(to_sun.x, to_sun.y, to_sun.z, clampf(_sun.light_energy, 0.0, 2.0) * (0.15 if moon else 1.0)))
+	# what the sea mirrors: the sky just above the horizon (it stayed a fixed daytime blue at night)
+	RenderingServer.global_shader_parameter_set("sea_sky", horizon.lerp(grey.call(l.top), 0.6) * lerpf(1.0, _dim, 0.5))
 	(stars.multimesh.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey)
 	(_moon.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey * 0.9)
 	var cloud := Color(1, 1, 1).lerp(l.horizon, 0.45) * lerpf(1.0, 0.25, night) * lerpf(1.0, 0.65, _grey)

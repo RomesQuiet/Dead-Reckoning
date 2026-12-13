@@ -1,0 +1,13 @@
+{
+	"_about": "Extra personality traits (2026-12-13, developer: 'add way more traits'). The first eight (bravery, aggression, kindness, curiosity, greed, honesty, loyalty, pride) are drawn by worldgen; these are worked out from each person's name and role (src/sim/traits.gd complete()), so old worlds and saves get them too and no random draw changes. Each one changes something you can SEE or HEAR: the lines they say (data/lines.json 'trait'/'low'), how they move (src/view/body_life.gd), or what they agree to do for you (src/sim/persuasion.gd). 'roles' shifts the 0..1 range for a job: [low, high].",
+	"extra": {
+		"faith": {"high": "devout", "low": "godless", "does": "the devout won't kill or rob for any price unless they hate the one you name; they pray at dusk", "roles": {"hermit": [0.5, 1.0], "pirate": [0.0, 0.5]}},
+		"cunning": {"high": "sly", "low": "simple", "does": "the sly haggle: they ask more for anything you want done", "roles": {"trader": [0.4, 1.0], "thug": [0.3, 0.9]}},
+		"patience": {"high": "patient", "low": "impatient", "does": "the impatient are quicker to come to blows and fidget while they wait", "roles": {"fisher": [0.4, 1.0], "soldier": [0.3, 0.8]}},
+		"humor": {"high": "witty", "low": "dour", "does": "the witty joke and laugh in company", "roles": {}},
+		"superstition": {"high": "superstitious", "low": "sceptical", "does": "the superstitious won't do dark deeds at night or in a storm", "roles": {"fisher": [0.4, 1.0], "pirate": [0.3, 1.0]}},
+		"ambition": {"high": "ambitious", "low": "content", "does": "the ambitious are moved by money more than by friendship", "roles": {"trader": [0.4, 1.0], "soldier": [0.3, 0.9]}},
+		"energy": {"high": "restless", "low": "slow", "does": "the restless walk briskly and gesture more; the slow amble", "roles": {"hermit": [0.0, 0.6]}},
+		"sociability": {"high": "chatty", "low": "solitary", "does": "the chatty greet passers-by and stop to talk; the solitary keep to themselves", "roles": {"hermit": [0.0, 0.3], "trader": [0.4, 1.0]}}
+	}
+}

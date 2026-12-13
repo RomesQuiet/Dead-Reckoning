@@ -48,7 +48,25 @@ static func storm_at(seed_: int, p: Vector2, minutes: float) -> float:
 	return smoothstep(0.42, 0.8, s)
 
 
+## The wind with its gusts (what sails, flags and cloth feel).
 static func wind_at(seed_: int, p: Vector2, minutes: float) -> Vector2:
+	return _wind(seed_, p, minutes, true)
+
+
+## The wind without gusts: what the SEA answers to (a swell is built by hours of wind, not by a gust).
+static func mean_wind_at(seed_: int, p: Vector2, minutes: float) -> Vector2:
+	return _wind(seed_, p, minutes, false)
+
+
+## A gust in -1..1: two slow, unrelated pulses (about 40 and 65 real seconds) so lulls and puffs come irregularly and
+## build up over several seconds (2026-12-13, developer: "slow and then in a second fast": they used to cycle every 5 s).
+static func gust_at(seed_: int, p: Vector2, minutes: float) -> float:
+	var a := _wave(seed_, 22, p, minutes * 3.0, 900.0, 2.0)
+	var b := _wave(seed_, 23, p, minutes * 1.85, 1500.0, 2.0)
+	return clampf(a * 0.6 + b * 0.4, -1.0, 1.0)
+
+
+static func _wind(seed_: int, p: Vector2, minutes: float, gusty: bool) -> Vector2:
 	# the belt: one prevailing direction that turns with latitude (like trades and westerlies)
 	var belt := _h(seed_, 1) * TAU + sin(p.y / 38000.0 + _h(seed_, 2) * TAU) * 1.1
 	var turn := 0.0
@@ -60,10 +78,13 @@ static func wind_at(seed_: int, p: Vector2, minutes: float) -> Vector2:
 	var mid := _wave(seed_, 21, p, minutes, 8000.0, 3.0)
 	var day := sin(minutes / 1440.0 * TAU + _h(seed_, 3) * TAU)
 	var strength := 0.56 + 0.3 * big + 0.1 * mid + 0.05 * day
-	var gust := _wave(seed_, 22, p, minutes * 24.0, 380.0, 2.0)  # minutes * 24: a gust passes in a few real seconds
-	strength *= 1.0 + 0.16 * gust * clampf(strength + 0.2, 0.0, 1.0)
-	strength = maxf(strength, 0.78 + 0.22 * storm_at(seed_, p, minutes) if storm_at(seed_, p, minutes) > 0.05 else strength)  # a storm is a gale
-	angle += 0.09 * gust  # gusts also shift a few degrees
+	# a storm is a gale: blended in smoothly (a hard threshold here made the wind jump from light to gale in one step)
+	var st := storm_at(seed_, p, minutes)
+	strength = lerpf(strength, maxf(strength, 0.78 + 0.22 * st), smoothstep(0.0, 0.45, st))
+	if gusty:
+		var gust := gust_at(seed_, p, minutes)
+		strength *= 1.0 + 0.12 * gust * clampf(strength + 0.2, 0.0, 1.0)
+		angle += 0.06 * gust  # gusts also shift a few degrees
 	return Vector2.from_angle(angle) * clampf(strength, WIND_FLOOR, 1.0)
 
 

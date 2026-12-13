@@ -12,6 +12,7 @@ var clock: WorldClock
 var world_seed: int
 var debug_overlay := false
 var wind := Vector2(1, 0)  ## where the wind blows to (x, z); length = strength 0..1
+var mean_wind := Vector2(1, 0)  ## the wind here without gusts: the sea's waves answer to this (equals `wind` while locked)
 var current := Vector2.ZERO  ## the sea current where the player is (m/s)
 var storm := 0.0  ## 0..1: how deep in a storm the player is (the sea state and the sky follow)
 var forced_current: Variant = null  ## tests: a fixed current everywhere (a Vector2)
@@ -40,9 +41,14 @@ func _process(delta: float) -> void:
 	if not wind_locked:  # the wind and current where YOU are (they differ from place to place: see wind_at / current_at)
 		var p := get_tree().get_first_node_in_group("player") as Node3D if is_inside_tree() else null
 		var here := Vector2(p.global_position.x, p.global_position.z) if p else Vector2.ZERO
-		wind = Climate.wind_at(world_seed, here, clock.minutes)
+		# eased toward the value here, so a jump (a teleport, a time skip) glides over a couple of seconds, never snaps
+		var ease := 1.0 - exp(-delta / 1.5)
+		wind = wind.lerp(Climate.wind_at(world_seed, here, clock.minutes), ease)
+		mean_wind = mean_wind.lerp(Climate.mean_wind_at(world_seed, here, clock.minutes), ease)
 		current = Climate.current_at(world_seed, here, clock.minutes)
-		storm = Climate.storm_at(world_seed, here, clock.minutes)
+		storm = lerpf(storm, Climate.storm_at(world_seed, here, clock.minutes), ease)
+	else:
+		mean_wind = wind
 
 
 ## The wind (blows to, length 0..1) at a point on the sea plane (x, z), now.

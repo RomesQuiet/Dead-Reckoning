@@ -190,6 +190,7 @@ Mechanics only, never that game's story, names or art. Built one whole step at a
 | O7 Gear and skills | bow, spear, armour, loot rarity, crafting, skill trees | weapons, pistols, stats, mastery, two abilities | bow, armour, crafting, trees |
 | O8 Things to find | treasure maps, riddles, tombs, animals to hunt, viewpoints | pirate treasure parties | the rest |
 | O9 Story shape | branching quest choices, romance, a hidden society to unmask | dialogue choices, simple quests, memory | all three |
+| O10 Talk anyone into anything (developer 2026-12-13) | NPCs do what the player can do if convinced; personality decides; great prizes tip the near-impossible | 🔶 1.0.7: come along, beat up, rob, kill (menu or own words), `src/sim/persuasion.gd` | steal an item, sail or fight for you at sea, carry a message, betray their faction; consequences when a hired hand is caught |
 
 Suggested order: O1, O3, O4 first (they change how every day plays).
 

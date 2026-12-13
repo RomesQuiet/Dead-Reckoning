@@ -111,6 +111,7 @@ static func say_menu(box: Node, npc: Node) -> void:
 	var food: String = Trade.any_food(errands.items, npc.get_tree().get_first_node_in_group("player").bag)
 	if food != "":
 		choices.append({"text": "Give them food.", "call": _gift.bind(box, npc, food)})
+	choices.append({"text": "Ask them to do something.", "call": load("res://src/view/deeds.gd").menu.bind(box, npc)})  # (load: deeds.gd preloads this file)
 	choices.append({"text": "Never mind.", "call": box.close})
 	box.menu("", choices, npc)
 

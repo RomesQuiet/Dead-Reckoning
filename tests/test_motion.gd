@@ -23,6 +23,33 @@ func run() -> void:
 	life.settle(model, 0.0, 0.0, 0.016)
 	life.settle(model, PI / 2.0, 0.0, 0.016)
 	check(model.rotation.y < -1.0, "they turn smoothly, not in one frame (%.2f rad behind)" % model.rotation.y)
+	# (2026-12-13) with the world: up a hill they lean forward, down it back; into the wind forward; the rain hunches them
+	var lean := func(ground: Vector3, going: Vector2, wind: Vector2, wet: float) -> float:
+		var l := BodyLife.new("Gen_9")
+		var m := Node3D.new()
+		for i in 120:
+			l.sense(ground, going, 0.0, wind, wet)
+			l.settle(m, 0.0, going.length(), 0.016)
+		var out := -m.rotation.x
+		m.free()
+		return out
+	var flat: float = lean.call(Vector3.UP, Vector2(0, -1.4), Vector2.ZERO, 0.0)
+	var slope := Vector3(0, 0.9, 0.42).normalized()  # ground rising toward -z: walking -z is uphill
+	var up: float = lean.call(slope, Vector2(0, -1.4), Vector2.ZERO, 0.0)
+	var down: float = lean.call(slope, Vector2(0, 1.4), Vector2.ZERO, 0.0)
+	check(up > flat + 0.05 and down < flat - 0.03, "they lean into a climb (%.2f) and back going down (%.2f), flat %.2f" % [up, down, flat])
+	var gale: float = lean.call(Vector3.UP, Vector2(0, -1.4), Vector2(0, 0.9), 0.0)  # blows toward +z: in their face
+	var behind: float = lean.call(Vector3.UP, Vector2(0, -1.4), Vector2(0, -0.9), 0.0)
+	check(gale > flat + 0.04 and behind < gale, "they lean into a head wind (%.2f), not with it at their back (%.2f)" % [gale, behind])
+	check(lean.call(Vector3.UP, Vector2(0, -1.4), Vector2.ZERO, 1.0) > flat + 0.04, "the rain hunches them")
+	var busy := BodyLife.new("Gen_3")
+	busy.traits = {"energy": 1.0}
+	var idle := BodyLife.new("Gen_3")
+	idle.traits = {"energy": 0.0}
+	var wet := BodyLife.new("Gen_3")
+	wet.traits = {"energy": 0.0}
+	wet.rain = 1.0
+	check(busy.pace() > idle.pace() * 1.15 and busy.tempo() > idle.tempo() and wet.pace() > idle.pace() * 1.2, "the restless walk briskly, the slow amble, and everyone hurries in the rain")
 	model.free()
 	await wait(30)
 	var npc: Node3D = get_first_node_in_group("npc")

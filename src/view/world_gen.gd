@@ -1198,9 +1198,12 @@ func _sea(p: Vector3, delta: float) -> void:
 		if hz and not hz.squall_at(Vector2(p.x, p.z)).is_empty():
 			_open_water += 0.6
 	# Sea state: a fresh wind = 1; a gale from a storm piles it up to ~6 (a 10 m sea, crest to trough) in open water.
-	var want: float = _open_water * (lerpf(0.2, 1.1, World.wind.length()) + World.storm * 4.8)
-	Waves.state = move_toward(Waves.state, want, delta * (0.15 + 0.25 * World.storm)) if Waves.locked_state < 0.0 else Waves.locked_state  # (the stronger the wind here, the bigger the sea)
-	Waves.follow(Vector2(p.x, p.z), World.wind, World.current, delta)  # the swell runs with the wind and rears up against a current
+	# The sea answers to the MEAN wind (no gusts) and slowly, the way a real swell builds over minutes: it used to follow
+	# every gust within a second, so the waves swelled and shrank like breathing (developer, 2026-12-13).
+	var want: float = _open_water * (lerpf(0.2, 1.1, World.mean_wind.length()) + World.storm * 4.8)
+	var rate := 0.015 + 0.06 * World.storm  # ~1 minute from a light sea to a fresh one; a storm builds faster
+	Waves.state = lerpf(Waves.state, want, 1.0 - exp(-delta * rate * 3.0)) if Waves.locked_state < 0.0 else Waves.locked_state
+	Waves.follow(Vector2(p.x, p.z), World.mean_wind, World.current, delta)  # the swell runs with the wind and rears up against a current
 	Cloth.blow(World.wind)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water:

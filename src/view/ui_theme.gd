@@ -1,6 +1,6 @@
 extends RefCounted
 ## The game's one look for every menu, panel and HUD (set on the root window in settings.gd, so all UI gets it).
-## Dark sea-blue panels with a brass edge, readable text, clear focus for keyboard/controller. Tune colours here.
+## Readable text, clear focus for keyboard/controller. Tune colours here.
 
 ## Design (developer: "not that old dark-blue look", 2026-12-04): a ship's log. Parchment pages with ink text and brass
 ## edges for everything you read (menus, dialogue, bag, quests); dark leather strips for what sits on the 3D world (HUD text,
@@ -28,6 +28,94 @@ static func _box(fill: Color, edge: Color, width: int, radius: int, pad: int) ->
 	return s
 
 
+## (2026-12-13, developer: "refine the UI in art style") Pages and strips are made of generated material now, not flat
+## colour: aged parchment (grain, fibres, foxing spots, edges darkened by hands and lamp smoke, a brass frame and a thin
+## ink rule inside it) and stitched leather. Made once (a few ms), nine-sliced so frames stay crisp.
+const EDGE := 26  ## px of the frame + darkened border (the nine-slice margin)
+static var _tex_cache := {}
+
+
+static func _noise(seed_: int, freq: float, octaves: int) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = seed_
+	n.frequency = freq
+	n.fractal_octaves = octaves
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	return n
+
+
+## A seamless square of material: `base` coloured by grain, with fibres running sideways and a few spots.
+static func _material(key: String, size: int, base: Color, grain: float, fibres: float, spots: float, spot_color: Color) -> Image:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var g := _noise(hash(key), 0.02, 4).get_seamless_image(size, size)
+	var f := _noise(hash(key) + 1, 0.06, 2)
+	var s := _noise(hash(key) + 2, 0.012, 3).get_seamless_image(size, size)
+	for y in size:
+		for x in size:
+			var c := base * (1.0 - grain * 0.5 + grain * g.get_pixel(x, y).r)
+			var fib := f.get_noise_2d(x * 0.25, y * 4.0)  # long thin fibres, side to side
+			c = c.darkened(maxf(fib, 0.0) * fibres)
+			var spot := smoothstep(0.66, 0.9, s.get_pixel(x, y).r)  # a few soft stains, not a pattern
+			c = c.lerp(spot_color, spot * spots)
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+	return img
+
+
+## The frame of a nine-sliced box: darken toward the edge (burn), then a band of `frame` colour `band` px in from the
+## edge, then a thin `rule` line further in. Distances are to the NEAREST edge, so edges tile along their length.
+static func _frame(img: Image, edge: int, burn_color: Color, burn: float, frame: Color, band: Vector2, rule: Color, rule_at: float, stitch: bool) -> void:
+	var size := img.get_width()
+	for y in size:
+		for x in size:
+			var d := float(mini(mini(x, y), mini(size - 1 - x, size - 1 - y)))
+			var c := img.get_pixel(x, y)
+			c = c.lerp(burn_color, (1.0 - smoothstep(0.0, edge - 2.0, d)) * burn)
+			if d >= band.x and d < band.y:
+				var shine := 1.0 - absf(d - (band.x + band.y) * 0.5) / ((band.y - band.x) * 0.5 + 0.01)
+				c = frame.darkened(0.25).lerp(frame.lightened(0.3), shine * 0.8)
+			elif absf(d - rule_at) < 0.75:
+				var along := x if absf(float(y) - d) < 0.5 or absf(float(size - 1 - y) - d) < 0.5 else y  # position along this edge
+				if not stitch or (along % 8) < 5:  # leather: a stitched seam; parchment: a ruled line
+					c = c.lerp(rule, rule.a)
+			c.a = 1.0
+			img.set_pixel(x, y, c)
+
+
+static func _styled(key: String, img: Image, edge: int, pad: int) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = ImageTexture.create_from_image(img)
+	s.set_texture_margin_all(edge)
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH  # (tiling showed a grid: the centre of a nine-slice is not seamless)
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	s.set_content_margin_all(pad)
+	_tex_cache[key] = s
+	return s
+
+
+## An aged parchment page with a brass frame.
+static func parchment(pad: int = 22) -> StyleBoxTexture:
+	if _tex_cache.has("parch"):
+		var c: StyleBoxTexture = _tex_cache["parch"].duplicate()
+		c.set_content_margin_all(pad)
+		return c
+	var img := _material("parch", 320, PARCH, 0.12, 0.05, 0.16, Color("#b08850"))
+	_frame(img, EDGE, Color("#8a6a3e"), 0.55, BRASS, Vector2(0, 4), Color(INK, 0.45), 9.0, false)
+	return _styled("parch", img, EDGE, pad)
+
+
+## A stitched leather strip (HUD, buttons). `tint` recolours it (hover, pressed).
+static func leather(alpha: float = 1.0, edge: Color = BRASS) -> StyleBoxTexture:
+	var key := "leather_%s" % edge.to_html()
+	if not _tex_cache.has(key):
+		var img := _material("leather", 128, Color("#3a2718"), 0.35, 0.12, 0.25, Color("#1e130b"))
+		_frame(img, 11, Color("#120b06"), 0.6, edge, Vector2(0, 2), Color(Color("#d9b77a"), 0.55), 5.0, true)
+		_styled(key, img, 11, 12)
+	var s: StyleBoxTexture = _tex_cache[key].duplicate()
+	s.modulate_color = Color(1, 1, 1, alpha)
+	return s
+
+
 static func _font(path: String, weight: int = 0) -> Font:
 	var f := load(path) as Font
 	if weight == 0 or f == null:
@@ -44,7 +132,7 @@ static func make() -> Theme:
 	t.default_font_size = 21
 	var title_font := _font("res://assets/fonts/PirataOne-Regular.ttf")
 	# Pages.
-	var page := _box(PARCH, BRASS, 3, 3, 22)
+	var page := parchment(22)
 	t.set_stylebox("panel", "PanelContainer", page)
 	t.set_stylebox("panel", "Panel", page)
 	t.set_stylebox("panel", "AcceptDialog", page)
@@ -64,10 +152,12 @@ static func make() -> Theme:
 	# Buttons: leather with a brass edge, parchment text.
 	t.set_font("font", "Button", title_font)
 	t.set_font_size("font_size", "Button", 24)
-	t.set_stylebox("normal", "Button", _box(Color("#4a3322"), Color("#7a5a2a"), 2, 3, 10))
-	t.set_stylebox("hover", "Button", _box(Color("#6a4a30"), BRASS_LIGHT, 2, 3, 10))
-	t.set_stylebox("pressed", "Button", _box(RUST, BRASS_LIGHT, 2, 3, 10))
-	t.set_stylebox("disabled", "Button", _box(Color("#4a3322a0"), Color("#7a5a2a80"), 1, 3, 10))
+	t.set_stylebox("normal", "Button", leather(1.0, Color("#7a5a2a")))
+	t.set_stylebox("hover", "Button", leather(1.0, BRASS_LIGHT))
+	var pressed := leather(1.0, BRASS_LIGHT)
+	pressed.modulate_color = Color(1.0, 0.62, 0.5)  # the rust of a pressed button
+	t.set_stylebox("pressed", "Button", pressed)
+	t.set_stylebox("disabled", "Button", leather(0.55, Color("#7a5a2a")))
 	t.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), BRASS_LIGHT, 3, 3, 10))
 	t.set_color("font_color", "Button", TEXT)
 	t.set_color("font_hover_color", "Button", BRASS_LIGHT)
@@ -96,7 +186,7 @@ static func make() -> Theme:
 			t.set_color(color_name, variation, RUST if variation == "TabActive" else INK)
 	# On the 3D world: leather strips, light text.
 	t.set_type_variation("HudPanel", "Label")
-	t.set_stylebox("normal", "HudPanel", _box(Color(LEATHER, 0.82), Color(BRASS, 0.7), 2, 3, 12))
+	t.set_stylebox("normal", "HudPanel", leather(0.86))
 	t.set_font_size("font_size", "HudPanel", 19)
 	t.set_color("font_color", "HudPanel", TEXT)
 	t.set_color("font_outline_color", "HudPanel", Color(0, 0, 0, 0.6))

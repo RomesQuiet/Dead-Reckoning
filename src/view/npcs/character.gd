@@ -157,7 +157,7 @@ func _ready() -> void:
 	coins = float(_stats.get("coins", 10))
 	island = _stats.get("island", "")
 	role = _stats.get("role", "")
-	traits = _stats.traits
+	traits = Traits.complete(_stats.traits, real_name, role)  # + the extra traits from data/traits.json
 	power = float(_stats.get("power", Combat.cfg().role_power.get(role, 1.0)))
 	weapon = str(_stats.get("weapon", Combat.npc_weapon(role, str(id) + str(_stats.name))))
 	memory.insult_scale = Traits.insult_scale(traits)  # proud people feel insults more (src/sim/traits.gd)
@@ -282,6 +282,10 @@ func _physics_process(delta: float) -> void:
 			_update_routine()
 			_share_rumors()
 			_social_tick()
+			_deed_tick()
+			var gen := get_tree().get_first_node_in_group("world_gen")
+			var sky: Node = gen.get_node_or_null("Sky") if gen else null
+			_rain_here = float(sky.rain_now) if sky else 0.0
 			var spare: bool = action == "idle" and not knocked_out and fetching == null and doing in ["stroll", "eat"] and _stats.get("stroll", false) and global_position.distance_to(_player().global_position) < 60.0
 			var clock := get_node_or_null("/root/World")
 			pastime.think(self, THINK_INTERVAL, spare, clock.clock.hour() if clock else 12.0)
@@ -302,6 +306,8 @@ func _physics_process(delta: float) -> void:
 					chosen = "flee"
 			_set_action(chosen)
 		move = _act()
+		if action == "idle" and _life != null:
+			move *= _life.pace()  # about their day: their own pace, hurrying in the rain, slower uphill
 		var free_roam := following or sparring or fetching != null or action == "fight_foe" or hunts
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
@@ -326,6 +332,7 @@ func _physics_process(delta: float) -> void:
 
 
 var _life: BodyLife
+var _rain_here := 0.0  ## how hard it rains (read from the sky every think): they hunch and hurry
 var _dry_at := Vector3.INF  ## where they last stood on dry ground (the water check is skipped until they move off it)
 
 
@@ -368,8 +375,12 @@ func _animate() -> void:
 	var step := get_physics_process_delta_time()
 	if _life == null:
 		_life = BodyLife.new(str(name))
+		_life.traits = traits
 	if not knocked_out:
 		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming else 0.0, step * 3.0)
+		var world := get_node("/root/World")
+		_life.sense(get_floor_normal() if is_on_floor() else Vector3.UP, Vector2(velocity.x, velocity.z), rotation.y,
+			world.wind, _rain_here)
 		_life.settle(_model, rotation.y, speed, step)
 	if _rig.look:  # near enough and at ease, they look at you
 		var calm := not knocked_out and not dead and doing != "sleep" and global_position.distance_to(_player().global_position) < 6.0
@@ -378,7 +389,7 @@ func _animate() -> void:
 		_draw_weapon()
 	if task == "dig" and action == "idle" and speed < 0.2 and not _rig.busy():
 		_rig.once("Sword_Attack", 1.4)  # (the swing of a spade)
-	var close := d < 4.0
+	var close := d < 3.0 + 3.0 * Traits.of(traits, "sociability")  # the chatty notice you from further off
 	if close and not _near_you and _rig.look and action == "idle" and not knocked_out:
 		_rig.look.nod()
 	_near_you = close
@@ -400,7 +411,11 @@ func _animate() -> void:
 	else:
 		_rig.loop("Unarmed_Idle", _life.tempo())
 		if action == "idle" and not knocked_out and d <= NEAR:
-			var act: String = _life.fidget(step, "chop" if doing == "work" and produces in Pastime.SWING else doing, role)
+			var about := "chop" if doing == "work" and produces in Pastime.SWING else doing
+			var hour: float = get_node("/root/World").clock.hour()
+			if Traits.of(traits, "faith") >= 0.7 and hour >= 18.5 and hour < 19.5 and doing != "work":
+				about = "pray"  # the devout kneel at dusk
+			var act: String = _life.fidget(step, about, role)
 			if act != "":
 				_rig.gesture(act)
 
@@ -1298,6 +1313,47 @@ func _wake_later() -> void:
 		await get_tree().create_timer(0.5).timeout
 	if mine == _knockout_count and knocked_out:  # (already up some other way: leave them be)
 		_get_up(global_position)
+
+
+## Something you talked them into (src/view/deeds.gd): once the one they went after is down, a killer finishes them,
+## a robber takes their purse and brings it to you; someone who came along goes home after a day.
+func _deed_tick() -> void:
+	var world := get_node("/root/World")
+	if has_meta("follow_until") and float(world.clock.minutes) > float(get_meta("follow_until")):
+		remove_meta("follow_until")
+		following = false
+		say_line(Talk.line(self, "follow_end"), 5.0)
+	if has_meta("loot"):
+		var p := _player()
+		following = true
+		if p and p.global_position.distance_to(global_position) < 3.0:
+			var n := int(get_meta("loot"))
+			remove_meta("loot")
+			following = false
+			coins -= n
+			p.coins += n
+			say_line(Talk.line(self, "deed_loot"), 5.0)
+			SaveGame.say(tr("%s gave you %d coins.") % [display_name, n])
+		return
+	if not has_meta("deed") or not is_instance_valid(foe):
+		return
+	if foe.dead or not foe.knocked_out:
+		if foe.dead:
+			remove_meta("deed")
+		return
+	var deed := String(get_meta("deed"))
+	remove_meta("deed")
+	match deed:
+		"kill":
+			foe.kill(id)
+		"rob":
+			var taken := floorf(float(foe.coins) * 0.8)
+			foe.coins -= taken
+			coins += taken
+			if taken > 0.0:
+				set_meta("loot", int(taken))
+	say_line(Talk.line(self, "deed_done"), 5.0)
+	foe = null
 
 
 ## You finish off someone who's out cold. Only those who SEE it know who did it.

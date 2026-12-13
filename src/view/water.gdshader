@@ -9,11 +9,15 @@ shader_type spatial;
 // bunches up = whitecaps), the simulation's churn and wind streaks; small ripples and raindrop rings catch the light.
 render_mode blend_mix, cull_disabled, specular_schlick_ggx, depth_draw_always;
 
-uniform vec4 water_color : source_color = vec4(0.04, 0.27, 0.47, 0.9);  // deep
-uniform vec4 shallow_color : source_color = vec4(0.16, 0.66, 0.66, 0.35);  // over sand: you see the floor
-uniform vec4 crest_color : source_color = vec4(0.28, 0.7, 0.76, 0.9);  // light through the top of a wave
-uniform vec3 foam_color : source_color = vec3(0.93, 0.97, 0.98);
-uniform vec3 sky_color : source_color = vec3(0.62, 0.78, 0.93);  // what it mirrors at a low angle
+// (2026-12-13, developer: "the water doesn't look natural": the open ocean was lagoon-cyan and blotched with foam.
+//  Deep water is a dark navy now, the colour comes mostly from mirrored sky (Fresnel), cyan only over sand and in the
+//  thin backlit tops of waves, and foam only where a sea really breaks.)
+uniform vec4 water_color : source_color = vec4(0.01, 0.14, 0.29, 0.94);  // deep
+uniform vec4 shallow_color : source_color = vec4(0.13, 0.55, 0.55, 0.3);  // over sand: you see the floor
+uniform vec4 crest_color : source_color = vec4(0.07, 0.34, 0.38, 0.9);  // light through the thin top of a wave
+uniform vec3 foam_color : source_color = vec3(0.9, 0.94, 0.95);
+global uniform vec4 sea_sky;  // sky.gd: what it mirrors at a low angle (follows the hour and the weather)
+global uniform vec4 sun_dir;  // sky.gd: toward the sun (xyz, world) and its brightness (w)
 uniform vec4 waves[4];  // (kx, kz, amplitude, phase)
 uniform float pattern = 1.0;  // the fixed light patches that let you judge your speed (0 on the far ring)
 uniform float chop = 1.0;  // how much short chop rides on the swell (0 on the far ring)
@@ -213,24 +217,34 @@ void fragment() {
 		ALPHA = 1.0;
 	} else {
 		vec4 c = mix(shallow_color, water_color, 1.0 - exp(-depth * 0.22));
-		c = mix(c, crest_color, smoothstep(0.25, 0.95, lift) * 0.65);  // the sun through the tops
-		c.rgb *= 1.0 + min(lift, 0.0) * 0.22;  // troughs darker
-		c.rgb *= 1.0 + (sin(at.x * 0.35) + sin(at.z * 0.28)) * 0.025 * pattern;
+		// the sun through the thin tops of waves: strongest looking toward the sun, as in a real sea
+		vec3 to_sun = normalize(sun_dir.xyz + vec3(0.0, 0.001, 0.0));
+		vec3 eye_dir = normalize(at - eye);
+		float back = 0.35 + 0.65 * pow(clamp(dot(normalize(eye_dir.xz + vec2(1e-5)), normalize(to_sun.xz + vec2(1e-5))) * 0.5 + 0.5, 0.0, 1.0), 2.0);
+		c = mix(c, crest_color, smoothstep(0.35, 1.0, lift) * 0.55 * back * clamp(sun_dir.w, 0.2, 1.0));
+		c.rgb *= 1.0 + min(lift, 0.0) * 0.18;  // troughs darker
+		c.rgb *= 1.0 + (sin(at.x * 0.35) + sin(at.z * 0.28)) * 0.02 * pattern;
 
 		// Foam: where the water meets anything, breakers, folded crests (whitecaps), the simulation's churn, wind streaks.
-		float lace = noise(at.xz * 1.3 + vec2(TIME * 0.4, TIME * 0.15)) * 0.6 + noise(at.xz * 3.7 - vec2(TIME * 0.2)) * 0.4;
-		float shore = (1.0 - smoothstep(0.02, 0.5, depth)) * smoothstep(0.25, 0.6, lace + 0.25 * sin(depth * 9.0 - TIME * 2.2));
-		float swash = shallow * smoothstep(0.35, 0.65, lace + 0.3 * sin(TIME * 0.9 - shallow * 6.0)) * 0.8;  // water running up the beach and back
-		float caps = smoothstep(0.35, -0.1, fold) * smoothstep(0.35, 0.65, lace) * rough;
-		float top = smoothstep(0.55, 0.9, lift) * smoothstep(0.45, 0.7, lace) * rough * 0.6;
-		float streak = smoothstep(0.72, 0.9, noise(at.xz * 0.09 + vec2(TIME * 0.05, 0.0))) * smoothstep(0.55, 0.75, lace) * rough * 0.6;
+		// `lace` is a fine bubbly texture (three scales), so foam reads as streaks and lace, never as flat white blots.
+		float lace = noise(at.xz * 2.1 + vec2(TIME * 0.4, TIME * 0.15)) * 0.5 + noise(at.xz * 5.3 - vec2(TIME * 0.2)) * 0.3 + noise(at.xz * 13.0 + vec2(TIME * 0.1, -TIME * 0.3)) * 0.2;
+		float shore = (1.0 - smoothstep(0.02, 0.5, depth)) * smoothstep(0.3, 0.62, lace + 0.25 * sin(depth * 9.0 - TIME * 2.2));
+		float swash = shallow * smoothstep(0.4, 0.68, lace + 0.3 * sin(TIME * 0.9 - shallow * 6.0)) * 0.75;  // water running up the beach and back
+		float sea_up = smoothstep(0.35, 1.0, rough);  // whitecaps start in a fresh breeze, not in a light one
+		float caps = smoothstep(0.05, -0.35, fold) * smoothstep(0.5, 0.75, lace) * sea_up;
+		float top = smoothstep(0.8, 1.0, lift) * smoothstep(0.6, 0.8, lace) * sea_up * 0.45;
+		vec2 wd = normalize(waves[0].xy + vec2(1e-6, 0.0));  // wind streaks lie along the way the sea runs
+		vec2 sp = vec2(dot(at.xz, wd), dot(at.xz, vec2(-wd.y, wd.x)));
+		float streak = smoothstep(0.8, 0.93, noise(sp * vec2(0.05, 0.16) + vec2(TIME * 0.05, 0.0))) * smoothstep(0.6, 0.8, lace) * sea_up * 0.35;
 		float churn = smoothstep(0.15, 0.9, here.a * rf) * smoothstep(0.4, 0.75, lace + min(here.a, 1.0) * 0.18);
 		float breaker = breaking * smoothstep(0.3, 0.6, lace + 0.2);
 		float foam = clamp(max(max(shore, swash), max(max(caps, top), max(streak, max(churn, breaker)))) * (1.0 - smoothstep(200.0, 500.0, dist)), 0.0, 1.0);
 
-		// A low look mirrors the sky; straight down shows the water.
-		float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-		c.rgb = mix(c.rgb, sky_color, fresnel * 0.65);
+		// A low look mirrors the sky; straight down shows the water (Schlick's Fresnel for water, F0 = 0.02).
+		float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+		vec3 mirrored = sea_sky.rgb * vec3(0.6, 0.8, 1.0);  // the sky seen in water: darker and bluer than the sky itself
+		c.rgb = mix(c.rgb, mirrored, clamp(fresnel * 0.85, 0.0, 0.75));
 
 		// Refraction: the sea floor / hull below is seen through the water, bent by the slope, and absorbed with depth.
 		vec2 bend = n.xz * 0.035 * clamp(depth * 0.4, 0.0, 1.0) * near;
@@ -240,12 +254,12 @@ void fragment() {
 		// Sun glitter: bright flecks where a ripple faces the sun
 		float glint = 0.0;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		glint = pow(clamp(dot(reflect(-VIEW, NORMAL), normalize((VIEW_MATRIX * vec4(0.35, 0.8, 0.3, 0.0)).xyz)), 0.0, 1.0), 220.0) * near * 2.0;
+		glint = pow(clamp(dot(reflect(-VIEW, NORMAL), normalize((VIEW_MATRIX * vec4(to_sun, 0.0)).xyz)), 0.0, 1.0), 260.0) * (0.4 + 0.6 * near) * 2.2 * sun_dir.w * step(0.0, to_sun.y);
 #endif
-		ALBEDO = mix(seen, foam_color, foam);
+		ALBEDO = mix(seen, foam_color, foam * 0.92);
 		EMISSION = vec3(1.0, 0.95, 0.8) * glint * (1.0 - foam);
 		ALPHA = 1.0;
 		ROUGHNESS = mix(0.12, 0.9, foam);
-		SPECULAR = 0.6;
+		SPECULAR = 0.25;  // the sky's mirror image is in ALBEDO already (Fresnel above): the engine's own would double it
 	}
 }

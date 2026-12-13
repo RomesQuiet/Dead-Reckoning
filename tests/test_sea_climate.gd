@@ -30,6 +30,29 @@ func _initialize() -> void:
 	_check(near < 0.25, "the wind is nearly the same 300 m away (%.2f rad)" % near)
 	_check(Climate.wind_at(seed, p0, 100.0) == Climate.wind_at(seed, p0, 100.0) and Climate.wind_at(seed, p0, 100.0) != Climate.wind_at(seed + 1, p0, 100.0), "same seed, same place, same time = same wind; another seed differs")
 	_check(Climate.wind_at(seed, p0, 100.0) != Climate.wind_at(seed, p0, 5000.0), "the wind changes with the hours")
+	# 1b. (2026-12-13, developer: "slow and then in a second fast") no jumps: over one real second (= 1 game minute) the
+	# wind's strength changes by at most a few hundredths anywhere, storm edges included; gusts take tens of seconds.
+	var jump := 0.0
+	var at_storm_edge := 0
+	for i in 300:
+		var q := Vector2(float(hash([i, 7]) % 180000) - 90000.0, float(hash([i, 8]) % 180000) - 90000.0)
+		for m in [100.0, 2000.0, 9000.0]:
+			var st := Climate.storm_at(seed, q, m)
+			if st > 0.0 and st < 0.3:
+				at_storm_edge += 1
+			for s in 60:
+				var t: float = m + float(s)
+				jump = maxf(jump, absf(Climate.wind_at(seed, q, t + 1.0).length() - Climate.wind_at(seed, q, t).length()))
+	_check(jump < 0.03, "the wind never jumps: at most %.3f change in strength per second (storm edges sampled: %d)" % [jump, at_storm_edge])
+	var g_flips := 0
+	var g_prev := Climate.gust_at(seed, p0, 0.0)
+	for s in 600:
+		var g := Climate.gust_at(seed, p0, float(s + 1))
+		if signf(g) != signf(g_prev):
+			g_flips += 1
+		g_prev = g
+	_check(g_flips >= 4 and g_flips <= 40, "gusts come and go over tens of seconds (%d lulls/puffs in 10 minutes)" % g_flips)
+	_check(Climate.mean_wind_at(seed, p0, 100.0) != Climate.wind_at(seed, p0, 100.0) and absf(Climate.mean_wind_at(seed, p0, 100.0).length() - Climate.wind_at(seed, p0, 100.0).length()) < 0.15, "the sea's mean wind is the wind without its gusts")
 	# 2. the current: swirls (no net source/sink), bounded, slower than a ship, differs by place
 	var e := 50.0
 	var worst := 0.0

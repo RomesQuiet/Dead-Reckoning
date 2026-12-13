@@ -14,7 +14,12 @@
 		{"t": "Careful, that bolt of cloth is worth more than my house.", "role": "weaver"},
 		{"t": "Halt. Your name and your business.", "role": "soldier"}, {"t": "Fresh off a ship? I can smell the salt.", "role": "pirate"},
 		{"t": "Out late, aren't you?", "time": "night"}, {"t": "Up early like me, eh?", "time": "morning"},
-		{"t": "Filthy weather to be meeting people.", "weather": "rain"}, {"t": "Can hardly see you through this mist.", "weather": "mist"}
+		{"t": "Filthy weather to be meeting people.", "weather": "rain"}, {"t": "Can hardly see you through this mist.", "weather": "mist"},
+		{"t": "Blessings on you, stranger.", "trait": "faith"}, {"t": "Don't step on that crack. Bad luck, that.", "trait": "superstition"},
+		{"t": "A stranger! Sit, sit, tell me everything.", "trait": "sociability"}, {"t": "...", "low": "sociability"},
+		{"t": "You look like a joke walking into a tavern. No offence.", "trait": "humor"}, {"t": "Well? Out with it, I haven't got all day.", "low": "patience"},
+		{"t": "One day I'll own half this island. Remember I said it.", "trait": "ambition"}, {"t": "What do you want? Everybody wants something.", "trait": "cunning"},
+		{"t": "Hello hello! Busy day, busy day.", "trait": "energy"}, {"t": "Mm. Hello. Too warm to hurry.", "low": "energy"}
 	],
 
 	"again": [
@@ -54,6 +59,12 @@
 	"bark_stranger": [
 		"Good {time_of_day}.", "Hm. New face.", "Morning's work won't do itself.", "Did you hear that? No? Never mind.",
 		"My back's not what it was.", "I could eat a whole cask of herring.", "Where did I put that rope?",
+		{"t": "Lord, keep the sea calm and the nets full.", "trait": "faith"}, {"t": "Pray before supper, pray before sleep.", "trait": "faith"},
+		{"t": "Saw a black gull this morning. Bad sign.", "trait": "superstition"}, {"t": "Never whistle on a ship. Never.", "trait": "superstition"},
+		{"t": "Heard the one about the parrot and the priest? No? Shame.", "trait": "humor"}, {"t": "Ha! Talking to myself again.", "trait": "humor"},
+		{"t": "Someday this whole street will be mine.", "trait": "ambition"}, {"t": "Hurry up, hurry up...", "low": "patience"},
+		{"t": "Everyone's got a price. Everyone.", "trait": "cunning"}, {"t": "Who's up for a cup and a chat?", "trait": "sociability"},
+		{"t": "Can't sit still. Never could.", "trait": "energy"}, {"t": "Slowly does it.", "low": "energy"},
 		{"t": "Lovely day to be alive.", "weather": "clear"}, {"t": "Rain again. Of course.", "weather": "rain"},
 		{"t": "Smells like a storm.", "weather": "overcast"}, {"t": "This mist gets in your bones.", "weather": "mist"},
 		{"t": "Too hot to think.", "weather": "haze"}, {"t": "Clouds are on the march.", "weather": "cloudy"},
@@ -92,6 +103,56 @@
 	],
 	"compliment_bad": [
 		"Keep your sweet words.", "After what you did? Spare me.", "Flattery won't fix it."
+	],
+
+	"deed_yes": [
+		"Consider it done.", "Alright. Leave it to me.", "You've got yourself a deal.", "Fine. Don't ask me how.",
+		{"t": "Ha! I'd have done that one for free. Almost.", "trait": "aggression"},
+		{"t": "Coin first, questions never. Done.", "trait": "greed"},
+		{"t": "For you? Anything. Well, nearly.", "trait": "loyalty"},
+		{"t": "Clever of you to come to me. I'll handle it.", "trait": "cunning"},
+		{"t": "This could be the start of something big for me.", "trait": "ambition"},
+		{"t": "...fine. But I'm not happy about it.", "low": "aggression"}
+	],
+	"deed_price": [
+		"Not for that. {price} coins and we'll talk.", "{price} coins. Not a copper less.", "Make it {price} and I'm your hand.",
+		{"t": "For {price}, I might forget my manners.", "trait": "greed"},
+		{"t": "{price}. And between us, that's a bargain.", "trait": "cunning"},
+		{"t": "I'd want {price} for the risk. Maybe.", "low": "bravery"}
+	],
+	"deed_no_fear": [
+		"Me? Go up against them? I'd never walk again.", "No, no. I'm not that brave.", "They'd break me in half.",
+		{"t": "I... I can't. Please don't make me.", "low": "bravery"}
+	],
+	"deed_no_conscience": [
+		"I won't do that. It isn't right.", "Find someone without a conscience.", "No. And shame on you for asking.",
+		{"t": "The gods see everything. No.", "trait": "faith"},
+		{"t": "Not in the dark, not with the spirits watching. No.", "trait": "superstition"},
+		{"t": "They've never wronged me. No.", "trait": "kindness"}
+	],
+	"deed_never": [
+		"Never. Not for all the gold at sea.", "Ask me again and we'll have trouble, you and I.", "Get away from me."
+	],
+	"deed_never_family": [
+		"That's my own blood you're talking about. Get out of my sight.", "My family? Say that again and I'll gut you."
+	],
+	"deed_never_conscience": [
+		"I won't have blood on my hands. Not for any price.", "There's no sum that buys a soul. Not mine.",
+		{"t": "I'd answer for it before the gods. Never.", "trait": "faith"}
+	],
+	"deed_never_hates_you": [
+		"Do something for YOU? After what you did?", "I'd sooner drown."
+	],
+	"deed_done": [
+		"It's done.", "Taken care of.", "As you asked. Don't come to me again for a while.",
+		{"t": "That felt better than it should have.", "trait": "aggression"},
+		{"t": "May I be forgiven for that.", "trait": "faith"}
+	],
+	"deed_loot": [
+		"Here. Your share, as promised.", "What I took. Count it if you like.", {"t": "I kept a little for my trouble. Only a little.", "trait": "cunning"}
+	],
+	"follow_end": [
+		"That's a day. I've my own life to see to.", "I'll be getting back now.", "Enough adventure for me. Farewell."
 	],
 
 	"threat_brave": [

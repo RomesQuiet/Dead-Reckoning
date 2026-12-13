@@ -44,12 +44,23 @@ func by_id(id: String) -> Dictionary:
 	return {}
 
 
-## What the quest's giver knows ({brute_where}...), for its text.
+## What the quest's giver knows ({brute_where}...), for its text. Kept once read: the giver may be out of sight (not
+## loaded) later, and the journal showed the raw "{brute_where}" then (2026-12-13).
+var _told: Dictionary = {}
+
+
 func _giver_vars(q: Dictionary) -> Dictionary:
 	for npc in get_tree().get_nodes_in_group("npc"):
-		if npc.name == q.get("giver", ""):
-			return npc._stats.get("vars", {})
-	return {}
+		if npc.name == q.get("giver", "") and npc._stats.has("vars"):
+			_told[q.id] = npc._stats.vars
+	return _told.get(q.id, {})
+
+
+## The quest's text with what you were told; anything never told reads as a plain phrase, never a {tag}.
+func text_of(q: Dictionary) -> String:
+	var t := Dialogue.fill(tr(q.text), _giver_vars(q))
+	var rx := RegEx.create_from_string("\\{\\w+\\}")
+	return rx.sub(t, tr("spot you were told of"), true)
 
 
 ## Map markers of active quests: [{"name", "pos": Vector3}] (the giver told you where: quest "marker").
@@ -68,7 +79,7 @@ func log_text() -> String:
 	var t := ""
 	for q: Dictionary in quests:
 		if state.get(q.id) == "active":
-			t += "\n• %s: %s" % [tr(q.title), Dialogue.fill(tr(q.text), _giver_vars(q))]
+			t += "\n• %s: %s" % [tr(q.title), text_of(q)]
 	return t
 
 

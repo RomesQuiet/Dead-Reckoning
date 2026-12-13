@@ -39,6 +39,46 @@ static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
 	return out
 
 
+## (2026-12-13) Anyone can be asked to DO something for you: this label is added to every character's events.
+const ASKS_DEED := {"means": "the player asks them to DO something for them: come along, beat up, hurt, rob, steal from, or kill someone (paid or not)",
+	"example": "Go and beat up that fisherman for me. I'll give you 200 coins.", "remember": {}}
+const DEED_KINDS := ["follow", "attack", "rob", "kill"]
+
+
+static func with_deeds(talk: Dictionary) -> Dictionary:
+	if talk.is_empty() or talk.events.has("asks_deed"):
+		return talk
+	var out := talk.duplicate()
+	out.events = talk.events.duplicate()
+	out.events["asks_deed"] = ASKS_DEED
+	return out
+
+
+## Request body: what exactly they were asked. `names` = people nearby (index = position). Response = JSON
+## {"deed": one of DEED_KINDS, "target": one of the names or "nobody", "offer": whole coins}.
+static func deed_request(text: String, names: Array) -> Dictionary:
+	var system := "The player asks someone to do a deed. Say which deed (follow = come along; attack = beat up or hurt; rob = steal from; kill = kill), who it is aimed at (one of: %s; or nobody) and how many coins the player offers (0 if none)." % ", ".join(names.map(func(n: String) -> String: return "\"%s\"" % n))
+	var messages: Array = [{"role": "system", "content": system}]
+	messages += _turn("Come with me, I'll pay 50.", JSON.stringify({"deed": "follow", "target": "nobody", "offer": 50}))
+	messages.append({"role": "user", "content": text})
+	return {"messages": messages, "temperature": 0.0, "max_tokens": 40, "response_format": {"type": "json_schema", "json_schema": {"schema": {
+		"type": "object", "required": ["deed", "target", "offer"], "properties": {
+			"deed": {"type": "string", "enum": DEED_KINDS}, "target": {"type": "string", "enum": names + ["nobody"]},
+			"offer": {"type": "integer", "minimum": 0}}}}}}
+
+
+## Safe reading of the answer: {deed, target (index into names or -1), offer}. Anything odd = {} (trust boundary).
+static func parse_deed(raw: String, names: Array) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(raw) != OK or not json.data is Dictionary:
+		return {}
+	var d: Dictionary = json.data
+	if not str(d.get("deed", "")) in DEED_KINDS:
+		return {}
+	var offer := float(d.get("offer", 0)) if (d.get("offer", 0) is float or d.get("offer", 0) is int) else 0.0
+	return {"deed": str(d.deed), "target": names.find(str(d.get("target", ""))), "offer": maxf(offer, 0.0)}
+
+
 ## Which choice a label stands for, or -1.
 static func choice_index(label: String) -> int:
 	return int(label.trim_prefix("choice_")) if label.begins_with("choice_") and label.trim_prefix("choice_").is_valid_int() else -1
