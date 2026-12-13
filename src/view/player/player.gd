@@ -435,6 +435,15 @@ func take_helm() -> void:
 	_model.rotation.y = 0.0
 
 
+## The sea takes you off a sinking deck: you stay where you are, and swim.
+func leave_sinking() -> void:
+	if _boat == null:
+		return
+	var at := global_position
+	_toggle_boat()
+	global_position = at
+
+
 ## What E would do aboard, for the prompt.
 func deck_prompt() -> String:
 	if climb.up_mast:
@@ -490,7 +499,7 @@ func _toggle_boat() -> void:
 		boat.holding = false
 		boat.driver = null
 		var exit_position := boat.global_position + boat.global_basis.x * 2.3 + Vector3.UP
-		var dock := _dock_near(boat.global_position)
+		var dock: Node3D = _dock_near(boat.global_position) if boat.sinking < 0.0 else null
 		if dock:  # tie up alongside the dock and step onto it
 			exit_position = moor_at_dock(boat, dock)
 			SaveGame.autosave.call_deferred()  # docked = a safe moment
@@ -502,8 +511,11 @@ func _toggle_boat() -> void:
 		Errands.crew_ashore(self)
 		return
 
-	for boat: Node3D in get_tree().get_nodes_in_group("boat"):
-		if global_position.distance_to(boat.global_position) < 6.0:  # half the 7 m hull + an arm
+	var near: Array = get_tree().get_nodes_in_group("boat").filter(func(b: Node3D) -> bool:
+		return not b.is_queued_for_deletion() and global_position.distance_to(b.global_position) < b.reach())
+	near.sort_custom(func(a: Node3D, b: Node3D) -> bool: return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position))
+	for boat: Node3D in near:
+			boat.release_captor()  # the helm is yours now
 			_boat = boat
 			at_helm = true
 			boat.holding = false
@@ -1658,7 +1670,7 @@ func load_state(data: Dictionary) -> void:
 	flag_up = data.get("flag_up") == true and not own_flag.is_empty()
 	nickname = data.nickname.left(24) if data.get("nickname") is String else ""
 	for b: Node in get_tree().get_nodes_in_group("boat"):  # your boat's class and upgrades (ADR-005)
-		if b.has_method("apply_class"):
+		if b.has_method("apply_class") and not b.prize:
 			b.apply_class(ship_class, upgrades)
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
 	stamina = STAMINA_MAX  # (a load starts you rested, lungs full)

@@ -4,6 +4,8 @@ extends Node3D
 ## It gives up when you're far enough away, go ashore, or your bounty is paid. Errands (src/view/errands.gd) sends it.
 
 const WATER_Y := -0.3
+const ShipTag := preload("res://src/view/ship_tag.gd")
+var _tag: Node3D
 var config: Dictionary
 var _fire_left := 0.0
 const HULL := 150.0
@@ -21,6 +23,7 @@ func _ready() -> void:
 	add_to_group("boardable")
 	add_to_group("navy_patrol")
 	_model()
+	_tag = ShipTag.on(self)
 
 
 func hit_radius() -> float:
@@ -62,7 +65,7 @@ func prize_value() -> float:
 
 func give_up(p: Node3D) -> String:
 	p.coins += 8000
-	queue_free()
+	get_node("/root/Naval").abandon(self)
 	return tr("You took the navy ship's pay chest: 8000 coins. The navy will hunt you for this.")
 
 
@@ -79,6 +82,7 @@ func hit(damage: int, by_player: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_tag.say(tr("Marine ship"), hull / HULL)
 	if _still:
 		return  # grappled: you're fighting on its deck (it doesn't "give up the chase")
 	var player := get_tree().get_first_node_in_group("player")

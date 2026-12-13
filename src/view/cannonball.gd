@@ -2,6 +2,7 @@ extends Node3D
 ## A cannonball (ADR-002): a real projectile on a ballistic arc. It hits the first hull it reaches (group "hull":
 ## your boat, merchant, pirate and navy ships) and splashes into the sea if it misses. Fired by src/view/naval.gd.
 
+const ShipModel := preload("res://src/view/ship_model.gd")
 const GRAVITY := 9.8
 const LIFE := 8.0
 var velocity := Vector3.ZERO
@@ -32,8 +33,7 @@ func _physics_process(delta: float) -> void:
 	for h in get_tree().get_nodes_in_group("hull"):  # untyped: a ship sunk this frame may be in the list, freed
 		if not is_instance_valid(h) or h.is_queued_for_deletion() or h == shooter:
 			continue
-		var d := Vector2(h.global_position.x - global_position.x, h.global_position.z - global_position.z).length()
-		if d < h.hit_radius() and global_position.y < h.global_position.y + 4.0 and global_position.y > h.global_position.y - 1.5:
+		if h.global_position.distance_to(global_position) < h.hit_radius() + 30.0 and ShipModel.hits(h, global_position):
 			h.hit(damage, by_player)
 			puff(get_parent(), global_position, Vector3.UP * 3.0, Color(0.45, 0.3, 0.18), 0.5)  # splinters
 			queue_free()

@@ -7,6 +7,8 @@ extends Node3D
 
 const WaterSim := preload("res://src/view/water_sim.gd")
 const Floater := preload("res://src/view/floater.gd")
+const Pose := preload("res://src/view/wreck_pose.gd")
+const ShipModel := preload("res://src/view/ship_model.gd")
 const SEA := -0.4
 
 var length := 20.0
@@ -18,6 +20,8 @@ var _start := Transform3D.IDENTITY
 var _bubbles: CPUParticles3D = null
 var _loose := 0  ## pieces still to come up
 var _dip := 0.0  ## how deep a hollow she holds in the sea now (m): deepened as she goes, filled in when she's under
+var riders: Array = []  ## [person, where they stand on her]: carried down until the water takes them
+var _was := Transform3D.IDENTITY
 
 
 ## Copies `ship`'s looks into a wreck that sinks where she lies. Returns the wreck (null if there was nothing to show).
@@ -75,6 +79,7 @@ func _begin() -> void:
 	_list = randf_range(0.25, 0.9) * (1.0 if r < 0.5 else -1.0)
 	_trim = randf_range(0.15, 0.55) * (1.0 if randf() < 0.6 else -1.0)
 	_start = transform
+	_was = global_transform
 	_loose = clampi(int(length / 3.0), 3, 18)
 	if DisplayServer.get_name() != "headless":
 		_bubbles = CPUParticles3D.new()
@@ -111,11 +116,10 @@ func progress() -> float:
 func _physics_process(delta: float) -> void:
 	time += delta
 	var k := progress()
-	# Slowly at first (water pouring in), faster at the end (she loses the last of her buoyancy and goes).
 	var sunk := k * k * (3.0 - 2.0 * k)
-	var down := pow(k, 1.6) * (length * 0.55 + 6.0)
-	var lean := Basis.from_euler(Vector3(_trim * smoothstep(0.3, 1.0, k), 0.0, _list * smoothstep(0.0, 0.7, k)))
-	transform = Transform3D(_start.basis * lean, _start.origin + Vector3(0.0, -down, 0.0))
+	var pose := Pose.pose(k, length, _list, _trim, _start.origin, _start.basis)
+	transform = Transform3D(_start.basis * pose.basis, _start.origin + pose.origin)
+	_carry()
 	# The sea round her: pulled down where she goes, boiling with foam.
 	var p := global_position
 	var want := 0.0 if k >= 0.98 else clampf(length * 0.012, 0.1, 0.6) * (0.4 + sunk)
@@ -140,3 +144,68 @@ func _physics_process(delta: float) -> void:
 			get_tree().create_timer(2.0).timeout.connect(_bubbles.queue_free)
 		WaterSim.poke(p, clampf(length * 0.2, 2.0, 9.0), 0.0, 1.2)  # the sea closes over her: foam (the hollow is already filled)
 		queue_free()
+
+
+## Everyone on her deck stays on it (developer, 2026-12-13): her crew, whoever is fighting there, and you.
+func _take_people(ship: Node3D) -> void:
+	var tree := get_tree()
+	var people: Array = []
+	var gen := tree.get_first_node_in_group("world_gen")
+	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
+	if life and life.crews.has(ship):
+		people = life.release(ship)
+	var naval := get_node_or_null("/root/Naval")
+	if naval:
+		people.append_array(naval.founder(ship))
+	for n: Node3D in people:
+		n.set_physics_process(false)
+		n.set_meta("on_ship", true)
+	var model := ShipModel.model_of(ship)
+	var deck := 0.0
+	var half := Vector2(length * 0.15, length * 0.45)
+	if model:
+		var c: Dictionary = ShipModel.CLASSES[model.get_meta("kind")]
+		deck = float(c.deck)
+		half = Vector2(length * float(c.beam) * 0.45, length * 0.48)
+	else:
+		return
+	var inv := global_transform.affine_inverse()
+	for n: Node3D in people:
+		var at := inv * n.global_position
+		riders.append([n, Vector3(clampf(at.x, -half.x, half.x), deck + 0.05, clampf(at.z, -half.y, half.y))])
+	var body := StaticBody3D.new()  # something for you to stand on as she goes
+	body.name = "Deck"
+	body.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(half.x * 2.0, 0.4, half.y * 2.0)
+	shape.shape = box
+	shape.position.y = deck - 0.2
+	body.add_child(shape)
+	add_child(body)
+
+
+## The crew go down with the deck and swim when the water reaches them; you are carried while you stand on her.
+func _carry() -> void:
+	var moved := global_transform * _was.affine_inverse()
+	_was = global_transform
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player and player.get("_boat") == null and has_node("Deck"):
+		var on := global_transform.affine_inverse() * player.global_position
+		var box := (get_node("Deck").get_child(0) as CollisionShape3D)
+		var size: Vector3 = (box.shape as BoxShape3D).size
+		if absf(on.x) < size.x / 2.0 and absf(on.z) < size.z / 2.0 and absf(on.y - box.position.y - 0.2) < 1.2 and player.global_position.y > SEA - 1.0:
+			player.global_position = moved * player.global_position
+	for r: Array in riders.duplicate():
+		var n: Variant = r[0]
+		if not is_instance_valid(n):
+			riders.erase(r)
+			continue
+		var at: Vector3 = global_transform * (r[1] as Vector3)
+		n.global_position = at
+		if at.y < SEA - 1.0 or time >= duration:  # the deck is under: they're on their own (they float)
+			riders.erase(r)
+			n.remove_meta("on_ship")
+			n.set_physics_process(not n.knocked_out)
+			if n.knocked_out:
+				n.global_position.y = SEA

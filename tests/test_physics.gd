@@ -37,21 +37,31 @@ func run() -> void:
 	await wait(30)
 
 	# 1. Player can't walk through the boat. Boat (z -38.5..-31.5, 7 m real-scale sloop) sits in the water north of StartIsland.
-	player.global_position = Vector3(0, -1.0, -42)
-	Input.action_press("move_back")  # camera faces -Z, so "back" walks toward +Z
+	var half := 0.0  # her half beam amidships: the solid is the hull's own outline
+	for p: Vector3 in (boat.get_node("CollisionShape3D").shape as ConvexPolygonShape3D).points:
+		half = maxf(half, absf(p.x))
+	player.global_position = Vector3(-6, -1.0, boat.global_position.z)
+	Input.action_press("move_right")  # camera faces -Z, so "right" goes toward +X, into her side
 	await wait(180)
-	Input.action_release("move_back")
-	var z := player.global_position.z
-	check(z > -39.2 and z < -38.5, "player is blocked by the boat hull (z=%.2f)" % z)
+	Input.action_release("move_right")
+	var x := player.global_position.x - boat.global_position.x
+	check(x > -half - 0.55 and x < -half - 0.1,  # (a swimmer meets her low, on the rounded top of the body)
+		 "player is blocked by the boat hull (%.2f from her middle, half beam %.2f)" % [x, half])
 
 	# 2. Boat can't sail into an island, and loses its speed when it hits.
 	boat.rotation.y = PI  # bow toward StartIsland (+Z)
 	player._toggle_boat()
 	Input.action_press("move_forward")
-	await wait(240)
+	var peak := 0.0
+	var low := 100.0  # slowest once under way: her pointed bow meets the round shore and she glances off
+	for i in 240:
+		await wait(1)
+		peak = maxf(peak, boat._speed)
+		if peak > 2.0:
+			low = minf(low, boat._speed)
 	var bz := boat.global_position.z
 	check(bz > -33.8 and bz < -33.0, "boat stops at the shore (z=%.2f)" % bz)
-	check(absf(boat._speed) < 1.0, "boat loses speed against land (%.2f)" % boat._speed)
+	check(low < peak * 0.5, "boat loses speed against land (%.2f, was %.2f)" % [low, peak])
 	Input.action_release("move_forward")
 	player._toggle_boat()
 

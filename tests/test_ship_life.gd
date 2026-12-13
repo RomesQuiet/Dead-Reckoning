@@ -77,7 +77,9 @@ func run() -> void:
 	for n: Variant in life.raid.get("defenders", []).filter(func(x: Variant) -> bool: return is_instance_valid(x)):
 		n.knocked_out = true
 	await wait(60)
-	check(life.raid.is_empty() and prey.ship.robbed, "the pirates win: she is stripped")
+	check(life.raid.is_empty() and not is_instance_valid(prey), "the pirates win: she is theirs")
+	var taken: Array = main.get_tree().get_nodes_in_group("boat").filter(func(b: Node) -> bool: return b.prize and b.captor == pirates)
+	check(taken.size() == 1, "and she sails off behind them")
 
 	# pirates come over your own rail
 	player.global_position = boat.global_position + Vector3(2.0, 1.0, 0)

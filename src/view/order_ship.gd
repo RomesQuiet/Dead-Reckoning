@@ -6,6 +6,9 @@ extends Node3D
 ## the crew's power, the captain first and strongest); sink it and it's gone. Either way the order hears of it.
 
 const Order := preload("res://src/sim/order.gd")
+const ShipModel := preload("res://src/view/ship_model.gd")
+const ShipTag := preload("res://src/view/ship_tag.gd")
+var _tag: Node3D
 const Combat := preload("res://src/sim/combat.gd")
 const OrderShips := preload("res://src/view/order_ships.gd")
 const WATER_Y := -0.3
@@ -63,14 +66,9 @@ func _ready() -> void:
 	shape.shape = box
 	shape.position = Vector3(0, 0.5, 0)
 	body.add_child(shape)
-	_label = Label3D.new()
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.fixed_size = true
-	_label.pixel_size = 0.0006
-	_label.font_size = 30
-	_label.position = Vector3(0, maxf(length * 0.45, 8.0), 0)
-	_label.visibility_range_end = 400.0
-	add_child(_label)
+	ShipModel.fit(shape, self)
+	_tag = ShipTag.on(self, 400.0)
+	_label = _tag.label
 	var stern := length * 0.42
 	preload("res://src/view/sky.gd").pane(self, Vector3(0.6, 0.8, 0.6), Vector3(0, 4.0, stern), true)  # a stern lantern
 	_place(true)
@@ -140,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	_title_left -= delta
 	if _title_left <= 0.0:  # (4 times a second: a pirate's name asks the world order who's known here)
 		_title_left = 0.25
-		_label.text = _title()
+		_tag.say(_title(), hull / max_hull)
 	if _still or disabled():
 		return
 	_escort(p, delta)
@@ -197,7 +195,7 @@ func _gun_damage() -> int:
 
 
 func _title() -> String:
-	var share := "  %d%%%s" % [int(hull / max_hull * 100.0), "  " + tr("DISABLED") if disabled() else ""] if hull < max_hull else ""
+	var share := "  " + tr("DISABLED") if disabled() else ""
 	if entry.kind == "marine":
 		var doing := tr("Patrolling") if entry.mode in ["patrol", "hunt", "war", "voyage"] else tr("In port")
 		return "%s\n%s%s" % [tr("Marine ship"), doing, share]
@@ -371,5 +369,5 @@ func give_up(p: Node3D) -> String:
 		if gen:
 			gen.order.UnitBeaten(int(entry.id), now)
 		out = tr("You beat the Marines on their own deck and took their pay chest: %d coins!") % loot
-	queue_free()
+	get_node("/root/Naval").abandon(self)
 	return out

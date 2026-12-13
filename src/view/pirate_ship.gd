@@ -18,6 +18,9 @@ var hull := HULL
 var _fire_left := 2.0
 var _still := false
 var _label: Label3D
+const ShipModel := preload("res://src/view/ship_model.gd")
+const ShipTag := preload("res://src/view/ship_tag.gd")
+var _tag: Node3D
 
 
 func _ready() -> void:
@@ -38,21 +41,15 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	preload("res://src/view/assets.gd").dress(self, "ship_pirate", hash(name))  # a real ship model if a pack gives one
-	_label = Label3D.new()
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.fixed_size = true
-	_label.pixel_size = 0.0006
-	_label.font_size = 32
-	_label.position = Vector3(0, 9.5, 0)
-	_label.visibility_range_end = 150.0
-	add_child(_label)
+	_tag = ShipTag.on(self, 300.0, 32)
+	_label = _tag.label
 
 
 func _physics_process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var boat: Node3D = player._boat if player else null
 	var friendly: bool = player != null and crew_id in player.member_of
-	_label.text = "%s  %d%%%s" % [crew_name.capitalize(), int(hull / HULL * 100.0), "  DISABLED" if disabled() else ""]
+	_tag.say("%s%s" % [crew_name.capitalize(), "  DISABLED" if disabled() else ""], hull / HULL)
 	if _still or disabled():
 		return
 	var want: Vector3
@@ -85,6 +82,7 @@ func hit(damage: int, by_player: bool) -> void:
 		get_node("/root/SaveGame").say(tr("You sank %s's ship!") % crew_name)
 		if by_player:
 			get_node("/root/Errands")._player().deed_of_note("sink")
+		load("res://src/view/wreck.gd").sink(self)
 		queue_free()
 	elif disabled() and by_player:
 		get_node("/root/SaveGame").say(tr("%s's ship is crippled. Board it (E) for its plunder!") % crew_name.capitalize())
@@ -131,7 +129,7 @@ func give_up(p: Node3D) -> String:
 		loot = int(clampf(float(f.wealth) * 0.05, 2000.0, 200000.0))
 		f.wealth = maxf(float(f.wealth) - loot, 0.0)
 	p.coins += loot
-	queue_free()
+	get_node("/root/Naval").abandon(self)
 	return tr("You took the pirates' plunder: %d coins!") % loot
 
 

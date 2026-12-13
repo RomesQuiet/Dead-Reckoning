@@ -78,6 +78,9 @@ func _muster() -> void:
 			break
 		if not crews.has(ship) and not Naval.boarding(ship):
 			_crew(ship)
+	for ship: Variant in crews.keys():  # nobody left standing: she is anyone's
+		if is_instance_valid(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.knocked_out):
+			Naval.crewless(ship)
 
 
 ## Put her people aboard (now, for tests and for a boarding that comes before the muster).
@@ -302,3 +305,6 @@ func _end_raid(taken: bool) -> void:
 		if taken and "ship" in r.prey:
 			r.prey.ship.amount = 0.0
 			r.prey.ship.robbed = true
+			var won: Node3D = Naval.abandon(r.prey)  # the pirates take her with them
+			if won and is_instance_valid(r.pirate):
+				won.captured_by(r.pirate)

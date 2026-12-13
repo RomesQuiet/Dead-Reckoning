@@ -4,6 +4,9 @@ extends Node3D
 ## Board it from your boat (E) to rob it: src/view/errands.gd board_ship().
 
 const WATER_Y := -0.3
+const ShipModel := preload("res://src/view/ship_model.gd")
+const ShipTag := preload("res://src/view/ship_tag.gd")
+var _tag: Node3D
 const Market := preload("res://src/sim/market.gd")
 var ship: Dictionary = {}  ## the shipment: {id, from, to, good, amount, depart, arrive, fx, fz, tx, tz, robbed}
 var _label: Label3D
@@ -43,14 +46,9 @@ func _ready() -> void:
 	side.position.y = 1.0
 	solid.add_child(side)
 	add_child(solid)
-	_label = Label3D.new()
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.fixed_size = true
-	_label.pixel_size = 0.0006
-	_label.font_size = 32
-	_label.position = Vector3(0, 8, 0)
-	_label.visibility_range_end = 120.0
-	add_child(_label)
+	ShipModel.fit(side, self)
+	_tag = ShipTag.on(self, 250.0, 32)
+	_label = _tag.label
 	_place()
 
 
@@ -75,7 +73,7 @@ func _place() -> void:
 	var dir := Vector3(b.x - a.x, 0, b.y - a.y)
 	if dir.length() > 0.1:
 		look_at(global_position + dir, Vector3.UP)
-	_label.text = "%d %s%s" % [int(ship.amount), ship.good, ("  " + tr("STRUCK") if surrendered() else ("  %d%%" % int(hull / max_hull * 100.0) if hull < max_hull else ""))]
+	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull)
 
 
 # ---------------------------------------------------------------- ADR-002: fights
@@ -183,8 +181,8 @@ func give_up(p: Node3D) -> String:
 	ship.robbed = true
 	ship.amount = 0.0
 	var gen := get_tree().get_first_node_in_group("world_gen")
+	get_node("/root/Naval").abandon(self)
 	for f: String in p.member_of:
 		if gen and gen.politics.factions.has(f) and gen.politics.factions[f].kind == "pirates":
 			p.change_reputation(f, get_node("/root/Errands").CREW_REP)  # your crew likes a good haul
-	queue_free()
 	return tr("You took %d %s! (hold: %d free)") % [take, ship.good, p._boat.hold_free() if p._boat else 0]

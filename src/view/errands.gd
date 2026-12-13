@@ -768,7 +768,7 @@ func _boat_of(p: Node3D) -> Node3D:
 		return p._boat
 	var best: Node3D = null
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position):
+		if not b.prize and (best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position)):
 			best = b
 	return best
 

@@ -4,6 +4,9 @@ extends Node3D
 ## its catch and the purse aboard; it's a crime against its island's law.
 
 const WATER_Y := -0.3
+const ShipModel := preload("res://src/view/ship_model.gd")
+const ShipTag := preload("res://src/view/ship_tag.gd")
+var _tag: Node3D
 var track: Dictionary = {}
 var islands: Array = []
 var hull := 24.0
@@ -33,9 +36,18 @@ func _ready() -> void:
 	body.add_child(shape)
 	add_child(body)
 	_place()
+	_dressed.call_deferred(shape)
+
+
+## The model is put on after _ready (ambient_ships.gd): shape and tag follow it.
+func _dressed(shape: CollisionShape3D) -> void:
+	ShipModel.fit(shape, self, -0.5)
+	_tag = ShipTag.on(self, 150.0)
 
 
 func _physics_process(delta: float) -> void:
+	if _tag:
+		_tag.say("", hull / MAX_HULL if hull < MAX_HULL else 0.0)
 	if _held or disabled():
 		return  # grappled, or crippled and drifting
 	var T := preload("res://src/sim/traffic.gd")
@@ -139,5 +151,5 @@ func give_up(p: Node3D) -> String:
 	var coins := int(prize_value())
 	p.coins += coins
 	_robbed = true
-	queue_free()
+	get_node("/root/Naval").abandon(self)
 	return tr("You took the fishing boat's catch and purse: %d coins.") % coins

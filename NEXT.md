@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **START HERE (2026-12-13, 1.0.9-alpha, boats):** developer to PLAY: shoot a ship until it sinks (it goes down slowly), let your own boat be sunk (you keep the helm until the water reaches you), board a ship and beat her crew (she stays; take her helm, or E beside her from your boat). Not done: you cannot take a ship from a living crew without fighting them; an NPC takes an empty ship only as a warship towing or a pirate raid; prize ships left at sea are saved, but the people aboard them are not.
+
 - **START HERE (2026-12-13, 1.0.8-alpha):** developer to PLAY: ask someone (Say something > Ask them to do something) to steal, frighten, carry an apology, or sail your cargo (boat near, something in the hold); do a dirty deed in front of people and see if your hired hand names you. The health and other bars are shaded now. **Not yet checked:** the bars in a window; the new deeds asked by typing, with the real AI; how much RAM the AI uses now (was ~10 GB); the full test suite. Passed: test_persuasion, test_menu, test_save, test_npcs, test_talk_choices, test_bodies. Open: a threat or apology can only go to someone within 45 m of the person you ask.
 
 - **START HERE (end of 2026-12-13 session, 1.0.7-alpha, all committed locally, not pushed):** the developer pushes with GitHub Desktop.

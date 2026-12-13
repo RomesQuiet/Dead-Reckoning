@@ -448,3 +448,69 @@ static func _sail(st: SurfaceTool, tl: Vector3, tr: Vector3, br: Vector3, bl: Ve
 			_quad(st, point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1), color,
 				[loose.call(i, j), loose.call(i + 1, j), loose.call(i + 1, j + 1), loose.call(i, j + 1)], belly.length(),
 				[metres.call(i, j), metres.call(i + 1, j), metres.call(i + 1, j + 1), metres.call(i, j + 1)])
+
+
+# ---------------------------------------------------------------- the hull as a solid thing
+
+## The built hull under a ship node (its "Model", a boat's "Model/Model", a fleet's "Hull0/Model"), or null.
+static func model_of(ship: Node) -> Node3D:
+	for path: String in ["Model/Model", "Model", "Hull0/Model"]:
+		var m := ship.get_node_or_null(path) as Node3D
+		if m and m.has_meta("kind"):
+			return m
+	return null
+
+
+## Highest point of the masts above the ship node (0 = not a built hull).
+static func top(ship: Node) -> float:
+	var m := model_of(ship)
+	if m == null:
+		return 0.0
+	var best := 0.0
+	for mast: Array in m.get_meta("masts", []):
+		best = maxf(best, (mast[0] as Vector3).y + float(mast[1]))
+	return best - 0.1
+
+
+## A solid shaped like the hull seen from above (sharp bow, full middle, narrower stern), from `low` to `high`.
+static func hull_shape(kind: String, length: float, low: float = -0.8, high: float = -1.0) -> ConvexPolygonShape3D:
+	var c: Dictionary = CLASSES[kind]
+	if high < low:
+		high = float(c.deck)
+	var half := length * float(c.beam) * 0.5
+	var points := PackedVector3Array()
+	for u: float in [0.0, 0.1, 0.22, 0.45, 0.6, 0.75, 0.9, 1.0]:
+		var w := half * _plan(u)
+		var z := (u - 0.5) * length
+		for y: float in [low, high]:
+			points.append(Vector3(-w, y, z))
+			points.append(Vector3(w, y, z))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	return shape
+
+
+## Gives a collision shape node the hull's own outline. Nothing changes if the ship has no built model.
+static func fit(col: CollisionShape3D, ship: Node, low: float = -0.8, above_deck: float = 0.0) -> void:
+	var m := model_of(ship)
+	if col == null or m == null:
+		return
+	var kind: String = m.get_meta("kind")
+	col.shape = hull_shape(kind, float(m.get_meta("length")), low, float(CLASSES[kind].deck) + above_deck)
+	col.position = Vector3.ZERO
+
+
+## Does a ball at `point` strike this ship: inside her outline, between keel and lower rigging. No built hull: a
+## circle of hit_radius().
+static func hits(ship: Node3D, point: Vector3) -> bool:
+	var p := ship.global_transform.affine_inverse() * point
+	var m := model_of(ship)
+	if m == null:
+		return Vector2(p.x, p.z).length() < ship.hit_radius() and p.y < 4.0 and p.y > -1.5
+	var kind: String = m.get_meta("kind")
+	var c: Dictionary = CLASSES[kind]
+	var length: float = m.get_meta("length")
+	var u := p.z / length + 0.5
+	if u < 0.0 or u > 1.0 or p.y < -1.5 or p.y > float(c.deck) + float(c.rail) + float(c.aft) + 2.5:
+		return false
+	return absf(p.x) <= length * float(c.beam) * 0.5 * _plan(u) + 0.25  # (the ball's own size)

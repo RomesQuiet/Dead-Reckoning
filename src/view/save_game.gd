@@ -264,6 +264,31 @@ func save_game(path: String = "") -> String:
 	return tr("Saved") if err == OK else tr("Save FAILED (%s)") % error_string(err)
 
 
+## Ships taken at sea are not in the world until a save puts them back.
+func _load_prizes(boats: Variant) -> void:
+	var first := get_tree().get_first_node_in_group("boat")
+	if first == null or not boats is Dictionary:
+		return
+	for old: Node in get_tree().get_nodes_in_group("boat"):
+		if old.prize:
+			old.remove_from_group("boat")
+			old.name = "Gone"
+			old.queue_free()
+	for n: Variant in boats:
+		var p: Variant = boats[n].get("prize") if boats[n] is Dictionary else null
+		if not (n is String and p is Dictionary and p.get("class") is String and p.get("slot") is String):
+			continue
+		var cls: String = p["class"]
+		if not load("res://src/sim/order.gd").cfg().ships.has(cls) or p.slot != p.slot.validate_node_name() or not (p.slot.begins_with("pirate_") or p.slot.begins_with("marine_")):
+			continue
+		var boat: Node3D = load("res://src/view/boat/boat.tscn").instantiate()
+		boat.name = n
+		boat.prize = true
+		boat.slot = p.slot
+		first.get_parent().add_child(boat)
+		boat.apply_class(cls, {})
+
+
 func load_game(path: String = "") -> String:
 	if path == "":
 		path = quick_slot()
@@ -290,6 +315,7 @@ func load_game(path: String = "") -> String:
 		gen.load_shipments(data.get("shipments"))
 		gen.load_order(data.get("order"))
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
+	_load_prizes(data.get("boats", {}))
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)
 		if saved is Dictionary:

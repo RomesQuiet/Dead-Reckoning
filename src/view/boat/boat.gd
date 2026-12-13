@@ -40,6 +40,19 @@ var deck := Deck.new()  ## where you walk, and the cannons
 var holding := false  ## nobody at the helm while under way: she runs on as she was
 var _wheel: Node3D
 var _wheel_angle := 0.0
+const ShipModel := preload("res://src/view/ship_model.gd")
+const ShipTag := preload("res://src/view/ship_tag.gd")
+const WreckPose := preload("res://src/view/wreck_pose.gd")
+const SEA := -0.4
+var sinking := -1.0  ## seconds she has been going down (-1 = afloat). She stays yours, helm and all, until the water takes you.
+var _list := 0.0
+var _sink_trim := 0.0
+var prize := false  ## a ship you (or someone) took: she stays where left, and is gone for good once sunk
+var slot := ""  ## her looks (data/assets.json), so a saved prize comes back the same
+var captor: Node3D = null  ## the ship whose prize crew is sailing her
+var souls: Array = []  ## [person, where on her]: still aboard a taken or sinking ship
+var _helmsman: Node3D
+var _tag: Node3D
 
 @onready var seat: Node3D = $Seat
 @onready var _float_height: float = global_position.y
@@ -58,6 +71,22 @@ func _ready() -> void:
 	deck.name = "Deck"
 	add_child(deck)
 	deck.fit(ship_class, guns, seat.position)
+	_fit_hull()
+	_tag = ShipTag.on(self, 250.0)
+
+
+## Her solid shape is her hull's own outline (developer, 2026-12-13: the box didn't fit).
+func _fit_hull() -> void:
+	var m := ShipModel.model_of(self)
+	if m:
+		ShipModel.fit(get_node("CollisionShape3D") as CollisionShape3D, self, -0.3, float(ShipModel.CLASSES[m.get_meta("kind")].rail) * 0.5)
+	if _tag:
+		_tag.fit()
+
+
+## How near her middle you must be to take hold of her.
+func reach() -> float:
+	return maxf(6.0, float(Order.ship(ship_class).length) * 0.5 + 2.0)
 
 
 ## The helm: a post and a spoked wheel in front of where the skipper stands; it turns as you steer.
@@ -140,11 +169,20 @@ func _physics_process(delta: float) -> void:
 	var flat_here := Vector2(global_position.x, global_position.z)
 	var wind: Vector2 = World.wind_at(flat_here)  # the wind HERE (it differs from place to place)
 	var drift: Vector2 = World.current_at(flat_here)  # the sea itself moves
+	if sinking >= 0.0:
+		_founder(delta)
+		if sinking < 0.0:
+			return  # gone
+	elif captor != null and driver == null:
+		_follow_captor(delta)
+		return
 	var target := _speed if holding and driver == null else 0.0
 	if throttle > 0.0:
 		target = Sailing.target_speed(stats, forward_2d(), wind, trim) * throttle * cheat_speed * _seamanship()
 	elif throttle < 0.0:
 		target = throttle * stats.reverse_speed
+	if sinking >= 0.0:  # water in her: the helm still answers, but she is slower every moment
+		target *= maxf(1.0 - sinking / _sink_time() * 1.6, 0.0)
 	var weight := clampf(sqrt(7.0 / float(Order.ship(ship_class).length)), 0.35, 1.0)
 	if target > 0.0:  # a big sea slows her, most heading into it, and a small hull suffers far more than a big ship
 		var Waves := preload("res://src/sim/waves.gd")
@@ -202,11 +240,23 @@ func _process(_delta: float) -> void:
 		s.rotation.y = swing * float(s.get_meta("swing", 1.0))
 	var dressed := _model.get_node_or_null("Model")
 	var motion: Transform3D = dressed.motion if dressed and "motion" in dressed else Transform3D.IDENTITY
+	var down := _sink_pose()
+	_model.transform = down
+	var flag := get_node_or_null("Flag") as Node3D
+	if flag and sinking >= 0.0 and flag.has_meta("level"):
+		flag.set_deferred("transform", down * motion * (flag.get_meta("level") as Transform3D))
+	motion = down * motion
 	for r: Array in _riders:
 		(r[0] as Node3D).transform = motion * (r[1] as Transform3D)
 	deck.transform = motion
 	if _wheel:
 		_wheel.rotate_object_local(Vector3.BACK, _wheel_angle)
+	if sinking >= 0.0 and driver and not driver.at_helm:  # walking her deck as it goes under
+		driver.position.y = (motion * Vector3(driver.position.x, deck.helm.y, driver.position.z)).y
+	_carry_souls(motion)
+	if _tag:
+		var share := hull / float(stats.hull)
+		_tag.say("", share if share < 0.999 or (prize and driver == null) else 0.0)
 
 
 ## The barrier: a cursed storm wall rings the sea (the fixed heart of the story: uncover why, spec §9).
@@ -272,16 +322,11 @@ func apply_class(cls: String, levels: Dictionary) -> void:
 		return
 	ship_class = cls
 	var length := float(c.length)
-	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if col and col.shape is BoxShape3D:
-		var box: BoxShape3D = col.shape.duplicate()
-		box.size = Vector3(maxf(2.8, length * 0.25), box.size.y, maxf(7.0, length * 0.85))
-		col.shape = box
 	var dressed := _model.get_node_or_null("Model")
 	if dressed:
 		_model.remove_child(dressed)
 		dressed.queue_free()
-	var made: Node3D = preload("res://src/view/assets.gd").dress(_model, "boat_player" if cls == "boat" else "pirate_" + cls, 0)
+	var made: Node3D = preload("res://src/view/assets.gd").dress(_model, slot if slot != "" else ("boat_player" if cls == "boat" else "pirate_" + cls), 0)
 	var helm: Vector3 = made.get_meta("helm", Vector3(0, 0.3, 2.3)) if made else Vector3(0, 0.3, 2.3)
 	if cls == "boat":
 		helm = Vector3(0, 0.3, 2.3)
@@ -293,6 +338,7 @@ func apply_class(cls: String, levels: Dictionary) -> void:
 		_wheel.position = helm + Vector3(0, 0.85, -0.6)
 	_find_sails()
 	deck.fit(ship_class, guns, helm)
+	_fit_hull()
 
 
 func hit(damage: int, _by_player: bool) -> void:
@@ -308,7 +354,7 @@ func hold_free() -> int:
 
 
 func take_damage(amount: int) -> void:
-	if amount <= 0:
+	if amount <= 0 or sinking >= 0.0:
 		return
 	var p := get_tree().get_first_node_in_group("player")
 	if p and p.god:
@@ -319,16 +365,106 @@ func take_damage(amount: int) -> void:
 		_sink()
 
 
-## Wrecked: the driver swims home (respawn), the boat is "salvaged" back at its starting dock spot.
+## Destroyed: she fills and goes down where she is, with whoever is aboard (developer, 2026-12-13).
 func _sink() -> void:
-	load("res://src/view/wreck.gd").sink(self)  # she goes down there (a copy): the boat itself is towed home
-	var d := driver
-	if d:
-		d._respawn()
+	hull = 0.0
+	sinking = 0.0
+	captor = null
+	moored = false
+	_list = randf_range(0.25, 0.7) * (1.0 if randf() < 0.5 else -1.0)
+	_sink_trim = randf_range(0.15, 0.45) * (1.0 if randf() < 0.6 else -1.0)
+	SaveGame.say(tr("The ship is going down!"))
+
+
+func _sink_time() -> float:
+	return WreckPose.duration(float(Order.ship(ship_class).length))
+
+
+## How far down and over she is, on top of what the waves do.
+func _sink_pose() -> Transform3D:
+	if sinking < 0.0:
+		return Transform3D.IDENTITY
+	var k := clampf(sinking / _sink_time(), 0.0, 1.0)
+	var lean := Basis.from_euler(Vector3(_sink_trim * smoothstep(0.3, 1.0, k), 0.0, _list * smoothstep(0.0, 0.7, k)))
+	return Transform3D(lean, Vector3(0.0, -WreckPose.depth(float(Order.ship(ship_class).length), k), 0.0))
+
+
+func _founder(delta: float) -> void:
+	sinking += delta
+	var down := _sink_pose()
+	(get_node("CollisionShape3D") as CollisionShape3D).position.y = down.origin.y  # her shape goes down with her
+	var WaterSim := preload("res://src/view/water_sim.gd")
+	var length := float(Order.ship(ship_class).length)
+	WaterSim.poke(global_position, clampf(length * 0.2, 1.5, 8.0), -0.03, 0.05 * delta * 60.0)
+	if driver and driver.global_position.y < SEA - 1.2:
+		driver.leave_sinking()  # the water has you: swim
+	if sinking >= _sink_time():
+		_gone_under()
+
+
+## She is under. A prize is lost for good; your own boat is salvaged and towed back to the start.
+func _gone_under() -> void:
+	if driver:
+		driver.leave_sinking()
+	_carry_souls(_sink_pose())
+	sinking = -1.0
+	if prize:
+		queue_free()
+		return
+	(get_node("CollisionShape3D") as CollisionShape3D).position.y = 0.0
+	_model.transform = Transform3D.IDENTITY
 	global_transform = _start_transform
 	_speed = 0.0
 	hull = stats.hull
 	SaveGame.say(tr("Your boat sank! It was towed back to the start."))
+
+
+## A prize crew takes her and sails after their own ship.
+func captured_by(ship: Node3D) -> void:
+	captor = ship
+	moored = false
+	if _helmsman == null:
+		_helmsman = Node3D.new()
+		seat.add_child(_helmsman)
+		var rig := preload("res://src/view/rig.gd").attach(_helmsman, "res://assets/models/quaternius/outfits/Male_Peasant.gltf")
+		if rig:
+			rig.loop("Unarmed_Idle")
+
+
+func release_captor() -> void:
+	captor = null
+	if _helmsman:
+		_helmsman.queue_free()
+		_helmsman = null
+
+
+func _follow_captor(delta: float) -> void:
+	if not is_instance_valid(captor) or captor.is_queued_for_deletion():
+		release_captor()
+		return
+	var to: Vector3 = captor.global_position + captor.global_basis.z * (captor.hit_radius() + hit_radius() + 8.0) - global_position
+	to.y = 0.0
+	if to.length() > 3.0:
+		var dir := to.normalized()
+		global_position += dir * minf(9.0 * delta, to.length())
+		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * 1.5))
+
+
+## The people still on her go where she goes, and swim once the deck is under.
+func _carry_souls(motion: Transform3D) -> void:
+	for r: Array in souls.duplicate():
+		var n: Variant = r[0]
+		if not is_instance_valid(n):
+			souls.erase(r)
+			continue
+		var at: Vector3 = global_transform * (motion * (r[1] as Vector3))
+		n.global_position = at
+		if sinking >= 0.0 and at.y < SEA - 1.0:
+			souls.erase(r)
+			n.remove_meta("on_ship")
+			n.set_physics_process(not n.knocked_out)
+			if n.knocked_out:
+				n.global_position.y = SEA
 
 
 ## Tie up alongside a dock (called when the driver gets off near one).
@@ -341,7 +477,10 @@ func moor_at(where: Vector3, yaw: float) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate()}
+	var out := {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate()}
+	if prize:
+		out.prize = {"class": ship_class, "slot": slot}
+	return out
 
 
 func load_state(data: Dictionary) -> void:

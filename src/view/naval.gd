@@ -13,6 +13,8 @@ const Cannonball := preload("res://src/view/cannonball.gd")
 const PirateShip := preload("res://src/view/pirate_ship.gd")
 const Market := preload("res://src/sim/market.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
+const ShipModel := preload("res://src/view/ship_model.gd")
+const Order := preload("res://src/sim/order.gd")
 const BALL_SPEED := 35.0  ## m/s, level
 const RELOAD := 3.0  ## seconds between your broadsides
 const GUN_RANGE := 140.0  ## your guns reach this far
@@ -201,7 +203,7 @@ func in_leap(p: Node3D) -> Node3D:
 func board(p: Node3D) -> bool:
 	var s := ship_alongside(p)
 	if s == null or not fight.is_empty():
-		return false
+		return take_over(p)
 	if not s.can_board() and s.has_method("can_hail"):
 		var g := get_tree().get_first_node_in_group("world_gen")
 		if g:
@@ -408,6 +410,7 @@ func _process(delta: float) -> void:
 	_guns_left = [maxf(float(_guns_left[0]) - delta, 0.0), maxf(float(_guns_left[1]) - delta, 0.0)]
 	if get_tree().paused:
 		return
+	_claim_adrift(delta)
 	if fight.is_empty():
 		_watch_rails(delta)
 		return
@@ -494,6 +497,118 @@ func _crew_reacts(p: Node3D, value: float, lawful: bool) -> String:
 		if Traits.of(npc.traits, "greed") >= Traits.GREEDY and value >= 20000.0:
 			npc.memory.remember("fat_prize", "player", 6.0)
 	return ("  (" + "; ".join(notes) + ")") if not notes.is_empty() else ""
+
+
+# ---------------------------------------------------------------- ships without a crew (developer, 2026-12-13)
+
+var _prizes := 0
+var _adrift := 0.0
+
+
+## A ship whose crew is gone is not gone: she stays afloat, and whoever takes her helm sails her. The ship of the
+## sea's data leaves; in her place is a boat like yours, with her class, looks and damage.
+func abandon(ship: Node3D) -> Node3D:
+	var model: Node3D = ShipModel.model_of(ship)
+	var first := get_tree().get_first_node_in_group("boat") as Node3D
+	if model == null or first == null:
+		ship.queue_free()
+		return null
+	var kind: String = model.get_meta("kind")
+	var cls: String = {"dinghy": "boat", "merchant": "brig"}.get(kind, kind)
+	var boat: Node3D = load("res://src/view/boat/boat.tscn").instantiate()
+	_prizes += 1
+	boat.name = "Prize%d" % _prizes
+	boat.prize = true
+	var marine: bool = ship.is_in_group("navy_patrol") or (ship.is_in_group("order_ship") and ship.entry.kind == "marine")
+	boat.slot = ("marine_" if marine else "pirate_") + cls
+	first.get_parent().add_child(boat, true)
+	var at := ship.global_position
+	boat.global_transform = Transform3D(ship.global_basis.orthonormalized(), Vector3(at.x, -0.3, at.z))
+	boat.apply_class(cls, {})
+	var pivot: Node3D = boat.get_node("Model")
+	var dressed := pivot.get_node_or_null("Model")
+	if dressed:
+		pivot.remove_child(dressed)
+		dressed.queue_free()
+	model.get_parent().remove_child(model)  # her own planks and sails, not a new set
+	pivot.add_child(model)
+	model.name = "Model"
+	boat._find_sails()
+	boat._fit_hull()
+	var share := 0.5
+	if "max_hull" in ship:
+		share = float(ship.hull) / float(ship.max_hull)
+	elif "hull" in ship:
+		share = float(ship.hull) / float(ship.HULL)
+	boat.hull = maxf(share, 0.2) * float(boat.stats.hull)
+	var gen := _gen()
+	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
+	if life and life.crews.has(ship):  # the fallen stay on her deck
+		var inv := boat.global_transform.affine_inverse()
+		for n: Node3D in life.release(ship):
+			n.set_physics_process(false)
+			n.set_meta("on_ship", true)
+			boat.souls.append([n, inv * n.global_position])
+	ship.remove_from_group("hull")
+	ship.remove_from_group("boardable")
+	ship.queue_free()
+	return boat
+
+
+## Everyone on her is dead or out cold: the world's books hear she is lost to her owners, and she drifts.
+func crewless(ship: Node3D) -> Node3D:
+	var gen := _gen()
+	if ship.is_in_group("order_ship") and gen:
+		var now: float = get_node("/root/World").clock.minutes
+		if ship.entry.kind == "pirate":
+			gen.order.CrewBeaten(int(ship.entry.id), now, " at sea", false)
+		else:
+			gen.order.UnitBeaten(int(ship.entry.id), now)
+	elif "ship" in ship:
+		ship.ship.robbed = true
+		ship.ship.amount = 0.0
+	return abandon(ship)
+
+
+## E beside a ship with nobody at her helm: go over and take it.
+func take_over(p: Node3D) -> bool:
+	if p._boat == null or not fight.is_empty():
+		return false
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if b != p._boat and b.sinking < 0.0 and b.global_position.distance_to(p._boat.global_position) < b.reach() + p._boat.reach():
+			p._toggle_boat()
+			p.global_position = b.global_position + Vector3.UP
+			p._toggle_boat()
+			return p._boat == b
+	return false
+
+
+## Anyone else may take a drifting ship too: a warship or pirate passing close puts a prize crew aboard.
+func _claim_adrift(delta: float) -> void:
+	_adrift -= delta
+	if _adrift > 0.0:
+		return
+	_adrift = 2.0
+	var p := _player()
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if not b.prize or b.driver or b.captor or b.sinking >= 0.0 or (p and p.global_position.distance_to(b.global_position) < 40.0):
+			continue
+		for s: Node3D in get_tree().get_nodes_in_group("order_ship"):
+			if not s.disabled() and not boarding(s) and s.global_position.distance_to(b.global_position) < 120.0:
+				b.captured_by(s)
+				break
+
+
+## A ship in a boarding fight is sinking: whoever was fighting on her goes down with her (wreck.gd carries them).
+func founder(ship: Node3D) -> Array:
+	if fight.is_empty() or fight.ship != ship:
+		return []
+	var people: Array = (fight.crew + fight.mates).filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	if is_instance_valid(fight.boat):
+		fight.boat.remove_meta("calm")
+	fight.deck.queue_free()
+	fight = {}
+	return people
 
 
 # ---------------------------------------------------------------- pirate ships

@@ -462,6 +462,8 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 7. **Plan the first "Fun Test" gate** (end of Phase 1): decide *now* what "fun" means (e.g., "a friend plays for 20 minutes without being asked to stop").
 8. **Set a recurring weekly review** (10 minutes): what did I do, what's next, am I still on-scope, is school fine?
 
+- 2026-12-13 (developer): a ship sinks only when destroyed; a ship whose crew is dead or knocked out stays afloat and anyone may take her; whoever is aboard a sinking ship stays on until the water takes them.
+
 ---
 
 *Document status: v0.2 — Sections 1–4 reproduced from user-provided specification; Sections 5–10 added by AI as proposals on 2026-11-29. Update version number and Decision Log whenever a confirmed fact changes.*

@@ -69,7 +69,7 @@ func _place() -> void:
 	global_position = Vector3(p.x, WATER_Y, p.y)
 	var heading: Vector2 = (w.dir * float(track.speed) + _flee_vel).normalized() if _flee_vel.length() > 0.5 else w.dir
 	look_at(global_position + Vector3(heading.x, 0.0, heading.y), Vector3.UP)
-	_label.text = "%d %s%s" % [int(ship.amount), ship.good, ("  " + tr("STRUCK") if surrendered() else ("  %d%%" % int(hull / HULL * 100.0) if hull < HULL else ""))]
+	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull)
 
 
 func lead() -> Vector3:
