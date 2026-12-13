@@ -35,6 +35,18 @@ static func progress(xp: int) -> Vector2i:
 	return Vector2i(left, need(level + 1))
 
 
+## The level shown over someone of this power (developer, 2026-12-13): see npc_levels in the data.
+static func level_of_power(power: float) -> int:
+	var rows: Array = cfg().npc_levels
+	if power <= float(rows[0][0]):
+		return int(rows[0][1])
+	for i in range(1, rows.size()):
+		if power <= float(rows[i][0]):
+			var t := (log(power) - log(float(rows[i - 1][0]))) / (log(float(rows[i][0])) - log(float(rows[i - 1][0])))
+			return int(round(lerpf(float(rows[i - 1][1]), float(rows[i][1]), t)))
+	return int(rows[rows.size() - 1][1])
+
+
 ## Damage, health, dodge, sailing and price effects of the stats.
 static func damage_mult(stats: Dictionary) -> float:
 	return 1.0 + float(cfg().effects.strength) * int(stats.get("strength", 0))

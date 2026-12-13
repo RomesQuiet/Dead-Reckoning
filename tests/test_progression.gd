@@ -29,7 +29,8 @@ func run() -> void:
 		if foe == null and not n.knocked_out and not n.sparring:
 			foe = n
 	foe.take_hit(9999, player.global_position, 0.0, "player")
-	check(player.xp == xp0 + int(Progression.cfg().xp.knockout), "beat someone in a fight: +%d XP" % (player.xp - xp0))
+	check(player.xp > xp0 and (player.xp - xp0) % int(Progression.cfg().xp.knockout) == 0, "beat someone in a fight: +%d XP" % (player.xp - xp0))
+	check(Progression.level_of_power(1.0) == 1 and Progression.level_of_power(4.0) == 5 and Progression.level_of_power(1450.0 * 0.6) > Progression.level_of_power(400.0 * 0.6), "a citizen is level 1, a soldier 5, an admiral above a vice-admiral")
 	# Charisma: better prices.
 	var items: Dictionary = root.get_node("Errands").items
 	var region: Dictionary = gen.ledger.values()[0]

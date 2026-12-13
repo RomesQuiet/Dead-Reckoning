@@ -24,6 +24,25 @@ func run() -> void:
 	var tag: Node3D = boat.get_node("Tag")
 	check(tag.position.y > ShipModel.top(boat) + 1.0, "the name and bar stand above the masts (%.1f over %.1f)" % [tag.position.y, ShipModel.top(boat)])
 
+	# --- levels and bars over people and ships ---
+	var who: Node3D = main.get_node("/root/Naval").hand(3, Vector3(5, 0, 5))
+	await wait(5)
+	who.power = 1.0
+	check(who.level() == 1 and who.get_node_or_null("Tag") == null, "an ordinary person is level 1, nothing over them until you deal with them")
+	player.xp = 100000
+	check(who.level() == 1, "and stays level 1 however strong you grow")
+	var before: int = player.xp
+	who.take_hit(1, who.global_position + Vector3.RIGHT, 0.0, "player")
+	await wait(2)
+	check(who.get_node("Tag").visible, "hit them and their level and bar show")
+	who.power = 240.0
+	who.take_hit(100000, who.global_position + Vector3.RIGHT, 0.0, "player")
+	await wait(5)
+	check(who.knocked_out and player.xp - before == 5 * who.level() * who.level(), "beating a level %d gives %d XP" % [who.level(), player.xp - before])
+	who.queue_free()
+	player.xp = 0
+	await wait(2)
+
 	# --- a destroyed ship sinks under you ---
 	boat.global_position = Vector3(0, -0.3, -60)
 	boat.reset_physics_interpolation()

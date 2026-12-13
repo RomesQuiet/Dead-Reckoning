@@ -5,7 +5,7 @@ extends Node3D
 
 const WATER_Y := -0.3
 const ShipModel := preload("res://src/view/ship_model.gd")
-const ShipTag := preload("res://src/view/ship_tag.gd")
+const HeadTag := preload("res://src/view/head_tag.gd")
 var _tag: Node3D
 var track: Dictionary = {}
 var islands: Array = []
@@ -42,12 +42,12 @@ func _ready() -> void:
 ## The model is put on after _ready (ambient_ships.gd): shape and tag follow it.
 func _dressed(shape: CollisionShape3D) -> void:
 	ShipModel.fit(shape, self, -0.5)
-	_tag = ShipTag.on(self, 150.0)
+	_tag = HeadTag.on(self, 150.0)
 
 
 func _physics_process(delta: float) -> void:
 	if _tag:
-		_tag.say("", hull / MAX_HULL if hull < MAX_HULL else 0.0)
+		_tag.say("", hull / MAX_HULL, 1)
 	if _held or disabled():
 		return  # grappled, or crippled and drifting
 	var T := preload("res://src/sim/traffic.gd")

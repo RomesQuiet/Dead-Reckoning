@@ -7,7 +7,8 @@ extends Node3D
 
 const Order := preload("res://src/sim/order.gd")
 const ShipModel := preload("res://src/view/ship_model.gd")
-const ShipTag := preload("res://src/view/ship_tag.gd")
+const HeadTag := preload("res://src/view/head_tag.gd")
+const Progression := preload("res://src/sim/progression.gd")
 var _tag: Node3D
 const Combat := preload("res://src/sim/combat.gd")
 const OrderShips := preload("res://src/view/order_ships.gd")
@@ -67,7 +68,7 @@ func _ready() -> void:
 	shape.position = Vector3(0, 0.5, 0)
 	body.add_child(shape)
 	ShipModel.fit(shape, self)
-	_tag = ShipTag.on(self, 400.0)
+	_tag = HeadTag.on(self, 400.0)
 	_label = _tag.label
 	var stern := length * 0.42
 	preload("res://src/view/sky.gd").pane(self, Vector3(0.6, 0.8, 0.6), Vector3(0, 4.0, stern), true)  # a stern lantern
@@ -138,7 +139,7 @@ func _physics_process(delta: float) -> void:
 	_title_left -= delta
 	if _title_left <= 0.0:  # (4 times a second: a pirate's name asks the world order who's known here)
 		_title_left = 0.25
-		_tag.say(_title(), hull / max_hull)
+		_tag.say(_title(), hull / max_hull, captain_level())
 	if _still or disabled():
 		return
 	_escort(p, delta)
@@ -311,6 +312,15 @@ func hold_still(on: bool) -> void:
 	_still = on
 
 
+func _captain_power() -> float:
+	return Order.leader_power(int(entry.get("members", entry.get("crew", 1))), float(entry.power))
+
+
+## A ship is as dangerous as who commands her.
+func captain_level() -> int:
+	return Progression.level_of_power(_captain_power())
+
+
 ## The crew that fights you on deck: at most fighters_max, each with its share of the crew's power.
 func crew_size() -> int:
 	return int(Order.fighters(int(entry.get("members", entry.get("crew", 1))), float(entry.power))[0])
@@ -329,7 +339,7 @@ func crew_faction() -> String:
 ## Naval._grapple calls this for each fighter: power, and the captain (or officer) comes first, by name.
 func arm_fighter(npc: Node, k: int) -> void:
 	var f: Array = Order.fighters(int(entry.get("members", entry.get("crew", 1))), float(entry.power))
-	npc.power = float(f[1]) * (1.6 if k == 0 else 0.88)
+	npc.power = _captain_power() if k == 0 else float(f[1]) * 0.88
 	var who: Dictionary = entry.get("captain", entry.get("officer", {})) if k == 0 else {}
 	if k > 0 and entry.kind == "pirate" and _gen():  # then the first mate, the navigator, the sniper...
 		var named: Array = [entry.get("mate", {})]

@@ -41,7 +41,7 @@ var holding := false  ## nobody at the helm while under way: she runs on as she 
 var _wheel: Node3D
 var _wheel_angle := 0.0
 const ShipModel := preload("res://src/view/ship_model.gd")
-const ShipTag := preload("res://src/view/ship_tag.gd")
+const HeadTag := preload("res://src/view/head_tag.gd")
 const WreckPose := preload("res://src/view/wreck_pose.gd")
 const SEA := -0.4
 var sinking := -1.0  ## seconds she has been going down (-1 = afloat). She stays yours, helm and all, until the water takes you.
@@ -75,7 +75,7 @@ func _ready() -> void:
 	add_child(deck)
 	deck.fit(ship_class, guns, seat.position)
 	_fit_hull()
-	_tag = ShipTag.on(self, 250.0)
+	_tag = HeadTag.on(self, 250.0)
 
 
 ## Her solid shape is her hull's own outline (developer, 2026-12-13: the box didn't fit).
@@ -85,6 +85,16 @@ func _fit_hull() -> void:
 		ShipModel.fit(get_node("CollisionShape3D") as CollisionShape3D, self, -0.3, float(ShipModel.CLASSES[m.get_meta("kind")].rail) * 0.5)
 	if _tag:
 		_tag.fit()
+
+
+## The level of whoever commands her: you, the one who took her helm, or nobody (0).
+func captain_level() -> int:
+	if is_instance_valid(hand):
+		return hand.level()
+	var p := get_tree().get_first_node_in_group("player")
+	if p and (driver != null or not prize):
+		return preload("res://src/sim/progression.gd").level_for(p.xp)
+	return 0
 
 
 ## How near her middle you must be to take hold of her.
@@ -262,7 +272,8 @@ func _process(_delta: float) -> void:
 	_carry_souls(motion)
 	if _tag:
 		var share := hull / float(stats.hull)
-		_tag.say("", share if share < 0.999 or (prize and driver == null) else 0.0)
+		var shown := driver == null or share < 0.999  # (at your own helm and unhurt, nothing hangs in your view)
+		_tag.say("", share if shown else 0.0, captain_level() if shown else 0)
 
 
 ## The barrier: a cursed storm wall rings the sea (the fixed heart of the story: uncover why, spec §9).

@@ -124,6 +124,8 @@ func _process(delta: float) -> void:
 	_under.visible = cam != null and get_tree().get_first_node_in_group("post_fx") == null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1  # (post_fx.gd draws the real underwater view)
 	var talkers: Array = player.talk_candidates()  # (once a frame: it looks through everyone loaded)
 	var npc: Node = talkers[0] if not talkers.is_empty() else null
+	if npc and npc.has_method("notice"):
+		npc.notice(0.5)  # the one you are about to talk to: their level and health
 	# The info strip (under the banner): only what the sketch has no place for. Empty = hidden.
 	var lines: Array[String] = []
 	var status := ""

@@ -121,6 +121,8 @@ var navigation := 0.0  ## navigator skill 0..1 (0 = not a navigator): hire them 
 var power := 1.0  ## ADR-005: one scale with you and every crew (an ordinary person 1, a famous pirate hundreds): scales hits both ways
 const Order := preload("res://src/sim/order.gd")
 const Combat := preload("res://src/sim/combat.gd")
+const HeadTag := preload("res://src/view/head_tag.gd")
+const Progression := preload("res://src/sim/progression.gd")
 const Weapons := preload("res://src/view/weapons.gd")
 ## ADR-008: what they fight with, and what runs out: parries and guard (how many and how much by their rank).
 var weapon := ""  ## an item id from data/items.json ("" = fists), drawn when they fight
@@ -593,7 +595,24 @@ func met() -> bool:
 
 
 ## Called when a conversation with the player starts (by either side).
+## ADR-005 power, as the level you read over their head.
+func level() -> int:
+	return Progression.level_of_power(power)
+
+
+## You are dealing with them: their level and health show over their head for a while.
+func notice(seconds: float = 6.0) -> void:
+	if dead or not is_inside_tree():
+		return
+	var tag := get_node_or_null("Tag")
+	if tag == null:
+		tag = HeadTag.on(self, 60.0, 32, 30.0)
+		tag.position = _label.position
+	tag.show_for(seconds)
+
+
 func talked() -> void:
+	notice()
 	_last_talk_minutes = memory.now
 	if _stats.has("role"):
 		learn(_stats.role)  # developer 2026-12-03: jobs show only once they've told you
@@ -666,6 +685,8 @@ func _set_aboard(on: bool) -> void:
 ## turns your ordinary blow aside and you reel (ADR-008). True if the blow landed.
 func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "player", guard_break: bool = false) -> bool:
 	var me := get_tree().get_first_node_in_group("player") if attacker == "player" else null
+	if attacker == "player":
+		notice()
 	if me:  # ADR-005: your power against theirs
 		amount = maxi(1, int(round(amount * Order.fight_factor(me.power(), power))))
 		_size_up()
@@ -1271,7 +1292,7 @@ func _knock_out() -> void:
 	if _last_attacker == "player" and not sparring:  # ADR-004 R1: a fight you won
 		var p := get_tree().get_first_node_in_group("player")
 		if p:
-			p.gain_xp("knockout")
+			p.gain_xp("knockout", float(level() * level()))
 			p.fight.knocked_someone_out()
 			p.train(power)  # ADR-005: the strong make you stronger
 	var world := get_node("/root/World")
@@ -1624,15 +1645,15 @@ func _update_label() -> void:
 			parts.append(real_name)
 		if not known.is_empty() and not has_meta("soldier_of"):  # (in ranks the uniform says it: only the officer is named)
 			parts.append(", ".join(known.map(func(f: String) -> String: return tr(f))))
-		if health.current < health.maximum or knocked_out:
-			parts.append(tr("dead") if dead else (tr("knocked out") if knocked_out else "%d/%d" % [health.current, health.maximum]))
+		if knocked_out:
+			parts.append(tr("dead" if dead else "knocked out"))
 		_label.text = "  Â·  ".join(parts)
 		return
 	if has_meta("unit") and health.current == health.maximum and not knocked_out:  # an officer at ease: rank and name only
 		_label.text = display_name
 		return
 	var state := tr("dead" if dead else ("knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " "))))
-	_label.text = "%s (%s)  %d/%d" % [display_name, state, health.current, health.maximum]
+	_label.text = "%s (%s)" % [display_name, state]
 
 
 func _hostile_near(point: Vector3, radius: float) -> Node3D:

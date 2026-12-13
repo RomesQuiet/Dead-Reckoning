@@ -19,7 +19,9 @@ var _fire_left := 2.0
 var _still := false
 var _label: Label3D
 const ShipModel := preload("res://src/view/ship_model.gd")
-const ShipTag := preload("res://src/view/ship_tag.gd")
+const HeadTag := preload("res://src/view/head_tag.gd")
+const Progression := preload("res://src/sim/progression.gd")
+const Combat := preload("res://src/sim/combat.gd")
 var _tag: Node3D
 
 
@@ -41,7 +43,7 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	preload("res://src/view/assets.gd").dress(self, "ship_pirate", hash(name))  # a real ship model if a pack gives one
-	_tag = ShipTag.on(self, 300.0, 32)
+	_tag = HeadTag.on(self, 300.0, 32)
 	_label = _tag.label
 
 
@@ -49,7 +51,7 @@ func _physics_process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var boat: Node3D = player._boat if player else null
 	var friendly: bool = player != null and crew_id in player.member_of
-	_tag.say("%s%s" % [crew_name.capitalize(), "  DISABLED" if disabled() else ""], hull / HULL)
+	_tag.say("%s%s" % [crew_name.capitalize(), "  DISABLED" if disabled() else ""], hull / HULL, Progression.level_of_power(float(Combat.cfg().role_power.pirate)))
 	if _still or disabled():
 		return
 	var want: Vector3

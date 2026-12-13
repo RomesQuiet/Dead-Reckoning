@@ -205,3 +205,7 @@ Suggested order: O1, O3, O4 first (they change how every day plays).
 | S5 Sea weather (1.0.3-1.0.4, 2026-12-12) | currents, winds by place, storms with a 10 m sea, liquid rivers and lakes, streets painted on the ground | done, needs review |
 | S6 Real water (1.0.5, 2026-12-12) | a simulated water surface round you (bodies, ships, rain, falls and splashes make waves that spread, bounce and push); swimmers ride the swell and feel the water; floating barrels/crates/planks; ships sink as wrecks; waterfalls of real falling water; breakers on beaches; spray, wet people and decks, seas over the rail; underwater view; Water setting | done, needs review |
 | S7 Finish + speed (1.0.6, 2026-12-12) | underwater/wet/deck wash checked in a window, sea-floor light, far waterfalls, river banks side by side; Jolt physics, shared-vertex ground, cheaper crowds and HUD (biggest town 11 -> ~90 fps, start town 84 -> ~105, loading 33 -> 19 s) | done, needs review |
+
+## Later: quests and abilities (developer, 2026-12-13)
+- Dynamic quest maker: the main source of growth and ability points. Not started.
+- Special player abilities (strong enough to drop 100 level-1 people). Not started.

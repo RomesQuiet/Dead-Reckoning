@@ -5,7 +5,7 @@ extends Node3D
 
 const WATER_Y := -0.3
 const ShipModel := preload("res://src/view/ship_model.gd")
-const ShipTag := preload("res://src/view/ship_tag.gd")
+const HeadTag := preload("res://src/view/head_tag.gd")
 var _tag: Node3D
 const Market := preload("res://src/sim/market.gd")
 var ship: Dictionary = {}  ## the shipment: {id, from, to, good, amount, depart, arrive, fx, fz, tx, tz, robbed}
@@ -47,7 +47,7 @@ func _ready() -> void:
 	solid.add_child(side)
 	add_child(solid)
 	ShipModel.fit(side, self)
-	_tag = ShipTag.on(self, 250.0, 32)
+	_tag = HeadTag.on(self, 250.0, 32)
 	_label = _tag.label
 	_place()
 
@@ -73,7 +73,7 @@ func _place() -> void:
 	var dir := Vector3(b.x - a.x, 0, b.y - a.y)
 	if dir.length() > 0.1:
 		look_at(global_position + dir, Vector3.UP)
-	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull)
+	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull, 1)
 
 
 # ---------------------------------------------------------------- ADR-002: fights

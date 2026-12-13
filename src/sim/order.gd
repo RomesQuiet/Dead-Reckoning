@@ -43,6 +43,11 @@ static func fight_factor(attacker: float, target: float) -> float:
 
 
 ## A boarded crew's fighters: at most fighters_max at once, each carrying its share of the crew's power.
+## The captain's (or officer's) own strength: at least this share of the whole unit's power.
+static func leader_power(members: int, power: float) -> float:
+	return maxf(float(fighters(members, power)[1]) * 1.6, power * float(cfg().power.leader_share))
+
+
 static func fighters(members: int, power: float) -> Array:
 	var n := clampi(members, 1, int(cfg().power.fighters_max))
 	return [n, power / n]
