@@ -42,6 +42,6 @@ Every model invented places and people because the game never told them any. Fix
 
 ## Decision (recommendation)
 
-Keep **Qwen3.5-4B**. No candidate was both faster and better. The 2B is clearly worse; whether to drop it
-(PCs under 16 GB RAM / 12 threads would then get the 4B or no AI) is the developer's call.
+Keep **Qwen3.5-4B**. No candidate was both faster and better. The 2B is clearly worse, but the developer chose to
+keep it for weaker PCs (under 16 GB RAM / 12 threads) rather than give them the 4B or no AI (2026-12-13).
 Open: the AI server peaks at ~10 GB RAM on this PC with 3 slots x 6144 context: worth measuring a smaller context.
