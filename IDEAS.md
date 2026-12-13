@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- 2026-12-13 (developer): many screenshots and a new tour + UI set for 1.1-alpha. Done: `docs/screenshots/2026-12-13/tour_1.1/`. Seen while taking them, not fixed: far islands are almost invisible through the haze; the cliffs round the biggest waterfall look like smooth grey pillars with little water.
 - 2026-12-13 (developer): call the build 1.1-alpha, export it for Windows and test it. ✅ exported and boot-checked; developer to play it.
 - **LATER: a very dynamic quest maker** (2026-12-13): quests become the main way to evolve and gain power and ability points. Not now.
 - **LATER: special abilities for the player** (2026-12-13): a very powerful player can kill 100 ordinary people at once with one.
