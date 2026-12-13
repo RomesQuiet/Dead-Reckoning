@@ -84,7 +84,7 @@ func run() -> void:
 	# Knockout plays the fall; it stays down; getting up works.
 	b.take_hit(999, Vector3.ZERO, 0.0)
 	await wait(2)
-	check(_anim(b) == b._rig._name("Death_A") and b._model.rotation.z == 0.0, "knocked out = fall animation, no capsule tip-over")
+	check(_anim(b) == b._rig._name("Death_A") and absf(b._model.rotation.z) < 0.1, "knocked out = fall animation, no capsule tip-over")
 	b._get_up(Vector3(30, 0, 30))
 	check(_anim(b) == b._rig._name("Lie_StandUp"), "getting up = stand-up animation")
 

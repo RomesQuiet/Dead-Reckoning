@@ -7,6 +7,7 @@ const Order := preload("res://src/sim/order.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const PARTY := 4
 const NEAR := 260.0  ## a party is landed when its spot is this close to you
+const NOT_ON_TOP := 60.0  ## and never appears closer than this: you see them coming
 const SIGHT := 30.0  ## how far a pirate or a soldier looks for a fight
 const PREY := 22.0  ## how far a raider looks for someone to rob
 const SPARED := ["mentor", "trader", "navigator", "soldier", "pirate"]  ## never finished off by a raid
@@ -90,7 +91,8 @@ func moored(at: Vector3, reach: float) -> Array:
 	var out: Array = []
 	for e: Dictionary in gen.order.Drawable(at.x, at.z, reach, now, 200, -1):
 		var i := int(e.island)
-		if e.kind != "pirate" or int(e.to) >= 0 or e.at_sea or seen.has(i) or i < 0 or i >= gen.world.islands.size() or gen.world.islands[i].get("towns", []).is_empty():
+		if e.kind != "pirate" or int(e.to) >= 0 or e.at_sea or seen.has(i) or i < 0 or i >= gen.world.islands.size() or gen.world.islands[i].get("towns", []).is_empty() \
+				or gen.world.islands[i].get("id") == "start":  # (the island you learn on is left alone)
 			continue
 		seen[i] = true
 		out.append(e)
@@ -132,7 +134,7 @@ func land(at: Vector3) -> void:
 				p.chest.queue_free()
 			parties.erase(key)
 	for key: String in want:
-		if not parties.has(key):
+		if not parties.has(key) and (want[key][2] as Vector2).distance_to(here) > NOT_ON_TOP:
 			spawn(key, want[key][0], want[key][1], want[key][2])
 
 

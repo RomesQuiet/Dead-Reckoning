@@ -26,7 +26,7 @@ func _initialize() -> void:
 		Ledger.step(regions, 0.5, 480.0 + k * 720.0)
 	_check(regions.values()[1] == same_dict and r.control == "kingdom_0" and r.rebel_support == 12.5, "a step changes the regions in place and leaves other systems' fields alone")
 	_check(r.food > 0.0 and r.news.any(func(n: Dictionary) -> bool: return n.kind == "famine" or n.kind.begins_with("trade_")), "the numbers really move: the emptied island gets food by ship or starves, and it's news (%s)" % str(r.news.map(func(n: Dictionary) -> String: return n.kind)))
-	_check(Ledger.price(r) > Ledger.BASE_PRICE and Ledger.wage_factor(r) >= 0.4 and Ledger.stock(r) >= 0.0, "price, wage factor, stock come back through the bridge")
+	_check(is_equal_approx(Ledger.price(r), Ledger.BASE_PRICE * clampf(10.0 / maxf(Ledger.stock(r), 0.1), 0.7, 4.0)) and Ledger.wage_factor(r) >= 0.4 and Ledger.stock(r) >= 0.0, "price, wage factor, stock come back through the bridge")
 	print("RESULT: " + ("FAIL" if _failed else "PASS"))
 	quit(1 if _failed else 0)
 

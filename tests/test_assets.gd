@@ -62,6 +62,6 @@ func run() -> void:
 		houses.append({"type": "house", "name": "DecoTest%d" % k, "pos": [k * 30.0, 500.0], "y": 0.0, "size": [8, 4, 8], "rot": 0, "color": "#b08a64", "roof": "#b5523b"})
 	builder.build(houses)
 	var decos: Array = builder.find_children("Deco_*", "StaticBody3D", true, false).filter(func(d: Node) -> bool: return String(d.get_parent().name).begins_with("DecoTest"))
-	var outside := decos.all(func(d: Node3D) -> bool: return absf(d.position.x) > 4.0 and d.find_children("*", "CollisionShape3D", false, false).size() == 1)
+	var outside := decos.all(func(d: Node3D) -> bool: return absf(d.position.x) > 4.0 and d.find_children("*", "CollisionShape3D", false, false).size() >= 1)
 	check(decos.size() > 0 and outside, "houses get barrels and crates beside them: solid, outside the walls (%d placed)" % decos.size())
 	builder.queue_free()

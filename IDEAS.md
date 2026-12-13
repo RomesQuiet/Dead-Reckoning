@@ -20,6 +20,8 @@
 - **People interact with each other in Living** (talk, trade, friendships, fights, rumors). YES, rule-based with the same memory + Utility AI (no LLM except text near the player); tick slowly (e.g. once per in-game hour) to stay cheap. Fits M2.3 + rumors (M1.3).
 
 ## Every developer idea so far, with status (kept up to date; newest first)
+
+- 2026-12-13 (developer): call the build 1.1-alpha, export it for Windows and test it. ✅ exported and boot-checked; developer to play it.
 - **LATER: a very dynamic quest maker** (2026-12-13): quests become the main way to evolve and gain power and ability points. Not now.
 - **LATER: special abilities for the player** (2026-12-13): a very powerful player can kill 100 ordinary people at once with one.
 - **Levels like Assassin's Creed / The Witcher** (2026-12-13): every person shows a level (their technical power) with a health bar when you deal with them (level left, bar right, Assassin's Creed size, not its colours); rulers, admirals, soldiers have their own levels; the player levels mainly by defeating people, more for higher ones; citizens stay level 1 whatever your level; a ship's level is its captain's, with the same bar. ✅ 1.0.10-alpha; awaiting review.

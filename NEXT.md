@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **START HERE (2026-12-13, 1.1-alpha, Windows build):** `build/DeadReckoning/DeadReckoning.exe` (keep the `llm/` folder beside it). Fixed: pirates could land on the start island and kill you within seconds (seen with the full million people). Booted from the export: world up, AI ready, 60 fps. Not checked by hand in the exe: talking to the AI, sailing, saving. The developer can't use computer control over Remote Control until the session is opened once in the desktop app on the PC.
+
 - **START HERE (2026-12-13, 1.0.10-alpha, levels):** developer to PLAY: walk up to people, hit a soldier, look at ships. Level + bar over them; beating someone gives 5 x level^2 XP; later levels are now much cheaper (growth 1.45 -> 1.12), so an old save may jump up levels at its next XP. Numbers to tune: data/progression.json `npc_levels`, data/order.json `leader_share`. LATER (not started): dynamic quest maker, player abilities.
 
 - **START HERE (2026-12-13, 1.0.9-alpha, boats):** developer to PLAY: shoot a ship until it sinks (it goes down slowly), let your own boat be sunk (you keep the helm until the water reaches you), board a ship and beat her crew (she stays; take her helm, or E beside her from your boat). Not done: you cannot take a ship from a living crew without fighting them. Any character aboard or beside an empty ship takes her helm after 8 s and sails her to the nearest dock; the people on her deck are saved with her.
