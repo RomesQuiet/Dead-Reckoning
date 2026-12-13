@@ -143,6 +143,21 @@
 	"deed_never_hates_you": [
 		"Do something for YOU? After what you did?", "I'd sooner drown."
 	],
+	"deed_steal": [
+		"Excuse me, friend. Crowded here, isn't it?", "Didn't see you there.", "Lovely day. Mind your step."
+	],
+	"deed_threaten": [
+		"Somebody wants you to watch yourself.", "Stay out of the wrong people's way. Understood?", "A friendly warning. The only one."
+	],
+	"deed_apologise": [
+		"I've a message for you: they're sorry.", "Someone asked me to say they're sorry.", "They regret it. Their words, not mine."
+	],
+	"deed_thief": [
+		"Get your hand out of my pocket!", "Thief!", "Hey! That's mine!"
+	],
+	"deed_talked": [
+		"Alright, alright! I was paid to do it!", "Don't look at me. I was hired!", "It wasn't my idea. I'll tell you whose."
+	],
 	"deed_done": [
 		"It's done.", "Taken care of.", "As you asked. Don't come to me again for a while.",
 		{"t": "That felt better than it should have.", "trait": "aggression"},

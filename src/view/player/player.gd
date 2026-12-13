@@ -133,6 +133,7 @@ var stash: Dictionary = {}  ## {item id: count} in the chest at home
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
 var home := ""  ## node name of the house you own ("" = none)
 var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/sim/asks.gd), + "state"
+var voyages: Array = []  ## people away selling your cargo (src/view/deeds.gd), saved
 var word: Dictionary = Word.empty()  ## your deeds as they spread from island to island (src/sim/word.gd), saved
 var pirate_fame := 0.0  ## navy bounty already added for your pirate rank (data/factions.json "pirate_bounty")
 const Order := preload("res://src/sim/order.gd")
@@ -1529,6 +1530,7 @@ func save_state() -> Dictionary:
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(),
 		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
+		"voyages": voyages.duplicate(true),
 		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate()}
 
 
@@ -1597,6 +1599,11 @@ func load_state(data: Dictionary) -> void:
 			if f is String:
 				bounty[f] = maxf(Save.number(data.bounty[f], 0.0), 0.0)
 	home = data.get("home") if data.get("home") is String else ""
+	voyages = []
+	for v: Variant in data.get("voyages", []) if data.get("voyages") is Array else []:
+		if v is Dictionary and v.get("who") is String and v.get("name") is String and v.get("port") is String and v.get("region") is String and v.get("cargo") is Dictionary and (v.get("due") is float or v.get("due") is int):
+			voyages.append({"who": v.who, "name": v.name, "port": v.port, "region": v.region, "due": float(v.due),
+				"cargo": Save.counts(v.cargo), "cut": clampf(Save.number(v.get("cut"), 0.2), 0.0, 1.0)})
 	asks = {}
 	if data.get("asks") is Dictionary:
 		for g: Variant in data.asks:

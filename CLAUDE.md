@@ -167,6 +167,13 @@ These .md files are the project's memory across sessions and devices. At the end
 - Smart App Control blocks the unsigned `llm/bin/win-x64`. The game prefers `llm/bin/ollama-win/` (git-ignored). To set it up: download `ollama-windows-amd64.zip` v0.40.21 from github.com/ollama/ollama/releases, check its SHA-256, copy `lib/ollama/*.exe` + `*.dll` and `lib/ollama/vulkan/*.dll` into that folder (leave the cuda folders). All signed by Ollama Inc.
 - Export: `export_presets.cfg` (Windows, scripts as text: `terrain_cache` hashes terrain.gd's source), output `build/` (ignored); `llm/` is copied next to the exe.
 
+## 1.0.8-alpha (2026-12-13): more deeds, being traced, AI memory, HUD bars
+- **New deeds** steal / threaten / apologise (walked over to: meta `errand`, action `run_errand`, `Deeds.arrive`) and sail (your boat's hold is sailed to the nearest other island and sold; `player.voyages`, saved; `Deeds.voyages_tick` from Errands; the hand is `join_crew`-hidden meanwhile).
+- **Being traced:** `Deeds.caught` after attack/rob/kill/steal/threaten: only if someone SEES it; `Persuasion.talks` (loyalty, bravery, cunning, liking vs honesty) decides if the hand names you (law reputation down, witnesses remember `hired_against`).
+- **Exact sums:** a deed answer with a number is spoken with the game's own line, no second AI call.
+- **AI RAM:** llama-server's prompt cache is capped (`cache_ram_mb` 2048 -> env `LLAMA_ARG_CACHE_RAM`; its default is 8 GB).
+- **Developer's rule:** changes must never cost performance, the AI's least of all. While he plays: work in a `git worktree`, only small headless tests at Idle priority, never a second AI server or a window.
+
 ## 1.0.7-alpha (2026-12-13): steady wind, natural sea, deeds, traits, names, UI, motion
 - **Wind**: `SeaClimate.wind_at` = `mean_wind_at` + `gust_at` (two pulses, ~40 and ~65 real s); storms blend in (never a threshold). `World.wind` / `mean_wind` / `storm` ease toward the value here (1.5 s). The SEA (Waves.state, swell turning) follows `World.mean_wind`, not gusts, and builds over ~a minute. test_sea_climate proves <= 0.03 strength change per second.
 - **Sea look**: water.gdshader reads global uniforms `sea_sky` (colour) and `sun_dir` (vec4: to the sun + brightness), set by sky.gd; Schlick Fresnel, SPECULAR 0.25 (the mirror is in ALBEDO: the engine's own doubled it). Probe: `tests/probe_sea_look.gd -- /abs/prefix`.

@@ -107,20 +107,33 @@ func _strip(r: Rect2, alpha: float = 0.82, edge: float = 2.0) -> void:
 
 func _bar(r: Rect2, frac: float, fill: Color, curls: int = 3, stripes: bool = false) -> void:
 	draw_rect(r, Color(LEATHER, 0.88))
+	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(r.size.x - 4.0, (r.size.y - 4.0) * 0.45)), Color(0, 0, 0, 0.35))  # the trough is sunk
 	var f := Rect2(r.position + Vector2(2, 2), Vector2((r.size.x - 4.0) * clampf(frac, 0.0, 1.0), r.size.y - 4.0))
-	draw_rect(f, fill)
-	draw_line(f.position + Vector2(0, 1), f.position + Vector2(f.size.x, 1), Color(1, 1, 1, 0.3), 1.0)
+	if f.size.x >= 1.0:  # rounded like a filled tube: light above, dark below (two quads, no textures)
+		var mid := f.position.y + f.size.y * 0.4
+		_shade(f.position.x, f.end.x, f.position.y, mid, fill.lightened(0.3), fill)
+		_shade(f.position.x, f.end.x, mid, f.end.y, fill, fill.darkened(0.45))
+		if f.size.y > 6.0:
+			draw_line(f.position + Vector2(0, 2), Vector2(f.end.x, f.position.y + 2), Color(1, 1, 1, 0.28), 1.0)
+		draw_line(Vector2(f.end.x, f.position.y), f.end, Color(1, 0.95, 0.8, 0.55), 1.5)
 	if stripes:  # the stamina rope: slanted ticks across the fill
 		var x := f.position.x
 		while x + r.size.y - 4.0 < f.end.x:
 			draw_line(Vector2(x, f.end.y), Vector2(x + f.size.y, f.position.y), Color(0, 0, 0, 0.22), 1.0)
 			x += 9.0
+	draw_rect(r.grow(1.0), Color(0, 0, 0, 0.55), false, 1.0)  # a dark rim outside the brass, a thin light inside
 	draw_rect(r, BRASS, false, 2.0)
+	draw_line(r.position + Vector2(0, -0.5), Vector2(r.end.x, r.position.y - 0.5), Color(BRASS.lightened(0.45), 0.8), 1.0)
 	var cr := r.size.y * 0.6
 	if curls & 1:
 		UiTheme.curl(self, Vector2(r.position.x, r.get_center().y), -1.0, cr)
 	if curls & 2:
 		UiTheme.curl(self, Vector2(r.end.x, r.get_center().y), 1.0, cr)
+
+
+## A rectangle shaded from `top` to `bottom`.
+func _shade(x0: float, x1: float, y0: float, y1: float, top: Color, bottom: Color) -> void:
+	draw_polygon(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([top, top, bottom, bottom]))
 
 
 func _disc(c: Vector2, r: float, ring: Color = BRASS, alpha: float = 0.9) -> void:

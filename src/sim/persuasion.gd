@@ -22,8 +22,13 @@ const DEEDS := {
 	"attack": {"moral": 0.35, "danger": 0.5, "violent": true, "base": 0.3},
 	"rob": {"moral": 0.55, "danger": 0.35, "violent": true, "base": 0.3},
 	"kill": {"moral": 1.0, "danger": 0.6, "violent": true, "base": 0.45},
+	"steal": {"moral": 0.45, "danger": 0.2, "violent": false, "base": 0.25},
+	"sail": {"moral": 0.0, "danger": 0.35, "violent": false, "base": 0.25},
+	"apologise": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.1},
+	"threaten": {"moral": 0.2, "danger": 0.35, "violent": true, "base": 0.2},
 }
-const TARGETED := ["attack", "rob", "kill"]
+const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten"]  ## they need to be told who
+const HARMFUL := ["attack", "rob", "kill", "steal", "threaten"]  ## never against family; a grudge helps
 const PRICE_CAP := 400.0  ## a price over this many times their purse = no price will do
 const HATES_YOU := -40.0
 
@@ -37,17 +42,17 @@ static func judge(traits: Dictionary, ask: Dictionary) -> Dictionary:
 	var like := float(ask.get("like", 0.0))
 	var target_like := float(ask.get("target_like", 0.0))
 	var family := bool(ask.get("family", false))
-	var dark := deed in ["rob", "kill"]
+	var dark := deed in ["rob", "kill", "steal"]
 	# never, at any price
 	if like <= HATES_YOU:
 		return _no(true, "hates_you")
-	if deed in TARGETED and family:
+	if deed in HARMFUL and family:
 		return _no(true, "family")
 	if deed == "kill" and target_like > -20.0 and (Traits.of(traits, "kindness") >= 0.85 or Traits.of(traits, "faith") >= 0.85):
 		return _no(true, "conscience")
 	var score := -float(d.base)
 	score += clampf(like / 50.0, -1.0, 1.0) * (0.4 + 0.5 * Traits.of(traits, "loyalty")) * (1.0 - 0.4 * Traits.of(traits, "ambition"))
-	if deed in TARGETED:
+	if deed in HARMFUL:
 		score += clampf(-target_like / 50.0, -1.0, 1.0) * 0.6  # a grudge helps, a friend hinders
 	var conscience := 0.25 + 1.1 * Traits.of(traits, "kindness") + 0.35 * Traits.of(traits, "honesty") + 0.5 * Traits.of(traits, "faith")
 	score -= float(d.moral) * conscience
@@ -70,6 +75,19 @@ static func judge(traits: Dictionary, ask: Dictionary) -> Dictionary:
 		return {"ok": true, "never": false, "score": score, "price": 0, "why": ""}
 	var why := "conscience" if float(d.moral) * conscience > 0.6 else ("fear" if float(d.danger) * fear > 0.4 else "not_enough")
 	return {"ok": false, "never": price < 0, "score": score, "price": price, "why": why}
+
+
+## A hired hand who was SEEN is questioned: do they give your name? Loyal, brave, sly and fond people hold their
+## tongue; honest ones don't.
+static func talks(traits: Dictionary, like: float) -> bool:
+	var holds := 0.45 * Traits.of(traits, "loyalty") + 0.25 * Traits.of(traits, "bravery") + 0.2 * Traits.of(traits, "cunning") \
+		+ 0.3 * clampf(like / 50.0, -1.0, 1.0) - 0.25 * Traits.of(traits, "honesty")
+	return holds < 0.35
+
+
+## Does the one being robbed feel the hand in their pocket? A sly thief is hard to feel, more so in the dark.
+static func noticed(thief: Dictionary, victim: Dictionary, night: bool) -> bool:
+	return Traits.of(victim, "cunning") + 0.3 * Traits.of(victim, "energy") > Traits.of(thief, "cunning") + 0.3 + (0.3 if night else 0.0)
 
 
 static func _no(never: bool, why: String) -> Dictionary:

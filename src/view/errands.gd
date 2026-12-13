@@ -1320,5 +1320,6 @@ func _process(delta: float) -> void:
 	_posters()
 	_rent_tick()
 	_patrol_tick()
+	load("res://src/view/deeds.gd").voyages_tick(_player())
 	if _lit_home != _player().home:
 		_light_home()

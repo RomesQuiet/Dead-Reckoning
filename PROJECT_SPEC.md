@@ -395,6 +395,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 
 | Date | Question # | Decision / Answer | Decided by | Notes |
 |------|-----------|-------------------|------------|-------|
+| 2026-12-13 | — | New work must not lower performance, the AI's above all. | Developer | AI prompt cache capped at 2 GB RAM; model, context and speed settings unchanged. |
 | 2026-12-12 | — | Real water: a simulated surface near the player (~57 m each way at High), wave maths beyond; swimmers ride the swell in every sea; ship hull boxes stay level (the deck you walk on rides the waves). Water quality setting, "whatever it costs". | Developer (scope, range, cost); Claude (method) | The hull box staying level keeps docking and boarding safe; say if hulls should tilt physically. |
 | 2026-12-12 | — | Physics engine: Jolt (Godot 4.6's built-in, was the older Godot physics by default). Same rules and numbers, ~8x cheaper collision moves; the biggest town went from 11 fps to ~90. Quality kept: nothing turned down. | Developer ("optimize without reducing quality"); Claude (engine choice) |
 | 2026-12-08 | — | Marines attack for ANY bounty they know of (was 200,000 for ships); brave townsfolk attack a known killer. | Developer | |

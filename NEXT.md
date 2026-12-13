@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **START HERE (2026-12-13, 1.0.8-alpha):** developer to PLAY: ask someone (Say something > Ask them to do something) to steal, frighten, carry an apology, or sail your cargo (boat near, something in the hold); do a dirty deed in front of people and see if your hired hand names you. The health and other bars are shaded now. **Not yet checked:** the bars in a window; the new deeds asked by typing, with the real AI; how much RAM the AI uses now (was ~10 GB); the full test suite. Passed: test_persuasion, test_menu, test_save, test_npcs, test_talk_choices, test_bodies. Open: a threat or apology can only go to someone within 45 m of the person you ask.
+
 - **START HERE (end of 2026-12-13 session, 1.0.7-alpha, all committed locally, not pushed):** the developer pushes with GitHub Desktop.
   - **Done today:** steady wind + natural sea; NPCs talked into deeds (`src/sim/persuasion.gd`); 8 extra traits; 128/129/151 names; parchment/leather UI; world-aware motion; AI benchmark (Qwen3.5-4B stays, the 2B stays for weaker PCs, test models deleted); people know real facts of their world and haggling works; one Settings screen for title + game menu; scroll bars everywhere.
   - **Developer to PLAY and judge:** sea + wind for a few minutes at sea; talk as a newcomer (T) and haggle a deed; the Esc menu and title-screen Settings (drag a scroll bar, try a controller).

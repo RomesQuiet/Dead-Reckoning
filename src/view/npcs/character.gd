@@ -30,6 +30,7 @@ const Social := preload("res://src/sim/social.gd")
 const Speech := preload("res://src/view/speech.gd")
 const Chatter := preload("res://src/sim/chatter.gd")
 const Talk := preload("res://src/view/talk.gd")
+const Deeds := preload("res://src/view/deeds.gd")
 const Slope := preload("res://src/sim/slope.gd")
 const Living := preload("res://src/sim/living.gd")
 const Factions := preload("res://src/sim/factions.gd")
@@ -300,6 +301,8 @@ func _physics_process(delta: float) -> void:
 			if not sparring and not (chosen == "attack_player" and global_position.distance_to(_player().global_position) < 4.0):
 				if hunts:
 					chosen = "attack_player"
+				elif has_meta("errand") and is_instance_valid(get_meta("errand")) and not chosen in ["flee", "attack_player"]:
+					chosen = "run_errand"
 				elif is_instance_valid(foe) and not foe.knocked_out:
 					chosen = "fight_foe"
 				elif is_instance_valid(fright) and not fright.knocked_out:
@@ -308,7 +311,7 @@ func _physics_process(delta: float) -> void:
 		move = _act()
 		if action == "idle" and _life != null:
 			move *= _life.pace()  # about their day: their own pace, hurrying in the rain, slower uphill
-		var free_roam := following or sparring or fetching != null or action == "fight_foe" or hunts
+		var free_roam := following or sparring or fetching != null or action in ["fight_foe", "run_errand"] or hunts
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
@@ -1055,6 +1058,12 @@ func _act() -> Vector3:
 				return away * speed * 1.3
 		"watch", "block":
 			_face(to_player)
+		"run_errand":
+			if has_meta("errand") and is_instance_valid(get_meta("errand")):
+				var to_them := _flat(get_meta("errand").global_position - global_position)
+				_face(to_them)
+				if to_them.length() > 1.6:
+					return _toward(get_meta("errand").global_position) * speed
 		"fight_foe":
 			if is_instance_valid(foe):
 				var to_foe := _flat(foe.global_position - global_position)
@@ -1323,6 +1332,28 @@ func _deed_tick() -> void:
 		remove_meta("follow_until")
 		following = false
 		say_line(Talk.line(self, "follow_end"), 5.0)
+	if has_meta("errand"):
+		var them: Variant = get_meta("errand")
+		if not is_instance_valid(them) or them.knocked_out:
+			remove_meta("errand")
+			remove_meta("deed")
+		elif global_position.distance_to(them.global_position) < 2.2:
+			var what := String(get_meta("deed"))
+			remove_meta("errand")
+			remove_meta("deed")
+			Deeds.arrive(self, what, them)
+		return
+	if has_meta("loot_item"):
+		var owner := _player()
+		following = true
+		if owner and owner.global_position.distance_to(global_position) < 3.0:
+			var item := String(get_meta("loot_item"))
+			remove_meta("loot_item")
+			following = false
+			owner.bag[item] = int(owner.bag.get(item, 0)) + 1
+			say_line(Talk.line(self, "deed_loot"), 5.0)
+			SaveGame.say(tr("%s gave you: %s.") % [display_name, tr(Errands.items.items[item].name)])
+		return
 	if has_meta("loot"):
 		var p := _player()
 		following = true
@@ -1353,6 +1384,7 @@ func _deed_tick() -> void:
 			if taken > 0.0:
 				set_meta("loot", int(taken))
 	say_line(Talk.line(self, "deed_done"), 5.0)
+	Deeds.caught(self, deed, foe)
 	foe = null
 
 

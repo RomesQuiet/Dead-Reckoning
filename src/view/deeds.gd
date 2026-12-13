@@ -7,9 +7,16 @@ extends RefCounted
 const Persuasion := preload("res://src/sim/persuasion.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Talk := preload("res://src/view/talk.gd")
+const Market := preload("res://src/sim/market.gd")
 
 const NEAR := 45.0  ## who you can name: people they can see from where they stand
-const NAMES := {"follow": "Come with me for a day.", "attack": "Beat someone up for me.", "rob": "Rob someone for me.", "kill": "Kill someone for me."}
+const NAMES := {"follow": "Come with me for a day.", "attack": "Beat someone up for me.", "rob": "Rob someone for me.", "kill": "Kill someone for me.",
+	"steal": "Steal something for me.", "threaten": "Frighten someone for me.", "apologise": "Tell someone I'm sorry.", "sail": "Sail my cargo and sell it."}
+const BLAME := {"attack": 10.0, "rob": 15.0, "steal": 8.0, "threaten": 5.0, "kill": 30.0}  ## reputation lost with the law if they name you
+const ERRANDS := ["steal", "threaten", "apologise"]  ## walked over to, no fight
+const LOOT := ["fish", "bandage", "knife", "club", "shot"]  ## what there is to lift off someone
+const HOLD_RANGE := 120.0  ## your boat must be this near to hand over its cargo
+const SEA_SPEED := 14.0  ## m per game minute (as the map's travel times)
 
 
 ## People this person could be sent after: awake, not you, not them, within NEAR. Nearest first.
@@ -44,6 +51,8 @@ static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictiona
 		return {"ok": false, "line": Talk._t("Who? Show me who you mean."), "note": "The player did not say who; ask them who they mean."}
 	var verdict := Persuasion.judge(npc.traits, facts(npc, deed, target, offer))
 	var who: String = target.display_name if target else ""
+	if verdict.ok and deed == "sail" and boat_with_cargo(player) == null:
+		return {"ok": false, "line": Talk._t("Bring your boat here with something in the hold, then we'll talk."), "note": "You would do it, but the player's boat with cargo is not here."}
 	if verdict.ok:
 		player.coins -= offer
 		npc.coins += offer
@@ -65,7 +74,8 @@ static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictiona
 
 
 static func _verb(deed: String) -> String:
-	return {"follow": "come along with the player", "attack": "beat up", "rob": "rob", "kill": "kill"}[deed]
+	return {"follow": "come along with the player", "attack": "beat up", "rob": "rob", "kill": "kill", "steal": "steal from",
+		"threaten": "frighten", "apologise": "take the player's apology to", "sail": "sail the player's cargo off and sell it"}[deed]
 
 
 ## Sets them going. The target sees them coming: the brave fight back, the rest run.
@@ -75,6 +85,13 @@ static func start(npc: Node, deed: String, target: Node) -> void:
 		npc.following = true
 		npc.set_meta("follow_until", float(world.clock.minutes) + 24.0 * 60.0)
 		return
+	if deed == "sail":
+		_set_sail(npc)
+		return
+	if deed in ERRANDS:
+		npc.set_meta("deed", deed)
+		npc.set_meta("errand", target)
+		return
 	npc.foe = target
 	npc.set_meta("deed", deed)
 	if Traits.of(target.traits, "bravery") >= 0.5:
@@ -83,12 +100,121 @@ static func start(npc: Node, deed: String, target: Node) -> void:
 		target.fright = npc
 
 
+## They reached the one you named (character.gd _deed_tick).
+static func arrive(npc: Node, deed: String, target: Node) -> void:
+	var world := npc.get_node("/root/World")
+	var hour: float = world.clock.hour()
+	npc.say_line(Talk.line(npc, "deed_" + deed), 5.0)
+	match deed:
+		"apologise":
+			if target.memory.opinion_of("player") < 0.0 and not target.memory.has("apologised_for"):
+				target.memory.remember("apologised_for", "player", 8.0)
+		"threaten":
+			target.memory.remember("threatened", "player", -10.0)
+			if Traits.of(target.traits, "bravery") >= 0.5:
+				target.foe = npc
+			else:
+				target.fright = npc
+			caught(npc, deed, target, true)
+		"steal":
+			var item: String = LOOT[absi(hash([String(target.display_name), world.clock.day()])) % LOOT.size()]
+			npc.set_meta("loot_item", item)
+			var felt := Persuasion.noticed(npc.traits, target.traits, hour < 5.5 or hour >= 20.5)
+			if felt:
+				target.say_line(Talk.line(target, "deed_thief"), 4.0)
+				target.foe = npc
+			caught(npc, deed, target, felt)
+
+
+## Was it seen? Then they're questioned, and may give your name (information rule: only witnesses learn it).
+## `target_knows`: the one it was done to can point them out too.
+static func caught(npc: Node, deed: String, target: Node, target_knows := false) -> void:
+	var seen: Array = []
+	for n: Node in npc.get_tree().get_nodes_in_group("npc"):
+		if n != npc and n != target and not n.knocked_out and n.is_physics_processing() and n.sees(npc.global_position):
+			seen.append(n)
+	if target_knows and not target.knocked_out:
+		seen.append(target)
+	if seen.is_empty():
+		return
+	if not Persuasion.talks(npc.traits, npc.memory.opinion_of("player")):
+		for w: Node in seen:
+			w.memory.remember("saw_crime", npc.id, -30.0)
+		return
+	for w: Node in seen:
+		w.memory.remember("hired_against", "player", -25.0)
+	npc.say_line(Talk.line(npc, "deed_talked"), 5.0)
+	var player := npc.get_tree().get_first_node_in_group("player")
+	var law: String = npc.get_node("/root/Errands").law_of(npc.island)
+	if law != "":
+		player.change_reputation(law, -float(BLAME[deed]))
+
+
+# ---------------------------------------------------------------- your cargo, sailed away and sold
+
+static func boat_with_cargo(player: Node3D) -> Node3D:
+	for b: Node3D in player.get_tree().get_nodes_in_group("boat"):
+		if not b.cargo.is_empty() and b.global_position.distance_to(player.global_position) < HOLD_RANGE:
+			return b
+	return null
+
+
+## They take the hold to the nearest other island, sell it as stolen goods go (0.6 of the price there) and keep a
+## cut (a fifth, more for the dishonest). The voyage is saved on the player; they're out of the world meanwhile.
+static func _set_sail(npc: Node) -> void:
+	var player := npc.get_tree().get_first_node_in_group("player")
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	var boat := boat_with_cargo(player)
+	var here := Vector2(npc.global_position.x, npc.global_position.z)
+	var best: Dictionary = {}
+	var far := INF
+	var port := 0
+	for i in gen.world.islands.size():
+		var isl: Dictionary = gen.world.islands[i]
+		var d := here.distance_to(Vector2(isl.pos[0], isl.pos[1]))
+		if isl.name != gen.island_of(npc) and d < far:
+			far = d
+			best = isl
+			port = i
+	if best.is_empty():
+		return
+	var now: float = npc.get_node("/root/World").clock.minutes
+	player.voyages.append({"who": String(npc.name), "name": String(npc.display_name), "region": String(best.get("id", "gen_%d" % port)),
+		"port": String(best.name), "due": now + 60.0 + 2.0 * far / SEA_SPEED, "cargo": boat.cargo.duplicate(),
+		"cut": 0.2 + 0.3 * (1.0 - Traits.of(npc.traits, "honesty"))})
+	boat.cargo = {}
+	npc.join_crew()  # gone to sea: hidden until they're back
+
+
+## Anyone back from a voyage pays up (called from Errands' tick).
+static func voyages_tick(player: Node) -> void:
+	if player.voyages.is_empty():
+		return
+	var now: float = player.get_node("/root/World").clock.minutes
+	var gen := player.get_tree().get_first_node_in_group("world_gen")
+	for v: Dictionary in player.voyages.duplicate():
+		if now < float(v.due) or gen == null:
+			continue
+		player.voyages.erase(v)
+		var region: Dictionary = gen.ledger.get(v.region, {})
+		var total := 0.0
+		for g: String in (v.cargo if not region.is_empty() else {}):
+			total += float(v.cargo[g]) * Market.price(region, g) * 0.6
+			Market.take(region, g, -float(v.cargo[g]))
+		var share := int(total * (1.0 - float(v.cut)))
+		player.coins += share
+		for n: Node in player.get_tree().get_nodes_in_group("npc"):
+			if String(n.name) == v.who and n.aboard:
+				n._set_aboard(false)
+		player.get_node("/root/SaveGame").say(Talk._t("%s is back from %s: your share is %d coins.") % [v.name, v.port, share])
+
+
 # ---------------------------------------------------------------- menus (Say something to them > Ask them to do something)
 
 static func menu(box: Node, npc: Node) -> void:
 	var choices: Array = []
 	for deed: String in NAMES:
-		choices.append({"text": NAMES[deed], "call": (_offer_menu.bind(box, npc, deed, null) if deed == "follow" else _target_menu.bind(box, npc, deed))})
+		choices.append({"text": NAMES[deed], "call": (_target_menu.bind(box, npc, deed) if deed in Persuasion.TARGETED else _offer_menu.bind(box, npc, deed, null))})
 	choices.append({"text": "Never mind.", "call": box.close})
 	box.menu("", choices, npc)
 

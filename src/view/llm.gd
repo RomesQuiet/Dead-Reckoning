@@ -53,6 +53,7 @@ func start() -> void:
 		status = "failed: missing llm/ files (Git LFS not pulled?)"
 		return
 	status = "starting"
+	OS.set_environment("LLAMA_ARG_CACHE_RAM", str(int(config.cache_ram_mb)))  # (env, not a flag: an older server ignores it)
 	_pid = OS.create_process(server, ["-m", model, "--host", "127.0.0.1", "--port", str(config.port),
 		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "3",
 		"--fit-target", str(config.keep_vram_free_mb), "--log-disable", "--no-webui",

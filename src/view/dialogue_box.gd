@@ -375,10 +375,13 @@ func say(text: String) -> void:
 		if not what.is_empty() and _npc == npc:
 			deed = Deeds.ask(npc, what.deed, near[what.target] if what.target >= 0 else null, what.offer)
 			outcome = deed.note
+	# A deal with a sum in it: the game's own words, so the number is right (the AI said "thirty" for 300) and no
+	# second AI call is needed.
+	var exact := not deed.is_empty() and RegEx.create_from_string("\\d").search(deed.line) != null
 	var ask := NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
 		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
-	var reply := NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
-	if NpcTalk.bad_reply(reply, text, _history) and _npc == npc:  # once more, hotter; then a plain line rather than a broken one
+	var reply: String = deed.line if exact else NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
+	if not exact and NpcTalk.bad_reply(reply, text, _history) and _npc == npc:  # once more, hotter; then a plain line rather than a broken one
 		ask.temperature = 1.0
 		reply = NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
 		if NpcTalk.bad_reply(reply, text, _history):

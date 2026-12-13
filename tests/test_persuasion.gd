@@ -43,6 +43,13 @@ func run() -> void:
 	check(Persuasion.judge(spooked, by_night).score < Persuasion.judge(spooked, rob).score, "the superstitious balk at dark deeds at night")
 	check(Persuasion.judge(brute, {"deed": "follow", "offer": 0.0, "purse": 500.0, "like": -45.0}).never, "someone who hates you does nothing for you")
 
+	# --- the newer deeds, and being traced (pure) ---
+	check(not Persuasion.judge(brute, {"deed": "steal", "offer": 1e9, "family": true}).ok, "nobody steals from their own family")
+	check(Persuasion.judge(timid, {"deed": "apologise", "offer": 100.0, "purse": 500.0, "like": 20.0}).ok, "anyone friendly will carry an apology for a coin")
+	check(Persuasion.talks({"loyalty": 0.1, "bravery": 0.1, "honesty": 0.9, "cunning": 0.1}, 0.0), "a timid honest hand gives your name when caught")
+	check(not Persuasion.talks({"loyalty": 0.9, "bravery": 0.9, "honesty": 0.2, "cunning": 0.6}, 30.0), "a loyal brave friend holds their tongue")
+	check(Persuasion.noticed({"cunning": 0.0}, {"cunning": 1.0, "energy": 1.0}, false) and not Persuasion.noticed({"cunning": 0.9}, {"cunning": 0.2, "energy": 0.2}, true), "a clumsy thief is felt, a sly one at night isn't")
+
 	# --- the extra traits: the same every time, from the name and job ---
 	var a := Traits.complete({}, "Ana Hook", "hermit")
 	var b := Traits.complete({}, "Ana Hook", "hermit")
@@ -83,3 +90,35 @@ func run() -> void:
 	player.global_position = rook.global_position + Vector3(1.0, 0.3, 0)
 	await wait(180)
 	check(player.coins > before and not rook.has_meta("loot"), "and hands you the loot when you're near (+%d)" % (player.coins - before))
+
+	# --- quiet errands: walk over, do it, come back ---
+	await wait(30)
+	tess._get_up(tess.global_position)
+	tess.fright = null
+	tess.foe = null
+	rook.foe = null
+	rook.traits.merge({"cunning": 1.0}, true)
+	tess.traits.merge({"cunning": 0.0, "energy": 0.0}, true)
+	tess.global_position = rook.global_position + Vector3(4.0, 0.3, 0)
+	player.global_position = rook.global_position + Vector3(0, 0.3, 9)
+	Deeds.start(rook, "steal", tess)
+	t = 0
+	while not rook.has_meta("loot_item") and t < 60 * 20:
+		await wait(30)
+		t += 30
+	check(rook.has_meta("loot_item") and tess.foe != rook, "he lifts something off her without being felt")
+	var had: int = player.bag.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
+	player.global_position = rook.global_position + Vector3(1.0, 0.3, 0)
+	await wait(180)
+	check(player.bag.values().reduce(func(a: int, b: int) -> int: return a + b, 0) == had + 1, "and you get it")
+
+	# --- your cargo sailed off and sold ---
+	var boat: Node3D = main.get_tree().get_first_node_in_group("boat")
+	boat.cargo = {}
+	check(Deeds.boat_with_cargo(player) == null, "an empty hold is nothing to sail with")
+	player.voyages = [{"who": String(rook.name), "name": "Rook", "port": "Nowhere", "region": "none", "due": 0.0, "cargo": {"iron": 5}, "cut": 0.2}]
+	rook.join_crew()
+	var saved: Dictionary = player.save_state()
+	check(saved.voyages.size() == 1, "a voyage is saved")
+	Deeds.voyages_tick(player)
+	check(player.voyages.is_empty() or main.get_tree().get_first_node_in_group("world_gen") == null, "when due they come back (in a generated world)")
