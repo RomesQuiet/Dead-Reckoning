@@ -20,6 +20,9 @@ var _tex: ImageTexture = null
 var _depth_tex: ImageTexture = null
 var _bodies := {}  ## node id -> [last position, dip] (the hollow each one makes in the water, moved along with it)
 var _gen: Node = null
+var _fill_task := -1
+var _fill_job := {}
+const BIG_REFILL := 3000  ## more cells than this waiting = a jump: refill them on worker threads
 
 
 func _ready() -> void:
@@ -29,6 +32,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _fill_task != -1:
+		WorkerThreadPool.wait_for_group_task_completion(_fill_task)
+		_fill_task = -1
 	if live == self:
 		live = null
 		RenderingServer.global_shader_parameter_set("ripple_area", Vector4(1.0, 1.0, 0.0, 0.0))
@@ -112,6 +118,12 @@ func _show() -> void:
 ## What lies under the cells that came into the square: the water's resting level (sea, lake, river; NaN = dry), how
 ## deep it is, and a river's flow. A few thousand a frame (nearest first), so a jump across the map never stalls.
 func _fill() -> void:
+	if _fill_task != -1:  # a big refill (after a jump) is being worked out on every core: hand it over once done
+		if not WorkerThreadPool.is_group_task_completed(_fill_task):
+			return
+		WorkerThreadPool.wait_for_group_task_completion(_fill_task)
+		_fill_task = -1
+		_hand_over(_fill_job)
 	if int(bridge.Waiting()) == 0:
 		return
 	if _gen == null or not is_instance_valid(_gen):
@@ -122,6 +134,9 @@ func _fill() -> void:
 	var cell: float = bridge.Cell()
 	var start := Time.get_ticks_usec()
 	var near_land := _islands_near(ground)
+	if near_land and ground and int(bridge.Waiting()) > BIG_REFILL:  # after a jump: every core at once (2026-12-14: the water
+		_start_refill(ground, wind, cell)                         # was wrong for many seconds after a teleport)
+		return
 	while Time.get_ticks_usec() - start < FILL_BUDGET_USEC or not near_land:
 		var want: PackedInt32Array = bridge.Wanted(48 if near_land else 4096)  # (small batches near land: the time budget holds)
 		if want.is_empty():
@@ -309,3 +324,68 @@ static func foam_at(p: Vector3) -> float:
 static func poke(p: Vector3, radius: float, height: float, foam := 0.0) -> void:
 	if live and live.bridge:
 		live.bridge.Poke(p.x, p.z, radius, height, foam)
+
+
+## All waiting cells at once, split over the worker threads (ground.height, not height_fast: its cache is not for
+## threads). The cells keep their world coordinates, so the ones the square has moved past meanwhile are dropped.
+func _start_refill(ground: RefCounted, wind: Vector2, cell: float) -> void:
+	var want: PackedInt32Array = bridge.Wanted(int(bridge.Waiting()))
+	var n := want.size() / 3
+	if n == 0:
+		return
+	var job := {"want": want, "n": n, "ground": ground, "wind": wind, "cell": cell, "level": PackedFloat32Array(), "depth": PackedFloat32Array(), "fx": PackedFloat32Array(), "fz": PackedFloat32Array(), "parts": 32}
+	job.level.resize(n)  # (packed arrays are copied on assignment: always write through the job itself)
+	job.depth.resize(n)
+	job.fx.resize(n)
+	job.fz.resize(n)
+	_fill_job = job
+	_fill_task = WorkerThreadPool.add_group_task(_refill_part.bind(job), 32, -1, false, "water refill")
+
+
+func _refill_part(part: int, job: Dictionary) -> void:
+	var n: int = job.n
+	var per := ceili(float(n) / 32.0)
+	var ground: RefCounted = job.ground
+	var want: PackedInt32Array = job.want
+	var cell: float = job.cell
+	for k in range(part * per, mini((part + 1) * per, n)):
+		var x := (want[k * 3] + 0.5) * cell
+		var z := (want[k * 3 + 1] + 0.5) * cell
+		var lv: float = ground.water_at(x, z)
+		var f := Vector2.ZERO
+		if lv > SEA + 0.01:
+			f = ground.flow_at(x, z, job.wind)
+		var h: float = ground.height(x, z)
+		if h > lv - 0.03:
+			job.level[k] = NAN
+			job.depth[k] = 0.0
+		else:
+			job.level[k] = lv
+			job.depth[k] = lv - h
+			job.fx[k] = f.x
+			job.fz[k] = f.y
+
+
+func _hand_over(job: Dictionary) -> void:
+	var size: int = bridge.Size()
+	var c: Vector2i = bridge.Center()
+	var x0 := c.x - size / 2
+	var z0 := c.y - size / 2
+	var want: PackedInt32Array = job.want
+	var idx := PackedInt32Array()
+	var level := PackedFloat32Array()
+	var depth := PackedFloat32Array()
+	var fx := PackedFloat32Array()
+	var fz := PackedFloat32Array()
+	for k in int(job.n):
+		var i := want[k * 3 + 2]
+		var wx := x0 + posmod(i % size - x0, size)
+		var wz := z0 + posmod(i / size - z0, size)
+		if wx != want[k * 3] or wz != want[k * 3 + 1]:
+			continue  # the square moved on: this slot holds another cell now (it is queued again)
+		idx.append(i)
+		level.append(job.level[k])
+		depth.append(job.depth[k])
+		fx.append(job.fx[k])
+		fz.append(job.fz[k])
+	bridge.SetCells(idx, level, depth, fx, fz)
