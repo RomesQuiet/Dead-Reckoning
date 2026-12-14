@@ -80,7 +80,7 @@ void fragment() {
 	// grime: walls darker and browner near the ground and in streaks running down from the top
 	if (abs(n.y) < 0.5) {
 		float streak = vnoise(vec2(dot(wp.xz, vec2(0.7, 0.7)) * 1.3, wp.y * 0.08));
-		c *= mix(1.0, 0.82, smoothstep(0.55, 0.85, streak));
+		c *= mix(1.0, 0.7, smoothstep(0.45, 0.85, streak));  // rain streaks and old stains down the walls
 	}
 	float up = n.y * 0.5 + 0.5;
 	c *= mix(0.8, 1.0, up);

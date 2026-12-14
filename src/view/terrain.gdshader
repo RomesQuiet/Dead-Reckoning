@@ -210,7 +210,7 @@ void fragment() {
 	alb *= (0.86 + 0.28 * wide) * (0.93 + 0.14 * fine);
 	// steep faces: rain-streaked, darker down the gullies (vertical streaks), lighter on the ribs
 	float streak = texture(noise_tex, vec2((wpos.x + wpos.z) * 0.035, wpos.y * 0.004)).r * 0.6 + texture(noise_tex, vec2((wpos.x - wpos.z) * 0.11, wpos.y * 0.012)).r * 0.4;
-	alb *= mix(1.0, 0.62 + 0.6 * streak, steep * (1.0 - snow));
+	alb *= mix(1.0, 0.8 + 0.32 * streak, steep * (1.0 - snow));
 
 	// rain: darker and shinier
 	alb *= mix(1.0, 0.7, wetness * 0.6);

@@ -68,8 +68,8 @@ func _init(island_list: Array) -> void:
 		_detail.append(detail)
 		var crag := FastNoiseLite.new()  # 2026-12-14 (developer: "mountains don't look good"): broken ridges and gullies up high
 		crag.seed = int(isl.seed) + 9
-		crag.frequency = 1.0 / 70.0
-		crag.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+		crag.frequency = 1.0 / 95.0  # (broader: at 70 m ridged it made sawtooth peaks)
+		crag.fractal_type = FastNoiseLite.FRACTAL_FBM
 		crag.fractal_octaves = 4
 		crag.fractal_gain = 0.55
 		_crag.append(crag)
@@ -233,7 +233,7 @@ func _ground(i: int, isl: Dictionary, x: float, z: float) -> float:
 	var high := clampf((relief / maxf(peak, 1.0) - 0.3) / 0.9, 0.0, 1.0)
 	if high > 0.0 and f.style != "plateau":
 		var cr: float = _crag[i].get_noise_2d(x, z)  # -1..1, ridged: sharp crests
-		bumps += (cr - 0.1) * minf(peak * 0.08, 12.0) * high * high
+		bumps += (cr - 0.1) * minf(peak * 0.06, 9.0) * high * high
 	return lerpf(bed, 1.5 + (relief + bumps) * smoothstep(0.0, 0.25, inland), land)
 
 
