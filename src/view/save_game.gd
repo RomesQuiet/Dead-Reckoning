@@ -260,6 +260,7 @@ func save_game(path: String = "") -> String:
 	var err := Save.write(path, data)
 	_write_info(path)
 	TerrainCache.save()  # the ground worked out so far goes to disk with the save
+	preload("res://src/view/building_cache.gd").save()  # and the houses' wall meshes
 	Loading.done()
 	return tr("Saved") if err == OK else tr("Save FAILED (%s)") % error_string(err)
 

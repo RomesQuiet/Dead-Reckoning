@@ -32,6 +32,14 @@ static func dress(node: Node3D, name: String, seed: int) -> Node3D:
 				c.visible = false
 		node.add_child(made)
 		return made
+	if slot(name).has("make"):  # a prop built in code (prop_maker.gd, 2026-12-14: no pack models)
+		var kinds: Array = slot(name).make
+		var made_prop: Node3D = load("res://src/view/prop_maker.gd").make(String(kinds[posmod(seed, kinds.size())]), seed)
+		for c in node.get_children():
+			if c is MeshInstance3D:
+				c.visible = false
+		node.add_child(made_prop)
+		return made_prop
 	var list := files(name)
 	if list.is_empty():
 		return null
@@ -152,7 +160,7 @@ static func mesh(name: String) -> Mesh:
 ## `parent`), turned by `yaw`. Null when the slot has no model (nothing placed: decorations are extras).
 static func place(parent: Node3D, name: String, seed: int, at: Vector3, yaw: float) -> StaticBody3D:
 	var list := files(name)
-	if list.is_empty():
+	if list.is_empty() and not slot(name).has("make"):
 		return null
 	var body := StaticBody3D.new()
 	body.name = "Deco_" + name

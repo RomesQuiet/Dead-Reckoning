@@ -137,6 +137,7 @@ func build_seed(seed: int) -> void:
 	Waves.swell = float(posmod(seed, 628)) / 100.0
 	_loading("Raising the mountains and digging the rivers", 0.13)
 	TerrainCache.open(seed, WorldGen.BUILDER, world.islands)  # ground worked out before is not worked out again
+	preload("res://src/view/building_cache.gd").open(seed, WorldGen.BUILDER, world.islands)  # houses worked out before (facade.gd): from memory or disk
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)

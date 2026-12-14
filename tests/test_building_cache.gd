@@ -1,0 +1,27 @@
+extends "res://tests/test_base.gd"
+## House walls are worked out once (facade.gd): kept in memory, written to disk with the save, read back from there
+## (2026-12-14, developer: "stored in RAM and then when saved on disk").
+
+
+func run() -> void:
+	var Cache: GDScript = load("res://src/view/building_cache.gd")
+	var Facade: GDScript = load("res://src/view/facade.gd")
+	Cache.dir = "user://test_buildings"
+	Cache.open(4242, 99, [])
+	var p := {"name": "TestHouse", "size": [8.0, 6.0, 6.0], "floors": 2, "roof_style": "pitched"}
+	var a: Dictionary = Facade.arrays(p, 0.3, 3.4, Vector2(1.6, 2.4), 0)
+	check(not a.wall.is_empty() and not a.stone.is_empty(), "a house's ground floor has wall and stone surfaces")
+	var verts: PackedVector3Array = a.wall[Mesh.ARRAY_VERTEX]
+	var holes := 0
+	for v in verts:  # the door's sides reach right through the wall
+		if absf(v.x) > 0.79 and absf(v.x) < 0.81 and v.z < 3.0 - 0.29 and v.z > 2.69:
+			holes += 1
+	check(holes > 0, "the door is a real hole: its sides go through the wall's thickness (%d corners)" % holes)
+	check(Cache.size() == 1, "it is kept in memory")
+	Cache.save()
+	check(FileAccess.file_exists(Cache._path()), "saving writes it to disk")
+	Cache.close()
+	Cache.open(4242, 99, [])
+	var back: Variant = Cache.fetch("TestHouse|[8.0, 6.0, 6.0]|pitched|2|0")
+	check(back is Dictionary and (back.wall[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == verts.size(), "read back from disk, the same mesh")
+	DirAccess.remove_absolute(Cache._path())

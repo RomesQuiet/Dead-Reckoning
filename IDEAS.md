@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-14 (developer): "do the bigger jobs" + "procedural architecture: brick building code, kept in RAM, saved on disk".** ✅ house walls built piece by piece with real window/door holes, sills, floor bands, cornice (facade.gd), cached in RAM and on disk with the save; market props made in code (prop_maker.gd: barrels, crates, carts, stalls...); pines with drooping crossed sprigs. Not done: stepped waterfalls (needs river rework), new house shapes (L-shapes, towers), the fountain's falling water.
+
 - **2026-12-14 (developer): 4K screenshots compared with AAA games, fix the gaps, keep the speed.** ✅ pines without white snow halos, softer crags (BUILDER 14), less striped cliffs, more aerial haze, dirtier walls (docs/screenshots/2026-12-14/art3_*). Still behind AAA (bigger jobs): flat pine cards close up, plain house shapes (flat windows, no depth), low-poly market props, stepped waterfalls.
 
 - **2026-12-14 (developer): "2 and 3":** a CPU speed pass for big towns, and graphics presets (Low / Medium / High / Ultra) for weaker PCs. ✅ presets + "Light and reflections" setting + house shadow boxes; High still ~45-50 fps in the biggest town on the dev PC.

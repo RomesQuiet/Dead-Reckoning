@@ -46,6 +46,7 @@ func run() -> void:
 	var rocky := _find(c, float(isl.radius) * 0.8, func(x: float, z: float, h: float, s: float) -> bool: return h > 10.0 and s > 0.5 and s < 0.9)
 	shots.append(["rocky", rocky + Vector2(-14, -10), rocky + Vector2(6, 4), 2.5])
 	shots.append(["house2", tp, tp, 1.7])
+	shots.append(["market", tp, tp, 1.7])
 	shots.append(["fountain", tp + dock_dir * 7.0 + dock_dir.orthogonal() * 3.0, tp, 1.7])
 	var peak := c
 	var top := -INF
@@ -78,6 +79,17 @@ func run() -> void:
 				var aim: Vector3 = h.global_transform * Vector3(0, 2.5, 0)
 				at = Vector2(front.x, front.z)
 				look = Vector2(aim.x, aim.z)
+		if s[0] == "market":  # in front of the stall nearest the square
+			gen.stream_props(tp, 100000)
+			await wait(30)
+			var st: Array = gen.find_children("*Stall*", "Node3D", true, false).filter(func(b: Node3D) -> bool: return b.is_inside_tree())
+			st.sort_custom(func(a: Node3D, b: Node3D) -> bool: return Vector2(a.global_position.x, a.global_position.z).distance_to(tp) < Vector2(b.global_position.x, b.global_position.z).distance_to(tp))
+			if not st.is_empty():
+				var sn: Node3D = st[0]
+				var fr: Vector3 = sn.global_transform * Vector3(1.5, 1.6, 5.5)
+				var am: Vector3 = sn.global_transform * Vector3(0, 1.0, 0)
+				at = Vector2(fr.x, fr.z)
+				look = Vector2(am.x, am.z)
 		if s[0] == "low_sun":
 			main.get_node("HUD/CheatConsole").run("time 18.6")
 		var gy := maxf(t.height(at.x, at.y), -0.4)

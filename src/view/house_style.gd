@@ -126,12 +126,12 @@ static func _window(b: Node3D, parent: Node3D, at: Vector3, yaw: float, shutter:
 		var abs_size := (turn * size).abs()
 		b._box(parent, abs_size, at + turn * offset, color, false)
 	piece.call(Vector3(1.1, 0.1, 0.12), Vector3(0, 0.55, 0.05), TRIM)
-	piece.call(Vector3(1.24, 0.12, 0.22), Vector3(0, -0.56, 0.1), TRIM)  # sill
-	piece.call(Vector3(0.05, 1.0, 0.05), Vector3(0, 0, 0.07), TRIM)
-	piece.call(Vector3(0.9, 0.05, 0.05), Vector3(0, 0.05, 0.07), TRIM)
+	# (the sill is stone now, facade.gd; the glass and its bars sit back in the hole)
+	piece.call(Vector3(0.05, 1.0, 0.05), Vector3(0, 0, -0.17), TRIM)
+	piece.call(Vector3(0.9, 0.05, 0.05), Vector3(0, 0.05, -0.17), TRIM)
 	var glass := func(size: Vector3, offset: Vector3) -> void:  # glazing: dark glass that mirrors the sky
 		b._box(parent, (turn * size).abs(), at + turn * offset, "#2a3038", false, "Glass")
-	glass.call(Vector3(0.92, 1.02, 0.03), Vector3(0, 0, 0.0))
+	glass.call(Vector3(0.92, 1.02, 0.03), Vector3(0, 0, -0.2))
 	for side in [-1.0, 1.0]:
 		piece.call(Vector3(0.1, 1.2, 0.12), Vector3(side * 0.5, 0, 0.05), TRIM)
 		piece.call(Vector3(0.42, 1.06, 0.07), Vector3(side * 0.78, 0, 0.06), shutter)

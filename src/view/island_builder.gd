@@ -159,12 +159,12 @@ func _house(p: Dictionary) -> void:
 		if float(p.get("step", 0.0)) > 0.0:  # ...and a ramp from the door down to the street
 			var drop: float = p.step
 			_ramp(body, body, Vector3(0, -drop, half.z + drop * 2.4), Vector3(0, 0.1, half.z), DOOR.x + 0.6, "#7d7466")  # up to the floor's top
-		_box(body, Vector3(size.x, room, WALL), Vector3(0, rh, -half.z + WALL / 2.0), p.color, true, wall)  # back
+		_wall_box(body, Vector3(size.x, room, WALL), Vector3(0, rh, -half.z + WALL / 2.0))  # back
 		for side in [-1, 1]:
-			_box(body, Vector3(WALL, room, size.z), Vector3(side * (half.x - WALL / 2.0), rh, 0), p.color, true, wall)
+			_wall_box(body, Vector3(WALL, room, size.z), Vector3(side * (half.x - WALL / 2.0), rh, 0))
 			var w := (size.x - DOOR.x) / 2.0  # front, either side of the door
-			_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0), p.color, true, wall)
-		_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true, wall)  # over the door
+			_wall_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0))
+		_wall_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0))  # over the door
 		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
 		var ramp_x := -half.x + WALL + RAMP_W / 2.0
 		var well := WALL + RAMP_W + 0.1  # the stairwell: the strip along the left wall, open in every upper floor
@@ -177,11 +177,25 @@ func _house(p: Dictionary) -> void:
 			var base := FLOOR_H * f
 			var h := FLOOR_H if f < floors - 1 else size.y - base
 			_box(storey, Vector3(size.x - well, 0.2, size.z), Vector3(well / 2.0, base - 0.1, 0), "#7a5a3a", true, "", body)  # its floor
-			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, -half.z + WALL / 2.0), p.color, true, wall, body)
-			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), p.color, true, wall, body)
+			_wall_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, -half.z + WALL / 2.0), body)
+			_wall_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), body)
 			for side in [-1, 1]:
-				_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), p.color, true, wall, body)
-				_box(storey, Vector3(size.x + 0.16, 0.22, size.z + 0.16), Vector3(0, base, 0), "#5c3a1e", false)  # a timber band: count the storeys
+				_wall_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), body)
+				pass  # (the floors are marked by the stone band of facade.gd now)
+		for f in floors:  # the walls you see: built piece by piece round their doors and windows (facade.gd)
+			var holder: Node3D = body if f == 0 else body.get_node("Storey%d" % f)
+			var arr: Dictionary = Facade.arrays(p, WALL, FLOOR_H, DOOR, f)
+			var fm := ArrayMesh.new()
+			if not arr.wall.is_empty():
+				fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr.wall)
+				fm.surface_set_material(fm.get_surface_count() - 1, _material(p.color, wall))
+			if not arr.stone.is_empty():
+				fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr.stone)
+				fm.surface_set_material(fm.get_surface_count() - 1, _material("#9a9286", "Stone"))
+			var fi := MeshInstance3D.new()
+			fi.name = "Facade"
+			fi.mesh = fm
+			holder.add_child(fi)
 		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
 		body.add_child(top)
@@ -669,6 +683,7 @@ func _share(res: Resource) -> Resource:
 	return _shared[key]
 
 
+const Facade := preload("res://src/view/facade.gd")
 const PROP_SHADER := preload("res://src/view/prop.gdshader")
 ## Wood browns (docks, floors, posts, trunks) get planks unless a texture is named.
 const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
@@ -708,3 +723,10 @@ func _material(color: String, tex := "") -> ShaderMaterial:
 			m.set_shader_parameter("metal", 0.85)
 		_materials[key] = m
 	return _materials[key]
+
+
+## A wall you bump into but don't see (its look is facade.gd's, with real holes for the windows).
+func _wall_box(parent: Node3D, size: Vector3, offset: Vector3, shape_parent: Node3D = null) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	_shape(shape_parent if shape_parent else parent, shape, offset)

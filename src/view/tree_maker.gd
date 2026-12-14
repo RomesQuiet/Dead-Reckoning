@@ -210,7 +210,8 @@ static func _conifer(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -
 				var wid := len * (row.size.y / row.size.x) * 1.3
 				var d2 := (dir + Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.15, 0.1), rng.randf_range(-0.25, 0.25))).normalized()
 				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, 0.0)
-				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, PI * 0.5)
+				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, PI * 0.34)
+				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, PI * 0.67)  # three crossed planes: full from any side
 	for k in 3:  # the leader
 		b.sprig(Vector3(0, h * 0.94, 0), Vector3(rng.randf_range(-0.1, 0.1), 1, rng.randf_range(-0.1, 0.1)).normalized(), 1.4, 0.5, rng, 1.0, NEEDLE_ROWS[0], float(k) * 1.05)
 	b.crown_axis(h)
@@ -387,8 +388,14 @@ class Builder:
 		var side := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized().rotated(d, roll)
 		var a := p - side * width * 0.5
 		var b2 := p + side * width * 0.5
-		# u runs right -> left along the sprig, so the base (right edge) sits at p
-		_quad_uv(a, b2, b2 + d * length, a + d * length, [Vector2(row.end.x, row.position.y), Vector2(row.end.x, row.end.y), Vector2(row.position.x, row.end.y), Vector2(row.position.x, row.position.y)], w, ph)
+		# u runs right -> left along the sprig, so the base (right edge) sits at p. Two pieces: the outer half droops
+		# (a real branch tip hangs under its own weight; a straight card read as a flat paddle).
+		var um := (row.position.x + row.end.x) * 0.5
+		var tip := (d + Vector3(0, -0.55, 0)).normalized()
+		var ma := a + d * length * 0.5
+		var mb := b2 + d * length * 0.5
+		_quad_uv(a, b2, mb, ma, [Vector2(row.end.x, row.position.y), Vector2(row.end.x, row.end.y), Vector2(um, row.end.y), Vector2(um, row.position.y)], w * 0.8, ph)
+		_quad_uv(ma, mb, mb + tip * length * 0.5, ma + tip * length * 0.5, [Vector2(um, row.position.y), Vector2(um, row.end.y), Vector2(row.position.x, row.end.y), Vector2(row.position.x, row.position.y)], w, ph)
 
 	## A drooping palm frond from `top`, toward `yaw`, starting `rise` radians above level, `length` long.
 	func frond(top: Vector3, yaw: float, rise: float, length: float, width: float, rng: RandomNumberGenerator) -> void:
