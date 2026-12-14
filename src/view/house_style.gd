@@ -45,25 +45,9 @@ static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 	var framed := not flat and _roll(p, "frame", 5) < 2
 	var shutter: String = SHUTTERS[_roll(p, "shutter", SHUTTERS.size())]
 
-	_stonework(b, body, half)
+	# (windows, timber framing, corner stones, sills, bands, cornices: the facade kit builds them, facade.gd, from the
+	# house's seed; here only the door, the roof and the bigger pieces)
 	_door(b, body, half, shutter)
-	for f in floors:
-		var storey: Node3D = body if f == 0 else body.get_node_or_null("Storey%d" % f)
-		if storey == null:
-			continue
-		var base: float = b.FLOOR_H * f
-		var high: float = minf(b.FLOOR_H, size.y - base)
-		if framed:
-			_timber(b, storey, half, base, high, f)
-		var y := base + minf(1.6, high - 0.9)
-		var front_x: float = (b.DOOR.x / 2.0 + half.x) / 2.0
-		for side in [-1.0, 1.0]:
-			_window(b, storey, Vector3(side * front_x, y, half.z), 0.0, shutter)
-			if size.z >= 5.0:
-				_window(b, storey, Vector3(side * half.x, y, 0.0), side * PI / 2.0, shutter)
-				SkyView.pane(storey, Vector3(0.06, 1.0, 0.9), Vector3(side * (half.x + 0.02), y, 0.0))
-			_window(b, storey, Vector3(side * size.x * 0.25, y, -half.z), PI, shutter)
-			SkyView.pane(storey, Vector3(0.9, 1.0, 0.06), Vector3(side * size.x * 0.25, y, -half.z - 0.02))
 	if floors > 1 and _roll(p, "balcony", 3) == 0:
 		_balcony(b, body.get_node("Storey1"), half, b.FLOOR_H)
 

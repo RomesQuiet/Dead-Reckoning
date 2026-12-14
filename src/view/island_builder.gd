@@ -186,12 +186,17 @@ func _house(p: Dictionary) -> void:
 			var holder: Node3D = body if f == 0 else body.get_node("Storey%d" % f)
 			var arr: Dictionary = Facade.arrays(p, WALL, FLOOR_H, DOOR, f)
 			var fm := ArrayMesh.new()
-			if not arr.wall.is_empty():
-				fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr.wall)
-				fm.surface_set_material(fm.get_surface_count() - 1, _material(p.color, wall))
-			if not arr.stone.is_empty():
-				fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr.stone)
-				fm.surface_set_material(fm.get_surface_count() - 1, _material("#9a9286", "Stone"))
+			var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
+			var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
+				"paint": _material(paint, "Planks037A"), "glass": _material("#2a3038", "Glass"), "iron": _material("#2e2a26")}
+			for s: String in mats:
+				if arr.has(s) and not (arr[s] as Array).is_empty():
+					fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr[s])
+					fm.surface_set_material(fm.get_surface_count() - 1, mats[s])
+			for pane: Array in arr.get("panes", []):  # what glows at night behind each window (sky.gd)
+				var nrm: Vector3 = pane[1]
+				var sz := Vector3(float(pane[2]), float(pane[3]), 0.03) if absf(nrm.z) > 0.5 else Vector3(0.03, float(pane[3]), float(pane[2]))
+				SkyView.pane(holder, sz * 0.95, pane[0])
 			var fi := MeshInstance3D.new()
 			fi.name = "Facade"
 			fi.mesh = fm

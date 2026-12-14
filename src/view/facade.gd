@@ -1,91 +1,160 @@
 extends RefCounted
-## House walls built piece by piece in code (developer, 2026-12-14: "procedurally generated architecture... brick
-## building code, stored in RAM and on disk when saved"). Each wall face is laid out around its openings (the door and
-## every window house_style.gd places): the wall surface is cut into panels round the holes, each hole gets its four
-## deep sides (reveals) through the wall's thickness, the inside face too; stone sills under the windows, a stone band
-## at every floor, a stepped cornice under the roof (the stone foot is house_style.gd's). One mesh per house, two surfaces (wall,
-## stone), kept in memory and written to disk with the save (building_cache.gd) so a town is never worked out twice.
-## Looks only: the walls you bump into are still the plain boxes (island_builder._house).
+## Houses assembled from parts made in code, by a grammar driven by the house's seed (developer, 2026-12-14: "code built
+## parts, and through a script generate a building through the seed"; "brick building code, stored in RAM and on disk").
+##
+## The grammar (house level, from the name): a STYLE (plain, classical, timber, townhouse, arid), how wide a bay is, and
+## per floor which kind of window. Each face of each floor is split into bays; the front is symmetric round the door.
+## The PARTS are code that makes geometry in the face's own frame (u across, v up, w out of the wall): wall panels cut
+## round the holes, reveals through the wall, windows (plain, arched, double, tall with a little iron balcony, small),
+## frames, glazing bars, glass, shutters, stone sills, lintels and keystones, arches, pilasters, quoins, timber posts,
+## rails and braces, a rusticated ground floor, floor bands, cornices with dentils, beam ends. One mesh per floor
+## (player.gd hides the floors above you indoors); surfaces: wall, stone, wood, paint (shutters), glass, iron. Kept in
+## memory and on disk with the save (building_cache.gd). Looks only: the walls you bump into are boxes
+## (island_builder._wall_box); the door stays house_style.gd's (its frame and the door that swings).
 
 const Cache := preload("res://src/view/building_cache.gd")
-const WIN := Vector2(0.92, 1.04)  ## a window's hole (house_style's glass)
-const SILL := 0.07
+const STYLES := ["plain", "plain", "classical", "timber", "townhouse"]
+const SURFACES := ["wall", "stone", "wood", "paint", "glass", "iron"]
 
-var wall := SurfaceTool.new()
-var stone := SurfaceTool.new()
-var _n_wall := 0
-var _n_stone := 0
+var style := "plain"
+var bay_w := 2.4
+var shutters := true
+var quoins := true
+var rows: Array = []  ## per floor: window kind
+var panes: Array = []  ## [position, outward normal, width, height] of every glass (it glows at night)
+var _door := Vector2(1.6, 2.4)
 
 
-## The mesh arrays for house p (dictionary as in world.props): {"wall": arrays, "stone": arrays}. From the cache when
-## this house was worked out before.
+## Everything for floor `floor` of house p: {surface name: mesh arrays, ..., "panes": [...]}. From the cache when this
+## house was worked out before.
 static func arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, floor: int) -> Dictionary:
 	var key := "%s|%s|%s|%d|%d" % [p.get("name", ""), str(p.size), p.get("roof_style", ""), int(p.get("floors", 1)), floor]
 	var kept: Variant = Cache.fetch(key)
 	if kept is Dictionary:
 		return kept
 	var f := new()
-	f._build(p, wall_t, floor_h, door, floor)
-	var out := {"wall": f._commit(f.wall, f._n_wall), "stone": f._commit(f.stone, f._n_stone)}
+	f._grammar(p)
+	f._door = door
+	f._build(p, wall_t, floor_h, floor)
+	var out := {"panes": f.panes}
+	for s: String in SURFACES:
+		out[s] = f._commit(s)
 	Cache.keep(key, out)
 	return out
 
 
-func _init() -> void:
-	wall.begin(Mesh.PRIMITIVE_TRIANGLES)
-	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
+## The style the grammar picks for this house (house_style.gd asks, to fit its own pieces).
+static func style_of(p: Dictionary) -> String:
+	var f := new()
+	f._grammar(p)
+	return f.style
 
 
-func _commit(st: SurfaceTool, n: int) -> Array:
-	if n == 0:
-		return []
-	st.generate_normals()
-	return st.commit_to_arrays()
+## The house's own choices, from its name (the same name always builds the same house).
+func _grammar(p: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([String(p.get("name", "")), "facade"])
+	style = "arid" if p.get("roof_style", "pitched") == "flat" else STYLES[rng.randi() % STYLES.size()]
+	bay_w = rng.randf_range(2.1, 3.0)
+	shutters = style in ["plain", "timber"] and rng.randf() < 0.8
+	quoins = style in ["plain", "classical", "townhouse"] and rng.randf() < 0.75
+	var floors := maxi(int(p.get("floors", 1)), 1)
+	var upper: Array = {"plain": ["plain", "plain", "double"], "classical": ["arched", "plain"], "timber": ["small", "plain", "double"],
+		"townhouse": ["tall", "tall", "double"], "arid": ["small", "arched"]}[style]
+	var ground: Array = {"plain": ["plain", "double"], "classical": ["arched"], "timber": ["plain", "small"], "townhouse": ["arched", "double"], "arid": ["small", "arched"]}[style]
+	var top_kind: String = upper[rng.randi() % upper.size()]
+	for f in floors:
+		var kinds: Array = ground if f == 0 else upper
+		var k: String = kinds[rng.randi() % kinds.size()]
+		if f == floors - 1 and f > 0 and rng.randf() < 0.35:
+			k = "small"  # an attic floor: low windows
+		elif f > 0 and rng.randf() < 0.6:
+			k = top_kind  # upper floors mostly alike
+		rows.append(k)
 
 
-func _build(p: Dictionary, t: float, floor_h: float, door: Vector2, only: int) -> void:
+## Bays across a face `width` wide: their centres (u), symmetric about the middle; an odd count when there is a door.
+func _bays(width: float, odd: bool) -> Array:
+	var n := maxi(int(round(width / bay_w)), 1)
+	if odd and n % 2 == 0:
+		n += 1 if width / (n + 1) > 1.9 else -1
+	n = maxi(n, 1)
+	var w := width / n
+	var out := []
+	for i in n:
+		out.append(-width / 2.0 + w * (i + 0.5))
+	return out
+
+
+# ------------------------------------------------------------------------------------------------- the house
+
+
+func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var half := size / 2.0
 	var floors := maxi(int(p.get("floors", 1)), 1)
-	for f in floors:
-		if f != only:
-			continue  # (one floor per mesh: player.gd hides the floors above you indoors)
-		var base := floor_h * f
-		var high := (size.y if floors <= 1 else floor_h) if f == 0 else (floor_h if f < floors - 1 else size.y - base)
-		var y := base + minf(1.6, high - 0.9)  # window middles, as house_style.gd
-		var front_x: float = (door.x / 2.0 + half.x) / 2.0
-		var front: Array = [Rect2(-front_x - WIN.x / 2.0, y - WIN.y / 2.0, WIN.x, WIN.y), Rect2(front_x - WIN.x / 2.0, y - WIN.y / 2.0, WIN.x, WIN.y)]
-		if f == 0:
-			front.append(Rect2(-door.x / 2.0, 0.0, door.x, door.y))
-		var back: Array = [Rect2(-size.x * 0.25 - WIN.x / 2.0, y - WIN.y / 2.0, WIN.x, WIN.y), Rect2(size.x * 0.25 - WIN.x / 2.0, y - WIN.y / 2.0, WIN.x, WIN.y)]
-		var side: Array = [Rect2(-WIN.x / 2.0, y - WIN.y / 2.0, WIN.x, WIN.y)] if size.z >= 5.0 else []
-		# each face: (centre of the face, outward normal, across direction, width)
-		_face(Vector3(0, 0, half.z), Vector3(0, 0, 1), Vector3(1, 0, 0), size.x, base, high, front, t)
-		_face(Vector3(0, 0, -half.z), Vector3(0, 0, -1), Vector3(-1, 0, 0), size.x, base, high, _mirror(back), t)
-		_face(Vector3(half.x, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, -1), size.z, base, high, side, t)
-		_face(Vector3(-half.x, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), size.z, base, high, side, t)
-		for r: Rect2 in front:
-			if r.size.x < 1.2:
-				_sill(Vector3(0, 0, half.z), Vector3(0, 0, 1), Vector3(1, 0, 0), r)
-		for r: Rect2 in _mirror(back):
-			_sill(Vector3(0, 0, -half.z), Vector3(0, 0, -1), Vector3(-1, 0, 0), r)
-		for r: Rect2 in side:
-			_sill(Vector3(half.x, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, -1), r)
-			_sill(Vector3(-half.x, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), r)
-		if f > 0:  # a stone band marks every floor
-			_band(half, base - 0.1, 0.2, 0.07)
-	if only == floors - 1:
-		_band(half, size.y - 0.35, 0.18, 0.1)  # cornice: two steps under the eaves
-		_band(half, size.y - 0.17, 0.17, 0.2)
+	var f := only
+	var base := floor_h * f
+	var high := (size.y if floors <= 1 else floor_h) if f == 0 else (floor_h if f < floors - 1 else size.y - base)
+	var balcony := floors > 1 and posmod(hash([String(p.get("name", "House")), "balcony"]), 3) == 0  # (house_style's)
+	var faces := [  # centre, outward normal, across, width, has the door
+		[Vector3(0, 0, half.z), Vector3(0, 0, 1), Vector3(1, 0, 0), size.x, true],
+		[Vector3(0, 0, -half.z), Vector3(0, 0, -1), Vector3(-1, 0, 0), size.x, false],
+		[Vector3(half.x, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, -1), size.z, false],
+		[Vector3(-half.x, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), size.z, false],
+	]
+	for face: Array in faces:
+		var fr := Frame.new(face[0], face[1], face[2], float(face[3]))
+		var front: bool = face[4]
+		var bays := _bays(fr.width, front)
+		var parts: Array = []  # [kind, Rect2 hole]
+		for i in bays.size():
+			var u: float = bays[i]
+			var kind: String = rows[f]
+			if front and f == 0 and absf(u) < 0.01:
+				parts.append(["door", Rect2(-_door.x / 2.0, base, _door.x, _door.y)])
+				continue
+			if front and f == 1 and balcony and absf(u) < 0.01:
+				kind = "tall"  # the door onto house_style's balcony
+			if not front and fr.width < 4.5 and bays.size() == 1 and f == 0 and style != "timber":
+				kind = "small"
+			var room := fr.width / bays.size()
+			var hole := _hole(kind, u, base, high)
+			if hole.size.x + 0.5 > room or hole.end.y > base + high - 0.25:
+				continue  # (no room: a blank bay)
+			parts.append([kind, hole])
+		var holes: Array = parts.map(func(x: Array) -> Rect2: return x[1])
+		_panels(fr, base, high, holes, t)
+		for x: Array in parts:
+			_reveal(fr, x[1], t)
+			if x[0] != "door":
+				_window(fr, String(x[0]), x[1])
+		_dress_face(fr, bays, base, high, f, floors, front, parts)
+	if f > 0:
+		_band(half, base - 0.1, 0.2, 0.07)  # a stone band at every floor
+	if f == floors - 1:
+		_cornice(half, size.y)
+	if f == 0:
+		_band(half, 0.0, 0.5, 0.05)  # the plinth
 
 
-func _mirror(list: Array) -> Array:
-	return list.map(func(r: Rect2) -> Rect2: return Rect2(-r.end.x, r.position.y, r.size.x, r.size.y))
+## The hole a window kind needs in a bay at u.
+func _hole(kind: String, u: float, base: float, high: float) -> Rect2:
+	match kind:
+		"tall":
+			return Rect2(u - 0.5, base + 0.3, 1.0, minf(2.2, high - 0.6))
+		"double":
+			return Rect2(u - 0.65, base + 0.95, 1.3, 1.15)
+		"arched":
+			return Rect2(u - 0.5, base + 0.85, 1.0, 1.3)
+		"small":
+			return Rect2(u - 0.35, base + 1.25, 0.7, 0.7)
+	return Rect2(u - 0.46, base + 1.0, 0.92, 1.1)  # plain
 
 
-## One wall face: panels round the holes (outside and inside), and the reveals of each hole.
-func _face(c: Vector3, n: Vector3, a: Vector3, width: float, base: float, high: float, holes: Array, t: float) -> void:
-	var w := width / 2.0
+## Wall panels round the holes (outside and inside), cut on a grid of the holes' edges.
+func _panels(fr: Frame, base: float, high: float, holes: Array, t: float) -> void:
+	var w := fr.width / 2.0
 	var xs := [-w, w]
 	var ys := [base, base + high]
 	for r: Rect2 in holes:
@@ -109,57 +178,298 @@ func _face(c: Vector3, n: Vector3, a: Vector3, width: float, base: float, high: 
 					break
 			if open:
 				continue
-			# outside, then inside (t in, facing in; the side walls' inside stops short of the front and back walls)
-			_quad(wall, c + a * x0 + Vector3(0, y0, 0), c + a * x1 + Vector3(0, y0, 0), c + a * x1 + Vector3(0, y1, 0), c + a * x0 + Vector3(0, y1, 0), n)
-			var ci := c - n * t
-			_quad(wall, ci + a * x1 + Vector3(0, y0, 0), ci + a * x0 + Vector3(0, y0, 0), ci + a * x0 + Vector3(0, y1, 0), ci + a * x1 + Vector3(0, y1, 0), -n)
-	for r: Rect2 in holes:  # the deep sides of each hole
-		var p0 := c + a * r.position.x + Vector3(0, r.position.y, 0)
-		var p1 := c + a * r.end.x + Vector3(0, r.position.y, 0)
-		var p2 := c + a * r.end.x + Vector3(0, r.end.y, 0)
-		var p3 := c + a * r.position.x + Vector3(0, r.end.y, 0)
-		var d := -n * t
-		_quad(wall, p0, p0 + d, p1 + d, p1, Vector3.UP)          # bottom
-		_quad(wall, p2, p2 + d, p3 + d, p3, Vector3.DOWN)        # top
-		_quad(wall, p3, p3 + d, p0 + d, p0, a)                   # left side (faces across)
-		_quad(wall, p1, p1 + d, p2 + d, p2, -a)                  # right side
+			_quad("wall", fr.p(x0, y0, 0), fr.p(x1, y0, 0), fr.p(x1, y1, 0), fr.p(x0, y1, 0), fr.n)
+			_quad("wall", fr.p(x1, y0, -t), fr.p(x0, y0, -t), fr.p(x0, y1, -t), fr.p(x1, y1, -t), -fr.n)
 
 
-## A stone sill under a window: a slab sticking out of the wall.
-func _sill(c: Vector3, n: Vector3, a: Vector3, r: Rect2) -> void:
-	var lo := c + a * (r.position.x - 0.1) + Vector3(0, r.position.y - SILL, 0)
-	_slab(stone, lo, a * (r.size.x + 0.2), Vector3(0, SILL, 0), n * 0.14)
+## A hole's four sides through the wall.
+func _reveal(fr: Frame, r: Rect2, t: float) -> void:
+	var u0 := r.position.x
+	var u1 := r.end.x
+	var v0 := r.position.y
+	var v1 := r.end.y
+	_quad("wall", fr.p(u0, v0, 0), fr.p(u0, v0, -t), fr.p(u1, v0, -t), fr.p(u1, v0, 0), Vector3.UP)
+	_quad("wall", fr.p(u1, v1, 0), fr.p(u1, v1, -t), fr.p(u0, v1, -t), fr.p(u0, v1, 0), Vector3.DOWN)
+	_quad("wall", fr.p(u0, v1, 0), fr.p(u0, v1, -t), fr.p(u0, v0, -t), fr.p(u0, v0, 0), fr.a)
+	_quad("wall", fr.p(u1, v0, 0), fr.p(u1, v0, -t), fr.p(u1, v1, -t), fr.p(u1, v1, 0), -fr.a)
+
+
+# ------------------------------------------------------------------------------------------------- the parts
+
+
+## A window in its hole: frame, glass set back, glazing bars, sill, and what its kind and the style add.
+func _window(fr: Frame, kind: String, r: Rect2) -> void:
+	var u0 := r.position.x
+	var u1 := r.end.x
+	var v0 := r.position.y
+	var v1 := r.end.y
+	var mid := (u0 + u1) / 2.0
+	var g := -0.17  # the glass, set back in the wall
+	_box(fr, "glass", u0, u1, v0, v1, g - 0.02, g)
+	panes.append([fr.p(mid, (v0 + v1) / 2.0, g - 0.03), fr.n, r.size.x, r.size.y])
+	var fw := 0.06  # the frame inside the hole
+	_box(fr, "wood", u0, u1, v0, v0 + fw, g, g + 0.05)
+	_box(fr, "wood", u0, u1, v1 - fw, v1, g, g + 0.05)
+	_box(fr, "wood", u0, u0 + fw, v0, v1, g, g + 0.05)
+	_box(fr, "wood", u1 - fw, u1, v0, v1, g, g + 0.05)
+	if kind == "double":  # a stone mullion splits it
+		_box(fr, "stone", mid - 0.07, mid + 0.07, v0, v1, -0.3, 0.02)
+		_box(fr, "wood", (u0 + mid) / 2.0 - 0.02, (u0 + mid) / 2.0 + 0.02, v0, v1, g, g + 0.04)
+		_box(fr, "wood", (u1 + mid) / 2.0 - 0.02, (u1 + mid) / 2.0 + 0.02, v0, v1, g, g + 0.04)
+	else:  # glazing bars: a cross (small panes)
+		_box(fr, "wood", mid - 0.02, mid + 0.02, v0, v1, g, g + 0.04)
+		var rows_n := 2 if r.size.y < 1.5 else 3
+		for k in range(1, rows_n):
+			var y := lerpf(v0, v1, float(k) / rows_n)
+			_box(fr, "wood", u0, u1, y - 0.02, y + 0.02, g, g + 0.04)
+	# sill
+	if style == "timber":
+		_box(fr, "wood", u0 - 0.08, u1 + 0.08, v0 - 0.08, v0, 0.0, 0.12)
+	else:
+		_box(fr, "stone", u0 - 0.1, u1 + 0.1, v0 - 0.09, v0, 0.0, 0.15)
+	# head
+	if kind == "arched":
+		_arch(fr, mid, v1, r.size.x / 2.0 + 0.04, r.size.x / 2.0 + 0.24, 0.0, 0.07)
+		_box(fr, "stone", mid - 0.09, mid + 0.09, v1 + r.size.x / 2.0 + 0.02, v1 + r.size.x / 2.0 + 0.28, 0.0, 0.1)  # keystone
+	elif style == "classical" or style == "townhouse":
+		_box(fr, "stone", u0 - 0.12, u1 + 0.12, v1, v1 + 0.16, 0.0, 0.07)  # lintel
+		if style == "classical":
+			_box(fr, "stone", mid - 0.08, mid + 0.08, v1, v1 + 0.24, 0.0, 0.1)
+			_box(fr, "stone", u0 - 0.2, u1 + 0.2, v1 + 0.24, v1 + 0.32, 0.0, 0.14)  # a little cornice over it
+	elif style == "arid":
+		_box(fr, "wood", u0 - 0.15, u1 + 0.15, v1, v1 + 0.12, 0.0, 0.1)  # a wooden lintel
+	else:
+		_box(fr, "wood", u0 - 0.05, u1 + 0.05, v1, v1 + 0.08, 0.0, 0.05)
+	if kind == "tall":  # a small iron balcony
+		_box(fr, "stone", u0 - 0.15, u1 + 0.15, v0 - 0.1, v0, 0.0, 0.4)
+		_box(fr, "iron", u0 - 0.12, u1 + 0.12, v0 + 0.85, v0 + 0.9, 0.34, 0.38)
+		var bars := int(r.size.x / 0.14)
+		for k in bars + 1:
+			var x := lerpf(u0 - 0.1, u1 + 0.1, float(k) / bars)
+			_box(fr, "iron", x - 0.012, x + 0.012, v0, v0 + 0.88, 0.34, 0.37)
+	if shutters and kind != "double" and kind != "tall":  # shutters thrown back against the wall
+		var sw := r.size.x / 2.0 + 0.04
+		_box(fr, "paint", u0 - sw - 0.03, u0 - 0.03, v0, v1, 0.0, 0.04)
+		_box(fr, "paint", u1 + 0.03, u1 + sw + 0.03, v0, v1, 0.0, 0.04)
+		for x: float in [u0 - sw / 2.0 - 0.03, u1 + sw / 2.0 + 0.03]:  # their boards' battens
+			_box(fr, "paint", x - sw / 2.0, x + sw / 2.0, v0 + 0.2, v0 + 0.26, 0.04, 0.055)
+			_box(fr, "paint", x - sw / 2.0, x + sw / 2.0, v1 - 0.26, v1 - 0.2, 0.04, 0.055)
+
+
+## The style's dress for one face of one floor: pilasters, timber, quoins, rustication, beam ends.
+func _dress_face(fr: Frame, bays: Array, base: float, high: float, f: int, floors: int, front: bool, parts: Array) -> void:
+	var w := fr.width / 2.0
+	var edges := []  # between the bays
+	for i in range(1, bays.size()):
+		edges.append((float(bays[i - 1]) + float(bays[i])) / 2.0)
+	match style:
+		"classical":
+			for x: float in edges:  # pilasters between the bays, with a base and a capital
+				if f == 0 and front and absf(x) < _door.x / 2.0 + 0.2:
+					continue
+				_box(fr, "stone", x - 0.16, x + 0.16, base, base + high, 0.0, 0.08)
+				_box(fr, "stone", x - 0.22, x + 0.22, base, base + 0.3, 0.0, 0.12)
+				_box(fr, "stone", x - 0.22, x + 0.22, base + high - 0.22, base + high, 0.0, 0.12)
+			if f == 0:  # a rusticated ground floor: stone courses
+				var y := base + 0.5
+				while y < base + high - 0.3:
+					_box(fr, "stone", -w, w, y, y + 0.04, 0.0, 0.03)
+					y += 0.42
+		"timber":
+			if f > 0 or floors == 1:  # timber framing on the upper floors (or the only one)
+				var posts := [-w + 0.08, w - 0.08] + edges
+				for x: float in posts:
+					_box(fr, "wood", x - 0.09, x + 0.09, base, base + high, 0.0, 0.05)
+				_box(fr, "wood", -w, w, base + high - 0.18, base + high, 0.0, 0.05)  # the top rail
+				_box(fr, "wood", -w, w, base + 0.85, base + 0.95, 0.0, 0.05)  # under the windows
+				var all := [-w] + edges + [w]
+				for i in all.size() - 1:  # a brace in each bay without a window
+					var a: float = all[i]
+					var b: float = all[i + 1]
+					var busy := false
+					for x: Array in parts:
+						var r: Rect2 = x[1]
+						if r.position.x < b and r.end.x > a:
+							busy = true
+					if not busy:
+						_beam(fr, a + 0.15, base + 0.95, b - 0.15, base + high - 0.2, 0.14)
+						_beam(fr, a + 0.15, base + high - 0.2, b - 0.15, base + 0.95, 0.14)
+		"townhouse":
+			if f == 0:
+				_box(fr, "stone", -w, w, base, base + high, 0.0, 0.025)  # a stone ground floor
+		"arid":
+			if f == floors - 1:  # beam ends (vigas) poking out under the roof
+				var x := -w + 0.5
+				while x < w - 0.3:
+					_box(fr, "wood", x - 0.09, x + 0.09, base + high - 0.55, base + high - 0.37, 0.0, 0.45)
+					x += 0.9
+	if quoins:  # corner stones up both edges, long and short
+		var y := base
+		var k := 0
+		while y < base + high - 0.05:
+			var len := 0.55 if k % 2 == 0 else 0.32
+			var top := minf(y + 0.3, base + high)
+			_box(fr, "stone", -w, -w + len, y, top, 0.0, 0.05)
+			_box(fr, "stone", w - len, w, y, top, 0.0, 0.05)
+			y = top + 0.04
+			k += 1
+
+
+## The cornice under the eaves: steps, and dentils on the grander styles.
+func _cornice(half: Vector3, top: float) -> void:
+	match style:
+		"classical", "townhouse":
+			_band(half, top - 0.5, 0.12, 0.08)
+			_band(half, top - 0.3, 0.3, 0.22)
+			for fr: Frame in _frames(half):  # dentils: a row of small blocks
+				var x := -fr.width / 2.0 + 0.15
+				while x < fr.width / 2.0 - 0.1:
+					_box(fr, "stone", x, x + 0.1, top - 0.38, top - 0.3, 0.0, 0.16)
+					x += 0.22
+		"timber":
+			_band(half, top - 0.2, 0.2, 0.06)
+		"arid":
+			pass
+		_:
+			_band(half, top - 0.35, 0.18, 0.1)
+			_band(half, top - 0.17, 0.17, 0.2)
+
+
+func _frames(half: Vector3) -> Array:
+	return [Frame.new(Vector3(0, 0, half.z), Vector3(0, 0, 1), Vector3(1, 0, 0), half.x * 2.0),
+		Frame.new(Vector3(0, 0, -half.z), Vector3(0, 0, -1), Vector3(-1, 0, 0), half.x * 2.0),
+		Frame.new(Vector3(half.x, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, -1), half.z * 2.0),
+		Frame.new(Vector3(-half.x, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), half.z * 2.0)]
+
+
+# ------------------------------------------------------------------------------------------------- geometry
+
+
+## A face's own frame: p(u, v, w) = centre + across * u + up * v + out * w.
+class Frame:
+	var c: Vector3
+	var n: Vector3
+	var a: Vector3
+	var width: float
+
+	func _init(centre: Vector3, out: Vector3, across: Vector3, w: float) -> void:
+		c = centre
+		n = out
+		a = across
+		width = w
+
+	func p(u: float, v: float, w: float) -> Vector3:
+		return c + a * u + Vector3(0, v, 0) + n * w
+
+
+## A block standing out of the face (its back, in the wall, is not drawn).
+func _box(fr: Frame, s: String, u0: float, u1: float, v0: float, v1: float, w0: float, w1: float) -> void:
+	_quad(s, fr.p(u0, v0, w1), fr.p(u1, v0, w1), fr.p(u1, v1, w1), fr.p(u0, v1, w1), fr.n)
+	_quad(s, fr.p(u0, v1, w0), fr.p(u0, v1, w1), fr.p(u1, v1, w1), fr.p(u1, v1, w0), Vector3.UP)
+	_quad(s, fr.p(u1, v0, w0), fr.p(u1, v0, w1), fr.p(u0, v0, w1), fr.p(u0, v0, w0), Vector3.DOWN)
+	_quad(s, fr.p(u0, v0, w0), fr.p(u0, v0, w1), fr.p(u0, v1, w1), fr.p(u0, v1, w0), -fr.a)
+	_quad(s, fr.p(u1, v1, w0), fr.p(u1, v1, w1), fr.p(u1, v0, w1), fr.p(u1, v0, w0), fr.a)
+
+
+## A half-ring of stone over a window (an arch): centre (u, v), radii r0..r1, standing out w0..w1; the wall fills it.
+func _arch(fr: Frame, u: float, v: float, r0: float, r1: float, w0: float, w1: float) -> void:
+	const SEG := 12
+	var centre := fr.p(u, v, w1)
+	for k in SEG:
+		var a0 := PI * float(k) / SEG
+		var a1 := PI * float(k + 1) / SEG
+		var i0 := fr.p(u + cos(a0) * r0, v + sin(a0) * r0, w1)
+		var i1 := fr.p(u + cos(a1) * r0, v + sin(a1) * r0, w1)
+		var o0 := fr.p(u + cos(a0) * r1, v + sin(a0) * r1, w1)
+		var o1 := fr.p(u + cos(a1) * r1, v + sin(a1) * r1, w1)
+		_quad("stone", i0, o0, o1, i1, fr.n)
+		var b0 := fr.p(u + cos(a0) * r1, v + sin(a0) * r1, w0)
+		var b1 := fr.p(u + cos(a1) * r1, v + sin(a1) * r1, w0)
+		_quad("stone", o0, b0, b1, o1, ((o0 + o1) * 0.5 - centre).normalized())  # its outer edge
+		_tri("wall", fr.p(u, v, 0.005), fr.p(u + cos(a0) * r0, v + sin(a0) * r0, 0.005), fr.p(u + cos(a1) * r0, v + sin(a1) * r0, 0.005), fr.n)
+
+
+## A timber beam lying in the face from (u0, v0) to (u1, v1), `width` across.
+func _beam(fr: Frame, u0: float, v0: float, u1: float, v1: float, width: float) -> void:
+	var d := Vector2(u1 - u0, v1 - v0).normalized()
+	var s := Vector2(-d.y, d.x) * width / 2.0
+	_quad("wood", fr.p(u0 - s.x, v0 - s.y, 0.05), fr.p(u1 - s.x, v1 - s.y, 0.05), fr.p(u1 + s.x, v1 + s.y, 0.05), fr.p(u0 + s.x, v0 + s.y, 0.05), fr.n)
 
 
 ## A band right round the house at height y: `tall`, sticking out `out`.
 func _band(half: Vector3, y: float, tall: float, out: float) -> void:
 	var o := Vector3(half.x + out, 0, half.z + out)
-	_slab(stone, Vector3(-o.x, y, -o.z), Vector3(o.x * 2.0, 0, 0), Vector3(0, tall, 0), Vector3(0, 0, o.z * 2.0), true)
-
-
-## A box from corner `o` along three edges (only its outer sides; `ring` = a band round a house: no top/bottom drawn
-## inside the walls, just the sides and the ledge on top).
-func _slab(st: SurfaceTool, o: Vector3, ex: Vector3, ey: Vector3, ez: Vector3, ring := false) -> void:
-	var c := [o, o + ex, o + ex + ez, o + ez]
+	var c := [Vector3(-o.x, y, -o.z), Vector3(o.x, y, -o.z), Vector3(o.x, y, o.z), Vector3(-o.x, y, o.z)]
+	var up := Vector3(0, tall, 0)
 	for k in 4:
 		var p0: Vector3 = c[k]
 		var p1: Vector3 = c[(k + 1) % 4]
 		var nrm := (p1 - p0).cross(Vector3.UP).normalized()
-		if nrm.dot((p0 + p1) / 2.0 - (o + (ex + ez) / 2.0)) < 0.0:
+		if nrm.dot((p0 + p1) / 2.0 - Vector3(0, y, 0)) < 0.0:
 			nrm = -nrm
-		_quad(st, p0, p1, p1 + ey, p0 + ey, nrm)
-	_quad(st, c[0] + ey, c[1] + ey, c[2] + ey, c[3] + ey, Vector3.UP)
-	if not ring:
-		_quad(st, c[3], c[2], c[1], c[0], Vector3.DOWN)
+		_quad("stone", p0, p1, p1 + up, p0 + up, nrm)
+	_quad("stone", c[0] + up, c[1] + up, c[2] + up, c[3] + up, Vector3.UP)
 
 
-## A four-cornered face, turned so its front faces `facing` (Godot: clockwise from the front).
-func _quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, facing: Vector3) -> void:
-	var flip := (p1 - p0).cross(p2 - p0).dot(facing) > 0.0  # counter-clockwise from the front: swap to clockwise
-	var tri := [p0, p2, p1, p0, p3, p2] if flip else [p0, p1, p2, p0, p2, p3]
-	for v: Vector3 in tri:
-		st.add_vertex(v)
-	if st == wall:
-		_n_wall += 6
-	else:
-		_n_stone += 6
+func _quad(s: String, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, facing: Vector3) -> void:
+	_tri(s, p0, p1, p2, facing)
+	_tri(s, p0, p2, p3, facing)
+
+
+## Triangles go straight into packed arrays per surface, each corner with its face's normal (2026-12-14: through
+## SurfaceTool + generate_normals a house took 11 ms; the world builds thousands at load).
+var _vw := PackedVector3Array()
+var _nw := PackedVector3Array()
+var _vs := PackedVector3Array()
+var _ns := PackedVector3Array()
+var _vd := PackedVector3Array()
+var _nd := PackedVector3Array()
+var _vp := PackedVector3Array()
+var _np := PackedVector3Array()
+var _vg := PackedVector3Array()
+var _ng := PackedVector3Array()
+var _vi := PackedVector3Array()
+var _ni := PackedVector3Array()
+
+
+func _init() -> void:
+	pass
+
+
+func _commit(s: String) -> Array:
+	var v: PackedVector3Array
+	var n: PackedVector3Array
+	match s:
+		"wall": v = _vw; n = _nw
+		"stone": v = _vs; n = _ns
+		"wood": v = _vd; n = _nd
+		"paint": v = _vp; n = _np
+		"glass": v = _vg; n = _ng
+		_: v = _vi; n = _ni
+	if v.is_empty():
+		return []
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = v
+	out[Mesh.ARRAY_NORMAL] = n
+	return out
+
+
+func _tri(s: String, a: Vector3, b: Vector3, c: Vector3, facing: Vector3) -> void:
+	var nrm := facing.normalized()
+	var flip := (b - a).cross(c - a).dot(facing) > 0.0  # (Godot: clockwise from the front)
+	var p1 := c if flip else b
+	var p2 := b if flip else c
+	match s:
+		"wall":
+			_vw.append(a); _vw.append(p1); _vw.append(p2); _nw.append(nrm); _nw.append(nrm); _nw.append(nrm)
+		"stone":
+			_vs.append(a); _vs.append(p1); _vs.append(p2); _ns.append(nrm); _ns.append(nrm); _ns.append(nrm)
+		"wood":
+			_vd.append(a); _vd.append(p1); _vd.append(p2); _nd.append(nrm); _nd.append(nrm); _nd.append(nrm)
+		"paint":
+			_vp.append(a); _vp.append(p1); _vp.append(p2); _np.append(nrm); _np.append(nrm); _np.append(nrm)
+		"glass":
+			_vg.append(a); _vg.append(p1); _vg.append(p2); _ng.append(nrm); _ng.append(nrm); _ng.append(nrm)
+		_:
+			_vi.append(a); _vi.append(p1); _vi.append(p2); _ni.append(nrm); _ni.append(nrm); _ni.append(nrm)

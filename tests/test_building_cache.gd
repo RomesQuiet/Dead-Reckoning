@@ -25,3 +25,19 @@ func run() -> void:
 	var back: Variant = Cache.fetch("TestHouse|[8.0, 6.0, 6.0]|pitched|2|0")
 	check(back is Dictionary and (back.wall[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == verts.size(), "read back from disk, the same mesh")
 	DirAccess.remove_absolute(Cache._path())
+	# the grammar: the same seed builds the same house; many seeds, many kinds of house
+	var styles := {}
+	var layouts := {}
+	for k in 60:
+		var q := {"name": "Kit%d" % k, "size": [9.0, 7.0, 7.0], "floors": 2, "roof_style": "pitched"}
+		styles[Facade.style_of(q)] = true
+		var once: RefCounted = Facade.new()
+		once._grammar(q)
+		layouts[str([once.style, once.rows, snappedf(once.bay_w, 0.1), once.shutters, once.quoins])] = true
+	check(styles.size() >= 4, "the seeds pick %d different styles (plain, classical, timber, townhouse...)" % styles.size())
+	check(layouts.size() >= 30, "60 houses of the same size come out as %d different layouts" % layouts.size())
+	var again: RefCounted = Facade.new()
+	again._grammar({"name": "Kit7", "roof_style": "pitched", "floors": 2})
+	var first: RefCounted = Facade.new()
+	first._grammar({"name": "Kit7", "roof_style": "pitched", "floors": 2})
+	check(again.style == first.style and again.rows == first.rows and again.bay_w == first.bay_w, "the same seed always builds the same house")

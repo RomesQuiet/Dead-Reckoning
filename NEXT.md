@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **START HERE (2026-12-14, house kit):** every house is assembled from code-built parts by a grammar driven by its seed (facade.gd): 5 styles, different windows per floor, arches, pilasters, timber framing, shutters, balconies, dentil cornices. Speed same (High 1080p: start 57-72, biggest town ~48 settled; load 21 s).
+
 - **START HERE (2026-12-14, house shapes + waterfalls + hitboxes):** towns have turrets, bay windows, dormers and front gables; far waterfalls are curved sheets; everything you see that you could touch has a matching hitbox (test_hitboxes). Speed unchanged (High, 1080p: start 58-68, biggest town ~45 settled).
 
 - **START HERE (2026-12-14, code-built houses and props):** house walls now have real holes for windows and doors, stone sills, a stone band between floors and a cornice (facade.gd), kept in RAM and written to disk with the save; barrels, crates, carts, stalls are made in code (prop_maker.gd); pines droop. NEW WORLD recommended (BUILDER 14). Speed unchanged (High, 1080p: start 57-66, biggest town ~46 settled). Not done: stepped waterfalls, new house shapes.
