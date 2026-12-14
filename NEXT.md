@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **START HERE (2026-12-14, code-built houses and props):** house walls now have real holes for windows and doors, stone sills, a stone band between floors and a cornice (facade.gd), kept in RAM and written to disk with the save; barrels, crates, carts, stalls are made in code (prop_maker.gd); pines droop. NEW WORLD recommended (BUILDER 14). Speed unchanged (High, 1080p: start 57-66, biggest town ~46 settled). Not done: stepped waterfalls, new house shapes.
+
 - **START HERE (2026-12-14, presets):** Esc > System > Settings > Graphics > Quality preset (Low / Medium / High / Ultra; a change by hand = Custom) and "Light and reflections". Dev PC, 1080p, 1M people (start town / biggest town settled): High 59-65 / ~45-50, Medium 70-80 / ~60, Low 93-106 / ~88. Not checked by hand in the menu window: the new rows. Next speed lever for High: the people (character.gd ~3-5 ms) and the engine's own work in big towns.
 
 - **START HERE (2026-12-14, second round):** impostor forests to 1.5 km, crags on mountains (NEW WORLD needed: BUILDER 13), alpine meadows, snow only on gentle slopes, far ground without the cloth look, reflections (SSR, the sea mirrors ships and islands, iron is metal), water fixed after a teleport, FSR 2 upscaling. Frame rate (RX 5700 XT, 1M people): 1080p start 59-65, biggest town ~48 settled; 4K native 33-41 / ~33; 4K with FSR 2 (auto) 47-50 / ~42. Pictures: docs/screenshots/2026-12-14/art2_*.jpg.
