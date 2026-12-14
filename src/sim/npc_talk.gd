@@ -86,6 +86,31 @@ static func parse_deed(raw: String, names: Array) -> Dictionary:
 	return {"deed": str(d.deed), "target": names.find(str(d.get("target", ""))), "offer": maxf(offer, 0.0)}
 
 
+## Q1 (2026-12-14): a person's quest, made by the AI. The game gives the real problem (`want`, from asks.gd) and
+## the terms it may set; the AI picks the terms and speaks the request. Numbers (reward) stay the game's.
+## Response = JSON {"hours", "no_kill", "unseen", "line"}; read it with Asks.clean_terms + clean().
+static func quest_request(name: String, role: String, want: String, allowed: Array) -> Dictionary:
+	var terms := "hours = how many hours the player gets (6, 12, 24, 48 or 72)"
+	if "no_kill" in allowed:
+		terms += "; no_kill = true if the target must stay alive"
+	if "unseen" in allowed:
+		terms += "; unseen = true if nobody may see the player do it"
+	var system := "You are %s, a %s in the age of sail (no phones, computers or machines). You are asking a stranger for help with this: %s Set your conditions (%s), then say your request to them in one or two short sentences, in your own voice, naming every condition you set. Answer in English." % [name, role, want, terms]
+	return {"messages": [{"role": "system", "content": system}, {"role": "user", "content": "Anything I can help with?"}],
+		"temperature": 0.8, "max_tokens": 90, "response_format": {"type": "json_schema", "json_schema": {"schema": {
+			"type": "object", "required": ["hours", "no_kill", "unseen", "line"], "properties": {
+				"hours": {"type": "integer", "enum": [6, 12, 24, 48, 72]}, "no_kill": {"type": "boolean"},
+				"unseen": {"type": "boolean"}, "line": {"type": "string", "maxLength": 300}}}}}}
+
+
+## Safe reading of quest_request's answer: the dict, or {} if it isn't one (trust boundary).
+static func parse_quest(raw: String) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(raw) != OK or not json.data is Dictionary or not json.data.get("line") is String:
+		return {}
+	return json.data
+
+
 ## Which choice a label stands for, or -1.
 static func choice_index(label: String) -> int:
 	return int(label.trim_prefix("choice_")) if label.begins_with("choice_") and label.trim_prefix("choice_").is_valid_int() else -1

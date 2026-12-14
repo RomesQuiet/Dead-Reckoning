@@ -19,6 +19,7 @@ const Traits := preload("res://src/sim/traits.gd")
 const Save := preload("res://src/sim/save.gd")
 const NavyPatrol := preload("res://src/view/navy_patrol.gd")
 const Factions := preload("res://src/sim/factions.gd")
+const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
 const CREW_BOARD := 40.0  ## crew this close to the boat step aboard with you
@@ -400,13 +401,39 @@ func _ask(npc: Node) -> void:
 	if problem.has("target"):
 		problem.target_name = _npc_by_id(problem.target).real_name
 		problem.target_where = _where_lives(_npc_by_id(problem.target), npc)
+	problem.merge(Asks.default_terms(problem, npc.traits), true)
+	var line: String = tr(problem.text)
+	if Llm.is_ready():  # Q1: the person makes the quest (terms + words); the game keeps the motive and the pay
+		_box().menu("%s:  ..." % npc.display_name, [], npc)
+		var made := NpcTalk.parse_quest(await Llm.chat(NpcTalk.quest_request(npc.real_name, npc.role, problem.text, Asks.allowed(problem)), 0))
+		if not made.is_empty():
+			problem.merge(Asks.clean_terms(problem, made), true)
+			var said := NpcTalk.clean(made.line, npc.real_name)
+			if said.length() > 8 and not NpcTalk.bad_reply(said, "Anything I can help with?", []):
+				line = said
+	problem.pay = int(Asks.reward(problem, npc.coins).coins)
 	var where := (" " + tr("(%s lives %s.)") % [problem.target_name, problem.target_where]) if problem.get("target_where", "") != "" else ""
-	_box().menu("%s:  %s\n%s" % [npc.display_name, tr(problem.text), where.strip_edges()], [
+	_box().menu("%s:  %s\n%s\n%s" % [npc.display_name, line, terms_text(problem), where.strip_edges()], [
 		{"text": "I'll do it.", "call": _accept.bind(npc, problem)},
 		{"text": "Not now.", "call": _box().close}], npc)
 
 
+## The giver's conditions, as the box and the log show them.
+func terms_text(a: Dictionary) -> String:
+	var t := tr("Within %d hours.") % int(a.get("hours", 48))
+	if a.get("no_kill", false):
+		t += " " + tr("Nobody dies.")
+	if a.get("unseen", false):
+		t += " " + tr("Nobody may see you.")
+	if int(a.get("pay", 0)) > 0:
+		t += " " + tr("Pay: %d coins.") % int(a.pay)
+	return t
+
+
 func _accept(npc: Node, problem: Dictionary) -> void:
+	if not problem.has("hours"):
+		problem.merge(Asks.default_terms(problem, npc.traits))
+	problem.deadline = World.clock.minutes + float(problem.hours) * 60.0
 	problem.state = "open"
 	_player().asks[npc.id] = problem
 	_say(npc, "Thank you. Really.")
@@ -431,11 +458,14 @@ func _collect(debtor: Node, a: Dictionary) -> void:
 ## Called by character.gd when you knock someone out: bullies are taught their lesson, debtors pay up.
 func on_beaten(npc: Node) -> void:
 	var p := _player()
-	for giver: String in p.asks:
+	var seen := _seen_doing(npc)
+	for giver: String in p.asks.keys():
 		var a: Dictionary = p.asks[giver]
 		if a.get("target") != npc.id or a.state != "open":
 			continue
-		if a.kind == "bully":
+		if Asks.broken(a, World.clock.minutes, false, seen) != "":
+			_fail(giver, "seen")
+		elif a.kind == "bully" or a.get("wish") == "beat":
 			a.state = "done"
 		elif a.kind == "debt":
 			var take := mini(int(npc.coins), int(a.amount))
@@ -445,6 +475,54 @@ func on_beaten(npc: Node) -> void:
 			a.state = "collected"
 	if not p.job.is_empty() and p.job.boss == npc:
 		drop_job(tr("You beat up your own boss. The job's off."))
+
+
+## Someone besides `npc` (out cold or not) saw you just now (Deeds.caught's rule: awake, active, a clear sight).
+func _seen_doing(npc: Node) -> bool:
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if n != npc and not n.knocked_out and n.is_physics_processing() and n.sees(_player().global_position):
+			return true
+	return false
+
+
+## Called by character.kill: a killing wanted is done; one forbidden fails the ask.
+func on_killed(npc: Node, by: String) -> void:
+	var p := _player()
+	if p == null:
+		return
+	var seen := by == "player" and _seen_doing(npc)
+	for giver: String in p.asks.keys():
+		var a: Dictionary = p.asks[giver]
+		if a.get("target") != npc.id or a.state != "open":
+			continue
+		var why := Asks.broken(a, World.clock.minutes, true, seen)
+		if why != "":
+			_fail(giver, why)
+		elif a.get("wish") == "kill" and by == "player":
+			a.state = "done"
+		elif a.get("wish") == "kill":
+			_fail(giver, "gone")
+
+
+## Out of time, or a term broken: the giver remembers you let them down (and it spreads like any memory).
+func _fail(giver: String, why: String) -> void:
+	var p := _player()
+	var a: Dictionary = p.asks.get(giver, {})
+	if a.is_empty():
+		return
+	p.asks.erase(giver)
+	var npc := _npc_by_id(giver)
+	if npc and why != "gone":
+		npc.memory.remember("let_me_down", "player", -10.0)
+	var reason: String = {"too_late": "too late", "killed": "someone died", "seen": "you were seen", "gone": "somebody else got there first"}.get(why, why)
+	SaveGame.announce(tr("Favour failed"), tr("%s: %s.") % [a.get("giver_name", "?"), tr(reason)])
+
+
+func _asks_tick() -> void:
+	var p := _player()
+	for giver: String in p.asks.keys():
+		if Asks.broken(p.asks[giver], World.clock.minutes, false, false) == "too_late":
+			_fail(giver, "too_late")
 
 
 func _finish(npc: Node) -> void:
@@ -463,6 +541,8 @@ func _finish(npc: Node) -> void:
 			Living.write(npc, now, "got my money back from %s, thanks to the newcomer" % a.target_name)
 		"bully":
 			Living.write(npc, now, "saw the newcomer teach %s a lesson" % a.target_name)
+		"grudge":
+			Living.write(npc, now, ("had the newcomer settle things with %s for good" if a.wish == "kill" else "had the newcomer give %s a beating") % a.target_name)
 	var coins := mini(int(r.coins), int(a.get("held", npc.coins)))
 	if a.kind != "debt":
 		npc.coins = maxf(npc.coins - float(coins), 0.0)
@@ -1297,6 +1377,10 @@ func log_text() -> String:
 				what = (tr("Collect %d coins from %s for %s") % [a.amount, a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Take the money to %s") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"bully":
 				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
+			"grudge":
+				what = (tr("Kill %s, for %s") if a.wish == "kill" else tr("Beat up %s, for %s")) % [a.target_name, a.giver_name] + _where_note(a.get("target_where", "")) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
+		if a.state == "open" and a.has("deadline"):  # Q1: the giver's terms and the time left
+			what += "  [%dh%s%s]" % [maxi(0, ceili((float(a.deadline) - World.clock.minutes) / 60.0)), ", " + tr("nobody dies") if a.get("no_kill", false) else "", ", " + tr("unseen") if a.get("unseen", false) else ""]
 		t += "\n• " + what
 	var wanted: Array = []
 	for f: String in p.bounty:
@@ -1317,6 +1401,7 @@ func _process(delta: float) -> void:
 		return
 	_tick = 1.0
 	_crew_tick()
+	_asks_tick()
 	_posters()
 	_rent_tick()
 	_patrol_tick()

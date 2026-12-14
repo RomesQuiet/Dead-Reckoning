@@ -221,3 +221,22 @@ Chosen by the developer: CC0 PBR texture sets downloaded; realistic lighting (no
 - A7 props remade ✅ prop_maker.gd (barrels, crates, carts, stalls, lanterns, benches), stone fountain
 - A8 surf: beach run-up, backwash, water soaking into the sand, foam on rocks ✅
 Done when: each is seen in screenshots (docs/screenshots/<date>/) and the start town still runs >= 60 fps on the dev PC. Status 2026-12-14: all A1-A8 built; start town ~60-70 fps on High (biggest town ~45-50); presets Low/Medium for more.
+
+## Quests and mysteries (developer, 2026-12-14: "the quest system that gives sparkles and fun")
+Developer's answers: no abilities for now; only about half of the O steps get built; quests come from people,
+notice boards and finds (people and boards first); **you can almost always fail**: the person sets conditions;
+**every quest a person gives is AI-made** (the AI picks the conditions from an allowed list and speaks the
+request; the game picks the motive from the sim and sets every number: spec guardrail); the fun = rewards +
+a clear objective. O2 skipped (crew joining exists), O6/O7/O9 dropped, O4 = One Piece-style bounties (not
+an Odyssey mercenary ladder), O5 full and deeper, O8 deeper (a pirate game), O10 far wider.
+
+| Step | Done when | Status |
+|---|---|---|
+| Q1 Quests from people | someone's real grudge/debt/hunger/bully becomes a request with conditions (time limit, don't kill, don't be seen) the AI picks; breaking one or running out of time fails it, and the giver remembers; reward grows with the conditions | 🔶 built 2026-12-14 (grudge kind, terms, failing, AI-made request), needs play-test |
+| Q2 Notice-board quests | boards post work the island knows of (wanted pirates, missing cargo, escorts, deliveries) with a reward and a deadline | |
+| Q3 Quest card + sparkle | accept card, tracker with time left, a reward pop-up and sound on success/failure, map marker for the target | |
+| Q4 Treasure and wrecks (O8) | treasure maps from beaten captains, boards and rumours; riddles read from the seed; dig sites, sunken wrecks to dive for, rivals racing you | |
+| Q5 One Piece bounty (O4) | your bounty grows with deeds seen; posters with your face; Marines and strong pirate captains come for you, stronger the higher it is | |
+| Q6 Places to take (O5) | forts and bases with captain, chest, supplies, alarms; island control changes through battles you join or start | |
+| Q7 More deeds (O10) | people do almost anything you can: carry a message, steal an item, fight at sea for you, betray their faction, spy, smuggle | |
+| Q8 Mysteries | seed-made mysteries that hang on the sim and the curse (Phase 3) | |

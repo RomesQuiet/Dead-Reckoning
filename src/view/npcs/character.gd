@@ -1426,6 +1426,7 @@ func kill(by: String = "player") -> void:
 	if has_meta("pirate_of"):
 		get_tree().get_first_node_in_group("world_gen").order.PirateKilled(int(get_meta("pirate_of")))
 	player.asks.erase(id)  # nobody left to do the favour for
+	Errands.on_killed(self, by)  # a killing someone asked for, or one they forbade (src/view/errands.gd)
 	player.crew.erase(id)
 	following = false
 	_knowers = []

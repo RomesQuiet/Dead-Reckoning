@@ -37,6 +37,26 @@ func run() -> void:
 	b.debts = {"a": 12.0}
 	check(Asks.problem(a, [a, b], fed, 1).get("kind") == "debt", "...but money they're owed comes first")
 	check(Asks.problem(a, [a], hungry, 1).get("kind") == "food", "on a hungry island they ask for food")
+	# Q1: grudges, terms, failing
+	var g := Living.Person.new()
+	g.id = "g"
+	g.traits = {"aggression": 0.8, "kindness": 0.2}
+	g.memory = load("res://src/sim/memory.gd").new()
+	g.memory.remember("hit_me", "b", -30.0)
+	var gq: Dictionary = Asks.problem(g, [g, b], fed, 1)
+	check(gq.get("kind") == "grudge" and gq.wish == "kill" and gq.target == "b", "a cruel person who hates Bo wants Bo dead (%s)" % gq)
+	check(not "no_kill" in Asks.allowed(gq) and "unseen" in Asks.allowed(gq), "...a killing can't forbid killing, but can ask for no witnesses")
+	var terms := Asks.clean_terms(gq, {"hours": 999, "no_kill": true, "unseen": true})
+	check(terms.hours == 72 and not terms.no_kill and terms.unseen, "AI terms are snapped and filtered (%s)" % terms)
+	gq.merge(terms)
+	gq.state = "open"
+	gq.deadline = 100.0
+	check(Asks.broken(gq, 50.0, false, false) == "" and Asks.broken(gq, 101.0, false, false) == "too_late", "an ask fails only once its time is up")
+	check(Asks.broken(gq, 50.0, false, true) == "seen", "...or when you're seen and they said unseen")
+	var plain: int = Asks.reward({"kind": "grudge", "wish": "kill"}, 2000.0).coins
+	check(Asks.reward(gq, 2000.0).coins > plain, "harder terms pay more (%d > %d)" % [Asks.reward(gq, 2000.0).coins, plain])
+	var bq := {"kind": "bully", "no_kill": true, "state": "open", "deadline": 100.0}
+	check(Asks.broken(bq, 50.0, true, false) == "killed", "killing someone you were told to spare fails it")
 
 	# --- people on the first island (the start island only has the mentor and the brute)
 	var isl: Dictionary = gen.world.islands[1]
@@ -104,8 +124,14 @@ func run() -> void:
 	errands._collect(debtor, player.asks[giver.id])
 	check(player.asks[giver.id].state == "collected" and not debtor.debts.has(giver.id), "the debtor pays up")
 	var c0: int = player.coins
+	var cut: int = Asks.reward(player.asks[giver.id], giver.coins).coins
+	check(player.asks[giver.id].has("deadline") and cut >= 150, "the favour has a deadline and pays at least a quarter (%d)" % cut)
 	errands._finish(giver)
-	check(player.coins == c0 + 150 and giver.memory.has_about("helped_me", "player") and not player.asks.has(giver.id), "the giver gets their money and you a cut")
+	check(player.coins == c0 + cut and giver.memory.has_about("helped_me", "player") and not player.asks.has(giver.id), "the giver gets their money and you a cut")
+	errands._accept(giver, {"kind": "food", "giver": giver.id, "giver_name": giver.real_name})
+	player.asks[giver.id].deadline = world.clock.minutes - 1.0
+	errands._asks_tick()
+	check(not player.asks.has(giver.id) and giver.memory.has_about("let_me_down", "player"), "a favour out of time fails, and the giver remembers")
 	check(giver.life_log[-1].text.contains("newcomer"), "...and they tell people about it (\"%s\")" % giver.life_log[-1].text)
 
 	# D4: crew
