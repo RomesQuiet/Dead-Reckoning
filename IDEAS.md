@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-14 (developer): "2 and 3":** a CPU speed pass for big towns, and graphics presets (Low / Medium / High / Ultra) for weaker PCs. ✅ presets + "Light and reflections" setting + house shadow boxes; High still ~45-50 fps in the biggest town on the dev PC.
+
 - **2026-12-14 (developer, after the LOD pass):** impostors for far trees ✅; 60 fps is fine but should be at 4K ultra (measured, see NEXT); far ground must not look like cloth where grass is not drawn (far clumps in every biome, far ground uses the larger texture copy) ✅; better reflections, per material (SSR, the sea's own reflections, metal iron, glass) ✅; many more triangles on the ground, mountains looked bad (crags + finer far rings, snow only where it can lie, alpine meadows) ✅; beach water (surf, done earlier) ✅; water broken after a teleport ✅ (refilled on worker threads).
 
 - **LODs and other speed-ups after the art pass (2026-12-14, developer: "add LODs and things like that to improve performance"):** trees, rocks and grass get a light far copy (trees and rocks beyond 70 m, no shadow; grass tufts beyond 24 m). In progress.

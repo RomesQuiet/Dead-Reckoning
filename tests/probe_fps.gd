@@ -58,6 +58,11 @@ func _measure(label: String, seconds: float = 6.0) -> void:
 func run() -> void:
 	print("LOAD world ready after %.1f s (population cap %s)" % [Time.get_ticks_msec() / 1000.0, OS.get_environment("POPULATION_MAX")])
 	var settings: Node = root.get_node("Settings")
+	if OS.get_environment("PRESET") != "":  # PRESET=low|medium|high|ultra (never saved over the player's settings)
+		settings.path = "user://probe_settings.json"
+		settings.set_value("preset", OS.get_environment("PRESET"))
+		settings.apply_scene()
+		print("PRESET ", OS.get_environment("PRESET"))
 	var gen: Node = main.get_node("Generated")
 	settings.values.vsync = "off"  # measure the real cost, not the screen's 60 Hz
 	settings.apply()

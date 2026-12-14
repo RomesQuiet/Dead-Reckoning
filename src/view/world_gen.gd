@@ -257,6 +257,8 @@ func _build_props(props: Array) -> Array:
 			m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else LANDMARK_RANGE if str(n.name).begins_with("Marine") else DETAIL_RANGE if m.has_meta("fine") else PROP_RANGE
 			if small or indoors:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
+		if n.has_meta("half"):  # a house: one plain box + roof casts its shadow, not its dozens of pieces (2026-12-14)
+			_shadow_proxy(n)
 	aside.free()
 	return made
 
@@ -1450,3 +1452,33 @@ func flag_in_view(at: Vector3, cam: Camera3D) -> Node3D:
 				and (best == null or d < best.global_position.distance_to(at)) and not s.is_in_group("boat"):
 			best = s
 	return best
+
+
+## A house's shadow from two plain shapes (walls + roof) instead of every plank, tile row and shutter: the shadow map
+## draws each piece again per split, and towns were the biggest cost of the frame (2026-12-14, speed pass).
+func _shadow_proxy(house: Node3D) -> void:
+	for m: GeometryInstance3D in house.find_children("*", "GeometryInstance3D", true, false):
+		if m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var half: Vector3 = house.get_meta("half")
+	var walls := MeshInstance3D.new()
+	walls.name = "ShadowProxy"
+	var box := BoxMesh.new()
+	box.size = half * 2.0
+	walls.mesh = _share(box)
+	walls.position = Vector3(0, half.y, 0)
+	walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	walls.visibility_range_end = PROP_RANGE
+	house.add_child(walls)
+	var top := house.get_node_or_null("Top")
+	if top and top.find_child("Roof", false, false):  # pitched roofs only (a flat one is in the box already)
+		var rise := clampf(minf(half.x, half.z) * 0.65, 1.5, 4.2)
+		var roof := MeshInstance3D.new()
+		roof.name = "ShadowProxyRoof"
+		var prism := PrismMesh.new()
+		prism.size = Vector3(half.x * 2.0 + 1.0, rise, half.z * 2.0 + 1.0)
+		roof.mesh = _share(prism)
+		roof.position = Vector3(0, half.y * 2.0 + rise / 2.0, 0)
+		roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		roof.visibility_range_end = PROP_RANGE
+		house.add_child(roof)

@@ -17,7 +17,7 @@ const FPS_LIMITS := {"off": 0, "30": 30, "60": 60, "120": 120}
 const VSYNC := ["on", "off"]
 const WINDOW := ["windowed", "fullscreen"]
 const RENDER_SCALES := {"auto": 0.0, "100%": 1.0, "85%": 0.85, "70%": 0.7, "50%": 0.5}
-const SHADOWS := {"high": 100.0, "low": 50.0, "off": 0.0}  ## how far the sun's shadows reach (metres; off = none)
+const SHADOWS := {"high": 100.0, "low": 50.0, "off": 0.0, "ultra": 160.0}  ## how far the sun's shadows reach (metres; off = none)
 const VIEW_DISTANCES := {"normal": 1.0, "near": 0.5, "far": 1.5}  ## x the distant ground rings and sea traffic range
 const PEOPLE_DISTANCES := {"normal": 35.0, "near": 22.0, "far": 60.0}  ## metres people are drawn and animated
 const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray is drawn and simulated
@@ -31,13 +31,25 @@ const SHOW_FPS := ["off", "on"]
 ## The water (2026-12-12, developer: "real fluid physics, whatever it costs"): how big and fine the simulated water round
 ## you is (water_sim.gd) and how fine the near sea is drawn (sea_mesh.gd), waterfalls, spray. "off" = wave maths only.
 const WATER := ["high", "medium", "low", "ultra", "off"]
+## Light in the air (2026-12-14): high = shade in corners (SSAO), reflections (SSR), light shafts in fog, bloom;
+## medium = shade + bloom; low = bloom only. Applied to the sky's Environment (apply_scene).
+const POST_FX := ["high", "medium", "low"]
+## One choice for all of the above (2026-12-14, developer: presets for weaker PCs). Changing any one of them by hand
+## makes it "custom". High = the defaults.
+const PRESETS := {
+	"low": {"shadows": "off", "view_distance": "near", "people_distance": "near", "effects": "low", "water": "low", "post_fx": "low", "resolution_3d": "70%"},
+	"medium": {"shadows": "low", "view_distance": "normal", "people_distance": "normal", "effects": "low", "water": "medium", "post_fx": "medium", "resolution_3d": "auto"},
+	"high": {"shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high", "post_fx": "high", "resolution_3d": "auto"},
+	"ultra": {"shadows": "ultra", "view_distance": "far", "people_distance": "far", "effects": "normal", "water": "ultra", "post_fx": "high", "resolution_3d": "100%"},
+}
+const PRESET_NAMES := ["high", "low", "medium", "ultra", "custom"]
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
-	"resolution": "auto", "anti_aliasing": "off", "fov": "75", "ui_size": "100%", "show_fps": "off"}
+	"resolution": "auto", "anti_aliasing": "off", "fov": "75", "ui_size": "100%", "show_fps": "off", "post_fx": "high", "preset": "high"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
 	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS, "water": WATER,
-	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS}
+	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS, "post_fx": POST_FX, "preset": PRESET_NAMES}
 
 ## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
 ## asks first (src/view/menu/menu_ui.gd world_rows). Each save brings its own back (save_game.gd).
@@ -115,6 +127,13 @@ func reset_to_defaults() -> void:
 func set_value(key: String, value: Variant) -> void:
 	var old: Variant = values.get(key)
 	values[key] = value
+	if key == "preset" and PRESETS.has(value):  # a preset sets all of its rows
+		for k: String in PRESETS[value]:
+			values[k] = PRESETS[value][k]
+	elif PRESETS.high.has(key) and values.get("preset", "") != "custom":  # one row changed by hand: no longer a preset
+		var p: String = values.preset
+		if not PRESETS.has(p) or PRESETS[p].get(key) != value:
+			values.preset = "custom"
 	apply()
 	save_file()
 	if key == "ai_quality" and old != value and has_node("/root/Llm"):
@@ -214,7 +233,21 @@ func apply_scene(scene: Node = null) -> void:
 			sun.directional_shadow_blend_splits = true
 			sun.directional_shadow_fade_start = 0.85
 			# every split draws the shadowed world once more
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if values.shadows == "high" else DirectionalLight3D.SHADOW_ORTHOGONAL
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if values.shadows == "ultra" else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if values.shadows == "high" else DirectionalLight3D.SHADOW_ORTHOGONAL)
+	var gen := get_tree().get_first_node_in_group("world_gen") if is_inside_tree() else null
+	var sky := gen.get_node_or_null("Sky") if gen else null
+	if sky and sky.get("_env"):
+		apply_post(sky._env)
+
+
+## "Light and reflections" on an Environment (sky.gd calls it when it makes its own; Forward+ only).
+func apply_post(env: Environment) -> void:
+	if ProjectSettings.get_setting("rendering/renderer/rendering_method", "") != "forward_plus":
+		return
+	var q: String = values.get("post_fx", "high")
+	env.ssao_enabled = q != "low"
+	env.ssr_enabled = q == "high"
+	env.volumetric_fog_enabled = q == "high"
 
 
 ## The frame-rate cap you chose (0 = none). The conversation box lowers it while you talk, then puts this back.

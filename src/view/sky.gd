@@ -119,6 +119,9 @@ func _ready() -> void:
 		sm.shader = preload("res://src/view/sky.gdshader")
 		_env.sky.sky_material = sm
 		_env.sky.radiance_size = Sky.RADIANCE_SIZE_256
+		var settings := get_node_or_null("/root/Settings")
+		if settings:
+			settings.apply_post(_env)  # Settings > Graphics > Light and reflections
 		we.environment = _env
 	for k in (LAMPS_FORWARD if FORWARD else LAMPS):
 		var l := OmniLight3D.new()
