@@ -292,6 +292,7 @@ static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int) -> void:
 	var at := Vector3(side * half.x * 0.55, half.y * 2.0 + h / 2.0, -half.z * 0.45)
 	b._box(top, Vector3(0.7, h, 0.7), at, STONE, false, "Rock058")
 	b._box(top, Vector3(0.9, 0.2, 0.9), at + Vector3(0, h / 2.0, 0), STONE, false, "Rock058")
+	_solid(top, Vector3(0.7, h, 0.7), at)
 	var mouth := Marker3D.new()  # where its smoke comes out (src/view/ambience_view.gd)
 	mouth.position = at + Vector3(0, h / 2.0 + 0.2, 0)
 	mouth.add_to_group("chimney")
@@ -332,6 +333,14 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 		cap.height = r * 2.4
 		cap.radial_segments = 14
 		b._mesh(top, cap, at + Vector3(0, y1 + r * 1.2, 0), p.roof, rtex)
+		var tower := CylinderShape3D.new()
+		tower.radius = r
+		tower.height = y1 - y0 + 1.0
+		b._shape(body, tower, at + Vector3(0, (y0 + y1) / 2.0 - 0.5, 0))
+		var cone := PackedVector3Array([at + Vector3(0, y1 + r * 2.4, 0)])
+		for k in 8:
+			cone.append(at + Vector3(cos(k * TAU / 8.0) * (r + 0.25), y1, sin(k * TAU / 8.0) * (r + 0.25)))
+		_solid_points(top, cone)
 		for k in 3:  # slit windows round it
 			var a := float(k) * TAU / 3.0 + (0.0 if side > 0.0 else PI)
 			var w := Vector3(sin(a), 0, cos(a))
@@ -348,6 +357,9 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 				b._box(storey, Vector3(0.06, bay.y - 0.2, bay.z - 0.1), Vector3(sx * (bay.x / 2.0 - 0.03), y, half.z + bay.z / 2.0), "#2a3038", false, "Glass")  # side panes
 			b._box(storey, Vector3(bay.x - 0.25, bay.y - 0.2, 0.05), Vector3(0, y, half.z + bay.z - 0.03), "#2a3038", false, "Glass")
 			b._box(storey, Vector3(0.06, bay.y, 0.06), Vector3(0, y, half.z + bay.z - 0.01), TRIM, false)  # the middle bar
+			var bay_box := BoxShape3D.new()
+			bay_box.size = Vector3(bay.x, bay.y + 0.4, bay.z)
+			b._shape(body, bay_box, Vector3(0, y, half.z + bay.z / 2.0))
 			b_slab(b, storey, Vector3(bay.x + 0.2, 0.1, bay.z + 0.35), Vector3(0, y + bay.y / 2.0 + 0.1, half.z + bay.z / 2.0), 0.0, p.roof, rtex)  # its little roof
 			var corbel := CylinderMesh.new()  # held up by a stone bracket
 			corbel.top_radius = 0.5
@@ -368,6 +380,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 		face.size = Vector3(w, rise * 0.92, 0.12)
 		b._mesh(top, face, Vector3(0, size.y + rise * 0.46, half.z + 0.02), p.color, wall)
 		b._box(top, Vector3(0.7, 0.8, 0.06), Vector3(0, size.y + rise * 0.3, half.z + 0.1), "#2a3038", false, "Glass")
+		_solid_prism(top, Vector3(0, size.y + rise / 2.0, half.z / 2.0 + 0.3), Basis(), Vector3(w + 0.6, rise, half.z + 0.6))
 	# dormers: little windowed gables poking out of a gable roof's slopes
 	elif roof_kind(p) == "gable" and _roll(p, "dormer", 3) == 0:
 		var across := _roll(p, "ridge", 3) == 0
@@ -388,3 +401,45 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 			mi.transform = Transform3D(turn * Basis(Vector3.UP, PI / 2.0), c + Vector3(0, 0.8, 0))
 			mi.material_override = b._material(p.roof, rtex)
 			top.add_child(mi)
+			_solid(top, (turn * Vector3(1.2, 1.0, 1.3)).abs(), c)  # (hitboxes: what you see stops you, 2026-12-14)
+			_solid_prism(top, c + Vector3(0, 0.8, 0), turn * Basis(Vector3.UP, PI / 2.0), Vector3(1.6, 0.6, 1.4))
+
+
+## Hitboxes on the roof's own body (Top/Roof, made by _roof_solid): what you see on a roof is what you stand on or
+## bump into (developer, 2026-12-14: "every plan drawn must match the hitboxes").
+static func _roof_body(top: Node3D) -> StaticBody3D:
+	return top.get_node_or_null("Roof") as StaticBody3D
+
+
+static func _solid(top: Node3D, size: Vector3, at: Vector3) -> void:
+	var body := _roof_body(top)
+	if body == null:
+		return
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	col.position = at
+	body.add_child(col)
+
+
+## A prism like PrismMesh (`size`, the ridge along its z), turned by `basis`, centred at `at`.
+static func _solid_prism(top: Node3D, at: Vector3, basis: Basis, size: Vector3) -> void:
+	var h := size / 2.0
+	var pts := PackedVector3Array()
+	for z: float in [-h.z, h.z]:
+		pts.append(at + basis * Vector3(-h.x, -h.y, z))
+		pts.append(at + basis * Vector3(h.x, -h.y, z))
+		pts.append(at + basis * Vector3(0, h.y, z))
+	_solid_points(top, pts)
+
+
+static func _solid_points(top: Node3D, pts: PackedVector3Array) -> void:
+	var body := _roof_body(top)
+	if body == null:
+		return
+	var col := CollisionShape3D.new()
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = pts
+	col.shape = shape
+	body.add_child(col)

@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **START HERE (2026-12-14, house shapes + waterfalls + hitboxes):** towns have turrets, bay windows, dormers and front gables; far waterfalls are curved sheets; everything you see that you could touch has a matching hitbox (test_hitboxes). Speed unchanged (High, 1080p: start 58-68, biggest town ~45 settled).
+
 - **START HERE (2026-12-14, code-built houses and props):** house walls now have real holes for windows and doors, stone sills, a stone band between floors and a cornice (facade.gd), kept in RAM and written to disk with the save; barrels, crates, carts, stalls are made in code (prop_maker.gd); pines droop. NEW WORLD recommended (BUILDER 14). Speed unchanged (High, 1080p: start 57-66, biggest town ~46 settled). Not done: stepped waterfalls, new house shapes.
 
 - **START HERE (2026-12-14, presets):** Esc > System > Settings > Graphics > Quality preset (Low / Medium / High / Ultra; a change by hand = Custom) and "Light and reflections". Dev PC, 1080p, 1M people (start town / biggest town settled): High 59-65 / ~45-50, Medium 70-80 / ~60, Low 93-106 / ~88. Not checked by hand in the menu window: the new rows. Next speed lever for High: the people (character.gd ~3-5 ms) and the engine's own work in big towns.
