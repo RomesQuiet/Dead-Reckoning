@@ -6,10 +6,10 @@ extends Node3D
 const CELL := 16.0
 const RADIUS := 56.0  ## at the "normal" effects setting (Settings "effects" scales it)
 const SPACING := 0.62  ## metres between tufts
-const STEP := 0.8  ## terrain_view.STEP (the roots sit on the same triangles as the ground)
+const STEP := 1.6  ## ground sampled every 2 terrain_view.STEP (0.8): roots within a few cm of the ground, a quarter of the asks
 const FAR_CELL := 32.0
 const FAR_RADIUS := 210.0  ## the far ring of cheap clumps (art pass 2026-12-14: no bare ground where the blades stop)
-const FAR_SPACING := 1.5
+const FAR_SPACING := 1.9
 const SHADER := preload("res://src/view/grass.gdshader")
 
 var terrain_view: Node3D  ## src/view/terrain_view.gd (heights, islands, biomes)
@@ -41,7 +41,7 @@ func setup(view: Node3D, props: Array) -> void:
 	_far_mat.set_shader_parameter("far", 1.0)
 	_flower_mat = ShaderMaterial.new()
 	_flower_mat.shader = preload("res://src/view/flower.gdshader")
-	_tuft = _tuft_mesh(13, 0.42, 0.05, 0.22)
+	_tuft = _tuft_mesh(10, 0.42, 0.055, 0.22)
 	_far_mesh = _clump_mesh()
 	_flower = _flower_mesh()
 	for p: Dictionary in props:
@@ -269,23 +269,34 @@ func _earth(p: Vector2) -> float:
 			return 0.0
 		_noise = tex.get_image()
 		_noise.decompress()
+		_noise.convert(Image.FORMAT_L8)
+		_nw = _noise.get_width()
+		_nh = _noise.get_height()
+		_nbytes = _noise.get_data()
 	var patch := _sample(p * 0.017 + Vector2(0.37, 0.11))
 	var fine := _sample(p * 0.11)
 	return smoothstep(0.56, 0.7, patch + (fine - 0.5) * 0.3)
 
 
+var _nbytes: PackedByteArray  ## the noise as plain bytes (get_pixel was most of the grass's cost)
+var _nw := 1
+var _nh := 1
+
+
 func _sample(uv: Vector2) -> float:
-	var w := _noise.get_width()
-	var h := _noise.get_height()
+	var w := _nw
+	var h := _nh
 	var x := fposmod(uv.x, 1.0) * w - 0.5
 	var y := fposmod(uv.y, 1.0) * h - 0.5
 	var x0 := posmod(floori(x), w)
 	var y0 := posmod(floori(y), h)
 	var fx := x - floorf(x)
 	var fy := y - floorf(y)
-	var a := lerpf(_noise.get_pixel(x0, y0).r, _noise.get_pixel((x0 + 1) % w, y0).r, fx)
-	var b := lerpf(_noise.get_pixel(x0, (y0 + 1) % h).r, _noise.get_pixel((x0 + 1) % w, (y0 + 1) % h).r, fx)
-	return lerpf(a, b, fy)
+	var x1 := (x0 + 1) % w
+	var y1 := (y0 + 1) % h
+	var a := lerpf(_nbytes[y0 * w + x0], _nbytes[y0 * w + x1], fx)
+	var b := lerpf(_nbytes[y1 * w + x0], _nbytes[y1 * w + x1], fx)
+	return lerpf(a, b, fy) / 255.0
 
 
 func _scan_far(here: Vector2) -> void:
@@ -338,6 +349,14 @@ func grow_far(key: Vector2i) -> int:
 	var list: Array = []
 	var colors: Array = []
 	var n := int(FAR_CELL / FAR_SPACING)
+	# the ground every 2 m (17 x 17 asks instead of three per clump: this ring cost 16 ms a frame)
+	const G := 2.0
+	var side := int(FAR_CELL / G) + 1
+	var ground := PackedFloat32Array()
+	ground.resize(side * side)
+	for gz in side:
+		for gx in side:
+			ground[gz * side + gx] = terrain.height(origin.x + gx * G, origin.y + gz * G)
 	for ix in n:
 		for iz in n:
 			var p := origin + Vector2(ix + rng.randf(), iz + rng.randf()) * FAR_SPACING
@@ -346,12 +365,18 @@ func grow_far(key: Vector2i) -> int:
 			var shade := rng.randf_range(0.85, 1.15)
 			if is_blocked(p) or _earth(p) > 0.5:
 				continue
-			var h: float = terrain.height(p.x, p.y)
+			var l := (p - origin) / G
+			var cx := mini(int(l.x), side - 2)
+			var cz := mini(int(l.y), side - 2)
+			var f := l - Vector2(cx, cz)
+			var h00 := ground[cz * side + cx]
+			var h10 := ground[cz * side + cx + 1]
+			var h01 := ground[(cz + 1) * side + cx]
+			var h11 := ground[(cz + 1) * side + cx + 1]
+			var h := lerpf(lerpf(h00, h10, f.x), lerpf(h01, h11, f.x), f.y)
 			if h < 2.3 or h > rock_line:
 				continue
-			var sx: float = terrain.height(p.x + 1.0, p.y) - h
-			var sz: float = terrain.height(p.x, p.y + 1.0) - h
-			if absf(sx) > 0.8 or absf(sz) > 0.8:
+			if absf(h10 - h00) > 1.6 or absf(h01 - h00) > 1.6:
 				continue
 			var color: Color = low.lerp(biome.colors.high, clampf((h / peak) / maxf(float(biome.rock_above), 0.01), 0.0, 1.0))
 			list.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(p.x - origin.x, h - 0.08, p.y - origin.y)))

@@ -264,6 +264,9 @@ static func half_size(size: Vector3) -> Vector3:
 func _tower(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), 0.0)
 	body.add_to_group("building")
+	if String(p.name).begins_with("GenWell"):  # the square's fountain, built in code (art pass 2026-12-14)
+		SiteStyle.fountain(self, body)
+		return
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = p.radius * 0.8
 	cyl.bottom_radius = p.radius
@@ -278,10 +281,7 @@ func _tower(p: Dictionary) -> void:
 	top.bottom_radius = p.radius
 	top.height = 1.5
 	_mesh(body, top, Vector3(0, p.height + 0.75, 0), p.roof, "Planks037A")
-	if String(p.name).begins_with("GenWell"):
-		Assets.dress(body, "well", hash(p.name))  # the square's fountain, if a pack gives one
-	else:
-		SiteStyle.tower(self, body, float(p.radius), float(p.height))
+	SiteStyle.tower(self, body, float(p.radius), float(p.height))
 
 
 func _dock(p: Dictionary) -> void:

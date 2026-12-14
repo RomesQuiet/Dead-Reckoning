@@ -450,6 +450,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-08 | — | Officers stand with their soldier teams; the simulation must follow ADR-005. Only base, fortress, HQ and shipyard buildings; ship classes visibly different. | Developer | Drawn team sizes are Claude's (`data/order.json` view); see the audit in ADR-005. |
 | 2026-12-13 | — | NPCs may do anything the player can do if convinced; personality decides; some asks are near impossible (a timid man killing his neighbour) but a great prize can tip them. More traits and names. Natural water and steady wind (no jumps). | Developer | Rules `src/sim/persuasion.gd` (the AI only extracts WHAT was asked: spec §2 guardrail kept); 4 deeds for now (come along, beat up, rob, kill); 8 extra traits from name + job (`data/traits.json`). |
 | 2026-12-13 | — | AI models benchmarked (docs/ai_benchmark_2026-12-13.md): Qwen3.5-4B stays as the "best" tier; the 2B is kept for weaker PCs. | Developer | Gemma 4 E4B and LFM2.5 were slower or worse in the game's real conversations. |
+| 2026-12-14 | — | Art pass: realistic (PBR) lighting instead of toon; CC0 PBR texture sets downloaded into the repo (ambientCG). Buildings, props, grass, trees, rocks, terrain, light and surf all remade. | Developer | Rocks, trees and grass are generated in code (no hand modelling, spec §4); textures are CC0 photos baked by tools/art_bake.gd. |
 
 ## 10. Suggested Next Steps (Concrete, Small, and Reversible)
 

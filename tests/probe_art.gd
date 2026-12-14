@@ -46,6 +46,7 @@ func run() -> void:
 	var rocky := _find(c, float(isl.radius) * 0.8, func(x: float, z: float, h: float, s: float) -> bool: return h > 10.0 and s > 0.5 and s < 0.9)
 	shots.append(["rocky", rocky + Vector2(-14, -10), rocky + Vector2(6, 4), 2.5])
 	shots.append(["house2", tp, tp, 1.7])
+	shots.append(["fountain", tp + dock_dir * 7.0 + dock_dir.orthogonal() * 3.0, tp, 1.7])
 	shots.append(["far", c + dock_dir * (float(isl.radius) + 900.0), c, 30.0])
 	shots.append(["low_sun", meadow + Vector2(-10, 5), meadow + Vector2(60, -10), 1.7])
 	for s: Array in shots:

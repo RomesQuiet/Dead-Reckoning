@@ -158,3 +158,51 @@ static func interior(b: Node3D, house: Node3D, half: Vector3, name: String) -> v
 		var x: float = side * (0.8 + half.x) / 2.0
 		for edge in [-0.55, 0.55]:
 			b._box(body, Vector3(0.22, 1.2, 0.05), Vector3(x + edge, 1.6, half.z - 0.33), rug, false)
+
+
+## The town square's fountain (art pass, 2026-12-14; it was a pack model that looked like a paddling pool): an
+## eight-sided basin of cut stone with a rim to sit on, water in it, a pillar with an upper bowl that spills over.
+## Solid: the basin (you walk round it, or climb onto the rim). About 2.8 m across the basin's outside.
+static func fountain(b: Node3D, body: Node3D) -> void:
+	var r := 2.6
+	var side := 2.0 * r * tan(PI / 8.0)
+	for k in 8:
+		var a := float(k) * TAU / 8.0
+		var out := Vector3(sin(a), 0, cos(a))
+		var holder := Node3D.new()
+		holder.rotation.y = a
+		holder.position = out * r
+		body.add_child(holder)
+		b._box(holder, Vector3(side + 0.05, 0.7, 0.35), Vector3(0, 0.35, 0), "#9a9286", false, "Stone")
+		b._box(holder, Vector3(side + 0.25, 0.12, 0.55), Vector3(0, 0.76, 0.02), "#b0a898", false, "Stone")  # the rim
+	b._box(body, Vector3(r * 2.0, 0.2, r * 2.0), Vector3(0, 0.1, 0), "#7d7466", false, "Stone")  # basin floor
+	var water := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = r - 0.15
+	disc.bottom_radius = r - 0.15
+	disc.height = 0.04
+	disc.radial_segments = 8
+	water.mesh = disc
+	water.position.y = 0.55
+	water.rotation.y = PI / 8.0
+	water.material_override = b._material("#1f4a52", "Glass")
+	body.add_child(water)
+	b._box(body, Vector3(0.55, 1.5, 0.55), Vector3(0, 0.95, 0), "#9a9286", false, "Stone")  # the pillar
+	var bowl := MeshInstance3D.new()
+	var cup := CylinderMesh.new()
+	cup.top_radius = 0.85
+	cup.bottom_radius = 0.35
+	cup.height = 0.35
+	cup.radial_segments = 12
+	bowl.mesh = cup
+	bowl.position.y = 1.8
+	bowl.material_override = b._material("#a8a090", "Stone")
+	body.add_child(bowl)
+	b._box(body, Vector3(0.22, 0.5, 0.22), Vector3(0, 2.15, 0), "#9a9286", false, "Stone")  # the spout
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = r + 0.2
+	shape.height = 0.82
+	col.shape = shape
+	col.position.y = 0.41
+	body.add_child(col)

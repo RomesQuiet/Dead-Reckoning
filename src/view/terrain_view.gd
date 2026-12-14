@@ -740,6 +740,13 @@ func _chunk_work(job: Dictionary) -> void:
 	var mine := terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0)
 	job.arrays = _grid_arrays(heights, n, STEP, 0.0, mine if mine != -1 else _nearest(origin), origin)
 	job.empty = false
+	# plants and stones are worked out here too, off the main thread (stones ask the ground ~1000 times a chunk)
+	var growth := []
+	for i in terrain.islands.size():
+		var isl: Dictionary = terrain.islands[i]
+		if (origin + Vector2(CHUNK, CHUNK) / 2.0).distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius) * Terrain.BOUND + CHUNK:
+			growth.append([i, Flora.scatter(terrain, i, _biomes[i], origin, CHUNK), Flora.stones(terrain, i, _biomes[i], origin, CHUNK)])
+	job.growth = growth
 
 
 ## Main thread: the chunk goes into the world with its collision and plants.
@@ -763,15 +770,12 @@ func _chunk_place(job: Dictionary) -> void:
 	var col := CollisionShape3D.new()
 	col.shape = mesh.create_trimesh_shape()
 	body.add_child(col)
-	for i in terrain.islands.size():  # plants of every island this chunk touches
-		var isl: Dictionary = terrain.islands[i]
-		if (origin + Vector2(CHUNK, CHUNK) / 2.0).distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius) * Terrain.BOUND + CHUNK:
-			var plants := Flora.scatter(terrain, i, _biomes[i], origin, CHUNK)
-			if not plants.is_empty():
-				FloraView.add(body, plants, origin, "#" + _biomes[i].colors.rock.to_html(false))
-			var stones := Flora.stones(terrain, i, _biomes[i], origin, CHUNK)
-			if not stones.is_empty():
-				FloraView.add_stones(body, stones, origin, _biomes[i].colors.rock)
+	for g: Array in job.get("growth", []):  # plants and stones of every island this chunk touches (made in _chunk_work)
+		var i: int = g[0]
+		if not g[1].is_empty():
+			FloraView.add(body, g[1], origin, "#" + _biomes[i].colors.rock.to_html(false))
+		if not g[2].is_empty():
+			FloraView.add_stones(body, g[2], origin, _biomes[i].colors.rock)
 	_chunks[key] = body
 
 

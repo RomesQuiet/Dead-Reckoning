@@ -158,7 +158,7 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 			var at := Vector3(s.x - origin.x, float(s.y) - tall * float(s.scale) * float(s.sink), s.z - origin.y)
 			mm.set_instance_transform(n, Transform3D(basis, at))
 			mm.set_instance_custom_data(n, Color(rock_color.r, rock_color.g, rock_color.b, float(s.layer) / 16.0))
-			if kind != "pebble" and float(s.scale) >= 0.5:
+			if kind != "pebble" and float(s.scale) >= 0.9:  # (small stones: you step over them; fewer shapes for the physics)
 				var col := CollisionShape3D.new()
 				col.shape = RockMaker.shape(kind, v)
 				col.transform = Transform3D(basis, at)
