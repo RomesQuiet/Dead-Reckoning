@@ -217,7 +217,7 @@ Chosen by the developer: CC0 PBR texture sets downloaded; realistic lighting (no
 - A3 ground: PBR terrain shader (normal/roughness/height blend) + rocks of many kinds and pebbles lying on it ✅
 - A4 grass remade + far foliage where the grass stops ✅
 - A5 trees made in code: trunks, branches, leaf cards that move with the wind ✅
-- A6 buildings generated piece by piece (doors, frames, shutters, roofs, PBR materials) ✅ materials, doors, glass (shapes as before)
-- A7 props remade ⏳ fountain done; pack props (stalls, carts, barrels) not yet
+- A6 buildings generated piece by piece (doors, frames, shutters, roofs, PBR materials) ✅ kit + seeded grammar (facade.gd), wings, turrets, shops, RAM + disk cache
+- A7 props remade ✅ prop_maker.gd (barrels, crates, carts, stalls, lanterns, benches), stone fountain
 - A8 surf: beach run-up, backwash, water soaking into the sand, foam on rocks ✅
-Done when: each is seen in screenshots (docs/screenshots/<date>/) and the start town still runs >= 60 fps on the dev PC.
+Done when: each is seen in screenshots (docs/screenshots/<date>/) and the start town still runs >= 60 fps on the dev PC. Status 2026-12-14: all A1-A8 built; start town ~60-70 fps on High (biggest town ~45-50); presets Low/Medium for more.
