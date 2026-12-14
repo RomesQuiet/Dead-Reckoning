@@ -7,6 +7,7 @@ const CELL := 16.0
 const RADIUS := 56.0  ## at the "normal" effects setting (Settings "effects" scales it)
 const SPACING := 0.62  ## metres between tufts
 const STEP := 1.6  ## ground sampled every 2 terrain_view.STEP (0.8): roots within a few cm of the ground, a quarter of the asks
+const FULL_TUFTS := 24.0  ## metres: full tufts nearer than this, four-blade ones beyond (art pass speed-up)
 const FAR_CELL := 32.0
 const FAR_RADIUS := 210.0  ## the far ring of cheap clumps (art pass 2026-12-14: no bare ground where the blades stop)
 const FAR_SPACING := 1.9
@@ -17,6 +18,7 @@ var radius := RADIUS
 var _cells := {}  ## Vector2i -> Node3D
 var _blocked := {}  ## Vector2i (cell) -> [[centre, half size, angle]] boxes where nothing grows
 var _tuft: ArrayMesh
+var _tuft_lite: ArrayMesh
 var _flower: ArrayMesh
 var _material: ShaderMaterial
 var _flower_mat: ShaderMaterial
@@ -42,6 +44,7 @@ func setup(view: Node3D, props: Array) -> void:
 	_flower_mat = ShaderMaterial.new()
 	_flower_mat.shader = preload("res://src/view/flower.gdshader")
 	_tuft = _tuft_mesh(10, 0.42, 0.055, 0.22)
+	_tuft_lite = _tuft_mesh(4, 0.42, 0.075, 0.22)  # (LOD: the same tuft from FULL_TUFTS out, fewer and wider blades)
 	_far_mesh = _clump_mesh()
 	_flower = _flower_mesh()
 	for p: Dictionary in props:
@@ -190,12 +193,13 @@ func grow(key: Vector2i) -> int:
 			if rng.randf() < 0.025 * green:
 				flowers.append(xf)
 				petals.append([Color("#f2e9d8"), Color("#e8c63c"), Color("#c9608f"), Color("#7f8fe0")][rng.randi() % 4])
-	_add(holder, _tuft, tufts, colors, origin, _material)
+	_add(holder, _tuft, tufts, colors, origin, _material, 0.0, FULL_TUFTS)  # full tufts near you
+	_add(holder, _tuft_lite, tufts, colors, origin, _material, FULL_TUFTS - 3.0, 0.0)  # four blades each beyond
 	_add(holder, _flower, flowers, petals, origin, _flower_mat)
 	return tufts.size()
 
 
-func _add(holder: Node3D, mesh: ArrayMesh, list: Array, colors: Array, origin: Vector2, material: ShaderMaterial) -> void:
+func _add(holder: Node3D, mesh: ArrayMesh, list: Array, colors: Array, origin: Vector2, material: ShaderMaterial, begin := 0.0, end := 0.0) -> void:
 	if list.is_empty():
 		return
 	var mm := MultiMesh.new()
@@ -209,6 +213,12 @@ func _add(holder: Node3D, mesh: ArrayMesh, list: Array, colors: Array, origin: V
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = material
+	if begin > 0.0:
+		mmi.visibility_range_begin = begin
+		mmi.visibility_range_begin_margin = 3.0
+	if end > 0.0:
+		mmi.visibility_range_end = end
+		mmi.visibility_range_end_margin = 3.0
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(mmi)
 	mmi.position = Vector3(origin.x, 0.0, origin.y)

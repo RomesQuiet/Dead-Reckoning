@@ -56,6 +56,19 @@ struct Mat {
 Mat sample_layer(int layer, vec3 p, vec3 n, float detail) {
 	Mat m;
 	float s = 1.0 / SPAN[layer];
+	if (detail < 0.01) {  // far off: the colour only (no relief, roughness or shade maps: they can't be seen)
+		m.nrao = vec4(n, 0.0);
+		m.rough = 0.85;
+		m.ao = 1.0;
+		if (n.y > 0.8) {
+			m.alb = texture(albedo_tex, vec3(p.xz * s, float(layer)));
+		} else {
+			vec3 b = pow(abs(n), vec3(6.0));
+			b /= b.x + b.y + b.z;
+			m.alb = texture(albedo_tex, vec3(vec2(p.z, -p.y) * s, float(layer))) * b.x + texture(albedo_tex, vec3(p.xz * s, float(layer))) * b.y + texture(albedo_tex, vec3(vec2(p.x, -p.y) * s, float(layer))) * b.z;
+		}
+		return m;
+	}
 	if (n.y > 0.8) {
 		vec2 uv = p.xz * s;
 		m.alb = texture(albedo_tex, vec3(uv, float(layer)));
@@ -146,7 +159,7 @@ void fragment() {
 	}
 
 	// --- height blend: the material whose stones/tufts stand highest wins near a border
-	float detail = 1.0 - smoothstep(60.0, 260.0, dist);  // relief only where it can be seen
+	float detail = 1.0 - smoothstep(35.0, 150.0, dist);  // relief only where it can be seen (beyond: colour only, much cheaper)
 	float far_mix = smoothstep(25.0, 140.0, dist);        // far off, a 4x larger copy hides the repeat
 	float best = 0.0;
 	float hgt[12];
@@ -169,8 +182,8 @@ void fragment() {
 		if (k <= 0.0) continue;
 		Mat m = sample_layer(i, wpos, n, detail);
 		if (far_mix > 0.01) {
-			Mat f = sample_layer(i, wpos * 0.25 + vec3(13.1, 0.0, 7.7), n, 0.0);
-			m.alb.rgb = mix(m.alb.rgb, (m.alb.rgb + f.alb.rgb) * 0.5, far_mix);
+			vec3 fa = texture(albedo_tex, vec3((wpos.xz * 0.25 + vec2(13.1, 7.7)) / SPAN[i], float(i))).rgb;  // (one look-up: only the colour, from above)
+			m.alb.rgb = mix(m.alb.rgb, (m.alb.rgb + fa) * 0.5, far_mix);
 		}
 		alb += m.alb.rgb * k;
 		nor += m.nrao.xyz * k;

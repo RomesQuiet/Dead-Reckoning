@@ -87,7 +87,7 @@ func _ready() -> void:
 			_env.ssao_intensity = 1.3
 			_env.ssao_power = 1.2
 			_env.ssao_detail = 0.6
-			_env.ssil_enabled = true  # light bounced off sunlit walls and ground into the shade
+			_env.ssil_enabled = false  # (bounced light: ~9 fps on the dev PC for a subtle look; off, as before the art pass)
 			_env.ssil_radius = 4.0
 			_env.ssil_intensity = 0.8
 			_env.volumetric_fog_enabled = true

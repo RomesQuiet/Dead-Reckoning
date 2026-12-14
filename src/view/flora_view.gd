@@ -150,6 +150,7 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 		mm.use_custom_data = true
 		mm.mesh = mesh
 		mm.instance_count = list.size()
+		var xfs: Array[Transform3D] = []
 		for n in list.size():
 			var s: Dictionary = list[n]
 			var up: Vector3 = s.up
@@ -157,6 +158,7 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 			var basis := Basis(side.cross(up), up, side).orthonormalized().scaled(Vector3.ONE * float(s.scale))
 			var at := Vector3(s.x - origin.x, float(s.y) - tall * float(s.scale) * float(s.sink), s.z - origin.y)
 			mm.set_instance_transform(n, Transform3D(basis, at))
+			xfs.append(Transform3D(basis, at))
 			mm.set_instance_custom_data(n, Color(rock_color.r, rock_color.g, rock_color.b, float(s.layer) / 16.0))
 			if kind != "pebble" and float(s.scale) >= 0.9:  # (small stones: you step over them; fewer shapes for the physics)
 				var col := CollisionShape3D.new()
@@ -167,13 +169,33 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 		mmi.name = "Stones_" + key
 		mmi.multimesh = mm
 		mmi.material_override = RockMaker.material()
-		mmi.visibility_range_end = STONE_RANGE[kind]
+		mmi.visibility_range_end = STONE_RANGE[kind] if kind == "pebble" else LOD_NEAR
+		mmi.visibility_range_end_margin = 0.0 if kind == "pebble" else 6.0
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "pebble" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		body.add_child(mmi)
+		if kind != "pebble":  # the far copy: a quarter of the triangles, no shadow (art pass speed-up)
+			var fm := MultiMesh.new()
+			fm.transform_format = MultiMesh.TRANSFORM_3D
+			fm.use_custom_data = true
+			fm.mesh = RockMaker.mesh(kind, v, 1)
+			fm.instance_count = list.size()
+			for n in list.size():
+				fm.set_instance_transform(n, xfs[n])
+				fm.set_instance_custom_data(n, Color(rock_color.r, rock_color.g, rock_color.b, float(list[n].layer) / 16.0))
+			var far := MultiMeshInstance3D.new()
+			far.name = "Stones_" + key + "_far"
+			far.multimesh = fm
+			far.material_override = RockMaker.material()
+			far.visibility_range_begin = LOD_NEAR - 6.0
+			far.visibility_range_begin_margin = 6.0
+			far.visibility_range_end = STONE_RANGE[kind]
+			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body.add_child(far)
 
 
 const TreeMaker := preload("res://src/view/tree_maker.gd")
 const SHADOWED := ["round", "autumn", "blossom", "jungle", "dead", "acacia", "pine", "snowpine", "palm", "cactus"]
+const LOD_NEAR := 70.0  ## metres: full trees (with shadows) nearer, the light copy (no shadows) beyond
 
 ## Plants made in code (tree_maker.gd): one MultiMesh per kind + shape variant (picked by where the plant stands),
 ## per-plant colour variation, dryness and snow as instance data; trees cast shadows.
@@ -209,6 +231,37 @@ static func _add_made(body: StaticBody3D, kind: String, list: Array, origin: Vec
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Flora_%s_%d" % [kind, v]
 		mmi.multimesh = mm
-		mmi.visibility_range_end = maxf(float(spec.range), 230.0) if SHADOWED.has(kind) else float(spec.range)
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if SHADOWED.has(kind) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		body.add_child(mmi)
+		if SHADOWED.has(kind):  # a tree: the full one near you (it casts the shadows), the light copy from LOD_NEAR out
+			mmi.visibility_range_end = LOD_NEAR
+			mmi.visibility_range_end_margin = 6.0
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (its shadow comes from the light copy below: half the leaf cards)
+			body.add_child(mmi)
+			var far := MultiMeshInstance3D.new()
+			far.name = "Flora_%s_%d_far" % [kind, v]
+			var fm := MultiMesh.new()
+			fm.transform_format = MultiMesh.TRANSFORM_3D
+			fm.use_custom_data = true
+			fm.mesh = TreeMaker.mesh(kind, v, 1)
+			fm.instance_count = vl.size()
+			for n in vl.size():  # (the same as above: MultiMeshes can't be read back in headless runs)
+				var p: Dictionary = vl[n]
+				fm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.scale), Vector3(p.x - origin.x, p.y - 0.15, p.z - origin.y)))
+				var vary := fposmod(p.yaw * 7.13, 1.0)
+				fm.set_instance_custom_data(n, Color(vary, clampf(dry + (vary - 0.5) * 0.15, 0.0, 1.0), 1.0 if kind == "snowpine" else 0.0, 0.0))
+			far.multimesh = fm
+			far.visibility_range_begin = LOD_NEAR - 6.0
+			far.visibility_range_begin_margin = 6.0
+			far.visibility_range_end = maxf(float(spec.range), 230.0)
+			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body.add_child(far)
+			var shade := MultiMeshInstance3D.new()  # near trees' shadows, cast by the light copy (the shadow pass was the biggest cost)
+			shade.name = "Flora_%s_%d_shadow" % [kind, v]
+			shade.multimesh = fm
+			shade.visibility_range_end = LOD_NEAR
+			shade.visibility_range_end_margin = 6.0
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			body.add_child(shade)
+		else:
+			mmi.visibility_range_end = float(spec.range)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body.add_child(mmi)

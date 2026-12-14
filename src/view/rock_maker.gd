@@ -17,9 +17,10 @@ static var _shapes := {}
 static var _material: ShaderMaterial
 
 
-## The mesh of `kind` variant `v` (about 2 m across before squashing; the bottom flat-ish at y = 0).
-static func mesh(kind: String, v: int) -> ArrayMesh:
-	var key := kind + str(v)
+## The mesh of `kind` variant `v` (about 2 m across before squashing; the bottom flat-ish at y = 0). lod 1 = the far
+## copy: the same shape (same seed, same cuts and bumps) on a coarser sphere, a quarter of the triangles.
+static func mesh(kind: String, v: int, lod := 0) -> ArrayMesh:
+	var key := kind + str(v) + ("" if lod == 0 else "_lod%d" % lod)
 	if _meshes.has(key):
 		return _meshes[key]
 	var spec: Dictionary = KINDS[kind]
@@ -31,7 +32,7 @@ static func mesh(kind: String, v: int) -> ArrayMesh:
 	noise.fractal_octaves = 4
 	var verts := PackedVector3Array()
 	var faces := PackedInt32Array()
-	_icosphere(int(spec.subdiv), verts, faces)
+	_icosphere(maxi(int(spec.subdiv) - lod, 1), verts, faces)
 	# cut planes: broken faces
 	var cuts := []
 	for c in rng.randi_range(spec.cuts[0], spec.cuts[1]):

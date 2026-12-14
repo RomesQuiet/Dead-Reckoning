@@ -24,7 +24,7 @@ float vn(vec2 p) {
 float fbm(vec2 p) {
 	float s = 0.0;
 	float a = 0.5;
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < 4; i++) {
 		s += vn(p) * a;
 		p = p * 2.03 + vec2(1.7, 9.2);
 		a *= 0.5;

@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **LODs and other speed-ups after the art pass (2026-12-14, developer: "add LODs and things like that to improve performance"):** trees, rocks and grass get a light far copy (trees and rocks beyond 70 m, no shadow; grass tufts beyond 24 m). In progress.
+
 - **Art pass "AAA look" (2026-12-14, developer):** buildings generated like a city builder (CityState / Metropolis style), much better quality, with doors and all their parts; props x10 better; foliage where the grass stops being drawn; much better grass and trees, leaves moving in the wind; much better terrain, above all the rocks (now only a texture on round ground): real rocks lying on the ground, different kinds, AAA ground textures and shaders; more environments and light shaders; beach waves that soak into the sand (run-up, backwash, filtration) and real surf on rocks (now "a concrete wall in a tank"). Developer chose: download CC0 PBR texture sets (ambientCG, Poly Haven) and switch to realistic (PBR) lighting. Mostly built 2026-12-14 (ROADMAP "Art pass"): awaiting review; speed pass and pack props still open.
 - 2026-12-13 (developer): many screenshots and a new tour + UI set for 1.1-alpha. Done: `docs/screenshots/2026-12-13/tour_1.1/`. Seen while taking them, not fixed: far islands are almost invisible through the haze; the cliffs round the biggest waterfall look like smooth grey pillars with little water.
 - 2026-12-13 (developer): call the build 1.1-alpha, export it for Windows and test it. ✅ exported and boot-checked; developer to play it.

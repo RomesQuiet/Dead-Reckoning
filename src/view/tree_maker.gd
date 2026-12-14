@@ -39,14 +39,17 @@ static func has(kind: String) -> bool:
 
 
 ## Variant `v` of `kind`: surface 0 bark (if any), then leaves (if any), materials set.
-static func mesh(kind: String, v: int) -> ArrayMesh:
-	var key := kind + str(v)
+## lod 1 = the far copy (art pass speed-up, 2026-12-14): the same tree (same random draws) with every other leaf card
+## (1.35x bigger, so the crown keeps its size), trunks with fewer sides, no thin twigs, shorter fronds.
+static func mesh(kind: String, v: int, lod := 0) -> ArrayMesh:
+	var key := kind + str(v) + ("" if lod == 0 else "_lod%d" % lod)
 	if _meshes.has(key):
 		return _meshes[key]
 	var spec: Dictionary = SPECS[kind]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([kind, v, "tree"])
 	var b := Builder.new()
+	b.lite = lod > 0
 	match String(spec.shape):
 		"broad":
 			_broad(b, spec, rng)
@@ -292,6 +295,8 @@ class Builder:
 	var bark := SurfaceTool.new()
 	var leaf := SurfaceTool.new()
 	var bark_count := 0
+	var lite := false  ## the far copy
+	var _cards := 0
 	var leaf_count := 0
 	var _leaf_verts: Array[Vector3] = []
 	var _leaf_cols: Array[Color] = []
@@ -306,6 +311,10 @@ class Builder:
 	## A tapering tube through `pts` (radius r0 -> r1), `sides` round, wind weight w0 -> w1 along it.
 	## ring: bulges every ~0.5 m (palms). cap: a rounded top (cacti).
 	func tube(pts: Array[Vector3], r0: float, r1: float, sides: int, w0: float, w1: float, phase: float, ring := 0.0, cap := false) -> void:
+		if lite:
+			if r0 < 0.06:
+				return  # thin twigs: nobody sees them from 70 m
+			sides = maxi(3, sides / 2)
 		var along := 0.0
 		var base := bark_count
 		var side_ref := Vector3.RIGHT
@@ -354,23 +363,35 @@ class Builder:
 	## A leaf card: its base at `p`, reaching along `d` (`size` m long and wide), turned at random about `d`.
 	func card(p: Vector3, d: Vector3, size: float, rng: RandomNumberGenerator, w: float, uv: Rect2, flat := false) -> void:
 		var roll := rng.randf() * TAU
+		var ph := rng.randf()
+		_cards += 1
+		if lite:
+			if _cards % 2 == 0:
+				return
+			size *= 1.35
 		var side := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
 		side = side.rotated(d, roll) if not flat else Vector3(d.z, 0, -d.x).normalized()
-		_quad(p - side * size * 0.5, p + side * size * 0.5, p + side * size * 0.5 + d * size, p - side * size * 0.5 + d * size, uv, w, rng.randf())
+		_quad(p - side * size * 0.5, p + side * size * 0.5, p + side * size * 0.5 + d * size, p - side * size * 0.5 + d * size, uv, w, ph)
 
 	## A conifer sprig (texture: base on the right, pointing left): from `p` along `d`, `length` long, `width` wide.
 	func sprig(p: Vector3, d: Vector3, length: float, width: float, rng: RandomNumberGenerator, w: float, row: Rect2, roll: float) -> void:
+		var ph := rng.randf()
+		_cards += 1
+		if lite:
+			if _cards % 2 == 0:
+				return
+			width *= 1.35
 		var side := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized().rotated(d, roll)
 		var a := p - side * width * 0.5
 		var b2 := p + side * width * 0.5
 		# u runs right -> left along the sprig, so the base (right edge) sits at p
-		_quad_uv(a, b2, b2 + d * length, a + d * length, [Vector2(row.end.x, row.position.y), Vector2(row.end.x, row.end.y), Vector2(row.position.x, row.end.y), Vector2(row.position.x, row.position.y)], w, rng.randf())
+		_quad_uv(a, b2, b2 + d * length, a + d * length, [Vector2(row.end.x, row.position.y), Vector2(row.end.x, row.end.y), Vector2(row.position.x, row.end.y), Vector2(row.position.x, row.position.y)], w, ph)
 
 	## A drooping palm frond from `top`, toward `yaw`, starting `rise` radians above level, `length` long.
 	func frond(top: Vector3, yaw: float, rise: float, length: float, width: float, rng: RandomNumberGenerator) -> void:
 		var out := Vector3(cos(yaw), 0, sin(yaw))
 		var side := Vector3(-out.z, 0, out.x)
-		var segs := 7
+		var segs := 4 if lite else 7
 		var p := top
 		var ang := rise
 		var phase := rng.randf()
@@ -388,7 +409,7 @@ class Builder:
 			prev_l = l
 			prev_r = r
 			p += (out * cos(ang) + Vector3(0, sin(ang), 0)) * length / float(segs)
-			ang -= 0.32  # it arcs over and hangs
+			ang -= 0.32 * 7.0 / float(segs)  # it arcs over and hangs (the same arc in the far copy)
 
 	## A crossed pair of grass-blade cards (the blade picture is a row of blades): `w` wide, `h` tall, leaning `bend`.
 	func blade_card(p: Vector3, yaw: float, w: float, h: float, bend: float) -> void:
