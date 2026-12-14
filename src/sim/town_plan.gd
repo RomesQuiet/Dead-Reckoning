@@ -414,14 +414,34 @@ static func _place(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary
 		var front := Vector2(sin(deg_to_rad(lot.rot)), cos(deg_to_rad(lot.rot)))
 		var door := _corners(lot.p + front * (lot.d / 2.0 + 1.7), 3.0, 3.2, lot.rot)  # the space before the door stays free
 		if _on_street(box, lot.p, _nearby(grid, segs, lot.p, lot.p, half * 1.5 + 12.0), 0.35) or taken.any(func(o: Dictionary) -> bool:
-				return o.p.distance_to(lot.p) < 30.0 and (_overlap(o.box, box) or _overlap(o.door, box) or _overlap(o.box, door))):
+				return o.p.distance_to(lot.p) < 45.0 and (_overlap(o.box, box) or _overlap(o.door, box) or _overlap(o.box, door))):  # (45: a wing can reach further from its middle)
 			continue
 		taken.append({"p": lot.p, "box": box, "door": door})
 		var height: float = floor_h * lot.floors + (0.4 if lot.floors > 1 else 0.6)
+		var wing := _wing("GenHouse%s_%d" % [tag, out.size()], lot, taken, _nearby(grid, segs, lot.p, lot.p, half * 2.5 + 16.0), floor_h, c, r)
 		out.append({"type": "house", "name": "GenHouse%s_%d" % [tag, out.size()], "pos": [lot.p.x, lot.p.y], "y": 0.0,
 			"size": [lot.w, snappedf(height, 0.1), lot.d], "rot": lot.rot, "floors": lot.floors, "kind": lot.kind, "street": lot.street,
 			"color": walls[rng.randi() % walls.size()], "roof": roofs[rng.randi() % roofs.size()], "roof_style": look.get("roof_style", "pitched"),
 			"clutter": float(gap[0]) >= 1.6})  # row houses: no barrels between them
+		if not wing.is_empty():
+			out[-1]["wing"] = wing
+	# A last look: a wing touching any other house (or the space before its door) goes, whatever the order they came in.
+	var boxes: Array = []
+	for h: Dictionary in out:
+		var hp := Vector2(h.pos[0], h.pos[1])
+		var front := Vector2(sin(deg_to_rad(h.rot)), cos(deg_to_rad(h.rot)))
+		boxes.append([hp, _corners(hp, float(h.size[0]), float(h.size[2]), float(h.rot)), _corners(hp + front * (float(h.size[2]) / 2.0 + 1.7), 3.0, 3.2, float(h.rot))])
+	for i in out.size():
+		var h: Dictionary = out[i]
+		if not h.has("wing"):
+			continue
+		var fw := Vector2(sin(deg_to_rad(h.rot)), cos(deg_to_rad(h.rot)))
+		var wc: Vector2 = Vector2(h.pos[0], h.pos[1]) + Vector2(fw.y, -fw.x) * float(h.wing.off[0]) + fw * float(h.wing.off[1])
+		var wb := _corners(wc, float(h.wing.size[0]) - 0.1, float(h.wing.size[2]) - 0.1, float(h.rot))
+		for j in boxes.size():
+			if j != i and (boxes[j][0] as Vector2).distance_to(wc) < 45.0 and (_overlap(boxes[j][1], wb) or _overlap(boxes[j][2], wb)):
+				h.erase("wing")
+				break
 	return out
 
 
@@ -593,3 +613,41 @@ static func _weighted(rng: RandomNumberGenerator, table: Dictionary) -> String:
 		if roll <= 0.0:
 			return k
 	return keys[-1]
+
+
+## A lower wing joined to a house (2026-12-14, developer: "footprints beyond the rectangle"): behind one corner (an L),
+## behind the middle (a T) or beside it, flush with its back; only where it touches no street, no other house and no
+## space before a door. Its own dice (the house's name), so the rest of the town is drawn the same. {} = none.
+## {"size": [x, height, z] (local), "off": [x, z] (its middle, in the house's own frame), "floors"}
+static func _wing(name: String, lot: Dictionary, taken: Array, near: Array, floor_h: float, c: Vector2, r: float) -> Dictionary:
+	var wr := RandomNumberGenerator.new()
+	wr.seed = hash([name, "wing"])
+	if wr.randf() > 0.55 or lot.w < 5.0:
+		return {}
+	var ww := clampf(lot.w * wr.randf_range(0.45, 0.7), 3.5, lot.w)
+	var wd := wr.randf_range(3.5, 5.5)
+	var kind := wr.randi() % 4
+	var size := Vector2(ww, wd)
+	var off := Vector2.ZERO
+	match kind:
+		0, 1:  # behind a corner: an L
+			off = Vector2((1.0 if kind == 0 else -1.0) * (lot.w - ww) / 2.0, -(lot.d / 2.0 + wd / 2.0))
+		2:  # behind the middle: a T
+			off = Vector2(0.0, -(lot.d / 2.0 + wd / 2.0))
+		3:  # beside it, flush with its back
+			var side := 1.0 if wr.randf() < 0.5 else -1.0
+			size = Vector2(wd, minf(ww, lot.d))
+			off = Vector2(side * (lot.w / 2.0 + wd / 2.0), -(lot.d - size.y) / 2.0)
+	var fwd := Vector2(sin(deg_to_rad(lot.rot)), cos(deg_to_rad(lot.rot)))
+	var right := Vector2(fwd.y, -fwd.x)
+	var centre: Vector2 = lot.p + right * off.x + fwd * off.y
+	var box := _corners(centre, size.x, size.y, lot.rot)
+	var test := _corners(centre, size.x - 0.1, size.y - 0.1, lot.rot)  # (it touches its own house)
+	if _on_street(test, centre, near, 0.35) or centre.distance_to(c) + size.length() / 2.0 > r:  # (inside the town, like its houses)
+		return {}
+	for o: Dictionary in taken.slice(0, taken.size() - 1):
+		if o.p.distance_to(centre) < 45.0 and (_overlap(o.box, test) or _overlap(o.door, test)):
+			return {}
+	var floors := maxi(int(lot.floors) - 1, 1)
+	taken.append({"p": centre, "box": box, "door": box})
+	return {"size": [snappedf(size.x, 0.1), snappedf(floor_h * floors + 0.4, 0.1), snappedf(size.y, 0.1)], "off": [off.x, off.y], "floors": floors}

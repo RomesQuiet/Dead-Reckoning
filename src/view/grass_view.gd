@@ -52,6 +52,12 @@ func setup(view: Node3D, props: Array) -> void:
 		if p.type in ["house", "stall"]:
 			var size: Array = p.size
 			_block(Vector2(p.pos[0], p.pos[1]), Vector2(size[0], size[2]) / 2.0 + Vector2(0.35, 0.35), deg_to_rad(float(p.get("rot", 0.0))))
+			if p.has("wing"):  # (a house's wing: town_plan._wing)
+				var yaw := deg_to_rad(float(p.get("rot", 0.0)))
+				var off := Vector2(p.wing.off[0], p.wing.off[1])
+				var fwd := Vector2(sin(yaw), cos(yaw))
+				var at := Vector2(p.pos[0], p.pos[1]) + Vector2(fwd.y, -fwd.x) * off.x + fwd * off.y
+				_block(at, Vector2(p.wing.size[0], p.wing.size[2]) / 2.0 + Vector2(0.35, 0.35), yaw)
 		elif p.type == "tower":  # (the town fountain is one, and wider than its post)
 			var r: float = float(p.radius) + (3.0 if str(p.name).begins_with("GenWell") else 0.4)
 			_block(Vector2(p.pos[0], p.pos[1]), Vector2(r, r), 0.0)

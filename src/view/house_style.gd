@@ -5,6 +5,7 @@ extends RefCounted
 ## seed makes stays the same). Plain unnamed boxes, so island_builder.merge_boxes folds them into a few draw calls.
 
 const SkyView := preload("res://src/view/sky.gd")
+const Facade := preload("res://src/view/facade.gd")
 
 const TRIM := "#5c3a1e"
 const STONE := "#7d7466"
@@ -59,7 +60,7 @@ static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 		_gable(b, top, p, half)
 	_roof_solid(top, p, half)
 	if not flat and _roll(p, "chimney", 5) < 3:
-		_chimney(b, top, half, _roll(p, "chimney_side", 2) * 2 - 1)
+		_chimney(b, top, half, _roll(p, "chimney_side", 2) * 2 - 1, Facade.style_of(p), p)
 	_shapes(b, body, top, p, half, floors)  # turrets, bay windows, dormers, a front gable (2026-12-14)
 
 
@@ -270,12 +271,31 @@ static func _parapet(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> vo
 		b._box(top, Vector3(0.16, 0.16, 0.4), Vector3(-half.x * 0.75 + half.x * 0.5 * i, y - 0.28, half.z + 0.15), TRIM, false)
 
 
-static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int) -> void:
+static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int, style := "plain", p: Dictionary = {}) -> void:
 	var rise := clampf(half.x * 0.65, 1.6, 4.2)
 	var h := rise + 0.7
 	var at := Vector3(side * half.x * 0.55, half.y * 2.0 + h / 2.0, -half.z * 0.45)
-	b._box(top, Vector3(0.7, h, 0.7), at, STONE, false, "Rock058")
-	b._box(top, Vector3(0.9, 0.2, 0.9), at + Vector3(0, h / 2.0, 0), STONE, false, "Rock058")
+	# by the house's style (2026-12-14): brick with clay pots, plastered with a wooden cap, or rough stone
+	match style:
+		"classical", "townhouse":
+			b._box(top, Vector3(0.8, h, 0.55), at, "#9a5a44", false, "Brick")
+			b._box(top, Vector3(0.95, 0.12, 0.7), at + Vector3(0, h / 2.0 - 0.25, 0), "#9a9286", false, "Stone")
+			b._box(top, Vector3(0.95, 0.12, 0.7), at + Vector3(0, h / 2.0 - 0.02, 0), "#9a9286", false, "Stone")
+			for k in 2:  # clay chimney pots
+				var pot := CylinderMesh.new()
+				pot.top_radius = 0.09
+				pot.bottom_radius = 0.13
+				pot.height = 0.45
+				pot.radial_segments = 8
+				b._mesh(top, pot, at + Vector3(-0.2 + 0.4 * k, h / 2.0 + 0.27, 0), "#a5583a", "Tiles")
+		"timber":
+			b._box(top, Vector3(0.75, h, 0.75), at, String(p.get("color", "#c9b79a")), false, wall_tex(p))
+			b._box(top, Vector3(1.0, 0.1, 1.0), at + Vector3(0, h / 2.0 + 0.35, 0), TRIM, false, "Wood")  # a little roof on posts
+			for x: float in [-0.4, 0.4]:
+				b._box(top, Vector3(0.07, 0.35, 0.07), at + Vector3(x, h / 2.0 + 0.17, x), TRIM, false, "Wood")
+		_:
+			b._box(top, Vector3(0.7, h, 0.7), at, STONE, false, "Rock058")
+			b._box(top, Vector3(0.9, 0.2, 0.9), at + Vector3(0, h / 2.0, 0), STONE, false, "Rock058")
 	_solid(top, Vector3(0.7, h, 0.7), at)
 	var mouth := Marker3D.new()  # where its smoke comes out (src/view/ambience_view.gd)
 	mouth.position = at + Vector3(0, h / 2.0 + 0.2, 0)

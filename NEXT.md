@@ -1,5 +1,7 @@
 # Next (resume note)
 
+- **START HERE (2026-12-14, shops + wings):** shop fronts with striped awnings and hanging signs, arcades, chimneys by style, L/T/side wings on houses (closed, no way in). NEW WORLD needed (BUILDER 15). Speed same (High 1080p: start ~65, biggest town ~46 settled); load measured 95 s then 46 s (it was ~20 s; other runs today also swung to 45 s: check on your PC).
+
 - **START HERE (2026-12-14, house kit):** every house is assembled from code-built parts by a grammar driven by its seed (facade.gd): 5 styles, different windows per floor, arches, pilasters, timber framing, shutters, balconies, dentil cornices. Speed same (High 1080p: start 57-72, biggest town ~48 settled; load 21 s).
 
 - **START HERE (2026-12-14, house shapes + waterfalls + hitboxes):** towns have turrets, bay windows, dormers and front gables; far waterfalls are curved sheets; everything you see that you could touch has a matching hitbox (test_hitboxes). Speed unchanged (High, 1080p: start 58-68, biggest town ~45 settled).

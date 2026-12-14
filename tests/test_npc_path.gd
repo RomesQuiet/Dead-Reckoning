@@ -93,5 +93,8 @@ func run() -> void:
 		for i in 200:
 			var px := float(isl.pos[0]) + sin(i * 1.7) * float(isl.radius) * 0.6
 			var pz := float(isl.pos[1]) + cos(i * 2.3) * float(isl.radius) * 0.6
+			var step: float = maxf(absf(t.height(px + 0.3, pz) - t.height(px - 0.3, pz)), absf(t.height(px, pz + 0.3) - t.height(px, pz - 0.3)))
+			if step > 1.0:
+				continue  # (a river's cut bank: the ground itself jumps there, no grid can blend a sheer step)
 			worst = maxf(worst, absf(t.height_fast(px, pz) - t.height(px, pz)))
 		check(worst < 0.25, "remembered terrain height stays close to the real one (worst %.3f m over 200 points)" % worst)

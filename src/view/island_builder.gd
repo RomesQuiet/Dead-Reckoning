@@ -188,7 +188,8 @@ func _house(p: Dictionary) -> void:
 			var fm := ArrayMesh.new()
 			var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
 			var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
-				"paint": _material(paint, "Planks037A"), "glass": _material("#2a3038", "Glass"), "iron": _material("#2e2a26")}
+				"paint": _material(paint, "Planks037A"), "glass": _material("#2a3038", "Glass"), "iron": _material("#2e2a26"),
+				"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe")}
 			for s: String in mats:
 				if arr.has(s) and not (arr[s] as Array).is_empty():
 					fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr[s])
@@ -220,6 +221,8 @@ func _house(p: Dictionary) -> void:
 			sign.add_child(label)
 	if p.type == "house":
 		HouseStyle.dress(self, body, body.get_node("Top"), p)
+		if p.has("wing"):
+			_wing(body, p)
 		if p.get("kind", "") == "marine":
 			SiteStyle.marine(self, body, size)
 		return
@@ -689,6 +692,7 @@ func _share(res: Resource) -> Resource:
 
 
 const Facade := preload("res://src/view/facade.gd")
+const PropMaker := preload("res://src/view/prop_maker.gd")
 const PROP_SHADER := preload("res://src/view/prop.gdshader")
 ## Wood browns (docks, floors, posts, trunks) get planks unless a texture is named.
 const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
@@ -735,3 +739,73 @@ func _wall_box(parent: Node3D, size: Vector3, offset: Vector3, shape_parent: Nod
 	var shape := BoxShape3D.new()
 	shape.size = size
 	_shape(shape_parent if shape_parent else parent, shape, offset)
+
+
+## A house's wing (town_plan._wing): a lower, closed block joined to it, walls from the facade kit (no door), a roof
+## along its long side, a stone foot down into the ground, its own hitbox and shadow. You can't go in (no door).
+func _wing(body: Node3D, p: Dictionary) -> void:
+	var ws := Vector3(p.wing.size[0], p.wing.size[1], p.wing.size[2])
+	var off := Vector3(p.wing.off[0], 0.0, p.wing.off[1])
+	var fl := int(p.wing.get("floors", 1))
+	var holder := Node3D.new()
+	holder.name = "Wing"
+	holder.position = off
+	body.add_child(holder)
+	var wall := HouseStyle.wall_tex(p)
+	var wp := {"name": String(p.name) + "_wing", "size": [ws.x, ws.y, ws.z], "floors": fl, "roof_style": p.get("roof_style", "pitched"), "nodoor": true, "kind": "cottage"}
+	var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
+	var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
+		"paint": _material(paint, "Planks037A"), "glass": _material("#2a3038", "Glass"), "iron": _material("#2e2a26"),
+		"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe")}
+	for f in fl:
+		var arr: Dictionary = Facade.arrays(wp, WALL, FLOOR_H, DOOR, f)
+		var fm := ArrayMesh.new()
+		for s: String in mats:
+			if arr.has(s) and not (arr[s] as Array).is_empty():
+				fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr[s])
+				fm.surface_set_material(fm.get_surface_count() - 1, mats[s])
+		var fi := MeshInstance3D.new()
+		fi.name = "Facade"
+		fi.mesh = fm
+		holder.add_child(fi)
+		for pane: Array in arr.get("panes", []):
+			var nrm: Vector3 = pane[1]
+			var sz := Vector3(float(pane[2]), float(pane[3]), 0.03) if absf(nrm.z) > 0.5 else Vector3(0.03, float(pane[3]), float(pane[2]))
+			SkyView.pane(holder, sz * 0.95, pane[0])
+	_box(holder, Vector3(ws.x - WALL, 0.1, ws.z - WALL), Vector3(0, 0.05, 0), "#7a5a3a", false)  # a floor (seen through the windows)
+	_box(holder, Vector3(ws.x - WALL, 0.1, ws.z - WALL), Vector3(0, ws.y - 0.05, 0), p.color, false, "Plaster")  # a ceiling
+	_box(holder, Vector3(ws.x + 0.1, 1.6, ws.z + 0.1), Vector3(0, -0.8, 0), "#7d7466", false, "Stone")  # its foot, into the ground
+	var col := BoxShape3D.new()
+	col.size = ws
+	_shape(body, col, off + Vector3(0, ws.y / 2.0, 0))
+	var shade := MeshInstance3D.new()  # (its shadow: one box, like the house's)
+	var sb := BoxMesh.new()
+	sb.size = ws
+	shade.mesh = _share(sb)
+	shade.position = Vector3(0, ws.y / 2.0, 0)
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	holder.add_child(shade)
+	if p.get("roof_style", "pitched") == "flat":
+		_box(holder, Vector3(ws.x + 0.3, 0.25, ws.z + 0.3), Vector3(0, ws.y + 0.12, 0), p.roof, false, "Plaster")
+		return
+	var along_x := ws.x > ws.z  # the ridge runs along its long side
+	var span := (ws.z if along_x else ws.x) / 2.0
+	var long := (ws.x if along_x else ws.z) / 2.0
+	var rise := clampf(span * 0.7, 1.2, 3.0)
+	var prism := PrismMesh.new()
+	prism.size = Vector3(span * 2.0 + 0.6, rise, long * 2.0 + 0.4)
+	var roof := MeshInstance3D.new()
+	roof.mesh = _share(prism)
+	roof.transform = Transform3D(Basis(Vector3.UP, PI / 2.0 if along_x else 0.0), Vector3(0, ws.y + rise / 2.0, 0))
+	roof.material_override = _material(p.roof, HouseStyle.roof_tex(p))
+	holder.add_child(roof)
+	var pts := PackedVector3Array()  # what you stand on up there
+	var turn := Basis(Vector3.UP, PI / 2.0 if along_x else 0.0)
+	for z: float in [-long - 0.2, long + 0.2]:
+		for c: Vector2 in [Vector2(-span - 0.3, 0.0), Vector2(span + 0.3, 0.0), Vector2(0.0, rise)]:
+			pts.append(off + turn * Vector3(c.x, c.y, z) + Vector3(0, ws.y, 0))
+	var roof_col := CollisionShape3D.new()
+	var cs := ConvexPolygonShape3D.new()
+	cs.points = pts
+	roof_col.shape = cs
+	body.add_child(roof_col)

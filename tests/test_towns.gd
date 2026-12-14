@@ -19,6 +19,8 @@ func run() -> void:
 	var floors := {}
 	var short: Array[String] = []
 	var overlaps: Array[String] = []
+	var wing_bad: Array[String] = []
+	var wings := 0
 	var on_street: Array[String] = []
 	var bad_door: Array[String] = []
 	var inside: Array[String] = []
@@ -77,6 +79,7 @@ func run() -> void:
 				if town.get("kind", "town") == "town" and int(town.houses) >= int(config.towns.district_min_houses) and not (town.districts.size() >= 2 and town.districts.size() <= 8):
 					bad_districts.append("%s/%s: %d" % [seed, tag, town.districts.size()])
 				var boxes: Array = []
+				var box_names: Array = []
 				for h: Dictionary in mine:
 					kinds[h.kind] = true
 					floors[int(h.floors)] = true
@@ -93,6 +96,19 @@ func run() -> void:
 						if TownPlan._overlap(o, box):
 							overlaps.append("%s %s" % [seed, h.name])
 					boxes.append(box)
+					box_names.append(String(h.name) + " " + str(h.size) + " rot " + str(h.rot))
+					if h.has("wing"):  # a wing (town_plan._wing): on no street, over no other house
+						wings += 1
+						var yaw := deg_to_rad(float(h.rot))
+						var fw := Vector2(sin(yaw), cos(yaw))
+						var wc: Vector2 = p + Vector2(fw.y, -fw.x) * float(h.wing.off[0]) + fw * float(h.wing.off[1])
+						var wbox := TownPlan._corners(wc, float(h.wing.size[0]) - 0.1, float(h.wing.size[2]) - 0.1, float(h.rot))
+						for o: PackedVector2Array in boxes.slice(0, boxes.size() - 1):
+							if TownPlan._overlap(o, wbox):
+								wing_bad.append("%s %s %s wing %s over %s" % [seed, h.name, str(h.size), str(h.wing), box_names[boxes.find(o)] if boxes.find(o) < box_names.size() else "?"])
+						if TownPlan._on_street(wbox, wc, segs.map(func(s: Dictionary) -> Dictionary: return {"a": Vector2(s.from[0], s.from[1]), "b": Vector2(s.to[0], s.to[1]), "w": float(s.width)})):
+							wing_bad.append("%s %s wing on a street" % [seed, h.name])
+						boxes.append(wbox)
 					if TownPlan._on_street(box, p, segs.map(func(s: Dictionary) -> Dictionary: return {"a": Vector2(s.from[0], s.from[1]), "b": Vector2(s.to[0], s.to[1]), "w": float(s.width)})):
 						on_street.append("%s %s" % [seed, h.name])
 					# The door (local +Z) looks onto its own street: a few metres out of it you're on that street.
@@ -141,6 +157,7 @@ func run() -> void:
 						inside.append("%s %s in %s" % [seed, person.name, h.name])
 	check(short.is_empty(), "every settlement gets all its houses (%d towns) %s" % [towns_total, str(short.slice(0, 4))])
 	check(overlaps.is_empty(), "no two houses overlap %s" % str(overlaps.slice(0, 4)))
+	check(wings > 0 and wing_bad.is_empty(), "houses grow wings (%d: L, T and side shapes), none on a street or over a house %s" % [wings, str(wing_bad.slice(0, 4))])
 	check(on_street.is_empty(), "no house stands on a street %s" % str(on_street.slice(0, 4)))
 	check(bad_door.is_empty(), "every door opens onto its own street %s" % str(bad_door.slice(0, 4)))
 	check(inside.is_empty(), "nobody's home spot is inside a house %s" % str(inside.slice(0, 4)))

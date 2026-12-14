@@ -14,12 +14,14 @@ extends RefCounted
 
 const Cache := preload("res://src/view/building_cache.gd")
 const STYLES := ["plain", "plain", "classical", "timber", "townhouse"]
-const SURFACES := ["wall", "stone", "wood", "paint", "glass", "iron"]
+const SURFACES := ["wall", "stone", "wood", "paint", "glass", "iron", "canvas", "stripe"]
 
 var style := "plain"
 var bay_w := 2.4
 var shutters := true
 var quoins := true
+var shop := false  ## a shop: display windows and an awning on the ground floor front, a sign by the door
+var arcade := false  ## a ground floor front of big arched openings
 var rows: Array = []  ## per floor: window kind
 var panes: Array = []  ## [position, outward normal, width, height] of every glass (it glows at night)
 var _door := Vector2(1.6, 2.4)
@@ -58,6 +60,9 @@ func _grammar(p: Dictionary) -> void:
 	bay_w = rng.randf_range(2.1, 3.0)
 	shutters = style in ["plain", "timber"] and rng.randf() < 0.8
 	quoins = style in ["plain", "classical", "townhouse"] and rng.randf() < 0.75
+	var kind_of: String = String(p.get("kind", "house"))
+	shop = rng.randf() < {"townhouse": 0.5, "hall": 0.5, "house": 0.2}.get(kind_of, 0.0) and not p.get("nodoor", false)
+	arcade = not shop and style in ["classical", "arid"] and rng.randf() < 0.4
 	var floors := maxi(int(p.get("floors", 1)), 1)
 	var upper: Array = {"plain": ["plain", "plain", "double"], "classical": ["arched", "plain"], "timber": ["small", "plain", "double"],
 		"townhouse": ["tall", "tall", "double"], "arid": ["small", "arched"]}[style]
@@ -105,7 +110,7 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 	]
 	for face: Array in faces:
 		var fr := Frame.new(face[0], face[1], face[2], float(face[3]))
-		var front: bool = face[4]
+		var front: bool = face[4] and not p.get("nodoor", false)  # (a wing has no door: house_style's is on the main house)
 		var bays := _bays(fr.width, front)
 		var parts: Array = []  # [kind, Rect2 hole]
 		for i in bays.size():
@@ -119,7 +124,11 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 			if not front and fr.width < 4.5 and bays.size() == 1 and f == 0 and style != "timber":
 				kind = "small"
 			var room := fr.width / bays.size()
-			var hole := _hole(kind, u, base, high)
+			if front and f == 0 and shop:
+				kind = "shopfront"
+			elif front and f == 0 and arcade:
+				kind = "arcade"
+			var hole := _hole(kind, u, base, high, room)
 			if hole.size.x + 0.5 > room or hole.end.y > base + high - 0.25:
 				continue  # (no room: a blank bay)
 			parts.append([kind, hole])
@@ -130,6 +139,8 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 			if x[0] != "door":
 				_window(fr, String(x[0]), x[1])
 		_dress_face(fr, bays, base, high, f, floors, front, parts)
+		if front and f == 0 and shop:
+			_sign(fr)
 	if f > 0:
 		_band(half, base - 0.1, 0.2, 0.07)  # a stone band at every floor
 	if f == floors - 1:
@@ -139,7 +150,7 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 
 
 ## The hole a window kind needs in a bay at u.
-func _hole(kind: String, u: float, base: float, high: float) -> Rect2:
+func _hole(kind: String, u: float, base: float, high: float, room := 2.4) -> Rect2:
 	match kind:
 		"tall":
 			return Rect2(u - 0.5, base + 0.3, 1.0, minf(2.2, high - 0.6))
@@ -149,6 +160,10 @@ func _hole(kind: String, u: float, base: float, high: float) -> Rect2:
 			return Rect2(u - 0.5, base + 0.85, 1.0, 1.3)
 		"small":
 			return Rect2(u - 0.35, base + 1.25, 0.7, 0.7)
+		"shopfront":  # a wide display window, nearly the whole bay
+			return Rect2(u - (room - 0.5) / 2.0, base + 0.55, room - 0.5, minf(1.9, high - 1.2))
+		"arcade":  # a big opening, arched over
+			return Rect2(u - (room - 0.6) / 2.0, base + 0.3, room - 0.6, minf(2.1, high - 0.6 - (room - 0.6) / 2.0))
 	return Rect2(u - 0.46, base + 1.0, 0.92, 1.1)  # plain
 
 
@@ -240,6 +255,16 @@ func _window(fr: Frame, kind: String, r: Rect2) -> void:
 		_box(fr, "wood", u0 - 0.15, u1 + 0.15, v1, v1 + 0.12, 0.0, 0.1)  # a wooden lintel
 	else:
 		_box(fr, "wood", u0 - 0.05, u1 + 0.05, v1, v1 + 0.08, 0.0, 0.05)
+	if kind == "shopfront":  # a painted frame, a stall board under the glass, a striped awning over it
+		_box(fr, "paint", u0 - 0.12, u0, v0 - 0.4, v1 + 0.15, 0.0, 0.08)
+		_box(fr, "paint", u1, u1 + 0.12, v0 - 0.4, v1 + 0.15, 0.0, 0.08)
+		_box(fr, "paint", u0 - 0.12, u1 + 0.12, v1, v1 + 0.3, 0.0, 0.08)  # the fascia (where a name is painted)
+		_box(fr, "wood", u0 - 0.05, u1 + 0.05, v0 - 0.12, v0 - 0.02, 0.0, 0.45)  # the stall board
+		_awning(fr, u0 - 0.2, u1 + 0.2, v1 + 0.45, 1.3)
+	if kind == "arcade":
+		_arch(fr, mid, v1, r.size.x / 2.0, r.size.x / 2.0 + 0.22, 0.0, 0.06)
+		_box(fr, "stone", u0 - 0.18, u0, v0 - 0.3, v1, 0.0, 0.08)  # its piers
+		_box(fr, "stone", u1, u1 + 0.18, v0 - 0.3, v1, 0.0, 0.08)
 	if kind == "tall":  # a small iron balcony
 		_box(fr, "stone", u0 - 0.15, u1 + 0.15, v0 - 0.1, v0, 0.0, 0.4)
 		_box(fr, "iron", u0 - 0.12, u1 + 0.12, v0 + 0.85, v0 + 0.9, 0.34, 0.38)
@@ -247,7 +272,7 @@ func _window(fr: Frame, kind: String, r: Rect2) -> void:
 		for k in bars + 1:
 			var x := lerpf(u0 - 0.1, u1 + 0.1, float(k) / bars)
 			_box(fr, "iron", x - 0.012, x + 0.012, v0, v0 + 0.88, 0.34, 0.37)
-	if shutters and kind != "double" and kind != "tall":  # shutters thrown back against the wall
+	if shutters and not kind in ["double", "tall", "shopfront", "arcade"]:  # shutters thrown back against the wall
 		var sw := r.size.x / 2.0 + 0.04
 		_box(fr, "paint", u0 - sw - 0.03, u0 - 0.03, v0, v1, 0.0, 0.04)
 		_box(fr, "paint", u1 + 0.03, u1 + sw + 0.03, v0, v1, 0.0, 0.04)
@@ -429,6 +454,10 @@ var _np := PackedVector3Array()
 var _vg := PackedVector3Array()
 var _ng := PackedVector3Array()
 var _vi := PackedVector3Array()
+var _vc := PackedVector3Array()
+var _nc := PackedVector3Array()
+var _vt := PackedVector3Array()
+var _nt := PackedVector3Array()
 var _ni := PackedVector3Array()
 
 
@@ -445,6 +474,8 @@ func _commit(s: String) -> Array:
 		"wood": v = _vd; n = _nd
 		"paint": v = _vp; n = _np
 		"glass": v = _vg; n = _ng
+		"canvas": v = _vc; n = _nc
+		"stripe": v = _vt; n = _nt
 		_: v = _vi; n = _ni
 	if v.is_empty():
 		return []
@@ -469,7 +500,38 @@ func _tri(s: String, a: Vector3, b: Vector3, c: Vector3, facing: Vector3) -> voi
 			_vd.append(a); _vd.append(p1); _vd.append(p2); _nd.append(nrm); _nd.append(nrm); _nd.append(nrm)
 		"paint":
 			_vp.append(a); _vp.append(p1); _vp.append(p2); _np.append(nrm); _np.append(nrm); _np.append(nrm)
+		"canvas":
+			_vc.append(a); _vc.append(p1); _vc.append(p2); _nc.append(nrm); _nc.append(nrm); _nc.append(nrm)
+		"stripe":
+			_vt.append(a); _vt.append(p1); _vt.append(p2); _nt.append(nrm); _nt.append(nrm); _nt.append(nrm)
 		"glass":
 			_vg.append(a); _vg.append(p1); _vg.append(p2); _ng.append(nrm); _ng.append(nrm); _ng.append(nrm)
 		_:
 			_vi.append(a); _vi.append(p1); _vi.append(p2); _ni.append(nrm); _ni.append(nrm); _ni.append(nrm)
+
+
+## A striped canvas awning from the wall at height `v` sloping out `out` metres, over u0..u1, with a valance.
+func _awning(fr: Frame, u0: float, u1: float, v: float, out: float) -> void:
+	var drop := out * 0.45
+	var n := maxi(int((u1 - u0) / 0.35), 2)
+	for k in n:
+		var a := lerpf(u0, u1, float(k) / n)
+		var b := lerpf(u0, u1, float(k + 1) / n)
+		var s := "canvas" if k % 2 == 0 else "stripe"
+		var up := (Vector3(0, out, 0) + fr.n * drop).normalized()  # (its top faces up and out)
+		_quad(s, fr.p(a, v, 0.02), fr.p(b, v, 0.02), fr.p(b, v - drop, out), fr.p(a, v - drop, out), up)
+		_quad(s, fr.p(a, v - drop, out), fr.p(b, v - drop, out), fr.p(b, v - drop - 0.25, out), fr.p(a, v - drop - 0.25, out), fr.n)  # valance
+	for u: float in [u0 + 0.05, u1 - 0.05]:  # iron arms holding it out
+		_box(fr, "iron", u - 0.015, u + 0.015, v - drop - 0.05, v - drop, 0.0, out)
+
+
+## A shop's sign hanging from an iron bracket beside the door.
+func _sign(fr: Frame) -> void:
+	var u := _door.x / 2.0 + 0.55
+	var v := _door.y + 0.55
+	_box(fr, "iron", u - 0.02, u + 0.02, v, v + 0.05, 0.0, 1.0)  # the bracket arm
+	_box(fr, "iron", u - 0.02, u + 0.02, v - 0.5, v + 0.05, 0.0, 0.04)  # its stay against the wall
+	_box(fr, "iron", u - 0.01, u + 0.01, v - 0.12, v, 0.38, 0.4)  # chains
+	_box(fr, "iron", u - 0.01, u + 0.01, v - 0.12, v, 0.88, 0.9)
+	_box(fr, "paint", u - 0.03, u + 0.03, v - 0.72, v - 0.12, 0.3, 0.98)  # the board
+	_box(fr, "wood", u - 0.04, u + 0.04, v - 0.75, v - 0.68, 0.28, 1.0)
