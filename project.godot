@@ -65,6 +65,10 @@ mesh_lod/lod_change/threshold_pixels=6.0
 
 [shader_globals]
 
+surf={
+"type": "float",
+"value": 0.5
+}
 rain={
 "type": "float",
 "value": 0.0

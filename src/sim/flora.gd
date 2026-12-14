@@ -8,6 +8,7 @@ const ROCK_LEAN := 0.6  ## rise per metre (about 31 degrees): a wide rock on mor
 const PLANT_LEAN := 1.1
 const TOWN_CLEAR := 1.35  ## share of a town's radius kept clear (streets, the square)
 const DOCK_CLEAR := 14.0  ## metres kept clear round the dock's land end
+const STONE_VARIANTS := {"boulder": 5, "slab": 4, "shard": 4, "pebble": 5}  ## must match src/view/rock_maker.gd KINDS
 
 
 ## Plants on the square patch [origin, origin + size] of `island` (index `i` in terrain.islands):
@@ -60,3 +61,59 @@ static func _pick(rng: RandomNumberGenerator, table: Dictionary) -> String:
 		if roll <= 0.0:
 			return k
 	return keys[-1]
+
+
+## Stones on the patch (art pass, 2026-12-14; developer: "real rocks on the ground, different rocks"): big shards and
+## slabs stuck out of steep slopes (they break the smooth hill into crags), boulders on hillsides and rocky stretches of
+## coast, pebbles everywhere. Its own random stream, so the plants above stay as they were.
+## [{"kind", "v", "x", "z", "y", "scale", "yaw", "up": Vector3, "layer"}] in world coordinates.
+static func stones(terrain: RefCounted, i: int, biome: Dictionary, origin: Vector2, size: float) -> Array:
+	var island: Dictionary = terrain.islands[i]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([int(island.seed), "stones", int(origin.x), int(origin.y)])
+	var rich := float(biome.get("stones", 1.0))
+	var dark := Color(biome.colors.rock if biome.colors.rock is Color else Color(String(biome.colors.rock))).get_luminance() < 0.2
+	var out: Array = []
+	for k in int(size * size / 1000.0 * 60.0 * rich):
+		var p := origin + Vector2(rng.randf(), rng.randf()) * size
+		var roll := rng.randf()
+		var v := rng.randi()
+		var yaw := rng.randf() * TAU
+		var jit := rng.randf()
+		if terrain.island_at(p.x, p.y) != i or not _clear(island, p):
+			continue
+		var h: float = terrain.height(p.x, p.y)
+		var gx: float = terrain.height(p.x + 1.0, p.y) - terrain.height(p.x - 1.0, p.y)
+		var gz: float = terrain.height(p.x, p.y + 1.0) - terrain.height(p.x, p.y - 1.0)
+		var lean := Vector2(gx, gz).length() / 2.0
+		var up := Vector3(-gx, 2.0, -gz).normalized()
+		var coast := hash([int(island.seed), int(p.x / 90.0), int(p.y / 90.0)]) % 3 == 0  # rocky stretches of shore
+		var s := {}
+		if h < -2.5 or (h < 0.6 and not coast):
+			continue
+		if lean > 0.85:  # a crag: big pieces of the cliff
+			if roll < 0.22:  # mostly ledges lying in the slope, now and then a half-buried shard
+				s = {"kind": "slab" if roll < 0.17 else "shard", "scale": lerpf(1.8, 5.0, jit), "sink": 0.45 if roll < 0.17 else 0.55, "tilt": 1.0 if roll < 0.17 else 0.85}
+		elif lean > 0.38:  # a steep hillside: boulders and slabs, partly buried
+			if roll < 0.22:
+				s = {"kind": "boulder" if roll < 0.14 else "slab", "scale": lerpf(0.7, 2.6, jit * jit), "sink": 0.3, "tilt": 0.8}
+			elif roll < 0.55:
+				s = {"kind": "pebble", "scale": lerpf(0.12, 0.4, jit), "sink": 0.25, "tilt": 1.0}
+		elif h < 2.0 and coast:  # a rocky shore: boulders down into the surf
+			if roll < 0.18:
+				s = {"kind": "boulder", "scale": lerpf(0.8, 3.2, jit * jit), "sink": 0.25, "tilt": 0.3}
+			elif roll < 0.6:
+				s = {"kind": "pebble", "scale": lerpf(0.15, 0.55, jit), "sink": 0.2, "tilt": 1.0}
+		elif h >= 0.6:  # level ground: now and then a boulder, pebbles in the grass
+			if roll < 0.012:
+				s = {"kind": "boulder", "scale": lerpf(0.6, 2.0, jit * jit), "sink": 0.3, "tilt": 0.5}
+			elif roll < 0.2:
+				s = {"kind": "pebble", "scale": lerpf(0.08, 0.3, jit), "sink": 0.2, "tilt": 1.0}
+		if s.is_empty():
+			continue
+		if island.has("rivers") and s.kind != "pebble" and terrain.water_at(p.x, p.y) > h + 0.3 and lean < 0.38:
+			continue  # (no boulder in a calm lake)
+		var layer := 10 if dark else (7 if s.kind == "shard" or s.kind == "slab" and lean > 0.85 else (6 if v % 3 == 0 else 5))
+		out.append({"kind": s.kind, "v": v % int(STONE_VARIANTS[s.kind]), "x": p.x, "z": p.y, "y": h, "scale": s.scale, "sink": s.sink,
+			"yaw": yaw, "up": Vector3.UP.lerp(up, s.tilt).normalized(), "layer": layer})
+	return out

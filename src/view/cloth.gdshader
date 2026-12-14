@@ -1,6 +1,6 @@
 shader_type spatial;
 // Cloth in the wind (src/view/cloth.gd): 0 sails, 1 flags, 2 hanging cloth.
-render_mode cull_disabled, diffuse_toon, specular_disabled;
+render_mode cull_disabled;
 
 uniform int mode = 0;
 uniform vec4 tint : source_color = vec4(1.0);

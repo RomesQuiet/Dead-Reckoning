@@ -67,11 +67,15 @@ static func pane(parent: Node3D, size: Vector3, at: Vector3, lamp := false) -> M
 func _ready() -> void:
 	var scene := get_parent().get_parent()
 	_sun = scene.get_node_or_null("Sun")
+	if _sun:
+		_sun.light_angular_distance = 0.5  # the sun is a disc, not a point: shadows go soft away from what casts them
 	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we:
 		_env = we.environment.duplicate(true)
-		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		# Realistic light (developer, 2026-12-14): the sky lights the shade and is mirrored in wet and smooth surfaces.
+		_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		_env.ambient_light_sky_contribution = 0.8
+		_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		_env.glow_enabled = true  # sun glare, lanterns and bright sails bloom a little
 		_env.glow_intensity = 0.3
 		_env.glow_strength = 0.9
@@ -83,15 +87,18 @@ func _ready() -> void:
 			_env.ssao_intensity = 1.3
 			_env.ssao_power = 1.2
 			_env.ssao_detail = 0.6
-			_env.ssil_enabled = false
+			_env.ssil_enabled = true  # light bounced off sunlit walls and ground into the shade
+			_env.ssil_radius = 4.0
+			_env.ssil_intensity = 0.8
 			_env.volumetric_fog_enabled = true
 			_env.volumetric_fog_density = 0.0012
 			_env.volumetric_fog_length = 90.0
 			_env.volumetric_fog_albedo = Color(1, 1, 1)
 			_env.volumetric_fog_anisotropy = 0.6
-			_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR  # (filmic and ACES washed the greens out)
+			_env.tonemap_mode = Environment.TONE_MAPPER_AGX  # film-like highlights; the sun can be bright without burning out
+			_env.tonemap_white = 12.0
 			_env.tonemap_exposure = 1.0
-			_env.adjustment_saturation = 1.16
+			_env.adjustment_saturation = 1.1
 			_env.glow_hdr_threshold = 1.0
 			_env.glow_intensity = 0.45
 			_env.fog_height = 8.0  # a low morning mist that thins with height
@@ -103,6 +110,10 @@ func _ready() -> void:
 		_env.adjustment_enabled = true
 		_env.adjustment_contrast = 1.03
 		_env.adjustment_saturation = 1.06
+		var sm := ShaderMaterial.new()
+		sm.shader = preload("res://src/view/sky.gdshader")
+		_env.sky.sky_material = sm
+		_env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 		we.environment = _env
 	for k in (LAMPS_FORWARD if FORWARD else LAMPS):
 		var l := OmniLight3D.new()
@@ -157,6 +168,7 @@ func _make_clouds() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	clouds = _many(mesh, CLOUDS * 3, _cloud_mat)
+	clouds.visible = false  # (art pass 2026-12-14: the clouds are drawn by sky.gdshader; these stay for the weather counts)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	for c in CLOUDS:
@@ -268,11 +280,17 @@ func apply(now: bool) -> void:
 	var horizon: Color = grey.call(l.horizon)
 	horizon = horizon.lerp(Color(_tint.r, _tint.g, _tint.b) * horizon.v, _tint.a)
 	if _env:
-		var sky := _env.sky.sky_material as ProceduralSkyMaterial
-		sky.sky_top_color = grey.call(l.top)
-		sky.sky_horizon_color = horizon
-		sky.ground_horizon_color = horizon
-		sky.ground_bottom_color = horizon * 0.4
+		var sky := _env.sky.sky_material as ShaderMaterial  # sky.gdshader: colours of the hour, sun, real clouds
+		sky.set_shader_parameter("sky_top_color", grey.call(l.top))
+		sky.set_shader_parameter("sky_horizon_color", horizon)
+		sky.set_shader_parameter("ground_horizon_color", horizon)
+		sky.set_shader_parameter("ground_bottom_color", horizon * 0.4)
+		sky.set_shader_parameter("cover", clampf(float(w.clouds) * 0.55 + _grey * 0.45, 0.05, 1.0))
+		sky.set_shader_parameter("night", night)
+		var cl := Color(1, 1, 1).lerp(l.horizon, 0.35) * lerpf(1.0, 0.2, night) * lerpf(1.0, 0.7, _grey)
+		sky.set_shader_parameter("cloud_color", cl)
+		var wv: Vector2 = world.wind if world else Vector2(1, 0)
+		sky.set_shader_parameter("drift", wv * 0.006)
 		_env.ambient_light_color = grey.call(l.ambient)
 		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0)
 		_env.fog_light_color = horizon

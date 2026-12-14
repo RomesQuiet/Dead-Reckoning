@@ -135,7 +135,7 @@ func _model() -> void:
 		mi.position = part[1]
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(part[2])
-		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
 		mi.material_override = mat
 		add_child(mi)
 	preload("res://src/view/assets.gd").dress(self, "ship_navy", hash(name))  # a real ship model if a pack gives one

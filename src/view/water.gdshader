@@ -258,7 +258,7 @@ void fragment() {
 #endif
 		ALBEDO = mix(seen, foam_color, foam * 0.92);
 		EMISSION = vec3(1.0, 0.95, 0.8) * glint * (1.0 - foam);
-		ALPHA = 1.0;
+		ALPHA = smoothstep(0.0, 0.22, depth);  // the edge thins away to nothing: the sand's own surf sheet (surf.gdshaderinc) takes over, no hard line
 		ROUGHNESS = mix(0.12, 0.9, foam);
 		SPECULAR = 0.25;  // the sky's mirror image is in ALBEDO already (Fresnel above): the engine's own would double it
 	}

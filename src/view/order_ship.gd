@@ -83,7 +83,7 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, color: String) -> void:
 	mi.position = at
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(color)
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
 	mi.material_override = m
 	parent.add_child(mi)
 

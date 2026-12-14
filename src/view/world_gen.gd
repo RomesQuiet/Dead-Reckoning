@@ -158,6 +158,9 @@ func build_seed(seed: int) -> void:
 	grass.name = "Grass"
 	grass.setup(terrain, world.props)
 	add_child(grass)
+	var doors := preload("res://src/view/door_swing.gd").new()  # house doors open as people walk up
+	doors.name = "Doors"
+	add_child(doors)
 	var air := preload("res://src/view/ambience_view.gd").new()
 	air.name = "Ambience"
 	add_child(air)
@@ -1204,6 +1207,8 @@ func _sea(p: Vector3, delta: float) -> void:
 	var rate := 0.015 + 0.06 * World.storm  # ~1 minute from a light sea to a fresh one; a storm builds faster
 	Waves.state = lerpf(Waves.state, want, 1.0 - exp(-delta * rate * 3.0)) if Waves.locked_state < 0.0 else Waves.locked_state
 	Waves.follow(Vector2(p.x, p.z), World.mean_wind, World.current, delta)  # the swell runs with the wind and rears up against a current
+	# surf on the beaches (surf.gdshaderinc): there is always some, more in a wind, a lot in a storm
+	RenderingServer.global_shader_parameter_set("surf", clampf(0.35 + 0.55 * World.mean_wind.length() + World.storm * 1.2, 0.2, 2.0))
 	Cloth.blow(World.wind)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water:

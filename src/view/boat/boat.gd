@@ -106,8 +106,8 @@ func reach() -> float:
 func _make_wheel() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color("#6b4423")
-	wood.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	wood.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	wood.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	wood.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	var post := MeshInstance3D.new()
 	var pm := BoxMesh.new()
 	pm.size = Vector3(0.14, 1.0, 0.14)

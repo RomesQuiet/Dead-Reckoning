@@ -37,7 +37,12 @@ static func add(body: StaticBody3D, plants: Array, origin: Vector2, rock_color: 
 			by_kind[p.kind] = []
 		by_kind[p.kind].append(p)
 	for kind: String in by_kind:
+		if kind == "rock":
+			continue  # (stones are made by add_stones now: real rock shapes, art pass 2026-12-14)
 		var spec: Dictionary = KINDS.get(kind, KINDS.bush)
+		if TreeMaker.has(kind):
+			_add_made(body, kind, by_kind[kind], origin, spec)
+			continue
 		var list: Array = by_kind[kind]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -119,3 +124,91 @@ static func material() -> ShaderMaterial:
 		_material = ShaderMaterial.new()  # flora.gdshader: matte, vertex-coloured, swaying in the wind
 		_material.shader = preload("res://src/view/flora.gdshader")
 	return _material
+
+
+const RockMaker := preload("res://src/view/rock_maker.gd")
+const STONE_RANGE := {"pebble": 45.0, "boulder": 260.0, "slab": 320.0, "shard": 420.0}
+
+## Adds src/sim/flora.gd `stones()` to `body` (at origin.x, 0, origin.y): one MultiMesh per kind + variant, the
+## biome's rock colour and stone layer as per-instance data (rock.gdshader), a convex collider under every stone you
+## could bump into.
+static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_color: Color) -> void:
+	var groups := {}
+	for s: Dictionary in stones:
+		var key: String = s.kind + str(s.v)
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(s)
+	for key: String in groups:
+		var list: Array = groups[key]
+		var kind: String = list[0].kind
+		var v: int = list[0].v
+		var mesh := RockMaker.mesh(kind, v)
+		var tall := mesh.get_aabb().size.y
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for n in list.size():
+			var s: Dictionary = list[n]
+			var up: Vector3 = s.up
+			var side := up.cross(Vector3(cos(s.yaw), 0.0, sin(s.yaw))).normalized()
+			var basis := Basis(side.cross(up), up, side).orthonormalized().scaled(Vector3.ONE * float(s.scale))
+			var at := Vector3(s.x - origin.x, float(s.y) - tall * float(s.scale) * float(s.sink), s.z - origin.y)
+			mm.set_instance_transform(n, Transform3D(basis, at))
+			mm.set_instance_custom_data(n, Color(rock_color.r, rock_color.g, rock_color.b, float(s.layer) / 16.0))
+			if kind != "pebble" and float(s.scale) >= 0.5:
+				var col := CollisionShape3D.new()
+				col.shape = RockMaker.shape(kind, v)
+				col.transform = Transform3D(basis, at)
+				body.add_child(col)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Stones_" + key
+		mmi.multimesh = mm
+		mmi.material_override = RockMaker.material()
+		mmi.visibility_range_end = STONE_RANGE[kind]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "pebble" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		body.add_child(mmi)
+
+
+const TreeMaker := preload("res://src/view/tree_maker.gd")
+const SHADOWED := ["round", "autumn", "blossom", "jungle", "dead", "acacia", "pine", "snowpine", "palm", "cactus"]
+
+## Plants made in code (tree_maker.gd): one MultiMesh per kind + shape variant (picked by where the plant stands),
+## per-plant colour variation, dryness and snow as instance data; trees cast shadows.
+static func _add_made(body: StaticBody3D, kind: String, list: Array, origin: Vector2, spec: Dictionary) -> void:
+	var by_v := {}
+	for p: Dictionary in list:
+		var v := absi(hash([int(p.x * 10.0), int(p.z * 10.0)])) % TreeMaker.VARIANTS
+		if not by_v.has(v):
+			by_v[v] = []
+		by_v[v].append(p)
+	var dry := TreeMaker.dryness(kind)
+	for v: int in by_v:
+		var vl: Array = by_v[v]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = TreeMaker.mesh(kind, v)
+		mm.instance_count = vl.size()
+		for n in vl.size():
+			var p: Dictionary = vl[n]
+			var basis := Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.scale)
+			mm.set_instance_transform(n, Transform3D(basis, Vector3(p.x - origin.x, p.y - 0.15, p.z - origin.y)))
+			var vary := fposmod(p.yaw * 7.13, 1.0)
+			mm.set_instance_custom_data(n, Color(vary, clampf(dry + (vary - 0.5) * 0.15, 0.0, 1.0), 1.0 if kind == "snowpine" else 0.0, 0.0))
+			if not spec.solid.is_empty():
+				var col := CollisionShape3D.new()
+				var shape := CylinderShape3D.new()
+				shape.radius = spec.solid[0] * p.scale
+				shape.height = spec.solid[1] * p.scale
+				col.shape = shape
+				col.position = Vector3(p.x - origin.x, p.y + shape.height / 2.0 - 0.2, p.z - origin.y)
+				body.add_child(col)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Flora_%s_%d" % [kind, v]
+		mmi.multimesh = mm
+		mmi.visibility_range_end = maxf(float(spec.range), 230.0) if SHADOWED.has(kind) else float(spec.range)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if SHADOWED.has(kind) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(mmi)

@@ -83,8 +83,8 @@ func _make(h: Dictionary) -> Node3D:
 		body.collision_mask = 0
 		body.position = Vector3(h.pos.x, -0.4, h.pos.y)
 		var mat := StandardMaterial3D.new()
-		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+		mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 		mat.albedo_color = Color("#5d5a55")
 		for i in rng.randi_range(3, 5):
 			var rock := MeshInstance3D.new()

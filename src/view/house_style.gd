@@ -15,6 +15,20 @@ static func _roll(p: Dictionary, what: String, n: int) -> int:
 	return posmod(hash([String(p.get("name", "House")), what]), n)
 
 
+## What the walls are made of (island_builder TEX): flat-roofed (dry) cultures plaster, the rest a mix of plaster,
+## painted plaster, brick, stone and boarding. Picked from the name, like everything else here.
+static func wall_tex(p: Dictionary) -> String:
+	if p.get("roof_style", "pitched") == "flat":
+		return "Plaster" if _roll(p, "wall", 3) > 0 else "PaintedPlaster"
+	var r := _roll(p, "wall", 20)
+	return "Plaster" if r < 8 else ("PaintedPlaster" if r < 11 else ("Brick" if r < 15 else ("Stone" if r < 18 else "Siding")))
+
+
+## Clay tiles or slate.
+static func roof_tex(p: Dictionary) -> String:
+	return "Tiles" if _roll(p, "rooftex", 5) < 3 else "Slate"
+
+
 ## "flat" (the culture's own), "hip" (four slopes) or "gable", with the ridge along or across the street.
 static func roof_kind(p: Dictionary) -> String:
 	if p.get("roof_style", "pitched") == "flat":
@@ -87,8 +101,22 @@ static func _door(b: Node3D, body: Node3D, half: Vector3, paint: String) -> void
 	b._box(body, Vector3(w + 0.5, 0.2, 0.2), Vector3(0, h + 0.1, z), TRIM, false)
 	b._box(body, Vector3(w + 0.9, 0.12, 0.85), Vector3(0, h + 0.48, half.z + 0.4), TRIM, false)  # the hood
 	b._box(body, Vector3(w + 0.4, 0.08, 0.55), Vector3(0, 0.04, half.z + 0.28), STONE, false, "Rock058")  # step
-	b._box(body, Vector3(w * 0.92, h - 0.1, 0.09), Vector3(-(w / 2.0 + 0.16 + w * 0.46), (h - 0.1) / 2.0, half.z + 0.09), paint, false, "Planks037A")
-	b._box(body, Vector3(0.08, 0.08, 0.12), Vector3(-(w / 2.0 + 0.16 + w * 0.8), 1.05, half.z + 0.17), "#2e2a26", false)  # handle
+	# The door itself (art pass, 2026-12-14): boards with two iron straps, a ring handle, hung on a hinge node that
+	# door_swing.gd turns: shut, it swings inward when someone walks up. No collider (the doorway never had one).
+	var hinge := Node3D.new()
+	hinge.name = "DoorHinge"
+	hinge.position = Vector3(-w / 2.0, 0.0, half.z - b.WALL * 0.5)
+	hinge.add_to_group("door_hinge")
+	hinge.set_meta("width", w)
+	body.add_child(hinge)
+	var leaf_h := h - 0.06
+	b._box(hinge, Vector3(w - 0.04, leaf_h, 0.07), Vector3(w / 2.0, leaf_h / 2.0, 0), paint, false, "Planks037A")
+	for y: float in [0.35, leaf_h - 0.45]:
+		b._box(hinge, Vector3(w * 0.8, 0.07, 0.03), Vector3(w * 0.42, y, 0.05), "#2e2a26", false)  # iron straps
+		b._box(hinge, Vector3(w * 0.8, 0.07, 0.03), Vector3(w * 0.42, y, -0.05), "#2e2a26", false)
+	b._box(hinge, Vector3(0.05, 0.5, 0.05), Vector3(w * 0.5, leaf_h * 0.5, 0.0), "#5c3a1e", false)  # a brace across the boards (seen in the gap)
+	b._box(hinge, Vector3(0.1, 0.1, 0.1), Vector3(w - 0.2, 1.05, 0.09), "#2e2a26", false)  # ring handle, both sides
+	b._box(hinge, Vector3(0.1, 0.1, 0.1), Vector3(w - 0.2, 1.05, -0.09), "#2e2a26", false)
 
 
 ## Frame, sill, a cross of glazing bars and two shutters thrown back. `at` is on the wall face; yaw turns +Z outward.
@@ -101,6 +129,9 @@ static func _window(b: Node3D, parent: Node3D, at: Vector3, yaw: float, shutter:
 	piece.call(Vector3(1.24, 0.12, 0.22), Vector3(0, -0.56, 0.1), TRIM)  # sill
 	piece.call(Vector3(0.05, 1.0, 0.05), Vector3(0, 0, 0.07), TRIM)
 	piece.call(Vector3(0.9, 0.05, 0.05), Vector3(0, 0.05, 0.07), TRIM)
+	var glass := func(size: Vector3, offset: Vector3) -> void:  # glazing: dark glass that mirrors the sky
+		b._box(parent, (turn * size).abs(), at + turn * offset, "#2a3038", false, "Glass")
+	glass.call(Vector3(0.92, 1.02, 0.03), Vector3(0, 0, 0.0))
 	for side in [-1.0, 1.0]:
 		piece.call(Vector3(0.1, 1.2, 0.12), Vector3(side * 0.5, 0, 0.05), TRIM)
 		piece.call(Vector3(0.42, 1.06, 0.07), Vector3(side * 0.78, 0, 0.06), shutter)
@@ -167,7 +198,7 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 	top.add_child(roof)
 	var end := PrismMesh.new()
 	end.size = Vector3(span * 2.0, rise, long * 2.0)
-	_slab(b, roof, end, Transform3D(Basis(), Vector3(0, rise / 2.0, 0)), p.color, "Plaster007")
+	_slab(b, roof, end, Transform3D(Basis(), Vector3(0, rise / 2.0, 0)), p.color, wall_tex(p))
 	var over := 0.5  # eaves
 	var eave := Vector2(span + over, -over * rise / span)
 	var ridge := Vector2(0.0, rise + 0.1)
@@ -175,7 +206,7 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 	for side in [-1.0, 1.0]:
 		var tilt: float = -side * atan2(run.y, -run.x)  # up toward the ridge from either side
 		var mid := Vector3(side * (eave.x + ridge.x) / 2.0, (eave.y + ridge.y) / 2.0, 0)
-		b_slab(b, roof, Vector3(run.length(), 0.16, long * 2.0 + over * 1.6), mid, tilt, p.roof, "Planks037A")
+		b_slab(b, roof, Vector3(run.length(), 0.16, long * 2.0 + over * 1.6), mid, tilt, p.roof, roof_tex(p))
 		for z in [-1.0, 1.0]:  # bargeboards
 			b_slab(b, roof, Vector3(run.length(), 0.24, 0.1), mid + Vector3(0, -0.04, z * (long + over * 0.8)), tilt, TRIM, "Planks037A")
 	b._box(roof, Vector3(0.26, 0.2, long * 2.0 + over * 1.8), Vector3(0, rise + 0.17, 0), TRIM, false)
@@ -201,7 +232,7 @@ static func _hip(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
 	cone.top_radius = 0.28
 	cone.height = rise
 	var spread := Basis.from_scale(Vector3(half.x + 0.55, 1.0, half.z + 0.55))
-	_slab(b, top, cone, Transform3D(spread * Basis(Vector3.UP, PI / 4.0), Vector3(0, half.y * 2.0 + rise / 2.0, 0)), p.roof, "Planks037A")
+	_slab(b, top, cone, Transform3D(spread * Basis(Vector3.UP, PI / 4.0), Vector3(0, half.y * 2.0 + rise / 2.0, 0)), p.roof, roof_tex(p))
 	b._box(top, Vector3(half.x * 2.0 + 1.0, 0.18, half.z * 2.0 + 1.0), Vector3(0, half.y * 2.0 - 0.02, 0), TRIM, false)  # eaves board
 
 

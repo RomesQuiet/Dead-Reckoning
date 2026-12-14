@@ -2,7 +2,7 @@
 // Plants and trees without their own model (src/view/flora_view.gd): vertex-coloured, and swaying in the world's wind
 // (global `wind`, the same the sails and flags get): the higher a vertex, the more it moves; gusts roll through; each
 // plant has its own phase from where it stands.
-render_mode diffuse_toon, specular_disabled;
+render_mode depth_draw_opaque;
 
 global uniform vec2 wind;
 

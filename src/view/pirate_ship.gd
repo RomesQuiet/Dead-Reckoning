@@ -38,7 +38,7 @@ func _ready() -> void:
 		mi.position = part[1]
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(part[2])
-		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)

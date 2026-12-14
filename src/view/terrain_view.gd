@@ -51,10 +51,8 @@ func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callabl
 		_biomes.append(b)
 	_material = ShaderMaterial.new()
 	_material.shader = load("res://src/view/terrain.gdshader")
-	_material.set_shader_parameter("sand_tex", load("res://assets/textures/Ground054.jpg"))
-	_material.set_shader_parameter("grass_tex", load("res://assets/textures/Grass001.jpg"))
-	_material.set_shader_parameter("rock_tex", load("res://assets/textures/Rock058.jpg"))
-	_material.set_shader_parameter("gravel_tex", load("res://assets/textures/Gravel043.jpg"))
+	_material.set_shader_parameter("albedo_tex", load("res://assets/textures/baked/ground_albedo.webp"))  # (art pass: real PBR sets, tools/art_bake.gd)
+	_material.set_shader_parameter("nrao_tex", load("res://assets/textures/baked/ground_nrao.webp"))
 	var noise := NoiseTexture2D.new()
 	noise.width = 512
 	noise.height = 512
@@ -771,6 +769,9 @@ func _chunk_place(job: Dictionary) -> void:
 			var plants := Flora.scatter(terrain, i, _biomes[i], origin, CHUNK)
 			if not plants.is_empty():
 				FloraView.add(body, plants, origin, "#" + _biomes[i].colors.rock.to_html(false))
+			var stones := Flora.stones(terrain, i, _biomes[i], origin, CHUNK)
+			if not stones.is_empty():
+				FloraView.add_stones(body, stones, origin, _biomes[i].colors.rock)
 	_chunks[key] = body
 
 

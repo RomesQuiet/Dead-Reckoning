@@ -133,7 +133,7 @@ func _house(p: Dictionary) -> void:
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
 	if p.type == "stall":
-		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true, "Plaster007")
+		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true, "Plaster")
 		var stall: Node3D = Assets.dress(body, "stall", hash(p.name))  # a real market stall if a pack gives one
 		if stall:  # then its own shape is what stops you, not the blockout box round it
 			for c in body.get_children():
@@ -145,6 +145,7 @@ func _house(p: Dictionary) -> void:
 			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), Vector3(half_size(size).x + 1.2, 0.0, 0.0), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
 	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
 		var half := size / 2.0
+		var wall := HouseStyle.wall_tex(p)  # plaster, brick, stone or boards (art pass 2026-12-14)
 		# Every storey is a room: the ground floor's walls are the body's; each upper storey is a node "Storey<f>"
 		# (its floor with the stairwell open, its walls), so player.gd can hide the storeys above you.
 		var floors: int = p.get("floors", 1)
@@ -158,12 +159,12 @@ func _house(p: Dictionary) -> void:
 		if float(p.get("step", 0.0)) > 0.0:  # ...and a ramp from the door down to the street
 			var drop: float = p.step
 			_ramp(body, body, Vector3(0, -drop, half.z + drop * 2.4), Vector3(0, 0.1, half.z), DOOR.x + 0.6, "#7d7466")  # up to the floor's top
-		_box(body, Vector3(size.x, room, WALL), Vector3(0, rh, -half.z + WALL / 2.0), p.color, true, "Plaster007")  # back
+		_box(body, Vector3(size.x, room, WALL), Vector3(0, rh, -half.z + WALL / 2.0), p.color, true, wall)  # back
 		for side in [-1, 1]:
-			_box(body, Vector3(WALL, room, size.z), Vector3(side * (half.x - WALL / 2.0), rh, 0), p.color, true, "Plaster007")
+			_box(body, Vector3(WALL, room, size.z), Vector3(side * (half.x - WALL / 2.0), rh, 0), p.color, true, wall)
 			var w := (size.x - DOOR.x) / 2.0  # front, either side of the door
-			_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0), p.color, true, "Plaster007")
-		_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007")  # over the door
+			_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0), p.color, true, wall)
+		_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0), p.color, true, wall)  # over the door
 		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
 		var ramp_x := -half.x + WALL + RAMP_W / 2.0
 		var well := WALL + RAMP_W + 0.1  # the stairwell: the strip along the left wall, open in every upper floor
@@ -176,10 +177,10 @@ func _house(p: Dictionary) -> void:
 			var base := FLOOR_H * f
 			var h := FLOOR_H if f < floors - 1 else size.y - base
 			_box(storey, Vector3(size.x - well, 0.2, size.z), Vector3(well / 2.0, base - 0.1, 0), "#7a5a3a", true, "", body)  # its floor
-			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, -half.z + WALL / 2.0), p.color, true, "Plaster007", body)
-			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), p.color, true, "Plaster007", body)
+			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, -half.z + WALL / 2.0), p.color, true, wall, body)
+			_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), p.color, true, wall, body)
 			for side in [-1, 1]:
-				_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), p.color, true, "Plaster007", body)
+				_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), p.color, true, wall, body)
 				_box(storey, Vector3(size.x + 0.16, 0.22, size.z + 0.16), Vector3(0, base, 0), "#5c3a1e", false)  # a timber band: count the storeys
 		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
@@ -671,25 +672,37 @@ func _share(res: Resource) -> Resource:
 const PROP_SHADER := preload("res://src/view/prop.gdshader")
 ## Wood browns (docks, floors, posts, trunks) get planks unless a texture is named.
 const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
-## Texture name -> world-space tiles per metre (CC0 ambientCG, assets/textures). Triplanar, so boxes of any size don't stretch it.
-const TEX_SCALE := {"Plaster007": 0.3, "Planks037A": 0.3, "Rock058": 0.25, "Ground054": 0.3}
-## Colour multiplier per texture: how much brightness the texture takes away (plaster is light, planks dark).
-const TEX_BOOST := {"Plaster007": 1.0, "Planks037A": 4.5, "Rock058": 1.8, "Ground054": 1.4}
+## Texture name -> [surface layer (tools/art_bake.gd SURFACE), metres one picture covers, how much the colour tints it,
+## roof mapping on slopes] (art pass, 2026-12-14: real PBR sets instead of colour-only pictures).
+const TEX := {
+	"Plaster007": [0, 2.5, 0.9, 0], "Plaster": [0, 2.5, 0.9, 0], "PaintedPlaster": [1, 2.5, 0.75, 0], "Brick": [2, 1.7, 0.3, 0],
+	"Rock058": [3, 3.0, 0.4, 0], "Stone": [3, 3.0, 0.4, 0], "Tiles": [4, 2.2, 0.45, 1], "Slate": [5, 2.2, 0.4, 1], "Siding": [6, 2.2, 0.55, 0],
+	"Planks037A": [7, 2.0, 0.3, 1], "Wood": [8, 1.6, 0.35, 0], "Ground054": [11, 2.5, 0.3, 0], "Cobbles": [11, 2.5, 0.3, 0],
+}
+static var _surface_albedo: TextureLayered
+static var _surface_nrao: TextureLayered
 
 
 func _material(color: String, tex := "") -> ShaderMaterial:
 	if tex == "" and color in WOOD:
-		tex = "Planks037A"
+		tex = "Wood"
 	var key := color + tex
 	if not _materials.has(key):
 		var m := ShaderMaterial.new()  # prop.gdshader: matte, two-scale triplanar, ambient, wet in rain
 		m.shader = PROP_SHADER
 		m.set_shader_parameter("tint", Color(color))
-		if tex != "":
-			m.set_shader_parameter("tex", load("res://assets/textures/%s.jpg" % tex))
-			m.set_shader_parameter("textured", true)
-			m.set_shader_parameter("tile", float(TEX_SCALE[tex]))
-			# The texture darkens the colour: lift it so culture colours still read. Wood keeps the texture's own brown.
-			m.set_shader_parameter("tint", Color.WHITE if color in WOOD else Color(color) * float(TEX_BOOST[tex]))
+		if tex != "" and TEX.has(tex):
+			if _surface_albedo == null:
+				_surface_albedo = load("res://assets/textures/baked/surface_albedo.webp")
+				_surface_nrao = load("res://assets/textures/baked/surface_nrao.webp")
+			var t: Array = TEX[tex]
+			m.set_shader_parameter("albedo_tex", _surface_albedo)
+			m.set_shader_parameter("nrao_tex", _surface_nrao)
+			m.set_shader_parameter("layer", float(t[0]))
+			m.set_shader_parameter("span", float(t[1]))
+			m.set_shader_parameter("tint_amount", 0.15 if color in WOOD else float(t[2]))  # (wood keeps the picture's own brown)
+			m.set_shader_parameter("roofing", float(t[3]))
+		elif tex == "Glass":
+			m.set_shader_parameter("gloss", 1.0)
 		_materials[key] = m
 	return _materials[key]

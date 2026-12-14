@@ -1,7 +1,7 @@
 shader_type spatial;
 // Ship wood (src/view/ship_model.gd): vertex colour = the livery, planks wrapped on from three sides, a wet dark
 // band where the sea reaches, grime in the corners, and a faint rim so hulls don't go flat in shade.
-render_mode cull_disabled, diffuse_toon, specular_disabled;
+render_mode cull_disabled;
 
 uniform sampler2D planks : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile = 0.35;

@@ -103,9 +103,9 @@ static func matte(m: Material) -> Material:
 		if tint is String:
 			c.albedo_color = Color(tint)
 		c.metallic = 0.0
-		c.roughness = 1.0
-		c.metallic_specular = 0.2
-		c.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		c.roughness = 0.85
+		c.metallic_specular = 0.35
+		c.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 		_matte[m] = c
 	return _matte[m]
 
