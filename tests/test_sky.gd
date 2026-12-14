@@ -44,9 +44,9 @@ func run() -> void:
 	set_hour.call(12.0, "rain")
 	check(sky.rain.emitting and sun.light_energy < day_energy * 0.6, "rain falls and the day goes dim")
 	set_hour.call(12.0, "mist")
-	var misty: float = main.get_node("WorldEnvironment").environment.fog_density
+	var misty: float = main.get_node("WorldEnvironment").environment.fog_depth_end
 	set_hour.call(12.0, "clear")
-	check(not sky.rain.emitting and misty > main.get_node("WorldEnvironment").environment.fog_density * 3.0, "mist thickens the air")
+	check(not sky.rain.emitting and misty * 3.0 < main.get_node("WorldEnvironment").environment.fog_depth_end, "mist thickens the air")
 	check(sky.clouds.multimesh.visible_instance_count > 0 and sky.clouds.multimesh.instance_count == 210, "there are clouds")
 	var cam := Vector3(12345.0, 5.0, -6789.0)
 	var quarters := {}

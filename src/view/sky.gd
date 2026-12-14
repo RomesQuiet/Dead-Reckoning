@@ -96,6 +96,10 @@ func _ready() -> void:
 			_env.glow_intensity = 0.45
 			_env.fog_height = 8.0  # a low morning mist that thins with height
 			_env.fog_height_density = 0.006
+		# Fog by distance, not the thickening kind: that one left 3% of an island 3 km off (developer, 2026-12-13).
+		_env.fog_mode = Environment.FOG_MODE_DEPTH
+		_env.fog_depth_curve = 1.6
+		_env.fog_density = 1.0  # (in this mode: how solid it is at the far end)
 		_env.adjustment_enabled = true
 		_env.adjustment_contrast = 1.03
 		_env.adjustment_saturation = 1.06
@@ -272,7 +276,8 @@ func apply(now: bool) -> void:
 		_env.ambient_light_color = grey.call(l.ambient)
 		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0)
 		_env.fog_light_color = horizon
-		_env.fog_density = float(data.fog_density) * _fog
+		_env.fog_depth_end = float(data.fog_end) / maxf(_fog, 0.5)  # mist and rain pull the wall of air closer
+		_env.fog_depth_begin = _env.fog_depth_end * 0.12
 		_env.fog_sky_affect = clampf(0.3 * _fog, 0.0, 0.9)
 	if _sun:
 		var moon := hour < 5.5 or hour >= 19.5

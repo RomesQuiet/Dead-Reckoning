@@ -15,6 +15,7 @@ const TOWN_BANK := 1.5  ## a river's bank in a town (metres from the water's edg
 const RIVER_BELOW_TOWN := 1.2  ## a river through a town runs this far under its streets
 const FALL_MIN := 10.0  ## a river dropping more than this in one step of its course becomes a waterfall
 const FALL_RUN := 2.5  ## ...falling over this many metres (a near-vertical sheet)
+const MESA_TOP := 150.0  ## tablelands rise no higher than this (cliffs of 45 m at most)
 const BEACH := 0.35  ## share of the radius over which the land rises out of the sea
 const WARP := 0.18  ## how much the noise bends the coastline (share of the radius)
 const BOUND := 1.0 + WARP + 0.07  ## beyond radius * BOUND an island adds nothing
@@ -209,10 +210,11 @@ func _ground(i: int, isl: Dictionary, x: float, z: float) -> float:
 		"mixed":  # mountains on one part of the island, open plains on the rest
 			relief = rolling * peak * 0.15 + ridges * peak * 1.9 * where
 		"plateau":  # flat-topped tablelands with cliffs between steps (mesas)
-			var raw := rolling * peak * 1.2
-			var step := maxf(peak * 0.3, 6.0)
+			var top := minf(peak, MESA_TOP)  # (a step is 30% of this: uncapped, a tall island had 160 m walls, grey towers)
+			var raw := rolling * top * 1.2
+			var step := maxf(top * 0.3, 6.0)
 			var k := floorf(raw / step)
-			relief = (k + smoothstep(0.75, 1.0, raw / step - k)) * step
+			relief = (k + smoothstep(0.65, 1.0, raw / step - k)) * step
 		"volcano":  # one cone (a crater on top) over gentle slopes
 			var vd := local.distance_to(f.volcano) / 0.6
 			var cone := pow(clampf(1.0 - vd, 0.0, 1.0), 1.7)

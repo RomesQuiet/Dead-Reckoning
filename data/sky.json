@@ -19,7 +19,7 @@
 		"overcast": {"chance": 0.1, "dim": 0.55, "grey": 0.7, "fog": 1.6, "clouds": 1.0, "rain": false},
 		"rain": {"chance": 0.06, "dim": 0.45, "grey": 0.8, "fog": 2.4, "clouds": 1.0, "rain": true}
 	},
-	"fog_density": 0.0012,
+	"fog_end": 3900,
 	"places": {
 		"volcanic": {"tint": "#8a5a4a", "fog": 1.6},
 		"swamp": {"tint": "#7f9a70", "fog": 2.0},

@@ -53,9 +53,10 @@ func _underwater(cam: Camera3D, dt: float) -> void:
 	if env == null:
 		return
 	if want > 0.0 and _kept_fog.is_empty():
-		_kept_fog = [env.fog_enabled, env.fog_density, env.fog_light_color, env.fog_sky_affect]
+		_kept_fog = [env.fog_enabled, env.fog_density, env.fog_light_color, env.fog_sky_affect, env.fog_mode]
 	if want > 0.0:
 		env.fog_enabled = true
+		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 		env.fog_density = 0.05  # clear close by, gone by ~40 m
 		env.fog_light_color = Color(0.06, 0.3, 0.33)
 		env.fog_sky_affect = 1.0
@@ -64,4 +65,5 @@ func _underwater(cam: Camera3D, dt: float) -> void:
 		env.fog_density = _kept_fog[1]
 		env.fog_light_color = _kept_fog[2]
 		env.fog_sky_affect = _kept_fog[3]
+		env.fog_mode = _kept_fog[4]
 		_kept_fog = []
