@@ -47,6 +47,7 @@ func run() -> void:
 	shots.append(["rocky", rocky + Vector2(-14, -10), rocky + Vector2(6, 4), 2.5])
 	shots.append(["house2", tp, tp, 1.7])
 	shots.append(["market", tp, tp, 1.7])
+	shots.append(["rooftops", tp + dock_dir * 45.0 + dock_dir.orthogonal() * 20.0, tp - dock_dir * 10.0, 22.0])
 	shots.append(["fountain", tp + dock_dir * 7.0 + dock_dir.orthogonal() * 3.0, tp, 1.7])
 	var peak := c
 	var top := -INF

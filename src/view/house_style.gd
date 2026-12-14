@@ -76,6 +76,7 @@ static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 	_roof_solid(top, p, half)
 	if not flat and _roll(p, "chimney", 5) < 3:
 		_chimney(b, top, half, _roll(p, "chimney_side", 2) * 2 - 1)
+	_shapes(b, body, top, p, half, floors)  # turrets, bay windows, dormers, a front gable (2026-12-14)
 
 
 ## A stone footing round the walls and cornerstones up the ground floor.
@@ -295,3 +296,95 @@ static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int) -> void:
 	mouth.position = at + Vector3(0, h / 2.0 + 0.2, 0)
 	mouth.add_to_group("chimney")
 	top.add_child(mouth)
+
+
+## More than a box (developer, 2026-12-14: "house shapes"): on the same footprint, so streets, doors and rooms are
+## untouched. A corner turret hanging off the upper floors with a cone roof, a bay window over the door, dormers in a
+## gable roof, a front gable over the door. Looks only (no colliders), each picked by the name like everything here.
+static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: Vector3, floors: int) -> void:
+	var size := half * 2.0
+	var wall := wall_tex(p)
+	var rtex := roof_tex(p)
+	var flat := roof_kind(p) == "flat"
+	var balcony := floors > 1 and _roll(p, "balcony", 3) == 0
+	# a turret on a front corner, from the first upper floor to above the eaves
+	if floors >= 2 and _roll(p, "turret", 4) == 0:
+		var side := 1.0 if _roll(p, "turret_side", 2) == 0 else -1.0
+		var r := clampf(minf(half.x, half.z) * 0.32, 0.9, 1.5)
+		var at := Vector3(side * (half.x - r * 0.35), 0, half.z - r * 0.35)
+		var y0: float = b.FLOOR_H
+		var y1 := size.y + 1.6
+		var tube := CylinderMesh.new()
+		tube.top_radius = r
+		tube.bottom_radius = r
+		tube.height = y1 - y0
+		tube.radial_segments = 14
+		b._mesh(top, tube, at + Vector3(0, (y0 + y1) / 2.0, 0), p.color, wall)
+		var corbel := CylinderMesh.new()  # it rests on a stone cone
+		corbel.top_radius = r
+		corbel.bottom_radius = 0.2
+		corbel.height = 1.0
+		corbel.radial_segments = 14
+		b._mesh(top, corbel, at + Vector3(0, y0 - 0.5, 0), STONE, "Stone")
+		var cap := CylinderMesh.new()
+		cap.top_radius = 0.0
+		cap.bottom_radius = r + 0.25
+		cap.height = r * 2.4
+		cap.radial_segments = 14
+		b._mesh(top, cap, at + Vector3(0, y1 + r * 1.2, 0), p.roof, rtex)
+		for k in 3:  # slit windows round it
+			var a := float(k) * TAU / 3.0 + (0.0 if side > 0.0 else PI)
+			var w := Vector3(sin(a), 0, cos(a))
+			b._box(top, (Basis(Vector3.UP, a) * Vector3(0.28, 0.9, 0.06)).abs(), at + w * (r + 0.01) + Vector3(0, y0 + 1.6, 0), "#2a3038", false, "Glass")
+	# a bay window over the door on the first upper floor
+	if floors >= 2 and not balcony and _roll(p, "oriel", 2) == 0:
+		var storey: Node3D = body.get_node_or_null("Storey1")
+		if storey:
+			var y: float = b.FLOOR_H + 1.5
+			var bay := Vector3(1.8, 1.7, 0.6)
+			b._box(storey, Vector3(bay.x, 0.25, bay.z), Vector3(0, y - bay.y / 2.0 - 0.12, half.z + bay.z / 2.0), STONE, false, "Stone")  # its sill
+			for sx: float in [-1.0, 1.0]:  # corner posts
+				b._box(storey, Vector3(0.14, bay.y, 0.14), Vector3(sx * (bay.x / 2.0 - 0.07), y, half.z + bay.z - 0.07), TRIM, false)
+				b._box(storey, Vector3(0.06, bay.y - 0.2, bay.z - 0.1), Vector3(sx * (bay.x / 2.0 - 0.03), y, half.z + bay.z / 2.0), "#2a3038", false, "Glass")  # side panes
+			b._box(storey, Vector3(bay.x - 0.25, bay.y - 0.2, 0.05), Vector3(0, y, half.z + bay.z - 0.03), "#2a3038", false, "Glass")
+			b._box(storey, Vector3(0.06, bay.y, 0.06), Vector3(0, y, half.z + bay.z - 0.01), TRIM, false)  # the middle bar
+			b_slab(b, storey, Vector3(bay.x + 0.2, 0.1, bay.z + 0.35), Vector3(0, y + bay.y / 2.0 + 0.1, half.z + bay.z / 2.0), 0.0, p.roof, rtex)  # its little roof
+			var corbel := CylinderMesh.new()  # held up by a stone bracket
+			corbel.top_radius = 0.5
+			corbel.bottom_radius = 0.1
+			corbel.height = 0.6
+			corbel.radial_segments = 8
+			b._mesh(storey, corbel, Vector3(0, y - bay.y / 2.0 - 0.55, half.z + 0.3), STONE, "Stone")
+	if flat:
+		return
+	# a front gable over the door (gable roofs whose ridge runs along the street)
+	if roof_kind(p) == "gable" and _roll(p, "ridge", 3) == 0 and _roll(p, "frontgable", 2) == 0:
+		var rise := clampf(half.z * 0.65, 1.6, 4.2) * 0.85
+		var w := minf(size.x * 0.4, 4.0)
+		var prism := PrismMesh.new()
+		prism.size = Vector3(w + 0.6, rise, half.z + 0.6)
+		b._mesh(top, prism, Vector3(0, size.y + rise / 2.0, half.z / 2.0 + 0.3), p.roof, rtex)
+		var face := PrismMesh.new()  # its wall-coloured end
+		face.size = Vector3(w, rise * 0.92, 0.12)
+		b._mesh(top, face, Vector3(0, size.y + rise * 0.46, half.z + 0.02), p.color, wall)
+		b._box(top, Vector3(0.7, 0.8, 0.06), Vector3(0, size.y + rise * 0.3, half.z + 0.1), "#2a3038", false, "Glass")
+	# dormers: little windowed gables poking out of a gable roof's slopes
+	elif roof_kind(p) == "gable" and _roll(p, "dormer", 3) == 0:
+		var across := _roll(p, "ridge", 3) == 0
+		var span := half.z if across else half.x
+		var rise := clampf(span * 0.65, 1.6, 4.2)
+		var turn := Basis(Vector3.UP, PI / 2.0 if across else 0.0)
+		for s: float in [-1.0, 1.0]:
+			var x := s * span * 0.5
+			var base := size.y + rise * 0.5
+			var c := turn * Vector3(x, 0, 0) + Vector3(0, base + 0.45, 0)
+			var out := turn * Vector3(s, 0, 0)
+			b._box(top, (turn * Vector3(1.2, 1.0, 1.3)).abs(), c, p.color, false, wall)
+			b._box(top, (turn * Vector3(0.06, 0.7, 0.8)).abs(), c + out * 0.62 + Vector3(0, 0.05, 0), "#2a3038", false, "Glass")
+			var cap := PrismMesh.new()
+			cap.size = Vector3(1.6, 0.6, 1.4)
+			var mi := MeshInstance3D.new()
+			mi.mesh = b._share(cap)
+			mi.transform = Transform3D(turn * Basis(Vector3.UP, PI / 2.0), c + Vector3(0, 0.8, 0))
+			mi.material_override = b._material(p.roof, rtex)
+			top.add_child(mi)

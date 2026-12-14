@@ -84,13 +84,39 @@ func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
 	var out := Vector3(back.x, 0, back.z).normalized() * -0.15  # just in front of the water sheet (downstream)
 	var across := l0.distance_to(l1)
 	var length := (l0 + l1).distance_to(f0 + f1) / 2.0
-	var corner := {l0: Vector2(0, 0), l1: Vector2(1, 0), f0: Vector2(0, 1), f1: Vector2(1, 1)}
-	for v: Vector3 in [l0, l1, f0, l1, f1, f0]:
-		var c: Vector2 = corner[v]
-		st.set_normal(out.normalized())
-		st.set_uv(Vector2(c.x * across, c.y * length))  # metres: the streaks keep their size on any fall
-		st.set_uv2(c)
-		st.add_vertex(v + out + Vector3.UP * 0.05)
+	# A curved sheet, not a flat panel (2026-12-14, developer: "waterfalls look like stairs"): the water shoots out over
+	# the lip and arcs down (out ~ the square root of how far it has fallen), spreading a little as it falls, its middle
+	# bulging forward. 12 rows x 6 columns.
+	var lip_m := (l0 + l1) / 2.0
+	var foot_m := (f0 + f1) / 2.0
+	var away := Vector3(foot_m.x - lip_m.x, 0, foot_m.z - lip_m.z)
+	away = away.normalized() if away.length() > 0.01 else -out.normalized()
+	var throw := clampf((lip_m.y - foot_m.y) * 0.18, 0.4, 3.0)
+	const ROWS := 12
+	const COLS := 6
+	var grid: Array = []
+	for r in ROWS + 1:
+		var t := float(r) / ROWS
+		var row: Array = []
+		for c in COLS + 1:
+			var u := float(c) / COLS
+			var spread := lerpf(1.0, 1.25, t)
+			var a := lerp(l0, f0, t) as Vector3
+			var b := lerp(l1, f1, t) as Vector3
+			var m := (a + b) / 2.0
+			var p := m + (lerp(a, b, u) as Vector3 - m) * spread
+			p += away * throw * (sqrt(t) - t) * 2.0  # the arc
+			p += out.normalized() * -0.25 * sin(u * PI) * (1.0 - t * 0.5)  # its middle full, its edges thin
+			row.append(p + out + Vector3.UP * 0.05)
+		grid.append(row)
+	for r in ROWS:
+		for c in COLS:
+			for q: Vector2i in [Vector2i(c, r), Vector2i(c + 1, r), Vector2i(c, r + 1), Vector2i(c + 1, r), Vector2i(c + 1, r + 1), Vector2i(c, r + 1)]:
+				var uv := Vector2(float(q.x) / COLS, float(q.y) / ROWS)
+				st.set_normal(out.normalized())
+				st.set_uv(Vector2(uv.x * across, uv.y * length))  # metres: the streaks keep their size on any fall
+				st.set_uv2(uv)
+				st.add_vertex(grid[q.y][q.x])
 	if _veil_mat == null:
 		_veil_mat = ShaderMaterial.new()
 		_veil_mat.shader = preload("res://src/view/fall_veil.gdshader")
