@@ -123,7 +123,7 @@ void fragment() {
 	float wr = clamp(z - 1.0, 0.0, 1.0);
 	vec3 biome = vcol(COLOR.rgb) * 1.35;
 	float blum = lum(biome);
-	float snow = smoothstep(0.62, 0.8, blum) * wr;                   // white tops (biome colour) = snow
+	float snow = smoothstep(0.62, 0.8, blum) * wr * smoothstep(0.5, 0.78, n.y + (fine - 0.5) * 0.3 + (mid - 0.5) * 0.15);  // white tops = snow, but only where it can lie (steep rock shows through)
 	float volcanic = smoothstep(0.12, 0.05, blum) * wr;              // near-black rock colour = lava stone
 	float lush = clamp((biome.g - max(biome.r, biome.b)) * 6.0 + 0.3, 0.0, 1.0);  // green biomes grow moss
 	float steep = 1.0 - smoothstep(0.62, 0.86, n.y + (fine - 0.5) * 0.14);
@@ -135,10 +135,15 @@ void fragment() {
 	float g = wg * (1.0 - steep);
 	float earth = smoothstep(0.56, 0.7, patch + (fine - 0.5) * 0.3);
 	w[GRASS] = g * (1.0 - earth) * mix(1.0, 0.45, smoothstep(0.4, 0.7, mid));
-	w[MEADOW] = g * (1.0 - earth) * mix(0.15, 0.6, smoothstep(0.35, 0.7, mid));
+	w[MEADOW] = g * (1.0 - earth) * mix(0.05, 0.35, smoothstep(0.3, 0.8, mid));  // (softer: big light and dark patches read as camouflage)
 	w[FOREST] = g * earth * (1.0 - smoothstep(0.55, 0.75, mid));
 	w[GRAVEL] = g * earth * smoothstep(0.5, 0.75, mid) + ws * steep * 0.6;
-	float rocky = wr + steep * (1.0 - ws * 0.4);
+	// flat ground above the rock line is an alpine meadow, not bare rock (2026-12-14: grassless valleys on mountain islands)
+	float alpine = wr * smoothstep(0.84, 0.95, n.y) * (1.0 - smoothstep(0.62, 0.8, blum));
+	g += alpine * 0.9;
+	w[GRASS] += alpine * 0.35;
+	w[MEADOW] += alpine * 0.5;
+	float rocky = (wr - alpine * 0.9) + steep * (1.0 - ws * 0.4);
 	w[ROCK] = rocky * (1.0 - sheer) * (1.0 - volcanic) * (1.0 - snow);
 	w[CLIFF] = rocky * sheer * (1.0 - volcanic) * (1.0 - snow) * (1.0 - smoothstep(0.45, 0.6, wide));
 	w[STRATA] = rocky * sheer * (1.0 - volcanic) * (1.0 - snow) * smoothstep(0.45, 0.6, wide);
@@ -183,7 +188,7 @@ void fragment() {
 		Mat m = sample_layer(i, wpos, n, detail);
 		if (far_mix > 0.01) {
 			vec3 fa = texture(albedo_tex, vec3((wpos.xz * 0.25 + vec2(13.1, 7.7)) / SPAN[i], float(i))).rgb;  // (one look-up: only the colour, from above)
-			m.alb.rgb = mix(m.alb.rgb, (m.alb.rgb + fa) * 0.5, far_mix);
+			m.alb.rgb = mix(m.alb.rgb, fa, far_mix * 0.8);  // far off the larger copy takes over (the fine weave read as cloth)
 		}
 		alb += m.alb.rgb * k;
 		nor += m.nrao.xyz * k;
@@ -200,7 +205,7 @@ void fragment() {
 	float tint = mix(0.42, 0.3, wr) * (1.0 - road);
 	vec3 hue = biome / max(lum(biome), 0.02) * lum(alb);
 	alb = mix(alb, hue, tint);
-	alb = mix(alb, vec3(0.92, 0.94, 0.98) * (0.85 + 0.15 * fine), snow);
+	alb = mix(alb, vec3(0.92, 0.94, 0.98) * (0.8 + 0.12 * fine + 0.1 * mid) * mix(0.9, 1.05, smoothstep(0.75, 0.95, n.y)), snow);  // drifts: darker where it lies thin
 	rough = mix(rough, 0.55, snow);
 	alb *= (0.86 + 0.28 * wide) * (0.93 + 0.14 * fine);
 	// steep faces: rain-streaked, darker down the gullies (vertical streaks), lighter on the ribs

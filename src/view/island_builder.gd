@@ -704,5 +704,7 @@ func _material(color: String, tex := "") -> ShaderMaterial:
 			m.set_shader_parameter("roofing", float(t[3]))
 		elif tex == "Glass":
 			m.set_shader_parameter("gloss", 1.0)
+		if color == "#2e2a26":  # the dark iron of straps, hinges and handles
+			m.set_shader_parameter("metal", 0.85)
 		_materials[key] = m
 	return _materials[key]

@@ -21,9 +21,9 @@ const BUILDS_PER_FRAME := 2
 ## nearer one always wins where they overlap. (2026-12-06, developer: "the islands' terrain is very low resolution".)
 const RINGS := [
 	{"name": "Mid", "size": 256.0, "step": 3.0, "load": 1500.0, "unload": 1800.0, "sink": 1.0},
-	{"name": "Fine", "size": 384.0, "step": 12.0, "load": 4200.0, "unload": 5000.0, "sink": 2.0},
+	{"name": "Fine", "size": 384.0, "step": 8.0, "load": 4200.0, "unload": 5000.0, "sink": 2.0},
 ]
-const FAR_STEP := 18.0  ## metres between far-view vertices
+const FAR_STEP := 12.0  ## metres between far-view vertices
 const FAR_SINK := 3.0
 const HIDDEN_BELOW := -80.0  ## the sea floor is real ground now (shelves, sandbars, deep water): only this deep is dropped
 const DEEP := Color("#24414d")  ## the sea floor far down (shallows keep the island's wet sand)
@@ -682,6 +682,19 @@ func _tile_work(job: Dictionary) -> void:
 	job.arrays = _grid_arrays(heights, n, step, -float(ring.sink), mine if mine != -1 else _nearest(origin), origin)
 	job.origin = origin
 	job.empty = false
+	if job.r == 0:  # far forests (impostors): the same trees the chunks grow, worked out per 64 m chunk so none moves
+		var trees: Array = []
+		var per := int(size / CHUNK)
+		for cx in per:
+			for cz in per:
+				var sub := origin + Vector2(cx, cz) * CHUNK
+				for i in terrain.islands.size():
+					var isl: Dictionary = terrain.islands[i]
+					if (sub + Vector2(CHUNK, CHUNK) / 2.0).distance_to(Vector2(isl.pos[0], isl.pos[1])) < float(isl.radius) * Terrain.BOUND + CHUNK:
+						for p: Dictionary in Flora.scatter(terrain, i, _biomes[i], sub, CHUNK):
+							if FloraView.SHADOWED.has(p.kind):
+								trees.append(p)
+		job.trees = trees
 
 
 ## Main thread: the finished tile goes into the world (or is remembered as empty).
@@ -700,6 +713,8 @@ func _place_tile(job: Dictionary) -> void:
 	add_child(mi)
 	mi.position = Vector3(job.origin.x, 0.0, job.origin.y)
 	_tiles[r][key] = mi
+	if not job.get("trees", []).is_empty():
+		FloraView.add_impostors(mi, job.trees, job.origin)
 
 
 func ring_tile_count(r: int) -> int:

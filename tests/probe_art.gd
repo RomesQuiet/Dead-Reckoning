@@ -47,6 +47,19 @@ func run() -> void:
 	shots.append(["rocky", rocky + Vector2(-14, -10), rocky + Vector2(6, 4), 2.5])
 	shots.append(["house2", tp, tp, 1.7])
 	shots.append(["fountain", tp + dock_dir * 7.0 + dock_dir.orthogonal() * 3.0, tp, 1.7])
+	var peak := c
+	var top := -INF
+	for n in 900:  # the highest ground on the island
+		var a := float(n) * 2.399
+		var p := c + Vector2(cos(a), sin(a)) * float(isl.radius) * sqrt(float(n) / 900.0)
+		var hh: float = t.height(p.x, p.y)
+		if hh > top:
+			top = hh
+			peak = p
+	var away := (c - peak).normalized() if c.distance_to(peak) > 10.0 else Vector2(1, 0)
+	shots.append(["mountain", peak + away * 500.0, peak, 2.0])
+	shots.append(["mountain_near", peak + away * 250.0, peak, 2.0])
+	shots.append(["vista", c + dock_dir * float(isl.radius) * 0.55, c - dock_dir * float(isl.radius) * 0.6, 45.0])
 	shots.append(["far", c + dock_dir * (float(isl.radius) + 900.0), c, 30.0])
 	shots.append(["low_sun", meadow + Vector2(-10, 5), meadow + Vector2(60, -10), 1.7])
 	for s: Array in shots:
@@ -74,6 +87,8 @@ func run() -> void:
 		await wait(240)
 		cam.global_position = Vector3(at.x, gy + float(s[3]), at.y)
 		var ly := maxf(t.height(look.x, look.y), -0.4) + (1.2 if s[0] != "far" else 40.0)
+		if String(s[0]).begins_with("mountain"):
+			ly = maxf(t.height(look.x, look.y), -0.4) * 0.6
 		cam.look_at(Vector3(look.x, ly, look.y))
 		player.global_position = cam.global_position + (cam.global_position - Vector3(look.x, ly, look.y)).normalized() * 3.0
 		await wait(60)

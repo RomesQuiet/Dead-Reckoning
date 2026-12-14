@@ -90,6 +90,11 @@ func _ready() -> void:
 			_env.ssil_enabled = false  # (bounced light: ~9 fps on the dev PC for a subtle look; off, as before the art pass)
 			_env.ssil_radius = 4.0
 			_env.ssil_intensity = 0.8
+			_env.ssr_enabled = true  # reflections of what is on screen: wet stone, glass, puddles, metal (2026-12-14)
+			_env.ssr_max_steps = 56
+			_env.ssr_fade_in = 0.15
+			_env.ssr_fade_out = 2.0
+			_env.ssr_depth_tolerance = 0.5
 			_env.volumetric_fog_enabled = true
 			_env.volumetric_fog_density = 0.0012
 			_env.volumetric_fog_length = 90.0

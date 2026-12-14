@@ -37,6 +37,7 @@ var _hill: Array = []  ## FastNoiseLite per island
 var _warp: Array = []
 var _ridge: Array = []  ## ridged noise: mountain ranges
 var _detail: Array = []  ## fine bumps and crags (a few metres across), added to the relief
+var _crag: Array = []  ## crags, ribs and gullies on the high ground (more the higher and the steeper the relief)
 var _mask: Array = []  ## where on the island the mountains are (the rest is plains/hills)
 var _form: Array = []  ## {shape, lobes, angle, style, bay, volcano}
 var _sea: Array = []  ## per island: the shelf's bumps and sandbars
@@ -65,6 +66,13 @@ func _init(island_list: Array) -> void:
 		detail.frequency = 1.0 / 26.0
 		detail.fractal_octaves = 3
 		_detail.append(detail)
+		var crag := FastNoiseLite.new()  # 2026-12-14 (developer: "mountains don't look good"): broken ridges and gullies up high
+		crag.seed = int(isl.seed) + 9
+		crag.frequency = 1.0 / 70.0
+		crag.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+		crag.fractal_octaves = 4
+		crag.fractal_gain = 0.55
+		_crag.append(crag)
 		var rng := RandomNumberGenerator.new()  # its own dice: the world's rng (and so every island's place) is untouched
 		rng.seed = int(isl.seed) + 7
 		var shape: String = "round" if isl.get("template") == "start" else SHAPES.keys()[rng.randi() % SHAPES.size()]
@@ -220,6 +228,12 @@ func _ground(i: int, isl: Dictionary, x: float, z: float) -> float:
 			var cone := pow(clampf(1.0 - vd, 0.0, 1.0), 1.7)
 			relief = rolling * peak * 0.2 + cone * peak * 1.6 - smoothstep(0.88, 1.0, 1.0 - vd) * peak * 0.35
 	var bumps: float = _detail[i].get_noise_2d(x, z) * clampf(peak * 0.02, 0.4, 2.0) * (0.25 if f.style == "plateau" else 1.0)  # (mesa tops stay flat)
+	# Up high the ground breaks into crags (2026-12-14): ridged noise, stronger toward the tops of the relief (lowland,
+	# towns and mesa tops untouched). Ribs stand out, gullies cut down; up to ~8% of the peak (12 m at most).
+	var high := clampf((relief / maxf(peak, 1.0) - 0.3) / 0.9, 0.0, 1.0)
+	if high > 0.0 and f.style != "plateau":
+		var cr: float = _crag[i].get_noise_2d(x, z)  # -1..1, ridged: sharp crests
+		bumps += (cr - 0.1) * minf(peak * 0.08, 12.0) * high * high
 	return lerpf(bed, 1.5 + (relief + bumps) * smoothstep(0.0, 0.25, inland), land)
 
 

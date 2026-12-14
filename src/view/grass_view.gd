@@ -7,6 +7,7 @@ const CELL := 16.0
 const RADIUS := 56.0  ## at the "normal" effects setting (Settings "effects" scales it)
 const SPACING := 0.62  ## metres between tufts
 const STEP := 1.6  ## ground sampled every 2 terrain_view.STEP (0.8): roots within a few cm of the ground, a quarter of the asks
+const ALPINE := 1.35  ## flat ground grows grass up to this many times the rock line (alpine meadows; cliffs stay bare)
 const FULL_TUFTS := 24.0  ## metres: full tufts nearer than this, four-blade ones beyond (art pass speed-up)
 const FAR_CELL := 32.0
 const FAR_RADIUS := 210.0  ## the far ring of cheap clumps (art pass 2026-12-14: no bare ground where the blades stop)
@@ -182,7 +183,7 @@ func grow(key: Vector2i) -> int:
 			var h11 := ground[(gz + 1) * side + gx + 1]
 			# the same two triangles the ground mesh draws (terrain_view._grid_arrays), so roots sit on it
 			var h := h00 + (h10 - h00) * f.x + (h01 - h00) * f.y if f.x + f.y <= 1.0 else h11 + (h01 - h11) * (1.0 - f.x) + (h10 - h11) * (1.0 - f.y)
-			if h < 2.3 or h > rock_line or (wet and terrain.water_at(p.x, p.y) > h - 0.3):
+			if h < 2.3 or h > rock_line * ALPINE or (h > rock_line and rng.randf() > 1.0 - (h - rock_line) / (rock_line * (ALPINE - 1.0) + 0.01)) or (wet and terrain.water_at(p.x, p.y) > h - 0.3):
 				continue
 			if absf(h10 - h00) > 0.9 * STEP or absf(h01 - h00) > 0.9 * STEP:
 				continue  # cliffs stay bare
@@ -261,8 +262,8 @@ static func _clump_mesh() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in 3:
 		var a := PI * float(k) / 3.0
-		var side := Vector3(cos(a), 0, sin(a)) * 0.7
-		var up := Vector3(0, 0.55, 0)
+		var side := Vector3(cos(a), 0, sin(a)) * 1.05
+		var up := Vector3(0, 0.8, 0)
 		var ring := [[-side, 0.0, 0.0], [side, 8.0 / 9.0, 0.0], [side + up, 8.0 / 9.0, 1.0], [-side + up, 0.0, 1.0]]
 		for i: int in [0, 1, 2, 0, 2, 3]:
 			st.set_uv(Vector2(ring[i][1], ring[i][2]))
@@ -350,8 +351,7 @@ func grow_far(key: Vector2i) -> int:
 		return 0
 	var biome: Dictionary = terrain_view._biomes[island]
 	var low: Color = biome.colors.low
-	if not (biome.flora.has("grass") or (low.g >= low.r and low.g > low.b)):
-		return 0
+	var sparse: bool = not (biome.flora.has("grass") or (low.g >= low.r and low.g > low.b))  # dry or cold lands: thinner heath and scrub, in their own colour
 	var peak: float = 1.5 + float(terrain.islands[island].peak)
 	var rock_line: float = float(biome.rock_above) * peak
 	var rng := RandomNumberGenerator.new()
@@ -373,7 +373,7 @@ func grow_far(key: Vector2i) -> int:
 			var yaw := rng.randf() * TAU
 			var size := rng.randf_range(0.7, 1.3)
 			var shade := rng.randf_range(0.85, 1.15)
-			if is_blocked(p) or _earth(p) > 0.5:
+			if is_blocked(p) or _earth(p) > 0.5 or (sparse and rng.randf() > 0.4):
 				continue
 			var l := (p - origin) / G
 			var cx := mini(int(l.x), side - 2)
@@ -384,7 +384,7 @@ func grow_far(key: Vector2i) -> int:
 			var h01 := ground[(cz + 1) * side + cx]
 			var h11 := ground[(cz + 1) * side + cx + 1]
 			var h := lerpf(lerpf(h00, h10, f.x), lerpf(h01, h11, f.x), f.y)
-			if h < 2.3 or h > rock_line:
+			if h < 2.3 or h > rock_line * ALPINE:
 				continue
 			if absf(h10 - h00) > 1.6 or absf(h01 - h00) > 1.6:
 				continue

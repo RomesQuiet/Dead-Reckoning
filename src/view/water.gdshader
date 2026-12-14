@@ -244,6 +244,35 @@ void fragment() {
 		float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 		vec3 mirrored = sea_sky.rgb * vec3(0.6, 0.8, 1.0);  // the sky seen in water: darker and bluer than the sky itself
+		// Screen-space reflection (2026-12-14, developer: "improve reflections"): march the mirrored ray across the depth
+		// buffer; where it meets something drawn (a ship, a cliff, a house, the town), the water mirrors that instead of sky.
+		if (dist < 700.0) {
+			vec3 rd = reflect(normalize(VERTEX), NORMAL);
+			vec3 rp = VERTEX;
+			float stride = 0.6 + 0.015 * -VERTEX.z;
+			for (int i = 0; i < 20; i++) {
+				rp += rd * stride;
+				stride *= 1.28;
+				vec4 cp = PROJECTION_MATRIX * vec4(rp, 1.0);
+				vec2 ruv = cp.xy / cp.w * 0.5 + 0.5;
+				if (ruv.x < 0.0 || ruv.x > 1.0 || ruv.y < 0.0 || ruv.y > 1.0 || cp.w <= 0.0) {
+					break;
+				}
+				float sd = texture(depth_tex, ruv).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+				vec4 sv = INV_PROJECTION_MATRIX * vec4(vec3(ruv, sd) * 2.0 - 1.0, 1.0);
+#else
+				vec4 sv = INV_PROJECTION_MATRIX * vec4(ruv * 2.0 - 1.0, sd, 1.0);
+#endif
+				float sz = sv.z / sv.w;
+				if (rp.z < sz && sz - rp.z < stride * 2.5 + 0.5) {
+					float edge = smoothstep(0.0, 0.08, min(ruv.x, 1.0 - ruv.x)) * smoothstep(0.0, 0.08, min(ruv.y, 1.0 - ruv.y));
+					vec2 wob = n.xz * 0.012 * near;  // the waves break the mirror image up
+					mirrored = mix(mirrored, textureLod(screen_tex, clamp(ruv + wob, vec2(0.001), vec2(0.999)), 1.5).rgb * 0.8, edge * 0.7 * (1.0 - smoothstep(400.0, 700.0, dist)));
+					break;
+				}
+			}
+		}
 		c.rgb = mix(c.rgb, mirrored, clamp(fresnel * 0.85, 0.0, 0.75));
 
 		// Refraction: the sea floor / hull below is seen through the water, bent by the slope, and absorbed with depth.

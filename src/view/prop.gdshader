@@ -15,6 +15,7 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float tint_amount = 1.0;  // 1 = multiply by tint; lower keeps more of the picture's own colour
 uniform float roofing = 0.0;      // 1 = slopes use the roof mapping (rows level, down the slope)
 uniform float gloss = 0.0;        // 1 = window glass: smooth, mirrors the sky
+uniform float metal = 0.0;        // iron: door straps, hinges, handles
 
 varying vec3 wp;
 varying vec3 wn;
@@ -88,7 +89,8 @@ void fragment() {
 	c = mix(c, c * vec3(0.58, 0.62, 0.68), wet * 0.7);
 	ALBEDO = c;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);
-	ROUGHNESS = mix(mix(rough, 0.2, wet), 0.04, gloss);
+	METALLIC = metal;
+	ROUGHNESS = mix(mix(mix(rough, 0.42, metal), 0.2, wet), 0.04, gloss);
 	SPECULAR = mix(0.4, 0.9, gloss);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.3;

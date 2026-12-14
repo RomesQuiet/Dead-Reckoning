@@ -201,13 +201,16 @@ static func _conifer(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -
 			var pts := _bough(start, dir, reach, rng, -0.1)
 			if t < 0.75:
 				b.tube(pts, r * 0.22 * (1.0 - t), 0.012, 4, 0.3, 0.9, rng.randf())
-			for k in 3:  # sprigs along the branch, pointing outward, two crossed planes
-				var at := float(k) / 3.0
+			var sprigs := maxi(2, ceili(reach / 0.8))  # short sprigs in the photo's own shape (about 2:1), every ~0.8 m out
+			for k in sprigs:
+				var at := float(k) / float(sprigs)
 				var p := _along(pts, at)
-				var len := reach * (1.0 - at) + 0.5
+				var len := clampf(reach * 0.55, 0.9, 1.7) * rng.randf_range(0.85, 1.15)
 				var row: Rect2 = NEEDLE_ROWS[rng.randi() % 3]
-				b.sprig(p, dir, len, float(spec.card) * 0.45, rng, lerpf(0.5, 1.0, at), row, 0.0)
-				b.sprig(p, dir, len, float(spec.card) * 0.45, rng, lerpf(0.5, 1.0, at), row, PI * 0.5)
+				var wid := len * (row.size.y / row.size.x) * 1.3
+				var d2 := (dir + Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.15, 0.1), rng.randf_range(-0.25, 0.25))).normalized()
+				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, 0.0)
+				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, PI * 0.5)
 	for k in 3:  # the leader
 		b.sprig(Vector3(0, h * 0.94, 0), Vector3(rng.randf_range(-0.1, 0.1), 1, rng.randf_range(-0.1, 0.1)).normalized(), 1.4, 0.5, rng, 1.0, NEEDLE_ROWS[0], float(k) * 1.05)
 	b.crown_axis(h)

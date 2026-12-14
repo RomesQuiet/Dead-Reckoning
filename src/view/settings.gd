@@ -143,7 +143,12 @@ func apply() -> void:
 		var scale := float(RENDER_SCALES[values.resolution_3d])
 		if scale == 0.0:  # auto: a Retina screen has 4x the pixels; draw the 3D at the normal size (menus stay sharp)
 			scale = 1.0 / maxf(DisplayServer.screen_get_scale(), 1.0)
+			if get_tree().root.size.y >= 1800:  # 4K: draw two thirds of the pixels and let FSR 2 rebuild the rest ("Quality")
+				scale = minf(scale, 0.67)
 		get_tree().root.scaling_3d_scale = scale
+		# below full size, AMD FSR 2 (temporal upscaling, any graphics card) instead of a plain stretch (2026-12-14)
+		var forward: bool = ProjectSettings.get_setting("rendering/renderer/rendering_method", "") == "forward_plus"
+		get_tree().root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if scale < 0.99 and forward else Viewport.SCALING_3D_MODE_BILINEAR
 		var player := get_tree().get_first_node_in_group("player")
 		if player:
 			player.mouse_sensitivity = values.mouse_sensitivity

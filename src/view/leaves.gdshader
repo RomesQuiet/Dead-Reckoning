@@ -37,7 +37,7 @@ void fragment() {
 	c = mix(c, t.rgb * dry_tint * 1.3 * dot(t.rgb, vec3(0.4)) / max(dot(t.rgb, vec3(0.333)), 0.01), clamp(inst.g, 0.0, 1.0));
 	// deeper inside the crown = darker (less sky reaches it)
 	c *= mix(0.55, 1.0, smoothstep(-0.6, 0.8, up_face));
-	c = mix(c, vec3(0.93, 0.95, 1.0), smoothstep(0.2, 0.7, up_face) * inst.b);
+	c = mix(c, vec3(0.86, 0.9, 0.94), smoothstep(0.55, 0.9, up_face) * inst.b * 0.45);  // snow lies on the tops only
 	c *= mix(1.0, 0.7, wetness);
 	ALBEDO = c;
 	vec3 n = normalize((VIEW_MATRIX * vec4(crown_n, 0.0)).xyz);

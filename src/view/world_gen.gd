@@ -158,6 +158,9 @@ func build_seed(seed: int) -> void:
 	grass.name = "Grass"
 	grass.setup(terrain, world.props)
 	add_child(grass)
+	var imp := preload("res://src/view/impostor.gd").new()  # pictures of the trees for the far forests
+	imp.name = "Impostors"
+	add_child(imp)
 	var doors := preload("res://src/view/door_swing.gd").new()  # house doors open as people walk up
 	doors.name = "Doors"
 	add_child(doors)

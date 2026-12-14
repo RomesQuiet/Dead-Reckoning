@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-14 (developer, after the LOD pass):** impostors for far trees ✅; 60 fps is fine but should be at 4K ultra (measured, see NEXT); far ground must not look like cloth where grass is not drawn (far clumps in every biome, far ground uses the larger texture copy) ✅; better reflections, per material (SSR, the sea's own reflections, metal iron, glass) ✅; many more triangles on the ground, mountains looked bad (crags + finer far rings, snow only where it can lie, alpine meadows) ✅; beach water (surf, done earlier) ✅; water broken after a teleport ✅ (refilled on worker threads).
+
 - **LODs and other speed-ups after the art pass (2026-12-14, developer: "add LODs and things like that to improve performance"):** trees, rocks and grass get a light far copy (trees and rocks beyond 70 m, no shadow; grass tufts beyond 24 m). In progress.
 
 - **Art pass "AAA look" (2026-12-14, developer):** buildings generated like a city builder (CityState / Metropolis style), much better quality, with doors and all their parts; props x10 better; foliage where the grass stops being drawn; much better grass and trees, leaves moving in the wind; much better terrain, above all the rocks (now only a texture on round ground): real rocks lying on the ground, different kinds, AAA ground textures and shaders; more environments and light shaders; beach waves that soak into the sand (run-up, backwash, filtration) and real surf on rocks (now "a concrete wall in a tank"). Developer chose: download CC0 PBR texture sets (ambientCG, Poly Haven) and switch to realistic (PBR) lighting. Mostly built 2026-12-14 (ROADMAP "Art pass"): awaiting review; speed pass and pack props still open.
