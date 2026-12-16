@@ -8,6 +8,9 @@ var _main: Control
 var _settings: Control
 
 
+const TITLE_ART := "res://assets/ui/title.jpg"
+
+
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build()
@@ -29,6 +32,13 @@ func _build() -> void:
 	sea.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sea.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(sea)
+	if ResourceLoader.exists(TITLE_ART):  # (2026-12-16) the game's own evening sea (tests/probe_title.gd), slowly drifting
+		sea.texture = load(TITLE_ART)
+		sea.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		sea.resized.connect(func() -> void: sea.pivot_offset = sea.size / 2.0)
+		var drift := sea.create_tween().set_loops()
+		drift.tween_property(sea, "scale", Vector2(1.07, 1.07), 25.0).set_trans(Tween.TRANS_SINE)
+		drift.tween_property(sea, "scale", Vector2.ONE, 25.0).set_trans(Tween.TRANS_SINE)
 	_main = Control.new()
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)

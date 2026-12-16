@@ -11,7 +11,7 @@ uniform sampler2D leaf_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 dry_tint : source_color = vec3(0.85, 0.55, 0.2);
 uniform float height_scale = 10.0;
-uniform float translucency = 0.6;
+uniform float translucency = 0.35;  // (2026-12-16: 0.6 lit the shade side as bright as the sun side: flat blobs)
 global uniform float wetness;
 
 varying vec3 crown_n;
@@ -36,7 +36,7 @@ void fragment() {
 	vec3 c = t.rgb * tint * (0.85 + 0.3 * inst.r);
 	c = mix(c, t.rgb * dry_tint * 1.3 * dot(t.rgb, vec3(0.4)) / max(dot(t.rgb, vec3(0.333)), 0.01), clamp(inst.g, 0.0, 1.0));
 	// deeper inside the crown = darker (less sky reaches it)
-	c *= mix(0.55, 1.0, smoothstep(-0.6, 0.8, up_face));
+	c *= mix(0.42, 1.0, smoothstep(-0.6, 0.8, up_face));
 	// (no snow on the needles: as cards it read as white halos; snowy pines keep their snowy ground)
 	c *= mix(1.0, 0.7, wetness);
 	ALBEDO = c;

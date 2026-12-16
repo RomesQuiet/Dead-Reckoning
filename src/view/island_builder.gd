@@ -319,7 +319,7 @@ func _dock(p: Dictionary) -> void:
 	body.set_meta("from", a)
 	body.set_meta("to", b)
 	body.set_meta("width", float(p.width))
-	_box(body, Vector3(p.width, 0.3, length), Vector3(0, DOCK_TOP - 0.15, 0), "#8b5a2b", true)
+	_box(body, Vector3(p.width, 0.3, length), Vector3(0, DOCK_TOP - 0.15, 0), "#6e4a2a", true, "Planks037A")  # (2026-12-16: was an untextured orange slab)
 	_pole(body, Vector3(-p.width / 2.0 + 0.2, DOCK_TOP, -length / 2.0 + 0.6), 7.0, "")  # whose harbour this is (world_gen flies the flag)
 	for k in 3:  # harbour clutter at the land end (data/assets.json "deco_dock"; none if no pack)
 		if posmod(hash([p.name, k]), 3) != 0:

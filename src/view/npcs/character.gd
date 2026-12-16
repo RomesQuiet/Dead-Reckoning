@@ -719,6 +719,8 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		return false
 	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, str(amount), Color("#ffd34d") if broke else Color.WHITE)
 	Sfx.at(self, ["cloth1"] if blocked else (["metalPot1"] if broke else ["chop", "dropLeather"]))
+	if blocked or broke:
+		preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + global_basis.z * -0.4, 1.6 if broke else 1.0)
 	if _rig and _windup_left == 0.0:
 		_rig.once("Block_Hit" if blocked else ("Hit_B" if broke else "Hit_A"), maxf(stagger, 0.4))
 	_last_attacker = attacker
@@ -750,6 +752,7 @@ func _parry(me: Node3D) -> void:
 	me.thrown_off(float(Combat.cfg().parry.enemy_stagger))
 	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("Parried!" if parries_left() > 0 else "Their last parry!"), Color("#ff9d5c"))
 	Sfx.at(self, ["metalPot1"])
+	preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + global_basis.z * -0.4, 2.0)
 	if _rig:
 		_rig.once("Block_Hit", 0.4)
 	_cooldown_left = minf(_cooldown_left, 0.3)  # and they come back at you

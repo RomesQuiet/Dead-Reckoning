@@ -104,7 +104,7 @@ static func _leaf_mat(kind: String) -> ShaderMaterial:
 		m.set_shader_parameter("tint", spec.tint)
 		m.set_shader_parameter("dry_tint", spec.dry_tint)
 		m.set_shader_parameter("height_scale", float(spec.h))
-		m.set_shader_parameter("translucency", 0.35 if spec.shape == "conifer" else 0.65)
+		m.set_shader_parameter("translucency", 0.25 if spec.shape == "conifer" else 0.38)  # (2026-12-16: 0.65 lit the shade side like the sun side)
 		_leaf_mats[kind] = m
 	return _leaf_mats[kind]
 

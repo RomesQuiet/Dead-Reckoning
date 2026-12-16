@@ -240,6 +240,7 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Light**: sky.gd AMBIENT_BOOST 1.1, SUN_BOOST 2.4, contrast 1.12, saturation 1.15. Window glass (`SkyView.glass`) is shaded glossy glass; night glow = its emission (test_sky checks it).
 - **Anti-aliasing**: Settings `anti_aliasing` off/smaa/taa/2x/4x/8x, default smaa; an old file's "off" becomes smaa once (`aa_picked` is saved).
 - **Town squares** are painted ground: `world_gen._ground_marks()` adds a type "square" mark per town (never in world.props) for `terrain_view.set_streets` and `grass_view`.
+- **Pass 2 (same day)**: review vs other games = docs/reports/2026-12-16_review_vs_games.md. Title backdrop `assets/ui/title.jpg` (made by `tests/probe_title.gd -- /abs/out.png 18.2 30`, copy to that path, run `--import`); talk box height follows its text (`dialogue_box._process`); Settings Interface page has text size + frame rate, Graphics starts with the preset; `src/view/sparks.gd` on guarded/parried blows; docks have planks; leaf translucency lower; AI rules: speak plainly, no made-up prices or gifts, reply_tokens 64.
 - **Play**: T talks straight to whoever you look at (`dialogue_box._aimed_at`, 6 m, 20 deg) or the only one there; E prefers what you face (`Errands._nearest_interactable`); notice boards and shipyards have E prompts; HUD "What now?" from pure `src/sim/hints.gd` when there is no mission (test_hints).
 
 ## Quests (Q1, 2026-12-14; plan = ROADMAP "Quests and mysteries")

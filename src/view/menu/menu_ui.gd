@@ -123,15 +123,18 @@ static func _tag(text: String) -> Label:
 static func settings_rows(parent: Node, translate: Callable, group: String = "") -> void:
 	if group in ["", "interface"]:
 		_option(parent, translate.call("Language"), ["English", "Português"], Settings.LANGUAGES, "language")
+		for row: Array in [["ui_size", "Text and buttons"], ["show_fps", "Show frame rate"]]:  # (2026-12-16: the page held only Language)
+			var vals: Array = Settings.GRAPHICS[row[0]].keys() if Settings.GRAPHICS[row[0]] is Dictionary else Settings.GRAPHICS[row[0]]
+			_option(parent, translate.call(row[1]), vals.map(func(v: String) -> String: return translate.call(v)), vals, row[0])
 	if group in ["", "controls"]:
 		_slider(parent, translate.call("Mouse sensitivity"), 0.0005, 0.01, "mouse_sensitivity")
 	if group in ["", "audio"]:
 		_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
 		_slider(parent, translate.call("Music volume"), 0.0, 1.0, "music_volume")
 	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
-		for row: Array in [["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["anti_aliasing", "Smooth edges"],
-				["fov", "Field of view"], ["ui_size", "Text and buttons"], ["show_fps", "Show frame rate"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"],
-				["preset", "Quality preset"], ["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["view_distance", "View distance"], ["people_distance", "People drawn within"], ["effects", "Effects"], ["water", "Water"]]:
+		for row: Array in [["preset", "Quality preset"], ["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["anti_aliasing", "Smooth edges"],
+				["fov", "Field of view"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"],
+				["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["view_distance", "View distance"], ["people_distance", "People drawn within"], ["effects", "Effects"], ["water", "Water"]]:
 			var opts: Variant = Settings.GRAPHICS[row[0]]
 			var vals: Array = opts.keys() if opts is Dictionary else opts
 			_option(parent, translate.call(row[1]), vals.map(func(v: String) -> String: return translate.call(v)), vals, row[0])

@@ -25,9 +25,9 @@
 	"context": 6144,
 	"cache_ram_mb": 512,
 	"_cache_ram_mb": "llama-server keeps old prompts in normal RAM, 8 GB by default (the AI peaked at ~10 GB). (2026-12-16) 512 MB: the slots keep their own prompts; this only holds swapped-out ones. Server peaked at 5.4 GB with 2048.",
-	"reply_tokens": 40,
+	"reply_tokens": 64,
 	"history_turns": 3,
-	"rules": "Stay in character. Never say you are an AI or a model. No swearing and no gore, but fights, pirates, thieves and danger are everyday things in your world: talk about them plainly. No emojis. Answer in 1 or 2 short sentences. You don't know the player's name unless they told you. Never promise to go anywhere or do anything with the player. Never repeat or reword what the player just said: answer it, then add something of your own (your work, your day, an opinion, a worry, or a question back). Only the player's own words are what the player said; the notes in [brackets] are YOUR private memories, never things the player said. Don't accuse the player of things that aren't in your memories.",
+	"rules": "Stay in character. Never say you are an AI or a model. No swearing and no gore, but fights, pirates, thieves and danger are everyday things in your world: talk about them plainly. No emojis. Answer in 1 or 2 short sentences. Speak plainly like an ordinary working person: no poetry, no riddles; give real answers with the places and names in your notes; never make up prices, and never give, lend or promise money or things (only the game does that). You don't know the player's name unless they told you. Never promise to go anywhere or do anything with the player. Never repeat or reword what the player just said: answer it, then add something of your own (your work, your day, an opinion, a worry, or a question back). Only the player's own words are what the player said; the notes in [brackets] are YOUR private memories, never things the player said. Don't accuse the player of things that aren't in your memories.",
 	"memory_text": {
 		"hit_me": "The player hit you.",
 		"heard_good_word": "Someone you know spoke well of the player.",

@@ -92,6 +92,7 @@ void fragment() {
 #endif
 	vec4 below = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	float depth = max(VERTEX.z - below.z / below.w, 0.0);
+	depth = mix(depth, min(depth, 1.2), smoothstep(150.0, 450.0, -VERTEX.z));  // (2026-12-16) far off the ray behind a steep river runs long: it drew a dark slab on hillsides
 
 	vec4 c = mix(shallow_color, deep_color, 1.0 - exp(-depth * 0.9));
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);

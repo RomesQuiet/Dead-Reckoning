@@ -56,6 +56,15 @@ func _ready() -> void:
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
 
 
+## (2026-12-16) The box is as tall as what it holds (it was 240 px for two choices), up to 420; past that it scrolls.
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	var want := clampf(_label.get_content_height() + (_text_box.size.y + 6.0 if _text_box.visible else 0.0) + 44.0, 96.0, 420.0)
+	if absf(offset_bottom - offset_top - want) > 1.0:
+		offset_top = offset_bottom - want
+
+
 ## The talk button: who do you want to talk to?
 func open_picker() -> void:
 	var player := get_tree().get_first_node_in_group("player")
