@@ -33,6 +33,7 @@ var _t := 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_mode = Node.PROCESS_MODE_ALWAYS  # (2026-12-16) coins, health and the mission box stay current while a menu or talk is open
 
 
 func _process(delta: float) -> void:

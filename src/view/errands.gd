@@ -108,6 +108,9 @@ func choices_for(npc: Node) -> Array:
 		out.append({"text": "Got any work for me?", "generic": true, "call": _offer_job.bind(npc)})
 	if npc.role == "trader":
 		out.append({"text": "Let's trade.", "call": open_shop.bind(npc)})
+		out.append_array(_deliveries(npc))
+		if not p.asks.has("cargo_" + npc.id):
+			out.append({"text": "Any cargo to carry?", "call": _contract_offer.bind(npc)})
 		var hold := _boat_near(p)
 		if hold:
 			out.append({"text": "Trade cargo.", "call": _cargo_menu.bind(npc, hold, "")})
@@ -520,7 +523,7 @@ func _fail(giver: String, why: String) -> void:
 	if a.is_empty():
 		return
 	p.asks.erase(giver)
-	var npc := _npc_by_id(giver)
+	var npc := _npc_by_id(a.get("giver_id", giver))  # (a trader's contract is keyed "cargo_<id>")
 	if npc and why != "gone":
 		npc.memory.remember("let_me_down", "player", -10.0)
 	var reason: String = {"too_late": "too late", "killed": "someone died", "seen": "you were seen", "gone": "somebody else got there first"}.get(why, why)
@@ -1135,6 +1138,9 @@ func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
 			choices.append({"text": tr("Buy %d %s  (%d coins)") % [mini(Trade.CARGO_LOT, boat.hold_free()), tr(goods[g].name), buy * mini(Trade.CARGO_LOT, boat.hold_free())], "call": _cargo_trade.bind(npc, boat, g, true)})
 		if clean > 0:
 			choices.append({"text": tr("Sell %d %s  (%d coins)") % [mini(Trade.CARGO_LOT, clean), tr(goods[g].name), sell * mini(Trade.CARGO_LOT, clean)], "call": _cargo_trade.bind(npc, boat, g, false)})
+	var heard := _short_elsewhere(npc)  # (2026-12-16) what the ships tell this trader
+	if not heard.is_empty():
+		text += "\n" + tr("Word from the ships: %s pays %d for %s.") % [heard.island, int(heard.there), tr(goods[heard.good].name).to_lower()]
 	if here != "":
 		p.prices_seen[here] = {"day": day, "goods": seen}
 	choices.append({"text": "Back", "call": open_shop.bind(npc)})
@@ -1161,6 +1167,94 @@ func _cargo_trade(npc: Node, boat: Node3D, g: String, buying: bool) -> void:
 	Market.take(region, g, float(dir * n))  # a run on the market: buying raises the price here, selling lowers it
 	p.gain_xp("trade")
 	_cargo_menu(npc, boat, tr("%s %d %s for %d coins.") % [tr("Loaded") if buying else tr("Sold"), n, tr(goods[g].name), n * each])
+
+
+## (2026-12-16) What a trader hears from the ships: the good that sells dearest, against here, on one of the islands its
+## ships sail to (the 2 nearest, like the trade lanes, src/sim/traffic.gd). {good, island, here, there, km} or {}.
+## shortcut: the price there is today's, not the one the last ship carried (prices drift slowly); store news if it shows.
+func _short_elsewhere(npc: Node) -> Dictionary:
+	var gen := _gen()
+	if gen == null:
+		return {}
+	var region := _region(npc)
+	var at := Vector2.ZERO
+	for isl: Dictionary in gen.world.islands:
+		if isl.name == npc.island:
+			at = Vector2(isl.pos[0], isl.pos[1])
+	var near: Array = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name != npc.island)
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return at.distance_to(Vector2(a.pos[0], a.pos[1])) < at.distance_to(Vector2(b.pos[0], b.pos[1])))
+	var best := {}
+	for isl: Dictionary in near.slice(0, 2):
+		var there := _region_named(isl.name)
+		if there.is_empty():
+			continue
+		for g: String in goods:
+			var ph := Market.price(region, g)
+			var pt := Market.price(there, g)
+			if pt > ph * 1.25 and (best.is_empty() or pt / ph > float(best.there) / float(best.here)):
+				best = {"good": g, "island": isl.name, "here": ph, "there": pt, "km": at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0}
+	return best
+
+
+## A trader's contract (Q-trade): carry CONTRACT_UNITS of a good to an island short of it; its trader pays the price
+## there plus a fee. Lives in player.asks (key "cargo_<trader id>": terms, time limit, failing, the log, the map mark).
+const CONTRACT_UNITS := 10
+const CONTRACT_FEE := 0.35  ## of the goods' value there, on top of it
+
+
+func _contract_offer(npc: Node) -> void:
+	var p := _player()
+	var s := _short_elsewhere(npc)
+	if s.is_empty():
+		_box().menu(tr("%s:  Nothing worth the trip just now. Ask again in a few days.") % npc.display_name, [{"text": "Back", "call": open_shop.bind(npc)}], npc)
+		return
+	var fee := int(CONTRACT_UNITS * float(s.there) * CONTRACT_FEE)
+	var days := 2 + int(ceil(float(s.km) / 10.0))  # shortcut: 2 days + 1 per 10 km, not the real sailing time
+	var ask := {"kind": "delivery", "giver_id": npc.id, "giver_name": npc.display_name, "good": s.good, "units": CONTRACT_UNITS,
+		"to": s.island, "pay": fee, "deadline": World.clock.minutes + days * 1440.0, "state": "open"}
+	var name := tr(goods[s.good].name).to_lower()
+	var text := tr("%s:  %s is short on %s: a ship says they pay %d there, %d here. Bring their trader %d within %d days and they add %d coins.") % [
+		npc.display_name, s.island, name, int(s.there), int(s.here), CONTRACT_UNITS, days, fee]
+	_box().menu(text, [{"text": "I'll do it.", "call": func() -> void:
+			p.asks["cargo_" + npc.id] = ask
+			SaveGame.announce(tr("Contract taken"), tr("Carry %d %s to %s within %d days.") % [CONTRACT_UNITS, name, s.island, days])
+			if _boat_near(p):
+				_cargo_menu(npc, _boat_near(p), "")
+			else:
+				open_shop(npc)},
+		{"text": "Not now.", "call": open_shop.bind(npc)}], npc)
+
+
+## Contracts you can hand in to this trader (they're for its island, your boat is close with the goods).
+func _deliveries(npc: Node) -> Array:
+	var p := _player()
+	var boat := _boat_near(p)
+	var out: Array = []
+	for key: String in p.asks:
+		var a: Dictionary = p.asks[key]
+		if a.kind == "delivery" and a.state == "open" and a.to == npc.island and boat and int(boat.cargo.get(a.good, 0)) >= int(a.units):
+			out.append({"text": tr("Deliver %d %s (%s's contract).") % [a.units, tr(goods[a.good].name).to_lower(), a.giver_name], "call": _deliver.bind(npc, boat, key)})
+	return out
+
+
+func _deliver(npc: Node, boat: Node3D, key: String) -> void:
+	var p := _player()
+	var a: Dictionary = p.asks[key]
+	var g: String = a.good
+	var n := int(a.units)
+	var price := Trade.cargo_price(Market.price(_region(npc), g), false, npc.traits) * n
+	boat.cargo[g] = int(boat.cargo[g]) - n
+	boat.bought[g] = mini(int(boat.bought.get(g, 0)), int(boat.cargo[g]))
+	for d: Dictionary in [boat.cargo, boat.bought]:
+		if int(d.get(g, 0)) <= 0:
+			d.erase(g)
+	Market.take(_region(npc), g, -float(n))
+	p.coins += price + int(a.pay)
+	p.asks.erase(key)
+	p.gain_xp("trade")
+	p.gain_xp("trade")
+	QuestWorld.success(self, tr("Contract done"), tr("%d %s delivered to %s: %d coins + %d for the contract.") % [n, tr(goods[g].name).to_lower(), npc.island, price, int(a.pay)])
+	open_shop(npc)
 
 
 ## A trader buys your hold, no questions asked: stolen goods go for FENCE_SHARE of this island's price (into its market).
@@ -1470,10 +1564,14 @@ func log_text() -> String:
 				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"wanted":
 				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
+			"delivery":
+				what = tr("Carry %d %s to %s's trader, for %s") % [a.units, tr(goods.get(a.good, {}).get("name", a.good)).to_lower(), a.to, a.giver_name]
 			"grudge":
 				what = (tr("Kill %s, for %s") if a.wish == "kill" else tr("Beat up %s, for %s")) % [a.target_name, a.giver_name] + _where_note(a.get("target_where", "")) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 		if a.state == "open" and a.has("deadline"):  # Q1: the giver's terms and the time left
 			what += "  [%dh%s%s]" % [maxi(0, ceili((float(a.deadline) - World.clock.minutes) / 60.0)), ", " + tr("nobody dies") if a.get("no_kill", false) else "", ", " + tr("unseen") if a.get("unseen", false) else ""]
+		if int(a.get("pay", 0)) > 0:  # (2026-12-16) what it's worth, like any quest log
+			what += "  " + tr("(%d coins)") % int(a.pay)
 		t += "\n• " + what
 	for m: Dictionary in p.maps:  # Q4
 		t += "\n• " + tr("Treasure map: %s") % m.clue

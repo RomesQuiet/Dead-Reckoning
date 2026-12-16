@@ -138,7 +138,7 @@ func run() -> void:
 	step.pressed = true
 	pause._page("bag")
 	pause._unhandled_input(step)
-	check(pause._tab == "combat", "E turns to the next page (Bag -> Combat)")
+	check(pause._tab == "prices", "E turns to the next page (Bag -> Prices)")
 	step.action = "tab_prev"
 	pause._page("journal")
 	pause._unhandled_input(step)

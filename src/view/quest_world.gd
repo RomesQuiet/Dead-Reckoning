@@ -190,6 +190,10 @@ static func markers(p: Node) -> Array:
 		out.append({"name": "X", "pos": Vector3(m.x, float(m.get("y", 0.0)), m.z)})
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
+		if a.get("kind") == "delivery" and a.get("state") == "open":  # (2026-12-16) a contract: the island's dock town
+			for isl: Dictionary in p.get_tree().get_first_node_in_group("world_gen").world.islands:
+				if isl.name == a.to and not isl.get("towns", []).is_empty():
+					out.append({"name": p.tr("Deliver: %s") % a.to, "pos": Vector3(isl.towns[0].pos[0], 0.0, isl.towns[0].pos[1])})
 		if a.get("state") == "open" and a.has("target"):
 			for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
 				if n.id == a.target and not n.dead:

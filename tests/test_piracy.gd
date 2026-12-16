@@ -102,6 +102,20 @@ func run() -> void:
 	check(int(boat.cargo.get("cloth", 0)) == 5 and player.coins > coins_mid, "sold 5 cloth back")
 	errands._fence(trader, boat)
 	check(int(boat.cargo.get("cloth", 0)) == 5 and not boat.cargo.has("timber"), "the fence takes only the stolen timber, your cloth stays")
+	# (2026-12-16) Contracts: carry goods to an island short of them; its trader pays the price + the fee.
+	errands._contract_offer(trader)  # (an offer, or "nothing worth the trip": either way no error)
+	player.asks.erase("cargo_" + trader.id)
+	player.asks["cargo_test"] = {"kind": "delivery", "giver_id": "nobody", "giver_name": "Old Pew", "good": "cloth", "units": 5, "to": trader.island, "pay": 300, "deadline": root.get_node("World").clock.minutes + 2880.0, "state": "open"}
+	check(errands.log_text().contains("Carry 5 cloth") and errands.log_text().contains("(300 coins)"), "the journal shows the contract and its pay")
+	var hand_in: Array = errands._deliveries(trader)
+	check(hand_in.size() == 1, "the trader of the island it's for takes the delivery (5 cloth aboard)")
+	var coins_c: int = player.coins
+	if not hand_in.is_empty():
+		hand_in[0].call.call()
+	check(not player.asks.has("cargo_test") and not boat.cargo.has("cloth") and player.coins > coins_c + 300, "delivered: the goods go, the price and the fee come")
+	player.asks["cargo_late"] = {"kind": "delivery", "giver_id": "nobody", "giver_name": "Old Pew", "good": "iron", "units": 5, "to": "Nowhere", "pay": 300, "deadline": root.get_node("World").clock.minutes - 1.0, "state": "open"}
+	errands._asks_tick()
+	check(not player.asks.has("cargo_late"), "a contract past its time fails")
 	get_first_node_in_group("dialogue_box").close()
 	# The hold is saved with the boat.
 	boat.cargo = {"iron": 5}

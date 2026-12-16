@@ -13,7 +13,7 @@ const PirateName := preload("res://src/sim/pirate_name.gd")
 const Flags := preload("res://src/sim/flags.gd")
 const GROUPS := MenuUI.GROUPS
 const Combat := preload("res://src/sim/combat.gd")
-const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["combat", "Combat"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
+const TABS := [["journal", "Journal"], ["map", "Map"], ["bag", "Bag"], ["prices", "Prices"], ["combat", "Combat"], ["character", "Character"], ["reputation", "Fame"], ["system", "System"]]
 
 var _root: Control
 var _tab := "journal"  ## the page the menu opens on: the last one you used
@@ -154,6 +154,8 @@ func _book(which: String) -> void:
 			_journal(body)
 		"bag":
 			_bag(body)
+		"prices":
+			_prices(body)
 		"combat":
 			_combat(body)
 		"character":
@@ -209,6 +211,30 @@ func _journal(body: Control) -> void:
 		_heading(body, tr("Finished"))
 		for q: Dictionary in done:
 			_line(body, "✓ " + tr(q.title), true)
+
+
+## (2026-12-16) The prices you saw at traders (player.prices_seen: your own eyes only), newest first, and where each
+## good sold best: the page a trader plans a voyage with.
+func _prices(body: Control) -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	_heading(body, tr("Prices you have seen"))
+	if p == null or p.prices_seen.is_empty():
+		_line(body, tr("None yet. A trader shows you their prices when you trade cargo (your boat close by)."), true)
+		return
+	var today := int(World.clock.minutes / 1440.0)
+	var isles: Array = p.prices_seen.keys()
+	isles.sort_custom(func(a: String, b: String) -> bool: return int(p.prices_seen[a].day) > int(p.prices_seen[b].day))
+	for isl: String in isles:
+		var row: Array = []
+		for g: String in Errands.goods:
+			if p.prices_seen[isl].goods.has(g):
+				row.append("%s %d" % [tr(Errands.goods[g].name), int(p.prices_seen[isl].goods[g])])
+		_line(body, "%s  (%s):  %s" % [isl, tr("today") if today == int(p.prices_seen[isl].day) else tr("%d days ago") % (today - int(p.prices_seen[isl].day)), "  ·  ".join(row)])
+	_heading(body, tr("Best place to sell"))
+	for g: String in Errands.goods:
+		var best: Dictionary = preload("res://src/sim/trade.gd").best_seen(p.prices_seen, g, "")
+		if not best.is_empty():
+			_line(body, tr("%s: %d at %s") % [tr(Errands.goods[g].name), best.price, best.island])
 
 
 func _bag(body: Control) -> void:
