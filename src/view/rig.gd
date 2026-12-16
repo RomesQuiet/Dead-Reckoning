@@ -133,8 +133,11 @@ func once(anim: String, seconds: float = 0.0, blend: float = 0.05) -> void:
 	player.speed_scale = 1.0
 	_oneshot = true
 	var speed := player.get_animation(anim).length / seconds if seconds > 0.0 else 1.0
-	player.stop()
-	player.play(anim, blend, speed)
+	var again := player.current_animation == anim
+	# (2026-12-16) no stop() first: it threw away the pose being left, so every blow and flinch snapped into place
+	player.play(anim, maxf(blend, 0.08), speed)
+	if again:
+		player.seek(0.0, true)  # the same blow twice (a combo): from its start
 
 
 ## A small idle gesture: eased into, and dropped the moment they move.

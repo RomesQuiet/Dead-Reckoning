@@ -956,6 +956,8 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 	if anim != "":
 		if _rig:
 			_rig.once(anim, seconds)
+		if held().get("kind") == "weapon":  # (2026-12-16) the blade's streak of light
+			preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), seconds * 0.7)
 		Sfx.at(self, ["knifeSlice"], -10.0)  # the swing; whoever gets hit plays the impact
 	return landed
 

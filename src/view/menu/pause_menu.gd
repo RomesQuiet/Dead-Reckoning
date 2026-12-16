@@ -85,6 +85,8 @@ func _new_root() -> Control:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.theme = get_tree().root.theme  # (a CanvasLayer doesn't pass the window's theme down)
 	add_child(_root)
+	_root.modulate.a = 0.0  # (2026-12-16) pages ease in instead of popping
+	_root.create_tween().tween_property(_root, "modulate:a", 1.0, 0.14)
 	return _root
 
 

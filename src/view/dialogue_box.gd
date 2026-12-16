@@ -52,6 +52,13 @@ func _ready() -> void:
 		if hud and visible:
 			hud._prompt.visible = false)
 	visibility_changed.connect(queue_redraw)
+	visibility_changed.connect(func() -> void:  # (2026-12-16) the box rises into place instead of popping
+		if visible:
+			modulate.a = 0.0
+			position.y += 14.0
+			var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(self, "modulate:a", 1.0, 0.16)
+			tw.tween_property(self, "position:y", position.y - 14.0, 0.16))
 	resized.connect(queue_redraw)
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
 

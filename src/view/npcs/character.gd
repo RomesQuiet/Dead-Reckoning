@@ -1067,6 +1067,8 @@ func _act() -> Vector3:
 				_material.albedo_color = WINDUP_COLOR if _attack_kind == "punch" else HEAVY_COLOR  # yellow: parry it; red: get out of the way
 				if _rig:  # the slow wind-back IS the warning: dodge before the fist lands
 					_rig.once("Sword_Attack" if _blade() != {} else "Unarmed_Melee_Attack_Punch_A", _windup_left + 0.25)
+					if _blade() != {}:
+						preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), (_windup_left + 0.25) * 0.8)
 		"approach":
 			_face(to_player)
 			if to_player.length() > 2.5:

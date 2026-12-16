@@ -19,6 +19,7 @@ const TEXT := UiTheme.TEXT
 const DIM := UiTheme.DIM
 const Combat := preload("res://src/sim/combat.gd")
 const Hints := preload("res://src/sim/hints.gd")
+const Asks := preload("res://src/sim/asks.gd")
 const SLOTS := 8
 const DANGER_SEE := 40.0  ## metres: hostile people you can see count towards the island's danger bar
 
@@ -80,7 +81,8 @@ func _body() -> Font:
 
 ## Text with a dark outline (readable over the 3D world). align + width: CENTER/RIGHT need a box width.
 func _text(font: Font, pos: Vector2, s: String, size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
-	draw_string_outline(font, pos, s, align, width, size, 5, Color(0, 0, 0, 0.8))
+	size = maxi(size, 16)  # (2026-12-16) nothing smaller: 13-15 px labels were unreadable over a bright sky
+	draw_string_outline(font, pos, s, align, width, size, 6, Color(0, 0, 0, 0.92))
 	draw_string(font, pos, s, align, width, size, color)
 
 
@@ -100,6 +102,8 @@ func _leather(alpha: float) -> StyleBox:
 
 
 func _strip(r: Rect2, alpha: float = 0.82, edge: float = 2.0) -> void:
+	alpha = maxf(alpha, 0.88)  # (2026-12-16) solid enough to read on snow, sand and sky
+	draw_rect(Rect2(r.position + Vector2(3, 4), r.size), Color(0, 0, 0, 0.35))  # a soft drop shadow: it sits ON the picture
 	if r.size.y >= 30.0:
 		draw_style_box(_leather(alpha), r)
 		return
@@ -306,10 +310,48 @@ func _markers(player: Node3D) -> void:
 			at.y = maxf(gen.terrain.terrain.height_fast(at.x, at.z), 0.0)
 		var main_one: bool = i == player.waypoint
 		_marker(cam, player, at + Vector3(0, 3.2, 0), tr("Waypoint") if main_one else tr("Flag %d") % (i + 1), main_one)
+	_givers(cam, player)
 	for n: Node3D in Errands.interactables_near(player.global_position, 10.0):
 		var d := Vector2(n.global_position.x - player.global_position.x, n.global_position.z - player.global_position.z).length()
 		if d < 10.0 and absf(n.global_position.y - player.global_position.y) < 2.5:
 			_marker(cam, player, n.global_position + Vector3(0, 1.0, 0), tr(str(n.get_meta("kind", "")).capitalize()), false)
+
+
+var _has_work := {}  ## person id -> [day, true if Asks.problem found them one] (asked once a day, one person a frame)
+const GIVER_RANGE := 25.0
+
+
+## (2026-12-16, developer: "enhance the quest system") A gold "!" over whoever has work for you, as in most open-world
+## games: someone with a real problem (src/sim/asks.gd), a trader (cargo, contracts), a notice board (jobs, bounties).
+## Information rule: a person's "!" only over people you have met (they tell you their troubles); traders and boards
+## show what they are to anyone.
+func _givers(cam: Camera3D, player: Node3D) -> void:
+	var day: int = World.clock.day()
+	var asked := false
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.knocked_out or not n.is_visible_in_tree() or n.global_position.distance_squared_to(player.global_position) > GIVER_RANGE * GIVER_RANGE:
+			continue
+		var work: bool = n.role == "trader"
+		if not work and n.has_method("met") and n.met() and not player.asks.has(n.id) and n.can_talk():  # (information rule: only people you have met)
+			var c: Array = _has_work.get(n.id, [-1, false])
+			if int(c[0]) != day and not asked:  # (one new person a frame: each answer reads the island's folk)
+				asked = true
+				var region: Dictionary = get_tree().get_first_node_in_group("world_gen").region_of(n) if get_tree().get_first_node_in_group("world_gen") else {}
+				c = [day, not Asks.problem(n, Errands._folk(n), region, day).is_empty()]
+				_has_work[n.id] = c
+			work = bool(c[1])
+		if work and not cam.is_position_behind(n.global_position):
+			_bang(cam.unproject_position(n.global_position + Vector3(0, 2.45, 0)))
+	for b: Node3D in Errands.interactables_near(player.global_position, GIVER_RANGE):
+		if b.get_meta("kind", "") == "notice" and not cam.is_position_behind(b.global_position):
+			_bang(cam.unproject_position(b.global_position + Vector3(0, 2.6, 0)))
+
+
+func _bang(p: Vector2) -> void:
+	draw_circle(p, 11.0, Color(0, 0, 0, 0.55))
+	draw_circle(p, 9.0, Color(LEATHER, 0.95))
+	draw_arc(p, 9.5, 0.0, TAU, 20, GOLD, 2.0)
+	_text(_title(), p + Vector2(-4.5, 7.0), "!", 20, GOLD)
 
 
 func _marker(cam: Camera3D, player: Node3D, pos: Vector3, label: String, mission: bool) -> void:

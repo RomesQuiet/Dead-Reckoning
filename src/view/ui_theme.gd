@@ -13,7 +13,7 @@ const BRASS := Color("#b8893b")
 const BRASS_LIGHT := Color("#f0d68a")
 const RUST := Color("#8a3b1e")
 const TEXT := Color("#f1e6c8")  ## light text on leather
-const DIM := Color("#b9a98a")
+const DIM := Color("#d6c7a6")  ## (2026-12-16: #b9a98a was too faint on leather)
 
 
 static func _box(fill: Color, edge: Color, width: int, radius: int, pad: int) -> StyleBoxFlat:

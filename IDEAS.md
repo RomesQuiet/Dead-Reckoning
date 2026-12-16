@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-16 (developer): "enhance the quest system; the people's animations, the player's especially combat, and menu; the UI with contrast and better drawings."** ✅ animation blend bug fixed (every one-shot snapped), sword streaks, menu fades, HUD contrast, "!" quest-giver markers. Open: new animations need a new pack (the free UAL has one sword swing), quest chains/story.
+
 - **2026-12-16 (developer): "Fix the open things. Enhance the quest system."** ✅ trade contracts (a new quest kind), quest pay in the journal, price news from traders, Prices page, HUD live in menus. ⏸ more goods (needs a producer role: farmers/fishers would leave food), far rock slab (needs a window).
 
 - **2026-12-16 (developer): "OK [download character models], and also enhance the trading system."** ✅ cargo trading (buy here, sell where scarce, prices move with stock, you remember prices you saw, fence only for stolen goods); skin subsurface scattering. Downloads: none needed (current Quaternius packs are the best free CC0 people found). Open: more goods, price rumours from traders, a price chart page.
