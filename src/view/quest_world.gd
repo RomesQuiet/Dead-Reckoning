@@ -10,6 +10,7 @@ extends RefCounted
 
 const Asks := preload("res://src/sim/asks.gd")
 const Sfx := preload("res://src/view/sfx.gd")
+const Market := preload("res://src/sim/market.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 
 const BOARD_JOBS := 3
@@ -325,94 +326,113 @@ static func tick(errands: Node, p: Node3D) -> void:
 	_forts_tick(errands, p)
 
 
-# ---------------------------------------------------------------- quest chains (2026-12-16, developer: "implement quest chains")
-## A few quest pieces in a row (data/chains.json): reach an island, beat a crew, carry goods, go back and tell the
-## giver. The running step is a normal ask in player.asks (key "chain_<giver id>", "chain" = giver id), so terms, the
-## time limit, failing, the journal, the markers and saving work as for any quest; player.chains holds where each
-## chain is ({id, giver, giver_name, step, vars}), player.chains_done who you finished one for.
+# ---------------------------------------------------------------- quest chains (2026-12-16, developer: "implement quest chains", then "procedurally generated, like the buildings, according to the simulation")
+## A person's chain is GROWN from their world (src/sim/chain_gen.gd + the words in data/chains.json): a relative on
+## another island, their island's cargo ship taken by pirates (island news), a shortage there (market prices), a crew
+## on their notices. Each step is a normal ask in player.asks (key "chain_<giver id>", "chain" = giver id), so terms,
+## the time limit, failing, the journal, the markers and saving work as for any quest; player.chains holds each
+## chain whole ({giver, giver_name, title, offer, steps, step, reward}), player.chains_done who you finished one for.
 
-static var _chain_data := {}
-
-
-static func templates() -> Dictionary:
-	if _chain_data.is_empty():
-		_chain_data = preload("res://src/sim/data.gd").load_json("res://data/chains.json").get("chains", {})
-	return _chain_data
+const ChainGen := preload("res://src/sim/chain_gen.gd")
+const STEP_KINDS := ["visit", "crew", "delivery", "return"]
+static var _words := {}
 
 
-static func fill(text: String, v: Dictionary) -> String:
-	for k: String in v:
-		text = text.replace("{%s}" % k, str(v[k]))
-	return text
+static func grammar() -> Dictionary:
+	if _words.is_empty():
+		_words = preload("res://src/sim/data.gd").load_json("res://data/chains.json").get("grammar", {})
+	return _words
 
 
-## The chain this person could start, filled in from today's world, or {}. One person in three has one (by their id,
+## What this person's world holds today (only what they could know: their family, their island's news and prices,
+## the notices of their island and the ones near it).
+static func chain_facts(errands: Node, npc: Node) -> Dictionary:
+	var gen: Node = errands._gen()
+	var home: String = npc.island
+	var near: Array = errands._near_islands(npc, 3).map(func(i: Dictionary) -> String: return String(i.name))
+	var crews := {}
+	for isl: String in [home] + near:
+		crews[isl] = gen.board_posters(isl).filter(func(c: Dictionary) -> bool: return c.has("id")).slice(0, 2).map(
+			func(c: Dictionary) -> Dictionary: return {"id": int(c.id), "name": String(c.name).capitalize()})
+	var f := {"giver": npc.real_name, "home": home, "near": near, "crews": crews}
+	for rid: Variant in npc.family:  # a relative who lives on another island now (people migrate: Ledger.step)
+		var kin: Node = errands._npc_by_id(str(rid))
+		if kin and kin.island != home and kin.island != "" and not kin.dead:
+			f.kin = {"name": kin.real_name, "rel": "sister" if String(kin._stats.get("model", "")).get_file().begins_with("Female") else "brother", "island": kin.island}
+			var s: Dictionary = errands._short_elsewhere(npc)
+			if s.get("island", "") == kin.island:
+				f.short_there = s.good
+			break
+	var region: Dictionary = errands._region(npc)
+	var now: float = errands.get_node("/root/World").clock.minutes
+	for n: Dictionary in region.get("news", []):  # "The timber ship from X never came. Pirates, they say."
+		if String(n.get("kind", "")).begins_with("lost_") and now - float(n.minutes) < 20.0 * 1440.0:
+			var m := RegEx.create_from_string("from (.+) never came").search(String(n.text))
+			if m and m.get_string(1) in near:
+				f.lost = {"good": String(n.kind).trim_prefix("lost_"), "from": m.get_string(1)}
+	var dear := {}
+	for g: String in errands.goods:  # their island pays far over the odds for a good another island near sells cheap
+		var here := Market.price(region, g) / maxf(float(errands.goods[g].base_price), 1.0)
+		for isl: String in near:
+			var there := Market.price(errands._region_named(isl), g) / maxf(float(errands.goods[g].base_price), 1.0)
+			if here > 1.25 and there < here * 0.8 and (dear.is_empty() or here > float(dear.ratio)):
+				dear = {"good": g, "cheap": isl, "ratio": here}
+	if not dear.is_empty():
+		f.short = {"good": dear.good, "cheap": dear.cheap}
+	return f
+
+
+## The chain this person could give, grown from today's world, or {}. One person in three has one (by their id,
 ## no random draws); never one you're doing or did for them.
 static func chain_for(errands: Node, npc: Node) -> Dictionary:
 	var p: Node = errands._player()
 	if p == null or posmod(hash([npc.id, "chain"]), 3) != 0 or npc.id in p.chains_done or p.chains.has(npc.id):
 		return {}
-	var ids: Array = templates().keys()
-	ids.sort()
-	var id: String = ids[posmod(hash([npc.id, "which"]), ids.size())]
-	var t: Dictionary = templates()[id]
-	var v := {"giver": npc.real_name, "kin": ["brother", "sister", "son", "daughter"][posmod(hash([npc.id, "kin"]), 4)]}
-	if "good" in t.needs:
-		var s: Dictionary = errands._short_elsewhere(npc)
-		if s.is_empty():
-			return {}
-		v["island"] = s.island
-		v["good_id"] = s.good
-		v["good"] = String(errands.goods[s.good].name).to_lower()
-	else:
-		var near: Array = errands._near_islands(npc, 2)
-		if near.is_empty():
-			return {}
-		v["island"] = near[posmod(hash([npc.id, "where"]), near.size())].name
-	if "crew" in t.needs:
-		var posters: Array = errands._gen().board_posters(v.island).filter(func(c: Dictionary) -> bool: return c.has("id"))
-		if posters.is_empty():
-			return {}
-		var c: Dictionary = posters[posmod(hash([npc.id, "crew"]), posters.size())]
-		v["crew"] = String(c.name).capitalize()
-		v["crew_id"] = int(c.id)
-	return {"id": id, "giver": npc.id, "giver_name": npc.real_name, "step": 0, "vars": v}
+	var made := ChainGen.make(chain_facts(errands, npc), hash([npc.id, "chain_seed"]), grammar())
+	if made.is_empty():
+		return {}
+	made.merge({"giver": npc.id, "giver_name": npc.real_name, "step": 0})
+	return made
 
 
 static func offer_chain(errands: Node, npc: Node, chain: Dictionary) -> void:
-	var t: Dictionary = templates()[chain.id]
-	errands._box().menu("%s:  %s" % [npc.display_name, errands.tr(fill(t.offer, chain.vars))] + "\n" + errands.tr("A quest in %d parts. Reward: %d coins.") % [t.steps.size(), int(t.reward)], [
+	errands._box().menu("%s:  %s" % [npc.display_name, _named(errands, chain.offer)] + "\n" + errands.tr("%s: a quest in %d parts. Reward: %d coins.") % [_named(errands, chain.title), chain.steps.size(), int(chain.reward)], [
 		{"text": "I'll do it.", "call": func() -> void:
 			errands._box().close()
 			start_chain(errands, chain)},
 		{"text": "Not now.", "call": errands._box().close}], npc)
 
 
+## Goods are named by their trade id in the grammar's {good}: show their names.
+static func _named(errands: Node, text: String) -> String:
+	for g: String in errands.goods:
+		text = text.replace(g, String(errands.goods[g].name).to_lower())
+	return text
+
+
 static func start_chain(errands: Node, chain: Dictionary) -> void:
 	var p: Node = errands._player()
 	p.chains[chain.giver] = chain
-	errands.get_node("/root/SaveGame").announce(errands.tr("New quest: %s") % errands.tr(templates()[chain.id].title), fill(templates()[chain.id].steps[0].text, chain.vars))
+	errands.get_node("/root/SaveGame").announce(errands.tr("New quest: %s") % _named(errands, chain.title), _named(errands, chain.steps[0].text))
 	_make_step(errands, chain)
 
 
 ## The chain's current step as an ask.
 static func _make_step(errands: Node, chain: Dictionary) -> void:
 	var p: Node = errands._player()
-	var t: Dictionary = templates()[chain.id]
-	var step: Dictionary = t.steps[int(chain.step)]
-	var v: Dictionary = chain.vars
+	var step: Dictionary = chain.steps[int(chain.step)]
 	var a := {"kind": step.kind, "chain": chain.giver, "giver_id": chain.giver, "giver_name": chain.giver_name, "state": "open",
-		"title": t.title, "text": fill(step.text, v)}
+		"title": _named(errands, chain.title), "text": _named(errands, step.text)}
 	if step.has("days"):
 		a.deadline = errands.get_node("/root/World").clock.minutes + float(step.days) * 1440.0
 	match step.kind:
 		"visit":
-			a.island = v.island
+			a.island = step.island
 		"crew":
-			a.crew = int(v.crew_id)
-			a.target_name = v.crew
+			a.crew = int(step.crew_id)
+			a.target_name = step.crew
 		"delivery":
-			a.merge({"good": v.good_id, "units": 10, "to": v.island, "pay": 0})
+			a.merge({"good": step.good, "units": 10, "to": step.to, "pay": 0})
 		"return":
 			a.target = chain.giver  # (the map and the HUD mark the giver; no other rule reads a "return" target)
 			a.target_name = chain.giver_name
@@ -423,8 +443,7 @@ static func _make_step(errands: Node, chain: Dictionary) -> void:
 ## delivery = handed in (_deliver removed the ask); return = told (chain_done). A failed step drops the chain (_fail).
 static func _chains_tick(errands: Node, p: Node3D) -> void:
 	for giver: String in p.chains.keys():
-		var key := "chain_" + giver
-		var a: Dictionary = p.asks.get(key, {})
+		var a: Dictionary = p.asks.get("chain_" + giver, {})
 		if a.is_empty():
 			_next_step(errands, giver)
 		elif a.kind == "visit" and _on_island(errands, p, a.island):
@@ -443,13 +462,12 @@ static func _on_island(errands: Node, p: Node3D, island: String) -> bool:
 static func _next_step(errands: Node, giver: String) -> void:
 	var p: Node = errands._player()
 	var chain: Dictionary = p.chains[giver]
-	var t: Dictionary = templates()[chain.id]
-	var done: Dictionary = t.steps[int(chain.step)]
+	var done: Dictionary = chain.steps[int(chain.step)]
 	p.asks.erase("chain_" + giver)
 	if done.has("after"):
-		errands.get_node("/root/SaveGame").announce(errands.tr(t.title), fill(done.after, chain.vars))
+		errands.get_node("/root/SaveGame").announce(_named(errands, chain.title), _named(errands, done.after))
 	chain.step = int(chain.step) + 1
-	if int(chain.step) >= t.steps.size():
+	if int(chain.step) >= chain.steps.size():
 		p.chains.erase(giver)
 		return
 	_make_step(errands, chain)
@@ -461,14 +479,13 @@ static func chain_done(errands: Node, npc: Node) -> void:
 	var chain: Dictionary = p.chains.get(npc.id, {})
 	if chain.is_empty():
 		return
-	var t: Dictionary = templates()[chain.id]
 	p.asks.erase("chain_" + npc.id)
 	p.chains.erase(npc.id)
 	p.chains_done.append(npc.id)
-	p.coins += int(t.reward)
-	npc.coins = maxf(npc.coins - float(t.reward) * 0.2, 0.0)  # (they give what they can; the rest is their island's thanks)
+	p.coins += int(chain.reward)
+	npc.coins = maxf(npc.coins - float(chain.reward) * 0.2, 0.0)  # (they give what they can; the rest is their island's thanks)
 	npc.memory.remember("helped_me", "player", 25.0)
 	p.gain_xp("favour")
 	p.gain_xp("favour")
 	errands._box().close()
-	success(errands, errands.tr("Quest done: %s") % errands.tr(t.title), errands.tr("%s thanks you. %d coins.") % [chain.giver_name, int(t.reward)])
+	success(errands, errands.tr("Quest done: %s") % _named(errands, chain.title), errands.tr("%s thanks you. %d coins.") % [chain.giver_name, int(chain.reward)])

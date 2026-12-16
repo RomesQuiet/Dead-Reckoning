@@ -107,6 +107,62 @@ func run() -> void:
 		await wait(60)
 		_close_menus()
 		await wait(4)
+		for hide: String in OS.get_environment("ART_HIDE").split(",", false):  # (debug: hide terrain layers, e.g. Fine,Far)
+			for ch: Node in gen.find_children("*", "", true, false):  # (Stones = the rocks, MultiMeshes on the chunks; any part of a name matches)
+				var stone: bool = ch is MultiMeshInstance3D and ch.material_override is ShaderMaterial and String(ch.material_override.shader.resource_path).ends_with("rock.gdshader")
+				if ch is Node3D and ((hide == "Stones" and stone) or (hide == "ALL" and ch.get_parent() == gen.terrain) or (hide != "Stones" and hide != "ALL" and String(ch.name).contains(hide))):
+					ch.visible = false
+		await wait(2)
+		if OS.get_environment("ART_NOSHADOW") != "":  # (debug: is it a shadow?)
+			for l: Node in root.find_children("*", "DirectionalLight3D", true, false):
+				l.shadow_enabled = false
+			await wait(3)
+		if OS.get_environment("ART_NAMES") != "":  # (debug: every kind of node under the ground, digits folded)
+			var kinds := {}
+			var rx := RegEx.create_from_string("-?\\d+")
+			for k: Node in gen.terrain.find_children("*", "", true, false):
+				var key := "%s %s %s" % [rx.sub(String(k.name), "N", true), k.get_class(), str(k.get("material_override").shader.resource_path) if k.get("material_override") is ShaderMaterial else ""]
+				kinds[key] = int(kinds.get(key, 0)) + 1
+			for key: String in kinds:
+				print("NAME %5d  %s" % [kinds[key], key])
+		if OS.get_environment("ART_KIDS") != "":  # (debug: what a node holds, e.g. a ground chunk)
+			var nd: Node = gen.terrain.find_child(OS.get_environment("ART_KIDS"), true, false)
+			for k: Node in (nd.find_children("*", "", true, false) if nd else []):
+				if k is MeshInstance3D and k.mesh is ArrayMesh:
+					var arr: Array = (k.mesh as ArrayMesh).surface_get_arrays(0)
+					var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+					var low := 0
+					var sum := 0.0
+					for v: Vector3 in nrm:
+						sum += v.y
+						low += 1 if v.y < 0.2 else 0
+					print("GROUND %s verts %d  normal.y avg %.2f  below 0.2: %d  aabb %s  uv2 %s" % [k.name, nrm.size(), sum / maxf(nrm.size(), 1), low, str(k.get_aabb()), str(arr[Mesh.ARRAY_TEX_UV2] != null)])
+					var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+					for vi: int in [0, 40, 3280, 6520, 6560]:
+						var w: Vector3 = (k as Node3D).global_transform * vs[vi]
+						print("  vertex %d at (%.0f, %.0f): mesh %.1f  terrain.height %.1f  height_fast %.1f" % [vi, w.x, w.z, w.y, t.height(w.x, w.z), t.height_fast(w.x, w.z)])
+				var km: Variant = k.get("material_override")
+				print("KID %s %s %s vis=%s" % [k.name, k.get_class(), (km.shader.resource_path if km is ShaderMaterial else str(km)) if km else "", str(k.visible) if k is Node3D else "-"])
+		if OS.get_environment("ART_PIXEL") != "":  # (debug: every mesh whose box the ray through this pixel crosses, "x,y" of 1280x720)
+			var px: PackedStringArray = OS.get_environment("ART_PIXEL").split(",")
+			var sp := Vector2(float(px[0]), float(px[1])) * (Vector2(root.get_visible_rect().size) / Vector2(1280, 720))
+			var o := cam.project_ray_origin(sp)
+			var dir := cam.project_ray_normal(sp)
+			for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+				if m.is_visible_in_tree() and m.mesh and (m.global_transform * m.get_aabb()).intersects_segment(o, o + dir * 3000.0):
+					var mat: Material = m.material_override if m.material_override else m.mesh.surface_get_material(0)
+					print("PIXEL %s  %s  dist %.0f" % [m.get_path(), (mat as ShaderMaterial).shader.resource_path if mat is ShaderMaterial else str(mat), o.distance_to(m.global_position)])
+		if OS.get_environment("ART_WHAT") != "":  # (debug: what is drawn in the middle of the picture)
+			var fwd := -cam.global_basis.z
+			var hit := cam.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + fwd * 400.0))
+			print("WHAT %s: physics hit %s at %.1f m" % [s[0], str(hit.get("collider", "nothing")), cam.global_position.distance_to(hit.get("position", cam.global_position))])
+			for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+				if not m.is_visible_in_tree() or m.mesh == null:
+					continue
+				var box := m.global_transform * m.get_aabb()
+				if box.intersects_segment(cam.global_position, cam.global_position + fwd * 60.0):
+					var mat: Material = m.material_override if m.material_override else m.mesh.surface_get_material(0)
+					print("WHAT   mesh %s (%s) shader %s" % [m.get_path(), m.mesh.get_class(), (mat as ShaderMaterial).shader.resource_path if mat is ShaderMaterial else str(mat)])
 		RenderingServer.force_draw()
 		root.get_texture().get_image().save_png(prefix + "_" + str(s[0]) + ".png")
 		print("shot ", s[0], " at ", at)

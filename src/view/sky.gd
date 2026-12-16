@@ -78,7 +78,7 @@ func _ready() -> void:
 		_env = we.environment.duplicate(true)
 		# Realistic light (developer, 2026-12-14): the sky lights the shade and is mirrored in wet and smooth surfaces.
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		_env.ambient_light_sky_contribution = 0.8
+		_env.ambient_light_sky_contribution = 0.6  # (2026-12-16) the rest from the ambient colour of the hour: shade in pure sky light read navy
 		_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		_env.glow_enabled = true  # sun glare, lanterns and bright sails bloom a little
 		_env.glow_intensity = 0.3

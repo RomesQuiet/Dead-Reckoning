@@ -126,14 +126,16 @@ func run() -> void:
 	check(b.following, "someone fetched comes to you")
 
 
-	# --- quest chains (2026-12-16): steps in a row, each a normal quest piece
-	var chain := {"id": "sea_wolves", "giver": a.id, "giver_name": a.real_name, "step": 0,
-		"vars": {"giver": a.real_name, "island": gen.world.islands[1].name, "crew": "Test Wolves", "crew_id": 77, "kin": "son"}}
+	# --- quest chains (2026-12-16): grown from the sim (src/sim/chain_gen.gd), each step a normal quest piece
+	var isl1: Dictionary = gen.world.islands[1]
+	var chain := {"giver": a.id, "giver_name": a.real_name, "step": 0, "title": "Sea Wolves", "offer": "...", "reward": 2000, "motive": "wolves",
+		"steps": [{"kind": "visit", "text": "Find out where they lie", "island": isl1.name, "days": 6, "after": "They water here."},
+			{"kind": "crew", "text": "Beat the crew of Test Wolves", "crew_id": 77, "crew": "Test Wolves", "days": 14},
+			{"kind": "return", "text": "Tell them the sea is safe"}]}
 	QW.start_chain(errands, chain)
 	var key: String = "chain_" + a.id
 	check(player.asks.has(key) and player.asks[key].kind == "visit" and errands.log_text().contains("Sea Wolves"), "a chain starts with its first step (sail there), in the journal")
-	check(QW.markers(player).any(func(m: Dictionary) -> bool: return String(m.name).contains(gen.world.islands[1].name)), "...and the island is marked")
-	var isl1: Dictionary = gen.world.islands[1]
+	check(QW.markers(player).any(func(m: Dictionary) -> bool: return String(m.name).contains(isl1.name)), "...and the island is marked")
 	player.global_position = Vector3(isl1.pos[0], 5.0, isl1.pos[1])
 	QW.tick(errands, player)
 	check(player.asks.get(key, {}).get("kind") == "crew", "reaching the island moves it on: now beat the crew")
@@ -142,14 +144,15 @@ func run() -> void:
 	check(player.asks.get(key, {}).get("kind") == "return", "beating that crew moves it on: go back and tell them")
 	var saved: Dictionary = player.save_state()
 	player.chains = {}
+	player.asks = {}
 	player.load_state(saved)
-	check(player.chains.has(a.id) and int(player.chains[a.id].step) == 2, "a chain halfway through survives a save + load")
+	check(player.chains.has(a.id) and int(player.chains[a.id].step) == 2 and player.asks.has(key), "a chain halfway through survives a save + load (its step too)")
 	var c1: int = player.coins
 	var tell: Array = errands.choices_for(a).filter(func(c: Dictionary) -> bool: return String(c.text).contains("Sea Wolves"))
 	check(tell.size() == 1, "the giver has a line to end it")
 	if not tell.is_empty():
 		tell[0].call.call()
-	check(player.coins >= c1 + 3000 and a.id in player.chains_done and not player.asks.has(key) and a.memory.has_about("helped_me", "player"),
+	check(player.coins >= c1 + 2000 and a.id in player.chains_done and not player.asks.has(key) and a.memory.has_about("helped_me", "player"),
 		"telling them ends it: the reward, and they remember")
 	chain.giver = b.id
 	chain.step = 0
@@ -157,8 +160,11 @@ func run() -> void:
 	player.asks["chain_" + b.id].deadline = world.clock.minutes - 1.0
 	errands._asks_tick()
 	check(not player.chains.has(b.id) and not player.asks.has("chain_" + b.id), "a step out of time ends the chain")
-	var offers := 0
+	# grown from the real world: how many people have one, and what they're about
+	var motives := {}
 	for n: Node in get_nodes_in_group("npc"):
-		if not QW.chain_for(errands, n).is_empty():
-			offers += 1
-	print("chains on offer in reach: %d" % offers)
+		var made: Dictionary = QW.chain_for(errands, n)
+		if not made.is_empty():
+			motives[made.motive] = int(motives.get(made.motive, 0)) + 1
+	print("chains on offer in this world, by motive: %s" % str(motives))
+	check(not motives.is_empty(), "people in a real world have chains to give (%s)" % str(motives))

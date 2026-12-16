@@ -1,5 +1,6 @@
 # Next (resume note)
 
+- **2026-12-16 pass 7:** quest chains GROWN from each person's world (relative abroad, cargo ship lost to pirates, shortage, crews) by a seeded grammar; the mountain "slabs" found and fixed (ground tiles built 3 at a time), shade less navy. Developer to PLAY: ask several people "Anything I can help with?" on different islands; look at mountains from a town. Report section 8.
 - **2026-12-16 pass 6:** quest chains (ask people "Anything I can help with?"; 3 stories), shot types at sea (keys 1-3 aboard: round, chain, grape), saves now keep every kind of quest. Developer to PLAY: take a chain, sail, beat the crew, go back; cut a merchant's rigging with chain shot and board her. Report section 7. Open: test_naval deck check fails (see report).
 - **2026-12-16 pass 5:** animations blend (every blow and flinch used to snap), sword streaks, menus ease in, HUD text bigger and bolder, gold "!" over traders, boards and people you met who need help. Developer to PLAY: fight with a cutlass, open the Esc book, walk a town. Report section 6.
 - **2026-12-16 pass 4: trade contracts** (trader > "Any cargo to carry?"), "Prices" page in the Esc book, traders pass on price news, quest pay in the journal, HUD updates in menus. Developer to PLAY: take a contract, buy the goods, sail, deliver. Report section 5.

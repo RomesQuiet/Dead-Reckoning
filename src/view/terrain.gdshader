@@ -39,10 +39,12 @@ vec3 vcol(vec3 c) {
 
 varying vec3 wpos;
 varying vec3 wnor;
+varying float broad_ny;  // (2026-12-16) how level the ground is over ±8 m (terrain_view._grid_arrays UV2.x; 0 = not given)
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	broad_ny = UV2.x;
 }
 
 struct Mat {
@@ -111,6 +113,8 @@ void fragment() {
 		discard;
 	}
 	vec3 n = normalize(wnor);
+	// rock or grass by the broad slope far off: the near ground's fine bumps made a rectangle of rock where it met the smoother far tiles
+	float ny = broad_ny > 0.01 ? mix(n.y, broad_ny, smoothstep(40.0, 160.0, distance(wpos, CAMERA_POSITION_WORLD))) : n.y;
 	float wide = texture(noise_tex, wpos.xz * 0.0031).r;          // ~300 m: whole meadows lighter or darker
 	float patch = texture(noise_tex, wpos.xz * 0.017 + vec2(0.37, 0.11)).r;  // ~60 m
 	float mid = texture(noise_tex, wpos.xz * 0.045 + vec2(0.71, 0.4)).r;     // ~20 m
@@ -123,11 +127,11 @@ void fragment() {
 	float wr = clamp(z - 1.0, 0.0, 1.0);
 	vec3 biome = vcol(COLOR.rgb) * 1.35;
 	float blum = lum(biome);
-	float snow = smoothstep(0.62, 0.8, blum) * wr * smoothstep(0.5, 0.78, n.y + (fine - 0.5) * 0.3 + (mid - 0.5) * 0.15);  // white tops = snow, but only where it can lie (steep rock shows through)
-	float volcanic = smoothstep(0.12, 0.05, blum) * wr;              // near-black rock colour = lava stone
+	float snow = smoothstep(0.62, 0.8, blum) * wr * smoothstep(0.5, 0.78, ny + (fine - 0.5) * 0.3 + (mid - 0.5) * 0.15);  // white tops = snow, but only where it can lie (steep rock shows through)
+	float volcanic = smoothstep(0.06, 0.035, blum) * wr;  // near-black rock colour = lava stone. (2026-12-16) the SAME line as the rocks' (Flora.stones: sRGB luminance < 0.2 = linear x1.35 ~0.045): at 0.12 a grey-rock mountain drew black lava under grey boulders
 	float lush = clamp((biome.g - max(biome.r, biome.b)) * 6.0 + 0.3, 0.0, 1.0);  // green biomes grow moss
-	float steep = 1.0 - smoothstep(0.62, 0.86, n.y + (fine - 0.5) * 0.14);
-	float sheer = 1.0 - smoothstep(0.3, 0.55, n.y + (mid - 0.5) * 0.2);
+	float steep = 1.0 - smoothstep(0.62, 0.86, ny + (fine - 0.5) * 0.14);
+	float sheer = 1.0 - smoothstep(0.3, 0.55, ny + (mid - 0.5) * 0.2);
 
 	float w[12];
 	for (int i = 0; i < 12; i++) { w[i] = 0.0; }
@@ -139,7 +143,7 @@ void fragment() {
 	w[FOREST] = g * earth * (1.0 - smoothstep(0.55, 0.75, mid));
 	w[GRAVEL] = g * earth * smoothstep(0.5, 0.75, mid) + ws * steep * 0.6;
 	// flat ground above the rock line is an alpine meadow, not bare rock (2026-12-14: grassless valleys on mountain islands)
-	float alpine = wr * smoothstep(0.84, 0.95, n.y) * (1.0 - smoothstep(0.62, 0.8, blum));
+	float alpine = wr * smoothstep(0.84, 0.95, ny) * (1.0 - smoothstep(0.62, 0.8, blum));
 	g += alpine * 0.9;
 	w[GRASS] += alpine * 0.35;
 	w[MEADOW] += alpine * 0.5;
@@ -204,6 +208,7 @@ void fragment() {
 	// --- the biome's hue on top of the photo (dry savanna grass, red badlands rock), brightness kept from the photo
 	float tint = mix(0.42, 0.3, wr) * (1.0 - road);
 	vec3 hue = biome / max(lum(biome), 0.02) * lum(alb);
+	hue.b = min(hue.b, max(hue.r, hue.g));  // (2026-12-16) ground is never bluer than it is red or green: dividing a cool biome colour by its brightness made navy rock
 	alb = mix(alb, hue, tint);
 	alb = mix(alb, vec3(0.92, 0.94, 0.98) * (0.8 + 0.12 * fine + 0.1 * mid) * mix(0.9, 1.05, smoothstep(0.75, 0.95, n.y)), snow);  // drifts: darker where it lies thin
 	rough = mix(rough, 0.55, snow);

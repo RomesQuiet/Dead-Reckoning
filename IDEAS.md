@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-16 (developer): "Chains should be procedurally generated, like the buildings, according to the simulation. Improve the terrain generation, there are bugs, especially on mountains." + hypotheses: "the slabs look like the first generated mountains, maybe a conflict"; "props of the same material must react the same to light".** ✅ chains grown from the sim (chain_gen.gd + grammar); slab = near exact ground inside the island's coarse far model while Mid tiles streamed one at a time (close to the developer's hunch) -> 3 at once; same-stone lighting made consistent (lava rule, tint, shine). Open: shade on mountains still cool-dark; more chain motives (debts abroad, grudges abroad).
+
 - **2026-12-16 (developer): "Implement quest chains. Don't forget anything. Also enhance sea combat."** ✅ quest chains (3 stories, data-driven steps), shot types (round, chain, grape), save keeps every quest kind; ROADMAP Q9, PROJECT_SPEC decision log, ASSETS row added. Open: more chain stories, the old deck-standing test.
 
 - **2026-12-16 (developer): "enhance the quest system; the people's animations, the player's especially combat, and menu; the UI with contrast and better drawings."** ✅ animation blend bug fixed (every one-shot snapped), sword streaks, menu fades, HUD contrast, "!" quest-giver markers. Open: new animations need a new pack (the free UAL has one sword swing), quest chains/story.

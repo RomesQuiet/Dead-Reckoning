@@ -109,6 +109,12 @@ void fragment() {
 	float edge_foam = smoothstep(0.82, 1.0, abs(across)) * smoothstep(0.45, 0.7, lace) * 0.8;
 	float foam = clamp(max(max(bank, smoothstep(0.08, 0.6, churn) * smoothstep(0.25, 0.55, lace + churn * 0.3)), max(rapid, edge_foam)), 0.0, 1.0);
 
+	// (2026-12-16) water on a steep bed is a white cascade, never a dark sheet: from the valley a mountain stream drawn as
+	// deep water read as a dark slab on the hillside (the tilt of this piece of surface, from its own geometry)
+	vec3 gn = normalize(cross(dFdy(wpos), dFdx(wpos)));
+	float cascade = smoothstep(0.03, 0.12, 1.0 - abs(gn.y));
+	foam = max(foam, cascade * (0.55 + 0.45 * smoothstep(0.3, 0.7, lace)));
+	seen = mix(seen, under * vec3(0.8, 0.95, 0.95), cascade * 0.6);
 	ALBEDO = mix(seen, foam_color, foam);
 	EMISSION = vec3(0.0);
 	ALPHA = clamp(smoothstep(0.0, 0.08, depth) + foam, 0.0, 1.0);  // it thins to nothing where the bed comes up to the surface  // it thins to nothing where the bed comes up to the surface

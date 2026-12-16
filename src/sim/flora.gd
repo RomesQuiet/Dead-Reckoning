@@ -93,7 +93,8 @@ static func stones(terrain: RefCounted, i: int, biome: Dictionary, origin: Vecto
 			continue
 		if lean > 0.85:  # a crag: big pieces of the cliff
 			if roll < 0.22:  # mostly ledges lying in the slope, now and then a half-buried shard
-				s = {"kind": "slab" if roll < 0.17 else "shard", "scale": lerpf(1.8, 5.0, jit), "sink": 0.45 if roll < 0.17 else 0.55, "tilt": 1.0 if roll < 0.17 else 0.85}
+				# (2026-12-16) ledges up to 3x, not 5x: a 5x slab lying in a cliff read as a dark panel from the valley
+				s = {"kind": "slab" if roll < 0.12 else "shard", "scale": lerpf(1.4, 3.0, jit), "sink": 0.55, "tilt": 0.85}
 		elif lean > 0.38:  # a steep hillside: boulders and slabs, partly buried
 			if roll < 0.22:
 				s = {"kind": "boulder" if roll < 0.14 else "slab", "scale": lerpf(0.7, 2.6, jit * jit), "sink": 0.3, "tilt": 0.8}

@@ -1651,12 +1651,14 @@ func load_state(data: Dictionary) -> void:
 	bribed = {}
 	dug = data.dug.filter(func(k: Variant) -> bool: return k is String) if data.get("dug") is Array else []
 	maps = data.maps.filter(func(m: Variant) -> bool: return m is Dictionary and m.get("key") is String and m.get("clue") is String and (m.get("x") is float or m.get("x") is int) and (m.get("z") is float or m.get("z") is int)) if data.get("maps") is Array else []
-	chains = {}  # (trust boundary: a save) only chains whose kind still exists, with their filled-in words
+	chains = {}  # (trust boundary: a save) a grown chain: its words, its steps of known kinds, where it is
 	if data.get("chains") is Dictionary:
 		for g: Variant in data.chains:
 			var c: Variant = data.chains[g]
-			if g is String and c is Dictionary and load("res://src/view/quest_world.gd").templates().has(c.get("id", "")) and c.get("vars") is Dictionary:
-				chains[g] = {"id": String(c.id), "giver": g, "giver_name": str(c.get("giver_name", "?")), "step": clampi(int(Save.number(c.get("step"), 0.0)), 0, load("res://src/view/quest_world.gd").templates()[c.id].steps.size() - 1), "vars": c.vars}
+			if g is String and c is Dictionary and c.get("steps") is Array and not c.steps.is_empty() and c.get("title") is String and c.get("offer") is String \
+					and c.steps.all(func(s: Variant) -> bool: return s is Dictionary and s.get("kind") in ["visit", "crew", "delivery", "return"] and s.get("text") is String):
+				chains[g] = {"giver": g, "giver_name": str(c.get("giver_name", "?")), "title": c.title, "offer": c.offer, "steps": c.steps, "reward": clampi(int(Save.number(c.get("reward"), 0.0)), 0, 100000),
+					"motive": str(c.get("motive", "")), "step": clampi(int(Save.number(c.get("step"), 0.0)), 0, c.steps.size() - 1)}
 	chains_done = data.chains_done.filter(func(k: Variant) -> bool: return k is String) if data.get("chains_done") is Array else []
 	prices_seen = {}
 	if data.get("prices_seen") is Dictionary:  # (trust boundary: a save file) only {island: {day, goods: {good: number}}}

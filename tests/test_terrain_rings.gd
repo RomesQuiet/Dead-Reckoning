@@ -71,7 +71,7 @@ func run() -> void:
 		if String(ch.name).begins_with("Mid_"):
 			mid = ch
 			break
-	check(mid != null and mid.get_child_count() == 0, "ring tiles are only looks: no collision to slow the physics")
+	check(mid != null and mid.find_children("*", "CollisionObject3D", true, false).is_empty(), "ring tiles are only looks: no collision to slow the physics")  # (they hold far-forest pictures since 2026-12-14: count bodies, not children)
 	# a Mid tile follows the real ground (to within what 8 m vertices can show)
 	var worst := 0.0
 	var key: Vector2i = tv._tiles[0].keys()[0]

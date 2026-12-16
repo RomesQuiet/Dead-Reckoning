@@ -362,6 +362,9 @@ func _water_view(i: int) -> void:
 ## a little wider than the carved channel (the banks hide the edges), a vertex every ~2 m along. The shader lifts the
 ## vertices into waves that run downstream (river.gdshader), so this is real geometry that moves, not a flat picture.
 ## A step that is a waterfall stays one straight piece. UV.x = 0..1 across, UV.y = metres along, COLOR.r = speed / 6.
+const HANG := 3.0  ## metres a river surface may stand over the ground before it is drawn running down it (_river_surface)
+
+
 func _river_surface(pts: Array) -> ArrayMesh:
 	var centre: Array = []  # [Vector2 xz, surface, width, speed, metres along]
 	var along := 0.0
@@ -390,10 +393,17 @@ func _river_surface(pts: Array) -> ArrayMesh:
 		var b: Vector2 = centre[mini(k + 1, centre.size() - 1)][0]
 		var side := (b - a).normalized().orthogonal()
 		var half := float(centre[k][2]) * 0.5 * 1.3
+		# (2026-12-16) where the planned surface stands more than HANG over the ground (a steep slope, a gully) the sheet
+		# hung in the air: a dark slab on the mountainside from the valley, a navy ceiling from below. There the water
+		# runs down the ground instead (river.gdshader draws steep water as a white cascade).
+		var y := float(centre[k][1])
+		var ground: float = terrain.height(centre[k][0].x, centre[k][0].y)
+		if y - ground > HANG:
+			y = ground + 0.4
 		for u in ACROSS:
 			var f := float(u) / (ACROSS - 1)
 			var o := (f * 2.0 - 1.0) * half
-			verts.append(Vector3(centre[k][0].x + side.x * o, float(centre[k][1]), centre[k][0].y + side.y * o))
+			verts.append(Vector3(centre[k][0].x + side.x * o, y, centre[k][0].y + side.y * o))
 			uvs.append(Vector2(f, float(centre[k][4])))
 			cols.append(Color(float(centre[k][3]) / 6.0, 0.0, 0.0))
 	for k in centre.size() - 1:
@@ -560,24 +570,29 @@ func stream_rings(center: Vector2) -> bool:
 
 ## The game's way (from _process): the next tile is built on a worker thread; the main thread only adds the finished
 ## mesh (a tile cost ~80 ms of the frame on the dev Mac). True while there is work.
-var _ring_task := -1
-var _ring_job := {}
+## (2026-12-16) RING_WORKERS tiles at once: one at a time left the island's coarse far model (heights every ~56 m on
+## big islands) standing round the exact near ground for many seconds, and a crag of the near ground stood out of
+## that smooth old mountain as a dark slab until the Mid tiles came.
+const RING_WORKERS := 3
+var _ring_tasks: Array = []  ## [[task id, job]]
+var _ring_busy := {}  ## Vector3i(ring, key) being built: not picked twice
 
 
 func _ring_step(center: Vector2) -> bool:
-	if _ring_task != -1:
-		if not WorkerThreadPool.is_task_completed(_ring_task):
-			return true
-		WorkerThreadPool.wait_for_task_completion(_ring_task)
-		_ring_task = -1
-		_place_tile(_ring_job)
-		return true
-	var pick := _ring_pick(center)
-	if pick.is_empty():
-		return false
-	_ring_job = {"r": pick[0], "key": pick[1]}
-	_ring_task = WorkerThreadPool.add_task(_tile_work.bind(_ring_job), false, "terrain ring tile")
-	return true
+	for t: Array in _ring_tasks.duplicate():
+		if WorkerThreadPool.is_task_completed(t[0]):
+			WorkerThreadPool.wait_for_task_completion(t[0])
+			_ring_tasks.erase(t)
+			_ring_busy.erase(Vector3i(t[1].r, t[1].key.x, t[1].key.y))
+			_place_tile(t[1])
+	while _ring_tasks.size() < RING_WORKERS:
+		var pick := _ring_pick(center)
+		if pick.is_empty():
+			break
+		var job := {"r": pick[0], "key": pick[1]}
+		_ring_busy[Vector3i(pick[0], pick[1].x, pick[1].y)] = true
+		_ring_tasks.append([WorkerThreadPool.add_task(_tile_work.bind(job), false, "terrain ring tile"), job])
+	return not _ring_tasks.is_empty()
 
 
 var _chunk_task := -1
@@ -637,9 +652,10 @@ func _exit_tree() -> void:
 	if _far_task != -1:
 		WorkerThreadPool.wait_for_task_completion(_far_task)
 		_far_task = -1
-	if _ring_task != -1:
-		WorkerThreadPool.wait_for_task_completion(_ring_task)
-		_ring_task = -1
+	for t: Array in _ring_tasks:
+		WorkerThreadPool.wait_for_task_completion(t[0])
+	_ring_tasks.clear()
+	_ring_busy.clear()
 
 
 ## Frees ring tiles beyond their unload distance; returns [ring, key] of the nearest missing tile, or [] (all built).
@@ -662,7 +678,7 @@ func _ring_pick(center: Vector2) -> Array:
 		for dx in range(-span, span + 1):
 			for dz in range(-span, span + 1):
 				var key := c + Vector2i(dx, dz)
-				if _tiles[r].has(key) or _tiles_empty[r].has(key):
+				if _tiles[r].has(key) or _tiles_empty[r].has(key) or _ring_busy.has(Vector3i(r, key.x, key.y)):
 					continue
 				var d := _tile_center(ring, key).distance_to(center)
 				if d <= float(ring.load) * ring_scale and d < best:
@@ -965,6 +981,9 @@ func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float,
 	var cols := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var norms := PackedVector3Array()
+	var broad := PackedVector2Array()  ## (2026-12-16) UV2.x = how level the ground is over ±8 m (as the far tiles see it): rock or grass is picked from it far off, so near and far ground agree
+	broad.resize(m * m)
+	var k := maxi(1, roundi(8.0 / step))
 	verts.resize(m * m)
 	cols.resize(m * m)
 	uvs.resize(m * m)
@@ -999,12 +1018,18 @@ func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float,
 			var dx := two if ix > 0 and ix < n else step
 			var dz := two if iz > 0 and iz < n else step
 			norms[i] = Vector3(-(hr - hl) / dx, 1.0, -(hd - hu) / dz).normalized()
+			var x0 := maxi(ix - k, 0)
+			var x1 := mini(ix + k, n)
+			var z0 := maxi(iz - k, 0)
+			var z1 := mini(iz + k, n)
+			broad[i] = Vector2(Vector3(-(heights[iz * m + x1] - heights[iz * m + x0]) / maxf((x1 - x0) * step, 0.01), 1.0, -(heights[z1 * m + ix] - heights[z0 * m + ix]) / maxf((z1 - z0) * step, 0.01)).normalized().y, 0.0)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_COLOR] = cols
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = broad
 	arrays[Mesh.ARRAY_INDEX] = idx
 	return arrays
 

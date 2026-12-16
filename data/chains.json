@@ -1,37 +1,44 @@
 {
-	"_about": "Quest chains (2026-12-16, developer: 'implement quest chains'): a few steps in a row, each a normal quest piece (src/view/quest_world.gd). Kinds: visit (reach {island}), crew (beat the crew of {crew}, a crew on {island}'s notices), delivery (carry 10 {good} to {island}'s trader), return (tell {giver}). 'days' = time limit of a step; 'after' = what you learn when it's done. Words in {braces} are filled in from the world when the chain is offered; one person in three has one.",
-	"chains": {
-		"lost_kin": {
-			"title": "Lost at Sea",
-			"needs": ["island", "crew"],
-			"offer": "My {kin} sailed for {island} and never came home. Will you look for them?",
-			"steps": [
-				{"kind": "visit", "text": "Ask after {giver}'s {kin} at the docks of {island}", "days": 6, "after": "At the docks of {island}: \"Your {kin}? Taken off a fishing boat by the crew of {crew}.\""},
-				{"kind": "crew", "text": "Beat the crew of {crew}, who took {giver}'s {kin}", "days": 14, "after": "Below decks you find {giver}'s {kin}, alive, and bring them home."},
-				{"kind": "return", "text": "Bring {giver} the news"}
-			],
-			"reward": 2500
+	"_about": "Quest chain GRAMMAR (2026-12-16, developer: 'chains should be procedurally generated, like the buildings, and according to the simulation'). src/sim/chain_gen.gd picks a motive the person's world allows (a relative abroad, a cargo ship of theirs taken by pirates, a shortage on their island, a crew preying on their boats) and grows the steps; these are only the words, one picked per seed. Each motive may override any part; 'any' is the fallback. {giver} {home} {island} {crew} {good} {kin} {rel} are filled from the world.",
+	"grammar": {
+		"any": {
+			"visit": ["Sail to {island} and ask around the docks", "Go to {island} and hear what the harbour folk know"],
+			"crew": ["Beat the crew of {crew}", "Find the crew of {crew} at sea and beat them"],
+			"delivery": ["Carry 10 {good} to the trader of {island}"],
+			"return": ["Go back to {giver} on {home}", "Tell {giver} it's done"]
 		},
-		"hungry_island": {
-			"title": "A Hungry Season",
-			"needs": ["island", "good"],
-			"offer": "My people on {island} are short of {good}. Carry them some and I'll make it worth your while.",
-			"steps": [
-				{"kind": "delivery", "text": "Carry 10 {good} to the trader of {island}", "days": 8},
-				{"kind": "return", "text": "Tell {giver} the {good} arrived"}
-			],
-			"reward": 1200
+		"kin": {
+			"title": ["{rel} Gone Quiet", "No Word From {island}", "Letters That Stopped"],
+			"offer": ["My {rel_low} {kin} lives on {island} and I've had no word in weeks. Will you go and see?", "{kin}, my {rel_low}, went to {island}. Nothing since. Please find out why."],
+			"visit": ["Find {giver}'s {rel_low} {kin} on {island}", "Ask after {kin} on {island}"],
+			"found_crew": ["On {island}: \"{kin}? Owes the crew of {crew} and hides from them.\"", "On {island} they say the crew of {crew} took {kin}'s boat and frightened them off the sea."],
+			"found_short": ["On {island}, {kin} is well but the island is short of {good}: they ask you to bring some.", "{kin} is fine, but nobody on {island} can get {good}. They beg you for a load."],
+			"found_well": ["{kin} is well on {island}: just busy. They send their love to {giver}.", "On {island}, {kin} laughs: no letters, no trouble. They send word home with you."],
+			"crew": ["Deal with the crew of {crew}, who hound {kin}", "Beat the crew of {crew} so {kin} can sail again"],
+			"delivery": ["Bring 10 {good} to {island} for {kin}'s people"],
+			"return": ["Tell {giver} how {kin} is", "Bring {giver} news of {kin}"]
 		},
-		"sea_wolves": {
-			"title": "Sea Wolves",
-			"needs": ["island", "crew"],
-			"offer": "The crew of {crew} rob every boat out of {island}. Someone has to stop them.",
-			"steps": [
-				{"kind": "visit", "text": "Sail to {island} and hear where the crew of {crew} lies", "days": 6, "after": "On {island} they say the crew of {crew} waits off the coast for the next boat."},
-				{"kind": "crew", "text": "Beat the crew of {crew}", "days": 14},
-				{"kind": "return", "text": "Tell {giver} the sea is safe"}
-			],
-			"reward": 3000
+		"lost": {
+			"title": ["The {good} That Never Came", "Cargo Lost off {island}", "Missing Ship"],
+			"offer": ["Our {good} ship from {island} never came. Pirates, they say. Find out who, and make them pay.", "We were waiting for {good} from {island}. The ship is gone. Will you find out what happened?"],
+			"visit": ["Ask on {island} about the lost {good} ship", "Go to {island}, where the {good} ship sailed from"],
+			"found_crew": ["On {island}: \"The crew of {crew} took her, cargo and all.\"", "The harbour master of {island} names them: the crew of {crew}."],
+			"crew": ["Beat the crew of {crew}, who took the {good} ship"],
+			"delivery": ["Bring {home} the {good} it never got: 10 to its trader"]
+		},
+		"short": {
+			"title": ["Short of {good}", "The {good} Run", "Empty Shelves on {home}"],
+			"offer": ["Nobody on {home} can get {good}, and {island} sells it cheap. Bring us some?", "We're short of {good} here. They have plenty on {island}."],
+			"crew": ["Clear the crew of {crew} off the {island} run first"],
+			"delivery": ["Buy {good} on {island} and bring 10 to the trader of {home}"]
+		},
+		"wolves": {
+			"title": ["Sea Wolves", "Wolves at {home}'s Door", "No Safe Passage"],
+			"offer": ["The crew of {crew} rob every boat out of {home}. Someone has to stop them.", "Our fishers won't put out for fear of the crew of {crew}. Will you hunt them?"],
+			"visit": ["Find out on {island} where the crew of {crew} lies up"],
+			"found_crew": ["On {island}: \"The crew of {crew}? They water here and sail at dawn.\""],
+			"crew": ["Beat the crew of {crew}"],
+			"return": ["Tell {giver} the sea is safe", "Go back to {giver}: the boats can put out again"]
 		}
 	}
 }

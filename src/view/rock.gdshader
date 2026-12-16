@@ -60,7 +60,9 @@ void fragment() {
 	vec3 tint = vcol(inst.rgb) * 1.35;
 	float tl = dot(tint, vec3(0.299, 0.587, 0.114));
 	float al = dot(alb, vec3(0.299, 0.587, 0.114));
-	alb = mix(alb, tint / max(tl, 0.02) * al, 0.38);
+	vec3 hue = tint / max(tl, 0.02) * al;
+	hue.b = min(hue.b, max(hue.r, hue.g));  // (2026-12-16) stone is never bluer than red or green: cool tints made navy cliffs
+	alb = mix(alb, hue, 0.3);  // (2026-12-16) the same strength as the ground's rock (terrain.gdshader: 0.3 above the rock line): same stone, same look
 	// moss / lichen on the tops, more in green biomes (the tint is greener there than the stone)
 	float lush = clamp((tint.g - max(tint.r, tint.b)) * 5.0 + 0.45, 0.0, 1.0);
 	float top = smoothstep(0.35, 0.85, n.y);
@@ -85,7 +87,7 @@ void fragment() {
 	alb *= mix(1.0, 0.55, wet);
 	ALBEDO = alb;
 	ROUGHNESS = mix(mix(0.7, 1.0, rough), 0.22, wet);
-	SPECULAR = 0.4;
+	SPECULAR = 0.35;  // (= the ground's: the same stone takes the light the same way)
 	AO = mix(1.0, ao * COLOR.r, 0.85);
 	AO_LIGHT_AFFECT = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);
