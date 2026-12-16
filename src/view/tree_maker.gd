@@ -11,22 +11,23 @@ const NEEDLE_ROWS := [Rect2(0.33, 0.13, 0.36, 0.18), Rect2(0.16, 0.34, 0.68, 0.2
 
 ## kind -> how it is built. h = height (m), r = trunk radius, bark = surface layer (tools/art_bake.gd SURFACE),
 ## leaves = picture, tint = leaf colour, dry = how far toward dry_tint, card = leaf card size (m).
+## (2026-12-16 gallery pass, tests/probe_gallery.gd: more fronds, wider acacia crowns, fuller grass clumps.)
 const SPECS := {
 	"round": {"shape": "broad", "h": 11.0, "r": 0.32, "branches": 8, "card": 2.3, "bark": 9, "leaves": "leaves_broad", "tint": Color(0.82, 0.95, 0.7), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
 	"autumn": {"shape": "broad", "h": 11.0, "r": 0.32, "branches": 8, "card": 2.3, "bark": 9, "leaves": "leaves_broad", "tint": Color(1, 1, 1), "dry": 0.9, "dry_tint": Color(1.0, 0.5, 0.18)},
 	"blossom": {"shape": "broad", "h": 7.0, "r": 0.24, "branches": 7, "card": 1.9, "bark": 10, "leaves": "leaves_broad", "tint": Color(1, 1, 1), "dry": 1.0, "dry_tint": Color(1.0, 0.66, 0.8)},
 	"jungle": {"shape": "broad", "h": 21.0, "r": 0.55, "branches": 10, "card": 3.4, "bark": 10, "leaves": "leaves_broad", "tint": Color(0.62, 0.86, 0.55), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
 	"dead": {"shape": "broad", "h": 8.0, "r": 0.26, "branches": 7, "card": 0.0, "bark": 10, "leaves": "", "tint": Color(1, 1, 1), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
-	"acacia": {"shape": "umbrella", "h": 8.0, "r": 0.24, "branches": 6, "card": 2.0, "bark": 10, "leaves": "leaves_broad", "tint": Color(0.85, 0.9, 0.55), "dry": 0.25, "dry_tint": Color(0.8, 0.7, 0.3)},
+	"acacia": {"shape": "umbrella", "h": 8.0, "r": 0.24, "branches": 8, "card": 2.0, "bark": 10, "leaves": "leaves_broad", "tint": Color(0.85, 0.9, 0.55), "dry": 0.25, "dry_tint": Color(0.8, 0.7, 0.3)},
 	"pine": {"shape": "conifer", "h": 16.0, "r": 0.28, "branches": 11, "card": 1.6, "bark": 9, "leaves": "leaves_needle", "tint": Color(0.8, 0.9, 0.8), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
 	"snowpine": {"shape": "conifer", "h": 14.0, "r": 0.26, "branches": 10, "card": 1.5, "bark": 9, "leaves": "leaves_needle", "tint": Color(0.7, 0.82, 0.75), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
-	"palm": {"shape": "palm", "h": 10.0, "r": 0.22, "branches": 13, "card": 1.4, "bark": 10, "leaves": "frond", "tint": Color(0.85, 1.0, 0.75), "dry": 0.0, "dry_tint": Color(0.85, 0.7, 0.35)},
+	"palm": {"shape": "palm", "h": 10.0, "r": 0.22, "branches": 18, "card": 1.9, "bark": 10, "leaves": "frond", "tint": Color(0.85, 1.0, 0.75), "dry": 0.0, "dry_tint": Color(0.85, 0.7, 0.35)},
 	"cactus": {"shape": "cactus", "h": 3.0, "r": 0.32, "branches": 2, "card": 0.0, "bark": 1, "leaves": "", "tint": Color(0.38, 0.62, 0.32), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
 	"bush": {"shape": "bush", "h": 1.5, "r": 0.0, "branches": 22, "card": 1.2, "bark": 9, "leaves": "leaves_broad", "tint": Color(0.75, 0.92, 0.65), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
 	"drybush": {"shape": "bush", "h": 1.0, "r": 0.0, "branches": 16, "card": 0.9, "bark": 9, "leaves": "leaves_broad", "tint": Color(1, 1, 1), "dry": 0.75, "dry_tint": Color(0.75, 0.62, 0.3)},
-	"grass": {"shape": "clump", "h": 0.7, "r": 0.0, "branches": 4, "card": 0.9, "bark": 9, "leaves": "blades", "tint": Color(0.85, 1.0, 0.8), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
-	"flowers": {"shape": "clump", "h": 0.55, "r": 0.0, "branches": 3, "card": 0.7, "bark": 9, "leaves": "blades", "tint": Color(0.95, 1.0, 0.8), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
-	"reeds": {"shape": "clump", "h": 1.8, "r": 0.0, "branches": 5, "card": 0.8, "bark": 9, "leaves": "blades", "tint": Color(0.9, 0.95, 0.6), "dry": 0.35, "dry_tint": Color(0.85, 0.75, 0.4)},
+	"grass": {"shape": "clump", "h": 0.7, "r": 0.0, "branches": 7, "card": 0.9, "bark": 9, "leaves": "blades", "tint": Color(0.85, 1.0, 0.8), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
+	"flowers": {"shape": "clump", "h": 0.55, "r": 0.0, "branches": 5, "card": 0.7, "bark": 9, "leaves": "blades", "tint": Color(0.95, 1.0, 0.8), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
+	"reeds": {"shape": "clump", "h": 1.8, "r": 0.0, "branches": 8, "card": 0.8, "bark": 9, "leaves": "blades", "tint": Color(0.9, 0.95, 0.6), "dry": 0.35, "dry_tint": Color(0.85, 0.75, 0.4)},
 }
 
 static var _meshes := {}
@@ -125,7 +126,7 @@ static func _broad(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -> 
 	for k in 7:
 		var t := float(k) / 6.0
 		trunk.append(Vector3(0, t * h * 0.82, 0) + lean * t * t + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.08 * t * h * 0.1)
-	b.tube(trunk, r * 1.25, r * 0.3, 8, 0.0, 0.05, rng.randf())
+	b.tube(trunk, r * 1.25, r * 0.3, 10, 0.0, 0.05, rng.randf())  # (2026-12-16: 8 sides read as a post up close)
 	var leaves: bool = float(spec.card) > 0.0
 	var n: int = spec.branches
 	for i in n:
@@ -137,16 +138,16 @@ static func _broad(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -> 
 		var length := h * lerpf(0.42, 0.22, t) * rng.randf_range(0.85, 1.15)
 		var pts := _bough(start, dir, length, rng, -0.12)
 		b.tube(pts, r * lerpf(0.55, 0.3, t), 0.03, 6, 0.15, 0.7, rng.randf())
-		for s in 3:  # twigs off the bough
+		for s in 4:  # twigs off the bough (2026-12-16: 3, with 3+4 cards, left the crowns see-through)
 			var st := rng.randf_range(0.35, 0.85)
 			var p0 := _along(pts, st)
 			var d2 := (dir + Vector3(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.1, 0.6), rng.randf_range(-0.8, 0.8))).normalized()
 			var tw := _bough(p0, d2, length * 0.45, rng, -0.05)
 			b.tube(tw, r * 0.12, 0.015, 4, 0.5, 0.95, rng.randf())
 			if leaves:
-				_leafy(b, tw, spec, rng, 3)
+				_leafy(b, tw, spec, rng, 4)
 		if leaves:
-			_leafy(b, pts, spec, rng, 4)
+			_leafy(b, pts, spec, rng, 6)
 	if leaves:  # the top
 		var top := trunk[trunk.size() - 1]
 		for k in 5:
@@ -176,8 +177,8 @@ static func _umbrella(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) 
 		var pts := _bough(top, dir, h * 0.55, rng, -0.35)
 		b.tube(pts, r * 0.55, 0.04, 5, 0.2, 0.7, rng.randf())
 		var tip := pts[pts.size() - 1]
-		for k in 7:  # a flat layer of leaves on top
-			var p := tip + Vector3(rng.randf_range(-1.4, 1.4), rng.randf_range(-0.15, 0.25), rng.randf_range(-1.4, 1.4))
+		for k in 14:  # a flat layer of leaves on top (2026-12-16: 7 made a shrub, not the wide flat crown of an acacia)
+			var p := tip + Vector3(rng.randf_range(-2.1, 2.1), rng.randf_range(-0.2, 0.3), rng.randf_range(-2.1, 2.1))
 			var d := Vector3(rng.randf_range(-1, 1), 0.25, rng.randf_range(-1, 1)).normalized()
 			b.card(p - d * 0.6, d, float(spec.card) * rng.randf_range(0.8, 1.2), rng, 0.9, Rect2(0, 0, 1, 1), true)
 	b.crown_from_cards()
@@ -239,13 +240,14 @@ static func _palm(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -> v
 static func _cactus(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -> void:
 	var h: float = float(spec.h) * rng.randf_range(0.8, 1.25)
 	var r: float = spec.r
-	b.tube([Vector3.ZERO, Vector3(0, h * 0.5, 0), Vector3(0, h, 0)] as Array[Vector3], r, r * 0.85, 10, 0.0, 0.03, rng.randf(), 0.0, true)
+	# (2026-12-16) ribbed, as a saguaro is (it was a smooth 10-sided pipe), and rounder at the top
+	b.tube([Vector3.ZERO, Vector3(0, h * 0.25, 0), Vector3(0, h * 0.5, 0), Vector3(0, h * 0.75, 0), Vector3(0, h * 0.93, 0), Vector3(0, h, 0)] as Array[Vector3], r, r * 0.7, 24, 0.0, 0.03, rng.randf(), 0.0, true, 12)
 	for a in rng.randi_range(1, int(spec.branches)):
 		var y := h * rng.randf_range(0.3, 0.55)
 		var yaw := rng.randf() * TAU
 		var out := Vector3(cos(yaw), 0, sin(yaw))
 		var arm: Array[Vector3] = [Vector3(0, y, 0), Vector3(0, y, 0) + out * r * 2.2 + Vector3(0, 0.15, 0), Vector3(0, y, 0) + out * r * 2.6 + Vector3(0, h * 0.35, 0)]
-		b.tube(arm, r * 0.6, r * 0.5, 8, 0.1, 0.1, rng.randf(), 0.0, true)
+		b.tube(arm, r * 0.6, r * 0.45, 16, 0.1, 0.1, rng.randf(), 0.0, true, 8)
 
 
 static func _bush(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -314,7 +316,7 @@ class Builder:
 
 	## A tapering tube through `pts` (radius r0 -> r1), `sides` round, wind weight w0 -> w1 along it.
 	## ring: bulges every ~0.5 m (palms). cap: a rounded top (cacti).
-	func tube(pts: Array[Vector3], r0: float, r1: float, sides: int, w0: float, w1: float, phase: float, ring := 0.0, cap := false) -> void:
+	func tube(pts: Array[Vector3], r0: float, r1: float, sides: int, w0: float, w1: float, phase: float, ring := 0.0, cap := false, rib := 0) -> void:  ## rib: ridges round it (a cactus)
 		if lite:
 			if r0 < 0.06:
 				return  # thin twigs: nobody sees them from 70 m
@@ -339,7 +341,7 @@ class Builder:
 				var out := sx * cos(a) + sy * sin(a)
 				bark.set_color(Color(lerpf(w0, w1, t), phase, 0.0))
 				bark.set_uv(Vector2(float(s) / float(sides) * TAU * maxf(r0, 0.05), along))
-				bark.add_vertex(pts[k] + out * rad)
+				bark.add_vertex(pts[k] + out * rad * (1.0 + (0.2 * pow(absf(cos(a * rib * 0.5)), 3.0) - 0.1 if rib > 0 else 0.0)))
 				bark_count += 1
 		for k in pts.size() - 1:
 			for s in sides:

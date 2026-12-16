@@ -43,6 +43,11 @@ static func material(what: String) -> ShaderMaterial:
 			"iron":
 				m.set_shader_parameter("tint", Color("#2e2a26"))
 				m.set_shader_parameter("metal", 0.85)
+			"burlap":  # (2026-12-16) sacks: the weave, brown and dull (canvas white read as a plaster jug)
+				m.set_shader_parameter("layer", 0.0)
+				m.set_shader_parameter("span", 0.35)
+				m.set_shader_parameter("tint", Color(0.55, 0.43, 0.28))
+				m.set_shader_parameter("tint_amount", 1.0)
 			"canvas":  # plaster's weave, tinted like sailcloth (layer 0)
 				m.set_shader_parameter("layer", 0.0)
 				m.set_shader_parameter("span", 0.8)
@@ -158,8 +163,11 @@ class Maker:
 		box("dark", at + Vector3(0, size / 2.0, size / 2.0), Vector3(size * 1.1, e, e), Basis(Vector3.BACK, 0.78))  # a brace across
 
 	func sack(at := Vector3.ZERO) -> void:
-		var prof := [[0.0, 0.0], [0.24, 0.03], [0.3, 0.2], [0.27, 0.42], [0.16, 0.55], [0.07, 0.62], [0.05, 0.68]]
-		lathe("canvas", at, prof, 10, true, Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.0, 1.0, 0.8)))
+		# (2026-12-16) a fuller, slumped sack with its neck tied off by a cord
+		var prof := [[0.0, 0.0], [0.2, 0.01], [0.28, 0.06], [0.31, 0.16], [0.31, 0.28], [0.28, 0.4], [0.2, 0.5], [0.1, 0.56], [0.06, 0.6], [0.075, 0.66], [0.05, 0.72], [0.0, 0.74]]
+		var turn := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.0, 0.92, 0.82))
+		lathe("burlap", at, prof, 18, true, turn)
+		lathe("dark", at, [[0.068, 0.585], [0.068, 0.615]], 12, false, turn)  # the cord
 
 	func bucket(at := Vector3.ZERO) -> void:
 		lathe("wood", at, [[0.15, 0.0], [0.19, 0.32]], 12)

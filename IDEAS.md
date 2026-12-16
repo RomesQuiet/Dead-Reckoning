@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-16 (developer): "Enhance the terrain and nature graphics and assets, and props too, refine the textures and triangles, taking captures of every single one of them."** ✅ gallery probe captures all 31 code-built assets; trees, acacia, palm, cactus, grass clumps and sacks refined. ⏸ 2K textures (repo size and graphics memory: asks the developer).
+
 - **2026-12-16 (developer): "Chains should be procedurally generated, like the buildings, according to the simulation. Improve the terrain generation, there are bugs, especially on mountains." + hypotheses: "the slabs look like the first generated mountains, maybe a conflict"; "props of the same material must react the same to light".** ✅ chains grown from the sim (chain_gen.gd + grammar); slab = near exact ground inside the island's coarse far model while Mid tiles streamed one at a time (close to the developer's hunch) -> 3 at once; same-stone lighting made consistent (lava rule, tint, shine). Open: shade on mountains still cool-dark; more chain motives (debts abroad, grudges abroad).
 
 - **2026-12-16 (developer): "Implement quest chains. Don't forget anything. Also enhance sea combat."** ✅ quest chains (3 stories, data-driven steps), shot types (round, chain, grape), save keeps every quest kind; ROADMAP Q9, PROJECT_SPEC decision log, ASSETS row added. Open: more chain stories, the old deck-standing test.
