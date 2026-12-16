@@ -24,6 +24,7 @@ var driver: Node3D = null
 var trim: float = 0.5  ## 0 = sail out (downwind), 1 = sail in (close to the wind)
 var hull: float = 100.0
 var cargo: Dictionary = {}  ## {good: units} in the hold (taken from merchant ships: ADR-001), saved
+var bought: Dictionary = {}  ## {good: units} of the cargo you paid for (the rest is stolen: only a fence takes it), saved
 var moored: bool = false  ## tied to a dock: repairs, doesn't move
 var _speed: float = 0.0
 var _start_transform: Transform3D
@@ -575,7 +576,7 @@ func moor_at(where: Vector3, yaw: float) -> void:
 
 
 func save_state() -> Dictionary:
-	var out := {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate()}
+	var out := {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate(), "bought": bought.duplicate()}
 	if sinking >= 0.0:
 		out.sinking = [sinking, _list, _sink_trim]
 	var aboard_her: Array = []
@@ -598,6 +599,7 @@ func load_state(data: Dictionary) -> void:
 	trim = clampf(Save.number(data.get("trim"), 0.5), 0.0, 1.0)
 	moored = data.get("moored") == true
 	cargo = Save.counts(data.get("cargo"))
+	bought = Save.counts(data.get("bought"))
 	_speed = 0.0
 	velocity = Vector3.ZERO
 	sinking = -1.0

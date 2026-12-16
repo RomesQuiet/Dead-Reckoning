@@ -93,3 +93,27 @@ static func house_price(jobs: Dictionary, region: Dictionary) -> int:
 ## A week's rent for the same house: a fifth of its price (at least 250 coins).
 static func rent_price(jobs: Dictionary, region: Dictionary) -> int:
 	return maxi(house_price(jobs, region) / 5, 250)
+
+
+# ---------------------------------------------------------------- cargo (2026-12-16, developer: "enhance the trading system")
+## Goods by the hold-load at a trader: buy here, sail, sell where they are scarce. Prices follow the island's market
+## (Market.price: stock vs use), with the trader's cut both ways; a greedy trader takes more.
+const CARGO_MARGIN := 0.12
+const CARGO_LOT := 5  ## units per click
+
+
+## One unit of `good` here, buying (`buying`) or selling to a trader with `traits`.
+static func cargo_price(market_price: float, buying: bool, traits: Dictionary = {}) -> int:
+	var f: float = Traits.price_factor(traits)
+	return maxi(int(round(market_price * ((1.0 + CARGO_MARGIN) * f if buying else (1.0 - CARGO_MARGIN) / f))), 1)
+
+
+## What you have seen yourself (information rule): seen = {island: {"day": d, "goods": {good: sell price}}}. The best
+## place you know to SELL `good`, other than `here`: {island, price, day} or {}.
+static func best_seen(seen: Dictionary, good: String, here: String) -> Dictionary:
+	var best := {}
+	for island: String in seen:
+		var p: Variant = seen[island].get("goods", {}).get(good)
+		if island != here and (p is int or p is float) and (best.is_empty() or float(p) > float(best.price)):
+			best = {"island": island, "price": int(p), "day": int(seen[island].get("day", 0))}
+	return best

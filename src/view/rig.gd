@@ -83,8 +83,8 @@ static func attach(model_root: Node3D, path: String, cloth := Color.WHITE) -> Re
 			for i in m.mesh.get_surface_count():
 				var mat := Assets.matte(m.mesh.surface_get_material(i))
 				var who := str(model_root.get_parent().name)
-				if who != "Player" and mat is BaseMaterial3D and (mat.resource_name.begins_with("MI_Regular") or mat.resource_name.begins_with("MI_Superhero")):
-					m.set_surface_override_material(i, _dyed(mat, SKINS[_roll(who, "skin", SKINS.size())]))
+				if mat is BaseMaterial3D and (mat.resource_name.begins_with("MI_Regular") or mat.resource_name.begins_with("MI_Superhero")):
+					m.set_surface_override_material(i, _skin(_dyed(mat, SKINS[_roll(who, "skin", SKINS.size())]) if who != "Player" else mat))
 					continue
 				if mat is BaseMaterial3D and mat.albedo_texture and mat.albedo_texture.resource_path.contains("T_Hair"):
 					mat = _dyed(mat, tint)  # the pack's hair texture is grey: the game supplies the colour
@@ -290,3 +290,22 @@ static func _cut(m: MeshInstance3D, bones: Array) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, m.mesh.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 	mesh.surface_set_material(0, m.mesh.surface_get_material(0))
 	return mesh
+
+
+static var _skins := {}  ## skin material -> its copy with light through it
+
+
+## (2026-12-16, review vs other games: skin looked like painted plastic) light scatters under skin: soft and warm at
+## the edges of shadows, ears and fingers glow against the sun (Forward+ subsurface scattering; Compatibility ignores it).
+static func _skin(mat: Material) -> Material:
+	if not mat is BaseMaterial3D:
+		return mat
+	if not _skins.has(mat):
+		var c := mat.duplicate() as BaseMaterial3D
+		c.subsurf_scatter_enabled = true
+		c.subsurf_scatter_skin_mode = true
+		c.subsurf_scatter_strength = 0.4
+		c.roughness = 0.62
+		c.metallic_specular = 0.45
+		_skins[mat] = c
+	return _skins[mat]

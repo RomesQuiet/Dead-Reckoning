@@ -26,13 +26,14 @@ Each line: where we stand, the gap, the next step. Ordered by how much a player 
 4. **Menus**: parchment book is on-theme, but pages were mostly empty, the title was a gradient. Fixed today:
    title backdrop from the game itself, Settings opens on useful rows, the talk box fits its text. Next: journal with
    quest details and a map pin per quest (like Black Flag's), controller-first focus everywhere.
-5. **Towns**: code-built houses are varied; squares were meadows (fixed). Next: people doing visible work at
+5. **Trade**: Black Flag/Port Royale let you buy cheap and sell dear between ports. Added today (pass 3): cargo by the load, prices that move with stock, prices you remember. Next: more goods, price rumours, a chart page.
+6. **Towns**: code-built houses are varied; squares were meadows (fixed). Next: people doing visible work at
    stalls and docks, carts, laundry, crates: AA towns are dense with small props.
-6. **Ships and sea up close**: good shapes; docks were orange boxes (fixed: planks). Next: sea foam trails and
+7. **Ships and sea up close**: good shapes; docks were orange boxes (fixed: planks). Next: sea foam trails and
    whitecaps near ships, rope rigging, crew on deck animations (Sea of Thieves' strong point).
-7. **Combat feel**: parries, mastery, guns, hit-stop, camera shake and damage numbers exist. AA games add sparks,
+8. **Combat feel**: parries, mastery, guns, hit-stop, camera shake and damage numbers exist. AA games add sparks,
    dust and layered sounds on every contact. Next: sparks on blocks and parries, dust on knockdowns.
-8. **Sound**: CC0 music + ambience. AA games have voiced lines. Next: none soon (text-to-speech locally would cost
+9. **Sound**: CC0 music + ambience. AA games have voiced lines. Next: none soon (text-to-speech locally would cost
    RAM the AI already uses).
 
 ## What NOT to chase

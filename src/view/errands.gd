@@ -31,6 +31,7 @@ const WANTED_FACE := "Stranger in a green cloak"  ## the player has no name yet:
 
 var jobs: Dictionary = Data.load_json("res://data/jobs.json")
 var items: Dictionary = Data.load_json("res://data/items.json")
+var goods: Dictionary = Data.load_json("res://data/goods.json").get("goods", {})  ## trade goods (cargo menu)
 var crew_size: int = int(Data.load_json("res://data/boats/sloop.json").get("crew", 4))
 var _tick := 0.0
 var _lit_home := ""
@@ -109,7 +110,9 @@ func choices_for(npc: Node) -> Array:
 		out.append({"text": "Let's trade.", "call": open_shop.bind(npc)})
 		var hold := _boat_near(p)
 		if hold:
-			out.append({"text": "Buy what's in my boat's hold.", "call": _fence.bind(npc, hold)})
+			out.append({"text": "Trade cargo.", "call": _cargo_menu.bind(npc, hold, "")})
+			if _stolen(hold) > 0:
+				out.append({"text": "Buy what's in my boat's hold.", "call": _fence.bind(npc, hold)})
 	var mine: Dictionary = p.asks.get(npc.id, {})
 	if mine.is_empty():
 		out.append({"text": "Anything I can help with?", "generic": true, "call": _ask.bind(npc)})
@@ -1092,9 +1095,72 @@ func board_ship(p: Node3D) -> bool:
 ## Your boat, if it's close (moored at this island's dock): its hold can be sold here.
 func _boat_near(p: Node3D) -> Node3D:
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if b.global_position.distance_to(p.global_position) < 120.0 and not b.cargo.is_empty():
+		if b.global_position.distance_to(p.global_position) < 120.0:
 			return b
 	return null
+
+
+## Units in the hold you didn't pay for (taken from ships): only a fence takes them.
+func _stolen(boat: Node3D) -> int:
+	var n := 0
+	for g: String in boat.cargo:
+		n += int(boat.cargo[g]) - mini(int(boat.bought.get(g, 0)), int(boat.cargo[g]))
+	return n
+
+
+## (2026-12-16, developer: "enhance the trading system") Goods by the load: buy where they're cheap, sail, sell where
+## they're scarce. Prices are this island's market (stock vs use) with the trader's cut; you remember what you saw here
+## (player.prices_seen) and the menu names the best price you know elsewhere (information rule: only your own eyes).
+func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
+	var p := _player()
+	var region := _region(npc)
+	var here: String = _gen().island_of(npc) if _gen() else ""
+	var day := int(World.clock.minutes / 1440.0)
+	var text := tr("%s:  Goods by the load, %d at a time.") % [npc.display_name, Trade.CARGO_LOT]
+	text += "\n" + tr("You have %d coins; room in your hold for %d.") % [p.coins, boat.hold_free()] + ("\n" + tr(note) if note != "" else "")
+	var seen := {}
+	var choices: Array = []
+	for g: String in goods:
+		var mp := Market.price(region, g)
+		var buy := Trade.cargo_price(mp, true, npc.traits)
+		var sell := Trade.cargo_price(mp, false, npc.traits)
+		seen[g] = sell
+		var clean := mini(int(boat.bought.get(g, 0)), int(boat.cargo.get(g, 0)))
+		var line := tr("%s: buy %d, sell %d. In your hold: %d.") % [tr(goods[g].name), buy, sell, int(boat.cargo.get(g, 0))]
+		var best := Trade.best_seen(p.prices_seen, g, here)
+		if not best.is_empty():
+			line += " " + tr("(Best you've seen: %d at %s, %d days ago.)") % [best.price, best.island, maxi(day - int(best.day), 0)]
+		text += "\n" + line
+		if boat.hold_free() > 0 and p.coins >= buy:
+			choices.append({"text": tr("Buy %d %s  (%d coins)") % [mini(Trade.CARGO_LOT, boat.hold_free()), tr(goods[g].name), buy * mini(Trade.CARGO_LOT, boat.hold_free())], "call": _cargo_trade.bind(npc, boat, g, true)})
+		if clean > 0:
+			choices.append({"text": tr("Sell %d %s  (%d coins)") % [mini(Trade.CARGO_LOT, clean), tr(goods[g].name), sell * mini(Trade.CARGO_LOT, clean)], "call": _cargo_trade.bind(npc, boat, g, false)})
+	if here != "":
+		p.prices_seen[here] = {"day": day, "goods": seen}
+	choices.append({"text": "Back", "call": open_shop.bind(npc)})
+	_box().menu(text, choices, npc)
+
+
+func _cargo_trade(npc: Node, boat: Node3D, g: String, buying: bool) -> void:
+	var p := _player()
+	var region := _region(npc)
+	var each := Trade.cargo_price(Market.price(region, g), buying, npc.traits)
+	var have := mini(int(boat.bought.get(g, 0)), int(boat.cargo.get(g, 0)))
+	var n := mini(mini(Trade.CARGO_LOT, boat.hold_free()), p.coins / each) if buying else mini(Trade.CARGO_LOT, have)
+	if n <= 0:
+		_cargo_menu(npc, boat, "You can't afford it, or your hold is full.")
+		return
+	var dir := 1 if buying else -1
+	p.coins -= dir * n * each
+	npc.coins = maxf(npc.coins + dir * float(n * each), 0.0)
+	boat.cargo[g] = int(boat.cargo.get(g, 0)) + dir * n
+	boat.bought[g] = (have if not buying else int(boat.bought.get(g, 0))) + dir * n
+	for d: Dictionary in [boat.cargo, boat.bought]:
+		if int(d.get(g, 0)) <= 0:
+			d.erase(g)
+	Market.take(region, g, float(dir * n))  # a run on the market: buying raises the price here, selling lowers it
+	p.gain_xp("trade")
+	_cargo_menu(npc, boat, tr("%s %d %s for %d coins.") % [tr("Loaded") if buying else tr("Sold"), n, tr(goods[g].name), n * each])
 
 
 ## A trader buys your hold, no questions asked: stolen goods go for FENCE_SHARE of this island's price (into its market).
@@ -1103,10 +1169,14 @@ func _fence(npc: Node, boat: Node3D) -> void:
 	var region := _region(npc)
 	var total := 0
 	for g: String in boat.cargo.keys():
-		var units: int = boat.cargo[g]
+		var clean := mini(int(boat.bought.get(g, 0)), int(boat.cargo[g]))  # what you paid for stays (Trade cargo sells it)
+		var units: int = int(boat.cargo[g]) - clean
 		total += int(units * Market.price(region, g) * FENCE_SHARE)
 		Market.take(region, g, -float(units))  # it's on this island's market now: prices here drop
-	boat.cargo = {}
+		if clean > 0:
+			boat.cargo[g] = clean
+		else:
+			boat.cargo.erase(g)
 	p.coins += total
 	npc.coins = maxf(npc.coins - float(total), 0.0)
 	_say(npc, tr("I won't ask where it came from. %d coins.") % total)

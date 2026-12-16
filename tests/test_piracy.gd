@@ -84,9 +84,30 @@ func run() -> void:
 		fence[0].call.call()
 		check(boat.cargo.is_empty() and player.coins > coins_before and region.market.timber > stock_before + 39.0, "sold: coins for you (%d), the timber is on their island's market now" % (player.coins - coins_before))
 	get_first_node_in_group("dialogue_box").close()
+	# (2026-12-16) Honest cargo: buy goods by the load, the price here rises; sell them back; a fence never takes them.
+	player.coins = 100000
+	var cloth_before: float = region.market.get("cloth", 0.0)
+	errands._cargo_trade(trader, boat, "cloth", true)
+	errands._cargo_trade(trader, boat, "cloth", true)
+	check(int(boat.cargo.get("cloth", 0)) == 10 and int(boat.bought.get("cloth", 0)) == 10 and player.coins < 100000 and float(region.market.get("cloth", 0.0)) <= maxf(cloth_before - 9.9, 0.0),
+		"bought 10 cloth: in the hold as yours, paid for, taken from the island's stock")
+	check(errands.choices_for(trader).filter(func(c: Dictionary) -> bool: return c.text.begins_with("Buy what's in my boat")).is_empty(), "nothing stolen aboard: no fence offer")
+	check(player.prices_seen.has(gen.island_of(trader)) and player.prices_seen[gen.island_of(trader)].goods.has("cloth"), "you remember this island's prices")
+	var Trade: GDScript = load("res://src/sim/trade.gd")
+	check(Trade.cargo_price(100.0, true) > Trade.cargo_price(100.0, false) and Trade.best_seen({"A": {"day": 1, "goods": {"cloth": 90}}, "B": {"day": 2, "goods": {"cloth": 140}}}, "cloth", "C").island == "B",
+		"buying costs more than selling; the best place you know to sell is the dearest one you saw")
+	var coins_mid: int = player.coins
+	boat.cargo["timber"] = 3  # three stolen
+	errands._cargo_trade(trader, boat, "cloth", false)
+	check(int(boat.cargo.get("cloth", 0)) == 5 and player.coins > coins_mid, "sold 5 cloth back")
+	errands._fence(trader, boat)
+	check(int(boat.cargo.get("cloth", 0)) == 5 and not boat.cargo.has("timber"), "the fence takes only the stolen timber, your cloth stays")
+	get_first_node_in_group("dialogue_box").close()
 	# The hold is saved with the boat.
 	boat.cargo = {"iron": 5}
+	boat.bought = {"iron": 2}
 	var saved: Dictionary = boat.save_state()
 	boat.cargo = {}
+	boat.bought = {}
 	boat.load_state(saved)
-	check(boat.cargo.get("iron") == 5, "the hold survives a save + load")
+	check(boat.cargo.get("iron") == 5 and boat.bought.get("iron") == 2, "the hold (and what you paid for) survives a save + load")

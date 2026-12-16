@@ -1532,6 +1532,7 @@ func train(foe: float) -> void:
 
 var dug: Array = []  ## pirate treasures you have already taken (src/view/raids.gd)
 var maps: Array = []  ## Q4 treasure maps you hold: {key, island, x, z, y, wreck, clue} (src/view/quest_world.gd)
+var prices_seen: Dictionary = {}  ## cargo prices you saw yourself: {island: {"day", "goods": {good: sell price}}} (Trade.best_seen)
 var hunted_at := -INF  ## Q5 game minute bounty hunters last came
 var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, stores}}
 
@@ -1543,7 +1544,7 @@ func save_state() -> Dictionary:
 		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true),
 		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
@@ -1643,6 +1644,16 @@ func load_state(data: Dictionary) -> void:
 	bribed = {}
 	dug = data.dug.filter(func(k: Variant) -> bool: return k is String) if data.get("dug") is Array else []
 	maps = data.maps.filter(func(m: Variant) -> bool: return m is Dictionary and m.get("key") is String and m.get("clue") is String and (m.get("x") is float or m.get("x") is int) and (m.get("z") is float or m.get("z") is int)) if data.get("maps") is Array else []
+	prices_seen = {}
+	if data.get("prices_seen") is Dictionary:  # (trust boundary: a save file) only {island: {day, goods: {good: number}}}
+		for isl: Variant in data.prices_seen:
+			var e: Variant = data.prices_seen[isl]
+			if isl is String and e is Dictionary and e.get("goods") is Dictionary:
+				var g := {}
+				for k: Variant in e.goods:
+					if k is String and (e.goods[k] is int or e.goods[k] is float):
+						g[k] = clampi(int(e.goods[k]), 1, 99999)  # (Save.counts caps at 999: iron can cost more)
+				prices_seen[isl] = {"day": int(Save.number(e.get("day"), 0.0)), "goods": g}
 	hunted_at = Save.number(data.get("hunted_at"), -1.0)
 	forts = data.forts.duplicate(true) if data.get("forts") is Dictionary else {}
 	if data.get("bribed") is Dictionary:
