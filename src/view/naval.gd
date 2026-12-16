@@ -562,6 +562,7 @@ func crewless(ship: Node3D) -> Node3D:
 		var now: float = get_node("/root/World").clock.minutes
 		if ship.entry.kind == "pirate":
 			gen.order.CrewBeaten(int(ship.entry.id), now, " at sea", false)
+			get_node("/root/Errands").on_crew_beaten(int(ship.entry.id))
 		else:
 			gen.order.UnitBeaten(int(ship.entry.id), now)
 	elif "ship" in ship:

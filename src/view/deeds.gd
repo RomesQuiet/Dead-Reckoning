@@ -11,9 +11,10 @@ const Market := preload("res://src/sim/market.gd")
 
 const NEAR := 45.0  ## who you can name: people they can see from where they stand
 const NAMES := {"follow": "Come with me for a day.", "attack": "Beat someone up for me.", "rob": "Rob someone for me.", "kill": "Kill someone for me.",
-	"steal": "Steal something for me.", "threaten": "Frighten someone for me.", "apologise": "Tell someone I'm sorry.", "sail": "Sail my cargo and sell it."}
+	"steal": "Steal something for me.", "threaten": "Frighten someone for me.", "apologise": "Tell someone I'm sorry.", "sail": "Sail my cargo and sell it.",
+	"praise": "Speak well of me to someone.", "fetch": "Bring someone to me.", "betray": "Leave the side you serve."}
 const BLAME := {"attack": 10.0, "rob": 15.0, "steal": 8.0, "threaten": 5.0, "kill": 30.0}  ## reputation lost with the law if they name you
-const ERRANDS := ["steal", "threaten", "apologise"]  ## walked over to, no fight
+const ERRANDS := ["steal", "threaten", "apologise", "praise", "fetch"]  ## walked over to, no fight
 const LOOT := ["fish", "bandage", "knife", "club", "shot"]  ## what there is to lift off someone
 const HOLD_RANGE := 120.0  ## your boat must be this near to hand over its cargo
 const SEA_SPEED := 14.0  ## m per game minute (as the map's travel times)
@@ -49,6 +50,8 @@ static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictiona
 	offer = clampf(offer, 0.0, float(player.coins))
 	if deed in Persuasion.TARGETED and target == null:
 		return {"ok": false, "line": Talk._t("Who? Show me who you mean."), "note": "The player did not say who; ask them who they mean."}
+	if deed == "betray" and npc.faction == "":
+		return {"ok": false, "line": Talk._t("I serve nobody. There's no one to leave."), "note": "You serve no faction, so there is nothing to leave."}
 	var verdict := Persuasion.judge(npc.traits, facts(npc, deed, target, offer))
 	var who: String = target.display_name if target else ""
 	if verdict.ok and deed == "sail" and boat_with_cargo(player) == null:
@@ -75,7 +78,8 @@ static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictiona
 
 static func _verb(deed: String) -> String:
 	return {"follow": "come along with the player", "attack": "beat up", "rob": "rob", "kill": "kill", "steal": "steal from",
-		"threaten": "frighten", "apologise": "take the player's apology to", "sail": "sail the player's cargo off and sell it"}[deed]
+		"threaten": "frighten", "apologise": "take the player's apology to", "sail": "sail the player's cargo off and sell it",
+		"praise": "speak well of the player to", "fetch": "bring to the player", "betray": "leave the side you serve"}[deed]
 
 
 ## Sets them going. The target sees them coming: the brave fight back, the rest run.
@@ -87,6 +91,16 @@ static func start(npc: Node, deed: String, target: Node) -> void:
 		return
 	if deed == "sail":
 		_set_sail(npc)
+		return
+	if deed == "betray":  # Q7: they walk out on their side; their old comrades hold it against them
+		var was: String = npc.faction
+		npc.faction = ""
+		npc._stats.faction = ""
+		npc._stats.erase("faction_label")
+		for n: Node in npc.get_tree().get_nodes_in_group("npc"):
+			if n != npc and n.faction == was and was != "":
+				n.memory.remember("deserted", npc.id, -20.0)
+		npc.say_line(Talk.line(npc, "deed_betray"), 5.0)
 		return
 	if deed in ERRANDS:
 		npc.set_meta("deed", deed)
@@ -109,6 +123,12 @@ static func arrive(npc: Node, deed: String, target: Node) -> void:
 		"apologise":
 			if target.memory.opinion_of("player") < 0.0 and not target.memory.has("apologised_for"):
 				target.memory.remember("apologised_for", "player", 8.0)
+		"praise":  # Q7: a good word from someone they trust counts more
+			if not target.memory.has_about("heard_good_word", "player"):
+				target.memory.remember("heard_good_word", "player", 3.0 + maxf(target.memory.opinion_of(npc.id), 0.0) / 10.0)
+		"fetch":  # Q7: they come and find you, for an hour
+			target.following = true
+			target.set_meta("follow_until", float(world.clock.minutes) + 60.0)
 		"threaten":
 			target.memory.remember("threatened", "player", -10.0)
 			if Traits.of(target.traits, "bravery") >= 0.5:

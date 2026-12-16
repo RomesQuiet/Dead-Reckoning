@@ -43,9 +43,9 @@ static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
 
 
 ## (2026-12-13) Anyone can be asked to DO something for you: this label is added to every character's events.
-const ASKS_DEED := {"means": "the player asks them to DO something for them: come along, beat up, hurt, rob, steal from, threaten or kill someone, take an apology to someone, or sail your cargo away to sell it (paid or not)",
+const ASKS_DEED := {"means": "the player asks them to DO something for them: come along, beat up, hurt, rob, steal from, threaten or kill someone, take an apology to someone, sail your cargo away to sell it, speak well of the player to someone, bring someone to the player, or leave the side they serve (paid or not)",
 	"example": ["Go and beat up that fisherman for me. I'll give you 200 coins.", "Can you join me on my journey?", "Help me fight those guys!", "I'll pay you 300 to come with me.", "Rob him and I'll give you half.", "Take my cargo and sell it on another island.", "Go tell her I'm sorry."], "remember": {}}
-const DEED_KINDS := ["follow", "attack", "rob", "kill", "steal", "sail", "apologise", "threaten"]
+const DEED_KINDS := ["follow", "attack", "rob", "kill", "steal", "sail", "apologise", "threaten", "praise", "fetch", "betray"]
 
 
 static func with_deeds(talk: Dictionary) -> Dictionary:
@@ -60,7 +60,7 @@ static func with_deeds(talk: Dictionary) -> Dictionary:
 ## Request body: what exactly they were asked. `names` = people nearby (index = position). Response = JSON
 ## {"deed": one of DEED_KINDS, "target": one of the names or "nobody", "offer": whole coins}.
 static func deed_request(text: String, names: Array, history: Array = []) -> Dictionary:
-	var system := "The player asks someone to do a deed. Say which deed (follow = come along; attack = beat up or hurt; rob = take their money by force; steal = quietly take something of theirs; threaten = scare them; apologise = tell them you are sorry; sail = take your cargo to another island and sell it; kill = kill), who it is aimed at (one of: %s; or nobody) and how many coins the player offers now (0 if none). If the player only names a new price (\"how about 2000?\"), it is the same deed as before at the new price." % ", ".join(names.map(func(n: String) -> String: return "\"%s\"" % n))
+	var system := "The player asks someone to do a deed. Say which deed (follow = come along; attack = beat up or hurt; rob = take their money by force; steal = quietly take something of theirs; threaten = scare them; apologise = tell them you are sorry; sail = take your cargo to another island and sell it; kill = kill; praise = speak well of the player to someone; fetch = bring someone to the player; betray = leave the faction they serve), who it is aimed at (one of: %s; or nobody) and how many coins the player offers now (0 if none). If the player only names a new price (\"how about 2000?\"), it is the same deed as before at the new price." % ", ".join(names.map(func(n: String) -> String: return "\"%s\"" % n))
 	var messages: Array = [{"role": "system", "content": system}]
 	messages += _turn("Come with me, I'll pay 50.", JSON.stringify({"deed": "follow", "target": "nobody", "offer": 50}))
 	# (2026-12-13) the talk so far: "Okay, how about 2000?" means nothing alone; it was read as "come along" after "rob him"

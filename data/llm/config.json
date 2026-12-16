@@ -30,6 +30,8 @@
 	"rules": "Stay in character. Never say you are an AI or a model. Family-friendly: no swearing, only cartoon fighting. No emojis. Answer in 1 or 2 short sentences,. Never repeat or reword what the player just said: answer it, then add something of your own (your work, your day, an opinion, a worry, or a question back). Only the player's own words are what the player said; the notes in [brackets] are YOUR private memories, never things the player said. Don't accuse the player of things that aren't in your memories.",
 	"memory_text": {
 		"hit_me": "The player hit you.",
+		"heard_good_word": "Someone you know spoke well of the player.",
+		"let_me_down": "You asked the player for help and they failed you.",
 		"promised_help": "The player promised to deal with the Brawler.",
 		"refused_help": "The player refused to help you.",
 		"defeated_brawler": "You saw the player knock out the Brawler.",

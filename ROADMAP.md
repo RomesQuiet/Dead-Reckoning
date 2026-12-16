@@ -233,10 +233,10 @@ an Odyssey mercenary ladder), O5 full and deeper, O8 deeper (a pirate game), O10
 | Step | Done when | Status |
 |---|---|---|
 | Q1 Quests from people | someone's real grudge/debt/hunger/bully becomes a request with conditions (time limit, don't kill, don't be seen) the AI picks; breaking one or running out of time fails it, and the giver remembers; reward grows with the conditions | 🔶 built 2026-12-14 (grudge kind, terms, failing, AI-made request), needs play-test |
-| Q2 Notice-board quests | boards post work the island knows of (wanted pirates, missing cargo, escorts, deliveries) with a reward and a deadline | |
-| Q3 Quest card + sparkle | accept card, tracker with time left, a reward pop-up and sound on success/failure, map marker for the target | |
-| Q4 Treasure and wrecks (O8) | treasure maps from beaten captains, boards and rumours; riddles read from the seed; dig sites, sunken wrecks to dive for, rivals racing you | |
-| Q5 One Piece bounty (O4) | your bounty grows with deeds seen; posters with your face; Marines and strong pirate captains come for you, stronger the higher it is | |
-| Q6 Places to take (O5) | forts and bases with captain, chest, supplies, alarms; island control changes through battles you join or start | |
-| Q7 More deeds (O10) | people do almost anything you can: carry a message, steal an item, fight at sea for you, betray their faction, spy, smuggle | |
-| Q8 Mysteries | seed-made mysteries that hang on the sim and the curse (Phase 3) | |
+| Q2 Notice-board quests | boards post work the island knows of (wanted pirates, missing cargo, escorts, deliveries) with a reward and a deadline | 🔶 built 2026-12-16 (lean), needs play-test |
+| Q3 Quest card + sparkle | accept card, tracker with time left, a reward pop-up and sound on success/failure, map marker for the target | 🔶 built 2026-12-16 (lean), needs play-test |
+| Q4 Treasure and wrecks (O8) | treasure maps from beaten captains, boards and rumours; riddles read from the seed; dig sites, sunken wrecks to dive for, rivals racing you | 🔶 built 2026-12-16 (lean), needs play-test |
+| Q5 One Piece bounty (O4) | your bounty grows with deeds seen; posters with your face; Marines and strong pirate captains come for you, stronger the higher it is | 🔶 built 2026-12-16 (lean), needs play-test |
+| Q6 Places to take (O5) | forts and bases with captain, chest, supplies, alarms; island control changes through battles you join or start | 🔶 built 2026-12-16 (lean), needs play-test |
+| Q7 More deeds (O10) | people do almost anything you can: carry a message, steal an item, fight at sea for you, betray their faction, spy, smuggle | 🔶 built 2026-12-16 (lean), needs play-test |
+| Q8 Mysteries | seed-made mysteries that hang on the sim and the curse (Phase 3) | waits on the developer: what the curse is |

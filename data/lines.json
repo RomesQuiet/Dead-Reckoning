@@ -152,6 +152,15 @@
 	"deed_apologise": [
 		"I've a message for you: they're sorry.", "Someone asked me to say they're sorry.", "They regret it. Their words, not mine."
 	],
+	"deed_praise": [
+		"You should hear what people say about that newcomer. All good.", "I've a good word for you, about a friend of mine.", "That stranger? A decent sort, believe me."
+	],
+	"deed_fetch": [
+		"Someone wants a word with you. Come along.", "You're wanted. This way.", "There's a person asking for you. Follow me."
+	],
+	"deed_betray": [
+		"I'm done serving them. Done.", "Let them find another fool.", "That's it. I'm my own now."
+	],
 	"deed_thief": [
 		"Get your hand out of my pocket!", "Thief!", "Hey! That's mine!"
 	],

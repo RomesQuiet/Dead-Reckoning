@@ -436,7 +436,7 @@ func board_posters(island_name: String) -> Array:
 		var posters: Array = []
 		for c: Dictionary in order.KnownAt(i, World.clock.minutes, 12):
 			if not c.corsair:
-				posters.append({"title": c.captain.title, "name": c.name, "tier": c.tier_label, "bounty": c.bounty})
+				posters.append({"title": c.captain.title, "name": c.name, "tier": c.tier_label, "bounty": c.bounty, "id": int(c.id)})
 		boards[island_name] = {"stamp": newest, "posters": posters}
 	return boards[island_name].posters
 

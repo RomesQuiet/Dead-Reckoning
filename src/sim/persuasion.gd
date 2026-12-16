@@ -26,8 +26,11 @@ const DEEDS := {
 	"sail": {"moral": 0.0, "danger": 0.35, "violent": false, "base": 0.25},
 	"apologise": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.1},
 	"threaten": {"moral": 0.2, "danger": 0.35, "violent": true, "base": 0.2},
+	"praise": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.1},  ## Q7: speak well of you to someone
+	"fetch": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.15},  ## Q7: bring someone to you
+	"betray": {"moral": 0.6, "danger": 0.6, "violent": false, "base": 0.45},  ## Q7: walk out on their own faction
 }
-const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten"]  ## they need to be told who
+const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten", "praise", "fetch"]  ## they need to be told who
 const HARMFUL := ["attack", "rob", "kill", "steal", "threaten"]  ## never against family; a grudge helps
 const PRICE_CAP := 400.0  ## a price over this many times their purse = no price will do
 const HATES_YOU := -40.0

@@ -264,6 +264,7 @@ func _sunk(by_player: bool) -> void:
 		_beaten = true
 		if entry.kind == "pirate":
 			gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
+			get_node("/root/Errands").on_crew_beaten(int(entry.id))
 			p.train(float(entry.power) * 0.5)
 			p.fight_honour(_honour(), _unit_shot)
 		else:
@@ -371,6 +372,7 @@ func give_up(p: Node3D) -> String:
 	if entry.kind == "pirate":
 		if gen:
 			gen.order.CrewBeaten(int(entry.id), now, " at sea", false)
+		get_node("/root/Errands").on_crew_beaten(int(entry.id))
 		p.fight_honour(_honour(), _unit_shot)
 		if gen and p.marine_post != "" and gen.order.PlayerCapture(String(entry.tier), p.reputation.get("navy", 0.0), now):
 			p.new_post(gen.order.PlayerPost)

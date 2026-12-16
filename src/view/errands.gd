@@ -20,6 +20,7 @@ const Save := preload("res://src/sim/save.gd")
 const NavyPatrol := preload("res://src/view/navy_patrol.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
+const QuestWorld := preload("res://src/view/quest_world.gd")
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
 const CREW_BOARD := 40.0  ## crew this close to the boat step aboard with you
@@ -387,6 +388,11 @@ func _use(id: String) -> void:
 
 # ---------------------------------------------------------------- D3 favours
 
+## Everyone on an island (by name) who is loaded and alive.
+func _folk_on(island: String) -> Array:
+	return get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == island and n.island != "" and not n.dead)
+
+
 func _folk(npc: Node) -> Array:
 	return get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.island == npc.island and n.island != "" and not n.dead)
 
@@ -553,7 +559,7 @@ func _finish(npc: Node) -> void:
 	p.asks.erase(npc.id)
 	_say(npc, "You did it! I won't forget this.")
 	_player().gain_xp("favour")
-	SaveGame.say(tr("Favour done for %s.") % npc.real_name + (tr("  +%d coins") % coins if coins > 0 else ""))
+	QuestWorld.success(self, tr("Favour done"), tr("Favour done for %s.") % npc.real_name + (tr("  +%d coins") % coins if coins > 0 else ""))
 
 
 # ---------------------------------------------------------------- D4 crew
@@ -762,7 +768,7 @@ func notices(island_name: String) -> void:
 			lines.append("• " + t)
 	if lines.is_empty():
 		lines.append(tr("Nothing posted."))
-	_box().menu(tr("Notices of %s") % island_name + "\n" + "\n".join(lines), [{"text": "Close", "call": _box().close}])
+	_box().menu(tr("Notices of %s") % island_name + "\n" + "\n".join(lines), QuestWorld.board_choices(self, island_name) + [{"text": "Close", "call": _box().close}])
 
 
 ## E at a shipyard's sign: what it is building, your boat, a new ship to order, upgrades.
@@ -1274,6 +1280,8 @@ func interact(p: Node3D) -> bool:
 			shipyard(best.get_meta("yard", ""))
 		"boatshop":
 			boatshop(best)
+		"fort_chest", "stores":
+			QuestWorld.use_fort(self, best)
 		"treasure":
 			get_tree().get_first_node_in_group("world_gen").get_node("OrderShips/Raids").take(best)
 	return true
@@ -1339,6 +1347,10 @@ func prompt(p: Node3D) -> String:
 				return "Boats for sale"
 			"cannon":
 				return "" if p.land_gun.post else "Man the cannon"
+			"fort_chest":
+				return "Take the Marines' pay chest"
+			"stores":
+				return "Burn the stores"
 			"treasure":
 				return "Open the chest"
 			"thing":
@@ -1377,11 +1389,15 @@ func log_text() -> String:
 				what = (tr("Collect %d coins from %s for %s") % [a.amount, a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Take the money to %s") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"bully":
 				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
+			"wanted":
+				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
 			"grudge":
 				what = (tr("Kill %s, for %s") if a.wish == "kill" else tr("Beat up %s, for %s")) % [a.target_name, a.giver_name] + _where_note(a.get("target_where", "")) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 		if a.state == "open" and a.has("deadline"):  # Q1: the giver's terms and the time left
 			what += "  [%dh%s%s]" % [maxi(0, ceili((float(a.deadline) - World.clock.minutes) / 60.0)), ", " + tr("nobody dies") if a.get("no_kill", false) else "", ", " + tr("unseen") if a.get("unseen", false) else ""]
 		t += "\n• " + what
+	for m: Dictionary in p.maps:  # Q4
+		t += "\n• " + tr("Treasure map: %s") % m.clue
 	var wanted: Array = []
 	for f: String in p.bounty:
 		var gen := _gen()
@@ -1402,9 +1418,15 @@ func _process(delta: float) -> void:
 	_tick = 1.0
 	_crew_tick()
 	_asks_tick()
+	QuestWorld.tick(self, _player())  # boards, treasure maps, bounty hunters, Marine posts
 	_posters()
 	_rent_tick()
 	_patrol_tick()
 	load("res://src/view/deeds.gd").voyages_tick(_player())
 	if _lit_home != _player().home:
 		_light_home()
+
+
+## A pirate crew beaten by you (sunk, boarded, all down): wanted jobs, a captain's chart (src/view/quest_world.gd).
+func on_crew_beaten(crew: int) -> void:
+	QuestWorld.on_crew_beaten(self, crew)

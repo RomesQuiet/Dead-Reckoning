@@ -1,6 +1,6 @@
 {
 	"_doc": "ADR-004 R1: experience from what you really do, levels, five stats. Tune freely. need(level) = level_base x level_growth^(level-2) XP from the level before. effects per stat point: strength = x damage, toughness = + max health, agility = - dodge cooldown share, seamanship = x boat speed, charisma = - share of shop prices.",
-	"xp": {"knockout": 5, "job": 40, "favour": 50, "voyage": 30, "trade": 5, "boarding": 80, "sink": 60},
+	"xp": {"knockout": 5, "job": 40, "favour": 50, "voyage": 30, "trade": 5, "boarding": 80, "sink": 60, "board_job": 60, "treasure": 120, "fort": 200},
 	"level_base": 100,
 	"level_growth": 1.12,
 	"_npc_levels": "[power (data/order.json scale), level shown over that person]: between two rows it grows evenly. An ordinary citizen is power 1 = level 1, whatever your level. Beating someone gives xp.knockout x their level squared.",

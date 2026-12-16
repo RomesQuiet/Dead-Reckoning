@@ -240,6 +240,10 @@ func fight(player: Node3D) -> void:
 			people.append(n)
 	for p: Node3D in pirates:
 		var party: Dictionary = task[p]
+		if party.task == "hunt":  # Q5 bounty hunters: they came for you and nobody else (src/view/quest_world.gd)
+			p.foe = null
+			p.hunts = player.get("_boat") == null
+			continue
 		var was: Variant = p.foe
 		if is_instance_valid(was) and was.knocked_out and not was.dead:
 			_beaten(p, was, party)
