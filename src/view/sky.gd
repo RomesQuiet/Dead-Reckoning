@@ -25,8 +25,8 @@ var _sun: DirectionalLight3D
 var _env: Environment
 var _cloud_mat: StandardMaterial3D
 static var FORWARD: bool = RenderingServer.get_current_rendering_method() == "forward_plus"  ## (the look was tuned on Compatibility first)
-const AMBIENT_BOOST := 2.0
-const SUN_BOOST := 1.7
+const AMBIENT_BOOST := 1.1  ## (2026-12-16: 2.0 was from the toon days; with sky light on top it washed every shadow out)
+const SUN_BOOST := 2.4
 var _wet := 0.0  ## how wet props look (rain darkens them, then they dry)
 var rain_now := 0.0  ## 0..1 how hard it rains here now (drops on the water: water_sim.gd, water.gdshader "rain"; wet people)
 var _drift := Vector2.ZERO
@@ -44,8 +44,12 @@ var _tint := Color(1, 1, 1, 0)
 static func glass() -> StandardMaterial3D:
 	if _glass == null:
 		_glass = StandardMaterial3D.new()
-		_glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_glass.albedo_color = Color(0.16, 0.2, 0.26)
+		_glass.albedo_color = Color(0.03, 0.04, 0.05)  # (2026-12-16) real glass: dark, glossy, mirrors the sky by day (was a flat unshaded blue slab)
+		_glass.roughness = 0.05
+		_glass.metallic_specular = 0.5  # (real glass reflects ~4% head-on, a lot at a slant)
+		_glass.emission_enabled = true  # lit from inside at night (sky.gd sets how much)
+		_glass.emission = Color(1.0, 0.78, 0.38)
+		_glass.emission_energy_multiplier = 0.0
 	return _glass
 
 
@@ -113,8 +117,8 @@ func _ready() -> void:
 		_env.fog_depth_curve = 1.15  # (more haze in the middle distance: depth, like real air)
 		_env.fog_density = 1.0  # (in this mode: how solid it is at the far end)
 		_env.adjustment_enabled = true
-		_env.adjustment_contrast = 1.03
-		_env.adjustment_saturation = 1.06
+		_env.adjustment_contrast = 1.12  # (2026-12-16) AgX is flat on its own
+		_env.adjustment_saturation = 1.15
 		var sm := ShaderMaterial.new()
 		sm.shader = preload("res://src/view/sky.gdshader")
 		_env.sky.sky_material = sm
@@ -331,7 +335,7 @@ func apply(now: bool) -> void:
 	RenderingServer.global_shader_parameter_set("wetness", _wet)  # props darken in rain, dry off after
 	rain_now = lerpf(rain_now, (0.6 + 0.4 * clampf(float(world.storm), 0.0, 1.0)) if bool(w.rain) else 0.0, step)
 	RenderingServer.global_shader_parameter_set("rain", rain_now)  # rings on the water
-	glass().albedo_color = Color(0.16, 0.2, 0.26).lerp(Color(1.0, 0.78, 0.38), clampf(night * 1.4, 0.0, 1.0))
+	glass().emission_energy_multiplier = clampf(night * 1.4, 0.0, 1.0) * 1.6
 
 
 ## The air of the island you're on ({} = open sea or an ordinary island).

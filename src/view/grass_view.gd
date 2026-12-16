@@ -61,6 +61,8 @@ func setup(view: Node3D, props: Array) -> void:
 		elif p.type == "tower":  # (the town fountain is one, and wider than its post)
 			var r: float = float(p.radius) + (3.0 if str(p.name).begins_with("GenWell") else 0.4)
 			_block(Vector2(p.pos[0], p.pos[1]), Vector2(r, r), 0.0)
+		elif p.type == "square":  # (a town square, world_gen._ground_marks: the box inside its circle)
+			_block(Vector2(p.from[0], p.from[1]), Vector2.ONE * float(p.width) * 0.35, 0.0)
 		elif p.type == "bench":
 			_block(Vector2(p.pos[0], p.pos[1]), Vector2(1.2, 0.8), deg_to_rad(float(p.get("rot", 0.0))))
 		elif p.type == "shipyard":

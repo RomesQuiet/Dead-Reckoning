@@ -24,7 +24,9 @@ const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray 
 ## Screen and picture (2026-12-10, developer: "graphics settings like resolution"). "auto" keeps the window as it is.
 const RESOLUTIONS := {"auto": Vector2i.ZERO, "1280x720": Vector2i(1280, 720), "1600x900": Vector2i(1600, 900), "1920x1080": Vector2i(1920, 1080),
 	"2560x1440": Vector2i(2560, 1440), "3840x2160": Vector2i(3840, 2160)}
-const ANTI_ALIASING := {"off": Viewport.MSAA_DISABLED, "2x": Viewport.MSAA_2X, "4x": Viewport.MSAA_4X, "8x": Viewport.MSAA_8X}  ## smooths jagged edges
+## (2026-12-16) smaa = a sharp post pass (default: also smooths leaves and grass, no trail); taa = smoother over frames,
+## swaying grass may smear a little; 2x-8x = MSAA (geometry edges only).
+const ANTI_ALIASING := {"off": Viewport.MSAA_DISABLED, "smaa": Viewport.MSAA_DISABLED, "taa": Viewport.MSAA_DISABLED, "2x": Viewport.MSAA_2X, "4x": Viewport.MSAA_4X, "8x": Viewport.MSAA_8X}  ## smooths jagged edges
 const FOVS := {"75": 75.0, "60": 60.0, "70": 70.0, "85": 85.0, "95": 95.0}  ## how wide the camera sees (degrees)
 const UI_SIZES := {"100%": 1.0, "80%": 0.8, "90%": 0.9, "115%": 1.15, "130%": 1.3}
 const SHOW_FPS := ["off", "on"]
@@ -45,7 +47,7 @@ const PRESETS := {
 const PRESET_NAMES := ["high", "low", "medium", "ultra", "custom"]
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
-	"resolution": "auto", "anti_aliasing": "off", "fov": "75", "ui_size": "100%", "show_fps": "off", "post_fx": "high", "preset": "high"}
+	"resolution": "auto", "anti_aliasing": "smaa", "fov": "75", "ui_size": "100%", "show_fps": "off", "post_fx": "high", "preset": "high"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
 	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS, "water": WATER,
@@ -91,6 +93,8 @@ func load_file() -> void:
 		for key: String in GRAPHICS:
 			if d.get(key) is String and d[key] in GRAPHICS[key]:
 				values[key] = d[key]
+		if not d.has("aa_picked") and values.anti_aliasing == "off":
+			values.anti_aliasing = "smaa"  # (2026-12-16) "off" was the old default, not a choice: files from before get SMAA once
 		if d.get("mouse_sensitivity") is float:
 			values.mouse_sensitivity = clampf(d.mouse_sensitivity, 0.0005, 0.01)
 		if d.get("volume") is float:
@@ -145,7 +149,7 @@ func set_value(key: String, value: Variant) -> void:
 func save_file() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(values, "\t"))
+		f.store_string(JSON.stringify(values.merged({"aa_picked": true}), "\t"))
 
 
 func apply() -> void:
@@ -181,6 +185,8 @@ var _sized := ""  ## the resolution last given to the window (so other changes d
 func _apply_screen() -> void:
 	var root := get_tree().root
 	root.msaa_3d = ANTI_ALIASING[values.anti_aliasing]
+	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if values.anti_aliasing == "smaa" else Viewport.SCREEN_SPACE_AA_DISABLED
+	root.use_taa = values.anti_aliasing == "taa"
 	root.content_scale_factor = UI_SIZES[values.ui_size]
 	var size: Vector2i = RESOLUTIONS[values.resolution]
 	var windowed: bool = values.window_mode == "windowed" and DisplayServer.get_name() != "headless"

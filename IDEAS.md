@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-16 (developer): "enhance the graphical art (minimum: AA game graphics, download whatever you want), the AI talk (less time to answer, better, playable), the menus and play systems, the player's interaction with the world"; worst parts named: AI wait + dumb answers + RAM; people, ships+sea, towns, land/trees/sky all; "don't know what to do", menus clunky, acting on the world feels bad. Keep a report as you go.** 🟡 one pass done (report: docs/reports/2026-12-16_overhaul.md): AI replies stream (first words 1.1 s), refusals caught, RAM 5.4 -> 4.1 GB; light retuned, SMAA default, real glass, paved squares; T talks to whom you look at, E faces, notice board/shipyard prompts, "What now?" hints. Open: people (hair, faces), ships, trees, a dark slab on far steep rivers, menu layout, no downloads used yet.
+
 - **2026-12-14 (developer): "do all the next parts and the footprints".** ✅ shop fronts with awnings and hanging signs, arcades, chimneys by style, wings (L, T, side footprints) on ~half the houses where they fit (23k wings in the town test, none on a street or over a house). Wings are closed (no way in).
 
 - **2026-12-14 (developer): "code built parts, and through a script generate a building through the seed"; improve graphics quality.** ✅ facade.gd = a parts kit + a seeded grammar (5 styles, bay widths, window kinds per floor, symmetric fronts; 60 same-size houses give 53 layouts). Next ideas: more parts (shop fronts with awnings, arcades, chimneys per style, signs), footprints beyond the rectangle.

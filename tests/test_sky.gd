@@ -34,12 +34,12 @@ func run() -> void:
 		sky.light_lamps(player.global_position)
 	set_hour.call(12.0, "clear")
 	var day_energy := sun.light_energy
-	var day_glass: Color = sky.glass().albedo_color
+	var day_glow: float = sky.glass().emission_energy_multiplier
 	var stars_day: float = (sky.stars.multimesh.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a
 	check(sky.lights.all(func(l: Light3D) -> bool: return not l.visible) and stars_day == 0.0 and sun.global_basis.z.y > 0.5, "at noon: sun high, no lamps lit, no stars")
 	set_hour.call(23.0, "clear")
 	var lit: int = sky.lights.filter(func(l: Light3D) -> bool: return l.visible).size()
-	check(sun.light_energy < day_energy * 0.4 and sky.glass().albedo_color.r > day_glass.r * 3.0 and lit > 0 and sun.global_basis.z.y > 0.0,
+	check(sun.light_energy < day_energy * 0.4 and sky.glass().emission_energy_multiplier > day_glow + 1.0 and lit > 0 and sun.global_basis.z.y > 0.0,
 		"at night: moonlight, windows glow, %d lamps light your town" % lit)
 	set_hour.call(12.0, "rain")
 	check(sky.rain.emitting and sun.light_energy < day_energy * 0.6, "rain falls and the day goes dim")

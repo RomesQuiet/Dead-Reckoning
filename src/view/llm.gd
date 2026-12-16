@@ -91,6 +91,64 @@ func chat(body: Dictionary, slot: int) -> String:
 	return ""
 
 
+## Like chat(), but the answer comes word by word (server-sent events): on_text(text so far) is called as it grows,
+## so the first words show while the rest is still being written. cancel() -> true hangs up (the server then stops).
+## Returns the whole text, or "" if anything failed or it was cancelled.
+func chat_stream(body: Dictionary, slot: int, on_text: Callable, cancel: Callable = Callable()) -> String:
+	if not is_ready():
+		return ""
+	body = body.duplicate()
+	body.id_slot = slot
+	body.cache_prompt = true
+	body.stream = true
+	body.chat_template_kwargs = {"enable_thinking": false}
+	var http := HTTPClient.new()
+	if http.connect_to_host("127.0.0.1", int(config.port)) != OK:
+		return ""
+	var t0 := Time.get_ticks_msec()
+	var text := ""
+	var pending := PackedByteArray()  # bytes after the last full line (a UTF-8 letter may be split between chunks)
+	var sent := false
+	while Time.get_ticks_msec() - t0 < 60000:
+		http.poll()
+		var st := http.get_status()
+		if cancel.is_valid() and cancel.call():
+			break
+		if st == HTTPClient.STATUS_CONNECTED and not sent:
+			if http.request(HTTPClient.METHOD_POST, "/v1/chat/completions", ["Content-Type: application/json"], JSON.stringify(body)) != OK:
+				break
+			sent = true
+			continue
+		if st == HTTPClient.STATUS_BODY:
+			var chunk := http.read_response_body_chunk()
+			if not chunk.is_empty():
+				pending.append_array(chunk)
+				var cut := pending.rfind(10)  # newline
+				if cut >= 0:
+					var grew := false
+					for line: String in pending.slice(0, cut).get_string_from_utf8().split("\n"):
+						if not line.begins_with("data: ") or line == "data: [DONE]":
+							continue
+						var j: Variant = JSON.parse_string(line.substr(6))
+						if j is Dictionary and not (j.get("choices", []) as Array).is_empty():
+							var piece: Variant = j.choices[0].get("delta", {}).get("content", "")
+							if piece is String and piece != "":
+								text += piece
+								grew = true
+					pending = pending.slice(cut + 1)
+					if grew and on_text.is_valid():
+						on_text.call(text)
+				continue
+		elif sent and st != HTTPClient.STATUS_REQUESTING:
+			http.close()
+			return text  # done (or the server hung up)
+		elif st in [HTTPClient.STATUS_DISCONNECTED, HTTPClient.STATUS_CANT_CONNECT, HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_CANT_RESOLVE]:
+			break
+		await get_tree().process_frame
+	http.close()
+	return ""
+
+
 ## Downloads a tier's model to `<model>.part`, checks it, then renames it to `model` (only a checked file ever has
 ## that name). Restarts the AI with it if no conversation is open (else from the next start).
 ## shortcut: no resume; a broken download starts over next launch. Add HTTP Range requests if players complain.

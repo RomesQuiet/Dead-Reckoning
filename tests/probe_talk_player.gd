@@ -71,6 +71,7 @@ func run() -> void:
 		if picks.size() >= int(OS.get_environment("TALK_PEOPLE") if OS.get_environment("TALK_PEOPLE") != "" else "2"):
 			break
 	var all_ms: Array = []
+	var firsts: Array = []
 	var Deeds: GDScript = load("res://src/view/deeds.gd")
 	for who: Node in picks:
 		who.set_physics_process(false)
@@ -91,8 +92,12 @@ func run() -> void:
 			var deed := ""
 			if [who.has_meta("deed"), who.following] != was or player.coins != coins_before:
 				deed = " | DEED: %s%s, paid %d" % [String(who.get_meta("deed", "follow" if who.following else "")), (" -> " + String(who.foe.display_name)) if is_instance_valid(who.foe) else "", coins_before - player.coins]
-			print("YOU: %s\n  -> %s   [%.1f s, %s%s]" % [line, reply, ms / 1000.0, box.last_label, deed])
+			var first: float = (box.first_words_msec - t0) / 1000.0 if box.first_words_msec > 0 else ms / 1000.0
+			firsts.append(first)
+			print("YOU: %s\n  -> %s   [%.1f s, first words %.1f s, %s%s]" % [line, reply, ms / 1000.0, first, box.last_label, deed])
 		box.close()
 	all_ms.sort()
+	firsts.sort()
+	print("FIRST WORDS: median %.1f s, slowest %.1f s" % [firsts[firsts.size() / 2], firsts[-1]])
 	print("\nTIMES: median %.1f s, slowest %.1f s over %d lines" % [all_ms[all_ms.size() / 2] / 1000.0, all_ms[-1] / 1000.0, all_ms.size()])
 	llm.stop()

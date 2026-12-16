@@ -26,6 +26,8 @@ var _choices: Array = []
 var _history: Array = []  ## [[player line, reply], ...] for this conversation only
 var _selected := 0  ## highlighted choice (arrows / D-pad + Enter / A)
 var busy := false  ## waiting for the AI (reflection.gd waits for this too)
+var talks := 0  ## conversations opened this session (the HUD's "What now?" hint, src/sim/hints.gd)
+var first_words_msec := 0  ## when the last reply's first words showed (tests/probe_talk_player.gd prints it)
 var last_label := ""  ## what the AI made of the last typed line (tests/probe_talk_lab.gd prints it)
 var _picker: Array = []  ## talk button: the people to choose from (empty = not picking)
 var _menu_text := ""  ## a menu (shop, bag, chest...: menu()) instead of a dialogue node
@@ -63,6 +65,10 @@ func open_picker() -> void:
 	if candidates.is_empty():
 		SaveGame.say(tr("Nobody close enough to talk to."))
 		return
+	var aimed := _aimed_at(candidates)  # (2026-12-16) T talks straight to whoever you look at, or the only one there
+	if aimed != null or candidates.size() == 1:
+		open(aimed if aimed != null else candidates[0])
+		return
 	_picker = candidates
 	_npc = null
 	_selected = 0
@@ -70,6 +76,23 @@ func open_picker() -> void:
 	get_tree().paused = true
 	_redraw_picker()
 	visible = true
+
+
+## The candidate closest to the middle of the screen, within 6 m and 20 degrees of where the camera looks; or null.
+func _aimed_at(candidates: Array) -> Node:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return null
+	var look := -cam.global_transform.basis.z
+	var best: Node = null
+	var best_dot := cos(deg_to_rad(20.0))
+	for npc: Node3D in candidates:
+		var to := npc.global_position + Vector3(0, 1.2, 0) - cam.global_position
+		var d := look.dot(to.normalized())
+		if d > best_dot and npc.global_position.distance_to(get_tree().get_first_node_in_group("player").global_position) < 6.0:
+			best = npc
+			best_dot = d
+	return best
 
 
 func _redraw_picker() -> void:
@@ -95,13 +118,14 @@ func _pick(index: int) -> void:
 
 
 func open(npc: Node) -> void:
+	talks += 1
 	_picker = []
 	_npc = npc
 	_history = []
 	npc.talked()
 	_attend(npc)
 	get_tree().paused = true
-	Engine.max_fps = 10  # world is frozen anyway; frees the 2-core CPU for the AI (14 s -> ~4 s per reply)
+	Engine.max_fps = 30  # world is frozen anyway; frees the CPU/GPU for the AI (10 made the box and the streamed words choppy)
 	_show(Dialogue.start_node(npc.dialogue, npc.memory))
 	if can_type() and Llm.is_ready():
 		_warm_up(npc)
@@ -347,13 +371,18 @@ func say(text: String) -> void:
 		_speak("...")
 		return
 	busy = true
+	first_words_msec = 0
 	_text_box.editable = false
 	_label.text = tr("You:  %s") % text
 	_speak("...")
 	var talk := NpcTalk.with_deeds(NpcTalk.with_choices(npc.talk, _all_choices))  # anything you could pick, you can just say; and ask anyone for a deed
+	# (2026-12-16: starting the "none" reply beside the label was tried: 0.3 s sooner, but the two batched together
+	# changed the label's numbers and "Can you join me?" stopped being a deal. Label first, then stream the reply.)
 	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text, _history[-1][0] if not _history.is_empty() else ""), LABEL_SLOT))
 	if label in ["none", "threat"] and last_label == "asks_deed" and RegEx.create_from_string("\\d").search(text) != null:
 		label = "asks_deed"  # a sum named right after a deal was asked for is haggling over it (the AI missed "Alright, 300 then. Deal?")
+	if label == "none" and RegEx.create_from_string("(?i)\\b(join me|come (with|along)|follow me|travel with me|sail with me)\\b").search(text) != null:
+		label = "asks_deed"  # (2026-12-16) the 4B read "Can you join me on my journey?" as small talk, though it is its own example
 	last_label = label
 	if NpcTalk.choice_index(label) >= 0:
 		busy = false
@@ -378,9 +407,13 @@ func say(text: String) -> void:
 	# A deal with a sum in it: the game's own words, so the number is right (the AI said "thirty" for 300) and no
 	# second AI call is needed.
 	var exact := not deed.is_empty() and RegEx.create_from_string("\\d").search(deed.line) != null
-	var ask := NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
-		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
-	var reply: String = deed.line if exact else NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
+	var ask := _reply_ask(npc, text, label, outcome)
+	var reply: String = deed.get("line", "")
+	if not exact:
+		var stream := _stream_reply(npc, ask)
+		while not stream.done:
+			await get_tree().process_frame
+		reply = NpcTalk.clean(stream.text, npc.display_name)
 	if not exact and NpcTalk.bad_reply(reply, text, _history) and _npc == npc:  # once more, hotter; then a plain line rather than a broken one
 		ask.temperature = 1.0
 		reply = NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
@@ -404,6 +437,27 @@ func say(text: String) -> void:
 		await get_tree().create_timer(2.5, true, false, true).timeout
 		close()  # they leave to get their charts
 	_text_box.edit()
+
+
+func _reply_ask(npc: Node, text: String, label: String, outcome: String) -> Dictionary:
+	return NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
+		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
+
+
+## Starts a reply streaming in (not awaited): its words go over the speaker's head as they come. The returned dict
+## fills as it goes (text, done); drop = true hangs up.
+func _stream_reply(npc: Node, ask: Dictionary) -> Dictionary:
+	var s := {"text": "", "done": false, "drop": false}
+	var grow := func(so_far: String) -> void:
+		s.text = so_far
+		if _npc == npc:
+			first_words_msec = first_words_msec if first_words_msec > 0 else Time.get_ticks_msec()
+			_speak(NpcTalk.clean(so_far, npc.display_name, true))
+	var run := func() -> void:
+		s.text = await Llm.chat_stream(ask, REPLY_SLOT, grow, func() -> bool: return s.drop or _npc != npc)
+		s.done = true
+	run.call()
+	return s
 
 
 ## Where this person lives and works, for the AI: they know their own streets, so they can give directions.

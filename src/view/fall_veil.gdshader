@@ -17,11 +17,11 @@ void fragment() {
 	float foot = smoothstep(0.7, 1.0, UV2.y);         // churned white where it lands
 	vec3 glassy = vec3(0.45, 0.62, 0.62);
 	vec3 white = vec3(0.92, 0.95, 0.98);
-	vec3 c = mix(white, glassy, lip * (1.0 - ropes) * 0.7);
+	vec3 c = mix(white, glassy, lip * (1.0 - ropes) * 0.4);
 	c *= 0.82 + 0.18 * ropes;
 	ALBEDO = c;
 	ROUGHNESS = mix(0.25, 0.8, ropes);
 	SPECULAR = 0.5;
 	BACKLIGHT = c * 0.6;
-	ALPHA = clamp((0.3 + 0.6 * ropes + 0.35 * foot + 0.15 * lip) * sides, 0.0, 0.95);
+	ALPHA = clamp((0.06 + 0.8 * ropes + 0.35 * foot + 0.1 * lip) * sides, 0.0, 0.95);  // (2026-12-16) gaps see-through: 0.3 everywhere read as a dark slab on the hill
 }

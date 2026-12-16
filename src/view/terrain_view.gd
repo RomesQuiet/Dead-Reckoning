@@ -1020,7 +1020,7 @@ var _street_cells := {}  ## Vector2i -> Array of [ax, az, bx, bz, half width]
 func set_streets(props: Array) -> void:
 	_street_cells = {}
 	for p: Dictionary in props:
-		if p.type != "path" or not p.has("town") or not p.has("from"):
+		if not p.type in ["path", "square"] or not p.has("town") or not p.has("from"):
 			continue
 		var a := Vector2(p.from[0], p.from[1])
 		var b := Vector2(p.to[0], p.to[1])

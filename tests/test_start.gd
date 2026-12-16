@@ -102,9 +102,10 @@ func run() -> void:
 	press.action = "type_message"
 	press.pressed = true
 	box._unhandled_input(press)
-	check(box.is_open() and not box._picker.is_empty() and box._picker[0] == mentor, "T opens 'who do you talk to?' with the person who just spoke first")
-	check(box.get_node("Box/Label").text.contains("Feeling better?"), "the list shows what they said")
-	box._pick(0)
+	check(box.is_open() and (box._npc == mentor or (not box._picker.is_empty() and box._picker[0] == mentor)), "T talks to the mentor: straight away (only one there or looked at) or first in 'who do you talk to?'")
+	if not box._picker.is_empty():
+		check(box.get_node("Box/Label").text.contains("Feeling better?"), "the list shows what they said")
+		box._pick(0)
 	check(mentor.display_name != "Stranger" and box.last_line.contains(mentor.real_name), "the mentor introduces themselves (%s)" % mentor.real_name)
 	box.choose(1)  # "Is there anything I can do?"
 	box.choose(0)  # "I'll handle him."

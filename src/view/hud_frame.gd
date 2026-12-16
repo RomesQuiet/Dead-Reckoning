@@ -18,6 +18,7 @@ const GOLD := UiTheme.BRASS_LIGHT
 const TEXT := UiTheme.TEXT
 const DIM := UiTheme.DIM
 const Combat := preload("res://src/sim/combat.gd")
+const Hints := preload("res://src/sim/hints.gd")
 const SLOTS := 8
 const DANGER_SEE := 40.0  ## metres: hostile people you can see count towards the island's danger bar
 
@@ -163,7 +164,7 @@ func _draw() -> void:
 	_top_left(player)
 	_banner(player)
 	_top_right(player)
-	_mission()
+	_mission(player)
 	if paused:
 		return
 	draw_circle(size / 2.0, 3.6, Color(0, 0, 0, 0.6))  # the aim
@@ -269,17 +270,22 @@ func _flag(player: Node, cc: Vector2) -> void:
 
 
 ## The mission tracker, under the menu hint: what you were told to do (quests + favours + your job).
-func _mission() -> void:
+func _mission(player: Node3D) -> void:
 	var raw := (Quests.log_text() + Errands.log_text()).strip_edges()
-	if raw == "":
-		return
+	var title := tr("Mission")
+	if raw == "":  # nothing to do yet: one next step (src/sim/hints.gd)
+		var box := get_tree().get_first_node_in_group("dialogue_box")
+		var board := Errands.interactables_near(player.global_position, 60.0).any(func(n: Node) -> bool: return n.get_meta("kind", "") == "notice")
+		raw = Hints.next({"talks": box.talks if box else 1, "board_near": board, "sailed": player.sailed, "coins": player.coins},
+			{"talk": key("type_message"), "interact": key("interact"), "map": key("map")})
+		title = "What now?"
 	var font := _body()
 	var width := 300.0
 	var body := raw.replace("•", "◆")
 	var h: float = font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 17).y
 	var r := Rect2(14, 170, width + 24.0, h + 46.0)
 	_strip(r, 0.7, 1.5)
-	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), tr("Mission"), 22, GOLD)
+	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), title, 22, GOLD)
 	draw_line(r.position + Vector2(12, 33), r.position + Vector2(r.size.x - 12, 33), Color(BRASS, 0.8), 1.0)
 	draw_multiline_string_outline(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, 4, Color(0, 0, 0, 0.8))
 	draw_multiline_string(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, TEXT)

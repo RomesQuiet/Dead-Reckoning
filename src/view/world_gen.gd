@@ -141,7 +141,7 @@ func build_seed(seed: int) -> void:
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
-	terrain.set_streets(world.props)  # streets are painted on the ground (terrain.gdshader), not laid as flat objects
+	terrain.set_streets(_ground_marks())  # streets are painted on the ground (terrain.gdshader), not laid as flat objects
 	terrain.setup(world.islands, config.biomes, func(f: float) -> void: _loading("Raising the mountains and digging the rivers", 0.13 + 0.57 * f))
 	hazards = HazardsView.new()
 	hazards.name = "Hazards"
@@ -157,7 +157,7 @@ func build_seed(seed: int) -> void:
 	add_child(ambient)
 	var grass := preload("res://src/view/grass_view.gd").new()
 	grass.name = "Grass"
-	grass.setup(terrain, world.props)
+	grass.setup(terrain, _ground_marks())
 	add_child(grass)
 	var imp := preload("res://src/view/impostor.gd").new()  # pictures of the trees for the far forests
 	imp.name = "Impostors"
@@ -1483,3 +1483,15 @@ func _shadow_proxy(house: Node3D) -> void:
 		roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		roof.visibility_range_end = PROP_RANGE
 		house.add_child(roof)
+
+
+## The props, plus each town square as a round "street" (2026-12-16: squares were tall grass): the ground shader
+## paints it worn and grass_view keeps out. Only for the painters: never put these in world.props (streets are named).
+func _ground_marks() -> Array:
+	var out: Array = world.props.duplicate()
+	for isl: Dictionary in world.get("islands", []):
+		for town: Dictionary in isl.get("towns", []):
+			var r := float(town.get("square_r", 0.0))
+			if r > 0.0:
+				out.append({"type": "square", "town": town.get("name", ""), "from": town.pos, "to": town.pos, "width": r * 2.0})
+	return out

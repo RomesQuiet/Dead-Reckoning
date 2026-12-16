@@ -199,7 +199,7 @@ static func memory_lines(memory: RefCounted, memory_text: Dictionary) -> String:
 
 ## Makes a reply safe to show: no "Name:" prefix, no emojis/symbols the font can't draw, no half sentence
 ## (replies are cut at reply_tokens), max ~240 chars.
-static func clean(text: String, name: String) -> String:
+static func clean(text: String, name: String, partial: bool = false) -> String:  ## partial: still streaming in, keep the last half sentence
 	text = text.strip_edges()
 	if text.begins_with(name + ":"):
 		text = text.substr(name.length() + 1)
@@ -211,14 +211,15 @@ static func clean(text: String, name: String) -> String:
 	if out.length() > 240:
 		out = out.substr(0, 240)
 	var end := maxi(maxi(out.rfind("."), out.rfind("!")), out.rfind("?"))
-	if end > 0 and end < out.length() - 1:
+	if end > 0 and end < out.length() - 1 and not partial:
 		out = out.substr(0, end + 1)  # drop the cut-off half sentence
 	return out.strip_edges()
 
 
 ## A reply not worth showing: it steps out of the world (talks like a chatbot), says the player's line back, or
 ## repeats an earlier reply word for word. The box then asks once more, hotter.
-const OUT_OF_WORLD := ["assistant", "language model", "system prompt", "my instructions", "digital", "programmed", "chatbot"]
+const OUT_OF_WORLD := ["assistant", "language model", "system prompt", "my instructions", "digital", "programmed", "chatbot",
+	"cannot engage", "explicit", "nonconsensual", "inappropriate", "i can't help with", "i cannot help with", "as an ai", "no phones", "(ships, swords"]  # (2026-12-16) safety refusals leaked: "teach me how to fight" got one
 
 static func bad_reply(reply: String, text: String, history: Array) -> bool:
 	var low := reply.to_lower()

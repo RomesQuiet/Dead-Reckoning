@@ -1289,12 +1289,17 @@ func interact(p: Node3D) -> bool:
 
 func _nearest_interactable(p: Node3D) -> Node3D:
 	var best: Node3D = null
-	var best_d := REACH
+	var best_d := INF
+	var cam := get_viewport().get_camera_3d()
+	var look := Vector2(-cam.global_basis.z.x, -cam.global_basis.z.z).normalized() if cam else Vector2.ZERO
 	for n: Node3D in interactables_near(p.global_position, REACH):
-		var d := Vector2(n.global_position.x - p.global_position.x, n.global_position.z - p.global_position.z).length()
-		if d < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
+		var flat := Vector2(n.global_position.x - p.global_position.x, n.global_position.z - p.global_position.z)
+		var d := flat.length()
+		# (2026-12-16) what you face wins over what is a step closer: bed vs chest, a sign behind you
+		var score := d * (1.5 - 0.5 * look.dot(flat.normalized())) if d > 0.01 else 0.0
+		if d < REACH and score < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
 			best = n
-			best_d = d
+			best_d = score
 	return best
 
 
@@ -1361,6 +1366,10 @@ func prompt(p: Node3D) -> String:
 				return tr("Open your chest") if n.get_meta("house") == p.home else tr("Not your chest")
 			"sign":
 				return tr("Read the sign")
+			"notice":
+				return "Read the notice board"
+			"shipyard":
+				return "Shipyard: buy or upgrade a ship"
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
 		if p.global_position.distance_to(b.global_position) < 6.0:
 			return tr("Board your boat")
