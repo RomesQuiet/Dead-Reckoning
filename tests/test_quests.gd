@@ -125,3 +125,40 @@ func run() -> void:
 	Deeds.arrive(a, "fetch", b)
 	check(b.following, "someone fetched comes to you")
 
+
+	# --- quest chains (2026-12-16): steps in a row, each a normal quest piece
+	var chain := {"id": "sea_wolves", "giver": a.id, "giver_name": a.real_name, "step": 0,
+		"vars": {"giver": a.real_name, "island": gen.world.islands[1].name, "crew": "Test Wolves", "crew_id": 77, "kin": "son"}}
+	QW.start_chain(errands, chain)
+	var key: String = "chain_" + a.id
+	check(player.asks.has(key) and player.asks[key].kind == "visit" and errands.log_text().contains("Sea Wolves"), "a chain starts with its first step (sail there), in the journal")
+	check(QW.markers(player).any(func(m: Dictionary) -> bool: return String(m.name).contains(gen.world.islands[1].name)), "...and the island is marked")
+	var isl1: Dictionary = gen.world.islands[1]
+	player.global_position = Vector3(isl1.pos[0], 5.0, isl1.pos[1])
+	QW.tick(errands, player)
+	check(player.asks.get(key, {}).get("kind") == "crew", "reaching the island moves it on: now beat the crew")
+	errands.on_crew_beaten(77)
+	QW.tick(errands, player)
+	check(player.asks.get(key, {}).get("kind") == "return", "beating that crew moves it on: go back and tell them")
+	var saved: Dictionary = player.save_state()
+	player.chains = {}
+	player.load_state(saved)
+	check(player.chains.has(a.id) and int(player.chains[a.id].step) == 2, "a chain halfway through survives a save + load")
+	var c1: int = player.coins
+	var tell: Array = errands.choices_for(a).filter(func(c: Dictionary) -> bool: return String(c.text).contains("Sea Wolves"))
+	check(tell.size() == 1, "the giver has a line to end it")
+	if not tell.is_empty():
+		tell[0].call.call()
+	check(player.coins >= c1 + 3000 and a.id in player.chains_done and not player.asks.has(key) and a.memory.has_about("helped_me", "player"),
+		"telling them ends it: the reward, and they remember")
+	chain.giver = b.id
+	chain.step = 0
+	QW.start_chain(errands, chain)
+	player.asks["chain_" + b.id].deadline = world.clock.minutes - 1.0
+	errands._asks_tick()
+	check(not player.chains.has(b.id) and not player.asks.has("chain_" + b.id), "a step out of time ends the chain")
+	var offers := 0
+	for n: Node in get_nodes_in_group("npc"):
+		if not QW.chain_for(errands, n).is_empty():
+			offers += 1
+	print("chains on offer in reach: %d" % offers)

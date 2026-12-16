@@ -1,0 +1,37 @@
+{
+	"_about": "Quest chains (2026-12-16, developer: 'implement quest chains'): a few steps in a row, each a normal quest piece (src/view/quest_world.gd). Kinds: visit (reach {island}), crew (beat the crew of {crew}, a crew on {island}'s notices), delivery (carry 10 {good} to {island}'s trader), return (tell {giver}). 'days' = time limit of a step; 'after' = what you learn when it's done. Words in {braces} are filled in from the world when the chain is offered; one person in three has one.",
+	"chains": {
+		"lost_kin": {
+			"title": "Lost at Sea",
+			"needs": ["island", "crew"],
+			"offer": "My {kin} sailed for {island} and never came home. Will you look for them?",
+			"steps": [
+				{"kind": "visit", "text": "Ask after {giver}'s {kin} at the docks of {island}", "days": 6, "after": "At the docks of {island}: \"Your {kin}? Taken off a fishing boat by the crew of {crew}.\""},
+				{"kind": "crew", "text": "Beat the crew of {crew}, who took {giver}'s {kin}", "days": 14, "after": "Below decks you find {giver}'s {kin}, alive, and bring them home."},
+				{"kind": "return", "text": "Bring {giver} the news"}
+			],
+			"reward": 2500
+		},
+		"hungry_island": {
+			"title": "A Hungry Season",
+			"needs": ["island", "good"],
+			"offer": "My people on {island} are short of {good}. Carry them some and I'll make it worth your while.",
+			"steps": [
+				{"kind": "delivery", "text": "Carry 10 {good} to the trader of {island}", "days": 8},
+				{"kind": "return", "text": "Tell {giver} the {good} arrived"}
+			],
+			"reward": 1200
+		},
+		"sea_wolves": {
+			"title": "Sea Wolves",
+			"needs": ["island", "crew"],
+			"offer": "The crew of {crew} rob every boat out of {island}. Someone has to stop them.",
+			"steps": [
+				{"kind": "visit", "text": "Sail to {island} and hear where the crew of {crew} lies", "days": 6, "after": "On {island} they say the crew of {crew} waits off the coast for the next boat."},
+				{"kind": "crew", "text": "Beat the crew of {crew}", "days": 14},
+				{"kind": "return", "text": "Tell {giver} the sea is safe"}
+			],
+			"reward": 3000
+		}
+	}
+}

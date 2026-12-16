@@ -9,6 +9,7 @@ var velocity := Vector3.ZERO
 var shooter: Node  ## never hits the ship that fired it
 var damage := 12
 var by_player := false
+var kind := "round"  ## (2026-12-16) round: the hull; chain: the rigging (she lies still a while); grape: the crew (close in)
 var _age := 0.0
 
 
@@ -35,6 +36,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		if h.global_position.distance_to(global_position) < h.hit_radius() + 30.0 and ShipModel.hits(h, global_position):
 			h.hit(damage, by_player)
+			_shot_effect(h)
 			puff(get_parent(), global_position, Vector3.UP * 3.0, Color(0.45, 0.3, 0.18), 0.5)  # splinters
 			queue_free()
 			return
@@ -125,3 +127,20 @@ static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: 
 	parent.add_child(p)
 	p.emitting = true
 	p.get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+
+const DISMAST_SECONDS := 25.0
+const GRAPE_RANGE := 90.0  ## metres: further than this grape shot has spread too thin to hurt anyone
+
+
+## What a chain or grape shot does besides the hole (2026-12-16, developer: "enhance sea combat"), and the number you see.
+func _shot_effect(h: Node3D) -> void:
+	var say := "-%d" % damage
+	if kind == "chain" and h.has_method("hold_still"):
+		h.hold_still(true)  # rigging cut: she loses way (catch her, board her)
+		h.set_meta("dismasted_until", Time.get_ticks_msec() + int(DISMAST_SECONDS * 1000.0))
+		say += "  " + tr("Rigging cut!")
+	elif kind == "grape" and h.has_method("crew_size") and is_instance_valid(shooter) and shooter.global_position.distance_to(h.global_position) < GRAPE_RANGE:
+		h.set_meta("grape_lost", mini(int(h.get_meta("grape_lost", 0)) + 1, maxi(int(h.crew_size()) - 1, 0)))  # never the last man
+		say += "  " + tr("Crew hit!")
+	if by_player:
+		preload("res://src/view/float_text.gd").at(get_parent(), global_position + Vector3.UP * 3.0, say, Color("#ffd34d"))

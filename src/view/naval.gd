@@ -17,6 +17,9 @@ const ShipModel := preload("res://src/view/ship_model.gd")
 const Order := preload("res://src/sim/order.gd")
 const BALL_SPEED := 35.0  ## m/s, level
 const RELOAD := 3.0  ## seconds between your broadsides
+const SHOTS := ["round", "chain", "grape"]  ## (2026-12-16) what your guns are loaded with: keys 1-3 aboard (player.gd)
+const SHOT_DAMAGE := {"round": 1.0, "chain": 0.45, "grape": 0.3}  ## of a round shot's hole in the hull
+var shot := "round"
 const GUN_RANGE := 140.0  ## your guns reach this far
 const BOARD_RANGE := 25.0
 const PIRATE_SIGHT := 700.0  ## a crew's ship is out when you're this far off its hideout's shore (or closer)
@@ -151,17 +154,18 @@ func gun_fire(p: Node3D, gun: Dictionary, at: Variant = null) -> bool:
 
 
 func _launch(b: Node3D, gun: Dictionary, at: Vector3) -> void:
-	var shot := lay(b, gun, at)
+	var arc := lay(b, gun, at)
 	var ball := Cannonball.new()
 	ball.shooter = b
-	ball.damage = int(12.0 * float(b.gun_damage))
+	ball.damage = int(12.0 * float(b.gun_damage) * float(SHOT_DAMAGE[shot]))
+	ball.kind = shot
 	ball.by_player = true
 	_world().add_child(ball)
-	ball.global_position = shot.start
-	ball.velocity = shot.velocity
+	ball.global_position = arc.start
+	ball.velocity = arc.velocity
 	preload("res://src/view/sfx.gd").at(b, ["res://assets/audio/cc0/ambience/cannon.ogg"])
 	var out: Vector3 = b.global_basis.x * float(gun.side)
-	Cannonball.puff(_world(), shot.start, out * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)  # powder smoke
+	Cannonball.puff(_world(), arc.start, out * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)  # powder smoke
 
 # ---------------------------------------------------------------- boarding
 
@@ -310,7 +314,8 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		boat = get_tree().get_first_node_in_group("boat")
 	var g := _gen()
 	var life: Node = g.get_node_or_null("ShipLife") if g else null
-	var aboard: Array = life.release(s, maxi(int(s.crew_size()), 1)) if life else []  # the people you saw on her deck
+	var lost := int(s.get_meta("grape_lost", 0))  # (2026-12-16) grape shot thinned them before you came over the rail
+	var aboard: Array = life.release(s, maxi(int(s.crew_size()) - lost, 1)) if life else []  # the people you saw on her deck
 	# She keeps sailing while you fight (and everyone aboard goes with her); only a crippled ship lies dead.
 	s.hold_still((s.has_method("disabled") and s.disabled()) or (s.has_method("surrendered") and s.surrendered()))
 	s.set_meta("calm", true)  # grappled: she rides level
@@ -327,7 +332,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		gen.population.Finish()
 		rows = gen.population.Pick(s.crew_home(), s.crew_size() * 2, hash([s.name, "crew"])).filter(func(r: int) -> bool: return not gen._bg.has(r))
 	var crew: Array = []
-	for k in maxi(s.crew_size(), aboard.size()):
+	for k in maxi(maxi(int(s.crew_size()) - lost, 1), aboard.size()):
 		# the crew stands from the far end to the middle (two abreast); you board at the near end: nobody inside anybody
 		var along: Basis = deck.global_basis
 		var at: Vector3 = deck.global_position - along.z * (3.0 - (k / 2) * 1.4) + along.x * (0.7 if k % 2 else -0.7) + Vector3.UP * 0.6
@@ -411,6 +416,7 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_claim_adrift(delta)
+	_rerig()
 	if fight.is_empty():
 		_watch_rails(delta)
 		return
@@ -672,3 +678,13 @@ func _island(gen: Node, id: String) -> Dictionary:
 		if gen.world.islands[i].get("id", "gen_%d" % i) == id:
 			return gen.world.islands[i]
 	return {}
+
+
+## A ship whose rigging chain shot cut (cannonball.gd) gets under way again when the time is up, unless she's being
+## boarded, crippled or has struck.
+func _rerig() -> void:
+	for h: Node in get_tree().get_nodes_in_group("hull"):
+		if h.has_meta("dismasted_until") and int(h.get_meta("dismasted_until")) <= Time.get_ticks_msec():
+			h.remove_meta("dismasted_until")
+			if not boarding(h) and not (h.has_method("disabled") and h.disabled()) and not (h.has_method("surrendered") and h.surrendered()):
+				h.hold_still(false)

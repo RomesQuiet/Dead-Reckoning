@@ -198,6 +198,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cycle_weapon(1)
 	elif event.is_action_pressed("weapon_prev"):
 		_cycle_weapon(-1)
+	elif _slot_pressed(event) >= 0 and _boat and _slot_pressed(event) < Naval.SHOTS.size():  # (2026-12-16) aboard, 1-3 load round, chain or grape shot
+		Naval.shot = Naval.SHOTS[_slot_pressed(event)]
+		SaveGame.say(tr("Guns loaded with %s shot.") % tr(Naval.shot))
 	elif _slot_pressed(event) >= 0:
 		var bar := hotbar()
 		var i := _slot_pressed(event)
@@ -1534,6 +1537,8 @@ func train(foe: float) -> void:
 
 var dug: Array = []  ## pirate treasures you have already taken (src/view/raids.gd)
 var maps: Array = []  ## Q4 treasure maps you hold: {key, island, x, z, y, wreck, clue} (src/view/quest_world.gd)
+var chains: Dictionary = {}  ## quest chains under way: {giver id: {id, giver, giver_name, step, vars}} (src/view/quest_world.gd)
+var chains_done: Array = []  ## giver ids whose chain you finished (each person has one at most)
 var prices_seen: Dictionary = {}  ## cargo prices you saw yourself: {island: {"day", "goods": {good: sell price}}} (Trade.best_seen)
 var hunted_at := -INF  ## Q5 game minute bounty hunters last came
 var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, stores}}
@@ -1546,7 +1551,7 @@ func save_state() -> Dictionary:
 		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true),
 		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
@@ -1627,7 +1632,7 @@ func load_state(data: Dictionary) -> void:
 	if data.get("asks") is Dictionary:
 		for g: Variant in data.asks:
 			var a: Variant = data.asks[g]
-			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully"] and a.get("text") is String:
+			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "delivery", "visit", "crew", "return"] and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
 				asks[g] = a
 	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
 	rent_until = Save.number(data.get("rent_until"), -1.0)
@@ -1646,6 +1651,13 @@ func load_state(data: Dictionary) -> void:
 	bribed = {}
 	dug = data.dug.filter(func(k: Variant) -> bool: return k is String) if data.get("dug") is Array else []
 	maps = data.maps.filter(func(m: Variant) -> bool: return m is Dictionary and m.get("key") is String and m.get("clue") is String and (m.get("x") is float or m.get("x") is int) and (m.get("z") is float or m.get("z") is int)) if data.get("maps") is Array else []
+	chains = {}  # (trust boundary: a save) only chains whose kind still exists, with their filled-in words
+	if data.get("chains") is Dictionary:
+		for g: Variant in data.chains:
+			var c: Variant = data.chains[g]
+			if g is String and c is Dictionary and load("res://src/view/quest_world.gd").templates().has(c.get("id", "")) and c.get("vars") is Dictionary:
+				chains[g] = {"id": String(c.id), "giver": g, "giver_name": str(c.get("giver_name", "?")), "step": clampi(int(Save.number(c.get("step"), 0.0)), 0, load("res://src/view/quest_world.gd").templates()[c.id].steps.size() - 1), "vars": c.vars}
+	chains_done = data.chains_done.filter(func(k: Variant) -> bool: return k is String) if data.get("chains_done") is Array else []
 	prices_seen = {}
 	if data.get("prices_seen") is Dictionary:  # (trust boundary: a save file) only {island: {day, goods: {good: number}}}
 		for isl: Variant in data.prices_seen:

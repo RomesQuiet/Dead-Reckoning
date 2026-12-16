@@ -116,10 +116,13 @@ func choices_for(npc: Node) -> Array:
 			out.append({"text": "Trade cargo.", "call": _cargo_menu.bind(npc, hold, "")})
 			if _stolen(hold) > 0:
 				out.append({"text": "Buy what's in my boat's hold.", "call": _fence.bind(npc, hold)})
+	var step: Dictionary = p.asks.get("chain_" + npc.id, {})
+	if step.get("kind") == "return":  # a quest chain's last step: tell them
+		out.append({"text": tr("%s: %s.") % [tr(step.title), step.text], "call": QuestWorld.chain_done.bind(self, npc)})
 	var mine: Dictionary = p.asks.get(npc.id, {})
-	if mine.is_empty():
+	if mine.is_empty() and step.is_empty():
 		out.append({"text": "Anything I can help with?", "generic": true, "call": _ask.bind(npc)})
-	elif mine.kind == "food" and Trade.any_food(items, p.bag) != "":
+	elif mine.get("kind") == "food" and Trade.any_food(items, p.bag) != "":
 		out.append({"text": tr("Here, have this: %s.") % tr(items.items[Trade.any_food(items, p.bag)].name), "call": _finish.bind(npc)})
 	elif mine.get("state") in ["collected", "done"]:
 		out.append({"text": "It's done.", "call": _finish.bind(npc)})
@@ -406,6 +409,10 @@ func _folk(npc: Node) -> Array:
 func _ask(npc: Node) -> void:
 	var problem := Asks.problem(npc, _folk(npc), _region(npc), World.clock.day())
 	if problem.is_empty():
+		var chain := QuestWorld.chain_for(self, npc)  # (2026-12-16) no small problem today: maybe a longer story
+		if not chain.is_empty():
+			QuestWorld.offer_chain(self, npc, chain)
+			return
 		_say(npc, "Help? No, I'm fine. Kind of you to ask, though.")
 		return
 	problem.giver_name = npc.real_name
@@ -523,6 +530,8 @@ func _fail(giver: String, why: String) -> void:
 	if a.is_empty():
 		return
 	p.asks.erase(giver)
+	if a.has("chain"):  # a quest chain's step failed: the chain is over
+		p.chains.erase(a.chain)
 	var npc := _npc_by_id(a.get("giver_id", giver))  # (a trader's contract is keyed "cargo_<id>")
 	if npc and why != "gone":
 		npc.memory.remember("let_me_down", "player", -10.0)
@@ -1177,14 +1186,9 @@ func _short_elsewhere(npc: Node) -> Dictionary:
 	if gen == null:
 		return {}
 	var region := _region(npc)
-	var at := Vector2.ZERO
-	for isl: Dictionary in gen.world.islands:
-		if isl.name == npc.island:
-			at = Vector2(isl.pos[0], isl.pos[1])
-	var near: Array = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name != npc.island)
-	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return at.distance_to(Vector2(a.pos[0], a.pos[1])) < at.distance_to(Vector2(b.pos[0], b.pos[1])))
+	var at := _island_at(npc.island)
 	var best := {}
-	for isl: Dictionary in near.slice(0, 2):
+	for isl: Dictionary in _near_islands(npc, 2):
 		var there := _region_named(isl.name)
 		if there.is_empty():
 			continue
@@ -1194,6 +1198,24 @@ func _short_elsewhere(npc: Node) -> Dictionary:
 			if pt > ph * 1.25 and (best.is_empty() or pt / ph > float(best.there) / float(best.here)):
 				best = {"good": g, "island": isl.name, "here": ph, "there": pt, "km": at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0}
 	return best
+
+
+func _island_at(island: String) -> Vector2:
+	for isl: Dictionary in _gen().world.islands:
+		if isl.name == island:
+			return Vector2(isl.pos[0], isl.pos[1])
+	return Vector2.ZERO
+
+
+## The `n` islands nearest this person's (their ships' calls; quest chains send you there).
+func _near_islands(npc: Node, n: int) -> Array:
+	var gen := _gen()
+	if gen == null:
+		return []
+	var at := _island_at(npc.island)
+	var near: Array = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name != npc.island)
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return at.distance_to(Vector2(a.pos[0], a.pos[1])) < at.distance_to(Vector2(b.pos[0], b.pos[1])))
+	return near.slice(0, n)
 
 
 ## A trader's contract (Q-trade): carry CONTRACT_UNITS of a good to an island short of it; its trader pays the price
@@ -1564,6 +1586,8 @@ func log_text() -> String:
 				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"wanted":
 				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
+			"visit", "crew", "return":  # quest chain steps: their own words
+				what = "%s: %s" % [tr(a.title), a.text]
 			"delivery":
 				what = tr("Carry %d %s to %s's trader, for %s") % [a.units, tr(goods.get(a.good, {}).get("name", a.good)).to_lower(), a.to, a.giver_name]
 			"grudge":

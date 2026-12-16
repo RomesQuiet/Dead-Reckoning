@@ -1,5 +1,6 @@
 # Next (resume note)
 
+- **2026-12-16 pass 6:** quest chains (ask people "Anything I can help with?"; 3 stories), shot types at sea (keys 1-3 aboard: round, chain, grape), saves now keep every kind of quest. Developer to PLAY: take a chain, sail, beat the crew, go back; cut a merchant's rigging with chain shot and board her. Report section 7. Open: test_naval deck check fails (see report).
 - **2026-12-16 pass 5:** animations blend (every blow and flinch used to snap), sword streaks, menus ease in, HUD text bigger and bolder, gold "!" over traders, boards and people you met who need help. Developer to PLAY: fight with a cutlass, open the Esc book, walk a town. Report section 6.
 - **2026-12-16 pass 4: trade contracts** (trader > "Any cargo to carry?"), "Prices" page in the Esc book, traders pass on price news, quest pay in the journal, HUD updates in menus. Developer to PLAY: take a contract, buy the goods, sail, deliver. Report section 5.
 - **2026-12-16 pass 3: cargo trading** (trader > "Trade cargo." with your boat near: buy 5 at a time, sail, sell where dear; the menu names the best price you have seen elsewhere) + skin that lets light through. Developer to PLAY: buy timber on one island, sell it on another.

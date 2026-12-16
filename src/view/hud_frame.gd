@@ -337,7 +337,7 @@ func _givers(cam: Camera3D, player: Node3D) -> void:
 			if int(c[0]) != day and not asked:  # (one new person a frame: each answer reads the island's folk)
 				asked = true
 				var region: Dictionary = get_tree().get_first_node_in_group("world_gen").region_of(n) if get_tree().get_first_node_in_group("world_gen") else {}
-				c = [day, not Asks.problem(n, Errands._folk(n), region, day).is_empty()]
+				c = [day, not Asks.problem(n, Errands._folk(n), region, day).is_empty() or not load("res://src/view/quest_world.gd").chain_for(Errands, n).is_empty()]
 				_has_work[n.id] = c
 			work = bool(c[1])
 		if work and not cam.is_position_behind(n.global_position):
@@ -491,7 +491,7 @@ func _attack_list(player: Node) -> void:
 	elif player._boat:
 		var reload: float = 1.0 - Naval._reload_left / Naval.RELOAD
 		if player.at_helm:
-			rows = [["attack", "Order: fire!", reload if not player.crew.is_empty() else 0.3], ["jump", "Leave the helm", 1.0], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
+			rows = [["attack", "Order: fire!", reload if not player.crew.is_empty() else 0.3], ["slot_1", tr("Shot: %s (1 round, 2 chain, 3 grape)") % tr(Naval.shot), 1.0], ["jump", "Leave the helm", 1.0], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
 		else:
 			var gun: Dictionary = player._boat.deck.gun_near(player.position)
 			rows = [["attack", "Fire the cannon", 0.3 if gun.is_empty() else 1.0 - float(gun.left) / Naval.RELOAD], ["interact", player.deck_prompt(), 1.0]]

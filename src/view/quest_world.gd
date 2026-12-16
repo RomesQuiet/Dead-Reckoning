@@ -97,9 +97,10 @@ static func on_crew_beaten(errands: Node, crew: int) -> void:
 		return
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
-		if a.kind == "wanted" and int(a.crew) == crew and a.state == "open":
+		if a.kind in ["wanted", "crew"] and int(a.crew) == crew and a.state == "open":  # (crew = a quest chain step)
 			a.state = "done"
-			errands.get_node("/root/SaveGame").announce(errands.tr("Wanted crew beaten"), errands.tr("Claim the reward at the notices of %s.") % a.board)
+			if a.kind == "wanted":
+				errands.get_node("/root/SaveGame").announce(errands.tr("Wanted crew beaten"), errands.tr("Claim the reward at the notices of %s.") % a.board)
 	if posmod(hash(["chart", crew]), 2) == 0:
 		give_map(errands, "crew%d_%d" % [crew, int(errands.get_node("/root/World").clock.minutes)], errands.tr("in the captain's sea chest"))
 
@@ -190,10 +191,10 @@ static func markers(p: Node) -> Array:
 		out.append({"name": "X", "pos": Vector3(m.x, float(m.get("y", 0.0)), m.z)})
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
-		if a.get("kind") == "delivery" and a.get("state") == "open":  # (2026-12-16) a contract: the island's dock town
+		if a.get("kind") in ["delivery", "visit"] and a.get("state") == "open":  # (2026-12-16) a contract or a chain's voyage: the island's dock town
 			for isl: Dictionary in p.get_tree().get_first_node_in_group("world_gen").world.islands:
-				if isl.name == a.to and not isl.get("towns", []).is_empty():
-					out.append({"name": p.tr("Deliver: %s") % a.to, "pos": Vector3(isl.towns[0].pos[0], 0.0, isl.towns[0].pos[1])})
+				if isl.name == a.get("to", a.get("island", "")) and not isl.get("towns", []).is_empty():
+					out.append({"name": (p.tr("Deliver: %s") if a.kind == "delivery" else p.tr("Go to: %s")) % a.get("to", a.get("island", "")), "pos": Vector3(isl.towns[0].pos[0], 0.0, isl.towns[0].pos[1])})
 		if a.get("state") == "open" and a.has("target"):
 			for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
 				if n.id == a.target and not n.dead:
@@ -318,6 +319,156 @@ static func use_fort(errands: Node, n: Node3D) -> void:
 # ---------------------------------------------------------------- once a second, from Errands
 
 static func tick(errands: Node, p: Node3D) -> void:
+	_chains_tick(errands, p)
 	_maps_tick(errands, p)
 	_hunt_tick(errands, p)
 	_forts_tick(errands, p)
+
+
+# ---------------------------------------------------------------- quest chains (2026-12-16, developer: "implement quest chains")
+## A few quest pieces in a row (data/chains.json): reach an island, beat a crew, carry goods, go back and tell the
+## giver. The running step is a normal ask in player.asks (key "chain_<giver id>", "chain" = giver id), so terms, the
+## time limit, failing, the journal, the markers and saving work as for any quest; player.chains holds where each
+## chain is ({id, giver, giver_name, step, vars}), player.chains_done who you finished one for.
+
+static var _chain_data := {}
+
+
+static func templates() -> Dictionary:
+	if _chain_data.is_empty():
+		_chain_data = preload("res://src/sim/data.gd").load_json("res://data/chains.json").get("chains", {})
+	return _chain_data
+
+
+static func fill(text: String, v: Dictionary) -> String:
+	for k: String in v:
+		text = text.replace("{%s}" % k, str(v[k]))
+	return text
+
+
+## The chain this person could start, filled in from today's world, or {}. One person in three has one (by their id,
+## no random draws); never one you're doing or did for them.
+static func chain_for(errands: Node, npc: Node) -> Dictionary:
+	var p: Node = errands._player()
+	if p == null or posmod(hash([npc.id, "chain"]), 3) != 0 or npc.id in p.chains_done or p.chains.has(npc.id):
+		return {}
+	var ids: Array = templates().keys()
+	ids.sort()
+	var id: String = ids[posmod(hash([npc.id, "which"]), ids.size())]
+	var t: Dictionary = templates()[id]
+	var v := {"giver": npc.real_name, "kin": ["brother", "sister", "son", "daughter"][posmod(hash([npc.id, "kin"]), 4)]}
+	if "good" in t.needs:
+		var s: Dictionary = errands._short_elsewhere(npc)
+		if s.is_empty():
+			return {}
+		v["island"] = s.island
+		v["good_id"] = s.good
+		v["good"] = String(errands.goods[s.good].name).to_lower()
+	else:
+		var near: Array = errands._near_islands(npc, 2)
+		if near.is_empty():
+			return {}
+		v["island"] = near[posmod(hash([npc.id, "where"]), near.size())].name
+	if "crew" in t.needs:
+		var posters: Array = errands._gen().board_posters(v.island).filter(func(c: Dictionary) -> bool: return c.has("id"))
+		if posters.is_empty():
+			return {}
+		var c: Dictionary = posters[posmod(hash([npc.id, "crew"]), posters.size())]
+		v["crew"] = String(c.name).capitalize()
+		v["crew_id"] = int(c.id)
+	return {"id": id, "giver": npc.id, "giver_name": npc.real_name, "step": 0, "vars": v}
+
+
+static func offer_chain(errands: Node, npc: Node, chain: Dictionary) -> void:
+	var t: Dictionary = templates()[chain.id]
+	errands._box().menu("%s:  %s" % [npc.display_name, errands.tr(fill(t.offer, chain.vars))] + "\n" + errands.tr("A quest in %d parts. Reward: %d coins.") % [t.steps.size(), int(t.reward)], [
+		{"text": "I'll do it.", "call": func() -> void:
+			errands._box().close()
+			start_chain(errands, chain)},
+		{"text": "Not now.", "call": errands._box().close}], npc)
+
+
+static func start_chain(errands: Node, chain: Dictionary) -> void:
+	var p: Node = errands._player()
+	p.chains[chain.giver] = chain
+	errands.get_node("/root/SaveGame").announce(errands.tr("New quest: %s") % errands.tr(templates()[chain.id].title), fill(templates()[chain.id].steps[0].text, chain.vars))
+	_make_step(errands, chain)
+
+
+## The chain's current step as an ask.
+static func _make_step(errands: Node, chain: Dictionary) -> void:
+	var p: Node = errands._player()
+	var t: Dictionary = templates()[chain.id]
+	var step: Dictionary = t.steps[int(chain.step)]
+	var v: Dictionary = chain.vars
+	var a := {"kind": step.kind, "chain": chain.giver, "giver_id": chain.giver, "giver_name": chain.giver_name, "state": "open",
+		"title": t.title, "text": fill(step.text, v)}
+	if step.has("days"):
+		a.deadline = errands.get_node("/root/World").clock.minutes + float(step.days) * 1440.0
+	match step.kind:
+		"visit":
+			a.island = v.island
+		"crew":
+			a.crew = int(v.crew_id)
+			a.target_name = v.crew
+		"delivery":
+			a.merge({"good": v.good_id, "units": 10, "to": v.island, "pay": 0})
+		"return":
+			a.target = chain.giver  # (the map and the HUD mark the giver; no other rule reads a "return" target)
+			a.target_name = chain.giver_name
+	p.asks["chain_" + chain.giver] = a
+
+
+## Once a second (tick): a step done moves the chain on. visit = you're on the island; crew = beaten (on_crew_beaten);
+## delivery = handed in (_deliver removed the ask); return = told (chain_done). A failed step drops the chain (_fail).
+static func _chains_tick(errands: Node, p: Node3D) -> void:
+	for giver: String in p.chains.keys():
+		var key := "chain_" + giver
+		var a: Dictionary = p.asks.get(key, {})
+		if a.is_empty():
+			_next_step(errands, giver)
+		elif a.kind == "visit" and _on_island(errands, p, a.island):
+			_next_step(errands, giver)
+		elif a.kind == "crew" and a.state == "done":
+			_next_step(errands, giver)
+
+
+static func _on_island(errands: Node, p: Node3D, island: String) -> bool:
+	for isl: Dictionary in errands._gen().world.islands:
+		if isl.name == island:
+			return Vector2(p.global_position.x - isl.pos[0], p.global_position.z - isl.pos[1]).length() < float(isl.radius)
+	return false
+
+
+static func _next_step(errands: Node, giver: String) -> void:
+	var p: Node = errands._player()
+	var chain: Dictionary = p.chains[giver]
+	var t: Dictionary = templates()[chain.id]
+	var done: Dictionary = t.steps[int(chain.step)]
+	p.asks.erase("chain_" + giver)
+	if done.has("after"):
+		errands.get_node("/root/SaveGame").announce(errands.tr(t.title), fill(done.after, chain.vars))
+	chain.step = int(chain.step) + 1
+	if int(chain.step) >= t.steps.size():
+		p.chains.erase(giver)
+		return
+	_make_step(errands, chain)
+
+
+## The last step: you tell the giver. The reward, their gratitude, and the chain is done.
+static func chain_done(errands: Node, npc: Node) -> void:
+	var p: Node = errands._player()
+	var chain: Dictionary = p.chains.get(npc.id, {})
+	if chain.is_empty():
+		return
+	var t: Dictionary = templates()[chain.id]
+	p.asks.erase("chain_" + npc.id)
+	p.chains.erase(npc.id)
+	p.chains_done.append(npc.id)
+	p.coins += int(t.reward)
+	npc.coins = maxf(npc.coins - float(t.reward) * 0.2, 0.0)  # (they give what they can; the rest is their island's thanks)
+	npc.memory.remember("helped_me", "player", 25.0)
+	p.gain_xp("favour")
+	p.gain_xp("favour")
+	errands._box().close()
+	success(errands, errands.tr("Quest done: %s") % errands.tr(t.title), errands.tr("%s thanks you. %d coins.") % [chain.giver_name, int(t.reward)])

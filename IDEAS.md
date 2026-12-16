@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-16 (developer): "Implement quest chains. Don't forget anything. Also enhance sea combat."** ✅ quest chains (3 stories, data-driven steps), shot types (round, chain, grape), save keeps every quest kind; ROADMAP Q9, PROJECT_SPEC decision log, ASSETS row added. Open: more chain stories, the old deck-standing test.
+
 - **2026-12-16 (developer): "enhance the quest system; the people's animations, the player's especially combat, and menu; the UI with contrast and better drawings."** ✅ animation blend bug fixed (every one-shot snapped), sword streaks, menu fades, HUD contrast, "!" quest-giver markers. Open: new animations need a new pack (the free UAL has one sword swing), quest chains/story.
 
 - **2026-12-16 (developer): "Fix the open things. Enhance the quest system."** ✅ trade contracts (a new quest kind), quest pay in the journal, price news from traders, Prices page, HUD live in menus. ⏸ more goods (needs a producer role: farmers/fishers would leave food), far rock slab (needs a window).

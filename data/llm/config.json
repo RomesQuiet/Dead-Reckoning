@@ -39,7 +39,8 @@
 		"insulted": "The player insulted you.",
 		"apologized": "The player said sorry for how they treated you.",
 		"joined_crew": "The player joined your crew.",
-		"thanked": "The player thanked you politely."
+		"thanked": "The player thanked you politely.",
+		"helped_me": "The player did a long, hard task for you and saw it through."
 	},
 	"sampling": {
 		"temperature": 0.7,

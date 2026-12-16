@@ -60,6 +60,39 @@ func run() -> void:
 	await wait(120)
 	check(player.bounty.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0) > bounty0, "firing on a lawful ship is a crime: there's a price on you")
 	check(get_tree_balls() == 0, "...and spent cannonballs are gone (hit or splashed)")
+	# (2026-12-16) Shot types: chain cuts the rigging (she lies still, then gets under way), grape thins the crew.
+	m.hull = m.HULL  # (the broadsides above beat her down: a ship that struck stays still on purpose)
+	var chain: Node3D = Cannonball.new()
+	chain.kind = "chain"
+	chain.shooter = boat
+	root.add_child(chain)
+	chain._shot_effect(m)
+	check(m._held_at >= 0.0 and m.has_meta("dismasted_until"), "chain shot: her rigging is cut, she lies still")
+	m.set_meta("dismasted_until", 0)
+	await wait(2)
+	check(not m.has_meta("dismasted_until") and m._held_at < 0.0, "...and she gets under way again when the time is up")
+	var grape: Node3D = Cannonball.new()
+	grape.kind = "grape"
+	grape.shooter = boat
+	root.add_child(grape)
+	var boat_was: Vector3 = boat.global_position
+	boat.global_position = m.global_position + Vector3(40, 0, 0)
+	grape._shot_effect(m)
+	boat.global_position = boat_was
+	check(int(m.get_meta("grape_lost", 0)) == mini(1, maxi(m.crew_size() - 1, 0)), "grape shot at close range: one of her crew fewer to fight (crew %d)" % m.crew_size())
+	chain.queue_free()
+	grape.queue_free()
+	naval.shot = "chain"
+	naval._guns_left = [0.0, 0.0]
+	naval.player_fire(player, m.global_position + Vector3.UP * 0.8)
+	check(root.find_children("*", "Node3D", true, false).any(func(n: Node) -> bool: return n.get_script() == Cannonball and n.kind == "chain" and n.damage < int(12.0 * float(boat.gun_damage))),
+		"loaded with chain: the balls are chain shot and hole the hull less")
+	naval.shot = "round"
+	await wait(120)
+	m.remove_meta("dismasted_until")  # (leave her as the checks below expect: sailing, whole, her full crew)
+	m.remove_meta("grape_lost")
+	m.hold_still(false)
+	m.hull = m.HULL
 	# Beaten, it strikes its colours and stops.
 	m.hull = m.HULL * 0.5  # (however many balls hit: now beat it down past 40%)
 	m.hit(10, true)
