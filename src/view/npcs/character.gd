@@ -867,6 +867,8 @@ func _in_hand() -> String:
 ## Plans a route (cached; re-planned when the target moves, the route runs out, or we stop making progress).
 static var _plans_this_frame := 0
 static var _plan_frame := -1
+static var _plan_us := 0
+const PLAN_US := 4000  ## (2026-12-17 stutter pass) route planning time per physics frame, everyone together
 var _route := PackedVector2Array()
 var _route_goal := Vector2(INF, INF)
 var _route_age := 0.0
@@ -905,10 +907,13 @@ func _toward(target: Vector3) -> Vector3:
 		if frame != _plan_frame:
 			_plan_frame = frame
 			_plans_this_frame = 0
-		if _plans_this_frame >= 2:  # a few plans per frame at most; keep the old route meanwhile
+			_plan_us = 0
+		if _plans_this_frame >= 2 or _plan_us > PLAN_US:  # a few plans per frame at most (and 4 ms); keep the old route meanwhile
 			return _follow(here) if not _route.is_empty() else direct
 		_plans_this_frame += 1
+		var t0 := Time.get_ticks_usec()
 		_route = Pathing.find(here, goal, _is_blocked_shared)
+		_plan_us += Time.get_ticks_usec() - t0
 		_route_goal = goal
 		_route_age = 0.0
 		var end := _route[_route.size() - 1] if not _route.is_empty() else here
@@ -985,7 +990,7 @@ func _is_blocked_shared(p: Vector2) -> bool:
 	if WalkMap.on_grid(p):
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		if gen != null and gen.terrain != null and gen.terrain.terrain != null and gen.terrain.terrain.height_fast(p.x, p.y) > -0.4:
-			return _walk_map().blocked(p, Time.get_ticks_msec() / 1000.0, _is_blocked)
+			return _walk_map().blocked(p, Time.get_ticks_msec() / 1000.0, _is_blocked, true)
 	var now := Time.get_ticks_msec()
 	var nodes := get_tree().get_node_count()
 	if nodes != _block_nodes or now - _block_since > BLOCK_MEMORY * 1000.0:

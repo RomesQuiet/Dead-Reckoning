@@ -142,6 +142,15 @@ func run() -> void:
 					var a2: Vector3 = h.global_transform * Vector3(-1.7, 0, 0)
 					at = Vector2(f2.x, f2.z)
 					look = Vector2(a2.x, a2.z)
+		if s[0] == "fountain":  # close to the fountain nearest the square
+			gen.stream_props(tp, 100000)
+			await wait(30)
+			var ws: Array = gen.find_children("Water", "MeshInstance3D", true, false).filter(func(w: Node3D) -> bool: return w.is_inside_tree())
+			ws.sort_custom(func(a: Node3D, b: Node3D) -> bool: return Vector2(a.global_position.x, a.global_position.z).distance_to(tp) < Vector2(b.global_position.x, b.global_position.z).distance_to(tp))
+			if not ws.is_empty():
+				var fw: Vector3 = (ws[0] as Node3D).global_position
+				at = Vector2(fw.x + 4.2, fw.z + 3.0)
+				look = Vector2(fw.x, fw.z)
 		if s[0] == "market":  # in front of the stall nearest the square
 			gen.stream_props(tp, 100000)
 			await wait(30)
@@ -241,7 +250,8 @@ func run() -> void:
 				var c2: Color = root.get_texture().get_image().get_pixelv(pp)
 				g3.visible = true
 				if absf(c2.v - base_c.v) > 0.08:
-					print("PICK ", gen.get_path_to(m), " ", m.get_class(), " -> ", c2)
+					var mm := m as MeshInstance3D
+					print("PICK ", gen.get_path_to(m), " ", m.get_class(), " -> ", c2, " aabb ", mm.get_aabb() if mm else AABB(), " pos ", mm.position if mm else Vector3(), " surfaces ", mm.mesh.get_surface_count() if mm and mm.mesh else 0, " mat ", (mm.mesh.surface_get_material(0) if mm and mm.mesh else null), " ", (mm.mesh.surface_get_material(0).get_shader_parameter("tint") if mm and mm.mesh and mm.mesh.surface_get_material(0) is ShaderMaterial else ""), " override ", mm.material_override if mm else null, " cast ", mm.cast_shadow if mm else -1, " vis ", mm.visibility_range_end if mm else 0.0)
 		RenderingServer.force_draw()
 		root.get_texture().get_image().save_png(prefix + "_" + str(s[0]) + ".png")
 		print("shot ", s[0], " at ", at)

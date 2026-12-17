@@ -13,6 +13,9 @@ const MAX_TILES := 4000  ## tiles kept (~2.9 MB); beyond it the store starts ove
 const UNKNOWN := 0
 const FREE := 1
 const SOLID := 2
+const PROBES_PER_FRAME := 120  ## new cells asked per physics frame, everyone together
+static var _budget_frame := -1
+static var _budget_used := 0
 
 var _tiles := {}  ## Vector2i tile -> PackedByteArray (TILE_CELLS^2)
 var _born := {}  ## Vector2i tile -> seconds when it was started
@@ -31,7 +34,7 @@ static func on_grid(p: Vector2) -> bool:
 
 
 ## Is the cell at `p` solid? Asks `probe` (Callable(Vector2) -> bool) only the first time, or after the tile was forgotten.
-func blocked(p: Vector2, now: float, probe: Callable) -> bool:
+func blocked(p: Vector2, now: float, probe: Callable, budgeted := false) -> bool:
 	var c := cell_of(p)
 	var t := Vector2i(floori(float(c.x) / TILE_CELLS), floori(float(c.y) / TILE_CELLS))
 	var cells: PackedByteArray
@@ -48,6 +51,13 @@ func blocked(p: Vector2, now: float, probe: Callable) -> bool:
 	var i := (c.y - t.y * TILE_CELLS) * TILE_CELLS + (c.x - t.x * TILE_CELLS)
 	var v := cells[i]
 	if v == UNKNOWN:
+		var frame := Engine.get_physics_frames()  # (2026-12-17 stutter pass: a burst of new routes asked hundreds a frame)
+		if frame != _budget_frame:
+			_budget_frame = frame
+			_budget_used = 0
+		if budgeted and _budget_used >= PROBES_PER_FRAME:
+			return false  # not asked yet: open for now, not stored (asked next frame; a walker who meets a wall re-plans)
+		_budget_used += 1
 		asked += 1
 		v = SOLID if probe.call(Vector2(c.x * CELL, c.y * CELL)) else FREE
 		cells[i] = v  # (PackedByteArray is a value in a variable: write it back into the store)

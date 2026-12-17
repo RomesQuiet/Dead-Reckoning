@@ -109,15 +109,11 @@ const HouseStyle := preload("res://src/view/house_style.gd")
 const SiteStyle := preload("res://src/view/site_style.gd")
 
 
-## A lantern by the door and two windows a storey on the street side (they glow after dark).
+## A lantern by the door (it glows after dark). (Its two flat "windows" a storey stuck on the front wall went
+## 2026-12-17: the facade has real windows with their own glow, and these floated over walls with none.)
 func _lights(body: Node3D, p: Dictionary) -> void:
 	var half := Vector3(p.size[0], p.size[1], p.size[2]) / 2.0
 	SkyView.pane(body, Vector3(0.22, 0.3, 0.18), Vector3(DOOR.x / 2.0 + 0.35, 2.25, half.z + 0.1), true)
-	for f in maxi(int(p.get("floors", 1)), 1):
-		var storey: Node3D = body if f == 0 else body.get_node_or_null("Storey%d" % f)
-		for side in [-1, 1]:
-			if storey:
-				SkyView.pane(storey, Vector3(0.9, 1.0, 0.06), Vector3(side * (DOOR.x / 2.0 + half.x) / 2.0, FLOOR_H * f + 1.6, half.z + 0.02))
 
 
 ## Barrels, crates and the like beside a house's front corners (data/assets.json "deco_house"), from its name: the
@@ -188,7 +184,7 @@ func _house(p: Dictionary) -> void:
 			var fm := ArrayMesh.new()
 			var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
 			var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
-				"paint": _material(paint, "Planks037A"), "glass": _material("#2a3038", "Glass"), "iron": _material("#2e2a26"),
+				"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
 				"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe")}
 			for s: String in mats:
 				if arr.has(s) and not (arr[s] as Array).is_empty():
@@ -197,7 +193,7 @@ func _house(p: Dictionary) -> void:
 			for pane: Array in arr.get("panes", []):  # what glows at night behind each window (sky.gd)
 				var nrm: Vector3 = pane[1]
 				var sz := Vector3(float(pane[2]), float(pane[3]), 0.03) if absf(nrm.z) > 0.5 else Vector3(0.03, float(pane[3]), float(pane[2]))
-				SkyView.pane(holder, sz * 0.95, pane[0])
+				SkyView.pane(holder, sz * 0.95, pane[0], false, true)
 			var fi := MeshInstance3D.new()
 			fi.name = "Facade"
 			_masonry_tag(fi, p, f, wall, mats["wall"])
@@ -757,7 +753,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	var wp := {"name": String(p.name) + "_wing", "size": [ws.x, ws.y, ws.z], "floors": fl, "roof_style": p.get("roof_style", "pitched"), "nodoor": true, "kind": "cottage"}
 	var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
 	var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
-		"paint": _material(paint, "Planks037A"), "glass": _material("#2a3038", "Glass"), "iron": _material("#2e2a26"),
+		"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
 		"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe")}
 	for f in fl:
 		var arr: Dictionary = Facade.arrays(wp, WALL, FLOOR_H, DOOR, f)
@@ -774,7 +770,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 		for pane: Array in arr.get("panes", []):
 			var nrm: Vector3 = pane[1]
 			var sz := Vector3(float(pane[2]), float(pane[3]), 0.03) if absf(nrm.z) > 0.5 else Vector3(0.03, float(pane[3]), float(pane[2]))
-			SkyView.pane(holder, sz * 0.95, pane[0])
+			SkyView.pane(holder, sz * 0.95, pane[0], false, true)
 	_box(holder, Vector3(ws.x - WALL, 0.1, ws.z - WALL), Vector3(0, 0.05, 0), "#7a5a3a", false)  # a floor (seen through the windows)
 	_box(holder, Vector3(ws.x - WALL, 0.1, ws.z - WALL), Vector3(0, ws.y - 0.05, 0), p.color, false, "Plaster")  # a ceiling
 	_box(holder, Vector3(ws.x + 0.1, 1.6, ws.z + 0.1), Vector3(0, -0.8, 0), "#7d7466", false, "Stone")  # its foot, into the ground
@@ -823,3 +819,15 @@ func _masonry_tag(fi: MeshInstance3D, p: Dictionary, f: int, wall: String, mat: 
 	if RELIEF_OF.has(wall):
 		fi.set_meta("masonry", [p, f, RELIEF_OF[wall], mat, _material("#9a9286", "Stone")])
 		fi.add_to_group("masonry_wall")
+
+
+static var _glass_mat: ShaderMaterial
+
+
+## Window glass in the facades' real window holes (glass.gdshader): you see in, the sky is mirrored in it.
+## (House_style's small glazed boxes on solid walls keep the dark glossy prop glass: there is no room behind them.)
+static func _real_glass() -> ShaderMaterial:
+	if _glass_mat == null:
+		_glass_mat = ShaderMaterial.new()
+		_glass_mat.shader = load("res://src/view/glass.gdshader")
+	return _glass_mat

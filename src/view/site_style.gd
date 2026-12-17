@@ -176,17 +176,7 @@ static func fountain(b: Node3D, body: Node3D) -> void:
 		b._box(holder, Vector3(side + 0.05, 0.7, 0.35), Vector3(0, 0.35, 0), "#9a9286", false, "Stone")
 		b._box(holder, Vector3(side + 0.25, 0.12, 0.55), Vector3(0, 0.76, 0.02), "#b0a898", false, "Stone")  # the rim
 	b._box(body, Vector3(r * 2.0, 0.2, r * 2.0), Vector3(0, 0.1, 0), "#7d7466", false, "Stone")  # basin floor
-	var water := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = r - 0.15
-	disc.bottom_radius = r - 0.15
-	disc.height = 0.04
-	disc.radial_segments = 8
-	water.mesh = disc
-	water.position.y = 0.55
-	water.rotation.y = PI / 8.0
-	water.material_override = b._material("#1f4a52", "Glass")
-	body.add_child(water)
+	_pool(body, r - 0.15, 0.55, 1.15, 8, PI / 8.0)  # the basin's water (the spill from the bowl lands 1.15 m out)
 	b._box(body, Vector3(0.55, 1.5, 0.55), Vector3(0, 0.95, 0), "#9a9286", false, "Stone")  # the pillar
 	var bowl := MeshInstance3D.new()
 	var cup := CylinderMesh.new()
@@ -199,6 +189,9 @@ static func fountain(b: Node3D, body: Node3D) -> void:
 	bowl.material_override = b._material("#a8a090", "Stone")
 	body.add_child(bowl)
 	b._box(body, Vector3(0.22, 0.5, 0.22), Vector3(0, 2.15, 0), "#9a9286", false, "Stone")  # the spout
+	_pool(body, 0.8, 1.985, 0.3, 12, 0.0)  # the bowl's water, brim-full over its solid top (the jet falls back into its middle)
+	_sheet(body)
+	_falls(body)
 	var col := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = r + 0.2
@@ -206,3 +199,108 @@ static func fountain(b: Node3D, body: Node3D) -> void:
 	col.shape = shape
 	col.position.y = 0.41
 	body.add_child(col)
+
+
+## A fountain's water surface: a flat disc at `y`, fountain_water.gdshader (see through, rings from `land`, foam).
+static func _pool(body: Node3D, radius: float, y: float, land: float, sides: int, turn: float) -> void:
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.02
+	disc.radial_segments = sides
+	disc.rings = 1
+	var water := MeshInstance3D.new()
+	water.name = "Water"  # (named: the box merger leaves it alone)
+	water.mesh = disc
+	water.position.y = y
+	water.rotation.y = turn
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://src/view/fountain_water.gdshader")
+	mat.set_shader_parameter("land", land)
+	water.material_override = mat
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(water, true)
+
+
+## The water that moves: a jet up out of the spout falling back into the bowl, and a sheet spilling all round the bowl's
+## lip into the basin. GPU particles (drops under gravity), drawn within 70 m.
+static func _falls(body: Node3D) -> void:
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.035, 0.035)
+	var dm := StandardMaterial3D.new()
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	dm.vertex_color_use_as_albedo = true
+	dm.albedo_color = Color(0.9, 0.95, 1.0, 0.5)
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # (lit drops facing the camera came out dark: water drops glint)
+	drop.material = dm
+	for spill in [false, true]:
+		var pm := ParticleProcessMaterial.new()
+		pm.gravity = Vector3(0, -9.8, 0)
+		if spill:  # over the whole lip, outward
+			pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+			pm.emission_ring_axis = Vector3.UP
+			pm.emission_ring_radius = 0.86
+			pm.emission_ring_inner_radius = 0.82
+			pm.emission_ring_height = 0.01
+			pm.direction = Vector3(0, -1, 0)
+			pm.spread = 5.0
+			pm.initial_velocity_min = 0.0
+			pm.initial_velocity_max = 0.1
+			pm.radial_velocity_min = 0.45
+			pm.radial_velocity_max = 0.6
+		else:  # straight up out of the spout, opening a little
+			pm.direction = Vector3.UP
+			pm.spread = 7.0
+			pm.initial_velocity_min = 2.6
+			pm.initial_velocity_max = 2.9
+		pm.scale_min = 0.6
+		pm.scale_max = 1.3
+		var fade := Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 0.9))
+		fade.set_color(1, Color(1, 1, 1, 0.5))
+		var ramp := GradientTexture1D.new()
+		ramp.gradient = fade
+		pm.color_ramp = ramp
+		var gp := GPUParticles3D.new()
+		gp.name = "Spill" if spill else "Jet"
+		gp.process_material = pm
+		gp.draw_pass_1 = drop
+		gp.amount = 420 if spill else 260  # (the spill's drops are its spray: the sheet itself is _sheet)
+		gp.lifetime = 0.62 if spill else 0.72
+		gp.position = Vector3(0, 2.0 if spill else 2.42, 0)
+		gp.visibility_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 3, 4))
+		gp.visibility_range_end = 70.0
+		gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(gp, true)
+
+
+## The sheet spilling over the bowl's whole lip: a curtain along the path water falls (out 0.5 m/s, down under gravity)
+## from the lip (0.86 m out, 2.0 m up) to the basin's water (0.57 m up), fountain_fall.gdshader streaming down it.
+static func _sheet(body: Node3D) -> void:
+	const AROUND := 40
+	const DOWN := 10
+	var t_end := sqrt((2.0 - 0.57) / 4.9)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in AROUND:
+		for j in DOWN:
+			var quad: Array = []
+			for c: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
+				var a := TAU * float(c.x) / AROUND
+				var t := t_end * float(c.y) / DOWN
+				var r := 0.86 + 0.5 * t
+				quad.append([Vector3(sin(a) * r, 2.0 - 4.9 * t * t, cos(a) * r), Vector2(float(c.x) / AROUND, float(c.y) / DOWN), Vector3(sin(a), 0.0, cos(a))])
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(quad[k][1])
+				st.set_normal(quad[k][2])
+				st.add_vertex(quad[k][0])
+	var mi := MeshInstance3D.new()
+	mi.name = "Sheet"
+	mi.mesh = st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://src/view/fountain_fall.gdshader")
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 90.0
+	body.add_child(mi, true)

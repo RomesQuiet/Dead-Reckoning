@@ -201,9 +201,18 @@ func build_seed(seed: int) -> void:
 		_set_active(npc, false)  # wakes up once the ground under them is built
 	if generate_start:
 		_place_at_start()
-	var loading := get_node_or_null("/root/Loading")
-	if loading:
-		loading.done()
+	if DisplayServer.get_name() == "headless":  # (nothing is drawn: no shaders to compile)
+		var loading := get_node_or_null("/root/Loading")
+		if loading:
+			loading.done()
+	else:  # compile every shader now, behind the loading screen (it says done once it has: shader_warmup.gd)
+		# ...and run one minute of the world's day now too: the first step compiles the C# simulation (Ledger, Living,
+		# Factions, Order, Market), which was a 100-170 ms stall 15 s into play (2026-12-17 stutter pass)
+		_living_minutes = World.clock.minutes - 1.0
+		live(false)
+		var warm := preload("res://src/view/shader_warmup.gd").new()
+		warm.name = "ShaderWarmup"
+		add_child(warm)
 
 
 ## Towns are built round you, not everywhere (2026-12-06 performance pass): a city world had 13,500 buildings =
@@ -255,7 +264,7 @@ func _build_props(props: Array) -> Array:
 		add_child(n)
 		made.append(n)
 		for m: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
-			var small := m is MeshInstance3D and m.material_override != SkyView.glass() and (m.global_transform * m.get_aabb()).get_longest_axis_size() < SMALL_PROP
+			var small := m is MeshInstance3D and m.material_override != SkyView.glass() and m.material_override != SkyView.window_glow() and (m.global_transform * m.get_aabb()).get_longest_axis_size() < SMALL_PROP
 			var parent := str(m.get_parent().name)
 			var indoors := parent.begins_with("Bed") or parent.begins_with("Chest") or parent.begins_with("Inside")
 			m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else LANDMARK_RANGE if str(n.name).begins_with("Marine") else DETAIL_RANGE if m.has_meta("fine") else PROP_RANGE

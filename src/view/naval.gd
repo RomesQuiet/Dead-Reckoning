@@ -16,6 +16,7 @@ const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const ShipModel := preload("res://src/view/ship_model.gd")
 const Order := preload("res://src/sim/order.gd")
 const BALL_SPEED := 35.0  ## m/s, level
+const SCATTER := 0.05  ## an enemy gun's miss, a share of the range (yours go where you aim)
 const RELOAD := 3.0  ## seconds between your broadsides
 const SHOTS := ["round", "chain", "grape"]  ## (2026-12-16) what your guns are loaded with: keys 1-3 aboard (player.gd)
 const SHOT_DAMAGE := {"round": 1.0, "chain": 0.45, "grape": 0.3}  ## of a round shot's hole in the hull
@@ -69,6 +70,9 @@ func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int
 		var start: Vector3 = from.global_position + side.normalized() * 2.0 + Vector3.UP * 1.5 + along * (k - (count - 1) / 2.0) * 1.5
 		b.global_position = start
 		var aim_at: Vector3 = target.global_position + Vector3.UP * 0.8 + along * (k - (count - 1) / 2.0) * 1.2
+		if not by_player:  # (2026-12-17) their gunners miss more the further off you are: about 1 m in 20
+			var off := Vector2(aim_at.x - start.x, aim_at.z - start.z).length() * SCATTER
+			aim_at += Vector3(randf_range(-off, off), randf_range(-0.3, 0.6) * off, randf_range(-off, off))
 		if target.has_method("lead"):  # where it will be when the ball gets there (ships move)
 			aim_at += target.lead() * (Vector2(aim_at.x - start.x, aim_at.z - start.z).length() / BALL_SPEED)
 		b.velocity = Cannonball.aim(start, aim_at, BALL_SPEED)
@@ -688,3 +692,35 @@ func _rerig() -> void:
 			h.remove_meta("dismasted_until")
 			if not boarding(h) and not (h.has_method("disabled") and h.disabled()) and not (h.has_method("surrendered") and h.surrendered()):
 				h.hold_still(false)
+
+
+## How an enemy ship sails in a fight (2026-12-17, developer: "enhance and fix the in-ocean fighting"): she turns at
+## her own rate (the bigger, the slower), closes in, then lies broadside on and circles you at gun range (which way:
+## from her name), easing in or out to it. Returns whether her guns bear: you are in range and off her side, where
+## the guns are (ships used to slide straight at you bow first and fire out of the bow). Her way is left in meta "way"
+## (for lead()).
+const TURN := 0.45  ## radians a second a small ship turns
+const BEAR := 0.6  ## the guns bear within ~53 degrees of straight out over her side
+
+
+func sail_at(ship: Node3D, target: Vector3, speed: float, fire_range: float, hit_r: float, delta: float) -> bool:
+	var want := target - ship.global_position
+	want.y = 0.0
+	var dist := want.length()
+	var to := want / maxf(dist, 0.01)
+	var fwd := -ship.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else to
+	var head := to
+	if dist < fire_range + hit_r + 20.0:
+		var circle := 1.0 if posmod(hash(String(ship.name)), 2) == 0 else -1.0
+		head = (to.cross(Vector3.UP) * circle + to * clampf((dist - (fire_range * 0.7 + hit_r)) / 25.0, -0.6, 0.6)).normalized()
+	if ship.has_method("_clear_way"):
+		head = ship._clear_way(head)
+	var rate := TURN / sqrt(maxf(hit_r / 8.0, 1.0))
+	fwd = fwd.rotated(Vector3.UP, clampf(fwd.signed_angle_to(head, Vector3.UP), -rate * delta, rate * delta))
+	var way := speed * (0.75 if dist < fire_range + hit_r else 1.0)
+	ship.global_position += fwd * way * delta
+	ship.look_at(ship.global_position + fwd, Vector3.UP)
+	ship.set_meta("way", fwd * way)
+	return dist < fire_range + hit_r and absf(fwd.dot(to)) < BEAR

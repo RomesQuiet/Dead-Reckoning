@@ -113,7 +113,10 @@ func run() -> void:
 	var m2: Node3D = _merchant("naval_ship2")
 	boat.global_position = m2.global_position + Vector3(6, 0, 0)
 	check(naval.board(player) and not naval.fight.is_empty() and player._boat == null, "board a ship that hasn't struck: you're on its deck, its crew of %d against you" % naval.fight.get("crew", []).size())
-	await wait(60)
+	for settle in 180:  # (the leap across takes a moment since boarding became a jump: land on the deck first)
+		if player.is_on_floor():
+			break
+		await wait(1)
 	check(player.is_on_floor() and player.global_position.y > 0.3, "you stand on the deck, not in the sea (physics, y=%.2f)" % player.global_position.y)
 	var arrive_before: float = ship2.arrive
 	player.global_position = boat.global_position + Vector3(0, 0, 25)  # jump ship: you give up

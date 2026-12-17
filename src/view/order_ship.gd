@@ -154,15 +154,10 @@ func _physics_process(delta: float) -> void:
 	if not _engaged:
 		_place(false)
 		return
-	var want := boat.global_position - global_position
-	want.y = 0.0
-	if want.length() > 18.0 + _hit_r:
-		var dir := _clear_way(want.normalized())
-		global_position += dir * CHASE_SPEED * float(_cls.speed) * delta
-		look_at(global_position + dir, Vector3.UP)
+	var bears: bool = get_node("/root/Naval").sail_at(self, boat.global_position, CHASE_SPEED * float(_cls.speed), FIRE_RANGE, _hit_r, delta)
 	global_position.y = WATER_Y
 	_fire_left -= delta
-	if want.length() < FIRE_RANGE + _hit_r and _fire_left <= 0.0 and int(_cls.guns) > 0:
+	if bears and _fire_left <= 0.0 and int(_cls.guns) > 0:
 		_fire_left = FIRE_EVERY
 		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
 
@@ -232,7 +227,7 @@ func _clear_way(want: Vector3) -> Vector3:
 
 
 func lead() -> Vector3:
-	return -global_basis.z * CHASE_SPEED * float(_cls.speed) if _engaged else Vector3.ZERO
+	return get_meta("way", Vector3.ZERO) if _engaged else Vector3.ZERO
 
 
 func hit_radius() -> float:

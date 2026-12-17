@@ -97,15 +97,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if _still or hull <= HULL * DISABLED:
 		return  # crippled or grappled: dead in the water
-	var to := boat.global_position - global_position
-	to.y = 0.0
-	if to.length() > 12.0:  # close in, don't ram
-		_heading = _clear_way(to.normalized())
-		global_position += _heading * float(config.speed) * delta
+	# (2026-12-17) she sails at you like a ship: broadside on at gun range, firing when her side bears (Naval.sail_at)
+	var bears: bool = get_node("/root/Naval").sail_at(self, boat.global_position, float(config.speed), float(config.fire_range), hit_radius(), delta)
+	_heading = -global_basis.z
 	global_position.y = WATER_Y
-	look_at(global_position + _heading, Vector3.UP)
 	_fire_left -= delta
-	if to.length() < float(config.fire_range) and _fire_left <= 0.0:
+	if bears and _fire_left <= 0.0:
 		_fire_left = float(config.fire_every)
 		get_node("/root/Naval").fire(self, boat, int(config.damage), false)  # real cannonballs: they can miss (ADR-002)
 		get_node("/root/SaveGame").say(tr("Cannon fire! The navy is shooting at you."))

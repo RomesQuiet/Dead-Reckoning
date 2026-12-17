@@ -11,6 +11,7 @@ const CLOUDS := 70
 const CLOUD_SPAN := 3600.0  ## clouds wrap round you in a square this wide
 
 static var _glass: StandardMaterial3D
+static var _window: StandardMaterial3D
 
 var data: Dictionary = Data.load_json("res://data/sky.json")
 var force_weather := ""  ## tests and cheats
@@ -53,13 +54,25 @@ static func glass() -> StandardMaterial3D:
 	return _glass
 
 
+## The warm light behind a window after dark (2026-12-17): see-through by day, so real glass shows the room.
+static func window_glow() -> StandardMaterial3D:
+	if _window == null:
+		_window = StandardMaterial3D.new()
+		_window.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_window.albedo_color = Color(1.0, 0.78, 0.38, 0.0)
+		_window.emission_enabled = true
+		_window.emission = Color(1.0, 0.78, 0.38)
+		_window.emission_energy_multiplier = 0.0
+	return _window
+
+
 ## A glowing pane or lantern as a child of `parent`; `lamp` ones can also throw real light near you.
-static func pane(parent: Node3D, size: Vector3, at: Vector3, lamp := false) -> MeshInstance3D:
+static func pane(parent: Node3D, size: Vector3, at: Vector3, lamp := false, window := false) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = glass()
+	mi.material_override = window_glow() if window else glass()
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if lamp:
@@ -336,6 +349,9 @@ func apply(now: bool) -> void:
 	rain_now = lerpf(rain_now, (0.6 + 0.4 * clampf(float(world.storm), 0.0, 1.0)) if bool(w.rain) else 0.0, step)
 	RenderingServer.global_shader_parameter_set("rain", rain_now)  # rings on the water
 	glass().emission_energy_multiplier = clampf(night * 1.4, 0.0, 1.0) * 1.6
+	var lit := clampf(night * 1.4, 0.0, 1.0)
+	window_glow().emission_energy_multiplier = lit * 1.6
+	window_glow().albedo_color.a = lit * 0.85  # (by day not there at all: you see into the room)
 
 
 ## The air of the island you're on ({} = open sea or an ordinary island).

@@ -10,6 +10,17 @@ func _init() -> void:
 
 func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	if OS.get_environment("WHERE") == "city":  # the biggest settlement (it streams for ~40 s after you arrive)
+		var gen: Node = main.get_node("Generated")
+		var best: Dictionary = {}
+		for isl: Dictionary in gen.world.islands:
+			for t: Dictionary in isl.get("towns", []):
+				if best.is_empty() or int(t.get("houses", 0)) > int(best.houses):
+					best = t
+		var p := Vector3(best.pos[0], 0.0, best.pos[1])
+		gen.terrain.stream_around(Vector2(p.x, p.z), 999)
+		player.global_position = Vector3(p.x, gen.terrain.terrain.height(p.x, p.z) + 1.5, p.z)
+		await wait(2400)
 	await wait(300)  # (let the first loading settle)
 	var t0 := Time.get_ticks_msec()
 	var last := Time.get_ticks_usec()
@@ -23,6 +34,9 @@ func run() -> void:
 		if s > 35.0:  # walk the second half
 			player.velocity = Vector3(3, 0, 0)
 			Input.action_press("move_right")
+		if int(s * 10.0) % 20 == 0 and s > 35.0:
+			var cam3 := root.get_viewport().get_camera_3d()
+			print("WHERE %5.1f s player %s swimming %s camera y %.2f" % [s, player.global_position, player.swimming, cam3.global_position.y if cam3 else 0.0])
 		if ms > 60.0:
 			hitches += 1
 			print("HITCH %5.1f s  %6.0f ms | render cpu %.0f gpu %.0f | objects %d | static MB %.0f | process %.0f physics %.0f | nodes %d | game min %.0f" % [s, ms, RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()), RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,

@@ -63,13 +63,16 @@ func _physics_process(delta: float) -> void:
 		out.y = 0.0
 		want = out.normalized().cross(Vector3.UP) * 10.0 + (out.normalized() * (home_radius + 150.0) - out) * 0.05
 	want.y = 0.0
-	if want.length() > 14.0:
+	var bears := false
+	if boat and not friendly:  # (2026-12-17) a fight: she sails at you like a ship and fires when her side bears
+		bears = get_node("/root/Naval").sail_at(self, boat.global_position, SPEED, FIRE_RANGE, hit_radius(), delta)
+	elif want.length() > 14.0:
 		var dir := _clear_way(want.normalized())
 		global_position += dir * SPEED * delta
 		look_at(global_position + dir, Vector3.UP)
 	global_position.y = WATER_Y
 	_fire_left -= delta
-	if boat and not friendly and want.length() < FIRE_RANGE and _fire_left <= 0.0:
+	if bears and _fire_left <= 0.0:
 		_fire_left = FIRE_EVERY
 		get_node("/root/Naval").fire(self, boat, 10, false)
 
