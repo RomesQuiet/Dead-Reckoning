@@ -14,6 +14,8 @@ extends RefCounted
 
 const Cache := preload("res://src/view/building_cache.gd")
 const STYLES := ["plain", "plain", "classical", "timber", "townhouse"]
+const BEVEL := 0.06  ## metres cut off the front edges of every trim block (_box)
+const MOULD := 6  ## steps in the curved profile of a band or cornice (_band)
 const SURFACES := ["wall", "stone", "wood", "paint", "glass", "iron", "canvas", "stripe"]
 
 var style := "plain"
@@ -389,11 +391,20 @@ class Frame:
 
 ## A block standing out of the face (its back, in the wall, is not drawn).
 func _box(fr: Frame, s: String, u0: float, u1: float, v0: float, v1: float, w0: float, w1: float) -> void:
-	_quad(s, fr.p(u0, v0, w1), fr.p(u1, v0, w1), fr.p(u1, v1, w1), fr.p(u0, v1, w1), fr.n)
-	_quad(s, fr.p(u0, v1, w0), fr.p(u0, v1, w1), fr.p(u1, v1, w1), fr.p(u1, v1, w0), Vector3.UP)
-	_quad(s, fr.p(u1, v0, w0), fr.p(u1, v0, w1), fr.p(u0, v0, w1), fr.p(u0, v0, w0), Vector3.DOWN)
-	_quad(s, fr.p(u0, v0, w0), fr.p(u0, v0, w1), fr.p(u0, v1, w1), fr.p(u0, v1, w0), -fr.a)
-	_quad(s, fr.p(u1, v1, w0), fr.p(u1, v1, w1), fr.p(u1, v0, w1), fr.p(u1, v0, w0), fr.a)
+	# (2026-12-17, developer: "way more realistic, many more triangles, less blocky") the front edges are chamfered:
+	# a narrow slanted face catches the light along every sill, lintel, quoin and beam, as cut stone and planed wood do.
+	var c: float = minf(minf(BEVEL, (u1 - u0) * 0.25), minf((v1 - v0) * 0.25, (w1 - w0) * 0.5))
+	var f := w1 - c
+	_quad(s, fr.p(u0 + c, v0 + c, w1), fr.p(u1 - c, v0 + c, w1), fr.p(u1 - c, v1 - c, w1), fr.p(u0 + c, v1 - c, w1), fr.n)
+	_quad(s, fr.p(u0, v1, w0), fr.p(u0, v1, f), fr.p(u1, v1, f), fr.p(u1, v1, w0), Vector3.UP)
+	_quad(s, fr.p(u1, v0, w0), fr.p(u1, v0, f), fr.p(u0, v0, f), fr.p(u0, v0, w0), Vector3.DOWN)
+	_quad(s, fr.p(u0, v0, w0), fr.p(u0, v0, f), fr.p(u0, v1, f), fr.p(u0, v1, w0), -fr.a)
+	_quad(s, fr.p(u1, v1, w0), fr.p(u1, v1, f), fr.p(u1, v0, f), fr.p(u1, v0, w0), fr.a)
+	if c > 0.002:
+		_quad(s, fr.p(u0, v1, f), fr.p(u0 + c, v1 - c, w1), fr.p(u1 - c, v1 - c, w1), fr.p(u1, v1, f), (Vector3.UP + fr.n).normalized())
+		_quad(s, fr.p(u1, v0, f), fr.p(u1 - c, v0 + c, w1), fr.p(u0 + c, v0 + c, w1), fr.p(u0, v0, f), (Vector3.DOWN + fr.n).normalized())
+		_quad(s, fr.p(u0, v0, f), fr.p(u0 + c, v0 + c, w1), fr.p(u0 + c, v1 - c, w1), fr.p(u0, v1, f), (fr.n - fr.a).normalized())
+		_quad(s, fr.p(u1, v1, f), fr.p(u1 - c, v1 - c, w1), fr.p(u1 - c, v0 + c, w1), fr.p(u1, v0, f), (fr.n + fr.a).normalized())
 
 
 ## A half-ring of stone over a window (an arch): centre (u, v), radii r0..r1, standing out w0..w1; the wall fills it.
@@ -423,17 +434,26 @@ func _beam(fr: Frame, u0: float, v0: float, u1: float, v1: float, width: float) 
 
 ## A band right round the house at height y: `tall`, sticking out `out`.
 func _band(half: Vector3, y: float, tall: float, out: float) -> void:
-	var o := Vector3(half.x + out, 0, half.z + out)
-	var c := [Vector3(-o.x, y, -o.z), Vector3(o.x, y, -o.z), Vector3(o.x, y, o.z), Vector3(-o.x, y, o.z)]
-	var up := Vector3(0, tall, 0)
+	# (2026-12-17) a moulded profile, not a slab: it swells out in a curve (an ogee) from the wall to its full depth,
+	# then a flat top drips off. MOULD steps round all four sides.
+	var prev := Vector2(0.0, 0.0)  # (height above y, out from the wall)
+	for k in MOULD + 1:
+		var t := float(k) / float(MOULD)
+		var cur := Vector2(t * tall, out * (0.5 - 0.5 * cos(t * PI)) * (0.85 + 0.15 * t))
+		if k > 0:
+			_ring(half, y + prev.x, prev.y, y + cur.x, cur.y)
+		prev = cur
+	_ring(half, y + tall, out, y + tall, 0.0)  # the top, back to the wall
+
+
+## One step of a band: a loop round the house from height y0 standing out o0 to y1 standing out o1.
+func _ring(half: Vector3, y0: float, o0: float, y1: float, o1: float) -> void:
+	var a := [Vector3(-half.x - o0, y0, -half.z - o0), Vector3(half.x + o0, y0, -half.z - o0), Vector3(half.x + o0, y0, half.z + o0), Vector3(-half.x - o0, y0, half.z + o0)]
+	var b := [Vector3(-half.x - o1, y1, -half.z - o1), Vector3(half.x + o1, y1, -half.z - o1), Vector3(half.x + o1, y1, half.z + o1), Vector3(-half.x - o1, y1, half.z + o1)]
 	for k in 4:
-		var p0: Vector3 = c[k]
-		var p1: Vector3 = c[(k + 1) % 4]
-		var nrm := (p1 - p0).cross(Vector3.UP).normalized()
-		if nrm.dot((p0 + p1) / 2.0 - Vector3(0, y, 0)) < 0.0:
-			nrm = -nrm
-		_quad("stone", p0, p1, p1 + up, p0 + up, nrm)
-	_quad("stone", c[0] + up, c[1] + up, c[2] + up, c[3] + up, Vector3.UP)
+		var side: Vector3 = [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT][k]  # (this edge's outward side)
+		var nrm := (side * maxf(y1 - y0, 0.001) - Vector3.UP * (o1 - o0)).normalized() if y1 > y0 else Vector3.UP  # (swelling out as it rises: its face looks down and out)
+		_quad("stone", a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k], nrm)
 
 
 func _quad(s: String, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, facing: Vector3) -> void:

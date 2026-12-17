@@ -228,7 +228,7 @@ void fragment() {
 		rough = mix(rough, 0.06, s.sheen);
 		vec2 rip = vec2(texture(noise_tex, wpos.xz * 0.9 + vec2(TIME * 0.31, TIME * 0.17)).r, texture(noise_tex, wpos.xz * 0.9 + vec2(-TIME * 0.21, TIME * 0.27) + 0.5).r) - 0.5;
 		nor = normalize(mix(nor, normalize(vec3(rip.x * 0.35, 1.0, rip.y * 0.35)), s.film));
-		alb = mix(alb, alb * vec3(0.62, 0.74, 0.78) + vec3(0.01, 0.03, 0.04), s.film * smoothstep(0.0, 0.08, s.depth));
+		alb = mix(alb, alb * vec3(0.78, 0.86, 0.88), s.film * smoothstep(0.02, 0.12, s.depth));  // (clear: only deeper water tints the sand)
 		alb = mix(alb, vec3(0.9, 0.93, 0.94), s.foam);
 		rough = mix(rough, 0.7, s.foam);
 	} else if (wpos.y <= -0.6) {

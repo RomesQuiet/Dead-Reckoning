@@ -23,35 +23,50 @@ struct Surf {
 	float foam;   // 0..1: foam on the leading edge and lace left behind
 };
 
+// (2026-12-17 rebuild, developer: "all those curved stripes... rebuild it so it looks like a beach and not a fish tank
+// with margins") Each spot used to keep its own wave timing from ~20 m noise, so neighbouring patches were at different
+// moments of a wave: separate curved bands of water. Now a wave is one line along the shore: its timing changes only
+// over ~250 m of coast, it climbs the slope as a front (a height contour, so it follows the shoreline), with lobes and
+// cusps from small noise; two sets of waves overlap (a big one and a small one), the run-up is quick and the backwash
+// slow and thin, and the sheet is mostly clear: wet dark sand and a mirror shine, tinted only where it is deeper.
+
+// One wave set: how high up the slope (0..1 of its reach) its water is at phase ph.
+float surf_level(float ph) {
+	float up = smoothstep(0.0, 0.22, ph);                     // the rush up
+	float back = 1.0 - smoothstep(0.3, 0.95, ph);              // a pause at the top, then the long backwash
+	return ph < 0.3 ? up : back * back * (3.0 - 2.0 * back);
+}
+
 Surf surf_at(vec3 p, float t) {
 	Surf s;
-	float n1 = surf_noise(p.xz * 0.045);
-	float n2 = surf_noise(p.xz * 0.11 + vec2(3.1, 7.7));
-	float period = 8.0 + 4.0 * n2;
-	float ph = fract(t / period + n1 * 2.3 + surf_noise(p.xz * 0.012) * 1.7);
-	float reach = surf * (0.55 + 0.7 * n1);                  // how far up (metres of height) this wave climbs
+	float along = surf_noise(p.xz * 0.004) * 2.0 + surf_noise(p.xz * 0.0011 + vec2(5.2, 1.3));  // slow along the coast
+	float lobes = (surf_noise(p.xz * 0.28) - 0.5) * 0.16 + (surf_noise(p.xz * 0.9 + vec2(2.0, 9.0)) - 0.5) * 0.05;
 	float base = -0.42;
-	float lvl = (p.y - base) / max(reach, 0.05);             // 0 = sea level .. 1 = the top of the run-up
-	// the sheet's height through the cycle: up fast (first 28%), back down slowly
-	float up = smoothstep(0.0, 0.28, ph);
-	float down = 1.0 - smoothstep(0.28, 1.0, ph);
-	float level = ph < 0.28 ? up : down;
-	float edge = (level - lvl) * reach;                        // metres of water over this spot (< 0: dry)
-	s.film = smoothstep(-0.005, 0.02, edge) * step(lvl, 1.05);
-	s.depth = max(edge, 0.0);
-	// when did the water leave this height? (receding: level = 1 - smoothstep(0.28, 1, ph))
-	float left = 0.28 + 0.72 * clamp(1.0 - lvl, 0.0, 1.0);     // the phase at which it uncovered this spot (about)
-	float since = fract(ph - left) * period;
-	float soaked = exp(-since / 7.0);
-	float covered_lately = step(lvl, 1.0);
-	s.damp = max(covered_lately * mix(0.55, 1.0, soaked), smoothstep(1.6, 1.0, lvl) * 0.5);
-	s.damp = max(s.damp, s.film);
-	s.sheen = covered_lately * exp(-since / 1.3) * (1.0 - s.film) + s.film;
-	// foam: a frothy band right at the leading edge, lace and bubbles left on the sheet as it thins
-	float lace = surf_noise(p.xz * 2.3 + vec2(t * 0.15, -t * 0.1)) * 0.6 + surf_noise(p.xz * 6.1 - vec2(t * 0.3, 0.0)) * 0.4;
-	float front = (1.0 - smoothstep(0.0, 0.05 + 0.04 * n2, abs(edge))) * step(lvl, 1.05);
-	float trail = s.film * smoothstep(0.55, 0.75, lace) * (1.0 - smoothstep(0.0, 0.12, s.depth)) * 0.8;
-	float marks = covered_lately * exp(-since / 2.5) * smoothstep(0.62, 0.8, lace) * 0.5;  // bubbles popping on the wet sand
-	s.foam = clamp(max(front * smoothstep(0.35, 0.6, lace + 0.3), max(trail, marks)), 0.0, 1.0) * smoothstep(0.05, 0.25, surf);
+	float best_edge = -1.0;
+	float best_reach = 0.05;
+	float since = 99.0;
+	float drawdown = 0.0;
+	for (int k = 0; k < 2; k++) {  // a big set and a small one, out of step
+		float period = k == 0 ? 11.0 : 7.3;
+		float reach = surf * (k == 0 ? 1.0 : 0.55) * (0.8 + 0.4 * surf_noise(p.xz * 0.006 + float(k) * 3.7));
+		float ph = fract(t / period + along * (k == 0 ? 1.0 : 1.6) + float(k) * 0.37);
+		float lvl = (p.y - base) / max(reach, 0.05) + lobes;   // 0 = sea .. 1 = top of this wave's run-up
+		float edge = (surf_level(ph) - lvl) * reach;           // metres of water here (< 0: dry)
+		if (edge > best_edge) { best_edge = edge; best_reach = reach; }
+		// how long ago this height dried (the backwash uncovers it from the top down)
+		float gone = lvl < 1.0 ? fract(ph - (0.3 + 0.65 * clamp(1.0 - lvl, 0.0, 1.0))) * period : 99.0;
+		since = min(since, edge > 0.0 ? 0.0 : gone);
+		drawdown = max(drawdown, (ph > 0.3 && edge > 0.0) ? 1.0 : 0.0);
+	}
+	s.depth = max(best_edge, 0.0);
+	s.film = smoothstep(0.0, 0.012, best_edge);
+	float soaked = exp(-since / 6.0);
+	s.damp = max(max(s.film, soaked * 0.9), 0.0);
+	s.sheen = max(s.film, exp(-since / 1.6));
+	// foam: a lacy band on the leading edge going up, thin streaks pulled seaward in the backwash
+	float lace = surf_noise(p.xz * 2.1 + vec2(t * 0.12, -t * 0.09)) * 0.6 + surf_noise(p.xz * 5.7 - vec2(t * 0.25, 0.0)) * 0.4;
+	float front = (1.0 - smoothstep(0.0, 0.035, abs(best_edge))) * smoothstep(0.38, 0.62, lace + 0.25);
+	float streaks = s.film * drawdown * smoothstep(0.62, 0.8, lace) * (1.0 - smoothstep(0.0, 0.05, s.depth)) * 0.6;
+	s.foam = clamp(max(front, streaks), 0.0, 1.0) * smoothstep(0.05, 0.25, surf);
 	return s;
 }
