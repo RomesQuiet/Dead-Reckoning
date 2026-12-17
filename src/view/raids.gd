@@ -115,11 +115,24 @@ func spot_for(e: Dictionary, task: String) -> Vector2:
 	return middle
 
 
+var _moored_cache: Array = []
+var _moored_at := -100000
+var _moored_from := Vector3(INF, 0, INF)
+var _moored_day := -1
+
+
 func land(at: Vector3) -> void:
 	var day := int(get_node("/root/World").clock.minutes / 1440.0)
 	var here := Vector2(at.x, at.z)
 	var want := {}
-	for e: Dictionary in moored(at, 1700.0):
+	# (2026-12-17) moored crews barely move: ask the order again only every 20 s or after 300 m. Asked every 2 s, the
+	# question cost up to 174 ms right after each sim step: the stutter "from seconds to seconds".
+	if Time.get_ticks_msec() > _moored_at + 20000 or at.distance_to(_moored_from) > 300.0 or day != _moored_day:
+		_moored_cache = moored(at, 1700.0)
+		_moored_at = Time.get_ticks_msec()
+		_moored_from = at
+		_moored_day = day
+	for e: Dictionary in _moored_cache:
 		var task := task_of(e, day)
 		var spot := spot_for(e, task)
 		if spot.distance_to(here) < NEAR:

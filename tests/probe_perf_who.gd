@@ -6,6 +6,7 @@ extends "res://tests/test_base.gd"
 var _p := {}
 var _f := {}
 var _t := {}
+var _m := {}  ## the slowest single call per script (2026-12-17: hunting the 10 s stutter)
 
 
 func _init() -> void:
@@ -25,7 +26,7 @@ func run() -> void:
 		gen.terrain.stream_around(Vector2(p.x, p.z), 999)
 		player.global_position = Vector3(p.x, gen.terrain.terrain.height(p.x, p.z) + 1.5, p.z)
 		await wait(400)
-	var frames := 300
+	var frames := int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 300
 	for i in frames:
 		await physics_frame
 		for n: Node in get_nodes_in_group("__x"):
@@ -33,6 +34,10 @@ func run() -> void:
 		_tick(root)
 	var keys := _t.keys()
 	keys.sort_custom(func(a, b): return _t[a] > _t[b])
+	var mk := _m.keys()
+	mk.sort_custom(func(a, b): return _m[a] > _m[b])
+	for k in mk.slice(0, 12):
+		print("MAX %-50s %.1f ms" % [k, _m[k] / 1000.0])
 	for k in keys.slice(0, 25):
 		print("WHO %-50s %.3f ms/frame" % [k, _t[k] / 1000.0 / frames])
 
@@ -54,7 +59,9 @@ func _tick(n: Node) -> void:
 	if _f.has(n) and is_instance_valid(n) and n.is_inside_tree():
 		n._physics_process(1.0 / 60.0)
 		_t[key + " physics"] = _t.get(key + " physics", 0) + Time.get_ticks_usec() - t
+		_m[key + " physics"] = maxi(_m.get(key + " physics", 0), Time.get_ticks_usec() - t)
 	t = Time.get_ticks_usec()
 	if _p.has(n) and is_instance_valid(n) and n.is_inside_tree():
 		n._process(1.0 / 60.0)
 		_t[key + " process"] = _t.get(key + " process", 0) + Time.get_ticks_usec() - t
+		_m[key + " process"] = maxi(_m.get(key + " process", 0), Time.get_ticks_usec() - t)

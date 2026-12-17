@@ -13,6 +13,7 @@ var _failed := false
 
 
 func _initialize() -> void:
+	AudioServer.set_bus_mute(0, true)  # (2026-12-17, developer: no music or sound from test runs while they use the PC)
 	_start.call_deferred()
 
 

@@ -538,6 +538,7 @@ func _toggle_boat() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	collision_mask = 9 if _boat != null else 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
 	reload_left = maxf(reload_left - delta, 0.0)
 	_show_held()
 	_update_camera_from_sticks(delta)

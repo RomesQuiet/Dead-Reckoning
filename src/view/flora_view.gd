@@ -155,7 +155,7 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 			var s: Dictionary = list[n]
 			var up: Vector3 = s.up
 			var side := up.cross(Vector3(cos(s.yaw), 0.0, sin(s.yaw))).normalized()
-			var basis := Basis(side.cross(up), up, side).orthonormalized().scaled(Vector3.ONE * float(s.scale))
+			var basis := Basis(up.cross(side), up, side).orthonormalized().scaled(Vector3.ONE * float(s.scale))  # (2026-12-17: side x up made a MIRRORED basis, det -1: the GPU drew the rocks inside out)
 			var at := Vector3(s.x - origin.x, float(s.y), s.z - origin.y) - up * tall * float(s.scale) * float(s.sink)  # (into the slope, not straight down: on a cliff that left only a rim showing)
 			mm.set_instance_transform(n, Transform3D(basis, at))
 			xfs.append(Transform3D(basis, at))

@@ -72,6 +72,11 @@ func run() -> void:
 	Input.action_release("move_forward")
 	check(boat.global_position.z > -62.0 and closest > 5.0, "the boat stops at the ship instead of sailing through it (closest %.1f m between middles)" % closest)
 	check(boat.hull < 100.0, "and the crash costs hull (%d left)" % int(boat.hull))
+	# (2026-12-17, developer: "when my ship goes through another ship everything just gets out of place")
+	print("AFTER CRASH: player %s boat %s player-boat %.1f m, boat rot %s, wall %s, on boat %s" % [player.global_position, boat.global_position,
+		player.global_position.distance_to(boat.global_position), boat.rotation, wall.global_position, player._boat == boat])
+	check(player._boat == boat and player.global_position.distance_to(boat.global_position) < 5.0 and absf(boat.rotation.x) + absf(boat.rotation.z) < 0.05,
+		"after the crash you are still at your helm and the boat is level")
 	player._toggle_boat()
 
 	# A fishing boat is solid and sinks under fire.

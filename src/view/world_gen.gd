@@ -606,7 +606,7 @@ func _stream_people(p: Vector3) -> void:
 		ashore.erase(far_row)
 	if ashore.size() >= most:
 		return
-	for row: int in population.Nearby(p.x, p.z, BG_NEAR, 2):
+	for row: int in population.Nearby(p.x, p.z, BG_NEAR, 1):  # (one a check: each new body + model is ~10-20 ms)
 		_spawn(row)
 
 
@@ -907,7 +907,7 @@ func live(sliced: bool = false) -> void:
 		var batch: Array = []
 		for g: Array in groups.values():
 			batch.append_array(g)
-			if batch.size() >= 120:
+			if batch.size() >= 30:  # (2026-12-17: 120 a frame cost 7-62 ms: the stutter every ~10 s)
 				_living_batches.append(batch)
 				batch = []
 		if not batch.is_empty():
@@ -1149,7 +1149,7 @@ func load_ledger(data: Variant) -> void:
 
 
 ## Frozen people don't move; their day still runs in live() above.
-const MODELS_PER_CHECK := 4  ## people models made per check (twice a second): walking into a city doesn't stutter
+const MODELS_PER_CHECK := 1  # (2026-12-17: 4 people models a half second = ~40 ms frames, a stutter while walking)  ## people models made per check (twice a second): walking into a city doesn't stutter
 var _models_left := MODELS_PER_CHECK
 
 
