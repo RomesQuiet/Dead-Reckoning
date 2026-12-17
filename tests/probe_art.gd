@@ -96,10 +96,52 @@ func run() -> void:
 			hs.sort_custom(func(a: Node3D, b: Node3D) -> bool: return Vector2(a.global_position.x, a.global_position.z).distance_to(near) < Vector2(b.global_position.x, b.global_position.z).distance_to(near))
 			if not hs.is_empty():
 				var h: Node3D = hs[mini(8 if s[0] == "house2" else 0, hs.size() - 1)]
+				if OS.get_environment("ART_LIST") != "":  # (debug: every mesh on the front of that house, left of the door)
+					var half_h: Vector3 = h.get_meta("half")
+					var probe_box := AABB(Vector3(-half_h.x, 0.8, half_h.z - 0.4), Vector3(half_h.x - 0.9, 1.8, 0.8))
+					print("LIST house ", h.name, " half ", half_h)
+					for vi: Node in h.find_children("*", "VisualInstance3D", true, false):
+						if not (vi is MeshInstance3D):
+							print("LIST other ", h.get_path_to(vi), " ", vi.get_class(), " at ", h.to_local((vi as Node3D).global_position))
+					for q2: Dictionary in gen.world.props:
+						if q2.get("name", "") == String(h.name):
+							var FA = load("res://src/view/facade.gd")
+							var fo = FA.new()
+							fo._grammar(q2)
+							print("LIST prop ", q2, " style ", fo.style, " rows ", fo.rows, " shop ", fo.shop, " arcade ", fo.arcade)
+							var arr2: Dictionary = FA.arrays(q2, 0.3, 3.4, Vector2(1.6, 2.4), 0)
+							print("LIST panes ", arr2.panes)
+							var wv: PackedVector3Array = arr2.wall[Mesh.ARRAY_VERTEX]
+							for ti in range(0, wv.size(), 3):
+								if absf(wv[ti].z - half_h.z) < 0.01 and absf(wv[ti + 1].z - half_h.z) < 0.01 and absf(wv[ti + 2].z - half_h.z) < 0.01:
+									print("LIST front tri ", wv[ti], wv[ti + 1], wv[ti + 2])
+							for sname: String in arr2:
+								if sname != "panes" and not (arr2[sname] as Array).is_empty():
+									var cnt := 0
+									for v: Vector3 in (arr2[sname][Mesh.ARRAY_VERTEX] as PackedVector3Array):
+										if v.x < -0.85 and v.z > half_h.z - 0.3:
+											cnt += 1
+									var lo3 := Vector3(99, 99, 99)
+									var hi3 := -lo3
+									for v3: Vector3 in (arr2[sname][Mesh.ARRAY_VERTEX] as PackedVector3Array):
+										if v3.x < -0.85 and v3.z > half_h.z - 0.3:
+											lo3 = lo3.min(v3)
+											hi3 = hi3.max(v3)
+									print("LIST surface ", sname, " front-left: ", cnt, " ", lo3, " .. ", hi3)
+					for m: MeshInstance3D in h.find_children("*", "MeshInstance3D", true, false):
+						var lb: AABB = h.global_transform.affine_inverse() * m.global_transform * m.get_aabb()
+						if lb.intersects(probe_box) and lb.size.x < 4.0 or (m.mesh is BoxMesh and m.get_parent() == h):
+							print("LIST ", h.get_path_to(m), " ", lb, " tint ", (m.material_override as ShaderMaterial).get_shader_parameter("tint") if m.material_override is ShaderMaterial else "-")
 				var front: Vector3 = h.global_transform * (Vector3(-2.5, 1.7, 8.0) if s[0] in ["brick", "stone", "boards", "plaster"] else Vector3(-3.5, 1.7, 9.5))
 				var aim: Vector3 = h.global_transform * Vector3(0, 2.5, 0)
 				at = Vector2(front.x, front.z)
 				look = Vector2(aim.x, aim.z)
+				if OS.get_environment("ART_LIST") != "":  # (debug: straight at the left front window)
+					var hz: float = (h.get_meta("half") as Vector3).z
+					var f2: Vector3 = h.global_transform * Vector3(-1.7, 0, hz + 2.5)
+					var a2: Vector3 = h.global_transform * Vector3(-1.7, 0, 0)
+					at = Vector2(f2.x, f2.z)
+					look = Vector2(a2.x, a2.z)
 		if s[0] == "market":  # in front of the stall nearest the square
 			gen.stream_props(tp, 100000)
 			await wait(30)
@@ -183,6 +225,23 @@ func run() -> void:
 				if box.intersects_segment(cam.global_position, cam.global_position + fwd * 60.0):
 					var mat: Material = m.material_override if m.material_override else m.mesh.surface_get_material(0)
 					print("WHAT   mesh %s (%s) shader %s" % [m.get_path(), m.mesh.get_class(), (mat as ShaderMaterial).shader.resource_path if mat is ShaderMaterial else str(mat)])
+		if OS.get_environment("ART_PICK") != "":  # (debug: which mesh draws the pixel ART_PICK = "x,y")
+			var px: PackedStringArray = OS.get_environment("ART_PICK").split(",")
+			var pp := Vector2i(int(px[0]), int(px[1]))
+			RenderingServer.force_draw()
+			var base_c: Color = root.get_texture().get_image().get_pixelv(pp)
+			print("PICK base ", base_c)
+			for m: Node in gen.find_children("*", "GeometryInstance3D", true, false):
+				var g3 := m as GeometryInstance3D
+				if not g3.is_visible_in_tree() or g3.global_position.distance_to(cam.global_position) > 12.0:
+					continue
+				g3.visible = false
+				await wait(1)
+				RenderingServer.force_draw()
+				var c2: Color = root.get_texture().get_image().get_pixelv(pp)
+				g3.visible = true
+				if absf(c2.v - base_c.v) > 0.08:
+					print("PICK ", gen.get_path_to(m), " ", m.get_class(), " -> ", c2)
 		RenderingServer.force_draw()
 		root.get_texture().get_image().save_png(prefix + "_" + str(s[0]) + ".png")
 		print("shot ", s[0], " at ", at)

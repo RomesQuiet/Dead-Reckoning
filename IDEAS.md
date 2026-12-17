@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-17 (developer): "fix the dark window squares, refine the fountain with real water, make the glass real glass; commit as the final 1.2.1 alpha".** Committed as 1.2.1-alpha final. Dark square: diagnosed in part (see NEXT.md). Fountain water and real glass: NOT started.
+
 - **2026-12-17 (developer): "do the plaster and wood walls too".** ✅ plaster skin with broken patches down to rubble, lapped weatherboards.
 - **2026-12-17 (developer): "do the walls too, real bricks and stone".** ✅ stones as blocks, brick courses out of real joints (near you), brick photo proportions fixed. Plaster and siding done in 1.2.4.
 - **2026-12-17 (developer): "do the full buildings rebuild and fix the stutter".** ✅ stutter fixed at the bridges (33 -> 9 slow frames a minute, the 10 s beat gone); tiled roofs, plastered flat roofs, stone arches, chamfered trim, moulded bands. Open: walls are still flat planes (no stone/brick relief as geometry), crenellations plain boxes.
