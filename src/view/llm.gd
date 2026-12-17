@@ -19,8 +19,11 @@ var _download: HTTPRequest
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # must answer while the dialogue box pauses the world
-	if DisplayServer.get_name() != "headless":  # tests start it themselves (tests/test_llm.gd)
-		start()
+	# The server is NOT started here any more (2026-12-17): the world starts it once it has loaded (shader_warmup.gd
+	# _finish; tests start it themselves). At the title screen the game used little video memory, so --fit-target gave
+	# the AI nearly all of it, then the world grew into it and the card ran over (8 GB: AI 3.0, desktop 2.5, game 1.7,
+	# Steam 1.0): the driver paged memory and the game froze for ~25 s at random. Started after the world, the AI fits
+	# itself round what the game really uses.
 
 
 func is_ready() -> bool:
@@ -56,7 +59,7 @@ func start() -> void:
 	OS.set_environment("LLAMA_ARG_CACHE_RAM", str(int(config.cache_ram_mb)))  # (env, not a flag: an older server ignores it)
 	_pid = OS.create_process(server, ["-m", model, "--host", "127.0.0.1", "--port", str(config.port),
 		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "3",
-		"--fit-target", str(config.keep_vram_free_mb), "--log-disable", "--no-webui",
+		"--fit-target", str(config.keep_vram_free_mb), "-ngl", str(int(config.get("gpu_layers", 99))), "--log-disable", "--no-webui",
 		"--reasoning-budget", "0"])  # no hidden "thinking" before answering (2026-12-13: LFM2.5 ignored enable_thinking and spent every word on it)
 	for i in 120:  # up to 60 s
 		await get_tree().create_timer(0.5, true, false, true).timeout

@@ -71,6 +71,9 @@ func _process(_delta: float) -> void:
 
 
 func _finish() -> void:
+	var llm := get_node_or_null("/root/Llm")
+	if llm and DisplayServer.get_name() != "headless":  # the AI now: it fits itself round the memory the world uses
+		llm.start()
 	var loading := get_node_or_null("/root/Loading")
 	if loading:
 		loading.done()

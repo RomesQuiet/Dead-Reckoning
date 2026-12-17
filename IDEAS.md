@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-17 (developer): "fix the 25 second freeze too".** ✅ video memory ran over: the AI starts after the world and keeps half its layers off the graphics card.
 - **2026-12-17 (developer): "keep working on that (dark windows, fountain water, real glass), and enhance and fix the in-ocean fighting, as alpha 1.2.2"; "those stutters still happen, you will fix that, take a whole look".** ✅ all in 1.2.2-alpha except one random ~25 s GPU stall (open, NEXT.md).
 
 - **2026-12-17 (developer): "fix the dark window squares, refine the fountain with real water, make the glass real glass; commit as the final 1.2.1 alpha".** Committed as 1.2.1-alpha final. Dark square: diagnosed in part (see NEXT.md). Fountain water and real glass: NOT started.

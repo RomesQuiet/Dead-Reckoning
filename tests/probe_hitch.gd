@@ -37,8 +37,15 @@ func run() -> void:
 		if int(s * 10.0) % 20 == 0 and s > 35.0:
 			var cam3 := root.get_viewport().get_camera_3d()
 			print("WHERE %5.1f s player %s swimming %s camera y %.2f" % [s, player.global_position, player.swimming, cam3.global_position.y if cam3 else 0.0])
+		if OS.has_environment("OCCLUDE") and s > 20.0 and s < 25.0 and DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MINIMIZED:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)  # (is the 25 s stall a hidden window?)
+		elif OS.has_environment("OCCLUDE") and s >= 25.0 and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		if ms > 60.0:
 			hitches += 1
+			var imp := main.get_node_or_null("Generated/Impostors")
+			var rocks := main.find_child("FallRocks", true, false)
+			print("STATE impostor busy %s queue %d, fallrocks %s, last bake %s, focused %s" % [imp._busy if imp else "-", imp._queue.size() if imp else -1, (rocks as Node3D).global_position if rocks else "none", imp.get_meta("last", "") if imp else "", DisplayServer.window_is_focused()])
 			print("HITCH %5.1f s  %6.0f ms | render cpu %.0f gpu %.0f | objects %d | static MB %.0f | process %.0f physics %.0f | nodes %d | game min %.0f" % [s, ms, RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()), RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
 				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.OBJECT_NODE_COUNT), root.get_node("World").clock.minutes])

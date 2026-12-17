@@ -21,6 +21,8 @@
 	},
 	"_best": "The 4B model is 2.7 GB: over GitHub LFS's 2 GB file limit, so it is downloaded once on first run (llm.gd) into the player's user folder, checked against bytes + sha256. Until it's there, strong PCs use the 2B.",
 	"keep_vram_free_mb": 2048,
+	"gpu_layers": 16,
+	"_gpu_layers": "(2026-12-17) model layers put on the graphics card; the rest run on the CPU. All of them took 3.0 GB of an 8 GB card and, with the game and Windows, ran it over: random ~25 s freezes. --fit-target did not see the other programs. 16 of the 4B's ~36 layers ~ 1.6 GB.",
 	"port": 8089,
 	"context": 6144,
 	"cache_ram_mb": 512,
