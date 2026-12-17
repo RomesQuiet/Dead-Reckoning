@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dead Reckoning: alpha 1.2.2 tour</title>
+<meta name="claude:search" content="An illustrated screenshot tour of Dead Reckoning, an open-world age-of-sail sandbox game in alpha 1.2.2. It explains what the game is and how it plays (islands, people you can talk to, sailing, sea fights, trade, quests) and then shows what is new in this version. Parchment and deep-sea styling with large game screenshots.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#0f3b53,#0a2433);--paper:light-dark(#efe4cc,#1b1712);--ink:light-dark(#2a1d10,#eadcc0);--soft:light-dark(#5a4630,#bfae8e);--brass:light-dark(#9a6b1f,#d9a648);--card:light-dark(#f7eedb,#241f18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 "Crimson Pro",Georgia,serif;overflow-x:clip}
+h1,h2,h3{font-family:"Pirata One",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(40px,7vw,72px)}h2{font-size:clamp(32px,4.5vw,46px);margin-bottom:10px}h3{font-size:26px;margin:4px 0}
+img{width:100%;display:block;border-radius:6px}
+a{color:var(--brass)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--sea);color:#f3e7cc;position:relative}
+header .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;align-items:center;padding-block:36px}
+header p{font-size:19px;color:#e0d1ad;max-width:34em}
+header .tag{color:#e9b75a;font-size:18px;margin:0 0 6px}
+header img{border:3px solid #9a6b1f;box-shadow:0 10px 40px #0008}
+nav{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--brass)}
+nav .wrap{display:flex;gap:18px;overflow-x:auto;padding-block:10px;white-space:nowrap}
+nav a{text-decoration:none;font-family:"Pirata One",serif;font-size:20px;flex:none}
+section{padding:46px 0;border-bottom:1px solid color-mix(in srgb,var(--brass) 35%,transparent)}
+.lead{font-size:19px;max-width:44em;color:var(--soft);margin:0 0 22px}
+.row{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:26px;align-items:start;margin-top:22px}
+.row.flip{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.row.flip figure{order:2}
+figure{margin:0}figcaption{font-size:15px;color:var(--soft);margin-top:6px;font-style:italic}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px;margin-top:20px}
+.card{background:var(--card);border:1px solid color-mix(in srgb,var(--brass) 45%,transparent);border-radius:8px;padding:12px}
+.card p{margin:6px 0 0;font-size:16px}
+ul{padding-left:1.2em;margin:8px 0}li{margin:4px 0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:26px 0 0}
+.facts div{border-left:3px solid #e9b75a;padding-left:12px}
+.facts b{display:block;font-family:"Pirata One",serif;font-size:34px;font-weight:400;color:#f3e7cc}
+.facts span{color:#d4c49f;font-size:15px}
+.new{background:var(--sea);color:#f3e7cc}
+.new .lead,.new figcaption,.new .card p{color:#d4c49f}
+.new .card{background:#ffffff10;border-color:#e9b75a55}
+.bars{margin-top:18px;display:grid;gap:8px;max-width:640px}
+.bar{display:grid;grid-template-columns:9em minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:16px}
+.bar i{display:block;height:16px;border-radius:3px;background:#e9b75a}.bar i.after{background:#7fc3a0}
+table{border-collapse:collapse;width:100%;max-width:640px;font-size:16px;margin-top:10px}
+td{padding:6px 8px;border-bottom:1px solid color-mix(in srgb,var(--brass) 30%,transparent)}
+td:first-child{white-space:nowrap;font-weight:600}
+kbd{font-family:inherit;border:1px solid var(--brass);border-radius:4px;padding:0 6px;background:var(--card)}
+footer{padding:30px 0 50px;color:var(--soft);font-size:15px}
+@media(max-width:820px){header .wrap,.row,.row.flip{grid-template-columns:minmax(0,1fr)}.row.flip figure{order:0}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div>
+   <p class="tag">Alpha 1.2.2 · a tour</p>
+   <h1>Dead Reckoning</h1>
+   <p>An open-world sandbox in the age of sail. A whole sea of islands is made fresh for every new world, a million people live in it, and you start with almost nothing. Be a pirate, a trader, a Marine officer, or just someone trying to get by. The world goes on with or without you.</p>
+  </div>
+  <figure><img src="img/vista.jpg" alt="A green mountain valley with a waterfall, seen from above"></figure>
+ </div>
+ <div class="wrap facts">
+  <div><b>~30</b><span>islands, generated from a seed</span></div>
+  <div><b>100 km</b><span>of open sea to cross</span></div>
+  <div><b>1,000,000</b><span>people, each with a life of their own</span></div>
+  <div><b>Local AI</b><span>people answer what you type, in character</span></div>
+ </div>
+</header>
+
+<nav><div class="wrap">
+ <a href="#world">The world</a><a href="#people">People</a><a href="#sea">The sea</a><a href="#fights">Fights</a><a href="#living">Making a living</a><a href="#order">Pirates and Marines</a><a href="#new">New in 1.2.2</a><a href="#keys">Keys</a>
+</div></nav>
+
+<section id="world"><div class="wrap">
+ <h2>A world made for you</h2>
+ <p class="lead">Every new world grows from one number, its seed. The game draws the islands, their shapes and mountains, rivers and lakes, plants and weather, and grows each town street by street. No two worlds are the same, but the same seed always makes the same world.</p>
+ <div class="row">
+  <figure><img src="img/sunset.jpg" alt="Sunset over an island bay with a white town"><figcaption>Day and night, weather, rain and storms come and go on their own.</figcaption></figure>
+  <div>
+   <h3>Islands of every kind</h3>
+   <ul>
+    <li>From islets with two huts to huge islands with cities of hundreds of houses.</li>
+    <li>Twelve kinds of land: forests, savanna, jungle, badlands, snowy highlands, volcanoes and more.</li>
+    <li>Rivers run down to the sea, falling over cliffs as waterfalls.</li>
+    <li>Each island has its own culture, so houses, roofs and clothes change from place to place.</li>
+    <li>Everything is real size: a person is 1.8 m tall, a big warship is 69 m long.</li>
+   </ul>
+  </div>
+ </div>
+ <div class="grid">
+  <figure class="card"><img src="img/street.jpg" alt="A town street of stone and timber houses"><p>Towns grow their own streets: radial, grid, winding or walled, some built on hills.</p></figure>
+  <figure class="card"><img src="img/fall.jpg" alt="A waterfall in a forested valley"><p>Waterfalls and rivers with simulated water you can swim in.</p></figure>
+  <figure class="card"><img src="img/crags.jpg" alt="Close view of a rocky mountain side"><p>Mountains with crags, cliffs you slide down, and meadows above the tree line.</p></figure>
+ </div>
+</div></section>
+
+<section id="people"><div class="wrap">
+ <h2>People with lives of their own</h2>
+ <p class="lead">Everyone has a name, a family, a job, a home, a daily routine, money, and a memory of what you did to them. They eat, work, gossip, fall into debt and move between islands, whether or not you are there.</p>
+ <div class="row flip">
+  <figure><img src="img/talk.jpg" alt="A conversation with a stranger on the start island"><figcaption>Press T and type anything. The person answers in character, run by an AI model on your own PC.</figcaption></figure>
+  <div>
+   <h3>Talk to anyone</h3>
+   <ul>
+    <li>Type what you like: ask the way, haggle, threaten, apologise, ask about pirates.</li>
+    <li>The AI only chooses words. The game itself decides prices, jobs and what happens, so nobody can be talked into breaking the rules.</li>
+    <li>People can do things for you if you convince or pay them: rob, steal, threaten, follow you, even sail a cargo for you.</li>
+    <li>Your choices are also there as a list, so you never have to type.</li>
+   </ul>
+   <h3>Nobody knows what nobody told them</h3>
+   <p>This is the game's main rule. Word of what you did travels from island to island at the speed of ships. Witnesses remember you, posters show your face only where the news has arrived, and islands you've never visited show on your map as "Unknown island".</p>
+  </div>
+ </div>
+ <div class="grid">
+  <figure class="card"><img src="img/people.jpg" alt="Two townspeople close up"><p>Every person looks different: height, build, skin, clothes and hair come from their name.</p></figure>
+  <figure class="card"><img src="img/map.jpg" alt="The map with known and unknown islands"><p>The map lists the places you know. Travel there, or set a course and sail it yourself.</p></figure>
+  <figure class="card"><img src="img/climb.jpg" alt="The player climbing over a roof"><p>Climb walls, roofs and masts; swim and dive under the waves.</p></figure>
+ </div>
+</div></section>
+
+<section id="sea"><div class="wrap">
+ <h2>The sea is the real map</h2>
+ <p class="lead">Sailing is the heart of the game. The wind changes with place and time and comes in gusts, sea currents push you sideways, and the waves grow from calm bays to rough open water and storms.</p>
+ <div class="row">
+  <figure><img src="img/sail.jpg" alt="The player's small sailing boat on open water"><figcaption>Your first boat. Trim the sail to the wind, steer at the wheel, or leave the helm and walk the deck.</figcaption></figure>
+  <div>
+   <h3>Sailing for real</h3>
+   <ul>
+    <li>You can't sail straight into the wind. The angle to the wind and the trim of the sail decide your speed.</li>
+    <li>Big ships turn slowly, gather speed slowly and drift downwind.</li>
+    <li>Reefs, squalls and sandbars wait for careless captains. A good navigator in your crew helps.</li>
+    <li>Buy bigger ships at shipyards: from sloops and brigs to frigates and 100-gun men-of-war, all at real age-of-sail sizes.</li>
+   </ul>
+  </div>
+ </div>
+ <div class="grid">
+  <figure class="card"><img src="img/storm.jpg" alt="A rough sea with whitecaps"><p>Storms raise the sea and the wind. Small boats suffer in head seas.</p></figure>
+  <figure class="card"><img src="img/fleet.jpg" alt="Several large sailing ships together"><p>Merchant ships, fishing boats, pirates and Marine patrols sail their own courses.</p></figure>
+  <figure class="card"><img src="img/swim.jpg" alt="The player swimming far from shore"><p>Fall overboard and you swim: watch your stamina and breath.</p></figure>
+ </div>
+</div></section>
+
+<section id="fights"><div class="wrap">
+ <h2>Fights at sea and on land</h2>
+ <p class="lead">Cannonballs are real objects flying on a curve: they can miss, hit the rigging or hit the crew. Cripple a ship and you can board her and fight her crew on deck.</p>
+ <div class="row flip">
+  <figure><img src="img/seafight.jpg" alt="A pirate ship lying broadside on near the player's boat"><figcaption>New in 1.2.2: an enemy ship comes round side-on to bring her guns to bear.</figcaption></figure>
+  <div>
+   <h3>Broadsides and boarding</h3>
+   <ul>
+    <li>Aim with the dot in the middle of the screen; your gunners fire when you give the order.</li>
+    <li>Three kinds of shot: round shot breaks the hull, chain shot tears the rigging, grapeshot hits the crew.</li>
+    <li>Board a crippled ship, beat her captain and crew, and take her cargo or the ship herself.</li>
+    <li>Ships only leave the sea by sinking: a beaten ship becomes a prize you can sail home.</li>
+   </ul>
+   <h3>On land</h3>
+   <p>Swords and pistols, blocking, parrying at the right moment, heavy blows and two special moves, all paid for with one stamina bar. People can be knocked out rather than killed, and whoever sees you do it remembers.</p>
+  </div>
+ </div>
+ <div class="grid">
+  <figure class="card"><img src="img/broadside.jpg" alt="Firing a broadside from the player's boat"><p>Your crew mans the guns; each side reloads on its own.</p></figure>
+  <figure class="card"><img src="img/boarding.jpg" alt="A boarding fight on a ship's deck"><p>Boarding: their crew fights on deck, captain first.</p></figure>
+  <figure class="card"><img src="img/sword.jpg" alt="A sword swing with a light streak"><p>Combat on land, with a level for every fighter.</p></figure>
+ </div>
+</div></section>
+
+<section id="living"><div class="wrap">
+ <h2>Making a living</h2>
+ <p class="lead">There is no one story to follow. Earn your way the way you like, and the world remembers how you did it.</p>
+ <div class="grid">
+  <figure class="card"><img src="img/trade.jpg" alt="The cargo trading menu with a trader"><h3>Trade</h3><p>Every island has its own market and prices. Buy cheap, sail, sell dear, or carry a delivery contract for a trader.</p></figure>
+  <figure class="card"><img src="img/quest.jpg" alt="A new quest message on a town square"><h3>Quests</h3><p>People ask for help with their own troubles: debts, grudges, hunger, bullies. Longer quest chains grow out of what is happening in the world.</p></figure>
+  <figure class="card"><img src="img/square.jpg" alt="A market square with shops and stalls"><h3>Jobs, favours, treasure</h3><p>Work for a boss, take jobs from notice boards, follow treasure maps, hunt bounties, or rob a passing merchant.</p></figure>
+ </div>
+</div></section>
+
+<section id="order"><div class="wrap">
+ <h2>Pirates, Marines and your own flag</h2>
+ <p class="lead">The sea has an order. Pirate crews rise from small gangs to great crews and sea rulers who take islands. The Marines keep bases, forts and a headquarters, with officers from lieutenant up to commander.</p>
+ <div class="row">
+  <figure><img src="img/marine.jpg" alt="A Marine fort with cannons and a flag"><figcaption>A Marine fort. Join the Marines and rise through the ranks, or raid their stores.</figcaption></figure>
+  <div>
+   <ul>
+    <li>Join a pirate crew, join the Marines, or raise your own flag and choose your own name.</li>
+    <li>Every crew, island and faction flies its own flag. You learn to recognise them as you meet them.</li>
+    <li>Bad deeds earn a bounty. Wanted posters, bounty hunters and Marine patrols follow wherever the news has reached.</li>
+    <li>Your fame grows as your deeds travel: do enough and people give you a nickname.</li>
+   </ul>
+  </div>
+ </div>
+ <div class="grid"><figure class="card"><img src="img/flags.jpg" alt="A dock with flags flying"><p>Flags fly at every dock and on every ship.</p></figure></div>
+</div></section>
+
+<section id="new" class="new"><div class="wrap">
+ <h2>New in 1.2.2</h2>
+ <p class="lead">This version is about looks and smoothness: buildings with real depth, real glass and water, smarter enemy ships, and most of the stutters gone.</p>
+ <h3>Smoother play</h3>
+ <p>Slow frames (longer than 60 ms) in 70 seconds of play at the start town:</p>
+ <div class="bars">
+  <div class="bar"><span>Alpha 1.2.1</span><i style="width:100%"></i><span>33</span></div>
+  <div class="bar"><span>Alpha 1.2.2</span><i class="after" style="width:3%"></i><span>1</span></div>
+ </div>
+ <ul>
+  <li>A random freeze of about 25 seconds is fixed: the game and its AI together ran an 8 GB graphics card out of memory. The AI now starts after the world has loaded and keeps part of itself off the graphics card.</li>
+  <li>Shaders and the world simulation get ready behind the loading screen, not in the middle of play.</li>
+  <li>When many people start walking somewhere new at once, their route-finding is spread over several frames.</li>
+ </ul>
+ <div class="grid">
+  <figure class="card"><img src="img/roofs.jpg" alt="A town of houses with tiled roofs"><h3>Tiled roofs</h3><p>Rows of tiles overlap each other; clay roofs have round tiles.</p></figure>
+  <figure class="card"><img src="img/brick.jpg" alt="Close-up of a brick wall"><h3>Real bricks</h3><p>Brick courses stand out of real mortar joints, and the bricks have real proportions now.</p></figure>
+  <figure class="card"><img src="img/stone.jpg" alt="Close-up of a stone wall"><h3>Real stones</h3><p>Every stone is its own block. Wooden walls get overlapping boards, and plaster walls are a real layer that has fallen away in places.</p></figure>
+  <figure class="card"><img src="img/boards.jpg" alt="Close-up of a wooden house wall"><h3>Wooden walls</h3><p>Each board overlaps the one below, with a shadow under it.</p></figure>
+  <figure class="card"><img src="img/glassday.jpg" alt="House windows by day showing the rooms inside"><h3>Real glass</h3><p>See into the rooms through slightly wavy old glass, with the sky reflected in it.</p></figure>
+  <figure class="card"><img src="img/glassnight.jpg" alt="The same windows glowing at night"><h3>…lit at night</h3><p>Windows glow warm after dark.</p></figure>
+  <figure class="card"><img src="img/fountain.jpg" alt="A fountain with water spilling over its bowl"><h3>Fountains with water</h3><p>Water spills over the bowl in a sheet; the basin ripples and foams.</p></figure>
+  <figure class="card"><img src="img/surf.jpg" alt="Waves running up a sandy beach"><h3>Beaches</h3><p>Waves run up the sand along the whole shore and soak it.</p></figure>
+  <figure class="card"><img src="img/seafight.jpg" alt="A pirate ship side-on"><h3>Smarter enemy ships</h3><p>They turn like ships, circle you side-on, fire only when their guns face you, and their shots can miss.</p></figure>
+ </div>
+ <p>Also fixed: rocks were drawn inside out, other ships no longer shove you around your own deck, and stray dark squares on some house walls are gone.</p>
+</div></section>
+
+<section id="keys"><div class="wrap">
+ <h2>Getting started</h2>
+ <p class="lead">You start on a small island with a mentor and a problem to sort out. Walk up to people and press T. Ask "Anything I can help with?" for paid work, and the "What now?" box in the corner suggests a next step.</p>
+ <table>
+  <tr><td><kbd>T</kbd></td><td>Talk to the person you face, or type to them</td></tr>
+  <tr><td><kbd>E</kbd></td><td>Use, take, board a boat, take the helm</td></tr>
+  <tr><td><kbd>M</kbd></td><td>Map</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>The game menu: journal, bag, character, fame, settings, save</td></tr>
+  <tr><td><kbd>F5</kbd></td><td>Quick save</td></tr>
+  <tr><td><kbd>C</kbd></td><td>Block (press it just in time to parry)</td></tr>
+  <tr><td><kbd>R</kbd></td><td>Special move</td></tr>
+  <tr><td><kbd>Z</kbd> <kbd>X</kbd></td><td>At the helm: sail out, sail in</td></tr>
+  <tr><td><kbd>F</kbd></td><td>At the helm: order your gunners to fire</td></tr>
+  <tr><td><kbd>1</kbd>–<kbd>3</kbd></td><td>Aboard: round, chain or grape shot</td></tr>
+  <tr><td><kbd>Ctrl</kbd></td><td>Dive when swimming</td></tr>
+ </table>
+</div></section>
+
+<footer><div class="wrap">Dead Reckoning, alpha 1.2.2. An alpha: things will change. All pictures are taken in the game on a Windows PC.</div></footer>
+</body>
+</html>
