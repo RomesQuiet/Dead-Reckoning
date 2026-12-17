@@ -409,16 +409,20 @@ func _box(fr: Frame, s: String, u0: float, u1: float, v0: float, v1: float, w0: 
 
 ## A half-ring of stone over a window (an arch): centre (u, v), radii r0..r1, standing out w0..w1; the wall fills it.
 func _arch(fr: Frame, u: float, v: float, r0: float, r1: float, w0: float, w1: float) -> void:
-	const SEG := 12
+	const SEG := 18  # (2026-12-17: 12 flat steps; now wedge stones in pairs, every other one standing proud)
 	var centre := fr.p(u, v, w1)
 	for k in SEG:
 		var a0 := PI * float(k) / SEG
 		var a1 := PI * float(k + 1) / SEG
-		var i0 := fr.p(u + cos(a0) * r0, v + sin(a0) * r0, w1)
-		var i1 := fr.p(u + cos(a1) * r0, v + sin(a1) * r0, w1)
-		var o0 := fr.p(u + cos(a0) * r1, v + sin(a0) * r1, w1)
-		var o1 := fr.p(u + cos(a1) * r1, v + sin(a1) * r1, w1)
+		var wk := w1 + (0.025 if (k / 2) % 2 == 0 else 0.0)
+		var i0 := fr.p(u + cos(a0) * r0, v + sin(a0) * r0, wk)
+		var i1 := fr.p(u + cos(a1) * r0, v + sin(a1) * r0, wk)
+		var o0 := fr.p(u + cos(a0) * r1, v + sin(a0) * r1, wk)
+		var o1 := fr.p(u + cos(a1) * r1, v + sin(a1) * r1, wk)
 		_quad("stone", i0, o0, o1, i1, fr.n)
+		if wk > w1:  # the proud stone's two joint faces
+			_quad("stone", fr.p(u + cos(a0) * r0, v + sin(a0) * r0, w1), fr.p(u + cos(a0) * r1, v + sin(a0) * r1, w1), o0, i0, -fr.a * sin(a0) + Vector3.UP * cos(a0))
+			_quad("stone", i1, o1, fr.p(u + cos(a1) * r1, v + sin(a1) * r1, w1), fr.p(u + cos(a1) * r0, v + sin(a1) * r0, w1), fr.a * sin(a1) - Vector3.UP * cos(a1))
 		var b0 := fr.p(u + cos(a0) * r1, v + sin(a0) * r1, w0)
 		var b1 := fr.p(u + cos(a1) * r1, v + sin(a1) * r1, w0)
 		_quad("stone", o0, b0, b1, o1, ((o0 + o1) * 0.5 - centre).normalized())  # its outer edge

@@ -10,21 +10,32 @@ using System.Collections.Generic;
 
 public partial class LivingBridge : RefCounted
 {
+    static System.Func<string, string, double> _rel;
+    static double _relAt = -1.0;
+
     public Array Step(Array people, double minutes, double hours, RandomNumberGenerator rng, Dictionary regionsByName, Dictionary politics)
     {
         var persons = new List<Sim.Person>();
         foreach (var v in people)
             persons.Add(Read(v.AsGodotObject()));
+        // (2026-12-17) only the islands these people live on: every call used to convert all ~30 islands (markets, news)
+        // and every faction, 10-60 ms a call whatever its size: the stutter every 10 s
         var regions = new System.Collections.Generic.Dictionary<string, Sim.Region>();
-        foreach (var key in regionsByName.Keys)
-            regions[key.AsString()] = LedgerBridge.ToRegion(regionsByName[key].AsGodotDictionary());
+        foreach (var p in persons)
+            if (!regions.ContainsKey(p.Island) && regionsByName.ContainsKey(p.Island))
+                regions[p.Island] = LedgerBridge.ToRegion(regionsByName[p.Island].AsGodotDictionary());
         var dice = Sim.GodotRng.FromState(rng.State);
-        var events = Sim.Living.Step(persons, minutes, hours, dice, regions, Relations(politics));
+        if (_relAt != minutes || _rel == null)  // (the factions change only once a sim step: read them once for all its batches)
+        {
+            _rel = Relations(politics);
+            _relAt = minutes;
+        }
+        var events = Sim.Living.Step(persons, minutes, hours, dice, regions, _rel);
         rng.State = dice.State;
         foreach (var p in persons)
             Write(p);
-        foreach (var key in regionsByName.Keys)  // fishers and traders fill the island's stores
-            regionsByName[key].AsGodotDictionary()["food"] = regions[key.AsString()].Food;
+        foreach (var key in regions.Keys)  // fishers and traders fill the island's stores
+            regionsByName[key].AsGodotDictionary()["food"] = regions[key].Food;
         return Events(events);
     }
 

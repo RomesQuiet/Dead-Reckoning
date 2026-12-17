@@ -1,5 +1,6 @@
 # Next (resume note)
 
+- **1.2.2-alpha (2026-12-17):** stutter fixed at its source (Living and Order bridges), tiled roofs, plastered flat roofs, stone arches. Report section 11.
 - **1.2.1-alpha (2026-12-17):** rocks no longer inside out, fewer stutters, ships passing through no longer shove you, beach surf rebuilt, building trim chamfered + moulded bands. Report section 10. Open: the 10 s sim beat (LivingBridge cost), buildings need a bigger rebuild (windows, roof tiles), test_naval deck check.
 - **2026-12-16 pass 8:** every code-built tree, plant, rock and prop captured (gallery, before/after); fuller crowns, real acacia and palm crowns, ribbed cactus, fuller grass clumps, burlap sacks. Open: 2K textures (asks the developer: size and memory).
 - **2026-12-16 pass 7:** quest chains GROWN from each person's world (relative abroad, cargo ship lost to pirates, shortage, crews) by a seeded grammar; the mountain "slabs" found and fixed (ground tiles built 3 at a time), shade less navy. Developer to PLAY: ask several people "Anything I can help with?" on different islands; look at mountains from a town. Report section 8.

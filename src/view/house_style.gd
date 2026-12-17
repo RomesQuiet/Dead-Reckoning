@@ -193,6 +193,11 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 		var tilt: float = -side * atan2(run.y, -run.x)  # up toward the ridge from either side
 		var mid := Vector3(side * (eave.x + ridge.x) / 2.0, (eave.y + ridge.y) / 2.0, 0)
 		b_slab(b, roof, Vector3(run.length(), 0.16, long * 2.0 + over * 1.6), mid, tilt, p.roof, roof_tex(p))
+		var bas := Basis(Vector3.BACK, tilt)  # (its +x runs down the slope on the right-hand side: turned so +x goes up)
+		if side > 0.0:
+			bas = bas * Basis(Vector3.UP, PI)
+		var w := long * 2.0 + over * 1.6
+		_tiles_over(b, roof, tile_face(run.length(), w, w, roof_tex(p) == "Tiles"), Transform3D(bas, mid + bas * Vector3(-run.length() / 2.0, 0.08, 0.0)), p)
 		for z in [-1.0, 1.0]:  # bargeboards
 			b_slab(b, roof, Vector3(run.length(), 0.24, 0.1), mid + Vector3(0, -0.04, z * (long + over * 0.8)), tilt, TRIM, "Planks037A")
 	b._box(roof, Vector3(0.26, 0.2, long * 2.0 + over * 1.8), Vector3(0, rise + 0.17, 0), TRIM, false)
@@ -219,6 +224,21 @@ static func _hip(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
 	cone.height = rise
 	var spread := Basis.from_scale(Vector3(half.x + 0.55, 1.0, half.z + 0.55))
 	_slab(b, top, cone, Transform3D(spread * Basis(Vector3.UP, PI / 4.0), Vector3(0, half.y * 2.0 + rise / 2.0, 0)), p.roof, roof_tex(p))
+	# tiles on its four faces (the cone's faces: eave rectangle half.x+0.55 by half.z+0.55, top at 0.198 of it)
+	var y0 := half.y * 2.0
+	var e := Vector2(half.x + 0.55, half.z + 0.55)
+	var tt := e * (0.28 / sqrt(2.0))
+	for d: Vector3 in [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT]:
+		var c := Vector3.UP.cross(d)
+		var ed := e.y if absf(d.z) > 0.5 else e.x
+		var ec := e.x if absf(d.z) > 0.5 else e.y
+		var td := tt.y if absf(d.z) > 0.5 else tt.x
+		var tc := tt.x if absf(d.z) > 0.5 else tt.y
+		var low := d * ed + Vector3(0, y0, 0)
+		var high := d * td + Vector3(0, y0 + rise, 0)
+		var x := (high - low).normalized()
+		var bas := Basis(x, c.cross(x), c)
+		_tiles_over(b, top, tile_face(low.distance_to(high), ec * 2.0, tc * 2.0, roof_tex(p) == "Tiles"), Transform3D(bas, low + bas.y * 0.03), p)
 	b._box(top, Vector3(half.x * 2.0 + 1.0, 0.18, half.z * 2.0 + 1.0), Vector3(0, half.y * 2.0 - 0.02, 0), TRIM, false)  # eaves board
 
 
@@ -260,7 +280,10 @@ static func _roof_solid(top: Node3D, p: Dictionary, half: Vector3) -> void:
 ## A flat roof with a walled edge and teeth on it.
 static func _parapet(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
 	var y := half.y * 2.0
-	b._box(top, Vector3(half.x * 2.0 + 0.3, 0.25, half.z * 2.0 + 0.3), Vector3(0, y + 0.12, 0), p.roof, false, "Plaster007")
+	# (2026-12-17) the deck is plastered earth, a shade darker than the walls (it was the culture's paint colour: flat plates)
+	b._box(top, Vector3(half.x * 2.0 + 0.3, 0.25, half.z * 2.0 + 0.3), Vector3(0, y + 0.12, 0), (Color(p.color) * 0.82).to_html(false), false, "Plaster007")
+	for k in 3:  # rain spouts through the parapet
+		b._box(top, Vector3(0.14, 0.12, 0.55), Vector3(-half.x * 0.6 + half.x * 0.6 * k, y + 0.3, half.z + 0.3), "#8a6a4a", false)
 	for side in [-1.0, 1.0]:
 		b._box(top, Vector3(half.x * 2.0 + 0.3, 0.45, 0.22), Vector3(0, y + 0.45, side * half.z), p.color, false, "Plaster007")
 		b._box(top, Vector3(0.22, 0.45, half.z * 2.0), Vector3(side * half.x, y + 0.45, 0), p.color, false, "Plaster007")
@@ -447,3 +470,84 @@ static func _solid_points(top: Node3D, pts: PackedVector3Array) -> void:
 	shape.points = pts
 	col.shape = shape
 	body.add_child(col)
+
+
+# ---------------------------------------------------------------- tiled roofs (2026-12-17, developer: "rebuild the building parts,
+# way more realistic, with many more triangles, less blocky")
+## A roof face as real tiles: courses that step down over the one below (a shadow line each), and on clay roofs rows of
+## half-round barrel tiles. Local frame: +x up the slope from 0 (eave) to `run` (top), z across, the face's width going
+## from w0 at the eave to w1 at the top (a hip's end is a triangle or trapezoid). Built once per size, shared by every
+## house with that roof. Drawn within TILE_RANGE; beyond, the old smooth slab.
+const TILE_RANGE := 40.0
+const COURSE := 0.34
+const BARREL := 0.26
+static var _tile_faces := {}
+
+
+static func tile_face(run: float, w0: float, w1: float, barrel: bool) -> ArrayMesh:
+	run = snappedf(run, 0.5)  # (half-metre steps: fewer different roofs to build while you walk)
+	w0 = snappedf(w0, 0.5)
+	w1 = snappedf(w1, 0.5)
+	var key := "%d_%d_%d_%s" % [roundi(run * 2.0), roundi(w0 * 2.0), roundi(w1 * 2.0), barrel]
+	if _tile_faces.has(key):
+		return _tile_faces[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lip := 0.045
+	var courses := maxi(1, int(run / COURSE))
+	var cl := run / courses
+	for i in courses:
+		var x0 := i * cl
+		var x1 := x0 + cl
+		var h0 := lerpf(w0, w1, x0 / run) * 0.5
+		var h1 := lerpf(w0, w1, x1 / run) * 0.5
+		if h0 < 0.02 and h1 < 0.02:
+			continue
+		# the course: from its raised lower edge (it lies over the course below) down to the next one up
+		_tq(st, Vector3(x0, lip, -h0), Vector3(x0, lip, h0), Vector3(x1, 0.0, h1), Vector3(x1, 0.0, -h1))
+		_tq(st, Vector3(x0, 0.0, -h0), Vector3(x0, 0.0, h0), Vector3(x0, lip, h0), Vector3(x0, lip, -h0))  # its edge
+		if barrel:  # half-round tiles running up the slope, each course's own row
+			var n := int(h0 * 2.0 / BARREL)
+			for k in n:
+				var z := -h0 + (k + 0.5) * (h0 * 2.0 / n)
+				if absf(z) > h1 + 0.05:
+					continue
+				var r := BARREL * 0.42
+				const SEG := 3
+				for s in SEG:
+					var a0 := PI * float(s) / SEG
+					var a1 := PI * float(s + 1) / SEG
+					var p0 := Vector3(0, sin(a0) * r, cos(a0) * r)
+					var p1 := Vector3(0, sin(a1) * r, cos(a1) * r)
+					_tq(st, Vector3(x0, lip, z) + p0, Vector3(x0, lip, z) + p1, Vector3(x1, 0.0, z) + p1, Vector3(x1, 0.0, z) + p0)
+					st.set_normal(Vector3(-1, 0, 0))
+					st.add_vertex(Vector3(x0, lip, z))  # the open end you see from below the eave
+					st.add_vertex(Vector3(x0, lip, z) + p1)
+					st.add_vertex(Vector3(x0, lip, z) + p0)
+	# (normals written per face in _tq)
+	var m := st.commit()
+	_tile_faces[key] = m
+	return m
+
+
+static func _tq(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	# the face's own normal, written here (generate_normals on every new roof size cost frames while walking): up the
+	# roof, or down the slope for the course edges and tile ends
+	var n := (c - a).cross(b - a).normalized()
+	if n.y < -0.01 or (absf(n.y) <= 0.01 and n.x > 0.0):
+		n = -n
+	st.set_normal(n)
+	for v: Vector3 in [a, c, b, a, d, c]:
+		st.add_vertex(v)
+
+
+## Puts a tiled face on a roof slope (named, so the house's box merging leaves it alone); the slab stays under it.
+static func _tiles_over(b: Node3D, parent: Node3D, mesh: ArrayMesh, xf: Transform3D, p: Dictionary) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = "Tiles%d" % parent.get_child_count()  # (unique: a repeated name becomes an "@" name, and those get merged)
+	mi.mesh = mesh
+	mi.transform = xf
+	mi.material_override = b._material(p.roof, roof_tex(p))
+	mi.visibility_range_end = TILE_RANGE
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (the slab under it casts the roof's shadow)
+	parent.add_child(mi)

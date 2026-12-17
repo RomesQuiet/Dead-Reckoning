@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Dead Reckoning"
-config/version="1.2.1-alpha"
+config/version="1.2.2-alpha"
 run/main_scene="res://src/view/menu/main_menu.tscn"
 config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 
