@@ -1,5 +1,6 @@
 # Next (resume note)
 
+- **1.2.4-alpha (2026-12-17):** plaster walls get a real skin (broken down to rubble here and there), wooden walls real lapped boards. Report section 13. Open: some flat-roofed houses show a window as a flat dark square.
 - **1.2.3-alpha (2026-12-17):** real bricks and stones on brick and stone walls near you (masonry_view.gd), brick photo proportions fixed. Report section 12.
 - **1.2.2-alpha (2026-12-17):** stutter fixed at its source (Living and Order bridges), tiled roofs, plastered flat roofs, stone arches. Report section 11.
 - **1.2.1-alpha (2026-12-17):** rocks no longer inside out, fewer stutters, ships passing through no longer shove you, beach surf rebuilt, building trim chamfered + moulded bands. Report section 10. Open: the 10 s sim beat (LivingBridge cost), buildings need a bigger rebuild (windows, roof tiles), test_naval deck check.

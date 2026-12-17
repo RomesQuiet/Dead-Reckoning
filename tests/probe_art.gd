@@ -48,6 +48,8 @@ func run() -> void:
 	shots.append(["house2", tp, tp, 1.7])
 	shots.append(["brick", tp, tp, 1.7])  # the nearest brick house, close (masonry_view)
 	shots.append(["stone", tp, tp, 1.7])
+	shots.append(["boards", tp, tp, 1.7])
+	shots.append(["plaster", tp, tp, 1.7])
 	shots.append(["market", tp, tp, 1.7])
 	shots.append(["rooftops", tp + dock_dir * 45.0 + dock_dir.orthogonal() * 20.0, tp - dock_dir * 10.0, 22.0])
 	shots.append(["fountain", tp + dock_dir * 7.0 + dock_dir.orthogonal() * 3.0, tp, 1.7])
@@ -71,14 +73,14 @@ func run() -> void:
 			continue
 		var at: Vector2 = s[1]
 		var look: Vector2 = s[2]
-		if s[0] in ["house", "house2", "brick", "stone"]:  # the front of the house nearest the square (or the 8th nearest)
+		if s[0] in ["house", "house2", "brick", "stone", "boards", "plaster"]:  # the front of the house nearest the square (or the 8th nearest)
 			var near := tp
-			if s[0] == "brick" or s[0] == "stone":  # the nearest house in the world with walls of that kind
+			if s[0] in ["brick", "stone", "boards", "plaster"]:  # the nearest house in the world with walls of that kind
 				var HSx = load("res://src/view/house_style.gd")
-				var want := "Brick" if s[0] == "brick" else "Stone"
+				var want: String = {"brick": "Brick", "stone": "Stone", "boards": "Siding", "plaster": "Plaster"}[s[0]]
 				var best := 1e12
 				for q: Dictionary in gen.world.props:
-					if q.get("type", "") == "house" and HSx.wall_tex(q) == want:
+					if q.get("type", "") == "house" and HSx.wall_tex(q) == want and (s[0] != "plaster" or _front_patch(q)):  # (plaster: one broken down to the rubble on its front)
 						var d := Vector2(q.pos[0], q.pos[1]).distance_squared_to(tp)
 						if d < best:
 							best = d
@@ -88,13 +90,13 @@ func run() -> void:
 			gen.stream_props(near, 100000)
 			await wait(30)
 			var hs: Array = root.get_tree().get_nodes_in_group("building").filter(func(b: Node3D) -> bool: return b.has_meta("half"))
-			if s[0] == "brick" or s[0] == "stone":
+			if s[0] in ["brick", "stone", "boards", "plaster"]:
 				var kind: String = s[0]
 				hs = hs.filter(func(b: Node3D) -> bool: return b.find_children("Facade", "MeshInstance3D", true, false).any(func(f: Node) -> bool: return f.has_meta("masonry") and f.get_meta("masonry")[2] == kind))
 			hs.sort_custom(func(a: Node3D, b: Node3D) -> bool: return Vector2(a.global_position.x, a.global_position.z).distance_to(near) < Vector2(b.global_position.x, b.global_position.z).distance_to(near))
 			if not hs.is_empty():
 				var h: Node3D = hs[mini(8 if s[0] == "house2" else 0, hs.size() - 1)]
-				var front: Vector3 = h.global_transform * (Vector3(-2.5, 1.7, 8.0) if s[0] in ["brick", "stone"] else Vector3(-3.5, 1.7, 9.5))
+				var front: Vector3 = h.global_transform * (Vector3(-2.5, 1.7, 8.0) if s[0] in ["brick", "stone", "boards", "plaster"] else Vector3(-3.5, 1.7, 9.5))
 				var aim: Vector3 = h.global_transform * Vector3(0, 2.5, 0)
 				at = Vector2(front.x, front.z)
 				look = Vector2(aim.x, aim.z)
@@ -214,3 +216,13 @@ func _close_menus() -> void:
 		if m.has_method("is_open") and m.has_method("close") and m.is_open():
 			m.close()
 	root.get_tree().paused = false
+
+
+func _front_patch(q: Dictionary) -> bool:
+	var st: Array = load("res://src/view/facade.gd").relief_arrays(q, 0.3, 3.4, Vector2(1.6, 2.4), 0, "plaster", 0.0).stone
+	if st.is_empty():
+		return false
+	for v: Vector3 in (st[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		if v.z > float(q.size[2]) / 2.0 - 0.05 and v.x < 0.0:
+			return true
+	return false

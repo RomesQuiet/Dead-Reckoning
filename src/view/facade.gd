@@ -27,7 +27,7 @@ var arcade := false  ## a ground floor front of big arched openings
 var rows: Array = []  ## per floor: window kind
 var panes: Array = []  ## [position, outward normal, width, height] of every glass (it glows at night)
 var _door := Vector2(1.6, 2.4)
-var relief := ""  ## "brick" or "stone": build only the masonry standing out of the walls (relief_arrays)
+var relief := ""  ## "brick", "stone", "boards" or "plaster": build only what stands out of the walls (relief_arrays)
 var _ground_y := 0.0  ## the house's height in the world (brick courses line up with the wall photo's)
 var _seed := 0
 
@@ -53,7 +53,7 @@ static func arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, 
 ## Real masonry for floor `floor` (2026-12-17, developer: "do the walls too, real bricks and stone"): every stone a
 ## block standing out of the wall with chamfered edges, or brick courses lined up with the wall photo's own joints.
 ## Not cached on disk: masonry_view.gd builds it on a worker thread, only for the houses near you.
-static func relief_arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, floor: int, kind: String, ground_y: float) -> Array:
+static func relief_arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, floor: int, kind: String, ground_y: float) -> Dictionary:
 	var f := new()
 	f._grammar(p)
 	f._door = door
@@ -61,7 +61,7 @@ static func relief_arrays(p: Dictionary, wall_t: float, floor_h: float, door: Ve
 	f._ground_y = ground_y
 	f._seed = hash(String(p.get("name", "")))
 	f._build(p, wall_t, floor_h, floor)
-	return f._commit("relief")
+	return {"relief": f._commit("relief"), "stone": f._commit("stone")}
 
 
 ## The style the grammar picks for this house (house_style.gd asks, to fit its own pieces).
@@ -247,6 +247,15 @@ func _free(w: float, v0: float, v1: float, holes: Array) -> Array:
 
 
 func _masonry(fr: Frame, base: float, high: float, holes: Array, face: int) -> void:
+	var lift := 0.5 if base < 0.01 else 0.1  # above the plinth (or the floor band): its moulding swells out from the wall
+	base += lift
+	high -= lift + 0.1  # and under the next band
+	if relief == "boards":
+		_boards(fr, base, high, holes)
+		return
+	if relief == "plaster":
+		_plaster(fr, base, high, holes, face)
+		return
 	var w := fr.width / 2.0
 	if relief == "brick":  # courses, their joints where the photo has its mortar lines (the vertical joints: the photo's)
 		var k := ceili((_ground_y + base - BRICK_PHASE) / BRICK_COURSE)
@@ -280,6 +289,120 @@ func _masonry(fr: Frame, base: float, high: float, holes: Array, face: int) -> v
 				i += 1
 		v = v1
 		row += 1
+
+
+const BOARD := 2.2 / 24.0  ## island_builder TEX "Siding": span 2.2 m, 24 boards in the photo, a joint at its top edge
+const BOARD_OUT := 0.024
+const SKIN := 0.022  ## plaster thickness
+
+
+## Weatherboards (2026-12-17, developer: "do the plaster and wood walls too"): each board a plank lapped over the
+## one below, thick at its lower edge, where the photo's own boards are.
+func _boards(fr: Frame, base: float, high: float, holes: Array) -> void:
+	var w := fr.width / 2.0
+	var k := ceili((_ground_y + base) / BOARD)
+	while true:
+		var y0 := k * BOARD - _ground_y + 0.002
+		var y1 := y0 + BOARD
+		k += 1
+		if y1 > base + high:
+			break
+		for iv: Vector2 in _free(w, y0, y1, holes):
+			if iv.y - iv.x < 0.05:
+				continue
+			var u0 := iv.x
+			var u1 := iv.y
+			var top := 0.003
+			_quad("relief", fr.p(u0, y0, BOARD_OUT), fr.p(u1, y0, BOARD_OUT), fr.p(u1, y1, top), fr.p(u0, y1, top), (fr.n * (y1 - y0) + Vector3.UP * (BOARD_OUT - top)).normalized())
+			_quad("relief", fr.p(u0, y0, 0.0), fr.p(u1, y0, 0.0), fr.p(u1, y0, BOARD_OUT), fr.p(u0, y0, BOARD_OUT), Vector3.DOWN)
+			_quad("relief", fr.p(u0, y0, 0.0), fr.p(u0, y0, BOARD_OUT), fr.p(u0, y1, top), fr.p(u0, y1, 0.0), -fr.a)
+			_quad("relief", fr.p(u1, y0, 0.0), fr.p(u1, y0, BOARD_OUT), fr.p(u1, y1, top), fr.p(u1, y1, 0.0), fr.a)
+
+
+## Plaster: the wall's skin, 2 cm thick, cut round the windows, with a few places where it has fallen away and the
+## rubble stones under it show (each patch two or three overlapping pieces, so its edge is broken, not a rectangle).
+func _plaster(fr: Frame, base: float, high: float, holes: Array, face: int) -> void:
+	var w := fr.width / 2.0
+	var row := int(base * 10.0)
+	var patches: Array = []
+	for n in int(_dice(face, row, 900) * 3.0):
+		var pw := 0.5 + 0.9 * _dice(face, row, 910 + n)
+		var ph := 0.35 + 0.6 * _dice(face, row, 920 + n)
+		if pw > fr.width - 0.8 or ph > high - 0.6:
+			continue
+		var r := Rect2(-w + 0.3 + (fr.width - 0.6 - pw) * _dice(face, row, 930 + n), base + 0.15 + (high - 0.55 - ph) * _dice(face, row, 940 + n) * _dice(face, row, 950 + n), pw, ph)
+		var bits := [r, Rect2(r.position.x + pw * (0.2 + 0.4 * _dice(face, row, 960 + n)), r.end.y - 0.04, pw * 0.45, ph * 0.4),
+			Rect2(r.position.x - 0.12, r.position.y + ph * 0.2, 0.2, ph * 0.5)]
+		var ok := true
+		for b: Rect2 in bits:
+			if b.position.x < -w + 0.05 or b.end.x > w - 0.05 or b.end.y > base + high - 0.1:
+				ok = false
+			for hole: Rect2 in holes:
+				if b.grow(0.15).intersects(hole):
+					ok = false
+		if ok:
+			patches.append_array(bits)
+	var xs := [-w, w]
+	var ys := [base, base + high]
+	for r: Rect2 in holes + patches:
+		xs.append_array([clampf(r.position.x, -w, w), clampf(r.end.x, -w, w)])
+		ys.append_array([clampf(r.position.y, base, base + high), clampf(r.end.y, base, base + high)])
+	xs.sort()
+	ys.sort()
+	var cells := {}  # [i, j] -> 0 skin, 1 hole, 2 bare
+	for i in xs.size() - 1:
+		for j in ys.size() - 1:
+			var mid := Vector2((xs[i] + xs[i + 1]) / 2.0, (ys[j] + ys[j + 1]) / 2.0)
+			var s := 0
+			for r: Rect2 in holes:
+				if r.has_point(mid):
+					s = 1
+			if s == 0:
+				for r: Rect2 in patches:
+					if r.has_point(mid):
+						s = 2
+			cells[Vector2i(i, j)] = s
+	for i in xs.size() - 1:
+		for j in ys.size() - 1:
+			var x0: float = xs[i]
+			var x1: float = xs[i + 1]
+			var y0: float = ys[j]
+			var y1: float = ys[j + 1]
+			if x1 - x0 < 0.001 or y1 - y0 < 0.001:
+				continue
+			var s: int = cells[Vector2i(i, j)]
+			if s == 2:  # bare rubble: small stones below the skin's face
+				_quad("stone", fr.p(x0, y0, 0.002), fr.p(x1, y0, 0.002), fr.p(x1, y1, 0.002), fr.p(x0, y1, 0.002), fr.n)  # the mortar between them
+				var v := y0
+				var rr := 0
+				while v < y1 - 0.03:
+					var v1 := minf(v + 0.12 + 0.08 * _dice(face, i * 37 + rr, j), y1)
+					var u := x0
+					var ii := 0
+					while u < x1 - 0.03:
+						var u1 := minf(u + 0.16 + 0.2 * _dice(face, i * 37 + rr, j * 50 + ii), x1)
+						_box(fr, "stone", u + 0.006, u1 - 0.006, v + 0.006, v1 - 0.006, 0.0, 0.006 + 0.01 * _dice(face, rr, ii + 7))
+						u = u1
+						ii += 1
+					v = v1
+					rr += 1
+				continue
+			if s == 1:
+				continue
+			_quad("relief", fr.p(x0, y0, SKIN), fr.p(x1, y0, SKIN), fr.p(x1, y1, SKIN), fr.p(x0, y1, SKIN), fr.n)
+			# the skin's broken or cut edge wherever it stops: at a patch, a hole or the end of the wall
+			var left: int = cells.get(Vector2i(i - 1, j), 3)
+			var right: int = cells.get(Vector2i(i + 1, j), 3)
+			var under: int = cells.get(Vector2i(i, j - 1), 3)
+			var over: int = cells.get(Vector2i(i, j + 1), 3)
+			if left != 0:
+				_quad("relief", fr.p(x0, y0, 0.0), fr.p(x0, y0, SKIN), fr.p(x0, y1, SKIN), fr.p(x0, y1, 0.0), -fr.a)
+			if right != 0:
+				_quad("relief", fr.p(x1, y0, 0.0), fr.p(x1, y0, SKIN), fr.p(x1, y1, SKIN), fr.p(x1, y1, 0.0), fr.a)
+			if under != 0:
+				_quad("relief", fr.p(x0, y0, 0.0), fr.p(x1, y0, 0.0), fr.p(x1, y0, SKIN), fr.p(x0, y0, SKIN), Vector3.DOWN)
+			if over != 0:
+				_quad("relief", fr.p(x0, y1, 0.0), fr.p(x1, y1, 0.0), fr.p(x1, y1, SKIN), fr.p(x0, y1, SKIN), Vector3.UP)
 
 
 func _dice(face: int, row: int, i: int) -> float:

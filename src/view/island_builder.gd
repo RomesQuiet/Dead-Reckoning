@@ -814,8 +814,12 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	body.add_child(roof_col)
 
 
-## Brick and stone walls get real masonry near you (masonry_view.gd builds it from what this leaves on the facade).
+## Every wall gets its real surface near you (masonry_view.gd builds it from what this leaves on the facade): bricks,
+## stones, lapped boards, or a plaster skin broken here and there down to the rubble.
+const RELIEF_OF := {"Brick": "brick", "Stone": "stone", "Siding": "boards", "Plaster": "plaster", "PaintedPlaster": "plaster"}
+
+
 func _masonry_tag(fi: MeshInstance3D, p: Dictionary, f: int, wall: String, mat: Material) -> void:
-	if wall == "Brick" or wall == "Stone":
-		fi.set_meta("masonry", [p, f, "brick" if wall == "Brick" else "stone", mat])
+	if RELIEF_OF.has(wall):
+		fi.set_meta("masonry", [p, f, RELIEF_OF[wall], mat, _material("#9a9286", "Stone")])
 		fi.add_to_group("masonry_wall")
