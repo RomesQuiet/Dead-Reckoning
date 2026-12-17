@@ -165,6 +165,9 @@ func build_seed(seed: int) -> void:
 	var doors := preload("res://src/view/door_swing.gd").new()  # house doors open as people walk up
 	doors.name = "Doors"
 	add_child(doors)
+	var masonry := preload("res://src/view/masonry_view.gd").new()  # real bricks and stones on the walls near you
+	masonry.name = "Masonry"
+	add_child(masonry)
 	var air := preload("res://src/view/ambience_view.gd").new()
 	air.name = "Ambience"
 	add_child(air)

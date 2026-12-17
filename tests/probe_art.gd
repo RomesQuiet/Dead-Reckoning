@@ -46,6 +46,8 @@ func run() -> void:
 	var rocky := _find(c, float(isl.radius) * 0.8, func(x: float, z: float, h: float, s: float) -> bool: return h > 10.0 and s > 0.5 and s < 0.9)
 	shots.append(["rocky", rocky + Vector2(-14, -10), rocky + Vector2(6, 4), 2.5])
 	shots.append(["house2", tp, tp, 1.7])
+	shots.append(["brick", tp, tp, 1.7])  # the nearest brick house, close (masonry_view)
+	shots.append(["stone", tp, tp, 1.7])
 	shots.append(["market", tp, tp, 1.7])
 	shots.append(["rooftops", tp + dock_dir * 45.0 + dock_dir.orthogonal() * 20.0, tp - dock_dir * 10.0, 22.0])
 	shots.append(["fountain", tp + dock_dir * 7.0 + dock_dir.orthogonal() * 3.0, tp, 1.7])
@@ -69,14 +71,30 @@ func run() -> void:
 			continue
 		var at: Vector2 = s[1]
 		var look: Vector2 = s[2]
-		if s[0] == "house" or s[0] == "house2":  # the front of the house nearest the square (or the 8th nearest)
-			gen.stream_props(tp, 100000)
+		if s[0] in ["house", "house2", "brick", "stone"]:  # the front of the house nearest the square (or the 8th nearest)
+			var near := tp
+			if s[0] == "brick" or s[0] == "stone":  # the nearest house in the world with walls of that kind
+				var HSx = load("res://src/view/house_style.gd")
+				var want := "Brick" if s[0] == "brick" else "Stone"
+				var best := 1e12
+				for q: Dictionary in gen.world.props:
+					if q.get("type", "") == "house" and HSx.wall_tex(q) == want:
+						var d := Vector2(q.pos[0], q.pos[1]).distance_squared_to(tp)
+						if d < best:
+							best = d
+							near = Vector2(q.pos[0], q.pos[1])
+				print("PROBE ", s[0], " house at ", near)
+				player.global_position = Vector3(near.x, t.height(near.x, near.y) + 1.0, near.y)
+			gen.stream_props(near, 100000)
 			await wait(30)
 			var hs: Array = root.get_tree().get_nodes_in_group("building").filter(func(b: Node3D) -> bool: return b.has_meta("half"))
-			hs.sort_custom(func(a: Node3D, b: Node3D) -> bool: return Vector2(a.global_position.x, a.global_position.z).distance_to(tp) < Vector2(b.global_position.x, b.global_position.z).distance_to(tp))
+			if s[0] == "brick" or s[0] == "stone":
+				var kind: String = s[0]
+				hs = hs.filter(func(b: Node3D) -> bool: return b.find_children("Facade", "MeshInstance3D", true, false).any(func(f: Node) -> bool: return f.has_meta("masonry") and f.get_meta("masonry")[2] == kind))
+			hs.sort_custom(func(a: Node3D, b: Node3D) -> bool: return Vector2(a.global_position.x, a.global_position.z).distance_to(near) < Vector2(b.global_position.x, b.global_position.z).distance_to(near))
 			if not hs.is_empty():
-				var h: Node3D = hs[mini(0 if s[0] == "house" else 8, hs.size() - 1)]
-				var front: Vector3 = h.global_transform * Vector3(-3.5, 1.7, 9.5)
+				var h: Node3D = hs[mini(8 if s[0] == "house2" else 0, hs.size() - 1)]
+				var front: Vector3 = h.global_transform * (Vector3(-2.5, 1.7, 8.0) if s[0] in ["brick", "stone"] else Vector3(-3.5, 1.7, 9.5))
 				var aim: Vector3 = h.global_transform * Vector3(0, 2.5, 0)
 				at = Vector2(front.x, front.z)
 				look = Vector2(aim.x, aim.z)

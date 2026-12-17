@@ -27,6 +27,9 @@ var arcade := false  ## a ground floor front of big arched openings
 var rows: Array = []  ## per floor: window kind
 var panes: Array = []  ## [position, outward normal, width, height] of every glass (it glows at night)
 var _door := Vector2(1.6, 2.4)
+var relief := ""  ## "brick" or "stone": build only the masonry standing out of the walls (relief_arrays)
+var _ground_y := 0.0  ## the house's height in the world (brick courses line up with the wall photo's)
+var _seed := 0
 
 
 ## Everything for floor `floor` of house p: {surface name: mesh arrays, ..., "panes": [...]}. From the cache when this
@@ -45,6 +48,20 @@ static func arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, 
 		out[s] = f._commit(s)
 	Cache.keep(key, out)
 	return out
+
+
+## Real masonry for floor `floor` (2026-12-17, developer: "do the walls too, real bricks and stone"): every stone a
+## block standing out of the wall with chamfered edges, or brick courses lined up with the wall photo's own joints.
+## Not cached on disk: masonry_view.gd builds it on a worker thread, only for the houses near you.
+static func relief_arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, floor: int, kind: String, ground_y: float) -> Array:
+	var f := new()
+	f._grammar(p)
+	f._door = door
+	f.relief = kind
+	f._ground_y = ground_y
+	f._seed = hash(String(p.get("name", "")))
+	f._build(p, wall_t, floor_h, floor)
+	return f._commit("relief")
 
 
 ## The style the grammar picks for this house (house_style.gd asks, to fit its own pieces).
@@ -135,6 +152,9 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 				continue  # (no room: a blank bay)
 			parts.append([kind, hole])
 		var holes: Array = parts.map(func(x: Array) -> Rect2: return x[1])
+		if relief != "":
+			_masonry(fr, base, high, holes, faces.find(face))
+			continue
 		_panels(fr, base, high, holes, t)
 		for x: Array in parts:
 			_reveal(fr, x[1], t)
@@ -143,6 +163,8 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 		_dress_face(fr, bays, base, high, f, floors, front, parts)
 		if front and f == 0 and shop:
 			_sign(fr)
+	if relief != "":
+		return
 	if f > 0:
 		_band(half, base - 0.1, 0.2, 0.07)  # a stone band at every floor
 	if f == floors - 1:
@@ -197,6 +219,71 @@ func _panels(fr: Frame, base: float, high: float, holes: Array, t: float) -> voi
 				continue
 			_quad("wall", fr.p(x0, y0, 0), fr.p(x1, y0, 0), fr.p(x1, y1, 0), fr.p(x0, y1, 0), fr.n)
 			_quad("wall", fr.p(x1, y0, -t), fr.p(x0, y0, -t), fr.p(x0, y1, -t), fr.p(x1, y1, -t), -fr.n)
+
+
+const BRICK_COURSE := 2.6 / 2.0 / 16.0  ## island_builder TEX "Brick": span 2.6 m, squash 2, 16 courses in the photo
+const BRICK_PHASE := 0.0051  ## where the photo's mortar lines fall (world y)
+const BRICK_OUT := 0.016
+const STONE_OUT := 0.04
+const JOINT := 0.014
+
+
+## The wall's free stretches of one row (v0..v1) between the holes (a margin round each, for its frame).
+func _free(w: float, v0: float, v1: float, holes: Array) -> Array:
+	var cuts: Array = []
+	for r: Rect2 in holes:
+		if r.position.y - 0.03 < v1 and r.end.y + 0.03 > v0:
+			cuts.append(Vector2(r.position.x - 0.03, r.end.x + 0.03))
+	cuts.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var out: Array = []
+	var u := -w
+	for c: Vector2 in cuts:
+		if c.x > u:
+			out.append(Vector2(u, minf(c.x, w)))
+		u = maxf(u, c.y)
+	if u < w:
+		out.append(Vector2(u, w))
+	return out
+
+
+func _masonry(fr: Frame, base: float, high: float, holes: Array, face: int) -> void:
+	var w := fr.width / 2.0
+	if relief == "brick":  # courses, their joints where the photo has its mortar lines (the vertical joints: the photo's)
+		var k := ceili((_ground_y + base - BRICK_PHASE) / BRICK_COURSE)
+		while true:
+			var y0 := BRICK_PHASE + k * BRICK_COURSE - _ground_y + JOINT * 0.35
+			var y1 := y0 + BRICK_COURSE - JOINT * 0.7
+			k += 1
+			if y1 > base + high:
+				break
+			for iv: Vector2 in _free(w, y0, y1, holes):
+				if iv.y - iv.x > 0.05:
+					_box(fr, "relief", iv.x, iv.y, y0, y1, 0.0, BRICK_OUT)
+		return
+	# stone: courses 0.26-0.46 m high, stones 0.4-1.0 m long, each its own depth (the house's own dice)
+	var v := base
+	var row := 0
+	while v < base + high - 0.1:
+		var v1 := minf(v + 0.26 + 0.2 * _dice(face, row, -1), base + high)
+		if base + high - v1 < 0.18:
+			v1 = base + high
+		for iv: Vector2 in _free(w, v, v1, holes):
+			var u := iv.x
+			var i := 0
+			while u < iv.y - 0.05:
+				var u1 := minf(u + 0.4 + 0.6 * _dice(face, row, i), iv.y)
+				if iv.y - u1 < 0.22:
+					u1 = iv.y
+				var out := STONE_OUT * (0.6 + 0.8 * _dice(face, row, i + 500))
+				_box(fr, "relief", u + JOINT * 0.5, u1 - JOINT * 0.5, v + JOINT * 0.5, v1 - JOINT * 0.5, 0.0, out)
+				u = u1
+				i += 1
+		v = v1
+		row += 1
+
+
+func _dice(face: int, row: int, i: int) -> float:
+	return float(posmod(hash([_seed, face, row, i]), 10007)) / 10007.0
 
 
 ## A hole's four sides through the wall.
@@ -483,6 +570,8 @@ var _nc := PackedVector3Array()
 var _vt := PackedVector3Array()
 var _nt := PackedVector3Array()
 var _ni := PackedVector3Array()
+var _vr := PackedVector3Array()
+var _nr := PackedVector3Array()
 
 
 func _init() -> void:
@@ -500,6 +589,7 @@ func _commit(s: String) -> Array:
 		"glass": v = _vg; n = _ng
 		"canvas": v = _vc; n = _nc
 		"stripe": v = _vt; n = _nt
+		"relief": v = _vr; n = _nr
 		_: v = _vi; n = _ni
 	if v.is_empty():
 		return []
@@ -528,6 +618,8 @@ func _tri(s: String, a: Vector3, b: Vector3, c: Vector3, facing: Vector3) -> voi
 			_vc.append(a); _vc.append(p1); _vc.append(p2); _nc.append(nrm); _nc.append(nrm); _nc.append(nrm)
 		"stripe":
 			_vt.append(a); _vt.append(p1); _vt.append(p2); _nt.append(nrm); _nt.append(nrm); _nt.append(nrm)
+		"relief":
+			_vr.append(a); _vr.append(p1); _vr.append(p2); _nr.append(nrm); _nr.append(nrm); _nr.append(nrm)
 		"glass":
 			_vg.append(a); _vg.append(p1); _vg.append(p2); _ng.append(nrm); _ng.append(nrm); _ng.append(nrm)
 		_:

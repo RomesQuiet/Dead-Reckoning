@@ -11,6 +11,7 @@ uniform sampler2DArray albedo_tex : source_color, repeat_enable, filter_linear_m
 uniform sampler2DArray nrao_tex : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float layer = -1.0;
 uniform float span = 2.0;  // metres one picture covers
+uniform float squash = 1.0;  // the picture covers span / squash metres up: a wide photo baked square (bricks: 2)
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float tint_amount = 1.0;  // 1 = multiply by tint; lower keeps more of the picture's own colour
 uniform float roofing = 0.0;      // 1 = slopes use the roof mapping (rows level, down the slope)
@@ -63,6 +64,7 @@ void fragment() {
 			uv = wp.xz;
 		}
 		uv /= span;
+		uv.y *= squash;
 		vec4 a = texture(albedo_tex, vec3(uv, layer));
 		vec4 t = texture(nrao_tex, vec3(uv, layer));
 		vec3 pic = a.rgb;

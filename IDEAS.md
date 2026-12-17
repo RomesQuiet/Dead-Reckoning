@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-17 (developer): "do the walls too, real bricks and stone".** ✅ stones as blocks, brick courses out of real joints (near you), brick photo proportions fixed. Open: plaster and siding walls.
 - **2026-12-17 (developer): "do the full buildings rebuild and fix the stutter".** ✅ stutter fixed at the bridges (33 -> 9 slow frames a minute, the 10 s beat gone); tiled roofs, plastered flat roofs, stone arches, chamfered trim, moulded bands. Open: walls are still flat planes (no stone/brick relief as geometry), crenellations plain boxes.
 
 - **2026-12-17 (developer, 1.2.1 bug list): stutters every few seconds; ship through ship puts everything out of place; rocks seen from inside; rebuild the beach (not a fish tank with margins); rebuild building parts far more realistic with many more triangles; mute the test runs.** ✅ rocks, beach, muted tests; 🟡 stutter (biggest causes cut, sim beat left), ship (cause fixed, not reproduced), buildings (first step: chamfers + mouldings).

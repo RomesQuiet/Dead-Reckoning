@@ -200,6 +200,7 @@ func _house(p: Dictionary) -> void:
 				SkyView.pane(holder, sz * 0.95, pane[0])
 			var fi := MeshInstance3D.new()
 			fi.name = "Facade"
+			_masonry_tag(fi, p, f, wall, mats["wall"])
 			fi.mesh = fm
 			holder.add_child(fi)
 		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
@@ -699,7 +700,7 @@ const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
 ## Texture name -> [surface layer (tools/art_bake.gd SURFACE), metres one picture covers, how much the colour tints it,
 ## roof mapping on slopes] (art pass, 2026-12-14: real PBR sets instead of colour-only pictures).
 const TEX := {
-	"Plaster007": [0, 2.5, 0.9, 0], "Plaster": [0, 2.5, 0.9, 0], "PaintedPlaster": [1, 2.5, 0.75, 0], "Brick": [2, 1.7, 0.3, 0],
+	"Plaster007": [0, 2.5, 0.9, 0], "Plaster": [0, 2.5, 0.9, 0], "PaintedPlaster": [1, 2.5, 0.75, 0], "Brick": [2, 2.6, 0.3, 0, 2.0],
 	"Rock058": [3, 3.0, 0.4, 0], "Stone": [3, 3.0, 0.4, 0], "Tiles": [4, 2.2, 0.45, 1], "Slate": [5, 2.2, 0.4, 1], "Siding": [6, 2.2, 0.55, 0],
 	"Planks037A": [7, 2.0, 0.3, 1], "Wood": [8, 1.6, 0.35, 0], "Ground054": [11, 2.5, 0.3, 0], "Cobbles": [11, 2.5, 0.3, 0],
 }
@@ -726,6 +727,7 @@ func _material(color: String, tex := "") -> ShaderMaterial:
 			m.set_shader_parameter("span", float(t[1]))
 			m.set_shader_parameter("tint_amount", 0.15 if color in WOOD else float(t[2]))  # (wood keeps the picture's own brown)
 			m.set_shader_parameter("roofing", float(t[3]))
+			m.set_shader_parameter("squash", float(t[4]) if t.size() > 4 else 1.0)  # (Bricks105 is a 2:1 photo baked square)
 		elif tex == "Glass":
 			m.set_shader_parameter("gloss", 1.0)
 		if color == "#2e2a26":  # the dark iron of straps, hinges and handles
@@ -766,6 +768,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 				fm.surface_set_material(fm.get_surface_count() - 1, mats[s])
 		var fi := MeshInstance3D.new()
 		fi.name = "Facade"
+		_masonry_tag(fi, wp, f, wall, mats["wall"])
 		fi.mesh = fm
 		holder.add_child(fi)
 		for pane: Array in arr.get("panes", []):
@@ -809,3 +812,10 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	cs.points = pts
 	roof_col.shape = cs
 	body.add_child(roof_col)
+
+
+## Brick and stone walls get real masonry near you (masonry_view.gd builds it from what this leaves on the facade).
+func _masonry_tag(fi: MeshInstance3D, p: Dictionary, f: int, wall: String, mat: Material) -> void:
+	if wall == "Brick" or wall == "Stone":
+		fi.set_meta("masonry", [p, f, "brick" if wall == "Brick" else "stone", mat])
+		fi.add_to_group("masonry_wall")

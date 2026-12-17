@@ -41,3 +41,24 @@ func run() -> void:
 	var first: RefCounted = Facade.new()
 	first._grammar({"name": "Kit7", "roof_style": "pitched", "floors": 2})
 	check(again.style == first.style and again.rows == first.rows and again.bay_w == first.bay_w, "the same seed always builds the same house")
+	# real masonry (masonry_view.gd): bricks and stones stand out of the wall, never across the door
+	for kind: String in ["brick", "stone"]:
+		var r: Array = Facade.relief_arrays(p, 0.3, 3.4, Vector2(1.6, 2.4), 0, kind, 1.25)
+		var rv: PackedVector3Array = r[Mesh.ARRAY_VERTEX] if not r.is_empty() else PackedVector3Array()
+		var in_door := 0
+		var out_max := 0.0
+		for v: Vector3 in rv:
+			if v.z > 3.0 + 0.001 and absf(v.x) < 0.8 - 0.02 and v.y < 2.4 - 0.02:
+				in_door += 1
+			if absf(v.z) > 2.9:
+				out_max = maxf(out_max, absf(v.z) - 3.0)
+		check(rv.size() > 3000, "%s: the ground floor gets %d corners of masonry" % [kind, rv.size()])
+		check(in_door == 0, "%s: none of it across the door (%d corners)" % [kind, in_door])
+		check(out_max > 0.01 and out_max < 0.07, "%s: it stands %.3f m out of the wall" % [kind, out_max])
+	var ry: Array = Facade.relief_arrays(p, 0.3, 3.4, Vector2(1.6, 2.4), 0, "brick", 1.25)
+	var top := 1.0
+	for v: Vector3 in (ry[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		if v.y > 0.5 and v.y < 1.0 and v.z > 3.01:
+			var c := fposmod(v.y + 1.25 - Facade.BRICK_PHASE, Facade.BRICK_COURSE)
+			top = minf(top, minf(c, Facade.BRICK_COURSE - c))
+	check(top > 0.004 and top < 0.5, "brick edges keep %.4f m clear of the photo's mortar lines (the joint is real)" % top)
