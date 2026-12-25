@@ -411,6 +411,8 @@ func arrive_at(place: Dictionary, pass_time: bool) -> String:
 	World.clock.minutes += minutes
 	if visible:
 		close()
+	if _gen() and _gen().terrain:
+		_gen().terrain.cover_arrival()
 	get_tree().get_first_node_in_group("player").gain_xp("voyage")
 	SaveGame.say(tr("Travelled to %s (%d h %02d min at sea).") % [place.name, int(minutes / 60.0), int(minutes) % 60])
 	return ""
@@ -420,7 +422,7 @@ func arrive_at(place: Dictionary, pass_time: bool) -> String:
 func _ground_y(point: Vector2) -> float:
 	var gen := _gen()
 	if gen and gen.terrain and gen.terrain.terrain.island_at(point.x, point.y) != -1:
-		gen.terrain.stream_around(point, 999)  # solid ground before you land on it
+		gen.terrain.stand_on(point)  # solid ground before you land on it
 		return maxf(gen.terrain.terrain.height(point.x, point.y), 0.0)
 	return 0.0
 

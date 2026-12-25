@@ -40,11 +40,12 @@ func _physics_process(delta: float) -> void:
 	for t: Dictionary in _all:
 		if _gone.has(t.id):
 			continue
-		var node: Node3D = _nodes.get(t.id)
-		if node != null and not is_instance_valid(node):  # sunk, or robbed and gone (they free themselves)
+		var was: Variant = _nodes.get(t.id)  # (untyped: a freed ship can't go into a typed variable, that was an error a frame)
+		if _nodes.has(t.id) and not is_instance_valid(was):  # sunk, or robbed and gone (they free themselves)
 			_gone[t.id] = true
 			_nodes.erase(t.id)
 			continue
+		var node: Node3D = was
 		if not recheck:
 			continue  # (where each ship is only matters at the twice-a-second check: hundreds of them)
 		var pos: Vector2 = Traffic.where(t, now, islands).pos if node == null else Vector2(node.global_position.x, node.global_position.z)
@@ -52,7 +53,8 @@ func _physics_process(delta: float) -> void:
 		if node == null:
 			if recheck and d < DRAW * _scale + 800.0 and t.kind == "lane" and not t.has("route"):
 				var gen := get_parent()
-				Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").weather_for(get_node("/root/World").clock.minutes))
+				if not Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").weather_for(now)):
+					continue  # (its way is being worked out: it appears at a later check)
 			if recheck and d < DRAW * _scale:
 				_nodes[t.id] = _spawn(t)
 		elif recheck and d > GONE * _scale and not _busy(node):

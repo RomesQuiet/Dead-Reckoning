@@ -93,6 +93,10 @@ func run() -> void:
 	var key_here := Vector2i(floori(at.x / 64.0), floori(at.y / 64.0))
 	var kept: Variant = cache.fetch(cache.Kind.CHUNK, key_here.x, key_here.y)
 	check(kept != null and kept.size() > 0 and is_equal_approx(kept[0], tv.terrain.height(key_here.x * 64.0, key_here.y * 64.0)), "the ground under you is kept in memory (%d pieces)" % cache.size())
+	tv.set_process(false)  # (its workers add pieces all the time: let them finish before counting)
+	tv._chunk_finish()
+	while not (tv._ring_tasks.all(func(t: Array) -> bool: return WorkerThreadPool.is_task_completed(t[0])) and (tv._far_task == -1 or WorkerThreadPool.is_task_completed(tv._far_task))):
+		await process_frame
 	var count: int = cache.size()
 	root.get_node("SaveGame").save_game()
 	cache.close()

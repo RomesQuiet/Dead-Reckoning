@@ -599,7 +599,7 @@ func _stream_people(p: Vector3) -> void:
 		return
 	var player := get_tree().get_first_node_in_group("player")
 	for row: int in _bg.keys():
-		var n: Node3D = _bg[row]
+		var n: Variant = _bg[row]  # (untyped: it may be freed)
 		if not is_instance_valid(n):
 			_bg.erase(row)
 			continue
@@ -768,7 +768,7 @@ func population_state() -> Dictionary:
 	var bodies := {}
 	var keep: Array = []
 	for row: int in _bg:
-		var n: Node = _bg[row]
+		var n: Variant = _bg[row]
 		if is_instance_valid(n):
 			bodies[row] = n.save_state()
 			if n.following or n.aboard or n.knocked_out:
@@ -778,7 +778,7 @@ func population_state() -> Dictionary:
 
 func load_population(data: Variant, blob: PackedByteArray = PackedByteArray()) -> void:
 	for row: int in _bg.keys():
-		var n: Node = _bg[row]
+		var n: Variant = _bg[row]
 		_people.erase(n)
 		if is_instance_valid(n):
 			remove_child(n)

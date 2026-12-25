@@ -115,3 +115,33 @@ func run() -> void:
 		n.take_hit(99999, player.global_position, 0.0, "player")
 	await wait(10)
 	check(naval.fight.is_empty() and player.coins > coins0 and not is_instance_valid(g), "beaten: their catch and purse are yours (+%d coins), the boat goes home" % (player.coins - coins0))
+
+	# A drawn ship that is gone (sunk, robbed) is noted once and the rest of the traffic goes on (2026-12-25: a script error
+	# every frame, and every ship after it in the list was never looked at again).
+	var sea: Node = main.get_node("Generated/Traffic")
+	sea.set_physics_process(false)
+	var a: Dictionary = sea._all[0]
+	var b: Dictionary = sea._all[1]
+	for t: Dictionary in [a, b]:
+		if not sea._nodes.has(t.id):
+			sea._nodes[t.id] = sea._spawn(t)
+	await wait(1)
+	sea._nodes[a.id].free()
+	sea._nodes[b.id].global_position = player.global_position + Vector3(90000, 0, 0)  # far away: the next check lets it go
+	sea._check_left = 0.0
+	sea._physics_process(0.016)
+	check(sea._gone.has(a.id) and not sea._nodes.has(a.id), "a sunk ship is struck off the list")
+	check(not sea._nodes.has(b.id), "and the ship after it is still looked after")
+
+	# A ship that comes into sight never makes the game wait for its route: the way is worked out on a worker thread.
+	var router: RefCounted = main.get_node("Generated").router
+	var t0 := Time.get_ticks_usec()
+	var way: Array = router.plan_soon(Vector2(-60000, -60000), Vector2(60000, 60000), 99999.0)
+	var asked := (Time.get_ticks_usec() - t0) / 1000.0
+	check(way.is_empty() and asked < 20.0, "asking for a long route answers at once: not ready (%.1f ms)" % asked)
+	for i in 1200:
+		await process_frame
+		way = router.plan_soon(Vector2(-60000, -60000), Vector2(60000, 60000), 99999.0)
+		if not way.is_empty():
+			break
+	check(way.size() == 2 and way[0] == router.plan(Vector2(-60000, -60000), Vector2(60000, 60000), 99999.0) and way[1].size() == way[0].size(), "and a moment later it is there, the same as one planned at once")

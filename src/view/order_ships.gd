@@ -181,7 +181,7 @@ func _coast(c: Vector2, dir: Vector2, r: float) -> Vector2:
 	return c + dir * r
 
 
-## Where its day takes this crew or unit: {kind: "route"|"loop"|"moor", ...}.
+## Where its day takes this crew or unit: {kind: "route"|"loop"|"moor", ...}; {} = nowhere, or not known yet.
 func course(e: Dictionary, now: float) -> Dictionary:
 	var gen := _gen()
 	var n: int = gen.world.islands.size()
@@ -226,9 +226,10 @@ func _out(island: int) -> Vector2:
 func _route(a: Vector2, b: Vector2, depart: float, arrive: float) -> Dictionary:
 	var gen := _gen()
 	var wind: Variant = get_node("/root/World").weather_for(depart)
-	var pts: PackedVector2Array = gen.router.plan(a, b, wind) if gen.router else PackedVector2Array([a, b])
-	var tm: Array = gen.router.timing(pts, wind) if gen.router else [PackedFloat32Array([0.0, a.distance_to(b)]), a.distance_to(b)]
-	return {"kind": "route", "pts": pts, "acc": tm[0], "depart": depart, "arrive": maxf(arrive, depart + 1.0)}
+	var way: Array = gen.router.plan_soon(a, b, wind) if gen.router else [PackedVector2Array([a, b]), PackedFloat32Array([0.0, a.distance_to(b)])]
+	if way.is_empty():
+		return {}  # (still being worked out on a worker thread: the ship is drawn at a later check)
+	return {"kind": "route", "pts": way[0], "acc": way[1], "depart": depart, "arrive": maxf(arrive, depart + 1.0)}
 
 
 ## A patrol / a roaming crew circling an island, one lap in about two game hours per km of coast.

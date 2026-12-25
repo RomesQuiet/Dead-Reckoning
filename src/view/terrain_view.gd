@@ -503,11 +503,16 @@ func _process(_delta: float) -> void:
 	if player == null or terrain == null:
 		return
 	var here := Vector2(player.global_position.x, player.global_position.z)
-	# Teleported or loaded onto land that isn't built yet: build what's under you now, so you can't fall through.
-	if ground_ready(here.x, here.y):
-		_chunk_step(here)  # heights and vertices on a worker thread: a chunk costs ~60 ms of one
-	else:
-		stream_around(here, 9)
+	_chunk_step(here)
+	if player.get("_boat") == null:  # (aboard, the deck carries you)
+		stand_on(here)
+	if _arrival_left > 0.0:
+		_arrival_left -= _delta
+		var near := _missing(here)
+		if near.is_empty() or near[0][0] > ARRIVED:
+			_arrival_left = 0.0
+		if _arrival_left <= 0.0:
+			get_node("/root/Loading").done()
 	_far_step(here)
 	_spray_wait -= _delta
 	if _spray_wait <= 0.0:
@@ -540,6 +545,34 @@ func _process(_delta: float) -> void:
 	_ring_wait -= _delta
 	if _ring_wait <= 0.0:  # the solid ground first; then one distant tile a frame until the rings are full
 		_ring_wait = 0.0 if _ring_step(here) else 0.25  # (tiles build on a worker thread: check each frame while busy)
+
+
+const FEET := 1.5  ## metres round you that must be solid at once
+const DEEP_ENOUGH := 2.0  ## metres of water: you float there (player.gd SWIM_DEPTH 1.3)
+const ARRIVED := 110.0  ## metres of ground that must be there before the arrival screen goes
+
+
+## Teleported or loaded onto land that isn't built yet: what is under your feet is built now, so you can't fall through
+## (0.1-0.5 s a chunk); the rest comes from the worker threads, nearest first. Over deep water nobody stands on the
+## floor: nothing waits. (2026-12-25: 9 whole chunks were built at once, at sea too, and ~50 for a fast travel: freezes
+## of 3-5 s off a new island and far longer on arriving at one.)
+func stand_on(here: Vector2) -> void:
+	for k in 4:
+		var p := here + Vector2(FEET if k % 2 else -FEET, FEET if k > 1 else -FEET)
+		if ground_ready(p.x, p.y) or terrain.height_fast(p.x, p.y) < terrain.water_at(p.x, p.y) - DEEP_ENOUGH:
+			continue
+		_build_chunk(Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK)))
+
+
+var _arrival_left := 0.0  ## seconds the arrival screen may still stay
+
+
+## After a jump across the map: the loading screen stays up while the ground near you comes in (_process takes it down).
+func cover_arrival() -> void:
+	if DisplayServer.get_name() == "headless" or get_tree().paused:
+		return
+	_arrival_left = 15.0
+	get_node("/root/Loading").step("Dropping anchor", 0.5)
 
 
 ## Loads up to `budget` missing chunks (nearest first) and frees far ones. Tests call it with a big budget.
@@ -595,33 +628,38 @@ func _ring_step(center: Vector2) -> bool:
 	return not _ring_tasks.is_empty()
 
 
-var _chunk_task := -1
-var _chunk_job := {}
+const CHUNK_WORKERS := 3
+var _chunk_tasks: Array = []  ## [[task id, job]]
 
 
-## The game's way: the next missing chunk is computed on a worker thread; the main thread only adds it.
+## The game's way: the nearest missing chunks are computed on worker threads; the main thread only adds them, one a frame.
 func _chunk_step(center: Vector2) -> void:
-	if _chunk_task != -1:
-		if not WorkerThreadPool.is_task_completed(_chunk_task):
-			return
-		_chunk_finish()
-	if center.distance_to(_settled_at) < RESCAN:
+	for t: Array in _chunk_tasks:
+		if WorkerThreadPool.is_task_completed(t[0]):
+			WorkerThreadPool.wait_for_task_completion(t[0])
+			_chunk_tasks.erase(t)
+			if not _chunks.has(t[1].key):
+				_chunk_place(t[1])
+			break
+	if _chunk_tasks.size() >= CHUNK_WORKERS or center.distance_to(_settled_at) < RESCAN:
 		return
-	var wanted := _missing(center)
+	var busy := _chunk_tasks.map(func(t: Array) -> Vector2i: return t[1].key)
+	var wanted := _missing(center).filter(func(w: Array) -> bool: return not w[1] in busy)
 	if wanted.is_empty():
-		_settled_at = center
+		if _chunk_tasks.is_empty():
+			_settled_at = center
 		return
-	_chunk_job = {"key": wanted[0][1]}
-	_chunk_task = WorkerThreadPool.add_task(_chunk_work.bind(_chunk_job), false, "terrain chunk")
+	for w: Array in wanted.slice(0, CHUNK_WORKERS - _chunk_tasks.size()):
+		var job := {"key": w[1]}  # (high priority: solid ground goes before the distant tiles)
+		_chunk_tasks.append([WorkerThreadPool.add_task(_chunk_work.bind(job), true, "terrain chunk"), job])
 
 
 func _chunk_finish() -> void:
-	if _chunk_task == -1:
-		return
-	WorkerThreadPool.wait_for_task_completion(_chunk_task)
-	_chunk_task = -1
-	if not _chunks.has(_chunk_job.key):
-		_chunk_place(_chunk_job)
+	for t: Array in _chunk_tasks:
+		WorkerThreadPool.wait_for_task_completion(t[0])
+		if not _chunks.has(t[1].key):
+			_chunk_place(t[1])
+	_chunk_tasks.clear()
 
 
 ## Frees far chunks; returns [distance, key] of the missing ones, nearest first.
@@ -646,9 +684,9 @@ func _missing(center: Vector2) -> Array:
 
 
 func _exit_tree() -> void:
-	if _chunk_task != -1:
-		WorkerThreadPool.wait_for_task_completion(_chunk_task)
-		_chunk_task = -1
+	for t: Array in _chunk_tasks:
+		WorkerThreadPool.wait_for_task_completion(t[0])
+	_chunk_tasks.clear()
 	if _far_task != -1:
 		WorkerThreadPool.wait_for_task_completion(_far_task)
 		_far_task = -1

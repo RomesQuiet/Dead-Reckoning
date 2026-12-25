@@ -78,19 +78,21 @@ static func where(t: Dictionary, minutes: float, islands: Array) -> Dictionary:
 
 ## Give a lane its sea route (router: sea_route.gd, the wind now): it sails round headlands and tacks upwind
 ## instead of the straight line. Positions are then measured along the route (same speed, same phase).
-static func route_lane(t: Dictionary, router: RefCounted, wind: Variant) -> void:
+## false = the route is still being worked out on a worker thread: ask again later, don't draw the ship yet.
+static func route_lane(t: Dictionary, router: RefCounted, wind: Variant) -> bool:
 	if t.kind != "lane" or t.has("route") or router == null:
-		return
-	var pts: PackedVector2Array = router.plan(t.a, t.b, wind)
-	if pts.size() < 2:
-		return
-	var tm: Array = router.timing(pts, wind)
+		return true
+	var way: Array = router.plan_soon(t.a, t.b, wind)
+	if way.is_empty():
+		return false
+	var pts: PackedVector2Array = way[0]
 	var length := 0.0
 	for i in range(1, pts.size()):
 		length += pts[i - 1].distance_to(pts[i])
 	t.route = pts
-	t.acc = tm[0]
+	t.acc = way[1]
 	t.length = maxf(length, 1.0)
+	return true
 
 
 ## A point that would be on (or too near) an island is moved out to its limit; `own` = the island a fishing boat circles.

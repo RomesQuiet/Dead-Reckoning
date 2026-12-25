@@ -26,12 +26,14 @@ func run() -> void:
 			break
 	player.global_position = Vector3(shore.x, 1.0, shore.y)
 	var frames := 0
-	while frames < 600:
+	var t0 := Time.get_ticks_msec()
+	while frames < 1800:
 		await wait(1)
 		frames += 1
 		if int(sim.bridge.Waiting()) == 0 and int(sim._fill_task) == -1:
 			break
-	check(frames < 240, "the whole square is filled %d frames after the jump (%d cells)" % [frames, int(sim.bridge.Size()) ** 2])
+	var ms := Time.get_ticks_msec() - t0  # (seconds, not frames: since 2026-12-25 a jump no longer freezes the game, so more frames pass meanwhile)
+	check(ms < 12000, "the whole square is filled %.1f s after the jump (%d cells)" % [ms / 1000.0, int(sim.bridge.Size()) ** 2])
 	var land := shore - dir * 25.0
 	var sea := shore + dir * 25.0
 	var img: Image = sim.bridge.DepthPicture()

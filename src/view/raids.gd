@@ -147,14 +147,15 @@ func land(at: Vector3) -> void:
 				p.chest.queue_free()
 			parties.erase(key)
 	for key: String in want:
-		if not parties.has(key) and (want[key][2] as Vector2).distance_to(here) > NOT_ON_TOP:
+		var where: Vector2 = want[key][2]
+		if not parties.has(key) and where.distance_to(here) > NOT_ON_TOP and (_gen().terrain == null or _gen().terrain.ground_ready(where.x, where.y)):  # (no ground there yet: next check)
 			spawn(key, want[key][0], want[key][1], want[key][2])
 
 
 func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionary:
 	var gen := _gen()
 	if gen.terrain:
-		gen.terrain.stream_around(spot, 40.0)
+		gen.terrain.stand_on(spot)  # (normally there already: land() waits for it)
 	var y: float = gen.terrain.terrain.height(spot.x, spot.y) if gen.terrain else 0.0
 	var bodies: Array = []
 	for k in PARTY:

@@ -146,7 +146,8 @@ func _exec(cmd: String, args: Array) -> String:
 					World.visited.append(p.id)
 			return "All %d places revealed." % _map().places.size()
 		"coins":
-			player.coins += int(args[0]) if not args.is_empty() else 5000
+			const MOST := 1000000000000  # (a number too long for 64 bits would wrap round)
+			player.coins = clampi(player.coins + int(clampf(float(args[0]) if not args.is_empty() else 5000.0, -MOST, MOST)), 0, MOST)
 			return "Coins: %d" % player.coins
 		"heal":
 			player.health.heal_full()
@@ -361,7 +362,7 @@ func _tp(args: Array) -> String:
 	if args.size() == 2 and str(args[0]).is_valid_float() and str(args[1]).is_valid_float():
 		var spot := Vector2(float(args[0]), float(args[1]))
 		if gen.terrain:
-			gen.terrain.stream_around(spot, 999)
+			gen.terrain.stand_on(spot)
 		if player._boat:
 			player._toggle_boat()
 		var y := 0.5

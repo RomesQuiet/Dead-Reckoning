@@ -29,6 +29,7 @@ static class Program
         Markets();
         Voyages();
         Routes();
+        SeaRoutes();
         WorldOrder();
         Ripples();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
@@ -757,6 +758,29 @@ static class Program
             "golden route: " + string.Join(" ", route.Select(p => $"{p.X:0.0},{p.Y:0.0}")));
         Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, 30), wall).Count == 1, "open ground: one straight leg");
         Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0.5f, 0), wall).Count == 0, "already there: nothing to walk");
+    }
+
+    // Sea routes (csharp/Sim/SeaRoute.cs, ported 2026-12-25): round an island, tacking upwind, quick, the same on every thread.
+    static void SeaRoutes()
+    {
+        const int size = 200;
+        var land = new byte[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                if ((x - 100) * (x - 100) + (y - 100) * (y - 100) < 400) land[y * size + x] = 1;  // an island 6.4 km in radius in the middle
+        var sea = new SeaRoute(land, size, 320.0, 32000.0, new[] { 0.0, 60, 100, 135, 150, 180 }, new[] { 0.75, 0.9, 1.0, 0.6, 0.0, 0.0 }, 45000);
+        SeaRoute.V a = new SeaRoute.V(-20000, 0), b = new SeaRoute.V(20000, 0);
+        var calm = new SeaRoute.Weather();
+        var way = sea.Plan(a, b, calm);
+        bool dry = true;
+        for (int i = 1; i < way.Count; i++) dry &= sea.Clear(way[i - 1], way[i]);
+        Check(way.Count >= 3 && dry && way[0].Same(a) && way[^1].Same(b), $"a sea route goes round the island ({way.Count} points)");
+        var up = new SeaRoute.Weather { Wind = new SeaRoute.V(-1, 0) };
+        var tack = sea.Plan(a, b, up);
+        Check(tack.Count > 3 && sea.Timing(tack, up)[^1] > sea.Timing(way, calm)[^1], $"into the wind it tacks and takes longer ({tack.Count} points)");
+        var all = new List<SeaRoute.V>[16];
+        System.Threading.Tasks.Parallel.For(0, 16, i => all[i] = sea.Plan(a, b, up));
+        Check(all.All(r => r.SequenceEqual(tack)), "planned on 16 threads at once: the same route");
     }
 
     // The simulated water near the player (csharp/Sim/Ripples.cs): rings spread at the ripple speed, the shore

@@ -84,6 +84,9 @@ func run() -> void:
 		var probe: Node3D = load("res://src/view/order_ship.gd").new()
 		probe.entry = e
 		probe.plan = gen.order_view.course(e, world.clock.minutes)
+		while probe.plan.is_empty():  # (a voyage's way is worked out on a worker thread)
+			await process_frame
+			probe.plan = gen.order_view.course(e, world.clock.minutes)
 		probe.key = "probe"
 		gen.order_view.add_child(probe)
 		await wait(2)

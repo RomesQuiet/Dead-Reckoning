@@ -34,3 +34,22 @@ Dev PC: RX 5700 XT 8 GB; preset high, water high.
 1. A test that frees a traffic ship and shows no error and the rest still updating (`tests/test_traffic_ships.gd`), then the fix.
 2. The freezes reproduced or measured (sail + sink a ship, then a long run) before changing anything else.
 3. Slow frames before/after reported; the developer play-tests.
+
+## RESULT (2026-12-25, Opus 5.6): causes found and fixed, waiting for the developer's play-test
+All measured headless at idle priority while another game ran, so the absolute times are high; compare before with after.
+
+| What froze the game | Before | After |
+|---|---|---|
+| Fast travel or `tp` to an island not seen yet: ~50 ground chunks built on the game's thread | 17-30 s | 0.4-0.9 s, behind the arrival screen |
+| Ship routes (`sea_route.gd`, A* in GDScript on the game's thread, forgotten every 3 game hours) | up to 5.2 s a route, 0.7-1.8 s on nearing an island | on a worker thread, in C# (~22x faster, the same route in 120 of 120) |
+| Coming near land faster than the ground loads: 9 chunks at once, at sea too | 3-5.7 s | nothing waits at sea; one chunk on land |
+| Pirates landing: 40 chunks at once | not timed | they land once the ground is there |
+| Freed ship in `ambient_ships.gd` | 8,433 script errors | fixed; the same mistake also in `world_gen.gd` (x3) and `door_swing.gd` |
+
+- Voyage past 8 islands, 1M people (`tests/probe_voyage.gd`): worst frame 5,662 ms -> 197-340 ms.
+- The 865 key errors: a held key fills that buffer in ~23 s, which is what a fast travel or `tp` cost. Likely, not proven.
+- The `coins` cheat now stops at 10^12 (more wrapped round 64 bits). No link to the freeze was found.
+- NOT checked: a real window (the developer was playing), so graphics card stalls and the arrival screen's look are
+  unverified. `swap_chain_resize` errors: Windows logged its lock screen hanging during that session; video memory was
+  also nearly full on this PC (desktop + recorder ~6 GB), so close recorders if freezes remain.
+- Still open: frames of 100-340 ms while a new island loads (chunks being added, water refill).

@@ -45,11 +45,11 @@ func _process(delta: float) -> void:
 		_check = 0.15
 		for i in _near.size():
 			_want[i] = 0.0
-			for p: Node3D in _people:
+			for p: Variant in _people:
 				if is_instance_valid(p) and p.global_position.distance_squared_to(_mids[i]) < REACH * REACH:
 					_want[i] = OPEN
 					break
 	for i in _near.size():
-		var d := _near[i]
+		var d: Variant = _near[i]  # (untyped: its house may have been streamed away)
 		if is_instance_valid(d) and d.rotation.y != _want[i]:
 			d.rotation.y = move_toward(d.rotation.y, _want[i], delta * (3.2 if _want[i] > 0.0 else 1.6))
