@@ -1,10 +1,10 @@
-﻿shader_type spatial;
+shader_type spatial;
 // Plants and trees without their own model (src/view/flora_view.gd): vertex-coloured, and swaying in the world's wind
 // (global `wind`, the same the sails and flags get): the higher a vertex, the more it moves; gusts roll through; each
 // plant has its own phase from where it stands.
 render_mode depth_draw_opaque;
 
-global uniform vec2 wind;
+#include "res://src/view/air.gdshaderinc"
 
 vec3 vcol(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -20,11 +20,9 @@ void vertex() {
 	vec2 dir = force > 0.001 ? wind / force : vec2(1.0, 0.0);
 	float bend = clamp(VERTEX.y * 0.12, 0.0, 1.5);
 	bend *= bend;
-	float phase = root.x * 0.21 + root.z * 0.17;
-	float gust = 0.6 + 0.4 * sin(TIME * 0.8 - dot(root.xz, dir) * 0.08);
-	float sway = (0.04 + 0.1 * force) * gust * sin(TIME * (1.1 + force) + phase) + 0.05 * force * gust;
-	float flutter = 0.015 * sin(TIME * 5.0 + phase * 3.0 + VERTEX.y * 2.0) * (0.3 + force);
-	vec2 push = dir * (sway + flutter) * bend;
+	vec2 seed = fract(root.xz * vec2(0.0137, 0.0191));
+	float blow = force * force * gust_at(root.xz) + 0.1 * force;
+	vec2 push = (dir * (0.16 * blow + 0.05 * force * tremble(seed, 0.5)) + vec2(-dir.y, dir.x) * 0.04 * force * tremble(seed + 0.4, 0.6)) * bend;
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x, 0.0, push.y);
 }
 

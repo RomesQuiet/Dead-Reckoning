@@ -5,6 +5,7 @@ render_mode depth_draw_opaque;
 // The look of prop.gdshader without what you can't see out there (relief, streaks up close).
 
 global uniform float wetness;
+#include "res://src/view/clouds.gdshaderinc"
 uniform sampler2DArray albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float lit = 0.0;  // the windows at night (sky.gd)
 
@@ -20,7 +21,10 @@ float vnoise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
+varying flat float sunned;  // (clouds)
+
 void vertex() {
+	sunned = cloud_shade(MODEL_MATRIX[3].xz, distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD));
 	made = vec4(floor(CUSTOM0.x * 255.0 + 0.5) - 2.0, CUSTOM0.yz * (255.0 / 127.0), 0.0);  // (packed in bytes: FarHouseBridge.cs)
 	mat3 turn = mat3(MODEL_MATRIX);
 	wp = turn * VERTEX + vec3(mod(MODEL_MATRIX[3].x, 512.0), MODEL_MATRIX[3].y, mod(MODEL_MATRIX[3].z, 512.0));
@@ -45,7 +49,7 @@ void fragment() {
 	float up = wn.y * 0.5 + 0.5;
 	c *= mix(0.8, 1.0, up);
 	float wet = wetness * (0.55 + 0.45 * smoothstep(0.2, 1.0, wn.y));
-	ALBEDO = mix(c, c * vec3(0.58, 0.62, 0.68), wet * 0.7);
+	ALBEDO = mix(c, c * vec3(0.58, 0.62, 0.68), wet * 0.7) * sunned;
 	METALLIC = made.z;
 	ROUGHNESS = mix(rough, 0.2, wet);
 	SPECULAR = spec;

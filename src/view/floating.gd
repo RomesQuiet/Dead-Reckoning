@@ -9,6 +9,7 @@ const NEAR := 700.0  ## beyond this from the camera a ship isn't worth moving
 var length := 7.0
 var beam := 2.5
 var motion := Transform3D.IDENTITY  ## what the sea is doing to the hull (things standing aboard follow it)
+var coarse := false  ## a ship (ship_model.gd) still wearing only its far copy
 var _home := Transform3D.IDENTITY
 var _at := Vector3.INF
 var _yaw := 0.0
@@ -29,11 +30,13 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera and camera.global_position.distance_squared_to(here) > NEAR * NEAR:
 		return
+	if coarse and camera and camera.global_position.distance_squared_to(here) < 210.0 * 210.0:
+		coarse = not load("res://src/view/ship_model.gd").refine(self)
 	delta = minf(delta, 0.05)
 	var basis := ship.global_basis.orthonormalized()
 	var forward := Vector3(-basis.z.x, 0.0, -basis.z.z).normalized()
 	var right := Vector3(basis.x.x, 0.0, basis.x.z).normalized()
-	var waves := Waves.uniforms()
+	var waves := Waves.uniforms_at(here.x, here.z)
 	var at := func(p: Vector3) -> float: return Waves.height(p.x, p.z, waves)
 	# The hull sits on the water over its whole footprint: 7 x 3 points on the waterplane, a plane fitted to them
 	# (heave = the average, pitch = the slope along her, roll = the slope across). A hull longer than the waves

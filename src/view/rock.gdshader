@@ -10,6 +10,7 @@ uniform sampler2DArray nrao_tex : hint_default_white, repeat_enable, filter_line
 global uniform float wetness;
 const float MOSS = 8.0;
 #include "res://src/view/surf.gdshaderinc"
+#include "res://src/view/clouds.gdshaderinc"
 
 vec3 vcol(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -87,9 +88,10 @@ void fragment() {
 		alb = mix(alb, vec3(0.9, 0.93, 0.94), s.foam * 0.85);
 	}
 	alb *= mix(1.0, 0.55, wet);
-	ALBEDO = alb;
-	ROUGHNESS = mix(mix(0.7, 1.0, rough), 0.22, wet);
-	SPECULAR = 0.35;  // (= the ground's: the same stone takes the light the same way)
+	ALBEDO = alb * cloud_shade(wpos.xz, length(VERTEX));
+	float dived = 1.0 - smoothstep(-0.75, -0.45, wpos.y);  // under the water a wet stone has no shine: only stone in air has
+	ROUGHNESS = mix(mix(mix(0.7, 1.0, rough), 0.22, wet), 0.9, dived);
+	SPECULAR = 0.35 * (1.0 - dived);  // (= the ground's: the same stone takes the light the same way)
 	AO = mix(1.0, ao * COLOR.r, 0.85);
 	AO_LIGHT_AFFECT = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);

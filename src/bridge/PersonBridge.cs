@@ -118,6 +118,7 @@ public partial class PersonBridge : Node3D
             var uv = new Vector2[n]; var col = new Color[n]; var cus = new byte[n * 4];
             for (int i = 0; i < n; i++) { uv[i] = new Vector2(p.Uv[i].X, p.Uv[i].Y); uint c = p.Color[i]; col[i] = new Color((c & 255) / 255f, (c >> 8 & 255) / 255f, (c >> 16 & 255) / 255f, (c >> 24) / 255f); BitConverter.TryWriteBytes(cus.AsSpan(i * 4), p.Custom[i]); }
             a[(int)Mesh.ArrayType.Vertex] = pos; a[(int)Mesh.ArrayType.Normal] = nrm; a[(int)Mesh.ArrayType.Tangent] = tan; a[(int)Mesh.ArrayType.TexUV] = uv; a[(int)Mesh.ArrayType.Color] = col; a[(int)Mesh.ArrayType.Custom0] = cus;
+            if (p.Sewn != null) { var sw = new Vector2[n]; for (int i = 0; i < n; i++) sw[i] = new Vector2(p.Sewn[i].X, p.Sewn[i].Y); a[(int)Mesh.ArrayType.TexUV2] = sw; }
             a[(int)Mesh.ArrayType.Bones] = p.Bones; a[(int)Mesh.ArrayType.Weights] = p.Weights; a[(int)Mesh.ArrayType.Index] = Turn(p.Tris);
             var lods = new Godot.Collections.Dictionary(); foreach (var (size, t) in p.Lods) lods[size] = Turn(t);
             var blend = new Godot.Collections.Array<Godot.Collections.Array>();
@@ -216,6 +217,10 @@ public partial class PersonBridge : Node3D
     public bool Hold(string clip, float rate) => _anim != null && _anim.Hold(clip, rate);
     public void Free() => _anim?.Free();
     public bool Play(string clip, float seconds, bool upper, string then, bool keep, float half) => _anim != null && _anim.Play(clip, seconds, upper, then, keep, half);
+    /// <summary>Strike so that it lands `wind` seconds from now.</summary>
+    public bool Blow(string clip, float wind, float after) => _anim != null && _anim.Blow(clip, wind, after);
+    /// <summary>When the blow in a clip lands, at its own pace.</summary>
+    public float Lands(string clip) => _anim?.Lands(clip) ?? 0f;
     public void Quit() => _anim?.Quit();
     public bool Stance(string clip) => _anim != null && _anim.Stance(clip);
     public void Flinch(Vector3 dir, float strength) => _anim?.Flinch(new N.Vector3(dir.X, dir.Y, dir.Z), strength);
@@ -290,8 +295,10 @@ public partial class PersonBridge : Node3D
         _skel.SetBonePosePosition(1, new Vector3(_anim.Hips.X, _anim.Hips.Y, _anim.Hips.Z));
         var r = Rotation; r.Y = Mathf.Wrap(_anim.ModelYaw - _yawHere, -Mathf.Pi, Mathf.Pi); Rotation = r;
         if (_face.Mesh == null || Far > 16.0 && !all) return;
+        if (!Headless) { var a = _anim.AirOn; var blow = new Vector4(a.X, a.Y, a.Z, _anim.Flap); _body.SetInstanceShaderParameter(_blow, blow); }
         for (int i = 0; i < 10; i++) if (MathF.Abs(_anim.Face[i] - _shownFace[i]) > 0.006f) { _shownFace[i] = _anim.Face[i]; _face.SetBlendShapeValue(i, _anim.Face[i]); }
     }
+    static readonly StringName _blow = "blow";
     static bool[] _small; static bool[] Small { get { if (_small == null) { _small = new bool[_names.Length]; for (int i = 0; i < _names.Length; i++) { var b = _names[i]; _small[i] = b.Contains("_0") && !b.StartsWith("spine") && !b.StartsWith("neck") || b.StartsWith("eye") || b.StartsWith("skirt") || b.StartsWith("tail"); } } return _small; } }
 
     public override void _EnterTree() { PeopleStage.Join(this); }

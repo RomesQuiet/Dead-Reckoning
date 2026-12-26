@@ -91,10 +91,12 @@
 	"ship_speed": 6.0,
 	"_ship_speed": "metres per game minute of a ship with speed 1.0 on an average course (the sim's voyage times)",
 	"upgrades": {
-		"plating": {"label": "Hull plating", "levels": [40000, 120000, 400000], "each": {"hull": 0.25}},
-		"sails": {"label": "Better sails", "levels": [30000, 100000, 300000], "each": {"speed": 0.08}},
-		"cannons": {"label": "More cannons", "levels": [50000, 150000, 500000], "each": {"guns": 2, "damage": 0.15}},
-		"hold": {"label": "Bigger hold", "levels": [20000, 60000, 180000], "each": {"hold": 0.3}}
+		"plating": {"label": "Hull plating", "does": "Copper below the water and doubled planks: +25% hull each.", "levels": [40000, 120000, 400000], "each": {"hull": 0.25}},
+		"sails": {"label": "Better sails", "does": "New canvas, then more of it: another headsail, royals. +8% speed each.", "levels": [30000, 100000, 300000], "each": {"speed": 0.08}},
+		"cannons": {"label": "More cannons", "does": "Two more guns and better powder: +15% damage each.", "levels": [50000, 150000, 500000], "each": {"guns": 2, "damage": 0.15}},
+		"hold": {"label": "Bigger hold", "does": "Room for 30% more cargo each.", "levels": [20000, 60000, 180000], "each": {"hold": 0.3}},
+		"rudder": {"label": "Better rudder", "does": "A deeper blade on stronger irons: she turns 12% quicker each.", "levels": [15000, 50000, 150000], "each": {"turn": 0.12}},
+		"rigging": {"label": "Better rigging", "does": "New blocks and cordage: she gathers way 15% quicker each, and your crew trims her sooner.", "levels": [20000, 65000, 190000], "each": {"gather": 0.15}}
 	},
 	"shipyard": {"orders_max": 3, "min_houses": 16, "_min_houses": "towns with at least this many houses have a shipyard (on the coast beside the dock)"},
 	"sites": {

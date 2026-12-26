@@ -64,6 +64,31 @@ public partial class RipplesBridge : RefCounted
         for (int k = 0; k < index.Length; k++) _f.SetCell(index[k], level[k], depth[k], fx[k], fz[k]);
     }
 
+    /// <summary>The swell running through (4 x kx, kz, amplitude, phase): what it does where it meets something.</summary>
+    public void Swell(Vector4 a, Vector4 b, Vector4 c, Vector4 d)
+    {
+        if (_f == null) return;
+        Finish();
+        var s = _f.Swell;
+        int k = 0;
+        foreach (var w in new[] { a, b, c, d }) { s[k++] = w.X; s[k++] = w.Y; s[k++] = w.Z; s[k++] = w.W; }
+    }
+
+    /// <summary>Shallow cells to look at next, as (x, resting level, z, storage index as a number) each.</summary>
+    public Vector4[] Shallows(int max, float deepest)
+    {
+        if (_f == null) return Array.Empty<Vector4>();
+        Finish();
+        var list = _f.Shallows(max, deepest);
+        var o = new Vector4[list.Count];
+        for (int k = 0; k < o.Length; k++) o[k] = new Vector4((list[k].wx + 0.5f) * _f.Cell, list[k].level, (list[k].wz + 0.5f) * _f.Cell, list[k].i);
+        return o;
+    }
+
+    public void SetSolid(int index, bool on) { Finish(); _f?.SetSolid(index, on); }
+    public void SetSolidAt(float x, float z) { Finish(); _f?.SetSolidAt(x, z); }
+    public bool SolidAt(float x, float z) => _f?.SolidAt(x, z) ?? false;
+
     /// <summary>A push on the water: taken in at the start of the next step (safe from any thread, any time).</summary>
     public void Poke(float x, float z, float radius, float height, float foam)
     {

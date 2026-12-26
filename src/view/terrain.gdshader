@@ -12,6 +12,7 @@ uniform sampler2DArray nrao_tex : hint_default_white, repeat_enable, filter_line
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap; // grey noise, made in terrain_view.gd
 uniform float near_cut = 0.0; // the rough far copies are not drawn this close: they poke above the real ground
 #include "res://src/view/surf.gdshaderinc"
+#include "res://src/view/clouds.gdshaderinc"
 global uniform float wetness;
 
 const int SAND = 0;
@@ -275,9 +276,9 @@ void fragment() {
 		float caust = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 5.0);
 		alb *= 1.0 + caust * 0.9 * smoothstep(0.15, 1.2, d) * exp(-d * 0.11);
 	}
-	ALBEDO = alb;
+	ALBEDO = alb * cloud_shade(wpos.xz, dist);
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = mix(mix(0.18, 0.4, wetness), 0.5, pool);
+	SPECULAR = mix(mix(0.18, 0.4, wetness), 0.5, pool) * smoothstep(-0.9, -0.5, wpos.y);
 	AO = mix(1.0, ao, 0.8);
 	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);

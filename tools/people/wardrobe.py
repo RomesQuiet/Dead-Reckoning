@@ -287,12 +287,15 @@ def open_front(c, r, l, wide, reach=.17):
 def shirt(d, out, rolled=False, chemise=False):
     top = 1.35 if rolled else (1.12 if chemise else 1.93)
     line_y = d.waist + .030
-    throat = lambda v: np.full(len(v), d.neck + .012)
+    throat = lambda v: np.full(len(v), d.neck + (.012 if chemise else .034))
     c = Cut.from_dummy(d, ((d.part == 0) & (d.v[:, 1] > line_y + .012) & (d.v[:, 1] < throat(d.v))) | (np.isin(d.part, (1, 2)) & (d.a < top)))
     loose = .030 if chemise else .020
     eased(d, c, lambda p, a, y, v: np.where(p == 0, .013 + .009 * S01(-y, -d.shoulder + .08, -d.waist), .012 + loose * S01(a, .15, 1.0) - (loose + .004) * S01(a, top - .20, top - .02)))
     if chemise:  # a wide round neckline
         mz = d.j["spine_03"][2]; c.scissors(np.where(c.part == 0, d.shoulder - .022 - .020 * S01(c.v[:, 2] - mz, -.02, .05) + .075 * S01(np.abs(c.v[:, 0]), .046, .084) - c.v[:, 1], .1))
+    if not chemise:  # a clean round neckline, a little lower in front (the pattern's own edge runs in steps: the collar on it came out in rags)
+        mz = d.j["neck_01"][2]; c.scissors(np.where((c.part == 0) & (c.v[:, 1] > d.shoulder - .02) & (np.abs(c.v[:, 0]) < .13), d.neck + .010 - .020 * S01(c.v[:, 2] - mz, -.02, .07) - c.v[:, 1], .1))
+        c.even(max((r for r in c.loops() if abs(c.v[r][:, 0].mean()) < .06), key=lambda r: c.v[r][:, 1].mean()), 10)
     low_ring = c.hem(ring_of(c, lambda v: v[:, 1].mean() < d.waist + .1 and abs(v[:, 0].mean()) < .05), line_y)
     if not chemise:  # open at the throat
         line = [i for i in range(len(c.v)) if abs(c.v[i, 0]) < .004 and c.v[i, 2] > 0 and c.v[i, 1] > d.neck - (.15 if d.s == "m" else .10) and c.part[i] == 0]
@@ -320,11 +323,13 @@ def shirt(d, out, rolled=False, chemise=False):
         mid = np.array([0, 0, d.j["neck_01"][2]]); flat = lambda p: unit((p - mid) * [1, 0, 1])
         order = sorted([i for i in neck if c.v[i, 1] > d.neck - .045], key=lambda i: math.atan2(c.v[i, 0], -c.v[i, 2]))
         c.pin[neck] = np.where(c.v[neck, 1] > d.neck - .05, 1, 0)
+        for k in range(12):  # (the collar stands on an even line)
+            p = c.v[order]; p[1:-1] += (.5 * (p[:-2] + p[2:]) - p[1:-1]) * .5; c.v[order] = p
         base = [c.v[i].copy() for i in order]
         front = [float(S01(abs(math.atan2(p[0], -p[2])), 1.5, 2.9)) for p in base]
         u1 = c.grow(order, [p + [0, .015 - .006 * k, 0] - flat(p) * .005 for p, k in zip(base, front)], closed=False, pin=1)
         u2 = c.grow(u1, [p + [0, .020 - .009 * k, 0] + flat(p) * .002 for p, k in zip(base, front)], closed=False, pin=1)
-        c.turn(u2, [[p + [0, .008 - .012 * k, 0] + flat(p) * (.010 + .005 * k) for p, k in zip(base, front)], [p + [0, -.016 - .022 * k, 0] + flat(p) * (.021 + .012 * k) for p, k in zip(base, front)]], closed=False)
+        c.turn(u2, [[p + [0, .008 - .012 * k, 0] + flat(p) * (.010 + .005 * k) for p, k in zip(base, front)], [p + [0, -.016 - .022 * k, 0] + flat(p) * (.021 + .012 * k) for p, k in zip(base, front)]], closed=False, slot=5)  # (5 = main cloth that lies over whatever is worn on top)
     band = [worn(d, out, "breeches")] if os.path.exists(os.path.join(out, "%s_breeches.npz" % d.s)) else []
     return bake(d, "chemise" if chemise else ("shirt_rolled" if rolled else "shirt"), c, out, sim=dict(frames=42, full=.11 if chemise else .085, stiff=12, bend=.25, mass=.18), under=band, layer=1, hide=.055 if chemise else .038)
 
@@ -394,13 +399,12 @@ def armholes(d, c, inside, deep=.125):
 
 def waistcoat(d, out):
     low = d.hip - .035
-    c = Cut.from_dummy(d, (d.part == 0) & (d.v[:, 1] > low + .022) & (d.v[:, 1] < d.neck - .004))
-    lim = abs(d.j["upperarm_l"][0]) - .020
-    c.scissors(armholes(d, c, .020))
+    c = Cut.from_dummy(d, (d.part == 0) & (d.v[:, 1] > low + .022) & (d.v[:, 1] < d.neck + .030))
+    c.scissors(np.where((c.v[:, 1] > d.shoulder - .02) & (np.abs(c.v[:, 0]) < .13), d.neck - .004 - c.v[:, 1], .1)); c.scissors(armholes(d, c, .020))
     for r in c.loops():
         m = c.v[r].mean(0)
-        if abs(m[0]) > .1:
-            c.even(r, 5)  # armholes
+        if abs(m[0]) > .1 or m[1] > d.shoulder - .05:
+            c.even(r, 12)  # armholes, neck
         elif m[1] < d.waist:
             c.hem(r, low)
     eased(d, c, lambda p, a, y, v: .022 + .008 * S01(-y, -d.waist, -low))
@@ -423,7 +427,9 @@ def waistcoat(d, out):
 
 def coat(d, out, long=True):
     low = d.hip - (.02 if long else .045)
-    c = Cut.from_dummy(d, ((d.part == 0) & (d.v[:, 1] > low + .022) & (d.v[:, 1] < d.neck + .006)) | (np.isin(d.part, (1, 2)) & (d.a < 1.86)))
+    c = Cut.from_dummy(d, ((d.part == 0) & (d.v[:, 1] > low + .022) & (d.v[:, 1] < d.neck + .036)) | (np.isin(d.part, (1, 2)) & (d.a < 1.86)))
+    c.scissors(np.where((c.part == 0) & (c.v[:, 1] > d.shoulder - .02) & (np.abs(c.v[:, 0]) < .13), d.neck + .006 - c.v[:, 1], .1))
+    c.even(max(c.loops(), key=lambda q: c.v[q][:, 1].mean()), 10)
     c.hem(ring_of(c, lambda v: v[:, 1].mean() < d.waist and abs(v[:, 0].mean()) < .05), low)
     eased(d, c, lambda p, a, y, v: np.where(p == 0, .032 + .012 * S01(-y, -d.waist, -low), .024 + .008 * S01(a, .2, 1.0)))
     line = [i for i in range(len(c.v)) if abs(c.v[i, 0]) < .004 and c.v[i, 2] > 0]

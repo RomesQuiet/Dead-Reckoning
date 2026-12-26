@@ -1,0 +1,285 @@
+extends Node
+## The guided start (2026-12-26, developer: "update quests and the guided part of the game"): what a newcomer should do next,
+## shown in the mission tracker and marked in the world, one thing at a time: meet the teacher, learn to parry and dodge in
+## the first fight, the sailing lesson with the teacher aboard (src/sim/sailing_lesson.gd), a letter to carry to the first
+## island. Everything can be skipped: it only watches, and says no more once you go your own way. Child of Errands.
+## What is done is kept in player.guide (saved).
+
+const Lesson := preload("res://src/sim/sailing_lesson.gd")
+const Sailing := preload("res://src/sim/sailing.gd")
+const QuestWorld := preload("res://src/view/quest_world.gd")
+const TEACHER := "StartMentor"
+const LETTER_PAY := 2500
+
+var _held := 0.0  ## seconds the step's thing has been going on
+var _wrong := 0.0  ## seconds it hasn't
+var _first_side := 0.0
+var _away := 0.0
+var _aboard: Node3D  ## the teacher, while on your deck
+var _wait := 0.0
+var glow := ""  ## what the HUD lights up: "rose", "trim"
+
+
+func _process(delta: float) -> void:
+	var p := _player()
+	if p == null or get_tree().paused:
+		return
+	_wait -= delta
+	var step: String = p.guide.get("lesson", "")
+	if step != "":
+		_teach(p, step, delta)
+	elif _wait <= 0.0:
+		_wait = 0.5
+		_watch(p)
+
+
+func _player() -> Node3D:
+	return get_tree().get_first_node_in_group("player") as Node3D
+
+
+func teacher() -> Node3D:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return gen.get_node_or_null(TEACHER) as Node3D if gen else null
+
+
+# ---------------------------------------------------------------- what the tracker shows
+
+## {title, text, share 0..1} of the one thing to do now, or {} (then the tracker shows your missions).
+func now() -> Dictionary:
+	var p := _player()
+	var m := teacher()
+	if p == null or m == null or p.guide.get("off", false):
+		return {}
+	var step: String = p.guide.get("lesson", "")
+	if step != "":
+		var s: Dictionary = Lesson.STEPS[Lesson.index(step)]
+		return {"title": tr(String(s.title)), "text": _keys(tr(String(s.text))), "share": clampf(_held / float(s.hold), 0.0, 1.0) if float(s.hold) > 0.0 else -1.0}
+	var who: String = m.real_name if m.met() else tr("the one waving at you")
+	if not m.met():
+		return {"title": tr("Find your feet"), "text": _keys(tr("Somebody saw you wash ashore. Walk over (the mark shows where) and press {type_message} to talk.")), "share": -1.0}
+	if m.memory.has("promised_help") and not m.memory.has("defeated_start_brute"):
+		var brute: Node3D = _brute()
+		if brute and brute.global_position.distance_to(p.global_position) < 14.0:
+			return {"title": tr("Your first fight"), "text": _keys(tr("Gold glint: press {block} just as the blow lands, and it is parried. Red glint: get out of the way with {dodge}. {attack} strikes, {heavy} breaks a guard.")), "share": -1.0}
+		return {}
+	if not p.guide.get("sails", false) and m.memory.has("defeated_start_brute"):
+		return {"title": tr("Learn to sail"), "text": tr("%s offered to teach you. Go and talk to them.") % who, "share": -1.0}
+	return {}
+
+
+func _keys(text: String) -> String:
+	var hud := get_tree().get_first_node_in_group("hud")
+	var frame: Variant = hud.get("frame") if hud else null
+	for a: String in ["interact", "move_forward", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy"]:
+		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
+	return text
+
+
+## The one mark for it in the world and on the map.
+func markers() -> Array:
+	var p := _player()
+	var m := teacher()
+	if p == null or m == null or p.guide.get("off", false):
+		return []
+	var step: String = p.guide.get("lesson", "")
+	if step == "board":
+		var b := _boat()
+		return [{"name": tr("Your boat"), "pos": b.global_position}] if b else []
+	if step == "home":
+		var d := _dock()
+		return [{"name": tr("The dock"), "pos": d.get_meta("to")}] if d else []
+	if step == "" and (not m.met() or (m.memory.has("defeated_start_brute") and not p.guide.get("sails", false))):
+		return [{"name": m.display_name if m.met() else tr("Somebody"), "pos": m.global_position}]
+	return []
+
+
+func _brute() -> Node3D:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return gen.get_node_or_null("StartBrute") as Node3D if gen else null
+
+
+func _boat() -> Node3D:
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if not b.prize:
+			return b
+	return null
+
+
+func _dock() -> Node3D:
+	var b := _boat()
+	return b._nearest_dock() if b else null
+
+
+# ---------------------------------------------------------------- before and after the lesson
+
+func _watch(p: Node3D) -> void:
+	var m := teacher()
+	if m == null:
+		return
+	if m.memory.has("wants_sailing") and not p.guide.get("sails", false) and not get_tree().paused:
+		begin()
+	if m.memory.has("can_sail_already") and not p.guide.get("sails", false):
+		p.guide.sails = true
+		_letter(p, m)
+	if not p.guide.get("sails", false) and p.guide.get("lesson", "") == "" and float(p.sailed) > 2500.0:
+		p.guide.sails = true  # (you found out by yourself)
+
+
+func begin() -> void:
+	var p := _player()
+	p.guide.lesson = "board"
+	_held = 0.0
+	_wrong = 0.0
+	_say("board")
+
+
+func _say(id: String) -> void:
+	var m := teacher()
+	if m and is_instance_valid(m) and not m.knocked_out:
+		m.say_line(tr(String(Lesson.STEPS[Lesson.index(id)].say)), 5.0)
+
+
+# ---------------------------------------------------------------- the lesson
+
+func facts(p: Node3D) -> Dictionary:
+	var b: Node3D = p._boat
+	if b == null:
+		var mine := _boat()
+		return {"aboard": false, "moored": mine != null and mine.moored}
+	var here := Vector2(b.global_position.x, b.global_position.z)
+	var wind: Vector2 = get_node("/root/World").wind_at(here)
+	var fwd: Vector2 = b.forward_2d()
+	var angle := Sailing.wind_angle(fwd, wind)
+	return {"aboard": true, "helm": p.at_helm, "speed": absf(b._speed), "angle": angle, "trim": b.trim, "best": Sailing.ideal_trim(angle), "side": signf(fwd.cross(wind)), "moored": b.moored}
+
+
+func _teach(p: Node3D, step: String, delta: float) -> void:
+	var s: Dictionary = Lesson.STEPS[Lesson.index(step)]
+	var f := facts(p)
+	glow = str(s.glow)
+	_carry(p)
+	if step != "board" and step != "home" and not f.aboard:  # overboard, or gone ashore half way
+		_away += delta
+		if _away > 25.0:
+			stop(false)
+		return
+	_away = 0.0
+	if p._boat and p._boat.sinking >= 0.0:
+		stop(false)
+		return
+	if Lesson.doing(step, f, _first_side):
+		_held += delta
+		_wrong = 0.0
+	else:
+		_held = maxf(_held - delta * 0.7, 0.0)
+		_wrong += delta
+		if _wrong > 11.0:
+			_wrong = 0.0
+			var word := Lesson.help(step, f)
+			var m := teacher()
+			if word != "" and m:
+				m.say_line(tr(word), 4.0)
+	if _held >= float(s.hold) and Lesson.doing(step, f, _first_side):
+		_next(p, step, f)
+
+
+func _next(p: Node3D, step: String, f: Dictionary) -> void:
+	preload("res://src/view/sfx.gd").ui(get_tree(), "select_001")
+	_held = 0.0
+	_wrong = 0.0
+	if step == "beat":
+		_first_side = float(f.side)
+	var i := Lesson.index(step) + 1
+	if i >= Lesson.STEPS.size():
+		stop(true)
+		return
+	p.guide.lesson = Lesson.STEPS[i].id
+	_say(p.guide.lesson)
+
+
+## They come along: standing by the mast, looking where you steer.
+func _carry(p: Node3D) -> void:
+	var m := teacher()
+	if m == null or m.knocked_out:
+		return
+	if p._boat != null:
+		if _aboard == null:
+			_aboard = m
+			m.set_physics_process(false)
+			m.set_meta("on_ship", true)
+			m.pastime.stop(m)
+			m._leap_up()
+		var b: Node3D = p._boat
+		m.ensure_model()  # (someone the sea carries is not walked by the world, which would have made it)
+		var at: Vector3 = b.deck.global_transform * b.deck.clamp_to_deck(b.deck.helm + Vector3(-1.0, 0.0, -1.0))
+		m.global_position = at
+		m.global_rotation.y = b.global_rotation.y + (PI * 0.8 if m._bubble_left > 0.0 else 0.35)
+		if m._rig:
+			m._rig.move(Vector3.ZERO, m.global_rotation.y)
+			m._rig.loop("Idle_Talking" if m._bubble_left > 0.0 else "Unarmed_Idle")
+		m.visible = true
+		m._animate()  # (far off ashore their body was switched off, and only their own legs would switch it on again)
+	elif _aboard != null and not p.is_on_floor():
+		return
+	elif _aboard != null and p.guide.get("lesson", "") == "home":
+		_ashore()
+
+
+func _ashore() -> void:
+	var m := _aboard
+	_aboard = null
+	if m == null or not is_instance_valid(m):
+		return
+	var p := _player()
+	m.remove_meta("on_ship")
+	var d := _dock()
+	var near: bool = d != null and p.global_position.distance_to(d.get_meta("to")) < 60.0
+	m.global_position = (d.get_meta("from") as Vector3).lerp(d.get_meta("to"), 0.5) + Vector3.UP * 0.2 if near else m._home + Vector3.UP * 0.3
+	m.set_physics_process(true)
+
+
+## done = the whole lesson; else it is broken off, and can be asked for again.
+func stop(done: bool) -> void:
+	var p := _player()
+	var m := teacher()
+	glow = ""
+	p.guide.erase("lesson")
+	_ashore()
+	if m == null:
+		return
+	m.memory.entries = m.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "wants_sailing")
+	if not done:
+		get_node("/root/SaveGame").say(tr("The lesson is broken off. Ask again when you like."))
+		return
+	p.guide.sails = true
+	m.memory.remember("taught_you", "player", 6.0)
+	for k in 3:
+		p.gain_xp("voyage")
+	QuestWorld.success(get_parent(), tr("You can sail"), tr("Wind on the beam is fastest. Sail out before the wind, in close against it. Zigzag to go upwind."))
+	_letter(p, m)
+
+
+## Something to carry: the first voyage of your own.
+func _letter(p: Node3D, m: Node3D) -> void:
+	var near: Array = get_parent()._near_islands(m, 1)
+	if near.is_empty() or p.chains.has(m.id) or m.id in p.chains_done:
+		return
+	var isl := String(near[0].name)
+	QuestWorld.start_chain(get_parent(), {"giver": m.id, "giver_name": m.real_name, "step": 0, "motive": "letter", "title": "A letter for %s" % isl, "offer": "", "reward": LETTER_PAY, "steps": [
+		{"kind": "visit", "island": isl, "text": "%s gave you a letter for a cousin on %s. Sail there and tie up at its dock (the map shows it)." % [m.real_name, isl], "after": "The harbour hands take the letter: they know the cousin. Look round while you are here: notice boards have paid work, shipyards and docks sell ships."},
+		{"kind": "return", "text": "Tell %s the letter has arrived." % m.real_name}]})
+	m.say_line(tr("Take this letter to my cousin on %s, would you? There's coin in it.") % isl, 5.0)
+
+
+## A loaded game: nobody is at sea with you any more; an unfinished lesson starts again when you ask.
+func reset() -> void:
+	_aboard = null
+	_held = 0.0
+	glow = ""
+	var p := _player()
+	if p and p.guide.get("lesson", "") != "":
+		p.guide.erase("lesson")
+		var m := teacher()
+		if m:
+			m.memory.entries = m.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "wants_sailing")
+			m.global_position = m._home + Vector3.UP * 0.3

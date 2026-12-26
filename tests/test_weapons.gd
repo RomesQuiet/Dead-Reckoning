@@ -16,7 +16,7 @@ func _attack() -> void:
 	Input.action_press("attack")
 	await wait(2)
 	Input.action_release("attack")
-	await wait(2)
+	await wait(11)  # (the blow lands a moment after the press)
 
 
 ## Puts the brawler `ahead` metres away on the line of the screen's middle, full health, held still.

@@ -16,9 +16,10 @@ Nothing in this folder ships with the game. It turns free source material into t
 ## The steps (each writes into a work folder, `<bake>` below)
 | Step | Command | Makes |
 |---|---|---|
-| Bodies | `blender -b --factory-startup --python bake_body.py -- <bake>` | bodies, faces, sliders, expressions, eyes, hair |
+| Bodies | `blender -b --factory-startup --python bake_body.py -- <bake>` | bodies, faces, sliders, expressions, eyes |
 | Clothes | `blender -b --factory-startup --python wardrobe.py -- <bake> m shirt,coat,...` (and `f`) | each garment sewn, draped by cloth physics, boiled down |
-| Beards | `blender -b --factory-startup --python bake_beards.py -- <bake> <work>` | beards, moustaches, the tied queue (layers of fur) |
+| Hair | `blender -b --factory-startup --python bake_hair.py -- <bake> <work>` | every hairstyle as cards of strands laid over the skull (`hair_cards.py` draws the strands) |
+| Beards | `blender -b --factory-startup --python bake_beards.py -- <bake> <work>` | beards and moustaches as cards of strands, the ribbon |
 | Motions 1 | `blender -b --factory-startup --python read_fbx.py -- <fbx folder> <npz folder> 0 1` | Rocketbox clips as plain numbers |
 | Motions 2 | `python bake_motion.py <npz folder> <mesh2motion folder> assets/people` | `motion.bin` on our skeleton, feet planted (`clips.json` = which clips, under which names) |
 | Pictures | `python bake_textures.py <bake> <fabrics> <out>` | skin, folds, weaves, hair, eyes -> `assets/textures/people` |
@@ -30,4 +31,4 @@ Nothing in this folder ships with the game. It turns free source material into t
 - What lies under another layer is left out or pressed flat (`People.cs`, `Covers` / `Press`), so nothing pokes through.
 - OpenImageIO multiplies colour by alpha when it reads a picture: ask for `oiio:UnassociatedAlpha`, or colours come out
   dark and washed.
-- See the result without a world: `tests/probe_look.gd` (crowd, faces, women, close0.., maker, `moves:clip+clip`).
+- See the result without a world: `tests/probe_look.gd` (crowd, faces, women, close0.., maker, `moves:clip+clip`) and `tests/probe_hair.gd` (every hairstyle and beard).

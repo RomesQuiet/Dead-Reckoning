@@ -50,7 +50,7 @@ for f in sorted(os.listdir(bake)):
             fur = c < 1000; deep = int(c[fur].max()) + 1; o2 = np.random.default_rng(1).permutation(max(int(c.max()) - 999, 1)); q = np.where(fur, 0, c - 1000)
             L = [(size, t[np.where(fur, np.isin(c, pick), o2[q] < len(o2) * part)]) for size, pick, part in ((.0032, range(0, deep, 2), .5), (.0075, range(0, deep, 3), .25), (.02, (1, deep // 2), .1))]; e["lods"] = [[size, *put(a, "<u2")] for size, a in L]
         else:
-          order = np.random.default_rng(1).permutation(int(c.max()) + 1); L = [(.004, t[order[c] < len(order) * .5]), (.010, t[order[c] < len(order) * .22]), (.025, t[order[c] < len(order) * .08])]; e["lods"] = [[size, *put(a, "<u2")] for size, a in L]
+          order = np.random.default_rng(1).permutation(int(c.max()) + 1); L = [(.004, t[order[c] < len(order) * .62]), (.010, t[order[c] < len(order) * .34]), (.025, t[order[c] < len(order) * .14])]; e["lods"] = [[size, *put(a, "<u2")] for size, a in L]
     elif n in lods: e["lods"] = [[size, *put(a, "<u2")] for size, a in lods[n]]
     e["fold"] = n if "pic" in p else ""
     head["pieces"][n] = e; tri += len(t); pts += k

@@ -353,10 +353,14 @@ func _flag(player: Node, cc: Vector2) -> void:
 func _mission(player: Node3D) -> void:
 	var raw := (Quests.log_text() + Errands.log_text()).strip_edges()
 	var title := tr("Mission")
-	if raw == "":  # nothing to do yet: one next step (src/sim/hints.gd)
+	var step: Dictionary = Errands.guide.now()  # the guided start: one thing at a time
+	if not step.is_empty():
+		raw = step.text
+		title = step.title
+	elif raw == "":  # nothing to do yet: one next step (src/sim/hints.gd)
 		var box := get_tree().get_first_node_in_group("dialogue_box")
 		var board := Errands.interactables_near(player.global_position, 60.0).any(func(n: Node) -> bool: return n.get_meta("kind", "") == "notice")
-		raw = Hints.next({"talks": box.talks if box else 1, "board_near": board, "sailed": player.sailed, "coins": player.coins},
+		raw = Hints.next({"talks": box.talks if box else 1, "board_near": board, "sailed": player.sailed, "coins": player.coins, "crew": player.crew.size(), "ship": player.ship_class, "named": player.ship_look.name != "", "flag": player.flag_up or not player.member_of.is_empty(), "level": Progression.level_for(player.xp)},
 			{"talk": key("type_message"), "interact": key("interact"), "map": key("map")})
 		title = "What now?"
 	var font := _body()
@@ -369,6 +373,8 @@ func _mission(player: Node3D) -> void:
 	_shade_x(r.position.x + 12, r.end.x, r.position.y + 33, r.position.y + 34.5, Color(BRASS, 1.0), Color(BRASS, 0.0))
 	draw_multiline_string_outline(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, 4, Color(0, 0, 0, 0.8))
 	draw_multiline_string(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, TEXT)
+	if float(step.get("share", -1.0)) >= 0.0:  # how long you have kept it up
+		_bar(Rect2(r.position.x + 12, r.end.y + 2.0, width, 7), float(step.share), GOLD)
 
 
 ## Floating marks in the world: where a mission points, and things you can use close by (bed, chest, sign...).
@@ -671,6 +677,12 @@ func _helm(boat: Node3D) -> void:
 	draw_line(c + Vector2.from_angle(mark) * rad * 1.17, c + Vector2.from_angle(mark) * rad * 1.40, GOLD, 4.0, true)
 	_text(_body(), c + Vector2.from_angle(from) * rad * 1.30 + Vector2(8, 2), "%s  %s" % [key("trim_in"), tr("Sail in")], 16, DIM)
 	_text(_body(), c + Vector2.from_angle(-from) * rad * 1.30 + Vector2(8, 10), "%s  %s" % [key("trim_out"), tr("Sail out")], 16, DIM)
+	if Errands.guide.glow != "":  # the lesson points at it
+		var beat := 0.45 + 0.35 * sin(Time.get_ticks_msec() / 220.0)
+		if Errands.guide.glow == "rose":
+			draw_arc(c, rad * 1.09, 0.0, TAU, 64, Color(1.0, 0.86, 0.45, beat), 5.0, true)
+		else:
+			draw_arc(c, rad * 1.40, from - 0.06, -from + 0.06, 40, Color(1.0, 0.86, 0.45, beat), 4.0, true)
 	var point := "Before the wind" if angle < 45.0 else ("Wind on the beam" if angle < 120.0 else ("Close to the wind" if angle < 150.0 else "Into the wind: you row"))
 	_text(_body(), Vector2(34, size.y - 66.0), tr(point), 17, Color(1.0, 0.6, 0.45) if angle >= 150.0 else TEXT)
 	_bar(Rect2(34, size.y - 57.0, 196, 7), boat.hull / float(boat.stats.hull), Color("#8f6a3a") if boat.hull / float(boat.stats.hull) > 0.35 else Color(0.85, 0.2, 0.15))

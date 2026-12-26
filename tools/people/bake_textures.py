@@ -37,11 +37,10 @@ def grid(name, layers, cols, srgb, mode="hq"):
 
 SKINS = ["%s_%s_%s" % (a, r, s) for s in ("male", "female") for r in ("caucasian", "african", "asian") for a in ("young", "middleage", "old")]
 HEAD = (0.632, 1.0, 0.145, 0.822)  # = HX, HY in bake_body.py
-HAIR = ["short01", "short02", "short03", "short04", "ponytail01", "long01", "bob01", "bob02", "braid01", "afro01"]
 FABRICS = [  # name, picture, how wide one repeat really is (m), (the game picks by number)
     ("linen", "rough_linen", .16), ("wool", "poly_wool_herringbone", .20), ("canvas", "hessian_230", .14), ("cotton", "cotton_jersey", .10), ("leather", "brown_leather", .35), ("suede", "fabric_leather_01", .40), ("knit", "knitted_fleece", .16), ("velvet", "velour_velvet", .30), ("brocade", "quatrefoil_jacquard_fabric", .22), ("fine", "crepe_georgette", .10), ("cord", "ribbed_corduroy", .12), ("straw", "hessian_230", .06)]
 lum = lambda a: a[..., :3] @ np.array([.2126, .7152, .0722], np.float32)
-info = {"skins": SKINS, "hair": HAIR, "fabrics": [f[0] for f in FABRICS], "fabric_metres": [f[2] for f in FABRICS]}
+info = {"skins": SKINS, "fabrics": [f[0] for f in FABRICS], "fabric_metres": [f[2] for f in FABRICS]}
 
 if not only or "skin" in only:  # ("skinhead" / "skinbody" = one of the two)
     heads, bodies = [], []
@@ -54,19 +53,15 @@ if not only or "skin" in only:  # ("skinhead" / "skinbody" = one of the two)
     if only != "skinbody": grid("skin_head", heads, 6, True)
     if only != "skinhead": grid("skin_body", bodies, 6, True)
 if not only or "hair" in only:
-    L = []
-    for h in HAIR:
-        a = read(os.path.join(mh.MH, "hair", h, h.replace("afro01", "afro") + "_diffuse.png"), 1024, 1024, 4); g = lum(a); al = a[..., 3]; m = al > .1
-        soft = blur(np.where(m, g, 0), 40) / np.maximum(blur(m.astype(np.float32), 40), .02); fine = blur(np.where(m, g, 0), 9) / np.maximum(blur(m.astype(np.float32), 9), .02)
-        strand = np.clip(.5 + .5 * (g - fine) / np.maximum(fine, .035) * 1.25, 0, 1); shape = np.clip(.5 + .5 * (fine - soft) / np.maximum(soft, .04), 0, 1)  # strands; lights and darks between locks
-        y = np.linspace(0, 1, 1024, dtype=np.float32)[:, None].repeat(1024, 1); k = np.stack([np.where(m, strand, .5), np.where(m, shape, .5), y, al], 2); L.append(k)
+    import hair_cards; L = [hair_cards.picture(1024, k) for k in hair_cards.KINDS]  # (all hair is drawn by us)
     # one more: lashes (top) and twelve eyebrows, 4 x 4 cells
     cells = [os.path.join(mh.MH, "eyelashes/eyelashes01/eyelashes01.png"), os.path.join(mh.MH, "eyelashes/eyelashes02/eyelashes02.png")] + [None] * 2 + [os.path.join(mh.MH, "eyebrows/eyebrow%03d/eyebrow%03d.png" % (i, i)) for i in range(1, 13)]
     a = np.zeros((1024, 1024, 4), np.float32); a[..., :2] = .5
     for i, c in enumerate(cells):
         if c: q = read(c, 256, 256, 4); a[(i // 4) * 256:(i // 4) * 256 + 256, (i % 4) * 256:(i % 4) * 256 + 256, 3] = q[..., 3]
-    L.append(a); import hair_cards; L.append(hair_cards.picture(1024))  # (beards, moustaches, queues: strands drawn by us)
-    grid("hair", L, 4, False)
+    L.append(a); L.append(np.zeros((1024, 1024, 4), np.float32))
+    for a in L: a[..., :3] = np.maximum(a[..., :3], .02); a[..., 3] = np.maximum(a[..., 3], 1 / 255)  # (WebP throws the colour away where alpha is 0)
+    grid("hair", L, 3, False)
 if not only or "fabric" in only:
     A, N = [], []
     for n, src, w in FABRICS:

@@ -61,6 +61,12 @@ static func sink(ship: Node3D, ship_length := 0.0) -> Node3D:
 			copy = mm
 		if copy == null:
 			continue
+		copy.visibility_range_begin = g.visibility_range_begin
+		copy.visibility_range_end = g.visibility_range_end
+		for k: String in ["sail_tone", "sail_two", "worn"]:
+			var v: Variant = g.get_instance_shader_parameter(k)
+			if v != null:
+				copy.set_instance_shader_parameter(k, v)
 		copy.material_override = g.material_override
 		copy.cast_shadow = g.cast_shadow
 		w.add_child(copy)

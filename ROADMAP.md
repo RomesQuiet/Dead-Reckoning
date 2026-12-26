@@ -258,3 +258,15 @@ an Odyssey mercenary ladder), O5 full and deeper, O8 deeper (a pirate game), O10
 - B4 Feel: early presses count, lock-on, a crew that trims the sails, a sail you can see past ✅
 - B5 Baroque UI: frames, HUD, compass, wind rose; all menus reworked ✅
 - B6 Play-test by the developer ⏳
+
+## Wind, hair, fights, ships, light and water (developer, 2026-12-26, called "alpha 1.3" in the chat; version 1.5.0-alpha)
+- W1 One wind for sails, flags, clothes, grass and trees; clothes with hems, seams and layers that don't mix ✅
+- W2 Hair and beards from strands ✅
+- W3 Combat: eight fighting styles, turns, no blow through a friend, readable blows, Q parry, Ctrl dodge ✅
+- W4 Ships: a new shipwright; "Your ship" screen (looks and upgrades) ✅
+- W5 Guided start, sailing lesson with a teacher aboard, letter quest, mail runs ✅
+- W6 Light and water that answer to the world: lee of islands, swell on rocks and posts, cloud shadows, window light ✅
+- W7 Play-test by the developer ⏳
+
+## Stealth (developer, 2026-12-26: "after we will work on stealth")
+- Next. Not planned yet: ask the developer what they want first. Already there to build on: who sees whom (`character.sees`), witnesses and word that travels, `attention.gd` (looks, startles, alarm), night and lamps.

@@ -95,6 +95,12 @@ func once(anim: String, seconds: float = 0.0, _blend: float = 0.05) -> void:
 		body.Play(n, seconds, false, "", n in STAY_DOWN, 0.05)
 
 
+## A blow that lands exactly `wind` seconds from now, whatever clip it is; the follow-through runs at its own pace, and if
+## they are walking the legs walk on under it.
+func blow(anim: String, wind: float, after := 0.45) -> void:
+	body.Blow(NAMES.get(anim, anim), wind, after)
+
+
 ## Only from the waist up: the legs go on with what they were doing.
 func upper(anim: String, seconds: float = 0.0) -> void:
 	body.Play(NAMES.get(anim, anim), seconds, true, "", false, 0.08)

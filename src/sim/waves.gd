@@ -53,7 +53,55 @@ static var _cache: Array[Vector4] = []
 ## `depth` = how deep the water is there: waves rear up over a shelf and lie down on a beach, exactly as the water
 ## shader draws them (shoal()). Swimmers, people, bodies and floating things ride it (2026-12-12: in every sea).
 static func surface_at(x: float, z: float, depth := 60.0) -> float:
-	return height(x, z, _now()) * shoal(depth)
+	return height(x, z, _now()) * shoal(depth) * lee(x, z)
+
+
+# --- the shelter of the land (src/view/lee.gd fills these in; empty = open sea everywhere) ---
+static var lee_new := {}  ## {corner: Vector2, swell: PackedFloat32Array 64 x 64, squares of 80 m}
+static var lee_old := {}  ## the one before, which it fades out of
+static var lee_mix := 1.0
+static var lee_here := 1.0  ## how much of the swell reaches the place where you are (`state` is the sea THERE)
+
+
+## How much bigger or smaller the swell stands at (x, z) than where you are.
+static func lee(x: float, z: float) -> float:
+	return 1.0 if lee_new.is_empty() else clampf(exposure(x, z) / lee_here, 0.0, 6.0)
+
+
+## 0.08 in the lee of an island .. 1 open to the sea.
+static func exposure(x: float, z: float) -> float:
+	if lee_new.is_empty():
+		return 1.0
+	return lerpf(_lee(lee_old, x, z), _lee(lee_new, x, z), lee_mix) if lee_mix < 1.0 else _lee(lee_new, x, z)
+
+
+static func _lee(map: Dictionary, x: float, z: float) -> float:
+	if map.is_empty():
+		return 1.0
+	var gx: float = (x - map.corner.x) / 80.0
+	var gz: float = (z - map.corner.y) / 80.0
+	var edge := minf(minf(gx, gz), minf(64.0 - gx, 64.0 - gz)) / 64.0
+	if edge <= 0.0:
+		return 1.0
+	var a: PackedFloat32Array = map.swell
+	gx -= 0.5
+	gz -= 0.5
+	var x0 := clampi(floori(gx), 0, 62)
+	var z0 := clampi(floori(gz), 0, 62)
+	var fx := clampf(gx - x0, 0.0, 1.0)
+	var fz := clampf(gz - z0, 0.0, 1.0)
+	var i := z0 * 64 + x0
+	return lerpf(1.0, lerpf(lerpf(a[i], a[i + 1], fx), lerpf(a[i + 64], a[i + 65], fx), fz), smoothstep(0.0, 0.06, edge))
+
+
+## The waves as they stand round (x, z): for a hull that asks for many points close together.
+static func uniforms_at(x: float, z: float) -> Array[Vector4]:
+	var out := uniforms()
+	var k := lee(x, z)
+	if k != 1.0:
+		for i in out.size():
+			out[i].z *= k
+	return out
 
 
 ## How the water itself moves at the surface here (m/s, x and z): forward under a crest, back in a trough. Zero on
@@ -65,7 +113,7 @@ static func orbital(x: float, z: float, depth := 60.0) -> Vector2:
 		if k <= 0.0:
 			continue
 		out += Vector2(w.x, w.y) / k * w.z * sqrt(9.81 * k) * sin(w.x * x + w.y * z + w.w)
-	return out * shoal(depth)
+	return out * shoal(depth) * lee(x, z)
 
 
 ## How much bigger (over a shelf) or smaller (on a beach) the swell is in water this deep. The water shader has the

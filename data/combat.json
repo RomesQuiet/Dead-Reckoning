@@ -38,6 +38,35 @@
 			{"id": "fast_fingers", "name": "Fast Fingers", "ranks": 4, "reload": 0.1, "text": "Load 10% faster per rank."}
 		]}
 	},
+	"fighting": {
+		"_about": "How people fight (src/view/npcs/fighter.gd). keep = the distance they like (m); circle 0..1 = how much they move round you; patience = [least, most] x their attack_cooldown between runs of blows; chain = the odds of another blow after one that landed (at most `most` more); guard / dodge = the odds of answering a blow they see coming; out = the odds of stepping back out after landing one; flank = goes for your back; poise = walks through hits. blows: [motion, kind, wind-up x attack_windup, damage x, how often]. damage = every blow x this (they come in runs now: each one alone weighs less). Kinds punch = gold, can be parried; heavy, shove, knockdown, grab = red, get out of the way.",
+		"at_once": 2,
+		"damage": 0.5,
+		"wait_back": 1.5,
+		"styles": {
+			"scrapper": {"name": "Swings and hopes", "keep": 2.5, "circle": 0.35, "patience": [1.0, 2.0], "chain": 0.25, "most": 1, "guard": 0.18, "dodge": 0.14, "out": 0.35,
+				"blows": [["punch_jab", "punch", 0.9, 0.85, 1.0], ["punch_cross", "punch", 1.1, 1.05, 0.7], ["kick_front", "shove", 1.4, 0.7, 0.35]]},
+			"brawler": {"name": "Brawler", "keep": 2.0, "circle": 0.2, "patience": [0.55, 1.2], "chain": 0.5, "most": 2, "guard": 0.16, "dodge": 0.07, "out": 0.05,
+				"blows": [["melee_hook", "punch", 0.95, 1.0, 1.0], ["punch_cross", "punch", 1.0, 1.0, 0.9], ["fighting_right_jab", "punch", 0.8, 0.8, 0.7], ["kick_side", "knockdown", 1.4, 1.1, 0.55], ["melee_hook", "grab", 1.2, 0.5, 0.55], ["kick_front", "shove", 1.35, 0.8, 0.4]]},
+			"bruiser": {"name": "Bruiser", "keep": 2.1, "circle": 0.1, "patience": [0.8, 1.5], "chain": 0.35, "most": 1, "guard": 0.1, "dodge": 0.0, "poise": "walks through hits",
+				"blows": [["punch_cross", "punch", 1.25, 1.3, 1.0], ["two_handed_overhead_slam", "heavy", 1.7, 1.2, 0.8], ["kick_front", "shove", 1.4, 1.1, 0.5], ["melee_hook", "grab", 1.2, 0.6, 0.4]]},
+			"drilled": {"name": "Navy drill", "keep": 2.9, "circle": 0.22, "patience": [0.9, 1.6], "chain": 0.35, "most": 1, "guard": 0.42, "dodge": 0.1, "out": 0.4,
+				"blows": [["sword_regular_a", "punch", 1.0, 1.0, 1.0], ["spear_thrust", "punch", 1.1, 1.1, 0.9], ["sword_regular_b", "punch", 1.0, 1.0, 0.7], ["sword_attack", "heavy", 1.5, 1.0, 0.5], ["kick_front", "shove", 1.3, 0.6, 0.25]]},
+			"hacker": {"name": "Hacks away", "keep": 2.4, "circle": 0.4, "patience": [0.5, 1.2], "chain": 0.58, "most": 3, "guard": 0.12, "dodge": 0.12, "out": 0.05,
+				"blows": [["sword_regular_b", "punch", 0.95, 1.0, 1.0], ["sword_regular_c", "punch", 1.1, 1.1, 0.8], ["sword_regular_a", "punch", 0.9, 0.95, 0.8], ["two_handed_overhead_slam", "heavy", 1.6, 1.1, 0.7], ["kick_front", "shove", 1.25, 0.7, 0.5]]},
+			"duelist": {"name": "Duelist", "keep": 3.1, "circle": 0.75, "patience": [0.6, 1.4], "chain": 0.4, "most": 2, "guard": 0.45, "dodge": 0.35, "out": 0.6,
+				"blows": [["spear_thrust", "punch", 0.85, 1.15, 1.0], ["sword_regular_a", "punch", 0.8, 0.95, 0.9], ["sword_regular_b", "punch", 0.85, 1.0, 0.6], ["sword_attack", "heavy", 1.35, 1.0, 0.45]]},
+			"cutthroat": {"name": "Cutthroat", "keep": 2.7, "circle": 0.9, "patience": [0.45, 1.0], "chain": 0.6, "most": 2, "guard": 0.05, "dodge": 0.45, "out": 0.75, "flank": true,
+				"blows": [["dagger_stab", "punch", 0.75, 0.95, 1.0], ["fighting_left_jab", "punch", 0.6, 0.6, 0.5], ["dagger_stab", "heavy", 1.25, 1.1, 0.3]]},
+			"gunner": {"name": "Pistol hand", "keep": 9.0, "circle": 0.3, "patience": [1.0, 1.6], "chain": 0.0, "most": 0, "guard": 0.1, "dodge": 0.25, "out": 0.8,
+				"blows": [["melee_hook", "punch", 1.0, 0.9, 1.0], ["kick_front", "shove", 1.2, 0.7, 0.9]]}
+		},
+		"words": {
+			"fight_taunt": ["Come on, then!", "Is that all you've got?", "Stand still, will you!", "I've fought better drunk.", "You'll be sorry you got up today.", "Scared, are you?", "Let's have it, then."],
+			"fight_heavy": ["Take this!", "Down you go!", "Have some of this!", "Raaah!"],
+			"fight_flee": ["Enough! Enough!", "I'm done, I'm done!", "Keep it! Keep it all!", "You're mad!", "Help! Somebody!"]
+		}
+	},
 	"npc": {
 		"weapons": {
 			"soldier": ["cutlass", "cutlass", "pistol"],

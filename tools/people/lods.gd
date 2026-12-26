@@ -50,6 +50,6 @@ func _initialize() -> void:
 	var j := FileAccess.open(dir + "/lods.json", FileAccess.WRITE)
 	j.store_string(JSON.stringify(out))
 	j.close()
-	for name: String in ["m_head", "m_shirt", "m_coat", "m_hair_short02", "f_skirt"]:
+	for name: String in ["m_head", "m_shirt", "m_coat", "f_skirt"]:
 		print(name, " ", int(head.pieces[name].tris[1]) / 3, " -> ", out[name].map(func(r: Array) -> String: return "%d@%.4f" % [int(r[2]) / 3, r[0]]))
 	quit()

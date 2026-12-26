@@ -4,6 +4,22 @@
 		{
 			"if": {
 				"has": [
+					"wants_sailing"
+				]
+			},
+			"node": "in_lesson"
+		},
+		{
+			"if": {
+				"has": [
+					"taught_you"
+				]
+			},
+			"node": "old_hand"
+		},
+		{
+			"if": {
+				"has": [
 					"promised_help",
 					"defeated_start_brute"
 				]
@@ -66,11 +82,25 @@
 			]
 		},
 		"how": {
-			"text": "Press T to talk: you pick who, whoever's near or just spoke to you. Then answer, or press T again to say anything you like. People remember what you do. Fight with the mouse, block with C. The boat at the dock sails to the island you can see out there. M shows your map.",
+			"text": "Press T to talk: you pick who, whoever's near or just spoke to you. Answer, or press T again to say anything you like. People remember what you do. In a fight, watch their hands: a gold glint you can parry (Q, just as it lands), a red one you get away from (Ctrl). M shows your map. And there's a boat at the dock, if you know what to do with one.",
 			"choices": [
 				{
 					"text": "Got it. Anything I can do?",
 					"next": "ask"
+				},
+				{
+					"text": "Teach me to sail.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"wants_sailing": 3
+					},
+					"next": "lesson"
 				},
 				{
 					"text": "Thanks.",
@@ -107,16 +137,118 @@
 			"text": "...Right. Of course."
 		},
 		"waiting": {
-			"text": "Good {time_of_day}. He's still out on the {brute_where}. I'm counting on you. (M: he's marked on your map.)"
+			"text": "Good {time_of_day}. He's still out on the {brute_where}. I'm counting on you. (M: he's marked on your map.)",
+			"choices": [
+				{
+					"text": "I'm on it."
+				},
+				{
+					"text": "Teach me to sail.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"wants_sailing": 3
+					},
+					"next": "lesson"
+				}
+			]
 		},
 		"cold": {
 			"text": "Oh. It's you."
 		},
 		"thanks": {
-			"text": "You did it! Now the sea's yours to explore. Take the boat, see what's out there."
+			"text": "You did it! That beach is ours again. Now, you'll be wanting to see more than one island. Do you know how to handle a boat?",
+			"choices": [
+				{
+					"text": "Teach me to sail.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"wants_sailing": 3
+					},
+					"next": "lesson"
+				},
+				{
+					"text": "I can sail well enough.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"can_sail_already": 1
+					},
+					"next": "knows"
+				},
+				{
+					"text": "Later.",
+					"next": "later"
+				}
+			]
 		},
 		"impressed": {
-			"text": "You knocked that brute out? Maybe you'll do fine out there."
+			"text": "You knocked that brute out? Maybe you'll do fine out there. Do you know how to handle a boat?",
+			"choices": [
+				{
+					"text": "Teach me to sail.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"wants_sailing": 3
+					},
+					"next": "lesson"
+				},
+				{
+					"text": "I can sail well enough.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"can_sail_already": 1
+					},
+					"next": "knows"
+				},
+				{
+					"text": "Later.",
+					"next": "later"
+				}
+			]
+		},
+		"lesson": {
+			"text": "Good. She's tied up at the dock. Go aboard and take the wheel, I'm right behind you."
+		},
+		"in_lesson": {
+			"text": "The boat's at the dock, sailor. I can't teach you the sea from up here."
+		},
+		"knows": {
+			"text": "Do you now. Then you can do me a favour on your way."
+		},
+		"later": {
+			"text": "She'll be there. So will I."
+		},
+		"old_hand": {
+			"text": "There's my sailor. Mind the wind out there, and good {time_of_day}."
 		}
 	}
 }

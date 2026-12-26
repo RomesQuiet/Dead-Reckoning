@@ -87,6 +87,9 @@ func _step(delta: float) -> void:
 	var here := player.global_position
 	bridge.Recenter(here.x, here.z)
 	_fill()
+	_what_stands()
+	var w := Waves.uniforms_at(here.x, here.z)
+	bridge.Swell(w[0], w[1], w[2], w[3])
 	_disturb(delta)
 	bridge.StepAsync(delta)  # (on a worker thread: the game goes on meanwhile)
 
@@ -113,6 +116,42 @@ func _show() -> void:
 	var cell: float = bridge.Cell()
 	RenderingServer.global_shader_parameter_set("ripple_area", Vector4(cell, float(bridge.Size()), 1.0, 0.0))
 	RenderingServer.global_shader_parameter_set("ripple_center", Vector2((c.x + 0.5) * cell, (c.y + 0.5) * cell))
+
+
+## Rocks, piers and walls in the shallows: a few cells a frame, round and round, so the swell breaks on them. (Out at sea
+## there are no shallow cells and this costs nothing.)
+var _probe := PhysicsPointQueryParameters3D.new()
+
+
+func _what_stands() -> void:
+	var space := (get_viewport() as Viewport).world_3d.direct_space_state if get_viewport() else null
+	if space == null:
+		return
+	_probe.collision_mask = 1
+	var posts := get_tree().get_nodes_in_group("dock")
+	for c: Vector4 in bridge.Shallows(90, 9.0):
+		_probe.position = Vector3(c.x, c.y - 0.12, c.z)
+		var hit := space.intersect_point(_probe, 1)
+		if hit.is_empty():
+			var post := false
+			for d: Node3D in posts:  # (a pier's posts have no body: their places are known)
+				if d.global_position.distance_squared_to(_probe.position) < 10000.0 and _is_post(d, _probe.position, float(bridge.Cell()) * 0.5):
+					post = true
+					break
+			bridge.SetSolid(int(c.w), post)
+		else:
+			bridge.SetSolid(int(c.w), true)
+
+
+## Is there a post of this pier within `near` of p? (island_builder._dock: a pair every 3 m)
+static func _is_post(dock: Node3D, p: Vector3, near: float) -> bool:
+	if not dock.has_meta("width"):
+		return false
+	var length: float = (dock.get_meta("from") as Vector3).distance_to(dock.get_meta("to"))
+	var at := dock.global_transform.affine_inverse() * p
+	if absf(at.z) > length * 0.5 + 0.3 or absf(absf(at.x) - (float(dock.get_meta("width")) * 0.5 - 0.2)) > near:
+		return false
+	return absf(fposmod(at.z + length * 0.5 + 1.5, 3.0) - 1.5) <= near
 
 
 ## What lies under the cells that came into the square: the water's resting level (sea, lake, river; NaN = dry), how
@@ -216,6 +255,7 @@ func _disturb(delta: float) -> void:
 			var b: Array = _bodies[id]
 			_hollow(b[0], b[2], b[1], -1.0, b[3])
 			_bodies.erase(id)
+			_climb.erase(id)
 	# Falls churn the water at their feet.
 	var tv := _gen.get_node_or_null("Terrain") if _gen else null
 	if tv and "falls" in tv:
@@ -257,7 +297,31 @@ func _touch(n: Node3D, mid: Vector3, half: float, seen: Dictionary) -> void:
 		elif moved > 0.002 or absf(dip - float(before[1])) > 0.002:
 			_hollow(before[0], before[2], before[1], -1.0, 0.0)
 			_hollow(pts, spec.r, dip, 1.0, spec.foam * 0.04 * clampf(moved / maxf(get_physics_process_delta_time(), 0.001) / 6.0, 0.0, 1.0))  # (a little a step: it adds up along the way)
+	if n.is_in_group("hull"):
+		_slap(n, pts, spec.r)
 	_bodies[id] = [pts, dip, spec.r, spec.foam]
+
+
+## The swell lifts a hull late and less than the water round it: the difference is pushed aside, and where it climbs her
+## side fast it breaks white.
+var _climb := {}
+
+
+func _slap(ship: Node3D, pts: Array, r: float) -> void:
+	var model := ship.get_node_or_null("Model")
+	var motion: Transform3D = model.get("motion") if model and model.get("motion") != null else Transform3D.IDENTITY
+	var id := ship.get_instance_id()
+	var was: Array = _climb.get(id, [])
+	var now := []
+	var dt := maxf(get_process_delta_time(), 0.001)
+	for k in pts.size():
+		var p: Vector3 = pts[k]
+		var up: float = Waves.surface_at(p.x, p.z) - (motion * (ship.global_transform.affine_inverse() * p)).y
+		now.append(up)
+		if was.size() == pts.size():
+			var step := clampf(up - float(was[k]), -0.05, 0.05)
+			bridge.Poke(p.x, p.z, r * 0.8, step * 0.55, clampf(step / dt - 0.4, 0.0, 1.0) * 1.6 * dt)
+	_climb[id] = now
 
 
 ## Press (way 1) or lift (way -1) the hollow made by points `pts` of radius `r`, `dip` metres deep.

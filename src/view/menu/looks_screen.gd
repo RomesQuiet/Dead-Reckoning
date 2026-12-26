@@ -31,6 +31,15 @@ var _dragging := false
 var _tries := 0
 
 
+## (ship_screen.gd shows a ship on the same screen: its own tabs, heading, figure and pages)
+func tabs() -> Array:
+	return TABS
+
+
+func heading() -> String:
+	return "Your looks"
+
+
 ## Open on a look. `accept` = the words on the button that keeps it.
 func open(start: Dictionary, accept: String = "Done") -> void:
 	look = start.duplicate(true)
@@ -54,7 +63,7 @@ func open(start: Dictionary, accept: String = "Done") -> void:
 	col.add_theme_constant_override("separation", 10)
 	halves.add_child(col)
 	var title := Label.new()
-	title.text = tr("Your looks")
+	title.text = tr(heading())
 	title.theme_type_variation = "Title"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
@@ -132,13 +141,18 @@ func _mirror() -> Control:
 	_cam.fov = 26.0
 	_stage.add_child(_cam)
 	_cam.current = true
-	var you := Node3D.new()
-	_stage.add_child(you)
-	_rig = Rig.attach(you, look)
-	_rig.body.Always = true
-	_rig.body.TurnOnSpot(false)
+	var on := Node3D.new()
+	_stage.add_child(on)
+	_figure(on)
 	_place_camera()
 	return frame
+
+
+## Who stands on the disc.
+func _figure(on: Node3D) -> void:
+	_rig = Rig.attach(on, look)
+	_rig.body.Always = true
+	_rig.body.TurnOnSpot(false)
 
 
 func _on_mirror_input(event: InputEvent) -> void:
@@ -196,7 +210,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 	if event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next"):
-		var ids: Array = TABS.map(func(t: Array) -> String: return t[0])
+		var ids: Array = tabs().map(func(t: Array) -> String: return t[0])
 		show_tab(ids[posmod(ids.find(tab) + (1 if event.is_action_pressed("tab_next") else -1), ids.size())])
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
@@ -210,7 +224,7 @@ func show_tab(which: String) -> void:
 		_bar.remove_child(c)
 		c.queue_free()
 	_bar.add_child(MenuUI._tag(MenuUI.key_name("tab_prev")))
-	for t: Array in TABS:
+	for t: Array in tabs():
 		var b := MenuUI.button(_bar, tr(t[1]), show_tab.bind(t[0]))
 		b.name = "Tab_" + t[0]
 		b.theme_type_variation = "TabActive" if t[0] == tab else "TabButton"
@@ -219,8 +233,12 @@ func show_tab(which: String) -> void:
 	for c in _rows.get_children():
 		_rows.remove_child(c)
 		c.queue_free()
-	_zoom = {"body": 0.0, "face": 1.0, "hair": 0.94, "clothes": 0.0}[tab]
-	match tab:
+	_pages(tab)
+
+
+func _pages(which: String) -> void:
+	_zoom = {"body": 0.0, "face": 1.0, "hair": 0.94, "clothes": 0.0}[which]
+	match which:
 		"body":
 			_body_page()
 		"face":

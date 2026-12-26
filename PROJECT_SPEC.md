@@ -469,6 +469,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 
 - 2026-12-13 (developer): a ship sinks only when destroyed; a ship whose crew is dead or knocked out stays afloat and anyone may take her; whoever is aboard a sinking ship stays on until the water takes them.
 - 2026-12-26 (developer): the UI is baroque art made for this game (gilt carving, damask), and the menus are reworked; the parchment look is dropped.
+- 2026-12-26 (developer): parry is Q, dodge is Ctrl. Water and light must answer to the world as much as the world answers to them ("there must be a balance"). Stealth is the next big step after this version.
 
 ---
 

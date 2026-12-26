@@ -15,6 +15,7 @@ static func at(data: Dictionary, hour: float) -> Dictionary:
 	var out := {"energy": lerpf(a.energy, b.energy, t), "night": lerpf(a.night, b.night, t)}
 	for k: String in ["sun", "top", "horizon", "ambient"]:
 		out[k] = Color(String(a[k])).lerp(Color(String(b[k])), t)
+	out.far = Color(String(a.get("far", a.horizon))).lerp(Color(String(b.get("far", b.horizon))), t)  # the horizon away from the sun
 	return out
 
 

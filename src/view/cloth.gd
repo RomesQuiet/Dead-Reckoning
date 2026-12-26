@@ -7,9 +7,10 @@ const SAIL := 0  ## canvas laced to its spars: UV.x is how free each point is (a
 const FLAG := 1  ## streams downwind from its hoist (UV.x = 1), whatever way its owner points
 const HANG := 2  ## hangs from its top edge (UV.y = 0): banners, valances, capes
 
-static var _all: Array[WeakRef] = []  ## (weak: a flag that's taken down takes its material with it)
 static var _plain := {}  ## [mode, colour] -> material
 static var wind := Vector2(0.5, 0.0)
+static var _air := Vector3.ZERO  ## how far the air has come (x, z metres) and the flutter clock
+static var _noise: ImageTexture
 
 
 static func material(mode: int, texture: Texture2D = null, color := Color.WHITE) -> ShaderMaterial:
@@ -17,11 +18,9 @@ static func material(mode: int, texture: Texture2D = null, color := Color.WHITE)
 	m.shader = SHADER
 	m.set_shader_parameter("mode", mode)
 	m.set_shader_parameter("tint", color)
-	m.set_shader_parameter("wind", wind)
 	if texture:
 		m.set_shader_parameter("image", texture)
 		m.set_shader_parameter("textured", true)
-	_all.append(weakref(m))
 	return m
 
 
@@ -54,7 +53,7 @@ static func weave_texture() -> ImageTexture:
 		for y in n:
 			for x in n:
 				var thread := 0.93 + 0.05 * float(((x / 3) + (y / 3)) % 2) + rng.randf_range(-0.035, 0.035)
-				var slub := 0.03 * sin(x * 0.21 + sin(y * 0.07) * 2.0)  # uneven yarn
+				var slub := 0.010 * sin(x * 0.21 + sin(y * 0.07) * 2.0)  # uneven yarn
 				var v := thread + slub
 				var sx := x % 128
 				if sx < 2:
@@ -69,15 +68,42 @@ static func weave_texture() -> ImageTexture:
 	return _weave
 
 
-static func blow(now: Vector2) -> void:
+## The world's air, once a frame: the wind here, and how far it has carried its gusts since (air.gdshaderinc). `feet` = who
+## parts the grass (you).
+static func blow(now: Vector2, delta: float, feet := Vector3(0, -1000, 0)) -> void:
 	wind = now
-	RenderingServer.global_shader_parameter_set("wind", now)  # (trees and plants sway to the same wind)
-	for i in range(_all.size() - 1, -1, -1):
-		var m: ShaderMaterial = _all[i].get_ref()
-		if m:
-			m.set_shader_parameter("wind", wind)
-		else:
-			_all.remove_at(i)
+	if _noise == null:
+		_noise = _make_noise()
+		RenderingServer.global_shader_parameter_set("air_noise", _noise.get_rid())
+	_air.x = fposmod(_air.x + now.x * 12.0 * delta, 384.0)
+	_air.y = fposmod(_air.y + now.y * 12.0 * delta, 384.0)
+	_air.z = fposmod(_air.z + delta * (0.9 + 7.0 * now.length()), 256.0)
+	RenderingServer.global_shader_parameter_set("wind", now)
+	RenderingServer.global_shader_parameter_set("air", Vector4(_air.x, _air.y, _air.z, 0.0))
+	RenderingServer.global_shader_parameter_set("feet", Vector4(feet.x, feet.y, feet.z, 0.75))
+
+
+## Four smooth noises that repeat without a seam, some six bumps across each.
+static func _make_noise() -> ImageTexture:
+	const N := 128
+	var four: Array[PackedByteArray] = []
+	for k in 4:
+		var f := FastNoiseLite.new()
+		f.seed = 11 + k * 7
+		f.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		f.frequency = 6.0 / N
+		f.fractal_type = FastNoiseLite.FRACTAL_FBM
+		f.fractal_octaves = 2
+		f.fractal_gain = 0.35
+		var img := f.get_seamless_image(N, N, false, false, 0.3)
+		img.convert(Image.FORMAT_L8)
+		four.append(img.get_data())
+	var all := PackedByteArray()
+	all.resize(N * N * 4)
+	for i in N * N:
+		for k in 4:
+			all[i * 4 + k] = four[k][i]
+	return ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, all))
 
 
 ## A subdivided sheet hanging down from its origin, flat in x/y.

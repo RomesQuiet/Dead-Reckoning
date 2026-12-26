@@ -13,7 +13,7 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = (vec2(mod(cell, 4.0), floor(cell / 4.0)) + clamp(UV, 0.004, 0.996)) * 0.25;
-	float a = texture(strands, vec3(uv, 10.0)).a;
+	float a = texture(strands, vec3(uv, 4.0)).a;
 	bool lash = cell < 1.5;
 	vec3 grey = vec3(0.40, 0.39, 0.37);
 	ALBEDO = lash ? vec3(0.018, 0.013, 0.010) : mix(hair_tone.rgb * 0.62, grey, hair_tone.a * 0.55);

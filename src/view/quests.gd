@@ -74,6 +74,7 @@ func markers() -> Array:
 	var player := get_tree().get_first_node_in_group("player")
 	if player and "maps" in player:  # Q4 maps + who a quest names (src/view/quest_world.gd)
 		out.append_array(preload("res://src/view/quest_world.gd").markers(player))
+		out.append_array(Errands.guide.markers())
 	return out
 
 

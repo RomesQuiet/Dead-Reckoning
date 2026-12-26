@@ -23,10 +23,10 @@ static func files(name: String) -> Array:
 
 ## Puts slot `name`'s model (picked by `seed`) on `node` and hides the blockout meshes already there.
 ## Returns the model, or null (no model: the blockout stays).
-static func dress(node: Node3D, name: String, seed: int) -> Node3D:
+static func dress(node: Node3D, name: String, seed: int, style: Dictionary = {}) -> Node3D:
 	if slot(name).has("build"):  # a sailing ship built in code (ship_model.gd)
 		var s2 := slot(name)
-		var made: Node3D = ShipModel.make(String(s2.build), float(s2.get("length", 12.0)), String(s2.get("livery", "pirate")), int(s2.get("gun_decks", 0)))
+		var made: Node3D = ShipModel.make(String(s2.build), float(s2.get("length", 12.0)), String(s2.get("livery", "pirate")) if style.is_empty() else "player", int(s2.get("gun_decks", 0)), style)
 		for c in node.get_children():
 			if c is MeshInstance3D:
 				c.visible = false

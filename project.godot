@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Dead Reckoning"
-config/version="1.4.0-alpha"
+config/version="1.5.0-alpha"
 run/main_scene="res://src/view/menu/main_menu.tscn"
 config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 
@@ -91,6 +91,18 @@ ripple_depth={
 "type": "sampler2D",
 "value": ""
 }
+air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+air_noise={
+"type": "sampler2D",
+"value": ""
+}
+feet={
+"type": "vec4",
+"value": Vector4(0, -1000, 0, 0.7)
+}
 ripple_tex={
 "type": "sampler2D",
 "value": ""
@@ -98,6 +110,38 @@ ripple_tex={
 sea_sky={
 "type": "color",
 "value": Color(0.62, 0.78, 0.93, 1)
+}
+cloud_tex={
+"type": "sampler2D",
+"value": "res://assets/textures/baked/clouds.png"
+}
+clouds={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_sun={
+"type": "vec4",
+"value": Vector4(0, 0, 0.35, 1)
+}
+lee_tex={
+"type": "sampler2D",
+"value": ""
+}
+lee_old={
+"type": "sampler2D",
+"value": ""
+}
+lee_area={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+lee_was={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+lee_was_here={
+"type": "float",
+"value": 1.0
 }
 sun_dir={
 "type": "vec4",

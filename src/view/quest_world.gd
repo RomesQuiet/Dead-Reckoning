@@ -47,10 +47,36 @@ static func board_jobs(errands: Node, island: String) -> Array:
 			out.append({"kind": "bully", "target": n.id, "target_name": n.real_name, "pay": ROUGH_PAY, "hours": 48.0, "no_kill": true,
 				"giver": giver + n.id, "text": "Trouble-maker %s. Bring them down, alive." % n.real_name,
 				"target_where": errands._where_lives(n, n)})
+	var mail := _mail_job(errands, island, giver)
+	if not mail.is_empty():
+		out.append(mail)
 	for job: Dictionary in out:
 		job.giver_name = "Notices of %s" % island
 		job.board = island
 	return out.filter(func(j: Dictionary) -> bool: return not p.asks.has(j.giver))
+
+
+## The mail boat is late (2026-12-26): carry it to an island near, under sail and against the clock. A new one every day.
+const MAIL_SPEED := 7.0  ## m/s a fair passage makes good; you get a quarter more time than that
+const MAIL_FAR := 14000.0
+
+
+static func _mail_job(errands: Node, island: String, giver: String) -> Dictionary:
+	var gen: Node = errands._gen()
+	var from := Vector2.INF
+	for isl: Dictionary in gen.world.islands:
+		if isl.name == island:
+			from = Vector2(isl.pos[0], isl.pos[1])
+	if not from.is_finite():
+		return {}
+	var near: Array = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name != island and not i.get("towns", []).is_empty() and from.distance_to(Vector2(i.pos[0], i.pos[1])) < MAIL_FAR)
+	if near.is_empty():
+		return {}
+	var day := int(errands.get_node("/root/World").clock.minutes / 1440.0)
+	var to: Dictionary = near[posmod(hash([island, day, "mail"]), near.size())]
+	var far := from.distance_to(Vector2(to.pos[0], to.pos[1]))
+	return {"kind": "mail", "island": to.name, "target_name": "Mail for %s" % to.name, "pay": int(round((500.0 + far * 0.22) / 50.0) * 50.0), "hours": maxf(far / MAIL_SPEED * 1.25 / 60.0, 1.0), "far": far,
+		"giver": giver + "mail%d" % day, "text": "MAIL: the boat for %s is late. A purse for whoever sails it there in time." % to.name}
 
 
 ## The board's menu lines: take a job, claim a reward, buy a treasure rumour.
@@ -72,6 +98,8 @@ static func take_job(errands: Node, job: Dictionary) -> void:
 	var p: Node = errands._player()
 	job.deadline = errands.get_node("/root/World").clock.minutes + float(job.hours) * 60.0
 	job.state = "open"
+	if job.kind == "mail":
+		job.sailed0 = p.sailed  # (it has to go by sail: a passage you slept through on the map doesn't count)
 	p.asks[job.giver] = job
 	errands._box().close()
 	errands.get_node("/root/SaveGame").announce(errands.tr("Job taken"), "%s\n%s" % [errands.tr(job.text), errands.terms_text(job)])
@@ -104,6 +132,21 @@ static func on_crew_beaten(errands: Node, crew: int) -> void:
 				errands.get_node("/root/SaveGame").announce(errands.tr("Wanted crew beaten"), errands.tr("Claim the reward at the notices of %s.") % a.board)
 	if posmod(hash(["chart", crew]), 2) == 0:
 		give_map(errands, "crew%d_%d" % [crew, int(errands.get_node("/root/World").clock.minutes)], errands.tr("in the captain's sea chest"))
+
+
+## Handed in the moment you are on that island, if you sailed at least half the way yourself.
+static func _mail_tick(errands: Node, p: Node3D) -> void:
+	for g: String in p.asks.keys():
+		var a: Dictionary = p.asks[g]
+		if a.kind != "mail" or not _on_island(errands, p, a.island):
+			continue
+		if float(p.sailed) - float(a.get("sailed0", 0.0)) < float(a.get("far", 0.0)) * 0.5:
+			continue
+		p.asks.erase(g)
+		p.coins += int(a.pay)
+		p.gain_xp("board_job")
+		p.gain_xp("voyage")
+		success(errands, errands.tr("Mail delivered"), errands.tr("%s, in time: +%d coins") % [a.target_name, int(a.pay)])
 
 
 # ---------------------------------------------------------------- Q3 the moment
@@ -192,7 +235,7 @@ static func markers(p: Node) -> Array:
 		out.append({"name": "X", "pos": Vector3(m.x, float(m.get("y", 0.0)), m.z)})
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
-		if a.get("kind") in ["delivery", "visit"] and a.get("state") == "open":  # (2026-12-16) a contract or a chain's voyage: the island's dock town
+		if a.get("kind") in ["delivery", "visit", "mail"] and a.get("state") == "open":  # (2026-12-16) a contract or a chain's voyage: the island's dock town
 			for isl: Dictionary in p.get_tree().get_first_node_in_group("world_gen").world.islands:
 				if isl.name == a.get("to", a.get("island", "")) and not isl.get("towns", []).is_empty():
 					out.append({"name": (p.tr("Deliver: %s") if a.kind == "delivery" else p.tr("Go to: %s")) % a.get("to", a.get("island", "")), "pos": Vector3(isl.towns[0].pos[0], 0.0, isl.towns[0].pos[1])})
@@ -314,6 +357,7 @@ static func use_fort(errands: Node, n: Node3D) -> void:
 # ---------------------------------------------------------------- once a second, from Errands
 
 static func tick(errands: Node, p: Node3D) -> void:
+	_mail_tick(errands, p)
 	_chains_tick(errands, p)
 	_maps_tick(errands, p)
 	_hunt_tick(errands, p)

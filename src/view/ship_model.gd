@@ -1,12 +1,16 @@
 extends RefCounted
-## Sailing ships built in code (developer, 2026-12-10: "remake many boats so they're realistic"): a planked hull with
-## sheer, tumblehome, a raised fo'c'sle and quarterdeck, wales and painted gun strakes, a transom with stern windows,
-## rudder, bowsprit, masts, yards, curved sails and standing rigging. No model files. Bow towards -Z, y = 0 is the
-## waterline. One shared mesh per kind of ship; each sail is its own node so the helmsman's trim can swing it.
+## Sailing ships built in code: which ship, in what colours, and its place in the scene. The carpentry is C#
+## (csharp/Sim/Shipwright.cs through src/bridge/ShipBridge.cs, 2026-12-26): a round planked hull with wales and rails,
+## decks with hatches, capstan, ladders and pin rails, a glazed stern, a figurehead, anchors, masts with tops, shrouds,
+## ratlines and running rigging, sails with reefs. Far away a lighter copy; the fine one is worked out on another thread
+## when somebody comes near. No model files. Bow towards -Z, y = 0 is the waterline. One shared mesh per kind of ship and
+## colours; each sail is its own node so the helmsman's trim can swing it. A `style` (src/sim/ship_style.gd) = your own
+## colours, sails, figurehead, name.
 
 const Floating := preload("res://src/view/floating.gd")
 const Cloth := preload("res://src/view/cloth.gd")
-const STATIONS := 44  ## hull cross-cuts (was 26: smoother curves, more planking)
+const Bridge := preload("res://src/bridge/ShipBridge.cs")
+const FINE := 150.0  ## metres: nearer than this every rope and pin is drawn
 
 ## beam / draft as shares of the length; deck = height of the main deck over the water (m); fore / aft = how much the
 ## fo'c'sle and quarterdeck stand above it. masts: [place along the hull (0 bow..1 stern), height share, rig].
@@ -23,112 +27,200 @@ const CLASSES := {
 	"man_of_war": {"beam": 0.27, "draft": 0.1, "deck": 2.4, "rail": 1.4, "fore": 1.4, "aft": 2.8, "sprit": 0.26, "masts": [[0.21, 0.7, "square"], [0.49, 0.82, "square"], [0.75, 0.6, "mizzen"]]},
 }
 const LIVERIES := {
-	"player": {"hull": "#7a4a26", "low": "#2c211a", "wale": "#33241a", "strake": "#a8793f", "trim": "#c9a45a", "sail": "#e9dfc4"},
+	"player": {"hull": "#5f4530", "low": "#2a221c", "wale": "#2b211a", "strake": "#93703f", "trim": "#b39254", "sail": "#e6dcc4"},
 	"pirate": {"hull": "#3a2a22", "low": "#1d1815", "wale": "#14100e", "strake": "#6e2a20", "trim": "#8d7a55", "sail": "#c4bba6"},
 	"navy": {"hull": "#22201f", "low": "#9a5f3c", "wale": "#111010", "strake": "#d9ad45", "trim": "#e8e2d0", "sail": "#f2ecdb"},
 	"merchant": {"hull": "#74502f", "low": "#35261b", "wale": "#3f2b1b", "strake": "#b9975e", "trim": "#cdb78a", "sail": "#e6dbbd"},
 	"fishing": {"hull": "#5f7268", "low": "#2b2a24", "wale": "#3b3a30", "strake": "#c9c0a2", "trim": "#8a6a44", "sail": "#b9855a"},
 }
-const WOOD := Color("#6d4a2c")
-const DECK_A := Color("#a98255")
-const DECK_B := Color("#97724a")
-const ROPE := Color("#2a231c")
 
-static var _made := {}  ## "class|livery|length|gundecks" -> the shared meshes
+static var _made := {}  ## plan -> {"far": meshes, "near": meshes or absent}
+static var _tried: Array[String] = []
 static var _mat: ShaderMaterial
-static var _grain: ImageTexture
 static var _canvas: ShaderMaterial
 
 
+## What the shipwright is told: the class, its size, the paint, what has been fitted.
+static func plan(kind: String, length: float, livery: String, gun_decks: int, style: Dictionary) -> Dictionary:
+	var c: Dictionary = CLASSES[kind].duplicate(true)
+	var paint: Dictionary = LIVERIES.get(livery, LIVERIES.pirate)
+	c.merge({"kind": kind, "length": length, "gun_decks": gun_decks, "figure": "scroll" if length >= 17.0 else ""})
+	for part: String in ["hull", "low", "wale", "strake", "trim"]:
+		c[part] = str(style.get(part, paint[part]))
+	c.inside = str(style.get("inside", {"navy": "#7c2b22", "merchant": "#8a6b45", "player": "#8a5a35"}.get(livery, "#6b4a30")))
+	for part: String in ["figure", "plating", "sails_up", "rigging", "rudder"]:
+		if style.has(part):
+			c[part] = style[part]
+	return c
+
+
 ## A new "Model" node for one ship. Its meta "helm" is where the helmsman stands (ship space).
-static func make(kind: String, length: float, livery: String, gun_decks: int = 0) -> Node3D:
+static func make(kind: String, length: float, livery: String, gun_decks: int = 0, style: Dictionary = {}) -> Node3D:
 	if not CLASSES.has(kind):
 		kind = "sloop"
-	var key := "%s|%s|%.1f|%d" % [kind, livery, length, gun_decks]
+	var p := plan(kind, length, livery, gun_decks, style)
+	var key := JSON.stringify(p)
 	if not _made.has(key):
-		_made[key] = _build(CLASSES[kind], length, LIVERIES.get(livery, LIVERIES.pirate), gun_decks, livery == "pirate")
-	var parts: Dictionary = _made[key]
+		_made[key] = {"far": Bridge.Build(p, false), "plan": p}
+		if not style.is_empty():  # (your own ship in every paint you try: only the last few are kept)
+			_tried.append(key)
+			if _tried.size() > 6:
+				_made.erase(_tried.pop_front())
+	var parts: Dictionary = _made[key].far
 	var root := Floating.new()
 	root.name = "Model"
 	root.length = length
 	root.beam = length * float(CLASSES[kind].beam)
 	root.position.y = -0.1  # the ship node sits at -0.3; the sea at -0.4
-	var hull := _instance(parts.hull, "HullMesh")
+	root.set_meta("plan", key)
+	var hull := Node3D.new()
+	hull.name = "HullMesh"
 	root.add_child(hull)
+	_instance(hull, parts.hull, false)
+	var canvas := _canvas_for(style)
+	var tone := Color(str(style.get("sail", LIVERIES.get(livery, LIVERIES.pirate).sail)))
+	var second := Color(str(style.get("sail2", "#7c3029")))
+	var looks: int = maxi(["plain", "stripes", "bands", "flag"].find(str(style.get("sail_look", "plain"))), 0)
+	root.set_meta("sail_tone", [Vector4(tone.r, tone.g, tone.b, 0.5 if livery == "pirate" and style.is_empty() else 1.0), Vector4(second.r, second.g, second.b, looks), canvas])
 	for i in parts.sails.size():
 		var s: Dictionary = parts.sails[i]
-		var sail := _instance(s.mesh, "Sail%d" % i)
-		if _canvas == null:
-			_canvas = Cloth.material(Cloth.SAIL)
-			_canvas.set_shader_parameter("weave", Cloth.weave_texture())
-			_canvas.set_shader_parameter("woven", true)
-		sail.material_override = _canvas
-		sail.extra_cull_margin = 1.0
+		var sail := Node3D.new()
+		sail.name = "Sail%d" % i
 		sail.position = s.at
 		sail.set_meta("swing", s.swing)
-		sail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # canvas shading itself made dark smears
 		root.add_child(sail)
-	if parts.ports != null:
+		_dress_sail(root, _instance(sail, s.mesh, false))
+	if gun_decks > 0:
 		var ports := MultiMeshInstance3D.new()
 		ports.name = "GunPorts"
-		ports.multimesh = parts.ports
+		ports.multimesh = _gun_ports(CLASSES[kind], length, gun_decks, p)
+		ports.material_override = _material()
 		root.add_child(ports)
 	if length >= 17.0 or kind == "boat":  # the lantern on her stern
 		const Props := preload("res://src/view/props.gd")
 		var c: Dictionary = CLASSES[kind]
-		var foot := Vector3(0, _deck(c, length, 1.0) + float(c.rail) + 0.05, length * 0.5 - 0.12)
+		var foot := Vector3(0, _deck(c, length, 1.0) + float(c.rail) + (0.30 if length >= 17.0 else 0.03), length * 0.5 - 0.06)
 		if Props.has("lantern"):
-			Props.put(root, "lantern", foot, 0.0, false, 1.5 if length >= 17.0 else 0.8)
-		preload("res://src/view/sky.gd").pane(root, Vector3(0.15, 0.26, 0.15) if length >= 17.0 else Vector3(0.08, 0.13, 0.08), foot + Vector3(0, 0.29 if length >= 17.0 else 0.15, 0), true, true)
+			Props.put(root, "lantern", foot, 0.0, false, 1.1 if length >= 17.0 else 0.6)
+		preload("res://src/view/sky.gd").pane(root, Vector3(0.11, 0.19, 0.11) if length >= 17.0 else Vector3(0.06, 0.10, 0.06), foot + Vector3(0, 0.21 if length >= 17.0 else 0.115, 0), true, true)
+	if str(style.get("name", "")) != "":
+		var l := Label3D.new()  # her name, in gold across the stern
+		l.name = "ShipName"
+		l.text = str(style.name).to_upper()
+		l.font_size = 64
+		l.outline_size = 8
+		l.modulate = Color("#e0b45a")
+		l.outline_modulate = Color("#1c140c")
+		l.shaded = true
+		l.pixel_size = minf(float(parts.name_wide) / maxf(l.text.length() * 42.0, 60.0), length * 0.00016 + 0.0012)
+		l.position = parts.name_at
+		l.visibility_range_end = 120.0
+		root.add_child(l)
 	root.set_meta("helm", parts.helm)
 	root.set_meta("kind", kind)  # (ship_life.gd stands the crew on this deck)
 	root.set_meta("length", length)
 	var masts: Array = []  # [foot of the mast (model space), how high you can climb it]
+	var high := Vector3.ZERO
 	for m: Array in CLASSES[kind].masts:
 		masts.append([Vector3(0, float(CLASSES[kind].deck), (float(m[0]) - 0.5) * length), length * float(m[1]) * 0.8])
+		var tip := Vector3(0, float(CLASSES[kind].deck) + length * float(m[1]) * 1.01, (float(m[0]) - 0.5) * length)
+		high = tip if tip.y > high.y else high
 	root.set_meta("masts", masts)
+	root.set_meta("top", high)  # (where the flag flies)
+	if _made[key].has("near"):
+		_put_near(root, _made[key].near)
+	elif DisplayServer.get_name() != "headless":
+		root.coarse = true  # floating.gd asks for the fine one when somebody comes near
 	return root
 
 
-static func _instance(mesh: ArrayMesh, node_name: String) -> MeshInstance3D:
+## The fine ship, when it is ready. True once `root` wears it.
+static func refine(root: Node3D) -> bool:
+	var key: String = root.get_meta("plan")
+	if not _made.has(key):
+		return true
+	if not _made[key].has("near"):
+		Bridge.Ask(key, _made[key].plan)
+		var got: Dictionary = Bridge.Take(key)
+		if got.is_empty():
+			return false
+		_made[key].near = got
+	_put_near(root, _made[key].near)
+	return true
+
+
+static func _put_near(root: Node3D, parts: Dictionary) -> void:
+	_instance(root.get_node("HullMesh"), parts.hull, true)
+	for i in parts.sails.size():
+		_dress_sail(root, _instance(root.get_node("Sail%d" % i), parts.sails[i].mesh, true))
+	root.set_meta("solids", parts.solids)
+	for far: Node in root.find_children("Far", "MeshInstance3D", true, false):
+		(far as MeshInstance3D).visibility_range_begin = FINE
+	root.remove_meta("hull_meshes")  # (water_life.gd wets the new ones too)
+
+
+static func _instance(into: Node3D, mesh: ArrayMesh, fine: bool) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.name = node_name
+	mi.name = "Near" if fine else "Far"
 	mi.mesh = mesh
-	mi.material_override = _material()
-	mi.visibility_range_end = 2500.0
+	for i in mesh.get_surface_count():
+		mi.set_surface_override_material(i, _material())
+	mi.visibility_range_end = FINE if fine else 2500.0
+	into.add_child(mi)
 	return mi
+
+
+## The first surface of a sail is its canvas, the second its yards and ropes.
+static func _dress_sail(root: Node3D, mi: MeshInstance3D) -> void:
+	var how: Array = root.get_meta("sail_tone")
+	mi.set_surface_override_material(0, how[2])
+	mi.set_instance_shader_parameter("sail_tone", how[0])
+	mi.set_instance_shader_parameter("sail_two", how[1])
+	mi.extra_cull_margin = 1.0
+
+
+static func _canvas_for(style: Dictionary) -> ShaderMaterial:
+	if _canvas == null:
+		_canvas = _new_canvas()
+	if style.get("emblem") is Texture2D and str(style.get("sail_look", "")) == "flag":  # your own flag, painted on
+		var own := _new_canvas()
+		own.set_shader_parameter("image", style.emblem)
+		return own
+	return _canvas
+
+
+static func _new_canvas() -> ShaderMaterial:
+	var m := Cloth.material(Cloth.SAIL)
+	m.set_shader_parameter("weave", Cloth.weave_texture())
+	m.set_shader_parameter("woven", true)
+	return m
 
 
 static func _material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
-		_mat.shader = preload("res://src/view/hull.gdshader")  # wood: planks from three sides, wet waterline, grime, rim
-		_mat.set_shader_parameter("planks", _planks())
+		_mat.shader = preload("res://src/view/hull.gdshader")
 	return _mat
 
 
-## A procedural plank texture (light, so the livery colours still lead): seams every 16 px, grain streaks, butt joints.
-static func _planks() -> ImageTexture:
-	if _grain == null:
-		var n := 128
-		var img := Image.create(n, n, true, Image.FORMAT_RGB8)
-		var noise := FastNoiseLite.new()
-		noise.frequency = 0.045
-		noise.seed = 11
-		for y in n:
-			var plank := y / 16
-			var tone := 0.88 + 0.1 * sin(plank * 12.9898 * 43758.5453)
-			for x in n:
-				var g := 0.5 + 0.5 * noise.get_noise_2d(x * 0.35 + plank * 37.0, y * 3.2)
-				var v := tone * (0.82 + 0.18 * g)
-				if y % 16 == 0:
-					v *= 0.62
-				elif (x + plank * 41) % 128 == 0:
-					v *= 0.84  # (a butt joint is a hair line: dark and close together they read as bricks)
-				img.set_pixel(x, y, Color(v, v * 0.97, v * 0.93))
-		img.generate_mipmaps()
-		_grain = ImageTexture.create_from_image(img)
-	return _grain
+## Rows of gun ports along both sides: a frame, the lid triced up, the muzzle run out.
+static func _gun_ports(c: Dictionary, length: float, decks: int, paint: Dictionary) -> MultiMesh:
+	var at: Array[Transform3D] = []
+	var each := int(length / 4.2)
+	for d in decks:
+		for k in each:
+			var u := lerpf(0.2, 0.84, k / float(each - 1))
+			var y := float(c.deck) * (0.76 - 0.27 * d) + pow(u - 0.5, 2.0) * length * 0.045
+			var x := length * float(c.beam) * 0.5 * _plan(u) * 0.985
+			for side: float in [-1.0, 1.0]:
+				at.append(Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(side * x, y, (u - 0.5) * length)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Bridge.Port(minf(length * 0.0085, 0.46), minf(length * 0.0072, 0.40), str(paint.strake), str(paint.hull))
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+	return mm
 
 
 # ---------------------------------------------------------------- the shape of a hull
@@ -148,313 +240,6 @@ static func _deck(c: Dictionary, length: float, u: float) -> float:
 	if u > 0.7:
 		y += float(c.aft)
 	return y
-
-
-## The (u) places the hull is cut at: even, plus both sides of each deck step so the steps stay sharp.
-static func _cuts(c: Dictionary) -> Array:
-	var out: Array = []
-	for i in STATIONS + 1:
-		out.append(i / float(STATIONS))
-	if float(c.fore) > 0.0:
-		out.append_array([0.199, 0.201])
-	if float(c.aft) > 0.0:
-		out.append_array([0.699, 0.701])
-	out.sort()
-	return out
-
-
-## One side's cross-section at u, keel to rail top: [Vector3, ...] (x >= 0).
-static func _section(c: Dictionary, length: float, u: float) -> Array:
-	var half := length * float(c.beam) * 0.5 * _plan(u)
-	var z := (u - 0.5) * length
-	var deep := length * float(c.draft) * (0.35 + 0.65 * sqrt(_plan(u)))
-	var top := _deck(c, length, u)
-	var low := float(c.deck) + pow(u - 0.5, 2.0) * length * 0.045  # strakes follow the sheer, not the castles
-	return [Vector3(0.0, -deep, z), Vector3(half * 0.66, -deep * 0.78, z), Vector3(half * 0.93, -deep * 0.25, z),
-		Vector3(half * 0.985, 0.12, z), Vector3(half, low * 0.34, z), Vector3(half, low * 0.46, z),
-		Vector3(half * 0.975, low * 0.66, z), Vector3(half * 0.955, low * 0.86, z), Vector3(half * 0.93, top, z),
-		Vector3(half * 0.92, top + float(c.rail), z)]
-
-
-static func _build(c: Dictionary, length: float, paint: Dictionary, gun_decks: int, patched: bool) -> Dictionary:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)  # flat faces: planks, not putty
-	var band := [Color(paint.low), Color(paint.low), Color(paint.low), Color(paint.hull), Color(paint.wale), Color(paint.hull), Color(paint.strake), Color(paint.hull), Color(paint.trim)]
-	var cuts := _cuts(c)
-	var open: bool = c.get("open", false)
-	var half_beam := length * float(c.beam) * 0.5
-	for i in cuts.size() - 1:
-		var a := _section(c, length, cuts[i])
-		var b := _section(c, length, cuts[i + 1])
-		for side: float in [-1.0, 1.0]:
-			var flip := Vector3(side, 1, 1)
-			for k in a.size() - 1:
-				_quad(st, a[k] * flip, b[k] * flip, b[k + 1] * flip, a[k + 1] * flip, (band[k] as Color).darkened(0.07 if i % 3 == 0 else 0.0))
-			var ra: Vector3 = a[a.size() - 1] * flip
-			var rb: Vector3 = b[b.size() - 1] * flip
-			_spar(st, ra, rb, maxf(length * 0.004, 0.05), maxf(length * 0.004, 0.05), WOOD, 4)  # the rail's cap
-		# the deck (or an open boat's floor)
-		var da: float = float(c.deck) if open else _deck(c, length, cuts[i])
-		var db: float = float(c.deck) if open else _deck(c, length, cuts[i + 1])
-		var wa := half_beam * _plan(cuts[i]) * (0.86 if open else 0.92)
-		var wb := half_beam * _plan(cuts[i + 1]) * (0.86 if open else 0.92)
-		var za: float = (cuts[i] - 0.5) * length
-		var zb: float = (cuts[i + 1] - 0.5) * length
-		var planks := 10
-		for p in planks:
-			var l := -1.0 + 2.0 * p / planks
-			var r := -1.0 + 2.0 * (p + 1) / planks
-			_quad(st, Vector3(l * wa, da, za), Vector3(l * wb, db, zb), Vector3(r * wb, db, zb), Vector3(r * wa, da, za), DECK_A if p % 2 == 0 else DECK_B)
-		if not open and absf(db - da) > 0.3 and zb - za < 0.1 * length:  # the face of a raised deck
-			_quad(st, Vector3(-wa, da, za), Vector3(wa, da, za), Vector3(wb, db, zb), Vector3(-wb, db, zb), WOOD)
-	# rail stanchions: posts along both sides, every couple of metres
-	if float(c.rail) > 0.0:
-		var posts := int(length / 2.4)
-		for k in posts + 1:
-			var u := lerpf(0.06, 0.97, k / float(maxi(posts, 1)))
-			var sec := _section(c, length, u)
-			var px: float = (sec[8] as Vector3).x
-			var py: float = (sec[8] as Vector3).y
-			var pz: float = (sec[8] as Vector3).z
-			var w := maxf(length * 0.004, 0.05)
-			for side: float in [-1.0, 1.0]:
-				_box(st, Vector3(side * px - w, py, pz - w), Vector3(side * px + w, py + float(c.rail), pz + w), WOOD.darkened(0.1))
-	# the transom, with stern windows on the bigger ships
-	var end := _section(c, length, 1.0)
-	for k in end.size() - 1:
-		var p: Vector3 = end[k]
-		var q: Vector3 = end[k + 1]
-		_quad(st, Vector3(-p.x, p.y, p.z), p, q, Vector3(-q.x, q.y, q.z), (band[k] as Color).darkened(0.12))
-	var stern_z := length * 0.5
-	var stern_x: float = (end[8] as Vector3).x
-	if length >= 17.0:
-		var rows := 1 if float(c.aft) < 1.5 else 2
-		for row in rows:
-			var y := float(c.deck) * 0.72 + row * 1.1
-			var count := int(stern_x * 2.0 / 0.9)
-			for k in count:
-				var x := (k - (count - 1) / 2.0) * 0.85
-				_quad(st, Vector3(x - 0.28, y, stern_z + 0.03), Vector3(x + 0.28, y, stern_z + 0.03), Vector3(x + 0.28, y + 0.6, stern_z + 0.03), Vector3(x - 0.28, y + 0.6, stern_z + 0.03), Color("#e2c36a"))
-	# rudder and tiller
-	_quad(st, Vector3(0, -length * float(c.draft), stern_z), Vector3(0, -length * float(c.draft) * 0.8, stern_z + length * 0.045),
-		Vector3(0, float(c.deck) * 0.5, stern_z + length * 0.02), Vector3(0, float(c.deck) * 0.5, stern_z), Color(paint.wale))
-	if open:  # thwarts to sit on
-		for u: float in [0.3, 0.52]:
-			var w := half_beam * _plan(u) * 0.9
-			var z := (u - 0.5) * length
-			_box(st, Vector3(-w, float(c.deck) + 0.18, z - 0.12), Vector3(w, float(c.deck) + 0.26, z + 0.12), WOOD)
-	else:  # hatches, so a deck isn't a bare floor
-		for u: float in [0.4, 0.58]:
-			var z := (u - 0.5) * length
-			var s := length * 0.035
-			var y := _deck(c, length, u)
-			_box(st, Vector3(-s, y, z - s), Vector3(s, y + 0.3, z + s), WOOD.darkened(0.25))
-	var thick := clampf(length * 0.011, 0.07, 0.65)
-	# bowsprit
-	var bow := Vector3(0, _deck(c, length, 0.03) + float(c.rail) * 0.5, -length * 0.47)
-	var sprit := bow + Vector3(0, length * float(c.sprit) * 0.35, -length * float(c.sprit))
-	if float(c.sprit) > 0.0:
-		_spar(st, bow + Vector3(0, -0.2, length * 0.05), sprit, thick * 0.8, thick * 0.35, WOOD)
-	# masts, yards, rigging and sails
-	var sails: Array = []
-	var cloth := Color(paint.sail)
-	var masts: Array = c.masts
-	var heads := SurfaceTool.new()  # headsails are canvas too: their own mesh, so they get the cloth shader, not the wood one
-	heads.begin(Mesh.PRIMITIVE_TRIANGLES)
-	heads.set_smooth_group(-1)
-	var head_count := 0
-	for m in masts.size():
-		var u := float(masts[m][0])
-		var rig: String = masts[m][2]
-		var z := (u - 0.5) * length
-		var foot := Vector3(0, float(c.deck) - 0.3, z)
-		var tall := length * float(masts[m][1])
-		var top := Vector3(0, float(c.deck) + tall, z)
-		_spar(st, foot, top, thick, thick * 0.4, WOOD, 8)
-		# shrouds with ratlines, a forestay and a backstay
-		var rail_y := _deck(c, length, u) + float(c.rail)
-		var rail_x := half_beam * _plan(u) * 0.92
-		for side: float in [-1.0, 1.0]:
-			var head := foot.lerp(top, 0.72)
-			var feet: Array[Vector3] = []
-			for k in 3:
-				feet.append(Vector3(side * rail_x, rail_y, z + (0.2 + k * 0.45) * minf(length * 0.045, 1.6)))
-				_rope(st, head, feet[k], thick * 0.14)
-			if length >= 17.0:
-				for step in range(1, 9):
-					var f := step / 9.0
-					_rope(st, feet[0].lerp(head, f), feet[2].lerp(head, f), thick * 0.07)
-			_rope(st, top, Vector3(side * rail_x * 0.8, rail_y, z + length * 0.2), thick * 0.1)
-		_rope(st, top, sprit if m == 0 and float(c.sprit) > 0.0 else Vector3(0, float(c.deck) + float(masts[maxi(m - 1, 0)][1]) * length * 0.5, (float(masts[maxi(m - 1, 0)][0]) - 0.5) * length), thick * 0.1)
-		var span := half_beam * 1.55
-		match rig:
-			"square", "brig", "mizzen":
-				var levels := [[0.2, 0.46, 1.0], [0.48, 0.7, 0.8], [0.72, 0.9, 0.6]] if length >= 28.0 else [[0.24, 0.56, 1.0], [0.6, 0.86, 0.7]]
-				if rig == "mizzen":
-					levels = levels.slice(1)
-				var square := SurfaceTool.new()
-				square.begin(Mesh.PRIMITIVE_TRIANGLES)
-				square.set_smooth_group(-1)
-				for level: Array in levels:
-					var low := tall * float(level[0])
-					var high := tall * float(level[1])
-					var w: float = span * float(level[2])
-					var yard := -thick * 1.6
-					_spar(square, Vector3(-w * 1.08, high, yard), Vector3(w * 1.08, high, yard), thick * 0.35, thick * 0.35, WOOD)
-					_sail(square, Vector3(-w * 0.86, high, yard), Vector3(w * 0.86, high, yard), Vector3(w, low, yard), Vector3(-w, low, yard),
-						Vector3(0, 0, -w * 0.28), cloth, patched)
-				sails.append({"mesh": square.commit(), "at": Vector3(0, float(c.deck), z), "swing": 0.45})
-				if rig != "square":  # a fore-and-aft sail abaft the mast too
-					sails.append(_gaff(foot, c, tall * 0.42, minf(length * 0.2, half_beam * 2.4), thick, cloth, patched))
-			"lateen":
-				var lateen := SurfaceTool.new()
-				lateen.begin(Mesh.PRIMITIVE_TRIANGLES)
-				lateen.set_smooth_group(-1)
-				var low := Vector3(0, tall * 0.18, -length * 0.07)
-				var high := Vector3(0, tall * 0.98, length * 0.14)
-				_spar(lateen, low, high, thick * 0.4, thick * 0.25, WOOD)
-				_sail(lateen, low, high, Vector3(0, tall * 0.2, length * 0.17), Vector3(0, tall * 0.2, length * 0.17).lerp(low, 0.98), Vector3(length * 0.03, 0, 0), cloth, patched)
-				sails.append({"mesh": lateen.commit(), "at": Vector3(0, float(c.deck), z), "swing": 1.0})
-			"gaff":
-				sails.append(_gaff(foot, c, tall * 0.74, length * 0.36, thick, cloth, patched))
-			"sloop":  # a big gaff mainsail and a square topsail over it
-				sails.append(_gaff(foot, c, tall * 0.56, length * 0.34, thick, cloth, patched))
-				var upper := SurfaceTool.new()
-				upper.begin(Mesh.PRIMITIVE_TRIANGLES)
-				upper.set_smooth_group(-1)
-				_spar(upper, Vector3(-span * 0.9, tall * 0.88, -thick * 1.6), Vector3(span * 0.9, tall * 0.88, -thick * 1.6), thick * 0.35, thick * 0.35, WOOD)
-				_sail(upper, Vector3(-span * 0.7, tall * 0.88, -thick * 1.6), Vector3(span * 0.7, tall * 0.88, -thick * 1.6),
-					Vector3(span * 0.85, tall * 0.64, -thick * 1.6), Vector3(-span * 0.85, tall * 0.64, -thick * 1.6), Vector3(0, 0, -span * 0.25), cloth, patched)
-				sails.append({"mesh": upper.commit(), "at": Vector3(0, float(c.deck), z), "swing": 0.45})
-		if m == 0 and float(c.sprit) > 0.0:  # headsails to the bowsprit
-			var count := 2 if length >= 17.0 else 1
-			for j in count:
-				var tack := bow.lerp(sprit, 1.0 - j * 0.42)
-				var head := foot.lerp(top, 0.82 - j * 0.14)
-				var clew := Vector3(half_beam * 0.25, float(c.deck) + float(c.rail) + 0.4, z - length * (0.05 + j * 0.07))
-				_sail(heads, tack, head, clew, clew.lerp(tack, 0.97), Vector3(length * 0.025, 0, 0), cloth.darkened(0.05), patched)
-				head_count += 1
-	if head_count > 0:
-		sails.append({"mesh": heads.commit(), "at": Vector3.ZERO, "swing": 0.0})
-	st.generate_normals()
-	for s: Dictionary in sails:
-		var again := SurfaceTool.new()
-		again.create_from(s.mesh, 0)
-		again.generate_normals()
-		s.mesh = again.commit()
-	var helm_u := 0.83
-	var helm_y: float = float(c.deck) if open else _deck(c, length, helm_u)
-	return {"hull": st.commit(), "sails": sails, "ports": _gun_ports(c, length, gun_decks),
-		"helm": Vector3(0, helm_y - 0.1, (helm_u - 0.5) * length)}
-
-
-## A fore-and-aft sail on a boom and gaff, behind its mast; swings round the mast.
-static func _gaff(foot: Vector3, c: Dictionary, height: float, boom: float, thick: float, cloth: Color, patched: bool) -> Dictionary:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	var low := 1.5 if boom > 3.0 else 0.9
-	if not c.get("open", false):
-		low = float(c.rail) + 1.0
-	var tack := Vector3(0, low, thick)
-	var clew := Vector3(0, low + boom * 0.06, boom)
-	var throat := Vector3(0, height * 0.82, thick)
-	var peak := Vector3(0, height, boom * 0.68)
-	_spar(st, tack, clew, thick * 0.45, thick * 0.3, WOOD)
-	_spar(st, throat, peak, thick * 0.4, thick * 0.25, WOOD)
-	_sail(st, throat, peak, clew, tack, Vector3(boom * 0.09, 0, 0), cloth, patched)
-	return {"mesh": st.commit(), "at": Vector3(0, float(c.deck), foot.z), "swing": 1.0}
-
-
-## Rows of gun ports with their red lids along both sides.
-static func _gun_ports(c: Dictionary, length: float, decks: int) -> MultiMesh:
-	if decks <= 0:
-		return null
-	var at: Array[Vector3] = []
-	var each := int(length / 4.2)
-	for d in decks:
-		for k in each:
-			var u := lerpf(0.2, 0.84, k / float(each - 1))
-			var section := _section(c, length, u)
-			var y := float(c.deck) * (0.76 - 0.27 * d) + pow(u - 0.5, 2.0) * length * 0.045
-			var x: float = (section[5] as Vector3).x
-			for side: float in [-1.0, 1.0]:
-				at.append(Vector3(side * (x + 0.02), y, (u - 0.5) * length))
-	var port := BoxMesh.new()
-	port.size = Vector3(0.16, minf(length * 0.014, 0.8), minf(length * 0.017, 0.95))
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0.05, 0.035, 0.03)
-	black.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	port.material = black
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = port
-	mm.instance_count = at.size()
-	for i in at.size():
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
-	return mm
-
-
-# ---------------------------------------------------------------- pieces
-
-## `free`: how loose each corner is (canvas only; cloth.gdshader flutters it).
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, free: Array = [0.0, 0.0, 0.0, 0.0], size: float = 0.0, uv2: Array = []) -> void:
-	var corner := [a, b, c, d]
-	for tri: Array in [[0, 1, 2], [0, 2, 3]]:
-		if (corner[tri[1]] - corner[tri[0]]).cross(corner[tri[2]] - corner[tri[0]]).length_squared() < 1.0e-9:
-			continue
-		for k: int in tri:
-			st.set_color(color)
-			st.set_uv(Vector2(free[k], size))  # (canvas: x = how loose, y = how big a belly it can take)
-			st.set_uv2(uv2[k] if not uv2.is_empty() else Vector2(-1, -1))  # (canvas: metres along the cloth; -1 = wood or rope)
-			st.add_vertex(corner[k])
-
-
-## A round spar from a to b, tapering.
-static func _spar(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, color: Color, sides: int = 6) -> void:
-	var along := (b - a).normalized()
-	var u := along.cross(Vector3.RIGHT if absf(along.x) < 0.9 else Vector3.UP).normalized()
-	var v := along.cross(u)
-	for i in sides:
-		var p := u * cos(TAU * i / sides) + v * sin(TAU * i / sides)
-		var q := u * cos(TAU * (i + 1) / sides) + v * sin(TAU * (i + 1) / sides)
-		_quad(st, a + p * ra, a + q * ra, b + q * rb, b + p * rb, color)
-	_quad(st, b + u * rb, b + v * rb, b - u * rb, b - v * rb, color.darkened(0.2))
-
-
-static func _rope(st: SurfaceTool, a: Vector3, b: Vector3, r: float) -> void:
-	_spar(st, a, b, r, r, ROPE, 3)
-
-
-static func _box(st: SurfaceTool, lo: Vector3, hi: Vector3, color: Color) -> void:
-	_quad(st, Vector3(lo.x, hi.y, lo.z), Vector3(hi.x, hi.y, lo.z), Vector3(hi.x, hi.y, hi.z), Vector3(lo.x, hi.y, hi.z), color)
-	for e: Array in [[lo.x, lo.z, hi.x, lo.z], [hi.x, lo.z, hi.x, hi.z], [hi.x, hi.z, lo.x, hi.z], [lo.x, hi.z, lo.x, lo.z]]:
-		_quad(st, Vector3(e[0], lo.y, e[1]), Vector3(e[2], lo.y, e[3]), Vector3(e[2], hi.y, e[3]), Vector3(e[0], hi.y, e[1]), color.darkened(0.15))
-
-
-## Canvas between four corners (top left, top right, bottom right, bottom left), bellied out by `belly`.
-static func _sail(st: SurfaceTool, tl: Vector3, tr: Vector3, br: Vector3, bl: Vector3, belly: Vector3, cloth: Color, patched: bool) -> void:
-	const COLS := 12
-	const ROWS := 9
-	var wide := tl.distance_to(tr)
-	var tall := tl.distance_to(bl)
-	var metres := func(i: int, j: int) -> Vector2:
-		return Vector2(i / float(COLS) * wide, j / float(ROWS) * tall)
-	var point := func(i: int, j: int) -> Vector3:
-		var s := i / float(COLS)
-		var t := j / float(ROWS)
-		return tl.lerp(tr, s).lerp(bl.lerp(br, s), t) + belly * sin(PI * clampf(s, 0.06, 0.94)) * sin(PI * clampf(t, 0.05, 0.85))
-	var loose := func(i: int, j: int) -> float:
-		return sin(PI * i / float(COLS)) * sin(PI * clampf(j / float(ROWS), 0.0, 0.92))
-	for i in COLS:
-		for j in ROWS:
-			var color := cloth
-			if patched:
-				color.a = 0.5  # (the canvas shader sews patches and tears holes in these)
-			_quad(st, point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1), color,
-				[loose.call(i, j), loose.call(i + 1, j), loose.call(i + 1, j + 1), loose.call(i, j + 1)], belly.length(),
-				[metres.call(i, j), metres.call(i + 1, j), metres.call(i + 1, j + 1), metres.call(i, j + 1)])
 
 
 # ---------------------------------------------------------------- the hull as a solid thing

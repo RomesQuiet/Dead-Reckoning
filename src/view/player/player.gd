@@ -16,9 +16,13 @@ const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
 const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const IslandBuilder := preload("res://src/view/island_builder.gd")
+const ShipStyle := preload("res://src/sim/ship_style.gd")
 const Looks := preload("res://src/view/people/looks.gd")
 var appearance: Dictionary = Looks.yours()  ## your body, face and clothes (src/view/people/looks.gd), saved; the character screen changes it
-const PUNCH_ANIMS := ["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Punch_B", "Unarmed_Melee_Attack_Kick"]
+const BLOWS := {"fists": ["punch_jab", "punch_cross", "kick_side"], "blade": ["sword_regular_a", "sword_regular_b", "sword_attack"],
+	"knife": ["dagger_stab", "sword_regular_a", "dagger_stab"], "club": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"]}  ## the three blows of a run
+const BLOW_WIND := 0.12  ## seconds from the press to the blow landing: long enough to see it, short enough to feel at once
+const STEP_IN := 1.7  ## metres you step into a blow to reach somebody just out of it
 const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
 const Social := preload("res://src/sim/social.gd")
 const Slope := preload("res://src/sim/slope.gd")
@@ -155,6 +159,8 @@ var bribes := 0  ## times you took a pirate's money as a Marine (each makes bein
 var heard: Array = []  ## great news already told to you
 var bribed: Dictionary = {}  ## {order ship key: game minute until it leaves you be}
 var ship_class := "boat"  ## your boat's class (data/order.json ships; bought at a shipyard), saved
+var ship_look: Dictionary = ShipStyle.fresh()  ## her paint, sails, figurehead and name (src/sim/ship_style.gd), saved
+var guide: Dictionary = {}  ## how far the guided start has got (src/view/guide.gd), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
 var flags_known := {"faction:navy": true, "faction:government": true}  ## flags you can name (info rule: learned on islands, by joining, by boarding)
 var marks: Array = []  ## your flags on the map: [[x, z], ...] (at most MAX_MARKS, ADR-006)
@@ -666,6 +672,10 @@ func _physics_process(delta: float) -> void:
 		_heavy_left -= delta
 		if _heavy_left <= 0.0:
 			_finish_heavy()
+	if _blow_left > 0.0:
+		_blow_left -= delta
+		if _blow_left <= 0.0:
+			_land_blow()
 
 	# Move relative to where the camera is looking (not relative to the player).
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -685,6 +695,7 @@ func _physics_process(delta: float) -> void:
 	elif not blocking:
 		if _pressed("jump", is_on_floor() or in_water or _ledge_left > 0.0):
 			_ledge_left = 0.0
+			_leapt = true
 			velocity.y = jump_velocity
 			if swimming and global_position.y < surface - SWIM_DEPTH - 0.6:
 				velocity.y = DIVE_SPEED * 1.5  # under water: a stroke up toward the light
@@ -713,6 +724,9 @@ func _physics_process(delta: float) -> void:
 		velocity.z = _dodge_direction.z * dodge_speed
 		if _dodge_left <= 0.0:
 			health.invulnerable = false
+	elif _blow_left > 0.0 and _blow_step != Vector3.ZERO and not swimming:  # stepping into a blow
+		velocity.x = _blow_step.x
+		velocity.z = _blow_step.z
 	elif _lunge_left > 0.0:  # a lunge: dash ahead, cut the first one you reach
 		_lunge_left -= delta
 		var ahead := -_model.global_basis.z
@@ -735,7 +749,7 @@ func _physics_process(delta: float) -> void:
 			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:
 			speed *= water_speed_factor
-		if blocking or _heavy_left > 0.0:
+		if blocking or _heavy_left > 0.0 or _blow_left > 0.0:
 			speed *= _block.move_factor
 		var grip := acceleration
 		if swimming:
@@ -754,7 +768,7 @@ func _physics_process(delta: float) -> void:
 		_face(direction, turn_speed * delta)
 	var carried := Vector2.ZERO
 	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
-		carried = water_flow(global_position) * (1.0 if swimming else clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0) * 0.6)
+		carried = water_flow(global_position) * (1.0 if swimming else clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0) * 0.35)
 		if swimming and global_position.y + HEAD < surface - 0.3:  # under the water, slow eddies turn you about
 			var t := Time.get_ticks_msec() / 1000.0
 			carried += Vector2(sin(global_position.z * 0.21 + t * 0.31), cos(global_position.x * 0.17 - t * 0.27)) * 0.45
@@ -875,14 +889,14 @@ static func water_flow(at: Vector3) -> Vector2:
 	var world: Node = tree.root.get_node_or_null("World") if tree else null
 	var gen := _world_gen()
 	var flat := Vector2(at.x, at.z)
-	var push := -WaterSim.slope_at(at) * 9.81 * 0.45  # water runs down the slope of a ripple or wake
+	var push := -WaterSim.slope_at(at) * 9.81 * 0.36  # water runs down the slope of a ripple or wake
 	if gen and gen.get("terrain") and gen.terrain.terrain:
 		var wind: Vector2 = world.wind_at(flat) if world else Vector2.ZERO
 		var f: Vector2 = gen.terrain.terrain.flow_at(at.x, at.z, wind)
 		if f != Vector2.ZERO or gen.terrain.terrain.water_at(at.x, at.z) > WATER_LEVEL + 0.01:
 			return f + push
 	var sea: Vector2 = world.current_at(flat) if world else Vector2.ZERO
-	return sea + Waves.orbital(at.x, at.z, sea_depth(at)) * 0.8 + push
+	return sea + Waves.orbital(at.x, at.z, sea_depth(at)) * 0.55 + push  # (2026-12-26: a swimmer holds against part of it)
 
 
 ## The water's surface here: the sea (with its swell, as deep water lets it stand), or a generated island's lake or
@@ -921,6 +935,10 @@ var _breathless := 0.0  ## 0..1, from running and fighting
 
 
 ## Pose + footsteps from what the body is doing (looks only).
+var _leapt := false  ## in the air because you jumped
+var _air := 0.0  ## seconds off the ground
+
+
 func _animate(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
 	_step_left -= delta
@@ -930,16 +948,16 @@ func _animate(delta: float) -> void:
 	if not _rig:
 		return
 	_model.position.y = move_toward(_model.position.y, SWIM_LIFT if swimming else 0.0, delta * 3.0)
-	_rig.move(velocity, _model.global_rotation.y, swimming or not is_on_floor())
+	_rig.move(velocity, _model.global_rotation.y, swimming or (not is_on_floor() and (_leapt or _air > 0.18)))
 	var kind := str(held().get("kind", ""))
 	var tense := _attack_recent_left > 0.0 or blocking or not get_tree().get_nodes_in_group("enemy").is_empty()
 	_breathless = clampf(_breathless + ((0.22 if speed > walk_speed + 1.0 else -0.12) + (0.5 if _attack_recent_left > 0.0 else 0.0)) * delta, 0.0, 1.0)
-	_rig.manner("", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind)
+	_rig.manner("", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind * (0.0 if indoors else 0.7))
 	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else "")
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
-	elif not is_on_floor():
-		if _grounded and velocity.y > 0.5:
+	elif not is_on_floor() and (_leapt or _air > 0.18):  # (a blow that lifts you a hand's breadth is no jump)
+		if _leapt and _grounded:
 			_rig.once("Jump_Start", 0.35)
 		_rig.loop("Jump_Idle")
 	else:
@@ -948,6 +966,8 @@ func _animate(delta: float) -> void:
 				_rig.once("Jump_Land", 0.55)
 		_rig.loop("Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
 	_grounded = is_on_floor() or swimming
+	_leapt = _leapt and not (_grounded and velocity.y <= 0.0)
+	_air = 0.0 if _grounded else _air + delta
 	_fall = 0.0 if _grounded else maxf(-velocity.y, 0.0)
 
 ## Turn the visible model toward a direction (model faces -Z). weight 1.0 = snap.
@@ -975,15 +995,57 @@ func _try_punch(direction: Vector3) -> void:
 	hit.reach = float(hit.reach) + float(blade.get("reach", 0.0))
 	hit.recovery = float(hit.recovery) * float(blade.get("swing", 1.0))
 	combo_step = (step + 1) % _combo.size()
-	_combo_window_left = hit.window
-	_punch_cooldown_left = hit.recovery
+	_combo_window_left = float(hit.window) + BLOW_WIND
+	_punch_cooldown_left = float(hit.recovery) + BLOW_WIND
 	_aim(direction, float(hit.reach))
-	var base := float(hit.damage) + Errands.weapon_bonus()
-	var landed := swing(base, float(hit.reach), float(hit.arc_dot), float(hit.knockback), hit.get("guard_break", false), fight.style(),
-		"Sword_Attack" if blade.get("kind") == "weapon" else str(PUNCH_ANIMS[step]), float(hit.recovery) + 0.15)
-	if landed:
+	hit.step = step
+	_blow = hit
+	_blow_left = BLOW_WIND
+	_attack_recent_left = 0.6
+	_step_in(float(hit.reach), BLOW_WIND)
+	var kind := "fists" if blade.get("kind") != "weapon" else (str(blade.get("look", "")) if str(blade.get("look", "")) in BLOWS else "blade")
+	if _rig:
+		_rig.blow(str(BLOWS[kind][step]), BLOW_WIND, 0.30 if step < 2 else 0.5)
+	if kind != "fists":
+		preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), BLOW_WIND + 0.16)
+	Sfx.at(self, ["knifeSlice"], -10.0)
+
+
+## The blow you began a moment ago lands (2026-12-26: it used to hurt the moment you pressed, before the arm had moved).
+var _blow := {}
+var _blow_left := 0.0
+var _blow_step := Vector3.ZERO
+
+
+func _land_blow() -> void:
+	var step := int(_blow.step)
+	_blow_step = Vector3.ZERO
+	velocity.x *= 0.3
+	velocity.z *= 0.3
+	if swing(float(_blow.damage) + Errands.weapon_bonus(), float(_blow.reach), float(_blow.arc_dot), float(_blow.knockback), _blow.get("guard_break", false), fight.style(), ""):
 		_hit_stop(0.12 if step == 2 else 0.06)
 		_shake_left = 0.25 if step == 2 else 0.1
+
+
+## Somebody hostile stands just out of reach in front of you: you step in to them while the blow comes down, and stop there.
+func _step_in(reach: float, seconds: float) -> void:
+	_blow_step = Vector3.ZERO
+	var forward := fighting_way()
+	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
+		var to := e.global_position - global_position
+		to.y = 0.0
+		var d := to.length()
+		if e.knocked_out or d > reach + STEP_IN or d < 1.25 or forward.dot(to / maxf(d, 0.01)) < 0.55:
+			continue
+		var need := maxf(d - minf(reach * 0.85, 1.5), 0.0)
+		if need > 0.05:
+			_blow_step = to.normalized() * minf(need / seconds, 13.0)
+		return
+
+
+## Which way your body points: people who fight you look for your back.
+func fighting_way() -> Vector3:
+	return -_model.global_basis.z
 
 
 ## Turn the blow where you're steering; not steering = aim assist, the nearest hostile close enough to hit.
@@ -992,6 +1054,13 @@ func _aim(direction: Vector3, reach: float) -> void:
 		_face(lock.global_position - global_position, 1.0)
 		return
 	if direction.length_squared() > 0.01:
+		var best := 0.72  # (steering roughly at somebody hostile = at them)
+		for e: Node3D in get_tree().get_nodes_in_group("enemy"):
+			var to := e.global_position - global_position
+			to.y = 0.0
+			if not e.knocked_out and to.length() < reach + STEP_IN and direction.normalized().dot(to.normalized()) > best:
+				best = direction.normalized().dot(to.normalized())
+				direction = to
 		_face(direction, 1.0)
 		return
 	var near: Node3D = null
@@ -1051,7 +1120,9 @@ func _try_heavy(direction: Vector3) -> void:
 	combo_step = 0
 	_aim(direction, float(cfg.reach))
 	if _rig:
-		_rig.once("Sword_Attack" if held().get("kind") == "weapon" else "Unarmed_Melee_Attack_Kick", float(cfg.windup) + float(cfg.recovery))
+		_rig.blow("two_handed_overhead_slam" if held().get("kind") == "weapon" else "kick_roundhouse", float(cfg.windup), float(cfg.recovery))
+	if held().get("kind") == "weapon":
+		preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), float(cfg.windup) + 0.15)
 
 
 func _finish_heavy() -> void:
@@ -1078,6 +1149,7 @@ func thrown_off(seconds: float) -> void:
 	combo_step = 0
 	_combo_window_left = 0.0
 	_heavy_left = 0.0
+	_blow_left = 0.0
 	_lunge_left = 0.0
 	_shake_left = 0.2
 	if _rig:
@@ -1152,10 +1224,21 @@ func _try_dodge(direction: Vector3) -> void:
 	_dodge_cooldown_left = dodge_time + dodge_cooldown * Progression.dodge_mult(stats) * fight.dodge_mult()
 	_perfect = false
 	_heavy_left = 0.0
+	_blow_left = 0.0
 	health.invulnerable = true
-	_face(_dodge_direction, 1.0)
+	# With somebody to watch you keep your eyes on them and spring to a side or back; else (or straight ahead) you roll.
+	var watch: Node3D = lock if lock != null else _lock_on(global_position)
+	var clip := "Dodge_Forward"
+	if watch != null and watch.global_position.distance_to(global_position) < 7.0:
+		var to := (watch.global_position - global_position) * Vector3(1, 0, 1)
+		var ahead := to.normalized().dot(_dodge_direction)
+		if ahead < 0.6:
+			_face(to, 1.0)
+			clip = "dodge_back" if ahead < -0.6 else ("dodge_right" if _model.global_basis.x.dot(_dodge_direction) > 0.0 else "dodge_left")
+	if clip == "Dodge_Forward":
+		_face(_dodge_direction, 1.0)
 	if _rig:
-		_rig.once("Dodge_Forward", dodge_time + 0.15)
+		_rig.once(clip, dodge_time + (0.15 if clip == "Dodge_Forward" else 0.30))
 	Sfx.at(self, ["cloth1"], -6.0)
 
 
@@ -1176,6 +1259,9 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 		fight.gain("parry")
 		attacker.parried(float(_block.parry_stagger))  # perfect timing: nothing lands, the attacker is thrown off
 		FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("PARRY"), Color("#7fc4ff"))
+		preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.35 + fighting_way() * 0.6, 2.0)
+		if _rig:
+			_rig.once("weapon_block" if held().get("kind") == "weapon" else "defend", 0.35)
 		Sfx.at(self, ["metalPot1"])
 		_hit_stop(0.1)
 		_shake_left = 0.15
@@ -1201,13 +1287,17 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 	var broken := stunned_left > 0.0
 	Sfx.at(self, ["cloth1"] if guarded else (["metalPot1"] if broken else ["dropLeather", "chop"]))
 	if _rig:
-		_rig.once("Block_Hit" if guarded else ("Hit_B" if broken else "Hit_A"), 0.4)
+		_rig.flinch((global_position - from) * Vector3(1, 0, 1), clampf(float(amount) / 14.0, 0.4, 1.6) * (0.4 if guarded else 1.0))
+		if guarded or broken or amount * 9 > health.maximum:  # (a scratch only rocks you)
+			_rig.once("Block_Hit" if guarded else ("Hit_B" if broken else ["hit_chest", "hit_head"][randi() % 2]), 0.4)
+	if guarded:
+		preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + fighting_way() * 0.5, 1.0)
 	if health.current == 0:
 		_die()
 		return true
 	var push := global_position - from
 	push.y = 0.0
-	velocity += push.normalized() * knockback + Vector3.UP * 3.0
+	velocity += push.normalized() * knockback + Vector3.UP * (3.0 if knockback > 7.0 else 0.8)
 	return true
 
 
@@ -1442,6 +1532,7 @@ func raise_flag(design: Dictionary) -> bool:
 	leave_service()
 	own_flag = d
 	flag_up = true
+	refit_boat()  # (your flag may be painted on her sails)
 	learn_flag(flag_key())
 	add_deed("", 0.0, 0.0, "own_flag")  # those who see it talk; elsewhere when word gets there
 	return true
@@ -1449,6 +1540,7 @@ func raise_flag(design: Dictionary) -> bool:
 
 func strike_flag() -> void:
 	flag_up = false
+	refit_boat()
 	corsair = false
 
 
@@ -1623,13 +1715,27 @@ func save_state() -> Dictionary:
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true),
-		"ship_class": ship_class, "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
+		"ship_class": ship_class, "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
 		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate()}
 
 
 ## A new look, there and then (the character screen).
+## Your ship takes on her class, fittings and paint again (something about them changed).
+func refit_boat() -> void:
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if b.has_method("apply_class") and not b.prize:
+			b.apply_class(ship_class, upgrades, ship_style())
+
+
+## Your ship as she is painted and fitted, for the shipwright.
+func ship_style() -> Dictionary:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var own: Texture2D = gen.flag_texture(flag_key()) if gen and flag_up and gen.has_method("flag_texture") else null
+	return ShipStyle.dressed(ship_look, upgrades, own)
+
+
 func change_appearance(look: Dictionary) -> void:
 	appearance = look.duplicate(true)
 	if _rig:
@@ -1712,7 +1818,7 @@ func load_state(data: Dictionary) -> void:
 	if data.get("asks") is Dictionary:
 		for g: Variant in data.asks:
 			var a: Variant = data.asks[g]
-			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "delivery", "visit", "crew", "return"] and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
+			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "delivery", "visit", "crew", "return"] and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
 				asks[g] = a
 	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
 	rent_until = Save.number(data.get("rent_until"), -1.0)
@@ -1758,6 +1864,15 @@ func load_state(data: Dictionary) -> void:
 	ship_class = data.get("ship_class") if data.get("ship_class") is String and Order.cfg().ships.get(data.ship_class, {}).has("player") else "boat"
 	if ship_class == "sloop" and data.get("save_ships", 0) < 2:
 		ship_class = "boat"  # saves before 2026-12-06 called the 7 m starter a "sloop" (the real sloop is a 20 m ship now)
+	ship_look = ShipStyle.clean(data.get("ship_look"))
+	guide = {}
+	if data.get("guide") is Dictionary:
+		for k: String in ["sails", "off"]:
+			if data.guide.get(k) == true:
+				guide[k] = true
+	elif data.has("ship_class"):
+		guide = {"off": true}  # (a game begun before there was a guide: they know their way)
+	Errands.guide.reset()
 	upgrades = {}
 	if data.get("upgrades") is Dictionary:
 		for k: Variant in data.upgrades:
@@ -1785,7 +1900,7 @@ func load_state(data: Dictionary) -> void:
 	nickname = data.nickname.left(24) if data.get("nickname") is String else ""
 	for b: Node in get_tree().get_nodes_in_group("boat"):  # your boat's class and upgrades (ADR-005)
 		if b.has_method("apply_class") and not b.prize:
-			b.apply_class(ship_class, upgrades)
+			b.apply_class(ship_class, upgrades, ship_style())
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
 	stamina = STAMINA_MAX  # (a load starts you rested, lungs full)
 	breath = 1.0

@@ -162,7 +162,7 @@ namespace Sim
         Vector3 _flinch, _flinchV; Vector3 _lean, _leanV, _oldVel;
         float _talk, _talkT; float _mouth, _round;
         float _legL, _legR, _drop, _sink, _sinkV, _fallen, _leapSide = 1f; bool _wasUp;  // _sink: the knees give under a landing or a hard stop
-        readonly Vector2[] _swing, _swingV; Vector2 _tail, _tailV; Vector3 _hipVel, _oldHips; bool _hipsKnown;
+        readonly Vector2[] _swing, _swingV; Vector2 _tail, _tailV; Vector3 _hipVel, _hipVelOld, _oldHips; bool _hipsKnown; readonly float _breathSeed;
         readonly int _pelvis, _s1, _s2, _s3, _neck, _headB, _eyeL, _eyeR, _skirt, _tailB, _twistUL, _twistLL, _twistUR, _twistLR, _upL, _upR, _loL, _loR, _haL, _haR, _thL, _thR, _caL, _caR, _foL, _foR, _clL, _clR;
         readonly bool[] _upper;                // spine and everything on it
         readonly bool[] _small;                // fingers
@@ -192,11 +192,11 @@ namespace Sim
                 _upper[i] = i == _s1 || (parents[i] >= 0 && _upper[parents[i]]);
                 _small[i] = bones[i].Contains("_0") && (bones[i].StartsWith("thumb") || bones[i].StartsWith("index") || bones[i].StartsWith("middle") || bones[i].StartsWith("ring") || bones[i].StartsWith("pinky"));
             }
-            _now = new Pose(_n); _new = new Pose(_n); _tmp = new Pose(_n); _last = new Pose(_n);
+            _now = new Pose(_n); _new = new Pose(_n); _tmp = new Pose(_n); _last = new Pose(_n); _legsPose = new Pose(_n);
             _slip = new Vector3[_n]; _slipVel = new Vector3[_n]; _shown = new Quaternion[_n]; _turnRate = new Vector3[_n];
             for (int i = 0; i < _n; i++) _shown[i] = Quaternion.Identity;
             _swing = new Vector2[8]; _swingV = new Vector2[8];
-            _blinkIn = 1f + (float)_rng.NextDouble() * 4f; _phase = (float)_rng.NextDouble(); _breath = (float)_rng.NextDouble() * 6f;
+            _blinkIn = 1f + (float)_rng.NextDouble() * 4f; _phase = (float)_rng.NextDouble(); _breath = (float)_rng.NextDouble() * 6f; _breathSeed = _breath; Flap = _breath * 40f;
             NextIdle(true);
         }
 
@@ -266,9 +266,43 @@ namespace Sim
         {
             var c = _lib.Find(name, _female);
             if (c == null) return false;
-            _act = c; _actTime = 0f; _actRate = seconds > 0f ? c.Seconds / seconds : 1f; _actUpper = upper; _then = then ?? ""; _keepEnd = keep; _fadeOut = 0f; _turning = false;
+            _blow = false; _act = c; _actTime = 0f; _actRate = seconds > 0f ? c.Seconds / seconds : 1f; _actUpper = upper; _then = then ?? ""; _keepEnd = keep; _fadeOut = 0f; _turning = false;
             if (!upper) { _actWeight = 1f; Leave(half); }
             return true;
+        }
+
+        // ---- blows (2026-12-26): a clip is not squeezed to a length any more. It is worked out once when its blow lands, and
+        // played so that it lands exactly when the game says it does: a quick wind-back, a held breath, the snap, and then the
+        // follow-through at its own pace. Whoever is on the move keeps walking under it.
+        bool _blow; float _blowT, _blowWind, _blowFrom, _blowHit, _blowEnd; readonly Pose _legsPose;
+        static readonly Dictionary<string, float> LANDS = new Dictionary<string, float>();
+
+        /// <summary>Strike so that it lands `wind` seconds from now. after = how much of the follow-through to show.</summary>
+        public bool Blow(string name, float wind, float after = 0.45f)
+        {
+            var c = _lib.Find(name, _female); if (c == null) return false;
+            float hit = Lands(c); wind = MathF.Max(wind, 0.03f);
+            _act = c; _actRate = 1f; _actUpper = false; _then = ""; _keepEnd = false; _fadeOut = 0f; _turning = false; _actWeight = 1f;
+            _blow = true; _blowT = 0f; _blowWind = wind; _blowHit = hit; _blowFrom = MathF.Max(0f, hit - wind * 1.7f); _blowEnd = MathF.Min(c.Seconds, hit + after); _actTime = _blowFrom;
+            Leave(MathF.Min(0.06f, wind * 0.35f)); return true;
+        }
+
+        /// <summary>When the blow in a clip lands: the hand or foot that moves fastest, at its furthest reach just after.</summary>
+        public float Lands(string name) { var c = _lib.Find(name, _female); return c == null ? 0f : Lands(c); }
+        float Lands(Clip c)
+        {
+            lock (LANDS) if (LANDS.TryGetValue(c.Name, out float known)) return known;
+            var p = new Pose(_n); int steps = Math.Max(8, (int)(c.Seconds * 60f)); float dt = c.Seconds / steps; int[] limbs = { _haR, _haL, _foR, _foL }; var at = new Vector3[limbs.Length, steps + 1];
+            for (int s = 0; s <= steps; s++)
+            {
+                _lib.Sample(c, MathF.Min(s * dt, c.Seconds - 1e-4f), p);
+                for (int l = 0; l < limbs.Length; l++) { var q = Vector3.Zero; for (int i = limbs[l]; i >= 0 && i != _pelvis; i = _parent[i]) q = _off[i] + Vector3.Transform(q, i < _n ? p.R[i] : Quaternion.Identity); at[l, s] = Vector3.Transform(q, p.R[_pelvis]) + p.P * _legs; }
+            }
+            // (q above starts at the limb itself: its own turn does not move it)
+            float best = 0f; int bl = 0, bs = 0;
+            for (int l = 0; l < limbs.Length; l++) for (int s = 2; s < steps; s++) { var v = (at[l, s] - at[l, s - 2]) / (2f * dt); float go = v.Length() * (v.Z > 0f ? 1f : 0.55f) * (l > 1 ? 0.8f : 1f); if (go > best) { best = go; bl = l; bs = s; } }
+            int hit = bs; for (int s = bs; s <= Math.Min(steps, bs + (int)(0.22f / dt)); s++) if (at[bl, s].Z > at[bl, hit].Z) hit = s;
+            float when = Math.Clamp(hit * dt, 0.05f, c.Seconds); lock (LANDS) LANDS[c.Name] = when; return when;
         }
 
         /// <summary>How they hold their arms and back whatever the legs are doing: a guard, a carried crate, a lantern ("" = as they like).</summary>
@@ -330,6 +364,8 @@ namespace Sim
             if (Fine) Cloth(dt, flat);
             _first = false;
         }
+
+        static bool IsFall(string n) => n.StartsWith("death") || n.StartsWith("roll") || n.StartsWith("dodge") || n.StartsWith("hit_knock") || n.StartsWith("laytoidle") || n.StartsWith("jump") || n.StartsWith("ledge") || n.StartsWith("sit") || n.StartsWith("m_") || n.StartsWith("f_");
 
         static bool IsGesture(string n) { n = n.Length > 2 && n[1] == '_' ? n.Substring(2) : n; return n.StartsWith("talk") || n.StartsWith("listen") || n.StartsWith("agree") || n.StartsWith("deny") || n.StartsWith("laugh") || n is "shrug" or "think" or "yawn" or "cough" or "scratch" or "face" or "hair" or "stretch" or "leg" or "neck" or "dust" or "cross" or "wave_1" or "wave_2" or "clap" or "cheer" or "drink" or "nervous" or "wait" || n.StartsWith("look"); }
 
@@ -443,8 +479,21 @@ namespace Sim
         {
             if (_act != null && !_actUpper)
             {
-                _actTime += dt * _actRate;
+                if (_blow)
+                {
+                    _blowT += dt; float u = _blowT / _blowWind;
+                    _actTime = u < 1f ? _blowFrom + (_blowHit - _blowFrom) * (u + 0.13f * MathF.Sin(u * 2f * MathF.PI)) : MathF.Min(_blowHit + (_blowT - _blowWind), _blowEnd);
+                }
+                else _actTime += dt * _actRate;
+                float stride = _mode == Mode.Move && !IsFall(_act.Name) ? Math.Clamp((_speed - 0.35f) / 0.9f, 0f, 1f) : 0f;
+                if (stride > 0f) _legsPose.Copy(_new);
                 _lib.Sample(_act, _actTime, _new);
+                if (stride > 0f)
+                {   // the legs go on under it; the chest still faces where the blow turns it
+                    var chest = _new.R[_pelvis] * _new.R[_s1];
+                    for (int i = 0; i < _n; i++) if (!_upper[i]) _new.R[i] = MotionLibrary.Blend(_new.R[i], _legsPose.R[i], stride);
+                    _new.P = Vector3.Lerp(_new.P, _legsPose.P, stride); _new.R[_s1] = Quaternion.Normalize(Quaternion.Inverse(_new.R[_pelvis]) * chest);
+                }
             }
             if (_snap)
             {
@@ -469,9 +518,9 @@ namespace Sim
             }
             var p = _new.P + _slipP; _rateP = _first ? Vector3.Zero : (p - _shownP) / dt; _shownP = p; _now.P = p;
             for (int i = 0; i < 7; i++) _now.F[i] += (_new.F[i] - _now.F[i]) * (1f - MathF.Exp(-dt * 25f));
-            if (_act != null && !_actUpper && _actTime >= _act.Seconds)
+            if (_act != null && !_actUpper && (_blow ? _blowT >= _blowWind + (_blowEnd - _blowHit) : _actTime >= _act.Seconds))
             {
-                bool turned = _turning;
+                bool turned = _turning; _blow = false;
                 if (_turning) { ModelYaw = _turnFrom + _turnBy; _turning = false; }
                 if (!_keepEnd)
                 {
@@ -696,6 +745,10 @@ namespace Sim
             return w < 1e-5f ? Quaternion.Identity : Quaternion.Normalize(new Quaternion(c.X, c.Y, c.Z, w));
         }
 
+        /// <summary>The air on them, as they feel it (model space, m/s: the wind in its gusts, their own speed against it, a jerk of the body), and how far the loose cloth has fluttered: for the cloth's shader.</summary>
+        public Vector3 AirOn; public float Flap;
+        float _gustT; Vector3 _jerk;
+
         /// <summary>Skirts, coat tails and plaits: strings that lag behind the body, never go through a leg, and catch the wind.</summary>
         void Cloth(float dt, Vector3 flat)
         {
@@ -703,7 +756,11 @@ namespace Sim
             var unturn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -ModelYaw);
             var v = _hipsKnown ? (Hips - _oldHips) / dt : Vector3.Zero; _oldHips = Hips; _hipsKnown = true;
             var move = Vector3.Transform(flat, unturn) + v * 0.5f; _hipVel += (move - _hipVel) * (1f - MathF.Exp(-dt * 10f));
-            var air = Vector3.Transform(Wind, unturn) * 0.35f - _hipVel;
+            _gustT += dt; float g = 1f + 0.42f * MathF.Sin(_gustT * 0.83f + _breathSeed) * MathF.Sin(_gustT * 0.31f + _breathSeed * 1.7f) + 0.25f * MathF.Sin(_gustT * 2.17f + _breathSeed * 2.3f) * MathF.Sin(_gustT * 1.27f);
+            var was = _hipVelOld; _hipVelOld = _hipVel; _jerk += ((_hipVel - was) / dt - _jerk) * (1f - MathF.Exp(-dt * 14f));
+            var air = Vector3.Transform(Wind, unturn) * (12f * g) - _hipVel;
+            AirOn = air - Vector3.Clamp(_jerk * 0.22f, new Vector3(-5f), new Vector3(5f)); Flap = (Flap + dt * (0.6f + 0.95f * AirOn.Length())) % 256f;
+            var drag = air * (0.35f + air.Length() * 0.16f);  // (cloth feels the square of the wind)
             var hip = Local[_pelvis]; var down = Vector3.Transform(-Vector3.UnitY, Quaternion.Inverse(hip));  // cloth hangs straight down whatever the hips do
             var tl = Vector3.Transform(_off[_caL], Local[_thL]); var tr = Vector3.Transform(_off[_caR], Local[_thR]);
             var cl = Vector3.Transform(_off[_foL], Local[_thL] * Local[_caL]); var cr = Vector3.Transform(_off[_foR], Local[_thR] * Local[_caR]);
@@ -711,7 +768,7 @@ namespace Sim
             {
                 float a = 2f * MathF.PI * (i + 0.5f) / 8f; var d = new Vector3(MathF.Sin(a), 0f, MathF.Cos(a));
                 float hang = MathF.Atan2(Vector3.Dot(down, d), -down.Y);
-                float goal = hang + Math.Clamp(Vector3.Dot(air, d) * 0.075f, -0.35f, 0.75f);
+                float goal = hang + Math.Clamp(Vector3.Dot(drag, d) * 0.075f, -0.35f, 0.80f);
                 var x = new Vector2(_swing[i].X, _swing[i].Y); var vel = _swingV[i];
                 float w = 2f * MathF.PI * 1.5f;
                 vel.X += ((goal - x.X) * w * w - vel.X * 2f * 0.42f * w) * dt; x.X += vel.X * dt;

@@ -111,7 +111,7 @@ static func person(who: String, p: Dictionary) -> Dictionary:
 static func yours() -> Dictionary:
 	var look := person("The Newcomer", {"role": "captain", "rover": true, "culture": "harbour", "wealth": 0.3})
 	look.tall = 1.01
-	look.skin = Vector4(0.0, 0.5, 0.8, 0.55)
+	look.skin = Vector4(0.0, 0.5, 0.8, 0.92)
 	look.marks = Vector4(0.25, 0.0, 0.3, 0.0)
 	look.hair_tone = Color("#3a281b", 0.0)
 	look.eye_tone = Color("#5d7383")
@@ -138,6 +138,7 @@ static func _hair(who: String, female: bool, race: int, age: float, role: String
 		else:
 			out.style = "braid01" if r < 0.30 else ("ponytail01" if r < 0.58 else ("long01" if r < 0.80 else "short04"))
 			out.queue = out.style == "short04"
+		out.crop = 0.92
 		return out
 	if race == 1:
 		out.style = "" if r < 0.6 else "afro01"
@@ -152,7 +153,7 @@ static func _hair(who: String, female: bool, race: int, age: float, role: String
 		out.style = "short04" if q < 0.42 else ("short02" if q < 0.70 else ("short01" if q < 0.88 else "long01"))
 		out.queue = q < 0.30
 	if out.style != "":
-		out.crop = 0.55
+		out.crop = 0.92  # (the scalp under the hair is dark with it: a parting is a line, not a bald strip)
 	var b := roll(who, "beard")
 	if role in ["soldier", "officer"]:
 		out.stubble = 0.25 * b

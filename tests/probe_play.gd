@@ -152,6 +152,16 @@ func run() -> void:
 	Input.action_press("move_forward")
 	if _wants("helm"):
 		await _shot("helm", 240)
+	if "lesson" in only.split(","):  # the sailing lesson: the teacher aboard, the step on the left, the light on the wind rose
+		var m: Node3D = gen.get_node("StartMentor")
+		m.talked()
+		m.memory.remember("promised_help", "player", 10.0)
+		m.memory.remember("defeated_start_brute", "player", 5.0)
+		m.memory.remember("wants_sailing", "player", 3.0)
+		await wait(120)
+		await _shot("lesson", 200)
+		player.guide["lesson"] = "beat"
+		await _shot("lesson2", 120)
 	Input.action_release("move_forward")
 	if _wants("deck"):
 		player.leave_helm()

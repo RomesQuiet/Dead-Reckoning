@@ -27,6 +27,12 @@ namespace Sim
 
         float[] _h, _prev; readonly float[] _level, _depth, _fx, _fz, _foam, _adv;
         readonly bool[] _known;
+        readonly bool[] _solid;           // something stands in the water here: a rock, a post of a pier, a wall
+        /// <summary>The swell that runs through (src/sim/waves.gd): 4 x (kx, kz, amplitude, phase). This field holds only
+        /// what the swell does to things: where it meets a rock, a quay, a post, the water that cannot go on is thrown
+        /// back (2026-12-26, developer: "the water doesn't react to the world").</summary>
+        public readonly float[] Swell = new float[16];
+        int _cursor;
         int _cx, _cz;                     // world cell at the window's middle
         bool _placed;
         float _time;
@@ -40,7 +46,7 @@ namespace Sim
             Cell = cell;
             int c = N * N;
             _h = new float[c]; _prev = new float[c]; _level = new float[c]; _depth = new float[c];
-            _fx = new float[c]; _fz = new float[c]; _adv = new float[c]; _foam = new float[c]; _known = new bool[c];
+            _fx = new float[c]; _fz = new float[c]; _adv = new float[c]; _foam = new float[c]; _known = new bool[c]; _solid = new bool[c];
             for (int i = 0; i < c; i++) { _level[i] = float.NaN; }
         }
 
@@ -101,7 +107,29 @@ namespace Sim
         void Wipe(int i)
         {
             _h[i] = 0; _prev[i] = 0; _foam[i] = 0; _fx[i] = 0; _fz[i] = 0; _depth[i] = 30f;
-            _level[i] = float.NaN; _known[i] = false; DepthDirty = true;
+            _level[i] = float.NaN; _known[i] = false; _solid[i] = false; DepthDirty = true;
+        }
+
+        bool Dry(int i) => _known[i] && (_solid[i] || float.IsNaN(_level[i]));
+
+        /// <summary>Something stands in the water at (x, z) (or no longer does).</summary>
+        public void SetSolid(int i, bool on) { if (i >= 0 && i < _solid.Length && _solid[i] != on) { _solid[i] = on; if (on) { _h[i] = 0; _prev[i] = 0; } } }
+        public void SetSolidAt(float x, float z) { int cx = CellOf(x), cz = CellOf(z); if (_placed && Inside(cx, cz)) SetSolid(Index(cx, cz), true); }
+        public bool SolidAt(float x, float z) { int cx = CellOf(x), cz = CellOf(z); return _placed && Inside(cx, cz) && _solid[Index(cx, cz)]; }
+
+        /// <summary>The next up to `max` cells of shallow water (rocks and posts stand in the shallows), going round and round:
+        /// the game looks whether something stands there.</summary>
+        public List<(int wx, int wz, int i, float level)> Shallows(int max, float deepest)
+        {
+            var list = new List<(int, int, int, float)>();
+            for (int k = 0; k < 6000 && list.Count < max; k++)
+            {
+                _cursor = (_cursor + 7) % _h.Length;  // (7 and N x N have nothing in common: every cell gets its turn)
+                if (!_known[_cursor] || float.IsNaN(_level[_cursor]) || _depth[_cursor] > deepest) continue;
+                WorldOf(_cursor, out int wx, out int wz);
+                list.Add((wx, wz, _cursor, _level[_cursor]));
+            }
+            return list;
         }
 
         /// <summary>Up to `max` cells that need their level, depth and flow: (wx, wz) pairs plus the storage index.</summary>
@@ -199,6 +227,8 @@ namespace Sim
             float foamKeep = (float)Math.Exp(-0.45f * dt);
             int x0 = _cx - N / 2, z0 = _cz - N / 2;
             var next = _prev;  // written in place of the old previous step (it is not needed after this cell)
+            float swellTop = 0f;
+            for (int k = 0; k < 4; k++) swellTop += Swell[k * 4 + 2];
             for (int sz = 0; sz < N; sz++)
             {
                 int wz = z0 + Mod(sz - z0, N);
@@ -208,12 +238,34 @@ namespace Sim
                 {
                     int i = row + sx;
                     float lv = _level[i];
-                    if (_known[i] && float.IsNaN(lv)) { next[i] = 0f; continue; }
+                    if (Dry(i)) { next[i] = 0f; continue; }
                     int wx = x0 + Mod(sx - x0, N);
                     int ex = Math.Min(wx - x0, x0 + N - 1 - wx);
                     float h = _h[i];
                     int l = row + Mod(sx - 1, N), r = row + Mod(sx + 1, N), u = up + sx, d = down + sx;
                     float sum = Side(l, h, lv) + Side(r, h, lv) + Side(u, h, lv) + Side(d, h, lv);
+                    float slap = 0f;
+                    if (swellTop > 0.004f && _known[i] && _depth[i] > 0.3f)
+                    {
+                        bool wl = Dry(l), wr = Dry(r), wu = Dry(u), wd = Dry(d);
+                        if (wl || wr || wu || wd)
+                        {   // the swell cannot go on here: what it would have carried through comes back as a wave of its own
+                            float x = (wx + 0.5f) * Cell, z = (wz + 0.5f) * Cell, gx = 0f, gz = 0f, rise = 0f;
+                            for (int k = 0; k < 16; k += 4)
+                            {
+                                float kx = Swell[k], kz = Swell[k + 1], a = Swell[k + 2];
+                                float c = MathF.Cos(kx * x + kz * z + Swell[k + 3]) * a;
+                                gx += kx * c; gz += kz * c;
+                                rise -= c * MathF.Sqrt(9.81f * MathF.Sqrt(kx * kx + kz * kz));
+                            }
+                            float steep = Math.Min((_depth[i] - 0.3f) * 1.2f, 1f) * 3.5f * Cell;  // (a beach lets it run up instead)
+                            if (wl) sum += gx * steep;
+                            if (wr) sum -= gx * steep;
+                            if (wu) sum += gz * steep;
+                            if (wd) sum -= gz * steep;
+                            slap = Math.Max(rise - 0.10f, 0f) * Math.Min((_depth[i] - 0.3f) * 2f, 1f);  // it rises against it: white water
+                        }
+                    }
                     float lap = sum - 4f * h;
                     float v = (h - _prev[i]) * keep + c2 * lap;
                     float nh = h + v;
@@ -223,7 +275,7 @@ namespace Sim
                     float dep = _depth[i];
                     float cap = 0.15f + dep * 0.6f;
                     if (Math.Abs(nh) > cap) { _foam[i] = Math.Min(_foam[i] + (Math.Abs(nh) - cap) * 2f, 1.5f); nh = Math.Sign(nh) * cap; }
-                    float f = _foam[i] * foamKeep + Math.Abs(lap) * 0.8f * dt * 60f * 0.02f;
+                    float f = _foam[i] * foamKeep + Math.Abs(lap) * 0.8f * dt * 60f * 0.02f + slap * 2.6f * dt;
                     // A river carries its ripples and foam downstream (upwind), and sheds swirls off anything in its way.
                     float fx = _fx[i], fz = _fz[i];
                     if (fx != 0f || fz != 0f)
@@ -237,7 +289,7 @@ namespace Sim
                         float ffz = fz > 0 ? _foam[i] - GetF(u) : GetF(d) - _foam[i];
                         f -= ax * ffx + az * ffz;
                         int upstream = Math.Abs(fx) > Math.Abs(fz) ? (fx > 0 ? l : r) : (fz > 0 ? u : d);
-                        if (_known[upstream] && float.IsNaN(_level[upstream]))
+                        if (Dry(upstream))
                         {
                             float sp = (float)Math.Sqrt(fx * fx + fz * fz);
                             nh += (float)Math.Sin(_time * (5f + (i % 7)) + i) * 0.012f * sp;
@@ -258,13 +310,13 @@ namespace Sim
         float Side(int j, float h, float lv)
         {
             float o = _level[j];
-            if (_known[j] && float.IsNaN(o)) return h;           // the shore: it reflects
+            if (Dry(j)) return h;                                // the shore, a rock: it reflects
             if (!float.IsNaN(lv) && !float.IsNaN(o) && Math.Abs(o - lv) > LevelGap) return h;  // a fall's lip and its pool don't touch
             return _h[j];
         }
 
-        float Get(int j, float h) => _known[j] && float.IsNaN(_level[j]) ? h : _h[j];
-        float GetF(int j) => _known[j] && float.IsNaN(_level[j]) ? 0f : _foam[j];
+        float Get(int j, float h) => Dry(j) ? h : _h[j];
+        float GetF(int j) => Dry(j) ? 0f : _foam[j];
 
         bool Sample(float x, float z, float[] a, out float v)
         {

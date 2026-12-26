@@ -6,12 +6,14 @@ render_mode cull_disabled, depth_draw_opaque;
 // through the blades, and the wind rolls over the field in waves you can see (global `wind`).
 // UV.y: 0 root, 1 tip. far = 1: the bigger clumps of the far ring. own_colour = 1: flowers keep their colours.
 
-global uniform vec2 wind;
+#include "res://src/view/air.gdshaderinc"
+#include "res://src/view/clouds.gdshaderinc"
 global uniform float wetness;
 uniform sampler2D blade_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float fade_end = 56.0;
 uniform float fade_start_ratio = 0.7;
 uniform float far = 0.0;
+uniform float give_way = 0.0;  // > 0: nearer than this, real blades grow instead
 uniform float own_colour = 0.0;
 const vec3 SOIL = vec3(0.120, 0.094, 0.052);  // terrain.gdshader: the mean of its GRASS photo x LIFT
 const float SOIL_TINT = 0.6;                   // ... and how much the biome tints it (SOIL_TINT there)
@@ -30,25 +32,31 @@ varying float wave;
 varying flat vec2 cell;
 varying vec3 land;
 
+varying flat float sunned;  // (clouds)
+
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	sunned = cloud_shade(root.xz, distance(root, CAMERA_POSITION_WORLD));
 	vec3 w = mat3(MODEL_MATRIX) * VERTEX;  // from its own root (whole places in the world go in 8 mm steps far out)
 	float d = distance(root.xz, CAMERA_POSITION_WORLD.xz);
 	float shrink = 1.0 - smoothstep(fade_end * fade_start_ratio, fade_end, d);
 	if (far > 0.5) {
 		shrink *= smoothstep(fade_end * 0.18, fade_end * 0.3, d);  // the far ring hands over to the real blades
 	}
+	if (give_way > 0.0) {
+		shrink *= smoothstep(give_way - 9.0, give_way - 1.0, d + fract(root.x * 1.7 + root.z * 2.3) * 5.0 - 2.5);  // (nearer, blades.gdshader grows there)
+	}
+	// gusts roll over the field and bend it down before them (air.gdshaderinc)
 	float force = clamp(length(wind), 0.0, 1.2);
 	vec2 dir = force > 0.001 ? wind / max(length(wind), 0.001) : vec2(1.0, 0.0);
-	// waves of wind rolling across the field, and a quick shiver
-	float roll = sin(dot(root.xz, dir) * 0.18 - TIME * (1.4 + force * 1.6)) * 0.5 + 0.5;
-	roll = roll * roll;
-	wave = roll;
-	float shiver = sin(TIME * 4.1 + root.x * 1.7 + root.z * 1.3) * 0.5 + sin(TIME * 6.7 + root.z * 2.3) * 0.3;
+	float g = gust_at(root.xz);
+	float press = force * force * g + 0.1 * force;
+	wave = clamp(press, 0.0, 1.0);
+	vec2 seed = fract(root.xz * vec2(0.37, 0.41));
 	float bend = UV.y * UV.y;
-	vec2 push = dir * (0.03 + 0.24 * force * roll) + vec2(shiver * 0.03, shiver * 0.02) * (0.5 + force);
+	vec2 push = dir * (0.02 + 0.30 * press) + vec2(tremble(seed, 0.8), tremble(seed + 0.5, 0.9)) * (0.01 + 0.10 * press);
 	w.xz += push * bend * (0.4 + 0.6 * shrink);
-	w.y -= length(push) * bend * 0.25;
+	w.y -= length(push) * bend * 0.35;
 	w.y *= shrink;
 	VERTEX = inverse(mat3(MODEL_MATRIX)) * w;
 	tipness = UV.y;
@@ -73,16 +81,16 @@ void fragment() {
 	hue.b = min(hue.b, max(hue.r, hue.g));
 	vec3 ground = mix(SOIL * (pl / dot(SOIL, lum)), hue, SOIL_TINT);
 	// the photo's own light and dark, squeezed a little, in a colour between its own and the land's
-	float shade = pow(clamp(l / 0.095, 0.12, 4.0), 0.7);
+	float shade = pow(clamp(l / 0.095, 0.35, 4.0), 0.55);
 	vec3 own = t.rgb / max(l, 0.004) * pl;
 	vec3 blade = mix(own, hue, 0.55) * shade * BLADE;
 	vec3 c = mix(blade, mix(blade, t.rgb * 1.25, 0.85), own_colour);
 	c = mix(ground * 0.8, c, smoothstep(0.02, 0.38, tipness));  // the roots melt into the soil
 	c *= 0.92 + wave * 0.16;                             // the bent-over part of a wave catches the light
 	c *= mix(1.0, 0.7, wetness);
-	ALBEDO = clamp(c, 0.0, 0.9);
+	ALBEDO = clamp(c * sunned, 0.0, 0.9);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // lit like the ground it grows from
-	BACKLIGHT = c * vec3(1.0, 1.05, 0.55) * 0.75;  // the low sun shines through a field
+	BACKLIGHT = c * sunned * vec3(1.0, 1.05, 0.55) * 0.9;  // the low sun shines through a field
 	ROUGHNESS = mix(0.72, 0.3, wetness);
 	SPECULAR = 0.06;  // (more, and a meadow seen at a slant went white with sky)
 	AO = mix(0.72, 1.0, smoothstep(0.0, 0.5, tipness));

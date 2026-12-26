@@ -30,7 +30,7 @@ sun, mud, tar, linen. If a thing could not have stood on a quay in 1720, it does
 | Barrels, tools, weapons, rocks... | photo-scanned models (Poly Haven, CC0), slimmed down | `tools/props/`, `data/props.json`, `src/view/props.gd` |
 | Trees and bushes | grown in code, wearing pictures of real branches | `tools/props/branches.py`, `src/view/tree_maker.gd` |
 | Houses | built in code from a kit of parts, each culture with its own materials | `src/view/facade.gd`, `house_style.gd` (`WALLS_OF`) |
-| Ships | built in code | `src/view/ship_model.gd` |
+| Ships | built in code, plank by plank, each class with its own rig and carving | `csharp/Sim/Shipwright.cs`, `src/view/ship_model.gd` |
 
 Every free asset in the game may be used in a game that is **sold**, with nothing to pay: CC0 or MIT only
 (`ASSETS.md` lists each one). Nothing that asks for credit in a way we could forget, nothing "free for
@@ -52,6 +52,11 @@ non-commercial use", nothing AI-generated of unknown origin, nothing that looks 
 - Hands and lips go with words. Whoever listens, listens.
 - Work is done **at** something: an anvil, a net, a stall. Nobody mimes in thin air.
 - Two people never do the same thing at the same moment.
+
+## Wind, water and light
+- **One wind.** Everything that moves in the air reads `air.gdshaderinc`: gusts are patches that travel. Nothing sways by itself, and no two edges move alike.
+- **Water answers.** It lies calm behind an island, breaks white on what stands in it, darkens where a gust lies on it, clears over sand and takes red away first.
+- **Light answers.** A cloud over the sun dims the place under it. Sand lights a chin from below, the sea does it blue. In a room the day comes in at the windows. With a low sun the warm colour lies on the sun's side only.
 
 ## The interface: baroque
 - **Carved and gilded wood round dark silk.** Shells, acanthus leaves, scrolls, a crest on top. The gold is warm and old, never yellow plastic; the silk is wine red (damask) or ebony. Text is ivory, titles are gold, one typeface (Crimson Pro).

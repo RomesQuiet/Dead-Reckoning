@@ -16,7 +16,8 @@ func _ready() -> void:
 	top_level = true
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.roughness = 1.0  # (lit like everything else: it glowed at night)
+	mat.metallic_specular = 0.0
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.vertex_color_use_as_albedo = true
@@ -42,9 +43,9 @@ func _process(_delta: float) -> void:
 			trail.append([stern, s.global_basis.x * float(s.hit_radius()) * 0.22, now])
 			_trails[s] = trail
 	_mesh.clear_surfaces()
-	var waves := Waves.uniforms()
 	for s: Variant in _trails.keys():
 		var trail: Array = _trails[s]
+		var waves := Waves.uniforms_at(trail[0][0].x, trail[0][0].z) if not trail.is_empty() else ([] as Array[Vector4])
 		while not trail.is_empty() and now - trail[0][2] > LIFE:
 			trail.pop_front()
 		if trail.is_empty() or not is_instance_valid(s):
@@ -61,6 +62,7 @@ func _process(_delta: float) -> void:
 				for edge: float in [0.0, 1.0]:
 					var v: Vector3 = p[0] + p[1] * side * edge * (0.7 + age * 1.6)
 					v.y = Waves.SEA_LEVEL + Waves.height(v.x, v.z, waves) + 0.06
+					_mesh.surface_set_normal(Vector3.UP)
 					_mesh.surface_set_color(Color(0.92, 0.97, 1.0, (1.0 - edge) * 0.4 * lace * (1.0 - age) * minf(age * 6.0, 1.0)))
 					_mesh.surface_add_vertex(v)
 			_mesh.surface_end()

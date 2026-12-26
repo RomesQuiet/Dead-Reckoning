@@ -103,6 +103,9 @@ func _ready() -> void:
 	var water_sim: Node = load("res://src/view/water_sim.gd").new()  # the real water round you (ripples, wakes, splashes)
 	water_sim.name = "WaterSim"
 	add_child(water_sim)
+	var lee: Node = load("res://src/view/lee.gd").new()  # calm water behind the islands
+	lee.name = "Lee"
+	add_child(lee)
 	var water_life: Node = load("res://src/view/water_life.gd").new()  # spray, wet people, seas over the rail
 	water_life.name = "WaterLife"
 	add_child(water_life)
@@ -114,7 +117,7 @@ func _ready() -> void:
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "WaterLife"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -1396,6 +1399,7 @@ func _follow(p: Vector3) -> void:
 ## the water shader (ships read the same waves: floating.gd).
 var _shelter_left := 0.0
 var _open_water := 0.3
+var _open_sea := -1.0  ## the sea out there, before the land takes any of it away (lee.gd)
 
 
 func _sea(p: Vector3, delta: float) -> void:
@@ -1405,7 +1409,7 @@ func _sea(p: Vector3, delta: float) -> void:
 		var gap := INF
 		for isl: Dictionary in world.islands:
 			gap = minf(gap, Vector2(p.x, p.z).distance_to(Vector2(isl.pos[0], isl.pos[1])) - float(isl.radius))
-		_open_water = lerpf(0.2, 1.0, smoothstep(40.0, 600.0, gap))
+		_open_water = lerpf(0.2 if Waves.lee_new.is_empty() else 0.45, 1.0, smoothstep(40.0, 600.0, gap))
 		var hz := get_tree().get_first_node_in_group("hazards")
 		if hz and not hz.squall_at(Vector2(p.x, p.z)).is_empty():
 			_open_water += 0.6
@@ -1414,11 +1418,14 @@ func _sea(p: Vector3, delta: float) -> void:
 	# every gust within a second, so the waves swelled and shrank like breathing (developer, 2026-12-13).
 	var want: float = _open_water * (lerpf(0.2, 1.1, World.mean_wind.length()) + World.storm * 4.8)
 	var rate := 0.015 + 0.06 * World.storm  # ~1 minute from a light sea to a fresh one; a storm builds faster
-	Waves.state = lerpf(Waves.state, want, 1.0 - exp(-delta * rate * 3.0)) if Waves.locked_state < 0.0 else Waves.locked_state
+	if _open_sea < 0.0:
+		_open_sea = Waves.state / Waves.lee_here
+	_open_sea = lerpf(_open_sea, want, 1.0 - exp(-delta * rate * 3.0))
+	Waves.state = _open_sea * Waves.lee_here if Waves.locked_state < 0.0 else Waves.locked_state  # (behind an island it lies down as you sail in, not a minute later)
 	Waves.follow(Vector2(p.x, p.z), World.mean_wind, World.current, delta)  # the swell runs with the wind and rears up against a current
 	# surf on the beaches (surf.gdshaderinc): there is always some, more in a wind, a lot in a storm
 	RenderingServer.global_shader_parameter_set("surf", clampf(0.35 + 0.55 * World.mean_wind.length() + World.storm * 1.2, 0.2, 2.0))
-	Cloth.blow(World.wind)
+	Cloth.blow(World.wind, delta, p)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water:
 		var mat := water.get_surface_override_material(0) as ShaderMaterial
@@ -1635,6 +1642,8 @@ func mast_top(ship: Node3D) -> Vector3:
 	var hull := model if model == null or "motion" in model else model.get_node_or_null("Model")
 	if hull and "motion" in hull:  # measured as if she lay level (floating.gd then moves the flag with her)
 		to_ship = (hull.motion as Transform3D).affine_inverse() * to_ship
+	if hull and hull.has_meta("top"):  # (a ship of ours knows)
+		return to_ship * hull.global_transform * (hull.get_meta("top") as Vector3)
 	for m: MeshInstance3D in (model if model else ship).find_children("*", "MeshInstance3D", true, false):
 		if m.mesh == null or not m.is_visible_in_tree():
 			continue

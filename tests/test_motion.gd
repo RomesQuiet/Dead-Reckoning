@@ -158,8 +158,15 @@ func run() -> void:
 	two.attention.startle(two, "shot", one.global_position + Vector3(20, 0, 0), null)
 	check(one.attention._starting > 0.1 and absf(one.attention._starting - two.attention._starting) > 0.001, "a shot startles them, each in their own time (%.2f s, %.2f s)" % [one.attention._starting, two.attention._starting])
 
-	var flag := Cloth.material(Cloth.FLAG)
-	var banner := Cloth.striped(Color.BLUE, Color.WHITE)
-	Cloth.blow(Vector2(0.3, -0.7))
-	check(flag.get_shader_parameter("wind") == Vector2(0.3, -0.7) and banner.get_shader_parameter("wind") == Vector2(0.3, -0.7), "every piece of cloth gets the wind")
+	# the air: gusts drift with the wind, and a small change of wind must never make the cloth jump (developer, 2026-12-26:
+	# "a regular moving, and it isn't by the wind": waves used to run on TIME x wind, hundreds of turns off after each change)
+	Cloth.blow(Vector2(0.5, 0.0), 0.016)
+	var before: Vector3 = Cloth._air
+	Cloth.blow(Vector2(0.55, 0.0), 0.016)
+	var step: Vector3 = Cloth._air - before
+	check(Cloth.wind == Vector2(0.55, 0.0) and absf(step.x - 0.55 * 12.0 * 0.016) < 0.001 and step.y == 0.0, "the gusts travel with the wind (%.3f m in a frame)" % step.x)
+	check(step.z > 0.0 and step.z < 0.12, "a change of wind only changes how fast the cloth flutters, it never jumps (%.3f)" % step.z)
+	for f: String in ["cloth", "grass", "blades", "flora", "leaves", "bark", "people/cloth"]:
+		var code := FileAccess.get_file_as_string("res://src/view/%s.gdshader" % f)
+		check(not code.contains("TIME"), "%s moves by the air, not by the clock" % f)
 	check(player._model.find_child("Cape", true, false) == null, "no capes (developer, 2026-12-12)")

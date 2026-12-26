@@ -20,6 +20,7 @@ var ship_class := "boat"  ## ADR-005: bought at a shipyard (data/order.json ship
 var guns := 6
 var gun_damage := 1.0
 var _base: Dictionary = {}
+var _style: Dictionary = {}
 var driver: Node3D = null
 var trim: float = 0.5  ## 0 = sail out (downwind), 1 = sail in (close to the wind)
 var hull: float = 100.0
@@ -144,7 +145,7 @@ func _make_model_pivot() -> Node3D:
 	for part in ["Hull", "Mast", "Sail"]:
 		var n: Node3D = get_node(part)
 		n.reparent(pivot, false)
-	preload("res://src/view/assets.gd").dress(pivot, "boat_player", 0)  # a real boat model if a pack gives one
+	preload("res://src/view/assets.gd").dress(pivot, "boat_player", 0)
 	return pivot
 
 
@@ -174,7 +175,7 @@ func _physics_process(delta: float) -> void:
 		_hands_off = 0.0 if haul != 0.0 else _hands_off + delta
 		trim = clampf(trim + haul * 0.6 * delta, 0.0, 1.0)
 		var sailors: int = driver.crew.size() if driver.get("crew") != null else 0
-		if sailors > 0 and _hands_off > 1.5:  # a crew trims her for you, the quicker the more hands; take a sheet yourself and they leave it
+		if sailors > 0 and _hands_off > 1.5 - 0.35 * int(stats.get("rigging", 0)):  # a crew trims her for you, the quicker the more hands; take a sheet yourself and they leave it
 			trim = move_toward(trim, Sailing.ideal_trim(Sailing.wind_angle(forward_2d(), World.wind_at(Vector2(global_position.x, global_position.z)))), minf(0.06 + 0.05 * sailors, 0.4) * delta)
 	if moored:
 		hull = minf(hull + stats.repair_per_second * delta, stats.hull)
@@ -330,9 +331,10 @@ func hit_radius() -> float:
 	return maxf(4.5, float(Order.ship(ship_class).length) * 0.45)
 
 
-## Refits the boat as a ship class with upgrades (ADR-005): hull, speed, hold, crew room, guns; a bigger class gets
-## its model, a longer hull box and the helm further aft. Same class = upgrades only (the hull keeps its damage).
-func apply_class(cls: String, levels: Dictionary) -> void:
+## Refits the boat as a ship class with upgrades (ADR-005): hull, speed, hold, crew room, guns, rudder, rigging; a bigger
+## class gets its model, a longer hull and the helm further aft. Same class = upgrades only (the hull keeps its damage).
+## style = your own paint, sails, figurehead, name (src/sim/ship_style.gd dressed(); {} = as the yard made her).
+func apply_class(cls: String, levels: Dictionary, style: Dictionary = {}) -> void:
 	if _base.is_empty():
 		_base = stats.duplicate(true)
 	var c := Order.ship(cls)
@@ -341,29 +343,37 @@ func apply_class(cls: String, levels: Dictionary) -> void:
 	stats = _base.duplicate(true)
 	stats.hull = u.hull
 	stats.max_speed = float(_base.max_speed) * float(u.speed)
+	stats.turn_rate = float(_base.turn_rate) * float(u.turn)
+	stats.acceleration = float(_base.acceleration) * float(u.gather)
 	stats.hold = int(u.hold)
 	stats.crew = int(c.crew)
+	stats.rigging = int(levels.get("rigging", 0))
+	var more_guns := guns != int(u.guns)
 	guns = int(u.guns)
 	gun_damage = float(u.damage)
 	hull = stats.hull if changed else minf(hull, stats.hull)
-	if not changed:
+	if not changed and style.hash() == _style.hash():
+		if more_guns:
+			deck.fit(ship_class, guns, seat.position)
 		return
 	ship_class = cls
-	var length := float(c.length)
+	_style = style
 	var dressed := _model.get_node_or_null("Model")
 	if dressed:
 		_model.remove_child(dressed)
 		dressed.queue_free()
-	var made: Node3D = preload("res://src/view/assets.gd").dress(_model, slot if slot != "" else ("boat_player" if cls == "boat" else "pirate_" + cls), 0)
+	_thin = false
+	var made: Node3D = preload("res://src/view/assets.gd").dress(_model, slot if slot != "" else ("boat_player" if cls == "boat" else "pirate_" + cls), 0, style)
 	var helm: Vector3 = made.get_meta("helm", Vector3(0, 0.3, 2.3)) if made else Vector3(0, 0.3, 2.3)
 	if cls == "boat":
 		helm = Vector3(0, 0.3, 2.3)
 	seat.position = helm
+	seat.basis = Basis.IDENTITY
 	var wp := get_node_or_null("WheelPost") as Node3D
 	if wp:
-		wp.position = helm + Vector3(0, 0.25, -0.55)
+		wp.transform = Transform3D(Basis.IDENTITY, helm + Vector3(0, 0.25, -0.55))
 	if _wheel:
-		_wheel.position = helm + Vector3(0, 0.85, -0.6)
+		_wheel.transform = Transform3D(Basis.IDENTITY, helm + Vector3(0, 0.85, -0.6))
 	_find_sails()
 	deck.fit(ship_class, guns, helm)
 	_fit_hull()

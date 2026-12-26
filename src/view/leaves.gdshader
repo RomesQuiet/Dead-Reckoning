@@ -6,6 +6,7 @@ render_mode cull_disabled, depth_draw_opaque;
 // r = colour variation, g = autumn/dryness, b = snow on top.
 
 #include "res://src/view/wind.gdshaderinc"
+#include "res://src/view/clouds.gdshaderinc"
 
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
@@ -18,8 +19,11 @@ varying vec3 crown_n;
 varying vec4 inst;
 varying float up_face;
 
+varying flat float sunned;  // (clouds)
+
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	sunned = cloud_shade(root.xz, distance(root, CAMERA_POSITION_WORLD));
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * wind_offset(root, VERTEX, COLOR, height_scale);  // (only the push goes through the world: whole places there go in 8 mm steps far out)
 	crown_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	up_face = crown_n.y;
@@ -40,10 +44,10 @@ void fragment() {
 	c *= mix(0.40, 1.0, smoothstep(-0.7, 0.7, up_face));
 	// (no snow on the needles: as cards it read as white halos; snowy pines keep their snowy ground)
 	c *= mix(1.0, 0.7, wetness);
-	ALBEDO = c;
+	ALBEDO = c * sunned;
 	vec3 n = normalize((VIEW_MATRIX * vec4(crown_n, 0.0)).xyz);
 	NORMAL = FRONT_FACING ? n : n;  // (both sides share the crown's normal: a card seen from behind isn't black)
-	BACKLIGHT = c * translucency;
+	BACKLIGHT = c * sunned * translucency;
 	ROUGHNESS = mix(0.65, 0.3, wetness);
 	SPECULAR = 0.3 * smoothstep(0.05, 0.6, dot(n, VIEW));  // (seen from below the crown's direction points away from you, and every leaf mirrored the sky: blue woods)
 }

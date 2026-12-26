@@ -29,7 +29,7 @@ func _process(_dt: float) -> void:
 	var toward := sun.global_basis.z  # (a light shines along -z: the sun sits the other way)
 	var spot := cam.global_position + toward * 1000.0
 	var day: float = (1.0 - float(_sky.night)) * (1.0 - float(_sky._grey)) * clampf(float(_sky._dim), 0.0, 1.0)
-	var strength := 0.0 if cam.is_position_behind(spot) else day * 0.55
+	var strength := 0.0 if cam.is_position_behind(spot) else day * 0.55 * float(_sky.open_sun)
 	_mat.set_shader_parameter("shafts", strength)
 	if strength > 0.0:
 		_mat.set_shader_parameter("sun_uv", cam.unproject_position(spot) / size)

@@ -237,7 +237,7 @@ func _wet_decks(dressed: Node) -> void:
 		for m: Node in dressed.find_children("*", "MeshInstance3D", true, false):
 			var mat := (m as MeshInstance3D).material_override as ShaderMaterial
 			if mat == null and (m as MeshInstance3D).mesh and (m as MeshInstance3D).mesh.get_surface_count() > 0:
-				mat = (m as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
+				mat = (m as MeshInstance3D).get_active_material(0) as ShaderMaterial
 			if mat and mat.shader == hull:
 				list.append(m)
 		dressed.set_meta("hull_meshes", list)

@@ -10,21 +10,27 @@ const RADIUS := 56.0  ## at the "normal" effects setting (Settings "effects" sca
 const SPACING := 0.40  ## metres between tufts
 const STEP := 1.6  ## ground sampled every 2 terrain_view.STEP (0.8): roots within a few cm of the ground, a quarter of the asks
 const ALPINE := 1.35  ## flat ground grows grass up to this many times the rock line (alpine meadows; cliffs stay bare)
-const FULL_TUFTS := 26.0  ## metres: three crossed pictures nearer than this, two and every other tuft beyond
+const FULL_TUFTS := 26.0  ## metres: real blades nearer than this (blades.gdshader), photographed clumps beyond
+const FINE := 7.0  ## and nearer than this each clump has more of them, in smoother curves
 const FAR_CELL := 32.0
 const FAR_RADIUS := 210.0  ## the far ring of cheap clumps (art pass 2026-12-14: no bare ground where the blades stop)
 const FAR_SPACING := 1.9
 const SHADER := preload("res://src/view/grass.gdshader")
+const BLADES := preload("res://src/view/blades.gdshader")
 
 var terrain_view: Node3D  ## src/view/terrain_view.gd (heights, islands, biomes)
 var radius := RADIUS
 var _cells := {}  ## Vector2i -> Node3D
 var _blocked := {}  ## Vector2i (cell) -> [[centre, half size, angle]] boxes where nothing grows
-var _tuft: ArrayMesh
+var _blades: ArrayMesh
+var _blades_fine: ArrayMesh
+var _blade_mat: ShaderMaterial
+var _full := FULL_TUFTS
 var _tuft_lite: ArrayMesh
 var _flower: ArrayMesh
 var _material: ShaderMaterial
 var _flower_mat: ShaderMaterial
+var _near_mat: ShaderMaterial
 var _far_mat: ShaderMaterial
 var _far_mesh: ArrayMesh
 var _far_cells := {}
@@ -42,12 +48,19 @@ func setup(view: Node3D, props: Array) -> void:
 	_material.shader = SHADER
 	# photographs of real grass clumps and wild flowers, 4 x 2 to a picture (2026-12-25, tools/props/branches.py)
 	_material.set_shader_parameter("blade_tex", load("res://assets/textures/baked/tufts.png"))
+	_near_mat = _material.duplicate()  # (the photographed clumps give way to blades as you come near)
+	_near_mat.set_shader_parameter("give_way", FULL_TUFTS)
 	_far_mat = _material.duplicate()
 	_far_mat.set_shader_parameter("far", 1.0)
 	_flower_mat = _material.duplicate()
 	_flower_mat.set_shader_parameter("blade_tex", load("res://assets/textures/baked/wildflowers.png"))
 	_flower_mat.set_shader_parameter("own_colour", 1.0)
-	_tuft = _cards(3, 0.30, 0.45)
+	_blade_mat = ShaderMaterial.new()
+	_blade_mat.shader = BLADES
+	_blade_mat.set_shader_parameter("fade_from", FULL_TUFTS - 6.0)
+	_blade_mat.set_shader_parameter("fade_end", FULL_TUFTS + 1.0)
+	_blades = _strips(16, 2)
+	_blades_fine = _strips(34, 4)
 	_tuft_lite = _cards(2, 0.36, 0.47)
 	_far_mesh = _clump_mesh()
 	_flower = _cards(2, 0.21, 0.42)
@@ -106,7 +119,12 @@ func _process(delta: float) -> void:
 		var settings := get_node_or_null("/root/Settings")
 		var scale: float = clampf(settings.effects_distance() / 400.0, 0.0, 1.6) if settings else 1.0
 		radius = RADIUS * scale
-		_material.set_shader_parameter("fade_end", radius)
+		_near_mat.set_shader_parameter("fade_end", radius)
+		_full = FULL_TUFTS * clampf(scale, 0.45, 1.3)
+		_near_mat.set_shader_parameter("give_way", _full)
+		_blade_mat.set_shader_parameter("fade_from", _full - 6.0)
+		_blade_mat.set_shader_parameter("fade_end", _full + 1.0)
+		_flower_mat.set_shader_parameter("fade_end", radius)
 		far_radius = FAR_RADIUS * scale
 		_far_mat.set_shader_parameter("fade_end", far_radius)
 		_scan(here)
@@ -157,8 +175,11 @@ func _plant(cells: Dictionary, title: String, key: Vector2i, cell: float, made: 
 	cells[key] = holder
 	var origin := Vector2(key.x, key.y) * cell
 	if made.has("tufts"):
-		_add(holder, _tuft, made.tufts, origin, _material, 0.0, FULL_TUFTS)  # full tufts near you
-		_add(holder, _tuft_lite, made.lite, origin, _material, FULL_TUFTS - 3.0, 0.0)
+		for i in 4:  # (quarters of the cell, so only what is right by you is drawn blade by blade in full)
+			var at := origin + Vector2(i % 2, i / 2) * cell / 2.0
+			_add(holder, _blades_fine, made.tufts[i], at, _blade_mat, 0.0, FINE + cell * 0.35)
+			_add(holder, _blades, made.tufts[i], at, _blade_mat, FINE + cell * 0.35, _full + cell * 0.35)
+		_add(holder, _tuft_lite, made.lite, origin, _near_mat)
 		_add(holder, _flower, made.flowers, origin, _flower_mat)
 	if made.has("far"):
 		_add(holder, _far_mesh, made.far, origin, _far_mat)
@@ -248,7 +269,10 @@ func _work(key: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(terrain.islands[island].seed), key.x, key.y])
 	var n := int(CELL / SPACING)
-	var tufts := Beds.new(n * n)
+	var tufts: Array[Beds] = []
+	for i in 4:
+		tufts.append(Beds.new((n / 2 + 1) * (n / 2 + 1)))
+	var count := 0
 	var lite := Beds.new(n * n / 2 + 1)
 	var flowers := Beds.new(n * n / 8)
 	var wet: bool = terrain.islands[island].has("rivers")
@@ -285,14 +309,18 @@ func _work(key: Vector2i) -> Dictionary:
 				continue  # cliffs stay bare
 			var color := low.lerp(high, clampf((h / peak) / rock_from, 0.0, 1.0))
 			var at := Vector3(p.x - origin.x, h - 0.05, p.y - origin.y)
-			var which := float(_which(p, tall, rng.randi() % 100)) / 8.0 + 0.02  # (the colour's alpha says which picture)
-			tufts.put(yaw, size, size, at, color.r * shade, color.g * shade, color.b * shade, which)
-			if tufts.n % 2 == 1:  # every other one beyond FULL_TUFTS, a little bigger
+			var pic := _which(p, tall, rng.randi() % 100)
+			var which := float(pic) / 8.0 + 0.02  # (the colour's alpha says which picture)
+			var qx := 1 if at.x >= CELL / 2.0 else 0
+			var qz := 1 if at.z >= CELL / 2.0 else 0
+			tufts[qz * 2 + qx].put(yaw, 1.0, size, at - Vector3(qx, 0, qz) * CELL / 2.0, color.r * shade, color.g * shade, color.b * shade, clampf((_drift(p) - (0.30 if tall else 0.42)) / 0.32, 0.0, 1.0))
+			count += 1
+			if count % 2 == 1:  # every other one beyond FULL_TUFTS, a little bigger
 				lite.put(yaw, size * 1.35, size * 1.1, at, color.r * shade, color.g * shade, color.b * shade, which)
 			if rng.randf() < 0.016 * green:
 				var kinds: Array = [6, 7, 4, 5] if lush else [0, 1, 2, 3, 4, 5]  # big leaves in the wet lands
 				flowers.put(yaw, size, size, at, color.r, color.g, color.b, float(kinds[rng.randi() % kinds.size()]) / 8.0 + 0.02)
-	return {"tufts": tufts.done(), "lite": lite.done(), "flowers": flowers.done(), "count": tufts.n}
+	return {"tufts": tufts.map(func(b: Beds) -> PackedFloat32Array: return b.done()), "lite": lite.done(), "flowers": flowers.done(), "count": count}
 
 
 func _add(holder: Node3D, mesh: ArrayMesh, list: PackedFloat32Array, origin: Vector2, material: ShaderMaterial, begin := 0.0, end := 0.0) -> void:
@@ -322,13 +350,50 @@ func cell_count() -> int:
 	return _cells.size()
 
 
+## Turf and long grass come in drifts: 0 .. 1 (above some 0.6 it grows long).
+func _drift(p: Vector2) -> float:
+	return _sample(p * 0.031 + Vector2(0.13, 0.57)) if _nbytes.size() > 0 else 0.5
+
+
 ## Which of the eight grass pictures grows here: short turf (0, 1, 4, 6) and long wispy grass (2, 3, 5, 7) in drifts.
 func _which(p: Vector2, tall: bool, roll: int) -> int:
-	var drift := _sample(p * 0.031 + Vector2(0.13, 0.57)) if _nbytes.size() > 0 else 0.5
+	var drift := _drift(p)
 	var long_here := drift > (0.42 if tall else 0.60)
 	if roll % 7 == 0:
 		long_here = not long_here
 	return [2, 3, 5, 7][roll % 4] if long_here else [0, 1, 4, 6][roll % 4]
+
+
+## `n` plain strips of `parts` pieces each: blades.gdshader makes a blade of every one (UV.x = its number + across, UV.y = up).
+static func _strips(n: int, parts: int) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var up := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for k in n:
+		var at := v.size()
+		for j in parts + 1:
+			var t := float(j) / parts
+			for s: float in [0.01, 0.99] if j < parts else [0.5]:
+				v.append(Vector3(s * 0.01, t * 0.4, k * 0.01))
+				uv.append(Vector2(k + s, t))
+				up.append(Vector3.UP)
+		for j in parts:
+			var a := at + j * 2
+			if j < parts - 1:
+				ix.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+			else:
+				ix.append_array([a, a + 1, a + 2])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = up
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.custom_aabb = AABB(Vector3(-0.8, -0.1, -0.8), Vector3(1.6, 1.4, 1.6))
+	return m
 
 
 ## `n` crossed cards, `half` wide to each side and `high`: one clump (the shader picks its picture).

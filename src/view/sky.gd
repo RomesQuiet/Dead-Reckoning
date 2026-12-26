@@ -29,7 +29,8 @@ static var FORWARD: bool = RenderingServer.get_current_rendering_method() == "fo
 const AMBIENT_BOOST := 1.75  ## (2026-12-16: 2.0 was from the toon days; with sky light on top it washed every shadow out)
 const SUN_BOOST := 2.4
 const EYE_DAY := 0.32  ## how bright an open sunny place is on average: from here up the eye does nothing
-const EYE_OPENS := 1.75
+const EYE_OPENS := 2.1
+const CLOUD_DARK := 0.30  ## what is left of the sun behind a thick cloud (clouds.gdshaderinc: the same number)
 var _wet := 0.0  ## how wet props look (rain darkens them, then they dry)
 var rain_now := 0.0  ## 0..1 how hard it rains here now (drops on the water: water_sim.gd, water.gdshader "rain"; wet people)
 var _drift := Vector2.ZERO
@@ -41,6 +42,13 @@ var _dim := 1.0  ## weather and place values glide, so a change never pops
 var _grey := 0.0
 var _fog := 1.0
 var _tint := Color(1, 1, 1, 0)
+var open_sun := 1.0  ## 0..1 how much of the sun gets through the clouds where you are (it moves smoothly)
+var _sun_full := 1.0  ## its strength with nothing in front of it
+var _slope := Vector2.ZERO  ## how its rays lean: cloud heights sideways
+var _cover := 0.35
+var _cloud_pic: Image  ## clouds.png, small: for working out here what clouds.gdshaderinc works out on the graphics card
+var _inside := 0.0  ## 0..1 under a roof: the light of the sky stays outside
+var _asked := {}  ## what the sky's picture was last made with
 
 
 ## The one material of every window pane and lamp glass: dark by day, warm after dark.
@@ -143,12 +151,13 @@ func _ready() -> void:
 		_env.fog_mode = Environment.FOG_MODE_DEPTH
 		_env.fog_depth_curve = 1.15  # (more haze in the middle distance: depth, like real air)
 		_env.fog_density = 1.0  # (in this mode: how solid it is at the far end)
+		_env.fog_aerial_perspective = 0.55  # far things sink into the sky behind THEM: warm toward a low sun, blue away from it
+		_env.fog_sun_scatter = 0.12
 		_env.adjustment_enabled = true
 		_env.adjustment_contrast = 1.07  # (2026-12-16) AgX is flat on its own
 		_env.adjustment_saturation = 1.02  # (natural pigments: docs/STYLE.md)
 		var sm := ShaderMaterial.new()
 		sm.shader = preload("res://src/view/sky.gdshader")
-		sm.set_shader_parameter("cloud_tex", preload("res://assets/textures/baked/clouds.png"))
 		_env.sky.sky_material = sm
 		_env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 		var settings := get_node_or_null("/root/Settings")
@@ -273,8 +282,7 @@ func _process(delta: float) -> void:
 	var at := cam.global_position
 	var wind: Vector2 = get_node("/root/World").wind
 	_drift += wind * delta * 6.0
-	if _env and _env.sky.sky_material is ShaderMaterial:
-		_env.sky.sky_material.set_shader_parameter("moved", _drift * -0.0009)  # (in cloud heights of 1.2 km; the pattern moves against the look-up)
+	_cloud_shade(at, delta)
 	stars.global_position = at
 	rain.global_position = at + Vector3(0, 9, 0)
 	_left -= delta
@@ -303,6 +311,74 @@ func cloud_spot(i: int, at: Vector3) -> Transform3D:
 	return t
 
 
+## The clouds stand in the world and drift with the wind; when one comes between you and the sun the light goes, softly,
+## and comes back. (Far places have their own: cloud_shade() in clouds.gdshaderinc.)
+func _cloud_shade(at: Vector3, delta: float) -> void:
+	var drift := _drift * -0.0009  # (in cloud heights of 1.2 km; the pattern moves against the look-up)
+	var want := through_clouds(Vector2(at.x, at.z) / 1200.0 + _slope + drift)
+	open_sun = move_toward(open_sun, want, delta * maxf(absf(want - open_sun), 0.15) * 0.8)
+	if _sun:
+		_sun.light_energy = _sun_full * open_sun
+	RenderingServer.global_shader_parameter_set("clouds", Vector4(drift.x, drift.y, at.x / 1200.0, at.z / 1200.0))
+	RenderingServer.global_shader_parameter_set("cloud_sun", Vector4(_slope.x, _slope.y, _cover, open_sun))
+
+
+## clouds.gdshaderinc cloud_at() at h 0.2, and what a thickness like that lets through.
+func through_clouds(p: Vector2) -> float:
+	if _cover > 0.88:
+		return 1.0  # (one grey sheet: the weather's own `dim` counts it)
+	if _cloud_pic == null:
+		_cloud_pic = preload("res://assets/textures/baked/clouds.png").get_image().duplicate()
+		if _cloud_pic.is_compressed():
+			_cloud_pic.decompress()
+		_cloud_pic.clear_mipmaps()
+		_cloud_pic.resize(128, 128, Image.INTERPOLATE_TRILINEAR)
+	var closed := smoothstep(0.62, 0.9, _cover)
+	var here := clampf((_pick(p * 0.055).r - (1.0 - _cover)) * 2.4 + 0.14 + closed * 0.5, 0.0, 1.0)
+	if here <= 0.0:
+		return 1.0
+	var tall := 0.3 + 0.7 * here
+	var body := (_pick(p * 0.19 + Vector2(0.31, 0.77)).g + closed * 0.2 - (1.0 - here) * 0.76) * (1.0 - smoothstep(tall * 0.35, tall, 0.2)) * 2.1
+	if body <= 0.0:
+		return 1.0
+	var dens := clampf(body - (1.0 - _pick(p * 0.62 + Vector2(0.042, 0.026)).b) * lerpf(0.75, 0.45, here), 0.0, 1.0)
+	return lerpf(CLOUD_DARK, 1.0, exp(-dens * 5.0))
+
+
+func _pick(uv: Vector2) -> Color:
+	var q := uv * 128.0 - Vector2(0.5, 0.5)
+	var x := floori(q.x)
+	var y := floori(q.y)
+	var f := q - Vector2(x, y)
+	var c := func(i: int, j: int) -> Color: return _cloud_pic.get_pixel(posmod(i, 128), posmod(j, 128))
+	return (c.call(x, y) as Color).lerp(c.call(x + 1, y), f.x).lerp((c.call(x, y + 1) as Color).lerp(c.call(x + 1, y + 1), f.x), f.y)
+
+
+## Only what changed is told to the sky: every word to it has the mirrored sky (all the light in the shade) made anew.
+func _tell_sky(what: String, value: Variant) -> void:
+	if _asked.get(what) != value:
+		_asked[what] = value
+		(_env.sky.sky_material as ShaderMaterial).set_shader_parameter(what, value)
+
+
+## The light that comes back up from what lies round you: sand glows under a chin and an awning, grass a little, the sea blue.
+func _bounce(sun_light: Vector3, sky_light: Color) -> Vector3:
+	var gen := get_parent()
+	var cam := get_viewport().get_camera_3d()
+	var soil := Color(0.03, 0.075, 0.10)  # the sea, a lake
+	if cam and gen.get("terrain") and gen.terrain and gen.terrain.terrain:
+		var g: RefCounted = gen.terrain.terrain
+		var p := cam.global_position
+		var h: float = g.height_fast(p.x, p.z)
+		if h > g.water_at(p.x, p.z):
+			var town: bool = not gen.town_at(p).is_empty()
+			soil = Color(0.30, 0.25, 0.17) if h < 2.2 else (Color(0.20, 0.17, 0.14) if town else Color(0.11, 0.12, 0.05))
+			if _place().get("tint", "") == "#e8f0ff":
+				soil = Color(0.6, 0.62, 0.66)
+	var lit := sun_light * clampf(_sun.global_basis.z.y, 0.0, 1.0) * 0.8 + Vector3(sky_light.r, sky_light.g, sky_light.b) * 0.7
+	return (Vector3(soil.r, soil.g, soil.b) * lit).snappedf(0.004)
+
+
 ## Sets everything for the clock's hour. `now` = jump straight to the weather instead of gliding.
 func apply(now: bool) -> void:
 	var world := get_node("/root/World")
@@ -324,18 +400,23 @@ func apply(now: bool) -> void:
 	var grey := func(c: Color) -> Color: return c.lerp(Color(c.v, c.v, c.v * 1.04) * 0.9, _grey)
 	var horizon: Color = grey.call(l.horizon)
 	horizon = horizon.lerp(Color(_tint.r, _tint.g, _tint.b) * horizon.v, _tint.a)
-	if _env:
-		var sky := _env.sky.sky_material as ShaderMaterial  # sky.gdshader: colours of the hour, sun, real clouds
-		sky.set_shader_parameter("sky_top_color", grey.call(l.top))
-		sky.set_shader_parameter("sky_horizon_color", horizon)
-		sky.set_shader_parameter("ground_horizon_color", horizon)
-		sky.set_shader_parameter("ground_bottom_color", horizon * 0.4)
-		sky.set_shader_parameter("cover", clampf(float(w.clouds) * 0.55 + _grey * 0.45, 0.05, 1.0))
-		sky.set_shader_parameter("night", night)
+	var away: Color = grey.call(l.far)
+	away = away.lerp(Color(_tint.r, _tint.g, _tint.b) * away.v, _tint.a)
+	_cover = clampf(float(w.clouds) * 0.55 + _grey * 0.45, 0.05, 1.0)
+	if _env:  # sky.gdshader: colours of the hour, sun, real clouds
+		# a low sun leaves the land to the light of the sky: it counts for more then (else a bright sky stood over black fields)
+		var low := (1.0 - smoothstep(0.15, 0.5, _sun.global_basis.z.y if _sun else 1.0)) * (1.0 - night * 0.5)
+		var glow := 1.0 - 0.14 * low
+		_tell_sky("sky_top_color", grey.call(l.top) * glow)
+		_tell_sky("sky_horizon_color", horizon * glow)
+		_tell_sky("sky_far_color", away * glow)
+		_tell_sky("ground_horizon_color", horizon.lerp(away, 0.5))
+		_tell_sky("ground_bottom_color", horizon * 0.4)
+		_tell_sky("night", snappedf(night, 0.01))
 		var cl := Color(1, 1, 1).lerp(l.horizon, 0.35) * lerpf(1.0, 0.2, night) * lerpf(1.0, 0.7, _grey)
-		sky.set_shader_parameter("cloud_color", cl)
+		_tell_sky("cloud_color", cl)
 		_env.ambient_light_color = grey.call(l.ambient)
-		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0)
+		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0) * (1.0 + 1.5 * low) * lerpf(1.0, 0.45, _inside)
 		_env.fog_light_color = horizon
 		_env.fog_depth_end = float(data.fog_end) / maxf(_fog, 0.5)  # mist and rain pull the wall of air closer
 		_env.fog_depth_begin = _env.fog_depth_end * 0.04
@@ -348,15 +429,23 @@ func apply(now: bool) -> void:
 		# the sun moves in half-degree steps: a shadow map redrawn every frame at a slightly new angle shimmered
 		_sun.rotation = Vector3(-deg_to_rad(snappedf(rad_to_deg(up), 0.5)), deg_to_rad(snappedf(rad_to_deg(round), 0.5)), 0)
 		_sun.light_color = l.sun
-		_sun.light_energy = float(l.energy) * _dim * (SUN_BOOST if FORWARD else 1.0)
+		_sun_full = float(l.energy) * _dim * (SUN_BOOST if FORWARD else 1.0)
+		_sun.light_energy = _sun_full * open_sun
 		_moon.global_position = stars.global_position + _sun.global_basis.z * 3000.0
 		# the sea's glitter faces the real sun (w = how bright it is: the moon's is faint)
 		var to_sun := _sun.global_basis.z.normalized()
 		RenderingServer.global_shader_parameter_set("sun_dir", Vector4(to_sun.x, to_sun.y, to_sun.z, clampf(_sun.light_energy, 0.0, 2.0) * (0.15 if moon else 1.0)))
+		_slope = Vector2(to_sun.x, to_sun.z) / maxf(to_sun.y, 0.22)
+		if _env:
+			var c := _sun.light_color.srgb_to_linear() * _sun_full
+			var light := Vector3(c.r, c.g, c.b)
+			_tell_sky("sun_to", to_sun.snappedf(0.0005))
+			_tell_sky("sun_light", light.snappedf(0.004))
+			_tell_sky("bounce_color", _bounce(light * lerpf(0.3, 1.0, snappedf(open_sun, 0.2)), (_env.ambient_light_color as Color).srgb_to_linear()))
 	# what the sea mirrors: the sky just above the horizon (it stayed a fixed daytime blue at night)
 	RenderingServer.global_shader_parameter_set("sea_sky", horizon.lerp(grey.call(l.top), 0.6) * lerpf(1.0, _dim, 0.5))
 	(stars.multimesh.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey)
-	(_moon.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey * 0.9)
+	(_moon.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color.a = night * (1.0 - _grey * 0.9) if hour < 5.5 or hour >= 19.5 else 0.0  # (before that it hung as a grey ball in front of the setting sun)
 	var cloud := Color(1, 1, 1).lerp(l.horizon, 0.45) * lerpf(1.0, 0.25, night) * lerpf(1.0, 0.65, _grey)
 	cloud.a = 0.85
 	_cloud_mat.albedo_color = cloud
@@ -386,6 +475,11 @@ func _place() -> Dictionary:
 var _room: OmniLight3D  ## the light of the room you are in: by day what comes in at the windows, by night its lantern
 
 
+var _windows: Array[SpotLight3D] = []
+var _room_panes: Array = []  ## the lamplight behind the windows of the house you are in
+var _room_house: Node3D = null
+
+
 func _light_room() -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	var house: Node3D = p.indoors if p and is_instance_valid(p.indoors) else null
@@ -395,14 +489,61 @@ func _light_room() -> void:
 		_room.light_specular = 0.2
 		add_child(_room)
 	_room.visible = house != null
+	_inside = 1.0 if house else 0.0
+	if house != _room_house:
+		for pane: Variant in _room_panes:
+			if is_instance_valid(pane):
+				pane.visible = true
+		_room_panes.clear()
+		_room_house = house
+		if house:
+			for mi: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):
+				if mi.material_override == window_glow() and not mi.is_in_group("lamp"):
+					_room_panes.append(mi)
+	for l in _windows:
+		l.visible = false
 	if house == null:
 		return
 	var half: Vector3 = house.get_meta("half", Vector3(4, 3, 4))
-	_room.global_position = house.global_transform * Vector3(0, 2.3 + 3.4 * float(p.indoor_storey), 0.3)
+	var floor_y := 3.4 * float(p.indoor_storey)
+	_room.global_position = house.global_transform * Vector3(0, 2.1 + floor_y, 0.3)
 	_room.omni_range = maxf(half.x, half.z) * 1.7 + 2.0
 	_room.omni_attenuation = 0.8
 	_room.light_color = Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.72, 0.42), night)
-	_room.light_energy = lerpf(1.1 * _dim, 1.3, night)
+	_room.light_energy = lerpf(0.45 * _dim, 1.15, night)
+	# the windows are where the day comes in (from in here they are no yellow lamps): a pool of light on the floor under each
+	var near: Array = []
+	for pane: Variant in _room_panes:
+		if not is_instance_valid(pane):
+			continue
+		pane.visible = false
+		var at: Vector3 = house.global_transform.affine_inverse() * (pane as Node3D).global_position
+		if absf(at.y - floor_y - 1.5) < 1.4:
+			near.append([at.distance_squared_to(house.global_transform.affine_inverse() * p.global_position), at])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var outside: Color = _env.ambient_light_color if _env else Color.WHITE
+	for k in mini(near.size(), 5):
+		if k >= _windows.size():
+			var s := SpotLight3D.new()
+			s.spot_angle = 58.0
+			s.spot_angle_attenuation = 0.7
+			s.spot_attenuation = 0.9
+			s.light_specular = 0.5
+			add_child(s)
+			_windows.append(s)
+		var l: SpotLight3D = _windows[k]
+		var at: Vector3 = near[k][1]
+		var side := absf(at.x) / maxf(half.x, 0.1) > absf(at.z) / maxf(half.z, 0.1)
+		var inward := Vector3(-signf(at.x), -0.62, 0.0) if side else Vector3(0.0, -0.62, -signf(at.z))
+		var way := (house.global_basis * inward).normalized()
+		l.global_position = house.global_transform * (at + Vector3(inward.x, 0.0, inward.z) * -0.35)
+		l.look_at(l.global_position + way, Vector3.UP)
+		l.spot_range = maxf(half.x, half.z) * 2.0 + 2.0
+		# (a window on the sun's side lets the sun itself in)
+		var sunny := clampf(-(way * Vector3(1, 0, 1)).normalized().dot((_sun.global_basis.z * Vector3(1, 0, 1)).normalized()), 0.0, 1.0) * open_sun if _sun else 0.0
+		l.light_color = outside.lerp(_sun.light_color if _sun else outside, sunny * 0.8)
+		l.light_energy = (1.6 + 3.2 * sunny) * _dim * lerpf(1.0, 0.06, night)
+		l.visible = true
 
 
 ## The real lights go to the lamps nearest `at`; off by day.

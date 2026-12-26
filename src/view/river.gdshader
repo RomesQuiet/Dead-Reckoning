@@ -100,7 +100,7 @@ void fragment() {
 	vec2 bend = n.xz * 0.05 * clamp(depth * 0.8, 0.0, 1.0);
 	vec3 under = textureLod(screen_tex, clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999)), 0.0).rgb;
 	float clear = exp(-depth * 1.1) * 0.8;  // shallow: you see the bed
-	vec3 seen = mix(c.rgb, under * vec3(0.85, 1.0, 0.95), clear);
+	vec3 seen = c.rgb * (1.0 - clear);  // (the bed is lit already: it goes out as it is, below)
 
 	// foam: on the banks where it is shallow, along the heaped crests of the rapids, and in streaks that run with the flow
 	float lace = noise(q * vec2(0.6, 0.6) + 7.0) * 0.6 + noise(q * vec2(1.7, 1.2)) * 0.4;
@@ -114,9 +114,10 @@ void fragment() {
 	vec3 gn = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdy(VERTEX), dFdx(VERTEX)));
 	float cascade = smoothstep(0.03, 0.12, 1.0 - abs(gn.y));
 	foam = max(foam, cascade * (0.55 + 0.45 * smoothstep(0.3, 0.7, lace)));
-	seen = mix(seen, under * vec3(0.8, 0.95, 0.95), cascade * 0.6);
+	seen *= 1.0 - cascade * 0.6;
+	vec3 through = under * vec3(0.82, 0.97, 0.94) * mix(clear, 1.0, cascade * 0.6) * (1.0 - fresnel * 0.8) * (1.0 - foam);
 	ALBEDO = mix(seen, foam_color, foam);
-	EMISSION = vec3(0.0);
+	EMISSION = through;
 	ALPHA = clamp(smoothstep(0.0, 0.08, depth) + foam, 0.0, 1.0);  // it thins to nothing where the bed comes up to the surface  // it thins to nothing where the bed comes up to the surface
 	ROUGHNESS = mix(0.08, 0.85, foam);
 	SPECULAR = 0.5 * (1.0 - foam);

@@ -66,9 +66,18 @@ func fit(cls: String, gun_count: int, wheel_at: Vector3) -> void:
 	_gunners = []
 
 
-## Where you may stand: the deck, kept off the rails.
+## Where you may stand: the deck, kept off the rails, and round what stands on it (hatches, capstan, masts).
 func clamp_to_deck(p: Vector3) -> Vector3:
-	return Vector3(clampf(p.x, -(half_beam - 0.35), half_beam - 0.35), helm.y, clampf(p.z, -half_length, helm.z + 0.3))
+	var out := Vector3(clampf(p.x, -(half_beam - 0.35), half_beam - 0.35), helm.y, clampf(p.z, -half_length, helm.z + 0.3))
+	var model := preload("res://src/view/ship_model.gd").model_of(get_parent())
+	for s: Vector4 in model.get_meta("solids", []) if model else []:
+		var off := Vector2(out.x - s.x, out.z - s.z)
+		var r := s.w + 0.22
+		if off.length() < r:
+			off = off.normalized() * r if off.length() > 0.01 else Vector2(r, 0.0)
+			out.x = clampf(s.x + off.x, -(half_beam - 0.35), half_beam - 0.35)
+			out.z = s.z + off.y
+	return out
 
 
 func near_helm(p: Vector3) -> bool:

@@ -105,6 +105,8 @@ func _go(want: String) -> void:
 			var r := someone("Close %d" % i, {"female": i % 2 == 1, "role": ["", "", "pirate", "trader", "fisher", "weaver", "captain", "rover"][i % 8], "culture": ["northern", "harbour", "thatch", "whitewash"][i % 4], "wealth": 0.4}, Vector3.ZERO)
 			r.look_at(Vector3(0.1, 1.6, -3))
 			await all_dressed()
+			if OS.get_environment("LOOK_WIND") != "":
+				r.manner("", "", 0.0, Vector2(float(OS.get_environment("LOOK_WIND")), 0.2))
 			var eye: Vector3 = r.body.BoneAt("Head") + Vector3(0, 0.05, 0)
 			await shot(s, eye + Vector3(0.25, 0.02, -0.95), eye + Vector3(0, -0.06, 0), 32, 50)
 		elif s.begins_with("moves:"):  # moves:clip+clip+...  each held by somebody, at a few moments

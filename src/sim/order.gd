@@ -130,10 +130,10 @@ static func upgrade_price(kind: String, level: int) -> int:
 	return int(levels[level]) if level < levels.size() else -1
 
 
-## A ship class's numbers with your upgrades on: {hull, speed, guns, damage, hold}.
+## A ship class's numbers with your upgrades on: {hull, speed, guns, damage, hold, turn, gather}.
 static func with_upgrades(ship_id: String, levels: Dictionary, base_hold: int) -> Dictionary:
 	var s := ship(ship_id)
-	var out := {"hull": float(s.hull), "speed": float(s.speed), "guns": int(s.guns), "damage": 1.0, "hold": float(base_hold)}
+	var out := {"hull": float(s.hull), "speed": float(s.speed), "guns": int(s.guns), "damage": 1.0, "hold": float(base_hold), "turn": 1.0, "gather": 1.0}
 	for kind: String in levels:
 		if not cfg().upgrades.has(kind):
 			continue
@@ -149,4 +149,6 @@ static func with_upgrades(ship_id: String, levels: Dictionary, base_hold: int) -
 			out.damage *= 1.0 + float(each.damage) * n
 		if each.has("hold"):
 			out.hold *= 1.0 + float(each.hold) * n
+		for k: String in ["turn", "gather"]:
+			out[k] *= 1.0 + float(each.get(k, 0.0)) * n
 	return out

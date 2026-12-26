@@ -132,6 +132,10 @@ const Combat := preload("res://src/sim/combat.gd")
 const HeadTag := preload("res://src/view/head_tag.gd")
 const Progression := preload("res://src/sim/progression.gd")
 const Weapons := preload("res://src/view/weapons.gd")
+const Fighter := preload("res://src/view/npcs/fighter.gd")
+const Glint := preload("res://src/view/glint.gd")
+var fighter: Fighter  ## how they fight: made with the first fight
+var _blow_mult := 1.0  ## how hard the blow under way is meant (their style's row)
 ## ADR-008: what they fight with, and what runs out: parries and guard (how many and how much by their rank).
 var weapon := ""  ## an item id from data/items.json ("" = fists), drawn when they fight
 var _parries_used := 0
@@ -301,6 +305,8 @@ func _physics_process(delta: float) -> void:
 		_windup_left -= delta
 		if _windup_left <= 0.0:
 			_finish_attack()
+		elif fighter:
+			move = fighter.during(delta)
 	elif _stagger_left == 0.0:
 		_think_left -= delta
 		if _think_left <= 0.0:
@@ -325,7 +331,7 @@ func _physics_process(delta: float) -> void:
 		var n := get_floor_normal()
 		_slope_up = -n.dot(move.normalized()) / maxf(n.y, 0.2)
 		move *= Slope.factor(n, move)  # steep ground slows a walker going up it
-	var grip := (7.0 if calm else 20.0) * delta  # nobody goes from standing to walking in a blink
+	var grip := (7.0 if calm else 26.0) * delta  # nobody goes from standing to walking in a blink
 	var along := Vector2(velocity.x, velocity.z).move_toward(Vector2(move.x, move.z), grip * 1.4)  # (not each axis by itself: the
 	velocity.x = along.x                                    # first step then points askew, into the wall they stand by, for ever)
 	velocity.z = along.y
@@ -397,7 +403,7 @@ func _bear_themselves(hour: float, seen: bool) -> void:
 	var hurt := 1.0 - float(health.current) / float(health.maximum)
 	_breath = clampf(_breath + (0.10 if Vector2(velocity.x, velocity.z).length() > 3.0 or fighting else -0.06), 0.0, 1.0)
 	_rig.manner(manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if weapon == "pistol" else ("blade" if _blade() != {} else "fists")) if fighting else ""),
-		_breath, get_node("/root/World").wind)
+		_breath, get_node("/root/World").wind * (0.0 if get_node("/root/Errands").house_at(global_position) else 0.7))
 	var f := manner.face(memory.opinion_of("player") if attention.at == _player() and attention.left > 0.0 else 0.0, danger, fighting, pastime.kind == "chat", hurt)
 	_rig.mood(f[0], f[1], f[2], f[3])
 
@@ -504,7 +510,11 @@ func _animate() -> void:
 	if task == "dig" and action == "idle" and speed < 0.2:
 		_rig.loop("shovel_dig")
 		return
-	_rig.stance("Blocking" if action == "block" and _blade() != {} else ("Guard" if action == "block" else ("idle_lantern" if _held == "lantern" and speed > 0.3 else "")))
+	var guarding := action == "block" or (fighter != null and fighter.busy_guard())
+	var fighting := action in ["attack_player", "fight_foe"]
+	# (on the move in a fight the arms keep the guard of what they hold; standing, the whole body does)
+	_rig.stance(("Blocking" if _blade() != {} else "Guard") if guarding else (("pistol_idle" if weapon == "pistol" else ("one_hand_weapon_idle" if _blade() != {} else "fighting_idle")) if fighting and speed > 0.3 and speed < 4.5
+		else ("idle_lantern" if _held == "lantern" and speed > 0.3 else "")))
 	if swimming and _rig.body.Busy and _stagger_left == 0.0 and not knocked_out:
 		_rig.body.Quit()  # (nobody waits with crossed arms in deep water)
 	if swimming:
@@ -989,7 +999,7 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 	var rank: Dictionary = Combat.rank(power)
 	var stagger := 0.3 * float(rank.stagger)
 	var flash := Color.WHITE
-	var blocked := action == "block" and not knocked_out
+	var blocked := (action == "block" or (fighter != null and fighter.busy_guard() and _windup_left <= 0.0)) and not knocked_out
 	var broke := false
 	if blocked:
 		if me and not guard_break and parries_left() > 0:
@@ -998,7 +1008,10 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		_guard_used += amount
 		_guard_wait = float(Combat.cfg().enemy_guard_refill)
 		if guard_break or _guard_used >= float(rank.guard):
-			_set_action("idle")
+			if action == "block":
+				_set_action("idle")
+			if fighter:
+				fighter.guard_left = 0.0
 			_guard_used = 0.0
 			broke = true
 			blocked = false
@@ -1021,7 +1034,7 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + global_basis.z * -0.4, 1.6 if broke else 1.0)
 	if _rig:
 		_rig.flinch(_flat(global_position - from).normalized(), clampf(float(amount) / float(health.maximum) * 4.0 + 0.35, 0.4, 1.5) * (0.4 if blocked else 1.0))
-		if _windup_left == 0.0 and (blocked or broke or amount * 8 > health.maximum):  # (a light blow only rocks them)
+		if _windup_left <= 0.0 and (blocked or broke or amount * 8 > health.maximum):  # (a light blow only rocks them)
 			_rig.once("Block_Hit" if blocked else ("Hit_B" if broke else ["hit_chest", "hit_head"][posmod(amount + _blows, 2)]), maxf(stagger, 0.4))
 	_last_attacker = attacker
 	if not sparring:
@@ -1030,12 +1043,16 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 	if health.current == 0:
 		_knock_out()
 		return true
-	velocity = _flat(global_position - from).normalized() * knockback + Vector3.UP * 2.0
+	velocity = _flat(global_position - from).normalized() * knockback + Vector3.UP * (2.0 if knockback > 7.0 else 0.6)
+	if fighter and str(fighter.how.get("poise", "")) != "" and not broke:
+		stagger *= 0.25  # (a bruiser walks through it)
 	_stagger_left = stagger
+	if fighter and not blocked:
+		fighter.hurt(me if me else (foe if is_instance_valid(foe) else null))
 	if broke or _attack_kind == "shot":
 		_windup_left = 0.0  # a guard break cancels their attack; any blow spoils an aim
 		_attack_kind = "punch"
-	if _windup_left == 0.0:  # don't hide the yellow attack warning
+	if _windup_left <= 0.0 and _rig == null:  # (a body shows it by itself)
 		_material.albedo_color = flash
 		create_tween().tween_property(_material, "albedo_color", _color, 0.15)
 	return true
@@ -1082,10 +1099,14 @@ func parried(seconds: float) -> void:
 	_windup_left = 0.0
 	_stagger_left = seconds
 	_cooldown_left = maxf(_cooldown_left, seconds)
-	_material.albedo_color = Color(0.4, 0.6, 1.0)
-	create_tween().tween_property(_material, "albedo_color", _color, 0.4)
+	if fighter:
+		fighter.left_in_chain = 0
+		fighter.guard_left = 0.0
 	if _rig:
-		_rig.once("Hit_B", minf(seconds, 0.8))
+		_rig.once("hit_knockback" if seconds > 1.0 else "Hit_B", minf(seconds, 0.9))
+	else:
+		_material.albedo_color = Color(0.4, 0.6, 1.0)
+		create_tween().tween_property(_material, "albedo_color", _color, 0.4)
 
 
 ## Remember an event if this character cares about it (data "reactions": {event: weight}).
@@ -1135,6 +1156,9 @@ func _share_rumors() -> void:
 func _set_action(new_action: String) -> void:
 	if new_action == action:
 		return
+	if fighter and action in ["attack_player", "fight_foe"]:  # out of it: somebody else's turn
+		fighter.let_go(_player() if action == "attack_player" else foe)
+		fighter.left_in_chain = 0
 	action = new_action
 	# Group "enemy" = hostile right now; other characters sense it as danger or a fight.
 	if action == "attack_player" and not sparring:
@@ -1411,23 +1435,7 @@ func _act() -> Vector3:
 				_face(_flat(to - global_position))
 				return _toward(to) * speed * (0.5 if _holding else 1.0)
 		"attack_player":
-			_face(to_player)
-			if _can_shoot(player, to_player.length()):
-				_attack_kind = "shot"
-				_windup_left = float(Combat.cfg().npc.gun.aim)
-				_material.albedo_color = HEAVY_COLOR
-				if _rig:
-					_rig.once("pistol_idle_aim", _windup_left)
-				return Vector3.ZERO
-			if to_player.length() > _reach():
-				return _toward(player.global_position) * speed
-			if _cooldown_left == 0.0:
-				_attack_kind = "punch" if sparring else Social.attack_kind(_stats.traits, _stats, randf())
-				if _attack_kind == "punch" and not sparring and randf() < float(Combat.rank(power).heavy):
-					_attack_kind = "heavy"
-				_windup_left = float(_stats.attack_windup) * (float(Combat.cfg().heavy.enemy_windup) if _attack_kind == "heavy" else 1.0)
-				_material.albedo_color = WINDUP_COLOR if _attack_kind == "punch" else HEAVY_COLOR  # yellow: parry it; red: get out of the way
-				_strike(_windup_left + 0.25, _attack_kind)  # the slow wind-back IS the warning: dodge before it lands
+			return _fighter().act(player, get_physics_process_delta_time())
 		"approach":
 			_face(to_player)
 			if to_player.length() > 2.5:
@@ -1450,7 +1458,7 @@ func _act() -> Vector3:
 			if to_player.length() < room:
 				return -to_player.normalized() * speed * 0.45
 		"block":
-			_face(to_player)
+			_face_softly(to_player)
 		"run_errand":
 			if has_meta("errand") and is_instance_valid(get_meta("errand")):
 				var to_them := _flat(get_meta("errand").global_position - global_position)
@@ -1459,15 +1467,7 @@ func _act() -> Vector3:
 					return _toward(get_meta("errand").global_position) * speed
 		"fight_foe":
 			if is_instance_valid(foe):
-				var to_foe := _flat(foe.global_position - global_position)
-				_face(to_foe)
-				if to_foe.length() > _reach():
-					return _toward(foe.global_position) * speed
-				if _cooldown_left == 0.0:
-					_swing_at = foe
-					_attack_kind = "foe"
-					_windup_left = float(_stats.attack_windup)
-					_strike(_windup_left + 0.25, "foe")
+				return _fighter().act(foe, get_physics_process_delta_time())
 		"follow":
 			_face(to_player)
 			if to_player.length() > 3.0:
@@ -1535,22 +1535,61 @@ func _own_business(speed: float) -> Vector3:
 	return Vector3.ZERO
 
 
-## A blow the body shows: each one different, by what they hold and how hard it is meant.
 var _blows := 0
 
 
-func _strike(seconds: float, kind: String) -> void:
-	if _rig == null:
-		return
+func _fighter() -> Fighter:
+	if fighter == null:
+		fighter = Fighter.new(self)
+	return fighter
+
+
+## A blow begins: the body winds back and brings it down exactly when it lands, and a glint on the blade or the fist says
+## what it is: gold = parry it, red = get out of the way.
+func _begin_blow(clip: String, wind: float, red: bool) -> void:
 	_blows += 1
-	var clips: Array
+	if _rig == null:
+		_material.albedo_color = HEAVY_COLOR if red else WINDUP_COLOR
+		return
+	_rig.blow(clip, wind)
+	var hand: Node3D = _rig.body.HandNode(true)
+	Glint.at(hand, Glint.RED if red else Glint.GOLD, Vector3(0, 0.55 if _blade() != {} else 0.05, 0), 0.30 if red else 0.22)
+	if red:
+		Sfx.at(self, ["knifeSlice"], -14.0, 0.55)
 	if _blade() != {}:
-		clips = ["two_handed_overhead_slam", "sword_attack"] if kind == "heavy" else ["sword_regular_a", "sword_regular_b", "sword_regular_c"]
+		get_tree().create_timer(maxf(wind - 0.16, 0.01), false, true).timeout.connect(_streak)
+
+
+func _streak() -> void:
+	if _windup_left > 0.0 and _model:
+		preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), 0.30)
+
+
+## Takes aim at somebody (a red one: a guard is no use against lead).
+func aim_at(target: Node3D) -> void:
+	_attack_kind = "shot"
+	_swing_at = target
+	_windup_left = float(Combat.cfg().npc.gun.aim)
+	if _rig:
+		_rig.once("pistol_idle_aim", _windup_left)
+		Glint.at(_rig.body.HandNode(true), Glint.RED, Vector3(0, 0, 0.25), 0.4)
 	else:
-		clips = ["kick_side", "kick_roundhouse"] if kind in ["heavy", "knockdown"] else (["melee_hook"] if kind == "grab" else ["punch_jab", "punch_cross", "melee_hook"])
-	_rig.once(clips[posmod(hash(str(name)) + _blows, clips.size())], seconds)
-	if _blade() != {}:
-		preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), seconds * 0.8)
+		_material.albedo_color = HEAVY_COLOR
+
+
+## A word shouted in a fight (data/combat.json "words"), not too often.
+var _shout_wait := 0.0
+
+
+func shout(kind: String) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _shout_wait or sparring or knocked_out:
+		return
+	var words: Array = Fighter.cfg().words.get(kind, [])
+	if words.is_empty() or randf() > 0.55:
+		return
+	_shout_wait = now + randf_range(5.0, 11.0)
+	say_line(str(words[randi() % words.size()]), 1.8, false)
 
 
 func _finish_attack() -> void:
@@ -1561,15 +1600,21 @@ func _finish_attack() -> void:
 		tween.tween_property(_fist, "position:z", -1.0, 0.06)
 		tween.tween_property(_fist, "position:z", -0.45, 0.15)
 	var player := _player()
-	if _attack_kind == "foe":  # one of them hits another
-		if is_instance_valid(_swing_at) and not _swing_at.knocked_out and _flat(_swing_at.global_position - global_position).length() <= _reach() + 0.4:
-			var blow := float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)
-			_swing_at.take_hit(maxi(1, int(round(blow * Order.fight_factor(power, _swing_at.power)))), global_position, _stats.attack_knockback, str(name))
-	elif _attack_kind == "shot":
-		_fire(player)
-	elif _flat(player.global_position - global_position).length() <= _reach():
+	var hit := false
+	var blow_at := _swing_at if is_instance_valid(_swing_at) else player
+	var to_them := _flat(blow_at.global_position - global_position)
+	var before_them := to_them.length() < 0.7 or (-global_basis.z).dot(to_them.normalized()) > 0.25  # (step round them and the blow goes by)
+	if _attack_kind == "shot":
+		_fire(blow_at)
+	elif blow_at != player:  # one of them hits another
+		if not blow_at.knocked_out and before_them and to_them.length() <= _reach() + 0.5:
+			var red := _attack_kind in ["heavy", "shove", "knockdown"]
+			var blow := (float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult
+			hit = blow_at.take_hit(maxi(1, int(round(blow * Order.fight_factor(power, blow_at.power)))), global_position, float(_stats.attack_knockback) * (2.2 if _attack_kind == "shove" else (1.4 if red else 0.5)), str(name), red)
+	elif before_them and _flat(player.global_position - global_position).length() <= _reach() + 0.25:
 		_size_up()
-		var damage := int(round(float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)))
+		var damage := int(round((float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult))
+		hit = true
 		match _attack_kind:
 			"grab":
 				player.grab(self)
@@ -1578,9 +1623,15 @@ func _finish_attack() -> void:
 					player.knock_down()
 			"heavy":
 				player.take_hit(int(round(damage * float(Combat.cfg().heavy.enemy_damage))), global_position, _stats.attack_knockback * 1.5, self, true)
+			"shove":
+				player.take_hit(damage, global_position, _stats.attack_knockback * 2.4, self, true)
 			_:
-				player.take_hit(damage, global_position, _stats.attack_knockback, self)
+				hit = player.take_hit(damage, global_position, float(_stats.attack_knockback) * 0.6, self)
 	_attack_kind = "punch"
+	_blow_mult = 1.0
+	if fighter:
+		fighter.after(hit)
+	_swing_at = null
 
 
 ## The blade in their hand ({} = fists or a pistol).
@@ -1600,13 +1651,28 @@ func _can_shoot(player: Node3D, distance: float) -> bool:
 
 
 func _clear_shot(player: Node3D) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.4, player.global_position + Vector3.UP * 1.1, 1)
+	return _clear_line(global_position, player.global_position)
+
+
+## Nothing solid between somebody standing at `from` and somebody at `to`.
+func _clear_line(from: Vector3, to: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.4, to + Vector3.UP * 1.1, 1)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
 ## The aim is over: a dodge, a wall or distance saves you.
-func _fire(player: Node3D) -> void:
+func _fire(target: Node3D) -> void:
 	var gun: Dictionary = Combat.cfg().npc.gun
+	var player := _player()
+	if target != player:  # at one of their own quarrels
+		_gun_wait = float(gun.reload)
+		player.shot_effect(global_position + Vector3.UP * 1.4, target.global_position + Vector3.UP * 1.1)
+		Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)
+		if _rig:
+			_rig.once("pistol_fire", 0.5)
+		if not target.knocked_out and global_position.distance_to(target.global_position) <= float(gun.range) and _clear_shot(target):
+			target.take_hit(int(round(float(gun.damage) * Order.fight_factor(power, target.power))), global_position, 3.0, str(name), true)
+		return
 	_gun_wait = float(gun.reload)
 	_face(_flat(player.global_position - global_position))
 	_size_up()

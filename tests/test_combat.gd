@@ -88,3 +88,5 @@ func _press(action: StringName) -> void:
 	Input.action_press(action)
 	await wait(2)
 	Input.action_release(action)
+	if action == &"attack":
+		await wait(9)  # (the blow lands a moment after the press)

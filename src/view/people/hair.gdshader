@@ -1,78 +1,83 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque, specular_schlick_ggx;
-// Hair and beards (src/bridge/PersonBridge.cs). Long hair: strands cut out of a picture that holds only their shape (R
-// strands, G locks, B root to tip, A cover). Close-cropped beards: layers of fur over the skin (UV.x = centimetres + 64 x
-// the layer, COLOR.a = how long it grows there), each pixel asking whether a hair stands there. The colour is the
-// person's. Lashes and brows are fringe.gdshader.
+render_mode cull_disabled, depth_draw_opaque;
+// Hair and beards (src/bridge/PersonBridge.cs; tools/people/bake_hair.py, bake_beards.py): strips that wear pictures of
+// locks (R a hair's own shade, G how deep it lies in the lock, B root to tip, A cover). Which picture = the whole part of
+// UV.x. Light runs along a hair, not across a surface: two soft gleams that slide along the locks as the head or the sun
+// moves, the second one in the hair's own colour (Marschner, the cheap way), and light comes through from behind.
+// It stirs in the air on the person (blow, Motion.cs) by its tips. Lashes and brows are fringe.gdshader.
 
 uniform sampler2DArray strands : filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float layers = 10.0;
+global uniform sampler2D air_noise : repeat_enable, filter_linear;
 global uniform float wetness;
 instance uniform vec4 hair_tone : source_color, instance_index(2) = vec4(0.12, 0.08, 0.05, 1.0);  // a = grey (0..1)
 instance uniform vec4 marks : instance_index(1) = vec4(0.0, 0.0, 0.0, 0.0);
+instance uniform vec4 blow : instance_index(6) = vec4(0.0, 0.0, 0.0, 0.0);
 
 varying flat float what;
-varying float long_here;
+varying flat float lane;
+varying vec3 along;   // which way the hairs run (view space)
+varying vec3 own;     // shade of this hair, depth in the lock, wet
+varying vec3 dye;
 
 void vertex() {
-	what = floor(CUSTOM0.x * 255.0 + 0.5);
-	long_here = COLOR.a;
-}
-
-vec3 dice(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	q += dot(q, q.yxz + 33.33);
-	return fract((q.xxy + q.yzz) * q.zyx);
+	what = floor(UV.x);
+	lane = floor(fract(UV.x) * 8.0);
+	float tip = clamp(1.0 - UV.y, 0.0, 1.0);
+	tip = UV.y;
+	float speed = length(blow.xyz);
+	if (speed > 0.3) {
+		vec3 dir = blow.xyz / speed;
+		float hard = clamp(speed / 12.0, 0.0, 1.2);
+		float r = textureLod(air_noise, vec2((dot(VERTEX, dir) * 14.0 - blow.w) / 16.0, VERTEX.y * 1.7 + lane * 0.13), 0.0).b * 2.0 - 1.0;
+		float q = textureLod(air_noise, vec2(blow.w / 16.0 + lane * 0.21, VERTEX.x * 3.0), 0.0).a * 2.0 - 1.0;
+		VERTEX += (dir * (0.35 + 0.65 * r) + NORMAL * q * 0.5) * hard * tip * tip * 0.010;
+	}
 }
 
 void fragment() {
-	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;  // both sides of a lock are lit as the outside of the head is
-	vec3 c = max(hair_tone.rgb, vec3(0.026, 0.021, 0.018));  // (the blackest hair still shows its shape in the sun)
+	vec4 t = texture(strands, vec3(fract(UV.x), UV.y, what));
+	float d = length(VERTEX);
+	float cover = t.a * (1.0 + clamp((d - 2.5) * 0.07, 0.0, 1.4));  // (far away thin hairs would drop out of the picture: they count for more)
+	float cut = 0.40;
+	if (cover < cut) { discard; }
+	vec3 base = max(hair_tone.rgb, vec3(0.020, 0.016, 0.014));
 	float wet = clamp(max(marks.y, wetness * 0.7), 0.0, 1.0);
-	float strand;
-	float bright;
-	float cover;
-	float open;
-	if (UV.x > 32.0) {
-		float layer = floor(UV.x / 64.0);
-		float f = layer / layers;
-		vec2 cm = vec2(UV.x - layer * 64.0, UV.y);
-		vec2 foot = fwidth(UV * vec2(1.0, 1.0));
-		float px = max(max(foot.x, foot.y), 1e-5);
-		if (px > 8.0) { px = 0.05; }  // (the seam between two layers)
-		float cell = max(0.052, px * 1.7);  // a hair is never finer than the screen can draw
-		cover = 0.0;
-		strand = 0.5;
-		for (int g = 0; g < 2; g++) {
-			vec2 q = cm / cell + vec2(0.5, 0.31) * float(g);
-			vec2 id = floor(q);
-			vec3 h = dice(id + float(g) * 71.7);
-			float len = long_here * (0.52 + 0.58 * h.z);
-			vec2 at = (h.xy - 0.5) * 0.62 + (h.yz - 0.5) * f * 0.7;
-			float thick = 0.42 * (1.0 - 0.62 * f / max(len, 0.05));
-			if (len > f && length(fract(q) - 0.5 - at) < thick) {
-				cover = 1.0;
-				strand = h.x;
-			}
-		}
-		open = clamp(0.25 + 0.95 * f / max(long_here, 0.1), 0.0, 1.0);
-		bright = (0.55 + 0.75 * strand) * (0.45 + 0.75 * open);
-	} else {
-		vec4 t = texture(strands, vec3(UV, what));
-		strand = fract(sin(floor(UV.x * 56.0) * 12.9898 + what * 3.1) * 43758.5453);
-		bright = (0.34 + 1.10 * t.r) * (0.60 + 0.85 * t.g);
-		open = t.g;
-		cover = t.a * (1.0 + clamp((length(VERTEX) - 2.0) * 0.06, 0.0, 0.9));  // far away thin locks would vanish: they thicken
-	}
-	c = mix(c, vec3(0.40, 0.385, 0.36), smoothstep(0.0, 0.55, hair_tone.a * 1.5 - strand * 0.9) * step(0.02, hair_tone.a));  // it goes grey a hair at a time
-	ALBEDO = c * bright * mix(1.0, 0.55, wet);
-	ALPHA = cover;
-	ALPHA_SCISSOR_THRESHOLD = 0.42;
-	ROUGHNESS = mix(0.56, 0.28, wet);
-	SPECULAR = 0.34;
-	ANISOTROPY = 0.6;
-	ANISOTROPY_FLOW = vec2(0.0, 1.0);
-	BACKLIGHT = hair_tone.rgb * 0.30;
-	AO = 0.45 + 0.55 * open;
-	AO_LIGHT_AFFECT = 0.3;
+	float grey = smoothstep(0.0, 0.5, hair_tone.a * 1.5 - t.r * 0.95) * step(0.02, hair_tone.a);
+	vec3 c = mix(base, vec3(0.36, 0.345, 0.32), grey);
+	float tip = t.b;
+	c *= mix(0.62, 1.42, t.r);                              // no two hairs alike
+	c = mix(c, c * vec3(1.18, 1.10, 1.0), tip * 0.5);        // the ends are bleached by sun and salt
+	c *= mix(1.0, 0.5, wet);
+	float deep = mix(0.30, 1.0, t.g) * mix(0.55, 1.0, smoothstep(0.0, 0.35, tip));  // dark between the locks and at the roots
+	ALBEDO = c * deep;
+	dye = c;
+	own = vec3(t.r, deep, wet);
+	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
+	NORMAL = n;
+	along = normalize(BINORMAL);
+	ROUGHNESS = mix(0.62, 0.30, wet);
+	SPECULAR = 0.25;
+	AO = deep;
+	AO_LIGHT_AFFECT = 0.0;
+}
+
+float gleam(vec3 t, vec3 h, float sharp) {
+	float th = dot(t, h);
+	return smoothstep(-1.0, 0.0, th) * pow(max(1.0 - th * th, 0.0), sharp);
+}
+
+void light() {
+	float nl = dot(NORMAL, LIGHT);
+	float soft = clamp(nl * 0.72 + 0.28, 0.0, 1.0);
+	float tl = dot(along, LIGHT);
+	float kaj = sqrt(max(1.0 - tl * tl, 0.0));
+	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 4.0) * 0.45 * own.y;     // the sun behind a head of hair
+	vec3 lit = LIGHT_COLOR * ATTENUATION;
+	DIFFUSE_LIGHT += lit * (soft * mix(0.55, 1.0, kaj) + through) / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float shift = (own.x - 0.5) * 0.22;
+	float a = gleam(normalize(along + NORMAL * (0.10 + shift)), h, mix(70.0, 160.0, own.z));
+	float b = gleam(normalize(along - NORMAL * (0.14 - shift)), h, mix(16.0, 40.0, own.z));
+	float seen = clamp(nl * 1.6 + 0.25, 0.0, 1.0) * own.y;
+	SPECULAR_LIGHT += lit * seen * (a * vec3(0.012) * (1.0 + own.z * 3.0) + b * (dye * 0.30 + 0.003));
 }

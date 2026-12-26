@@ -6,43 +6,28 @@ render_mode use_half_res_pass;
 // in its light (bright rims, grey bellies). Thin streaks lie higher up. As many as the weather says (`cover`).
 // The clouds are drawn at half size and laid over the sky: soft things don't show it, and it costs a quarter.
 // The reflection/ambient pass skips them (the light of the sky doesn't flicker). No TIME in here: sky.gd moves them
-// (`moved`), so a turning wind doesn't throw them across the sky and the mirrored sky isn't redrawn every frame.
+// (the global `clouds`), so a turning wind doesn't throw them across the sky and the mirrored sky isn't redrawn every frame.
 
 uniform vec3 sky_top_color : source_color = vec3(0.25, 0.5, 0.85);
 uniform vec3 sky_horizon_color : source_color = vec3(0.7, 0.85, 0.95);
 uniform vec3 ground_horizon_color : source_color = vec3(0.7, 0.85, 0.95);
 uniform vec3 ground_bottom_color : source_color = vec3(0.3, 0.35, 0.4);
 uniform vec3 cloud_color : source_color = vec3(1.0);
-uniform sampler2D cloud_tex : repeat_enable, filter_linear_mipmap;
-uniform float cover = 0.35;  // 0 clear .. 1 overcast
 uniform float night = 0.0;
-uniform vec2 moved = vec2(0.0);  // how far they have drifted (in cloud heights)
+uniform vec3 sky_far_color : source_color = vec3(0.7, 0.85, 0.95);  // the horizon with your back to the sun (mornings and evenings)
+uniform vec3 bounce_color = vec3(0.1);  // the light the ground (or the sea) under you throws back up
+uniform vec3 sun_to = vec3(0.0, 1.0, 0.0);  // toward the sun or the moon, and its light. (Not LIGHT0: a cloud over the sun
+uniform vec3 sun_light = vec3(1.0);         // dims the lamp many times a second, and every time the mirrored sky was redrawn)
+#include "res://src/view/clouds.gdshaderinc"
 
 const int STEPS = 12;
 const float THICK = 0.62;   // how tall they may grow (in cloud heights)
 
-// How much cloud there is at p (in cloud heights, seen from below), h = 0 the flat bottom .. 1 the highest tops.
-float cloud_at(vec2 p, float h, float lod) {
-	vec4 wide = textureLod(cloud_tex, p * 0.055, max(lod - 3.0, 0.0));
-	float closed = smoothstep(0.62, 0.9, cover);  // overcast: one grey sheet
-	float here = clamp((wide.r - (1.0 - cover)) * 2.4 + 0.14 + closed * 0.5, 0.0, 1.0);  // are there clouds in this part of the sky, and how big
-	if (here <= 0.0) {
-		return 0.0;
-	}
-	float heap = textureLod(cloud_tex, p * 0.19 + vec2(0.31, 0.77), max(lod - 1.0, 0.0)).g;
-	float tall = 0.3 + 0.7 * here;
-	float shape = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(tall * 0.35, tall, h));
-	float body = (heap + closed * 0.2 - (1.0 - here) * 0.76) * shape * 2.1;
-	if (body <= 0.0) {
-		return 0.0;
-	}
-	float curl = textureLod(cloud_tex, p * 0.62 + vec2(h * 0.21, h * 0.13), lod).b;
-	return clamp(body - (1.0 - curl) * mix(0.75, 0.45, here), 0.0, 1.0);
-}
-
-vec4 clouds(vec3 d, vec2 pixel) {
-	vec3 sun = LIGHT0_DIRECTION;
-	vec3 sun_col = LIGHT0_COLOR * LIGHT0_ENERGY * mix(1.0, 0.35, night);
+vec4 heaps(vec3 d, vec2 pixel) {
+	float cover = cloud_sun.z;
+	vec2 moved = clouds.xy + clouds.zw;
+	vec3 sun = sun_to;
+	vec3 sun_col = sun_light * mix(1.0, 0.35, night);
 	vec2 base = d.xz / (d.y + 0.05);  // (the earth curves away: the farthest are not endlessly far)
 	float away = length(base);
 	float thick = min(THICK, 1.7 / max(away, 0.01));  // toward the horizon you see them from the side: don't stride over them
@@ -90,24 +75,28 @@ vec4 clouds(vec3 d, vec2 pixel) {
 void sky() {
 	vec3 d = EYEDIR;
 	if (AT_HALF_RES_PASS) {
-		vec4 c = (AT_CUBEMAP_PASS || d.y <= 0.0) ? vec4(0.0) : clouds(d, FRAGCOORD.xy);
+		vec4 c = (AT_CUBEMAP_PASS || d.y <= 0.0) ? vec4(0.0) : heaps(d, FRAGCOORD.xy);
 		COLOR = c.rgb;
 		ALPHA = c.a;
 	} else {
 		vec3 col;
 		if (d.y >= 0.0) {
-			// pale and thick at the horizon, deep blue overhead
-			col = mix(sky_top_color, sky_horizon_color, pow(1.0 - d.y, 3.4));
+			// pale and thick at the horizon, deep blue overhead; with a low sun its colour lies on the sun's side
+			float side = dot(normalize(d.xz + vec2(1e-5)), normalize(sun_to.xz + vec2(1e-5))) * 0.5 + 0.5;
+			vec3 rim = mix(sky_far_color, sky_horizon_color, smoothstep(0.1, 0.95, side));
+			col = mix(sky_top_color, rim, pow(1.0 - d.y, mix(5.0, 3.4, smoothstep(0.1, 0.45, sun_to.y))));
+		} else if (AT_CUBEMAP_PASS) {
+			col = mix(sky_far_color * 0.5 + bounce_color * 0.5, bounce_color, clamp(-d.y * 3.0, 0.0, 1.0));  // what lights things from below
 		} else {
 			col = mix(ground_horizon_color, ground_bottom_color, clamp(-d.y * 4.0, 0.0, 1.0));
 		}
-		float toward = max(dot(d, LIGHT0_DIRECTION), 0.0);
-		vec3 sun_col = LIGHT0_COLOR * LIGHT0_ENERGY;
+		float toward = max(dot(d, sun_to), 0.0);
+		vec3 sun_col = sun_light;
 		// glow round the sun, wide and warm when it stands low
-		float low = 1.0 - smoothstep(0.1, 0.5, LIGHT0_DIRECTION.y);
+		float low = 1.0 - smoothstep(0.1, 0.5, sun_to.y);
 		col += sun_col * (pow(toward, 5.0) * mix(0.05, 0.16, low) + pow(toward, 48.0) * 0.32) * (1.0 - night * 0.8);
 		if (AT_CUBEMAP_PASS) {
-			col = mix(col, vec3(dot(col, vec3(0.33))), cover * 0.35 * step(0.0, d.y));  // (a clouded sky lights the land greyer)
+			col = mix(col, vec3(dot(col, vec3(0.33))), cloud_sun.z * 0.35 * step(0.0, d.y));  // (a clouded sky lights the land greyer)
 		} else {
 			vec4 c = HALF_RES_COLOR;
 			col += sun_col * smoothstep(0.99988, 0.99993, toward) * 7.0 * (1.0 - night) * step(0.0, d.y);  // the disc

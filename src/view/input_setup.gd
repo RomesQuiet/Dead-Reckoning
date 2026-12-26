@@ -19,7 +19,7 @@ func _enter_tree() -> void:
 	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
 	_add_key_action("attack", KEY_F)
 	_add_mouse_action("dodge", MOUSE_BUTTON_RIGHT)
-	_add_key_action("dodge", KEY_Q)  # trackpad-friendly alternative to right-click
+	_add_key_action("dodge", KEY_CTRL)  # (developer, 2026-12-26: parry on Q, dodge on Ctrl; in the water Ctrl dives)
 	_add_key_action("choice_1", KEY_1)  # dialogue answers
 	_add_key_action("choice_2", KEY_2)
 	_add_key_action("choice_3", KEY_3)
@@ -34,7 +34,7 @@ func _enter_tree() -> void:
 	_add_key_action("quick_save", KEY_F5)
 	_add_key_action("quick_load", KEY_F9)
 	_add_key_action("debug_overlay", KEY_F3)
-	_add_key_action("block", KEY_C)  # hold
+	_add_key_action("block", KEY_Q)  # just before a blow lands = a parry; hold = a guard
 	_add_key_action("special", KEY_R)
 	_add_key_action("heavy", KEY_V)  # ADR-008
 	_add_axis_action("heavy", JOY_AXIS_TRIGGER_RIGHT, 1.0)

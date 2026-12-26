@@ -21,6 +21,8 @@ const NavyPatrol := preload("res://src/view/navy_patrol.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const QuestWorld := preload("res://src/view/quest_world.gd")
+const Guide := preload("res://src/view/guide.gd")
+var guide := Guide.new()  ## the guided start: what a newcomer should do next, the sailing lesson
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
 const CREW_BOARD := 40.0  ## crew this close to the boat step aboard with you
@@ -800,11 +802,7 @@ func shipyard(yard_name: String) -> void:
 				continue
 			var c := Order.ship(id)
 			choices.append({"text": tr("Order a %s: %s coins, %d days.") % [tr(c.label), _money(float(c.price)), int(c.build_days)], "call": _order_ship.bind(yard_name, id)})
-	for kind: String in Order.cfg().upgrades:
-		var level := int(p.upgrades.get(kind, 0))
-		var price := Order.upgrade_price(kind, level)
-		if price > 0:
-			choices.append({"text": tr("%s, level %d: %s coins.") % [tr(Order.cfg().upgrades[kind].label), level + 1, _money(price)], "call": _upgrade.bind(yard_name, kind)})
+	choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": ship_screen})
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, node)
 
@@ -847,7 +845,7 @@ func buy_ready(sign: Node3D, id: String) -> void:
 	var boat := _boat_of(p)
 	var dock: Node3D = sign.get_parent()
 	if boat and boat.has_method("apply_class"):
-		boat.apply_class(id, p.upgrades)
+		boat.apply_class(id, p.upgrades, p.ship_style())
 		boat.global_position = Vector3(dock.get_meta("to").x, boat.global_position.y, dock.get_meta("to").z)
 		p.moor_at_dock(boat, dock)  # (it waits for you here)
 	SaveGame.say("The %s is yours, moored at this dock." % preload("res://src/sim/order.gd").ship(id).label)
@@ -889,7 +887,7 @@ func _take_ship(yard_name: String) -> void:
 	p.ship_order = {}
 	var boat := _boat_of(p)
 	if boat and boat.has_method("apply_class"):
-		boat.apply_class(p.ship_class, p.upgrades)
+		boat.apply_class(p.ship_class, p.upgrades, p.ship_style())
 	var y: Dictionary = gen.yards.get(yard_name, {})
 	y["for"] = "world"
 	y["start"] = -1e9  # the slipway is free: the yard starts its own next ship
@@ -897,21 +895,39 @@ func _take_ship(yard_name: String) -> void:
 	_box().close()
 
 
-func _upgrade(yard_name: String, kind: String) -> void:
+## Your ship on the yard's screen (src/view/menu/ship_screen.gd): paint, sails, figurehead, name, fittings. The world waits.
+func ship_screen() -> void:
 	var p := _player()
-	var Order := preload("res://src/sim/order.gd")
-	var price := Order.upgrade_price(kind, int(p.upgrades.get(kind, 0)))
-	if price < 0 or p.coins < price:
-		SaveGame.say(tr("You can't pay for that."))
-		shipyard(yard_name)
-		return
-	p.coins -= price
-	p.upgrades[kind] = int(p.upgrades.get(kind, 0)) + 1
-	var boat := _boat_of(p)
-	if boat and boat.has_method("apply_class"):
-		boat.apply_class(p.ship_class, p.upgrades)
-	SaveGame.say(tr("%s done.") % tr(Order.cfg().upgrades[kind].label))
-	shipyard(yard_name)
+	_box().close()
+	var layer := CanvasLayer.new()
+	layer.name = "ShipScreen"
+	layer.layer = 60
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().root.add_child(layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.005, 0.0, 0.66)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var screen: Control = load("res://src/view/menu/ship_screen.gd").new()
+	screen.name = "Screen"
+	screen.theme = get_tree().root.theme
+	layer.add_child(screen)
+	var gen := _gen()
+	screen.start(p, gen.flag_texture(p.flag_key()) if gen and p.flag_up else null)
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var close := func() -> void:
+		layer.queue_free()
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	screen.fitted.connect(p.refit_boat)
+	screen.cancelled.connect(close)
+	screen.done.connect(func(look: Dictionary) -> void:
+		p.coins -= screen.cost()
+		p.ship_look = look
+		p.refit_boat()
+		p.gain_xp("trade")
+		close.call())
 
 
 var _hailed: Node3D  ## the ship you are talking to: its replies float over it
@@ -1576,6 +1592,8 @@ func log_text() -> String:
 				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"wanted":
 				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
+			"mail":
+				what = tr("Sail the mail to %s, before it is late") % a.island
 			"visit", "crew", "return":  # quest chain steps: their own words
 				what = "%s: %s" % [tr(a.title), a.text]
 			"delivery":
@@ -1597,6 +1615,11 @@ func log_text() -> String:
 	if not wanted.is_empty():
 		t += "\n• " + tr("WANTED by") + " " + ", ".join(wanted)
 	return t
+
+
+func _ready() -> void:
+	guide.name = "Guide"
+	add_child(guide)
 
 
 func _process(delta: float) -> void:

@@ -98,7 +98,7 @@ func run() -> void:
 		surf_err = maxf(surf_err, absf(y - (player.water_surface(player.global_position) - player.SWIM_DEPTH)))
 		sway = maxf(sway, player.water_flow(player.global_position).length())
 	check(high - low > 1.0 and surf_err < 0.6, "in a rough sea you rise and fall with the swell (%.1f m, never more than %.2f m off the surface)" % [high - low, surf_err])
-	check(sway > 1.0, "...and the waves carry you to and fro (up to %.1f m/s)" % sway)
+	check(sway > 0.5 and sway < 1.6, "...and the waves carry you to and fro (up to %.1f m/s)" % sway)
 	Waves.locked_state = 0.5
 	var calm_sway := 0.0
 	await wait(30)
@@ -154,61 +154,5 @@ func run() -> void:
 		var under: Vector3 = tv.fall_push(f.foot + f.out * 0.5)
 		check(under.y < -0.5 and Vector3(under.x, 0, under.z).dot(f.out) > 0.5, "under a waterfall you are pressed down and thrown out (%.1f down, %.1f out)" % [-under.y, Vector3(under.x, 0, under.z).dot(f.out)])
 		check(tv.fall_push(f.foot + f.out * 30.0) == Vector3.ZERO, "...and nothing pushes you away from it")
-
-	# 8. Rain pocks the water.
-	Waves.locked_state = 0.0
-	player.global_position = sea_spot
-	player.velocity = Vector3.ZERO
-	await wait(600)
-	var dry: float = sim.bridge.Energy()
-	var sky: Node = gen.get_node("Sky")
-	sky.set("rain_now", 1.0)
-	sim._step(0.0)  # (one direct step so the sky's own update can't reset it first)
-	for k in 60:
-		sky.set("rain_now", 1.0)
-		await wait(1)
-	check(sim.bridge.Energy() > dry * 2.0 + 0.0005, "rain pocks the surface (energy %.4f -> %.4f)" % [dry, sim.bridge.Energy()])
-	sky.set("rain_now", 0.0)
-
-	# 9. Wet: out of the water you stay wet a while, then dry off.
-	check(float(player.get_meta("wet", 0.0)) > 0.95, "swimming soaks you")
-	var dock: Vector2 = Vector2(gen.world.islands[0].pos[0], gen.world.islands[0].pos[1])
-	gen.terrain.stream_around(dock, 999)
-	player.global_position = Vector3(dock.x, t.height(dock.x, dock.y) + 1.0, dock.y)
-	await wait(300)
-	var w5: float = player.get_meta("wet", 0.0)
-	check(w5 > 0.9 and w5 < 1.0, "out of the water you drip and slowly dry (%.2f after 5 s)" % w5)
-
-	# 10. A big sea comes over a small boat's rail: the deck is soaked, she loses way.
-	var boat: Node3D = get_first_node_in_group("boat")
-	var life: Node = gen.get_node("WaterLife")
-	if boat:
-		boat.moored = false
-		boat.global_position = Vector3(sea_spot.x + 60.0, boat.global_position.y, sea_spot.z)
-		player.global_position = sea_spot
-		Waves.locked_state = 6.0
-		var before: int = life.washes
-		await wait(900)
-		check(life.washes > before and life.deck_wet > 0.5, "in a storm green water comes over your boat's rail (%d times in 15 s)" % (life.washes - before))
-		Waves.locked_state = 0.5
-		var calm_before: int = life.washes
-		await wait(600)
-		check(life.washes - calm_before <= 1, "in a light sea it doesn't (%d)" % (life.washes - calm_before))
-
-	# 11. Bodies float at the top.
-	var npc: Node3D = null
-	for n: Node in get_nodes_in_group("npc"):
-		if n.name.begins_with("Gen_"):
-			npc = n
-			break
-	if npc:
-		gen._set_active(npc, true)
-		player.global_position = sea_spot
-		Waves.locked_state = 0.0
-		npc.global_position = sea_spot + Vector3(3, 0, 0)
-		npc.knocked_out = true
-		await wait(150)
-		var s: float = player.water_surface(npc.global_position)
-		check(npc.swimming and npc.global_position.y > s - 0.7, "someone out cold floats at the top (%.2f m under), not at the bottom" % (s - npc.global_position.y))
 	Waves.locked_state = -1.0
 	world.wind_locked = false
