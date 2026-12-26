@@ -27,6 +27,7 @@ No longer drawn since 2026-12-25 (files still in the repo, all CC0): Quaternius 
 | `assets/textures/baked/ground_*, surface_*` (list `tools/surfaces.json`), `leaves_*.png`, `tufts.png`, `wildflowers.png`, `assets/textures/people/fabric.webp` | https://polyhaven.com (textures and plants) | Poly Haven | CC0 1.0 | No (credit Poly Haven anyway) | 2026-12-25 |
 | `assets/textures/people/hair.webp` + all hair, brows, lashes and beards in `people.bin` (cards of strands) | made by `tools/people/bake_hair.py`, `hair_cards.py`, `bake_beards.py` (2026-12-26: replaces the hair shapes that came with MakeHuman) | project | own work | No | 2026-12-26 |
 | Ships (hull, rig, guns, carving) | built in code: `csharp/Sim/Shipwright.cs`, `src/view/ship_model.gd` | project | own work | No | 2026-12-26 |
+| Fountains, wells, benches, stall roofs, boards, lamp posts | built in code: `src/view/street_props.gd` | project | own work | No | 2026-12-26 |
 | `assets/ui/baroque/*` (carved and gilded frames, damask) | made by `tools/ui/baroque.py` (relief + Blender) | project | own work | No | 2026-12-26 |
 | `assets/textures/baked/clouds.png` | made by `tools/clouds.py` (noise) | project | own work | No | 2026-12-25 |
 | `assets/textures/{Gravel043,Ground054,Grass001,Rock058,Planks037A,Plaster007}.jpg` (1K colour maps only) | https://ambientcg.com (`https://ambientcg.com/get?file=<Id>_1K-JPG.zip`) | ambientCG | CC0 1.0 | No (credit ambientCG anyway) | 2026-12-04 |

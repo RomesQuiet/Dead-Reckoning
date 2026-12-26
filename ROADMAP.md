@@ -268,5 +268,8 @@ an Odyssey mercenary ladder), O5 full and deeper, O8 deeper (a pirate game), O10
 - W6 Light and water that answer to the world: lee of islands, swell on rocks and posts, cloud shadows, window light ✅
 - W7 Play-test by the developer ⏳
 
+## Play-test fixes (developer, 2026-12-26, after 1.5.0; version 1.5.2-alpha)
+Built: long menus, boarding + solid ships, guide + boards + quests that answer, temperaments (people, captains), happenings, fight tuning, beards, clothes, street props, script speed. Done when the developer has played `docs/PLAYTEST_1.5.2.md` and says each is right.
+
 ## Stealth (developer, 2026-12-26: "after we will work on stealth")
 - Next. Not planned yet: ask the developer what they want first. Already there to build on: who sees whom (`character.sees`), witnesses and word that travels, `attention.gd` (looks, startles, alarm), night and lamps.

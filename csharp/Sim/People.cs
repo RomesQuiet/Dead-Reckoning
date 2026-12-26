@@ -49,8 +49,31 @@ namespace Sim
             }
             for (int i = 0; i < Count; i++) host[i] = by[of[Weld[i]]]; return host;
         }
+        internal int[] From, Near;  // the same as Beside, in one row
         internal int[][] Beside;  // which points of the cloth hang on which (by welded point)
-        internal void Sewing()
+        /// <summary>Round the neck each point of a collar hung on its own nearest bit of skin, some on the neck, some on the
+        /// shoulder: as soon as somebody moved, the edge tore into spikes (2026-12-26). Neighbours share their bones there now.</summary>
+        void Supple(string[] bones)
+        {
+            var used = new List<int>(); var slot = new int[256]; Array.Fill(slot, -1); for (int i = 0; i < Count * 4; i++) if (Share[i] > 0 && slot[Bones[i]] < 0) { slot[Bones[i]] = used.Count; used.Add(Bones[i]); }
+            int B = used.Count; var w = new float[Welds * B]; var soft = new float[Welds]; bool Neck(int b) => bones[b].StartsWith("neck") || bones[b] == "Head";
+            for (int g = 0; g < Welds; g++) for (int k = 0; k < 4; k++) { int i = One[g] * 4 + k; if (Share[i] == 0) continue; w[g * B + slot[Bones[i]]] += Share[i] / 255f; if (Neck(Bones[i])) soft[g] = 1f; }
+            for (int n = 0; n < 5; n++) { var next = (float[])soft.Clone(); for (int g = 0; g < Welds; g++) for (int q = From[g]; q < From[g + 1]; q++) next[g] = MathF.Max(next[g], soft[Near[q]] - 0.17f); soft = next; }
+            for (int n = 0; n < 16; n++)
+            {
+                var next = (float[])w.Clone();
+                for (int g = 0; g < Welds; g++) { int a = From[g], b = From[g + 1]; if (soft[g] <= 0f || a == b) continue; for (int k = 0; k < B; k++) { float m = 0f; for (int q = a; q < b; q++) m += w[Near[q] * B + k]; next[g * B + k] = w[g * B + k] + (m / (b - a) - w[g * B + k]) * 0.7f * soft[g]; } }
+                w = next;
+            }
+            for (int i = 0; i < Count; i++)
+            {
+                int g = Weld[i]; if (soft[g] <= 0f) continue; float all = 0f; Span<int> top = stackalloc int[4]; Span<float> much = stackalloc float[4]; much.Clear();
+                for (int k = 0; k < B; k++) { float m = w[g * B + k]; for (int t = 0; t < 4; t++) if (m > much[t]) { for (int u = 3; u > t; u--) { much[u] = much[u - 1]; top[u] = top[u - 1]; } much[t] = m; top[t] = k; break; } }
+                for (int t = 0; t < 4; t++) all += much[t]; int left = 255; for (int t = 3; t >= 0; t--) { int q = t == 0 ? left : (int)(much[t] / all * 255f); left -= q; Bones[i * 4 + t] = (byte)used[much[t] > 0f ? top[t] : top[0]]; Share[i * 4 + t] = (byte)q; }
+            }
+        }
+
+        internal void Sewing(string[] bones = null)
         {
             lock (this)
             {
@@ -69,11 +92,12 @@ namespace Sim
                 static Vector3 Unit(Vector3 v) => v / MathF.Max(v.Length(), 1e-9f);
                 var next = new HashSet<int>[Welds]; for (int i = 0; i + 2 < Tris.Length; i += 3) for (int k = 0; k < 3; k++) { int u = Weld[Tris[i + k]], v = Weld[Tris[i + (k + 1) % 3]]; if (u == v) continue; (next[u] ??= new HashSet<int>()).Add(v); (next[v] ??= new HashSet<int>()).Add(u); }
                 Beside = new int[Welds][]; for (int i = 0; i < Welds; i++) Beside[i] = next[i] == null ? Array.Empty<int>() : System.Linq.Enumerable.ToArray(next[i]);
-                Host = Sewn();
-                Seam = Near(one.Values, e => e.n > 1 && e.split && Straight(Weld[e.a]) && Straight(Weld[e.b])); Hem = Near(one.Values, e => e.n == 1);
+                From = new int[Welds + 1]; for (int i = 0; i < Welds; i++) From[i + 1] = From[i] + Beside[i].Length; Near = new int[From[Welds]]; for (int i = 0; i < Welds; i++) Beside[i].CopyTo(Near, From[i]);
+                Host = Sewn(); if (Layer >= 1 && Layer <= 4 && bones != null) Supple(bones);
+                Seam = Along(one.Values, e => e.n > 1 && e.split && Straight(Weld[e.a]) && Straight(Weld[e.b])); Hem = Along(one.Values, e => e.n == 1);
             }
         }
-        float[] Near(IEnumerable<(int n, int a, int b, bool split)> edges, Func<(int n, int a, int b, bool split), bool> want)
+        float[] Along(IEnumerable<(int n, int a, int b, bool split)> edges, Func<(int n, int a, int b, bool split), bool> want)
         {
             var cells = new Dictionary<(int, int, int), List<(Vector3, Vector3)>>();
             (int, int, int) At(Vector3 p) => ((int)MathF.Floor(p.X / REACH), (int)MathF.Floor(p.Y / REACH), (int)MathF.Floor(p.Z / REACH));
@@ -267,7 +291,7 @@ namespace Sim
                         var at = v[a] * wa + v[b] * wb + v[c] * wc; var up = PeopleData.Unit(dir[a] * wa + dir[b] * wb + dir[c] * wc); float off = Vector3.Dot(pos[i] - at, up), flat = 0.004f + 0.0025f * p.Layer;
                         if (off > flat) pos[i] -= up * ((off - flat) * press[i]);
                     }
-                p.Sewing(); if (p.Layer < 4) Settle(d, p, pos, v, dir); var was = Follow(p, move, changed); cut.Add((p, w, pos, gone, Layered(d, p, pos, v, dir, thick, gone, press)));
+                p.Sewing(d.Bones); if (p.Layer < 4) Settle(d, p, pos, v, dir); var was = Follow(p, move, changed); cut.Add((p, w, pos, gone, Layered(d, p, pos, v, dir, thick, gone, press)));
                 Hang(d, p, pos, joints, hang);
                 for (int i = 0; i < p.Count; i++)
                 {
@@ -395,17 +419,21 @@ namespace Sim
         static void Ease(PeoplePiece p, Vector3[] pos, Vector3[] push, bool must = true)
         {
             var all = new Vector3[p.Welds]; for (int i = 0; i < p.Count; i++) { int w = p.Weld[i]; if (push[i].LengthSquared() > all[w].LengthSquared()) all[w] = push[i]; }
-            var least = (Vector3[])all.Clone();
-            for (int n = 0; n < (must ? 6 : 14); n++)
+            var least = must ? (Vector3[])all.Clone() : null;
+            // only where something moves, and round it: most of a garment stays as it is
+            int[] from = p.From, near = p.Near; var mark = new bool[p.Welds]; var on = new List<int>(p.Welds); for (int w = 0; w < p.Welds; w++) if (all[w] != Vector3.Zero) { mark[w] = true; on.Add(w); }
+            var next = new Vector3[p.Welds]; int rounds = must ? 5 : 9;
+            for (int n = 0; n < rounds; n++)
             {
-                var next = new Vector3[p.Welds];
-                for (int w = 0; w < p.Welds; w++)
+                for (int k = 0, m0 = on.Count; k < m0; k++) for (int q = from[on[k]]; q < from[on[k] + 1]; q++) if (!mark[near[q]]) { mark[near[q]] = true; on.Add(near[q]); }
+                foreach (int w in on)
                 {
-                    var l = p.Beside[w]; if (l.Length == 0) { next[w] = all[w]; continue; }
-                    var m = Vector3.Zero; foreach (int o in l) m += all[o]; m /= l.Length; m = m * 0.6f + all[w] * 0.4f; float need = least[w].Length(), has = m.Length();
-                    next[w] = !must ? m : need > has && has > 1e-6f ? m * (need / has) : need > has ? least[w] : m;
+                    int a = from[w], b = from[w + 1]; if (a == b) { next[w] = all[w]; continue; }
+                    var m = Vector3.Zero; for (int q = a; q < b; q++) m += all[near[q]]; m = m * (0.6f / (b - a)) + all[w] * 0.4f;
+                    if (must) { float need = least[w].LengthSquared(); if (need > 0f) { float has = m.LengthSquared(); if (need > has) m = has > 1e-12f ? m * MathF.Sqrt(need / has) : least[w]; } }
+                    next[w] = m;
                 }
-                all = next;
+                (all, next) = (next, all);
             }
             for (int i = 0; i < p.Count; i++) pos[i] += all[p.Weld[i]];
         }
