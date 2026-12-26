@@ -42,25 +42,65 @@ func _build() -> void:
 	_main = Control.new()
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)
-	var v := MenuUI.panel(_main, "Dead Reckoning")  # the title: a name, never translated
+	_main.add_child(_night())
+	var v := VBoxContainer.new()  # no box: the name under a carved cartouche, the choices below it, over the evening sea
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 12)
+	_main.add_child(v)
+	var crest := TextureRect.new()
+	crest.texture = MenuUI.Ui.Gilt.tex("crest")
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	crest.custom_minimum_size = Vector2(0, 170)
+	v.add_child(crest)
+	var name_label := Label.new()  # the title: a name, never translated
+	name_label.text = "Dead Reckoning"
+	name_label.uppercase = true
+	name_label.theme_type_variation = "Title"
+	name_label.add_theme_font_size_override("font_size", 92)
+	name_label.add_theme_constant_override("shadow_outline_size", 14)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(name_label)
 	var sub := Label.new()
 	sub.text = tr("An open sea that remembers you")
-	sub.theme_type_variation = "Tag"
+	sub.add_theme_font_size_override("font_size", 25)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
-	preload("res://src/view/ui_theme.gd").tag(_main)
+	MenuUI.flourish(v, 620.0)
+	MenuUI.Ui.tag(_main)
 	if SaveGame.latest_slot() != "":
-		MenuUI.button(v, tr("Continue"), continue_game).grab_focus.call_deferred()
-	if SaveGame.latest_slot() != "":
-		MenuUI.button(v, tr("Load game"), func() -> void:
+		MenuUI.plate(v, tr("Continue"), continue_game).grab_focus.call_deferred()
+		MenuUI.plate(v, tr("Load game"), func() -> void:
 			SaveGame.open_load_list(self, func(path: String) -> void:
 				SaveGame.continue_path = path
 				continue_game()))
-	var new_button := MenuUI.button(v, tr("New game"), _show_new_world)
+	var new_button := MenuUI.plate(v, tr("New game"), _show_new_world)
 	if SaveGame.latest_slot() == "":
 		new_button.grab_focus.call_deferred()  # keyboard/controller can start without a mouse
-	MenuUI.button(v, tr("Settings"), _show_settings)
-	MenuUI.button(v, tr("Quit"), get_tree().quit)
+	MenuUI.plate(v, tr("Settings"), _show_settings)
+	MenuUI.plate(v, tr("Quit"), get_tree().quit)
+
+
+## The picture darkens behind the words and toward the corners.
+func _night() -> Control:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0.03, 0.01, 0.01, 0.62), Color(0.03, 0.01, 0.01, 0.34), Color(0.02, 0.0, 0.0, 0.8)])
+	var x := GradientTexture2D.new()
+	x.gradient = g
+	x.fill = GradientTexture2D.FILL_RADIAL
+	x.fill_from = Vector2(0.5, 0.5)
+	x.fill_to = Vector2(1.12, 0.5)
+	x.width = 128
+	x.height = 128
+	var r := TextureRect.new()
+	r.texture = x
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
 
 
 func new_game() -> void:
@@ -83,11 +123,7 @@ func _show_new_world() -> void:
 	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_settings)
 	var page := MenuUI.sheet(_settings, 300)  # (a page with a scroll area: it grows with every new world setting)
-	var title := Label.new()
-	title.text = tr("New world")
-	title.theme_type_variation = "Title"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	page.add_child(title)
+	MenuUI.heading(page, tr("New world"))
 	var v := MenuUI.scroll_area(page)
 	var l := Label.new()
 	l.text = tr("These shape how your world lives. They stay with it: change them later only if you mean to.")
@@ -118,8 +154,12 @@ func _show_new_world() -> void:
 	change.name = "ChooseLooks"
 	change.custom_minimum_size = Vector2(220, 0)
 	MenuUI.world_rows(v, tr, false)
-	MenuUI.button(page, tr("Start"), new_game).grab_focus.call_deferred()
-	MenuUI.button(page, tr("Back"), _build)
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 24)
+	page.add_child(foot)
+	MenuUI.plate(foot, tr("Back"), _build, 260.0)
+	MenuUI.plate(foot, tr("Start"), new_game, 260.0).grab_focus.call_deferred()
 
 
 const Looks := preload("res://src/view/people/looks.gd")

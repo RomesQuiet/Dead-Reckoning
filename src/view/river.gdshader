@@ -96,7 +96,7 @@ void fragment() {
 
 	vec4 c = mix(shallow_color, deep_color, 1.0 - exp(-depth * 0.9));
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	c.rgb = mix(c.rgb, sky_color, fresnel * 0.6);
+	c.rgb *= 1.0 - fresnel * 0.8;  // (the sky and the banks are mirrored by the engine: SPECULAR below)
 	vec2 bend = n.xz * 0.05 * clamp(depth * 0.8, 0.0, 1.0);
 	vec3 under = textureLod(screen_tex, clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999)), 0.0).rgb;
 	float clear = exp(-depth * 1.1) * 0.8;  // shallow: you see the bed
@@ -119,5 +119,5 @@ void fragment() {
 	EMISSION = vec3(0.0);
 	ALPHA = clamp(smoothstep(0.0, 0.08, depth) + foam, 0.0, 1.0);  // it thins to nothing where the bed comes up to the surface  // it thins to nothing where the bed comes up to the surface
 	ROUGHNESS = mix(0.08, 0.85, foam);
-	SPECULAR = 0.7;
+	SPECULAR = 0.5 * (1.0 - foam);
 }

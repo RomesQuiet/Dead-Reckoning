@@ -4,22 +4,84 @@ extends RefCounted
 const Sfx := preload("res://src/view/sfx.gd")
 
 
+const Ui := preload("res://src/view/ui_theme.gd")
+
+
+## A gilded page in the middle of the screen, its title under the cartouche; returns its column.
 static func panel(parent: Node, title: String) -> VBoxContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(center)
 	var box := PanelContainer.new()
+	var look := Ui.page(Vector2(84, 62))
+	look.crest = 96.0
+	box.add_theme_stylebox_override("panel", look)
 	center.add_child(box)
 	var v := VBoxContainer.new()
-	v.custom_minimum_size = Vector2(420, 0)
+	v.custom_minimum_size = Vector2(440, 0)
 	v.add_theme_constant_override("separation", 10)
 	box.add_child(v)
+	heading(v, title)
+	return v
+
+
+## A title in wide capitals with a carved flourish under it.
+static func heading(parent: Node, text: String) -> Label:
 	var label := Label.new()
-	label.text = title
+	label.text = text
+	label.uppercase = true
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.theme_type_variation = "Title"
-	v.add_child(label)
+	parent.add_child(label)
+	flourish(parent)
+	return label
+
+
+static func flourish(parent: Node, width := 460.0) -> void:
+	var t := TextureRect.new()
+	t.texture = Ui.Gilt.tex("divider")
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(0, width / 11.0)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+
+
+## A plain ebony part of a page; returns its column.
+static func card(parent: Node, title := "") -> VBoxContainer:
+	var box := PanelContainer.new()
+	box.theme_type_variation = "Card"
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	box.add_child(v)
+	if title != "":
+		var l := Label.new()
+		l.text = title
+		l.theme_type_variation = "Heading"
+		v.add_child(l)
 	return v
+
+
+## Columns of equal width.
+static func columns(parent: Node, n: int, gap := 14) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = n
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", gap)
+	g.add_theme_constant_override("v_separation", gap)
+	parent.add_child(g)
+	return g
+
+
+## The grand button with carved ends.
+static func plate(parent: Node, text: String, pressed: Callable, width := 340.0) -> Button:
+	var b := button(parent, text, pressed)
+	b.theme_type_variation = "Plate"
+	b.custom_minimum_size = Vector2(width, 54)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return b
 
 
 ## The first key bound to an action, as text ("Esc", "Q"...).
@@ -43,16 +105,19 @@ static func button(parent: Node, text: String, pressed: Callable) -> Button:
 const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
 
 
-## A parchment sheet filling `parent` (less `side_margin` left/right, 60 top/bottom); returns its column.
+## A gilded page filling `parent` (less `side_margin` left/right, 60 top/bottom); returns its column.
 static func sheet(parent: Control, side_margin: int) -> VBoxContainer:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side: String in ["left", "right"]:
 		margin.add_theme_constant_override("margin_" + side, side_margin)
 	for side: String in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 60)
+		margin.add_theme_constant_override("margin_" + side, 78 if side == "top" else 44)
 	parent.add_child(margin)
 	var page := PanelContainer.new()
+	var look := Ui.page(Vector2(66, 52))
+	look.crest = 88.0
+	page.add_theme_stylebox_override("panel", look)
 	margin.add_child(page)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
@@ -78,11 +143,7 @@ static func scroll_area(col: Control, separation: int = 12) -> VBoxContainer:
 ## title, category tabs (Q / E), the category's rows in a scroll area, Back. `pick(group)` reopens it on another
 ## category; `in_world` = a world is running (its own settings show under Game, a change asks first).
 static func settings_screen(col: VBoxContainer, translate: Callable, group: String, pick: Callable, back: Callable, in_world: bool) -> void:
-	var title := Label.new()
-	title.text = translate.call("Settings")
-	title.theme_type_variation = "Title"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
+	heading(col, translate.call("Settings"))
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 6)
@@ -94,21 +155,45 @@ static func settings_screen(col: VBoxContainer, translate: Callable, group: Stri
 		b.theme_type_variation = "TabActive" if g[0] == group else "TabButton"
 		b.focus_mode = Control.FOCUS_NONE
 	bar.add_child(_tag(key_name("tab_next")))
-	col.add_child(HSeparator.new())
-	var v := scroll_area(col)
+	var v := scroll_area(col, 4)
 	settings_rows(v, translate, group)
 	if group == "controls":
-		var l := Label.new()
-		l.text = translate.call("CONTROLS_TEXT")
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		v.add_child(l)
+		_controls(v, translate.call("CONTROLS_TEXT"))
 	if group == "game":
 		var note := _tag(translate.call("This world's own settings") if in_world else translate.call("Each world's own settings (simulation depth, crowds, talk choices) are chosen when you make a new world."))
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD
 		v.add_child(note)
 		if in_world:
 			world_rows(v, translate, true)  # a change asks first
-	button(col, translate.call("Back"), back).grab_focus.call_deferred()
+	plate(col, translate.call("Back"), back, 280.0).grab_focus.call_deferred()
+
+
+## The controls as cards: a line is a heading, the next its "key: what it does | key: ..." in two columns.
+static func _controls(parent: Node, text: String) -> void:
+	var into: VBoxContainer = null
+	for line: String in text.split("\n", false):
+		if not line.contains(" | "):
+			into = card(parent, line)
+			continue
+		if into == null:
+			into = card(parent)
+		var grid := columns(into, 2, 8)
+		for one: String in line.split(" | "):
+			var row := HBoxContainer.new()
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(row)
+			var k := Label.new()
+			k.text = one.get_slice(": ", 0)
+			k.custom_minimum_size = Vector2(190, 0)
+			k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			k.autowrap_mode = TextServer.AUTOWRAP_WORD
+			k.add_theme_color_override("font_color", Ui.BRASS_LIGHT)
+			row.add_child(k)
+			var what := Label.new()
+			what.text = one.substr(one.find(": ") + 2)
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			what.autowrap_mode = TextServer.AUTOWRAP_WORD
+			row.add_child(what)
 
 
 static func _tag(text: String) -> Label:
@@ -157,15 +242,31 @@ static func world_rows(parent: Node, translate: Callable, warn: bool) -> void:
 const WORLD_WARNING := "This setting belongs to this world. Changing it changes how the world is simulated from now on: it will live differently than it would have, and your experience of it will change. Change it anyway?"
 
 
-static func _option(parent: Node, label: String, names: Array, values: Array, key: String, warn: bool = false) -> void:
+static func _ruled(parent: Node) -> HBoxContainer:
+	var box := PanelContainer.new()
+	var line := StyleBoxFlat.new()
+	line.bg_color = Color(0, 0, 0, 0.16)
+	line.border_color = Color(Ui.BRASS, 0.35)
+	line.border_width_bottom = 1
+	line.set_content_margin_all(7)
+	line.content_margin_left = 16
+	line.content_margin_right = 12
+	box.add_theme_stylebox_override("panel", line)
+	parent.add_child(box)
 	var row := HBoxContainer.new()
-	parent.add_child(row)
+	box.add_child(row)
+	return row
+
+
+static func _option(parent: Node, label: String, names: Array, values: Array, key: String, warn: bool = false) -> void:
+	var row := _ruled(parent)
 	var l := Label.new()
 	l.text = label
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)
 	var o := OptionButton.new()
 	o.name = key
+	o.custom_minimum_size = Vector2(240, 0)
 	for n in names:
 		o.add_item(n)
 	o.selected = values.find(Settings.values[key])
@@ -191,15 +292,15 @@ static func _option(parent: Node, label: String, names: Array, values: Array, ke
 
 
 static func _slider(parent: Node, label: String, lo: float, hi: float, key: String) -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
+	var row := _ruled(parent)
 	var l := Label.new()
 	l.text = label
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)
 	var s := HSlider.new()
 	s.name = key
-	s.custom_minimum_size = Vector2(180, 0)
+	s.custom_minimum_size = Vector2(300, 34)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.min_value = lo
 	s.max_value = hi
 	s.step = (hi - lo) / 100.0

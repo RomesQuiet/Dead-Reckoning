@@ -61,6 +61,7 @@ for kind, rows in L.items():
             big = np.exp(np.fft.irfft2(f * low, s=(SIZE, SIZE)))[..., None]; lin = lin * (big.mean() / big) ** q["even"]
         if "mean" in q: lin = lin * (q["mean"] ** 2.2 / (lin * [.2126, .7152, .0722]).sum(-1).mean())
         lin = np.clip(lin * q.get("light", 1.0) ** 1.0, 0, 1); lo, hi = np.percentile(h, (1, 99)); h = np.clip((h - lo) / max(hi - lo, 1e-3), 0, 1)
+        h, ao = np.maximum(h, 3 / 255), np.maximum(ao, 3 / 255)  # (never 0: WebP drops the colour where alpha is 0, and the lowest spots turned into flat squares)
         A.append(np.concatenate([lin ** (1 / 2.2), h], -1)); N.append(np.concatenate([n[..., :2], r, ao], -1))
         print(kind, len(A) - 1, q["is"], "<-", q["from"], "mean", (A[-1][..., :3].mean((0, 1)) * 255).round().astype(int), flush=True)
     for name, X, quality in (("albedo", A, 90), ("nrao", N, 92)):

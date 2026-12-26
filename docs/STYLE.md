@@ -53,6 +53,12 @@ non-commercial use", nothing AI-generated of unknown origin, nothing that looks 
 - Work is done **at** something: an anvil, a net, a stall. Nobody mimes in thin air.
 - Two people never do the same thing at the same moment.
 
+## The interface: baroque
+- **Carved and gilded wood round dark silk.** Shells, acanthus leaves, scrolls, a crest on top. The gold is warm and old, never yellow plastic; the silk is wine red (damask) or ebony. Text is ivory, titles are gold, one typeface (Crimson Pro).
+- **The frame is rich, the page is calm.** Ornament belongs on edges, headings and corners. Behind words there is quiet, dark cloth.
+- **While you play, no boxes.** Words lie on a soft shadow; only what you read at a glance (level, health, stamina, your flag, the wind rose) is carved.
+- Every ornament is made by `tools/ui/baroque.py`: add new ones there, so they share the same gold and light.
+
 ## Checking a change
 Photograph it in the game's own light before and after (`tests/hidden.ps1` runs the probes without a window):
 `probe_look` (people), `probe_life` (what they do), `probe_art` (streets, houses, land), `probe_gallery` (single things).

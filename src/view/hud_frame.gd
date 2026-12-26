@@ -20,7 +20,6 @@ const DIM := UiTheme.DIM
 const Combat := preload("res://src/sim/combat.gd")
 const Hints := preload("res://src/sim/hints.gd")
 const Asks := preload("res://src/sim/asks.gd")
-const SLOTS := 8
 const DANGER_SEE := 40.0  ## metres: hostile people you can see count towards the island's danger bar
 
 var hud: Control  ## hud.gd: the street you stand on + your ranks
@@ -101,36 +100,43 @@ func _body() -> Font:
 ## Text with a dark outline (readable over the 3D world). align + width: CENTER/RIGHT need a box width.
 func _text(font: Font, pos: Vector2, s: String, size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	size = maxi(size, 16)  # (2026-12-16) nothing smaller: 13-15 px labels were unreadable over a bright sky
-	draw_string_outline(font, pos, s, align, width, size, 6, Color(0, 0, 0, 0.92))
+	draw_string_outline(font, pos, s, align, width, size, 5, Color(0.03, 0.01, 0.0, 0.8 * color.a))
 	draw_string(font, pos, s, align, width, size, color)
 
 
-func _ctext(font: Font, center: Vector2, s: String, size: int, color: Color) -> void:
-	_text(font, Vector2(center.x - 150.0, center.y), s, size, color, HORIZONTAL_ALIGNMENT_CENTER, 300.0)
+func _ctext(font: Font, center: Vector2, s: String, size: int, color: Color, width: float = 300.0) -> void:
+	_text(font, Vector2(center.x - width / 2.0, center.y), s, size, color, HORIZONTAL_ALIGNMENT_CENTER, width)
 
 
-var _leathers := {}
+## A soft shadow for text to stand on, without a box: full on one side (-1 left, 1 right) or in the middle (0), gone at the other.
+func _veil(r: Rect2, side: int = 0, alpha: float = 0.62) -> void:
+	if _soft == null:
+		var im := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var p := Vector2(absf(x - 31.5), absf(y - 31.5)) / 31.5
+				im.set_pixel(x, y, Color(1, 1, 1, smoothstep(1.0, 0.25, p.x) * smoothstep(1.0, 0.45, p.y)))
+		_soft = ImageTexture.create_from_image(im)
+	var big := r.grow_individual(0, 16, 0, 16)
+	if side < 0:  # the middle of the shadow lies on the edge of the screen
+		big = Rect2(big.position.x - r.size.x, big.position.y, r.size.x * 2.0, big.size.y)
+	elif side > 0:
+		big = Rect2(big.position.x, big.position.y, r.size.x * 2.0, big.size.y)
+	draw_texture_rect(_soft, big, false, Color(LEATHER, alpha))
 
 
-## Stitched leather (ui_theme.gd), one box per alpha (2026-12-13: the HUD strips were flat colour).
-func _leather(alpha: float) -> StyleBox:
-	var key := snappedf(alpha, 0.05)
-	if not _leathers.has(key):
-		_leathers[key] = UiTheme.leather(key)
-	return _leathers[key]
+static var _soft: Texture2D
 
 
-func _strip(r: Rect2, alpha: float = 0.82, edge: float = 2.0) -> void:
-	alpha = maxf(alpha, 0.88)  # (2026-12-16) solid enough to read on snow, sand and sky
-	draw_rect(Rect2(r.position + Vector2(3, 4), r.size), Color(0, 0, 0, 0.35))  # a soft drop shadow: it sits ON the picture
-	if r.size.y >= 30.0:
-		draw_style_box(_leather(alpha), r)
-		return
-	draw_rect(r, Color(LEATHER, alpha))
-	draw_rect(r, BRASS, false, edge)
+func _shade_x(x0: float, x1: float, y0: float, y1: float, left: Color, right: Color) -> void:
+	draw_polygon(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([left, right, right, left]))
 
 
-func _bar(r: Rect2, frac: float, fill: Color, curls: int = 3, stripes: bool = false) -> void:
+static var _bar_frame: StyleBox
+
+
+## `carved` = in the gilded frame with leaves at its ends (health, stamina); else a plain trough with a hairline.
+func _bar(r: Rect2, frac: float, fill: Color, carved: bool = false, stripes: bool = false) -> void:
 	draw_rect(r, Color(LEATHER, 0.88))
 	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(r.size.x - 4.0, (r.size.y - 4.0) * 0.45)), Color(0, 0, 0, 0.35))  # the trough is sunk
 	var f := Rect2(r.position + Vector2(2, 2), Vector2((r.size.x - 4.0) * clampf(frac, 0.0, 1.0), r.size.y - 4.0))
@@ -146,14 +152,13 @@ func _bar(r: Rect2, frac: float, fill: Color, curls: int = 3, stripes: bool = fa
 		while x + r.size.y - 4.0 < f.end.x:
 			draw_line(Vector2(x, f.end.y), Vector2(x + f.size.y, f.position.y), Color(0, 0, 0, 0.22), 1.0)
 			x += 9.0
-	draw_rect(r.grow(1.0), Color(0, 0, 0, 0.55), false, 1.0)  # a dark rim outside the brass, a thin light inside
-	draw_rect(r, BRASS, false, 2.0)
-	draw_line(r.position + Vector2(0, -0.5), Vector2(r.end.x, r.position.y - 0.5), Color(BRASS.lightened(0.45), 0.8), 1.0)
-	var cr := r.size.y * 0.6
-	if curls & 1:
-		UiTheme.curl(self, Vector2(r.position.x, r.get_center().y), -1.0, cr)
-	if curls & 2:
-		UiTheme.curl(self, Vector2(r.end.x, r.get_center().y), 1.0, cr)
+	if not carved:
+		draw_rect(r, Color(BRASS, 0.9), false, 1.0)
+		return
+	if _bar_frame == null:
+		_bar_frame = UiTheme.Gilt.make({"frame": "bar", "fill": Color(0, 0, 0, 0)}, 0.0)
+	var k := (r.size.y + 4.0) / 48.0  # the opening of the frame (48 of its 112 px high) fits the bar
+	_bar_frame.paint(get_canvas_item(), Rect2(r.position.x - 82.0 * k, r.get_center().y - 56.0 * k, r.size.x + 164.0 * k, 112.0 * k))
 
 
 ## A rectangle shaded from `top` to `bottom`.
@@ -161,10 +166,12 @@ func _shade(x0: float, x1: float, y0: float, y1: float, top: Color, bottom: Colo
 	draw_polygon(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([top, top, bottom, bottom]))
 
 
-func _disc(c: Vector2, r: float, ring: Color = BRASS, alpha: float = 0.9) -> void:
-	draw_circle(c, r, Color(LEATHER, alpha))
-	draw_arc(c, r, 0.0, TAU, 48, ring, 3.0, true)
-	draw_arc(c, r - 5.0, 0.0, TAU, 48, Color(ring, 0.45), 1.0, true)
+## A carved medallion with a dark field.
+func _disc(c: Vector2, r: float) -> void:
+	draw_circle(c, r * 1.02, Color(LEATHER, 0.9))
+	var t: Texture2D = UiTheme.Gilt.tex("medal")
+	var w := r * 400.0 / 118.0
+	draw_texture_rect(t, Rect2(c - Vector2(w / 2.0, w * 208.0 / 400.0), Vector2(w, w)), false)
 
 
 func _n(i: int) -> String:  # 12345 -> "12,345"
@@ -186,6 +193,9 @@ func _draw() -> void:
 	var paused := get_tree().paused
 	if live:
 		_markers(player)
+		_compass(player)
+		if not paused:
+			_lock_mark(player)
 		if not paused:
 			draw_circle(size / 2.0, 3.6, Color(0, 0, 0, 0.6))  # the aim
 			draw_circle(size / 2.0, 2.2, GOLD)
@@ -200,50 +210,92 @@ func _draw() -> void:
 
 
 func _top_left(player: Node) -> void:
-	var cc := Vector2(58, 58)
-	_disc(cc, 42.0)
-	_ctext(_body(), cc + Vector2(0, 13), str(Progression.level_for(player.xp)), 38, GOLD)
+	var cc := Vector2(64, 66)
+	_veil(Rect2(0, 6, 470, 118), -1, 0.5)
+	_disc(cc, 33.0)
+	_ctext(_title(), cc + Vector2(0, 11), str(Progression.level_for(player.xp)), 32, GOLD)
 	var maxhp := maxf(float(player.health.maximum), 1.0)
 	var frac := float(player.health.current) / maxhp
-	var hp := Rect2(106, 24, 300, 26)
+	var hp := Rect2(158, 34, 270, 20)
 	var low: bool = frac < 0.3 and player.health.current > 0
 	if low:  # shines when low
 		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
 		draw_rect(hp.grow(4.0), Color(1.0, 0.25, 0.2, 0.18 + 0.4 * pulse), false, 5.0)
 	draw_rect(Rect2(hp.position + Vector2(2, 2), Vector2((hp.size.x - 4.0) * _trail, hp.size.y - 4.0)), Color(1.0, 0.85, 0.7, 0.55))
-	_bar(hp, frac, Color(1.0, 0.42, 0.32) if low else Color(0.78, 0.17, 0.15), 2)
-	_ctext(_body(), Vector2(hp.get_center().x, hp.position.y + 19), "%d / %d" % [player.health.current, player.health.maximum], 16, Color.WHITE)
+	_bar(hp, frac, Color(1.0, 0.42, 0.32) if low else Color(0.70, 0.12, 0.12), true)
+	_ctext(_body(), Vector2(hp.get_center().x, hp.position.y + 16), "%d / %d" % [player.health.current, player.health.maximum], 16, Color.WHITE)
 	var prog := Progression.progress(player.xp)
-	_bar(Rect2(116, 56, 280, 8), float(prog.x) / maxf(float(prog.y), 1.0), Color("#d9b24a"), 0)
+	_bar(Rect2(162, 72, 256, 5), float(prog.x) / maxf(float(prog.y), 1.0), Color("#d9b24a"))
 	if player.guard < 99.0 or player.stunned_left > 0.0 or player.blocking:
-		_bar(Rect2(116, 70, 200, 6), player.guard / 100.0, Color(0.9, 0.5, 0.5) if player.stunned_left > 0.0 else Color(0.3, 0.55, 0.95), 0)
-	# Settings and the two menu keys, small.
-	_gear(Vector2(24, 118), 10.0)
-	var row := "%s  %s %s  %s %s" % [key("pause"), tr("Menu"), "·", key("map"), tr("Map")] + "  ·  %s %s" % [key("inventory"), tr("Bag")]
-	_text(_body(), Vector2(42, 124), row, 15, DIM)
+		_bar(Rect2(162, 82, 200, 6), player.guard / 100.0, Color(0.9, 0.5, 0.5) if player.stunned_left > 0.0 else Color(0.35, 0.5, 0.78))
+	var row := "%s  %s   ·   %s  %s   ·   %s  %s" % [key("pause"), tr("Menu"), key("map"), tr("Map"), key("inventory"), tr("Bag")]
+	_text(_body(), Vector2(162, 106), row, 16, DIM)
 	if player.points > 0:
-		_text(_body(), Vector2(14, 148), "+%d  %s" % [player.points, tr("points to spend (Menu > Character)")], 15, GOLD)
+		_text(_body(), Vector2(24, 146), "+%d  %s" % [player.points, tr("points to spend (Menu > Character)")], 16, GOLD)
 
 
-func _gear(c: Vector2, r: float) -> void:
-	for i in 8:
-		var a := i * TAU / 8.0
-		draw_line(c + Vector2(cos(a), sin(a)) * r, c + Vector2(cos(a), sin(a)) * (r + 4.0), BRASS, 3.0)
-	draw_arc(c, r, 0.0, TAU, 24, BRASS, 3.0, true)
-	draw_circle(c, 3.0, BRASS)
-
-
+## Where you are and when, over the compass.
 func _banner(player: Node) -> void:
-	var w := 380.0
-	var r := Rect2((size.x - w) / 2.0, 8.0, w, 62.0)
-	_strip(r, 0.78)
-	UiTheme.curl(self, Vector2(r.position.x, r.get_center().y), -1.0, 11.0)
-	UiTheme.curl(self, Vector2(r.end.x, r.get_center().y), 1.0, 11.0)
-	_ctext(_title(), Vector2(r.get_center().x, r.position.y + 29), _place(player), 28, GOLD)
-	UiTheme.diamond(self, Vector2(r.get_center().x, r.position.y + 37), 3.5, BRASS, BRASS)
+	var cx := size.x / 2.0
+	_ctext(_title(), Vector2(cx, 30), _place(player).to_upper(), 24, GOLD, 600.0)
 	var day: int = World.clock.day()
 	var h: float = World.clock.hour()
-	_ctext(_body(), Vector2(r.get_center().x, r.position.y + 55), "%s %d  ·  %s %d  ·  %02d:%02d" % [tr("Day"), (day - 1) % 365 + 1, tr("Year"), (day - 1) / 365 + 1, int(h), int(fmod(h, 1.0) * 60.0)], 17, TEXT)
+	_ctext(_body(), Vector2(cx, 51), "%s %d  ·  %s %d  ·  %02d:%02d" % [tr("Day"), (day - 1) % 365 + 1, tr("Year"), (day - 1) / 365 + 1, int(h), int(fmod(h, 1.0) * 60.0)], 17, TEXT)
+
+
+const COMPASS := 210.0  ## half its width
+const WINDS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+
+## A ribbon of the horizon: which way you look, and where your missions and flags lie on it.
+func _compass(player: Node3D) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var ahead := -cam.global_basis.z
+	var look := atan2(ahead.x, -ahead.z)  # 0 = north (the map draws north up, -z)
+	var y := 74.0
+	var cx := size.x / 2.0
+	var px := COMPASS / 1.15  # pixels a radian
+	_veil(Rect2(cx - 360.0, 0.0, 720.0, 98.0), 0, 0.6)
+	draw_line(Vector2(cx - COMPASS, y + 9.0), Vector2(cx + COMPASS, y + 9.0), Color(BRASS, 0.7), 1.0, true)
+	for k in 24:
+		var off := wrapf(k * TAU / 24.0 - look, -PI, PI) * px
+		var a := clampf(1.6 * (1.0 - absf(off) / COMPASS), 0.0, 1.0)
+		if a <= 0.0:
+			continue
+		if k % 3 == 0:
+			_ctext(_title(), Vector2(cx + off, y + 5.0), WINDS[k / 3], 20 if k % 6 == 0 else 16, Color(GOLD if k % 6 == 0 else DIM, a), 60.0)
+		else:
+			draw_line(Vector2(cx + off, y + 2.0), Vector2(cx + off, y + 9.0), Color(BRASS, a * 0.9), 1.0, true)
+	for m: Dictionary in Quests.markers():
+		_bearing(player, m.pos, look, cx, y, px, GOLD)
+	for i in player.marks.size():
+		_bearing(player, Vector3(player.marks[i][0], 0.0, player.marks[i][1]), look, cx, y, px, GOLD if i == player.waypoint else TEXT)
+	draw_colored_polygon(PackedVector2Array([Vector2(cx, y + 11.0), Vector2(cx - 5.0, y + 19.0), Vector2(cx + 5.0, y + 19.0)]), GOLD)
+
+
+func _bearing(player: Node3D, at: Vector3, look: float, cx: float, y: float, px: float, color: Color) -> void:
+	var to := at - player.global_position
+	var off := clampf(wrapf(atan2(to.x, -to.z) - look, -PI, PI) * px, -COMPASS, COMPASS)
+	UiTheme.diamond(self, Vector2(cx + off, y + 9.0), 6.0, color, LEATHER)
+
+
+## The one you have your eyes on: four gold leaves round them, closing in.
+func _lock_mark(player: Node3D) -> void:
+	if not is_instance_valid(player.get("lock")) or player.lock == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var at: Vector3 = player.lock.global_position + Vector3.UP * 1.1
+	if cam == null or cam.is_position_behind(at):
+		return
+	var p := cam.unproject_position(at)
+	var far := clampf(260.0 / maxf(cam.global_position.distance_to(at), 1.0), 26.0, 70.0) + sin(Time.get_ticks_msec() * 0.006) * 2.0
+	var t: Texture2D = UiTheme.Gilt.tex("pointer")
+	for k in 4:
+		draw_set_transform(p, PI / 4.0 + k * PI / 2.0 + PI, Vector2.ONE)
+		draw_texture_rect(t, Rect2(-far - 26.0, -8.0, 26.0, 16.0), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Where you are: the street you stand on, else an island you've been to, else the sea.
@@ -261,10 +313,11 @@ func _place(player: Node) -> String:
 
 
 func _top_right(player: Node) -> void:
-	var cc := Vector2(size.x - 58.0, 58.0)
-	_disc(cc, 42.0)
+	var cc := Vector2(size.x - 64.0, 66.0)
+	_veil(Rect2(size.x - 380.0, 6, 380, 118), 1, 0.5)
+	_disc(cc, 33.0)
 	_flag(player, cc)
-	var x := cc.x - 54.0  # right edge of the text column
+	var x := cc.x - 66.0  # right edge of the text column
 	var w := 240.0
 	_text(_body(), Vector2(x - w, 28), "%s %s" % [_n(player.coins), tr("coins")], 20, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, w)
 	var bounty := 0
@@ -275,22 +328,22 @@ func _top_right(player: Node) -> void:
 	var ranks: String = hud._memberships(player).strip_edges()
 	if ranks != "":
 		_text(_body(), Vector2(x - w, 70), ranks, 16, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
-	var db := Rect2(x - 200.0, 82.0, 200.0, 9.0)  # danger: how aggressive what you can see is
-	_bar(db, _danger, Color(0.35, 0.7, 0.35).lerp(Color(0.85, 0.15, 0.1), _danger), 3)
-	_text(_body(), Vector2(x - w, 114), tr("Danger"), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var db := Rect2(x - 170.0, 84.0, 170.0, 5.0)  # danger: how aggressive what you can see is
+	_bar(db, _danger, Color(0.35, 0.7, 0.35).lerp(Color(0.85, 0.15, 0.1), _danger))
+	_text(_body(), Vector2(x - w, 108), tr("Danger"), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
 
 
 ## The flag you sail under (yours, your crew's, your faction's), else a plain white pennant.
 func _flag(player: Node, cc: Vector2) -> void:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	var key: String = player.flag_key()
-	draw_line(cc + Vector2(-17, 20), cc + Vector2(-17, -22), BRASS, 3.0)
+	draw_line(cc + Vector2(-15, 18), cc + Vector2(-15, -19), BRASS, 2.5)
 	if gen != null and key != "":
-		var r := Rect2(cc + Vector2(-15, -20), Vector2(36, 24))
+		var r := Rect2(cc + Vector2(-13, -17), Vector2(31, 21))
 		draw_texture_rect(gen.flag_texture(key), r, false)
 		draw_rect(r, Color(GOLD, 0.8), false, 1.5)
 		return
-	var pts := PackedVector2Array([cc + Vector2(-15, -22), cc + Vector2(17, -13), cc + Vector2(-15, -3)])
+	var pts := PackedVector2Array([cc + Vector2(-13, -18), cc + Vector2(16, -10), cc + Vector2(-13, -2)])
 	draw_colored_polygon(pts, Color("#e8dfc6"))
 	pts.append(pts[0])
 	draw_polyline(pts, Color(GOLD, 0.8), 1.5)
@@ -311,9 +364,9 @@ func _mission(player: Node3D) -> void:
 	var body := raw.replace("•", "◆")
 	var h: float = font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 17).y
 	var r := Rect2(14, 170, width + 24.0, h + 46.0)
-	_strip(r, 0.7, 1.5)
-	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), title, 22, GOLD)
-	draw_line(r.position + Vector2(12, 33), r.position + Vector2(r.size.x - 12, 33), Color(BRASS, 0.8), 1.0)
+	_veil(Rect2(0, r.position.y, r.end.x + 110.0, r.size.y), -1, 0.62)
+	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), title.to_upper(), 18, GOLD)
+	_shade_x(r.position.x + 12, r.end.x, r.position.y + 33, r.position.y + 34.5, Color(BRASS, 1.0), Color(BRASS, 0.0))
 	draw_multiline_string_outline(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, 4, Color(0, 0, 0, 0.8))
 	draw_multiline_string(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, TEXT)
 
@@ -384,7 +437,7 @@ func _marker(cam: Camera3D, player: Node3D, pos: Vector3, label: String, mission
 		if mission:
 			_edge_arrow(player, pos, p, behind, label)
 		return
-	UiTheme.diamond(self, p, 9.0 if mission else 5.0, GOLD if mission else Color(GOLD, 0.75))
+	UiTheme.diamond(self, p, 9.0 if mission else 5.0, GOLD if mission else Color(GOLD, 0.75), LEATHER)
 	_ctext(_body() if not mission else _title(), p + Vector2(0, -16 if mission else -10), label, 20 if mission else 15, GOLD if mission else TEXT)
 	if mission:
 		_ctext(_body(), p + Vector2(0, 28), _far(player.global_position.distance_to(pos)), 15, TEXT)
@@ -411,7 +464,7 @@ func _edge_arrow(player: Node3D, pos: Vector3, p: Vector2, behind: bool, label: 
 	var tri := PackedVector2Array([e + dir * 16.0, e - dir * 8.0 + perp * 12.0, e - dir * 8.0 - perp * 12.0])
 	draw_colored_polygon(tri, GOLD)
 	tri.append(tri[0])
-	draw_polyline(tri, UiTheme.INK, 1.5)
+	draw_polyline(tri, LEATHER, 1.5)
 	var inward := e - dir * 34.0
 	_ctext(_title(), inward + Vector2(0, -4), label, 18, GOLD)
 	_ctext(_body(), inward + Vector2(0, 14), _far(player.global_position.distance_to(pos)), 15, TEXT)
@@ -425,26 +478,31 @@ func _bottom(player: Node) -> void:
 	# Stamina (attacks cost it): a rope of slanted ticks.
 	var tired: bool = player.tired_left > 0.0
 	var frac: float = player.stamina / player.STAMINA_MAX
-	var sr := Rect2(cx - 190.0, by - 96.0, 380.0, 12.0)
-	_bar(sr, frac, Color(0.95, 0.35, 0.25) if tired and int(_t * 12.0) % 2 == 0 else Color("#d9a441"), 3, true)
-	_text(_body(), Vector2(sr.position.x, sr.position.y - 5.0), tr("Stamina") + (" (" + tr("worn out!") + ")" if player.stamina <= 0.0 else ""), 14, DIM)
+	var sr := Rect2(cx - 170.0, by - 100.0, 340.0, 10.0)
+	_bar(sr, frac, Color(0.95, 0.35, 0.25) if tired and int(_t * 12.0) % 2 == 0 else Color("#c9943f"), true, true)
+	_text(_body(), Vector2(sr.position.x + 6.0, sr.position.y - 9.0), tr("Stamina") + (" (" + tr("worn out!") + ")" if player.stamina <= 0.0 else ""), 14, DIM)
 	# Breath: only under water.
 	if breath_visible:
 		var br := Rect2(cx - 110.0, by - 124.0, 220.0, 9.0)
-		_bar(br, player.breath, Color(0.45, 0.85, 0.95), 3)
+		_bar(br, player.breath, Color(0.45, 0.85, 0.95))
 		_text(_body(), Vector2(br.position.x, br.position.y - 4.0), tr("Breath") + (" (" + tr("drowning!") + ")" if player.breath <= 0.0 else ""), 14, DIM)
 	if not player._boat:
 		_hotbar(player)
 		if not player.swimming:
 			_fight_pips(player, sr)
+	elif player.at_helm:
+		_helm(player._boat)
 	_attack_list(player)
 
 
 ## ADR-008, over the stamina rope on the right: your parries as diamonds.
 func _fight_pips(player: Node, sr: Rect2) -> void:
-	var y := sr.position.y - 14.0
+	var y := sr.position.y - 17.0
 	for i in player.fight.parry_max():
 		UiTheme.diamond(self, Vector2(sr.end.x - 8.0 - i * 18.0, y + 3.0), 7.0, Color("#7fc4ff") if i < player.fight.parries() else Color(LEATHER, 0.9), BRASS)
+
+
+static var _slot_frame: StyleBox
 
 
 ## The weapon slots, like Fortnite: number key, picture, name; the one in your hand is raised and gold.
@@ -459,44 +517,63 @@ func _hotbar(player: Node) -> void:
 		var id: String = bar[i] if used else ""
 		var on: bool = used and id == player.weapon
 		var r := Rect2(x + i * (w + 6.0), size.y - (80.0 if on else 72.0), w, 68.0 if on else 60.0)
-		draw_rect(r, Color(LEATHER, 0.92 if on else (0.7 if used else 0.35)))
-		if on:
-			draw_rect(r.grow(-2.0), Color(BRASS, 0.3))
-		draw_rect(r, GOLD if on else Color(BRASS, 0.8 if used else 0.35), false, 3.0 if on else 1.5)
-		_text(_body(), r.position + Vector2(5, 15), str(i + 1), 14, GOLD if used else Color(DIM, 0.5))
+		if used:
+			if _slot_frame == null:
+				_slot_frame = UiTheme.Gilt.make({"frame": "slim", "scale": 0.24, "inset": 3.0, "shade": 0.5}, 0.0)
+			_slot_frame.fill = Color("#5e1c23") if on else Color(LEATHER, 0.86)
+			_slot_frame.light = Color(1.2, 1.15, 1.05) if on else Color(0.8, 0.78, 0.74)
+			_slot_frame.paint(get_canvas_item(), r)
+		else:
+			draw_rect(r.grow(-3.0), Color(LEATHER, 0.34))
+			draw_rect(r.grow(-3.0), Color(BRASS, 0.3), false, 1.0)
+		_text(_body(), r.position + Vector2(8, 19), str(i + 1), 14, GOLD if used else Color(DIM, 0.5))
 		if not used:
 			continue
 		var it: Dictionary = items.get(id, {})
-		_weapon_icon(r.get_center() + Vector2(0, -6), str(it.get("look", "fist")), GOLD if on else TEXT)
-		_ctext(_body(), Vector2(r.get_center().x, r.end.y - 6.0), tr(str(it.get("name", "Fists"))).get_slice(" ", tr(str(it.get("name", "Fists"))).get_slice_count(" ") - 1).capitalize(), 13, TEXT)
+		picture(self, r.get_center() + Vector2(0, -4), str(it.get("look", "fist")), GOLD if on else TEXT)
+		_ctext(_body(), Vector2(r.get_center().x, r.end.y - 7.0), tr(str(it.get("name", "Fists"))).get_slice(" ", tr(str(it.get("name", "Fists"))).get_slice_count(" ") - 1).capitalize(), 13, TEXT)
 		if it.get("kind") == "gun":
-			_text(_body(), Vector2(r.position.x, r.position.y + 15), str(int(player.bag.get("shot", 0))), 15, GOLD if player.bag.get("shot", 0) > 0 else Color(1.0, 0.45, 0.35), HORIZONTAL_ALIGNMENT_RIGHT, w - 5.0)
+			_text(_body(), Vector2(r.position.x, r.position.y + 19), str(int(player.bag.get("shot", 0))), 15, GOLD if player.bag.get("shot", 0) > 0 else Color(1.0, 0.45, 0.35), HORIZONTAL_ALIGNMENT_RIGHT, w - 8.0)
 			if player.reload_left > 0.0:
 				draw_rect(Rect2(r.position.x + 3.0, r.end.y - 4.0, (w - 6.0) * (1.0 - player.reload_left / float(it.reload)), 3.0), GOLD)
 
 
-## Little pictures of each weapon, in lines.
-func _weapon_icon(c: Vector2, look: String, color: Color) -> void:
+## Little pictures of the things you carry, in lines (the bag draws them too).
+static func picture(on: CanvasItem, c: Vector2, look: String, color: Color) -> void:
 	match look:
 		"knife":
-			draw_line(c + Vector2(-9, 9), c + Vector2(-3, 3), color, 5.0)
-			draw_line(c + Vector2(-3, 3), c + Vector2(10, -10), color, 3.0)
+			on.draw_line(c + Vector2(-9, 9), c + Vector2(-3, 3), color, 5.0)
+			on.draw_line(c + Vector2(-3, 3), c + Vector2(10, -10), color, 3.0)
 		"club":
-			draw_line(c + Vector2(-12, 12), c + Vector2(2, -2), color, 3.0)
-			draw_line(c + Vector2(2, -2), c + Vector2(11, -11), color, 8.0)
+			on.draw_line(c + Vector2(-12, 12), c + Vector2(2, -2), color, 3.0)
+			on.draw_line(c + Vector2(2, -2), c + Vector2(11, -11), color, 8.0)
 		"cutlass", "sabre":
 			var far := 15.0 if look == "sabre" else 12.0
-			draw_line(c + Vector2(-13, 13), c + Vector2(-7, 7), color, 4.0)
-			draw_line(c + Vector2(-12, 2), c + Vector2(-2, 12), color, 3.0)
-			draw_polyline(PackedVector2Array([c + Vector2(-6, 6), c + Vector2(4, -6), c + Vector2(far, -far)]), color, 4.0 if look == "cutlass" else 2.5)
+			on.draw_line(c + Vector2(-13, 13), c + Vector2(-7, 7), color, 4.0)
+			on.draw_line(c + Vector2(-12, 2), c + Vector2(-2, 12), color, 3.0)
+			on.draw_polyline(PackedVector2Array([c + Vector2(-6, 6), c + Vector2(4, -6), c + Vector2(far, -far)]), color, 4.0 if look == "cutlass" else 2.5)
 		"pistol":
-			draw_line(c + Vector2(-8, -3), c + Vector2(15, -3), color, 5.0)
-			draw_line(c + Vector2(-6, -2), c + Vector2(-12, 10), color, 7.0)
-			draw_arc(c + Vector2(-1, 1), 4.0, 0.0, PI, 8, color, 1.5)
-		_:  # a fist
-			draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 13)), color)
+			on.draw_line(c + Vector2(-8, -3), c + Vector2(15, -3), color, 5.0)
+			on.draw_line(c + Vector2(-6, -2), c + Vector2(-12, 10), color, 7.0)
+			on.draw_arc(c + Vector2(-1, 1), 4.0, 0.0, PI, 8, color, 1.5)
+		"food":  # a loaf
+			on.draw_circle(c + Vector2(-5, 2), 8.0, color)
+			on.draw_circle(c + Vector2(5, 2), 8.0, color)
 			for k in 3:
-				draw_line(c + Vector2(-4.5 + k * 4.5, -6), c + Vector2(-4.5 + k * 4.5, 0), Color(LEATHER, 0.9), 1.5)
+				on.draw_line(c + Vector2(-8 + k * 7.0, -3), c + Vector2(-5 + k * 7.0, 5), Color(LEATHER, 0.9), 2.0)
+		"medicine":  # a roll of linen with a cross
+			on.draw_rect(Rect2(c + Vector2(-10, -9), Vector2(20, 18)), color)
+			on.draw_line(c + Vector2(0, -6), c + Vector2(0, 6), Color("#8a1f22"), 4.0)
+			on.draw_line(c + Vector2(-6, 0), c + Vector2(6, 0), Color("#8a1f22"), 4.0)
+		"ammo":  # three balls
+			for at: Vector2 in [Vector2(-6, 5), Vector2(6, 5), Vector2(0, -5)]:
+				on.draw_circle(c + at, 5.5, color)
+		"fist":
+			picture(on, c, "-", color)
+		_:  # a fist
+			on.draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 13)), color)
+			for k in 3:
+				on.draw_line(c + Vector2(-4.5 + k * 4.5, -6), c + Vector2(-4.5 + k * 4.5, 0), Color(LEATHER, 0.9), 1.5)
 
 
 ## Eight rows: the key and the name of the attack on it (the empty ones are for powers you make or learn).
@@ -513,7 +590,7 @@ func _attack_list(player: Node) -> void:
 	elif player._boat:
 		var reload: float = 1.0 - Naval._reload_left / Naval.RELOAD
 		if player.at_helm:
-			rows = [["attack", "Order: fire!", reload if not player.crew.is_empty() else 0.3], ["slot_1", tr("Shot: %s (1, 2, 3)") % tr(Naval.shot), 1.0], ["jump", "Leave the helm", 1.0], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
+			rows = [["attack", "Order: fire!", reload if not player.crew.is_empty() else 0.3], ["slot_1", tr("Shot: %s (1, 2, 3)") % tr(Naval.shot), 1.0], ["jump", "Leave the helm", 1.0], ["interact", tr("Leave the boat"), 1.0]]
 		else:
 			var gun: Dictionary = player._boat.deck.gun_near(player.position)
 			rows = [["attack", "Fire the cannon", 0.3 if gun.is_empty() else 1.0 - float(gun.left) / Naval.RELOAD], ["interact", player.deck_prompt(), 1.0]]
@@ -534,21 +611,66 @@ func _attack_list(player: Node) -> void:
 			rows.append(["ability_%d" % (i + 1), tr(p.name), minf(player.stamina / float(p.cost), 1.0) if owned else 0.0, not owned])
 		if player.swimming:
 			rows.append(["dive", tr("Dive"), 1.0])
-	var x := size.x - 16.0 - 262.0
-	var y0 := size.y - 16.0 - SLOTS * 28.0
-	for i in SLOTS:
-		var y := y0 + i * 28.0
-		var used: bool = i < rows.size()
-		var a := 1.0 if used else 0.38
-		var kr := Rect2(x, y, 46.0, 24.0)
-		draw_rect(kr, Color(LEATHER, 0.88 * a))  # (small rows stay plain: stitches crowded the text)
-		draw_rect(kr, Color(BRASS, a), false, 2.0)
-		var nr := Rect2(x + 52.0, y, 210.0, 24.0)
-		draw_rect(nr, Color(LEATHER, 0.8 * a))
-		if used:
-			var row: Array = rows[i]
-			var pressed := Input.is_action_pressed(row[0])
-			draw_rect(Rect2(nr.position + Vector2(1, 1), Vector2((nr.size.x - 2.0) * clampf(row[2], 0.0, 1.0), nr.size.y - 2.0)), Color(BRASS, 0.55 if pressed else 0.28))
-			_ctext(_body(), kr.get_center() + Vector2(0, 7), key(row[0]), 19, GOLD)
-			_text(_body(), nr.position + Vector2(10, 18), str(row[1]), 18, Color(DIM, 0.55) if row.size() > 3 and row[3] else TEXT)
-		draw_rect(nr, Color(BRASS, a), false, 1.5)
+	# Only what you can do now, right-aligned on a soft shadow: the name, and its key in a small gold frame.
+	var right := size.x - 26.0
+	var y0 := size.y - 22.0 - rows.size() * 27.0
+	_veil(Rect2(right - 330.0, y0 - 10.0, 356.0, rows.size() * 27.0 + 32.0), 1, 0.55)
+	for i in rows.size():
+		var row: Array = rows[i]
+		var y := y0 + i * 27.0
+		var dim: bool = row.size() > 3 and row[3]
+		var ready := clampf(row[2], 0.0, 1.0)
+		var word := key(row[0])
+		var kw := maxf(26.0, _body().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 14.0)
+		var kr := Rect2(right - kw, y, kw, 23.0)
+		var pressed := Input.is_action_pressed(row[0])
+		draw_rect(kr, Color("#5e1c23") if pressed else Color(LEATHER, 0.9))
+		draw_rect(kr, Color(BRASS, 0.4 if dim else 1.0), false, 1.0)
+		_ctext(_body(), kr.get_center() + Vector2(0, 6), word, 17, Color(GOLD, 0.5) if dim else GOLD)
+		_text(_body(), Vector2(right - 320.0, y + 17.0), tr(str(row[1])), 18, Color(DIM, 0.5) if dim else (TEXT if ready >= 1.0 else DIM), HORIZONTAL_ALIGNMENT_RIGHT, 310.0 - kw)
+		if ready < 1.0 and not dim:  # filling up again
+			draw_line(Vector2(right - kw - 90.0, y + 23.0), Vector2(right - kw - 90.0 + 80.0 * ready, y + 23.0), Color(BRASS, 0.9), 2.0)
+
+
+const Sailing := preload("res://src/sim/sailing.gd")
+
+
+## At the helm: a carved wind rose. The needle is the wind (it blows along the needle), your bow is up; the arc on the right
+## is your sail: the gold mark is where it is, the light field where it pulls best. Speed in the middle, her hull below.
+func _helm(boat: Node3D) -> void:
+	var c := Vector2(132.0, size.y - 190.0)
+	_veil(Rect2(0, c.y - 130.0, 330.0, 290.0), -1, 0.5)
+	var rad := 84.0
+	draw_circle(c, rad * 0.98, Color(LEATHER, 0.72))
+	var fwd: Vector2 = boat.forward_2d()
+	var turn := -atan2(fwd.x, -fwd.y)  # the rose turns so that your bow is up: its long points are the compass's
+	draw_set_transform(c, turn, Vector2.ONE)
+	draw_texture_rect(UiTheme.Gilt.tex("rose"), Rect2(Vector2(-rad, -rad) * 1.06, Vector2(rad, rad) * 2.12), false, Color(0.62, 0.58, 0.54))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 4:
+		var a := turn + k * PI / 2.0 - PI / 2.0
+		_ctext(_title(), c + Vector2.from_angle(a) * (rad * 0.86) + Vector2(0, 6), WINDS[k * 2], 17, GOLD if k == 0 else TEXT, 40.0)
+	var wind: Vector2 = World.wind
+	var to := atan2(wind.x, -wind.y) + turn - PI / 2.0  # the way it blows, seen from your deck
+	var along := Vector2.from_angle(to)
+	var side := along.orthogonal() * 9.0
+	var strong := clampf(wind.length(), 0.15, 1.0)
+	var blue := Color("#a9cbe0")
+	draw_colored_polygon(PackedVector2Array([c + along * rad * 0.80, c - along * rad * 0.70 * strong + side, c - along * rad * 0.52 * strong, c - along * rad * 0.70 * strong - side]), Color(blue, 1.0))
+	draw_polyline(PackedVector2Array([c + along * rad * 0.80, c - along * rad * 0.70 * strong + side, c - along * rad * 0.52 * strong, c - along * rad * 0.70 * strong - side, c + along * rad * 0.80]), Color(LEATHER, 0.9), 1.5, true)
+	draw_circle(c, 21.0, Color(LEATHER, 0.94))
+	draw_arc(c, 21.0, 0.0, TAU, 32, BRASS, 1.5, true)
+	_ctext(_title(), c + Vector2(0, 7), "%.1f" % absf(boat._speed), 19, GOLD, 60.0)
+	var from := -PI * 0.36  # the sail's arc, right of the rose: eased out at the bottom, hauled in at the top
+	var angle := Sailing.wind_angle(fwd, World.wind)
+	var best := Sailing.ideal_trim(angle)
+	var at := func(t: float) -> float: return lerpf(-from, from, t)
+	draw_arc(c, rad * 1.27, from, -from, 40, Color(LEATHER, 0.85), 9.0, true)
+	draw_arc(c, rad * 1.27, at.call(clampf(best + 0.12, 0.0, 1.0)), at.call(clampf(best - 0.12, 0.0, 1.0)), 16, Color("#e9ddb8", 0.75), 7.0, true)
+	var mark: float = at.call(boat.trim)
+	draw_line(c + Vector2.from_angle(mark) * rad * 1.17, c + Vector2.from_angle(mark) * rad * 1.40, GOLD, 4.0, true)
+	_text(_body(), c + Vector2.from_angle(from) * rad * 1.30 + Vector2(8, 2), "%s  %s" % [key("trim_in"), tr("Sail in")], 16, DIM)
+	_text(_body(), c + Vector2.from_angle(-from) * rad * 1.30 + Vector2(8, 10), "%s  %s" % [key("trim_out"), tr("Sail out")], 16, DIM)
+	var point := "Before the wind" if angle < 45.0 else ("Wind on the beam" if angle < 120.0 else ("Close to the wind" if angle < 150.0 else "Into the wind: you row"))
+	_text(_body(), Vector2(34, size.y - 66.0), tr(point), 17, Color(1.0, 0.6, 0.45) if angle >= 150.0 else TEXT)
+	_bar(Rect2(34, size.y - 57.0, 196, 7), boat.hull / float(boat.stats.hull), Color("#8f6a3a") if boat.hull / float(boat.stats.hull) > 0.35 else Color(0.85, 0.2, 0.15))

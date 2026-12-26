@@ -149,7 +149,9 @@ func _process(delta: float) -> void:
 	if status != "":
 		lines.append(status)
 	if player._boat:
-		lines.append(_sailing_text(player._boat) + _nav_text())
+		var hold := _hold_text(player._boat).trim_prefix("  |  ").strip_edges()  # (wind, sail, speed and hull: the wind rose, hud_frame.gd _helm)
+		if hold != "":
+			lines.append(hold)
 	if _flag_text != "":
 		lines.append(_flag_text)
 	if SaveGame.message:
@@ -162,7 +164,7 @@ func _process(delta: float) -> void:
 		size = Vector2.ZERO  # shrink the panel to its text
 	visible = strip != "" and not _menu_open
 	var vp := get_viewport().get_visible_rect().size
-	position = Vector2(16, 230) if World.debug_overlay else Vector2((vp.x - size.x) / 2.0, 82.0)
+	position = Vector2(16, 230) if World.debug_overlay else Vector2((vp.x - size.x) / 2.0, 104.0)
 	var rows: Array[String] = []
 	var act := _act
 	if act != "":
@@ -174,6 +176,12 @@ func _process(delta: float) -> void:
 		_prompt.text = prompt_text
 		_prompt.size = Vector2.ZERO
 	_prompt.visible = not rows.is_empty() and not get_tree().paused and not _menu_open
+
+
+## Paused (the map, a talk, a menu) this script stands still: a prompt left on the screen would shine through.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and _prompt:
+		_prompt.visible = false
 
 
 ## The game menu hides the whole HUD behind its book.
@@ -232,21 +240,6 @@ func _debug_text() -> String:
 
 
 ## Your navigation skill (own experience + best navigator): the higher, the fewer reefs and squalls.
-func _nav_text() -> String:
-	var hz := get_tree().get_first_node_in_group("hazards")
-	if hz == null:
-		return ""
-	var skill: float = hz.current_skill()
-	return "  |  " + tr("navigation %d%% (dangers x%.2f)") % [int(skill * 100.0), Navigation.rate(skill) / Navigation.BASE_RATE]
-
-
-func _sailing_text(boat: Node) -> String:
-	var angle := Sailing.wind_angle(boat.forward_2d(), World.wind)
-	var point := "downwind" if angle < 45.0 else ("reaching" if angle < 120.0 else ("close-hauled" if angle < 150.0 else "INTO THE WIND (rowing)"))
-	return tr("Sailing %s  |  wind %d%%  |  trim %d%% (best %d%%, Z/X)  |  speed %.1f  |  hull %d%%") % [tr(point),
-		int(World.wind.length() * 100), int(boat.trim * 100), int(Sailing.ideal_trim(angle) * 100), absf(boat._speed), int(boat.hull / float(boat.stats.hull) * 100.0)] + _hold_text(boat)
-
-
 ## The hold, and a merchant ship alongside you could board (ADR-001).
 func _hold_text(boat: Node) -> String:
 	var t := ""

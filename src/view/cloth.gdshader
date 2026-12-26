@@ -11,6 +11,7 @@ uniform vec4 stripe : source_color = vec4(0.0);  // a banner's middle band (alph
 uniform vec2 wind = vec2(0.5, 0.0);  // blows-to, length 0..1
 uniform sampler2D weave : source_color, filter_linear_mipmap, repeat_enable;  // sail canvas (UV2 in metres; UV2.x < 0 = a spar or rope on the same mesh)
 uniform bool woven = false;
+instance uniform float thin = 0.0;  // your own ship's sails (boat.gd): you see through them round the middle of the screen
 // Vertex colours: Compatibility hands them over as they look; Forward+ wants them converted from sRGB.
 vec3 vcol(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -67,6 +68,14 @@ void vertex() {
 }
 
 void fragment() {
+	if (thin > 0.5 && mode == 0 && !IN_SHADOW_PASS) {
+		vec2 q = (SCREEN_UV - vec2(0.5, 0.52)) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
+		float hole = (1.0 - smoothstep(0.16, 0.46, length(q * vec2(0.72, 1.0)))) * (1.0 - smoothstep(9.0, 16.0, -VERTEX.z)) * 0.68;
+		float grain = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (grain < hole) {
+			discard;
+		}
+	}
 	vec4 c = tint;
 	if (textured) {
 		c *= texture(image, UV);

@@ -21,11 +21,14 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 const SEA := Color("#2f6a8a")
 const LAND := Color("#7fa05a")
 const UNKNOWN := Color(0.85, 0.8, 0.65, 0.55)
-const PARCH := Color("#e8dbbb")
-const BRASS := Color("#b8893b")
-const INK := Color("#2b1d12")
-const RUST := Color("#8a3b1e")
-const LEATHER := Color("#2a1c12")
+const PARCH := Color("#f4e8cf")
+const BRASS := Color("#b07f36")
+const INK := Color("#f4e8cf")
+const RUST := Color("#f3cf85")
+const LEATHER := Color("#160d0a")
+const UiTheme := preload("res://src/view/ui_theme.gd")
+var _chart_frame: StyleBox  ## the carved frame round the chart, and the silk page beside it
+var _list_page: StyleBox
 const ENEMY_RANGE := 30.0
 
 var places: Array = []
@@ -454,11 +457,12 @@ func _to_screen(p: Vector2) -> Vector2:
 func _draw() -> void:
 	var r := _map_rect()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.02, 0.7))
-	draw_rect(r.grow(10), PARCH)  # the chart's paper frame
-	draw_rect(r.grow(10), BRASS, false, 3.0)
-	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), PARCH)  # the page for the lists
-	draw_rect(Rect2(r.end.x + 14, r.position.y - 10, size.x - r.end.x - 34, r.size.y + 20), BRASS, false, 3.0)
-	_draw_lists(get_theme_default_font(), Vector2(r.end.x + 30, 44))
+	if _chart_frame == null:
+		_chart_frame = UiTheme.Gilt.make({"frame": "slim", "scale": 0.42, "fill": Color("#120a08"), "inset": 6.0})
+		_list_page = UiTheme.Gilt.make({"frame": "slim", "scale": 0.42, "fill": UiTheme.WINE, "silk": 0.14, "shade": 0.6, "inset": 6.0})
+	_chart_frame.paint(get_canvas_item(), r.grow(15))
+	_list_page.paint(get_canvas_item(), Rect2(r.end.x + 16, r.position.y - 15, size.x - r.end.x - 26, r.size.y + 30))
+	_draw_lists(get_theme_default_font(), Vector2(r.end.x + 44, 56))
 
 
 func _draw_chart() -> void:
@@ -824,7 +828,7 @@ func _draw_layers(font: Font, r: Rect2) -> void:
 	var w := 210.0
 	var h := 40.0 + LAYER_LIST.size() * 22.0
 	var box := Rect2(r.size.x - w - 10.0, 10.0, w, h)
-	_c.draw_rect(box, PARCH)
+	_c.draw_rect(box, Color(LEATHER, 0.94))
 	_c.draw_rect(box, BRASS, false, 3.0)
 	_c.draw_string(font, box.position + Vector2(12, 24), tr("LAYERS"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, RUST)
 	for i in LAYER_LIST.size():
@@ -947,7 +951,7 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 		var row := Rect2(at.x - 6.0, y, width + 12.0, ROW)
 		if i == _selected:
 			draw_rect(row, Color(BRASS, 0.3))
-		var colour := INK if known else Color("#8b7b5a")
+		var colour := INK if known else Color("#a58f66")
 		draw_string(font, Vector2(at.x, y + 16.0), p.name if known else tr("Unknown island"), HORIZONTAL_ALIGNMENT_LEFT, width - 90.0, 16, colour)
 		draw_string(font, Vector2(at.x, y + 16.0), MapView.length_text(here.distance_to(p.center)), HORIZONTAL_ALIGNMENT_RIGHT, width, 14, colour)
 		_hits.append([row, select.bind(i, true)])
@@ -959,7 +963,7 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 		var grip_h := maxf(track.size.y * float(_rows) / float(_order.size()), 14.0)
 		var grip_y := track.position.y + (track.size.y - grip_h) * float(_top) / float(maxi(_order.size() - _rows, 1))
 		draw_rect(Rect2(track.position.x + 1.0, grip_y, track.size.x - 2.0, grip_h), BRASS)
-	draw_string(font, Vector2(at.x, y + 14.0), tr("%d of %d known · wheel to scroll") % [World.visited.size(), places.size()], HORIZONTAL_ALIGNMENT_LEFT, width, 12, Color("#5a3a1e"))
+	draw_string(font, Vector2(at.x, y + 14.0), tr("%d of %d known · wheel to scroll") % [World.visited.size(), places.size()], HORIZONTAL_ALIGNMENT_LEFT, width, 12, Color("#cdb68c"))
 	y += 24.0
 	draw_line(Vector2(at.x, y), Vector2(at.x + width, y), BRASS, 2.0)
 	y += 28.0
@@ -991,7 +995,7 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 	for b: Array in [[tr("Travel there (Enter)"), known, func() -> void: _note = travel(places[_selected].id)], [tr("Set course"), true, set_course]]:
 		var wide := font.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 28.0
 		var rect := Rect2(x, y, wide, 30.0)
-		draw_rect(rect, Color("#4a3020") if b[1] else Color("#a89877"))
+		draw_rect(rect, Color("#4a161c") if b[1] else Color("#2a1c17"))
 		draw_rect(rect, BRASS, false, 2.0)
 		draw_string(font, Vector2(x + 14.0, y + 20.0), b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PARCH)
 		if b[1]:
@@ -999,7 +1003,7 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 		x += wide + 12.0
 	y += 48.0
 	if _note != "":
-		draw_string(font, Vector2(at.x, y), _note, HORIZONTAL_ALIGNMENT_LEFT, width, 15, Color("#a02a10"))
+		draw_string(font, Vector2(at.x, y), _note, HORIZONTAL_ALIGNMENT_LEFT, width, 15, Color("#ff9a78"))
 		y += ROW
 
 	var people: Array = []  # [name, minutes, x, z]
@@ -1018,7 +1022,7 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 				break
 			var where := Atlas.place_at(places, Vector2(who[2], who[3]))
 			draw_string(font, Vector2(at.x, y), "%s: %s, %s" % [who[0], Atlas.by_id(places, where).get("name", tr("at sea")), Atlas.seen_text(who[1], World.clock.minutes)],
-				HORIZONTAL_ALIGNMENT_LEFT, width, 14, Color("#5a3a1e"))
+				HORIZONTAL_ALIGNMENT_LEFT, width, 14, Color("#cdb68c"))
 			y += ROW
 	draw_multiline_string(font, Vector2(at.x, bottom - 14.0), tr("Click an island or a name · wheel / Q / E zoom · drag / WASD move · Space centre · F or right click flag · Tab next flag · L layers · M close"),
-		HORIZONTAL_ALIGNMENT_LEFT, width, 12, -1, Color("#5a3a1e"))
+		HORIZONTAL_ALIGNMENT_LEFT, width, 12, -1, Color("#cdb68c"))

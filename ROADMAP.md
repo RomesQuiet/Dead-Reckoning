@@ -251,3 +251,10 @@ an Odyssey mercenary ladder), O5 full and deeper, O8 deeper (a pirate game), O10
 - R6 Play-test by the developer ⏳
 - Later: a floating origin (the far islands' 8 mm steps), distinct silhouettes per trade, children and animals, sitting at tables indoors.
 
+## Baroque UI, reflections and feel (developer, 2026-12-26: "revise the performance, better reflections and clothing as well as animations, improve the mechanics, make the UI specialized baroque art, rework the menus")
+- B1 Speed: far houses in one piece, one stack of tree pictures (big town 3,200 -> 1,760 draws) ✅
+- B2 Reflections: sea, rivers, puddles, windows ✅
+- B3 Clothes with woven patterns; weight in walking, landing and stopping ✅
+- B4 Feel: early presses count, lock-on, a crew that trims the sails, a sail you can see past ✅
+- B5 Baroque UI: frames, HUD, compass, wind rose; all menus reworked ✅
+- B6 Play-test by the developer ⏳

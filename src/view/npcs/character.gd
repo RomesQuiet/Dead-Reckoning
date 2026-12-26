@@ -1222,8 +1222,14 @@ func _toward(target: Vector3) -> Vector3:
 			along *= _aside
 		elif along.dot(on) < 0.0:
 			along = -along
-		_aside_way = (along + n * 0.3).normalized()
 		_aside_left = 0.55
+		_wedged = _wedged + 1 if here.distance_to(_wedged_at) < 0.6 else 0
+		if _wedged == 0:
+			_wedged_at = here
+		elif _wedged % 4 >= 2:  # held up here twice already: that side is a gap too narrow for them (a buyer and a barrel): out again, and round the other way
+			along = -along
+			_aside_left = 1.1
+		_aside_way = (along + n * 0.3).normalized()
 		_held_up = 0.0
 	if _aside_left > 0.0:
 		_aside_left -= dt
@@ -1265,6 +1271,8 @@ var _aside := 1.0  ## which side they stepped to last (the other one next time)
 var _aside_left := 0.0
 var _aside_way := Vector3.ZERO
 var _held_up := 0.0
+var _wedged := 0  ## how often in a row the same spot held them up
+var _wedged_at := Vector2(INF, INF)
 
 
 func _line_clear(a: Vector2, b: Vector2) -> bool:

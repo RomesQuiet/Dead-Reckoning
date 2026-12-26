@@ -11,19 +11,34 @@ func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var bg := ColorRect.new()
-	bg.color = Color(0.07, 0.09, 0.13)
+	bg.color = Color("#1a0a0b")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
 	box.custom_minimum_size = Vector2(520, 0)
-	box.position = Vector2(-260, -60)
+	box.position = Vector2(-260, -190)
 	box.add_theme_constant_override("separation", 14)
+	bg.draw.connect(func() -> void:  # silk behind it all, lit in the middle
+		var page: StyleBox = preload("res://src/view/ui_theme.gd").page()
+		page.scale = 0.5
+		page.shade = 0.9
+		page.silk = 0.13
+		page.paint(bg.get_canvas_item(), Rect2(Vector2(14, 14), bg.size - Vector2(28, 28))))
 	bg.add_child(box)
+	var crest := TextureRect.new()
+	crest.texture = preload("res://src/view/gilt.gd").tex("crest")
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	crest.custom_minimum_size = Vector2(520, 150)
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(crest)
 	var title := Label.new()
 	title.text = "Dead Reckoning"
+	title.uppercase = true
 	title.theme_type_variation = "Title"
+	title.add_theme_font_size_override("font_size", 56)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	_label = Label.new()

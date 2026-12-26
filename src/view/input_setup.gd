@@ -42,6 +42,9 @@ func _enter_tree() -> void:
 	_add_axis_action("ability_1", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_add_key_action("ability_2", KEY_H)
 	_add_button_action("ability_2", JOY_BUTTON_DPAD_DOWN)
+	_add_key_action("lock_on", KEY_TAB)  # keep your eyes on one opponent
+	_add_mouse_action("lock_on", MOUSE_BUTTON_MIDDLE)
+	_add_button_action("lock_on", JOY_BUTTON_RIGHT_STICK)  # (it talks to people too, but not in a fight)
 	_add_key_action("dive", KEY_CTRL)  # hold while swimming: swim down (Space under water: swim up)
 	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
 	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)

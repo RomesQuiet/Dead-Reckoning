@@ -255,14 +255,20 @@ void fragment() {
 		float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		ndv = mix(ndv, sqrt(ndv * ndv + choppy * choppy), blend);
 		float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-		vec3 mirrored = sea_sky.rgb * vec3(0.6, 0.8, 1.0);  // the sky seen in water: darker and bluer than the sky itself
+		// What it mirrors is light of its own, not paint (2026-12-26): the sky with its clouds comes from the engine's own
+		// reflection (SPECULAR below), and where the mirrored ray meets something drawn, that comes instead (`met`).
+		vec3 mirrored = vec3(0.0);
+		float met = 0.0;
 		// Screen-space reflection (2026-12-14, developer: "improve reflections"): march the mirrored ray across the depth
 		// buffer; where it meets something drawn (a ship, a cliff, a house, the town), the water mirrors that instead of sky.
 		if (dist < 700.0) {
-			vec3 rd = reflect(normalize(VERTEX), NORMAL);
+			vec3 calm = normalize((VIEW_MATRIX * vec4(normalize(vec3(-slope.x * 0.45, 1.0, -slope.y * 0.45)), 0.0)).xyz);  // (ripples blur the image, they don't tear it)
+			vec3 rd = reflect(normalize(VERTEX), calm);
 			vec3 rp = VERTEX;
 			float stride = 0.6 + 0.015 * -VERTEX.z;
-			for (int i = 0; i < 20; i++) {
+			vec3 was = rp;
+			for (int i = 0; i < 22; i++) {
+				was = rp;
 				rp += rd * stride;
 				stride *= 1.28;
 				vec4 cp = PROJECTION_MATRIX * vec4(rp, 1.0);
@@ -279,18 +285,34 @@ void fragment() {
 				float sz = sv.z / sv.w;
 				if (rp.z < sz && sz - rp.z < stride * 2.5 + 0.5) {
 					float edge = smoothstep(0.0, 0.08, min(ruv.x, 1.0 - ruv.x)) * smoothstep(0.0, 0.08, min(ruv.y, 1.0 - ruv.y));
-					vec2 wob = n.xz * 0.012 * near;  // the waves break the mirror image up
-					mirrored = mix(mirrored, textureLod(screen_tex, clamp(ruv + wob, vec2(0.001), vec2(0.999)), 1.5).rgb * 0.8, edge * 0.7 * (1.0 - smoothstep(400.0, 700.0, dist)));
+					vec3 lo = was;  // between the last step and this one: where exactly
+					vec3 hi = rp;
+					for (int k = 0; k < 5; k++) {
+						vec3 m = (lo + hi) * 0.5;
+						vec4 mp = PROJECTION_MATRIX * vec4(m, 1.0);
+						vec2 muv = mp.xy / mp.w * 0.5 + 0.5;
+						vec4 mv = INV_PROJECTION_MATRIX * vec4(muv * 2.0 - 1.0, texture(depth_tex, muv).r, 1.0);
+						if (m.z < mv.z / mv.w) {
+							hi = m;
+							ruv = muv;
+						} else {
+							lo = m;
+						}
+					}
+					vec2 wob = n.xz * vec2(0.010, 0.022) * near;  // the waves break the mirror image up, more up and down than sideways
+					met = edge * (1.0 - smoothstep(400.0, 700.0, dist));
+					mirrored = textureLod(screen_tex, clamp(ruv + wob, vec2(0.001), vec2(0.999)), 0.8 + 1.6 * clamp(wind_now, 0.0, 1.0)).rgb;
 					break;
 				}
 			}
 		}
-		c.rgb = mix(c.rgb, mirrored, clamp(fresnel * 0.85, 0.0, 0.75));
+		c.rgb *= 1.0 - clamp(fresnel, 0.0, 0.9);  // what is mirrored doesn't go in
 
 		// Refraction: the sea floor / hull below is seen through the water, bent by the slope, and absorbed with depth.
 		vec2 bend = n.xz * 0.035 * clamp(depth * 0.4, 0.0, 1.0) * near;
 		vec3 under = textureLod(screen_tex, clamp(SCREEN_UV + bend, vec2(0.001), vec2(0.999)), 0.0).rgb;
 		float absorb = mix(shallow_color.a, water_color.a, 1.0 - exp(-depth * 0.22));
+		absorb = mix(absorb, 1.0, smoothstep(10.0, 60.0, depth));  // (deep water hides its floor: the edge of an island's shelf drew a line across the far sea)
 		vec3 seen = mix(under * mix(vec3(1.0), shallow_color.rgb * 1.6, 0.45), c.rgb, clamp(absorb, 0.0, 1.0));
 		// Sun glitter: bright flecks where a ripple faces the sun
 		float glint = 0.0;
@@ -306,9 +328,9 @@ void fragment() {
 		glint += exp(-dot(tilt, tilt) / (2.0 * choppy * choppy)) * sparkle * blend * 0.55 * sun_dir.w * smoothstep(0.0, 0.05, to_sun.y);
 #endif
 		ALBEDO = mix(seen, foam_color, foam * 0.92);
-		EMISSION = vec3(1.0, 0.95, 0.8) * glint * (1.0 - foam);
+		EMISSION = (vec3(1.0, 0.95, 0.8) * glint + mirrored * met * clamp(fresnel * 1.15, 0.0, 0.85)) * (1.0 - foam);
 		ALPHA = smoothstep(0.0, 0.22, depth);  // the edge thins away to nothing: the sand's own surf sheet (surf.gdshaderinc) takes over, no hard line
-		ROUGHNESS = mix(0.12, 0.9, foam);
-		SPECULAR = 0.25;  // the sky's mirror image is in ALBEDO already (Fresnel above): the engine's own would double it
+		ROUGHNESS = mix(mix(0.07, 0.34, blend), 0.9, foam);  // (far off a pixel holds hundreds of waves: a blurred sky)
+		SPECULAR = mix(0.38, 0.26, blend) * (1.0 - met) * (1.0 - foam);
 	}
 }

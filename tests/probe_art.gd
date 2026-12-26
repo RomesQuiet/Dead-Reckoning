@@ -18,7 +18,7 @@ func run() -> void:
 	var prefix: String = args[0] if args.size() > 0 else "user://art"
 	var hour: String = args[1] if args.size() > 1 else "15"
 	var only: String = args[2] if args.size() > 2 else ""
-	main.get_node("HUD/CheatConsole").run("time " + hour + "; weather clear")
+	main.get_node("HUD/CheatConsole").run("time " + hour + "; weather " + (OS.get_environment("WEATHER") if OS.get_environment("WEATHER") != "" else "clear"))
 	var i := int(OS.get_environment("ART_ISLAND")) if OS.get_environment("ART_ISLAND") != "" else _town_island()
 	for k in gen.world.islands.size():
 		print("PROBE island ", k, " ", gen.world.islands[k].get("biome", "?"), " ", gen.world.islands[k].get("culture", "?"), " towns ", gen.world.islands[k].towns.size(), " radius ", int(gen.world.islands[k].radius))
@@ -34,7 +34,7 @@ func run() -> void:
 	(main.get_node("HUD") as CanvasLayer).visible = false
 	var shots := []
 	# street: from the square toward the dock
-	var dock_dir := (tp - c).normalized()
+	var dock_dir := (tp - c).normalized() if tp.distance_to(c) > 1.0 else Vector2(1, 0)
 	shots.append(["street", tp + dock_dir * 6.0, tp - dock_dir * 30.0, 1.7])
 	shots.append(["house", tp + dock_dir.orthogonal() * 22.0, tp + dock_dir.orthogonal() * 40.0, 1.7])
 	var beach := _find(c, float(isl.radius), func(x: float, z: float, h: float, s: float) -> bool: return h > 0.3 and h < 1.6 and s < 0.15)

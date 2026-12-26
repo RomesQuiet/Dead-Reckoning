@@ -31,6 +31,8 @@ var _start_transform: Transform3D
 var _storm_damage := 0.0
 var _squall_damage := 0.0
 var _squall_said := 0.0
+var _hands_off := 0.0  ## seconds since you last touched the sheets
+var _thin := false  ## her sails let you see through them round the middle of the screen
 var cheat_speed := 1.0  ## cheat console: multiplies sailing speed
 var _storm_said := 0.0
 var _yaw_rate := 0.0
@@ -168,7 +170,12 @@ func _physics_process(delta: float) -> void:
 		moored = false
 		throttle = Input.get_axis("move_back", "move_forward")
 		steer = Input.get_axis("move_right", "move_left")
-		trim = clampf(trim + Input.get_axis("trim_out", "trim_in") * 0.6 * delta, 0.0, 1.0)
+		var haul := Input.get_axis("trim_out", "trim_in")
+		_hands_off = 0.0 if haul != 0.0 else _hands_off + delta
+		trim = clampf(trim + haul * 0.6 * delta, 0.0, 1.0)
+		var sailors: int = driver.crew.size() if driver.get("crew") != null else 0
+		if sailors > 0 and _hands_off > 1.5:  # a crew trims her for you, the quicker the more hands; take a sheet yourself and they leave it
+			trim = move_toward(trim, Sailing.ideal_trim(Sailing.wind_angle(forward_2d(), World.wind_at(Vector2(global_position.x, global_position.z)))), minf(0.06 + 0.05 * sailors, 0.4) * delta)
 	if moored:
 		hull = minf(hull + stats.repair_per_second * delta, stats.hull)
 		if driver == null:  # tied up: it goes nowhere, and being put against a dock can't wreck it (fast travel sank boats)
@@ -249,6 +256,13 @@ func _process(_delta: float) -> void:
 	_sail.rotation.y = swing
 	if _wheel:
 		_wheel_angle = lerpf(_wheel_angle, (Input.get_axis("move_right", "move_left") * 1.4) if driver else 0.0, clampf(_delta * 6.0, 0.0, 1.0))
+	var thin: bool = driver != null or (get_tree().get_first_node_in_group("player") != null and get_tree().get_first_node_in_group("player")._boat == self)
+	if thin != _thin:  # aboard, your own sail must never hide where you are going (2026-12-26)
+		_thin = thin
+		for s: Node3D in _sails:
+			for m: Node in [s] + s.find_children("*", "GeometryInstance3D", true, false):
+				if m is GeometryInstance3D:
+					m.set_instance_shader_parameter("thin", 1.0 if thin else 0.0)
 	for s: Node3D in _sails:  # each sail swings round its mast: yards less than a boom
 		s.rotation.y = swing * float(s.get_meta("swing", 1.0))
 	var dressed := _model.get_node_or_null("Model")

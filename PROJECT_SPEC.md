@@ -468,6 +468,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 8. **Set a recurring weekly review** (10 minutes): what did I do, what's next, am I still on-scope, is school fine?
 
 - 2026-12-13 (developer): a ship sinks only when destroyed; a ship whose crew is dead or knocked out stays afloat and anyone may take her; whoever is aboard a sinking ship stays on until the water takes them.
+- 2026-12-26 (developer): the UI is baroque art made for this game (gilt carving, damask), and the menus are reworked; the parchment look is dropped.
 
 ---
 

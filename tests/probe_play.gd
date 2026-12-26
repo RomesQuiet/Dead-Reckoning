@@ -31,7 +31,7 @@ func run() -> void:
 	only = args[1] if args.size() > 1 else ""
 	var gen: Node = main.get_node("Generated")
 	var hour := OS.get_environment("PLAY_HOUR") if OS.get_environment("PLAY_HOUR") != "" else "15"
-	main.get_node("HUD/CheatConsole").run("time " + hour + "; weather clear")
+	main.get_node("HUD/CheatConsole").run("time " + hour + "; weather " + (OS.get_environment("WEATHER") if OS.get_environment("WEATHER") != "" else "clear"))
 	await wait(240)
 	if _wants("ashore"):
 		await _shot("ashore")
@@ -44,6 +44,74 @@ func run() -> void:
 			await _shot("indoors", 90)
 			player.global_position = was
 			await wait(30)
+	if _wants("board"):  # the notice board, as you'd read it, and an opponent you have your eyes on
+		var boards := get_nodes_in_group("poster")
+		if not boards.is_empty():
+			var was: Vector3 = player.global_position
+			player.bounty = {"navy": 1200.0}
+			player.word.settled = {"rep": {}, "bounty": {"navy": 1200.0}, "members": []}
+			gen.refresh_known()
+			var front: Vector3 = boards[0].global_transform * Vector3(0, 0.3, 3.2)
+			player.global_position = front
+			player._pivot.rotation.y = boards[0].global_rotation.y
+			await _shot("board", 100)
+			player.global_position = was
+			await wait(20)
+	if _wants("lock"):
+		var foes := get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.global_position.distance_to(player.global_position) < 15.0 and n.visible)
+		if not foes.is_empty():
+			foes[0].add_to_group("enemy")
+			player.lock = foes[0]
+			await _shot("lock", 70)
+			player.lock = null
+	if "moves" in only.split(","):  # you, from the side, doing things: a row of pictures each
+		main.get_node("HUD").visible = false
+		var side := Camera3D.new()
+		main.add_child(side)
+		side.fov = 45.0
+		side.current = true
+		var film := func(name: String, shots: int, gap: int, off: Vector3) -> void:
+			for k in shots:
+				for f in gap:
+					side.global_position = player.global_position + player.global_basis * off
+					side.look_at(player.global_position + Vector3.UP * 0.95)
+					await physics_frame
+				RenderingServer.force_draw()
+				root.get_texture().get_image().get_region(Rect2i(500, 0, 600, 900)).save_png("%s_%s_%d.png" % [out, name, k])
+		var home: Array = get_nodes_in_group("building").filter(func(b: Node3D) -> bool: return b.has_meta("half"))
+		home.sort_custom(func(p: Node3D, q: Node3D) -> bool: return p.global_position.distance_to(player.global_position) < q.global_position.distance_to(player.global_position))
+		var from: Vector3 = player.global_position
+		Input.action_press("move_forward")
+		Input.action_press("sprint")
+		await wait(40)
+		await film.call("run", 4, 7, Vector3(3.4, 1.2, 0.0))
+		Input.action_press("jump")
+		await wait(2)
+		Input.action_release("jump")
+		await film.call("jump", 6, 8, Vector3(3.4, 1.2, 0.0))
+		Input.action_release("sprint")
+		Input.action_release("move_forward")
+		await film.call("stop", 4, 7, Vector3(3.4, 1.2, 0.0))
+		player.global_position = from
+		await wait(20)
+		for k in 3:
+			Input.action_press("attack")
+			await wait(2)
+			Input.action_release("attack")
+			await film.call("hit%d" % k, 3, 6, Vector3(2.8, 1.2, -1.2))
+		var h: Node3D = home[0]
+		var half: Vector3 = h.get_meta("half")
+		player.global_position = h.global_transform * Vector3(half.x * 0.55, 0.3, -half.z - 0.9)
+		player.look_toward(h.global_position)
+		player.rotation.y = player._yaw
+		await wait(20)
+		Input.action_press("move_forward")
+		Input.action_press("jump")
+		await wait(3)
+		Input.action_release("jump")
+		await film.call("climb", 6, 16, Vector3(2.6, 0.9, 1.6))
+		Input.action_release("move_forward")
+		return
 	if "city" in only.split(","):
 		var big: Dictionary = {}
 		for isl: Dictionary in gen.world.islands:

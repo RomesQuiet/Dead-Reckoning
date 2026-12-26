@@ -242,6 +242,15 @@ void fragment() {
 	// rain: darker and shinier
 	alb *= mix(1.0, 0.7, wetness * 0.6);
 	rough = mix(rough, 0.25, wetness * 0.6);
+	// ...and it stands in the hollows of level ground: puddles, most on bare earth and between the cobbles
+	float pool = 0.0;
+	if (wetness > 0.02 && wpos.y > 0.4) {
+		float low = texture(noise_tex, wpos.xz * 0.043).r * 0.65 + texture(noise_tex, wpos.xz * 0.19 + 0.3).r * 0.35;
+		pool = smoothstep(0.60 - 0.16 * wetness, 0.68 - 0.16 * wetness, low + 0.10 * max(road, earth)) * smoothstep(0.975, 0.995, n.y) * smoothstep(0.1, 0.7, wetness) * (1.0 - snow) * mix(0.35, 1.0, max(road, earth));
+		alb *= mix(1.0, 0.45, pool);
+		rough = mix(rough, 0.03, pool);
+		nor = normalize(mix(nor, vec3(0.0, 1.0, 0.0), pool * 0.97));
+	}
 	// the surf: a sheet of water running up the beach and back, the sand soaking it up (surf.gdshaderinc)
 	if (wpos.y < 2.6 && wpos.y > -0.6) {
 		Surf s = surf_at(wpos, TIME);
@@ -268,7 +277,7 @@ void fragment() {
 	}
 	ALBEDO = alb;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = mix(0.18, 0.4, wetness);
+	SPECULAR = mix(mix(0.18, 0.4, wetness), 0.5, pool);
 	AO = mix(1.0, ao, 0.8);
 	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);

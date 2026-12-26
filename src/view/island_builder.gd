@@ -192,8 +192,11 @@ func _house(p: Dictionary) -> void:
 			var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
 				"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
 				"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe"), "room": _material(ROOMS[posmod(hash(String(p.get("name", ""))), ROOMS.size())], "Plaster")}
+			var kept: Array = []  # what the house in one piece is made of (far_house.gd)
 			for s: String in mats:
 				if arr.has(s) and not (arr[s] as Array).is_empty():
+					if s != "room" and s != "glass":
+						kept.append([arr[s], mats[s]])
 					fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr[s])
 					fm.surface_set_material(fm.get_surface_count() - 1, mats[s])
 			for pane: Array in arr.get("panes", []):  # what glows at night behind each window (sky.gd)
@@ -204,6 +207,7 @@ func _house(p: Dictionary) -> void:
 			fi.name = "Facade"
 			_masonry_tag(fi, p, f, wall, mats["wall"])
 			fi.mesh = fm
+			fi.set_meta("parts", kept)
 			holder.add_child(fi)
 		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
@@ -296,8 +300,13 @@ func _board(p: Dictionary) -> void:
 	_box(body, Vector3(2.0, 1.2, 0.1), Vector3(0, 1.5, 0), "#c8b48a", true)
 	var label := Label3D.new()
 	label.name = "Poster"
-	label.font_size = 36
-	label.pixel_size = 0.006
+	label.font_size = 64
+	label.pixel_size = 0.0024
+	label.width = 760.0  # (within the board: names ran out over its sides)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.line_spacing = -8.0
+	label.font = preload("res://assets/fonts/CrimsonPro.ttf")
+	label.outline_size = 0
 	label.position = Vector3(0, 1.5, 0.07)
 	label.text = "NOTICES"
 	body.add_child(label)
@@ -722,6 +731,7 @@ static func _joined(parts: Array) -> ArrayMesh:
 	out[Mesh.ARRAY_INDEX] = index
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	_arrays[mesh] = out  # (far_house.gd reads them again)
 	return mesh
 
 
@@ -828,14 +838,18 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	for f in fl:
 		var arr: Dictionary = Facade.arrays(wp, WALL, FLOOR_H, DOOR, f)
 		var fm := ArrayMesh.new()
+		var kept: Array = []
 		for s: String in mats:
 			if arr.has(s) and not (arr[s] as Array).is_empty():
+				if s != "room" and s != "glass":
+					kept.append([arr[s], mats[s]])
 				fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr[s])
 				fm.surface_set_material(fm.get_surface_count() - 1, mats[s])
 		var fi := MeshInstance3D.new()
 		fi.name = "Facade"
 		_masonry_tag(fi, wp, f, wall, mats["wall"])
 		fi.mesh = fm
+		fi.set_meta("parts", kept)
 		holder.add_child(fi)
 		for pane: Array in arr.get("panes", []):
 			var nrm: Vector3 = pane[1]

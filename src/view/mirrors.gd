@@ -1,0 +1,70 @@
+extends Node3D
+## What windows, puddles, wet cobbles and polished metal mirror when it is not on your screen (2026-12-26): the street round
+## you, photographed in six directions by a reflection probe. Two take turns: one shows while the other, further along your
+## way, is being photographed (a side a frame), so nothing flickers. Settings > Graphics > Light and reflections: high.
+
+const STEP := 14.0  ## metres you go before a new picture
+const HOURS := 0.4  ## ...or this much of the day passes
+const READY := 14  ## frames until a new picture is complete
+
+var _probes: Array[ReflectionProbe] = []
+var _shows := 0
+var _since := -1
+var _at := Vector3.INF
+var _hour := -1.0
+
+
+func _ready() -> void:
+	name = "Mirrors"
+	for k in 2:
+		var p := ReflectionProbe.new()
+		p.size = Vector3(160, 80, 160)
+		p.max_distance = 260.0
+		p.update_mode = ReflectionProbe.UPDATE_ONCE
+		p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED  # (only mirrors: the light in the shade stays the sky's)
+		p.blend_distance = 30.0
+		p.mesh_lod_threshold = 8.0
+		p.enable_shadows = false
+		p.intensity = 0.0
+		p.visible = false
+		p.top_level = true
+		add_child(p)
+		_probes.append(p)
+
+
+func _process(_delta: float) -> void:
+	var on: bool = get_node("/root/Settings").values.get("post_fx", "high") == "high"
+	var cam := get_viewport().get_camera_3d()
+	if not on or cam == null:
+		for p in _probes:
+			p.visible = false
+		_at = Vector3.INF
+		return
+	if _since >= 0:
+		_since += 1
+		if _since > READY:  # the new one is complete: over to it
+			var t := clampf((_since - READY) / 20.0, 0.0, 1.0)
+			_probes[1 - _shows].intensity = t
+			_probes[_shows].intensity = 1.0 - t
+			if t >= 1.0:
+				_probes[_shows].visible = false
+				_shows = 1 - _shows
+				_since = -1
+		return
+	var here := cam.global_position
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var town: bool = gen != null and not gen.town_at(here).is_empty() if here.distance_to(_at) > STEP else true
+	if not town:  # in the wild and at sea the sky is all there is to mirror
+		_probes[_shows].intensity = move_toward(_probes[_shows].intensity, 0.0, 0.02)
+		_probes[_shows].visible = _probes[_shows].intensity > 0.0
+		return
+	var hour: float = get_node("/root/World").clock.hour()
+	if here.distance_to(_at) < STEP and absf(hour - _hour) < HOURS:
+		return
+	_at = here
+	_hour = hour
+	var next := _probes[1 - _shows]
+	next.global_position = here + Vector3.UP * 0.4  # (moving it takes the picture anew)
+	next.intensity = 0.0
+	next.visible = true
+	_since = 0

@@ -133,7 +133,7 @@ func _looks_screen() -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	var r := _new_root()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
+	dim.color = Color(0.02, 0.005, 0.0, 0.66)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.add_child(dim)
 	var screen: Control = load("res://src/view/menu/looks_screen.gd").new()
@@ -152,27 +152,59 @@ func _looks_screen() -> void:
 func _shell(side_margin: int) -> VBoxContainer:
 	var r := _new_root()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
+	dim.color = Color(0.02, 0.005, 0.0, 0.66)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.add_child(dim)
 	return MenuUI.sheet(r, side_margin)
 
 
+## The rail of sections on the left, the open one on the right under its title.
 func _book(which: String) -> void:
-	var col := _shell(110)
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 6)
-	col.add_child(bar)
-	bar.add_child(_hint(MenuUI.key_name("tab_prev")))
+	var p := get_tree().get_first_node_in_group("player")
+	var both := HBoxContainer.new()
+	both.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	both.add_theme_constant_override("separation", 34)
+	var page := _shell(90)
+	page.add_child(both)
+	var rail := VBoxContainer.new()
+	rail.custom_minimum_size = Vector2(232, 0)
+	rail.add_theme_constant_override("separation", 5)
+	both.add_child(rail)
+	if p != null and p.get("xp") != null:
+		var who := Label.new()
+		who.text = p.title()
+		who.theme_type_variation = "Heading"
+		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		who.autowrap_mode = TextServer.AUTOWRAP_WORD
+		rail.add_child(who)
+		var purse := _hint("%s   ·   %s" % [tr("Level %d") % Prog.level_for(p.xp), tr("%d coins") % p.coins])
+		purse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rail.add_child(purse)
+	MenuUI.flourish(rail, 232.0)
 	for t: Array in TABS:
-		var b := MenuUI.button(bar, tr(t[1]), _page.bind(t[0]))
+		var b := MenuUI.button(rail, tr(t[1]), _page.bind(t[0]))
 		b.name = "Tab_" + t[0]
 		b.theme_type_variation = "TabActive" if t[0] == which else "TabButton"
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
-	bar.add_child(_hint(MenuUI.key_name("tab_next")))
-	col.add_child(HSeparator.new())
-	var body := MenuUI.scroll_area(col, 10)
+		if t[0] == which:  # a leaf points at the open one
+			b.draw.connect(func() -> void: MenuUI.Ui.ornament(b, "pointer", Vector2(b.size.x - 26.0, b.size.y / 2.0), 44.0, Color.WHITE, true))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rail.add_child(gap)
+	for l: String in ["%s / %s   %s" % [MenuUI.key_name("tab_prev"), MenuUI.key_name("tab_next"), tr("Turn the page")], "%s   %s" % [MenuUI.key_name("pause"), tr("Resume")]]:
+		var foot := _hint(l)
+		foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rail.add_child(foot)
+	both.add_child(VSeparator.new())
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 8)
+	both.add_child(col)
+	for t: Array in TABS:
+		if t[0] == which:
+			MenuUI.heading(col, tr(t[1]))
+	var body := MenuUI.scroll_area(col, 12)
 	match which:
 		"journal":
 			_journal(body)
@@ -188,11 +220,6 @@ func _book(which: String) -> void:
 			_fame(body)
 		"system":
 			_system(body)
-	var foot := Label.new()
-	foot.theme_type_variation = "Tag"
-	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.text = "%s  %s      %s / %s  %s" % [MenuUI.key_name("pause"), tr("Resume"), MenuUI.key_name("tab_prev"), MenuUI.key_name("tab_next"), tr("Turn the page")]
-	col.add_child(foot)
 	var first := body.find_children("*", "Button", true, false)
 	if not first.is_empty():
 		(first[0] as Button).grab_focus.call_deferred()
@@ -208,8 +235,7 @@ func _hint(text: String) -> Label:
 func _heading(body: Control, text: String) -> void:
 	var l := Label.new()
 	l.text = text
-	l.theme_type_variation = "Title"
-	l.add_theme_font_size_override("font_size", 32)
+	l.theme_type_variation = "Heading"
 	body.add_child(l)
 
 
@@ -224,83 +250,117 @@ func _line(body: Control, text: String, muted: bool = false) -> Label:
 
 
 func _journal(body: Control) -> void:
-	_heading(body, tr("Missions"))
+	var now := MenuUI.card(body, tr("Missions"))
 	var lines := (Quests.log_text() + Errands.log_text()).strip_edges().split("\n", false)
 	if lines.is_empty():
-		_line(body, tr("Nothing to do yet. Talk to people: they know what needs doing."), true)
+		_line(now, tr("Nothing to do yet. Talk to people: they know what needs doing."), true)
 	for l in lines:
-		_line(body, l.replace("•", "◆"))
+		_line(now, l.replace("•", "◆"))
 	var done: Array = Quests.quests.filter(func(q: Dictionary) -> bool: return Quests.state.get(q.id) == "done")
 	if not done.is_empty():
-		_heading(body, tr("Finished"))
+		var past := MenuUI.card(body, tr("Finished"))
 		for q: Dictionary in done:
-			_line(body, "✓ " + tr(q.title), true)
+			_line(past, "✓ " + tr(q.title), true)
 
 
 ## (2026-12-16) The prices you saw at traders (player.prices_seen: your own eyes only), newest first, and where each
 ## good sold best: the page a trader plans a voyage with.
 func _prices(body: Control) -> void:
 	var p := get_tree().get_first_node_in_group("player")
-	_heading(body, tr("Prices you have seen"))
 	if p == null or p.prices_seen.is_empty():
 		_line(body, tr("None yet. A trader shows you their prices when you trade cargo (your boat close by)."), true)
 		return
 	var today := int(World.clock.minutes / 1440.0)
 	var isles: Array = p.prices_seen.keys()
 	isles.sort_custom(func(a: String, b: String) -> bool: return int(p.prices_seen[a].day) > int(p.prices_seen[b].day))
+	var seen := MenuUI.card(body, tr("Prices you have seen"))
+	var wares: Array = Errands.goods.keys().filter(func(g: String) -> bool: return isles.any(func(isl: String) -> bool: return p.prices_seen[isl].goods.has(g)))
+	var table := MenuUI.columns(seen, 2 + wares.size(), 18)  # an island a row, a ware a column, the dearest place in gold
+	for head: String in ["", ""] + wares.map(func(g: String) -> String: return tr(Errands.goods[g].name)):
+		_cell(table, head, true)
 	for isl: String in isles:
-		var row: Array = []
-		for g: String in Errands.goods:
-			if p.prices_seen[isl].goods.has(g):
-				row.append("%s %d" % [tr(Errands.goods[g].name), int(p.prices_seen[isl].goods[g])])
-		_line(body, "%s  (%s):  %s" % [isl, tr("today") if today == int(p.prices_seen[isl].day) else tr("%d days ago") % (today - int(p.prices_seen[isl].day)), "  ·  ".join(row)])
-	_heading(body, tr("Best place to sell"))
+		_cell(table, isl, false, HORIZONTAL_ALIGNMENT_LEFT)
+		_cell(table, tr("today") if today == int(p.prices_seen[isl].day) else tr("%d days ago") % (today - int(p.prices_seen[isl].day)), true, HORIZONTAL_ALIGNMENT_LEFT)
+		for g: String in wares:
+			var c := _cell(table, str(int(p.prices_seen[isl].goods[g])) if p.prices_seen[isl].goods.has(g) else "–")
+			if isl == preload("res://src/sim/trade.gd").best_seen(p.prices_seen, g, "").get("island", ""):
+				c.add_theme_color_override("font_color", MenuUI.Ui.BRASS_LIGHT)
+	var sell := MenuUI.card(body, tr("Best place to sell"))
 	for g: String in Errands.goods:
 		var best: Dictionary = preload("res://src/sim/trade.gd").best_seen(p.prices_seen, g, "")
 		if not best.is_empty():
-			_line(body, tr("%s: %d at %s") % [tr(Errands.goods[g].name), best.price, best.island])
+			_line(sell, tr("%s: %d at %s") % [tr(Errands.goods[g].name), best.price, best.island])
 
 
+func _cell(table: Control, text: String, muted := false, align := HORIZONTAL_ALIGNMENT_RIGHT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = align
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if muted:
+		l.theme_type_variation = "Tag"
+	table.add_child(l)
+	return l
+
+
+## A card for each thing you carry: what it is, how many, what you can do with it.
 func _bag(body: Control) -> void:
 	var p := get_tree().get_first_node_in_group("player")
-	_heading(body, tr("Your bag"))
-	_line(body, tr("%d coins") % p.coins)
 	if p.bag.is_empty():
-		_line(body, tr("Empty. Traders sell food, bandages and weapons."), true)
+		_line(MenuUI.card(body), tr("Empty. Traders sell food, bandages and weapons."), true)
+	var grid := MenuUI.columns(body, 3)
 	for id: String in p.bag:
 		var it: Dictionary = Errands.items.items.get(id, {})
-		var row := HBoxContainer.new()
-		body.add_child(row)
-		var name_label := Label.new()
 		var shown_name: String = tr(it.get("name", id))
-		name_label.text = "%s  x%d" % [shown_name.substr(0, 1).to_upper() + shown_name.substr(1), p.bag[id]]
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_label)
+		var c := MenuUI.card(grid)
+		var top := HBoxContainer.new()
+		c.add_child(top)
+		var pic := Control.new()
+		pic.custom_minimum_size = Vector2(54, 54)
+		pic.draw.connect(_picture.bind(pic, str(it.get("look", it.get("kind", ""))), p.weapon == id))
+		top.add_child(pic)
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_theme_constant_override("separation", 0)
+		top.add_child(words)
+		var name_label := Label.new()
+		name_label.text = shown_name.substr(0, 1).to_upper() + shown_name.substr(1)
+		name_label.theme_type_variation = "Heading"
+		words.add_child(name_label)
+		_line(words, "x%d" % p.bag[id], true)
 		if it.get("kind") in ["food", "medicine"]:
-			MenuUI.button(row, tr("Use  (+%d HP)") % int(it.heal), func() -> void:
+			MenuUI.button(c, tr("Use  (+%d HP)") % int(it.heal), func() -> void:
 				Errands.use_item(id)
 				_page("bag")).name = "Use_" + id
 		elif it.get("kind") in ["weapon", "gun"]:
-			MenuUI.button(row, tr("In your hand") if p.weapon == id else tr("Hold  (damage %d)") % int(it.damage), func() -> void:
+			MenuUI.button(c, tr("In your hand") if p.weapon == id else tr("Hold  (damage %d)") % int(it.damage), func() -> void:
 				p.select_weapon(id)
 				_page("bag")).name = "Hold_" + id
+
+
+const Frame := preload("res://src/view/hud_frame.gd")
+
+
+## A thing's picture on its card, in a small gold ring.
+func _picture(on: Control, look: String, held: bool) -> void:
+	var c := on.size / 2.0
+	on.draw_circle(c, 25.0, Color(0.03, 0.015, 0.01, 0.9))
+	on.draw_arc(c, 25.0, 0.0, TAU, 40, MenuUI.Ui.BRASS_LIGHT if held else MenuUI.Ui.BRASS, 2.0, true)
+	Frame.picture(on, c, look, MenuUI.Ui.BRASS_LIGHT if held else MenuUI.Ui.TEXT)
 
 
 ## ADR-008: your rank, and a column of mastery, points and moves for each fighting style.
 func _combat(body: Control) -> void:
 	var p := get_tree().get_first_node_in_group("player")
-	_heading(body, tr("Rank: %s") % tr(str(Combat.rank(p.power()).name)) + "  ·  " + tr("Power %d") % int(round(p.power())))
-	_line(body, tr("%s strike   ·   %s heavy blow (breaks guard)   ·   %s guard, press just before a blow to parry   ·   %s dodge   ·   %s and %s abilities") % [
+	var top := MenuUI.card(body, tr("Rank: %s") % tr(str(Combat.rank(p.power()).name)) + "  ·  " + tr("Power %d") % int(round(p.power())))
+	_line(top, tr("%s strike   ·   %s heavy blow (breaks guard)   ·   %s guard, press just before a blow to parry   ·   %s dodge   ·   %s and %s abilities") % [
 		MenuUI.key_name("attack"), MenuUI.key_name("heavy"), MenuUI.key_name("block"), MenuUI.key_name("dodge"), MenuUI.key_name("ability_1"), MenuUI.key_name("ability_2")])
-	_line(body, tr("A yellow warning can be parried. A red one cannot: get out of the way."), true)
+	_line(top, tr("A yellow warning can be parried. A red one cannot: get out of the way."), true)
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 24)
+	columns.add_theme_constant_override("separation", 14)
 	body.add_child(columns)
 	for style: String in Combat.cfg().styles:
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 6)
-		columns.add_child(col)
+		var col := MenuUI.card(columns)
 		_heading(col, tr("%s mastery %d") % [tr(Combat.cfg().styles[style].name), p.fight.level(style)])
 		var at: Array = Combat.progress(int(p.fight.xp[style]))
 		_line(col, (tr("%d / %d to the next level") % at if at[1] > 0 else tr("Mastered")) + "\n" + tr("Points to spend: %d") % p.fight.points(style))
@@ -317,11 +377,12 @@ func _combat(body: Control) -> void:
 			_line(col, tr(perk.text) + ("   " + tr("Learned.") if have > 0 and perk.has("cost") else ""), true)
 
 
-func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats to raise
+func _character(page: Control) -> void:  # ADR-004 R1: level, experience, stats to raise
 	var p := get_tree().get_first_node_in_group("player")
 	var at: Vector2i = Prog.progress(p.xp)
-	_allegiance(body, p)
-	_heading(body, tr("Level %d") % Prog.level_for(p.xp))
+	var two := MenuUI.columns(page, 2)
+	_allegiance(MenuUI.card(two), p)
+	var body := MenuUI.card(two, tr("Level %d") % Prog.level_for(p.xp))
 	_line(body, tr("%d / %d XP   ·   Points to spend: %d") % [at.x, at.y, p.points])
 	var says := {"strength": tr("hits harder"), "toughness": tr("more health"), "agility": tr("dodge again sooner"), "seamanship": tr("sail faster"), "charisma": tr("better prices")}
 	for stat: String in Prog.cfg().stats:
@@ -330,16 +391,17 @@ func _character(body: Control) -> void:  # ADR-004 R1: level, experience, stats 
 				p.raise_stat(stat)
 				_page("character"))
 		b.name = "Raise_" + stat
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = p.points <= 0
 	# ADR-005: how strong you are in a fight (you alone, plus a crew at your back), and the ship you sail
-	_heading(body, tr("Power %d") % int(round(p.power())) + "  ·  " + tr(str(Combat.rank(p.power()).name)))
-	_line(body, tr("You alone: %.1f   ·   your crew: %.1f   (a lone pirate is about 1; a small crew's captain about 20)") % [p.own_power(), p.crew_power()])
+	var strong := MenuUI.card(page, tr("Power %d") % int(round(p.power())) + "  ·  " + tr(str(Combat.rank(p.power()).name)))
+	_line(strong, tr("You alone: %.1f   ·   your crew: %.1f   (a lone pirate is about 1; a small crew's captain about 20)") % [p.own_power(), p.crew_power()])
 	var ship: Dictionary = Order.ship(p.ship_class)
 	var ups: Array = []
 	for u: String in p.upgrades:
 		if int(p.upgrades[u]) > 0:
 			ups.append("%s %d" % [tr(u.capitalize()), int(p.upgrades[u])])
-	_line(body, tr("Your ship: %s") % tr(String(ship.get("label", p.ship_class))) + (("   ·   " + ", ".join(ups)) if not ups.is_empty() else ""))
+	_line(strong, tr("Your ship: %s") % tr(String(ship.get("label", p.ship_class))) + (("   ·   " + ", ".join(ups)) if not ups.is_empty() else ""))
 
 
 ## ADR-007: who you are and who you sail for.
@@ -415,11 +477,7 @@ func _flag_screen() -> void:
 	_draft = p.own_flag.duplicate(true) if not p.own_flag.is_empty() else PirateName.flag(
 		{"pattern": "plain", "colors": ["#151515", "#8b1a1a", "#f2f2f2"], "emblem": "skull"})
 	var col := _shell(420)
-	var title := Label.new()
-	title.text = tr("Raise your flag")
-	title.theme_type_variation = "Title"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
+	MenuUI.heading(col, tr("Raise your flag"))
 	var preview := TextureRect.new()
 	preview.name = "Preview"
 	preview.custom_minimum_size = Vector2(288, 192)
@@ -474,7 +532,7 @@ func _flag_screen() -> void:
 func _fame(body: Control) -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	var gen := get_tree().get_first_node_in_group("world_gen")
-	_heading(body, p.title())
+	var you := MenuUI.card(body, p.title())
 	var ids: Array = p.reputation.keys()
 	for id: String in p.member_of:
 		if not id in ids:
@@ -493,33 +551,38 @@ func _fame(body: Control) -> void:
 			t += "   ·   " + tr("you are %s") % Factions.rank(gen.faction_config, f, p.reputation.get(id, 0.0))
 		if p.bounty.get(id, 0.0) > 0.0:
 			t += "   ·   " + tr("bounty %d") % int(p.bounty[id])
-		_line(body, t)
+		_line(you, t)
 		shown += 1
 	if shown == 0:
-		_line(body, tr("Nobody knows your name yet."), true)
+		_line(you, tr("Nobody knows your name yet."), true)
 	if gen == null or gen.order == null:
 		return
 	# ADR-005: your place in the world order
 	if p.marine_post != "" or "navy" in p.member_of:
-		_line(body, tr("The Marines: %s") % tr(Order.marine_rank(p.reputation.get("navy", 0.0), p.marine_post)))
+		_line(you, tr("The Marines: %s") % tr(Order.marine_rank(p.reputation.get("navy", 0.0), p.marine_post)))
 	if int(p.pirate_crew) >= 0:
 		var crew: Dictionary = gen.order.CrewInfo(int(p.pirate_crew))
 		if not crew.is_empty():
-			_line(body, tr("Your crew: %s, captain %s   ·   you are %s") % [String(crew.name).capitalize(), crew.captain.name, tr(Order.pirate_post(p.crew_standing))])
+			_line(you, tr("Your crew: %s, captain %s   ·   you are %s") % [String(crew.name).capitalize(), crew.captain.name, tr(Order.pirate_post(p.crew_standing))])
 	# Who is famous at sea: the Marines' top brass (everyone hears of them) and the pirates known where you are
-	_heading(body, tr("Famous at sea"))
+	var sea := MenuUI.card(body, tr("Famous at sea"))
+	var table := MenuUI.columns(sea, 3, 18)
 	var top := [Order.cfg().marines.posts.vice_admiral.label, Order.cfg().marines.posts.admiral.label, Order.cfg().marines.posts.commander.label]
 	var brass := 0
 	for n: Dictionary in gen.order.Notables(400):
 		if brass < 5 and top.any(func(l: String) -> bool: return String(n.what).begins_with(l)):
-			_line(body, "%s  —  %s" % [n.title, n.what])
+			_cell(table, n.title, false, HORIZONTAL_ALIGNMENT_LEFT)
+			_cell(table, n.what, true, HORIZONTAL_ALIGNMENT_LEFT)
+			_cell(table, "")
 			brass += 1
 	var here: int = gen.island_index(gen.island_near(p.global_position))
 	var heard: Array = gen.order.KnownAt(here, World.clock.minutes, 6) if here >= 0 else []
 	for c: Dictionary in heard:
-		_line(body, "%s  —  %s %s (%s)   ·   %s %s" % [c.captain.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier_label)), Errands._money(float(c.bounty)), tr("coins")])
+		_cell(table, c.captain.title, false, HORIZONTAL_ALIGNMENT_LEFT)
+		_cell(table, "%s %s (%s)" % [tr("captain of"), String(c.name).capitalize(), tr(String(c.tier_label))], true, HORIZONTAL_ALIGNMENT_LEFT)
+		_cell(table, "%s %s" % [Errands._money(float(c.bounty)), tr("coins")])
 	if brass == 0 and heard.is_empty():
-		_line(body, tr("You haven't heard of anyone yet."), true)
+		_line(sea, tr("You haven't heard of anyone yet."), true)
 
 
 func _system(body: Control) -> void:
@@ -528,17 +591,17 @@ func _system(body: Control) -> void:
 	v.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_theme_constant_override("separation", 10)
 	body.add_child(v)
-	MenuUI.button(v, tr("Resume"), close)
-	MenuUI.button(v, tr("Save"), func() -> void: SaveGame.say(SaveGame.save_new()); close())
-	MenuUI.button(v, tr("Load"), func() -> void:
+	MenuUI.plate(v, tr("Resume"), close)
+	MenuUI.plate(v, tr("Save"), func() -> void: SaveGame.say(SaveGame.save_new()); close())
+	MenuUI.plate(v, tr("Load"), func() -> void:
 		close()
 		SaveGame.open_load_list(get_tree().root, func(path: String) -> void: SaveGame.say(SaveGame.load_game(path))))
-	MenuUI.button(v, tr("Settings"), _page.bind("settings"))
+	MenuUI.plate(v, tr("Settings"), _page.bind("settings"))
 	if OS.is_debug_build():  # the developer's cheat console (src/view/cheats.gd); release exports don't have it
-		MenuUI.button(v, tr("Cheats (F1)"), func() -> void:
+		MenuUI.plate(v, tr("Cheats (F1)"), func() -> void:
 			close()
 			get_tree().get_first_node_in_group("cheats").open())
-	MenuUI.button(v, tr("Quit to menu"), quit_to_menu)
+	MenuUI.plate(v, tr("Quit to menu"), quit_to_menu)
 
 
 ## The Map tab: the map is its own full screen; closing it brings you back to the book.

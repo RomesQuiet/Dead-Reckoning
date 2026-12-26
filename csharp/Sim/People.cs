@@ -114,7 +114,7 @@ namespace Sim
     }
 
     /// <summary>One garment on a person: which, and the colours and cloths of its parts.</summary>
-    public struct Worn { public string Piece; public uint Dye0, Dye1; public int Cloth0, Cloth1; }
+    public struct Worn { public string Piece; public uint Dye0, Dye1; public int Cloth0, Cloth1, Pattern; }
 
     /// <summary>Everything that makes one person look like themselves.</summary>
     public sealed class Look
@@ -199,7 +199,7 @@ namespace Sim
                 {
                     int slot = p.Slot != null ? p.Slot[i] : 0; uint dye = slot == 1 ? w.Dye1 : slot == 0 ? w.Dye0 : slot == 2 ? LEATHER : slot == 3 ? BRASS : BONE;
                     int fabric = slot == 1 ? w.Cloth1 : slot == 0 ? w.Cloth0 : slot == 2 ? 4 : slot == 3 ? 200 : 201;  // 200 metal, 201 bone or wood
-                    return (dye | 0xFF000000u, (uint)(p.Fold & 255) | (uint)(fabric & 255) << 8 | (uint)Math.Clamp((int)(p.Metres * 60f), 1, 255) << 16 | (uint)slot << 24);
+                    return (dye | 0xFF000000u, (uint)(p.Fold & 255) | (uint)(fabric & 255) << 8 | (uint)Math.Clamp((int)(p.Metres * 60f), 1, 255) << 16 | (uint)(slot | (slot == 0 ? w.Pattern << 3 : 0)) << 24);
                 });
             }
 

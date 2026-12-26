@@ -60,6 +60,10 @@ func _ready() -> void:
 			tw.tween_property(self, "modulate:a", 1.0, 0.16)
 			tw.tween_property(self, "position:y", position.y - 14.0, 0.16))
 	resized.connect(queue_redraw)
+	var look: StyleBox = preload("res://src/view/ui_theme.gd").slim(0.95, Vector2(38, 28))
+	look.fill = Color("#2c0f13")
+	look.silk = 0.12
+	add_theme_stylebox_override("panel", look)
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
 
 
@@ -67,7 +71,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if not visible:
 		return
-	var want := clampf(_label.get_content_height() + (_text_box.size.y + 6.0 if _text_box.visible else 0.0) + 44.0, 96.0, 420.0)
+	var want := clampf(_label.get_content_height() + (_text_box.size.y + 6.0 if _text_box.visible else 0.0) + 64.0, 110.0, 460.0)
 	if absf(offset_bottom - offset_top - want) > 1.0:
 		offset_top = offset_bottom - want
 
@@ -196,21 +200,20 @@ func _hush() -> void:
 	_speaker = null
 
 
-## Baroque dressing on the parchment: a brass inner rule, scroll corners and a name tab on the top edge.
+## Who you talk to, on a small gilded plate over the top edge.
 func _draw() -> void:
 	var Ui := preload("res://src/view/ui_theme.gd")
-	draw_rect(Rect2(7, 7, size.x - 14, size.y - 14), Color(Ui.BRASS, 0.7), false, 1.0)
-	for corner: Vector2 in [Vector2(14, 14), Vector2(size.x - 14, 14), Vector2(14, size.y - 14), Vector2(size.x - 14, size.y - 14)]:
-		Ui.curl(self, corner, 1.0 if corner.x < size.x / 2.0 else -1.0, 9.0, Ui.BRASS, 2.0, corner.y < size.y / 2.0)
 	var who: String = (_npc.display_name if _npc != null else tr("Talk"))
 	var font := get_theme_font("font", "Title")
-	var w := maxf(font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 60.0, 160.0)
-	var tab := Rect2((size.x - w) / 2.0, -22.0, w, 38.0)
-	draw_rect(tab, Color(Ui.LEATHER, 0.95))
-	draw_rect(tab, Ui.BRASS, false, 2.0)
-	draw_string(font, Vector2(tab.position.x, tab.position.y + 28.0), who, HORIZONTAL_ALIGNMENT_CENTER, w, 26, Ui.BRASS_LIGHT)
-	Ui.diamond(self, Vector2(tab.position.x - 12.0, tab.get_center().y), 5.0, Ui.BRASS, Ui.BRASS)
-	Ui.diamond(self, Vector2(tab.end.x + 12.0, tab.get_center().y), 5.0, Ui.BRASS, Ui.BRASS)
+	var w := maxf(font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 130.0, 260.0)
+	var tab := Rect2((size.x - w) / 2.0, -30.0, w, 46.0)
+	if _name_plate == null:
+		_name_plate = Ui.plate(Color("#3a1216"))
+	draw_style_box(_name_plate, tab)
+	draw_string(font, Vector2(tab.position.x, tab.position.y + 31.0), who, HORIZONTAL_ALIGNMENT_CENTER, w, 23, Ui.BRASS_LIGHT)
+
+
+var _name_plate: StyleBox
 
 
 ## Pre-loads this character's prompts into the AI (1-token answers) while the player reads, so typing is faster.

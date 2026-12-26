@@ -155,6 +155,8 @@ func _ready() -> void:
 		if settings:
 			settings.apply_post(_env)  # Settings > Graphics > Light and reflections
 		we.environment = _env
+	if FORWARD and DisplayServer.get_name() != "headless":
+		add_child(preload("res://src/view/mirrors.gd").new())
 	for k in (LAMPS_FORWARD if FORWARD else LAMPS):
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.7, 0.35)
@@ -367,6 +369,7 @@ func apply(now: bool) -> void:
 	glass().emission_energy_multiplier = clampf(night * 1.4, 0.0, 1.0) * 1.6
 	var lit := clampf(night * 1.4, 0.0, 1.0)
 	window_glow().emission_energy_multiplier = lit * 1.6
+	preload("res://src/view/far_house.gd").material().set_shader_parameter("lit", lit * 1.3)
 	window_glow().albedo_color.a = lit * 0.85  # (by day not there at all: you see into the room)
 
 

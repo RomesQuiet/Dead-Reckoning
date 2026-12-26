@@ -273,30 +273,26 @@ const IMPOSTOR_FROM := 200.0  ## metres: real trees nearer (the chunks), picture
 ## Far forests on a distance-ring tile (terrain_view): one MultiMesh of crossed picture cards per kind + variant
 ## (impostor.gd), from IMPOSTOR_FROM out to the ring's own reach. Same placement and variant as the real trees.
 static func add_impostors(tile: Node3D, trees: Array, origin: Vector2) -> void:
-	var groups := {}
+	var groups := {}  # per 64 m: the range is measured to each group's middle
 	for p: Dictionary in trees:
-		var v := absi(hash([int(p.x * 10.0), int(p.z * 10.0)])) % TreeMaker.VARIANTS
-		var k: String = "%s|%d|%d|%d" % [p.kind, v, floori((p.x - origin.x) / 64.0), floori((p.z - origin.y) / 64.0)]  # (per 64 m: the range is measured to each group's middle)
-		if not groups.has(k):
-			groups[k] = []
-		groups[k].append(p)
-	for k: String in groups:
+		groups.get_or_add(Vector2i(floori((p.x - origin.x) / 64.0), floori((p.z - origin.y) / 64.0)), []).append(p)
+	for k: Vector2i in groups:
 		var list: Array = groups[k]
-		var kind: String = k.get_slice("|", 0)
-		var v := int(k.get_slice("|", 1))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = Impostor.mesh(kind, v)
+		mm.mesh = Impostor.mesh()
 		mm.instance_count = list.size()
 		for n in list.size():
 			var p: Dictionary = list[n]
-			mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.scale), Vector3(p.x - origin.x, p.y - 0.15, p.z - origin.y)))
-			mm.set_instance_custom_data(n, Color(fposmod(p.yaw * 7.13, 1.0), 0, 0, 0))
+			var v := absi(hash([int(p.x * 10.0), int(p.z * 10.0)])) % TreeMaker.VARIANTS
+			var big: Vector2 = Impostor.size(p.kind, v) * float(p.scale)
+			mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3(big.x, big.y, big.x)), Vector3(p.x - origin.x, p.y - 0.15 - Impostor.SINK * float(p.scale), p.z - origin.y)))
+			mm.set_instance_custom_data(n, Color(fposmod(p.yaw * 7.13, 1.0), float(Impostor.slot(p.kind, v)), 0, 0))
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Impostors_" + k
+		mmi.name = "Impostors_%d_%d" % [k.x, k.y]
 		mmi.multimesh = mm
-		mmi.material_override = Impostor.material(kind, v)
+		mmi.material_override = Impostor.material()
 		mmi.visibility_range_begin = IMPOSTOR_FROM
 		mmi.visibility_range_begin_margin = 10.0
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

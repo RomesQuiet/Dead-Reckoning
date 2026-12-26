@@ -2,19 +2,21 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
 // Far trees (src/view/impostor.gd): a picture of the tree on two crossed cards, cut out by its alpha, lit by the real
 // sun as a round crown (the normal points out from the middle of the card toward you), sunlight through the leaves.
-// Instance custom: r = colour variation (as the real trees). Fades in by dithering near the start of its range.
+// Instance custom: r = colour variation (as the real trees), g = which picture of the stack. Fades in by dithering near the start of its range.
 
-uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2DArray pictures : source_color, filter_linear_mipmap, repeat_disable;
 global uniform float wetness;
 
 varying float vary;
+varying flat float which;
 
 void vertex() {
 	vary = INSTANCE_CUSTOM.r;
+	which = INSTANCE_CUSTOM.g;
 }
 
 void fragment() {
-	vec4 t = texture(picture, UV, -1.3);  // (sharper than it should be: averaged, a crown turned into a smooth clay ball)
+	vec4 t = texture(pictures, vec3(UV, which), -1.3);  // (sharper than it should be: averaged, a crown turned into a smooth clay ball)
 	if (t.a < 0.42) {
 		discard;
 	}

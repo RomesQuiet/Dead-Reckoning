@@ -7,11 +7,16 @@ extends Node
 ## ready its cards are simply empty (the materials hold a texture that is filled in place).
 
 const TreeMaker := preload("res://src/view/tree_maker.gd")
-const PIXELS := 256  ## picture width (height follows the tree's shape)
+## All the pictures lie in one stack (2026-12-26): a patch of forest is one drawn piece, whatever grows in it. Before, each
+## kind and shape was a piece of its own: 750 of the 2,900 pieces in a big town's view.
+const PIXELS := Vector2i(256, 512)  ## every picture (a tree is stretched to fill it, its cards stretch it back)
+const SINK := 1.2  ## metres of the cards under the ground: the distance rings sit lower than the real ground
 
-static var _tex := {}  ## key -> ImageTexture (filled once baked)
-static var _mat := {}  ## key -> ShaderMaterial
-static var _mesh := {}  ## key -> crossed cards fitted to the tree
+static var _slot := {}  ## key -> its place in the stack
+static var _size := {}  ## key -> Vector2(width, height) of the tree's cards in metres
+static var _stack: Texture2DArray
+static var _mat: ShaderMaterial
+static var _mesh: ArrayMesh
 static var _queue: Array = []
 
 
@@ -19,38 +24,50 @@ static func key(kind: String, v: int) -> String:
 	return kind + str(v)
 
 
-## The crossed cards for this tree (fitted to its bounds; the picture's empty edges are cut out by alpha).
-static func mesh(kind: String, v: int) -> ArrayMesh:
-	var k := key(kind, v)
-	if not _mesh.has(k):
-		var box: AABB = TreeMaker.mesh(kind, v, 1).get_aabb()
-		var w := maxf(box.size.x, box.size.z)
-		var h := box.end.y
+## Two crossed cards, 1 m wide and 1 m high; each tree brings its own size (size()) and place in the stack (slot()).
+static func mesh() -> ArrayMesh:
+	if _mesh == null:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for side: Vector3 in [Vector3(w * 0.5, 0, 0), Vector3(0, 0, w * 0.5)]:
-			var up := Vector3(0, h, 0)
-			var low := Vector3(0, -1.2, 0)  # (a little into the ground: the distance rings sit lower than the real ground)
-			var quad := [[-side + low, Vector2(0, 1)], [side + low, Vector2(1, 1)], [side + up, Vector2(1, 0)], [-side + up, Vector2(0, 0)]]
+		for side: Vector3 in [Vector3(0.5, 0, 0), Vector3(0, 0, 0.5)]:
+			var quad := [[-side, Vector2(0, 1)], [side, Vector2(1, 1)], [side + Vector3.UP, Vector2(1, 0)], [-side + Vector3.UP, Vector2(0, 0)]]
 			for i: int in [0, 1, 2, 0, 2, 3]:
 				st.set_uv(quad[i][1])
 				st.set_normal(Vector3.UP)
 				st.add_vertex(quad[i][0])
-		_mesh[k] = st.commit()
-	return _mesh[k]
+		_mesh = st.commit()
+	return _mesh
 
 
-static func material(kind: String, v: int) -> ShaderMaterial:
+## Asks for this tree's picture the first time.
+static func slot(kind: String, v: int) -> int:
 	var k := key(kind, v)
-	if not _mat.has(k):
-		var tex := ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RGBA8))  # (empty until baked)
-		_tex[k] = tex
-		var m := ShaderMaterial.new()
-		m.shader = preload("res://src/view/impostor.gdshader")
-		m.set_shader_parameter("picture", tex)
-		_mat[k] = m
+	if not _slot.has(k):
+		_slot[k] = _slot.size()
 		_queue.append([kind, v])
-	return _mat[k]
+	return _slot[k]
+
+
+static func size(kind: String, v: int) -> Vector2:
+	var k := key(kind, v)
+	if not _size.has(k):
+		var box: AABB = TreeMaker.mesh(kind, v, 1).get_aabb()
+		_size[k] = Vector2(maxf(box.size.x, box.size.z), box.end.y + SINK)
+	return _size[k]
+
+
+static func material() -> ShaderMaterial:
+	if _mat == null:
+		var blank := Image.create(PIXELS.x, PIXELS.y, true, Image.FORMAT_RGBA8)  # (empty until photographed)
+		var all: Array[Image] = []
+		for k in TreeMaker.SPECS.size() * TreeMaker.VARIANTS:
+			all.append(blank)
+		_stack = Texture2DArray.new()
+		_stack.create_from_images(all)
+		_mat = ShaderMaterial.new()
+		_mat.shader = preload("res://src/view/impostor.gdshader")
+		_mat.set_shader_parameter("pictures", _stack)
+	return _mat
 
 
 func _ready() -> void:
@@ -74,9 +91,9 @@ func _bake(kind: String, v: int) -> void:
 	var tree := TreeMaker.mesh(kind, v, 1)
 	var box: AABB = tree.get_aabb()
 	var w := maxf(box.size.x, box.size.z)
-	var h := box.end.y + 1.2
+	var h := box.end.y + SINK
 	var vp := SubViewport.new()
-	vp.size = Vector2i(PIXELS, clampi(int(PIXELS * h / maxf(w, 0.5)), 64, PIXELS * 4))
+	vp.size = Vector2i(PIXELS.x, clampi(int(PIXELS.x * h / maxf(w, 0.5)), 64, PIXELS.x * 4))
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -122,7 +139,8 @@ func _bake(kind: String, v: int) -> void:
 		while not WorkerThreadPool.is_task_completed(task):
 			await get_tree().process_frame
 		WorkerThreadPool.wait_for_task_completion(task)
-		(_tex[key(kind, v)] as ImageTexture).set_image(done[0])
+		material()
+		_stack.update_layer(done[0], slot(kind, v))
 
 
 ## The empty part of the picture gets the tree's own mean colour: black there crept into the small pictures and drew a
@@ -144,5 +162,6 @@ static func _filled(img: Image) -> Image:
 				d[i + 1] = int(sum.y)
 				d[i + 2] = int(sum.z)
 	var out := Image.create_from_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, d)
+	out.resize(PIXELS.x, PIXELS.y, Image.INTERPOLATE_LANCZOS)
 	out.generate_mipmaps()
 	return out

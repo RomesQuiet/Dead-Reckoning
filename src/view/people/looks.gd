@@ -209,7 +209,23 @@ static func piece(who: String, name: String, dyes: String, trims: String, materi
 	if not options.is_empty():
 		var t: String = pick(who, name + "trim", options)
 		trim = main if t == "same" else dye(who, name + "trim2", t)
-	return {"piece": name, "dye": main, "dye2": trim, "cloth": cloth(material), "cloth2": cloth(trim_material) if trim_material != "" else cloth(material)}
+	return {"piece": name, "dye": main, "dye2": trim, "cloth": cloth(material), "cloth2": cloth(trim_material) if trim_material != "" else cloth(material), "pattern": pattern_of(who, name, material)}
+
+
+## What is woven or printed into it (people/cloth.gdshader draws them). Plain cloth is what most could pay for.
+const PATTERNS := ["Plain", "Pinstripe", "Stripes", "Check", "Sprigs", "Damask", "Spots", "Tweed"]
+const PATTERNED := {  ## piece -> how many of a hundred are patterned, and with what
+	"waistcoat": [55, [1, 2, 2, 4, 7]], "skirt": [45, [2, 2, 3, 1, 4]], "bodice": [30, [1, 4, 2]], "breeches": [18, [1, 7]], "trousers": [40, [2, 2, 1]],
+	"kerchief": [75, [6, 3, 6, 2]], "bandana": [65, [6, 3, 2]], "sash": [45, [2, 1]], "shirt": [16, [1, 3, 2]], "apron": [20, [3, 1]], "jacket": [15, [1, 7]], "coat": [8, [7, 1]]}
+
+
+static func pattern_of(who: String, name: String, material: String) -> int:
+	if material == "brocade":
+		return 5
+	if not PATTERNED.has(name) or material in ["leather", "suede", "straw"]:
+		return 0
+	var p: Array = PATTERNED[name]
+	return p[1][int(roll(who, name + "which") * p[1].size()) % p[1].size()] if roll(who, name + "figured") * 100.0 < p[0] else 0
 
 
 ## The trade a person's clothes show, from their record.
@@ -320,7 +336,7 @@ static func _hex(c: Variant) -> String:
 
 ## As plain JSON, for the save file.
 static func to_save(look: Dictionary) -> Dictionary:
-	var wears: Array = look.shape.wears.map(func(w: Dictionary) -> Dictionary: return {"piece": w.piece, "dye": _hex(w.dye), "dye2": _hex(w.get("dye2", w.dye)), "cloth": w.get("cloth", 0), "cloth2": w.get("cloth2", 0)})
+	var wears: Array = look.shape.wears.map(func(w: Dictionary) -> Dictionary: return {"piece": w.piece, "dye": _hex(w.dye), "dye2": _hex(w.get("dye2", w.dye)), "cloth": w.get("cloth", 0), "cloth2": w.get("cloth2", 0), "pattern": w.get("pattern", 0)})
 	return {"seed": look.get("seed", 0), "tall": look.tall, "skin": [look.skin.x, look.skin.y, look.skin.z, look.skin.w], "marks": [look.marks.x, 0.0, look.marks.z, look.marks.w], "hair_tone": _hex(look.hair_tone), "grey": look.hair_tone.a,
 		"eye_tone": _hex(look.eye_tone), "tone": _hex(look.tone), "shape": {"female": look.shape.female, "sliders": look.shape.sliders.duplicate(), "hair": look.shape.hair, "beard": look.shape.beard, "brow": look.shape.brow, "queue": look.shape.queue, "wears": wears}}
 
@@ -368,7 +384,7 @@ static func from_save(d: Variant) -> Dictionary:
 			if w.piece != "" and w.piece in pieces_for(place, out.shape.female) and not had.has(place):
 				had[place] = true
 				var most := float(cfg().cloths.size() - 1)
-				wears.append({"piece": w.piece, "dye": _hex(_colour(w.get("dye"), Color("#6b5a45"))), "dye2": _hex(_colour(w.get("dye2"), Color("#6b5a45"))), "cloth": int(_num(w.get("cloth"), 0.0, most, 0.0)), "cloth2": int(_num(w.get("cloth2"), 0.0, most, 0.0))})
+				wears.append({"piece": w.piece, "dye": _hex(_colour(w.get("dye"), Color("#6b5a45"))), "dye2": _hex(_colour(w.get("dye2"), Color("#6b5a45"))), "cloth": int(_num(w.get("cloth"), 0.0, most, 0.0)), "cloth2": int(_num(w.get("cloth2"), 0.0, most, 0.0)), "pattern": int(_num(w.get("pattern"), 0.0, PATTERNS.size() - 1.0, 0.0))})
 	out.shape.wears = wears
 	for must: Array in [["top", "shirt"], ["legs", "breeches"]]:  # nobody goes about without these
 		if not had.has(must[0]):

@@ -305,6 +305,10 @@ func _clothes_page() -> void:
 		if now.is_empty():
 			continue
 		_swatches("", dyes, Looks._hex(now.dye), func(c: String) -> void: Looks.piece_at(look, place).dye = c)
+		if Looks.PATTERNED.has(now.piece):
+			_choice("Pattern", Looks.PATTERNS, int(now.get("pattern", 0)), func(i: int) -> void:
+				Looks.piece_at(look, place).pattern = i
+				_changed(), "Pattern_" + place)
 		if now.piece in ["coat", "jacket", "waistcoat", "bodice", "tricorn", "bicorne", "straw", "boots", "sash", "kerchief", "bandana", "mobcap", "baldric", "belt"]:
 			_swatches("Trim", dyes, Looks._hex(now.get("dye2", now.dye)), func(c: String) -> void: Looks.piece_at(look, place).dye2 = c)
 

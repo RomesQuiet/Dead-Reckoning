@@ -542,7 +542,57 @@ func _toggle_boat() -> void:
 			return
 
 
+## Pressed a blink too early (mid-swing, just before the ground) counts as soon as it can (2026-12-26); a blink too late
+## at the edge of a roof still jumps (LEDGE).
+const WISH := 0.22
+const LEDGE := 0.12
+var _wishes := {"jump": 0.0, "attack": 0.0, "dodge": 0.0}
+var _ledge_left := 0.0
+
+
+func _pressed(action: String, can: bool) -> bool:
+	if Input.is_action_just_pressed(action):
+		_wishes[action] = WISH
+	if can and _wishes[action] > 0.0:
+		_wishes[action] = 0.0
+		return true
+	return false
+
+
+## Eyes on one opponent (Tab, middle mouse, or pressing the right stick): the camera keeps them in view, you circle them,
+## and every blow goes their way. When they are down it goes over to the next one near; running lets you turn your back.
+const LOCK_RANGE := 16.0
+var lock: Node3D = null
+
+
+func _lock_on(from: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_score := INF
+	var ahead := -_pivot.global_basis.z
+	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
+		var to := e.global_position - from
+		if e.knocked_out or to.length() > LOCK_RANGE:
+			continue
+		var score := to.length() * (1.6 - ahead.dot(to.normalized()))  # near, and near the middle of your view
+		if score < best_score:
+			best = e
+			best_score = score
+	return best
+
+
+func _hold_lock(delta: float) -> void:
+	if Input.is_action_just_pressed("lock_on"):
+		lock = _lock_on(global_position) if lock == null else null
+	if not is_instance_valid(lock) or lock.knocked_out or not lock.is_inside_tree() or lock.global_position.distance_to(global_position) > LOCK_RANGE * 1.4 or _boat != null:
+		lock = _lock_on(global_position) if is_instance_valid(lock) and lock.knocked_out and _boat == null else null
+	if lock != null:
+		var to := lock.global_position - global_position
+		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-7.0 * delta))
+		_apply_camera_rotation()
+
+
 func _physics_process(delta: float) -> void:
+	_hold_lock(delta)
 	collision_mask = 9 if _boat != null else 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
 	reload_left = maxf(reload_left - delta, 0.0)
 	_show_held()
@@ -607,6 +657,9 @@ func _physics_process(delta: float) -> void:
 	tired_left = maxf(tired_left - delta, 0.0)
 	shockwave_cooldown_left = maxf(shockwave_cooldown_left - delta, 0.0)
 	stunned_left = maxf(stunned_left - delta, 0.0)
+	_ledge_left = LEDGE if is_on_floor() and velocity.y <= 0.1 else maxf(_ledge_left - delta, 0.0)
+	for wish: String in _wishes:
+		_wishes[wish] = maxf(_wishes[wish] - delta, 0.0)
 	fight.tick(delta)
 	_update_guard(delta)
 	if _heavy_left > 0.0:
@@ -630,7 +683,8 @@ func _physics_process(delta: float) -> void:
 	if stunned_left > 0.0:
 		direction = Vector3.ZERO  # guard broken: you can't do anything for a moment
 	elif not blocking:
-		if Input.is_action_just_pressed("jump") and (is_on_floor() or in_water):
+		if _pressed("jump", is_on_floor() or in_water or _ledge_left > 0.0):
+			_ledge_left = 0.0
 			velocity.y = jump_velocity
 			if swimming and global_position.y < surface - SWIM_DEPTH - 0.6:
 				velocity.y = DIVE_SPEED * 1.5  # under water: a stroke up toward the light
@@ -638,12 +692,12 @@ func _physics_process(delta: float) -> void:
 				_kick_left = 0.45  # a kick up out of the water (onto a shore or a ledge)
 				swimming = false
 	if stunned_left <= 0.0 and not blocking and not swimming:  # no fighting while you swim
-		if Input.is_action_just_pressed("attack"):
+		if _pressed("attack", (reload_left if held().get("kind") == "gun" else _punch_cooldown_left) <= 0.0):
 			if held().get("kind") == "gun":
 				_try_shoot(held())
 			else:
 				_try_punch(direction)
-		if Input.is_action_just_pressed("dodge"):
+		if _pressed("dodge", _dodge_cooldown_left <= 0.0 and is_on_floor()):
 			_try_dodge(direction)
 		if Input.is_action_just_pressed("special"):
 			_try_shockwave()
@@ -694,7 +748,9 @@ func _physics_process(delta: float) -> void:
 		velocity.x = along.x
 		velocity.z = along.y
 
-	if direction.length_squared() > 0.01:
+	if lock != null and not swimming and not Input.is_action_pressed("sprint") and _dodge_left <= 0.0:
+		_face(lock.global_position - global_position, turn_speed * delta)  # eyes on them: you step round and back
+	elif direction.length_squared() > 0.01:
 		_face(direction, turn_speed * delta)
 	var carried := Vector2.ZERO
 	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
@@ -888,7 +944,8 @@ func _animate(delta: float) -> void:
 		_rig.loop("Jump_Idle")
 	else:
 		if not _grounded and _fall > (6.0 if speed > 0.5 else 3.0):
-			_rig.once("Jump_Land", 0.3 if speed > 0.5 else 0.55)
+			if speed < 1.5:  # (on the run the knees take it and the legs run on: Motion.cs Weight)
+				_rig.once("Jump_Land", 0.55)
 		_rig.loop("Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
 	_grounded = is_on_floor() or swimming
 	_fall = 0.0 if _grounded else maxf(-velocity.y, 0.0)
@@ -931,6 +988,9 @@ func _try_punch(direction: Vector3) -> void:
 
 ## Turn the blow where you're steering; not steering = aim assist, the nearest hostile close enough to hit.
 func _aim(direction: Vector3, reach: float) -> void:
+	if lock != null:
+		_face(lock.global_position - global_position, 1.0)
+		return
 	if direction.length_squared() > 0.01:
 		_face(direction, 1.0)
 		return

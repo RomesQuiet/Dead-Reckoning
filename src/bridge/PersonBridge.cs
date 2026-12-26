@@ -144,7 +144,7 @@ public partial class PersonBridge : Node3D
             foreach (var w in ws.AsGodotArray())
             {
                 var x = w.AsGodotDictionary(); uint C(string k, uint o) => x.TryGetValue(k, out var c) ? Rgb(c.VariantType == Variant.Type.String ? new Color(c.AsString()) : c.AsColor()) : o; int I(string k, int o) => x.TryGetValue(k, out var c) ? c.AsInt32() : o;
-                uint d0 = C("dye", 0x8899AAu); l.Wears.Add(new Sim.Worn { Piece = x["piece"].AsString(), Dye0 = d0, Dye1 = C("dye2", d0), Cloth0 = I("cloth", 0), Cloth1 = I("cloth2", I("cloth", 0)) });
+                uint d0 = C("dye", 0x8899AAu); l.Wears.Add(new Sim.Worn { Piece = x["piece"].AsString(), Dye0 = d0, Dye1 = C("dye2", d0), Cloth0 = I("cloth", 0), Cloth1 = I("cloth2", I("cloth", 0)), Pattern = Math.Clamp(I("pattern", 0), 0, 7) });
             }
         return l;
     }

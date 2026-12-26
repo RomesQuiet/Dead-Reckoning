@@ -9,6 +9,7 @@ const WorldGen := preload("res://src/sim/worldgen.gd")
 const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
 const Routine := preload("res://src/sim/routine.gd")
+const FarHouse := preload("res://src/view/far_house.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Word := preload("res://src/sim/word.gd")
@@ -294,6 +295,7 @@ func _build_props(props: Array) -> Array:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
 		if n.has_meta("half"):  # a house: one plain box + roof casts its shadow, not its dozens of pieces (2026-12-14)
 			_shadow_proxy(n)
+			FarHouse.ask(n, _arrays)
 	aside.free()
 	return made
 
@@ -916,6 +918,7 @@ func _process(delta: float) -> void:
 	_follow(player.global_position)
 	_sea(player.global_position, delta)
 	stream_props(Vector2(player.global_position.x, player.global_position.z), PROPS_PER_FRAME)
+	FarHouse.tick()
 	_word_left -= delta
 	if _word_left <= 0.0:
 		refresh_known()

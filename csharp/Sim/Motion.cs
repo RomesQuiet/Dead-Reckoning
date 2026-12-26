@@ -161,7 +161,7 @@ namespace Sim
         float _blinkIn, _blink; float _breath; Vector2 _head, _headV, _eyes, _wander; float _wanderIn;
         Vector3 _flinch, _flinchV; Vector3 _lean, _leanV, _oldVel;
         float _talk, _talkT; float _mouth, _round;
-        float _legL, _legR, _drop;
+        float _legL, _legR, _drop, _sink, _sinkV, _fallen, _leapSide = 1f; bool _wasUp;  // _sink: the knees give under a landing or a hard stop
         readonly Vector2[] _swing, _swingV; Vector2 _tail, _tailV; Vector3 _hipVel, _oldHips; bool _hipsKnown;
         readonly int _pelvis, _s1, _s2, _s3, _neck, _headB, _eyeL, _eyeR, _skirt, _tailB, _twistUL, _twistLL, _twistUR, _twistLR, _upL, _upR, _loL, _loR, _haL, _haR, _thL, _thR, _caL, _caR, _foL, _foR, _clL, _clR;
         readonly bool[] _upper;                // spine and everything on it
@@ -322,9 +322,11 @@ namespace Sim
             Act(dt);
             Living(dt, flat);
             for (int i = 0; i < _n; i++) Local[i] = _now.R[i];
-            Hips = _off[_pelvis] + _now.P * _legs + new Vector3(0f, Lift - _drop, 0f);
+            Weight(dt, flat);
+            for (int i = 0; i < _n; i++) Local[i] = _now.R[i];
             Twists();
             Feet(dt);
+            Hips = _off[_pelvis] + _now.P * _legs + new Vector3(0f, Lift - _drop - _sink, 0f);
             if (Fine) Cloth(dt, flat);
             _first = false;
         }
@@ -523,8 +525,9 @@ namespace Sim
             var unturn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -ModelYaw);
             // leaning into a start, back from a stop, into a bend
             var acc = Vector3.Transform((flat - _oldVel) / dt, unturn); _oldVel = flat;
-            acc = Vector3.Clamp(acc, new Vector3(-14f), new Vector3(14f));
-            var want = new Vector3(Math.Clamp(acc.Z * 0.012f, -0.14f, 0.16f) + Math.Clamp((_speed - 3f) * 0.016f, 0f, 0.09f), 0f, Math.Clamp(-acc.X * 0.012f, -0.15f, 0.15f));
+            acc = Vector3.Clamp(acc, new Vector3(-30f), new Vector3(30f));
+            if (!Afloat && acc.Z < -16f && _speed > 2.5f) _sinkV = MathF.Max(_sinkV, 0.55f);  // a hard stop goes into the knees
+            var want = new Vector3(Math.Clamp(acc.Z * 0.014f, -0.30f, 0.26f) + Math.Clamp((_speed - 3f) * 0.016f, 0f, 0.09f), 0f, Math.Clamp(-acc.X * 0.012f, -0.15f, 0.15f));
             Spring(ref _lean, ref _leanV, want, 1.6f, 0.85f, dt);
             Spring(ref _flinch, ref _flinchV, Vector3.Zero, 2.4f, 0.38f, dt);
             _flinch = Vector3.Clamp(_flinch, new Vector3(-0.55f), new Vector3(0.55f));
@@ -540,6 +543,36 @@ namespace Sim
             if (Exertion > 0.05f || air != 0f) { _now.R[_clL] = Exp(new Vector3(0f, 0f, air * 0.9f)) * _now.R[_clL]; _now.R[_clR] = Exp(new Vector3(0f, 0f, -air * 0.9f)) * _now.R[_clR]; }
             if (Fine) Gaze(dt);
             Mouth(dt);
+        }
+
+        /// <summary>Off the ground and back on it: a leap opens into a stride, the legs reach for the ground coming down, and
+        /// the knees take the landing (2026-12-26: one stiff pose from take-off to ground, then upright at once).</summary>
+        void Weight(float dt, Vector3 flat)
+        {
+            bool up = Afloat && _mode == Mode.Hold && _clip != null && _clip.Name.EndsWith("jump_air");
+            if (up)
+            {
+                if (!_wasUp) _leapSide = -_leapSide;
+                _fallen = MathF.Max(_fallen, -Velocity.Y);
+                float rise = Math.Clamp(Velocity.Y / 5f, -1f, 1f), down = MathF.Max(-rise, 0f), open = Math.Clamp((flat.Length() - 1.8f) / 3f, 0f, 1f) * (1f - down * 0.65f);
+                (int th, int ca) lead = _leapSide > 0f ? (_thL, _caL) : (_thR, _caR), trail = _leapSide > 0f ? (_thR, _caR) : (_thL, _caL);
+                void X(int b, float a) => _now.R[b] = _now.R[b] * Exp(new Vector3(a, 0f, 0f));
+                X(lead.th, -0.45f * open - 0.12f * down); X(lead.ca, 0.25f * open - 0.45f * down);
+                X(trail.th, 0.85f * open - 0.05f * down); X(trail.ca, 0.35f * open - 0.35f * down);
+                float wide = 0.25f + 0.55f * down;
+                _now.R[_upL] = Exp(new Vector3(-0.35f * open * _leapSide, 0f, wide)) * _now.R[_upL]; _now.R[_upR] = Exp(new Vector3(0.35f * open * _leapSide, 0f, -wide)) * _now.R[_upR];
+                _now.R[_s1] = Exp(new Vector3(0.16f * open + 0.10f * down, 0f, 0f)) * _now.R[_s1];
+            }
+            else if (_fallen > 0f)
+            {
+                if (!Afloat) _sinkV = Math.Clamp(_fallen * 0.36f, 0.6f, 4.2f);
+                _fallen = 0f;
+            }
+            _wasUp = up;
+            float w = 2.1f * 2f * MathF.PI; int n = dt > 0.02f ? 3 : 1; float h = dt / n;  // a spring that gives and comes back once
+            for (int i = 0; i < n; i++) { _sinkV += (-_sink * (w * w) - _sinkV * (2f * 0.72f * w)) * h; _sink += _sinkV * h; }
+            _sink = Math.Clamp(_sink, -0.02f, 0.36f);
+            if (_sink > 0.004f) { _now.R[_s1] = Exp(new Vector3(_sink * 1.1f, 0f, 0f)) * _now.R[_s1]; _now.R[_neck] = Exp(new Vector3(-_sink * 0.7f, 0f, 0f)) * _now.R[_neck]; }
         }
 
         /// <summary>World turn of a bone in the model's own space, from the pose so far.</summary>
@@ -638,7 +671,7 @@ namespace Sim
             float l = Uneven ? Math.Clamp(GroundL, -0.45f, 0.45f) : 0f, r = Uneven ? Math.Clamp(GroundR, -0.45f, 0.45f) : 0f, k = 1f - MathF.Exp(-dt * 11f);
             _legL += (l - _legL) * k; _legR += (r - _legR) * k;
             float low = MathF.Min(MathF.Min(_legL, _legR), 0f); _drop += (-low - _drop) * k;
-            float a = _legL + _drop, b = _legR + _drop;
+            float a = _legL + _drop + MathF.Max(_sink, 0f), b = _legR + _drop + MathF.Max(_sink, 0f);
             if (a > 0.004f) Raise(_thL, _caL, _foL, a);
             if (b > 0.004f) Raise(_thR, _caR, _foR, b);
         }
