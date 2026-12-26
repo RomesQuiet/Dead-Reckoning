@@ -295,6 +295,9 @@ func _physics_process(delta: float) -> void:
 			_think()
 		_animate()
 		return
+	if _coasting():
+		_think_left -= delta
+		return
 	var surface: float = _surface_here()
 	swimming = global_position.y < surface - ((0.2 if knocked_out else 1.1) if swimming else 1.3)  # deep water: they float (chest deep), like you; a body floats at the top
 	if swimming:
@@ -335,7 +338,7 @@ func _physics_process(delta: float) -> void:
 		var n := get_floor_normal()
 		_slope_up = -n.dot(move.normalized()) / maxf(n.y, 0.2)
 		move *= Slope.factor(n, move)  # steep ground slows a walker going up it
-	var grip := (7.0 if calm else 26.0) * delta  # nobody goes from standing to walking in a blink
+	var grip := (7.0 if calm else 26.0) * delta * (2.0 if _coasted else 1.0)  # nobody goes from standing to walking in a blink
 	var along := Vector2(velocity.x, velocity.z).move_toward(Vector2(move.x, move.z), grip * 1.4)  # (not each axis by itself: the
 	velocity.x = along.x                                    # first step then points askew, into the wall they stand by, for ever)
 	velocity.z = along.y
@@ -345,12 +348,40 @@ func _physics_process(delta: float) -> void:
 		var carried := Player.water_flow(global_position) if swimming else Vector2.ZERO  # a river or the current carries a swimmer
 		velocity.x += carried.x
 		velocity.z += carried.y
+		var from := global_position
 		move_and_slide()
 		velocity.x -= carried.x
 		velocity.z -= carried.y
 		_rest_at = global_position
+		_last_step = _rest_at - from
+	else:
+		_last_step = Vector3.ZERO
+	_coasted = false
 	_carry(delta)
 	_animate()
+
+
+var _last_step := Vector3.ZERO  ## how far the last full step took them
+var _coasted := false
+
+
+## Somebody walking about their business 14 m or more from you: every other step repeats the last one (same way, same
+## pace, same slope) without looking round, planning and pushing against the world again. A crowd's dearest work halved, and
+## nothing to see: they still move sixty times a second, and thirty times a second they look where they are going.
+func _coasting() -> bool:
+	if _coasted or action != "idle" or (Engine.get_physics_frames() + get_index()) % 2 == 0 or _think_left <= 0.05 or _last_step == Vector3.ZERO or _last_step.length_squared() > 0.01 \
+			or swimming or knocked_out or _windup_left > 0.0 or _stagger_left > 0.0 or grabbed_or_carrying() or not is_on_floor() or is_on_wall() or has_meta("on_ship"):
+		return false
+	var me := _player()
+	if me == null or me.global_position.distance_squared_to(global_position) < 196.0:
+		return false
+	global_position += _last_step
+	_coasted = true
+	return true
+
+
+func grabbed_or_carrying() -> bool:
+	return _holding or fetching != null
 
 
 ## Twice a second: what is going on, and what to do about it.

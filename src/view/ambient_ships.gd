@@ -51,6 +51,8 @@ func _physics_process(delta: float) -> void:
 			_nodes.erase(t.id)
 			continue
 		var node: Node3D = was
+		if node == null and _surely_far(t, here):
+			continue
 		var pos: Vector2 = Traffic.where(t, now, islands).pos if node == null else Vector2(node.global_position.x, node.global_position.z)
 		var d: float = pos.distance_to(here)
 		if node == null:
@@ -63,6 +65,15 @@ func _physics_process(delta: float) -> void:
 		elif d > GONE * _scale and not _busy(node):
 			node.queue_free()
 			_nodes.erase(t.id)
+
+
+## Nowhere on its round could it be in sight: no need to work out where it is (most of the sea's boats, most of the time).
+func _surely_far(t: Dictionary, here: Vector2) -> bool:
+	if t.kind == "fish":
+		return here.distance_to(t.c) > float(t.r) + DRAW * _scale + 200.0
+	var a: Vector2 = t.a
+	var b: Vector2 = t.b
+	return here.distance_to((a + b) / 2.0) > a.distance_to(b) * 0.9 + DRAW * _scale + 1500.0
 
 
 var _havens := {}  ## island -> [share of its fishing boats, of its traders], asked once a game day

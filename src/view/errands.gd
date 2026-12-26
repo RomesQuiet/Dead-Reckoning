@@ -1437,13 +1437,34 @@ func _light_home() -> void:
 
 ## The hollow house `pos` is inside, or null (houses carry meta "half": their half size, island_builder.gd).
 func house_at(pos: Vector3) -> Node3D:
-	for h: Node3D in get_tree().get_nodes_in_group("building"):
-		if h.has_meta("half") and h.global_position.distance_squared_to(pos) < 100.0:
-			var half: Vector3 = h.get_meta("half")
-			var l := h.to_local(pos)
-			if absf(l.x) < half.x and absf(l.z) < half.z and l.y > -0.5 and l.y < half.y * 2.0:
-				return h
+	var many := get_tree().get_node_count_in_group("building")
+	if many != _houses_n or Time.get_ticks_msec() - _houses_ms > 3000:  # (houses don't move: listed by 10 m square, looked up in nine of them; it went through every building of the town, for everybody)
+		_houses_n = many
+		_houses_ms = Time.get_ticks_msec()
+		_houses = {}
+		for h: Node3D in get_tree().get_nodes_in_group("building"):
+			if h.has_meta("half") and h.is_inside_tree():
+				var cell := Vector2i(floori(h.global_position.x / 10.0), floori(h.global_position.z / 10.0))
+				if _houses.has(cell):
+					_houses[cell].append(h)
+				else:
+					_houses[cell] = [h]
+	var at := Vector2i(floori(pos.x / 10.0), floori(pos.z / 10.0))
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for h: Variant in _houses.get(at + Vector2i(x, z), []):
+				if not is_instance_valid(h) or not h.is_inside_tree() or h.global_position.distance_squared_to(pos) >= 100.0:
+					continue
+				var half: Vector3 = h.get_meta("half")
+				var l: Vector3 = h.to_local(pos)
+				if absf(l.x) < half.x and absf(l.z) < half.z and l.y > -0.5 and l.y < half.y * 2.0:
+					return h
 	return null
+
+
+var _houses := {}  ## 10 m square -> [houses]
+var _houses_n := -1
+var _houses_ms := 0
 
 
 # ---------------------------------------------------------------- E and the quest log
