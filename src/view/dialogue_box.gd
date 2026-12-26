@@ -44,7 +44,7 @@ func _ready() -> void:
 	offset_left = 90.0
 	offset_right = -90.0
 	offset_top = -350.0
-	offset_bottom = -110.0
+	offset_bottom = BOTTOM
 	grow_vertical = Control.GROW_DIRECTION_BEGIN  # a long list grows upward, never over the bottom HUD
 	visible = false
 	visibility_changed.connect(func() -> void:  # the "T Talk" prompt would sit on top of the box
@@ -54,26 +54,28 @@ func _ready() -> void:
 	visibility_changed.connect(queue_redraw)
 	visibility_changed.connect(func() -> void:  # (2026-12-16) the box rises into place instead of popping
 		if visible:
-			modulate.a = 0.0
-			position.y += 14.0
-			var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tw.tween_property(self, "modulate:a", 1.0, 0.16)
-			tw.tween_property(self, "position:y", position.y - 14.0, 0.16))
+			modulate.a = 0.0  # (only the light: sliding it as well fought with the box's growing, and pushed a long list off the screen)
+			create_tween().tween_property(self, "modulate:a", 1.0, 0.16))
 	resized.connect(queue_redraw)
 	var look: StyleBox = preload("res://src/view/ui_theme.gd").slim(0.95, Vector2(38, 28))
 	look.fill = Color("#2c0f13")
 	look.silk = 0.12
 	add_theme_stylebox_override("panel", look)
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE  # (the wheel moves the highlight, and the list goes with it)
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
+
+
+const BOTTOM := -110.0
 
 
 ## (2026-12-16) The box is as tall as what it holds (it was 240 px for two choices), up to 420; past that it scrolls.
 func _process(_delta: float) -> void:
 	if not visible:
 		return
-	var want := clampf(_label.get_content_height() + (_text_box.size.y + 6.0 if _text_box.visible else 0.0) + 64.0, 110.0, 460.0)
-	if absf(offset_bottom - offset_top - want) > 1.0:
-		offset_top = offset_bottom - want
+	var want := clampf(_label.get_content_height() + (_text_box.size.y + 6.0 if _text_box.visible else 0.0) + 64.0, 110.0, maxf(get_viewport().get_visible_rect().size.y - 330.0, 300.0))  # (as tall as there is room for, under the banner)
+	if absf(offset_bottom - offset_top - want) > 1.0 or offset_bottom != BOTTOM:
+		offset_bottom = BOTTOM
+		offset_top = BOTTOM - want
 
 
 ## The talk button: who do you want to talk to?
@@ -118,6 +120,7 @@ func _aimed_at(candidates: Array) -> Node:
 func _redraw_picker() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	var text := tr("Who do you talk to?") + "\n"
+	_head_lines = text.count("\n") + 1
 	for i in _picker.size():
 		var npc: Node3D = _picker[i]
 		var who: String = npc.display_name if npc.display_name != tr("Stranger") else tr("Someone")
@@ -128,6 +131,7 @@ func _redraw_picker() -> void:
 			said = "  \"%s\"" % npc._bubble.text
 		text += "\n %s %d)  %s%s  (%d m)" % ["▶" if i == _selected else "  ", i + 1, who, said, int(player.global_position.distance_to(npc.global_position))]
 	_label.text = text
+	_keep_in_view.call_deferred(_picker.size())
 
 
 func _pick(index: int) -> void:
@@ -211,6 +215,15 @@ func _draw() -> void:
 		_name_plate = Ui.plate(Color("#3a1216"))
 	draw_style_box(_name_plate, tab)
 	draw_string(font, Vector2(tab.position.x, tab.position.y + 31.0), who, HORIZONTAL_ALIGNMENT_CENTER, w, 23, Ui.BRASS_LIGHT)
+	var bar := _label.get_v_scroll_bar()  # more above, more below: a small gold arrow, and what turns the page
+	var over := _label.get_content_height() - _label.size.y
+	if over > 2.0:
+		var x := size.x / 2.0
+		if bar.value > 2.0:
+			draw_colored_polygon([Vector2(x - 11, 27), Vector2(x + 11, 27), Vector2(x, 17)], Ui.BRASS_LIGHT)
+		if bar.value < over - 2.0:
+			draw_colored_polygon([Vector2(x - 11, size.y - 27), Vector2(x + 11, size.y - 27), Vector2(x, size.y - 17)], Ui.BRASS_LIGHT)
+			draw_string(get_theme_default_font(), Vector2(size.x - 330.0, size.y - 14.0), tr("Mouse wheel or arrows: more"), HORIZONTAL_ALIGNMENT_RIGHT, 300.0, 16, Ui.BRASS_LIGHT)
 
 
 var _name_plate: StyleBox
@@ -608,13 +621,42 @@ func _redraw() -> void:
 		for key: String in ["player_feeling", "time_of_day", "doing"]:
 			vars[key] = tr(vars[key])
 		vars.merge(_npc._stats.get("vars", {}))
+	_head_lines = "\n".join(lines).count("\n") + 1 if not lines.is_empty() else 0
 	for i in _choices.size():
 		lines.append(" %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)])
 	if _menu_text == "" and can_type() and not _text_box.visible:
 		lines.append("      " + tr("T)  Say anything (type)"))
 	_label.text = "\n".join(lines)
-	if not _choices.is_empty():  # long lists scroll (2026-12-13): keep the highlighted choice in view
-		_label.scroll_to_paragraph.call_deferred(_selected + (1 if _menu_text != "" else 0))
+	_keep_in_view.call_deferred(_choices.size())
+
+
+var _head_lines := 0  ## lines of text over the choices
+
+
+## Long lists scroll: the highlighted choice stays in the middle of the box, whatever stands over the list. (2026-12-26:
+## it counted one line for the text on top; with four, the choice you were on lay below the edge.)
+func _keep_in_view(count: int) -> void:
+	await get_tree().process_frame  # (the text is laid out, the box has its height)
+	if not visible or count == 0:
+		return
+	var bar := _label.get_v_scroll_bar()
+	var line := _head_lines + _selected
+	var room := _label.size.y
+	if _label.get_content_height() <= room + 2.0:
+		bar.value = 0.0
+	else:
+		bar.value = _label.get_paragraph_offset(clampi(line, 0, _label.get_paragraph_count() - 1)) - room * 0.45 if _selected > 0 else 0.0
+	queue_redraw()
+
+
+## Moves the highlight by one (arrows, D-pad, mouse wheel).
+func _step(by: int) -> void:
+	if not _picker.is_empty():
+		_selected = posmod(_selected + by, _picker.size())
+		_redraw_picker()
+	elif not _choices.is_empty():
+		_selected = posmod(_selected + by, _choices.size())
+		_redraw()
 
 
 func _type() -> void:
@@ -629,6 +671,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+static func _wants_step(event: InputEvent) -> int:
+	if event.is_action_pressed("ui_down", true) or event.is_action_pressed("weapon_next"):
+		return 1
+	if event.is_action_pressed("ui_up", true) or event.is_action_pressed("weapon_prev"):
+		return -1
+	return 0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		if event.is_action_pressed("type_message") and not get_tree().paused:
@@ -639,14 +689,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if not _picker.is_empty():
-		for i in 4:
+		for i in 9:
 			if event.is_action_pressed("choice_%d" % (i + 1)):
 				_pick(i)
 				get_viewport().set_input_as_handled()
 				return
-		if event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up"):
-			_selected = posmod(_selected + (1 if event.is_action_pressed("ui_down") else -1), _picker.size())
-			_redraw_picker()
+		if _wants_step(event) != 0:
+			_step(_wants_step(event))
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("type_message"):
 			_pick(_selected)
@@ -658,15 +707,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_type()
 		get_viewport().set_input_as_handled()
 		return
-	for i in 4:
+	for i in 9:
 		if event.is_action_pressed("choice_%d" % (i + 1)):
 			choose(i)
 			get_viewport().set_input_as_handled()
 			return
 	# Controller / arrows: move the highlight, confirm with Enter or (A).
-	if _choices.size() > 0 and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):
-		_selected = posmod(_selected + (1 if event.is_action_pressed("ui_down") else -1), _choices.size())
-		_redraw()
+	if _choices.size() > 0 and _wants_step(event) != 0:
+		_step(_wants_step(event))
 		get_viewport().set_input_as_handled()
 	elif _choices.size() > 0 and event.is_action_pressed("ui_accept"):
 		choose(_selected)

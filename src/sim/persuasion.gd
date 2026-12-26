@@ -4,7 +4,7 @@ extends RefCounted
 ## there it is; the personality of the NPC changes its reaction").
 ##
 ## Pure rules: the game (src/view/deeds.gd) gathers the facts, judge() says yes, no, "for this much", or never.
-## The AI never decides this: at most it tells the game WHICH deed, WHO and HOW MUCH you offered (spec Â§2 guardrail).
+## The AI never decides this: at most it tells the game WHICH deed, WHO and HOW MUCH you offered (spec §2 guardrail).
 ##
 ## What weighs in:
 ##   + how much they like you (loyal people weigh it more), + what you offer next to what they own (greedy and

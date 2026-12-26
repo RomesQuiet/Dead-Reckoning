@@ -852,7 +852,7 @@ func _sync_ships(p: Vector3) -> void:
 		if at.distance_to(Vector2(p.x, p.z)) < SHIP_SIGHT:
 			wanted[ship.id] = ship
 	for id: String in drawn:
-		if not wanted.has(id):
+		if not wanted.has(id) and not Naval.boarding(drawn[id]):  # (she arrives when you are off her deck)
 			drawn[id].queue_free()
 	for id: String in wanted:
 		if not drawn.has(id):

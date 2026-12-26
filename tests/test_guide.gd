@@ -88,14 +88,36 @@ func run() -> void:
 	await wait(20)
 	check(not player.guide.has("lesson") and player.guide.get("sails") == true and player.xp > xp0, "moored: you can sail")
 	check(not m.has_meta("on_ship") and m.global_position.distance_to(player.global_position) < 80.0, "and they step ashore")
-	check(player.chains.has(m.id) and player.asks.has("chain_" + m.id) and player.asks["chain_" + m.id].kind == "visit", "a letter to carry (%s)" % player.chains[m.id].title)
-	check(guide.now().is_empty(), "the guide says no more")
+	check(player.chains.has(m.id) and player.asks.has("chain_" + m.id) and player.asks["chain_" + m.id].kind == "visit", "a letter to carry (%s, %s)" % [player.chains[m.id].title, str(player.asks.get("chain_" + m.id, {})).left(160)])
+	check(guide.now().is_empty(), "with a letter to carry the guide says no more")
+	# 3b. After that: the notice board, a job, and the world takes part
+	var kept: Dictionary = player.asks.duplicate(true)
+	player.asks.clear()
+	var here: String = gen.island_near(player.global_position)
+	check(guide.now().title == "Find paid work" and guide.markers().size() == 1 and guide.markers()[0].name == "Notice board", "then: the notice board, marked (%s)" % guide.now().title)
+	errands.notices(here)
+	var box: Node = get_first_node_in_group("dialogue_box")
+	var offers: Array = box._choices.map(func(c: Dictionary) -> String: return str(c.text))
+	check(offers.any(func(t: String) -> bool: return t.begins_with("PARCEL")), "a board is never empty (%s)" % ", ".join(offers.map(func(t: String) -> String: return t.left(26))))
+	box.close()
+	check(guide.now().title == "Take a job", "read it: take a job")
+	var parcel: Dictionary = QuestWorld.board_jobs(errands, here).filter(func(j: Dictionary) -> bool: return j.kind == "parcel")[0]
+	QuestWorld.take_job(errands, parcel)
+	check(guide.now().is_empty() and "parcel" in errands.log_text().to_lower(), "with a job on, the job shows (%s)" % errands.log_text().strip_edges())
+	check(QuestWorld.markers(player).any(func(k: Dictionary) -> bool: return k.name == parcel.target_name), "and where to take it is marked")
+	var whom: Node3D = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.id == parcel.target)[0]
+	var c1: int = player.coins
+	player.global_position = whom.global_position + Vector3(1.2, 0.2, 0)
+	QuestWorld._parcel_tick(errands, player)
+	check(player.coins == c1 + int(parcel.pay) and whom._bubble_left > 0.0 and whom.memory.opinion_of("player") > 0.0, "handed over: paid, thanked (\"%s\") and remembered" % whom._bubble.text)
+	check(not guide.now().is_empty() and not guide.now().title in ["Find paid work", "Take a job"], "and there is a next goal (%s)" % guide.now().get("title", "-"))
+	player.asks = kept
 
 	# 4. Saved: done is done, a lesson in progress is not left hanging
 	var state: Dictionary = player.save_state()
 	player.guide = {}
 	player.load_state(state)
-	check(player.guide == {"sails": true}, "saved")
+	check(player.guide.get("sails") == true and player.guide.get("board") == true and not player.guide.has("lesson"), "saved")
 
 	# 5. The mail: against the clock, under sail
 	var isl: String = gen.world.islands[1].name

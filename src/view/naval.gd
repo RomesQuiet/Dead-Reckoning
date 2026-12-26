@@ -57,6 +57,7 @@ func _world() -> Node:
 
 ## Fires a broadside of `count` balls from `from` at `target` (spread along its length).
 func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3) -> void:
+	preload("res://src/view/happenings.gd").tell("cannon", from.global_position)
 	var side := (target.global_position - from.global_position)
 	side.y = 0.0
 	var along := side.normalized().cross(Vector3.UP)
@@ -271,6 +272,8 @@ func carry(moved: Transform3D, bodies: Array) -> void:
 
 ## A grappled ship's hull box would hold the fighters up in the air: off while the deck is fought over.
 func _walls(s: Node3D, on: bool) -> void:
+	if ShipModel.model_of(s):
+		return  # (her solid shape IS her deck and rails: they fight on it)
 	for body: Node in s.find_children("*", "StaticBody3D", true, false):
 		for c: Node in body.get_children():
 			if c is CollisionShape3D:
@@ -278,10 +281,19 @@ func _walls(s: Node3D, on: bool) -> void:
 
 
 ## A deck to fight on, laid over a grappled ship at the height of the one you see.
-func make_deck(s: Node3D) -> StaticBody3D:
+func make_deck(s: Node3D) -> Node3D:
+	var built := ShipModel.model_of(s)
+	if built:  # her own deck: only a mark that says where it is
+		var mark := Node3D.new()
+		mark.name = "BoardingDeck"
+		_world().add_child(mark)
+		mark.global_transform = Transform3D(s.global_basis, ShipModel.on_deck(s, 0.0, 0.5))
+		mark.set_meta("long", float(built.get_meta("length")))
+		return mark
 	var deck := StaticBody3D.new()
 	deck.name = "BoardingDeck"
 	_world().add_child(deck)
+	deck.set_meta("long", 24.0)
 	var size := Vector3(7.0, 0.4, 24.0)  # a 28 m merchant's deck
 	var high := 2.0
 	var model := s.get_node_or_null("Model") as Node3D
@@ -324,9 +336,22 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 	s.hold_still((s.has_method("disabled") and s.disabled()) or (s.has_method("surrendered") and s.surrendered()))
 	s.set_meta("calm", true)  # grappled: she rides level
 	var deck := make_deck(s)
-	if mine:  # the fight is on your own boat's deck
-		deck.global_transform = Transform3D(boat.global_basis, boat.global_position + Vector3.UP * 0.2)
-		(deck.get_child(0) as CollisionShape3D).shape.size = Vector3(5.0, 0.4, 12.0)
+	var field: Node3D = s  # whose deck they fight on
+	if mine:  # the fight is on your own boat's deck: as solid as it looks, on a layer of its own (she herself mustn't feel it)
+		field = boat
+		deck.free()
+		deck = StaticBody3D.new()
+		deck.name = "BoardingDeck"
+		(deck as StaticBody3D).collision_layer = OWN_DECK
+		(deck as StaticBody3D).collision_mask = 0
+		_world().add_child(deck)
+		var own := ShipModel.model_of(boat)
+		if own:
+			var col := CollisionShape3D.new()
+			col.shape = ShipModel.solid(own)
+			deck.add_child(col)
+			deck.global_transform = own.global_transform
+			deck.set_meta("long", float(own.get_meta("length")))
 		boat.set_meta("calm", true)
 	# The crew are real people from the ship's home port (the population): names, traits, families, memories. They
 	# remember being boarded, and their traits decide whether they fight, back off or give up.
@@ -336,10 +361,18 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		gen.population.Finish()
 		rows = gen.population.Pick(s.crew_home(), s.crew_size() * 2, hash([s.name, "crew"])).filter(func(r: int) -> bool: return not gen._bg.has(r))
 	var crew: Array = []
-	for k in maxi(maxi(int(s.crew_size()) - lost, 1), aboard.size()):
-		# the crew stands from the far end to the middle (two abreast); you board at the near end: nobody inside anybody
-		var along: Basis = deck.global_basis
-		var at: Vector3 = deck.global_position - along.z * (3.0 - (k / 2) * 1.4) + along.x * (0.7 if k % 2 else -0.7) + Vector3.UP * 0.6
+	var many := maxi(maxi(int(s.crew_size()) - lost, 1), aboard.size())
+	var long: float = deck.get_meta("long", 24.0)
+	if mine:  # only as many come over as there is room for on your deck
+		var room := maxi(int(long * 0.55), 2)
+		for extra: Node3D in aboard.slice(room):
+			life.send(extra)
+		aboard = aboard.slice(0, room)
+		many = mini(many, room)
+	for k in many:
+		# the crew stands from the bow to the middle, two abreast, where her deck really is; you board aft of them
+		var u := 0.27 + minf(1.4 / long, 0.32 / maxf(ceilf(many / 2.0), 1.0)) * (k / 2)
+		var at: Vector3 = ShipModel.on_deck(field, 0.55 if k % 2 else -0.55, u) + Vector3.UP * 0.15
 		var npc: Node3D = aboard[k] if k < aboard.size() else null
 		if npc:
 			npc.global_position = at
@@ -348,6 +381,9 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		if npc == null:  # nobody left at home (or no population): an outsider signed on for the voyage
 			npc = hand(k, at)
 		npc.set_meta("deckhand", true)
+		if mine:
+			npc.collision_mask = (npc.collision_mask & ~4) | OWN_DECK
+		npc._home = at
 		if s.has_method("arm_fighter"):
 			s.arm_fighter(npc, k)  # ADR-005: the crew's power, the captain first
 		if s.crew_faction() != "":
@@ -357,11 +393,14 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		crew.append(npc)
 	if p._boat:
 		p._toggle_boat()  # off your boat...
-	p.global_position = deck.global_position + deck.global_basis.z * 3.3 + Vector3.UP * 0.8  # ...onto the deck (the near end)
-	var mates := _crew_on_deck(p, deck, deck)
+	p.global_position = ShipModel.on_deck(field, 0.0, 0.66) + Vector3.UP * 0.25  # ...onto the deck, aft of them
+	var mates := _crew_on_deck(p, deck, field)
+	if mine:
+		for m: Node3D in mates:
+			m.collision_mask = (m.collision_mask & ~4) | OWN_DECK
 	_was = s.global_transform
 	_walls(s, false)
-	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat, "calm": 0.0, "age": 0.0, "mates": mates, "mine": mine}
+	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat, "calm": 0.0, "age": 0.0, "mates": mates, "mine": mine, "field": field, "gone": false}
 	if mine:
 		SaveGame.say("They're boarding you! %d come over your rail." % crew.size())
 		return
@@ -372,6 +411,9 @@ var _alongside := 0.0  ## seconds a hostile ship has lain against your boat
 
 
 ## A ship that is after you and gets alongside sends her people over (developer, 2026-12-10: "any NPC can board").
+const OWN_DECK := 32  ## collision layer 6: the deck of your own boat while strangers fight on it
+
+
 func _watch_rails(delta: float) -> void:
 	var p := _player()
 	var near: Node3D = null
@@ -394,7 +436,7 @@ func _crew_on_deck(p: Node3D, deck: Node3D, s: Node3D) -> Array:
 			if npc.id == id and not npc.knocked_out and (npc.aboard or (npc.following and npc.global_position.distance_to(p.global_position) < 40.0)):
 				if npc.aboard:
 					npc._set_aboard(false)
-				npc.global_position = deck.global_position + s.global_basis.z * (2.2 - mates.size() * 0.9) + s.global_basis.x * 1.0 + Vector3.UP * 0.6
+				npc.global_position = ShipModel.on_deck(s, 0.6 if mates.size() % 2 else -0.6, 0.68 - 0.05 * (mates.size() / 2)) + Vector3.UP * 0.15
 				npc.following = true
 				mates.append(npc)
 	return mates
@@ -425,6 +467,9 @@ func _process(delta: float) -> void:
 		_watch_rails(delta)
 		return
 	var p := _player()
+	if not is_instance_valid(fight.ship):  # she went down, or was called away, under your feet
+		_end_fight(false)
+		return
 	var s: Node3D = fight.ship
 	var standing: Array = fight.crew.filter(func(n: Node) -> bool: return is_instance_valid(n) and not n.knocked_out)
 	var fighting: Array = standing.filter(func(n: Node) -> bool: return n.action in ["attack_player", "block", "help_player"])
@@ -435,14 +480,17 @@ func _process(delta: float) -> void:
 	elif fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0:
 		SaveGame.say(tr("The crew backs off and gives up: nobody wants to fight you."))  # traits: the timid don't die for cargo
 		_end_fight(true)
-	elif p._boat != null or p.global_position.distance_to(fight.deck.global_position) > maxf(16.0, (fight.deck.get_child(0) as CollisionShape3D).shape.size.z * 0.65) or not is_instance_valid(s):
+	elif p._boat != null or p.global_position.distance_to(fight.deck.global_position) > maxf(16.0, float(fight.deck.get_meta("long", 24.0)) * 0.62):
 		_end_fight(false)
 
 
 func _end_fight(won: bool) -> void:
 	var p := _player()
-	var s: Node3D = fight.ship
+	var s: Variant = fight.ship  # (untyped: she may be gone)
 	var gen := _gen()
+	for n: Variant in fight.mates:
+		if is_instance_valid(n) and fight.mine:
+			n.collision_mask = (n.collision_mask & ~OWN_DECK) | 4
 	for n: Variant in fight.crew:
 		if not is_instance_valid(n):
 			continue
@@ -549,7 +597,7 @@ func abandon(ship: Node3D) -> Node3D:
 	if "max_hull" in ship:
 		share = float(ship.hull) / float(ship.max_hull)
 	elif "hull" in ship:
-		share = float(ship.hull) / float(ship.HULL)
+		share = float(ship.hull) / float(ship.get_script().get_script_constant_map().get("HULL", ship.get_script().get_script_constant_map().get("MAX_HULL", 100.0)))
 	boat.hull = maxf(share, 0.2) * float(boat.stats.hull)
 	var gen := _gen()
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
@@ -559,6 +607,8 @@ func abandon(ship: Node3D) -> Node3D:
 			n.set_physics_process(false)
 			n.set_meta("on_ship", true)
 			boat.souls.append([n, inv * n.global_position])
+	if ship.is_in_group("order_ship") and ship.get_parent().has_method("lose"):
+		ship.get_parent().lose(ship.key)  # (a beaten Marine unit has no ship until it gets another one: a new one stood in her place at once)
 	ship.remove_from_group("hull")
 	ship.remove_from_group("boardable")
 	ship.queue_free()

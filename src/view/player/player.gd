@@ -21,6 +21,7 @@ const Looks := preload("res://src/view/people/looks.gd")
 var appearance: Dictionary = Looks.yours()  ## your body, face and clothes (src/view/people/looks.gd), saved; the character screen changes it
 const BLOWS := {"fists": ["punch_jab", "punch_cross", "kick_side"], "blade": ["sword_regular_a", "sword_regular_b", "sword_attack"],
 	"knife": ["dagger_stab", "sword_regular_a", "dagger_stab"], "club": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"]}  ## the three blows of a run
+const Happenings := preload("res://src/view/happenings.gd")
 const BLOW_WIND := 0.12  ## seconds from the press to the blow landing: long enough to see it, short enough to feel at once
 const STEP_IN := 1.7  ## metres you step into a blow to reach somebody just out of it
 const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
@@ -523,6 +524,8 @@ func _toggle_boat() -> void:
 		rotation = Vector3.ZERO
 		$CollisionShape3D.disabled = false
 		Errands.crew_ashore(self)
+		if dock:
+			Happenings.tell("landing", global_position)
 		return
 
 	var near: Array = get_tree().get_nodes_in_group("boat").filter(func(b: Node3D) -> bool:
@@ -599,7 +602,7 @@ func _hold_lock(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_hold_lock(delta)
-	collision_mask = 9 if _boat != null else 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
+	collision_mask = 9 if _boat != null else (9 | Naval.OWN_DECK) if Naval.fight.get("mine", false) else 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
 	reload_left = maxf(reload_left - delta, 0.0)
 	_show_held()
 	_update_camera_from_sticks(delta)
@@ -961,6 +964,8 @@ func _animate(delta: float) -> void:
 			_rig.once("Jump_Start", 0.35)
 		_rig.loop("Jump_Idle")
 	else:
+		if not _grounded and _fall > 9.0:
+			Happenings.tell("fall", global_position)
 		if not _grounded and _fall > (6.0 if speed > 0.5 else 3.0):
 			if speed < 1.5:  # (on the run the knees take it and the legs run on: Motion.cs Weight)
 				_rig.once("Jump_Land", 0.55)
@@ -1094,6 +1099,7 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 		if to_npc.length() <= reach and (arc_dot <= -1.0 or forward.dot(to_npc.normalized()) >= arc_dot) and not npc.knocked_out:
 			fight.last_style = style  # (set before the blow: a knockout teaches this style)
 			if npc.take_hit(int(round(total)), global_position, knockback, "player", guard_break):
+				Happenings.tell("blow", npc.global_position, npc.real_name, false, [npc])
 				fight.landed(style, heavy)
 				landed = true
 	if anim != "":
@@ -1867,7 +1873,7 @@ func load_state(data: Dictionary) -> void:
 	ship_look = ShipStyle.clean(data.get("ship_look"))
 	guide = {}
 	if data.get("guide") is Dictionary:
-		for k: String in ["sails", "off"]:
+		for k: String in ["sails", "off", "board", "job"]:
 			if data.guide.get(k) == true:
 				guide[k] = true
 	elif data.has("ship_class"):

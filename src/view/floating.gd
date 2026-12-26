@@ -9,6 +9,7 @@ const NEAR := 700.0  ## beyond this from the camera a ship isn't worth moving
 var length := 7.0
 var beam := 2.5
 var motion := Transform3D.IDENTITY  ## what the sea is doing to the hull (things standing aboard follow it)
+var solid: Node3D  ## what you can touch of her (ship_model.gd fit): it rolls with what you see
 var coarse := false  ## a ship (ship_model.gd) still wearing only its far copy
 var _home := Transform3D.IDENTITY
 var _at := Vector3.INF
@@ -79,6 +80,8 @@ func _process(delta: float) -> void:
 	_x += _v * delta
 	motion = Transform3D(Basis.from_euler(Vector3(_x.y, 0.0, _x.z)), Vector3(0.0, _x.x, 0.0))
 	transform = motion * _home
+	if solid and is_instance_valid(solid) and camera and camera.global_position.distance_squared_to(here) < 22500.0:
+		solid.transform = transform
 	var flagged := ship if ship.has_node("Flag") else ship.get_parent() as Node3D  # (a fleet's flagship sits one level down)
 	var flag := flagged.get_node_or_null("Flag") as Node3D if flagged else null
 	if flag:  # the flag is at the masthead: it goes where the mast goes

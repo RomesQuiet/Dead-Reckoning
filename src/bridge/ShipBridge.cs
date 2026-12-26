@@ -41,6 +41,14 @@ public partial class ShipBridge : RefCounted
     /// <summary>One ship, now. fine = every rope and pin (near you); else hull, spars and sails for far away.</summary>
     public static Godot.Collections.Dictionary Build(Godot.Collections.Dictionary plan, bool fine) { var p = Read(plan); p.Fine = fine; return Meshes(Sim.Shipwright.Build(p)); }
 
+    static Vector3[] Points(List<N.Vector3> a) { var o = new Vector3[a.Count]; for (int i = 0; i < o.Length; i++) o[i] = new Vector3(a[i].X, a[i].Y, a[i].Z); return o; }
+    /// <summary>What you can touch of her, as triangles (Shipwright.Solid).</summary>
+    public static Vector3[] Solid(Godot.Collections.Dictionary plan) => Points(Sim.Shipwright.Solid(Read(plan)));
+    /// <summary>Her hull without hollows, as points.</summary>
+    public static Vector3[] Round(Godot.Collections.Dictionary plan, float low, float over) => Points(Sim.Shipwright.Round(Read(plan), low, over));
+    /// <summary>(half the room on deck, height of the deck) at u, 0 bow .. 1 stern.</summary>
+    public static Vector2 Room(Godot.Collections.Dictionary plan, float u) { var r = Sim.Shipwright.Room(Read(plan), u); return new Vector2(r.X, r.Y); }
+
     /// <summary>One gun port, looking to starboard: frame, lid triced up, muzzle. hw, hh = half its opening.</summary>
     public static ArrayMesh Port(float hw, float hh, string lid, string frame) { var m = new ArrayMesh(); Surface(m, Sim.Shipwright.Port(hw, hh, Rgb(lid), Rgb(frame))); return m; }
 

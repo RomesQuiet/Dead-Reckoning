@@ -5,6 +5,8 @@ extends RefCounted
 
 const Traits := preload("res://src/sim/traits.gd")
 
+const Temper := preload("res://src/sim/temper.gd")
+var _temper := ""
 var who := ""
 var traits := {}
 var role := ""
@@ -61,9 +63,9 @@ func rest(danger: bool, tired: float, on_duty: bool, fighting: String) -> String
 		return "stiff"
 	if tired > 0.75 or old > 0.85:
 		return "tired"
-	if Traits.of(traits, "patience") < 0.3:
-		return "bored"
-	return ""
+	if _temper == "":
+		_temper = Temper.of(traits)
+	return str(Temper.all()[_temper].rest)
 
 
 ## What shows on their face at rest or in company: [smile, frown, anger, fear].

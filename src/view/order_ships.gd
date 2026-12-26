@@ -49,6 +49,17 @@ func _physics_process(delta: float) -> void:
 	refresh(player.global_position)
 
 
+const NO_POP := 450.0  ## metres: nearer than this no ship is put on the sea
+var _looked_from := Vector3(INF, INF, INF)
+const NEW_SHIP_DAYS := 5.0
+var _lost := {}  ## key -> game minute they have a ship again
+
+
+## This crew or unit has lost its ship (taken, sunk): none is drawn for it for some days.
+func lose(key: String) -> void:
+	_lost[key] = float(get_node("/root/World").clock.minutes) + NEW_SHIP_DAYS * 1440.0
+
+
 ## Which ships should be drawn round `at` now, and where each one is.
 func refresh(at: Vector3) -> void:
 	var gen := _gen()
@@ -58,6 +69,8 @@ func refresh(at: Vector3) -> void:
 	var wanted: Array = []
 	var me := get_tree().get_first_node_in_group("player")
 	for e: Dictionary in gen.order.Drawable(at.x, at.z, float(view.sight), now, int(view.order_ships_max) * 6, me.pirate_crew if me else -1):
+		if float(_lost.get(_key(e), -INF)) > now:
+			continue
 		var plan := course(e, now)
 		if plan.is_empty():
 			continue
@@ -91,8 +104,12 @@ func refresh(at: Vector3) -> void:
 			if keep.has(n.key):
 				n.entry = keep[n.key][1]
 				n.plan = keep[n.key][2]
+	var came := at.distance_to(_looked_from) > 250.0  # you have just come here: whoever lies here lies here
+	_looked_from = at
 	for key: String in keep:
 		if not drawn.has(key):
+			if not came and keep[key][0] > -400.0 and here.distance_to(keep[key][3]) < NO_POP and keep[key][1].get("player", false) == false:
+				continue  # (nobody appears out of nothing before your eyes: when one berth was free, the next ship stood in it at once)
 			var s := OrderShip.new()
 			s.key = key
 			s.entry = keep[key][1]

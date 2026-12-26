@@ -1,0 +1,174 @@
+{
+	"_about": "One clear temperament for everybody (src/sim/temper.gd): the trait that stands out most in them. word = what you see of them (it joins their name once you have spoken or seen them react). from = [trait, high or low, weight]. react = by kind of event: [what the body does, where they go: near, away, stay]. talk = the gesture they talk with, rest = how they stand about.",
+	"tempers": {
+		"hot": {
+			"word": "hot-headed",
+			"from": [
+				["aggression", 1, 1.15],
+				["patience", 0, 0.8]
+			],
+			"talk": "talk_angry",
+			"rest": "bored",
+			"react": {
+				"fight": ["cheer", "near"],
+				"blow": ["cheer", "stay"],
+				"down": ["victory", "near"],
+				"kill": ["angry", "stay"],
+				"run": ["angry", "stay"],
+				"job": ["agree_1", "stay"],
+				"_": ["angry", "stay"]
+			}
+		},
+		"timid": {
+			"word": "timid",
+			"from": [
+				["bravery", 0, 1.2],
+				["sociability", 0, 0.6]
+			],
+			"talk": "talk_nervous",
+			"rest": "nervous",
+			"react": {
+				"fight": ["nervous", "away"],
+				"blow": ["nervous", "stay"],
+				"down": ["nervous", "away"],
+				"kill": ["crouch_idle", "away"],
+				"cannon": ["crouch_idle", "stay"],
+				"pirates": ["nervous", "away"],
+				"_": ["nervous", "stay"]
+			}
+		},
+		"kind": {
+			"word": "kind",
+			"from": [
+				["kindness", 1, 1.05]
+			],
+			"talk": "talk_easy_1",
+			"rest": "",
+			"react": {
+				"fight": ["deny_1", "stay"],
+				"down": ["help_two_arms", "near"],
+				"kill": ["face", "stay"],
+				"fall": ["help_one_arm", "near"],
+				"job_done": ["clapping", "stay"],
+				"mail": ["wave_1", "near"],
+				"_": ["wave_2", "stay"]
+			}
+		},
+		"greedy": {
+			"word": "greedy",
+			"from": [
+				["greed", 1, 1.1],
+				["cunning", 1, 0.6]
+			],
+			"talk": "talk_cool",
+			"rest": "",
+			"react": {
+				"fight": ["think", "stay"],
+				"down": ["squat_down", "near"],
+				"sunk": ["think", "near"],
+				"job": ["think", "stay"],
+				"_": ["shrug", "stay"]
+			}
+		},
+		"proud": {
+			"word": "proud",
+			"from": [
+				["pride", 1, 1.05],
+				["ambition", 1, 0.6]
+			],
+			"talk": "talk_sure",
+			"rest": "idle_foldarms",
+			"react": {
+				"fight": ["idle_foldarms", "stay"],
+				"down": ["shrug", "stay"],
+				"kill": ["reject", "stay"],
+				"run": ["reject", "stay"],
+				"job_done": ["agree_2", "stay"],
+				"_": ["idle_foldarms", "stay"]
+			}
+		},
+		"joker": {
+			"word": "merry",
+			"from": [
+				["humor", 1, 1.0],
+				["sociability", 1, 0.55]
+			],
+			"talk": "talk_excited",
+			"rest": "",
+			"react": {
+				"fight": ["laugh_loud", "stay"],
+				"blow": ["laugh", "stay"],
+				"down": ["laugh", "stay"],
+				"kill": ["confused", "stay"],
+				"fall": ["clapping", "stay"],
+				"job_done": ["clapping", "stay"],
+				"_": ["laugh", "stay"]
+			}
+		},
+		"curious": {
+			"word": "nosy",
+			"from": [
+				["curiosity", 1, 1.0]
+			],
+			"talk": "talk_excited",
+			"rest": "",
+			"react": {
+				"fight": ["look_1", "near"],
+				"down": ["look_2", "near"],
+				"kill": ["face", "stay"],
+				"cannon": ["look_3", "near"],
+				"landing": ["wave_1", "near"],
+				"pirates": ["look_1", "stay"],
+				"_": ["look_1", "near"]
+			}
+		},
+		"grim": {
+			"word": "gloomy",
+			"from": [
+				["humor", 0, 0.9],
+				["kindness", 0, 0.95]
+			],
+			"talk": "talk_sad",
+			"rest": "tired",
+			"react": {
+				"fight": ["shrug", "stay"],
+				"down": ["shrug", "stay"],
+				"kill": ["cross", "stay"],
+				"_": ["shrug", "stay"]
+			}
+		},
+		"pious": {
+			"word": "devout",
+			"from": [
+				["faith", 1, 0.95],
+				["superstition", 1, 0.6]
+			],
+			"talk": "talk_easy_2",
+			"rest": "",
+			"react": {
+				"fight": ["deny_2", "stay"],
+				"down": ["kneel", "near"],
+				"kill": ["pray", "stay"],
+				"sunk": ["pray", "stay"],
+				"cannon": ["pray", "stay"],
+				"storm": ["pray", "stay"],
+				"_": ["pray", "stay"]
+			}
+		},
+		"calm": {
+			"word": "calm",
+			"from": [
+				["patience", 1, 0.85],
+				["energy", 0, 0.7]
+			],
+			"talk": "talk_easy_2",
+			"rest": "",
+			"react": {
+				"fight": ["cross", "stay"],
+				"down": ["agree_3", "near"],
+				"pirates": ["agree_1", "away"],
+				"_": ["agree_3", "stay"]
+			}
+		}
+	}
+}

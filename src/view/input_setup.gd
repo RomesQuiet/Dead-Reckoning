@@ -24,6 +24,8 @@ func _enter_tree() -> void:
 	_add_key_action("choice_2", KEY_2)
 	_add_key_action("choice_3", KEY_3)
 	_add_key_action("choice_4", KEY_4)
+	for i in range(5, 10):  # (long lists)
+		_add_key_action("choice_%d" % i, KEY_0 + i)
 	_add_key_action("type_message", KEY_T)  # talk freely to a character (AI)
 	for i in 6:  # the weapon hotbar, like Fortnite (dialogue's 1-4 only count while the world is paused)
 		_add_key_action("slot_%d" % (i + 1), KEY_1 + i)

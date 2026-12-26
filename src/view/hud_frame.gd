@@ -359,8 +359,8 @@ func _mission(player: Node3D) -> void:
 		title = step.title
 	elif raw == "":  # nothing to do yet: one next step (src/sim/hints.gd)
 		var box := get_tree().get_first_node_in_group("dialogue_box")
-		var board := Errands.interactables_near(player.global_position, 60.0).any(func(n: Node) -> bool: return n.get_meta("kind", "") == "notice")
-		raw = Hints.next({"talks": box.talks if box else 1, "board_near": board, "sailed": player.sailed, "coins": player.coins, "crew": player.crew.size(), "ship": player.ship_class, "named": player.ship_look.name != "", "flag": player.flag_up or not player.member_of.is_empty(), "level": Progression.level_for(player.xp)},
+		var board := Errands.interactables_near(player.global_position, 6.0).any(func(n: Node) -> bool: return n.get_meta("kind", "") == "notice")
+		raw = Hints.next({"talks": box.talks if box else 1, "board_near": board and not player.guide.get("board", false), "sailed": player.sailed, "coins": player.coins, "crew": player.crew.size(), "ship": player.ship_class, "named": player.ship_look.name != "", "flag": player.flag_up or not player.member_of.is_empty(), "level": Progression.level_for(player.xp)},
 			{"talk": key("type_message"), "interact": key("interact"), "map": key("map")})
 		title = "What now?"
 	var font := _body()

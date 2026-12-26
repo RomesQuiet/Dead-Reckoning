@@ -33,7 +33,7 @@ static func context(npc: Node) -> Dictionary:
 	var vars := Dialogue.template_vars("", npc.memory, _node(npc, "World").clock.hour(), "")
 	var sky := npc.get_tree().get_first_node_in_group("world_gen")
 	var node: Node = sky.get_node_or_null("Sky") if sky else null
-	return {"role": npc.role, "traits": npc.traits, "time": vars.time_of_day, "weather": node.weather if node else "clear"}
+	return {"role": npc.role, "traits": npc.traits, "temper": preload("res://src/sim/temper.gd").of(npc.traits), "time": vars.time_of_day, "weather": node.weather if node else "clear"}
 
 
 ## What this person has HEARD about you (their island's news only, never your real totals): the pool that fits, or "".

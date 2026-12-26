@@ -256,6 +256,54 @@ namespace Sim
             }
         }
 
+        // ------------------------------------------------------------------ what you can touch (2026-12-26)
+        /// <summary>The ship as a solid thing, three corners a triangle: her sides as they are drawn, the stern, every deck,
+        /// the bulwarks and the rail, the faces of the raised decks and a ramp where each ladder stands.</summary>
+        public static List<Vector3> Solid(ShipPlan s)
+        {
+            var o = new List<Vector3>(); float L = s.Length; const int ROWS = 7;
+            void Q(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { o.Add(a); o.Add(b); o.Add(c); o.Add(a); o.Add(c); o.Add(d); }
+            var us = new List<float> { 0f, 0.03f, 0.08f, 0.14f, 0.1995f, 0.2005f, 0.3f, 0.42f, 0.56f, 0.6995f, 0.7005f, 0.8f, 0.9f, 1f };
+            float Y(float u) => s.Open ? s.Deck : DeckAt(s, u);
+            for (int i = 0; i + 1 < us.Count; i++)
+            {
+                float u0 = us[i], u1 = us[i + 1]; var c0 = Section(s, u0, ROWS * 2); var c1 = Section(s, u1, ROWS * 2);
+                float y0 = Y(u0), y1 = Y(u1), t0 = DeckAt(s, u0) + s.Rail, t1 = DeckAt(s, u1) + s.Rail;
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    Vector3 P(Vector2 c, float u) => new Vector3(side * c.X, c.Y, (u - 0.5f) * L + Rake(s, u, c.Y));
+                    for (int r = 0; r < ROWS; r++) Q(P(c0[r * 2], u0), P(c1[r * 2], u1), P(c1[r * 2 + 2], u1), P(c0[r * 2 + 2], u0));
+                    Vector3 I(float u, float y) => new Vector3(side * Inner(s, u, y), y, (u - 0.5f) * L + Rake(s, u, y)); Vector3 E(float u, float y) => new Vector3(side * WidthAt(s, u, y - 0.02f), y, (u - 0.5f) * L + Rake(s, u, y));
+                    Q(I(u0, y0), I(u1, y1), I(u1, t1), I(u0, t0)); Q(I(u0, t0), I(u1, t1), E(u1, t1), E(u0, t0));
+                }
+                float w0 = Inner(s, u0, y0 + 0.05f), w1 = Inner(s, u1, y1 + 0.05f), z0 = (u0 - 0.5f) * L + Rake(s, u0, y0), z1 = (u1 - 0.5f) * L + Rake(s, u1, y1);
+                Q(new Vector3(-w0, y0, z0), new Vector3(w0, y0, z0), new Vector3(w1, y1, z1), new Vector3(-w1, y1, z1));  // (between two decks this is the face of the higher one)
+            }
+            var st = Section(s, 1f, ROWS * 2);  // the stern
+            for (int r = 0; r < ROWS; r++) { var a = st[r * 2]; var b = st[r * 2 + 2]; float z = L * 0.5f; Q(new Vector3(-a.X, a.Y, z), new Vector3(a.X, a.Y, z), new Vector3(b.X, b.Y, z), new Vector3(-b.X, b.Y, z)); }
+            if (!s.Open)
+                foreach (var (u, up, face) in new[] { (0.2f, s.Fore, 1f), (0.7f, s.Aft, -1f) })
+                {
+                    if (up <= 0.05f) continue;
+                    float y = Sheer(s, u), z = (u - 0.5f) * L, lx = Inner(s, u, y + 0.1f) * 0.74f, run = up * 1.25f;  // (a little easier than the ladder looks: nobody climbs steeper on foot)
+                    foreach (float side in new[] { -1f, 1f }) Q(new Vector3(side * lx - 0.45f, y - 0.02f, z + face * run), new Vector3(side * lx + 0.45f, y - 0.02f, z + face * run), new Vector3(side * lx + 0.45f, y + up, z - face * 0.05f), new Vector3(side * lx - 0.45f, y + up, z - face * 0.05f));
+                }
+            return o;
+        }
+
+        /// <summary>The same hull rounded off (no hollows), for a ship that has to push others about: her sides from the bilge to the deck.</summary>
+        public static List<Vector3> Round(ShipPlan s, float low, float over)
+        {
+            var o = new List<Vector3>();
+            foreach (float u in new[] { 0f, 0.06f, 0.14f, 0.25f, 0.45f, 0.6f, 0.8f, 1f })
+                foreach (float y in new[] { low, s.Deck * 0.45f, s.Deck + over })
+                    foreach (float side in new[] { -1f, 1f }) o.Add(new Vector3(side * WidthAt(s, u, y), y, (u - 0.5f) * s.Length + Rake(s, u, y)));
+            return o;
+        }
+
+        /// <summary>Half the room there is on deck at u, and how high the deck lies there.</summary>
+        public static Vector2 Room(ShipPlan s, float u) { float y = s.Open ? s.Deck : DeckAt(s, u); return new Vector2(Inner(s, u, y + 0.05f), y); }
+
         static float Inner(ShipPlan s, float u, float y) => MathF.Max(WidthAt(s, u, y) - Math.Clamp(s.Length * 0.006f, 0.05f, 0.22f), 0f);
 
         /// <summary>Bulwarks from inside, the timbers that hold them, and the rail on top.</summary>

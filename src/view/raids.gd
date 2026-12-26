@@ -179,6 +179,8 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 	var player := get_tree().get_first_node_in_group("player")
 	if task == "dig" and not (player and key in player.dug):
 		chest = _chest(Vector3(spot.x, y, spot.y + 1.6), key)
+	if task == "raid":
+		load("res://src/view/happenings.gd").tell("pirates", Vector3(spot.x, y, spot.y), str(e.name), false, bodies)
 	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature)}
 	return parties[key]
 

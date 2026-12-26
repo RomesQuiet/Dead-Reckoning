@@ -8,6 +8,7 @@ extends RefCounted
 ## Static: called from Errands (src/view/errands.gd) with the nodes it needs. Info rule: a board posts only what its
 ## island knows (posters = gen.board_posters); hunters come only where your bounty is known (gen.known_at).
 
+const Happenings := preload("res://src/view/happenings.gd")
 const Asks := preload("res://src/sim/asks.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Market := preload("res://src/sim/market.gd")
@@ -50,6 +51,9 @@ static func board_jobs(errands: Node, island: String) -> Array:
 	var mail := _mail_job(errands, island, giver)
 	if not mail.is_empty():
 		out.append(mail)
+	var parcel := _parcel_job(errands, island, giver)
+	if not parcel.is_empty():
+		out.append(parcel)
 	for job: Dictionary in out:
 		job.giver_name = "Notices of %s" % island
 		job.board = island
@@ -69,7 +73,10 @@ static func _mail_job(errands: Node, island: String, giver: String) -> Dictionar
 			from = Vector2(isl.pos[0], isl.pos[1])
 	if not from.is_finite():
 		return {}
-	var near: Array = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name != island and not i.get("towns", []).is_empty() and from.distance_to(Vector2(i.pos[0], i.pos[1])) < MAIL_FAR)
+	var near: Array = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name != island and not i.get("towns", []).is_empty())
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return from.distance_squared_to(Vector2(a.pos[0], a.pos[1])) < from.distance_squared_to(Vector2(b.pos[0], b.pos[1])))
+	var close: Array = near.filter(func(i: Dictionary) -> bool: return i.name != island and not i.get("towns", []).is_empty() and from.distance_to(Vector2(i.pos[0], i.pos[1])) < MAIL_FAR)
+	near = close if not close.is_empty() else near.slice(0, 1)  # (a lonely island writes to its nearest neighbour)
 	if near.is_empty():
 		return {}
 	var day := int(errands.get_node("/root/World").clock.minutes / 1440.0)
@@ -77,6 +84,59 @@ static func _mail_job(errands: Node, island: String, giver: String) -> Dictionar
 	var far := from.distance_to(Vector2(to.pos[0], to.pos[1]))
 	return {"kind": "mail", "island": to.name, "target_name": "Mail for %s" % to.name, "pay": int(round((500.0 + far * 0.22) / 50.0) * 50.0), "hours": maxf(far / MAIL_SPEED * 1.25 / 60.0, 1.0), "far": far,
 		"giver": giver + "mail%d" % day, "text": "MAIL: the boat for %s is late. A purse for whoever sails it there in time." % to.name}
+
+
+## Something to carry across town, on foot: always there, so a board is never empty (2026-12-26).
+static func _parcel_job(errands: Node, island: String, giver: String) -> Dictionary:
+	var gen: Node = errands._gen()
+	var day := int(errands.get_node("/root/World").clock.minutes / 1440.0)
+	var at: Vector3 = errands._player().global_position
+	var who: Array = errands._folk_on(island).filter(func(n: Node3D) -> bool: return not n.knocked_out and n.has_meta("row") == false and not n.role in ["thug", "pirate"] and n._home.distance_to(at) > 25.0 and n._home.distance_to(at) < 900.0)
+	if who.is_empty():
+		return {}
+	var to: Node3D = who[posmod(hash([island, day, "parcel"]), who.size())]
+	var far: float = to._home.distance_to(at)
+	return {"kind": "parcel", "target": to.id, "target_name": to.real_name, "target_where": errands._where_lives(to, to), "pay": int(round((120.0 + far * 0.6) / 10.0) * 10.0), "hours": 24.0,
+		"giver": giver + "parcel%d" % day, "text": "PARCEL: for %s. To be put in their own hands." % to.real_name}
+
+
+static func _parcel_tick(errands: Node, p: Node3D) -> void:
+	for g: String in p.asks.keys():
+		var a: Dictionary = p.asks[g]
+		if a.kind != "parcel" or p._boat != null:
+			continue
+		for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
+			if n.id == a.target and not n.knocked_out and n.global_position.distance_to(p.global_position) < 2.8:
+				p.asks.erase(g)
+				p.coins += int(a.pay)
+				p.gain_xp("board_job")
+				n.attention.look(p, 4.0)
+				if n._rig and not n.pastime.seated:
+					n._rig.gesture("interact")
+				n.say_line(preload("res://src/view/talk.gd").line(n, "ev_parcel"), 5.0)
+				n.memory.remember("brought_my_parcel", "player", 8.0)
+				Happenings.tell("job_done", n.global_position, n.real_name, false, [n])
+				success(errands, errands.tr("Parcel delivered"), errands.tr("%s: +%d coins") % [a.target_name, int(a.pay)])
+				break
+
+
+## The one a notice is about hears that somebody took it (they have friends): when you come near they do what such a person
+## does: the timid run, the hot-headed and the proud come at you, the rest say their piece and fight.
+static func _wanted_tick(p: Node3D) -> void:
+	for g: String in p.asks:
+		var a: Dictionary = p.asks[g]
+		if a.kind != "bully" or not a.has("board") or a.state != "open" or a.get("met", false):
+			continue
+		for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
+			if n.id != a.target or n.knocked_out or not n.is_physics_processing() or n.global_position.distance_to(p.global_position) > 11.0 or not n.sees(p.global_position):
+				continue
+			a.met = true
+			var runs: bool = n.temper == "timid" or (n.temper == "kind" and float(n.traits.get("bravery", 0.5)) < 0.5)
+			n.say_line(preload("res://src/view/talk.gd").line(n, "ev_bully_run" if runs else "ev_bully_fight"), 4.5)
+			if runs:
+				n.scare(p, 9.0)
+			else:
+				n.hunts = true
 
 
 ## The board's menu lines: take a job, claim a reward, buy a treasure rumour.
@@ -101,7 +161,9 @@ static func take_job(errands: Node, job: Dictionary) -> void:
 	if job.kind == "mail":
 		job.sailed0 = p.sailed  # (it has to go by sail: a passage you slept through on the map doesn't count)
 	p.asks[job.giver] = job
+	p.guide.job = true
 	errands._box().close()
+	Happenings.tell("job", p.global_position, str(job.target_name))
 	errands.get_node("/root/SaveGame").announce(errands.tr("Job taken"), "%s\n%s" % [errands.tr(job.text), errands.terms_text(job)])
 	Sfx.ui(errands.get_tree(), "select_001")
 
@@ -116,6 +178,10 @@ static func claim(errands: Node, giver: String) -> void:
 		p.change_reputation(law, 6.0)
 	p.gain_xp("board_job")
 	errands._box().close()
+	Happenings.tell("job_done", p.global_position, str(a.target_name), true)
+	var there: Dictionary = errands._region_named(a.board)
+	if there.has("news"):
+		there.news.append({"minutes": errands.get_node("/root/World").clock.minutes, "kind": "order", "text": errands.tr("%s has been dealt with; the reward is paid.") % str(a.target_name)})
 	success(errands, errands.tr("Job done"), errands.tr("%s: +%d coins") % [a.target_name, int(a.pay)])
 
 
@@ -146,6 +212,7 @@ static func _mail_tick(errands: Node, p: Node3D) -> void:
 		p.coins += int(a.pay)
 		p.gain_xp("board_job")
 		p.gain_xp("voyage")
+		Happenings.tell("mail", p.global_position, "", true)
 		success(errands, errands.tr("Mail delivered"), errands.tr("%s, in time: +%d coins") % [a.target_name, int(a.pay)])
 
 
@@ -228,6 +295,17 @@ static func _maps_tick(errands: Node, p: Node3D) -> void:
 			_chests[m.key] = raids._chest(Vector3(m.x, float(m.get("y", 0.0)), m.z), m.key)
 
 
+## Where an island's notice board nearest to you stands (INF = none).
+static func board_of(p: Node3D, island: String) -> Vector3:
+	var best := Vector3(INF, INF, INF)
+	for prop: Dictionary in p.get_tree().get_first_node_in_group("world_gen").world.get("props", []):
+		if prop.get("type", "") == "board" and (island == "" or prop.get("island", "") == island):
+			var at := Vector3(prop.pos[0], float(prop.get("y", 0.0)), prop.pos[1])
+			if not best.is_finite() or at.distance_squared_to(p.global_position) < best.distance_squared_to(p.global_position):
+				best = at
+	return best
+
+
 ## For the HUD and map: where your maps point (the map IS what you were told).
 static func markers(p: Node) -> Array:
 	var out: Array = []
@@ -239,6 +317,10 @@ static func markers(p: Node) -> Array:
 			for isl: Dictionary in p.get_tree().get_first_node_in_group("world_gen").world.islands:
 				if isl.name == a.get("to", a.get("island", "")) and not isl.get("towns", []).is_empty():
 					out.append({"name": (p.tr("Deliver: %s") if a.kind == "delivery" else p.tr("Go to: %s")) % a.get("to", a.get("island", "")), "pos": Vector3(isl.towns[0].pos[0], 0.0, isl.towns[0].pos[1])})
+		if a.has("board") and a.get("state") in ["done", "collected"]:  # your reward waits at the board
+			var b := board_of(p, str(a.board))
+			if b.is_finite():
+				out.append({"name": p.tr("Claim your reward"), "pos": b})
 		if a.get("state") == "open" and a.has("target"):
 			for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
 				if n.id == a.target and not n.dead:
@@ -358,6 +440,8 @@ static func use_fort(errands: Node, n: Node3D) -> void:
 
 static func tick(errands: Node, p: Node3D) -> void:
 	_mail_tick(errands, p)
+	_parcel_tick(errands, p)
+	_wanted_tick(p)
 	_chains_tick(errands, p)
 	_maps_tick(errands, p)
 	_hunt_tick(errands, p)

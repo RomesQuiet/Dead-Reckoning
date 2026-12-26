@@ -157,7 +157,7 @@ func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(values.volume, 0.0001)))
 	Engine.max_fps = fps_cap()
 	if DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync == "on" else DisplayServer.VSYNC_DISABLED)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE if values.vsync == "on" else DisplayServer.VSYNC_DISABLED)
 		var full: bool = values.window_mode == "fullscreen"
 		if (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN) != full:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
@@ -168,10 +168,22 @@ func apply() -> void:
 			scale = 1.0 / maxf(DisplayServer.screen_get_scale(), 1.0)
 			if get_tree().root.size.y >= 1800:  # 4K: draw two thirds of the pixels and let FSR 2 rebuild the rest ("Quality")
 				scale = minf(scale, 0.67)
-		get_tree().root.scaling_3d_scale = scale
-		# below full size, AMD FSR 2 (temporal upscaling, any graphics card) instead of a plain stretch (2026-12-14)
+		if values.window_mode == "fullscreen":  # the screen keeps its size: a smaller "window size" draws the world that small
+			var want: Vector2i = RESOLUTIONS[values.resolution]
+			if want != Vector2i.ZERO:
+				scale = minf(scale, clampf(float(want.y) / maxf(float(DisplayServer.screen_get_size().y), 1.0), 0.25, 1.0))
+		# Below full size the picture is rebuilt by AMD FSR. FSR 2 looks better but draws everything's movement as well and
+		# costs a fixed 1-3 ms: only where there is power to spare. The low preset (and anybody without reflections) gets
+		# FSR 1, which costs next to nothing. (2026-12-26: "Low" was slower than High.)
 		var forward: bool = ProjectSettings.get_setting("rendering/renderer/rendering_method", "") == "forward_plus"
-		get_tree().root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if scale < 0.99 and forward else Viewport.SCALING_3D_MODE_BILINEAR
+		var mode := Viewport.SCALING_3D_MODE_BILINEAR
+		if scale < 0.99 and forward:
+			mode = Viewport.SCALING_3D_MODE_FSR2 if values.post_fx == "high" else Viewport.SCALING_3D_MODE_FSR
+		var root := get_tree().root
+		if root.scaling_3d_mode != mode:
+			root.scaling_3d_mode = mode
+		if not is_equal_approx(root.scaling_3d_scale, scale):
+			root.scaling_3d_scale = scale
 		var player := get_tree().get_first_node_in_group("player")
 		if player:
 			player.mouse_sensitivity = values.mouse_sensitivity
@@ -191,6 +203,8 @@ func _apply_screen() -> void:
 	var size: Vector2i = RESOLUTIONS[values.resolution]
 	var windowed: bool = values.window_mode == "windowed" and DisplayServer.get_name() != "headless"
 	if windowed and size != Vector2i.ZERO and _sized != values.resolution:
+		if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:  # (a maximised window ignores a new size: 720p did nothing)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		var screen := DisplayServer.window_get_current_screen()
 		var room := DisplayServer.screen_get_usable_rect(screen)
 		DisplayServer.window_set_size(size.min(room.size))
@@ -213,6 +227,12 @@ func _apply_screen() -> void:
 func _process(_delta: float) -> void:
 	if _fps and _fps.visible:
 		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+
+
+## The window sizes that fit this screen (4K on a 1440p screen was offered, and drawn).
+func sizes_here() -> Array:
+	var screen := DisplayServer.screen_get_size() if DisplayServer.get_name() != "headless" else Vector2i(9999, 9999)
+	return RESOLUTIONS.keys().filter(func(k: String) -> bool: return RESOLUTIONS[k].x <= screen.x and RESOLUTIONS[k].y <= screen.y)
 
 
 ## The settings that live on the running scene's nodes (the sun's shadows). Also called when a world's scene starts.

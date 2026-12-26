@@ -478,6 +478,8 @@ func on_beaten(npc: Node) -> void:
 			_fail(giver, "seen")
 		elif a.kind == "bully" or a.get("wish") == "beat":
 			a.state = "done"
+			if a.has("board"):
+				SaveGame.announce(tr("Job done"), tr("%s is down. Claim the reward at the notices of %s.") % [a.target_name, a.board])
 		elif a.kind == "debt":
 			var take := mini(int(npc.coins), int(a.amount))
 			npc.coins -= float(take)
@@ -752,6 +754,7 @@ static func _money(x: float) -> String:
 
 ## E at a notice board: every wanted poster this island knows (you too, if they know your bounty) and the news.
 func notices(island_name: String) -> void:
+	_player().guide.board = true  # (the guide: you know the board now)
 	var gen := _gen()
 	var lines: Array = []
 	var f := law_of(island_name)
@@ -1594,6 +1597,8 @@ func log_text() -> String:
 				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
 			"mail":
 				what = tr("Sail the mail to %s, before it is late") % a.island
+			"parcel":
+				what = tr("Bring the parcel to %s") % a.target_name + _where_note(a.get("target_where", ""))
 			"visit", "crew", "return":  # quest chain steps: their own words
 				what = "%s: %s" % [tr(a.title), a.text]
 			"delivery":
@@ -1632,6 +1637,7 @@ func _process(delta: float) -> void:
 	_tick = 1.0
 	_crew_tick()
 	_asks_tick()
+	preload("res://src/view/happenings.gd").watch(_player())  # rain, night, you running past
 	QuestWorld.tick(self, _player())  # boards, treasure maps, bounty hunters, Marine posts
 	_posters()
 	_rent_tick()

@@ -88,7 +88,7 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, color: String) -> void:
 
 ## Kept drawn while it matters: chasing you, held, or being boarded.
 func busy() -> bool:
-	return _engaged or _still or disabled()
+	return _engaged or _still or disabled() or get_node("/root/Naval").boarding(self)
 
 
 func _player() -> Node3D:
@@ -271,6 +271,8 @@ func _sunk(by_player: bool) -> void:
 			p.fight_honour(_honour(), true)
 		elif p and _unit_shot:  # your unit did it alone
 			p.change_reputation("navy", _honour() * float(Order.cfg().marines.honour_share.unit_only))
+	if get_parent().has_method("lose"):
+		get_parent().lose(key)
 	load("res://src/view/wreck.gd").sink(self)  # she goes down where she lies
 	queue_free()
 

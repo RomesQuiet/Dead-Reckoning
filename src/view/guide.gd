@@ -63,14 +63,70 @@ func now() -> Dictionary:
 			return {"title": tr("Your first fight"), "text": _keys(tr("Gold glint: press {block} just as the blow lands, and it is parried. Red glint: get out of the way with {dodge}. {attack} strikes, {heavy} breaks a guard.")), "share": -1.0}
 		return {}
 	if not p.guide.get("sails", false) and m.memory.has("defeated_start_brute"):
-		return {"title": tr("Learn to sail"), "text": tr("%s offered to teach you. Go and talk to them.") % who, "share": -1.0}
-	return {}
+		return {"title": tr("Learn to sail"), "text": tr("%s offered to teach you. Go and talk to them. (Or find your own way: the notice board in town has paid work.)") % who, "share": -1.0}
+	return _next_goal(p)
+
+
+## After the first morning: one goal after the other, each with a mark to walk to, until you have done everything once.
+## Nothing here while you have a job on: then the job shows. (It used to stop at the notice board.)
+const GOALS := [
+	["board", "Find paid work", "Work is posted on the notice board in town: follow the mark, stand right in front of it and press {interact}."],
+	["job", "Take a job", "Pick one of the jobs on the board. What it pays and how long you have stands beside it."],
+	["hand", "Hire a hand", "You have coins to spare. Talk to people ({type_message}) and ask one to sail with you: a crew trims the sails and mans the guns."],
+	["ship", "Make her yours", "A shipyard paints your boat, puts her name on her stern and fits better sails, rudder and guns."],
+	["far", "See another island", "Open the map ({map}), pick an island and set a course. Every one has its own people, prices and trouble."],
+	["flag", "Make a name", "Raise a flag of your own (Esc, Character), or ask a Marine or a pirate captain to take you in."]]
+
+
+func _goal_done(p: Node3D, id: String) -> bool:
+	if p.guide.get(id, false):
+		return true
+	match id:
+		"board":
+			return p.guide.get("job", false)
+		"hand":
+			return not p.crew.is_empty()
+		"ship":
+			return p.ship_look.name != "" or not p.upgrades.is_empty() or p.ship_class != "boat"
+		"far":
+			return get_node("/root/World").visited.size() > 1
+		"flag":
+			return p.flag_up or not p.member_of.is_empty() or int(p.pirate_crew) >= 0
+	return false
+
+
+func _goal(p: Node3D) -> Array:
+	if not p.asks.is_empty() or not p.job.is_empty():
+		return []
+	for g: Array in GOALS:
+		if _goal_done(p, g[0]):
+			continue
+		if g[0] == "hand" and p.coins < 3000 or g[0] == "ship" and (p.coins < 2500 or not _yard(p).is_finite()):
+			continue  # (not yet: something else first)
+		return g
+	return []
+
+
+func _next_goal(p: Node3D) -> Dictionary:
+	var g := _goal(p)
+	return {} if g.is_empty() else {"title": tr(g[1]), "text": _keys(tr(g[2])), "share": -1.0}
+
+
+## The shipyard on the island you are on (INF = none).
+func _yard(p: Node3D) -> Vector3:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var i: int = gen.island_index(gen.island_near(p.global_position)) if gen else -1
+	if i >= 0:
+		for s: Dictionary in gen.world.islands[i].get("sites", []):
+			if s.kind == "shipyard":
+				return Vector3(s.pos[0], float(s.get("y", 0.0)), s.pos[1])
+	return Vector3(INF, INF, INF)
 
 
 func _keys(text: String) -> String:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var frame: Variant = hud.get("frame") if hud else null
-	for a: String in ["interact", "move_forward", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy"]:
+	for a: String in ["interact", "move_forward", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map"]:
 		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
 	return text
 
@@ -90,6 +146,14 @@ func markers() -> Array:
 		return [{"name": tr("The dock"), "pos": d.get_meta("to")}] if d else []
 	if step == "" and (not m.met() or (m.memory.has("defeated_start_brute") and not p.guide.get("sails", false))):
 		return [{"name": m.display_name if m.met() else tr("Somebody"), "pos": m.global_position}]
+	if step != "" or not m.met() or (m.memory.has("promised_help") and not m.memory.has("defeated_start_brute")):
+		return []
+	var g := _goal(p)
+	if not g.is_empty() and g[0] in ["board", "job"]:
+		var b: Vector3 = preload("res://src/view/quest_world.gd").board_of(p, "")
+		return [{"name": tr("Notice board"), "pos": b}] if b.is_finite() else []
+	if not g.is_empty() and g[0] == "ship":
+		return [{"name": tr("Shipyard"), "pos": _yard(p)}]
 	return []
 
 

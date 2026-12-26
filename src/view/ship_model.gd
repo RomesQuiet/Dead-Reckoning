@@ -282,14 +282,47 @@ static func hull_shape(kind: String, length: float, low: float = -0.8, high: flo
 	return shape
 
 
-## Gives a collision shape node the hull's own outline. Nothing changes if the ship has no built model.
+static var _solids := {}  ## plan -> her solid shape (one for every ship built to it)
+
+
+## Gives a collision shape node the hull you see: her sides, decks, rails and ladders (a ship that stands or sails by
+## itself), or, for a boat that has to push others about, the same hull without hollows. Nothing changes if the ship has
+## no built model. (2026-12-26: it was a level block, flat on top, that did not roll with her.)
 static func fit(col: CollisionShape3D, ship: Node, low: float = -0.8, above_deck: float = 0.0) -> void:
 	var m := model_of(ship)
 	if col == null or m == null:
 		return
-	var kind: String = m.get_meta("kind")
-	col.shape = hull_shape(kind, float(m.get_meta("length")), low, float(CLASSES[kind].deck) + above_deck)
+	if col.get_parent() is CharacterBody3D:
+		var round_ := ConvexPolygonShape3D.new()
+		round_.points = Bridge.Round(_made[m.get_meta("plan")].plan if _made.has(m.get_meta("plan")) else JSON.parse_string(m.get_meta("plan")), low, above_deck)
+		col.shape = round_
+		col.position = Vector3.ZERO
+		return
+	col.shape = solid(m)
 	col.position = Vector3.ZERO
+	(m as Floating).solid = col.get_parent()
+
+
+## The touchable ship under a model.
+static func solid(m: Node3D) -> ConcavePolygonShape3D:
+	var key: String = m.get_meta("plan")
+	if not _solids.has(key):
+		var s := ConcavePolygonShape3D.new()
+		s.backface_collision = true
+		s.set_faces(Bridge.Solid(JSON.parse_string(key)))
+		if _solids.size() > 60:
+			_solids.clear()
+		_solids[key] = s
+	return _solids[key]
+
+
+## A place on her deck: `across` -1..1 of the room there is, u = 0 bow .. 1 stern (world).
+static func on_deck(ship: Node, across: float, u: float) -> Vector3:
+	var m := model_of(ship)
+	if m == null:
+		return (ship as Node3D).global_transform * Vector3(across * 1.5, 1.8, (u - 0.5) * float(ship.hit_radius()) * 1.6)
+	var room: Vector2 = Bridge.Room(JSON.parse_string(m.get_meta("plan")), u)
+	return m.global_transform * Vector3(across * maxf(room.x - 0.4, 0.1), room.y + 0.08, (u - 0.5) * float(m.get_meta("length")))
 
 
 ## Does a ball at `point` strike this ship: inside her outline, between keel and lower rigging. No built hull: a

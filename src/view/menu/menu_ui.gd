@@ -220,7 +220,7 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 		for row: Array in [["preset", "Quality preset"], ["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["anti_aliasing", "Smooth edges"],
 				["fov", "Field of view"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"],
 				["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["view_distance", "View distance"], ["people_distance", "People drawn within"], ["effects", "Effects"], ["water", "Water"]]:
-			var opts: Variant = Settings.GRAPHICS[row[0]]
+			var opts: Variant = Settings.GRAPHICS[row[0]] if row[0] != "resolution" else Settings.sizes_here()
 			var vals: Array = opts.keys() if opts is Dictionary else opts
 			_option(parent, translate.call(row[1]), vals.map(func(v: String) -> String: return translate.call(v)), vals, row[0])
 	if group in ["", "game"]:

@@ -77,7 +77,7 @@ func _ready() -> void:
 	get_parent().add_child.call_deferred(popup)
 
 
-## The alpha tag ("Dead Reckoning Â· alpha 0.5.0") sits bottom-left: the bottom right belongs to the attack list.
+## The alpha tag ("Dead Reckoning · alpha 0.5.0") sits bottom-left: the bottom right belongs to the attack list.
 func _place_tag() -> void:
 	var l: Label = preload("res://src/view/ui_theme.gd").tag(get_parent())
 	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 12)

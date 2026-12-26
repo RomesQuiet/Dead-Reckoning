@@ -32,6 +32,7 @@ static func sink(ship: Node3D, ship_length := 0.0) -> Node3D:
 	var root: Node = tree.current_scene if tree.current_scene else tree.root
 	if root == null:
 		return null
+	load("res://src/view/happenings.gd").tell("sunk", ship.global_position, str(ship.entry.get("name", "a ship")).capitalize() if "entry" in ship else "a ship", ship.get("_you_shot") == true)
 	var w: Node3D = load("res://src/view/wreck.gd").new()
 	w.name = "Wreck%d" % (randi() % 100000)
 	if ship_length <= 0.0:

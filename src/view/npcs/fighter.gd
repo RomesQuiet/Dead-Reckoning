@@ -103,7 +103,7 @@ func claim(target: Node3D) -> bool:
 	return true
 
 
-func let_go(target: Node3D) -> void:
+func let_go(target: Variant) -> void:  # (untyped: they may be gone)
 	if is_instance_valid(target):
 		_pressing(target).erase(me.get_instance_id())
 

@@ -85,7 +85,7 @@ func hit(damage: int, by_player: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tag.say(tr("Marine ship"), hull / HULL, Progression.level_of_power(float(Combat.cfg().role_power.soldier)))
-	if _still:
+	if _still or get_node("/root/Naval").boarding(self):
 		return  # grappled: you're fighting on its deck (it doesn't "give up the chase")
 	var player := get_tree().get_first_node_in_group("player")
 	var boat: Node3D = player._boat if player else null

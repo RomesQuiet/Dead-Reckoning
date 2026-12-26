@@ -694,6 +694,11 @@ func _passing_word() -> void:
 	var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, busy_with())
 	var line := ""
 	if str(_stats.get("dialogue", "")).ends_with("stranger.json"):  # world people: the whole pool, no repeats
+		var tale := Happenings.gossip(self) if randf() < 0.45 else ""  # what you did here is still talked of
+		if tale != "":
+			say_line(tale, 4.5, false)
+			_bark_left = BARK_COOLDOWN
+			return
 		var heard := Talk.standing(self)  # now and then, what they've heard about you
 		var kind: String = heard if heard != "" and randf() < 0.35 else "bark_" + str(vars.player_feeling)
 		line = Chatter.pick(Talk.pool(kind, [] if kind == heard else _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
@@ -726,6 +731,48 @@ func small_talk(circle: Array, _step: int, seconds: float) -> void:
 		lead._words = Talk.exchange(self, near < 6.0)
 	if not lead._words.is_empty():
 		say_line(str(lead._words.pop_front()), maxf(seconds - 0.2, 2.4), false)
+
+
+var temper: String:  ## what stands out in them (src/sim/temper.gd)
+	get:
+		if _temper == "":
+			_temper = Temper.of(_stats.get("traits", {}))
+		return _temper
+var _temper := ""
+const Temper := preload("res://src/sim/temper.gd")
+const Happenings := preload("res://src/view/happenings.gd")
+var _next_word := 0.0
+
+
+## Something happened in front of them (happenings.gd): they turn to it, do what somebody like them does, and say so.
+func react_to(event: String, at: Vector3, who_ := "") -> void:
+	if knocked_out or action in ["attack_player", "fight_foe", "block"]:
+		return
+	var way := Temper.reaction(temper, event)
+	attention.look(at + Vector3.UP * 1.2, 3.5)
+	learn(Temper.word(temper))  # (now you have seen what they are like)
+	var free: bool = not pastime.seated and not _abed
+	if free and action == "idle":
+		_face(_flat(at - global_position))
+		if _rig and str(way[0]) != "":
+			_rig.once(str(way[0]), 2.4 if str(way[0]) in ["nervous", "idle_foldarms", "pray", "kneel", "crouch_idle", "help_two_arms", "help_one_arm", "squat_down"] else 0.0)
+		var off := _flat(at - global_position)
+		if str(way[1]) == "away" and off.length() < 14.0 and role != "soldier":
+			var by := Node3D.new()  # (away from the place, whoever did it)
+			get_parent().add_child(by)
+			by.global_position = at
+			scare(by, 3.5)
+			get_tree().create_timer(4.0, false).timeout.connect(by.queue_free)
+		elif str(way[1]) == "near" and off.length() > 5.0 and _stats.get("stroll", false):
+			_stroll_to = at - off.normalized() * 3.6
+			_stroll_wait = 6.0
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _next_word or not can_talk():
+		return
+	_next_word = now + 7.0
+	var line := Talk.line(self, "ev_" + event).replace("{who}", who_)
+	if line != "":
+		say_line(line, 4.0, false)
 
 
 func scare(by: Node3D, seconds: float) -> void:
@@ -878,15 +925,11 @@ func say_line(text: String, seconds: float = 4.0, to_you := true) -> void:
 		var length := clampf(text.length() * 0.062, 0.7, seconds)
 		_rig.say(length)
 		if pastime.kind != "chat" and not pastime.seated and not _abed and (not _rig.busy() or _rig.playing().ends_with("nod")) and length > 1.2:  # hands go with the words
-			var moods: Array = Pastime.data().moods.talk
-			for m: Array in moods:
-				if m[0] == "" or Traits.of(traits, m[0]) >= float(m[1]):
-					var clip: String = m[2][posmod(hash(text), m[2].size())]
-					if Vector2(velocity.x, velocity.z).length() > 0.4:
-						_rig.upper(clip, 0.0)
-					else:
-						_rig.gesture(clip)
-					break
+			var clip: String = str(Temper.all()[temper].talk)  # (each kind of person talks with their own hands)
+			if Vector2(velocity.x, velocity.z).length() > 0.4:
+				_rig.upper(clip, 0.0)
+			else:
+				_rig.gesture(clip)
 	if not to_you:
 		return
 	attention.look(_player(), seconds)
@@ -946,6 +989,7 @@ func talked() -> void:
 	_last_talk_minutes = memory.now
 	if _stats.has("role"):
 		learn(_stats.role)  # developer 2026-12-03: jobs show only once they've told you
+		learn(Temper.word(temper))  # ...and what kind of person that was
 	if _stats.get("hidden_name", false) and not memory.has("introduced"):
 		memory.remember("introduced", "player", 1.0)
 		_refresh_name()
@@ -1582,6 +1626,7 @@ func _fighter() -> Fighter:
 ## what it is: gold = parry it, red = get out of the way.
 func _begin_blow(clip: String, wind: float, red: bool) -> void:
 	_blows += 1
+	Happenings.tell("fight", global_position, real_name, false, [self])
 	if _rig == null:
 		_material.albedo_color = HEAVY_COLOR if red else WINDUP_COLOR
 		return
@@ -1806,6 +1851,7 @@ func _knock_out() -> void:
 	set_meta("beaten", true)
 	_lie()
 	get_tree().call_group("npc", "witness", "defeated_" + id, global_position, _last_attacker)
+	Happenings.tell("brute_down" if name == "StartBrute" else "down", global_position, real_name, _last_attacker == "player", [self])
 	if _last_attacker == "player":
 		memory.remember("beat_me_up", "player", -20.0)  # they know who did it; their family only learns when told (Living)
 		_report_to_factions()
@@ -1929,6 +1975,7 @@ func kill(by: String = "player") -> void:
 	health.current = 0
 	_died_minutes = get_node("/root/World").clock.minutes
 	_lie()
+	Happenings.tell("kill", global_position, real_name, by == "player", [self])
 	var player := _player()
 	if has_meta("unit"):  # a Marine officer: gone from the order too
 		var world_gen := get_tree().get_first_node_in_group("world_gen")
@@ -2164,7 +2211,7 @@ func _update_label() -> void:
 			parts.append(", ".join(known.map(func(f: String) -> String: return tr(f))))
 		if knocked_out:
 			parts.append(tr("dead" if dead else "knocked out"))
-		_label.text = "  Â·  ".join(parts)
+		_label.text = "  ·  ".join(parts)
 		return
 	if has_meta("unit") and health.current == health.maximum and not knocked_out:  # an officer at ease: rank and name only
 		_label.text = display_name
