@@ -9,7 +9,6 @@ extends Node
 
 const Waves := preload("res://src/sim/waves.gd")
 const QUALITY := {"off": [0, 0.0], "low": [128, 0.55], "medium": [192, 0.5], "high": [256, 0.45], "ultra": [320, 0.42]}
-const FILL_BUDGET_USEC := 2500  ## time a frame may spend asking the terrain about new cells
 const SEA := -0.4
 
 static var live: Node = null  ## the one running now (static helpers read it)
@@ -22,7 +21,6 @@ var _bodies := {}  ## node id -> [last position, dip] (the hollow each one makes
 var _gen: Node = null
 var _fill_task := -1
 var _fill_job := {}
-const BIG_REFILL := 3000  ## more cells than this waiting = a jump: refill them on worker threads
 
 
 func _ready() -> void:
@@ -204,53 +202,28 @@ func _fill() -> void:
 	var world := get_node_or_null("/root/World")
 	var wind: Vector2 = world.wind if world else Vector2.ZERO
 	var cell: float = bridge.Cell()
-	var start := Time.get_ticks_usec()
 	var near_land := _islands_near(ground)
-	if near_land and ground and int(bridge.Waiting()) > BIG_REFILL:  # after a jump: every core at once (2026-12-14: the water
-		_start_refill(ground, wind, cell)                         # was wrong for many seconds after a teleport)
+	if near_land and ground:  # always on the worker threads (2026-12-26: walking along the water asked the ground on the
+		_start_refill(ground, wind, cell)  # game's own thread, 2 ms a frame; it was only done so after a jump)
 		return
 	if ground and not near_land:  # the open sea, no island anywhere near: deep water (nothing to ask)
 		bridge.FillSea(SEA, 30.0)
 		return
-	while Time.get_ticks_usec() - start < FILL_BUDGET_USEC or not near_land:
-		var want: PackedInt32Array = bridge.Wanted(48 if near_land else 4096)  # (small batches near land: the time budget holds)
-		if want.is_empty():
-			break
-		var n := want.size() / 3
-		var idx := PackedInt32Array()
-		var level := PackedFloat32Array()
-		var depth := PackedFloat32Array()
-		var fx := PackedFloat32Array()
-		var fz := PackedFloat32Array()
-		idx.resize(n)
-		level.resize(n)
-		depth.resize(n)
-		fx.resize(n)
-		fz.resize(n)
-		for k in n:
-			var x := (want[k * 3] + 0.5) * cell
-			var z := (want[k * 3 + 1] + 0.5) * cell
-			idx[k] = want[k * 3 + 2]
-			if ground == null:  # the hand-made test world: a flat sea floor at -1.2
-				level[k] = SEA
-				depth[k] = 0.8
-				continue
-			var lv := SEA
-			var f := Vector2.ZERO
-			if near_land:
-				lv = ground.water_at(x, z)
-				if lv > SEA + 0.01:
-					f = ground.flow_at(x, z, wind)
-			var h: float = ground.height_fast(x, z)
-			if h > lv - 0.03:
-				level[k] = NAN
-				depth[k] = 0.0
-			else:
-				level[k] = lv
-				depth[k] = lv - h
-				fx[k] = f.x
-				fz[k] = f.y
-		bridge.SetCells(idx, level, depth, fx, fz)
+	var want: PackedInt32Array = bridge.Wanted(4096)  # the hand-made test world: a flat sea floor at -1.2
+	var n := want.size() / 3
+	var idx := PackedInt32Array()
+	var level := PackedFloat32Array()
+	var depth := PackedFloat32Array()
+	var none := PackedFloat32Array()
+	idx.resize(n)
+	level.resize(n)
+	depth.resize(n)
+	none.resize(n)
+	level.fill(SEA)
+	depth.fill(0.8)
+	for k in n:
+		idx[k] = want[k * 3 + 2]
+	bridge.SetCells(idx, level, depth, none, none)
 
 
 ## Is any island close enough to the square that its shore, lakes or rivers could be in it?
@@ -429,18 +402,18 @@ func _start_refill(ground: RefCounted, wind: Vector2, cell: float) -> void:
 	var n := want.size() / 3
 	if n == 0:
 		return
-	var job := {"want": want, "n": n, "ground": ground, "wind": wind, "cell": cell, "level": PackedFloat32Array(), "depth": PackedFloat32Array(), "fx": PackedFloat32Array(), "fz": PackedFloat32Array(), "parts": 32}
+	var job := {"want": want, "n": n, "ground": ground, "wind": wind, "cell": cell, "level": PackedFloat32Array(), "depth": PackedFloat32Array(), "fx": PackedFloat32Array(), "fz": PackedFloat32Array(), "parts": clampi(n / 128, 1, 32)}
 	job.level.resize(n)  # (packed arrays are copied on assignment: always write through the job itself)
 	job.depth.resize(n)
 	job.fx.resize(n)
 	job.fz.resize(n)
 	_fill_job = job
-	_fill_task = WorkerThreadPool.add_group_task(_refill_part.bind(job), 32, -1, false, "water refill")
+	_fill_task = WorkerThreadPool.add_group_task(_refill_part.bind(job), int(job.parts), -1, false, "water refill")
 
 
 func _refill_part(part: int, job: Dictionary) -> void:
 	var n: int = job.n
-	var per := ceili(float(n) / 32.0)
+	var per := ceili(float(n) / float(job.parts))
 	var ground: RefCounted = job.ground
 	var want: PackedInt32Array = job.want
 	var cell: float = job.cell

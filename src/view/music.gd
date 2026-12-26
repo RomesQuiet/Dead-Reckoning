@@ -23,6 +23,9 @@ var _gull := 6.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for list: Array in TRACKS.values():
+		for file: String in list:
+			ResourceLoader.load_threaded_request(DIR + "music/" + file)
 	for k in 2:
 		var p := _player_of("")
 		p.volume_db = -60.0
@@ -70,9 +73,15 @@ func play(next: String) -> void:
 	_start(players[_on])
 
 
+var _songs := {}  ## read in the background at the start, and kept (a song read when the mood changed was a 40 ms hitch, as a fight began)
+
+
 func _start(p: AudioStreamPlayer) -> void:
 	var list: Array = TRACKS[mood]
-	p.stream = load(DIR + "music/" + list[_pick % list.size()])
+	var path: String = DIR + "music/" + list[_pick % list.size()]
+	if not _songs.has(path):
+		_songs[path] = ResourceLoader.load_threaded_get(path)
+	p.stream = _songs[path]
 	p.play()
 
 

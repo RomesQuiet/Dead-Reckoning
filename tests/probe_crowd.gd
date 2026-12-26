@@ -26,7 +26,7 @@ func run() -> void:
 	var walking := [0, 0]
 	for block in 16:
 		var on := block % 2
-		# HERE: C.some_static_switch = on == 1
+		# HERE: C.some_switch = on == 1
 		await wait(4)
 		for f in 60:
 			await physics_frame
