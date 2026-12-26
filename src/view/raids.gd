@@ -164,6 +164,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 			continue
 		var npc := CHARACTER.instantiate()
 		npc.name = node
+		npc.defer_model = true  # (their bodies one after the other: character.gd)
 		npc.stats = get_parent().soldier(node, k, spot, y, task == "raid")  # (a soldier's build and fighting, in a pirate's clothes)
 		npc.stats.merge({"id": node.to_lower(), "role": "pirate", "faction": "", "faction_label": "Pirate of " + str(e.name), "cloth": "#4a2a24", "color": "#2b2b2b",
 			"barks": {"stranger": ["Keep walking.", "Seen nothing, you hear?"], "trouble": ["Cut them down!"], "friend": ["Hah!"]}}, true)

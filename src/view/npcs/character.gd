@@ -207,6 +207,9 @@ var defer_model := false  ## set before add_child: start without the model (worl
 var _overlay: StandardMaterial3D = null
 
 
+static var _model_frame := -1
+
+
 func has_model() -> bool:
 	return _rig != null or str(_stats.get("model", "")) == ""
 
@@ -266,8 +269,9 @@ func _refresh_name() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _rig == null and not has_model():
-		ensure_model()  # (woken some other way than world_gen: crew, getting up, a test)
+	if _rig == null and not has_model() and _model_frame != Engine.get_physics_frames():
+		_model_frame = Engine.get_physics_frames()
+		ensure_model()  # (woken some other way than world_gen: crew, a squad, getting up; one body a step, so ten don't cost a hitch)
 	if global_position.y < -65.0:
 		global_position = _home
 	_be_counted()
@@ -1286,9 +1290,9 @@ func _toward(target: Vector3) -> Vector3:
 	if goal.distance_to(_give_up_goal) < 2.5 and memory_clock() < _give_up_until:
 		return _follow(here) if not _route.is_empty() and here.distance_to(_route[_route.size() - 1]) > 1.0 else Vector3.ZERO
 	# (rough: it had to guess about ground nobody had walked yet; asked again soon, then less and less often: the far end of
-	# a long way can wait. And never twice in a third of a second: a squad behind its leader asked fifty times a second.)
+	# a long way can wait. And where nothing was found, not again within a third of a second: some asked at every step.)
 	var stale := goal.distance_to(_route_goal) > 2.5
-	if (stale or _route.is_empty() or _route_age > (minf(0.25 * pow(2.0, _rough_times), 2.0) if _route_rough else 4.0)) and (_route_age > 0.33 or (_route_age > 0.12 and goal.distance_to(_route_goal) > 8.0)):
+	if (stale or _route.is_empty() or _route_age > (minf(0.25 * pow(2.0, _rough_times), 2.0 if here.distance_to(goal) > 15.0 else 0.5) if _route_rough else 4.0)) and (_route_age > 0.33 or not _found_nothing):
 		var frame := Engine.get_physics_frames()
 		if frame != _plan_frame:
 			_plan_frame = frame
@@ -1301,6 +1305,7 @@ func _toward(target: Vector3) -> Vector3:
 		var map := _walk_map()
 		map.begin()
 		_route = Pathing.find_on(map, here, goal, _is_blocked_shared, Time.get_ticks_msec() / 1000.0)
+		_found_nothing = _route.is_empty()
 		_route_rough = map.rough
 		_rough_times = (0 if stale else _rough_times + 1) if _route_rough else 0
 		_plan_us += Time.get_ticks_usec() - t0
@@ -1315,6 +1320,7 @@ func _toward(target: Vector3) -> Vector3:
 
 var _route_rough := false
 var _rough_times := 0
+var _found_nothing := false
 var _walked_frame := -10
 var _aside := 1.0  ## which side they stepped to last (the other one next time)
 var _aside_left := 0.0

@@ -310,6 +310,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 				continue  # still lying where you left them
 			var npc := CHARACTER.instantiate()
 			npc.name = "Marine_%s_%d" % [key, k]
+			npc.defer_model = true  # (their bodies one after the other: character.gd)
 			npc.stats = soldier(key, k, w[0], float(w[1]), false)
 			var unit: Dictionary = w[3]
 			var officer: bool = k == 0 and not unit.is_empty() and not unit.player
