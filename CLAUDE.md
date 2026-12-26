@@ -352,3 +352,4 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Town trades:** `island_builder.TRADES`, chosen by `world_gen._trade_of` (land, sea in sight, the town's dice); the things are place_maker functions listed in `prop_maker.TRADE_KINDS`.
 - **Birds:** `birds_view.gd` + `birds.gdshader`: a flock flies in its shader, the script only decides which kind is where.
 - **Looking without the graphics card:** `docs/screenshots/2026-12-26/v180_cpu_*` were drawn by Blender on the processor from the arrays `PlaceMaker.work` returns.
+- **Look at it in the window (1.8.1):** `tests/probe_new.gd` (landmarks, a town, a shipyard, people) and `probe_fps.gd` with `PRESET=low|high WIN=1280x720 QUICK=1 POPULATION_MAX=1000000`, both through `tests/hidden.ps1`. What Blender shows two-sided can be missing in the game (culled faces): `lathe` closes both ends when it is turned, `tube` carries its frame along. Things on a slope: `places_view._lay`.

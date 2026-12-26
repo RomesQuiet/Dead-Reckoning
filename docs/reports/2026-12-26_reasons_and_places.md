@@ -24,5 +24,19 @@ Left: small posts on piers. Scanned props can only be checked with the graphics 
 ## Speed (nothing else running, so not comparable with the numbers of the afternoon)
 A walk through the biggest town: 6.5 ms of the game's own thread a frame, 4 calls over 4 ms in 900 frames. Coming up to it by boat: worst stop 27 ms.
 
+## 1.8.1: seen in the game's window (hidden desktop, nothing else running)
+Fixed after looking: landmarks on slopes stood level and floated (they lie as the ground lies now), torn ribs, gravestones without a face, two awnings on a stall,
+an orange slab for a slipway, surf like white paint, boulders hanging off cliffs. Pictures: `docs/screenshots/2026-12-26/v181_game.jpg`.
+
+Frame rates (RX 5700 XT, a million people; `tests/probe_fps.gd`, QUICK=1, one run each):
+| | Low, 1280x720 | High, 1920x1080 |
+|---|---|---|
+| Start town, standing / walking | 112 / 141 | 75 / 82 |
+| Biggest town, standing / walking / settled | 112 / 115 / 115 | 70 / 65 / 69 |
+| Slowest 5% of frames in the biggest town | 12 ms | 20-22 ms |
+| Worst single frame there | 34 ms | 37 ms |
+
+World loaded in 37 s, 1.1 GB of memory, 2.6 to 3.0 GB of video memory. The processor is the limit on Low (the card needs 4 ms), both share it on High.
+
 ## Not checked
-Nothing was seen in the game's window. Pictures `docs/screenshots/2026-12-26/v180_cpu_*` were drawn by Blender.
+The boarding, fights and conversations were not watched in the window; sounds were not heard.
