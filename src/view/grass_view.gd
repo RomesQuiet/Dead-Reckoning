@@ -108,6 +108,19 @@ func is_blocked(p: Vector2) -> bool:
 	return false
 
 
+## Long grass grows here (the drifts of _which): enough to crouch in.
+func is_long(p: Vector2) -> bool:
+	if _nbytes.is_empty():
+		_earth(p)
+	if terrain_view == null or terrain_view.terrain == null or is_blocked(p) or _earth(p) > 0.45:
+		return false
+	var i: int = terrain_view.terrain.island_at(p.x, p.y)
+	if i < 0 or terrain_view.terrain.height(p.x, p.y) < 2.3:
+		return false
+	var tall: bool = str(terrain_view.terrain.islands[i].get("biome", "")) in ["savanna", "desert", "badlands", "autumn", "highland"]
+	return _drift(p) > (0.42 if tall else 0.60)
+
+
 func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or terrain_view == null:

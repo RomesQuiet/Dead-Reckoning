@@ -191,7 +191,7 @@ func build_seed(seed: int) -> void:
 	add_child(masonry)
 	var air := preload("res://src/view/ambience_view.gd").new()
 	air.name = "Ambience"
-	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")]]:  # what makes one island unlike the next
+	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")], ["Hideouts", preload("res://src/view/hideouts.gd")]]:  # what makes one island unlike the next
 		var node: Node3D = extra[1].new()
 		node.name = extra[0]
 		node.gen = self

@@ -608,6 +608,8 @@ func _attack_list(player: Node) -> void:
 			rows = [["attack", "Fire the cannon", 0.3 if gun.is_empty() else 1.0 - float(gun.left) / Naval.RELOAD], ["interact", player.deck_prompt(), 1.0]]
 			if Naval.in_leap(player):
 				rows.append(["jump", "Leap aboard", 1.0])
+	elif player.stealth.crouched and player.lock == null:
+		rows = [["attack", tr("Strike unseen"), 1.0 if player.stealth.mark() or player.stealth.tricks.below() else 0.3], ["ability_1", tr("Throw a stone"), 1.0 - player.stealth.tricks._throw], ["ability_2", tr("Whistle"), 1.0 - player.stealth.tricks._throw / 1.2], ["lock_on", tr("Mark somebody"), 1.0], ["crouch", tr("Stand up"), 1.0]]
 	else:
 		var sw: float = 1.0 - player.shockwave_cooldown_left / maxf(float(player._shockwave.cooldown), 0.01)
 		var gun: Dictionary = player.held()

@@ -1,10 +1,55 @@
 {
 	"_about": "What people say when they aren't sure of you, when they are, and when they give up (src/view/stealth.gd).",
-	"hm": ["Hm?", "What was that?", "...Did you hear that?", "Who's that over there?", "Something moved."],
-	"who": ["Who's there?", "Hey! Show yourself!", "I know somebody's there.", "Come out of there. Now."],
-	"nothing": ["Must have been the wind.", "Rats. It's always rats.", "I need more sleep.", "Nobody. I'm getting old.", "Hm. Gone, whatever it was."],
-	"out": ["What are you doing in my house? Out!", "Who are you? Get out of here!", "This is a home, not a tavern. Out!", "The door is behind you. Use it."],
-	"thief": ["Thief! THIEF!", "Get your hands off that!", "Stop! Stop that thief!", "I saw that! Guards!"],
-	"fort": ["Intruder! Sound the alarm!", "You're not one of ours. Halt!", "Halt! Who goes there?"],
-	"body": ["What have you done to them?!", "Is that... Help! HELP!", "Put them down! Guards!"]
+	"hm": [
+		"Hm?",
+		"What was that?",
+		"...Did you hear that?",
+		"Who's that over there?",
+		"Something moved."
+	],
+	"who": [
+		"Who's there?",
+		"Hey! Show yourself!",
+		"I know somebody's there.",
+		"Come out of there. Now."
+	],
+	"nothing": [
+		"Must have been the wind.",
+		"Rats. It's always rats.",
+		"I need more sleep.",
+		"Nobody. I'm getting old.",
+		"Hm. Gone, whatever it was."
+	],
+	"out": [
+		"What are you doing in my house? Out!",
+		"Who are you? Get out of here!",
+		"This is a home, not a tavern. Out!",
+		"The door is behind you. Use it."
+	],
+	"thief": [
+		"Thief! THIEF!",
+		"Get your hands off that!",
+		"Stop! Stop that thief!",
+		"I saw that! Guards!"
+	],
+	"fort": [
+		"Intruder! Sound the alarm!",
+		"You're not one of ours. Halt!",
+		"Halt! Who goes there?"
+	],
+	"body": [
+		"What have you done to them?!",
+		"Is that... Help! HELP!",
+		"Put them down! Guards!"
+	],
+	"bell": [
+		"Ring the bell!",
+		"To the bell! Rouse them all!",
+		"I'll sound the alarm!"
+	],
+	"found": [
+		"Got you! Out of there!",
+		"The hay's moving. There's somebody in here!",
+		"Out you come."
+	]
 }

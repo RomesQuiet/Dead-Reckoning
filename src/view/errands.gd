@@ -370,6 +370,11 @@ func open_bag(note: String = "") -> void:
 				open_bag()})
 		elif it.get("kind") == "ammo":
 			choices.append({"text": "%s x%d" % [tr(it.name), p.bag[id]], "call": open_bag})
+	var tricks: RefCounted = p.stealth.tricks
+	if tricks.uniform:
+		choices.append({"text": tr("Take off the Marine uniform") if tricks.disguise != "" else tr("Put on the Marine uniform"), "call": func() -> void:
+			tricks.drop_disguise() if tricks.disguise != "" else tricks.wear_uniform()
+			_box().close()})
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices)
 
@@ -1508,14 +1513,20 @@ func _downed_near(p: Node3D) -> Node3D:
 
 ## Killing is always asked, never a stray punch.
 func _downed_menu(npc: Node) -> void:
-	_box().menu(tr("%s is out cold.") % npc.display_name, [
+	var tricks: RefCounted = _player().stealth.tricks
+	var choices: Array = [
 		{"text": tr("Leave them."), "call": func() -> void: _box().close()},
 		{"text": tr("Kill them."), "call": func() -> void:
 			_box().close()
 			npc.kill()},
 		{"text": tr("Carry them off."), "call": func() -> void:
 			_box().close()
-			_player().stealth.pick_up(npc)}])
+			_player().stealth.pick_up(npc)}]
+	if npc.role == "soldier" and npc.faction == "navy" and not tricks.uniform:
+		choices.append({"text": tr("Put on their uniform."), "call": func() -> void:
+			_box().close()
+			tricks.take_uniform(npc)})
+	_box().menu(tr("%s is out cold.") % npc.display_name, choices)
 
 
 func interact(p: Node3D) -> bool:

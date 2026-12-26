@@ -1586,7 +1586,7 @@ func _act() -> Vector3:
 			var spot: Vector3 = get_meta("search", global_position)
 			if _flat(spot - global_position).length() > 1.8:
 				_face(_flat(spot - global_position))
-				return _toward(spot) * speed * 0.55
+				return _toward(spot) * speed * (1.5 if has_meta("hurry") else 0.55)
 		"warn":  # up to you, and wait for an answer (quarrels.gd)
 			_face(to_player)
 			if to_player.length() > 2.8:
@@ -2092,6 +2092,10 @@ func _wait_for_finder() -> void:
 			if n == self or n.knocked_out or n.aboard or not n.is_physics_processing():
 				continue
 			carried = carried or n.fetching == self
+			if not n in _knowers and has_meta("stowed") and n.global_position.distance_to(global_position) > 1.7:
+				continue  # (hidden: you would have to step on them)
+			if not n in _knowers and n.sees(global_position):
+				_player().stealth.body_found(n, self)
 			if not n in _knowers and (n.sees(global_position) or _knowers.any(func(k: Node) -> bool: return k.global_position.distance_to(n.global_position) <= float(world.config.rumor_range))):
 				_knowers.append(n)
 			if n in _knowers and n.fetching == null and not n.following and not n.action in ["flee", "attack_player"] \
@@ -2159,6 +2163,10 @@ func take_away() -> void:
 func _get_up(where: Vector3) -> void:
 	global_position = where
 	velocity = Vector3.ZERO
+	if has_meta("stowed"):
+		remove_meta("stowed")
+		visible = true
+	remove_meta("told")
 	_model.rotation.z = 0.0
 	_model.position.y = 0.0
 	pastime.stop(self)

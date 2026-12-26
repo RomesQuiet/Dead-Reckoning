@@ -25,6 +25,7 @@ const KINDS := {
 }
 
 static var _meshes := {}
+static var bushes := {}  ## 64 m patch -> [x, z, size] of each thicket somebody can crouch in (tricks.gd)
 static var _material: ShaderMaterial
 
 
@@ -32,10 +33,14 @@ static var _material: ShaderMaterial
 ## rock_color: the biome's rock colour (the same stone as its bare hilltops).
 static func add(body: StaticBody3D, plants: Array, origin: Vector2, rock_color: String) -> void:
 	var by_kind := {}
+	var hide := PackedVector3Array()
 	for p: Dictionary in plants:
+		if p.kind in ["bush", "drybush", "reeds"]:
+			hide.append(Vector3(p.x, p.z, p.scale))
 		if not by_kind.has(p.kind):
 			by_kind[p.kind] = []
 		by_kind[p.kind].append(p)
+	bushes[Vector2i(floori(origin.x / 64.0), floori(origin.y / 64.0))] = hide
 	for kind: String in by_kind:
 		if kind == "rock":
 			continue  # (stones are made by add_stones now: real rock shapes, art pass 2026-12-14)

@@ -362,6 +362,16 @@ def whistle():
     return (0.35 * x + 0.65 * norm(band(noise(s), 500, 1900))) * np.sin(np.pi * np.clip(t / s, 0, 1)) ** 1.5
 
 
+def fingers():
+    """Two notes through the teeth: come here."""
+    s = 0.62
+    t = t_(s)
+    f = np.where(t < 0.2, 1900 + 1100 * t, 2650 - 900 * (t - 0.2)) * (1 + 0.004 * np.sin(2 * np.pi * 31 * t))
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.12 * np.sin(4 * np.pi * np.cumsum(f) / SR)
+    env = np.clip(t / 0.03, 0, 1) * np.clip((s - t) / 0.12, 0, 1) * (1 - 0.75 * np.exp(-((t - 0.2) / 0.025) ** 2))
+    return room((x + 0.35 * norm(band(noise(s), 1500, 5200))) * env, 0.5, 0.2, 600, 5000)
+
+
 # ---------------------------------------------------------------- animals
 
 def chirp(kind):
@@ -520,7 +530,7 @@ LIST = {
     "splash": [lambda: splash(0.25), 4, False], "splash_big": [lambda: splash(1.0), 3, False],
     "creak": [lambda: creak(rng.uniform(1.0, 2.0), rng.uniform(150, 260), rng.uniform(14, 30)), 6, False], "flap": [lambda: flap(0.4), 4, False], "sail": [lambda: flap(1.0), 3, False],
     "door_open": [lambda: door(True), 3, False], "door_close": [lambda: door(False), 3, False],
-    "hammer_iron": [lambda: hammer(True), 4, False], "hammer_wood": [lambda: hammer(False), 4, False], "saw": [saw, 2, False], "bell": [bell, 1, False],
+    "hammer_iron": [lambda: hammer(True), 4, False], "hammer_wood": [lambda: hammer(False), 4, False], "saw": [saw, 2, False], "bell": [bell, 1, False], "whistle": [fingers, 2, False],
     "coins": [coins, 3, False], "thunder": [thunder, 3, False], "heart": [heart, 1, False],
     **{"bird%d" % k: [lambda k=k: chirp(k), 3, False] for k in range(4)}, "owl": [owl, 2, False],
     "wind_low": [lambda: wind(False), 1, True], "wind_high": [lambda: wind(True), 1, True], "surf": [surf, 1, True], "river": [lambda: river(False), 1, True],

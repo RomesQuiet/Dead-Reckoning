@@ -16,7 +16,7 @@ const Props := preload("res://src/view/props.gd")
 const REAL := {"barrel": ["barrel_a", "barrel_b", "barrel_c"], "crate": ["crate_a", "crate_b", "crate_open"], "bucket": ["bucket_a", "tub", "basket_b"], "bench": ["bench"], "cannon": ["cannon"], "chest": ["chest"], "basket": ["basket_a", "basket_open", "basket_b"], "stump": ["stump"], "log": ["log", "log_big"], "ladder": ["ladder"]}
 
 
-const TRADE_KINDS := ["fish_rack", "net_rack", "firewood", "laundry", "flower_pots", "pot_stack", "hive", "herb_rack", "coal_heap", "anchor", "trough", "bolt_rack"]  ## built by place_maker.gd
+const TRADE_KINDS := ["fish_rack", "net_rack", "firewood", "laundry", "flower_pots", "pot_stack", "hive", "herb_rack", "coal_heap", "anchor", "trough", "bolt_rack", "hay_heap", "alarm_bell"]  ## built by place_maker.gd
 
 
 static func make(kind: String, seed: int) -> Node3D:

@@ -594,6 +594,10 @@ func _lock_on(from: Vector3) -> Node3D:
 
 
 func _hold_lock(delta: float) -> void:
+	if stealth.crouched and lock == null:
+		if Input.is_action_just_pressed("lock_on"):
+			stealth.tricks.mark_one()
+		return
 	if Input.is_action_just_pressed("lock_on"):
 		lock = _lock_on(global_position) if lock == null else null
 	if not is_instance_valid(lock) or lock.knocked_out or not lock.is_inside_tree() or lock.global_position.distance_to(global_position) > LOCK_RANGE * 1.4 or _boat != null:
@@ -713,7 +717,7 @@ func _physics_process(delta: float) -> void:
 				_kick_left = 0.45  # a kick up out of the water (onto a shore or a ledge)
 				swimming = false
 	if stunned_left <= 0.0 and not blocking and not swimming and stealth.carrying == null:  # no fighting while you swim, or with somebody over your shoulder
-		if stealth.crouched and Input.is_action_just_pressed("attack") and stealth.takedown():
+		if (stealth.crouched or not is_on_floor()) and Input.is_action_just_pressed("attack") and stealth.takedown():
 			_wishes.erase("attack")
 			_punch_cooldown_left = 0.8
 		elif _pressed("attack", (reload_left if held().get("kind") == "gun" else _punch_cooldown_left) <= 0.0):
@@ -729,7 +733,10 @@ func _physics_process(delta: float) -> void:
 			_try_heavy(direction)
 		for i in 2:
 			if Input.is_action_just_pressed("ability_%d" % (i + 1)):
-				fight.use_ability(i)
+				if stealth.crouched:  # (down low there is nothing to kick: a stone to throw, a whistle)
+					stealth.tricks.whistle() if i == 1 else stealth.tricks.stone()
+				else:
+					fight.use_ability(i)
 
 	if _dodge_left > 0.0:
 		_dodge_left -= delta

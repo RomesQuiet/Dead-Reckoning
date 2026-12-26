@@ -696,6 +696,38 @@ func haystacks() -> void:
 		tube("dark", [Vector3(2.6 + x, 0.9, 2.6), Vector3(2.6 + x * 0.2, 0.75, 2.4), Vector3(2.4, -0.05, 1.9)], [0.012, 0.018, 0.018], 5)
 
 
+## Hay forked off a cart: deep enough to lie in (hideouts.gd).
+func hay_heap() -> void:
+	var w := r(1.12, 1.28)
+	var h := r(1.3, 1.55)
+	lathe("hay", Vector3.ZERO, [[w * 1.12, -0.12], [w * 1.05, h * 0.16], [w * 0.93, h * 0.42], [w * 0.7, h * 0.7], [w * 0.36, h * 0.92], [0.04, h]], 18, false, turn(r(0, TAU), r(-0.06, 0.06)))
+	for j in 5:  # shoulders where it slid
+		var a := r(0, TAU)
+		boulder("hay", Vector3(cos(a) * w * 0.72, r(0.12, 0.35), sin(a) * w * 0.72), Vector3(r(0.7, 1.1), r(0.5, 0.8), r(0.7, 1.1)), turn(a), 0.1)
+	for j in 46:  # wisps
+		var a := r(0, TAU)
+		var up := r(0.0, 0.85)
+		var out := w * lerpf(1.08, 0.3, up * up)
+		var at := Vector3(cos(a) * out, up * h, sin(a) * out)
+		tube("hay", [at, at + Vector3(cos(a + r(-0.9, 0.9)) * r(0.12, 0.3), r(-0.12, 0.12), sin(a + r(-0.9, 0.9)) * r(0.12, 0.3))], [0.012, 0.004], 4)
+	tube("wood", [Vector3(w * 0.5, 0.75, 0.2), Vector3(w * 1.25, 1.75, 0.55)], [0.018, 0.02], 6)  # the fork left in it
+
+
+## A post's alarm bell on its bracket, with a rope (hideouts.gd, tricks.gd ring()).
+func alarm_bell() -> void:
+	post("dark", Vector3(0, -0.5, 0), Vector3(0.02, 2.75, 0), 0.17)
+	post("dark", Vector3(-0.08, 2.6, 0), Vector3(0.72, 2.62, 0), 0.11)
+	post("dark", Vector3(0.03, 2.05, 0), Vector3(0.45, 2.55, 0), 0.08)
+	lathe("brass", Vector3(0.55, 2.14, 0), [[0.2, 0.0], [0.19, 0.03], [0.15, 0.1], [0.125, 0.2], [0.105, 0.3], [0.06, 0.36], [0.0, 0.38]], 20, false)
+	lathe("brass", Vector3(0.55, 2.14, 0), [[0.175, 0.005], [0.13, 0.1], [0.1, 0.25]], 20, false)
+	boulder("iron", Vector3(0.55, 2.13, 0), Vector3.ONE * 0.075, Basis(), 0.02)
+	post("iron", Vector3(0.55, 2.5, 0), Vector3(0.55, 2.62, 0), 0.03)
+	tube("burlap", [Vector3(0.55, 2.1, 0), Vector3(0.57, 1.7, 0.03), Vector3(0.54, 1.3, 0.0)], [0.012], 5)
+	for k in 5:  # stones wedged round its foot
+		var a := TAU * k / 5.0 + r(-0.3, 0.3)
+		boulder("rubble", Vector3(cos(a) * 0.2, 0.02, sin(a) * 0.2), Vector3(r(0.16, 0.26), r(0.12, 0.2), r(0.16, 0.26)), turn(a), 0.12)
+
+
 func charcoal() -> void:
 	lathe("turf", Vector3.ZERO, [[2.5, -0.15], [2.35, 0.5], [1.85, 1.25], [1.1, 1.85], [0.35, 2.1], [0.28, 2.0]], 20, false, turn(r(0, TAU), 0.02))
 	lathe("char", Vector3(0, 2.02, 0), [[0.3, 0.0], [0.0, 0.01]], 10, false)

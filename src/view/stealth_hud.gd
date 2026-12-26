@@ -17,7 +17,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	var s: RefCounted = p.stealth if p and p.get("stealth") != null else null
-	var on: bool = s != null and not get_tree().paused and (s.crouched or s.wrong != "" or not s.minds.is_empty())
+	var on: bool = s != null and not get_tree().paused and (s.crouched or s.wrong != "" or not s.minds.is_empty() or not s.tricks.marks.is_empty())
 	if not on and _fade <= 0.0:
 		return
 	_fade = move_toward(_fade, 1.0 if on else 0.0, delta * 4.0)
@@ -56,6 +56,31 @@ func _draw() -> void:
 	if cam == null:
 		return
 	var font: Font = preload("res://src/view/ui_theme.gd").title_font()
+	for n: Variant in s.tricks.marks:  # whom you have made out, where you last saw them
+		if not is_instance_valid(n):
+			continue
+		var m: Dictionary = s.tricks.marks[n]
+		var old := clampf((Time.get_ticks_msec() - int(m.ms) - 400) / 1500.0, 0.0, 1.0)
+		var over: Vector3 = m.at + Vector3.UP * 2.35
+		if cam.is_position_behind(over):
+			continue
+		var q := cam.unproject_position(over)
+		var strong: bool = float(n.power) > float(p.power()) * 2.2
+		var hue := Color(RED if strong else (Color("#cfd8e6") if n.role == "soldier" else GOLD), lerpf(0.95, 0.38, old) * _fade)
+		var gem := PackedVector2Array([q + Vector2(0, -8), q + Vector2(7, 0), q + Vector2(0, 8), q + Vector2(-7, 0)])
+		draw_colored_polygon(gem, Color(0, 0, 0, 0.35 * _fade))
+		draw_polyline(gem + PackedVector2Array([gem[0]]), hue, 2.0, true)
+		if old < 0.5:  # which way they look, in plan: your bow is up
+			var way: Vector3 = -n.global_basis.z
+			var a: float = atan2(way.x, -way.z) + p._yaw
+			draw_line(q + Vector2.from_angle(a - PI / 2.0) * 9.0, q + Vector2.from_angle(a - PI / 2.0) * 17.0, hue, 2.5, true)
+	if s.tricks.hunted > 0.0 and s.tricks.last_seen.is_finite() and s.tricks.last_seen.distance_to(p.global_position) > 3.0:  # where they think you are
+		var over: Vector3 = s.tricks.last_seen + Vector3.UP * 1.0
+		if not cam.is_position_behind(over):
+			var q := cam.unproject_position(over)
+			draw_arc(q, 15.0, 0.0, TAU, 28, Color(RED, 0.8 * _fade), 2.0, true)
+			draw_arc(q, 15.0, -PI / 2.0, -PI / 2.0 + TAU * s.tricks.hunted / 40.0, 28, Color(GOLD, 0.9 * _fade), 3.5, true)
+			draw_string(font, q + Vector2(-60, 36), tr("Last seen here"), HORIZONTAL_ALIGNMENT_CENTER, 120, 17, Color(GOLD, 0.85 * _fade))
 	for n: Variant in s.minds:
 		if not is_instance_valid(n):
 			continue
