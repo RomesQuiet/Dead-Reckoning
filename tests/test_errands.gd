@@ -258,39 +258,6 @@ func run_limits(gen: Node, errands: Node, world: Node, worker: Node, sign: Node3
 	errands._rent_tick()
 	check(player.home == "" and player.rent_until < 0.0, "when the week runs out, it isn't yours any more")
 
-	# 3. The navy hunts you at sea.
-	gen.terrain.stream_around(Vector2(boat.global_position.x, boat.global_position.z), 999)
-	player.global_position = boat.global_position + Vector3(2.2, 1, 0)
-	player._toggle_boat()
-	player.bounty["navy"] = 900000.0
-	player.word.settled.bounty["navy"] = 900000.0  # known everywhere (as if long ago)
-	gen.refresh_known()
-	var hull_before: float = boat.hull
-	var isl: Dictionary = gen.world.islands.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary:  # stern to the open sea: the navy comes from behind
-		return a if Vector2(a.pos[0], a.pos[1]).distance_to(Vector2(boat.global_position.x, boat.global_position.z)) - float(a.radius) < Vector2(b.pos[0], b.pos[1]).distance_to(Vector2(boat.global_position.x, boat.global_position.z)) - float(b.radius) else b)
-	var out := (Vector2(boat.global_position.x, boat.global_position.z) - Vector2(isl.pos[0], isl.pos[1])).normalized()
-	boat.rotation.y = atan2(out.x, out.y)
-	errands._patrol_tick()
-	var ship: Node3D = get_first_node_in_group("navy_patrol")
-	check(ship != null, "a wanted captain at sea gets a navy ship on their tail")
-	if ship:
-		var d0: float = ship.global_position.distance_to(boat.global_position)
-		await _unpaused(60)
-		check(ship.global_position.distance_to(boat.global_position) < d0, "it sails toward you (%.0f -> %.0f m)" % [d0, ship.global_position.distance_to(boat.global_position)])
-		check(absf(ship.global_position.y - ship.WATER_Y) < 0.01, "it stays on the water (physics)")
-		ship.global_position = boat.global_position + Vector3(20, 0, 0)
-		ship._fire_left = 0.0
-		await _unpaused(120)  # real cannonballs now: they take a moment to fly (ADR-002)
-		check(boat.hull < hull_before, "within range it fires at your hull (%.0f -> %.0f)" % [hull_before, boat.hull])
-		player._toggle_boat()
-		await _unpaused(10)
-		check(not is_instance_valid(ship) or ship.is_queued_for_deletion(), "go ashore and it gives up")
-	player.bounty.erase("navy")
-	player.word.settled.bounty.erase("navy")
-	gen.refresh_known()
-	if player._boat:
-		player._toggle_boat()
-
 	# 4. Indoors: the roof hides and the camera looks down from closer.
 	var house: Node3D = sign.get_parent()
 	player.global_position = house.global_position + Vector3.UP * 0.3

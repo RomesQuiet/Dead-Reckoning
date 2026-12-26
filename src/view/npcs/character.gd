@@ -134,6 +134,7 @@ const Progression := preload("res://src/sim/progression.gd")
 const Weapons := preload("res://src/view/weapons.gd")
 const Fighter := preload("res://src/view/npcs/fighter.gd")
 const Glint := preload("res://src/view/glint.gd")
+const Quarrels := preload("res://src/view/quarrels.gd")
 var fighter: Fighter  ## how they fight: made with the first fight
 var _blow_mult := 1.0  ## how hard the blow under way is meant (their style's row)
 ## ADR-008: what they fight with, and what runs out: parries and guard (how many and how much by their rank).
@@ -390,6 +391,12 @@ func _think() -> void:
 			chosen = "fight_foe"
 		elif is_instance_valid(fright) and not fright.get("knocked_out"):
 			chosen = "flee"
+	if chosen in ["attack_player", "block"]:  # first they say what it is about (src/view/quarrels.gd)
+		var first := Quarrels.before(self, d)
+		if first != "":
+			chosen = first
+	elif has_meta("quarrel") and action != "warn":
+		remove_meta("quarrel")
 	_set_action(chosen)
 	_bear_themselves(hour, d < _far)
 
@@ -1106,6 +1113,8 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		if _windup_left <= 0.0 and (blocked or broke or amount * 8 > health.maximum):  # (a light blow only rocks them)
 			_rig.once("Block_Hit" if blocked else ("Hit_B" if broke else ["hit_chest", "hit_head"][posmod(amount + _blows, 2)]), maxf(stagger, 0.4))
 	_last_attacker = attacker
+	if attacker == "player":
+		Quarrels.struck(self)
 	if not sparring:
 		react("hit_me", attacker)
 	_update_label()
@@ -1549,6 +1558,10 @@ func _act() -> Vector3:
 					way = away
 				_face(way)
 				return way * speed * 1.3
+		"warn":  # up to you, and wait for an answer (quarrels.gd)
+			_face(to_player)
+			if to_player.length() > 2.8:
+				return _toward(player.global_position) * speed * (0.75 if to_player.length() > 6.0 else 0.45)
 		"watch":  # onlookers keep their distance, and don't turn their back on it
 			_face(to_player)
 			var room := 4.2 + 3.0 * (1.0 - Traits.of(traits, "bravery"))

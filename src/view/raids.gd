@@ -19,6 +19,10 @@ var _look := 0.0
 var _day := -1
 
 
+func _ready() -> void:
+	add_to_group("raids")
+
+
 func _gen() -> Node:
 	return get_parent().get_parent()
 
@@ -174,6 +178,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		npc.task = task
 		npc.set_meta("pirate_of", int(e.id))
 		npc.weapon = preload("res://src/sim/combat.gd").npc_weapon("pirate", str(npc.stats.name))
+		npc.set_meta("wants", _wants(e, task))
 		bodies.append(npc)
 	var chest: Node3D = null
 	var player := get_tree().get_first_node_in_group("player")
@@ -183,6 +188,16 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		load("res://src/view/happenings.gd").tell("pirates", Vector3(spot.x, y, spot.y), str(e.name), false, bodies)
 	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature)}
 	return parties[key]
+
+
+## What this party would say to you, and what it would cost to be let go (quarrels.gd).
+static func _wants(e: Dictionary, task: String) -> Dictionary:
+	match task:
+		"hunt":
+			return {"why": "bounty", "coins": int(e.get("price", 200)), "nature": str(e.nature)}
+		"raid":
+			return {"why": "purse", "coins": 150 + 50 * posmod(hash([int(e.id), "purse"]), 12), "nature": str(e.nature)}
+	return {"why": "digging", "coins": 0, "nature": str(e.nature)}
 
 
 ## What they are digging up: yours if the diggers are down (E).
@@ -249,7 +264,7 @@ func fight(player: Node3D) -> void:
 		var party: Dictionary = task[p]
 		if party.task == "hunt":  # Q5 bounty hunters: they came for you and nobody else (src/view/quest_world.gd)
 			p.foe = null
-			p.hunts = player.get("_boat") == null
+			p.hunts = player.get("_boat") == null and not party.get("paid", false)
 			continue
 		var was: Variant = p.foe
 		if is_instance_valid(was) and was.knocked_out and not was.dead:
@@ -258,7 +273,8 @@ func fight(player: Node3D) -> void:
 		if foe == null and party.task == "raid":
 			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed")), PREY)
 		p.foe = foe
-		p.hunts = party.nature in ["cruel", "conqueror"] and player.get("_boat") == null and p.global_position.distance_to(player.global_position) < 10.0
+		# (raiders with a taste for purses come up to you; diggers only if you walk in on them)
+		p.hunts = not party.get("paid", false) and (party.task == "dig" or party.nature in ["cruel", "conqueror", "greedy"]) and player.get("_boat") == null and p.global_position.distance_to(player.global_position) < 10.0
 		if foe and party.task == "raid":
 			p._home = foe.global_position  # (the raid goes where its victim runs)
 	for m: Node3D in marines:

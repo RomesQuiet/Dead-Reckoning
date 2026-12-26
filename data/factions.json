@@ -231,16 +231,8 @@
 			30
 		]
 	},
-	"patrol": {
-		"bounty": 1,
-		"speed": 11.0,
-		"spawn_at": 320,
-		"lose_at": 750,
-		"fire_range": 28,
-		"fire_every": 3.0,
-		"damage": 9
-	},
-	"_patrol": "Phase 1.6 D5: with a navy bounty of at least 'bounty' coins, a navy ship comes after you while you sail (src/view/navy_patrol.gd). It appears 'spawn_at' m behind you, sails at 'speed' (your sloop is faster with a good wind, slower rowing), fires 'damage' at your hull every 'fire_every' s within 'fire_range' m. Lose it past 'lose_at' m, or by going ashore.",
+	"patrol": {"bounty": 1},
+	"_patrol": "With a navy bounty of at least 'bounty' coins KNOWN in these waters, Marine ships that sight you come for you (src/view/order_ship.gd). They are real units of the world order: none is made for it (ADR-009, ADR-011).",
 	"recruit_cost": 250.0,
 	"pirate_bounty": [
 		[

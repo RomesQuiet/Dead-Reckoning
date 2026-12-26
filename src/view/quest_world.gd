@@ -342,6 +342,21 @@ static func hunter_power(bounty: float) -> float:
 	return clampf(4.0 + bounty / 400.0, 4.0, 80.0)
 
 
+## Who comes for the price on your head (ADR-009: nobody from nowhere): a real crew within a day's sail, those with a letter of marque
+## first, then the greedy, then the cruel. Not yours, not one lying beaten.
+static func _hunters(gen: Node, p: Node3D) -> Dictionary:
+	var best := {}
+	var score := -INF
+	for e: Dictionary in gen.order.Drawable(p.global_position.x, p.global_position.z, 30000.0, gen.get_node("/root/World").clock.minutes, 200, -1):
+		if e.kind != "pirate" or int(e.id) == int(p.pirate_crew) or (str(e.get("faction", "")) != "" and e.faction in p.member_of):
+			continue
+		var s := (3.0 if e.get("corsair", false) else 0.0) + (2.0 if e.nature == "greedy" else (1.0 if e.nature == "cruel" else -5.0)) + float(posmod(hash([int(e.id), int(p.xp)]), 100)) / 100.0
+		if s > score and s > 0.0:
+			score = s
+			best = e
+	return best
+
+
 static func _hunt_tick(errands: Node, p: Node3D) -> void:
 	var gen: Node = errands._gen()
 	if p._boat != null or gen.island_on(p.global_position) == "":
@@ -362,14 +377,18 @@ static func _hunt_tick(errands: Node, p: Node3D) -> void:
 	var spot := Vector2(p.global_position.x, p.global_position.z) + a
 	if gen.terrain.terrain.height(spot.x, spot.y) < 0.5:
 		return  # sea there: try again next second
+	var crew := _hunters(gen, p)
+	if crew.is_empty():
+		p.hunted_at = now - hunt_gap(bounty) * 0.8  # (nobody about who would: somebody may sail in later)
+		return
 	p.hunted_at = now
-	var leader: String = ["Iron", "Red", "Mad", "Black", "Silver", "Laughing"][posmod(hash([now, "a"]), 6)] + " " + ["Jack", "Rosa", "Bram", "Nell", "Tomas", "Ada"][posmod(hash([now, "b"]), 6)]
-	var party: Dictionary = raids.spawn("hunt_%d" % int(now), {"id": -1, "name": leader, "nature": "cruel"}, "hunt", spot)
+	var leader := str(crew.captain.title)
+	var party: Dictionary = raids.spawn("hunt_%d" % int(now), {"id": int(crew.id), "name": str(crew.name), "nature": str(crew.nature), "price": int(bounty)}, "hunt", spot)
+	var each: float = preload("res://src/sim/order.gd").fighters(int(crew.members), float(crew.power))[1]
 	for n: Node in party.bodies:
-		n.remove_meta("pirate_of")
 		n._stats.faction_label = "Bounty hunter"
-		n.power = hunter_power(bounty)
-	errands.get_node("/root/SaveGame").announce(errands.tr("Bounty hunters!"), errands.tr("%s's hunters heard of the %d coins on your head.") % [leader, int(bounty)])
+		n.power = clampf(each, hunter_power(HUNT_MIN), hunter_power(bounty) * 1.5)
+	errands.get_node("/root/SaveGame").announce(errands.tr("Bounty hunters!"), errands.tr("%s of %s heard of the %d coins on your head.") % [leader, str(crew.name).capitalize(), int(bounty)])
 	Sfx.ui(errands.get_tree(), "back_001")
 
 

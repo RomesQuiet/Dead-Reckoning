@@ -16,6 +16,9 @@ const Props := preload("res://src/view/props.gd")
 const REAL := {"barrel": ["barrel_a", "barrel_b", "barrel_c"], "crate": ["crate_a", "crate_b", "crate_open"], "bucket": ["bucket_a", "tub", "basket_b"], "bench": ["bench"], "cannon": ["cannon"], "chest": ["chest"], "basket": ["basket_a", "basket_open", "basket_b"], "stump": ["stump"], "log": ["log", "log_big"], "ladder": ["ladder"]}
 
 
+const TRADE_KINDS := ["fish_rack", "net_rack", "firewood", "laundry", "flower_pots", "pot_stack", "hive", "herb_rack", "coal_heap", "anchor", "trough", "bolt_rack"]  ## built by place_maker.gd
+
+
 static func make(kind: String, seed: int) -> Node3D:
 	if REAL.has(kind):
 		var name: String = REAL[kind][posmod(seed / 3, REAL[kind].size())]
@@ -42,7 +45,7 @@ static func make(kind: String, seed: int) -> Node3D:
 	var v := posmod(seed, 3)
 	var key := kind + str(v)
 	if not _meshes.has(key):
-		var m := Maker.new(seed)
+		var m: Maker = Maker.new(v + 1) if not kind in TRADE_KINDS else load("res://src/view/place_maker.gd").new(hash([kind, v]))
 		m.call(kind)
 		_meshes[key] = m.commit()
 	var mi := MeshInstance3D.new()
@@ -123,6 +126,31 @@ static func material(what: String) -> ShaderMaterial:
 				m.set_shader_parameter("span", 0.6)
 				m.set_shader_parameter("tint", Color(0.62, 0.18, 0.14))
 				m.set_shader_parameter("tint_amount", 0.9)
+			"bone":  # bleached
+				m.set_shader_parameter("layer", 0.0)
+				m.set_shader_parameter("span", 1.4)
+				m.set_shader_parameter("tint", Color("#d8cfb8"))
+				m.set_shader_parameter("tint_amount", 0.8)
+			"hay":  # straw (thatch, layer 12)
+				m.set_shader_parameter("layer", 12.0)
+				m.set_shader_parameter("span", 1.3)
+				m.set_shader_parameter("tint", Color("#b39a58"))
+				m.set_shader_parameter("tint_amount", 0.5)
+			"rubble":
+				m.set_shader_parameter("layer", 13.0)
+				m.set_shader_parameter("span", 2.4)
+				m.set_shader_parameter("tint", Color("#8d8878"))
+				m.set_shader_parameter("tint_amount", 0.3)
+			"char":  # burnt earth and soot
+				m.set_shader_parameter("layer", 13.0)
+				m.set_shader_parameter("span", 1.6)
+				m.set_shader_parameter("tint", Color("#2b2723"))
+				m.set_shader_parameter("tint_amount", 0.85)
+			"turf":
+				m.set_shader_parameter("layer", 12.0)
+				m.set_shader_parameter("span", 0.8)
+				m.set_shader_parameter("tint", Color("#5d6638"))
+				m.set_shader_parameter("tint_amount", 0.85)
 			"glass":
 				m.set_shader_parameter("tint", Color(1.0, 0.78, 0.45))
 				m.set_shader_parameter("gloss", 1.0)

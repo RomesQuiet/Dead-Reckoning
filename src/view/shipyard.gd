@@ -131,6 +131,12 @@ func show_work(y: Dictionary) -> void:
 			var l := get_node_or_null("Log%d" % i) as Node3D
 			if l:
 				l.visible = i < logs
+		var pile := get_node_or_null("Timber") as CollisionShape3D
+		if pile:
+			var rows := ceili(logs / 6.0)
+			pile.disabled = rows == 0
+			pile.shape.size.y = maxf(0.31 * rows, 0.1)
+			pile.position.y = pile.shape.size.y / 2.0
 	var changed: bool = str(y.get("ship", "")) != _shown_class or str(y.get("for", "")) != _shown_for or p < _shown - 0.02
 	if not changed and absf(p - _shown) < 0.02:
 		return
@@ -165,6 +171,16 @@ func _build(anew: bool) -> void:
 		_frames.name = "Frames"
 		_frames.material_override = _material()
 		_hull.add_child(_frames)
+	if _shown > 0.12 and not _hull.has_node("Solid"):  # (you walked through the ship on the slip)
+		var solid := StaticBody3D.new()
+		solid.name = "Solid"
+		solid.add_to_group("building")
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = Bridge.Round(plan, -deep, 0.0)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		solid.add_child(col)
+		_hull.add_child(solid)
 	var bones := clampf(_shown / 0.45, 0.02, 1.0)
 	if not _frames.has_meta("share") or absf(float(_frames.get_meta("share")) - bones) > 0.04:
 		_frames.set_meta("share", bones)
@@ -187,6 +203,9 @@ func _launch() -> void:
 	add_child(gone)
 	gone.transform = _hull.transform
 	for c in _hull.get_children():
+		if c is StaticBody3D:
+			c.free()
+			continue
 		c.reparent(gone, false)
 		if c.name == "Planks":
 			(c as MeshInstance3D).set_instance_shader_parameter("built", 99.0 if _shown_class == "" else 12.0)

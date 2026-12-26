@@ -17,7 +17,7 @@ const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Save := preload("res://src/sim/save.gd")
-const NavyPatrol := preload("res://src/view/navy_patrol.gd")
+const Quarrels := preload("res://src/view/quarrels.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const QuestWorld := preload("res://src/view/quest_world.gd")
@@ -105,7 +105,7 @@ func weapon_bonus() -> int:
 ## Extra things to say to `npc` (dialogue_box.gd adds them after the story choices).
 func choices_for(npc: Node) -> Array:
 	var p := _player()
-	var out: Array = []
+	var out: Array = Quarrels.choices(npc)  # (somebody who has something against you wants an answer to that first)
 	if jobs.roles.has(npc.role):
 		out.append({"text": "Got any work for me?", "generic": true, "call": _offer_job.bind(npc)})
 	if npc.role == "trader":
@@ -968,6 +968,7 @@ func hail(ship: Node3D) -> void:
 	_hailed = ship
 	if e.kind == "pirate":
 		var who: Dictionary = e.captain
+		choices.append_array(_sea_terms(ship))
 		text = tr("\"What do you want?\"") + "\n" + tr("%s, captain of %s (%s, %s).") % [who.title, String(e.name).capitalize(), tr(String(e.tier_label)), tr(String(e.nature_label))]
 		text += "\n" + tr("%d aboard, %s.") % [int(e.members), str(e.get("doing_text", ""))]
 		var officers: Array = _gen().order.CrewInfo(int(e.id)).get("officers", [])
@@ -980,6 +981,7 @@ func hail(ship: Node3D) -> void:
 		else:
 			choices.append({"text": tr("Take me into your crew."), "call": _join_crew.bind(ship)})
 	else:
+		choices.append_array(_sea_terms(ship))
 		text = tr("\"State your business.\"") + "\n" + tr("A Marine officer, %s %s.") % [tr(String(e.label)), e.officer.get("name", "")]
 		if ship.hostile():
 			var price: int = preload("res://src/sim/order.gd").bribe(float(e.power))
@@ -991,6 +993,53 @@ func hail(ship: Node3D) -> void:
 				choices.append({"text": tr("Give me a letter of marque."), "call": _ask_letter})
 	choices.append({"text": tr("Nothing. Fair winds."), "call": _box().close})
 	_box().menu(text, choices, ship)
+
+
+## What would settle it with a ship that is after you (src/sim/quarrel.gd "terms").
+func _sea_terms(ship: Node3D) -> Array:
+	var p := _player()
+	var out: Array = []
+	if not ship.waiting():
+		return out
+	for t: Array in ship.quarrel.terms:
+		match str(t[0]):
+			"cargo":
+				out.append({"text": tr("Take half the cargo."), "call": func() -> void:
+					for g: String in p._boat.cargo.keys():
+						var n := int(ceil(int(p._boat.cargo[g]) / 2.0))
+						p._boat.cargo[g] = int(p._boat.cargo[g]) - n
+						if p._boat.cargo[g] <= 0:
+							p._boat.cargo.erase(g)
+						if ship.entry.kind == "pirate" and _gen():
+							_gen().order.GivePurse(int(ship.entry.id), 0.0, g, float(n))
+					_sea_settled(ship, tr("\"A pleasure, captain. Mind the reefs.\""))})
+			"toll":
+				if p.coins >= int(t[1]):
+					out.append({"text": tr("Here is your toll. (%d coins)") % int(t[1]), "call": func() -> void:
+						p.coins -= int(t[1])
+						if _gen():
+							_gen().order.GivePurse(int(ship.entry.id), float(t[1]), "", 0.0)
+						_sea_settled(ship, tr("\"Paid. You may pass.\""))})
+			"strike":
+				out.append({"text": tr("I'll strike my flag."), "call": func() -> void:
+					p.strike_flag()
+					_sea_settled(ship, tr("\"Better. Remember who let you live.\""))})
+			"turn":
+				out.append({"text": tr("I'm turning about."), "call": func() -> void: _sea_settled(ship, tr("\"See that you do.\""), 60.0)})
+			"fine":
+				if p.coins >= int(t[1]):
+					out.append({"text": tr("I'll pay what is on my head. (%d coins)") % int(t[1]), "call": func() -> void:
+						p.coins -= int(t[1])
+						p.bounty["navy"] = maxf(float(p.bounty.get("navy", 0.0)) - float(t[1]), 0.0)
+						p.add_deed("navy", 0.0, -float(t[1]), "")
+						_sea_settled(ship, tr("\"Paid in full. Carry on, captain.\""))})
+	return out
+
+
+func _sea_settled(ship: Node3D, said: String, minutes := 1440.0) -> void:
+	_player().bribed[ship.key] = World.clock.minutes + minutes
+	ship.stand_down()
+	_box().menu(said, [{"text": "Close", "call": _box().close}], ship)
 
 
 func _join_crew(ship: Node3D, flag_ok := false) -> void:
@@ -1092,27 +1141,6 @@ func _join_marines(flag_ok := false) -> void:
 	p.join_faction("navy")
 	SaveGame.say(tr("You joined the Marines as %s.") % tr(preload("res://src/sim/order.gd").marine_rank(p.reputation.get("navy", 0.0), p.marine_post)))
 	_box().close()
-
-
-## A wanted captain at sea gets a navy ship on their tail (src/view/navy_patrol.gd).
-func _patrol_tick() -> void:
-	var p := _player()
-	var gen := _gen()
-	if p._boat == null or gen == null or get_tree().get_first_node_in_group("navy_patrol"):
-		return
-	if gen.known_at(gen.island_near(p._boat.global_position)).bounty.get("navy", 0.0) < float(gen.faction_config.patrol.bounty):
-		return  # the navy in these waters hasn't heard of you (yet)
-	var back := Vector3(p._boat.global_basis.z.x, 0, p._boat.global_basis.z.z).normalized()  # behind the boat
-	var at: Vector3 = p._boat.global_position + back * float(gen.faction_config.patrol.spawn_at)
-	if gen.terrain.terrain.height(at.x, at.z) > -1.0:
-		return  # land behind you: try again in a second
-	var ship := NavyPatrol.new()
-	ship.name = "NavyPatrol"
-	ship.config = gen.faction_config.patrol
-	ship.add_to_group("navy_patrol")
-	p._boat.get_parent().add_child(ship)
-	ship.global_position = at
-	SaveGame.say(tr("A navy ship is coming after you! Outrun it, or get ashore."))
 
 
 # ---------------------------------------------------------------- Piracy (ADR-001: robbing cargo ships)
@@ -1494,7 +1522,11 @@ func interact(p: Node3D) -> bool:
 		return true
 	var best := _nearest_interactable(p)
 	if best == null:
-		return false
+		var place := _place_at(p)
+		if place.is_empty():
+			return false
+		get_tree().get_first_node_in_group("world_gen").get_node("Places").look(place)
+		return true
 	match best.get_meta("kind"):
 		"thing":
 			_pick(best)
@@ -1520,6 +1552,15 @@ func interact(p: Node3D) -> bool:
 		"treasure":
 			get_tree().get_first_node_in_group("world_gen").get_node("OrderShips/Raids").take(best)
 	return true
+
+
+## The landmark you are at (src/view/places_view.gd), unless your boat is as near.
+func _place_at(p: Node3D) -> Dictionary:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var view: Node = gen.get_node_or_null("Places") if gen else null
+	if view == null or p.swimming or get_tree().get_nodes_in_group("boat").any(func(b: Node3D) -> bool: return p.global_position.distance_to(b.global_position) < 6.0):
+		return {}
+	return view.near(p.global_position)
 
 
 func _nearest_interactable(p: Node3D) -> Node3D:
@@ -1608,7 +1649,8 @@ func prompt(p: Node3D) -> String:
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
 		if p.global_position.distance_to(b.global_position) < 6.0:
 			return tr("Board your boat")
-	return ""
+	var place := _place_at(p)
+	return "" if place.is_empty() else tr("Look: %s") % place.name
 
 
 static func _where_note(where: String) -> String:
@@ -1681,7 +1723,7 @@ func _process(delta: float) -> void:
 	QuestWorld.tick(self, _player())  # boards, treasure maps, bounty hunters, Marine posts
 	_posters()
 	_rent_tick()
-	_patrol_tick()
+	Quarrels.tick(_player(), 1.0)
 	load("res://src/view/deeds.gd").voyages_tick(_player())
 	if _lit_home != _player().home:
 		_light_home()

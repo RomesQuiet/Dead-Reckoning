@@ -1,0 +1,37 @@
+{
+	"_about": "Why somebody goes for you, and what they say first (src/sim/quarrel.gd decides, src/view/quarrels.gd speaks and listens). land/sea: reason -> lines; {n} = coins, {who} = the crew or its captain. grace = seconds they wait for an answer once they have said it (land: from the moment they speak; sea: within hailing distance). leave = metres you must be away for them to let it be (0 = walking off is no answer).",
+	"land": {
+		"arrest": {"grace": 6.0, "leave": 0, "lines": ["You're wanted: {n} coins. Come quietly.", "In the name of the Marines! Stand where you are. {n} coins on that head.", "I know that face from the board. {n} coins. Don't make me earn them."]},
+		"bounty": {"grace": 6.0, "leave": 0, "lines": ["{n} coins on your head. Pay us more, or come along.", "Nothing personal. {n} coins is {n} coins.", "Dead or alive, the paper says. You could also just buy it off me."]},
+		"purse": {"grace": 6.0, "leave": 14, "lines": ["{n} coins, and you walk on. That's the price of this street today.", "Your purse. {n} will do. Slowly.", "We're collecting. {n} coins, or teeth."]},
+		"digging": {"grace": 6.0, "leave": 14, "lines": ["This hole is ours. Turn round and forget it.", "You saw nothing here. Now go on seeing nothing.", "Nice evening for a walk. That way."]},
+		"beat": {"grace": 4.0, "leave": 9, "lines": ["You! My jaw still hurts from last time.", "You put me on the ground once. Now it's my turn.", "I've been waiting for you to come down this street again."]},
+		"rob": {"grace": 4.5, "leave": 9, "lines": ["That's the hand that was in my purse!", "Give me back what you took, thief.", "You robbed me. Did you think I'd forget a face?"]},
+		"kill": {"grace": 3.0, "leave": 12, "lines": ["Murderer. I saw what you did.", "There's blood on you, and I know whose.", "You killed one of ours. You don't walk away from that."]},
+		"insult": {"grace": 5.0, "leave": 8, "lines": ["Say that again. To my face, this time.", "You've got a mouth on you. Let's see about the rest.", "I heard what you called me."]},
+		"threat": {"grace": 4.5, "leave": 9, "lines": ["You threatened me. Try it now.", "Not so easy when I'm ready for you, is it?"]},
+		"word": {"grace": 5.0, "leave": 9, "lines": ["I've heard about you. You're not wanted here.", "People talk about what you did. Get out.", "We know your sort. Keep walking."]},
+		"side": {"grace": 5.0, "leave": 10, "lines": ["You run with the wrong flag, friend.", "Your people burned ours out. And you walk in here?", "I know who you serve. This isn't their street."]},
+		"trouble": {"grace": 4.5, "leave": 9, "lines": ["You again. I've had enough of you.", "Get away from me. I mean it.", "One more step and I'll swing."]},
+		"let_be": ["That's right. Walk.", "And don't come back.", "Thought so.", "Good. Keep going."],
+		"paid": ["Pleasure doing business.", "There. Was that so hard?", "Go on, then. Before I change my mind."],
+		"sorry_yes": ["...Fine. But I won't forget it.", "All right. All right. Let's leave it there.", "You mean that? Then we're done."],
+		"sorry_no": ["Sorry? SORRY?", "Too late for sorry.", "Keep it. Put your hands up."],
+		"yield_yes": ["Enough. You're not worth more bruises.", "Ha! On your way, then.", "That'll teach you. Go home."],
+		"yield_no": ["No. We're not done.", "You don't get to stop this one."],
+		"feud": ["You still owe me, you dog!", "I know it was you!", "Say it to my face!", "I've had enough of you, {who}!", "You've been talking about me, {who}!"],
+		"feud_back": ["Come on, then!", "Owe YOU? Ha!", "You and whose crew?", "Take that back!"],
+		"feud_over": ["Enough... enough!", "All right! You win!", "We're not finished. But we're finished today."],
+		"law": ["Break it up! Both of you!", "That's enough! Home, or the lock-up!", "Not on my street!"]
+	},
+	"sea": {
+		"cargo": {"grace": 9.0, "lines": ["You ride low, captain. What's in the hold? Half of it is ours, or {n} coins!", "Heave to! Half the cargo or {n} coins, and you sail on dry!"]},
+		"prey": {"grace": 3.0, "lines": ["Look at that little thing. All alone. Get the guns out!", "No navy, no friends, no hope. Bring her alongside!"]},
+		"waters": {"grace": 10.0, "lines": ["These are {who}'s waters. {n} coins for the passage, or turn about!", "Nobody sails here for nothing. {n} coins, or go back the way you came!"]},
+		"flag": {"grace": 10.0, "lines": ["Whose rag is that at your mast? Strike it, or we'll shoot it down!", "One flag flies here, and it isn't yours! Haul it down!"]},
+		"marine": {"grace": 3.0, "lines": ["Marine colours! Guns, all of you, guns!", "A Marine, out here by himself? Christmas came early!"]},
+		"war": {"grace": 4.0, "lines": ["You sail for the enemy! To quarters!", "That's one of theirs! Run out the guns!"]},
+		"wanted": {"grace": 10.0, "lines": ["Heave to, in the name of the Marines! You are wanted: {n} coins!", "Captain! There are {n} coins on your head. Lower your sails and pay, or we fire!"]},
+		"shot": {"grace": 0.0, "lines": ["They fired on us! Return it!", "So that's how you want it!"]}
+	}
+}

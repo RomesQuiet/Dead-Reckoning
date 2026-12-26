@@ -182,6 +182,8 @@ func ship_alongside(p: Node3D) -> Node3D:
 	var best_d := INF
 	for s: Node3D in get_tree().get_nodes_in_group("boardable"):  # (the nearest one, when several are alongside)
 		var reach: float = BOARD_RANGE + (s.hit_radius() if s.is_in_group("order_ship") else 0.0)
+		if s.is_in_group("order_ship") and s.waiting():
+			reach = s.HAILING  # (they shout, you shout back)
 		var d := s.global_position.distance_to(p._boat.global_position)
 		if d < reach and d < best_d and (s.can_board() or (s.has_method("can_hail") and s.can_hail())):
 			best = s
@@ -419,7 +421,7 @@ func _watch_rails(delta: float) -> void:
 	var near: Node3D = null
 	if p and p.get("_boat"):
 		for s: Node3D in get_tree().get_nodes_in_group("order_ship"):
-			if s.engaged() and not s.disabled() and s.global_position.distance_to(p._boat.global_position) < s.hit_radius() + 22.0 and not boarding(s):
+			if s.fighting() and not s.disabled() and s.global_position.distance_to(p._boat.global_position) < s.hit_radius() + 22.0 and not boarding(s):
 				near = s
 	_alongside = _alongside + delta if near else 0.0
 	if near and _alongside > float(preload("res://src/view/ship_temper.gd").get_(near, "boards", 4.0)):  # (the cruel are over your rail in a moment)

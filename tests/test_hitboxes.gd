@@ -62,3 +62,15 @@ func run() -> void:
 				landed += 1 if not got.is_empty() else 0
 				off += 1 if got.is_empty() or absf(got.position.y - spot.y) > 0.02 else 0
 		check(col.shape is HeightMapShape3D and landed > 100 and off == 0, "the ground's shape is the triangles drawn (%d rays, %d off)" % [landed, off])
+	# a cannonball strikes the planks, not the air round them (2026-12-26)
+	if gen:
+		var target: Node3D = get_first_node_in_group("boat")
+		var ball: Node3D = load("res://src/view/cannonball.gd").new()
+		gen.add_child(ball)
+		ball.set_physics_process(false)
+		var side: Vector3 = target.global_basis.x
+		ball.global_position = target.global_position + side * 2.6 + Vector3.UP * 0.3
+		check(not ball._strikes(target, ball.global_position + side * 1.0), "a ball a metre off her side has not hit her")
+		ball.global_position = target.global_position + Vector3.UP * 0.3
+		check(ball._strikes(target, target.global_position + side * 6.0 + Vector3.UP * 0.3), "one through her side has")
+		ball.free()

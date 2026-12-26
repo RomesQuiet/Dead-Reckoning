@@ -110,22 +110,64 @@ func hostile() -> bool:
 	if entry.kind == "pirate":
 		if int(entry.id) == int(p.pirate_crew) or (entry.faction != "" and entry.faction in p.member_of):
 			return false
-		if "navy" in p.member_of and entry.nature != "adventurer":
-			return true  # a Marine is fair game for any pirate but a free spirit
-		return bool(entry.attacks)
-	if "navy" in p.member_of:
-		return false
+	quarrel = Quarrel.sea(_facts(p))
+	return not quarrel.is_empty()
+
+
+const Quarrel := preload("res://src/sim/quarrel.gd")
+const HAILING := 130.0  ## metres across which captains shout at each other
+var quarrel := {}  ## why they are after you: {why, grace, terms} (src/sim/quarrel.gd)
+
+
+## What they can see of you from there, and what has been heard of you in these waters.
+func _facts(p: Node3D) -> Dictionary:
+	var boat: Node3D = p._boat if p._boat else null
+	var f := {"kind": entry.kind, "nature": str(entry.get("nature", "")), "guns": int(_cls.guns), "your_guns": int(Order.ship(str(p.ship_class)).get("guns", 4)), "marine": "navy" in p.member_of, "shot": _you_shot,
+		"flag": bool(p.flag_up), "toll": int(Order.bribe(float(entry.power)) * 0.25), "corsair": false, "outlaw": false, "price": 0.0}
+	if boat and boat.get("cargo") is Dictionary:
+		f.load = boat.cargo.values().reduce(func(a: int, b: Variant) -> int: return a + int(b), 0)
 	var gen := _gen()
 	if gen == null:
-		return false
+		return f
 	var isl: String = gen.island_near(global_position)
+	if entry.kind == "pirate":
+		var i: int = gen.island_index(isl)
+		f.their_waters = i >= 0 and (int(entry.get("home", -1)) == i or (str(entry.faction) != "" and gen.ledger.get(gen.world.islands[i].get("id", "gen_%d" % i), {}).get("control", "") == entry.faction))
+		return f
 	var known: Dictionary = gen.known_at(isl)
-	var price := float(known.bounty.get("navy", 0.0))
-	if p.corsair and "corsair" in known.members:
-		return false  # they have heard you hold a letter
-	var in_crew: bool = int(p.pirate_crew) >= 0 and not gen.order.CrewInfo(int(p.pirate_crew)).get("corsair", false)
-	var pirate: bool = in_crew or p.flag_up and "own_flag" in known.members  # ADR-007: a flag they've heard of
-	return price >= float(gen.faction_config.patrol.bounty) or pirate and price > 0.0
+	f.price = float(known.bounty.get("navy", 0.0))
+	f.least = float(gen.faction_config.patrol.bounty)
+	f.corsair = p.corsair and "corsair" in known.members  # they have heard you hold a letter
+	f.outlaw = int(p.pirate_crew) >= 0 and not gen.order.CrewInfo(int(p.pirate_crew)).get("corsair", false) or p.flag_up and "own_flag" in known.members  # ADR-007: a flag they've heard of
+	return f
+
+
+## They have said what they want and wait for your answer.
+func waiting() -> bool:
+	return _engaged and not fighting() and not quarrel.get("terms", []).is_empty()
+
+
+## The talking is over.
+func fighting() -> bool:
+	return _engaged and (_you_shot or _warned > maxf(float(quarrel.get("grace", 0.0)), float(ShipTemper.get_(self, "warns", 0.0))))
+
+
+## What they want, shouted across once you can hear it.
+func _say_why(p: Node3D) -> void:
+	if _said_why or quarrel.is_empty():
+		return
+	_said_why = true
+	set_meta("nature_known", true)
+	var lines: Array = Quarrel.cfg().sea[quarrel.why].lines
+	var n := 0
+	for t: Array in quarrel.terms:
+		n = maxi(n, int(t[1]))
+	preload("res://src/view/speech.gd").over(self, str(lines[posmod(hash(key), lines.size())]).replace("{n}", str(n)).replace("{who}", str(entry.get("captain", {}).get("title", "the Marines"))), float(hit_radius()) * 0.6 + 4.0, 7.0)
+	if not quarrel.terms.is_empty():
+		get_node("/root/SaveGame").say(tr("They want something: answer them (E), get away, or fight."))
+
+
+var _said_why := false
 
 
 const ShipTemper := preload("res://src/view/ship_temper.gd")
@@ -182,11 +224,13 @@ func _physics_process(delta: float) -> void:
 	_escort(p, delta)
 	if boat and hostile():
 		var d := boat.global_position.distance_to(global_position)
-		if d < ENGAGE and not _had_enough:
+		var keen := 2.2 if entry.kind == "marine" else 1.0  # (the Marines come from further off for a wanted captain, and hold on longer: no patrol ship out of nowhere any more)
+		if d < ENGAGE * keen and not _had_enough:
 			if not _engaged:
 				_warned = 0.0
+				_said_why = false
 			_engaged = true
-		elif d > LOSE:
+		elif d > LOSE * keen:
 			_engaged = false
 	elif _engaged:
 		_engaged = false
@@ -203,8 +247,11 @@ func _physics_process(delta: float) -> void:
 			ShipTemper.shout(self, "pass", 240.0)  # (sailing by: a word across the water)
 		return
 	# Each captain fights in their own way: how close, how fast, and when it is enough (data/ship_tempers.json).
-	_warned += delta
-	ShipTemper.shout(self, "engage", 60.0)
+	if boat.global_position.distance_to(global_position) < HAILING:  # (the time to answer runs from when you can hear each other)
+		_warned += delta
+		_say_why(p)
+	if fighting():
+		ShipTemper.shout(self, "engage", 60.0)
 	var left := hull / max_hull
 	if left < float(ShipTemper.get_(self, "flees", 0.0)) and not disabled():
 		_had_enough = true
@@ -221,7 +268,7 @@ func _physics_process(delta: float) -> void:
 	var bears: bool = get_node("/root/Naval").sail_at(self, boat.global_position, CHASE_SPEED * float(_cls.speed), likes, _hit_r, delta)
 	global_position.y = WATER_Y
 	_fire_left -= delta
-	if bears and _fire_left <= 0.0 and int(_cls.guns) > 0 and (_warned > float(ShipTemper.get_(self, "warns", 0.0)) or _you_shot):
+	if bears and _fire_left <= 0.0 and int(_cls.guns) > 0 and fighting():
 		_fire_left = FIRE_EVERY * float(ShipTemper.get_(self, "every", 1.0))
 		ShipTemper.shout(self, "you_low" if beaten_you else "fire", 14.0)
 		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
@@ -249,6 +296,7 @@ func engaged() -> bool:
 ## Stops coming for you (paid off).
 func stand_down() -> void:
 	_engaged = false
+	_you_shot = false
 
 
 func _gun_damage() -> int:
@@ -301,6 +349,7 @@ func hit_radius() -> float:
 
 func hit(damage: int, by_player: bool) -> void:
 	hull -= damage
+	var was_after_you := hostile()
 	_you_shot = _you_shot or by_player
 	if by_player:
 		_had_enough = false
@@ -308,9 +357,10 @@ func hit(damage: int, by_player: bool) -> void:
 	if by_player and _player():
 		_player().bribed.erase(key)  # shoot at them and the deal is off
 	if by_player and not _beaten:
-		_engaged = hostile() or entry.kind == "pirate"  # you started it: pirates fight back whatever their nature
+		_engaged = was_after_you or entry.kind == "pirate"  # you started it: pirates fight back whatever their nature
 		if entry.kind == "marine" and not _engaged:
-			_engaged = true  # shooting at the Marines makes them fight
+			_engaged = true
+			quarrel = Quarrel.sea({"kind": "marine", "shot": true})  # shooting at the Marines makes them fight
 			var p := _player()
 			if p:
 				p.change_reputation("navy", -10.0)
@@ -372,7 +422,7 @@ func on_boarded() -> void:
 ## Alongside and not fighting: you can hail it (talk to its captain).
 func can_hail() -> bool:
 	var p := _player()
-	var may: bool = not _engaged or entry.kind == "marine" or (p != null and "navy" in p.member_of)  # (money talks)
+	var may: bool = not _engaged or waiting() or entry.kind == "marine" or (p != null and "navy" in p.member_of)  # (money talks)
 	return not disabled() and not _beaten and may
 
 

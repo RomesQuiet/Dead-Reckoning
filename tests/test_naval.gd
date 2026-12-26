@@ -223,17 +223,6 @@ func run() -> void:
 		rng.seed = k
 		naval.rob_passing(gen, world.clock.minutes, rng)
 	check(passing.robbed, "pirates take merchant ships passing their hideout, even when you're far away")
-	# The navy patrol has a hull now: sinking it is a serious crime.
-	var NavyPatrol := preload("res://src/view/navy_patrol.gd")
-	var navy := NavyPatrol.new()
-	navy.config = gen.faction_config.patrol
-	gen.add_child(navy)
-	navy.global_position = boat.global_position + Vector3(40, 0, 0)
-	navy.hit(110, true)
-	check(navy.can_board(), "a crippled navy ship can be boarded (its navy sailors fight you on deck)")
-	var rep0: float = player.reputation.get("navy", 0.0)
-	navy.hit(200, true)
-	check(player.reputation.get("navy", 0.0) <= rep0 - 40.0, "sink a navy ship: the navy won't forget it (reputation %+d)" % int(player.reputation.get("navy", 0.0) - rep0))
 
 
 func _merchant(id: String) -> Node3D:

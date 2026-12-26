@@ -191,6 +191,11 @@ func build_seed(seed: int) -> void:
 	add_child(masonry)
 	var air := preload("res://src/view/ambience_view.gd").new()
 	air.name = "Ambience"
+	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")]]:  # what makes one island unlike the next
+		var node: Node3D = extra[1].new()
+		node.name = extra[0]
+		node.gen = self
+		add_child(node)
 	add_child(air)
 	sky = SkyView.new()
 	sky.name = "Sky"
@@ -269,6 +274,7 @@ func _index_props(props: Array) -> Array:
 	if _half:
 		_half.free()
 		_half = null
+	_trades = {}
 	_prop_cells = {}
 	_built_cells = {}
 	_building = []
@@ -392,6 +398,27 @@ func ground_ready(x: float, z: float) -> bool:
 
 func prop_cells_built() -> int:
 	return _built_cells.size()
+
+
+## The trade of the town a house stands in: by its land, by the sea or not, and by its own dice.
+const TRADES_OF := {"tropical": ["weavers", "gardeners", "potters"], "temperate": ["woodcutters", "gardeners", "beekeepers", "herders"], "autumn": ["woodcutters", "beekeepers", "smiths"], "snowy": ["woodcutters", "herders", "smiths"], "desert": ["potters", "weavers"],
+	"volcanic": ["smiths", "potters"], "swamp": ["healers", "woodcutters"], "savanna": ["herders", "potters", "weavers"], "highland": ["herders", "smiths", "weavers"], "blossom": ["gardeners", "beekeepers", "weavers"], "badlands": ["smiths", "potters"], "jungle": ["healers", "gardeners", "woodcutters"]}
+var _trades := {}  ## town -> trade
+
+
+func _trade_of(body: Node3D, house_name: String) -> String:
+	var town := StreetProps.town_of(house_name)
+	if not _trades.has(town):
+		var at := body.position
+		var i := island_index(island_near(at)) if not world.is_empty() else -1
+		var fit: Array = TRADES_OF.get(str(world.islands[i].get("biome", "")), ["gardeners"]).duplicate() if i >= 0 else ["gardeners"]
+		if i >= 0 and terrain and terrain.terrain:
+			for k in 8:  # the sea in sight: they live from it
+				if terrain.terrain.height(at.x + cos(k * TAU / 8.0) * 130.0, at.z + sin(k * TAU / 8.0) * 130.0) < -0.4:
+					fit += ["fishers", "fishers", "fishers", "chandlers"]
+					break
+		_trades[town] = str(fit[posmod(hash(town + "/trade/" + str(World.world_seed)), fit.size())])
+	return _trades[town]
 
 
 func _exit_tree() -> void:

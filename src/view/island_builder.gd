@@ -119,10 +119,33 @@ func _lights(body: Node3D, p: Dictionary) -> void:
 	Props.lantern(body, at + Vector3(0, -0.02, 0.33))
 
 
+## What a town lives from, and what of it stands by its houses (2026-12-26, "so it feels unique everywhere").
+const TRADES := {"fishers": ["fish_rack", "net_rack", "fish_rack", "anchor", "net_rack"], "woodcutters": ["firewood", "firewood", "trough"], "herders": ["trough", "firewood", "laundry"], "beekeepers": ["hive", "flower_pots", "herb_rack"],
+	"potters": ["pot_stack", "pot_stack", "firewood"], "weavers": ["bolt_rack", "laundry", "laundry"], "smiths": ["coal_heap", "firewood", "coal_heap"], "gardeners": ["flower_pots", "flower_pots", "herb_rack", "laundry"], "chandlers": ["anchor", "net_rack", "bolt_rack"], "healers": ["herb_rack", "herb_rack", "flower_pots"]}
+
+
+## (world_gen.gd knows the land it stands on.)
+func _trade_of(_body: Node3D, house_name: String) -> String:
+	return str(TRADES.keys()[posmod(hash(StreetProps.town_of(house_name) + "/trade"), TRADES.size())])
+
+
 ## Barrels, crates and the like beside a house's front corners (data/assets.json "deco_house"), from its name: the
 ## same every time, no random draws (the world stays the same). Outside the walls, off the door.
 func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
+	var trade: Array = TRADES.get(_trade_of(body, house_name), [])
 	for side in [-1, 1]:
+		if not trade.is_empty() and posmod(hash([house_name, side, "trade"]), 100) < 58:  # what this town lives from stands by its houses
+			var what: String = trade[posmod(hash([house_name, side, "what"]), trade.size())]
+			var it := StaticBody3D.new()
+			it.name = "Deco_" + what
+			it.add_to_group("prop")
+			it.position = Vector3(side * (half.x + 0.75), 0.0, half.z - 1.35)
+			it.rotation.y = 0.0 if side > 0 else PI
+			body.add_child(it)
+			var model := PropMaker.make(what, posmod(hash([house_name, side, 3]), 1000))
+			it.add_child(model)
+			Assets.fit_collision(it, model)
+			continue
 		if posmod(hash([house_name, side]), 2) == 0:
 			Assets.place(body, "deco_house", hash([house_name, side, 1]), Vector3(side * (half.x + 0.8), 0.0, half.z - 0.8), float(posmod(hash([house_name, side, 2]), 360)) * 0.0174)
 
@@ -387,10 +410,22 @@ func _tower(p: Dictionary) -> void:
 	cyl.bottom_radius = p.radius
 	cyl.height = p.height
 	_mesh(body, cyl, Vector3(0, p.height / 2.0, 0), p.color, "Rock058")
-	var shape := CylinderShape3D.new()
-	shape.radius = p.radius
-	shape.height = p.height
-	_shape(body, shape, Vector3(0, p.height / 2.0, 0))
+	var taper := ConvexPolygonShape3D.new()  # as it is drawn: narrower at the top (the straight drum stood 1 m out in the air up there)
+	var ring := PackedVector3Array()
+	for k in 24:
+		var a := TAU * k / 24.0
+		ring.append(Vector3(cos(a), 0, sin(a)) * float(p.radius))
+		ring.append(Vector3(cos(a) * float(p.radius) * 0.8, p.height, sin(a) * float(p.radius) * 0.8))
+	taper.points = ring
+	_shape(body, taper, Vector3.ZERO)
+	var foot := CylinderShape3D.new()
+	foot.radius = float(p.radius) * 1.1
+	foot.height = 1.0
+	_shape(body, foot, Vector3(0, 0.5, 0))
+	var gallery := CylinderShape3D.new()
+	gallery.radius = float(p.radius) * 1.05
+	gallery.height = 0.5
+	_shape(body, gallery, Vector3(0, float(p.height) - 0.6, 0))
 	var top := CylinderMesh.new()
 	top.top_radius = 0.1
 	top.bottom_radius = p.radius
@@ -444,6 +479,10 @@ func _bench(p: Dictionary) -> void:
 		_box(body, Vector3(0.07, 0.52, 0.06), Vector3(x, 0.74, -0.25), "#5c4430", false, "Wood")
 	if not other:
 		_box(body, Vector3(1.6, 0.06, 0.05), Vector3(0, 0.16, -0.01), "#5c4430", false, "Wood")
+	if other:  # as it is drawn, back and all
+		preload("res://src/view/assets.gd").fit_collision(body, body.get_child(body.get_child_count() - 1))
+	else:
+		_shape(body, _box_shape(Vector3(1.9, 0.5, 0.1)), Vector3(0, 0.72, -0.235))
 	var low := _box_shape(Vector3(1.9, 0.5, 0.46))
 	_shape(body, low, Vector3(0, 0.25, 0))
 	body.add_to_group("prop")
@@ -473,6 +512,7 @@ func _boat_sign(body: Node3D, width: float, length: float) -> void:
 	sign.set_meta("kind", "boatshop")
 	sign.set_meta("dock", String(body.name))
 	_box(sign, Vector3(0.1, 1.2, 0.1), Vector3(0, 0.6, 0), "#5c3a1e", false)
+	_shape(body, _box_shape(Vector3(0.12, 1.75, 0.9)), sign.position + Vector3(0, 0.87, 0))
 	var board := MeshInstance3D.new()
 	board.name = "Board"
 	var slab := BoxMesh.new()
@@ -613,6 +653,11 @@ func _pole(parent: Node3D, at: Vector3, h: float, key: String) -> Node3D:
 	holder.set_meta("flag_key", key)
 	parent.add_child(holder)
 	_mesh(holder, pole, Vector3(0, h / 2.0, 0), "#e8e8e8")
+	if parent is CollisionObject3D:
+		var stick := CylinderShape3D.new()
+		stick.radius = 0.13
+		stick.height = h
+		_shape(parent, stick, at + Vector3(0, h / 2.0, 0))
 	return holder
 
 

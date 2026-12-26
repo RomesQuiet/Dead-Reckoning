@@ -84,6 +84,8 @@ func open_picker() -> void:
 	if player == null or SaveGame.dying or player.is_busy():
 		return
 	var candidates: Array = player.talk_candidates()
+	if preload("res://src/view/quarrels.gd").give_in(player):  # (in a fight T is a way out of it)
+		return
 	if candidates.is_empty():
 		SaveGame.say(tr("Nobody close enough to talk to."))
 		return

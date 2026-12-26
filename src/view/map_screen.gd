@@ -651,6 +651,13 @@ func _draw_sites(font: Font, r: Rect2, scale: float) -> void:
 	var gen := _gen()
 	if gen == null:
 		return
+	var me := get_tree().get_first_node_in_group("player")
+	if view.mpp < 22.0 and me and me.get("found_places") != null:  # landmarks you have found
+		for f: Array in me.found_places:
+			var spot := _to_screen(Vector2(f[1], f[2]))
+			if r.has_point(spot):
+				_c.draw_colored_polygon(PackedVector2Array([spot + Vector2(0, -5), spot + Vector2(4.5, 3), spot + Vector2(-4.5, 3)]), Color(0.36, 0.24, 0.12, w))
+				_ask(font, tr(str(f[0])), spot + Vector2(7, 4), 11, Color(1, 1, 1, w), 34.0)
 	for isl: Dictionary in gen.world.islands:
 		var seen := _visited_island(isl.name)
 		if seen and view.mpp < 30.0 and isl.has("dock"):  # every dock sells boats

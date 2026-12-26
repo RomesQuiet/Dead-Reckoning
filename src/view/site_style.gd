@@ -95,7 +95,7 @@ static func lamp_post(b: Node3D, body: Node3D, at: Vector3, arm: Vector3, high :
 	if preload("res://src/view/street_props.gd").lamp_post(body, at, arm, high):
 		Props.lantern(body, at + arm * 0.86 + Vector3(0, high - 0.17, 0))
 		return
-	b._box(body, Vector3(0.11, high, 0.11), at + Vector3(0, high / 2.0, 0), WOOD, false, "Wood")
+	b._box(body, Vector3(0.11, high, 0.11), at + Vector3(0, high / 2.0, 0), WOOD, true, "Wood")
 	b._box(body, Vector3(0.17, 0.12, 0.17), at + Vector3(0, 0.06, 0), WOOD, false, "Wood")
 	b._box(body, Vector3(maxf(absf(arm.x), 0.07), 0.07, maxf(absf(arm.z), 0.07)), at + arm / 2.0 + Vector3(0, high - 0.12, 0), WOOD, false, "Wood")
 	Props.lantern(body, at + arm * 0.86 + Vector3(0, high - 0.17, 0))
@@ -129,11 +129,11 @@ static func wall(b: Node3D, body: Node3D, length: float, height: float, thick: f
 		var z := -length / 2.0 + (i + 0.5) * length / teeth
 		for side in [-1.0, 1.0]:
 			b._box(body, Vector3(0.3, 0.55, 0.8), Vector3(side * thick / 2.0, height + 0.65, z), "#d6d0c2", false, "Plaster007")
-	b._box(body, Vector3(thick + 0.35, 0.7, length), Vector3(0, 0.1, 0), STONE, false, "Rock058")
+	b._box(body, Vector3(thick + 0.35, 0.7, length), Vector3(0, 0.1, 0), STONE, true, "Rock058")
 	for i in range(1, maxi(int(length / 6.0), 1)):
 		var z := -length / 2.0 + i * length / maxi(int(length / 6.0), 1)
 		for side in [-1.0, 1.0]:
-			b._box(body, Vector3(0.45, height * 0.75, 0.8), Vector3(side * (thick / 2.0 + 0.2), height * 0.375 - 0.2, z), STONE, false, "Rock058")
+			b._box(body, Vector3(0.45, height * 0.75, 0.8), Vector3(side * (thick / 2.0 + 0.2), height * 0.375 - 0.2, z), STONE, true, "Rock058")
 
 
 ## What marks a building as the Marines': a blue band, pillars and a lintel at the door, two long banners.
@@ -179,6 +179,12 @@ static func yard(b: Node3D, body: Node3D) -> void:
 	for i in 18:  # timber: as much as the island has in store (shipyard.gd hides the rest)
 		b._box(body, Vector3(0.35, 0.3, 5.0), Vector3(-10.0 + 0.4 * (i % 6) + 0.1 * (i / 6 % 2), 0.15 + 0.31 * (i / 6), 3.0), PLANK if i % 2 == 0 else WOOD, false, "Planks037A")
 		(body.get_child(body.get_child_count() - 1) as Node3D).name = "Log%d" % i
+	var pile := CollisionShape3D.new()  # (as high as the pile is: shipyard.gd)
+	pile.name = "Timber"
+	pile.shape = BoxShape3D.new()
+	pile.shape.size = Vector3(2.45, 0.93, 5.0)
+	pile.position = Vector3(-8.95, 0.465, 3.0)
+	body.add_child(pile)
 	for spot: Array in [[Vector3(-7.6, 0, 3.0), PI / 2.0], [Vector3(9.0, 0, -4.4), 0.0], [Vector3(5.6, 0, 4.0), -PI / 2.0], [Vector3(-5.6, 0, 0.0), PI / 2.0], [Vector3(5.6, 0, -3.0), -PI / 2.0]]:  # where the shipwrights stand
 		b._spot(body, "yard", spot[0], spot[1])
 	b._box(body, Vector3(0.4, 5.5, 0.4), Vector3(9.4, 2.75, 5.0), WOOD, true, "Planks037A")  # the crane
@@ -191,6 +197,10 @@ static func yard(b: Node3D, body: Node3D) -> void:
 		barrel.bottom_radius = 0.38
 		barrel.height = 1.0
 		b._mesh(body, barrel, Vector3(8.4 + 0.85 * k, 0.5, 0.6), PLANK, "Planks037A")
+		var drum := CylinderShape3D.new()
+		drum.radius = 0.38
+		drum.height = 1.0
+		b._shape(body, drum, Vector3(8.4 + 0.85 * k, 0.5, 0.6))
 
 
 ## Inside the ground floor: a hearth with firewood, shelves of crockery, a laid table, a rug, curtains, a sideboard and
@@ -365,6 +375,9 @@ static var _fall_mat: ShaderMaterial = null
 
 static func fountain(body: Node3D, kind: String, town: String) -> float:
 	var f: Dictionary = preload("res://src/view/street_props.gd").fountain(body, kind, town)
+	var built := body.get_node_or_null("Fountain") as MeshInstance3D
+	if built:  # what stands in the basin stops you too
+		preload("res://src/view/assets.gd").fit_collision(body, built)
 	body.add_to_group("sound_spot")  # (soundscape.gd: you hear it run)
 	body.set_meta("sound", "river" if kind in ["spouts", "tiers", "obelisk", "star", "basin"] else "still")
 	for q: Array in f.get("pools", []):

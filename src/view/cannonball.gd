@@ -42,7 +42,7 @@ func _physics_process(delta: float) -> void:
 	for h in get_tree().get_nodes_in_group("hull"):  # untyped: a ship sunk this frame may be in the list, freed
 		if not is_instance_valid(h) or h.is_queued_for_deletion() or h == shooter:
 			continue
-		if h.global_position.distance_to(global_position) < h.hit_radius() + 30.0 and ShipModel.hits(h, global_position):
+		if h.global_position.distance_to(global_position) < h.hit_radius() + 30.0 and _strikes(h, before):
 			h.hit(damage, by_player)
 			preload("res://src/view/sfx.gd").play(global_position, "crash")
 			_shot_effect(h)
@@ -56,6 +56,21 @@ func _physics_process(delta: float) -> void:
 		if global_position.y < -1.0:
 			load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, -0.4, global_position.z), 0.9)
 		queue_free()  # a splash: missed
+
+
+## Does the ball's way through this step meet her planks? (2026-12-26: an outline fatter and taller than she is was used: a ball
+## burst in the air before a small boat in 7 shots of 10.) A ship without a body of her own: the outline.
+func _strikes(ship: Node3D, before: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(before, global_position, 0xffff)
+	for tries in 4:
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty():
+			break
+		if hit.collider == ship or ship.is_ancestor_of(hit.collider):
+			global_position = hit.position
+			return true
+		q.exclude = q.exclude + [hit.rid]
+	return not ship is CollisionObject3D and ship.find_children("*", "CollisionObject3D", true, false).is_empty() and ShipModel.hits(ship, global_position)
 
 
 const BLAST := 3.0  ## metres round the impact that hurt

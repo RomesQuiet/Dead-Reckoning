@@ -305,6 +305,12 @@ func _place(player: Node) -> String:
 	var map := get_tree().get_first_node_in_group("map_screen")
 	if map != null:
 		var id: String = Atlas.place_at(map.places, Vector2(player.global_position.x, player.global_position.z))
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		var view: Node = gen.get_node_or_null("Places") if gen else null
+		if view and id != "":  # a landmark you have found and stand at
+			var spot: Dictionary = view.near(player.global_position)
+			if not spot.is_empty() and spot.id in player.places:
+				return tr(spot.name)
 		if id != "" and id in World.visited:
 			return Atlas.by_id(map.places, id).name
 		if id == "":

@@ -288,4 +288,5 @@ static func lamp_post(body: Node3D, at: Vector3, arm: Vector3, high: float) -> b
 			m.box("dark", Vector3(0, 2.28, 0.17), Vector3(0.06, 0.42, 0.06), Basis(Vector3.RIGHT, 0.78))), "Post")
 	post.position = at
 	post.rotation.y = atan2(arm.x, arm.z)
+	preload("res://src/view/assets.gd").fit_collision(body, post)
 	return true

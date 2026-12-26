@@ -205,6 +205,15 @@ public partial class OrderBridge : RefCounted
     }
 
     /// <summary>What a beaten crew had: {coins, hold: {good: units}}. It is yours now, and gone from them.</summary>
+    public void GivePurse(int crew, double coins, string good, double units)
+    {
+        var c = _o.CrewById(crew);
+        if (c == null) return;
+        c.Coins = System.Math.Max(c.Coins, 0.0) + coins;
+        if (good != "" && units > 0) c.Hold[good] = c.Hold.GetValueOrDefault(good) + units;
+        _drawLast = null;
+    }
+
     public Dictionary TakePurse(int crew)
     {
         var c = _o.CrewById(crew);

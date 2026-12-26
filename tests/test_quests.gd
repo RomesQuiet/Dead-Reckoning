@@ -72,7 +72,7 @@ func run() -> void:
 	check(hunted, "bounty hunters come for a known head")
 	var party: Dictionary = raids.parties.values().filter(func(p: Dictionary) -> bool: return p.task == "hunt")[0] if hunted else {}
 	if hunted:
-		check(party.bodies.all(func(n: Node) -> bool: return not n.has_meta("pirate_of") and n.power >= QW.hunter_power(6000.0) - 0.01), "they're hunters, as strong as the head is big")
+		check(party.bodies.all(func(n: Node) -> bool: return int(n.get_meta("pirate_of", -1)) >= 0 and str(n.get_meta("wants").why) == "bounty"), "they are a real crew (%s), and say what they want" % str(gen.order.CrewInfo(int(party.bodies[0].get_meta("pirate_of"))).get("name", "?")))
 		raids.fight(player)
 		check(party.bodies.all(func(n: Node) -> bool: return n.hunts), "and they go for you")
 
