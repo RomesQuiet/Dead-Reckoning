@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-26 (developer): "review combat on land and on sea....specially the reasons why they start. Check prop and ship hitboxes too, and add way more details to the world, to it feels unique everywhere."** ✅ 1.8.0-alpha: ADR-011 (reasons, answers, giving in), hitboxes compared by probe and fixed, landmarks with a history per island, town trades, birds. Not play-tested.
+
 - **2026-12-26 (developer): "work on the performance, and enhance the sound by a lot too."** ✅ 1.7.0-alpha: 150 sounds of our own, a soundscape that follows the place (wind, surf, rivers, streets, work, birds, bell, ships), steps by ground, rooms that echo, muffled under water (`docs/reports/2026-12-26_sound.md`). Not judged by ear yet.
 
 - **2026-12-25 (developer): "improve performance and graphic quality a lot. Define a realistic and coherent style. Give less lowpoly art. Improve and create new dynamic animations for the people. Create a character costumization. And improve the NPC behaviour so it looks a lot less like NPC."** ✅ built as 1.3.0-alpha (ROADMAP "Realism pass", docs/STYLE.md, docs/reports/2026-12-25_realism.md), waiting for his play-test.

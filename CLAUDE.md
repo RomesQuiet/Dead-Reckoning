@@ -344,3 +344,11 @@ These .md files are the project's memory across sessions and devices. At the end
 - Channels World (muffled under water, echo in a room), Music, Interface; Settings "Sounds of the world" = `world_volume`.
 - Claude cannot listen: `tests/probe_sound.gd` records places to .wav and prints how loud they are. Test: test_sound.
 - `water_sim` asks the ground about new cells only on worker threads; walking along water costs a fifth of what it did. Probe: `tests/probe_walk.gd` (a walk through the biggest town, slow calls by script).
+
+## Reasons, hitboxes, places (1.8.0-alpha, 2026-12-26; ADR-011; report docs/reports/2026-12-26_reasons_and_places.md)
+- **Why fights start:** `src/sim/quarrel.gd` (pure) + `src/view/quarrels.gd` + words `data/quarrels.json`. Before `attack_player` a person goes through `Quarrels.before` (action "warn": they say it and wait). An attacker of a new kind sets meta `wants` {why, coins, nature}. Settled = meta `let_be` (ms), refused = `refused`; `struck` ends the talking. Ships: `order_ship._facts` -> `quarrel`, `waiting()` / `fighting()`; answers in `errands._sea_terms`. `navy_patrol.gd` is gone. Tests that need somebody to attack at once: set meta `refused`.
+- **Hitboxes:** `tests/probe_hitboxes.gd` compares what is drawn with what is solid (ghost / air / off); scanned props read as "air" headless. Cannonballs hit by a ray against the ship's own body (`cannonball._strikes`), not an outline. Meshes made in code: `Assets.fit_collision(body, mesh node)`.
+- **Places:** `src/sim/places.gd` (pure, from the island's seed: each island has a history), `place_maker.gd` (29 kinds; runs on worker threads, never cached: each from its own seed), `places_view.gd` (node `Generated/Places`), texts `data/places.json`. A new kind = a function in place_maker + an entry in `kinds` + in a history. `player.places / found_places` (saved, on the map). Test: test_places.
+- **Town trades:** `island_builder.TRADES`, chosen by `world_gen._trade_of` (land, sea in sight, the town's dice); the things are place_maker functions listed in `prop_maker.TRADE_KINDS`.
+- **Birds:** `birds_view.gd` + `birds.gdshader`: a flock flies in its shader, the script only decides which kind is where.
+- **Looking without the graphics card:** `docs/screenshots/2026-12-26/v180_cpu_*` were drawn by Blender on the processor from the arrays `PlaceMaker.work` returns.
