@@ -74,6 +74,9 @@ func _finish() -> void:
 	var llm := get_node_or_null("/root/Llm")
 	if llm and DisplayServer.get_name() != "headless":  # the AI now: it fits itself round the memory the world uses
 		llm.start()
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.population and DisplayServer.get_name() != "headless":
+		gen.population.Tidy()
 	var loading := get_node_or_null("/root/Loading")
 	if loading:
 		loading.done()
@@ -119,7 +122,8 @@ static func _materials_of(g: GeometryInstance3D) -> Array[Material]:
 
 static func _shader_files() -> Array[Material]:
 	var out: Array[Material] = []
-	for f: String in DirAccess.get_files_at("res://src/view"):
+	var files: Array = Array(DirAccess.get_files_at("res://src/view")) + Array(DirAccess.get_files_at("res://src/view/people")).map(func(f: String) -> String: return "people/" + f)
+	for f: String in files:
 		if not f.ends_with(".gdshader"):
 			continue
 		var sh: Shader = load("res://src/view/" + f)

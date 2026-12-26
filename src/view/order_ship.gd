@@ -70,8 +70,6 @@ func _ready() -> void:
 	ShipModel.fit(shape, self)
 	_tag = HeadTag.on(self, 400.0)
 	_label = _tag.label
-	var stern := length * 0.42
-	preload("res://src/view/sky.gd").pane(self, Vector3(0.6, 0.8, 0.6), Vector3(0, 4.0, stern), true)  # a stern lantern
 	_place(true)
 
 

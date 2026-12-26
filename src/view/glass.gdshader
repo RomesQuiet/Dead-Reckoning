@@ -20,12 +20,12 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wp = VERTEX + mod(MODEL_MATRIX[3].xyz, 16.0);  // (small exact numbers)
 }
 
 void fragment() {
 	vec2 q = vec2(wp.x + wp.z, wp.y) * 9.0;
-	vec2 bend = vec2(vnoise(q) - 0.5, vnoise(q + 17.3) - 0.5) * waves;
+	vec2 bend = vec2(vnoise(q) - 0.5, vnoise(q + 17.3) - 0.5) * waves * min(1.0, 1.6 / max(length(VERTEX), 0.1));  // (a bend in the glass looks smaller the further off it is)
 	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	vec3 behind = textureLod(screen, SCREEN_UV + bend * facing, 0.0).rgb;
 	float fres = pow(1.0 - facing, 5.0) * 0.96 + 0.04;

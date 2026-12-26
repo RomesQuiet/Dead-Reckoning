@@ -213,7 +213,9 @@ static func background_stats(config: Dictionary, info: Dictionary) -> Dictionary
 
 ## After work people walk part of the way home and linger there (a visible evening walk between work and home).
 static func _promenade(home: Array, work: Array) -> Array:
-	return [lerpf(float(work[0]), float(home[0]), 0.6), lerpf(float(work[1]), float(home[1]), 0.6)]
+	var way := Vector2(home[0], home[1]) - Vector2(work[0], work[1])
+	var share := minf(0.6, 60.0 / maxf(way.length(), 1.0))  # (some live in the next village: not half a day's march)
+	return [float(work[0]) + way.x * share, float(work[1]) + way.y * share]
 
 
 ## How many people live in `homes` houses: a household of per_house people each (at least people[0] if set).
@@ -508,8 +510,10 @@ static func _square(rng: RandomNumberGenerator, town: Vector2, y: float, kind: D
 	var n := mini(rng.randi_range(kind.stalls[0], kind.stalls[1]), 1 + houses / 5)  # a village's square: a stall or two
 	for k in n:
 		var p: Vector2 = town + Vector2.from_angle(TAU * k / maxf(n, 1) + 0.6) * sq * 0.68
+		if p.distance_to(well) < 6.0:  # (in a small square the first stall stood in the fountain)
+			p = well + (p - well).normalized() * 6.0
 		out.append({"type": "stall", "name": "GenStall%s_%d" % [tag, k], "pos": [p.x, p.y], "y": y, "size": [3.2, 2.4, 2.0],
-			"rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y)), "color": "#9c7b5b", "roof": ["#c0392b", "#e0b040", "#2980b9", "#ecf0f1"][rng.randi() % 4]})
+			"rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y)), "color": "#9c7b5b", "roof": ["#8e4a3c", "#ab8c50", "#4f6b7a", "#d3c8b2"][rng.randi() % 4]})
 	for k in 4:  # benches round the square, facing the middle
 		var p: Vector2 = town + Vector2.from_angle(TAU * k / 4.0 + 0.6 + TAU / 8.0) * sq * 0.84
 		out.append({"type": "bench", "name": "GenBench%s_%d" % [tag, k], "pos": [p.x, p.y], "y": y, "rot": rad_to_deg(atan2(town.x - p.x, town.y - p.y))})
@@ -535,8 +539,8 @@ static func _wharves(island: Dictionary, dock_length: float, tag: int, props: Ar
 		var inland := ground.height(coast.x - dir.x * 10.0, coast.y - dir.y * 10.0)
 		if taken.any(func(o: Vector2) -> bool: return o.distance_to(coast) < 250.0) or inland > 5.0 or inland < 0.3:
 			continue
-		if ground.height(coast.x + dir.x * 30.0, coast.y + dir.y * 30.0) > -0.5 or ground.height(coast.x + dir.x * 90.0, coast.y + dir.y * 90.0) > -0.5:
-			continue  # (a pool or a creek, not the open sea)
+		if [30.0, dock_length, 90.0].any(func(d: float) -> bool: return ground.height(coast.x + dir.x * d, coast.y + dir.y * d) > -0.5):
+			continue  # (a pool or a creek, not the open sea; or a dock that would end on a sandbar)
 		taken.append(coast)
 		var from := coast - dir * 4.0
 		var to := coast + dir * dock_length

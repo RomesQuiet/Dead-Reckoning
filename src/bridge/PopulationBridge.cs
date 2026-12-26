@@ -130,6 +130,16 @@ public partial class PopulationBridge : RefCounted
 
     public void Finish() => _pop.Finish();
 
+    /// <summary>One thorough clean-up of .NET's memory, for the end of a loading screen: what building a world leaves behind
+    /// otherwise stops the game three or four times for 40-70 ms in the first seconds of play (measured 2026-12-26).</summary>
+    public void Tidy()
+    {
+        _pop.Finish();
+        System.GC.Collect(2, System.GCCollectionMode.Forced, true, true);
+        System.GC.WaitForPendingFinalizers();
+        System.GC.Collect(2, System.GCCollectionMode.Forced, true, false);
+    }
+
     /// <summary>{island: {job: share}}: the job mix after the last tick (the markets make goods from it).</summary>
     public Dictionary Shares()
     {
@@ -155,13 +165,16 @@ public partial class PopulationBridge : RefCounted
     }
 
     /// <summary>Awake people without a body near (x, z): [row index].</summary>
-    public Array Nearby(double x, double z, double radius, int max)
+    public Array Nearby(double x, double z, double radius, int max, double apart, Vector2[] taken)
     {
         var out_ = new Array();
         if (_pop.Busy)
             return out_;
-        foreach (var p in _pop.Nearby(x, z, radius, max))
-            out_.Add(p.Row);
+        foreach (var p in _pop.Nearby(x, z, radius, max, apart, taken.Select(t => ((double)t.X, (double)t.Y)).ToList()))
+        {
+            var (px, pz) = Sim.Population.Where(p);
+            out_.Add(new Array { p.Row, new Vector2((float)px, (float)pz) });
+        }
         return out_;
     }
 

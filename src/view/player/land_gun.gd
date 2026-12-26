@@ -60,6 +60,7 @@ func tick() -> bool:
 	p.velocity = Vector3.ZERO
 	p._face(post.global_basis.z, 1.0)
 	if p._rig:
+		p._rig.move(Vector3.ZERO, p._model.global_rotation.y)
 		p._rig.loop("Unarmed_Idle")
 	_arc.show_arc(shot)
 	if Input.is_action_just_pressed("attack"):

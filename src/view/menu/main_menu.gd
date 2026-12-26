@@ -67,6 +67,7 @@ func new_game() -> void:
 	SaveGame.new_game()
 	if is_instance_valid(_name_edit):
 		SaveGame.pending_name = _name_edit.text
+	SaveGame.pending_look = Looks.to_save(_look) if not _look.is_empty() else {}
 	Loading.step("Charting the islands", 0.0)  # up before the long build starts
 	get_tree().change_scene_to_file(GAME)
 
@@ -105,9 +106,47 @@ func _show_new_world() -> void:
 	_name_edit.placeholder_text = PirateName.DEFAULT
 	_name_edit.custom_minimum_size = Vector2(220, 0)
 	row.add_child(_name_edit)
+	if SaveGame.pending_name != "":
+		_name_edit.text = SaveGame.pending_name
+	var looks := HBoxContainer.new()
+	v.add_child(looks)
+	var looks_label := Label.new()
+	looks_label.text = tr("Your looks")
+	looks_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	looks.add_child(looks_label)
+	var change := MenuUI.button(looks, tr("Choose your body, face and clothes"), _show_looks)
+	change.name = "ChooseLooks"
+	change.custom_minimum_size = Vector2(220, 0)
 	MenuUI.world_rows(v, tr, false)
 	MenuUI.button(page, tr("Start"), new_game).grab_focus.call_deferred()
 	MenuUI.button(page, tr("Back"), _build)
+
+
+const Looks := preload("res://src/view/people/looks.gd")
+var _look: Dictionary = {}  ## what you made of yourself ({} = the usual newcomer)
+
+
+## The character maker (looks_screen.gd), and back to the new world page.
+func _show_looks() -> void:
+	if is_instance_valid(_name_edit):
+		SaveGame.pending_name = _name_edit.text
+	if is_instance_valid(_settings):
+		_settings.queue_free()
+	_settings = Control.new()
+	_settings.name = "Looks"
+	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_settings)
+	var screen: Control = load("res://src/view/menu/looks_screen.gd").new()
+	screen.name = "Screen"
+	_settings.add_child(screen)
+	screen.open(_look if not _look.is_empty() else Looks.yours(), "Done")
+	screen.done.connect(func(look: Dictionary) -> void:
+		_look = look
+		_settings.queue_free()
+		_show_new_world())
+	screen.cancelled.connect(func() -> void:
+		_settings.queue_free()
+		_show_new_world())
 
 
 func continue_game() -> void:

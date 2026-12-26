@@ -1,14 +1,16 @@
 extends Node3D
 ## Thick grass (and a few wild flowers) on the ground round you (2026-12-10, developer: "add grass"). Looks only:
-## no collision, nothing saved. Cells of CELL x CELL metres, built nearest first (one a frame), freed when far.
+## no collision, nothing saved. Cells of CELL x CELL metres, built nearest first, freed when far. A cell's blades are worked
+## out on a background thread (2026-12-25: 20 ms a cell on the game's own thread was the stutter you felt while walking);
+## the game's thread only hands the finished list to the graphics card.
 ## The same cell always grows the same blades. Nothing grows through houses, streets, stalls or docks.
 
 const CELL := 16.0
 const RADIUS := 56.0  ## at the "normal" effects setting (Settings "effects" scales it)
-const SPACING := 0.62  ## metres between tufts
+const SPACING := 0.40  ## metres between tufts
 const STEP := 1.6  ## ground sampled every 2 terrain_view.STEP (0.8): roots within a few cm of the ground, a quarter of the asks
 const ALPINE := 1.35  ## flat ground grows grass up to this many times the rock line (alpine meadows; cliffs stay bare)
-const FULL_TUFTS := 24.0  ## metres: full tufts nearer than this, four-blade ones beyond (art pass speed-up)
+const FULL_TUFTS := 26.0  ## metres: three crossed pictures nearer than this, two and every other tuft beyond
 const FAR_CELL := 32.0
 const FAR_RADIUS := 210.0  ## the far ring of cheap clumps (art pass 2026-12-14: no bare ground where the blades stop)
 const FAR_SPACING := 1.9
@@ -38,16 +40,17 @@ func setup(view: Node3D, props: Array) -> void:
 	terrain_view = view
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
-	var blades: Texture2D = load("res://assets/textures/baked/blades.png")
-	_material.set_shader_parameter("blade_tex", blades)
+	# photographs of real grass clumps and wild flowers, 4 x 2 to a picture (2026-12-25, tools/props/branches.py)
+	_material.set_shader_parameter("blade_tex", load("res://assets/textures/baked/tufts.png"))
 	_far_mat = _material.duplicate()
 	_far_mat.set_shader_parameter("far", 1.0)
-	_flower_mat = ShaderMaterial.new()
-	_flower_mat.shader = preload("res://src/view/flower.gdshader")
-	_tuft = _tuft_mesh(10, 0.42, 0.055, 0.22)
-	_tuft_lite = _tuft_mesh(4, 0.42, 0.075, 0.22)  # (LOD: the same tuft from FULL_TUFTS out, fewer and wider blades)
+	_flower_mat = _material.duplicate()
+	_flower_mat.set_shader_parameter("blade_tex", load("res://assets/textures/baked/wildflowers.png"))
+	_flower_mat.set_shader_parameter("own_colour", 1.0)
+	_tuft = _cards(3, 0.30, 0.45)
+	_tuft_lite = _cards(2, 0.36, 0.47)
 	_far_mesh = _clump_mesh()
-	_flower = _flower_mesh()
+	_flower = _cards(2, 0.21, 0.42)
 	for p: Dictionary in props:
 		if p.type in ["house", "stall"]:
 			var size: Array = p.size
@@ -108,10 +111,91 @@ func _process(delta: float) -> void:
 		_far_mat.set_shader_parameter("fade_end", far_radius)
 		_scan(here)
 		_scan_far(here)
-	if not _wanted.is_empty():
-		grow(_wanted.pop_front())
-	elif not _far_wanted.is_empty():
-		grow_far(_far_wanted.pop_front())
+	_collect(here)
+	while _tasks.size() < WORKERS and not (_wanted.is_empty() and _far_wanted.is_empty()):
+		var far := _wanted.is_empty()
+		var key: Vector2i = _far_wanted.pop_front() if far else _wanted.pop_front()
+		if _tasks.has([key, far]):
+			continue
+		if _nbytes.is_empty():
+			_earth(Vector2.ZERO)  # (the noise is unpacked here, not by two threads at once)
+		var made := {}
+		_tasks[[key, far]] = [WorkerThreadPool.add_task(func() -> void: made.merge(_far_work(key) if far else _work(key)), false, "grass"), made]
+
+
+const WORKERS := 2
+var _tasks := {}  ## [cell, far ring?] -> [task, what it works out]
+
+
+## Plants what the background threads have finished (one cell a frame), unless you are already gone from there.
+func _collect(here: Vector2) -> void:
+	for k: Array in _tasks:
+		if WorkerThreadPool.is_task_completed(_tasks[k][0]):
+			WorkerThreadPool.wait_for_task_completion(_tasks[k][0])
+			var made: Dictionary = _tasks[k][1]
+			_tasks.erase(k)
+			var key: Vector2i = k[0]
+			if k[1]:
+				if not _far_cells.has(key) and _far_centre(key).distance_to(here) <= far_radius + FAR_CELL:
+					_plant(_far_cells, "FarGrass", key, FAR_CELL, made)
+			elif not _cells.has(key) and _centre(key).distance_to(here) <= radius + CELL:
+				_plant(_cells, "Grass", key, CELL, made)
+			return
+
+
+func _exit_tree() -> void:
+	for k: Array in _tasks:
+		WorkerThreadPool.wait_for_task_completion(_tasks[k][0])
+	_tasks.clear()
+
+
+## The worked-out cell becomes a node: one MultiMesh for each list in it.
+func _plant(cells: Dictionary, title: String, key: Vector2i, cell: float, made: Dictionary) -> int:
+	var holder := Node3D.new()
+	holder.name = "%s_%d_%d" % [title, key.x, key.y]
+	add_child(holder)
+	cells[key] = holder
+	var origin := Vector2(key.x, key.y) * cell
+	if made.has("tufts"):
+		_add(holder, _tuft, made.tufts, origin, _material, 0.0, FULL_TUFTS)  # full tufts near you
+		_add(holder, _tuft_lite, made.lite, origin, _material, FULL_TUFTS - 3.0, 0.0)
+		_add(holder, _flower, made.flowers, origin, _flower_mat)
+	if made.has("far"):
+		_add(holder, _far_mesh, made.far, origin, _far_mat)
+	return int(made.get("count", 0))
+
+
+## A list for the graphics card (12 numbers of place, 4 of colour for each).
+class Beds:
+	var data := PackedFloat32Array()
+	var n := 0
+
+	func _init(most: int) -> void:
+		data.resize(most * 16)
+
+	func put(yaw: float, wide: float, tall: float, at: Vector3, r: float, g: float, b: float, a: float) -> void:
+		var i := n * 16
+		if i >= data.size():
+			return
+		var c := cos(yaw)
+		var s := sin(yaw)
+		data[i] = c * wide
+		data[i + 2] = s * wide
+		data[i + 3] = at.x
+		data[i + 5] = tall
+		data[i + 7] = at.y
+		data[i + 8] = -s * wide
+		data[i + 10] = c * wide
+		data[i + 11] = at.z
+		data[i + 12] = r
+		data[i + 13] = g
+		data[i + 14] = b
+		data[i + 15] = a
+		n += 1
+
+	func done() -> PackedFloat32Array:
+		data.resize(n * 16)
+		return data
 
 
 func _scan(here: Vector2) -> void:
@@ -138,10 +222,11 @@ func _centre(key: Vector2i) -> Vector2:
 func grow(key: Vector2i) -> int:
 	if _cells.has(key):
 		return 0
-	var holder := Node3D.new()
-	holder.name = "Grass_%d_%d" % [key.x, key.y]
-	add_child(holder)
-	_cells[key] = holder
+	return _plant(_cells, "Grass", key, CELL, _work(key))
+
+
+## What grows in a cell. Runs on a background thread: reads the ground and the world's plan, touches no node.
+func _work(key: Vector2i) -> Dictionary:
 	var terrain: RefCounted = terrain_view.terrain
 	var origin := Vector2(key.x, key.y) * CELL
 	var mid := _centre(key)
@@ -152,20 +237,23 @@ func grow(key: Vector2i) -> int:
 			island = i
 			break
 	if island == -1:
-		return 0
+		return {}
 	var biome: Dictionary = terrain_view._biomes[island]
 	var low: Color = biome.colors.low
+	var high: Color = biome.colors.high
+	var rock_from := maxf(float(biome.rock_above), 0.01)
 	var green: float = 1.0 if biome.flora.has("grass") or (low.g >= low.r and low.g > low.b) else 0.2  # deserts, snow: a few tufts
 	var peak: float = 1.5 + float(terrain.islands[island].peak)
 	var rock_line: float = float(biome.rock_above) * peak
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(terrain.islands[island].seed), key.x, key.y])
 	var n := int(CELL / SPACING)
-	var tufts: Array = []
-	var colors: Array = []
-	var flowers: Array = []
-	var petals: Array = []
+	var tufts := Beds.new(n * n)
+	var lite := Beds.new(n * n / 2 + 1)
+	var flowers := Beds.new(n * n / 8)
 	var wet: bool = terrain.islands[island].has("rivers")
+	var lush: bool = str(terrain.islands[island].get("biome", "")) in ["jungle", "tropical", "swamp"]
+	var tall: bool = str(terrain.islands[island].get("biome", "")) in ["savanna", "desert", "badlands", "autumn", "highland"]
 	var ground := PackedFloat32Array()  # the ground every STEP metres: asking the terrain per tuft cost 14 ms a cell
 	var side := int(CELL / STEP) + 1
 	ground.resize(side * side)
@@ -178,8 +266,8 @@ func grow(key: Vector2i) -> int:
 			var roll := rng.randf()
 			var yaw := rng.randf() * TAU
 			var size := rng.randf_range(0.6, 1.35)
-			var shade := rng.randf_range(0.8, 1.25)
-			if roll > green or is_blocked(p) or _earth(p) > 0.5:
+			var shade := rng.randf_range(0.9, 1.1)
+			if roll > green or is_blocked(p) or _earth(p) > 0.15 + 0.7 * rng.randf():  # (it thins out toward the bare patches)
 				continue
 			var local := (p - origin) / STEP
 			var gx := mini(int(local.x), side - 2)
@@ -195,30 +283,27 @@ func grow(key: Vector2i) -> int:
 				continue
 			if absf(h10 - h00) > 0.9 * STEP or absf(h01 - h00) > 0.9 * STEP:
 				continue  # cliffs stay bare
-			var color: Color = low.lerp(biome.colors.high, clampf((h / peak) / maxf(float(biome.rock_above), 0.01), 0.0, 1.0))
-			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(p.x - origin.x, h - 0.05, p.y - origin.y))
-			tufts.append(xf)
-			colors.append(Color(color.r * shade, color.g * shade, color.b * shade))
-			if rng.randf() < 0.025 * green:
-				flowers.append(xf)
-				petals.append([Color("#f2e9d8"), Color("#e8c63c"), Color("#c9608f"), Color("#7f8fe0")][rng.randi() % 4])
-	_add(holder, _tuft, tufts, colors, origin, _material, 0.0, FULL_TUFTS)  # full tufts near you
-	_add(holder, _tuft_lite, tufts, colors, origin, _material, FULL_TUFTS - 3.0, 0.0)  # four blades each beyond
-	_add(holder, _flower, flowers, petals, origin, _flower_mat)
-	return tufts.size()
+			var color := low.lerp(high, clampf((h / peak) / rock_from, 0.0, 1.0))
+			var at := Vector3(p.x - origin.x, h - 0.05, p.y - origin.y)
+			var which := float(_which(p, tall, rng.randi() % 100)) / 8.0 + 0.02  # (the colour's alpha says which picture)
+			tufts.put(yaw, size, size, at, color.r * shade, color.g * shade, color.b * shade, which)
+			if tufts.n % 2 == 1:  # every other one beyond FULL_TUFTS, a little bigger
+				lite.put(yaw, size * 1.35, size * 1.1, at, color.r * shade, color.g * shade, color.b * shade, which)
+			if rng.randf() < 0.016 * green:
+				var kinds: Array = [6, 7, 4, 5] if lush else [0, 1, 2, 3, 4, 5]  # big leaves in the wet lands
+				flowers.put(yaw, size, size, at, color.r, color.g, color.b, float(kinds[rng.randi() % kinds.size()]) / 8.0 + 0.02)
+	return {"tufts": tufts.done(), "lite": lite.done(), "flowers": flowers.done(), "count": tufts.n}
 
 
-func _add(holder: Node3D, mesh: ArrayMesh, list: Array, colors: Array, origin: Vector2, material: ShaderMaterial, begin := 0.0, end := 0.0) -> void:
+func _add(holder: Node3D, mesh: ArrayMesh, list: PackedFloat32Array, origin: Vector2, material: ShaderMaterial, begin := 0.0, end := 0.0) -> void:
 	if list.is_empty():
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
-	mm.instance_count = list.size()
-	for i in list.size():
-		mm.set_instance_transform(i, list[i])
-		mm.set_instance_color(i, colors[i])
+	mm.instance_count = list.size() / 16
+	mm.buffer = list
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = material
@@ -237,30 +322,29 @@ func cell_count() -> int:
 	return _cells.size()
 
 
-## `blades` thin bent blades round one root (UV.y: 0 root, 1 tip, for the wind and the shading).
-static func _tuft_mesh(blades: int, height: float, width: float, spread: float) -> ArrayMesh:
+## Which of the eight grass pictures grows here: short turf (0, 1, 4, 6) and long wispy grass (2, 3, 5, 7) in drifts.
+func _which(p: Vector2, tall: bool, roll: int) -> int:
+	var drift := _sample(p * 0.031 + Vector2(0.13, 0.57)) if _nbytes.size() > 0 else 0.5
+	var long_here := drift > (0.42 if tall else 0.60)
+	if roll % 7 == 0:
+		long_here = not long_here
+	return [2, 3, 5, 7][roll % 4] if long_here else [0, 1, 4, 6][roll % 4]
+
+
+## `n` crossed cards, `half` wide to each side and `high`: one clump (the shader picks its picture).
+static func _cards(n: int, half: float, high: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for b in blades:
-		var a := TAU * b / blades + rng.randf()
-		var root := Vector3(cos(a), 0, sin(a)) * spread * rng.randf()
-		var side := Vector3(-sin(a), 0, cos(a)) * width
-		var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.05, 0.18)
-		var tall := height * rng.randf_range(0.65, 1.15)
-		var mid := root + lean * 0.3 + Vector3.UP * tall * 0.55
-		var tip := root + lean + Vector3.UP * tall
-		# one photo blade per strip (blades.png holds 8 good ones side by side), its edges cut out by the picture
-		var cell := rng.randi() % 8
-		var u0 := (float(cell) + 0.08) / 9.0
-		var u1 := (float(cell) + 0.92) / 9.0
-		var ring := [[root - side, u0, 0.0], [root + side, u1, 0.0], [mid + side, u1, 0.55], [mid - side, u0, 0.55], [tip + side * 0.9, u1, 1.0], [tip - side * 0.9, u0, 1.0]]
-		for q: Array in [[0, 1, 2], [0, 2, 3], [3, 2, 4], [3, 4, 5]]:
-			for i: int in q:
-				st.set_uv(Vector2(ring[i][1], ring[i][2]))
-				st.set_normal(Vector3.UP)
-				st.add_vertex(ring[i][0])
+	for k in n:
+		var a := PI * float(k) / float(n) + 0.2
+		var side := Vector3(cos(a), 0, sin(a)) * half
+		var off := Vector3(-sin(a), 0, cos(a)) * half * 0.12 * (float(k) - float(n - 1) / 2.0)
+		var up := Vector3(0, high, 0)
+		var ring := [[off - side, 0.0, 0.0], [off + side, 1.0, 0.0], [off + side + up, 1.0, 1.0], [off - side + up, 0.0, 1.0]]
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			st.set_uv(Vector2(ring[i][1], ring[i][2]))
+			st.set_normal(Vector3.UP)
+			st.add_vertex(ring[i][0])
 	return st.commit()
 
 
@@ -270,9 +354,9 @@ static func _clump_mesh() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in 3:
 		var a := PI * float(k) / 3.0
-		var side := Vector3(cos(a), 0, sin(a)) * 1.05
-		var up := Vector3(0, 0.8, 0)
-		var ring := [[-side, 0.0, 0.0], [side, 8.0 / 9.0, 0.0], [side + up, 8.0 / 9.0, 1.0], [-side + up, 0.0, 1.0]]
+		var side := Vector3(cos(a), 0, sin(a)) * 0.95
+		var up := Vector3(0, 0.62, 0)
+		var ring := [[-side, 0.0, 0.0], [side, 1.0, 0.0], [side + up, 1.0, 1.0], [-side + up, 0.0, 1.0]]
 		for i: int in [0, 1, 2, 0, 2, 3]:
 			st.set_uv(Vector2(ring[i][1], ring[i][2]))
 			st.set_normal(Vector3.UP)
@@ -294,7 +378,7 @@ func _earth(p: Vector2) -> float:
 		_nbytes = _noise.get_data()
 	var patch := _sample(p * 0.017 + Vector2(0.37, 0.11))
 	var fine := _sample(p * 0.11)
-	return smoothstep(0.56, 0.7, patch + (fine - 0.5) * 0.3)
+	return smoothstep(0.60, 0.80, patch + (fine - 0.5) * 0.42)
 
 
 var _nbytes: PackedByteArray  ## the noise as plain bytes (get_pixel was most of the grass's cost)
@@ -342,10 +426,10 @@ func _far_centre(key: Vector2i) -> Vector2:
 func grow_far(key: Vector2i) -> int:
 	if _far_cells.has(key):
 		return 0
-	var holder := Node3D.new()
-	holder.name = "FarGrass_%d_%d" % [key.x, key.y]
-	add_child(holder)
-	_far_cells[key] = holder
+	return _plant(_far_cells, "FarGrass", key, FAR_CELL, _far_work(key))
+
+
+func _far_work(key: Vector2i) -> Dictionary:
 	var terrain: RefCounted = terrain_view.terrain
 	var origin := Vector2(key.x, key.y) * FAR_CELL
 	var mid := _far_centre(key)
@@ -356,7 +440,7 @@ func grow_far(key: Vector2i) -> int:
 			island = i
 			break
 	if island == -1:
-		return 0
+		return {}
 	var biome: Dictionary = terrain_view._biomes[island]
 	var low: Color = biome.colors.low
 	var sparse: bool = not (biome.flora.has("grass") or (low.g >= low.r and low.g > low.b))  # dry or cold lands: thinner heath and scrub, in their own colour
@@ -364,9 +448,8 @@ func grow_far(key: Vector2i) -> int:
 	var rock_line: float = float(biome.rock_above) * peak
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(terrain.islands[island].seed), key.x, key.y, "far"])
-	var list: Array = []
-	var colors: Array = []
 	var n := int(FAR_CELL / FAR_SPACING)
+	var list := Beds.new(n * n)
 	# the ground every 2 m (17 x 17 asks instead of three per clump: this ring cost 16 ms a frame)
 	const G := 2.0
 	var side := int(FAR_CELL / G) + 1
@@ -380,7 +463,7 @@ func grow_far(key: Vector2i) -> int:
 			var p := origin + Vector2(ix + rng.randf(), iz + rng.randf()) * FAR_SPACING
 			var yaw := rng.randf() * TAU
 			var size := rng.randf_range(0.7, 1.3)
-			var shade := rng.randf_range(0.85, 1.15)
+			var shade := rng.randf_range(0.92, 1.08)
 			if is_blocked(p) or _earth(p) > 0.5 or (sparse and rng.randf() > 0.4):
 				continue
 			var l := (p - origin) / G
@@ -397,26 +480,5 @@ func grow_far(key: Vector2i) -> int:
 			if absf(h10 - h00) > 1.6 or absf(h01 - h00) > 1.6:
 				continue
 			var color: Color = low.lerp(biome.colors.high, clampf((h / peak) / maxf(float(biome.rock_above), 0.01), 0.0, 1.0))
-			list.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(size, size, size)), Vector3(p.x - origin.x, h - 0.08, p.y - origin.y)))
-			colors.append(Color(color.r * shade, color.g * shade, color.b * shade))
-	_add(holder, _far_mesh, list, colors, origin, _far_mat)
-	return list.size()
-
-
-## A thin stem with a small head (the instance colour is the petals'; UV.x 1 = stem, drawn green).
-static func _flower_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var top := Vector3(0.02, 0.34, 0.0)
-	for v: Vector3 in [Vector3(-0.008, 0, 0), Vector3(0.008, 0, 0), top]:
-		st.set_uv(Vector2(1.0, v.y / 0.34))
-		st.set_normal(Vector3.UP)
-		st.add_vertex(v)
-	for i in 5:
-		var a := TAU * i / 5.0
-		var b := TAU * (i + 0.75) / 5.0
-		for v: Vector3 in [top, top + Vector3(cos(a), 0.1, sin(a)) * 0.055, top + Vector3(cos(b), 0.1, sin(b)) * 0.055]:
-			st.set_uv(Vector2(0.0, 1.0))
-			st.set_normal(Vector3.UP)
-			st.add_vertex(v)
-	return st.commit()
+			list.put(yaw, size, size, Vector3(p.x - origin.x, h - 0.08, p.y - origin.y), color.r * shade, color.g * shade, color.b * shade, float([0, 2, 4, 5, 1, 3][rng.randi() % 6]) / 8.0 + 0.02)
+	return {"far": list.done(), "count": list.n}

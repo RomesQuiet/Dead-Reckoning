@@ -33,7 +33,7 @@ func is_open() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_open() and _screen != "flag" and (event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next")):
+	if is_open() and not _screen in ["flag", "looks"] and (event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next")):
 		var step := 1 if event.is_action_pressed("tab_next") else -1
 		var list: Array = TABS if _screen == "" else GROUPS
 		var ids: Array = list.map(func(t: Array) -> String: return t[0])
@@ -50,7 +50,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if is_open():
 		if _screen != "":
-			_page("character" if _screen == "flag" else "system")  # Esc backs out of the flag / Settings first
+			_page("character" if _screen in ["flag", "looks"] else "system")  # Esc backs out of the flag / Settings first
 		else:
 			close()
 	elif get_tree().get_first_node_in_group("player") and not get_tree().paused:
@@ -104,6 +104,10 @@ func _page(which: String) -> void:
 		_screen = "settings"
 		_settings_screen()
 		return
+	if which == "looks":
+		_screen = "looks"
+		_looks_screen()
+		return
 	if which == "flag":
 		_screen = "flag"
 		_flag_screen()
@@ -122,6 +126,24 @@ func _settings_screen() -> void:
 func _pick_group(g: String) -> void:
 	_group = g
 	_page("settings")
+
+
+## Your body, face, hair and clothes (looks_screen.gd).
+func _looks_screen() -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	var r := _new_root()
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	r.add_child(dim)
+	var screen: Control = load("res://src/view/menu/looks_screen.gd").new()
+	screen.name = "Screen"
+	r.add_child(screen)
+	screen.open(p.appearance, "Done")
+	screen.done.connect(func(look: Dictionary) -> void:
+		p.change_appearance(look)
+		_page("character"))
+	screen.cancelled.connect(_page.bind("character"))
 
 
 # ---------------------------------------------------------------- the book
@@ -328,6 +350,7 @@ func _allegiance(body: Control, p: Node) -> void:
 	elif p.serving() != "":
 		_line(body, tr("You serve %s") % p.serving())
 	_service(body, p)
+	MenuUI.button(body, tr("Change your looks"), _page.bind("looks")).name = "ChangeLooks"
 	MenuUI.button(body, tr("Change your flag") if p.flag_up else tr("Raise your flag"), _page.bind("flag")).name = "RaiseFlag"
 	if p.flag_up:
 		MenuUI.button(body, tr("Take your flag down"), func() -> void:

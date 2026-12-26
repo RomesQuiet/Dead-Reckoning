@@ -1,0 +1,42 @@
+{
+	"_about": "What people do when nothing presses (src/view/pastime.gd). 'free' = things to do with time on their hands; 'work' = what a trade looks like. Each entry: at = the kind of place it needs (a node in group 'spot' with that use; '' = right where they are), weight, secs = how long, clips = what the body does there (taken in turn), enter/leave = how they get into and out of it, held = what's in the right hand (src/view/weapons.gd), hours, roles / traits (each trait multiplies the weight by 0.3..1.7), rain = weight factor when it rains, site = a small workplace that stands before them while they work (src/view/worksite.gd).",
+	"free": {
+		"sit": {"at": "seat", "weight": 26, "secs": [28, 70], "enter": "sit_down", "leave": "stand_up", "clips": ["sit_1", "sit_easy", "sit_look", "sit_2", "sit_wait", "sit_think", "sit_1", "sit_scratch", "sit_face", "sit_yawn"], "rain": 0.1},
+		"chat": {"at": "", "weight": 46, "secs": [22, 55], "clips": [], "traits": ["sociability"], "rain": 0.4},
+		"rail": {"at": "rail", "weight": 16, "secs": [18, 45], "clips": ["idle_rail"], "traits": ["patience"], "rain": 0.3},
+		"sea": {"at": "sea", "weight": 14, "secs": [14, 40], "clips": ["idle_foldarms", "look_1", "think", "look_3", "wait"], "traits": ["curiosity"], "rain": 0.3},
+		"browse": {"at": "stall", "weight": 20, "secs": [10, 26], "clips": ["look_2", "think", "work_table", "scratch", "look_1"], "hours": [7, 20], "traits": ["greed"], "rain": 0.6},
+		"notices": {"at": "board", "weight": 12, "secs": [9, 20], "clips": ["think", "look_1", "scratch", "face"], "hours": [6, 21], "traits": ["curiosity"], "rain": 0.4},
+		"fountain": {"at": "well", "weight": 10, "secs": [8, 18], "clips": ["work_table", "face", "drink", "dust"], "rain": 0.2},
+		"ground": {"at": "", "weight": 7, "secs": [20, 50], "clips": ["sit_ground_idle"], "roles": ["hermit", "pirate", "fisher", "thug", ""], "rain": 0.0},
+		"squat": {"at": "", "weight": 5, "secs": [9, 22], "clips": ["squat"], "roles": ["pirate", "thug", "fisher", "farmer", "miner", ""], "rain": 0.2},
+		"drink": {"at": "", "weight": 9, "secs": [16, 40], "clips": ["cup", "drink", "cup", "laugh", "drink"], "held": "goblet", "hours": [17, 24], "traits": ["humor"], "rain": 0.3},
+		"song": {"at": "", "weight": 6, "secs": [25, 50], "clips": ["singing"], "hours": [18, 23], "traits": ["humor", "sociability"], "rain": 0.0},
+		"dance": {"at": "", "weight": 5, "secs": [14, 26], "clips": ["dance_1", "dance_2"], "hours": [18, 23], "traits": ["energy", "humor"], "rain": 0.0},
+		"pray": {"at": "", "weight": 3, "secs": [18, 40], "clips": ["pray"], "hours": [5, 21], "traits": ["faith"], "rain": 0.3},
+		"wait": {"at": "", "weight": 10, "secs": [6, 16], "clips": ["wait", "stretch", "look_2", "dust", "leg", "yawn", "hair", "cross", "neck", "cough", "nervous"], "rain": 0.6}
+	},
+	"work": {
+		"fish": {"at": "fish", "site": "nets", "held_there": "rod", "clips_there": ["fishing_cast", "fishing_reel", "fishing_reel", "wait", "fishing_reel"], "clips": ["fixing_kneeling", "squat", "farm_plantseed", "stretch", "look_1"], "secs": [10, 24]},
+		"crops": {"site": "produce", "clips": ["squat", "farm_harvest", "fixing_kneeling", "farm_plantseed", "face", "stretch"], "secs": [8, 18]},
+		"timber": {"site": "logs", "held": "axe", "clips": ["chop_wood", "chop_wood", "face", "chop_wood", "look_2"], "secs": [8, 18]},
+		"iron": {"site": "anvil", "held": "hammer", "clips": ["hammering", "hammering", "face", "hammering", "neck"], "secs": [8, 20]},
+		"cloth": {"site": "wheel", "seated": true, "clips": ["sitting_writing", "sitting_writing", "table_1", "sitting_writing", "sit_scratch"], "secs": [14, 30]},
+		"trader": {"at": "counter", "clips": ["idle_foldarms", "work_table", "wait", "bag", "wave_1", "work_table", "look_1", "think"], "secs": [7, 16]},
+		"soldier": {"at": "", "clips": ["idle_2", "look_1", "breathe_1", "look_3", "idle_5"], "secs": [10, 24], "rounds": true},
+		"navigator": {"at": "sea", "clips": ["think", "idle_foldarms", "look_1", "look_3"], "secs": [10, 24]},
+		"hermit": {"site": "fire", "clips": ["squat", "pray", "think", "idle_4", "farm_plantseed"], "secs": [10, 26]},
+		"": {"at": "", "clips": ["work_mid", "bag", "look_2", "wait", "dust", "stretch"], "secs": [7, 18], "rounds": true}
+	},
+	"moods": {
+		"_about": "Which talk clips fit whom: first match wins (trait at least this high, or 'opinion' of who they talk to).",
+		"talk": [["aggression", 0.7, ["talk_angry", "talk_sure", "talk_excited"]], ["humor", 0.68, ["talk_easy_1", "talk_excited", "talk_easy_2", "talk_cool"]], ["pride", 0.72, ["talk_sure", "talk_cool", "talk_1"]], ["energy", 0.72, ["talk_excited", "talk_1", "talk_3"]], ["", 0.0, ["talk_1", "talk_2", "talk_3", "talk_easy_1", "talk_easy_2"]]],
+		"listen": ["listen_1", "listen_2", "listen_relaxed", "listen_1"],
+		"answers": ["agree_1", "agree_2", "shrug", "agree_3", "deny_1", "laugh", "think"]
+	},
+	"notice": {
+		"_about": "How people take notice of you (src/view/people/attention.gd). Distances in metres, times in seconds.",
+		"see": 9.0, "close": 1.7, "glance": [0.7, 2.0], "again": [16, 45], "stare_back": 2.2, "react": [0.16, 0.55],
+		"shot_reach": 60.0, "fight_reach": 16.0, "blade_reach": 7.0
+	}
+}

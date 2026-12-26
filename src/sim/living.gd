@@ -52,12 +52,52 @@ static func _bridge() -> RefCounted:
 ## politics: factions state (src/sim/factions.gd): members of factions at war don't get along.
 ## The rules are C# since Phase 1.7 C2 (csharp/Sim/Living.cs); the same objects are updated in place.
 static func step(people: Array, minutes: float, hours: float, rng: RandomNumberGenerator, regions: Dictionary = {}, politics: Dictionary = {}) -> Array:
-	return _bridge().Step(people, minutes, hours, rng, regions, politics)
+	var lands := {}
+	for p: Object in people:
+		if regions.has(p.island):
+			lands[p.island] = regions[p.island]
+	var out: Array = bytes_to_var(_bridge().StepPacked(_pack(people, rng, lands, politics), minutes, hours))
+	for name: String in out[1]:
+		regions[name].food = out[1][name]
+	return _unpack(out, people, rng)
+
+
+## Everything goes over as one block of bytes and comes back as one (csharp/Sim/Packed.cs says why).
+static func _pack(people: Array, rng: RandomNumberGenerator, lands: Dictionary, politics: Dictionary) -> PackedByteArray:
+	var rows: Array = []
+	var ties: Variant = {} if politics.has("factions") else null  # {faction: {other: relation}} of the factions among them
+	for p: Object in people:
+		var m: Object = p.memory
+		var scale: Variant = m.get("insult_scale")
+		rows.append([p.id, p.real_name, p.island, p.role, p.doing, p.produces, p.faction, p.coins, p.ate_day, p.traits, p.debts,
+			p.goods, p.family, p.life_log, m.now, m.half_life_days, 1.0 if scale == null else scale, m.entries])
+		if ties != null and p.faction != "" and not ties.has(p.faction) and politics.factions.has(p.faction):
+			ties[p.faction] = politics.factions[p.faction].relations
+	return var_to_bytes([rng.state, lands, ties, rows])
+
+
+static func _unpack(out: Array, people: Array, rng: RandomNumberGenerator) -> Array:
+	rng.state = out[0]
+	for r: Array in out[2]:  # [index, coins, ate_day, debts, goods, diary, memories]; null = as it was
+		var p: Object = people[r[0]]
+		p.coins = r[1]
+		p.ate_day = r[2]
+		if r[3] != null:
+			p.debts.clear()
+			p.debts.merge(r[3])
+		if r[4] != null:
+			p.goods.clear()
+			p.goods.merge(r[4])
+		if r[5] != null:
+			p.life_log.assign(r[5])
+		if r[6] != null:
+			p.memory.entries.assign(r[6])
+	return out[3]
 
 
 ## Two islanders meet: chat (and gossip), argue, or fight (C#).
 static func meet(a: Object, b: Object, minutes: float, rng: RandomNumberGenerator, politics: Dictionary = {}) -> Dictionary:
-	return _bridge().Meet(a, b, minutes, rng, politics)
+	return _unpack(bytes_to_var(_bridge().MeetPacked(_pack([a, b], rng, {}, politics), minutes)), [a, b], rng)[0]
 
 
 ## Adds a line to someone's diary (verb phrase, past tense: "argued with Kai Hook").

@@ -46,8 +46,7 @@ func build(props: Array) -> void:
 			_dock(p)
 			var dock := _last_built() as Node3D
 			var end := Vector2(p.from[0], p.from[1]).distance_to(Vector2(p.to[0], p.to[1])) / 2.0 - 0.4
-			_box(dock, Vector3(0.12, 1.9, 0.12), Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP + 0.95, end), "#3a2a1a", false)
-			SkyView.pane(dock, Vector3(0.3, 0.35, 0.3), Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP + 2.05, end), true)
+			SiteStyle.lamp_post(self, dock, Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP, end), Vector3(-0.45, 0, 0), 2.8)
 			continue
 		match p.type:
 			"island":
@@ -113,7 +112,10 @@ const SiteStyle := preload("res://src/view/site_style.gd")
 ## 2026-12-17: the facade has real windows with their own glow, and these floated over walls with none.)
 func _lights(body: Node3D, p: Dictionary) -> void:
 	var half := Vector3(p.size[0], p.size[1], p.size[2]) / 2.0
-	SkyView.pane(body, Vector3(0.22, 0.3, 0.18), Vector3(DOOR.x / 2.0 + 0.35, 2.25, half.z + 0.1), true)
+	var at := Vector3(DOOR.x / 2.0 + 0.38, 2.62, half.z)
+	_box(body, Vector3(0.03, 0.03, 0.4), at + Vector3(0, 0, 0.18), "#2e2a26", false)  # an iron arm out of the wall, and its brace
+	_box(body, Vector3(0.03, 0.26, 0.03), at + Vector3(0, -0.1, 0.02), "#2e2a26", false)
+	Props.lantern(body, at + Vector3(0, -0.02, 0.33))
 
 
 ## Barrels, crates and the like beside a house's front corners (data/assets.json "deco_house"), from its name: the
@@ -129,6 +131,7 @@ func _house(p: Dictionary) -> void:
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
 	if p.type == "stall":
+		body.add_to_group("prop")  # walked round: its counter is no floor (character._is_blocked)
 		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true, "Plaster")
 		var stall: Node3D = Assets.dress(body, "stall", hash(p.name))  # a real market stall if a pack gives one
 		if stall:  # then its own shape is what stops you, not the blockout box round it
@@ -161,7 +164,7 @@ func _house(p: Dictionary) -> void:
 			var w := (size.x - DOOR.x) / 2.0  # front, either side of the door
 			_wall_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0))
 		_wall_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0))  # over the door
-		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true)  # wooden floor
+		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true, "Floor")  # wooden floor
 		var ramp_x := -half.x + WALL + RAMP_W / 2.0
 		var well := WALL + RAMP_W + 0.1  # the stairwell: the strip along the left wall, open in every upper floor
 		for f in range(1, floors):
@@ -172,20 +175,23 @@ func _house(p: Dictionary) -> void:
 			body.add_child(storey)
 			var base := FLOOR_H * f
 			var h := FLOOR_H if f < floors - 1 else size.y - base
-			_box(storey, Vector3(size.x - well, 0.2, size.z), Vector3(well / 2.0, base - 0.1, 0), "#7a5a3a", true, "", body)  # its floor
+			_box(storey, Vector3(size.x - well, 0.2, size.z), Vector3(well / 2.0, base - 0.1, 0), "#7a5a3a", true, "Floor", body)  # its floor
 			_wall_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, -half.z + WALL / 2.0), body)
 			_wall_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), body)
 			for side in [-1, 1]:
 				_wall_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), body)
 				pass  # (the floors are marked by the stone band of facade.gd now)
+		var ground_panes: Array = []
 		for f in floors:  # the walls you see: built piece by piece round their doors and windows (facade.gd)
 			var holder: Node3D = body if f == 0 else body.get_node("Storey%d" % f)
 			var arr: Dictionary = Facade.arrays(p, WALL, FLOOR_H, DOOR, f)
+			if f == 0:
+				ground_panes = arr.get("panes", [])
 			var fm := ArrayMesh.new()
 			var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
 			var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
 				"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
-				"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe")}
+				"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe"), "room": _material(ROOMS[posmod(hash(String(p.get("name", ""))), ROOMS.size())], "Plaster")}
 			for s: String in mats:
 				if arr.has(s) and not (arr[s] as Array).is_empty():
 					fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr[s])
@@ -202,10 +208,10 @@ func _house(p: Dictionary) -> void:
 		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
 		body.add_child(top)
-		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), p.color, false, "Plaster007")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
+		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), "#7a5a3a", false, "Floor")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
 		body.set_meta("half", half)
 		_furniture(body, half)
-		SiteStyle.interior(self, body, half, String(p.get("name", "House")))
+		SiteStyle.interior(self, body, half, String(p.get("name", "House")), ground_panes, String(p.get("kind", "")))
 		if p.get("for_sale", false):
 			var sign := _thing(body, "sign", Vector3(DOOR.x / 2.0 + 0.9, 0, half.z + 0.8), Vector3(0.9, 0.6, 0.1), "#d8c08a")
 			sign.set_meta("island", p.get("island", ""))
@@ -227,6 +233,9 @@ func _house(p: Dictionary) -> void:
 	roof.size = Vector3(size.x + 0.6, 0.6, size.z + 0.6)
 	_mesh(body, roof, Vector3(0, size.y + 0.3, 0), p.roof, "Planks037A")
 	SiteStyle.stall(self, body, size, String(p.get("name", "Stall")))
+	_spot(body, "counter", Vector3(0, 0, -0.15), 0.0)  # whoever sells stands behind it
+	for x: float in [-1.0, 0.1]:
+		_spot(body, "stall", Vector3(x, 0, size.z / 2.0 + 1.25), PI)
 
 
 ## Phase 1.6 D6: a bed and a chest against the back wall (E uses them in YOUR house), a table if there's room.
@@ -236,7 +245,10 @@ func _furniture(house: Node3D, half: Vector3) -> void:
 	_thing(house, "bed", Vector3(bed_x, 0.1, back + 1.0), Vector3(1.0, 0.5, 2.0), "#a03c3c")
 	_thing(house, "chest", Vector3(half.x - WALL - 0.55, 0.1, back + 0.35), Vector3(0.9, 0.6, 0.6), "#6b4423")
 	if half.x >= 3.0:
-		_box(house, Vector3(1.4, 0.8, 0.9), Vector3(half.x - WALL - 1.0, 0.5, 0.3), "#8a6a42", true)  # table, off the middle
+		if Props.has("table"):  # table, off the middle
+			Props.put(house, "table", Vector3(half.x - WALL - 1.0, 0.1, 0.3), 0.0, true, 1.0)
+		else:
+			_box(house, Vector3(1.4, 0.8, 0.9), Vector3(half.x - WALL - 1.0, 0.5, 0.3), "#8a6a42", true)
 
 
 ## A solid piece of furniture you can use with E (src/view/errands.gd): bottom at `at`, its kind + house in meta.
@@ -246,7 +258,13 @@ func _thing(house: Node3D, kind: String, at: Vector3, size: Vector3, color: Stri
 	body.add_to_group("prop")  # furniture: walked round, never over
 	house.add_child(body)
 	body.position = at
-	_box(body, size, Vector3(0, size.y / 2.0, 0), color, true, "Planks037A")
+	if kind == "chest" and Props.has("chest"):  # the real thing, as big as the box it was
+		Props.put(body, "chest", Vector3.ZERO, 0.0, false, size.x / Props.size("chest").x)
+		_shape(body, _box_shape(size), Vector3(0, size.y / 2.0, 0))
+	elif kind == "bed":
+		_bed(body, size)
+	else:
+		_box(body, size, Vector3(0, size.y / 2.0, 0), color, true, "Planks037A")
 	if kind == "sign":
 		_box(body, Vector3(0.1, 1.0, 0.1), Vector3(0, -0.2, 0), "#5c3a1e", false)
 		body.position.y += 0.9
@@ -254,6 +272,19 @@ func _thing(house: Node3D, kind: String, at: Vector3, size: Vector3, color: Stri
 	body.set_meta("kind", kind)
 	body.set_meta("house", house.name)
 	return body
+
+
+## A plank bed with a straw mattress, a linen sheet and a woollen blanket.
+func _bed(body: Node3D, size: Vector3) -> void:
+	for x: float in [-1.0, 1.0]:
+		_box(body, Vector3(0.07, 0.26, size.z), Vector3(x * (size.x / 2.0 - 0.035), 0.28, 0), "#6b4423", false)
+		for z: float in [-1.0, 1.0]:
+			_box(body, Vector3(0.09, 0.62 if z < 0.0 else 0.46, 0.09), Vector3(x * (size.x / 2.0 - 0.045), 0.31 if z < 0.0 else 0.23, z * (size.z / 2.0 - 0.045)), "#6b4423", false)
+	_box(body, Vector3(size.x, 0.34, 0.05), Vector3(0, 0.45, -size.z / 2.0 + 0.045), "#6b4423", false)
+	_box(body, Vector3(size.x - 0.12, 0.17, size.z - 0.12), Vector3(0, 0.36, 0), "#c9bda3", false, "Canvas")
+	_box(body, Vector3(size.x * 0.62, 0.10, 0.34), Vector3(0, 0.485, -size.z / 2.0 + 0.30), "#d5cebf", false, "Canvas")
+	_box(body, Vector3(size.x - 0.06, 0.05, size.z * 0.62), Vector3(0, 0.46, size.z * 0.15), ["#7c3029", "#48607c", "#59603f", "#69665f"][posmod(hash(str(body.get_parent().name) + "blanket"), 4)], false, "Canvas")
+	_shape(body, _box_shape(size), Vector3(0, size.y / 2.0, 0))
 
 
 ## Phase 1.6 D5: the town notice board. src/view/errands.gd writes the poster (WANTED, or nothing posted).
@@ -274,6 +305,8 @@ func _board(p: Dictionary) -> void:
 	body.set_meta("island", p.get("island", ""))
 	body.add_to_group("interactable")  # E: read the notices (wanted posters, the order's news: src/view/errands.gd)
 	body.set_meta("kind", "notice")
+	for x: float in [-0.55, 0.45]:
+		_spot(body, "board", Vector3(x, 0.0, 1.25), PI)
 
 
 static func half_size(size: Vector3) -> Vector3:
@@ -285,6 +318,9 @@ func _tower(p: Dictionary) -> void:
 	body.add_to_group("building")
 	if String(p.name).begins_with("GenWell"):  # the square's fountain, built in code (art pass 2026-12-14)
 		SiteStyle.fountain(self, body)
+		for k in 4:
+			var a := PI / 8.0 + float(k) * TAU / 4.0
+			_spot(body, "well", Vector3(sin(a), 0, cos(a)) * 3.15, a + PI)
 		return
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = p.radius * 0.8
@@ -321,6 +357,9 @@ func _dock(p: Dictionary) -> void:
 	for k in 3:  # harbour clutter at the land end (data/assets.json "deco_dock"; none if no pack)
 		if posmod(hash([p.name, k]), 3) != 0:
 			Assets.place(body, "deco_dock", hash([p.name, k, 1]), Vector3(p.width / 2.0 - 0.35, DOCK_TOP, -length / 2.0 + 1.5 + k * 1.4), hash([p.name, k, 2]) % 360 * 0.0174)  # along one edge: the walkway stays clear
+	_spot(body, "sea", Vector3(-0.5, DOCK_TOP, length / 2.0 - 0.7), 0.0)
+	for k in 3:  # along the side away from the clutter: a rod over the edge, or just the view
+		_spot(body, "fish" if k < 2 else "sea", Vector3(-p.width / 2.0 + 0.35, DOCK_TOP, length * (0.42 - 0.17 * k)), -PI / 2.0)
 	for i in range(0, int(length) + 1, 3):  # posts down into the sea (looks only)
 		for side in [-1, 1]:
 			var post := CylinderMesh.new()
@@ -333,20 +372,33 @@ func _dock(p: Dictionary) -> void:
 ## A bench with two places to sit (src/view/pastime.gd). No collider: people walk up to it and sit.
 func _bench(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], float(p.get("y", 0.0)), p.pos[1]), deg_to_rad(float(p.get("rot", 0.0))))
-	_box(body, Vector3(1.9, 0.08, 0.46), Vector3(0, 0.46, 0), "#8b5a2b", false, "Planks037A")
-	_box(body, Vector3(1.9, 0.3, 0.07), Vector3(0, 0.82, -0.22), "#8b5a2b", false, "Planks037A")
-	for x: float in [-0.85, 0.85]:
-		_box(body, Vector3(0.12, 0.46, 0.4), Vector3(x, 0.23, 0), "#5c3a1e", false)
-		_box(body, Vector3(0.1, 0.5, 0.07), Vector3(x, 0.72, -0.22), "#5c3a1e", false)
+	for z: float in [-0.155, 0.0, 0.155]:  # three boards to sit on, two across the back
+		_box(body, Vector3(1.9, 0.045, 0.145), Vector3(0, 0.478, z), "#8b6a45", false, "Planks037A")
+	for y: float in [0.70, 0.90]:
+		_box(body, Vector3(1.9, 0.13, 0.035), Vector3(0, y, -0.215), "#8b6a45", false, "Planks037A")
+	for x: float in [-0.8, 0.8]:
+		for z: float in [-0.19, 0.17]:
+			_box(body, Vector3(0.08, 0.46, 0.08), Vector3(x, 0.23, z), "#5c4430", false, "Wood")
+		_box(body, Vector3(0.07, 0.07, 0.4), Vector3(x, 0.42, -0.01), "#5c4430", false, "Wood")
+		_box(body, Vector3(0.07, 0.52, 0.06), Vector3(x, 0.74, -0.25), "#5c4430", false, "Wood")
+	_box(body, Vector3(1.6, 0.06, 0.05), Vector3(0, 0.16, -0.01), "#5c4430", false, "Wood")
 	var low := _box_shape(Vector3(1.9, 0.5, 0.46))
 	_shape(body, low, Vector3(0, 0.25, 0))
 	body.add_to_group("prop")
 	for x: float in [-0.45, 0.45]:
-		var seat := Node3D.new()
-		seat.name = "Seat"
-		seat.position = Vector3(x, 0.0, 0.28)  # where the sitter's feet go
-		seat.add_to_group("seat")
-		body.add_child(seat, true)
+		_spot(body, "seat", Vector3(x, 0.0, 0.0), 0.0)
+
+
+## A place where people do something (src/view/pastime.gd): `use` = seat, rail, sea, fish, stall, counter, board, well.
+## They stand (or sit) at `at`, looking along the body's +z turned by `turn`.
+func _spot(body: Node3D, use: String, at: Vector3, turn: float) -> void:
+	var spot := Node3D.new()
+	spot.name = "Spot"
+	spot.position = at
+	spot.rotation.y = turn + PI  # (the game looks along -z)
+	spot.set_meta("use", use)
+	spot.add_to_group("spot")
+	body.add_child(spot, true)
 
 
 ## Every dock of the world sells boats: a sign at the land end (E = errands.boatshop).
@@ -399,6 +451,9 @@ func _bridge(p: Dictionary) -> void:
 			_mesh(body, post, Vector3(side * (w / 2.0 - 0.3), -1.9, -length / 2.0 + k * 4.0), "#5c3a1e")
 	if p.get("street", "") != "":
 		body.set_meta("street", p.street)
+	for side: float in [-1.0, 1.0]:  # lean on the railing, look down at the water
+		for k in range(1, maxi(int((length - 1.0) / 2.4), 1) + 1):
+			_spot(body, "rail", Vector3(side * (w / 2.0 - 0.46), 0.03, -length / 2.0 + 0.5 + (length - 1.0) * (k - 0.5) / maxi(int((length - 1.0) / 2.4), 1)), side * PI / 2.0)
 
 
 func _tree(p: Dictionary) -> void:
@@ -585,7 +640,13 @@ func _mesh(parent: Node3D, mesh: Mesh, offset: Vector3, color: String, tex := ""
 	var mi := MeshInstance3D.new()
 	mi.mesh = _share(mesh)
 	mi.position = offset
-	mi.material_override = _material(color, tex)
+	var lying := false
+	if mesh is BoxMesh:  # a beam or a plank on its side: longer along than up
+		var sz: Vector3 = (mesh as BoxMesh).size
+		lying = maxf(sz.x, sz.z) > sz.y * 1.6 and minf(sz.x, sz.z) < maxf(sz.x, sz.z) * 0.55 and sz.z <= sz.x
+		if sz.z > sz.x and sz.y < sz.z * 0.4:  # (seen from above a plank running along z has its grain the right way already)
+			lying = sz.y > sz.x * 0.8
+	mi.material_override = _material(color, tex, lying)
 	parent.add_child(mi)
 
 
@@ -690,24 +751,31 @@ func _share(res: Resource) -> Resource:
 
 const Facade := preload("res://src/view/facade.gd")
 const PropMaker := preload("res://src/view/prop_maker.gd")
+const Props := preload("res://src/view/props.gd")
 const PROP_SHADER := preload("res://src/view/prop.gdshader")
 ## Wood browns (docks, floors, posts, trunks) get planks unless a texture is named.
 const WOOD := ["#7a5a3a", "#8a6a42", "#5c3a1e", "#8b5a2b", "#6b4423"]
-## Texture name -> [surface layer (tools/art_bake.gd SURFACE), metres one picture covers, how much the colour tints it,
+## Texture name -> [surface layer (tools/surfaces.json "surface"), metres one picture covers, how much the colour tints it,
 ## roof mapping on slopes] (art pass, 2026-12-14: real PBR sets instead of colour-only pictures).
 const TEX := {
-	"Plaster007": [0, 2.5, 0.9, 0], "Plaster": [0, 2.5, 0.9, 0], "PaintedPlaster": [1, 2.5, 0.75, 0], "Brick": [2, 2.6, 0.3, 0, 2.0],
-	"Rock058": [3, 3.0, 0.4, 0], "Stone": [3, 3.0, 0.4, 0], "Tiles": [4, 2.2, 0.45, 1], "Slate": [5, 2.2, 0.4, 1], "Siding": [6, 2.2, 0.55, 0],
-	"Planks037A": [7, 2.0, 0.3, 1], "Wood": [8, 1.6, 0.35, 0], "Ground054": [11, 2.5, 0.3, 0], "Cobbles": [11, 2.5, 0.3, 0],
+	"Plaster007": [0, 2.8, 0.9, 0], "Plaster": [0, 2.8, 0.9, 0], "PaintedPlaster": [1, 3.2, 0.75, 0], "Brick": [2, 2.25, 0.25, 0],
+	"Rock058": [13, 2.6, 0.35, 0], "Stone": [3, 2.4, 0.5, 0], "Tiles": [4, 5.98, 0.45, 1, 1.256], "Slate": [5, 3.74, 0.4, 1], "Siding": [6, 1.95, 0.35, 0],
+	"Planks037A": [7, 1.35, 0.3, 1], "Wood": [8, 1.5, 0.3, 0], "Ground054": [11, 2.5, 0.3, 0], "Cobbles": [11, 2.5, 0.3, 0],
+	"Thatch": [12, 1.7, 0.4, 1], "Rubble": [13, 2.6, 0.35, 0], "Ashlar": [14, 2.3, 0.35, 0], "DarkRubble": [15, 2.4, 0.45, 0], "Shingles": [16, 2.6, 0.45, 1], "Floor": [17, 2.0, 0.15, 0], "Canvas": [18, 0.6, 0.85, 0],
 }
+## Limewash inside the houses.
+const ROOMS := ["#c9bfab", "#c4b596", "#bdb6a6", "#c2ad8e", "#b9b9a6"]
+## Beams and planks lying down: the grain runs along them (the pictures' grain stands upright).
+const GRAINED := ["Wood", "Planks037A"]
 static var _surface_albedo: TextureLayered
 static var _surface_nrao: TextureLayered
 
 
-func _material(color: String, tex := "") -> ShaderMaterial:
+func _material(color: String, tex := "", lying := false, uv_unit := Vector2.ZERO) -> ShaderMaterial:
 	if tex == "" and color in WOOD:
 		tex = "Wood"
-	var key := color + tex
+	lying = lying and tex in GRAINED
+	var key := color + tex + ("~" if lying else "") + ("uv" if uv_unit != Vector2.ZERO else "")
 	if not _materials.has(key):
 		var m := ShaderMaterial.new()  # prop.gdshader: matte, two-scale triplanar, ambient, wet in rain
 		m.shader = PROP_SHADER
@@ -723,7 +791,9 @@ func _material(color: String, tex := "") -> ShaderMaterial:
 			m.set_shader_parameter("span", float(t[1]))
 			m.set_shader_parameter("tint_amount", 0.15 if color in WOOD else float(t[2]))  # (wood keeps the picture's own brown)
 			m.set_shader_parameter("roofing", float(t[3]))
-			m.set_shader_parameter("squash", float(t[4]) if t.size() > 4 else 1.0)  # (Bricks105 is a 2:1 photo baked square)
+			m.set_shader_parameter("squash", float(t[4]) if t.size() > 4 else 1.0)
+			m.set_shader_parameter("lying", 1.0 if lying else 0.0)
+			m.set_shader_parameter("uv_unit", uv_unit)
 		elif tex == "Glass":
 			m.set_shader_parameter("gloss", 1.0)
 		if color == "#2e2a26":  # the dark iron of straps, hinges and handles
@@ -754,7 +824,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
 	var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
 		"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
-		"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe")}
+		"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe"), "room": _material(ROOMS[0], "Plaster")}
 	for f in fl:
 		var arr: Dictionary = Facade.arrays(wp, WALL, FLOOR_H, DOOR, f)
 		var fm := ArrayMesh.new()
@@ -812,7 +882,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 
 ## Every wall gets its real surface near you (masonry_view.gd builds it from what this leaves on the facade): bricks,
 ## stones, lapped boards, or a plaster skin broken here and there down to the rubble.
-const RELIEF_OF := {"Brick": "brick", "Stone": "stone", "Siding": "boards", "Plaster": "plaster", "PaintedPlaster": "plaster"}
+const RELIEF_OF := {"Brick": "brick", "Siding": "boards", "Plaster": "plaster", "PaintedPlaster": "plaster"}
 
 
 func _masonry_tag(fi: MeshInstance3D, p: Dictionary, f: int, wall: String, mat: Material) -> void:

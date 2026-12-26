@@ -324,13 +324,13 @@ func _aboard() -> void:
 
 func _animate(delta: float, moving: bool) -> void:
 	if p._rig:
+		p._rig.move(Vector3.ZERO, p._model.global_rotation.y, true)
 		p._rig.loop("Unarmed_Idle")
 	if _pose == null:
-		var skels: Array = p._model.find_children("*", "Skeleton3D", true, false)
-		if skels.is_empty():
+		if p._rig == null:
 			return
 		_pose = Pose.new()
-		skels[0].add_child(_pose)
+		p._rig.body.Bones.add_child(_pose)
 	_pose.active = true
 	_pose.into = -_out
 	_pose.leap = 1.0 if _leap_left > 0.0 else 0.0

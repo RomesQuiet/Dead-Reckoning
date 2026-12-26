@@ -29,15 +29,30 @@ var breath_visible := false
 var _trail := 1.0  ## pale "you just lost this" part of the health bar, eases down
 var _danger := 0.0
 var _t := 0.0
+## The panels are painted 20 times a second, the marks in the world and the aim (a second one of these, `live`, behind
+## the panels) every frame: painting all of it every frame cost 4 ms of processor and 2 of graphics card (2026-12-26).
+const REPAINT := 0.05
+var live := false
+var _paint_left := 0.0
+var _was_paused := false
 
 
 func _ready() -> void:
+	if not live:
+		var marks: Control = get_script().new()
+		marks.live = true
+		marks.hud = hud
+		marks.show_behind_parent = true
+		add_child(marks)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS  # (2026-12-16) coins, health and the mission box stay current while a menu or talk is open
 
 
 func _process(delta: float) -> void:
+	if live:
+		queue_redraw()
+		return
 	_t += delta
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
@@ -51,7 +66,11 @@ func _process(delta: float) -> void:
 		if not e.knocked_out and e.global_position.distance_to(player.global_position) < DANGER_SEE:
 			hostile += 1
 	_danger = move_toward(_danger, clampf(hostile / 4.0, 0.0, 1.0), delta * 0.5)
-	queue_redraw()
+	_paint_left -= delta
+	if _paint_left <= 0.0 or _was_paused != get_tree().paused:
+		_paint_left = REPAINT
+		_was_paused = get_tree().paused
+		queue_redraw()
 
 
 ## The key (or pad button) of an action, for prompts and the attack list: "E", "T"... or the pad's face button.
@@ -165,15 +184,18 @@ func _draw() -> void:
 	if player == null or hud == null:
 		return
 	var paused := get_tree().paused
-	_markers(player)
+	if live:
+		_markers(player)
+		if not paused:
+			draw_circle(size / 2.0, 3.6, Color(0, 0, 0, 0.6))  # the aim
+			draw_circle(size / 2.0, 2.2, GOLD)
+		return
 	_top_left(player)
 	_banner(player)
 	_top_right(player)
 	_mission(player)
 	if paused:
 		return
-	draw_circle(size / 2.0, 3.6, Color(0, 0, 0, 0.6))  # the aim
-	draw_circle(size / 2.0, 2.2, GOLD)
 	_bottom(player)
 
 
@@ -491,7 +513,7 @@ func _attack_list(player: Node) -> void:
 	elif player._boat:
 		var reload: float = 1.0 - Naval._reload_left / Naval.RELOAD
 		if player.at_helm:
-			rows = [["attack", "Order: fire!", reload if not player.crew.is_empty() else 0.3], ["slot_1", tr("Shot: %s (1 round, 2 chain, 3 grape)") % tr(Naval.shot), 1.0], ["jump", "Leave the helm", 1.0], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
+			rows = [["attack", "Order: fire!", reload if not player.crew.is_empty() else 0.3], ["slot_1", tr("Shot: %s (1, 2, 3)") % tr(Naval.shot), 1.0], ["jump", "Leave the helm", 1.0], ["trim_out", tr("Sail out"), 1.0], ["trim_in", tr("Sail in"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
 		else:
 			var gun: Dictionary = player._boat.deck.gun_near(player.position)
 			rows = [["attack", "Fire the cannon", 0.3 if gun.is_empty() else 1.0 - float(gun.left) / Naval.RELOAD], ["interact", player.deck_prompt(), 1.0]]

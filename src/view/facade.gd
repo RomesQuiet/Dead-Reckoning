@@ -16,7 +16,7 @@ const Cache := preload("res://src/view/building_cache.gd")
 const STYLES := ["plain", "plain", "classical", "timber", "townhouse"]
 const BEVEL := 0.06  ## metres cut off the front edges of every trim block (_box)
 const MOULD := 6  ## steps in the curved profile of a band or cornice (_band)
-const SURFACES := ["wall", "stone", "wood", "paint", "glass", "iron", "canvas", "stripe"]
+const SURFACES := ["wall", "stone", "wood", "paint", "glass", "iron", "canvas", "stripe", "room"]
 
 var style := "plain"
 var bay_w := 2.4
@@ -218,11 +218,11 @@ func _panels(fr: Frame, base: float, high: float, holes: Array, t: float) -> voi
 			if open:
 				continue
 			_quad("wall", fr.p(x0, y0, 0), fr.p(x1, y0, 0), fr.p(x1, y1, 0), fr.p(x0, y1, 0), fr.n)
-			_quad("wall", fr.p(x1, y0, -t), fr.p(x0, y0, -t), fr.p(x0, y1, -t), fr.p(x1, y1, -t), -fr.n)
+			_quad("room", fr.p(x1, y0, -t), fr.p(x0, y0, -t), fr.p(x0, y1, -t), fr.p(x1, y1, -t), -fr.n)  # (rooms are plastered, whatever the outside is)
 
 
-const BRICK_COURSE := 2.6 / 2.0 / 16.0  ## island_builder TEX "Brick": span 2.6 m, squash 2, 16 courses in the photo
-const BRICK_PHASE := 0.0051  ## where the photo's mortar lines fall (world y)
+const BRICK_COURSE := 2.25 / 30.0  ## island_builder TEX "Brick": span 2.25 m, 30 courses in the photo
+const BRICK_PHASE := 0.0  ## where the photo's mortar lines fall (world y; tools/surfaces.py rolls it to the edge)
 const BRICK_OUT := 0.016
 const STONE_OUT := 0.04
 const JOINT := 0.014
@@ -291,7 +291,7 @@ func _masonry(fr: Frame, base: float, high: float, holes: Array, face: int) -> v
 		row += 1
 
 
-const BOARD := 2.2 / 24.0  ## island_builder TEX "Siding": span 2.2 m, 24 boards in the photo, a joint at its top edge
+const BOARD := 1.95 / 13.0  ## island_builder TEX "Siding": span 1.95 m, 13 boards in the photo, a joint at its top edge
 const BOARD_OUT := 0.024
 const SKIN := 0.022  ## plaster thickness
 
@@ -695,6 +695,8 @@ var _nt := PackedVector3Array()
 var _ni := PackedVector3Array()
 var _vr := PackedVector3Array()
 var _nr := PackedVector3Array()
+var _vm := PackedVector3Array()  ## the rooms' own side of the walls
+var _nm := PackedVector3Array()
 
 
 func _init() -> void:
@@ -713,6 +715,7 @@ func _commit(s: String) -> Array:
 		"canvas": v = _vc; n = _nc
 		"stripe": v = _vt; n = _nt
 		"relief": v = _vr; n = _nr
+		"room": v = _vm; n = _nm
 		_: v = _vi; n = _ni
 	if v.is_empty():
 		return []
@@ -743,6 +746,8 @@ func _tri(s: String, a: Vector3, b: Vector3, c: Vector3, facing: Vector3) -> voi
 			_vt.append(a); _vt.append(p1); _vt.append(p2); _nt.append(nrm); _nt.append(nrm); _nt.append(nrm)
 		"relief":
 			_vr.append(a); _vr.append(p1); _vr.append(p2); _nr.append(nrm); _nr.append(nrm); _nr.append(nrm)
+		"room":
+			_vm.append(a); _vm.append(p1); _vm.append(p2); _nm.append(nrm); _nm.append(nrm); _nm.append(nrm)
 		"glass":
 			_vg.append(a); _vg.append(p1); _vg.append(p2); _ng.append(nrm); _ng.append(nrm); _ng.append(nrm)
 		_:

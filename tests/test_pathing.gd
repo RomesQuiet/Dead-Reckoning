@@ -67,8 +67,29 @@ func _initialize() -> void:
 	wm.blocked(Vector2(0, 0), 2.0 + WalkMap.MAX_AGE + 1.0, strip)
 	_check(calls[0] == later + 1, "a tile older than MAX_AGE is asked again (things that move)")
 	_check(not WalkMap.on_grid(Vector2(0.37, 1.0)), "points between cells (string pulling) are not stored")
+	# A search over a map: the same route as without one, and known ground is not asked again.
+	var town = WalkMap.new()
+	calls[0] = 0
+	var plain := Pathing.find(Vector2(0, 3), Vector2(1, -14), strip_with_gap)
+	var asks := [0]
+	var ask := func(q: Vector2) -> bool:
+		if WalkMap.on_grid(q):
+			return town.blocked(q, 3.0, func(w: Vector2) -> bool:
+				asks[0] += 1
+				return strip_with_gap(w))
+		return strip_with_gap(q)
+	var over := Pathing.find_on(town, Vector2(0, 3), Vector2(1, -14), ask, 3.0)
+	var once: int = asks[0]
+	var again := Pathing.find_on(town, Vector2(0, 3), Vector2(1, -14), ask, 3.0)
+	_check(plain.size() > 1 and over == plain and again == plain, "a route read from the map is the same route (%d turns)" % plain.size())
+	_check(once > 20 and asks[0] == once, "and the second search asks nothing (%d questions, then %d)" % [once, asks[0] - once])
+	_check(Pathing.find(Vector2(0.55, 0.55), Vector2(-0.55, -0.55), func(q: Vector2) -> bool: return q.length() < 0.2).size() == 1, "start and goal in one cell with something between: no crash")
 	print("RESULT: " + ("PASS" if _fails == 0 else "FAIL"))
 	quit(0 if _fails == 0 else 1)
+
+
+func strip_with_gap(q: Vector2) -> bool:
+	return absf(q.y + 6.0) < 1.0 and absf(q.x - 9.0) > 1.5
 
 
 func check_cell_size(WalkMap) -> void:

@@ -180,6 +180,14 @@ static var _hulls := {}  ## [mesh, transform] -> the shape (shared: thousands of
 ## The model's own triangles as the collider (developer, 2026-12-10: "refine the hitboxes"): you can walk between a
 ## cart's wheels' sides and a lamp post blocks only where the post is. Scale is baked in (physics shapes can't stretch).
 static func fit_collision(body: Node3D, model: Node3D) -> void:
+	if model.has_meta("prop") and model.get_meta("prop") != "cannon":  # a scanned prop: a box or a drum of its own size (a gun is all legs and barrel: its own shape)
+		var Props := preload("res://src/view/props.gd")
+		var col := CollisionShape3D.new()
+		col.shape = Props.shape(model.get_meta("prop"))
+		col.position = model.position + model.basis * (model as MeshInstance3D).mesh.get_aabb().get_center()
+		col.rotation = model.rotation
+		body.add_child(col)
+		return
 	var parts: Array = model.find_children("*", "MeshInstance3D", true, false)
 	if model is MeshInstance3D:
 		parts.append(model)

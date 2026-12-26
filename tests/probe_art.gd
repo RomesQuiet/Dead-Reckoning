@@ -20,6 +20,8 @@ func run() -> void:
 	var only: String = args[2] if args.size() > 2 else ""
 	main.get_node("HUD/CheatConsole").run("time " + hour + "; weather clear")
 	var i := int(OS.get_environment("ART_ISLAND")) if OS.get_environment("ART_ISLAND") != "" else _town_island()
+	for k in gen.world.islands.size():
+		print("PROBE island ", k, " ", gen.world.islands[k].get("biome", "?"), " ", gen.world.islands[k].get("culture", "?"), " towns ", gen.world.islands[k].towns.size(), " radius ", int(gen.world.islands[k].radius))
 	var isl: Dictionary = gen.world.islands[i]
 	var c := Vector2(isl.pos[0], isl.pos[1])
 	var town: Dictionary = isl.towns[0]
@@ -68,8 +70,23 @@ func run() -> void:
 	shots.append(["vista", c + dock_dir * float(isl.radius) * 0.55, c - dock_dir * float(isl.radius) * 0.6, 45.0])
 	shots.append(["far", c + dock_dir * (float(isl.radius) + 900.0), c, 30.0])
 	shots.append(["low_sun", meadow + Vector2(-10, 5), meadow + Vector2(60, -10), 1.7])
+	shots.append(["room", tp, tp, 1.7])  # inside the house nearest the square
+	if "forest" in only.split(","):  # where most trees stand together
+		var Flora = load("res://src/sim/flora.gd")
+		var many := -1
+		var wood := c
+		for n in 160:
+			var a := float(n) * 2.399
+			var o := ((c + Vector2(cos(a), sin(a)) * float(isl.radius) * sqrt(float(n) / 160.0)) / 64.0).floor() * 64.0
+			var trees: Array = Flora.scatter(t, i, gen.terrain._biomes[i], o, 64.0).filter(func(q: Dictionary) -> bool: return not (q.kind in ["bush", "fern", "reed", "grass"]))
+			if trees.size() > many:
+				many = trees.size()
+				wood = o + Vector2(32, 32)
+		print("PROBE forest: ", many, " plants round ", wood)
+		shots.append(["forest", wood + Vector2(-26, -14), wood + Vector2(10, 6), 1.7])
+		shots.append(["forest_out", wood + Vector2(-90, -60), wood, 3.0])
 	for s: Array in shots:
-		if only != "" and not only.split(",").has(s[0]):
+		if only != "" and not only.split(",").has(s[0]) and not (s[0] == "forest_out" and "forest" in only.split(",")):
 			continue
 		var at: Vector2 = s[1]
 		var look: Vector2 = s[2]
@@ -142,6 +159,19 @@ func run() -> void:
 					var a2: Vector3 = h.global_transform * Vector3(-1.7, 0, 0)
 					at = Vector2(f2.x, f2.z)
 					look = Vector2(a2.x, a2.z)
+		var indoors := Vector3.INF
+		if s[0] == "room":
+			gen.stream_props(tp, 100000)
+			await wait(30)
+			var rooms: Array = root.get_tree().get_nodes_in_group("building").filter(func(b: Node3D) -> bool: return b.has_meta("half") and (b.get_meta("half") as Vector3).x > 3.4)
+			rooms.sort_custom(func(a: Node3D, b: Node3D) -> bool: return Vector2(a.global_position.x, a.global_position.z).distance_to(tp) < Vector2(b.global_position.x, b.global_position.z).distance_to(tp))
+			if not rooms.is_empty():
+				var hf: Vector3 = rooms[0].get_meta("half")
+				print("PROBE room in ", rooms[0].name, " half ", hf)
+				indoors = rooms[0].global_transform * Vector3(-hf.x + 0.9, 1.75, -hf.z + 0.9)
+				var to: Vector3 = rooms[0].global_transform * Vector3(hf.x - 0.4, 1.0, hf.z - 1.6)
+				at = Vector2(indoors.x, indoors.z)
+				look = Vector2(to.x, to.z)
 		if s[0] == "fountain":  # close to the fountain nearest the square
 			gen.stream_props(tp, 100000)
 			await wait(30)
@@ -173,6 +203,9 @@ func run() -> void:
 		var ly := maxf(t.height(look.x, look.y), -0.4) + (1.2 if s[0] != "far" else 40.0)
 		if String(s[0]).begins_with("mountain"):
 			ly = maxf(t.height(look.x, look.y), -0.4) * 0.6
+		if indoors.is_finite():
+			cam.global_position = indoors
+			ly = indoors.y - 0.5
 		cam.look_at(Vector3(look.x, ly, look.y))
 		player.global_position = cam.global_position + (cam.global_position - Vector3(look.x, ly, look.y)).normalized() * 3.0
 		await wait(60)
@@ -184,6 +217,44 @@ func run() -> void:
 				if ch is Node3D and ((hide == "Stones" and stone) or (hide == "ALL" and ch.get_parent() == gen.terrain) or (hide != "Stones" and hide != "ALL" and String(ch.name).contains(hide))):
 					ch.visible = false
 		await wait(2)
+		if OS.get_environment("ART_ENV") != "":  # (debug: the same picture once more for each setting turned off, "ssao_enabled,ssr_enabled")
+			var e: Environment = main.get_node("WorldEnvironment").environment
+			for off: String in OS.get_environment("ART_ENV").split(","):
+				if off == "eye":  # (without the eye getting used to the dark)
+					var kept: CameraAttributes = main.get_node("WorldEnvironment").camera_attributes
+					main.get_node("WorldEnvironment").camera_attributes = null
+					await wait(12)
+					RenderingServer.force_draw()
+					root.get_texture().get_image().save_png("%s_%s_no_eye.png" % [prefix, s[0]])
+					main.get_node("WorldEnvironment").camera_attributes = kept
+					await wait(90)
+					continue
+				if off.begins_with("soft") or off == "point":  # (soft0 .. soft5: the shadows' filter; point: a sun without a disc)
+					var sun0 := main.get_node("Sun") as DirectionalLight3D
+					if off == "point":
+						sun0.light_angular_distance = 0.0
+					else:
+						RenderingServer.directional_soft_shadow_filter_set_quality(int(off.substr(4)))
+					await wait(12)
+					RenderingServer.force_draw()
+					root.get_texture().get_image().save_png("%s_%s_%s.png" % [prefix, s[0], off])
+					RenderingServer.directional_soft_shadow_filter_set_quality(2)
+					sun0.light_angular_distance = 0.5
+					continue
+				var was: Variant = e.get(off)
+				e.set(off, false)
+				await wait(12)
+				RenderingServer.force_draw()
+				root.get_texture().get_image().save_png("%s_%s_no_%s.png" % [prefix, s[0], off])
+				e.set(off, was)
+			for l: Node in root.find_children("*", "DirectionalLight3D", true, false):
+				l.shadow_enabled = false
+			await wait(12)
+			RenderingServer.force_draw()
+			root.get_texture().get_image().save_png("%s_%s_no_shadow.png" % [prefix, s[0]])
+			for l: Node in root.find_children("*", "DirectionalLight3D", true, false):
+				l.shadow_enabled = true
+			await wait(4)
 		if OS.get_environment("ART_NOSHADOW") != "":  # (debug: is it a shadow?)
 			for l: Node in root.find_children("*", "DirectionalLight3D", true, false):
 				l.shadow_enabled = false
@@ -242,7 +313,7 @@ func run() -> void:
 			print("PICK base ", base_c)
 			for m: Node in gen.find_children("*", "GeometryInstance3D", true, false):
 				var g3 := m as GeometryInstance3D
-				if not g3.is_visible_in_tree() or g3.global_position.distance_to(cam.global_position) > 12.0:
+				if not g3.is_visible_in_tree() or g3.global_position.distance_to(cam.global_position) > 40.0:
 					continue
 				g3.visible = false
 				await wait(1)

@@ -43,6 +43,7 @@ var _patches := FastNoiseLite.new()  ## lighter / darker patches of ground (mead
 ## biomes: data/worldgen.json "biomes" (an island's "biome" picks one; none = plain green, no plants).
 func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callable()) -> void:
 	terrain = Terrain.new(islands)
+	terrain.known = _known_height
 	_patches.frequency = 1.0 / 45.0
 	for isl: Dictionary in islands:
 		var b: Dictionary = biomes.get(isl.get("biome", ""), DEFAULT_BIOME).duplicate(true)
@@ -509,8 +510,12 @@ func _process(_delta: float) -> void:
 	if _arrival_left > 0.0:
 		_arrival_left -= _delta
 		var near := _missing(here)
-		if near.is_empty() or near[0][0] > ARRIVED:
-			_arrival_left = 0.0
+		if near.is_empty() or near[0][0] > ARRIVED:  # the ground is here: now its people (one a frame, world_gen.gd)
+			if _arrival_left > PEOPLE_IN:
+				_arrival_left = PEOPLE_IN
+				get_parent()._check_left = 0.0
+			elif _arrival_left < PEOPLE_IN - 0.2 and get_parent()._waking.is_empty():
+				_arrival_left = 0.0
 		if _arrival_left <= 0.0:
 			get_node("/root/Loading").done()
 	_far_step(here)
@@ -565,6 +570,7 @@ func stand_on(here: Vector2) -> void:
 
 
 var _arrival_left := 0.0  ## seconds the arrival screen may still stay
+const PEOPLE_IN := 1.5  ## at most this much of it for the people to come in, once the ground is there
 
 
 ## After a jump across the map: the loading screen stays up while the ground near you comes in (_process takes it down).
@@ -970,6 +976,28 @@ func _far_work(job: Dictionary) -> void:
 		Cache.keep(Cache.Kind.FAR, i, 0, heights)
 	job.arrays = _grid_arrays(heights, n, step, -FAR_SINK, i, origin)
 	job.origin = origin
+
+
+## The ground at a point of a chunk whose heights are known, or NAN. (2026-12-25: asked afresh, a point costs 45 us, and
+## people finding their way asked for thousands.)
+func _known_height(x: float, z: float) -> float:
+	var key := Vector2i(floori(x / CHUNK), floori(z / CHUNK))
+	if key != _known_key or _known.is_empty():
+		var found: Variant = Cache.fetch(Cache.Kind.CHUNK, key.x, key.y)
+		if not found is PackedFloat32Array:
+			return NAN
+		_known_key = key
+		_known = found
+	var n := roundi(CHUNK / STEP)
+	var gx := clampf((x - key.x * CHUNK) / STEP, 0.0, n - 0.001)
+	var gz := clampf((z - key.y * CHUNK) / STEP, 0.0, n - 0.001)
+	var i := int(gz) * (n + 1) + int(gx)
+	var fx := gx - int(gx)
+	return lerpf(lerpf(_known[i], _known[i + 1], fx), lerpf(_known[i + n + 1], _known[i + n + 2], fx), gz - int(gz))
+
+
+var _known := PackedFloat32Array()
+var _known_key := Vector2i(1 << 30, 0)
 
 
 ## The (n+1)^2 ground heights of a square: from the cache, or worked out now and kept (terrain_cache.gd).

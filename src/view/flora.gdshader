@@ -24,9 +24,8 @@ void vertex() {
 	float gust = 0.6 + 0.4 * sin(TIME * 0.8 - dot(root.xz, dir) * 0.08);
 	float sway = (0.04 + 0.1 * force) * gust * sin(TIME * (1.1 + force) + phase) + 0.05 * force * gust;
 	float flutter = 0.015 * sin(TIME * 5.0 + phase * 3.0 + VERTEX.y * 2.0) * (0.3 + force);
-	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	world.xz += dir * (sway + flutter) * bend;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
+	vec2 push = dir * (sway + flutter) * bend;
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(push.x, 0.0, push.y);
 }
 
 void fragment() {

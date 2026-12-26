@@ -18,6 +18,7 @@ static class Program
         RngIsStable();
         GodotRngMatchesEngine();
         CapitalizeMatchesEngine();
+        PackedBytes();
         LivingRules();
         FactionRules();
         WordTravels();
@@ -121,6 +122,20 @@ static class Program
     }
 
     // The old GDScript Living matched this C# exactly for 279 people x 300 steps (2026-11-30); these pin its rules.
+    /// <summary>Godot's own bytes (var_to_bytes, written by the engine 2026-12-25), read back; and ours, read back.</summary>
+    static void PackedBytes()
+    {
+        var r = new PackedReader(Convert.FromHexString("1c0000000b00000002000000f9ffffff0200010000f2052a01000000030001009a9999999999b93f03000000000020420100000001000000000000000400000006000000416e6120c3a900001b0000000200000004000000010000006100000002000000010000000400000001000000620000001c00000002000000020000000200000003000000000060401c0001001b000000010000001b0000000300000004000000050000006576656e7400000004000000040000006368617404000000060000007765696768740000030000000000204015000000070000006d696e75746573000300000000402144050000000000803f000000400400000003000000656e6400"));
+        bool ok = r.Array() == 11 && r.Int() == -7 && r.Int() == 5000000000 && r.Num() == 0.1 && r.Num() == 40.0 && r.Num() == 1.0 && r.IsNull;
+        r.Skip();
+        ok = ok && r.Str() == "Ana \u00e9" && r.Dict() == 2 && r.Str() == "a" && r.Num() == 1.0 && r.Str() == "b" && r.Array() == 2 && r.Num() == 2.0 && r.Num() == 3.5;
+        ok = ok && r.Array() == 1 && r.Dict() == 3 && r.Str() == "event" && r.Str() == "chat" && r.Str() == "weight" && r.Num() == 2.5 && r.Str() == "minutes" && r.Num() == 645.0;  // (a typed array, a StringName key)
+        r.Skip();
+        Check(ok && r.Str() == "end", "bytes: what Godot packs reads back exactly");
+        var back = new PackedReader(new PackedWriter(8).Array(6).Num(1.0 / 3.0).Int(long.MinValue).Str("d\u00eda").Str("").Dict(1).Str("x").Bool(true).Null().Done());
+        Check(back.Array() == 6 && back.Num() == 1.0 / 3.0 && back.Int() == long.MinValue && back.Str() == "d\u00eda" && back.Str() == "" && back.Dict() == 1 && back.Str() == "x" && back.Num() == 1.0 && back.IsNull, "bytes: ...and so does what we pack");
+    }
+
     static void LivingRules()
     {
         var rng = new GodotRng(1);
@@ -247,6 +262,9 @@ static class Program
         Check(avg < 100.0, $"a background tick for 20,400 people takes {avg:F2} ms on average (worst {worst:F1} ms, the noon rush); budget < 100 ms of every 10 s");
         Check(events > 1000 && pop.People.Count(p => p.Coins <= 0) < pop.People.Count / 2, $"and they really live: {events} events in a day, most can still afford food");
         pop.Step(1440 * 3 + 600, 3.0, rng, regions, null, new List<Person>());  // 10:00, after a jump: everyone's up
+        var spread = pop.Nearby(30, 0, 60, 10, 6.0).Select(Population.Where).ToList();
+        double Closest(int n) => spread.Take(n).SelectMany((a, i) => spread.Take(i).Select(b => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)))).DefaultIfEmpty(99.0).Min();
+        Check(spread.Count >= 3 && Closest(2) >= 6.0 && Closest(spread.Count) >= 2.0, $"...or spread out along the streets: the first 6 m apart, nobody closer than 2 m ({spread.Count}, closest {Closest(spread.Count):0.0} m)");
         Check(pop.Nearby(30, 0, 60, 10).Count == 10 && pop.Nearby(-5000, -5000, 60, 10).Count == 0, "the bodies' search finds the awake people near a spot, nobody in the empty sea");
     }
 
@@ -758,6 +776,16 @@ static class Program
             "golden route: " + string.Join(" ", route.Select(p => $"{p.X:0.0},{p.Y:0.0}")));
         Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, 30), wall).Count == 1, "open ground: one straight leg");
         Check(Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0.5f, 0), wall).Count == 0, "already there: nothing to walk");
+        // the walkability store: known ground is read, not asked again; forgotten and old ground is
+        var grid = new WalkGrid(); int asked = 0;
+        Func<Pathing.P, bool> ask = p => { asked++; bool w = wall(p); int x = (int)Math.Round(p.X / Pathing.Cell), y = (int)Math.Round(p.Y / Pathing.Cell); if (p.X == (float)(x * Pathing.Cell) && p.Y == (float)(y * Pathing.Cell)) grid.Set(x, y, w ? WalkGrid.Solid : WalkGrid.Free, 5); return w; };
+        var one = Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, -12), grid.Over(ask, 5)); int first = asked; var two = Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, -12), grid.Over(ask, 6));
+        Check(one.Select(p => (p.X, p.Y)).SequenceEqual(route.Select(p => (p.X, p.Y))) && two.Select(p => (p.X, p.Y)).SequenceEqual(one.Select(p => (p.X, p.Y))), "a route over the store is the same route");
+        Check(first > 50 && asked == first, $"the second search asks nothing ({first}, then {asked - first})");
+        grid.Forget(0, -6, 3); Pathing.Find(new Pathing.P(0, 0), new Pathing.P(0, -12), grid.Over(ask, 7)); Check(asked > first, "forgotten ground is asked again");
+        Check(grid.Get(-30, -30, 5) == WalkGrid.Unknown && grid.Get(0, 0, 5 + WalkGrid.MaxAge * 2.1) == WalkGrid.Unknown, "unknown ground is unknown, old answers expire");
+        grid.Set(-28, -55, WalkGrid.Solid, 5); Check(grid.Get(-28, -55, 5) == WalkGrid.Solid && grid.Get(-27, -55, 5) == WalkGrid.Unknown, "negative cells keep their own place");
+        Check(Pathing.Find(new Pathing.P(0.55f, 0.55f), new Pathing.P(-0.55f, -0.55f), p => Math.Abs(p.X) < 0.2 && Math.Abs(p.Y) < 0.2).Count == 1, "start and goal in one cell with something between: no crash");
     }
 
     // Sea routes (csharp/Sim/SeaRoute.cs, ported 2026-12-25): round an island, tacking upwind, quick, the same on every thread.

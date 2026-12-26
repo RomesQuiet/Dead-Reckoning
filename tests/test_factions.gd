@@ -82,7 +82,10 @@ func run() -> void:
 	victim._get_up(victim._home)
 	if witness:
 		witness.set_physics_process(false)
-		witness.global_position = victim.global_position + Vector3(5, 0, 0)
+		for side: Vector3 in [Vector3(5, 0, 0), Vector3(-5, 0, 0), Vector3(0, 0, 5), Vector3(0, 0, -5)]:  # (not behind the wall of a house)
+			witness.global_position = victim.global_position + side
+			if witness.sees(victim.global_position):
+				break
 		victim.take_hit(9999, player.global_position, 0.0, "player")
 		await wait(2)
 		check(player.reputation.get(witness.faction, 0.0) > 0.0, "when one of their enemies SEES it, that faction respects you (%+d)" % int(player.reputation.get(witness.faction, 0.0)))

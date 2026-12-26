@@ -14,16 +14,20 @@ const Memory := preload("res://src/sim/memory.gd")
 const Save := preload("res://src/sim/save.gd")
 const Routine := preload("res://src/sim/routine.gd")
 const Rig := preload("res://src/view/rig.gd")
-const BodyLife := preload("res://src/view/body_life.gd")
+const Looks := preload("res://src/view/people/looks.gd")
+const Manner := preload("res://src/view/people/manner.gd")
+const Attention := preload("res://src/view/people/attention.gd")
 const Pastime := preload("res://src/view/pastime.gd")
 var pastime := Pastime.new()
+var attention := Attention.new()  ## what they take notice of
+var manner: Manner  ## how their character shows in the way they move
 var foe: Node3D  ## someone who isn't you that they are fighting (src/view/raids.gd)
 var fright: Node3D  ## who they are running from
 var hunts := false  ## goes for you on sight
 var task := ""  ## "dig": a pirate after treasure
 var _swing_at: Node3D
 var _held := "?"  ## the look in their hand right now
-var _near_you := false
+var _scared_left := 0.0
 const Player := preload("res://src/view/player/player.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Social := preload("res://src/sim/social.gd")
@@ -44,6 +48,8 @@ const WINDUP_COLOR := Color(1.0, 0.85, 0.1, 0.65)  ## alpha = how strong the tin
 const THINK_INTERVAL := 0.5  ## seconds between decisions
 var _stroll_to := Vector3.ZERO  ## where an idle walker is heading now
 var _stroll_wait := 0.0
+var _pace := 1.0  ## how briskly they go about their day
+var _slope_up := 0.0
 var _rest_at := Vector3.INF  ## where the last physics step left them
 const LEASH := 15.0  ## never wander further than this from home
 const WITNESS_RANGE := 25.0  ## sees world events this close
@@ -87,6 +93,8 @@ var doing: String = ""  ## routine activity right now: "work", "sleep", "eat"...
 var goal: String = "none"  ## from AI reflection (src/view/reflection.gd); shifts action scores
 var last_reflection_day: int = 0
 var _routine: Array = []
+var errands: Array = []  ## hours they are out on business in town instead of at their spot (world_gen.gd _errands)
+var on_errand := false  ## out on it now. `doing` stays what it was: their wages and the island's sums go by that
 var _last_attacker: String = "player"
 var _last_minutes: float = -1.0
 var _knockout_count: int = 0  ## lets a load cancel a pending "get back up"
@@ -138,7 +146,7 @@ const SEEN_RANGE := 25.0
 const WANTED_KEEN := 300000.0  ## bounty (coins) at which a soldier is as keen as can be to catch you
 const FAR := 35.0  ## further than this from the player: not drawn, not animated (cheap; households made towns crowded)
 var _far := FAR  ## FAR, or what Settings chose
-const NEAR := 15.0  ## further than this: posed 10x a second, not every frame (crowds)
+const NEAR := 26.0  ## people nearer than this cast shadows
 
 @onready var _model: Node3D = $Model
 @onready var _body: MeshInstance3D = $Model/Body
@@ -192,7 +200,6 @@ func _ready() -> void:
 ## wake near you (ensure_model): name, memory, routine and everything else stay on the light body all along.
 var far_people_range := 0.0  ## > 0: world people (set by world_gen): models made later get its draw distance
 var defer_model := false  ## set before add_child: start without the model (world_gen makes it when you come near)
-var _rig_node: Node3D = null
 var _overlay: StandardMaterial3D = null
 
 
@@ -203,11 +210,12 @@ func has_model() -> bool:
 func ensure_model() -> void:
 	if has_model() or not is_inside_tree():
 		return
-	var before := _model.get_child_count()
-	_rig = Rig.attach(_model, _stats.get("model", ""), Color(str(_stats.get("cloth", "")) if str(_stats.get("cloth", "")) != "" else "#ffffff"))
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var look := Looks.of_stats(_stats, gen.culture_of(home_island if aboard else island) if gen and gen.has_method("culture_of") else "")
+	_rig = Rig.attach(_model, look)
 	if not _rig:
 		return
-	_rig_node = _model.get_child(before) if _model.get_child_count() > before else null
+	manner = Manner.new(str(name), traits, role, float(look.shape.sliders.get("old", 0.3)))
 	if _overlay == null:
 		# Flashes (hit, windup warning) become a see-through tint over the whole model; invisible at rest.
 		_color = Color(1, 1, 1, 0)
@@ -216,10 +224,9 @@ func ensure_model() -> void:
 		_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_overlay.albedo_color = _color
 		_material = _overlay
-	for m: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		if far_people_range > 0.0:  # world people: no shadow of their own (rig.shadows turns it on near you), not drawn far
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			m.visibility_range_end = far_people_range
+	if far_people_range > 0.0:  # world people: no shadow of their own (rig.shadows turns it on near you), not drawn far
+		_rig.shadows(false)
+		_rig.body.DrawRange(far_people_range)
 	_label.modulate = Color(_stats.color).lightened(0.4)  # keep each character's colour somewhere
 	_tinted = false
 	_wear_tint()
@@ -235,17 +242,17 @@ func _wear_tint() -> void:
 	if on == _tinted:
 		return
 	_tinted = on
-	for m: MeshInstance3D in _rig._meshes:
-		m.material_overlay = _overlay if on else null
+	_rig.overlay(_overlay if on else null)
 
 
 func drop_model() -> void:
-	if _rig == null or _rig_node == null or knocked_out:
+	if _rig == null or knocked_out:
 		return  # (someone lying knocked out keeps their pose)
-	_model.remove_child(_rig_node)
-	_rig_node.queue_free()
-	_rig_node = null
+	pastime.stop(self)
+	_model.remove_child(_rig.body)
+	_rig.body.queue_free()
 	_rig = null
+	_held = "?"
 
 
 ## Hidden names (generated people): "Stranger" until they've introduced themselves.
@@ -259,19 +266,36 @@ func _physics_process(delta: float) -> void:
 		ensure_model()  # (woken some other way than world_gen: crew, getting up, a test)
 	if global_position.y < -65.0:
 		global_position = _home
+	_be_counted()
+	if _walk != null:
+		_walk.work_off(Time.get_ticks_msec() / 1000.0, _is_blocked)
+	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
+	_stagger_left = maxf(_stagger_left - delta, 0.0)
+	_recover(delta)
+	_bubble_left -= delta
+	_bubble.visible = _bubble_left > 0.0
+	attention.tick(self, delta)
+	if _scared_left > 0.0:
+		_scared_left -= delta
+		if _scared_left <= 0.0:
+			fright = null
+	if pastime.seated or _abed:  # on a bench or in bed: the body does it all, the physics has nothing to do
+		velocity = Vector3.ZERO
+		_think_left -= delta
+		if _think_left <= 0.0:
+			_think_left = THINK_INTERVAL
+			_think()
+		_animate()
+		return
 	var surface: float = _surface_here()
 	swimming = global_position.y < surface - ((0.2 if knocked_out else 1.1) if swimming else 1.3)  # deep water: they float (chest deep), like you; a body floats at the top
 	if swimming:
 		velocity.y = clampf((surface - (0.35 if knocked_out else 1.3) - global_position.y) * 5.0, -3.0, 3.0)  # (out cold or dead: the body floats at the top)
 	elif not is_on_floor():
 		velocity += get_gravity() * 2.0 * delta
-	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
-	_stagger_left = maxf(_stagger_left - delta, 0.0)
-	_recover(delta)
-	_bubble_left -= delta
-	_bubble.visible = _bubble_left > 0.0
 
 	var move := Vector3.ZERO
+	var calm := action in ["idle", "approach", "follow", "seek_talk", "watch"]
 	if _windup_left > 0.0:
 		# Committed to the punch: getting hit doesn't cancel it, so dodging is the answer.
 		_windup_left -= delta
@@ -281,47 +305,30 @@ func _physics_process(delta: float) -> void:
 		_think_left -= delta
 		if _think_left <= 0.0:
 			_think_left = THINK_INTERVAL
-			_far = Settings.people_distance()  # (Settings "people_distance": how far people are drawn and animated)
-			_update_routine()
-			_share_rumors()
-			_social_tick()
-			_deed_tick()
-			var gen := get_tree().get_first_node_in_group("world_gen")
-			var sky: Node = gen.get_node_or_null("Sky") if gen else null
-			_rain_here = float(sky.rain_now) if sky else 0.0
-			var spare: bool = action == "idle" and not knocked_out and fetching == null and doing in ["stroll", "eat"] and _stats.get("stroll", false) and global_position.distance_to(_player().global_position) < 60.0
-			var clock := get_node_or_null("/root/World")
-			pastime.think(self, THINK_INTERVAL, spare, clock.clock.hour() if clock else 12.0)
-			var chosen := Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {}))
-			if sparring:
-				chosen = "attack_player"
-			elif following and not chosen in ["help_player", "flee", "seek_talk"]:
-				chosen = "follow"
-			elif fetching and not chosen in ["flee", "attack_player"]:
-				chosen = "fetch_body"
-			# (a quarrel of their own comes before you, unless you are right on them and they were after you)
-			if not sparring and not (chosen == "attack_player" and global_position.distance_to(_player().global_position) < 4.0):
-				if hunts:
-					chosen = "attack_player"
-				elif has_meta("errand") and is_instance_valid(get_meta("errand")) and not chosen in ["flee", "attack_player"]:
-					chosen = "run_errand"
-				elif is_instance_valid(foe) and not foe.knocked_out:
-					chosen = "fight_foe"
-				elif is_instance_valid(fright) and not fright.knocked_out:
-					chosen = "flee"
-			_set_action(chosen)
+			_think()
+			if pastime.seated or _abed:
+				return
 		move = _act()
-		if action == "idle" and _life != null:
-			move *= _life.pace()  # about their day: their own pace, hurrying in the rain, slower uphill
-		var free_roam := following or sparring or fetching != null or action in ["fight_foe", "run_errand"] or hunts
+		if action == "idle":
+			move *= _pace  # about their day: their own pace, hurrying in the rain, slower uphill
+		if attention.aside != Vector3.ZERO and calm:
+			move = attention.aside * float(_stats.move_speed) * 0.55
+		elif calm or action == "flee":
+			move = _around(move)
+		var free_roam := action == "idle" or following or sparring or fetching != null or action in ["fight_foe", "run_errand"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
 
+	_slope_up = 0.0
 	if is_on_floor() and move.length_squared() > 0.01:
-		move *= Slope.factor(get_floor_normal(), move)  # steep ground slows a walker going up it
-	velocity.x = move_toward(velocity.x, move.x, 20.0 * delta)
-	velocity.z = move_toward(velocity.z, move.z, 20.0 * delta)
+		var n := get_floor_normal()
+		_slope_up = -n.dot(move.normalized()) / maxf(n.y, 0.2)
+		move *= Slope.factor(n, move)  # steep ground slows a walker going up it
+	var grip := (7.0 if calm else 20.0) * delta  # nobody goes from standing to walking in a blink
+	var along := Vector2(velocity.x, velocity.z).move_toward(Vector2(move.x, move.z), grip * 1.4)  # (not each axis by itself: the
+	velocity.x = along.x                                    # first step then points askew, into the wall they stand by, for ever)
+	velocity.z = along.y
 	# Standing still on the ground there is nothing to work out, and the physics step is the dear part of a crowd.
 	# Anything that moves them (a push, a teleport, ground going away under a jump) changes velocity or position.
 	if not (is_on_floor() and global_position == _rest_at and velocity.x == 0.0 and velocity.z == 0.0 and velocity.y <= 0.0 and not swimming):
@@ -336,7 +343,66 @@ func _physics_process(delta: float) -> void:
 	_animate()
 
 
-var _life: BodyLife
+## Twice a second: what is going on, and what to do about it.
+func _think() -> void:
+	_far = Settings.people_distance()  # (Settings "people_distance": how far people are drawn and animated)
+	_update_routine()
+	_share_rumors()
+	_social_tick()
+	_deed_tick()
+	var me := _player()
+	var d := global_position.distance_to(me.global_position)
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var sky: Node = gen.get_node_or_null("Sky") if gen else null
+	_rain_here = float(sky.rain_now) if sky else 0.0
+	var clock := get_node_or_null("/root/World")
+	var hour: float = clock.clock.hour() if clock else 12.0
+	if d < 30.0:
+		attention.think(self, THINK_INTERVAL, me)
+	var spare: bool = action == "idle" and not knocked_out and fetching == null and doing != "sleep" and doing != "" and not following and task == "" and not has_meta("on_ship") and not has_meta("marching") and d < 70.0 and attention.aside == Vector3.ZERO
+	pastime.think(self, THINK_INTERVAL, spare, hour)
+	var chosen := Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {}))
+	if chosen == "approach" and attention.company_enough(THINK_INTERVAL):
+		chosen = "idle"  # a friend says hello; they don't stay glued to you
+	if sparring:
+		chosen = "attack_player"
+	elif following and not chosen in ["help_player", "flee", "seek_talk"]:
+		chosen = "follow"
+	elif fetching and not chosen in ["flee", "attack_player"]:
+		chosen = "fetch_body"
+	# (a quarrel of their own comes before you, unless you are right on them and they were after you)
+	if not sparring and not (chosen == "attack_player" and d < 4.0):
+		if hunts:
+			chosen = "attack_player"
+		elif has_meta("errand") and is_instance_valid(get_meta("errand")) and not chosen in ["flee", "attack_player"]:
+			chosen = "run_errand"
+		elif is_instance_valid(foe) and not foe.knocked_out:
+			chosen = "fight_foe"
+		elif is_instance_valid(fright) and not fright.get("knocked_out"):
+			chosen = "flee"
+	_set_action(chosen)
+	_bear_themselves(hour, d < _far)
+
+
+## Their character, their state and the hour show in how they walk, stand and look (src/view/people/manner.gd).
+func _bear_themselves(hour: float, seen: bool) -> void:
+	if manner == null or _rig == null or knocked_out:
+		return
+	_pace = manner.pace(_rain_here, _slope_up, hour)
+	if not seen:
+		return
+	var fighting := action in ["attack_player", "fight_foe", "block"]
+	var danger := action == "flee" or _scared_left > 0.0
+	var duty := role == "soldier" and doing == "work"
+	var hurt := 1.0 - float(health.current) / float(health.maximum)
+	_breath = clampf(_breath + (0.10 if Vector2(velocity.x, velocity.z).length() > 3.0 or fighting else -0.06), 0.0, 1.0)
+	_rig.manner(manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if weapon == "pistol" else ("blade" if _blade() != {} else "fists")) if fighting else ""),
+		_breath, get_node("/root/World").wind)
+	var f := manner.face(memory.opinion_of("player") if attention.at == _player() and attention.left > 0.0 else 0.0, danger, fighting, pastime.kind == "chat", hurt)
+	_rig.mood(f[0], f[1], f[2], f[3])
+
+
+var _breath := 0.0  ## out of breath, 0..1
 var _rain_here := 0.0  ## how hard it rains (read from the sky every think): they hunch and hurry
 var _dry_at := Vector3.INF  ## where they last stood on dry ground (the water check is skipped until they move off it)
 
@@ -354,75 +420,285 @@ func _surface_here() -> float:
 	return s
 
 
+# ---------------------------------------------------------------- other people about
+
+static var _crowd := {}  ## 4 m cell -> who is awake there (as of the last physics frame)
+static var _crowd_next := {}
+static var _crowd_frame := -1
+
+
+func _be_counted() -> void:
+	var f := Engine.get_physics_frames()
+	if f != _crowd_frame:
+		_crowd = _crowd_next
+		_crowd_next = {}
+		_crowd_frame = f
+	var cell := Vector2i(floori(global_position.x / 4.0), floori(global_position.z / 4.0))
+	if _crowd_next.has(cell):
+		_crowd_next[cell].append(self)
+	else:
+		_crowd_next[cell] = [self]
+
+
+## Who is awake within `reach` metres (4 at most).
+func neighbours(reach: float) -> Array:
+	var out: Array = []
+	var at := Vector2i(floori(global_position.x / 4.0), floori(global_position.z / 4.0))
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for o: Variant in _crowd.get(at + Vector2i(x, z), []):
+				if is_instance_valid(o) and o != self and o.global_position.distance_squared_to(global_position) < reach * reach:
+					out.append(o)
+	return out
+
+
+## Round whoever is in the way instead of into them: on the side they are not on, else on the right.
+func _around(move: Vector3) -> Vector3:
+	var speed := move.length()
+	if speed < 0.2:
+		return move
+	var dir := move / speed
+	var right := dir.cross(Vector3.UP)
+	var push := 0.0
+	var people := neighbours(2.4)
+	var me := _player()
+	if action == "idle" and me and me.global_position.distance_squared_to(global_position) < 5.8:
+		people.append(me)
+	for o: Node3D in people:
+		if o.get("knocked_out") == true or o == pastime.partner:
+			continue
+		var to := _flat(o.global_position - global_position)
+		var ahead := dir.dot(to)
+		if ahead < -0.15 or ahead > 2.3:
+			continue
+		var off := right.dot(to)
+		var need := 0.92 - absf(off)
+		if need > 0.0:
+			push += (-signf(off) if absf(off) > 0.06 else 1.0) * need * (1.0 - ahead / 2.8)
+	if push == 0.0:
+		return move
+	return (dir + right * clampf(push * 1.25, -1.1, 1.1)).normalized() * speed
+
 
 func _animate() -> void:
 	if not _rig:
 		return
-	var d := global_position.distance_to(_player().global_position)
+	var me := _player()
+	var d := global_position.distance_to(me.global_position)
 	var far := d > _far
-	_rig.player.active = not far  # nobody sees it: don't pose the skeleton
+	_rig.awake(not far)  # nobody sees it: don't pose the skeleton
 	_model.visible = not far
-	_label.visible = not far
+	_label.visible = not far and _label_shows(d)
 	if far:
 		return
 	_wear_tint()
-	# Mid-distance people pose 10 times a second instead of every frame: crowds cost a lot less, looks the same.
-	var lod := AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if d > NEAR else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
-	if _rig.player.callback_mode_process != lod:
-		_rig.player.callback_mode_process = lod
-		_rig.shadows(d <= NEAR)  # only people near you cast shadows (skinned shadows are the costly part of a crowd)
-	if lod == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
-		_pose_wait += get_physics_process_delta_time()
-		if _pose_wait >= 0.1:
-			_rig.player.advance(_pose_wait)
-			_pose_wait = 0.0
+	_rig.shadows(d <= NEAR)  # only people near you cast shadows (skinned shadows are the costly part of a crowd)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	var step := get_physics_process_delta_time()
-	if _life == null:
-		_life = BodyLife.new(str(name))
-		_life.traits = traits
 	if not knocked_out:
-		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming else 0.0, step * 3.0)
-		var world := get_node("/root/World")
-		_life.sense(get_floor_normal() if is_on_floor() else Vector3.UP, Vector2(velocity.x, velocity.z), rotation.y,
-			world.wind, _rain_here)
-		_life.settle(_model, rotation.y, speed, step)
-	if _rig.look:  # near enough and at ease, they look at you
-		var calm := not knocked_out and not dead and doing != "sleep" and global_position.distance_to(_player().global_position) < 6.0
-		_rig.look.at = _player().global_position + Vector3(0, 1.6, 0) if calm else Vector3.INF
+		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming and speed > 0.5 else 0.0, step * 3.0)
+	_rig.move(velocity, rotation.y, swimming or not is_on_floor())
+	_rig.look_at(attention.eyes(self) if d < 26.0 and not (doing == "sleep" and action == "idle") else Vector3.INF, attention.pull)
 	if _in_hand() != _held:
 		_draw_weapon()
-	if task == "dig" and action == "idle" and speed < 0.2 and not _rig.busy():
-		_rig.once("Sword_Attack", 1.4)  # (the swing of a spade)
-	var close := d < 3.0 + 3.0 * Traits.of(traits, "sociability")  # the chatty notice you from further off
-	if close and not _near_you and _rig.look and action == "idle" and not knocked_out:
-		_rig.look.nod()
-	_near_you = close
+	if task == "dig" and action == "idle" and speed < 0.2:
+		_rig.loop("shovel_dig")
+		return
+	_rig.stance("Blocking" if action == "block" and _blade() != {} else ("Guard" if action == "block" else ("idle_lantern" if _held == "lantern" and speed > 0.3 else "")))
+	if swimming and _rig.body.Busy and _stagger_left == 0.0 and not knocked_out:
+		_rig.body.Quit()  # (nobody waits with crossed arms in deep water)
 	if swimming:
-		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")  # (KayKit people have no swim animation: rig.gd walks them)
-	elif action == "block":
-		_rig.loop("Blocking")
-	elif speed > 0.5:
-		var gait: Array = _life.gait(speed, role == "soldier" or float(_stats.traits.get("pride", 0.5)) > 0.75)
-		_rig.loop(gait[0], gait[1])
-	elif doing == "sleep" and action == "idle":
-		_rig.loop("Lie_Idle")
-	elif action == "watch" and float(_stats.traits.get("bravery", 0.5)) < 0.35:
-		_rig.loop("Crouch_Idle", _life.tempo())  # the timid make themselves small
-	elif action == "idle" and pastime.there(self) and _bubble_left <= 0.0:
-		_rig.loop(pastime.pose(self), _life.tempo())
-	elif _bubble_left > 0.0:
-		_rig.loop("Idle_Talking", _life.tempo())  # hands move while they speak
+		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
+	elif doing == "sleep" and action == "idle" and (_abed or (_night.is_empty() and _flat(global_position - _home).length() < 1.2)):
+		_rig.loop("sleeping")
+	elif action == "watch" and Traits.of(traits, "bravery") < 0.3 and speed < 0.3:
+		_rig.loop("Crouch_Idle")  # the timid make themselves small
+	elif action == "idle" and pastime.there(self) and pastime.pose(self) != "":
+		_rig.loop(pastime.pose(self))
 	else:
-		_rig.loop("Unarmed_Idle", _life.tempo())
-		if action == "idle" and not knocked_out and d <= NEAR:
-			var about := "chop" if doing == "work" and produces in Pastime.SWING else doing
-			var hour: float = get_node("/root/World").clock.hour()
-			if Traits.of(traits, "faith") >= 0.7 and hour >= 18.5 and hour < 19.5 and doing != "work":
-				about = "pray"  # the devout kneel at dusk
-			var act: String = _life.fidget(step, about, role)
-			if act != "":
-				_rig.gesture(act)
+		_rig.loop("Unarmed_Idle")  # (standing, walking, running: the body works it out from how they really move)
+
+
+## A name over a head is for reading, not for finding people: close by, or when you look at them.
+func _label_shows(d: float) -> bool:
+	if d < 3.0:
+		return true
+	var cam := get_viewport().get_camera_3d()
+	return d < 16.0 and cam != null and (-cam.global_basis.z).dot((global_position + Vector3.UP * 1.3 - cam.global_position).normalized()) > 0.985
+
+
+# ---------------------------------------------------------------- the night
+
+var _night := {}  ## the way to bed: {"steps": [Vector3...], "at": index, "yaw", "raise"}, empty by day
+var _abed := false
+
+
+## At bedtime they go in through their own door and lie down inside; in the morning they come out again.
+func _bed_walk(speed: float) -> Vector3:
+	if doing == "sleep" and _night.is_empty():
+		if _flat(_home - global_position).length() > 1.2:
+			return Vector3.INF  # (first home, by the street)
+		_night = _way_to_bed()
+		if _night.is_empty():
+			return Vector3.INF
+	var steps: Array = _night.steps
+	var i: int = _night.at
+	if doing != "sleep":  # morning
+		if _abed:
+			_abed = false
+			var by: Vector3 = steps[steps.size() - 1] - global_position
+			global_position += by
+			if _rig:
+				_rig.body.Free()
+				_rig.once("Lie_StandUp", 1.6)
+				_rig.body.Shift(by)
+		i = mini(i, steps.size() - 1)
+		if _flat(steps[i] - global_position).length() < 0.35:
+			i -= 1
+			_night.at = i
+		if i < 0:
+			_night = {}
+			return Vector3.ZERO
+	else:
+		if i >= steps.size():
+			_lie_abed()
+			return Vector3.ZERO
+		if _flat(steps[i] - global_position).length() < 0.35:
+			_night.at = i + 1
+			return Vector3.ZERO
+	_night.waited = float(_night.get("waited", 0.0)) + get_physics_process_delta_time()
+	if _night.waited > 25.0:  # something is in the way: sleep where they are
+		_night = {"steps": [global_position], "at": 1, "yaw": rotation.y, "raise": 0.0, "bed": global_position}
+	var to := _flat(steps[i] - global_position)
+	_face(to)
+	return to.normalized() * speed * 0.42
+
+
+func _way_to_bed() -> Dictionary:
+	var house: Node3D = null
+	var best := 7.0
+	for h: Node3D in get_tree().get_nodes_in_group("building"):
+		if h.has_meta("half") and h.global_position.distance_squared_to(global_position) < 400.0:
+			var half: Vector3 = h.get_meta("half")
+			var d := (h.global_transform * Vector3(0, 0, half.z)).distance_to(global_position)
+			if d < best:
+				best = d
+				house = h
+	if house == null:
+		return {}
+	var hf: Vector3 = house.get_meta("half")
+	var here := house.global_transform.affine_inverse() * _home
+	var place := clampi(roundi((here.z - hf.z - 1.6) / 1.25), 0, 5) * 3 + (0 if absf(here.x) < 0.5 else (1 if here.x > 0.0 else 2))
+	var bed := house.get_node_or_null("Bed") as Node3D
+	var out := {"steps": [house.global_transform * Vector3(0, 0, hf.z + 0.8), house.global_transform * Vector3(0, 0.1, hf.z - 1.2)], "at": 0, "raise": 0.0}
+	if place == 0 and bed:
+		var side := 1.0 if bed.position.x < 0.0 else -1.0
+		out.steps.append(house.global_transform * Vector3(bed.position.x + side * 0.85, 0.1, bed.position.z + 0.2))
+		out.bed = bed.global_transform * Vector3(0, 0.52, 0)
+		out.yaw = house.global_rotation.y
+	else:  # a mat on the floor, side by side on the right of the door
+		var x := minf(1.35 + 0.8 * float(place % 4), hf.x - 0.7)
+		out.steps.append(house.global_transform * Vector3(x * 0.6, 0.1, hf.z - 1.5))
+		out.bed = house.global_transform * Vector3(x, 0.12, hf.z - 1.45)
+		out.yaw = house.global_rotation.y + PI
+		out.mat = true
+	return out
+
+
+func _lie_abed() -> void:
+	_abed = true
+	velocity = Vector3.ZERO
+	if not _night.has("bed"):
+		return
+	var by: Vector3 = _night.bed - global_position
+	rotation.y = _night.yaw
+	if _rig:
+		_rig.move(Vector3.ZERO, rotation.y)
+		_rig.body.Shift(by)
+		_rig.loop("sleeping")
+	global_position += by
+
+
+## Out of bed at once (a blow, a shot): back on their feet beside it.
+func _leap_up() -> void:
+	if not _abed:
+		return
+	_abed = false
+	var steps: Array = _night.steps
+	global_position = steps[steps.size() - 1]
+
+
+# ---------------------------------------------------------------- words in passing
+
+var _words: Array = []  ## what this circle has left to say to each other (the first of them keeps it)
+
+
+## Someone gives you a glance as you pass: a wave, a nod, a word, or a cold look (attention.gd).
+func greet_passing(like: float, d: float, roll: float) -> void:
+	if action != "idle" or following or aboard or _rig == null:
+		return
+	var warm := Traits.of(traits, "sociability")
+	var free: bool = not pastime.seated and pastime.kind != "chat"
+	if Social.is_friend(like):
+		if free:
+			_rig.gesture("wave_1" if d > 3.5 else "Nod")
+		_passing_word()
+	elif like <= -15.0:
+		if roll < 0.5:
+			_passing_word()
+	elif roll < 0.15 + 0.6 * warm:
+		if free:
+			_rig.gesture("Nod")
+		if roll < 0.08 + 0.26 * warm:
+			_passing_word()
+
+
+func _passing_word() -> void:
+	if _bark_left > 0.0 or knocked_out or fetching != null or action == "flee" or _barks.is_empty() or _someone_talking_near() or _flat(_player().global_position - global_position).length() > BARK_RANGE:
+		return
+	var world := get_node_or_null("/root/World")
+	var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, busy_with())
+	var line := ""
+	if str(_stats.get("dialogue", "")).ends_with("stranger.json"):  # world people: the whole pool, no repeats
+		var heard := Talk.standing(self)  # now and then, what they've heard about you
+		var kind: String = heard if heard != "" and randf() < 0.35 else "bark_" + str(vars.player_feeling)
+		line = Chatter.pick(Talk.pool(kind, [] if kind == heard else _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
+	else:
+		line = Social.bark(_barks, vars.player_feeling, randf())
+	if line != "":
+		for key: String in ["player_feeling", "time_of_day", "doing"]:
+			vars[key] = tr(vars[key])
+		say_line(Dialogue.fill(tr(line), vars), 4.0, false)
+		_bark_left = BARK_COOLDOWN
+
+
+## A word about what just happened (data/lines.json "approached", "shoved", "startled", "blade").
+func remark(kind: String) -> void:
+	if _bubble_left <= 0.0 and not _someone_talking_near() and can_talk():
+		say_line(Talk.line(self, kind), 3.0, false)
+
+
+## What two or three people say to each other, when you are near enough to overhear it.
+func small_talk(circle: Array, _step: int, seconds: float) -> void:
+	var near := _flat(_player().global_position - global_position).length()
+	var lead: Node3D = circle[0]
+	if near > 11.0:
+		lead._words = []
+		return
+	for o: Node3D in neighbours(4.0):
+		if o._bubble_left > 0.0 and not o in circle:
+			return
+	if lead._words.is_empty():
+		lead._words = Talk.exchange(self, near < 6.0)
+	if not lead._words.is_empty():
+		say_line(str(lead._words.pop_front()), maxf(seconds - 0.2, 2.4), false)
+
+
+func scare(by: Node3D, seconds: float) -> void:
+	_leap_up()
+	fright = by
+	_scared_left = seconds
+	_think_left = 0.0
 
 
 ## Needs follow the clock; "home" (where idle walks to, and the leash centre) follows the routine.
@@ -445,8 +721,17 @@ func _update_routine() -> void:
 	if s.get("doing", "") != doing:
 		doing = s.get("doing", "")
 		_update_label()
+	var out := Routine.slot(errands, world.clock.hour(), jitter) if doing in ["work", "stroll"] else {}
+	on_errand = not out.is_empty()
+	if on_errand:
+		s = out
 	if s.has("place"):
 		_home = Vector3(s.place[0], _home.y, s.place[1])
+
+
+## What they'd say they are at.
+func busy_with() -> String:
+	return "stroll" if on_errand else doing
 
 
 ## What this character knows right now, as numbers the Brain can score (mostly 0..1).
@@ -478,7 +763,7 @@ func sense() -> Dictionary:
 	if c.wanted == 1.0 or c.dislike >= OUTRAGE:
 		reach = maxf(reach, OUTRAGE_REACH)  # they come for you, not only if you walk into them
 	c.player_in_aggro = 1.0 if d < reach else 0.0
-	c.danger = 1.0 if _hostile_near(global_position, DANGER_RANGE) else 0.0
+	c.danger = 1.0 if _hostile_near(global_position, DANGER_RANGE * (1.0 + 1.6 * maxf(0.5 - Traits.of(traits, "bravery"), 0.0))) else 0.0  # (the timid run sooner)
 	c.fight_near = 1.0 if d < 15.0 and _hostile_near(player.global_position, 6.0) else 0.0
 	c.player_attacking = 1.0 if d < 4.0 and player.has_method("is_attacking") and player.is_attacking() else 0.0
 	c.player_seen = 1.0 if d < 15.0 else 0.0
@@ -518,21 +803,6 @@ func _social_tick() -> void:
 		SaveGame.say(tr("%s is now your friend!") % display_name)
 		say_line(tr("Good to have you around, friend."))
 	_bark_left -= THINK_INTERVAL
-	if _bark_left <= 0.0 and d < BARK_RANGE and not knocked_out and fetching == null and action != "flee" and not _barks.is_empty() and not _someone_talking_near():
-		var world := get_node_or_null("/root/World")
-		var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, doing)
-		var line := ""
-		if str(_stats.get("dialogue", "")).ends_with("stranger.json"):  # world people: the whole pool, no repeats
-			var heard := Talk.standing(self)  # now and then, what they've heard about you
-			var kind: String = heard if heard != "" and randf() < 0.35 else "bark_" + str(vars.player_feeling)
-			line = Chatter.pick(Talk.pool(kind, [] if kind == heard else _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
-		else:
-			line = Social.bark(_barks, vars.player_feeling, randf())
-		if line != "":
-			for key: String in ["player_feeling", "time_of_day", "doing"]:
-				vars[key] = tr(vars[key])
-			say_line(Dialogue.fill(tr(line), vars))
-			_bark_left = BARK_COOLDOWN
 
 
 ## One passing remark at a time in a spot: two bubbles on top of each other can't be read.
@@ -546,22 +816,48 @@ func _someone_talking_near() -> bool:
 ## While you're talking to them their words show through walls and stay; after, they fade in a few seconds.
 func in_talk(on: bool) -> void:
 	_bubble.no_depth_test = on
+	if _rig:  # the world stands still while you talk; they don't
+		_rig.body.Always = on
+		if on:
+			_rig.move(Vector3.ZERO, rotation.y)
+			_rig.stance("")
+			if not pastime.seated and not _abed:
+				_rig.loop(["listen_1", "listen_2", "listen_relaxed"][posmod(hash(str(name)), 3)])
+			_rig.look_at(_player().global_position + Vector3.UP * 1.6)
 	if not on:
 		_bubble_left = minf(_bubble_left, 4.0)
 
 
 func face_towards(point: Vector3) -> void:
-	_face(_flat(point - global_position))
+	if not pastime.seated and not _abed:
+		_face(_flat(point - global_position))
 
 
 ## A speech bubble over the head for a few seconds (no conversation needed). They turn to you if you're close.
-func say_line(text: String, seconds: float = 4.0) -> void:
+## to_you = false: said in passing, or to somebody else.
+func say_line(text: String, seconds: float = 4.0, to_you := true) -> void:
 	_bubble.text = text
 	_bubble_left = seconds
 	_bubble.visible = true
 	last_spoke_msec = Time.get_ticks_msec()
+	if _rig and not dead:
+		var length := clampf(text.length() * 0.062, 0.7, seconds)
+		_rig.say(length)
+		if pastime.kind != "chat" and not pastime.seated and not _abed and (not _rig.busy() or _rig.playing().ends_with("nod")) and length > 1.2:  # hands go with the words
+			var moods: Array = Pastime.data().moods.talk
+			for m: Array in moods:
+				if m[0] == "" or Traits.of(traits, m[0]) >= float(m[1]):
+					var clip: String = m[2][posmod(hash(text), m[2].size())]
+					if Vector2(velocity.x, velocity.z).length() > 0.4:
+						_rig.upper(clip, 0.0)
+					else:
+						_rig.gesture(clip)
+					break
+	if not to_you:
+		return
+	attention.look(_player(), seconds)
 	var to_player := _flat(_player().global_position - global_position)
-	if to_player.length() < BARK_RANGE * 1.5 and action in ["idle", "watch", "approach", "seek_talk", "follow"]:
+	if to_player.length() < BARK_RANGE * 1.5 and action in ["idle", "watch", "approach", "seek_talk", "follow"] and not pastime.seated and not _abed:
 		_face(to_player)
 
 
@@ -717,12 +1013,16 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		return true
 	if not health.take_damage(amount):
 		return false
+	pastime.stop(self)
+	_leap_up()
 	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, str(amount), Color("#ffd34d") if broke else Color.WHITE)
 	Sfx.at(self, ["cloth1"] if blocked else (["metalPot1"] if broke else ["chop", "dropLeather"]))
 	if blocked or broke:
 		preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + global_basis.z * -0.4, 1.6 if broke else 1.0)
-	if _rig and _windup_left == 0.0:
-		_rig.once("Block_Hit" if blocked else ("Hit_B" if broke else "Hit_A"), maxf(stagger, 0.4))
+	if _rig:
+		_rig.flinch(_flat(global_position - from).normalized(), clampf(float(amount) / float(health.maximum) * 4.0 + 0.35, 0.4, 1.5) * (0.4 if blocked else 1.0))
+		if _windup_left == 0.0 and (blocked or broke or amount * 8 > health.maximum):  # (a light blow only rocks them)
+			_rig.once("Block_Hit" if blocked else ("Hit_B" if broke else ["hit_chest", "hit_head"][posmod(amount + _blows, 2)]), maxf(stagger, 0.4))
 	_last_attacker = attacker
 	if not sparring:
 		react("hit_me", attacker)
@@ -848,7 +1148,7 @@ func _set_action(new_action: String) -> void:
 ## Steel and pistols come out for a fight and go away after it.
 func _draw_weapon() -> void:
 	_held = _in_hand()
-	Weapons.hold(_model, _held)
+	Weapons.hold(_rig, _held)
 
 
 ## A weapon in a fight, the tool of their trade at work, else nothing.
@@ -857,8 +1157,14 @@ func _in_hand() -> String:
 		return str(Errands.items.items.get(weapon, {}).get("look", ""))
 	if task == "dig" and action == "idle" and not knocked_out:
 		return "hoe"
-	if doing == "work" and action == "idle" and not knocked_out:
-		return str(Pastime.TOOLS.get(produces, ""))
+	if knocked_out or _abed or swimming:
+		return ""
+	if action == "idle" and pastime.held != "" and (pastime.at_work or pastime.there(self)):
+		return pastime.held
+	var world := get_node_or_null("/root/World")
+	var hour: float = world.clock.hour() if world else 12.0
+	if (hour >= 19.5 or hour < 5.5) and doing != "sleep" and pastime.kind in ["", "chat"] and posmod(hash(str(name) + "lantern"), 100) < 45 and action in ["idle", "follow", "approach"]:
+		return "lantern"  # a light to see by
 	return ""
 
 
@@ -890,19 +1196,46 @@ func _toward(target: Vector3) -> Vector3:
 	var here := Vector2(global_position.x, global_position.z)
 	var goal := Vector2(target.x, target.z)
 	var direct := Vector3(goal.x - here.x, 0.0, goal.y - here.y).normalized()
-	if here.distance_to(goal) < 2.5:
-		_route.clear()
-		return direct
-	_route_age += get_physics_process_delta_time()
-	_progress_t += get_physics_process_delta_time()
+	var dt := get_physics_process_delta_time()
+	if Engine.get_physics_frames() - _walked_frame > 3:  # setting off: nothing to measure yet
+		_progress_t = 0.0
+		_progress_at = here
+	_walked_frame = Engine.get_physics_frames()
+	_progress_t += dt
 	if _progress_t > 1.0:  # stuck: barely moved in a second while trying to walk
 		if here.distance_to(_progress_at) < 0.3:
 			_route_goal = Vector2(INF, INF)
+			if is_on_wall() and here.distance_to(goal) > 1.5:  # the map called this free, and it isn't: everybody learns it
+				var ahead := goal if _route.is_empty() else _route[0]
+				_walk_map().bumped(here + (ahead - here).normalized() * 0.75, Time.get_ticks_msec() / 1000.0)
 		_progress_at = here
 		_progress_t = 0.0
+	# Up against something too small for the map of streets (a basket, the end of a bench): along it, to the side that
+	# leads on, until it is behind them.
+	_held_up = _held_up + dt if is_on_wall() and Vector2(velocity.x, velocity.z).length() < 0.6 else maxf(_held_up - dt, 0.0)
+	if _held_up > 0.25 and here.distance_to(goal) > 1.2:
+		var n := _flat(get_wall_normal()).normalized()
+		var on := direct if _route.is_empty() else Vector3(_route[0].x - here.x, 0.0, _route[0].y - here.y).normalized()
+		var along := n.cross(Vector3.UP)
+		if absf(along.dot(on)) < 0.15:
+			_aside = -_aside
+			along *= _aside
+		elif along.dot(on) < 0.0:
+			along = -along
+		_aside_way = (along + n * 0.3).normalized()
+		_aside_left = 0.55
+		_held_up = 0.0
+	if _aside_left > 0.0:
+		_aside_left -= dt
+		return _aside_way
+	# (The last steps to a bench or a counter are walked straight: the streets' map, 1.2 m a square, calls its edge solid.)
+	if here.distance_to(goal) < 2.5 and (action != "idle" or pastime._site != null or here.distance_to(goal) < (1.8 if pastime.place != null else 0.9) or _line_clear(here, goal)):
+		_route.clear()
+		return direct
+	_route_age += get_physics_process_delta_time()
 	if goal.distance_to(_give_up_goal) < 2.5 and memory_clock() < _give_up_until:
 		return _follow(here) if not _route.is_empty() and here.distance_to(_route[_route.size() - 1]) > 1.0 else Vector3.ZERO
-	if goal.distance_to(_route_goal) > 2.5 or _route.is_empty() or _route_age > 4.0:
+	if goal.distance_to(_route_goal) > 2.5 or _route.is_empty() or _route_age > (0.25 if _route_rough else 4.0):  # (rough: it had to guess about ground nobody had walked yet)
 		var frame := Engine.get_physics_frames()
 		if frame != _plan_frame:
 			_plan_frame = frame
@@ -912,15 +1245,31 @@ func _toward(target: Vector3) -> Vector3:
 			return _follow(here) if not _route.is_empty() else direct
 		_plans_this_frame += 1
 		var t0 := Time.get_ticks_usec()
-		_route = Pathing.find(here, goal, _is_blocked_shared)
+		var map := _walk_map()
+		map.begin()
+		_route = Pathing.find_on(map, here, goal, _is_blocked_shared, Time.get_ticks_msec() / 1000.0)
+		_route_rough = map.rough
 		_plan_us += Time.get_ticks_usec() - t0
 		_route_goal = goal
 		_route_age = 0.0
 		var end := _route[_route.size() - 1] if not _route.is_empty() else here
-		if end.distance_to(goal) > 1.0 and here.distance_to(goal) - end.distance_to(goal) < GIVE_UP_GAIN:
+		if not _route_rough and end.distance_to(goal) > 1.0 and here.distance_to(goal) - end.distance_to(goal) < GIVE_UP_GAIN:
 			_give_up_goal = goal  # no way closer from here (walled in, or out of the search's reach): stop re-planning
 			_give_up_until = memory_clock() + GIVE_UP_SECONDS
 	return _follow(here) if not _route.is_empty() else direct
+
+
+var _route_rough := false
+var _walked_frame := -10
+var _aside := 1.0  ## which side they stepped to last (the other one next time)
+var _aside_left := 0.0
+var _aside_way := Vector3.ZERO
+var _held_up := 0.0
+
+
+func _line_clear(a: Vector2, b: Vector2) -> bool:
+	_walk_map().begin()
+	return Pathing.line_clear_on(_walk_map(), a, b, _is_blocked_shared, Time.get_ticks_msec() / 1000.0)
 
 
 func _follow(here: Vector2) -> Vector3:
@@ -1060,7 +1409,7 @@ func _act() -> Vector3:
 				_windup_left = float(Combat.cfg().npc.gun.aim)
 				_material.albedo_color = HEAVY_COLOR
 				if _rig:
-					_rig.once("Pistol_Idle", _windup_left)
+					_rig.once("pistol_idle_aim", _windup_left)
 				return Vector3.ZERO
 			if to_player.length() > _reach():
 				return _toward(player.global_position) * speed
@@ -1070,10 +1419,7 @@ func _act() -> Vector3:
 					_attack_kind = "heavy"
 				_windup_left = float(_stats.attack_windup) * (float(Combat.cfg().heavy.enemy_windup) if _attack_kind == "heavy" else 1.0)
 				_material.albedo_color = WINDUP_COLOR if _attack_kind == "punch" else HEAVY_COLOR  # yellow: parry it; red: get out of the way
-				if _rig:  # the slow wind-back IS the warning: dodge before the fist lands
-					_rig.once("Sword_Attack" if _blade() != {} else "Unarmed_Melee_Attack_Punch_A", _windup_left + 0.25)
-					if _blade() != {}:
-						preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), (_windup_left + 0.25) * 0.8)
+				_strike(_windup_left + 0.25, _attack_kind)  # the slow wind-back IS the warning: dodge before it lands
 		"approach":
 			_face(to_player)
 			if to_player.length() > 2.5:
@@ -1085,9 +1431,17 @@ func _act() -> Vector3:
 			var threat: Node3D = fright if is_instance_valid(fright) else _hostile_near(global_position, DANGER_RANGE * 2.0)
 			if threat:
 				var away := _flat(global_position - threat.global_position).normalized()
-				_face(away)
-				return away * speed * 1.3
-		"watch", "block":
+				var way := _toward(global_position + away * 9.0)  # round the corner, not into the wall
+				if way == Vector3.ZERO:
+					way = away
+				_face(way)
+				return way * speed * 1.3
+		"watch":  # onlookers keep their distance, and don't turn their back on it
+			_face(to_player)
+			var room := 4.2 + 3.0 * (1.0 - Traits.of(traits, "bravery"))
+			if to_player.length() < room:
+				return -to_player.normalized() * speed * 0.45
+		"block":
 			_face(to_player)
 		"run_errand":
 			if has_meta("errand") and is_instance_valid(get_meta("errand")):
@@ -1105,8 +1459,7 @@ func _act() -> Vector3:
 					_swing_at = foe
 					_attack_kind = "foe"
 					_windup_left = float(_stats.attack_windup)
-					if _rig:
-						_rig.once("Sword_Attack" if _blade() != {} else "Unarmed_Melee_Attack_Punch_A", _windup_left + 0.25)
+					_strike(_windup_left + 0.25, "foe")
 		"follow":
 			_face(to_player)
 			if to_player.length() > 3.0:
@@ -1126,36 +1479,70 @@ func _act() -> Vector3:
 				if _cooldown_left == 0.0:
 					_cooldown_left = 2.0
 					_throw_stone(enemy)
-		_:  # idle: walk back home, look at the player when they're close
-			if pastime.kind != "":
-				if not pastime.there(self):
-					_face(_flat(pastime.spot - global_position))
-					return _toward(pastime.spot) * speed * 0.5
-				if pastime.kind == "chat" and is_instance_valid(pastime.partner):
-					_face(_flat(pastime.partner.global_position - global_position))
-				else:
-					rotation.y = pastime.yaw
-				return Vector3.ZERO
-			var goal := _home
-			if _stats.get("stroll", false) and doing != "sleep":
-				goal = _stroll_to  # people on the move: a few steps round their spot, then a rest, then somewhere else
-				if _stroll_to == Vector3.ZERO or _flat(_stroll_to - _home).length() > 11.0:
-					_stroll_to = _home
-					goal = _home
-			var to_goal := _flat(goal - global_position)
-			if to_goal.length() > 1.0:
-				_face(to_goal)
-				return _toward(goal) * speed * 0.5
-			if _stats.get("stroll", false) and doing != "sleep":
-				_stroll_wait -= get_physics_process_delta_time()
-				if _stroll_wait <= 0.0:
-					_stroll_wait = randf_range(3.0, 11.0)
-					var a := randf() * TAU
-					var r := randf_range(3.0, 10.0)
-					_stroll_to = _home + Vector3(cos(a), 0.0, sin(a)) * r
-			if to_player.length() < 8.0:
-				_face(to_player)
+		_:  # about their own business
+			return _own_business(speed)
 	return Vector3.ZERO
+
+
+## Nothing presses: to bed at night, something to do by day, else a stroll round their spot.
+func _own_business(speed: float) -> Vector3:
+	if doing == "sleep" or not _night.is_empty():
+		var bedward := _bed_walk(speed)
+		if bedward.is_finite():
+			return bedward
+	elif pastime.kind != "":
+		if not pastime.there(self):
+			var at: Vector3 = pastime.goal(self)
+			var to := _flat(at - global_position)
+			var way := _toward(at)
+			_face_softly(way if way != Vector3.ZERO else to)
+			return way * speed * 0.5 * clampf(to.length() / 1.1, 0.4, 1.0)
+		if pastime.kind == "chat" and is_instance_valid(pastime.partner):
+			_face_softly(_flat(pastime.partner.global_position - global_position))
+		elif attention._before < 0.8:  # (unless you stand in front of them: then they face you)
+			rotation.y = pastime.yaw
+		return Vector3.ZERO
+	var goal := _home
+	if _stats.get("stroll", false) and doing != "sleep":
+		goal = _stroll_to  # people on the move: a few steps round their spot, then a rest, then somewhere else
+		if _stroll_to == Vector3.ZERO or _flat(_stroll_to - _home).length() > 11.0:
+			_stroll_to = _home
+			goal = _home
+	var to_goal := _flat(goal - global_position)
+	if to_goal.length() > 0.7:
+		var way := _toward(goal)
+		_face_softly(way if way != Vector3.ZERO else to_goal)
+		return way * speed * 0.5 * clampf(to_goal.length() / 1.1, 0.4, 1.0)
+	if _stats.get("stroll", false) and doing != "sleep":
+		_stroll_wait -= get_physics_process_delta_time()
+		if _stroll_wait <= 0.0:
+			_stroll_wait = randf_range(4.0, 14.0)
+			for attempt in 4:  # somewhere they can stand: not into a wall, a crate or somebody
+				var a := randf() * TAU
+				var r := randf_range(3.0, 10.0)
+				var to: Vector3 = _home + Vector3(cos(a), 0.0, sin(a)) * r
+				if not _is_blocked_shared(Vector2(to.x, to.z)):
+					_stroll_to = to
+					break
+	return Vector3.ZERO
+
+
+## A blow the body shows: each one different, by what they hold and how hard it is meant.
+var _blows := 0
+
+
+func _strike(seconds: float, kind: String) -> void:
+	if _rig == null:
+		return
+	_blows += 1
+	var clips: Array
+	if _blade() != {}:
+		clips = ["two_handed_overhead_slam", "sword_attack"] if kind == "heavy" else ["sword_regular_a", "sword_regular_b", "sword_regular_c"]
+	else:
+		clips = ["kick_side", "kick_roundhouse"] if kind in ["heavy", "knockdown"] else (["melee_hook"] if kind == "grab" else ["punch_jab", "punch_cross", "melee_hook"])
+	_rig.once(clips[posmod(hash(str(name)) + _blows, clips.size())], seconds)
+	if _blade() != {}:
+		preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), seconds * 0.8)
 
 
 func _finish_attack() -> void:
@@ -1219,7 +1606,8 @@ func _fire(player: Node3D) -> void:
 	player.shot_effect(muzzle, player.global_position + Vector3.UP * 1.1)
 	Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)
 	if _rig:
-		_rig.once("Pistol_Shoot", 0.5)
+		_rig.once("pistol_fire", 0.5)
+	Attention.alarm(get_tree(), "shot", global_position, float(Pastime.data().notice.shot_reach), self)
 	if global_position.distance_to(player.global_position) <= float(gun.range) and _clear_shot(player):
 		player.take_hit(int(gun.damage), global_position, 3.0, self, true)
 
@@ -1330,13 +1718,19 @@ func _lie() -> void:
 	_set_action("idle")
 	_windup_left = 0.0
 	velocity = Vector3.ZERO
+	pastime.stop(self)
+	_abed = false
+	_night = {}
 	ensure_model()
 	_material.albedo_color = _color
 	_model.visible = true
 	if _rig:
-		_rig.player.active = true
-		_rig.player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
-		_rig.once("Death_A")  # ends lying on the ground and stays there
+		_rig.awake(true)
+		_rig.stance("")
+		_rig.look_at(Vector3.INF)
+		_rig.mood(0.0, 0.0, 0.0, 0.0)
+		_rig.body.OnGround = true
+		_rig.once(["death_a", "death_b", "death_c", "death_d"][posmod(hash(str(name)) + _knockout_count, 4)])  # ends lying on the ground and stays there
 	else:
 		_model.rotation.z = PI / 2.0  # lie down
 		_model.position.y = 0.4
@@ -1550,8 +1944,11 @@ func _get_up(where: Vector3) -> void:
 	velocity = Vector3.ZERO
 	_model.rotation.z = 0.0
 	_model.position.y = 0.0
+	pastime.stop(self)
+	_abed = false
+	_night = {}
 	if _rig and knocked_out:
-		_rig.once("Lie_StandUp", 1.2)
+		_rig.once("Lie_StandUp", 1.6)
 	health.heal_full()
 	knocked_out = false
 	dead = false
@@ -1630,6 +2027,7 @@ func load_state(data: Dictionary) -> void:
 		if f is String:
 			known.append(f)
 	_last_minutes = -1.0  # don't count the time jump of a load as hours of hunger
+	set_meta("frozen_at", get_node("/root/World").clock.minutes)  # (and they stand where the save says)
 	_down_until = Save.number(data.get("down_until"), 0.0)
 	_died_minutes = Save.number(data.get("died"), 0.0)
 	_knowers = []  # shortcut: who knew isn't saved; whoever sees the body again finds it
@@ -1663,7 +2061,7 @@ func _update_label() -> void:
 	if has_meta("unit") and health.current == health.maximum and not knocked_out:  # an officer at ease: rank and name only
 		_label.text = display_name
 		return
-	var state := tr("dead" if dead else ("knocked out" if knocked_out else (doing if action == "idle" and doing != "" else action.replace("_", " "))))
+	var state := tr("dead" if dead else ("knocked out" if knocked_out else (busy_with() if action == "idle" and doing != "" else action.replace("_", " "))))
 	_label.text = "%s (%s)" % [display_name, state]
 
 
@@ -1676,6 +2074,12 @@ func _hostile_near(point: Vector3, radius: float) -> Node3D:
 
 func _player() -> Node3D:
 	return get_tree().get_first_node_in_group("player") as Node3D
+
+
+## Turning as people do: a moment, not a jump.
+func _face_softly(direction: Vector3) -> void:
+	if direction.length_squared() > 0.0001:
+		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-9.0 * get_physics_process_delta_time()))
 
 
 func _face(direction: Vector3) -> void:

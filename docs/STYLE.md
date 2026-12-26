@@ -1,0 +1,58 @@
+# The look of Dead Reckoning
+
+(Developer, 2026-12-25: "Define a realistic and coherent style. Give less lowpoly art." This page is the yardstick: a new
+model, colour, texture, animation or effect fits it, or it doesn't go in.)
+
+## In one line
+**Weathered realism, age of sail (about 1700-1750), natural light.** The world looks lived in, used and mended: salt,
+sun, mud, tar, linen. If a thing could not have stood on a quay in 1720, it does not stand on ours.
+
+## The five rules
+1. **Photo-real surfaces, honest shapes.** Every surface is a photo-scanned material (colour, relief, roughness). No flat
+   colours, no toon light, no box standing in for a thing you can walk up to. Curves are curved: nothing you can touch
+   shows an octagon at arm's length.
+2. **Natural pigments only.** Limewash, ochre, madder red, faded indigo, umber, lamp black, raw linen, tarred wood. The
+   dyes are listed in `data/looks.json`; walls, roofs and land in `data/worldgen.json`. Nothing brighter than a madder
+   coat in the sun. Neon green, pure blue, pure white and pure black do not exist here.
+3. **Everything has been used.** Edges are worn, plaster has stains, cloth has folds, faces have weather in them. Two of
+   the same thing never look like twins (tone, turn and dirt vary by place or by name, never by a random draw).
+4. **Light does the drama, not colour.** One sun, a real sky, soft shadows, lamps that are warm and few. The grade is
+   gentle (AgX). A scene reads by light and dark first.
+5. **People are the best thing on the screen.** If time or frames are short, the people near you keep their detail and
+   the wall behind them gives way.
+
+## Where each thing comes from
+| Thing | How it is made | Files |
+|---|---|---|
+| People | our own bodies and clothes from MakeHuman's free (CC0) base, sewn and draped by our tools | `tools/people/`, `assets/people/`, `src/view/people/` |
+| Motions | recorded by real performers (Microsoft Rocketbox, MIT) and Mesh2Motion (CC0), moved onto our skeleton | `tools/people/bake_motion.py`, `csharp/Sim/Motion.cs` |
+| Ground, walls, roofs, wood | photo materials (Poly Haven, CC0) | `tools/surfaces.json`, `tools/surfaces.py` |
+| Barrels, tools, weapons, rocks... | photo-scanned models (Poly Haven, CC0), slimmed down | `tools/props/`, `data/props.json`, `src/view/props.gd` |
+| Trees and bushes | grown in code, wearing pictures of real branches | `tools/props/branches.py`, `src/view/tree_maker.gd` |
+| Houses | built in code from a kit of parts, each culture with its own materials | `src/view/facade.gd`, `house_style.gd` (`WALLS_OF`) |
+| Ships | built in code | `src/view/ship_model.gd` |
+
+Every free asset in the game may be used in a game that is **sold**, with nothing to pay: CC0 or MIT only
+(`ASSETS.md` lists each one). Nothing that asks for credit in a way we could forget, nothing "free for
+non-commercial use", nothing AI-generated of unknown origin, nothing that looks like another game's design.
+
+## The islands' cultures
+| Culture | Walls | Roofs |
+|---|---|---|
+| Harbour folk | limewash, brick, some rubble | clay tiles, slate, shingles |
+| Whitewashed coast | white limewash, old and peeling | flat, faded blue trim, clay |
+| Thatch villages | limewash over daub, boards | thatch a foot thick |
+| Northern timber | weatherboards, rubble | wooden shingles, slate |
+| Adobe towns | earth plaster | clay |
+| Blackstone folk | dark rubble, dressed blocks | dark red clay, slate |
+
+## Movement
+- Feet match the ground; nobody slides. A start, a stop and a turn take a moment.
+- People look with their eyes, then their head, then their chest. They glance and go back to their own business.
+- Hands and lips go with words. Whoever listens, listens.
+- Work is done **at** something: an anvil, a net, a stall. Nobody mimes in thin air.
+- Two people never do the same thing at the same moment.
+
+## Checking a change
+Photograph it in the game's own light before and after (`tests/hidden.ps1` runs the probes without a window):
+`probe_look` (people), `probe_life` (what they do), `probe_art` (streets, houses, land), `probe_gallery` (single things).

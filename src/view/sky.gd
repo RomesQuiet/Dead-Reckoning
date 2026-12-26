@@ -26,8 +26,10 @@ var _sun: DirectionalLight3D
 var _env: Environment
 var _cloud_mat: StandardMaterial3D
 static var FORWARD: bool = RenderingServer.get_current_rendering_method() == "forward_plus"  ## (the look was tuned on Compatibility first)
-const AMBIENT_BOOST := 1.1  ## (2026-12-16: 2.0 was from the toon days; with sky light on top it washed every shadow out)
+const AMBIENT_BOOST := 1.75  ## (2026-12-16: 2.0 was from the toon days; with sky light on top it washed every shadow out)
 const SUN_BOOST := 2.4
+const EYE_DAY := 0.32  ## how bright an open sunny place is on average: from here up the eye does nothing
+const EYE_OPENS := 1.75
 var _wet := 0.0  ## how wet props look (rain darkens them, then they dry)
 var rain_now := 0.0  ## 0..1 how hard it rains here now (drops on the water: water_sim.gd, water.gdshader "rain"; wet people)
 var _drift := Vector2.ZERO
@@ -66,12 +68,16 @@ static func window_glow() -> StandardMaterial3D:
 	return _window
 
 
+static var _panes := {}
+
+
 ## A glowing pane or lantern as a child of `parent`; `lamp` ones can also throw real light near you.
 static func pane(parent: Node3D, size: Vector3, at: Vector3, lamp := false, window := false) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+	if not _panes.has(size):  # (one mesh per size: the graphics card draws them together)
+		_panes[size] = BoxMesh.new()
+		_panes[size].size = size
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	mi.mesh = _panes[size]
 	mi.material_override = window_glow() if window else glass()
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -85,13 +91,13 @@ func _ready() -> void:
 	var scene := get_parent().get_parent()
 	_sun = scene.get_node_or_null("Sun")
 	if _sun:
-		_sun.light_angular_distance = 0.5  # the sun is a disc, not a point: shadows go soft away from what casts them
+		_sun.light_angular_distance = 0.0  # (2026-12-25: with the sun as a disc, open ground half shaded itself, with a dither over everything)
 	var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we:
 		_env = we.environment.duplicate(true)
 		# Realistic light (developer, 2026-12-14): the sky lights the shade and is mirrored in wet and smooth surfaces.
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		_env.ambient_light_sky_contribution = 0.6  # (2026-12-16) the rest from the ambient colour of the hour: shade in pure sky light read navy
+		_env.ambient_light_sky_contribution = 0.42  # (2026-12-16) the rest from the ambient colour of the hour: shade in pure sky light read navy
 		_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		_env.glow_enabled = true  # sun glare, lanterns and bright sails bloom a little
 		_env.glow_intensity = 0.3
@@ -120,9 +126,17 @@ func _ready() -> void:
 			_env.tonemap_mode = Environment.TONE_MAPPER_AGX  # film-like highlights; the sun can be bright without burning out
 			_env.tonemap_white = 12.0
 			_env.tonemap_exposure = 1.0
-			_env.adjustment_saturation = 1.1
+			_env.adjustment_saturation = 1.02
 			_env.glow_hdr_threshold = 1.0
 			_env.glow_intensity = 0.45
+			# the eye gets used to the dark of a wood, a room, a night (up to EYE_OPENS x brighter); open daylight stays as it is
+			var eye := CameraAttributesPractical.new()
+			eye.auto_exposure_enabled = true
+			eye.auto_exposure_scale = EYE_DAY
+			eye.auto_exposure_max_sensitivity = EYE_DAY / 0.00125
+			eye.auto_exposure_min_sensitivity = EYE_DAY / EYE_OPENS / 0.00125
+			eye.auto_exposure_speed = 1.2
+			we.camera_attributes = eye
 			_env.fog_height = 8.0  # a low morning mist that thins with height
 			_env.fog_height_density = 0.006
 		# Fog by distance, not the thickening kind: that one left 3% of an island 3 km off (developer, 2026-12-13).
@@ -130,10 +144,11 @@ func _ready() -> void:
 		_env.fog_depth_curve = 1.15  # (more haze in the middle distance: depth, like real air)
 		_env.fog_density = 1.0  # (in this mode: how solid it is at the far end)
 		_env.adjustment_enabled = true
-		_env.adjustment_contrast = 1.12  # (2026-12-16) AgX is flat on its own
-		_env.adjustment_saturation = 1.15
+		_env.adjustment_contrast = 1.07  # (2026-12-16) AgX is flat on its own
+		_env.adjustment_saturation = 1.02  # (natural pigments: docs/STYLE.md)
 		var sm := ShaderMaterial.new()
 		sm.shader = preload("res://src/view/sky.gdshader")
+		sm.set_shader_parameter("cloud_tex", preload("res://assets/textures/baked/clouds.png"))
 		_env.sky.sky_material = sm
 		_env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 		var settings := get_node_or_null("/root/Settings")
@@ -256,6 +271,8 @@ func _process(delta: float) -> void:
 	var at := cam.global_position
 	var wind: Vector2 = get_node("/root/World").wind
 	_drift += wind * delta * 6.0
+	if _env and _env.sky.sky_material is ShaderMaterial:
+		_env.sky.sky_material.set_shader_parameter("moved", _drift * -0.0009)  # (in cloud heights of 1.2 km; the pattern moves against the look-up)
 	stars.global_position = at
 	rain.global_position = at + Vector3(0, 9, 0)
 	_left -= delta
@@ -265,8 +282,9 @@ func _process(delta: float) -> void:
 		move_clouds(at)
 	_lamp_left -= delta
 	if _lamp_left <= 0.0:
-		_lamp_left = 0.7
+		_lamp_left = 0.35
 		light_lamps(at)
+		_light_room()
 
 
 ## The clouds live in a square that repeats for ever: each one is drawn in the copy nearest you.
@@ -314,8 +332,6 @@ func apply(now: bool) -> void:
 		sky.set_shader_parameter("night", night)
 		var cl := Color(1, 1, 1).lerp(l.horizon, 0.35) * lerpf(1.0, 0.2, night) * lerpf(1.0, 0.7, _grey)
 		sky.set_shader_parameter("cloud_color", cl)
-		var wv: Vector2 = world.wind if world else Vector2(1, 0)
-		sky.set_shader_parameter("drift", wv * 0.006)
 		_env.ambient_light_color = grey.call(l.ambient)
 		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0)
 		_env.fog_light_color = horizon
@@ -362,6 +378,28 @@ func _place() -> Dictionary:
 		return {}
 	var i: int = gen.island_index(gen.island_on(p.global_position))
 	return data.places.get(String(gen.world.islands[i].get("biome", "")), {}) if i >= 0 else {}
+
+
+var _room: OmniLight3D  ## the light of the room you are in: by day what comes in at the windows, by night its lantern
+
+
+func _light_room() -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	var house: Node3D = p.indoors if p and is_instance_valid(p.indoors) else null
+	if _room == null:
+		_room = OmniLight3D.new()
+		_room.shadow_enabled = false
+		_room.light_specular = 0.2
+		add_child(_room)
+	_room.visible = house != null
+	if house == null:
+		return
+	var half: Vector3 = house.get_meta("half", Vector3(4, 3, 4))
+	_room.global_position = house.global_transform * Vector3(0, 2.3 + 3.4 * float(p.indoor_storey), 0.3)
+	_room.omni_range = maxf(half.x, half.z) * 1.7 + 2.0
+	_room.omni_attenuation = 0.8
+	_room.light_color = Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.72, 0.42), night)
+	_room.light_energy = lerpf(1.1 * _dim, 1.3, night)
 
 
 ## The real lights go to the lamps nearest `at`; off by day.

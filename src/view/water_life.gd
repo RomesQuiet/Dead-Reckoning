@@ -1,7 +1,7 @@
 extends Node
 ## What the water does to people and decks (developer, 2026-12-12: "real fluid physics... and many more"):
 ##  - spray: in a big sea the wind tears spray off the wave crests round you;
-##  - wet: a swim, the rain or a sea over the rail soaks people (a dark glossy film, wet.gdshader, and drips), and they
+##  - wet: a swim, the rain or a sea over the rail soaks people (darker, glossier skin and cloth, and drips), and they
 ##    dry off over a couple of minutes; meta "wet" 0..1 on each body (yours and everyone's near you);
 ##  - deck wash: when a wave stands higher than your boat's rail (a small hull in a big sea, or one that can't rise fast
 ##    enough), green water comes over: a burst of spray, the deck soaked, whoever stands there shoved across it, way lost.
@@ -22,7 +22,6 @@ var _wet_wait := 0.0
 var _wash_wait := 0.0
 var _shown_wet := -1.0
 var _shown_on: Node = null
-static var _overlay: ShaderMaterial = null
 
 
 func _ready() -> void:
@@ -135,27 +134,17 @@ func _soak(dt: float, player: Node3D) -> void:
 			_show_wet(n, w, in_water)
 
 
-## Wet = a dark glossy film over the body (only while wet: it draws the body twice) and drips while out of the water.
+## Wet = darker, glossier skin, hair and cloth (each shader knows how wet its person is) and drips while out of the water.
 func _show_wet(n: Node3D, w: float, in_water: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	if _overlay == null:
-		_overlay = ShaderMaterial.new()
-		_overlay.shader = load("res://src/view/wet.gdshader")
 	var shown: float = n.get_meta("wet_shown", -1.0)
 	if absf(shown - w) < 0.01 and (w > 0.03) == (shown > 0.03):
 		_drip(n, w, in_water)
 		return  # (nothing to change: a body dries over minutes)
 	n.set_meta("wet_shown", w)
-	for m: Node in n.find_children("*", "MeshInstance3D", true, false):
-		var mi := m as MeshInstance3D
-		if not mi.get_parent() is Skeleton3D:
-			continue  # (labels, bubbles, held things)
-		if mi.material_overlay != null and mi.material_overlay != _overlay:
-			continue  # a hit flash owns it for now
-		mi.material_overlay = _overlay if w > 0.03 else null
-		if w > 0.03:
-			mi.set_instance_shader_parameter("wet", w)
+	if n.get("_rig"):
+		n._rig.wet(w)
 	_drip(n, w, in_water)
 
 

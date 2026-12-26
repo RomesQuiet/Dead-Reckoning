@@ -972,8 +972,10 @@ namespace Sim
             return found;
         }
 
-        /// <summary>Awake background people without a body whose current spot is within `radius` of (x, z), nearest first.</summary>
-        public List<Person> Nearby(double x, double z, double radius, int max)
+        /// <summary>Awake background people without a body whose current spot is within `radius` of (x, z), nearest first.
+        /// `apart` > 0 spreads them over the streets instead: first those with nobody that close (another one picked, or a
+        /// `taken` spot), loosely by distance; where that leaves places over, neighbours a third of it apart.</summary>
+        public List<Person> Nearby(double x, double z, double radius, int max, double apart = 0.0, List<(double X, double Z)> taken = null)
         {
             var found = new List<(double, Person)>();
             var seen = new HashSet<int>();
@@ -999,7 +1001,25 @@ namespace Sim
                     }
                 }
             }
-            return found.OrderBy(f => f.Item1).Take(max).Select(f => f.Item2).ToList();
+            if (apart <= 0.0)
+                return found.OrderBy(f => f.Item1).Take(max).Select(f => f.Item2).ToList();
+            var spots = taken ?? new List<(double X, double Z)>();
+            var chosen = new List<Person>();
+            var order = found.OrderBy(f => f.Item1 + (uint)(f.Item2.Row * 2654435761L) % 1000 * 0.018).Select(f => f.Item2).ToList();
+            foreach (double gap in new[] { apart, apart / 3.0 })
+            {
+                foreach (var p in order)
+                {
+                    if (chosen.Count >= max)
+                        return chosen;
+                    var (px, pz) = Where(p);
+                    if (spots.Any(s => (s.X - px) * (s.X - px) + (s.Z - pz) * (s.Z - pz) < gap * gap))
+                        continue;
+                    spots.Add((px, pz));
+                    chosen.Add(p);
+                }
+            }
+            return chosen;
         }
     }
 }

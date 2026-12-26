@@ -111,12 +111,26 @@ func _make(h: Dictionary) -> Node3D:
 	cyl.top_radius = h.radius * 0.8
 	cyl.bottom_radius = h.radius
 	cyl.height = 70.0
+	cyl.radial_segments = 40
+	cyl.cap_top = false
+	cyl.cap_bottom = false
 	cloud.mesh = cyl
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.2, 0.22, 0.28, 0.55)
+	var m := ShaderMaterial.new()  # rain falling out of a dark cloud: thick in the middle, no edge to it
+	m.shader = preload("res://src/view/squall.gdshader")
 	cloud.material_override = m
+	var top := MeshInstance3D.new()
+	var dome := SphereMesh.new()
+	dome.radius = h.radius * 1.35
+	dome.height = 34.0
+	dome.radial_segments = 32
+	dome.rings = 12
+	top.mesh = dome
+	var tm := m.duplicate() as ShaderMaterial
+	tm.set_shader_parameter("cloud", 1.0)
+	top.material_override = tm
+	top.position.y = 38.0
+	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cloud.add_child(top)
 	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cloud.position = Vector3(h.pos.x, 30.0, h.pos.y)
 	return cloud

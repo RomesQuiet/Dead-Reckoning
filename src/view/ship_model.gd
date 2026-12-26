@@ -73,6 +73,13 @@ static func make(kind: String, length: float, livery: String, gun_decks: int = 0
 		ports.name = "GunPorts"
 		ports.multimesh = parts.ports
 		root.add_child(ports)
+	if length >= 17.0 or kind == "boat":  # the lantern on her stern
+		const Props := preload("res://src/view/props.gd")
+		var c: Dictionary = CLASSES[kind]
+		var foot := Vector3(0, _deck(c, length, 1.0) + float(c.rail) + 0.05, length * 0.5 - 0.12)
+		if Props.has("lantern"):
+			Props.put(root, "lantern", foot, 0.0, false, 1.5 if length >= 17.0 else 0.8)
+		preload("res://src/view/sky.gd").pane(root, Vector3(0.15, 0.26, 0.15) if length >= 17.0 else Vector3(0.08, 0.13, 0.08), foot + Vector3(0, 0.29 if length >= 17.0 else 0.15, 0), true, true)
 	root.set_meta("helm", parts.helm)
 	root.set_meta("kind", kind)  # (ship_life.gd stands the crew on this deck)
 	root.set_meta("length", length)
@@ -114,10 +121,10 @@ static func _planks() -> ImageTexture:
 			for x in n:
 				var g := 0.5 + 0.5 * noise.get_noise_2d(x * 0.35 + plank * 37.0, y * 3.2)
 				var v := tone * (0.82 + 0.18 * g)
-				if y % 16 == 0 or y % 16 == 15:
-					v *= 0.55
-				elif (x + plank * 41) % 64 == 0:
-					v *= 0.7
+				if y % 16 == 0:
+					v *= 0.62
+				elif (x + plank * 41) % 128 == 0:
+					v *= 0.84  # (a butt joint is a hair line: dark and close together they read as bricks)
 				img.set_pixel(x, y, Color(v, v * 0.97, v * 0.93))
 		img.generate_mipmaps()
 		_grain = ImageTexture.create_from_image(img)

@@ -1,32 +1,32 @@
 extends RefCounted
 ## Trees, bushes and grass clumps made in code (art pass, 2026-12-14; developer: "trees so much better, leaves that move
 ## with the wind"). A plant = bark tubes (trunk, branches; real bark, bark.gdshader) + leaf cards (photo cut-outs baked
-## by tools/art_bake.gd, leaves.gdshader). Shapes by kind: broad (oaks, beeches: a trunk, a forked crown of leafy
+## by tools/props/branches.py from scanned trees, and tools/art_bake.gd; leaves.gdshader). Shapes by kind: broad (oaks, beeches: a trunk, a forked crown of leafy
 ## twigs), conifer (whorls of needle sprigs), palm (a curved ringed trunk, drooping fronds), umbrella (acacia: a flat
 ## crown), bush, clump (grass, reeds), cactus. VARIANTS shapes per kind, each always the same (seeded by kind + number).
 ## Vertex colour for the wind (wind.gdshaderinc): R = how far out on the branches, G = phase, B = 1 on leaves.
 
 const VARIANTS := 3
-const NEEDLE_ROWS := [Rect2(0.33, 0.13, 0.36, 0.18), Rect2(0.16, 0.34, 0.68, 0.26), Rect2(0.14, 0.62, 0.72, 0.28)]
+const NEEDLE_ROWS := [Rect2(0.0, 0.0, 1.0, 0.333), Rect2(0.0, 0.333, 1.0, 0.333), Rect2(0.0, 0.666, 1.0, 0.333)]  ## tools/props/branches.py
 
 ## kind -> how it is built. h = height (m), r = trunk radius, bark = surface layer (tools/art_bake.gd SURFACE),
 ## leaves = picture, tint = leaf colour, dry = how far toward dry_tint, card = leaf card size (m).
 ## (2026-12-16 gallery pass, tests/probe_gallery.gd: more fronds, wider acacia crowns, fuller grass clumps.)
 const SPECS := {
-	"round": {"shape": "broad", "h": 11.0, "r": 0.32, "branches": 8, "card": 2.3, "bark": 9, "leaves": "leaves_broad", "tint": Color(0.82, 0.95, 0.7), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
-	"autumn": {"shape": "broad", "h": 11.0, "r": 0.32, "branches": 8, "card": 2.3, "bark": 9, "leaves": "leaves_broad", "tint": Color(1, 1, 1), "dry": 0.9, "dry_tint": Color(1.0, 0.5, 0.18)},
-	"blossom": {"shape": "broad", "h": 7.0, "r": 0.24, "branches": 7, "card": 1.9, "bark": 10, "leaves": "leaves_broad", "tint": Color(1, 1, 1), "dry": 1.0, "dry_tint": Color(1.0, 0.66, 0.8)},
-	"jungle": {"shape": "broad", "h": 21.0, "r": 0.55, "branches": 10, "card": 3.4, "bark": 10, "leaves": "leaves_broad", "tint": Color(0.62, 0.86, 0.55), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
+	"round": {"shape": "broad", "h": 11.0, "r": 0.32, "branches": 8, "card": 2.5, "bark": 9, "leaves": "leaves_broad", "tint": Color(1.25, 1.3, 1.1), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
+	"autumn": {"shape": "broad", "h": 11.0, "r": 0.32, "branches": 8, "card": 2.3, "bark": 9, "leaves": "leaves_broad", "tint": Color(1.2, 1.2, 1.1), "dry": 0.72, "dry_tint": Color(1.08, 0.66, 0.36)},
+	"blossom": {"shape": "broad", "h": 7.0, "r": 0.24, "branches": 7, "card": 1.9, "bark": 10, "leaves": "leaves_small", "tint": Color(1, 1, 1), "dry": 0.85, "dry_tint": Color(1.7, 1.25, 1.3)},
+	"jungle": {"shape": "broad", "h": 21.0, "r": 0.55, "branches": 10, "card": 3.4, "bark": 10, "leaves": "leaves_broad", "tint": Color(0.92, 1.1, 0.85), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
 	"dead": {"shape": "broad", "h": 8.0, "r": 0.26, "branches": 7, "card": 0.0, "bark": 10, "leaves": "", "tint": Color(1, 1, 1), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
-	"acacia": {"shape": "umbrella", "h": 8.0, "r": 0.24, "branches": 8, "card": 2.0, "bark": 10, "leaves": "leaves_broad", "tint": Color(0.85, 0.9, 0.55), "dry": 0.25, "dry_tint": Color(0.8, 0.7, 0.3)},
-	"pine": {"shape": "conifer", "h": 16.0, "r": 0.28, "branches": 11, "card": 1.6, "bark": 9, "leaves": "leaves_needle", "tint": Color(0.8, 0.9, 0.8), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
-	"snowpine": {"shape": "conifer", "h": 14.0, "r": 0.26, "branches": 10, "card": 1.5, "bark": 9, "leaves": "leaves_needle", "tint": Color(0.7, 0.82, 0.75), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
-	"palm": {"shape": "palm", "h": 10.0, "r": 0.22, "branches": 18, "card": 1.9, "bark": 10, "leaves": "frond", "tint": Color(0.85, 1.0, 0.75), "dry": 0.0, "dry_tint": Color(0.85, 0.7, 0.35)},
-	"cactus": {"shape": "cactus", "h": 3.0, "r": 0.32, "branches": 2, "card": 0.0, "bark": 1, "leaves": "", "tint": Color(0.38, 0.62, 0.32), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
-	"bush": {"shape": "bush", "h": 1.5, "r": 0.0, "branches": 22, "card": 1.2, "bark": 9, "leaves": "leaves_broad", "tint": Color(0.75, 0.92, 0.65), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
-	"drybush": {"shape": "bush", "h": 1.0, "r": 0.0, "branches": 16, "card": 0.9, "bark": 9, "leaves": "leaves_broad", "tint": Color(1, 1, 1), "dry": 0.75, "dry_tint": Color(0.75, 0.62, 0.3)},
-	"grass": {"shape": "clump", "h": 0.7, "r": 0.0, "branches": 7, "card": 0.9, "bark": 9, "leaves": "blades", "tint": Color(0.85, 1.0, 0.8), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
-	"flowers": {"shape": "clump", "h": 0.55, "r": 0.0, "branches": 5, "card": 0.7, "bark": 9, "leaves": "blades", "tint": Color(0.95, 1.0, 0.8), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
+	"acacia": {"shape": "umbrella", "h": 8.0, "r": 0.24, "branches": 8, "card": 2.0, "bark": 10, "leaves": "leaves_small", "tint": Color(0.95, 0.95, 0.8), "dry": 0.25, "dry_tint": Color(0.8, 0.7, 0.3)},
+	"pine": {"shape": "conifer", "h": 16.0, "r": 0.28, "branches": 11, "card": 1.6, "bark": 9, "leaves": "leaves_needle", "tint": Color(0.82, 0.9, 0.84), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
+	"snowpine": {"shape": "conifer", "h": 14.0, "r": 0.26, "branches": 10, "card": 1.5, "bark": 9, "leaves": "leaves_needle", "tint": Color(0.74, 0.84, 0.82), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
+	"palm": {"shape": "palm", "h": 10.0, "r": 0.22, "branches": 18, "card": 1.9, "bark": 10, "leaves": "frond", "tint": Color(1.05, 1.0, 0.85), "dry": 0.12, "dry_tint": Color(0.9, 0.78, 0.45)},
+	"cactus": {"shape": "cactus", "h": 4.2, "r": 0.23, "branches": 3, "card": 0.0, "bark": 0, "leaves": "", "tint": Color(0.38, 0.47, 0.27), "dry": 0.0, "dry_tint": Color(1, 1, 1)},
+	"bush": {"shape": "bush", "h": 1.5, "r": 0.0, "branches": 22, "card": 1.25, "bark": 9, "leaves": "leaves_small", "tint": Color(0.92, 1.0, 0.85), "dry": 0.0, "dry_tint": Color(0.8, 0.6, 0.25)},
+	"drybush": {"shape": "bush", "h": 1.0, "r": 0.0, "branches": 16, "card": 0.95, "bark": 9, "leaves": "leaves_small", "tint": Color(1, 1, 1), "dry": 0.75, "dry_tint": Color(0.75, 0.62, 0.3)},
+	"grass": {"shape": "clump", "h": 0.75, "r": 0.0, "branches": 4, "card": 1.0, "bark": 9, "leaves": "tufts", "cells": [2, 3, 5, 7], "tint": Color(0.8, 0.92, 0.7), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
+	"flowers": {"shape": "clump", "h": 0.55, "r": 0.0, "branches": 4, "card": 0.55, "bark": 9, "leaves": "wildflowers", "cells": [0, 1, 2, 3, 4, 5], "tint": Color(1.1, 1.1, 1.05), "dry": 0.0, "dry_tint": Color(0.85, 0.75, 0.4)},
 	"reeds": {"shape": "clump", "h": 1.8, "r": 0.0, "branches": 8, "card": 0.8, "bark": 9, "leaves": "blades", "tint": Color(0.9, 0.95, 0.6), "dry": 0.35, "dry_tint": Color(0.85, 0.75, 0.4)},
 }
 
@@ -37,6 +37,14 @@ static var _leaf_mats := {}
 
 static func has(kind: String) -> bool:
 	return SPECS.has(kind)
+
+
+## Every plant there is, grown behind the loading screen (a third of a second in all; one by one they were hiccups at sea).
+static func warm() -> void:
+	for kind: String in SPECS:
+		for v in VARIANTS:
+			for lod in 2:
+				mesh(kind, v, lod)
 
 
 ## Variant `v` of `kind`: surface 0 bark (if any), then leaves (if any), materials set.
@@ -206,9 +214,9 @@ static func _conifer(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -
 			for k in sprigs:
 				var at := float(k) / float(sprigs)
 				var p := _along(pts, at)
-				var len := clampf(reach * 0.55, 0.9, 1.7) * rng.randf_range(0.85, 1.15)
+				var len := clampf(reach * 0.62, 1.0, 2.0) * rng.randf_range(0.85, 1.15)
 				var row: Rect2 = NEEDLE_ROWS[rng.randi() % 3]
-				var wid := len * (row.size.y / row.size.x) * 1.3
+				var wid := len * 0.62
 				var d2 := (dir + Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.15, 0.1), rng.randf_range(-0.25, 0.25))).normalized()
 				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, 0.0)
 				b.sprig(p, d2, len, wid, rng, lerpf(0.5, 1.0, at), row, PI * 0.34)
@@ -241,13 +249,15 @@ static func _cactus(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) ->
 	var h: float = float(spec.h) * rng.randf_range(0.8, 1.25)
 	var r: float = spec.r
 	# (2026-12-16) ribbed, as a saguaro is (it was a smooth 10-sided pipe), and rounder at the top
-	b.tube([Vector3.ZERO, Vector3(0, h * 0.25, 0), Vector3(0, h * 0.5, 0), Vector3(0, h * 0.75, 0), Vector3(0, h * 0.93, 0), Vector3(0, h, 0)] as Array[Vector3], r, r * 0.7, 24, 0.0, 0.03, rng.randf(), 0.0, true, 12)
+	b.tube([Vector3.ZERO, Vector3(0, h * 0.25, 0), Vector3(0, h * 0.5, 0), Vector3(0, h * 0.75, 0), Vector3(0, h * 0.93, 0), Vector3(0, h, 0)] as Array[Vector3], r, r * 0.82, 36, 0.0, 0.03, rng.randf(), 0.0, true, 12)
 	for a in rng.randi_range(1, int(spec.branches)):
 		var y := h * rng.randf_range(0.3, 0.55)
 		var yaw := rng.randf() * TAU
 		var out := Vector3(cos(yaw), 0, sin(yaw))
-		var arm: Array[Vector3] = [Vector3(0, y, 0), Vector3(0, y, 0) + out * r * 2.2 + Vector3(0, 0.15, 0), Vector3(0, y, 0) + out * r * 2.6 + Vector3(0, h * 0.35, 0)]
-		b.tube(arm, r * 0.6, r * 0.45, 16, 0.1, 0.1, rng.randf(), 0.0, true, 8)
+		var elbow := Vector3(0, y, 0) + out * r * 2.7
+		var tall := h * rng.randf_range(0.2, 0.42)
+		var arm: Array[Vector3] = [Vector3(0, y - 0.06, 0), Vector3(0, y - 0.02, 0) + out * r * 1.5, elbow - out * r * 0.35 + Vector3(0, r * 0.35, 0), elbow + Vector3(0, r * 1.1, 0), elbow + Vector3(0, tall * 0.6, 0), elbow + Vector3(0, tall, 0)]
+		b.tube(arm, r * 0.64, r * 0.56, 27, 0.1, 0.1, rng.randf(), 0.0, true, 9)
 
 
 static func _bush(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -265,7 +275,17 @@ static func _clump(b: Builder, spec: Dictionary, rng: RandomNumberGenerator) -> 
 	var h: float = float(spec.h) * rng.randf_range(0.8, 1.2)
 	for i in int(spec.branches):
 		var yaw := float(i) * PI / float(spec.branches) + rng.randf_range(-0.2, 0.2)
-		b.blade_card(Vector3(rng.randf_range(-0.1, 0.1), 0, rng.randf_range(-0.1, 0.1)), yaw, float(spec.card), h, rng.randf_range(-0.15, 0.15))
+		var foot := Vector3(rng.randf_range(-0.1, 0.1), 0, rng.randf_range(-0.1, 0.1))
+		if spec.has("cells"):  # a photograph of a whole clump (4 x 2 to a sheet: tools/props/branches.py)
+			var cell: int = spec.cells[rng.randi() % spec.cells.size()]
+			var side := Vector3(cos(yaw), 0, sin(yaw)) * float(spec.card) / 2.0
+			var out := Vector3(sin(yaw), 0, -cos(yaw))
+			var u := Vector2(0.25 * (cell % 4) + 0.002, 0.25 * (cell % 4) + 0.248)
+			var v := Vector2(0.5 * (cell / 4) + 0.498, 0.5 * (cell / 4) + 0.002)
+			var up := Vector3.UP * h + out * h * 0.1
+			b._quad_uv(foot - side, foot + side, foot + side + up, foot - side + up, [Vector2(u.x, v.x), Vector2(u.y, v.x), Vector2(u.y, v.y), Vector2(u.x, v.y)], 0.8, fposmod(yaw * 3.7 + foot.x, 1.0), true)
+		else:
+			b.blade_card(foot, yaw, float(spec.card), h, rng.randf_range(-0.15, 0.15))
 	b.crown_axis(h * 4.0)
 
 
@@ -353,7 +373,33 @@ class Builder:
 				bark.add_index(a + 1)
 				bark.add_index(c)
 				bark.add_index(c + 1)
-		if cap:
+		if cap and not lite:  # rounded, not cut off: three rings closing over the end
+			var end: Vector3 = pts[pts.size() - 1]
+			var ed: Vector3 = (end - pts[pts.size() - 2]).normalized()
+			var ex := ed.cross(side_ref).normalized()
+			var ey := ed.cross(ex).normalized()
+			for j in 3:
+				var lean := deg_to_rad(24.0 * (j + 1))
+				var from := base + (pts.size() - 1 + j) * (sides + 1)
+				for s in sides + 1:
+					var a := float(s) / float(sides) * TAU
+					bark.set_color(Color(w1, phase, 0.0))
+					bark.set_uv(Vector2(float(s) / float(sides) * TAU * maxf(r0, 0.05), along + r1 * sin(lean)))
+					bark.add_vertex(end + ed * r1 * 0.9 * sin(lean) + (ex * cos(a) + ey * sin(a)) * r1 * cos(lean) * (1.0 + (0.2 * pow(absf(cos(a * rib * 0.5)), 3.0) - 0.1 if rib > 0 else 0.0) * cos(lean)))
+					bark_count += 1
+				for s in sides:
+					for q: int in [from + s, from + s + sides + 1, from + s + 1, from + s + 1, from + s + sides + 1, from + s + sides + 2]:
+						bark.add_index(q)
+			var top_i := bark_count
+			bark.set_color(Color(w1, phase, 0.0))
+			bark.set_uv(Vector2(0, along + r1))
+			bark.add_vertex(end + ed * r1 * 0.92)
+			bark_count += 1
+			var rim := base + (pts.size() + 2) * (sides + 1)
+			for s in sides:
+				for q: int in [rim + s, top_i, rim + s + 1]:
+					bark.add_index(q)
+		elif cap:
 			var tip: Vector3 = pts[pts.size() - 1] + (pts[pts.size() - 1] - pts[pts.size() - 2]).normalized() * r1 * 0.8
 			bark.set_color(Color(w1, phase, 0.0))
 			bark.set_uv(Vector2(0, along + r1))
@@ -377,6 +423,9 @@ class Builder:
 			size *= 1.35
 		var side := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
 		side = side.rotated(d, roll) if not flat else Vector3(d.z, 0, -d.x).normalized()
+		if uv.size.x > 0.99:  # one of the four branches in the picture (picked without a random draw: the trees keep their shapes)
+			var q := (_cards * 7 + int(ph * 4.0)) % 4
+			uv = Rect2(0.5 * (q % 2), 0.5 * (q / 2), 0.5, 0.5)
 		_quad(p - side * size * 0.5, p + side * size * 0.5, p + side * size * 0.5 + d * size, p - side * size * 0.5 + d * size, uv, w, ph)
 
 	## A conifer sprig (texture: base on the right, pointing left): from `p` along `d`, `length` long, `width` wide.

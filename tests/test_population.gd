@@ -27,6 +27,12 @@ func run() -> void:
 	var bodies: Array = gen._bg.values()
 	check(bodies.size() >= 6 and bodies.size() <= 16, "walking into town, the many get bodies near you (%d)" % bodies.size())
 	await _quiet(60)
+	bodies = gen._bg.values()  # (some have made room for others meanwhile)
+	for k in 40:  # (whoever has just come in is still on the last 30 cm of a step down)
+		if bodies.all(func(n: Variant) -> bool: return is_instance_valid(n) and (n.is_on_floor() or not n.is_physics_processing())):
+			break
+		await wait(1)
+	bodies = bodies.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	var grounded := bodies.filter(func(n: Node3D) -> bool: return n.is_on_floor() or not n.is_physics_processing())
 	check(grounded.size() == bodies.size(), "...every one standing on the ground (physics: %d of %d)" % [grounded.size(), bodies.size()])
 	var closest := 999.0
@@ -37,6 +43,47 @@ func run() -> void:
 	check(closest > 0.7, "...nobody inside anybody (closest %.2f m)" % closest)
 	var indoors := bodies.filter(func(n: Node3D) -> bool: return root.get_node("Errands").house_at(n.global_position) != null)
 	check(indoors.size() <= 1, "...and they appear in the open, not in walls (%d indoors)" % indoors.size())
+	# Nobody appears or vanishes before your eyes, and they follow the way you look (2026-12-25). In the biggest town.
+	var big: Dictionary = town
+	for i: Dictionary in gen.world.islands:
+		for t: Dictionary in i.towns:
+			if int(t.get("houses", 0)) > int(big.get("houses", 0)):
+				big = t
+	gen.terrain.stream_around(Vector2(big.pos[0], big.pos[1]), 999)
+	gen.stream_props(Vector2(big.pos[0], big.pos[1]), 100000)
+	player.global_position = Vector3(big.pos[0], float(big.height) + 1.0, big.pos[1])
+	for k in 14:
+		await _quiet(30)
+	var cam := root.get_camera_3d()
+	var had: Array = gen._bg.keys()
+	var ahead_of := func() -> int: return gen._bg.values().filter(func(n: Node3D) -> bool: return cam.is_position_in_frustum(n.global_position + Vector3.UP)).size()
+	var in_view := func(n: Node3D) -> bool:
+		var head := n.global_position + Vector3.UP * 1.1
+		return cam.is_position_in_frustum(head) and cam.global_position.distance_to(head) < 50.0 and n.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, head, 1)).is_empty()
+	var popped := 0
+	var newcomers := 0
+	var looked := cam.global_basis.z
+	player.look_toward(cam.global_position + cam.global_basis.z * 30.0)  # turn round
+	await wait(20)
+	var on_turning: int = ahead_of.call()
+	for k in 1500:  # 25 s
+		await wait(1)
+		paused = false
+		for r: int in gen._bg:
+			if not r in had:
+				had.append(r)
+				newcomers += 1
+				if in_view.call(gen._bg[r]):
+					popped += 1
+	check(cam.global_basis.z.dot(looked) < 0.0 and newcomers > 0 and popped == 0, "nobody appears where you could see it (%d newcomers after you turned round, %d seen)" % [newcomers, popped])
+	check(ahead_of.call() >= maxi(on_turning, 1) and gen._bg.size() <= root.get_node("Settings").CROWDS.many, "...and they are where you look (%d ahead of you, %d when you turned)" % [ahead_of.call(), on_turning])
+	bodies = gen._bg.values()
+	# Business in town: at this hour some of them are on the square, and it costs neither them nor their island a working hour.
+	var out: Array = bodies.filter(func(n: Node3D) -> bool: return n.on_errand)
+	var middle := Vector2(big.pos[0], big.pos[1])
+	check(out.size() >= 2 and out.all(func(n: Node3D) -> bool: return n.doing in ["work", "stroll"] and Vector2(n._home.x, n._home.z).distance_to(middle) < 90.0), "some have business in town (%d of %d), and their working day goes on" % [out.size(), bodies.size()])
+	var trip: Array = gen._errands([7, 3], "farmer", middle, 45)
+	check(trip == gen._errands([7, 3], "farmer", middle, 45) and gen._errands([7, 3], "farmer", middle, 100).size() == 6 and gen._errands([7, 3], "soldier", middle, 100).is_empty(), "...the same person at the same thing if you come back, and a soldier stays at his post")
 	# Meet one: walk away (their body goes, they keep remembering you), come back (they're themselves again).
 	var one: Node3D = bodies[0]
 	var row: int = one.get_meta("row")

@@ -43,6 +43,7 @@ func _ready() -> void:
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.color = Color(0, 0, 0, 0)
+	_flash.visible = false  # (an invisible sheet over the whole screen is still painted)
 	get_parent().add_child.call_deferred(_flash)
 	_prompt = Label.new()  # what you can do right now: bottom centre ("E  Open your chest")
 	_prompt.theme_type_variation = "HudPanel"
@@ -102,6 +103,11 @@ func _flag_line(gen: Node, player: Node) -> String:
 	return tr("Unknown flag: %s") % preload("res://src/sim/flags.gd").describe(gen.flag_design(key)) + does
 
 
+var _ask_left := 0.0
+var _talkers: Array = []
+var _act := ""
+
+
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
@@ -122,7 +128,12 @@ func _process(delta: float) -> void:
 		_flag_text = _flag_line(gen, player)
 	var cam := get_viewport().get_camera_3d()
 	_under.visible = cam != null and get_tree().get_first_node_in_group("post_fx") == null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1  # (post_fx.gd draws the real underwater view)
-	var talkers: Array = player.talk_candidates()  # (once a frame: it looks through everyone loaded)
+	_ask_left -= delta
+	if _ask_left <= 0.0:  # who you could talk to and what E does: ten times a second is as good as every frame (it was over 1 ms of each)
+		_ask_left = 0.1
+		_talkers = player.talk_candidates()
+		_act = Errands.prompt(player)
+	var talkers: Array = _talkers.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	var npc: Node = talkers[0] if not talkers.is_empty() else null
 	if npc and npc.has_method("notice"):
 		npc.notice(0.5)  # the one you are about to talk to: their level and health
@@ -153,7 +164,7 @@ func _process(delta: float) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	position = Vector2(16, 230) if World.debug_overlay else Vector2((vp.x - size.x) / 2.0, 82.0)
 	var rows: Array[String] = []
-	var act: String = Errands.prompt(player)
+	var act := _act
 	if act != "":
 		rows.append("%s  %s" % [_key("interact"), act])
 	if npc:
@@ -176,7 +187,10 @@ func menu_open(on: bool) -> void:
 ## A quick colour wash over the screen (taking a hit).
 func flash(color: Color) -> void:
 	_flash.color = color
-	create_tween().tween_property(_flash, "color:a", 0.0, 0.3)
+	_flash.visible = true
+	var fade := create_tween()
+	fade.tween_property(_flash, "color:a", 0.0, 0.3)
+	fade.tween_callback(func() -> void: _flash.visible = _flash.color.a > 0.0)
 
 
 ## The key (or pad button) of an action, for prompts: "E", "T"... (src/view/hud_frame.gd reads the InputMap).

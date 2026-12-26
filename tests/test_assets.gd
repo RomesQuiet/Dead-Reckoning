@@ -9,19 +9,38 @@ const Data := preload("res://src/sim/data.gd")
 
 
 func run() -> void:
-	# Everyone is a realistic Quaternius person (head grafted on, shared animations); the KayKit look-alikes are gone.
+	# Everyone is one of our own people (assets/people, 2026-12-25): a body with bones, whatever they wear is in the library.
 	var Rig = load("res://src/view/rig.gd")
-	for detail in ["high"]:
-		var holder := Node3D.new()
-		holder.name = "Person_%s" % detail
-		var at := Node3D.new()
-		holder.add_child(at)
-		root.add_child(holder)
-		var rig = Rig.attach(at, "res://assets/models/quaternius/outfits/Female_Peasant.gltf")
-		var meshes := at.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible)
-		var head := meshes.any(func(m: MeshInstance3D) -> bool: return m.mesh.get_faces().size() / 3 < 9000 and m.skin and m.mesh.get_faces().size() / 3 > 1000 and m.get_parent() is Skeleton3D and m.name.begins_with("Super"))
-		check(rig != null and head and rig.player.has_animation(rig._name("Unarmed_Idle")), "a realistic person with a head (only the head of the base body) and animations")
-		holder.queue_free()
+	var Looks = load("res://src/view/people/looks.gd")
+	var at := Node3D.new()
+	root.add_child(at)
+	var rig = Rig.attach(at, Looks.person("Somebody", {"female": true, "role": "trader"}))
+	check(rig != null and rig.body.Bones.get_bone_count() > 60 and rig.body.Has("walk") and rig.body.Has("sit_down"), "a person with a skeleton (%d bones) and motions" % rig.body.Bones.get_bone_count())
+	at.queue_free()
+	# everything the clothing rules can put on somebody exists for them, and every motion the game asks for
+	var pieces: PackedStringArray = load("res://src/bridge/PersonBridge.cs").Pieces()
+	var gone: Array = []
+	for who: String in ["men", "women"]:
+		for kind: String in Looks.cfg()[who]:
+			for o: Dictionary in Looks.cfg()[who][kind]:
+				for w: Array in o.wears:
+					var name: String = ("m_" if who == "men" else "f_") + w[0]
+					if not name in pieces and not name in gone:
+						gone.append(name)
+	check(gone.is_empty() and pieces.size() > 80, "all their clothes exist (%d pieces, missing: %s)" % [pieces.size(), str(gone)])
+	var Pastime = load("res://src/view/pastime.gd")
+	var clips: Array = Rig.NAMES.values()
+	for group: String in ["free", "work"]:
+		for k: String in Pastime.data()[group]:
+			var e: Dictionary = Pastime.data()[group][k]
+			clips += e.clips + e.get("clips_there", []) + [e.get("enter", ""), e.get("leave", "")]
+	for m: Array in Pastime.data().moods.talk:
+		clips += m[2]
+	clips += Pastime.data().moods.listen + Pastime.data().moods.answers
+	var body = load("res://src/bridge/PersonBridge.cs").new()
+	var unknown: Array = clips.filter(func(c: String) -> bool: return not c in ["", "move"] and not body.Has(c))
+	body.free()
+	check(unknown.is_empty(), "every motion the game asks for is recorded (missing: %s)" % str(unknown))
 	check(not DirAccess.dir_exists_absolute("res://assets/models/kaykit") and not root.get_node("Settings").values.has("people_detail"), "no low-detail KayKit people any more (pack and setting removed)")
 	var node := Node3D.new()
 	root.add_child(node)

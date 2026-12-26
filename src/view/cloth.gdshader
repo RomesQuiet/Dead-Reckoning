@@ -48,14 +48,14 @@ void vertex() {
 	} else if (mode == 1) {  // a flag: laid out from the hoist along the wind, rippling, drooping in a calm
 		mat3 turn = mat3(MODEL_MATRIX);
 		float out_by = (1.0 - UV.x) * width;
-		vec3 hoist = (MODEL_MATRIX * vec4(width * 0.5, VERTEX.y, 0.0, 1.0)).xyz;
+		vec3 hoist = turn * vec3(width * 0.5, VERTEX.y, 0.0);  // (from the flag's own middle)
 		vec3 along = vec3(dir.x, 0.0, dir.y);
 		vec3 side = vec3(-dir.y, 0.0, dir.x);
 		float lift = 0.35 + 0.65 * smoothstep(0.05, 0.55, force);
 		float wave = sin(out_by / width * 8.0 - TIME * (4.0 + 7.0 * force) + phase);
 		vec3 world = hoist + along * out_by * lift * 0.97 + side * wave * (1.0 - UV.x) * width * 0.11
 				- vec3(0.0, out_by * (1.0 - lift) * 1.2 - wave * (1.0 - UV.x) * width * 0.03, 0.0);
-		VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
+		VERTEX = inverse(turn) * world;
 		NORMAL = normalize(inverse(turn) * (side - along * cos(out_by / width * 8.0 - TIME * (4.0 + 7.0 * force) + phase) * 0.6));
 	} else {  // hanging: the lower, the freer
 		float free_by = UV.y * UV.y;

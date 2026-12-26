@@ -8,7 +8,7 @@ var path := "user://settings.json"  ## tests point this elsewhere so they never 
 const LANGUAGES := ["en", "pt_PT"]
 const AI_QUALITY := ["auto", "high", "best", "off"]  ## (an old settings file saying "low" falls back to auto)
 const DEPTHS := ["off", "light", "deep"]
-const CROWDS := {"few": 6, "normal": 10, "many": 16}  ## islanders with a body near you (each costs frame rate)
+const CROWDS := {"few": 8, "normal": 16, "many": 28}  ## strangers with a body near you (~0.12 ms a frame each on the dev PC, 2026-12-25)
 const TALK_CHOICES := ["few", "all", "off"]  ## few: only what fits right now (the rest you just say); off: you only type
 ## Graphics & performance (the player's own, not the world's). Each list's first value is the default; the numbers
 ## are what the game uses. CPU and memory: view_distance (distant ground tiles, sea traffic), people_distance
@@ -19,7 +19,7 @@ const WINDOW := ["windowed", "fullscreen"]
 const RENDER_SCALES := {"auto": 0.0, "100%": 1.0, "85%": 0.85, "70%": 0.7, "50%": 0.5}
 const SHADOWS := {"high": 100.0, "low": 50.0, "off": 0.0, "ultra": 160.0}  ## how far the sun's shadows reach (metres; off = none)
 const VIEW_DISTANCES := {"normal": 1.0, "near": 0.5, "far": 1.5}  ## x the distant ground rings and sea traffic range
-const PEOPLE_DISTANCES := {"normal": 35.0, "near": 22.0, "far": 60.0}  ## metres people are drawn and animated
+const PEOPLE_DISTANCES := {"normal": 75.0, "near": 40.0, "far": 90.0}  ## metres people are drawn and animated (2026-12-25: 35 / 22 / 60 before the new bodies, whose far copies are cheap)
 const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray is drawn and simulated
 ## Screen and picture (2026-12-10, developer: "graphics settings like resolution"). "auto" keeps the window as it is.
 const RESOLUTIONS := {"auto": Vector2i.ZERO, "1280x720": Vector2i(1280, 720), "1600x900": Vector2i(1600, 900), "1920x1080": Vector2i(1920, 1080),
@@ -235,7 +235,8 @@ func apply_scene(scene: Node = null) -> void:
 			# steady shadows: a bigger push off surfaces (no speckle on walls), a little blur, split edges blended
 			sun.shadow_bias = 0.06
 			sun.shadow_normal_bias = 1.6
-			sun.shadow_blur = 1.4
+			sun.shadow_blur = 1.6
+			RenderingServer.directional_soft_shadow_filter_set_quality({"ultra": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "high": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM}.get(values.shadows, RenderingServer.SHADOW_QUALITY_SOFT_LOW))
 			sun.directional_shadow_blend_splits = true
 			sun.directional_shadow_fade_start = 0.85
 			# every split draws the shadowed world once more

@@ -40,12 +40,26 @@ namespace Sim
             return !blocked(b);
         }
 
+        // A search's notebooks, kept and wiped instead of made anew: up to half a megabyte each time, and .NET stops the
+        // game to clear such things away (2026-12-25). One set per thread.
+        sealed class Notes
+        {
+            public readonly Dictionary<(int, int), bool> Solid = new();
+            public readonly Dictionary<(int, int), (int, int)> Came = new();
+            public readonly Dictionary<(int, int), double> Cost = new();
+            public readonly List<(double f, double c, (int, int) cell)> Open = new();
+        }
+        [ThreadStatic] static Notes _notes;
+        static readonly (int, int)[] Dirs = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
+
         /// <summary>Waypoints from start to goal (without start). Ends at the closest reachable point when the goal can't be reached.</summary>
         public static List<P> Find(P start, P goal, Func<P, bool> blocked)
         {
             if (start.Dist(goal) < Cell) return new List<P>();
             if (LineClear(start, goal, blocked)) return new List<P> { goal };
-            var cache = new Dictionary<(int, int), bool>();
+            var notes = _notes ??= new Notes();
+            var cache = notes.Solid; var came = notes.Came; var cost = notes.Cost; var open = notes.Open;
+            cache.Clear(); came.Clear(); cost.Clear(); open.Clear();
             bool Blocked(int x, int y)
             {
                 if (!cache.TryGetValue((x, y), out var v)) { v = blocked(Center(x, y)); cache[(x, y)] = v; }
@@ -53,13 +67,12 @@ namespace Sim
             }
             var s = (Round(start.X / Cell), Round(start.Y / Cell));
             var g = (Round(goal.X / Cell), Round(goal.Y / Cell));
-            var open = new List<(double f, double c, (int, int) cell)> { (H(s, g), 0.0, s) };
-            var came = new Dictionary<(int, int), (int, int)> { [s] = s };
-            var cost = new Dictionary<(int, int), double> { [s] = 0.0 };
+            open.Add((H(s, g), 0.0, s));
+            came[s] = s;
+            cost[s] = 0.0;
             var best = s;
             double bestH = H(s, g);
             int expanded = 0;
-            var dirs = new (int, int)[] { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
             while (open.Count > 0 && expanded < MaxNodes)
             {
                 var cur = Pop(open);
@@ -69,7 +82,7 @@ namespace Sim
                 double h = H(c, g);
                 if (h < bestH) { bestH = h; best = c; }
                 if (c == g) break;
-                foreach (var d in dirs)
+                foreach (var d in Dirs)
                 {
                     var nb = (c.Item1 + d.Item1, c.Item2 + d.Item2);
                     if (Blocked(nb.Item1, nb.Item2)) continue;
@@ -86,6 +99,7 @@ namespace Sim
             var cells = new List<P>();
             var at = best;
             while (at != s) { cells.Insert(0, Center(at.Item1, at.Item2)); at = came[at]; }
+            if (cells.Count == 0) return best == g ? new List<P> { goal } : cells;  // (a corner of the cell you stand in: it crashed here)
             if (best == g) cells[cells.Count - 1] = goal;
             return Pull(start, cells, blocked);
         }

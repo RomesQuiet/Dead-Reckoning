@@ -68,7 +68,6 @@ func _ready() -> void:
 	_base = stats.duplicate(true)
 	_make_wheel()
 	_find_sails()
-	preload("res://src/view/sky.gd").pane($Seat, Vector3(0.18, 0.24, 0.18), Vector3(0.7, 1.1, 0.6), true)  # your lantern
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
 	_start_transform = global_transform
@@ -105,10 +104,7 @@ func reach() -> float:
 
 ## The helm: a post and a spoked wheel in front of where the skipper stands; it turns as you steer.
 func _make_wheel() -> void:
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("#6b4423")
-	wood.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
-	wood.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	var wood: Material = preload("res://src/view/prop_maker.gd").material("dark")
 	var post := MeshInstance3D.new()
 	var pm := BoxMesh.new()
 	pm.size = Vector3(0.14, 1.0, 0.14)
@@ -444,7 +440,7 @@ func captured_by(ship: Node3D) -> void:
 	if _helmsman == null:
 		_helmsman = Node3D.new()
 		seat.add_child(_helmsman)
-		var rig := preload("res://src/view/rig.gd").attach(_helmsman, "res://assets/models/quaternius/outfits/Male_Peasant.gltf")
+		var rig := preload("res://src/view/rig.gd").attach(_helmsman, preload("res://src/view/people/looks.gd").person("prize hand %s" % name, {"role": "pirate"}))
 		if rig:
 			rig.loop("Unarmed_Idle")
 

@@ -140,10 +140,14 @@ static func spawn(tree: SceneTree, kind: String, at: Vector3, shove := Vector3.Z
 		var bm := BoxMesh.new()
 		bm.size = box * 2.0
 		mesh.mesh = bm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = spec.color
-	mat.roughness = 0.85
-	mesh.material_override = mat
+	const Props := preload("res://src/view/props.gd")
+	if kind == "barrel" and Props.has("barrel_a"):
+		var real := Props.size("barrel_a")
+		mesh.mesh = Props.mesh("barrel_a")
+		mesh.scale = Vector3(box.x * 2.0 / real.x, box.y * 2.0 / real.y, box.z * 2.0 / real.z)
+		mesh.position.y = -box.y
+	else:
+		mesh.material_override = preload("res://src/view/prop_maker.gd").material("wood")
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.add_child(shape)
 	f.add_child(mesh)

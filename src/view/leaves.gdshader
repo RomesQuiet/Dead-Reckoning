@@ -20,9 +20,7 @@ varying float up_face;
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	world += wind_offset(root, VERTEX, COLOR, height_scale);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * wind_offset(root, VERTEX, COLOR, height_scale);  // (only the push goes through the world: whole places there go in 8 mm steps far out)
 	crown_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	up_face = crown_n.y;
 	inst = INSTANCE_CUSTOM;
@@ -30,13 +28,16 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(leaf_tex, UV);
-	if (t.a < 0.45) {
+	// far off, thin branches would fade out of the smaller pictures: let more of them count
+	float solid = t.a * (1.0 + clamp(length(VERTEX) * 0.012, 0.0, 0.9));
+	if (solid < 0.42) {
 		discard;
 	}
 	vec3 c = t.rgb * tint * (0.85 + 0.3 * inst.r);
 	c = mix(c, t.rgb * dry_tint * 1.3 * dot(t.rgb, vec3(0.4)) / max(dot(t.rgb, vec3(0.333)), 0.01), clamp(inst.g, 0.0, 1.0));
+	c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.84) * 0.9;
 	// deeper inside the crown = darker (less sky reaches it)
-	c *= mix(0.42, 1.0, smoothstep(-0.6, 0.8, up_face));
+	c *= mix(0.40, 1.0, smoothstep(-0.7, 0.7, up_face));
 	// (no snow on the needles: as cards it read as white halos; snowy pines keep their snowy ground)
 	c *= mix(1.0, 0.7, wetness);
 	ALBEDO = c;
@@ -44,5 +45,5 @@ void fragment() {
 	NORMAL = FRONT_FACING ? n : n;  // (both sides share the crown's normal: a card seen from behind isn't black)
 	BACKLIGHT = c * translucency;
 	ROUGHNESS = mix(0.65, 0.3, wetness);
-	SPECULAR = 0.3;
+	SPECULAR = 0.3 * smoothstep(0.05, 0.6, dot(n, VIEW));  // (seen from below the crown's direction points away from you, and every leaf mirrored the sky: blue woods)
 }

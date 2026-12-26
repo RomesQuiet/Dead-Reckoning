@@ -1,0 +1,756 @@
+{
+ "apple": {
+  "size": [
+   0.097,
+   0.085,
+   0.096
+  ],
+  "pictures": {
+   "food_apple_01": "food_apple_01"
+  }
+ },
+ "bananas": {
+  "size": [
+   0.134,
+   0.179,
+   0.223
+  ],
+  "pictures": {
+   "Material": "bananas"
+  }
+ },
+ "barrel_a": {
+  "size": [
+   0.742,
+   0.919,
+   0.741
+  ],
+  "pictures": {
+   "wooden_barrels_01_barrel01": "wooden_barrels_01_barrel01"
+  }
+ },
+ "barrel_b": {
+  "size": [
+   0.742,
+   0.922,
+   0.741
+  ],
+  "pictures": {
+   "wooden_barrels_01_barrel02": "wooden_barrels_01_barrel02"
+  }
+ },
+ "barrel_broken": {
+  "size": [
+   0.749,
+   0.349,
+   0.875
+  ],
+  "pictures": {
+   "wooden_barrels_01_pieces": "wooden_barrels_01_pieces"
+  }
+ },
+ "barrel_c": {
+  "size": [
+   0.74,
+   0.87,
+   0.754
+  ],
+  "pictures": {
+   "wine_barrel_01": "wine_barrel_01"
+  }
+ },
+ "basket_a": {
+  "size": [
+   0.384,
+   0.119,
+   0.295
+  ],
+  "pictures": {
+   "wicker_basket_01": "wicker_basket_01"
+  }
+ },
+ "basket_b": {
+  "size": [
+   0.347,
+   0.2,
+   0.253
+  ],
+  "pictures": {
+   "wicker_basket_02": "wicker_basket_02"
+  }
+ },
+ "basket_open": {
+  "size": [
+   0.211,
+   0.2,
+   0.217
+  ],
+  "pictures": {
+   "wicker_basket_02": "wicker_basket_02"
+  }
+ },
+ "bench": {
+  "size": [
+   1.165,
+   0.889,
+   0.497
+  ],
+  "pictures": {
+   "painted_wooden_bench": "painted_wooden_bench"
+  }
+ },
+ "board": {
+  "size": [
+   0.45,
+   0.041,
+   0.247
+  ],
+  "pictures": {
+   "wooden_cutting_board": "wooden_cutting_board"
+  }
+ },
+ "bowl": {
+  "size": [
+   0.313,
+   0.093,
+   0.309
+  ],
+  "pictures": {
+   "wooden_bowl_01": "wooden_bowl_01"
+  }
+ },
+ "branch_a": {
+  "size": [
+   0.323,
+   0.341,
+   1.298
+  ],
+  "pictures": {
+   "dry_branches_medium_01": "dry_branches_medium_01"
+  }
+ },
+ "branch_b": {
+  "size": [
+   0.15,
+   0.141,
+   1.039
+  ],
+  "pictures": {
+   "dry_branches_medium_01": "dry_branches_medium_01"
+  }
+ },
+ "branch_c": {
+  "size": [
+   0.127,
+   0.144,
+   0.776
+  ],
+  "pictures": {
+   "dry_branches_medium_01": "dry_branches_medium_01"
+  }
+ },
+ "broom": {
+  "size": [
+   0.488,
+   1.451,
+   0.113
+  ],
+  "pictures": {
+   "wooden_broom_bristles": "wooden_broom_bristles",
+   "wooden_broom": "wooden_broom"
+  }
+ },
+ "bucket_a": {
+  "size": [
+   0.367,
+   0.549,
+   0.341
+  ],
+  "pictures": {
+   "wooden_bucket_01": "wooden_bucket_01"
+  }
+ },
+ "candelabra": {
+  "size": [
+   0.408,
+   0.809,
+   0.365
+  ],
+  "pictures": {
+   "brass_candleholders_03": "brass_candleholders_03"
+  }
+ },
+ "candle": {
+  "size": [
+   0.097,
+   0.348,
+   0.097
+  ],
+  "pictures": {
+   "brass_candleholders_01": "brass_candleholders_01"
+  }
+ },
+ "candles": {
+  "size": [
+   0.261,
+   0.379,
+   0.098
+  ],
+  "pictures": {
+   "brass_candleholders_02": "brass_candleholders_02",
+   "brass_candleholders_candles": "brass_candleholders_candles"
+  }
+ },
+ "cannon": {
+  "size": [
+   0.938,
+   0.776,
+   2.299
+  ],
+  "pictures": {
+   "cannon_01": "cannon_01"
+  }
+ },
+ "cannonball": {
+  "size": [
+   0.14,
+   0.139,
+   0.141
+  ],
+  "pictures": {
+   "cannon_01": "cannon_01"
+  }
+ },
+ "chest": {
+  "size": [
+   0.961,
+   0.617,
+   0.523
+  ],
+  "pictures": {
+   "treasure_chest": "treasure_chest"
+  }
+ },
+ "cliff": {
+  "size": [
+   8.279,
+   4.965,
+   4.39
+  ],
+  "pictures": {
+   "drone_rock_01": "namaqualand_cliff_01"
+  }
+ },
+ "compass": {
+  "size": [
+   0.081,
+   0.087,
+   0.144
+  ],
+  "pictures": {
+   "seadogs_compass": "seadogs_compass"
+  }
+ },
+ "crate_a": {
+  "size": [
+   0.825,
+   0.349,
+   0.408
+  ],
+  "pictures": {
+   "wooden_crate_01": "wooden_crate_01"
+  }
+ },
+ "crate_b": {
+  "size": [
+   0.529,
+   0.464,
+   1.165
+  ],
+  "pictures": {
+   "wooden_crate_02": "wooden_crate_02"
+  }
+ },
+ "crate_open": {
+  "size": [
+   0.527,
+   0.445,
+   1.165
+  ],
+  "pictures": {
+   "wooden_crate_02": "wooden_crate_02"
+  }
+ },
+ "face_a": {
+  "size": [
+   4.951,
+   3.567,
+   3.826
+  ],
+  "pictures": {
+   "rock_face_01": "rock_face_01"
+  }
+ },
+ "face_b": {
+  "size": [
+   2.712,
+   2.478,
+   2.13
+  ],
+  "pictures": {
+   "rock_face_02": "rock_face_02"
+  }
+ },
+ "firepit": {
+  "size": [
+   1.448,
+   0.386,
+   1.434
+  ],
+  "pictures": {
+   "stone_fire_pit": "stone_fire_pit"
+  }
+ },
+ "gate": {
+  "size": [
+   2.012,
+   2.965,
+   0.296
+  ],
+  "pictures": {
+   "large_castle_door": "large_castle_door"
+  }
+ },
+ "goblet": {
+  "size": [
+   0.093,
+   0.169,
+   0.093
+  ],
+  "pictures": {
+   "brass_goblets_01": "brass_goblet_01"
+  }
+ },
+ "goblet_b": {
+  "size": [
+   0.088,
+   0.165,
+   0.087
+  ],
+  "pictures": {
+   "brass_goblets_02": "brass_goblet_01"
+  }
+ },
+ "held_axe": {
+  "size": [
+   0.05,
+   0.632,
+   0.158
+  ],
+  "pictures": {
+   "axe_03": "wooden_axe_03"
+  }
+ },
+ "held_cutlass": {
+  "size": [
+   0.047,
+   0.79,
+   0.064
+  ],
+  "pictures": {
+   "machete": "machete"
+  }
+ },
+ "held_estoc": {
+  "size": [
+   0.372,
+   1.492,
+   0.149
+  ],
+  "pictures": {
+   "antique_estoc": "antique_estoc"
+  }
+ },
+ "held_hammer": {
+  "size": [
+   0.099,
+   0.3,
+   0.024
+  ],
+  "pictures": {
+   "cross_pein_hammer": "cross_pein_hammer"
+  }
+ },
+ "held_knife": {
+  "size": [
+   0.08,
+   0.346,
+   0.025
+  ],
+  "pictures": {
+   "ornate_medieval_dagger": "ornate_medieval_dagger"
+  }
+ },
+ "held_mallet": {
+  "size": [
+   0.112,
+   0.279,
+   0.023
+  ],
+  "pictures": {
+   "wooden_hammer_01": "wooden_hammer_01"
+  }
+ },
+ "held_pick": {
+  "size": [
+   0.55,
+   1.116,
+   0.069
+  ],
+  "pictures": {
+   "picke_dirty_01": "picke_dirty_01"
+  }
+ },
+ "held_sabre": {
+  "size": [
+   0.026,
+   0.935,
+   0.123
+  ],
+  "pictures": {
+   "wooden_handle_saber": "wooden_handle_saber"
+  }
+ },
+ "held_spade": {
+  "size": [
+   0.168,
+   1.101,
+   0.046
+  ],
+  "pictures": {
+   "rusted_spade_01": "rusted_spade_01"
+  }
+ },
+ "ladder": {
+  "size": [
+   0.959,
+   1.335,
+   0.5
+  ],
+  "pictures": {
+   "wooden_ladder": "wooden_ladder"
+  }
+ },
+ "lantern": {
+  "size": [
+   0.221,
+   0.53,
+   0.235
+  ],
+  "pictures": {
+   "wooden_lantern_01": "wooden_lantern_01"
+  }
+ },
+ "lemon": {
+  "size": [
+   0.069,
+   0.096,
+   0.068
+  ],
+  "pictures": {
+   "lemon": "lemon"
+  }
+ },
+ "lime": {
+  "size": [
+   0.061,
+   0.075,
+   0.061
+  ],
+  "pictures": {
+   "food_lime_01": "food_lime_01"
+  }
+ },
+ "log": {
+  "size": [
+   3.046,
+   0.29,
+   0.277
+  ],
+  "pictures": {
+   "dead_tree_trunk": "dead_tree_trunk"
+  }
+ },
+ "log_big": {
+  "size": [
+   4.056,
+   1.055,
+   1.055
+  ],
+  "pictures": {
+   "dead_tree_trunk_02": "dead_tree_trunk_02"
+  }
+ },
+ "moss_a": {
+  "size": [
+   2.235,
+   1.468,
+   3.362
+  ],
+  "pictures": {
+   "rock_moss_set_01": "rock_moss_set_01"
+  }
+ },
+ "moss_b": {
+  "size": [
+   2.654,
+   1.262,
+   3.265
+  ],
+  "pictures": {
+   "rock_moss_set_01": "rock_moss_set_01"
+  }
+ },
+ "moss_c": {
+  "size": [
+   2.107,
+   1.099,
+   2.074
+  ],
+  "pictures": {
+   "rock_moss_set_01": "rock_moss_set_01"
+  }
+ },
+ "moss_d": {
+  "size": [
+   2.127,
+   1.77,
+   1.966
+  ],
+  "pictures": {
+   "rock_moss_set_01": "rock_moss_set_01"
+  }
+ },
+ "moss_e": {
+  "size": [
+   1.818,
+   1.208,
+   3.002
+  ],
+  "pictures": {
+   "rock_moss_set_01": "rock_moss_set_01"
+  }
+ },
+ "moss_f": {
+  "size": [
+   2.127,
+   1.255,
+   2.756
+  ],
+  "pictures": {
+   "rock_moss_set_01": "rock_moss_set_01"
+  }
+ },
+ "onion": {
+  "size": [
+   0.073,
+   0.086,
+   0.069
+  ],
+  "pictures": {
+   "yellow_onion": "yellow_onion"
+  }
+ },
+ "pier": {
+  "size": [
+   2.507,
+   3.838,
+   3.392
+  ],
+  "pictures": {
+   "modular_wooden_pier_planks": "modular_wooden_pier_planks",
+   "modular_wooden_pier_poles": "modular_wooden_pier_poles"
+  }
+ },
+ "pier_end": {
+  "size": [
+   2.49,
+   4.264,
+   3.518
+  ],
+  "pictures": {
+   "modular_wooden_pier_planks": "modular_wooden_pier_planks",
+   "modular_wooden_pier_poles": "modular_wooden_pier_poles"
+  }
+ },
+ "plate": {
+  "size": [
+   0.272,
+   0.038,
+   0.269
+  ],
+  "pictures": {
+   "carved_wooden_plate": "carved_wooden_plate"
+  }
+ },
+ "pot": {
+  "size": [
+   0.302,
+   0.291,
+   0.301
+  ],
+  "pictures": {
+   "brass_pot_01": "brass_pot_01"
+  }
+ },
+ "potato": {
+  "size": [
+   0.058,
+   0.1,
+   0.061
+  ],
+  "pictures": {
+   "sweet_potato": "sweet_potato"
+  }
+ },
+ "rock_a": {
+  "size": [
+   1.281,
+   0.996,
+   1.831
+  ],
+  "pictures": {
+   "boulder_01": "boulder_01"
+  }
+ },
+ "rock_b": {
+  "size": [
+   2.518,
+   0.875,
+   1.233
+  ],
+  "pictures": {
+   "boulder_02": "namaqualand_boulder_02"
+  }
+ },
+ "rock_c": {
+  "size": [
+   2.403,
+   1.469,
+   3.066
+  ],
+  "pictures": {
+   "boulder_03": "namaqualand_boulder_03"
+  }
+ },
+ "rock_d": {
+  "size": [
+   1.36,
+   0.532,
+   0.741
+  ],
+  "pictures": {
+   "namaqualand_boulder_05": "namaqualand_boulder_05"
+  }
+ },
+ "rock_e": {
+  "size": [
+   0.673,
+   0.647,
+   1.212
+  ],
+  "pictures": {
+   "namaqualand_boulder_06": "namaqualand_boulder_06"
+  }
+ },
+ "saw": {
+  "size": [
+   0.041,
+   0.167,
+   0.633
+  ],
+  "pictures": {
+   "handsaw_wood": "handsaw_wood"
+  }
+ },
+ "spoon": {
+  "size": [
+   0.087,
+   0.025,
+   0.278
+  ],
+  "pictures": {
+   "wooden_spoon": "wooden_spoon"
+  }
+ },
+ "stool": {
+  "size": [
+   0.426,
+   0.438,
+   0.441
+  ],
+  "pictures": {
+   "wooden_stool_01": "wooden_stool_01"
+  }
+ },
+ "stump": {
+  "size": [
+   1.423,
+   0.573,
+   1.591
+  ],
+  "pictures": {
+   "tree_stump_01": "tree_stump_01"
+  }
+ },
+ "table": {
+  "size": [
+   1.134,
+   0.8,
+   0.706
+  ],
+  "pictures": {
+   "wooden_table_02": "wooden_table_02"
+  }
+ },
+ "table_round": {
+  "size": [
+   0.796,
+   0.746,
+   0.796
+  ],
+  "pictures": {
+   "round_wooden_table_02": "round_wooden_table_02"
+  }
+ },
+ "tub": {
+  "size": [
+   0.614,
+   0.35,
+   0.614
+  ],
+  "pictures": {
+   "wooden_bucket_02": "wooden_bucket_02"
+  }
+ },
+ "vase": {
+  "size": [
+   0.218,
+   0.309,
+   0.218
+  ],
+  "pictures": {
+   "ceramic_vase_02": "ceramic_vase_02"
+  }
+ },
+ "wheel": {
+  "size": [
+   0.488,
+   0.967,
+   1.025
+  ],
+  "pictures": {
+   "spinning_wheel_01": "spinning_wheel_01"
+  }
+ }
+}

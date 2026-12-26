@@ -20,12 +20,14 @@ vec3 vcol(vec3 c) {
 }
 
 varying vec3 wpos;
+varying vec3 lpos;  // counted from the stone itself (from the middle of the sea it goes in 8 mm steps far out)
 varying vec3 wnor;
 varying float foot;
 varying vec4 inst;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lpos = mat3(MODEL_MATRIX) * VERTEX + mod(MODEL_MATRIX[3].xyz, 64.0);
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	foot = VERTEX.y;
 	inst = INSTANCE_CUSTOM;
@@ -56,7 +58,7 @@ void fragment() {
 	float detail = 1.0 - smoothstep(40.0, 160.0, dist);
 	float layer = floor(inst.a * 16.0 + 0.5);
 	vec3 alb; vec3 nor; float rough; float ao;
-	tri(layer, layer > 6.5 ? 5.0 : 3.0, wpos, n, detail * 1.2, alb, nor, rough, ao);
+	tri(layer, layer > 6.5 ? 5.0 : 3.0, lpos, n, detail * 1.2, alb, nor, rough, ao);
 	vec3 tint = vcol(inst.rgb) * 1.35;
 	float tl = dot(tint, vec3(0.299, 0.587, 0.114));
 	float al = dot(alb, vec3(0.299, 0.587, 0.114));
@@ -66,11 +68,11 @@ void fragment() {
 	// moss / lichen on the tops, more in green biomes (the tint is greener there than the stone)
 	float lush = clamp((tint.g - max(tint.r, tint.b)) * 5.0 + 0.45, 0.0, 1.0);
 	float top = smoothstep(0.35, 0.85, n.y);
-	float patchy = smoothstep(0.35, 0.75, texture(albedo_tex, vec3(wpos.xz * 0.21 + COLOR.g * 7.0, MOSS)).a + COLOR.g * 0.3 - 0.15);
+	float patchy = smoothstep(0.35, 0.75, texture(albedo_tex, vec3(lpos.xz * 0.21 + COLOR.g * 7.0, MOSS)).a + COLOR.g * 0.3 - 0.15);
 	float moss = top * patchy * lush * 0.85;
 	if (moss > 0.02) {
 		vec3 ma; vec3 mn; float mr; float mao;
-		tri(MOSS, 1.6, wpos, n, detail, ma, mn, mr, mao);
+		tri(MOSS, 1.6, lpos, n, detail, ma, mn, mr, mao);
 		alb = mix(alb, ma * vec3(0.9, 1.0, 0.75), moss);
 		nor = normalize(mix(nor, mn, moss));
 		rough = mix(rough, mr, moss);

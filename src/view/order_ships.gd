@@ -383,6 +383,8 @@ func march() -> void:
 			leg[1] = (int(leg[1]) + 1) % 4
 			leg[3] = 0
 		lead._home = Vector3(corner.x, lead._home.y, corner.y)
+		for b: Node in bodies:
+			b.set_meta("marching", true)  # (on duty: no sitting down for a chat half way round)
 		for k in range(1, bodies.size()):
 			var slot := _back_along(trail, 1.6 * float((k + 1) / 2))
 			var side := Vector3(corner.x - slot.x, 0, corner.y - slot.z).normalized().cross(Vector3.UP)

@@ -270,13 +270,7 @@ static func _forts_tick(errands: Node, p: Node3D) -> void:
 			if taken.get(part[0], false):
 				nodes.append(null)
 				continue
-			var n := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(1.0, 0.6, 0.7) if part[0] == "fort_chest" else Vector3(1.6, 1.2, 1.2)
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(part[2])
-			box.material = mat
-			n.mesh = box
+			var n: Node3D = preload("res://src/view/props.gd").goods("chest" if part[0] == "fort_chest" else "stores")
 			n.add_to_group("interactable")
 			n.set_meta("kind", part[0])
 			n.set_meta("fort", key)
@@ -284,7 +278,7 @@ static func _forts_tick(errands: Node, p: Node3D) -> void:
 			n.set_meta("island", name)
 			gen.add_child(n)
 			var spot: Vector2 = at + part[1]
-			n.global_position = Vector3(spot.x, gen.terrain.terrain.height(spot.x, spot.y) + box.size.y / 2.0, spot.y)
+			n.global_position = Vector3(spot.x, gen.terrain.terrain.height(spot.x, spot.y), spot.y)
 			nodes.append(n)
 		_forts[key] = nodes if nodes.any(func(n: Variant) -> bool: return n != null) else [Node3D.new()]
 

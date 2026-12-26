@@ -1,97 +1,162 @@
 extends "res://tests/test_base.gd"
-## People move with variety, hands talk while they speak, cloth gets the wind.
+## People move like people (2026-12-25): legs match the ground, nothing snaps, hands and lips go with the words, eyes
+## look at what matters; they sit, chat and work at real places, step out of your way, sleep indoors. And cloth gets the wind.
 
-const BodyLife := preload("res://src/view/body_life.gd")
+const Manner := preload("res://src/view/people/manner.gd")
+const Looks := preload("res://src/view/people/looks.gd")
 const Cloth := preload("res://src/view/cloth.gd")
+const Pastime := preload("res://src/view/pastime.gd")
 
 
 func run() -> void:
-	var life := BodyLife.new("Gen_1")
-	var other := BodyLife.new("Gen_2")
-	check(life.gait(1.5, false)[0] == "Walking_A" and life.gait(4.0, false)[0] == "Running_A" and life.gait(9.0, false)[0] == "Sprint", "walking, running and sprinting each have their own move")
-	check(life.gait(2.0, false)[1] > life.gait(1.0, false)[1] and life.tempo() != other.tempo(), "feet keep pace with the ground, and no two people share a tempo")
-	var seen: Array[String] = []
-	for i in 400:
-		var act := life.fidget(1.0, "work", "")
-		if act != "":
-			seen.append(act)
-	var repeats := 0
-	for i in range(1, seen.size()):
-		repeats += 1 if seen[i] == seen[i - 1] else 0
-	check(seen.size() > 10 and "Interact" in seen and "Fixing_Kneeling" in seen and repeats <= seen.size() / 8, "someone at work does different things (%d, %d in a row twice)" % [seen.size(), repeats])
-	var model := Node3D.new()
-	life.settle(model, 0.0, 0.0, 0.016)
-	life.settle(model, PI / 2.0, 0.0, 0.016)
-	check(model.rotation.y < -1.0, "they turn smoothly, not in one frame (%.2f rad behind)" % model.rotation.y)
-	# (2026-12-13) with the world: up a hill they lean forward, down it back; into the wind forward; the rain hunches them
-	var lean := func(ground: Vector3, going: Vector2, wind: Vector2, wet: float) -> float:
-		var l := BodyLife.new("Gen_9")
-		var m := Node3D.new()
-		for i in 120:
-			l.sense(ground, going, 0.0, wind, wet)
-			l.settle(m, 0.0, going.length(), 0.016)
-		var out := -m.rotation.x
-		m.free()
-		return out
-	var flat: float = lean.call(Vector3.UP, Vector2(0, -1.4), Vector2.ZERO, 0.0)
-	var slope := Vector3(0, 0.9, 0.42).normalized()  # ground rising toward -z: walking -z is uphill
-	var up: float = lean.call(slope, Vector2(0, -1.4), Vector2.ZERO, 0.0)
-	var down: float = lean.call(slope, Vector2(0, 1.4), Vector2.ZERO, 0.0)
-	check(up > flat + 0.05 and down < flat - 0.03, "they lean into a climb (%.2f) and back going down (%.2f), flat %.2f" % [up, down, flat])
-	var gale: float = lean.call(Vector3.UP, Vector2(0, -1.4), Vector2(0, 0.9), 0.0)  # blows toward +z: in their face
-	var behind: float = lean.call(Vector3.UP, Vector2(0, -1.4), Vector2(0, -0.9), 0.0)
-	check(gale > flat + 0.04 and behind < gale, "they lean into a head wind (%.2f), not with it at their back (%.2f)" % [gale, behind])
-	check(lean.call(Vector3.UP, Vector2(0, -1.4), Vector2.ZERO, 1.0) > flat + 0.04, "the rain hunches them")
-	var busy := BodyLife.new("Gen_3")
-	busy.traits = {"energy": 1.0}
-	var idle := BodyLife.new("Gen_3")
-	idle.traits = {"energy": 0.0}
-	var wet := BodyLife.new("Gen_3")
-	wet.traits = {"energy": 0.0}
-	wet.rain = 1.0
-	check(busy.pace() > idle.pace() * 1.15 and busy.tempo() > idle.tempo() and wet.pace() > idle.pace() * 1.2, "the restless walk briskly, the slow amble, and everyone hurries in the rain")
-	model.free()
+	# --- who they are shows in how they walk and stand
+	var brisk := Manner.new("Gen_3", {"energy": 1.0})
+	var slow := Manner.new("Gen_3", {"energy": 0.0})
+	check(brisk.pace(0.0, 0.0, 12.0) > slow.pace(0.0, 0.0, 12.0) * 1.2 and slow.pace(1.0, 0.0, 12.0) > slow.pace(0.0, 0.0, 12.0) * 1.2, "the restless walk briskly, the slow amble, and everyone hurries in the rain")
+	check(slow.pace(0.0, 0.4, 12.0) < slow.pace(0.0, 0.0, 12.0), "and slows down going uphill")
+	check(brisk.gait(0.8, 12.0) == "walk_injured" and Manner.new("a", {"pride": 0.9}).gait(0.0, 12.0) == "walk_cool" and Manner.new("a", {}, "", 0.9).gait(0.0, 12.0) == "walk_sore", "the hurt limp, the proud swagger, the old take their time")
+	var glad: Array = brisk.face(60.0, false, false, true, 0.0)
+	var cross: Array = brisk.face(-60.0, false, false, false, 0.0)
+	check(glad[0] > 0.3 and glad[2] == 0.0 and cross[0] == 0.0 and cross[2] > 0.4, "a friend's face smiles, an enemy's doesn't")
+	# --- everyone looks like themselves, always the same, and nobody like anybody else
+	var a := Looks.person("Mara Quill", {"role": "fisher", "female": true})
+	check(a == Looks.person("Mara Quill", {"role": "fisher", "female": true}), "the same person looks the same every time")
+	var seen := {}
+	for i in 60:
+		seen[JSON.stringify(Looks.person("Person %d" % i, {"role": "fisher"}).shape)] = true
+	check(seen.size() == 60, "60 fishers, 60 different people (%d)" % seen.size())
+
+	# --- one body, by hand
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var rig: RefCounted = load("res://src/view/rig.gd").attach(stage, Looks.person("Test Walker", {}))
+	var body: Node3D = rig.body
+	body.Asleep = true  # (only our own steps)
+	rig.move(Vector3(0, 0, -1.4), 0.0)
+	for i in 60:
+		body.StepNow(1.0 / 60.0)
+	check(rig.playing() == "move", "walking when they move (%s)" % rig.playing())
+	var low := INF
+	var high := -INF
+	var jump := 0.0
+	var last: Vector3 = body.BoneAt("hand_r")
+	for i in 90:
+		body.StepNow(1.0 / 60.0)
+		low = minf(low, body.BoneAt("ball_l").y)
+		high = maxf(high, body.BoneAt("ball_l").y)
+		jump = maxf(jump, body.BoneAt("hand_r").distance_to(last))
+		last = body.BoneAt("hand_r")
+	check(high - low > 0.05 and low > -0.05 and low < 0.06, "the foot lifts and comes down on the ground (%.2f to %.2f)" % [low, high])
+	rig.move(Vector3.ZERO, 0.0)
+	for i in 50:
+		body.StepNow(1.0 / 60.0)
+		jump = maxf(jump, body.BoneAt("hand_r").distance_to(last))
+		last = body.BoneAt("hand_r")
+	check(rig.playing() != "move" and jump < 0.09, "they come to a stop without a jerk (the hand never jumps more than %.3f m a frame)" % jump)
+	rig.look_at(Vector3(4, 1.6, -4))
+	for i in 60:
+		body.StepNow(1.0 / 60.0)
+	var nose: Vector3 = body.Bones.global_transform.basis * body.Bones.get_bone_global_pose(body.Bones.find_bone("Head")).basis * Vector3(0, 0, 1)
+	check(nose.x > 0.35, "their head turns to what they look at (%.2f)" % nose.x)
+	rig.say(1.5)
+	var open := 0.0
+	for i in 40:
+		body.StepNow(1.0 / 60.0)
+		open = maxf(open, body.FaceNow()[2])
+	check(open > 0.12, "lips move while they speak (%.2f)" % open)
+	rig.stance("Blocking")
+	rig.move(Vector3(0, 0, -1.4), 0.0)
+	for i in 60:
+		body.StepNow(1.0 / 60.0)
+	check(rig.playing() == "move" and body.BoneAt("hand_r").y > 0.84, "a guard is held up while the legs walk on (%.2f)" % body.BoneAt("hand_r").y)
+	rig.stance("")
+	rig.move(Vector3.ZERO, 0.0)
+	rig.once("Death_A")
+	for i in 240:
+		body.StepNow(1.0 / 60.0)
+	check(body.BoneAt("Head").y < 0.45, "someone who falls ends on the ground (head at %.2f)" % body.BoneAt("Head").y)
+	stage.free()
+
+	# --- in the world
 	await wait(30)
 	var npc: Node3D = get_first_node_in_group("npc")
 	npc.set_physics_process(true)
 	player.global_position = npc.global_position + Vector3(2.5, 0, 0)
 	await wait(20)
-	npc.say_line("A fair wind today.", 5.0)
-	npc._animate()
-	var rig: RefCounted = npc._rig
-	if rig and npc.velocity.length() < 0.3:
-		check(rig.player.current_animation == "Idle_Talking", "their hands move while they speak (%s)" % rig.player.current_animation)
-		check(rig.look != null and rig.look.at.is_finite(), "and their head turns to you")
-		rig.gesture("Interact")
-		rig.loop("Walking_A")
-		check(rig.player.current_animation == "Walk", "a small gesture is dropped the moment they set off")
-		rig.once("Hit_A", 1.0)
-		rig.loop("Walking_A")
-		check(rig.player.current_animation == "Hit_Chest", "a blow still plays out")
-	# pastimes: a seat taken is nobody else's, a chat is two who face each other, and their pose follows
+	npc._rig.body.Quit()
+	npc.pastime.stop(npc)
+	npc.say_line("A fair wind today, and the tide with it.", 5.0)
+	await wait(3)
+	check(npc._rig != null and npc._rig.playing().contains("talk") or npc.velocity.length() > 0.3, "their hands move while they speak (%s)" % (npc._rig.playing() if npc._rig else "no body"))
+	check(npc.attention.eyes(npc).is_finite(), "and they look at you while they say it")
+	npc.attention.left = 0.0
+	npc.attention._again = 99.0
+	check(not npc.attention.eyes(npc).is_finite() or npc.pastime.kind != "", "then they go back to their own business")
+	# a step out of your way
 	var people := get_nodes_in_group("npc")
 	var one: Node3D = people[0]
 	var two: Node3D = people[1]
+	two.global_position = one.global_position + Vector3(4, 0, 0)
+	one._set_action("idle")
+	player.global_position = one.global_position + Vector3(1.2, 0, 0)
+	player.velocity = Vector3(-3, 0, 0)
+	one.attention.think(one, 0.5, player)
+	check(one.attention.aside != Vector3.ZERO and absf(one.attention.aside.x) < 0.3, "you walk at them: they step to the side %s" % str(one.attention.aside))
+	player.velocity = Vector3.ZERO
+	player.global_position = one.global_position + Vector3(0, 0, 60)
+	one.attention.aside = Vector3.ZERO
+	# somebody in the way: round them, not through them
+	one._be_counted()
+	two.global_position = one.global_position + Vector3(0.02, 0, -1.2)
+	two._be_counted()
+	await wait(2)
+	one._crowd = {Vector2i(floori(one.global_position.x / 4.0), floori(one.global_position.z / 4.0)): [one, two], Vector2i(floori(two.global_position.x / 4.0), floori(two.global_position.z / 4.0)): [one, two]}
+	var round: Vector3 = one._around(Vector3(0, 0, -1.4))
+	check(absf(round.x) > 0.4 and round.z < 0.0 and absf(round.length() - 1.4) < 0.01, "they walk round someone standing in the way %s" % str(round))
+	# a seat taken is nobody else's; a chat is two who face each other, one talks while the other listens
 	var bench := Node3D.new()
+	bench.set_meta("use", "seat")
+	bench.add_to_group("spot")
 	main.add_child(bench)
 	bench.global_position = one.global_position
+	one.doing = "stroll"
+	two.doing = "stroll"
 	one.pastime.start_sit(one, bench, 20.0)
-	check(one.pastime.there(one) and one.pastime.pose(one).begins_with("Sit") and not two.pastime._free_seat(bench), "they sit on a bench, and the place is taken")
-	one.pastime.stop()
-	check(two.pastime._free_seat(bench), "getting up frees it")
+	check(one.pastime.spot.distance_to(bench.global_position) > 0.25 and not Pastime.is_free(bench), "they step up to the front of a bench, and the place is taken")
+	one.global_position = one.pastime.spot
+	one.rotation.y = one.pastime.yaw
+	one._rig.move(Vector3.ZERO, one.rotation.y)
+	one._rig.body.Snap(one.rotation.y)
+	one.pastime.think(one, 0.5, true, 12.0)
+	check(one.pastime.seated and one.pastime.pose(one).begins_with("sit") and Vector2(one.global_position.x - bench.global_position.x, one.global_position.z - bench.global_position.z).length() < 0.02, "then sit down on it (%s)" % one.pastime.pose(one))
+	one.pastime.stop(one)
+	check(Pastime.is_free(bench) and not one.pastime.seated and one.global_position.distance_to(bench.global_position) > 0.3, "getting up frees it, and leaves them standing before it")
 	one.pastime.start_chat(one, two, 10.0)
-	check(two.pastime.partner == one and one.pastime.spot.distance_to(two.pastime.spot) > 1.0 and one.pastime.spot.distance_to(two.pastime.spot) < 1.6, "two stop for a chat, a pace apart")
-	check(one.pastime.pose(one) != two.pastime.pose(two), "one talks while the other listens")
+	var apart: float = one.pastime.spot.distance_to(two.pastime.spot)
+	check(two.pastime.partner == one and apart > 1.0 and apart < 1.6, "two stop for a chat, a pace apart (%.2f m)" % apart)
+	for p: Node3D in [one, two]:
+		p.global_position = p.pastime.spot
+	one.pastime.think(one, 0.5, true, 12.0)
+	check(one.pastime.speaker() != null and one.pastime.pose(one) != two.pastime.pose(two) and (one.pastime.pose(one) + two.pastime.pose(two)).contains("listen"), "one talks while the other listens (%s, %s)" % [one.pastime.pose(one), two.pastime.pose(two)])
 	one.pastime.think(one, 0.5, false, 12.0)
 	check(one.pastime.kind == "", "something more pressing ends it")
-	two.pastime.stop()
+	two.pastime.stop(two)
 	bench.queue_free()
+	# work: at a small workplace of their trade, the tool in their hand, put away after
 	one.produces = "timber"
+	one.role = "woodcutter"
 	one.doing = "work"
 	one._set_action("idle")
-	check(one._in_hand() == "axe", "at work they carry the tool of their trade")
+	one.pastime._rest = 0.0
+	one.pastime.think(one, 0.5, true, 12.0)
+	check(one._in_hand() == "axe" and one.pastime._site != null and one.pastime._site.get_child_count() > 2, "a woodcutter works at a block, axe in hand")
 	one.doing = "stroll"
-	check(one._in_hand() == "", "and put it away after")
+	one.pastime.think(one, 0.5, false, 12.0)
+	check(one._in_hand() == "" and one.pastime._site == null, "and puts it all away after")
+	# a shot: everyone near starts, each after their own moment
+	one.attention.startle(one, "shot", one.global_position + Vector3(20, 0, 0), null)
+	two.attention.startle(two, "shot", one.global_position + Vector3(20, 0, 0), null)
+	check(one.attention._starting > 0.1 and absf(one.attention._starting - two.attention._starting) > 0.001, "a shot startles them, each in their own time (%.2f s, %.2f s)" % [one.attention._starting, two.attention._starting])
 
 	var flag := Cloth.material(Cloth.FLAG)
 	var banner := Cloth.striped(Color.BLUE, Color.WHITE)

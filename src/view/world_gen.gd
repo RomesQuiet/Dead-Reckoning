@@ -8,6 +8,7 @@ extends "res://src/view/island_builder.gd"
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
+const Routine := preload("res://src/sim/routine.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Word := preload("res://src/sim/word.gd")
@@ -35,12 +36,22 @@ const DETAIL_RANGE := 80.0  ## a house's trim, shutters and stones (merged apart
 const LANDMARK_RANGE := 2500.0  ## walls, towers and halls of Marine places: seen from the sea
 const SMALL_PROP := 3.0  ## smaller than this (m): clutter, furniture, panes
 const SMALL_PROP_RANGE := 70.0  ## each piece is its own draw call, and past this it is a few pixels
-const ACTIVE_RANGE := 90.0  ## generated people further than this are frozen: they are not drawn past 35 m and see 25 m
+const ACTIVE_RANGE := 90.0  ## generated people further than this are frozen (and not drawn)
 const ERRAND_RANGE := 200.0  ## ...except followers and body carriers
 const PEOPLE_RANGE := 90.0  ## metres: generated people further than this aren't drawn (and cast no shadow)
 const FAR_SEA := 9000.0
 const BG_NEAR := 70.0  ## awake islanders within this of you get a body...
 const BG_GONE := 110.0  ## ...and lose it beyond this (their state goes back into the population)
+const CROWD_AHEAD := 25.0  ## metres in front of you that the crowd gathers round
+const CROWD_APART := 7.0  ## metres between two who come in (they find each other for a chat within 12, pastime.gd)
+const CROWD_LEFT := 30.0  ## a stranger further than this behind your back makes room for one ahead (nearer if it's empty there)
+const CROWD_FAR := 55.0  ## metres from the camera where nobody notices one more
+const ERRANDS := 45  ## % of strangers who have business in town, for each two hours of the day...
+const ERRANDS_KNOWN := 30  ## ...and of the islanders with a name
+const KEEP_THEIR_POST := ["trader", "soldier", "navigator", "hermit"]  ## (you look for them at their place)
+const ERRAND_WALK := 90.0  ## metres they walk to the square for it; from further off they go a few streets on
+var _crowd_at := Vector3.INF
+var _crowd_open := 8  ## checks (half seconds) in which anyone may appear anywhere: you have only just come
 const POPULATION_MAX := 1000000  ## all islands together: every island gets its Ledger head count (556k in a typical world: 2.5 GB, 11 s to make)
 static var population_max := POPULATION_MAX  ## tests lower it (test_base: hundreds of world steps must stay quick)
 
@@ -106,8 +117,12 @@ func build_seed(seed: int) -> void:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
+	_living_steps.clear()
 	_loading("Charting the islands", 0.0)
+	preload("res://src/view/props.gd").ask()
 	var config := Data.load_json("res://data/worldgen.json")
+	if OS.is_debug_build() and OS.get_environment("SMALL_WORLD") != "":  # (art probes: a world of a few islands loads in seconds)
+		config.island_count = [int(OS.get_environment("SMALL_WORLD")), int(OS.get_environment("SMALL_WORLD"))]
 	world = WorldGen.generate(seed, config, generate_start)
 	_streets = {}
 	for prop: Dictionary in world.props:
@@ -177,6 +192,9 @@ func build_seed(seed: int) -> void:
 	order_view = OrderShips.new()
 	order_view.name = "OrderShips"
 	add_child(order_view)
+	preload("res://src/view/props.gd").warm()
+	preload("res://src/view/rock_maker.gd").warm()
+	preload("res://src/view/tree_maker.gd").warm()
 	_loading("Building the towns", 0.73)
 	_build_props(_index_props(world.props))  # docks, shipyards, notice boards: everywhere, always (fast travel, yards)
 	_loading("Waking the townsfolk", 0.90)
@@ -192,13 +210,17 @@ func build_seed(seed: int) -> void:
 		npc.far_people_range = PEOPLE_RANGE
 		npc.stats = person
 		npc.stats.cloth = cloth_of(person.island)
+		if person.get("stroll", false) and not person.has("node") and person.routine.size() > 1:
+			var work: Array = person.routine[1].place
+			npc.errands = _errands(person.name, person.role, Vector2(work[0], work[1]), ERRANDS_KNOWN)
 		npc.position = Vector3(person.home[0], float(person.get("home_y", 0.0)) + 0.3, person.home[1])
 		add_child(npc)
 		for g: GeometryInstance3D in npc.find_children("*", "GeometryInstance3D", true, false):  # towns are full now: the dev Mac's FPS
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			g.visibility_range_end = PEOPLE_RANGE
 		_people.append(npc)
-		_set_active(npc, false)  # wakes up once the ground under them is built
+		_set_active(npc, false)  # wakes up once the ground under them is built...
+		npc.remove_meta("frozen_at")  # ...where their day has brought them by then
 	if generate_start:
 		_place_at_start()
 	if DisplayServer.get_name() == "headless":  # (nothing is drawn: no shaders to compile)
@@ -594,32 +616,79 @@ func _build_population(seed: int) -> void:
 
 
 ## Bodies for the many near you, and back into the population when you've gone (never while their tick runs).
+## Nobody appears or vanishes while you could see it (2026-12-25): they step in out of your sight or far down the street,
+## and once every place is taken, strangers behind your back make room for those ahead. Only when you have just arrived
+## may anyone appear anywhere: they were there all along.
 func _stream_people(p: Vector3) -> void:
 	if population == null or population.Busy:
 		return
 	var player := get_tree().get_first_node_in_group("player")
+	var cam := get_viewport().get_camera_3d()
+	if p.distance_to(_crowd_at) > 40.0 or not ground_ready(p.x, p.z):
+		_crowd_open = 8
+	_crowd_open -= 1
+	_crowd_at = p
+	var most: int = Settings.CROWDS.get(Settings.values.get("crowds", "normal"), 16)
+	var here := PackedVector2Array()  # where they stand: a newcomer keeps some distance
+	var ahead := 0
+	var left: Array = []  # [metres, row] of strangers who have been out of your sight for a while and won't be missed
 	for row: int in _bg.keys():
 		var n: Variant = _bg[row]  # (untyped: it may be freed)
 		if not is_instance_valid(n):
 			_bg.erase(row)
 			continue
 		if n.has_meta("on_ship"):
-			continue  # at sea: src/view/ship_life.gd looks after them
-		var busy_with_you: bool = n.following or n.aboard or n.knocked_out or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
-		if not busy_with_you and n.global_position.distance_to(p) > BG_GONE:
+			continue  # at sea: src/view/ship_life.gd looks after them (they don't count)
+		var with_you: bool = n.following or n.aboard or n.knocked_out or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
+		var far: float = n.global_position.distance_to(p)
+		if not with_you and far > BG_GONE:
 			_despawn(row)
-	var most: int = Settings.CROWDS.get(Settings.values.get("crowds", "normal"), 10)  # (16 cost the dev Mac ~10 FPS in a busy town)
-	var ashore: Array = _bg.keys().filter(func(r: int) -> bool: return not _bg[r].has_meta("on_ship"))  # (crews don't count)
-	while ashore.size() > most:  # turned down in the settings: the furthest go first
-		var far_row: int = ashore.reduce(func(a: int, b: int) -> int: return a if _bg[a].global_position.distance_to(p) > _bg[b].global_position.distance_to(p) else b)
-		if _bg[far_row].following or _bg[far_row].aboard or _bg[far_row].knocked_out:
-			break
-		_despawn(far_row)
-		ashore.erase(far_row)
-	if ashore.size() >= most:
+			continue
+		here.append(Vector2(n.global_position.x, n.global_position.z))
+		var unseen: int = 0 if cam == null or cam.is_position_in_frustum(n.global_position + Vector3.UP) else int(n.get_meta("unseen", 0)) + 1
+		n.set_meta("unseen", unseen)
+		if unseen == 0:
+			ahead += 1
+		elif unseen > 6 and not with_you and not n.met() and n.action == "idle" and is_zero_approx(n.memory.opinion_of("player")):
+			left.append([far, row])
+	left.sort()  # (nearest first: the furthest go from the end)
+	while here.size() > most and not left.is_empty():  # turned down in the settings
+		_despawn(left.pop_back()[1])
+		here.remove_at(here.size() - 1)
+	var room := mini(CROWD_PER_CHECK, most - here.size())
+	var enough := CROWD_LEFT if ahead >= most * 0.6 else CROWD_LEFT * 0.4  # how far behind you somebody must be to go
+	if room <= 0 and (left.is_empty() or left[-1][0] < enough):
 		return
-	for row: int in population.Nearby(p.x, p.z, BG_NEAR, 1):  # (one a check: each new body + model is ~10-20 ms)
-		_spawn(row)
+	var way := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z).normalized() * CROWD_AHEAD if cam else Vector3.ZERO
+	for one: Array in population.Nearby(p.x + way.x, p.z + way.z, BG_NEAR, 40, CROWD_APART, here):  # [row, where they are now]
+		if _crowd_open <= 0 and not _out_of_sight(one[1], cam):
+			continue
+		if room <= 0:  # every place is taken: the stranger furthest behind you gives theirs up
+			if left.is_empty() or left[-1][0] < enough:
+				break
+			_despawn(left.pop_back()[1])
+		_waking.append(one)
+		room -= 1
+		if room <= -CROWD_PER_CHECK:
+			break
+
+
+## Would you notice somebody appearing there? Not beside or behind you, not behind a wall, not far down the street.
+func _out_of_sight(at: Vector2, cam: Camera3D) -> bool:
+	if cam == null:
+		return true
+	var head := Vector3(at.x, terrain.terrain.height_fast(at.x, at.y) + 1.4, at.y)
+	if not cam.is_position_in_frustum(head) or cam.global_position.distance_to(head) > CROWD_FAR:
+		return true
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, head, 1)).is_empty()
+
+
+## The culture of `island_name` ("" = none): how its people look and dress (src/view/people/looks.gd).
+func culture_of(island_name: String) -> String:
+	for isl: Dictionary in world.islands:
+		if isl.name == island_name:
+			return String(isl.get("culture", ""))
+	return ""
 
 
 ## How people dress on `island_name` (its culture's "cloth" tint, "" = untinted).
@@ -630,15 +699,53 @@ func cloth_of(island_name: String) -> String:
 	return ""
 
 
+## Business in town (2026-12-25): two hours here and there round the square, its stalls, benches and fountain, or, from far
+## off it, a few streets on. So people walk through the streets and the middle of a town is alive. `who` decides (a
+## stranger's row and the day: come back within the hour and the same person is at the same thing). [routine slots]
+func _errands(who: Variant, role: String, work: Vector2, share: int) -> Array:
+	var town := town_at(Vector3(work.x, 0.0, work.y))
+	if town.is_empty() or town.get("kind", "") != "town" or role in KEEP_THEIR_POST:
+		return []
+	var middle := Vector2(town.pos[0], town.pos[1])
+	var streets: Array = town.get("spots", [])
+	var out: Array = []
+	for from: int in [8, 10, 13, 15, 17, 19]:
+		var h := absi(hash([who, from]))
+		if h % 100 >= share:
+			continue
+		h /= 100
+		var to := Vector2.INF
+		if middle.distance_to(work) < ERRAND_WALK:
+			var side := Vector2.from_angle(h % 628 / 100.0) * (2.0 + h % 7)
+			to = middle + (side if side.distance_to(Vector2(4.2, 4.2)) > 3.6 else -side)  # (the fountain stands there: worldgen.gd _square)
+		elif not streets.is_empty():
+			for k in 24:
+				var s: Array = streets[(h + k * 7919) % streets.size()]
+				var walk := work.distance_to(Vector2(s[0], s[1]))
+				if walk > 20.0 and walk < ERRAND_WALK * 0.75:
+					to = Vector2(s[0], s[1])
+					break
+		if to.is_finite():
+			out.append({"from": from, "to": from + 2, "place": [to.x, to.y]})
+	return out
+
+
+## A body for one of the many. Without `at`: where they are now, if there's open ground and you wouldn't see them appear.
 func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	var info: Dictionary = population.Person(row)
+	var errands := _errands([row, World.clock.day()], info.role, Vector2(info.work[0], info.work[1]), ERRANDS)
 	if at == Vector3.INF:
-		at = _free_spot(Vector2(info.at[0], info.at[1]))
-	if at == Vector3.INF:
-		return null  # no open ground there right now: try again later
+		var now := Routine.slot(errands, World.clock.hour()) if _crowd_open > 0 else {}  # (just arrived: they're at it already)
+		at = _free_spot(Vector2(now.place[0], now.place[1]) if now else Vector2(info.at[0], info.at[1]))
+		if at == Vector3.INF or (_crowd_open <= 0 and not _out_of_sight(Vector2(at.x, at.z), get_viewport().get_camera_3d())):
+			return null  # try again later
 	var npc := CHARACTER.instantiate()
 	npc.name = "Bg_%d" % row
 	npc.stats = WorldGen.background_stats(_config, info)
+	npc.errands = errands
+	for slot: Dictionary in npc.stats.routine:  # (some work in one village and live in the next: too far to walk, so they stay about here)
+		if Vector2(slot.place[0], slot.place[1]).distance_to(Vector2(at.x, at.z)) > 250.0:
+			slot.place = [at.x, at.z]
 	npc.stats.cloth = cloth_of(info.island)
 	npc.position = at
 	npc.set_meta("row", row)
@@ -710,6 +817,7 @@ func _free_spot(xz: Vector2) -> Vector3:
 	if not ground_ready(xz.x, xz.y):
 		return Vector3.INF
 	var space := get_world_3d().direct_space_state
+	var walker: Node = get_tree().get_first_node_in_group("npc")  # (the map of walkable ground is the walkers' own)
 	for k in 9:
 		var at: Vector2 = xz + (Vector2.ZERO if k == 0 else Vector2.from_angle(k * 0.785) * 2.5)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, 400.0, at.y), Vector3(at.x, -50.0, at.y), 1))
@@ -718,6 +826,8 @@ func _free_spot(xz: Vector2) -> Vector3:
 		var c: Node = hit.collider
 		if c.is_in_group("building") or (c.get_parent() and c.get_parent().is_in_group("building")):
 			continue
+		if walker and (walker._is_blocked_shared(at) or range(8).filter(func(d: int) -> bool: return not walker._is_blocked_shared(at + Vector2.from_angle(d * PI / 4.0) * 1.3)).size() < 3):
+			continue  # on top of a basket, or in a corner between things that they could not walk out of
 		var spot: Vector3 = hit.position + Vector3.UP * 0.3
 		if get_tree().get_nodes_in_group("npc").all(func(n: Node3D) -> bool: return n.global_position.distance_to(spot) > 1.2):
 			return spot
@@ -809,19 +919,18 @@ func _process(delta: float) -> void:
 	_word_left -= delta
 	if _word_left <= 0.0:
 		refresh_known()
+	_wake_next()
 	_living_left -= delta
 	if _living_left <= 0.0:
 		_living_left = LIVING_EVERY
 		live(true)
-	if not _living_batches.is_empty():  # (the people's day, a few islands a frame: one big step was a hitch every 10 s)
-		var batch: Array = _living_batches.pop_front()
-		Living.step(batch, _living_ctx[0], _living_ctx[1], _living_rng, _living_ctx[2], politics)
+	if not _living_steps.is_empty():  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
+		_living_steps.pop_front().call()
 	_check_left -= delta
 	if _check_left > 0.0:
 		return
 	_check_left = 0.5
-	_models_left = MODELS_PER_CHECK
-	_stream_people(player.global_position)
+	_waking.clear()  # (whoever still should wake is found again below)
 	_sync_ships(player.global_position)
 	_fly_flags(player)
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
@@ -829,6 +938,8 @@ func _process(delta: float) -> void:
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			var errand: bool = npc.following or npc.fetching != null  # they must keep walking while you move on
 			var near: bool = npc.global_position.distance_to(player.global_position) < (ERRAND_RANGE if errand else ACTIVE_RANGE)
+			if not near and not npc.is_physics_processing():
+				continue  # far off and frozen, as nearly everybody is: nothing to decide
 			var ready: bool = ground_ready(npc.global_position.x, npc.global_position.z)
 			if npc.get_meta("row", -1) >= 0 and not ready and not npc.following:
 				continue  # one of the many: they wait for their ground in _stream_people
@@ -837,18 +948,23 @@ func _process(delta: float) -> void:
 			if near and not ready and npc.following:  # crew/friends by you: stay in sight, held still until there's ground to stand on
 				npc.set_physics_process(false)
 				npc.visible = true
-			else:
-				_set_active(npc, near and ready)
+			elif not (near and ready):
+				_set_active(npc, false)
+			elif not npc.is_physics_processing():
+				_waking.append(npc)
+	var here: Vector3 = player.global_position
+	_waking.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(here) < b.global_position.distance_squared_to(here))
+	_stream_people(here)  # (the crowd after the people with names)
 
 
 ## Everyone on every island lives on (src/sim/living.gd), near or far: frozen people catch up on their
 ## routine first (needs, wages, what they're doing), then meals, debts and meetings are worked out.
-var _living_batches: Array = []  ## groups of people still waiting for their day (live(true))
-var _living_ctx: Array = []
+var _living_steps: Array[Callable] = []  ## what is left of the last heartbeat (live(true)), in order
 
 
 ## `sliced`: the people's part is spread over the next frames (the game); tests call it plain and get it all at once.
 func live(sliced: bool = false) -> void:
+	finish_live()  # (a very slow frame rate)
 	var now: float = World.clock.minutes
 	_living_rng.seed = hash([World.world_seed, int(now)])
 	if _living_minutes < 0.0:
@@ -857,14 +973,31 @@ func live(sliced: bool = false) -> void:
 	_living_minutes = now
 	if hours <= 0.0:
 		return
-	var folk: Array = []
-	for npc in _people:
-		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
-			if not npc.is_physics_processing():
-				npc._update_routine()  # frozen: no body to move, but the day still goes on
-			folk.append(npc)
-	var moves: Array = Ledger.step(ledger, hours / 24.0, now)
-	Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config)
+	var moves: Array = []
+	_living_steps = [func() -> void: moves.append_array(Ledger.step(ledger, hours / 24.0, now)),
+		func() -> void: Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config),
+		func() -> void: _live_order(now),
+		func() -> void: _live_moves(moves, now),
+		func() -> void: _live_people(now, hours),
+		func() -> void: _live_market(now, hours),
+		func() -> void: _live_crowd(now, hours)]
+	if not sliced:
+		finish_live()
+
+
+## What is left of the last heartbeat, at once (before the next one, before saving).
+func finish_live() -> void:
+	while not _living_steps.is_empty():
+		_living_steps.pop_front().call()
+
+
+func _live_market(now: float, hours: float) -> void:
+	if population:
+		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
+
+
+## The world order's day, and what of it reaches you.
+func _live_order(now: float) -> void:
 	if order:  # the world order's day (ADR-005): deaths, recruits, bounties, battles, hunts, promotions
 		var me := get_tree().get_first_node_in_group("player")
 		var honour: float = me.reputation.get("navy", 0.0) if me else 0.0
@@ -890,6 +1023,10 @@ func live(sliced: bool = false) -> void:
 			me.marine_pay(now)
 			if me.marine_order == "escort" and order.PlayerUnit >= 0:
 				order.Station(island_index(island_near(me.global_position)))
+
+
+## Those who left an island for a better one, those with a name and the many.
+func _live_moves(moves: Array, now: float) -> void:
 	for move: Dictionary in moves:
 		_migrate_someone(move, now)
 	if population:  # the Ledger's head counts are real rows: strangers move with its migrations, are born and die with it
@@ -902,33 +1039,51 @@ func live(sliced: bool = false) -> void:
 				targets[r.name] = int(float(r.population) * scale)
 			population.Follow(_row_moves, targets, now)
 			_row_moves = []
-	var by_name := {}
-	var wage := {}
-	for r: Dictionary in ledger.values():
-		by_name[r.name] = r
-		wage[r.name] = Ledger.wage_factor(r)
-	for npc: Node in folk:
-		npc.wage_factor = float(wage.get(npc.island, 1.0))
-	if sliced:
-		_living_batches.clear()  # (a slow frame rate: the last round is dropped, not stacked)
-		var groups := {}
-		for npc: Node in folk:
+
+
+## The day of everyone with a name (and of the strangers who have a body now): some islands to a step, those steps next.
+func _live_people(now: float, hours: float) -> void:
+	var by_name := _regions_by_name()
+	var groups := {}
+	for npc in _people:
+		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
 			if not groups.has(npc.island):
 				groups[npc.island] = []
 			groups[npc.island].append(npc)
-		var batch: Array = []
-		for g: Array in groups.values():
-			batch.append_array(g)
-			if batch.size() >= 30:  # (2026-12-17: 120 a frame cost 7-62 ms: the stutter every ~10 s)
-				_living_batches.append(batch)
-				batch = []
-		if not batch.is_empty():
-			_living_batches.append(batch)
-		_living_ctx = [now, hours, by_name]
-	else:
-		Living.step(folk, now, hours, _living_rng, by_name, politics)
+	var steps: Array[Callable] = []
+	var batch: Array = []
+	for isl: String in groups:
+		batch.append_array(groups[isl])
+		if batch.size() >= 40:
+			steps.append(_live_batch.bind(batch, now, hours, by_name))
+			batch = []
+	if not batch.is_empty():
+		steps.append(_live_batch.bind(batch, now, hours, by_name))
+	_living_steps = steps + _living_steps
+
+
+func _live_batch(batch: Array, now: float, hours: float, by_name: Dictionary) -> void:
+	batch = batch.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree())  # (someone may have left since)
+	var wage := {}
+	for npc: Node in batch:
+		if not wage.has(npc.island):
+			wage[npc.island] = Ledger.wage_factor(by_name[npc.island]) if by_name.has(npc.island) else 1.0
+		npc.wage_factor = float(wage[npc.island])
+		if not npc.is_physics_processing():
+			npc._update_routine()  # frozen: no body to move, but the day still goes on
+	Living.step(batch, now, hours, _living_rng, by_name, politics)
+
+
+func _regions_by_name() -> Dictionary:
+	var by_name := {}
+	for r: Dictionary in ledger.values():
+		by_name[r.name] = r
+	return by_name
+
+
+## Pirates off your screen, where you were seen, and the many: their day runs on its own thread from here.
+func _live_crowd(now: float, hours: float) -> void:
 	if population:
-		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
 		Naval.rob_passing(self, now, _living_rng)  # pirates take ships passing their hideouts, near you or not (ADR-002)
 		var player := get_tree().get_first_node_in_group("player") as Node3D
 		if player:  # notables (ADR-003): where you were seen; their news (from the last tick) goes up on the boards. Before the tick starts: it's busy after
@@ -939,7 +1094,7 @@ func live(sliced: bool = false) -> void:
 				for r: Dictionary in ledger.values():
 					if r.name == n.island:
 						r.news.append({"minutes": n.minutes, "kind": "notable", "text": n.text})
-		population.Tick(now, hours, _living_rng.state, by_name)  # the many, on their own thread (no frame waits for them)
+		population.Tick(now, hours, _living_rng.state, _regions_by_name())  # the many, on their own thread (no frame waits for them)
 
 
 ## When people leave an island (Ledger migration), sometimes one of them is someone the sim follows: they (and
@@ -1136,6 +1291,7 @@ func ruler_of(region: Dictionary) -> Dictionary:
 
 ## A save's numbers, checked (it's a file players can edit): unknown regions and bad values are ignored.
 func load_ledger(data: Variant) -> void:
+	_living_steps.clear()  # (of the world before)
 	if not data is Dictionary:
 		return
 	for id: String in ledger:
@@ -1160,17 +1316,46 @@ func load_ledger(data: Variant) -> void:
 				r.news.append({"minutes": Save.number(n.get("minutes"), 0.0), "kind": n.kind, "text": n.text})
 
 
+## People who should be up by now, nearest first, then rows of the crowd: one a frame. (Until 2026-12-25 two a second:
+## a town filled up before your eyes. A body costs ~2 ms here, one of the crowd ~4: it is sewn on a worker thread.)
+var _waking: Array = []
+const CROWD_PER_CHECK := 4  ## strangers called at each check (twice a second)
+
+
+func _wake_next() -> void:
+	while not _waking.is_empty():
+		if _waking[0] is Array:  # one of the crowd: [row, where they are]
+			if not population.Busy:
+				_spawn(_waking.pop_front()[0])
+			return
+		var npc: Variant = _waking.pop_front()  # (untyped: it may be freed)
+		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
+			_catch_up(npc)
+			_set_active(npc, true)
+			return
+
+
+## Someone nobody has watched for a while is where their day has brought them, not where they stood when you left (or, on
+## the first day, at their front door): a town doesn't set off for work because you come round the corner.
+func _catch_up(npc: Node3D) -> void:
+	if World.clock.minutes - float(npc.get_meta("frozen_at", -INF)) < 20.0 or npc.doing == "" or npc.following or npc.has_meta("on_ship"):
+		return
+	npc._update_routine()
+	var there: Vector3 = npc._home
+	if Vector2(there.x - npc.global_position.x, there.z - npc.global_position.z).length() < 3.0:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if _crowd_open <= 0 and not (_out_of_sight(Vector2(npc.global_position.x, npc.global_position.z), cam) and _out_of_sight(Vector2(there.x, there.z), cam)):
+		return
+	var at := _free_spot(Vector2(there.x, there.z))
+	if at != Vector3.INF:
+		npc.global_position = at
+
+
 ## Frozen people don't move; their day still runs in live() above.
-const MODELS_PER_CHECK := 1  # (2026-12-17: 4 people models a half second = ~40 ms frames, a stutter while walking)  ## people models made per check (twice a second): walking into a city doesn't stutter
-var _models_left := MODELS_PER_CHECK
-
-
 func _set_active(npc: Node3D, on: bool) -> void:
 	if npc.is_physics_processing() != on:
-		if on and npc.has_method("has_model") and not npc.has_model():
-			if _models_left <= 0:
-				return  # (wakes at the next check)
-			_models_left -= 1
+		if on and npc.has_method("ensure_model"):
 			npc.ensure_model()
 		npc.set_physics_process(on)
 		npc.visible = on
@@ -1180,6 +1365,7 @@ func _set_active(npc: Node3D, on: bool) -> void:
 			if npc.global_position.y < ground - 0.5:  # (a body made with another spot's height can start inside a hill)
 				npc.global_position.y = ground + 0.3
 		elif npc.has_method("drop_model"):
+			npc.set_meta("frozen_at", World.clock.minutes)
 			npc.drop_model()  # frozen far away: the heavy 3D person goes (its name, memory, routine stay)
 
 
@@ -1195,7 +1381,9 @@ func _follow(p: Vector3) -> void:
 	if floor_body:
 		floor_body.global_position = Vector3(snappedf(p.x, 10.0), floor_body.global_position.y, snappedf(p.z, 10.0))
 	if _far_sea:
-		_far_sea.global_position = Vector3(snappedf(p.x, 4.0), -0.4, snappedf(p.z, 4.0))
+		var eye := get_viewport().get_camera_3d()  # (round the camera, as the near sea is: round you, a gap opened between them)
+		var at := eye.global_position if eye else p
+		_far_sea.global_position = Vector3(snappedf(at.x, 4.0), -0.4, snappedf(at.z, 4.0))
 	var wall := get_node_or_null("StormWall") as Node3D
 	if wall:
 		wall.visible = Vector2(p.x, p.z).length() > 48000.0  # from far inside it only showed as odd pale panels in the fog

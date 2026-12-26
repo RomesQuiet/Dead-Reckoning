@@ -1,5 +1,8 @@
 # Asset license ledger
 
+**The game will be sold (developer, 2026-12-25): only assets that allow that, with nothing to pay. CC0, MIT, Apache, OFL or our own work; no "non-commercial", no CC-BY we could forget to credit, nothing of unknown origin.**
+No longer drawn since 2026-12-25 (files still in the repo, all CC0): Quaternius people, hair and animations; most Kenney and Quaternius models (kept as stand-ins for a missing file).
+
 | File | Source URL | Author | License | Credit needed? | Date |
 |---|---|---|---|---|---|
 | `llm/bin/mac-x64/*` (llama-server + dylibs, build b12847) | https://github.com/ggml-org/llama.cpp/releases/tag/b12847 | ggml-org / llama.cpp contributors | MIT (`llm/bin/mac-x64/LICENSE-llama.cpp.txt`) | Keep license file next to the binary | 2026-11-29 |
@@ -17,6 +20,12 @@
 | `assets/audio/kenney/{footstep00-03,chop,dropLeather,knifeSlice,cloth1,metalPot1,creak1}.ogg` | https://opengameart.org/content/50-rpg-sound-effects (Kenney "RPG Audio"; kenney.nl blocks non-browser downloads) | Kenney (kenney.nl) | CC0 1.0 (`LICENSE-rpg-audio.txt`) | No (credit Kenney anyway) | 2026-11-30 |
 | `assets/audio/kenney/{click,select,back,confirmation}_001.ogg` | https://opengameart.org/content/interface-sounds (Kenney "Interface Sounds") | Kenney (kenney.nl) | CC0 1.0 (`LICENSE-interface-sounds.txt`) | No | 2026-11-30 |
 | `assets/textures/pbr/<Id>/{color,normal,rough,ao,height,opacity}.jpg` (PBR sets; 2K for ground/rock/leaves, 1K for building/wood; NormalGL; re-saved as JPG q85): Ground080 Grass004 Ground037 Ground078 Ground111 Ground054 Rock063 Rock058 Rock051 Rock030 Moss002 LeafSet024 LeafSet019 Foliage001 Foliage006 RoofingTiles013A RoofingTiles006 Bricks105 Plaster001 PaintedPlaster017 PavingStones138 WoodSiding008 Planks037A Wood092 Bark014 Bark016 | https://ambientcg.com (`https://ambientcg.com/get?file=<Id>_2K-JPG.zip` or `_1K-JPG.zip`) | ambientCG | CC0 1.0 | No (credit ambientCG anyway) | 2026-12-14 |
+| `assets/people/people.bin` + `assets/textures/people/skin_*, hair, wet, pores` (bodies, faces, expressions, eyes, teeth, hair shapes, skin), made by `tools/people` | https://github.com/makehumancommunity/makehuman and /mpfb2 (assets) | MakeHuman community | CC0 1.0 (`assets/people/LICENSE.txt`) | No (credit MakeHuman anyway) | 2026-12-25 |
+| `assets/people/people.bin`: clothes, hats, beards; `folds.webp` | made by our own tools (`tools/people/wardrobe.py`, `bake_beards.py`) | project | own work | No | 2026-12-25 |
+| `assets/people/motion.bin` (379 motions moved onto our skeleton by `tools/people/bake_motion.py`) | https://github.com/microsoft/Microsoft-Rocketbox and https://github.com/Mesh2Motion | Microsoft; Mesh2Motion contributors | MIT (Rocketbox: **its licence text must ship with the game**, `assets/people/LICENSE.txt`); CC0 1.0 (Mesh2Motion animations) | Keep `assets/people/LICENSE.txt` in the game (the export filter does) | 2026-12-25 |
+| `assets/models/props/*.glb`, `assets/textures/props/*` (75 scanned props, tools, weapons, rocks; list `tools/props/list.json`) | https://polyhaven.com/models | Poly Haven | CC0 1.0 (`assets/models/props/LICENSE.txt`) | No (credit Poly Haven anyway) | 2026-12-25 |
+| `assets/textures/baked/ground_*, surface_*` (list `tools/surfaces.json`), `leaves_*.png`, `tufts.png`, `wildflowers.png`, `assets/textures/people/fabric.webp` | https://polyhaven.com (textures and plants) | Poly Haven | CC0 1.0 | No (credit Poly Haven anyway) | 2026-12-25 |
+| `assets/textures/baked/clouds.png` | made by `tools/clouds.py` (noise) | project | own work | No | 2026-12-25 |
 | `assets/textures/{Gravel043,Ground054,Grass001,Rock058,Planks037A,Plaster007}.jpg` (1K colour maps only) | https://ambientcg.com (`https://ambientcg.com/get?file=<Id>_1K-JPG.zip`) | ambientCG | CC0 1.0 | No (credit ambientCG anyway) | 2026-12-04 |
 | `assets/ui/title.jpg` (title screen backdrop) | made in the game itself (tests/probe_title.gd, 2026-12-16) | project (Claude, for the developer) | own work | No | 2026-12-16 |
 | `assets/fonts/PirataOne-Regular.ttf`, `CrimsonPro.ttf` (+ `OFL-*.txt`) | https://github.com/google/fonts (ofl/pirataone, ofl/crimsonpro) | Rodrigo Fuenzalida; Fonthausen | SIL OFL 1.1 (free for games, keep the licence file) | No | 2026-12-04 |

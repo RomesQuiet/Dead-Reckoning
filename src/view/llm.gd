@@ -32,8 +32,9 @@ func is_ready() -> bool:
 
 ## Starts the server in the background and waits (async) until it answers.
 func start() -> void:
-	if status in ["starting", "ready"]:
+	if status in ["starting", "ready"] or OS.get_environment("DR_NO_AI") != "":  # (picture and speed probes run without it: tests/hidden.ps1)
 		return
+	_sweep()
 	var ram_gb: float = OS.get_memory_info().physical / 1073741824.0
 	var with_setting := config.duplicate()
 	with_setting.quality = Settings.values.ai_quality  # the player's choice (Settings menu) wins over the data default
@@ -61,6 +62,10 @@ func start() -> void:
 		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "3",
 		"--fit-target", str(config.keep_vram_free_mb), "-ngl", str(int(config.get("gpu_layers", 99))), "--log-disable", "--no-webui",
 		"--reasoning-budget", "0"])  # no hidden "thinking" before answering (2026-12-13: LFM2.5 ignored enable_thinking and spent every word on it)
+	var note := FileAccess.open(LEFT, FileAccess.WRITE)
+	if note:
+		note.store_string(str(_pid))
+		note = null
 	for i in 120:  # up to 60 s
 		await get_tree().create_timer(0.5, true, false, true).timeout
 		var reply := await _request("/health", HTTPClient.METHOD_GET, "")
@@ -206,9 +211,31 @@ static func verify(spec: Dictionary) -> String:
 	return "done"
 
 
+const LEFT := "user://ai_server.pid"
+
+
+## If the game was cut off last time (a crash, the task manager), its AI server is still sitting on 2 GB: end that one.
+## Only that one: the number must still belong to a llama-server.
+func _sweep() -> void:
+	if not FileAccess.file_exists(LEFT):
+		return
+	var old := FileAccess.get_file_as_string(LEFT).to_int()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(LEFT))
+	if old <= 0 or old == _pid:
+		return
+	var out: Array = []
+	if OS.get_name() == "Windows":
+		OS.execute("tasklist", ["/FI", "PID eq %d" % old, "/FO", "CSV", "/NH"], out)
+	else:
+		OS.execute("ps", ["-p", str(old), "-o", "comm="], out)
+	if not out.is_empty() and String(out[0]).contains("llama-server"):
+		OS.kill(old)
+
+
 func stop() -> void:
 	if _pid > 0:
 		OS.kill(_pid)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(LEFT))
 	_pid = -1
 	status = "off"
 
@@ -218,7 +245,7 @@ func pid() -> int:
 
 
 func _exit_tree() -> void:
-	stop()  # shortcut: if the game is force-killed the server keeps running until logout; add a watchdog if it bites
+	stop()  # (force-killed, it stays behind until the next start: _sweep)
 
 
 func _request(path: String, method: int, body: String) -> String:

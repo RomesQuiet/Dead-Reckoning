@@ -111,7 +111,7 @@ void fragment() {
 
 	// (2026-12-16) water on a steep bed is a white cascade, never a dark sheet: from the valley a mountain stream drawn as
 	// deep water read as a dark slab on the hillside (the tilt of this piece of surface, from its own geometry)
-	vec3 gn = normalize(cross(dFdy(wpos), dFdx(wpos)));
+	vec3 gn = normalize(mat3(INV_VIEW_MATRIX) * cross(dFdy(VERTEX), dFdx(VERTEX)));
 	float cascade = smoothstep(0.03, 0.12, 1.0 - abs(gn.y));
 	foam = max(foam, cascade * (0.55 + 0.45 * smoothstep(0.3, 0.7, lace)));
 	seen = mix(seen, under * vec3(0.8, 0.95, 0.95), cascade * 0.6);

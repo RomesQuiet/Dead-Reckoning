@@ -20,9 +20,7 @@ varying float foot;
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	world += wind_offset(root, VERTEX, COLOR, height_scale);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * wind_offset(root, VERTEX, COLOR, height_scale);  // (only the push goes through the world: whole places there go in 8 mm steps far out)
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	foot = VERTEX.y;
 }

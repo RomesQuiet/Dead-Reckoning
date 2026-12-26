@@ -13,7 +13,7 @@ render_mode blend_mix, cull_disabled, specular_schlick_ggx, depth_draw_always;
 //  Deep water is a dark navy now, the colour comes mostly from mirrored sky (Fresnel), cyan only over sand and in the
 //  thin backlit tops of waves, and foam only where a sea really breaks.)
 uniform vec4 water_color : source_color = vec4(0.01, 0.14, 0.29, 0.94);  // deep
-uniform vec4 shallow_color : source_color = vec4(0.13, 0.55, 0.55, 0.3);  // over sand: you see the floor
+uniform vec4 shallow_color : source_color = vec4(0.10, 0.47, 0.49, 0.36);  // over sand: you see the floor
 uniform vec4 crest_color : source_color = vec4(0.07, 0.34, 0.38, 0.9);  // light through the thin top of a wave
 uniform vec3 foam_color : source_color = vec3(0.9, 0.94, 0.95);
 global uniform vec4 sea_sky;  // sky.gd: what it mirrors at a low angle (follows the hour and the weather)
@@ -28,8 +28,10 @@ global uniform sampler2D ripple_depth;  // R: metres of water under each cell (0
 global uniform vec4 ripple_area;  // (cell m, cells across, on, -)
 global uniform vec2 ripple_center;
 global uniform float rain;
+global uniform vec2 wind;
 
 varying vec3 at;  // world position
+varying vec2 here_xz;  // the same, in small exact numbers (it starts again every 1024 m): for the fine patterns
 varying float lift;
 varying float rough;  // how big the swell is right now (0..1)
 varying float fold;  // < 1 where the surface bunches up (whitecaps)
@@ -125,6 +127,7 @@ vec2 rain_rings(vec2 p) {
 }
 
 void vertex() {
+	vec3 start = VERTEX;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float fade = abs(world.y + 0.4) < 0.3 ? 1.0 - smoothstep(150.0, 188.0, length(VERTEX.xz)) : 0.0;
 	// How deep the water is here (only known near you): waves rear up over a shelf and lie down on the beach.
@@ -166,10 +169,12 @@ void vertex() {
 	lift = clamp(h / full, -1.0, 1.0) * fade * min(full * 2.0, 1.0);
 	rough = clamp(full * 1.4, 0.0, 1.0) * fade;
 	at = world + vec3(0.0, (h + r.r * rf) * fade, 0.0);
+	here_xz = start.xz + mod(MODEL_MATRIX[3].xz, 1024.0);
 }
 
 void fragment() {
 	float dist = length(VERTEX);
+	float wind_now = length(wind);
 	float near = 1.0 - smoothstep(40.0, 260.0, dist);
 	float edge = 1.0 - smoothstep(150.0, 188.0, length(at.xz - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz));
 	// The slope per pixel: swells + chop (smooth even between far-apart vertices), the simulation, ripples, rain.
@@ -188,9 +193,9 @@ void fragment() {
 		here = rip(at.xz);  // (height, slope x, slope z, foam: the slopes were worked out per cell by the simulation)
 		slope += here.gb * rf * 1.6;
 	}
-	slope += ripples(at.xz) * 0.35 * near;
+	slope += ripples(here_xz) * 0.35 * near;
 	if (rain > 0.01) {
-		slope += rain_rings(at.xz) * 0.5 * rain * (1.0 - smoothstep(10.0, 45.0, dist));
+		slope += rain_rings(here_xz) * 0.5 * rain * (1.0 - smoothstep(10.0, 45.0, dist));
 	}
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
@@ -227,21 +232,28 @@ void fragment() {
 
 		// Foam: where the water meets anything, breakers, folded crests (whitecaps), the simulation's churn, wind streaks.
 		// `lace` is a fine bubbly texture (three scales), so foam reads as streaks and lace, never as flat white blots.
-		float lace = noise(at.xz * 2.1 + vec2(TIME * 0.4, TIME * 0.15)) * 0.5 + noise(at.xz * 5.3 - vec2(TIME * 0.2)) * 0.3 + noise(at.xz * 13.0 + vec2(TIME * 0.1, -TIME * 0.3)) * 0.2;
+		float lace = noise(here_xz * 2.1 + vec2(TIME * 0.4, TIME * 0.15)) * 0.5 + noise(here_xz * 5.3 - vec2(TIME * 0.2)) * 0.3 + noise(here_xz * 13.0 + vec2(TIME * 0.1, -TIME * 0.3)) * 0.2;
 		float shore = (1.0 - smoothstep(0.02, 0.5, depth)) * smoothstep(0.3, 0.62, lace + 0.25 * sin(depth * 9.0 - TIME * 2.2));
-		float swash = shallow * smoothstep(0.4, 0.68, lace + 0.3 * sin(TIME * 0.9 - shallow * 6.0)) * 0.75;  // water running up the beach and back
+		// water running up the beach and back: thin lines of lace that travel in with each wave (it was three quarters foam everywhere under 1.5 m)
+		float line = pow(0.5 + 0.5 * sin(TIME * 0.9 - shallow * 9.0 + noise(here_xz * 0.35) * 3.0), 5.0);
+		float swash = smoothstep(0.25, 0.7, shallow) * line * smoothstep(0.45, 0.72, lace) * 0.7;
 		float sea_up = smoothstep(0.35, 1.0, rough);  // whitecaps start in a fresh breeze, not in a light one
 		float caps = smoothstep(0.05, -0.35, fold) * smoothstep(0.5, 0.75, lace) * sea_up;
 		float top = smoothstep(0.8, 1.0, lift) * smoothstep(0.6, 0.8, lace) * sea_up * 0.45;
 		vec2 wd = normalize(waves[0].xy + vec2(1e-6, 0.0));  // wind streaks lie along the way the sea runs
-		vec2 sp = vec2(dot(at.xz, wd), dot(at.xz, vec2(-wd.y, wd.x)));
+		vec2 sp = vec2(dot(here_xz, wd), dot(here_xz, vec2(-wd.y, wd.x)));
 		float streak = smoothstep(0.8, 0.93, noise(sp * vec2(0.05, 0.16) + vec2(TIME * 0.05, 0.0))) * smoothstep(0.6, 0.8, lace) * sea_up * 0.35;
 		float churn = smoothstep(0.15, 0.9, here.a * rf) * smoothstep(0.4, 0.75, lace + min(here.a, 1.0) * 0.18);
 		float breaker = breaking * smoothstep(0.3, 0.6, lace + 0.2);
 		float foam = clamp(max(max(shore, swash), max(max(caps, top), max(streak, max(churn, breaker)))) * (1.0 - smoothstep(200.0, 500.0, dist)), 0.0, 1.0);
 
 		// A low look mirrors the sky; straight down shows the water (Schlick's Fresnel for water, F0 = 0.02).
+		// Far off a pixel holds hundreds of waves: you see mostly the sides that face you, so the sea stays darker than the
+		// sky right up to the horizon (2026-12-25: the flat far ring mirrored like a pane and left a pale band).
+		float choppy = mix(0.11, 0.30, clamp(wind_now, 0.0, 1.0));
+		float blend = smoothstep(25.0, 170.0, dist);
 		float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		ndv = mix(ndv, sqrt(ndv * ndv + choppy * choppy), blend);
 		float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 		vec3 mirrored = sea_sky.rgb * vec3(0.6, 0.8, 1.0);  // the sky seen in water: darker and bluer than the sky itself
 		// Screen-space reflection (2026-12-14, developer: "improve reflections"): march the mirrored ray across the depth
@@ -283,7 +295,15 @@ void fragment() {
 		// Sun glitter: bright flecks where a ripple faces the sun
 		float glint = 0.0;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		glint = pow(clamp(dot(reflect(-VIEW, NORMAL), normalize((VIEW_MATRIX * vec4(to_sun, 0.0)).xyz)), 0.0, 1.0), 260.0) * (0.4 + 0.6 * near) * 2.2 * sun_dir.w * step(0.0, to_sun.y);
+		// the sun's own image, broken into flecks by ripples too small to draw (smooth water showed it as one white blot)
+		vec2 crisp = (vec2(noise(here_xz * 9.0 + vec2(TIME * 1.9, 0.0)), noise(here_xz * 9.0 + vec2(7.3, -TIME * 1.7))) - 0.5) * 0.34 + (vec2(noise(here_xz * 23.0 - TIME * 2.3), noise(here_xz * 23.0 + vec2(3.1, TIME * 2.9))) - 0.5) * 0.30;
+		vec3 fleck = normalize((VIEW_MATRIX * vec4(normalize(n + vec3(crisp.x, 0.0, crisp.y)), 0.0)).xyz);
+		glint = pow(clamp(dot(reflect(-VIEW, fleck), normalize((VIEW_MATRIX * vec4(to_sun, 0.0)).xyz)), 0.0, 1.0), 420.0) * near * 2.6 * sun_dir.w * step(0.0, to_sun.y);
+		// ... and far off the long path of light under the sun: how many of those hundreds of waves tilt just right
+		vec3 half_way = normalize(to_sun - eye_dir);
+		vec2 tilt = half_way.xz / max(half_way.y, 0.05);
+		float sparkle = 0.45 + 1.1 * smoothstep(0.35, 0.8, noise(here_xz * vec2(0.35, 0.35) / (1.0 + dist * 0.006) + vec2(TIME * 0.9, -TIME * 0.6)));
+		glint += exp(-dot(tilt, tilt) / (2.0 * choppy * choppy)) * sparkle * blend * 0.55 * sun_dir.w * smoothstep(0.0, 0.05, to_sun.y);
 #endif
 		ALBEDO = mix(seen, foam_color, foam * 0.92);
 		EMISSION = vec3(1.0, 0.95, 0.8) * glint * (1.0 - foam);

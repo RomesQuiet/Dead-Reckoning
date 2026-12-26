@@ -15,11 +15,18 @@ uniform float squash = 1.0;  // the picture covers span / squash metres up: a wi
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float tint_amount = 1.0;  // 1 = multiply by tint; lower keeps more of the picture's own colour
 uniform float roofing = 0.0;      // 1 = slopes use the roof mapping (rows level, down the slope)
+uniform float lying = 0.0;        // 1 = a beam or plank lying down: the grain runs along it
+uniform vec2 uv_unit = vec2(0.0); // not 0 = the mesh counts in tiles, and one of them covers this much of the picture (roofs)
 uniform float gloss = 0.0;        // 1 = window glass: smooth, mirrors the sky
 uniform float metal = 0.0;        // iron: door straps, hinges, handles
 
-varying vec3 wp;
+varying vec3 wp;  // where in the world, for slow patches and streaks (it starts again every 512 m: small numbers stay exact)
+varying vec3 rp;  // the same turn, measured from the piece's own middle (from the middle of the sea it goes in 8 mm steps far out)
+varying vec3 own;  // ... and in the piece's own axes: boards run along a house, not along the compass
 varying vec3 wn;
+varying flat vec3 fn;  // the face's direction, where the mesh gives it exactly
+varying flat vec3 ax;
+varying flat vec3 az;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -30,8 +37,14 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	mat3 turn = mat3(MODEL_MATRIX);
+	rp = turn * VERTEX;
+	wp = rp + vec3(mod(MODEL_MATRIX[3].x, 512.0), MODEL_MATRIX[3].y, mod(MODEL_MATRIX[3].z, 512.0));
+	own = VERTEX * vec3(length(turn[0]), length(turn[1]), length(turn[2]));
+	wn = normalize(turn * NORMAL);
+	fn = wn;
+	ax = normalize(turn[0]);
+	az = normalize(turn[2]);
 }
 
 void fragment() {
@@ -42,47 +55,68 @@ void fragment() {
 	float ao = 1.0;
 	float macro = vnoise(wp.xz * 0.11 + wp.y * 0.07) * 0.6 + vnoise(wp.xz * 0.9 + wp.y * 0.5) * 0.4;
 	if (layer >= 0.0) {
+		// the face itself decides how the picture lies on it, not its smoothed corners (those bent the grain of the wood)
+		vec3 face = mat3(INV_VIEW_MATRIX) * cross(dFdy(VERTEX), dFdx(VERTEX));
+		vec3 g = length(face) > 1e-12 ? normalize(face) : n;
+		g *= sign(dot(g, n) + 1e-5);
+		g = normalize(mix(g, n, smoothstep(50.0, 90.0, length(VERTEX))));
+		if (dot(g, normalize(fn)) > 0.999) {
+			g = normalize(fn);
+		}
 		// a frame lying in this face: T across, B up the face (or up the slope)
 		vec3 T;
 		vec3 B;
 		vec2 uv;
-		bool slope = roofing > 0.5 && abs(n.y) > 0.15 && abs(n.y) < 0.97;
-		if (!slope && abs(n.y) < 0.7) {  // a wall
-			vec2 h = normalize(n.xz);
+		bool slope = roofing > 0.5 && abs(g.y) > 0.15 && abs(g.y) < 0.97;
+		if (!slope && abs(g.y) < 0.7) {  // a wall
+			vec2 h = normalize(g.xz);
 			T = normalize(vec3(-h.y, 0.0, h.x));
 			B = vec3(0.0, 1.0, 0.0);
-			uv = vec2(dot(wp, T), -wp.y);
+			uv = vec2(dot(rp, T), -wp.y);
 		} else if (slope) {  // a slope: rows run level, v goes down the slope
-			vec2 d = normalize(n.xz);
+			vec2 d = normalize(g.xz);
 			T = normalize(vec3(-d.y, 0.0, d.x));
-			B = normalize(cross(n, T));
+			B = normalize(cross(g, T));
 			B *= sign(B.y + 1e-4);
-			uv = vec2(dot(wp, T), dot(wp.xz, d) / max(abs(n.y), 0.25));
+			uv = vec2(dot(rp, T), dot(rp.xz, d) / max(abs(g.y), 0.25));
 		} else {  // a floor or a flat top
-			T = vec3(1.0, 0.0, 0.0);
-			B = vec3(0.0, 0.0, -1.0);
-			uv = wp.xz;
+			T = ax;
+			B = -az;
+			uv = own.xz;
 		}
-		uv /= span;
-		uv.y *= squash;
+		if (uv_unit.x > 0.0) {
+			uv = UV * uv_unit;
+		} else {
+			uv /= span;
+			uv.y *= squash;
+			if (lying > 0.5) {
+				uv = uv.yx;
+				vec3 swap = T;
+				T = -B;
+				B = -swap;
+			}
+		}
 		vec4 a = texture(albedo_tex, vec3(uv, layer));
 		vec4 t = texture(nrao_tex, vec3(uv, layer));
 		vec3 pic = a.rgb;
-		c = mix(pic, pic * tint.rgb * 1.6, tint_amount);
+		c = mix(pic, pic * tint.rgb * 1.65, tint_amount);
 		vec2 tn = t.rg * 2.0 - 1.0;
 		nor = normalize(n + T * tn.x * 1.2 + B * tn.y * 1.2);
 		rough = mix(0.6, 1.0, t.b);
 		ao = t.a;
-		// a dirtier, older patch here and there (breaks the repeat)
-		c *= 0.86 + 0.28 * macro;
+		// a dirtier, older patch here and there (breaks the repeat), and a second look from further off
+		vec3 far_pic = textureLod(albedo_tex, vec3(uv * 0.23 + 0.37, layer), 3.0).rgb;
+		c *= mix(1.0, clamp(dot(far_pic, vec3(0.333)) / max(dot(textureLod(albedo_tex, vec3(uv, layer), 9.0).rgb, vec3(0.333)), 0.02), 0.75, 1.25), 0.45);
+		c *= 0.88 + 0.24 * macro;
 	} else {
 		c *= 0.93 + 0.14 * vnoise(wp.xz * 3.0 + wp.y * 2.0);
 		c *= 0.86 + 0.24 * macro;
 	}
-	// grime: walls darker and browner near the ground and in streaks running down from the top
+	// grime: streaks running down from the top, soft and uneven
 	if (abs(n.y) < 0.5) {
-		float streak = vnoise(vec2(dot(wp.xz, vec2(0.7, 0.7)) * 1.3, wp.y * 0.08));
-		c *= mix(1.0, 0.7, smoothstep(0.45, 0.85, streak));  // rain streaks and old stains down the walls
+		float along = dot(wp.xz, vec2(0.7, 0.7));
+		float streak = vnoise(vec2(along * 1.3, wp.y * 0.08)) * 0.6 + vnoise(vec2(along * 5.1, wp.y * 0.22)) * 0.4;
+		c *= mix(vec3(1.0), vec3(0.74, 0.72, 0.68), smoothstep(0.50, 0.90, streak) * 0.8);
 	}
 	float up = n.y * 0.5 + 0.5;
 	c *= mix(0.8, 1.0, up);

@@ -4,6 +4,7 @@ extends Node3D
 
 const Order := preload("res://src/sim/order.gd")
 const Rig := preload("res://src/view/rig.gd")
+const Looks := preload("res://src/view/people/looks.gd")
 const REACH := 1.3  ## how close you stand to use the helm or a gun
 const GUNS_SHOWN := 4  ## per side at most (a man-of-war's hundred would be a wall of boxes)
 
@@ -98,7 +99,7 @@ func man(count: int) -> void:
 		add_child(man_node)
 		man_node.position = g.at + Vector3(-g.side * 0.55, 0.0, 0.35)
 		man_node.rotation.y = -g.side * PI / 2.0  # (a person's front is +z before the model's own turn)
-		var rig := Rig.attach(man_node, "res://assets/models/quaternius/outfits/Male_Peasant.gltf")
+		var rig := Rig.attach(man_node, Looks.person("gunner %d" % k, {"role": "fisher"}))
 		if rig:
 			rig.loop("Unarmed_Idle")
 		_gunners.append(man_node)
@@ -113,15 +114,8 @@ func _cannon(at: Vector3, side: float) -> Node3D:
 	var c := Node3D.new()
 	c.position = at
 	add_child(c)
-	for part: Array in [[Vector3(0.45, 0.22, 0.4), Vector3(0, 0.12, 0), "#5c3a1e"], [Vector3(0.75, 0.2, 0.2), Vector3(side * 0.2, 0.34, 0), "#262626"]]:
-		var m := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = part[0]
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(part[2])
-		mat.roughness = 1.0
-		box.material = mat
-		m.mesh = box
-		m.position = part[1]
-		c.add_child(m)
+	var gun: Node3D = preload("res://src/view/props.gd").make("cannon")
+	gun.scale = Vector3.ONE * 0.5
+	gun.rotation.y = side * PI / 2.0
+	c.add_child(gun)
 	return c

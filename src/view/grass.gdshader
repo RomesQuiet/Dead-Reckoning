@@ -1,10 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
-// Grass (src/view/grass_view.gd, remade in the art pass 2026-12-14): every blade is a photo cut-out (blades.png from
-// tools/art_bake.gd, one blade per strip: UV.x across the picture), bent in two places. The instance colour is the
-// biome's grass colour (taken half: the photo keeps its own greens), roots are dark (no light reaches them), sunlight
-// shines through the blades, and the wind rolls over the field in waves you can see (global `wind`).
-// UV.y: 0 root, 1 tip. far = 1: the cheap clumps of the far ring (wider cards, no per-blade bend).
+// Grass and wild flowers (src/view/grass_view.gd; photographs since 2026-12-25, tools/props/branches.py): crossed cards
+// wearing one of eight pictures of real clumps (4 x 2; the instance colour's alpha says which). The instance colour is
+// the ground's own green, so a meadow and the soil under it belong together; roots melt into the ground, sunlight shines
+// through the blades, and the wind rolls over the field in waves you can see (global `wind`).
+// UV.y: 0 root, 1 tip. far = 1: the bigger clumps of the far ring. own_colour = 1: flowers keep their colours.
 
 global uniform vec2 wind;
 global uniform float wetness;
@@ -12,6 +12,10 @@ uniform sampler2D blade_tex : source_color, filter_linear_mipmap_anisotropic, re
 uniform float fade_end = 56.0;
 uniform float fade_start_ratio = 0.7;
 uniform float far = 0.0;
+uniform float own_colour = 0.0;
+const vec3 SOIL = vec3(0.120, 0.094, 0.052);  // terrain.gdshader: the mean of its GRASS photo x LIFT
+const float SOIL_TINT = 0.6;                   // ... and how much the biome tints it (SOIL_TINT there)
+const float BLADE = 1.15;                      // a blade catches more light than soil (BLADE there, for the far fields)
 
 vec3 vcol(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -23,11 +27,13 @@ vec3 vcol(vec3 c) {
 
 varying float tipness;
 varying float wave;
+varying flat vec2 cell;
+varying vec3 land;
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float d = distance(w.xz, CAMERA_POSITION_WORLD.xz);
+	vec3 w = mat3(MODEL_MATRIX) * VERTEX;  // from its own root (whole places in the world go in 8 mm steps far out)
+	float d = distance(root.xz, CAMERA_POSITION_WORLD.xz);
 	float shrink = 1.0 - smoothstep(fade_end * fade_start_ratio, fade_end, d);
 	if (far > 0.5) {
 		shrink *= smoothstep(fade_end * 0.18, fade_end * 0.3, d);  // the far ring hands over to the real blades
@@ -40,28 +46,45 @@ void vertex() {
 	wave = roll;
 	float shiver = sin(TIME * 4.1 + root.x * 1.7 + root.z * 1.3) * 0.5 + sin(TIME * 6.7 + root.z * 2.3) * 0.3;
 	float bend = UV.y * UV.y;
-	vec2 push = dir * (0.05 + 0.35 * force * roll) + vec2(shiver * 0.04, shiver * 0.025) * (0.5 + force);
+	vec2 push = dir * (0.03 + 0.24 * force * roll) + vec2(shiver * 0.03, shiver * 0.02) * (0.5 + force);
 	w.xz += push * bend * (0.4 + 0.6 * shrink);
 	w.y -= length(push) * bend * 0.25;
-	w.y = mix(root.y, w.y, shrink);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
+	w.y *= shrink;
+	VERTEX = inverse(mat3(MODEL_MATRIX)) * w;
 	tipness = UV.y;
+	float which = floor(COLOR.a * 8.0);
+	cell = vec2(mod(which, 4.0), floor(which / 4.0));
+	land = vcol(COLOR.rgb);
 }
 
 void fragment() {
-	vec4 t = texture(blade_tex, vec2(UV.x, 1.0 - UV.y));
-	if (t.a < 0.5) {
+	vec2 uv = (cell + vec2(clamp(UV.x, 0.004, 0.996), 1.0 - clamp(UV.y, 0.004, 0.992))) * vec2(0.25, 0.5);
+	vec4 t = texture(blade_tex, uv);
+	float d = length(VERTEX);
+	if (t.a * (1.0 + clamp(d * 0.035, 0.0, 1.3)) < 0.44) {  // (thin blades would vanish out of the smaller pictures)
 		discard;
 	}
-	vec3 biome = vcol(COLOR.rgb);
-	float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
-	vec3 c = mix(t.rgb, biome * l / max(dot(biome, vec3(0.299, 0.587, 0.114)), 0.02), 0.5);
-	c *= mix(0.35, 1.05, smoothstep(0.0, 0.7, tipness));  // dark roots
-	c *= 1.0 + wave * 0.12;                              // the bent-over part of a wave catches the light
+	vec3 lum = vec3(0.2126, 0.7152, 0.0722);
+	float l = dot(t.rgb, lum);
+	// the soil under it, worked out the way terrain.gdshader does (mean colour of its grass photo, tinted by the biome)
+	float ll = dot(land, lum);
+	float pl = dot(SOIL, lum) * clamp(ll * 4.9, 0.5, 2.2);
+	vec3 hue = land / max(ll, 0.02) * pl;
+	hue.b = min(hue.b, max(hue.r, hue.g));
+	vec3 ground = mix(SOIL * (pl / dot(SOIL, lum)), hue, SOIL_TINT);
+	// the photo's own light and dark, squeezed a little, in a colour between its own and the land's
+	float shade = pow(clamp(l / 0.095, 0.12, 4.0), 0.7);
+	vec3 own = t.rgb / max(l, 0.004) * pl;
+	vec3 blade = mix(own, hue, 0.55) * shade * BLADE;
+	vec3 c = mix(blade, mix(blade, t.rgb * 1.25, 0.85), own_colour);
+	c = mix(ground * 0.8, c, smoothstep(0.02, 0.38, tipness));  // the roots melt into the soil
+	c *= 0.92 + wave * 0.16;                             // the bent-over part of a wave catches the light
 	c *= mix(1.0, 0.7, wetness);
-	ALBEDO = c;
+	ALBEDO = clamp(c, 0.0, 0.9);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);  // lit like the ground it grows from
-	BACKLIGHT = c * 0.6;
-	ROUGHNESS = mix(0.6, 0.3, wetness);
-	SPECULAR = 0.25;
+	BACKLIGHT = c * vec3(1.0, 1.05, 0.55) * 0.75;  // the low sun shines through a field
+	ROUGHNESS = mix(0.72, 0.3, wetness);
+	SPECULAR = 0.06;  // (more, and a meadow seen at a slant went white with sky)
+	AO = mix(0.72, 1.0, smoothstep(0.0, 0.5, tipness));
+	AO_LIGHT_AFFECT = 0.15;
 }

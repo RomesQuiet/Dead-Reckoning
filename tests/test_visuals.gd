@@ -1,9 +1,15 @@
 extends "res://tests/test_base.gd"
-## M1.6 character models + animations (Quaternius, CC0) and sound effects (Kenney, CC0).
+## People (src/bridge/PersonBridge.cs) on screen and in motion, and sound effects (Kenney, CC0).
 
 
 func _anim(n: Node) -> String:
-	return n._rig.player.current_animation
+	return n._rig.playing()
+
+
+## On their feet and going nowhere: one of the many ways of standing.
+func _standing(n: Node) -> bool:
+	var a := _anim(n)
+	return a != "move" and not a.contains("jump") and not a.contains("punch") and n._rig.body.BoneAt("Head").y - n.global_position.y > 1.3
 
 
 func run() -> void:
@@ -18,13 +24,8 @@ func run() -> void:
 			asleep_dressed.append(npc.name)  # world people frozen far away drop their 3D model (RAM: 2026-12-06)
 	check(awake_bare.is_empty(), "everyone awake has a model %s" % str(awake_bare.slice(0, 4)))
 	check(asleep_dressed.is_empty(), "world people frozen far away carry no model %s" % str(asleep_dressed.slice(0, 4)))
-	# Weapons/shields from the pack are hidden; body parts show.
 	var mira: Node = main.get_node("Mira")
-	var shown := []
-	var hidden := []
-	for m: MeshInstance3D in mira.find_children("*", "MeshInstance3D", true, false):
-		(shown if m.is_visible_in_tree() else hidden).append(str(m.name))
-	check(shown.any(func(n: String) -> bool: return n.begins_with("Female_Peasant")) and "Body" in hidden, "Mira: a Quaternius person shows, the old capsule is hidden")
+	check(mira._rig != null and mira._rig.body.is_visible_in_tree() and not mira.get_node("Model/Body").visible, "Mira: a person shows, the old capsule is hidden")
 
 	await remove_npcs(["Brawler"])
 	var b: CharacterBody3D = main.get_node("Brawler")
@@ -32,24 +33,24 @@ func run() -> void:
 	b.global_position = Vector3(30, 0, 30)
 	player.global_position = Vector3.ZERO
 	await wait(20)
-	check(_anim(player) == player._rig._name("Unarmed_Idle"), "standing still = idle (%s)" % _anim(player))
+	check(_standing(player), "standing still = idle (%s)" % _anim(player))
 	Input.action_press("move_forward")
 	await wait(30)
-	check(_anim(player) in [player._rig._name("Walking_A"), player._rig._name("Running_A")], "moving = walk/run (%s)" % _anim(player))
+	check(_anim(player) == "move", "moving = walk/run (%s)" % _anim(player))
 	Input.action_release("move_forward")
 	await wait(30)
 	Input.action_press("attack")
 	await wait(2)
 	Input.action_release("attack")
-	check(_anim(player) == player._rig._name("Unarmed_Melee_Attack_Punch_A"), "attack = punch animation (%s)" % _anim(player))
+	check(_anim(player) in ["punch_jab", "punch_cross", "melee_hook"], "attack = punch animation (%s)" % _anim(player))
 	await wait(40)
-	check(_anim(player) == player._rig._name("Unarmed_Idle"), "after the punch, back to idle (%s)" % _anim(player))
+	check(_standing(player), "after the punch, back to standing (%s)" % _anim(player))
 
 	# Speed (2026-12-07): the tint is a second drawing of the whole body, so it is worn only while a flash shows.
 	b.set_physics_process(true)
 	b._set_action("idle")
 	await wait(40)
-	var worn := func() -> bool: return b._rig._meshes.any(func(m: MeshInstance3D) -> bool: return m.material_overlay != null)
+	var worn := func() -> bool: return b._tinted
 	player.global_position = b.global_position + Vector3(4, 0, 0)
 	await wait(2)
 	check(not worn.call(), "at rest nobody wears the tint layer")
@@ -84,9 +85,9 @@ func run() -> void:
 	# Knockout plays the fall; it stays down; getting up works.
 	b.take_hit(999, Vector3.ZERO, 0.0)
 	await wait(2)
-	check(_anim(b) == b._rig._name("Death_A") and absf(b._model.rotation.z) < 0.1, "knocked out = fall animation, no capsule tip-over")
+	check(_anim(b).begins_with("death") and absf(b._model.rotation.z) < 0.1, "knocked out = fall animation, no capsule tip-over")
 	b._get_up(Vector3(30, 0, 30))
-	check(_anim(b) == b._rig._name("Lie_StandUp"), "getting up = stand-up animation")
+	check(_anim(b) == "laytoidle", "getting up = stand-up animation")
 
 	# Sounds: every file the game asks for exists, and playing one doesn't crash.
 	var missing := []

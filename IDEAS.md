@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-25 (developer): "improve performance and graphic quality a lot. Define a realistic and coherent style. Give less lowpoly art. Improve and create new dynamic animations for the people. Create a character costumization. And improve the NPC behaviour so it looks a lot less like NPC."** ✅ built as 1.3.0-alpha (ROADMAP "Realism pass", docs/STYLE.md, docs/reports/2026-12-25_realism.md), waiting for his play-test.
+- **2026-12-25 (developer): "I want to sell the game. And don't want copyright issues. And don't want to pay for assets."** ✅ a standing rule: only CC0 / MIT / Apache / OFL or our own work, each one listed in ASSETS.md. Open: rename what sounds like One Piece before selling (PROJECT_SPEC Q18).
 - **2026-12-17 (developer): "fix the 25 second freeze too".** ✅ video memory ran over: the AI starts after the world and keeps half its layers off the graphics card.
 - **2026-12-25 (developer): "another bug of extreme stutter", "read everything and fix the stutter".** ✅ fixed in code (docs/STUTTER_BRIEF.md RESULT), waiting for his play-test in a window.
 - **2026-12-17 (developer): "keep working on that (dark windows, fountain water, real glass), and enhance and fix the in-ocean fighting, as alpha 1.2.2"; "those stutters still happen, you will fix that, take a whole look".** ✅ all in 1.2.2-alpha except one random ~25 s GPU stall (open, NEXT.md).

@@ -206,7 +206,7 @@
 			"center": true,
 			"yaw": 180.0
 		},
-		"cannon": {
+		"cannon": {"make": ["cannon"],
 			"files": [
 				"res://assets/models/kenney_pirate/cannon.glb"
 			],

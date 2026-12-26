@@ -169,7 +169,7 @@ func _offer_job(npc: Node) -> void:
 			spot = _ground(at)
 			if spot != Vector3.INF:
 				break
-		j.things.append(_thing(p.get_parent(), spot if spot != Vector3.INF else npc.global_position + Vector3(1.5, 0, 0), j.color))
+		j.things.append(_thing(p.get_parent(), spot if spot != Vector3.INF else npc.global_position + Vector3(1.5, 0, 0), String(j.thing)))
 	p.job = j
 	_say(npc, j.task, 8.0)
 	SaveGame.say(tr("Job for %s: %s (+%d coins)") % [npc.display_name, tr(j.task), j.pay])
@@ -188,22 +188,12 @@ func _ground(at: Vector3) -> Vector3:
 
 
 ## A thing to carry, on the ground at `at`.
-func _thing(parent: Node, at: Vector3, color: String) -> Node3D:
+func _thing(parent: Node, at: Vector3, what: String) -> Node3D:
 	var thing := Node3D.new()
 	thing.name = "JobThing"
 	parent.add_child(thing)
 	thing.global_position = at
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.7, 0.55, 0.7)
-	mesh.mesh = box
-	mesh.position.y = 0.28
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(color)
-	mat.emission_enabled = true  # a faint glow: you can find it in the grass
-	mat.emission = Color(color) * 0.35
-	mesh.material_override = mat
-	thing.add_child(mesh)
+	thing.add_child(preload("res://src/view/props.gd").goods(what))
 	thing.add_to_group("interactable")
 	thing.set_meta("kind", "thing")
 	return thing
@@ -281,7 +271,7 @@ func load_job(d: Variant) -> void:
 		"count": int(Save.number(d.get("count"), 1)), "pay": maxi(int(Save.number(d.get("pay"), 0)), 0),
 		"left": clampi(int(Save.number(d.get("left"), 1)), 1, 20), "carrying": d.get("carrying") == true, "things": []}
 	for at: Variant in d.things.slice(0, 20):
-		j.things.append(_thing(p.get_parent(), Save.vec_from(at, boss.global_position), j.color))
+		j.things.append(_thing(p.get_parent(), Save.vec_from(at, boss.global_position), String(j.thing)))
 	p.job = j
 
 

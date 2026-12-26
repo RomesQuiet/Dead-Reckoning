@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode depth_draw_opaque;
-// Ground (art pass, 2026-12-14): real CC0 PBR materials (assets/textures/baked/ground_*, layer order = tools/art_bake.gd
-// TERRAIN) blended by their own height maps, so grass grows between stones and sand fills the cracks instead of
+// Ground (art pass, 2026-12-14; photos of 2026-12-25): real CC0 materials (assets/textures/baked/ground_*, layer order =
+// tools/surfaces.json "ground") blended by their own height maps, so grass grows between stones and sand fills the cracks instead of
 // a soft cross-fade. Zones from UV.x (0 sand, 1 grass, 2 rock), the biome's hue from the vertex colour, slope picks rock,
 // cliff and layered stone (three-sided mapping on steep faces), noise picks patches of earth, gravel, moss and mud.
 // Detail fades with distance and a second, larger copy of each texture hides the tiling far off.
@@ -26,8 +26,15 @@ const int MOSS = 8;
 const int MUD = 9;
 const int DARK = 10;
 const int PAVING = 11;
-// metres one texture covers (ground sets are ~2 m photos; rock faces look right much bigger)
-const float SPAN[12] = float[12](2.6, 2.2, 2.6, 2.8, 2.4, 4.5, 7.0, 9.0, 2.5, 2.6, 5.0, 3.2);
+// metres one texture covers (ground sets are ~2 m photos; rock faces look right much bigger). Every one goes a whole number
+// of times into 64 m, the size of a ground chunk: so a chunk can count from its own corner. Counting from the middle of
+// the sea went in 8 mm steps out at the far islands, and the ground there looked woven.
+const float SPAN[12] = float[12](64.0 / 21.0, 64.0 / 28.0, 64.0 / 22.0, 64.0 / 25.0, 64.0 / 24.0, 64.0 / 13.0, 8.0, 64.0 / 6.0, 64.0 / 21.0, 64.0 / 24.0, 64.0 / 13.0, 64.0 / 26.0);
+
+// how bright each one lies next to the others (one place to tune it, instead of baking the pictures again)
+const float LIFT[12] = float[12](1.0, 0.40, 0.40, 1.15, 0.72, 0.95, 0.90, 1.1, 0.75, 1.0, 1.0, 0.95);  // (a green field reflects about a tenth of the light, dry soil a sixth, sand a quarter)
+const float SOIL_TINT = 0.6;  // how much the biome's colour takes over the grassland photos (grass.gdshader works with the same number)
+const float BLADE = 1.12;     // how much brighter a field of blades is than its soil: far off, where no blades are drawn, the ground takes it over
 
 vec3 vcol(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -38,11 +45,13 @@ vec3 vcol(vec3 c) {
 }
 
 varying vec3 wpos;
+varying vec2 lpos;  // the same place, counted from the corner of its 64 m square
 varying vec3 wnor;
 varying float broad_ny;  // (2026-12-16) how level the ground is over ±8 m (terrain_view._grid_arrays UV2.x; 0 = not given)
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lpos = VERTEX.xz + mod(MODEL_MATRIX[3].xz, 64.0);
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	broad_ny = UV2.x;
 }
@@ -137,11 +146,11 @@ void fragment() {
 	for (int i = 0; i < 12; i++) { w[i] = 0.0; }
 	w[SAND] = ws * (1.0 - steep);
 	float g = wg * (1.0 - steep);
-	float earth = smoothstep(0.56, 0.7, patch + (fine - 0.5) * 0.3);
+	float earth = smoothstep(0.60, 0.80, patch + (fine - 0.5) * 0.42);  // (grass_view._earth: the same)
 	w[GRASS] = g * (1.0 - earth) * mix(1.0, 0.45, smoothstep(0.4, 0.7, mid));
 	w[MEADOW] = g * (1.0 - earth) * mix(0.05, 0.35, smoothstep(0.3, 0.8, mid));  // (softer: big light and dark patches read as camouflage)
-	w[FOREST] = g * earth * (1.0 - smoothstep(0.55, 0.75, mid));
-	w[GRAVEL] = g * earth * smoothstep(0.5, 0.75, mid) + ws * steep * 0.6;
+	w[FOREST] = g * earth * (1.0 - 0.6 * smoothstep(0.55, 0.8, mid));
+	w[GRAVEL] = g * earth * smoothstep(0.55, 0.8, mid) * 0.45 + ws * steep * 0.6;
 	// flat ground above the rock line is an alpine meadow, not bare rock (2026-12-14: grassless valleys on mountain islands)
 	float alpine = wr * smoothstep(0.84, 0.95, ny) * (1.0 - smoothstep(0.62, 0.8, blum));
 	g += alpine * 0.9;
@@ -160,11 +169,14 @@ void fragment() {
 		float jit = (texture(noise_tex, wpos.xz * 0.33).r - 0.5) * 1.5 + (fine - 0.5) * 0.7 + (patch - 0.5) * 0.8;
 		road = 1.0 - smoothstep(-0.3, 0.5, UV.y + jit);
 		float worn = (1.0 - smoothstep(0.0, 2.4, UV.y + jit * 1.6)) * 0.5;
-		float cobble = smoothstep(0.46, 0.64, texture(noise_tex, wpos.xz * 0.05 + vec2(0.7, 0.2)).r + (fine - 0.5) * 0.25);
+		// most of a street is paved; feet and carts have worn it to earth in places, more in some towns than in others
+		float laid = mix(0.30, 0.56, smoothstep(0.35, 0.65, wide));
+		float cobble = smoothstep(laid - 0.07, laid + 0.07, texture(noise_tex, wpos.xz * 0.037 + vec2(0.7, 0.2)).r + (fine - 0.5) * 0.22);
+		cobble *= 1.0 - smoothstep(-0.9, 0.1, UV.y + jit * 0.8);  // earth along the edges
 		for (int i = 0; i < 12; i++) { w[i] *= 1.0 - max(road, worn); }
-		w[FOREST] += worn + road * (1.0 - cobble) * 0.6;
-		w[GRAVEL] += road * (1.0 - cobble) * 0.4;
-		w[PAVING] += road * cobble;
+		w[MUD] += worn + road * (1.0 - cobble) * 0.75;
+		w[GRAVEL] += road * (1.0 - cobble) * 0.35 * smoothstep(0.35, 0.65, mid);
+		w[PAVING] += road * cobble * 1.05;
 	}
 
 	// --- height blend: the material whose stones/tufts stand highest wins near a border
@@ -176,43 +188,53 @@ void fragment() {
 		hgt[i] = 0.0;
 		if (w[i] > 0.02) {
 			float s = 1.0 / SPAN[i];
-			hgt[i] = texture(albedo_tex, vec3(wpos.xz * s, float(i))).a;
+			hgt[i] = texture(albedo_tex, vec3(lpos * s, float(i))).a;
 			best = max(best, w[i] + hgt[i] * 0.6);
 		}
 	}
+	float field = clamp(g, 0.0, 1.0) * (1.0 - road);
+	float soft = mix(0.18, 0.44, field);  // stones and sand meet along their own edges, one soil fades into the next
 	vec3 alb = vec3(0.0);
 	vec3 nor = vec3(0.0);
 	float rough = 0.0;
 	float ao = 0.0;
 	float total = 0.0;
+	float soil = 0.0;  // how much of this spot is grassland (sand and stone beside it keep their own colours)
+	float beach = 0.0;
 	for (int i = 0; i < 12; i++) {
 		if (w[i] <= 0.02) continue;
-		float k = max(w[i] + hgt[i] * 0.6 - best + 0.18, 0.0);
+		float k = max(w[i] + hgt[i] * 0.6 - best + soft, 0.0);
 		if (k <= 0.0) continue;
-		Mat m = sample_layer(i, wpos, n, detail);
+		Mat m = sample_layer(i, vec3(lpos.x, wpos.y, lpos.y), n, detail);
 		if (far_mix > 0.01) {
 			vec3 fa = texture(albedo_tex, vec3((wpos.xz * 0.25 + vec2(13.1, 7.7)) / SPAN[i], float(i))).rgb;  // (one look-up: only the colour, from above)
 			m.alb.rgb = mix(m.alb.rgb, fa, far_mix * 0.8);  // far off the larger copy takes over (the fine weave read as cloth)
 		}
-		alb += m.alb.rgb * k;
+		alb += m.alb.rgb * LIFT[i] * k;
 		nor += m.nrao.xyz * k;
 		rough += m.rough * k;
 		ao += m.ao * k;
 		total += k;
+		if (i == GRASS || i == MEADOW || i == FOREST) soil += k;
+		if (i == SAND) beach += k;
 	}
 	alb /= max(total, 1e-4);
+	field = soil / max(total, 1e-4) * (1.0 - road);
 	nor = normalize(nor + n * 0.001);
 	rough = mix(0.72, 1.0, rough / max(total, 1e-4));  // (dry soil and stone are matte: the photo maps only vary it)
 	ao /= max(total, 1e-4);
 
 	// --- the biome's hue on top of the photo (dry savanna grass, red badlands rock), brightness kept from the photo
-	float tint = mix(0.42, 0.3, wr) * (1.0 - road);
+	// (bare rock low down takes little of the colour given there: that is the grass's, and it drew a green line across cliffs)
+	float tint = mix(mix(mix(0.07, 0.3, wr), 0.42, beach / max(total, 1e-4)), SOIL_TINT, field) * (1.0 - road);
+	alb *= mix(1.0, clamp(blum * 3.6, 0.5, 2.2), field);  // dry lands are paler than green ones
 	vec3 hue = biome / max(lum(biome), 0.02) * lum(alb);
 	hue.b = min(hue.b, max(hue.r, hue.g));  // (2026-12-16) ground is never bluer than it is red or green: dividing a cool biome colour by its brightness made navy rock
 	alb = mix(alb, hue, tint);
 	alb = mix(alb, vec3(0.92, 0.94, 0.98) * (0.8 + 0.12 * fine + 0.1 * mid) * mix(0.9, 1.05, smoothstep(0.75, 0.95, n.y)), snow);  // drifts: darker where it lies thin
 	rough = mix(rough, 0.55, snow);
 	alb *= (0.86 + 0.28 * wide) * (0.93 + 0.14 * fine);
+	alb *= mix(1.0, BLADE, field * (1.0 - earth) * smoothstep(30.0, 110.0, dist));
 	// steep faces: rain-streaked, darker down the gullies (vertical streaks), lighter on the ribs
 	float streak = texture(noise_tex, vec2((wpos.x + wpos.z) * 0.035, wpos.y * 0.004)).r * 0.6 + texture(noise_tex, vec2((wpos.x - wpos.z) * 0.11, wpos.y * 0.012)).r * 0.4;
 	alb *= mix(1.0, 0.8 + 0.32 * streak, steep * (1.0 - snow));
@@ -246,7 +268,7 @@ void fragment() {
 	}
 	ALBEDO = alb;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = 0.35;
+	SPECULAR = mix(0.18, 0.4, wetness);
 	AO = mix(1.0, ao, 0.8);
 	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);

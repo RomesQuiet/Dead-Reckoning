@@ -84,11 +84,16 @@ func _bake(kind: String, v: int) -> void:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 1.0
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
+	var high := DirectionalLight3D.new()  # light from above, whatever the hour: the lobes of a crown and its dark underside stay in the picture
+	high.rotation = Vector3(deg_to_rad(-62.0), deg_to_rad(28.0), 0)
+	high.light_energy = 1.15
+	high.light_specular = 0.0
+	vp.add_child(high)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -96,8 +101,15 @@ func _bake(kind: String, v: int) -> void:
 	cam.position = Vector3(0, h / 2.0 - 1.2, 50.0)
 	cam.far = 120.0
 	vp.add_child(cam)
-	var mi := MeshInstance3D.new()
-	mi.mesh = tree
+	var mm := MultiMesh.new()  # (as the real ones are drawn: the leaves ask their plant how autumnal it is)
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = tree
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D())
+	mm.set_instance_custom_data(0, Color(0.5, TreeMaker.dryness(kind), 0.0, 0.0))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
 	vp.add_child(mi)
 	add_child(vp)
 	await RenderingServer.frame_post_draw
@@ -105,5 +117,32 @@ func _bake(kind: String, v: int) -> void:
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
 	if img:
-		img.generate_mipmaps()
-		(_tex[key(kind, v)] as ImageTexture).set_image(img)
+		var done := [null]
+		var task := WorkerThreadPool.add_task(func() -> void: done[0] = _filled(img), false, "impostor")
+		while not WorkerThreadPool.is_task_completed(task):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+		(_tex[key(kind, v)] as ImageTexture).set_image(done[0])
+
+
+## The empty part of the picture gets the tree's own mean colour: black there crept into the small pictures and drew a
+## dark line round every far tree.
+static func _filled(img: Image) -> Image:
+	img.convert(Image.FORMAT_RGBA8)
+	var d := img.get_data()
+	var sum := Vector3.ZERO
+	var n := 0
+	for i in range(0, d.size(), 4):
+		if d[i + 3] > 200:
+			sum += Vector3(d[i], d[i + 1], d[i + 2])
+			n += 1
+	if n > 0:
+		sum /= float(n)
+		for i in range(0, d.size(), 4):
+			if d[i + 3] < 128:
+				d[i] = int(sum.x)
+				d[i + 1] = int(sum.y)
+				d[i + 2] = int(sum.z)
+	var out := Image.create_from_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, d)
+	out.generate_mipmaps()
+	return out

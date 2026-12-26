@@ -41,7 +41,8 @@ void fragment() {
 	vec3 behind = textureLod(screen, SCREEN_UV + n.xz * 0.05, 0.0).rgb;
 	float fres = pow(1.0 - facing, 5.0) * 0.96 + 0.04;
 	float d = abs(length(p) - land);
-	float foam = smoothstep(0.22, 0.0, d) * smoothstep(0.35, 0.75, vnoise(p * 18.0 + TIME * 2.0) + 0.25);
+	float lace = vnoise(p * 23.0 + vec2(TIME * 1.7, -TIME * 1.1)) * 0.6 + vnoise(p * 51.0 - TIME * 2.3) * 0.4;  // bubbles, never a painted ring
+	float foam = smoothstep(0.34, 0.0, d) * smoothstep(0.52, 0.82, lace + 0.16 * smoothstep(0.12, 0.0, d)) * 0.8;
 	ALBEDO = vec3(0.92) * foam;
 	EMISSION = behind * deep * (1.0 - fres) * (1.0 - foam);
 	ROUGHNESS = mix(0.04, 0.6, foam);

@@ -18,8 +18,8 @@ const POSTS := [
 	[0.40, 0.2, "talk"], [0.45, -0.25, "walk"], [0.40, -0.2, "talk"], [0.72, 0.5, "mend"],
 	[0.28, -0.55, "sit"], [0.22, 0.4, "mend"], [0.70, -0.4, "walk"], [0.33, 0.55, "lookout"], [0.78, 0.45, "sit"], [0.5, 0.0, "walk"],
 ]
-const POSE := {"helm": "Unarmed_Idle", "lookout": "Unarmed_Idle", "mend": "Fixing_Kneeling", "sit": "Sit_Chair_Idle",
-	"talk": "Idle_Talking", "walk": "Walking_A", "sleep": "Lie_Idle"}
+const POSE := {"helm": "helm", "lookout": "idle_foldarms", "mend": "fixing_kneeling", "sit": "sit_ground_idle",
+	"talk": "talk_1", "walk": "Unarmed_Idle", "sleep": "sleeping"}
 const LINES := {
 	"helm": ["Steady as she goes.", "Wind's shifting.", "Keep her off the shallows."],
 	"lookout": ["Sail ho... no, a gull.", "All clear ahead.", "Land's out there somewhere."],
@@ -46,6 +46,7 @@ func _physics_process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 0.5
 		_muster()
+		_watch()
 		_raid_tick()
 	_carry()
 	if not raid.is_empty() and is_instance_valid(raid.prey):
@@ -81,6 +82,23 @@ func _muster() -> void:
 	for ship: Variant in crews.keys():  # nobody left standing: she is anyone's
 		if is_instance_valid(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.knocked_out):
 			Naval.crewless(ship)
+
+
+## The crews don't run their own physics (the ship carries them), so what depends on how near you are is asked here:
+## whose name you can read, whose body is worth drawing and moving.
+func _watch() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	for ship: Variant in crews:
+		for c: Dictionary in crews[ship]:
+			var npc: Node3D = c.npc if is_instance_valid(c.npc) else null
+			if npc == null or npc._label == null:
+				continue
+			var d: float = npc.global_position.distance_to(player.global_position)
+			npc._label.visible = npc._label_shows(d)
+			if npc._rig:
+				npc._rig.shadows(d < 25.0)
 
 
 ## Put her people aboard (now, for tests and for a boarding that comes before the muster).
@@ -140,15 +158,14 @@ func _carry() -> void:
 				spot.origin = there.origin
 				spot.basis = Basis.looking_at((-ship.global_basis.z) * signf(cos(_age * 0.12)), Vector3.UP) if way.length() > 0.0 else spot.basis
 			npc.global_position = spot.origin
+			var face := -spot.basis.z
+			if does == "talk" or does == "mend":
+				face = ship.global_basis.x * (-signf(float(post[1])))
+			npc.global_rotation.y = atan2(-face.x, -face.z)
 			var rig: Variant = npc.get("_rig")
 			if rig:
+				rig.move((-spot.basis.z * 1.1) if does == "walk" and absf(cos(_age * 0.12)) > 0.3 else Vector3.ZERO, npc.global_rotation.y)
 				rig.loop(POSE[does])
-			var model := npc.get_node_or_null("Model") as Node3D
-			if model:
-				var face := -spot.basis.z
-				if does == "talk" or does == "mend":
-					face = ship.global_basis.x * (-signf(float(post[1])))
-				model.global_rotation.y = atan2(-face.x, -face.z)
 
 
 ## Where a post is in the world right now (on the deck of the model as the sea moves it).

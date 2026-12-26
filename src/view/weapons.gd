@@ -1,11 +1,12 @@
 extends RefCounted
-## What you hold, made of boxes (blockout, spec section 4): on the right-hand bone of a Quaternius body.
+## What someone holds. The real thing where we have a model of it (data/assets.json "held_<look>"), else one made here.
+## In the hand's own space (PersonBridge.HandNode): +Y runs up out of the fist, +Z along the fingers.
 
-const IRON := Color("#b9c0c6")
-const DARK := Color("#3a3f45")
-const WOOD := Color("#6b4a2f")
-const BRASS := Color("#b08a3e")
-## look -> parts [size, centre, colour]; the hand is at 0, a blade or barrel runs along +Y (+Z = the pistol's top).
+const IRON := Color("#8f959b")
+const DARK := Color("#2f3235")
+const WOOD := Color("#5b3f28")
+const BRASS := Color("#8d6b2e")
+## look -> parts [size, centre, colour] for what has no model; a blade or barrel runs along +Y (+Z = a pistol's top).
 const LOOKS := {
 	"knife": [[Vector3(0.035, 0.12, 0.035), Vector3(0, 0, 0), WOOD], [Vector3(0.012, 0.24, 0.045), Vector3(0, 0.18, 0), IRON]],
 	"club": [[Vector3(0.05, 0.3, 0.05), Vector3(0, 0.08, 0), WOOD], [Vector3(0.1, 0.28, 0.1), Vector3(0, 0.36, 0), WOOD]],
@@ -18,29 +19,51 @@ const LOOKS := {
 	"basket": [[Vector3(0.26, 0.18, 0.2), Vector3(0, -0.04, 0), BRASS], [Vector3(0.02, 0.14, 0.2), Vector3(0, 0.1, 0), WOOD]],
 	"pistol": [[Vector3(0.045, 0.05, 0.13), Vector3(0, 0, -0.015), WOOD], [Vector3(0.05, 0.28, 0.05), Vector3(0, 0.11, 0.045), WOOD], [Vector3(0.028, 0.3, 0.028), Vector3(0, 0.17, 0.075), DARK]],
 }
+## look -> [model, turn about the grip, slide along it, scale]: the scanned ones (src/view/props.gd).
+const REAL := {"sabre": ["held_sabre", PI, 0.0, 1.0], "cutlass": ["held_cutlass", PI, 0.0, 1.0], "knife": ["held_knife", PI / 2.0, 0.0, 1.0], "axe": ["held_axe", PI, 0.0, 1.0], "hammer": ["held_hammer", PI / 2.0, 0.0, 1.0],
+	"hoe": ["held_spade", 0.0, 0.0, 1.0], "pick": ["held_pick", PI / 2.0, 0.0, 1.0], "estoc": ["held_estoc", PI / 2.0, 0.0, 1.0], "goblet": ["goblet", 0.0, -0.02, 1.0], "basket": ["basket_open", 0.0, -0.36, 1.25], "lantern": ["lantern", 0.0, -0.50, 0.8]}
+const HANGS := ["lantern", "basket"]  ## these hang straight down whatever the hand does
+const Props := preload("res://src/view/props.gd")
+const ALONG_FINGERS := Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))  ## a barrel points where the fingers do
 
 
-## Puts `look` in the model's right hand ("" = empty hand).
-static func hold(model: Node3D, look: String) -> void:
-	var skeletons := model.find_children("*", "Skeleton3D", true, false)
-	if skeletons.is_empty():
+## Puts `look` in the right hand (or the left) of a body (src/view/rig.gd); "" = empty hand.
+static func hold(rig: RefCounted, look: String, right := true) -> void:
+	if rig == null or not is_instance_valid(rig.body):
 		return
-	var skel := skeletons[0] as Skeleton3D
-	var old := skel.get_node_or_null("Held")
+	var hand: Node3D = rig.body.HandNode(right)
+	var old := hand.get_node_or_null("Held")
 	if old:
-		skel.remove_child(old)
+		hand.remove_child(old)
 		old.queue_free()
-	if not LOOKS.has(look) or skel.find_bone("hand_r") < 0:
+	if look == "":
 		return
-	var hand := BoneAttachment3D.new()
-	hand.name = "Held"
-	skel.add_child(hand)
-	hand.bone_name = "hand_r"
-	var grip := Node3D.new()
-	grip.position = Vector3(0, 0.08, 0.02)  # from the wrist into the palm
-	grip.rotation = Vector3(0.0 if look == "pistol" else PI / 2.0, 0, 0)  # a barrel runs along the fingers, a blade across the fist
-	hand.add_child(grip)
-	for part: Array in LOOKS[look]:
+	var held := Node3D.new()
+	held.name = "Held"
+	if look == "pistol":
+		held.basis = ALONG_FINGERS
+	hand.add_child(held)
+	fill(held, look)
+
+
+## The thing itself, under `into`.
+static func fill(into: Node3D, look: String) -> void:
+	if REAL.has(look) and Props.has(REAL[look][0]):
+		var how: Array = REAL[look]
+		var it := Props.make(how[0])
+		it.scale = Vector3.ONE * float(how[3])
+		it.rotation.y = float(how[1])
+		it.position.y = float(how[2])
+		if look in HANGS:  # from a node that never tilts
+			var hang := Hang.new()
+			into.add_child(hang)
+			hang.add_child(it)
+			if look == "lantern":
+				hang.add_child(_flame(float(how[2]) + 0.16))
+		else:
+			into.add_child(it)
+		return
+	for part: Array in LOOKS.get(look, []):
 		var m := MeshInstance3D.new()
 		var box := BoxMesh.new()
 		box.size = part[0]
@@ -50,4 +73,39 @@ static func hold(model: Node3D, look: String) -> void:
 		box.material = mat
 		m.mesh = box
 		m.position = part[1]
-		grip.add_child(m)
+		into.add_child(m)
+
+
+## A candle's glow inside the lantern, and one of the few real lights when you are near it (sky.gd "lamp").
+static func _flame(y: float) -> Node3D:
+	var m := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.028
+	ball.height = 0.085
+	ball.radial_segments = 8
+	ball.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.72, 0.32) * 2.2
+	ball.material = mat
+	m.mesh = ball
+	m.position.y = y
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.add_to_group("lamp")
+	return m
+
+
+## Keeps upright under a moving hand, with a little swing.
+class Hang extends Node3D:
+	var _tilt := Vector2.ZERO
+	var _vel := Vector2.ZERO
+	var _was := Vector3.INF
+
+	func _process(delta: float) -> void:
+		var at := global_position
+		if _was.is_finite() and delta > 0.0:
+			var push := (at - _was) / delta
+			_vel += (Vector2(-push.x, -push.z) * 0.9 - _tilt * 46.0 - _vel * 3.2) * minf(delta, 0.05)
+			_tilt = (_tilt + _vel * minf(delta, 0.05)).limit_length(0.5)
+		_was = at
+		global_basis = Basis(Vector3.RIGHT, _tilt.y) * Basis(Vector3.BACK, -_tilt.x) * Basis(Vector3.UP, 0.0)

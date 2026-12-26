@@ -1,0 +1,38 @@
+{
+"_about": "Which photo each ground and building surface is made of (tools/surfaces.py). from = a Poly Haven texture (polyhaven.com, CC0), or pbr/<Id> = an ambientCG set already in assets/textures/pbr (CC0). sat = how much of its colour is kept, light = brightness, even = 0..1 how far it is levelled to one tone (so a tint can colour it), rows = how many courses or boards it has: the picture is rolled so that a joint lies on its edge. mend = how many boards it has: their joints are healed, for beams. Order = the layer numbers in terrain.gdshader / island_builder.gd TEX.",
+"ground": [
+ {"is": "sand", "from": "coast_sand_01", "sat": 0.75, "light": 1.42},
+ {"is": "grass", "from": "leafy_grass", "sat": 0.80, "light": 0.98},
+ {"is": "meadow", "from": "forrest_ground_01", "sat": 0.78, "light": 0.92},
+ {"is": "forest floor", "from": "sparse_grass", "sat": 0.62, "light": 1.30},
+ {"is": "gravel", "from": "rocky_trail", "sat": 0.60, "light": 0.95},
+ {"is": "rock", "from": "rock_face_03", "sat": 0.45, "light": 1.05},
+ {"is": "cliff", "from": "marble_cliff_03", "sat": 0.30, "light": 0.86},
+ {"is": "strata", "from": "cliff_side", "sat": 0.30, "light": 1.05},
+ {"is": "moss", "from": "mossy_rock", "sat": 0.75, "light": 1.0},
+ {"is": "earth", "from": "brown_mud_dry", "sat": 0.62, "light": 1.08},
+ {"is": "lava", "from": "pbr/Rock030", "sat": 1.0, "light": 1.0},
+ {"is": "cobbles", "from": "cobblestone_floor_04", "sat": 0.62, "light": 0.92}
+],
+"surface": [
+ {"is": "limewash", "from": "red_plaster_weathered", "sat": 0.10, "light": 1.0, "even": 0.55, "mean": 0.60},
+ {"is": "old limewash", "from": "white_rough_plaster", "sat": 0.35, "light": 1.0, "even": 0.35, "mean": 0.56},
+ {"is": "brick", "from": "medieval_red_brick", "sat": 0.82, "light": 1.04, "rows": 30},
+ {"is": "dressed stone", "from": "rock_face_03", "sat": 0.16, "light": 1.35, "even": 0.5, "mean": 0.45},
+ {"is": "clay tiles", "from": "clay_roof_tiles_02", "sat": 0.62, "light": 0.86},
+ {"is": "slate", "from": "grey_roof_tiles_02", "sat": 0.55, "light": 0.92},
+ {"is": "siding", "from": "weathered_brown_planks", "sat": 0.62, "light": 1.05, "rows": 13},
+ {"is": "planks", "from": "old_planks_02", "sat": 0.80, "light": 1.06},
+ {"is": "beams", "from": "old_planks_02", "sat": 0.85, "light": 0.95, "mend": 7},
+ {"is": "bark", "from": "bark_brown_02", "sat": 0.55, "light": 0.92},
+ {"is": "pine bark", "from": "pine_bark", "sat": 0.60, "light": 1.0},
+ {"is": "cobbles", "from": "cobblestone_floor_04", "sat": 0.62, "light": 0.92},
+ {"is": "thatch", "from": "thatch_roof_angled", "sat": 0.9, "light": 1.45},
+ {"is": "rubble", "from": "stone_wall", "sat": 0.55, "light": 0.88},
+ {"is": "ashlar", "from": "sandstone_blocks_05", "sat": 0.42, "light": 0.84},
+ {"is": "dark rubble", "from": "castle_wall_slates", "sat": 0.50, "light": 0.98},
+ {"is": "shingles", "from": "roof_slates_02", "sat": 0.8, "light": 0.86},
+ {"is": "floorboards", "from": "wood_floor_worn", "sat": 0.42, "light": 0.62},
+ {"is": "canvas", "from": "rough_linen", "sat": 0.05, "light": 1.0, "even": 0.4, "mean": 0.62}
+]
+}

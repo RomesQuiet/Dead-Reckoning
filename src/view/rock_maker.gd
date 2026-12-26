@@ -23,6 +23,10 @@ static func mesh(kind: String, v: int, lod := 0) -> ArrayMesh:
 	var key := kind + str(v) + ("" if lod == 0 else "_lod%d" % lod)
 	if _meshes.has(key):
 		return _meshes[key]
+	var real := _scanned(kind, v, lod)
+	if real:
+		_meshes[key] = real
+		return real
 	var spec: Dictionary = KINDS[kind]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([kind, v, "rock"])
@@ -75,12 +79,64 @@ static func mesh(kind: String, v: int, lod := 0) -> ArrayMesh:
 	return m
 
 
+## The shapes of real boulders (2026-12-25, tools/props: Poly Haven scans), as big as the made ones were, wearing the
+## island's own stone (rock.gdshader), so a rock and the cliff beside it still belong together. turn = stood on end.
+const Props := preload("res://src/view/props.gd")
+const SCANS := {
+	"boulder": ["rock_c", "moss_d", "rock_a", "moss_c", "moss_f"], "slab": ["rock_b", "moss_b", "rock_d", "moss_e"],
+	"shard": ["moss_e", "rock_d", "moss_a", "rock_b"], "pebble": ["rock_e", "rock_a", "moss_c", "rock_d", "rock_c"],
+}
+const TRIANGLES := {"boulder": 1300, "slab": 1100, "shard": 1100, "pebble": 260}
+
+
+## Every rock shape there is, made behind the loading screen (each takes some 10 ms, and one was made whenever a new one came in sight).
+static func warm() -> void:
+	for kind: String in SCANS:
+		for v: int in KINDS[kind].variants:
+			for lod in 2:
+				mesh(kind, v, lod)
+
+
+static func _scanned(kind: String, v: int, lod: int) -> ArrayMesh:
+	var from: Mesh = Props.mesh(SCANS[kind][v % SCANS[kind].size()]) if SCANS.has(kind) else null
+	if from == null or from.get_surface_count() == 0:
+		return null
+	var st := SurfaceTool.new()
+	st.create_from(from, 0)
+	var many: int = TRIANGLES[kind] / (4 if lod > 0 else 1) * 3
+	var thin := st.generate_lod(0.6, many)
+	var a := st.commit_to_arrays()
+	var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var nor: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = thin if thin.size() >= 60 else a[Mesh.ARRAY_INDEX]
+	var turn := Basis(Vector3.BACK, PI / 2.0) if kind == "shard" and from.get_aabb().size.y < from.get_aabb().size.x * 1.1 else Basis()
+	var box := AABB(turn * pos[0], Vector3.ZERO)
+	for p in pos:
+		box = box.expand(turn * p)
+	var squash: Vector3 = KINDS[kind].squash
+	var k := (squash.y * 2.0 / box.size.y) if kind == "shard" else (squash.x * 2.0 / maxf(box.size.x, box.size.z))
+	var out := SurfaceTool.new()
+	out.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tone := posmod(hash([kind, v]), 1000) / 1000.0
+	var map := {}
+	for i in idx:
+		if not map.has(i):
+			map[i] = map.size()
+			var p := turn * pos[i] - Vector3(box.get_center().x, box.position.y + box.size.y * 0.07, box.get_center().z)
+			var up := clampf((p.y / box.size.y) * 1.6 + 0.35, 0.0, 1.0)
+			out.set_color(Color(lerpf(0.55, 1.0, up), tone, 0.0))
+			out.set_normal(turn * nor[i])
+			out.add_vertex(Vector3(p.x, maxf(p.y, 0.0), p.z) * k)
+		out.add_index(map[i])
+	return out.commit()
+
+
 ## A convex collider of the same shape (shared; scale it with the CollisionShape3D's transform).
 static func shape(kind: String, v: int) -> ConvexPolygonShape3D:
 	var key := kind + str(v)
 	if not _shapes.has(key):
 		var s := ConvexPolygonShape3D.new()
-		s.points = mesh(kind, v).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		s.points = mesh(kind, v, 1).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		_shapes[key] = s
 	return _shapes[key]
 

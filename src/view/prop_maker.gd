@@ -11,7 +11,34 @@ static var _meshes := {}
 static var _mats := {}
 
 
+## Kinds we have scanned models of (src/view/props.gd): the made ones stand in only where a file is missing.
+const Props := preload("res://src/view/props.gd")
+const REAL := {"barrel": ["barrel_a", "barrel_b", "barrel_c"], "crate": ["crate_a", "crate_b", "crate_open"], "bucket": ["bucket_a", "tub", "basket_b"], "bench": ["bench"], "cannon": ["cannon"], "chest": ["chest"], "basket": ["basket_a", "basket_open", "basket_b"], "stump": ["stump"], "log": ["log", "log_big"], "ladder": ["ladder"]}
+
+
 static func make(kind: String, seed: int) -> Node3D:
+	if REAL.has(kind):
+		var name: String = REAL[kind][posmod(seed / 3, REAL[kind].size())]
+		if Props.has(name):
+			var it := Props.make(name)
+			it.name = "Model"
+			it.set_meta("prop", name)
+			return it
+	if kind == "lantern" and Props.has("lantern"):  # a post with a real lantern on its arm
+		var post := Node3D.new()
+		post.name = "Model"
+		if not _meshes.has("post"):
+			var pm := Maker.new(1)
+			pm.box("dark", Vector3(0, 1.3, 0), Vector3(0.11, 2.6, 0.11))
+			pm.box("dark", Vector3(0, 0.06, 0), Vector3(0.18, 0.12, 0.18))
+			pm.box("dark", Vector3(0, 2.48, 0.22), Vector3(0.07, 0.07, 0.5))
+			_meshes["post"] = pm.commit()
+		var stick := MeshInstance3D.new()
+		stick.name = "Post"
+		stick.mesh = _meshes["post"]
+		post.add_child(stick)
+		Props.lantern(post, Vector3(0, 2.43, 0.4))
+		return post
 	var v := posmod(seed, 3)
 	var key := kind + str(v)
 	if not _meshes.has(key):
@@ -40,22 +67,27 @@ static func material(what: String) -> ShaderMaterial:
 				m.set_shader_parameter("span", 1.2)
 				m.set_shader_parameter("tint", Color(0.55, 0.45, 0.38))
 				m.set_shader_parameter("tint_amount", 0.6)
+			"stone":  # dressed stone (layer 3)
+				m.set_shader_parameter("layer", 3.0)
+				m.set_shader_parameter("span", 2.4)
+				m.set_shader_parameter("tint", Color("#a8a090"))
+				m.set_shader_parameter("tint_amount", 0.5)
 			"iron":
 				m.set_shader_parameter("tint", Color("#2e2a26"))
 				m.set_shader_parameter("metal", 0.85)
 			"burlap":  # (2026-12-16) sacks: the weave, brown and dull (canvas white read as a plaster jug)
-				m.set_shader_parameter("layer", 0.0)
-				m.set_shader_parameter("span", 0.35)
+				m.set_shader_parameter("layer", 18.0)
+				m.set_shader_parameter("span", 0.3)
 				m.set_shader_parameter("tint", Color(0.55, 0.43, 0.28))
 				m.set_shader_parameter("tint_amount", 1.0)
-			"canvas":  # plaster's weave, tinted like sailcloth (layer 0)
-				m.set_shader_parameter("layer", 0.0)
-				m.set_shader_parameter("span", 0.8)
+			"canvas":  # woven cloth (layer 18), tinted like sailcloth
+				m.set_shader_parameter("layer", 18.0)
+				m.set_shader_parameter("span", 0.6)
 				m.set_shader_parameter("tint", Color(0.82, 0.74, 0.6))
 				m.set_shader_parameter("tint_amount", 0.9)
 			"stripe":
-				m.set_shader_parameter("layer", 0.0)
-				m.set_shader_parameter("span", 0.8)
+				m.set_shader_parameter("layer", 18.0)
+				m.set_shader_parameter("span", 0.6)
 				m.set_shader_parameter("tint", Color(0.62, 0.18, 0.14))
 				m.set_shader_parameter("tint_amount", 0.9)
 			"glass":
@@ -92,6 +124,7 @@ class Maker:
 	## A box (centre, size), turned by `b`.
 	func box(what: String, c: Vector3, size: Vector3, b := Basis()) -> void:
 		var s := _tool(what)
+		s.set_smooth_group(4294967295)  # sharp corners: a plank is not a pillow
 		var h := size / 2.0
 		var corners := []
 		for i in 8:
@@ -104,6 +137,7 @@ class Maker:
 	## A turned shape round the y axis: profile = [[radius, y], ...] bottom to top, `sides` round.
 	func lathe(what: String, c: Vector3, profile: Array, sides: int, cap := true, b := Basis()) -> void:
 		var s := _tool(what)
+		s.set_smooth_group(0 if sides > 9 else 4294967295)  # (an eight-sided basin has corners)
 		for k in profile.size() - 1:
 			for i in sides:
 				var a0 := TAU * i / sides
@@ -169,6 +203,16 @@ class Maker:
 		lathe("burlap", at, prof, 18, true, turn)
 		lathe("dark", at, [[0.068, 0.585], [0.068, 0.615]], 12, false, turn)  # the cord
 
+	func scroll(at := Vector3.ZERO) -> void:  # a rolled chart, tied
+		var lie := Basis(Vector3.BACK, PI / 2.0)
+		lathe("canvas", at + Vector3(0.32, 0.06, 0), [[0.0, 0.0], [0.045, 0.0], [0.05, 0.01], [0.05, 0.63], [0.045, 0.64], [0.0, 0.64]], 14, true, lie)
+		lathe("stripe", at + Vector3(0.32, 0.06, 0), [[0.053, 0.30], [0.053, 0.335]], 14, false, lie)
+
+	func bolt(at := Vector3.ZERO) -> void:  # a bolt of cloth on its board
+		var lie := Basis(Vector3.BACK, PI / 2.0)
+		for k in 2:
+			lathe("stripe" if k == 0 else "canvas", at + Vector3(0.5, 0.13, -0.14 + 0.28 * k), [[0.0, 0.0], [0.11, 0.0], [0.13, 0.03], [0.13, 0.97], [0.11, 1.0], [0.0, 1.0]], 18, true, lie)
+
 	func bucket(at := Vector3.ZERO) -> void:
 		lathe("wood", at, [[0.15, 0.0], [0.19, 0.32]], 12)
 		for y: float in [0.06, 0.26]:
@@ -215,7 +259,5 @@ class Maker:
 		for k in 8:
 			var x := -1.6 + 0.4 * k + 0.2
 			box("canvas" if k % 2 == 0 else "stripe", at + Vector3(x, 2.55, 0.0), Vector3(0.4, 0.03, 2.3), Basis(Vector3.RIGHT, -0.22))
-		for k in 3:  # goods on the counter
-			crate(at + Vector3(-1.0 + k * 1.0, 0.94, 0.6), 0.35 + 0.05 * k)
-		barrel(at + Vector3(1.9, 0.0, 0.5), 0.9)
-		sack(at + Vector3(-1.9, 0.0, 0.6))
+		# (what is for sale: site_style.gd stall)
+		sack(at + Vector3(-1.9, 0.0, -0.35))

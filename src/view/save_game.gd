@@ -21,6 +21,7 @@ var continue_path := ""
 var _chooser: Node = null
 var _fade: CanvasLayer = null
 var data_problems: Array[String] = []
+var pending_look: Dictionary = {}  ## the body, face and clothes chosen for a new game (looks_screen.gd)
 var pending_name := ""  ## the name typed for a new game, picked up by the player when the world is built
 var _message_left: float = 0.0
 var _autosave_left: float = 0.0
@@ -105,6 +106,7 @@ func _ready() -> void:
 ## Fresh world for "New game" (autoloads keep state between scenes).
 func new_game() -> void:
 	pending_name = ""
+	pending_look = {}
 	World.reset()
 	World.world_seed = randi_range(1, 999999999)  # every new game is a new world (tests use data/world.json's seed)
 	Quests.state.clear()
@@ -235,6 +237,7 @@ func save_game(path: String = "") -> String:
 		"world_builder": WorldGen.BUILDER}
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
+		gen.finish_live()  # (the world's last heartbeat, if it is still being worked through)
 		data.ledger = gen.ledger_state()
 		data.politics = gen.politics_state()
 		data.population = gen.population_state()
@@ -333,6 +336,8 @@ func load_game(path: String = "") -> String:
 		player.load_state(data.player)
 		if not same_world:
 			player._respawn()  # (where you stood may be sea or rock now)
+	if gen and gen.population and DisplayServer.get_name() != "headless":
+		gen.population.Tidy()  # (while the screen is still up)
 	Loading.done()
 	if not same_world:
 		return tr("Loaded from an older version: the world was rebuilt. You keep yourself (coins, bag, skills, name), back at the start.")

@@ -72,6 +72,22 @@ static func line(npc: Node, kind: String) -> String:
 	return out.replace("{time_of_day}", TranslationServer.translate(time))
 
 
+## What two people say to each other in passing (you overhear it): their island's news, talk about you if they have heard
+## of you and you are close, else the day, the sea, the work. A list of lines, taken in turn.
+static func exchange(npc: Node, you_are_close: bool) -> Array:
+	var kind := "chat"
+	var r := randf()
+	if you_are_close and r < 0.35:
+		var heard := standing(npc)
+		if heard != "" and lines().has("whisper_" + heard.trim_prefix("rep_")):
+			kind = "whisper_" + heard.trim_prefix("rep_")
+	elif r > 0.72:
+		var told := news(npc)
+		if told != "":
+			return [told] + Array(_t(Chatter.pick(pool("chat_reply"), context(npc), randf())).split("|"))
+	return Array(_t(Chatter.pick(pool(kind), context(npc), randf())).split("|"))
+
+
 ## "{hello}", "{again}", "{friend}", "{cold}", "{farewell}" in a dialogue text become a line that fits.
 static func fill_chatter(text: String, npc: Node) -> String:
 	for kind: String in ["hello", "again", "friend", "cold", "farewell"]:

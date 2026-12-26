@@ -9,7 +9,7 @@ const Facade := preload("res://src/view/facade.gd")
 
 const TRIM := "#5c3a1e"
 const STONE := "#7d7466"
-const SHUTTERS := ["#3f6b5a", "#7a3b32", "#3d5575", "#6b4423", "#8a6a42"]
+const SHUTTERS := ["#556b5c", "#7a4a40", "#4d6075", "#6b5038", "#857052"]
 
 
 static func _roll(p: Dictionary, what: String, n: int) -> int:
@@ -19,15 +19,49 @@ static func _roll(p: Dictionary, what: String, n: int) -> int:
 ## What the walls are made of (island_builder TEX): flat-roofed (dry) cultures plaster, the rest a mix of plaster,
 ## painted plaster, brick, stone and boarding. Picked from the name, like everything else here.
 static func wall_tex(p: Dictionary) -> String:
-	if p.get("roof_style", "pitched") == "flat":
-		return "Plaster" if _roll(p, "wall", 3) > 0 else "PaintedPlaster"
 	var r := _roll(p, "wall", 20)
-	return "Plaster" if r < 8 else ("PaintedPlaster" if r < 11 else ("Brick" if r < 15 else ("Stone" if r < 18 else "Siding")))
+	for kind: Array in WALLS_OF.get(culture(p), WALLS_OF.harbour):
+		r -= int(kind[1])
+		if r < 0:
+			return kind[0]
+	return "Plaster"
+
+
+## What each island culture builds with (docs/STYLE.md): [wall, how many of 20].
+const WALLS_OF := {
+	"harbour": [["Plaster", 7], ["PaintedPlaster", 4], ["Brick", 5], ["Rubble", 3], ["Siding", 1]],
+	"whitewash": [["Plaster", 13], ["PaintedPlaster", 7]],
+	"thatch": [["Plaster", 9], ["PaintedPlaster", 6], ["Siding", 5]],
+	"northern": [["Siding", 12], ["Rubble", 5], ["Plaster", 3]],
+	"adobe": [["Plaster", 16], ["PaintedPlaster", 4]],
+	"blackstone": [["DarkRubble", 10], ["Ashlar", 4], ["Plaster", 6]],
+}
+static var _cultures := {}
+
+
+## The culture that built this house: its wall colour says so (every culture has its own palette).
+static func culture(p: Dictionary) -> String:
+	if _cultures.is_empty():
+		var all: Dictionary = preload("res://src/sim/data.gd").load_json("res://data/worldgen.json").cultures
+		for c: String in all:
+			if all[c] is Dictionary:
+				for w: String in all[c].walls:
+					_cultures[w] = c
+	return _cultures.get(String(p.get("color", "")), "harbour")
 
 
 ## Clay tiles or slate.
 static func roof_tex(p: Dictionary) -> String:
-	return "Tiles" if _roll(p, "rooftex", 5) < 3 else "Slate"
+	match culture(p):
+		"thatch":
+			return "Thatch"
+		"northern":
+			return "Shingles" if _roll(p, "rooftex", 5) < 4 else "Slate"
+		"blackstone":
+			return "Slate" if _roll(p, "rooftex", 5) < 2 else "Tiles"
+		"adobe", "whitewash":
+			return "Tiles"
+	return ["Tiles", "Tiles", "Slate", "Shingles", "Tiles"][_roll(p, "rooftex", 5)]
 
 
 ## "flat" (the culture's own), "hip" (four slopes) or "gable", with the ridge along or across the street.
@@ -192,7 +226,7 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 	for side in [-1.0, 1.0]:
 		var tilt: float = -side * atan2(run.y, -run.x)  # up toward the ridge from either side
 		var mid := Vector3(side * (eave.x + ridge.x) / 2.0, (eave.y + ridge.y) / 2.0, 0)
-		b_slab(b, roof, Vector3(run.length(), 0.16, long * 2.0 + over * 1.6), mid, tilt, p.roof, roof_tex(p))
+		b_slab(b, roof, Vector3(run.length(), thick(p), long * 2.0 + over * 1.6), mid + Vector3(0, (thick(p) - 0.16) * 0.4, 0), tilt, p.roof, roof_tex(p))
 		var bas := Basis(Vector3.BACK, tilt)  # (its +x runs down the slope on the right-hand side: turned so +x goes up)
 		if side > 0.0:
 			bas = bas * Basis(Vector3.UP, PI)
@@ -205,6 +239,17 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 		if rise > 2.2:
 			b._box(roof, Vector3(0.7, 0.6, 0.08), Vector3(0, rise * 0.35, z * (long + 0.03)), "#2e2a26", false)
 			b._box(roof, Vector3(0.9, 0.1, 0.16), Vector3(0, rise * 0.35 - 0.35, z * (long + 0.05)), TRIM, false)
+
+
+## A small window on a turret or a dormer (the walls' own are facade.gd's): glass in a wooden frame, a bar each way, a
+## stone sill. `xf`: its middle on the wall, looking along +z.
+static func little_window(b: Node3D, parent: Node3D, xf: Transform3D, w: float, h: float) -> void:
+	for bit: Array in [[Vector3(w, h, 0.02), Vector3(0, 0, 0.0), "#2a3038", "Glass"], [Vector3(0.07, h + 0.12, 0.09), Vector3(-w / 2.0 - 0.03, 0, 0.02), TRIM, "Wood"], [Vector3(0.07, h + 0.12, 0.09), Vector3(w / 2.0 + 0.03, 0, 0.02), TRIM, "Wood"],
+			[Vector3(w + 0.13, 0.08, 0.1), Vector3(0, h / 2.0 + 0.04, 0.02), TRIM, "Wood"], [Vector3(w + 0.26, 0.09, 0.17), Vector3(0, -h / 2.0 - 0.05, 0.05), STONE, "Stone"],
+			[Vector3(0.03, h, 0.03), Vector3(0, 0, 0.02), TRIM, "Wood"], [Vector3(w, 0.03, 0.03), Vector3(0, h * 0.12, 0.02), TRIM, "Wood"]]:
+		var box := BoxMesh.new()
+		box.size = bit[0]
+		_slab(b, parent, box, xf * Transform3D(Basis(), bit[1]), bit[2], bit[3])
 
 
 static func b_slab(b: Node3D, parent: Node3D, size: Vector3, at: Vector3, tilt: float, color: String, tex: String) -> void:
@@ -368,10 +413,17 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 		for k in 8:
 			cone.append(at + Vector3(cos(k * TAU / 8.0) * (r + 0.25), y1, sin(k * TAU / 8.0) * (r + 0.25)))
 		_solid_points(top, cone)
-		for k in 3:  # slit windows round it
-			var a := float(k) * TAU / 3.0 + (0.0 if side > 0.0 else PI)
-			var w := Vector3(sin(a), 0, cos(a))
-			b._box(top, (Basis(Vector3.UP, a) * Vector3(0.28, 0.9, 0.06)).abs(), at + w * (r + 0.01) + Vector3(0, y0 + 1.6, 0), "#2a3038", false, "Glass")
+		for floor_up in range(1, floors):  # tall narrow windows round it, on every floor it passes
+			for k in 3:
+				var a := (float(k) - 1.0) * 1.15 + side * 0.55
+				var w := Basis(Vector3.UP, a)
+				little_window(b, top, Transform3D(w, at + w * Vector3(0, float(floor_up) * float(b.FLOOR_H) + 1.55, r)), 0.42, 1.15)
+		var band := CylinderMesh.new()  # a moulding under its roof
+		band.top_radius = r + 0.12
+		band.bottom_radius = r + 0.02
+		band.height = 0.22
+		band.radial_segments = 14
+		b._mesh(top, band, at + Vector3(0, y1 - 0.1, 0), STONE, "Stone")
 	# a bay window over the door on the first upper floor
 	if floors >= 2 and not balcony and _roll(p, "oriel", 2) == 0:
 		var storey: Node3D = body.get_node_or_null("Storey1")
@@ -406,7 +458,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 		var face := PrismMesh.new()  # its wall-coloured end
 		face.size = Vector3(w, rise * 0.92, 0.12)
 		b._mesh(top, face, Vector3(0, size.y + rise * 0.46, half.z + 0.02), p.color, wall)
-		b._box(top, Vector3(0.7, 0.8, 0.06), Vector3(0, size.y + rise * 0.3, half.z + 0.1), "#2a3038", false, "Glass")
+		little_window(b, top, Transform3D(Basis(), Vector3(0, size.y + rise * 0.32, half.z + 0.08)), 0.7, 0.85)
 		_solid_prism(top, Vector3(0, size.y + rise / 2.0, half.z / 2.0 + 0.3), Basis(), Vector3(w + 0.6, rise, half.z + 0.6))
 	# dormers: little windowed gables poking out of a gable roof's slopes
 	elif roof_kind(p) == "gable" and _roll(p, "dormer", 3) == 0:
@@ -420,7 +472,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 			var c := turn * Vector3(x, 0, 0) + Vector3(0, base + 0.45, 0)
 			var out := turn * Vector3(s, 0, 0)
 			b._box(top, (turn * Vector3(1.2, 1.0, 1.3)).abs(), c, p.color, false, wall)
-			b._box(top, (turn * Vector3(0.06, 0.7, 0.8)).abs(), c + out * 0.62 + Vector3(0, 0.05, 0), "#2a3038", false, "Glass")
+			little_window(b, top, Transform3D(turn * Basis(Vector3.UP, s * PI / 2.0), c + out * 0.6 + Vector3(0, 0.05, 0)), 0.72, 0.7)
 			var cap := PrismMesh.new()
 			cap.size = Vector3(1.6, 0.6, 1.4)
 			var mi := MeshInstance3D.new()
@@ -482,6 +534,8 @@ const TILE_RANGE := 40.0
 const COURSE := 0.34
 const BARREL := 0.26
 static var _tile_faces := {}
+## How much of the picture one course covers (its columns, its rows): tools/surfaces.json.
+const TILE_UV := {"Tiles": Vector2(0.34 / (0.26 * 23.0), 1.0 / 14.0), "Slate": Vector2(1.0 / 11.0, 1.0 / 11.0), "Shingles": Vector2(1.0 / 13.0, 1.0 / 13.0)}
 
 
 static func tile_face(run: float, w0: float, w1: float, barrel: bool) -> ArrayMesh:
@@ -521,6 +575,7 @@ static func tile_face(run: float, w0: float, w1: float, barrel: bool) -> ArrayMe
 					var p1 := Vector3(0, sin(a1) * r, cos(a1) * r)
 					_tq(st, Vector3(x0, lip, z) + p0, Vector3(x0, lip, z) + p1, Vector3(x1, 0.0, z) + p1, Vector3(x1, 0.0, z) + p0)
 					st.set_normal(Vector3(-1, 0, 0))
+					st.set_uv(Vector2(z, -x0) / COURSE)
 					st.add_vertex(Vector3(x0, lip, z))  # the open end you see from below the eave
 					st.add_vertex(Vector3(x0, lip, z) + p1)
 					st.add_vertex(Vector3(x0, lip, z) + p0)
@@ -538,16 +593,24 @@ static func _tq(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3)
 		n = -n
 	st.set_normal(n)
 	for v: Vector3 in [a, c, b, a, d, c]:
+		st.set_uv(Vector2(v.z, -v.x - v.y) / COURSE)  # (counted in tiles: the picture's own tiles lie on these)
 		st.add_vertex(v)
+
+
+## Thatch lies a foot thick and has no tiles.
+static func thick(p: Dictionary) -> float:
+	return 0.36 if roof_tex(p) == "Thatch" else 0.16
 
 
 ## Puts a tiled face on a roof slope (named, so the house's box merging leaves it alone); the slab stays under it.
 static func _tiles_over(b: Node3D, parent: Node3D, mesh: ArrayMesh, xf: Transform3D, p: Dictionary) -> void:
+	if roof_tex(p) == "Thatch":
+		return
 	var mi := MeshInstance3D.new()
 	mi.name = "Tiles%d" % parent.get_child_count()  # (unique: a repeated name becomes an "@" name, and those get merged)
 	mi.mesh = mesh
 	mi.transform = xf
-	mi.material_override = b._material(p.roof, roof_tex(p))
+	mi.material_override = b._material(p.roof, roof_tex(p), false, TILE_UV.get(roof_tex(p), Vector2.ZERO))
 	mi.visibility_range_end = TILE_RANGE
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (the slab under it casts the roof's shadow)
 	parent.add_child(mi)

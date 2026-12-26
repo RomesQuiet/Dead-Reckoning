@@ -260,7 +260,7 @@ func run() -> void:
 		npc.velocity = Vector3.ZERO
 		await wait(150)
 		Waves.locked_state = -1.0
-		check(absf(npc.global_position.y - (Terrain.WATER_LEVEL - 1.3)) < 0.15 and npc.swimming and npc._model.position.y > 0.8, "a character in deep water floats too, swimming (feet %.2f, body lifted %.2f)" % [npc.global_position.y, npc._model.position.y])
+		check(absf(npc.global_position.y - (Terrain.WATER_LEVEL - 1.3)) < 0.15 and npc.swimming and npc._rig != null and npc._rig.playing().contains("swim"), "a character in deep water floats too, swimming (feet %.2f, %s)" % [npc.global_position.y, npc._rig.playing() if npc._rig else "no body"])
 
 	# 6. The map draws a visited island's real coastline (not a circle), with its rivers and lakes.
 	var map: Control = root.find_child("MapScreen", true, false)

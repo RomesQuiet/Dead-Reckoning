@@ -1,5 +1,5 @@
 {
-	"_about": "Everything people say that isn't story: picked by src/sim/chatter.gd. A line is a string or {t, role?, trait? (high), low?, time?, weather?}. {time_of_day} is filled in. Add as many as you like.",
+	"_about": "Everything people say that isn't story: picked by src/sim/chatter.gd. A line is a string or {t, role?, trait? (high), low?, time?, weather?}. {time_of_day} is filled in. Add as many as you like. chat / chat_reply / whisper_*: two people talking, overheard; each says a line in turn, split by |.",
 
 	"hello": [
 		"Don't think I've seen you around here.", "A new face. We don't get many.", "Hello there.", "Good {time_of_day}.",
@@ -217,6 +217,53 @@
 		{"t": "Got room aboard for one more?", "trait": "curiosity"}, {"t": "Brother of the coast! Drinks are on you.", "role": "pirate"}
 	],
 	"rep_unknown": ["Can't say I've heard your name.", "Nobody's told me a thing about you.", "Should I have? You're new to me."],
+
+	"approached": [
+		"Yes?", "Can I help you?", "Something you need?", "You're standing in my light.", "Well? Out with it.", "Lost, are you?", "Do I know you?", "What is it?",
+		{"t": "Speak up, friend. I don't bite.", "trait": "kindness"}, {"t": "Look your fill. It costs nothing.", "trait": "humor"}, {"t": "What are you looking at?", "trait": "aggression"},
+		{"t": "I'm working. Talk while I work, if you must.", "low": "patience"}, {"t": "State your business.", "role": "soldier"}, {"t": "Buying, or just breathing on my goods?", "role": "trader"}
+	],
+	"shoved": [
+		"Oi! Watch it!", "Mind yourself!", "Careful!", "Look where you're going!", "Hey!", "Easy there!",
+		{"t": "Do that again and we'll have words.", "trait": "aggression"}, {"t": "No harm done. Slow down, though.", "trait": "kindness"}, {"t": "Sorry! Sorry.", "low": "bravery"}
+	],
+	"startled": [
+		"What was that?!", "A shot! Did you hear it?", "Get down!", "Who's shooting?", "Heaven help us!",
+		{"t": "Powder. That was powder.", "role": "soldier"}, {"t": "Not again.", "trait": "patience"}, {"t": "Is anybody hurt?", "trait": "kindness"}
+	],
+	"blade": [
+		"Put that away!", "Steady with that...", "No need for steel.", "I want no part of this.", "Whoa. Easy now.",
+		{"t": "Sheathe it. Now.", "role": "soldier"}, {"t": "You'd best know how to use that.", "trait": "bravery"}, {"t": "Please! I've got nothing!", "low": "bravery"}
+	],
+	"chat": [
+		"Did you sleep?|With that wind? No.", "How's the leg?|Tells me it'll rain.|It always says that.", "You still owe me for the rope.|I said Friday.|You said that last Friday.",
+		"My boy wants to go to sea.|They all do.|And half come back.", "I saw your brother.|What did he want?|Money.|Course he did.", "That roof won't last the winter.|It lasted the last one.|Barely.",
+		"They've raised the harbour dues again.|Who has?|Who do you think?", "Have you eaten?|Bread. Some of it was even soft.", "The well tastes of iron.|It always tastes of iron.|More than usual.",
+		"She sings well, that one.|She sings loud.|That too.", "I found the knife.|Where was it?|In my own pocket.", "Is it true about the lighthouse?|Which part?|The part with the ghost.|No.",
+		"If the baker asks, you never saw me.|What did you do?|Nothing. Yet.", "I'd leave, if I had a boat.|You've had two boats.|And look where they got me.", "You're quiet today.|I'm thinking.|Careful with that.",
+		"My back's gone.|Your back's been gone for years.|This time it means it.", "Somebody's been at my chickens.|A fox?|A fox with boots on.", "He says he fought a shark.|Did he win?|Ask the shark.",
+		"What's the news from the mainland?|Older than this fish.", "They're building a new pier.|With what money?|Ours.", "I had a dream about the sea.|What did it say?|That I should've been a farmer.",
+		"You've mended that coat again.|There's more thread than coat by now.", "Shall we say sundown?|Sundown, then. Bring the cards.", "He's marrying her.|Him?|Her idea.|Poor man.",
+		"I heard a ship go by in the night.|No lights?|Not a one.|Then you heard nothing.", "The children broke the shutter.|Whose?|Yours.|Ah.",
+		{"t": "Rain in my collar, rain in my boots.|Rain in the soup.|You had soup?", "weather": "rain"}, {"t": "This'll wash the streets, at least.|It'll wash the streets into my cellar.", "weather": "rain"},
+		{"t": "I don't like that sky.|Nobody likes that sky.", "weather": "overcast"}, {"t": "Tie down what you want to keep.|And the rest?|Say goodbye to it.", "weather": "overcast"},
+		{"t": "Can't see my own hand.|You're not missing much.", "weather": "mist"}, {"t": "Early for you.|I never went to bed.", "time": "morning"}, {"t": "Morning.|Is it?|Look up.", "time": "morning"},
+		{"t": "One more, then home.|You said that one ago.", "time": "evening"}, {"t": "Quiet night.|Don't say that.|Why?|It hears you.", "time": "night"}, {"t": "You shouldn't be out this late.|Neither should you.", "time": "night"},
+		{"t": "Anything biting?|Only the gulls.", "role": "fisher"}, {"t": "Good haul?|Good enough to complain about.", "role": "fisher"}, {"t": "What do you want for the barrel?|Twice what you'll offer.|Then we understand each other.", "role": "trader"},
+		{"t": "Business?|Slow. You?|Slower.", "role": "trader"}, {"t": "The ground's like stone.|Then plant stones.", "role": "farmer"}, {"t": "Seen anything?|A drunk and a dog.|Which one gave you trouble?", "role": "soldier"},
+		{"t": "Relief's late.|Relief's always late.", "role": "soldier"}, {"t": "That's a fine oak you brought down.|It put up a fight.", "role": "woodcutter"}, {"t": "You've got black in your ears.|That's to keep the noise out.", "role": "miner"},
+		{"t": "Is that the blue you promised?|It's blue in the sun.|There is no sun.", "role": "weaver"}, {"t": "And then I said: that's not my parrot!|Ha! You tell it better each time.", "trait": "humor"},
+		{"t": "I counted three black cats.|One cat. Three times.|That's worse.", "trait": "superstition"}, {"t": "I'll own that warehouse one day.|You don't own that hat.", "trait": "ambition"}
+	],
+	"chat_reply": [
+		"Who told you that?|Everyone's saying it.", "Is that so?", "Doesn't surprise me.|Nothing surprises you.", "Well, well.", "Somebody should do something.|Somebody always should.", "Keep your voice down.", "I'd not repeat that.|You just did.",
+		"That's bad.|It could be worse.|It usually gets there.", "Ha. Serves them right.", "And what happens now?|We wait. Like always."
+	],
+	"whisper_wanted": ["Don't look now...|I looked.|That's the face on the notice.", "Is that who I think it is?|Say nothing. Keep walking.", "There's money on that head.|And who's going to collect it? You?"],
+	"whisper_good": ["That's the one I told you about.|Looks shorter than in the story.", "They did right by the people over there.|About time someone did."],
+	"whisper_bad": ["Lock your door tonight.|Because of that one?|Because of that one.", "I know that face.|From where?|From nothing good."],
+	"whisper_navy": ["Straighten up. Marine.|I haven't done anything.|Then look like it."],
+	"whisper_pirate": ["Pirate.|How can you tell?|The walk. And the flag.", "Hide the good bottles.|Already done."],
 
 	"job_fisher": ["I fish. When the sea lets me.", "Nets, lines, and a great deal of waiting."],
 	"job_trader": ["I buy cheap and sell dear. Don't tell anyone.", "Trade. Whatever floats in, I can find a buyer."],

@@ -1,0 +1,4 @@
+Photo-scanned props, rocks and plants (assets/models/props, assets/textures/props, the leaf, grass and flower pictures and
+the ground_* / surface_* arrays in assets/textures/baked): Poly Haven, https://polyhaven.com, CC0 1.0: free for any use,
+also in a game that is sold, no credit needed (we credit Poly Haven anyway). Which scan became which prop:
+tools/props/list.json; which photo became which ground or wall: tools/surfaces.json.

@@ -120,9 +120,14 @@ func height(x: float, z: float) -> float:
 const HEIGHT_GRID := 0.6
 const HEIGHT_CACHE_MAX := 600000  ## corners remembered before the store is emptied (~60 MB at most)
 var _hcache := {}
+var known := Callable()  ## (x, z) -> the height where the ground is already laid, or NAN (terrain_view.gd: it has the near chunks worked out)
 
 
 func height_fast(x: float, z: float) -> float:
+	if known.is_valid():
+		var h: float = known.call(x, z)
+		if not is_nan(h):
+			return h
 	var gx := x / HEIGHT_GRID
 	var gz := z / HEIGHT_GRID
 	var ix := floori(gx)

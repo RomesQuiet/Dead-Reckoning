@@ -38,6 +38,17 @@ static func line_clear(a: Vector2, b: Vector2, blocked: Callable) -> bool:
 	return cs[0].LineClear(a, b, cs[1])
 
 
+## The same two, reading what is known of the ground from a walk map (src/sim/walk_map.gd) and asking `blocked` only for the rest.
+static func line_clear_on(map: RefCounted, a: Vector2, b: Vector2, blocked: Callable, now: float) -> bool:
+	var cs := _cs(blocked)
+	return map.store.LineClear(a, b, cs[1], now)
+
+
+static func find_on(map: RefCounted, start: Vector2, goal: Vector2, blocked: Callable, now: float) -> PackedVector2Array:
+	var cs := _cs(blocked)
+	return PackedVector2Array(map.store.Find(start, goal, cs[1], now))
+
+
 ## Waypoints from `start` to `goal` (without start), around whatever `blocked` says is solid. If the goal itself is
 ## blocked or unreachable the route ends at the closest point that could be reached. Empty = already there.
 static func find(start: Vector2, goal: Vector2, blocked: Callable) -> PackedVector2Array:

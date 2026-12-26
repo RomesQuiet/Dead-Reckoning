@@ -16,7 +16,8 @@ const MOOR_RANGE := 6.0  ## get off the boat this close to a dock = moor there
 const Rig := preload("res://src/view/rig.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const IslandBuilder := preload("res://src/view/island_builder.gd")
-const MODEL := "res://assets/models/quaternius/outfits/Male_Ranger.gltf"  ## real proportions (developer 2026-12-03: as realistic as we can)
+const Looks := preload("res://src/view/people/looks.gd")
+var appearance: Dictionary = Looks.yours()  ## your body, face and clothes (src/view/people/looks.gd), saved; the character screen changes it
 const PUNCH_ANIMS := ["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Punch_B", "Unarmed_Melee_Attack_Kick"]
 const STEPS := ["footstep00", "footstep01", "footstep02", "footstep03"]
 const Social := preload("res://src/sim/social.gd")
@@ -35,7 +36,7 @@ const BOUNTY_PER_REPUTATION := 5000.0  ## coins on your head per reputation poin
 @export var swim_sprint_speed: float = 3.8  ## front crawl (sprint)
 const SWIM_DEPTH := 1.3  ## feet this far under the water's surface = swimming (chest deep): you float there
 const SWIM_ACCEL := 3.5  ## how fast you change speed swimming (m/s a second; on land: acceleration)
-const SWIM_LIFT := 1.2  ## the swim animations lie the body flat (back at ~0.7 m over the feet): lift the model so the back is just under the surface, head out
+const SWIM_LIFT := 0.05  ## the swimming clips lie at the height of a standing person's head: with the feet SWIM_DEPTH down, the head dips and rises at the surface
 var swimming := false  ## in deep water (sea, lake or river): floating, no fighting
 var _kick_left := 0.0  ## a jump from the water: gravity, not floating, for a moment (climb out onto the shore)
 ## Swimming tires you; under water you hold your breath (developer 2026-12-04: stamina, drowning, diving).
@@ -137,7 +138,6 @@ var voyages: Array = []  ## people away selling your cargo (src/view/deeds.gd), 
 var word: Dictionary = Word.empty()  ## your deeds as they spread from island to island (src/sim/word.gd), saved
 var pirate_fame := 0.0  ## navy bounty already added for your pirate rank (data/factions.json "pirate_bounty")
 const Order := preload("res://src/sim/order.gd")
-const BodyLife := preload("res://src/view/body_life.gd")
 var trained := 0.0  ## ADR-005: power learned by beating strong foes (Order.training)
 var marine_post := ""  ## your Marine post from Lieutenant up ("" = none yet: the order gives it when a post falls free)
 var pirate_crew := -1  ## the world-order crew you sail with (-1 = none): its ships don't attack you
@@ -176,9 +176,12 @@ var _step_left: float = 0.0
 
 func _ready() -> void:
 	player_name = PirateName.clean(SaveGame.pending_name)
+	if not SaveGame.pending_look.is_empty():
+		appearance = Looks.from_save(SaveGame.pending_look)
 	floor_max_angle = Slope.max_walk_rad()
 	health = Health.new(max_health)
-	_rig = Rig.attach(_model, MODEL)
+	_rig = Rig.attach(_model, appearance)
+	_rig.body.TurnOnSpot(false)  # (you turn when you say so)
 	mouse_sensitivity = Settings.values.mouse_sensitivity
 	# Stop the camera arm from bumping into the player's own body.
 	_spring_arm.add_excluded_object(get_rid())
@@ -256,10 +259,10 @@ func _slot_pressed(event: InputEvent) -> int:
 
 ## What's in your hand shows on your body.
 func _show_held() -> void:
-	var look: String = str(held().get("look", "")) if _boat == null and not swimming else ""
-	if look != _held_look:
-		_held_look = look
-		Weapons.hold(_model, look)
+	var now: String = str(held().get("look", "")) if _boat == null and not swimming else ""
+	if now != _held_look:
+		_held_look = now
+		Weapons.hold(_rig, now)
 
 
 ## A pistol ball goes where the dot in the middle of the screen is. On the head = a head shot (much harder; it kills
@@ -280,6 +283,7 @@ func _try_shoot(gun: Dictionary) -> void:
 	Trade.take(bag, "shot")
 	reload_left = float(gun.reload) * fight.reload_mult()
 	_attack_recent_left = 0.6
+	preload("res://src/view/people/attention.gd").alarm(get_tree(), "shot", global_position, 60.0, self)
 	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
 	var middle := get_viewport().get_visible_rect().size / 2.0
 	var from := cam.project_ray_origin(middle)
@@ -473,7 +477,8 @@ func _on_deck(delta: float) -> void:
 	if dir.length() > 0.1:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-turn_speed * delta))
 	if _rig:
-		_rig.loop("Walking_A" if dir.length() > 0.1 else "Unarmed_Idle")
+		_rig.move(dir * DECK_SPEED, _model.global_rotation.y)
+		_rig.loop("Unarmed_Idle")
 	_show_aim()
 	if Input.is_action_just_pressed("attack") and not _boat.deck.gun_near(position).is_empty():
 		Naval.gun_fire(self, _boat.deck.gun_near(position))
@@ -560,7 +565,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			_show_aim()
 			if _rig:
-				_rig.loop("Unarmed_Idle")  # stands at the helm (sitting sank the hips through the deck)
+				_rig.move(Vector3.ZERO, _model.global_rotation.y)
+				_rig.loop("helm")  # stands at the wheel
 			if Input.is_action_just_pressed("attack"):
 				order_broadside()
 			elif Input.is_action_just_pressed("jump"):
@@ -682,8 +688,11 @@ func _physics_process(delta: float) -> void:
 			grip = SWIM_ACCEL  # the water holds you back: you glide, and a stroke takes a moment to get going
 		elif in_water:
 			grip = acceleration * lerpf(1.0, 0.35, clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0))
-		velocity.x = move_toward(velocity.x, direction.x * speed, grip * delta)
-		velocity.z = move_toward(velocity.z, direction.z * speed, grip * delta)
+		# Along the way you go, not each axis by itself: that made the first step askew, and with a wall at your back it
+		# went into the wall and held you there.
+		var along := Vector2(velocity.x, velocity.z).move_toward(Vector2(direction.x, direction.z) * speed, grip * delta)
+		velocity.x = along.x
+		velocity.z = along.y
 
 	if direction.length_squared() > 0.01:
 		_face(direction, turn_speed * delta)
@@ -850,9 +859,9 @@ static func sea_depth(at: Vector3) -> float:
 		return clampf(WATER_LEVEL - gen.terrain.terrain.height_fast(at.x, at.z), 0.0, 60.0)
 	return 60.0
 
-var _life := BodyLife.new("Player")
 var _grounded := true
 var _fall := 0.0  ## how fast you were coming down last frame
+var _breathless := 0.0  ## 0..1, from running and fighting
 
 
 ## Pose + footsteps from what the body is doing (looks only).
@@ -865,23 +874,22 @@ func _animate(delta: float) -> void:
 	if not _rig:
 		return
 	_model.position.y = move_toward(_model.position.y, SWIM_LIFT if swimming else 0.0, delta * 3.0)
+	_rig.move(velocity, _model.global_rotation.y, swimming or not is_on_floor())
+	var kind := str(held().get("kind", ""))
+	var tense := _attack_recent_left > 0.0 or blocking or not get_tree().get_nodes_in_group("enemy").is_empty()
+	_breathless = clampf(_breathless + ((0.22 if speed > walk_speed + 1.0 else -0.12) + (0.5 if _attack_recent_left > 0.0 else 0.0)) * delta, 0.0, 1.0)
+	_rig.manner("", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind)
+	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else "")
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
-	elif blocking:
-		_rig.loop("Blocking")
 	elif not is_on_floor():
 		if _grounded and velocity.y > 0.5:
 			_rig.once("Jump_Start", 0.35)
 		_rig.loop("Jump_Idle")
-	elif speed > 0.5:
-		if not _grounded and _fall > 6.0:
-			_rig.once("Jump_Land", 0.3)
-		var gait: Array = _life.gait(speed, false)
-		_rig.loop(gait[0], gait[1])
 	else:
-		if not _grounded and _fall > 3.0:
-			_rig.once("Jump_Land", 0.55)
-		_rig.loop("Pistol_Idle" if held().get("kind") == "gun" else "Unarmed_Idle")
+		if not _grounded and _fall > (6.0 if speed > 0.5 else 3.0):
+			_rig.once("Jump_Land", 0.3 if speed > 0.5 else 0.55)
+		_rig.loop("Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
 	_grounded = is_on_floor() or swimming
 	_fall = 0.0 if _grounded else maxf(-velocity.y, 0.0)
 
@@ -945,6 +953,8 @@ func blade_damage() -> float:
 ## One blow at everyone within `reach` in front of you (arc_dot -1 = all round). `style` is the mastery it
 ## trains and is paid by. True if it landed on anyone (a parry is not a landing).
 func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_break: bool, style: String, anim: String, seconds: float = 0.5, heavy: bool = false) -> bool:
+	if _attack_recent_left <= 0.0 and held().get("kind") == "weapon":  # steel out of nowhere: people near you see it
+		preload("res://src/view/people/attention.gd").alarm(get_tree(), "blade", global_position, 7.0, self)
 	_attack_recent_left = 0.6
 	var forward := -_model.global_basis.z
 	var total := damage * Progression.damage_mult(stats) * fight.damage_mult(style)
@@ -1546,7 +1556,7 @@ var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, st
 
 
 func save_state() -> Dictionary:
-	return {"save_ships": 2, "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
+	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
 		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
@@ -1557,6 +1567,14 @@ func save_state() -> Dictionary:
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
 		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate()}
+
+
+## A new look, there and then (the character screen).
+func change_appearance(look: Dictionary) -> void:
+	appearance = look.duplicate(true)
+	if _rig:
+		_rig.dress(appearance)
+		_held_look = "?"  # (back into the new hand)
 
 
 ## Flags on the map. Adding one makes it your waypoint; the oldest goes when there are too many.
@@ -1588,6 +1606,7 @@ func load_state(data: Dictionary) -> void:
 	grabbed_by = null
 	knocked_down_left = 0.0
 	health.invulnerable = false
+	change_appearance(Looks.from_save(data.get("appearance")))  # (an older save: the usual newcomer)
 	coins = maxi(int(Save.number(data.get("coins"), 0)), 0)
 	xp = maxi(int(Save.number(data.get("xp"), 0)), 0)
 	points = maxi(int(Save.number(data.get("points"), 0)), 0)

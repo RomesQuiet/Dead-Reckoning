@@ -46,7 +46,7 @@ func _process(delta: float) -> void:
 		for i in _near.size():
 			_want[i] = 0.0
 			for p: Variant in _people:
-				if is_instance_valid(p) and p.global_position.distance_squared_to(_mids[i]) < REACH * REACH:
+				if is_instance_valid(p) and p.is_inside_tree() and p.global_position.distance_squared_to(_mids[i]) < REACH * REACH:
 					_want[i] = OPEN
 					break
 	for i in _near.size():

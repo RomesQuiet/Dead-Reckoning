@@ -186,17 +186,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 func _chest(at: Vector3, key: String) -> Node3D:
 	var chest := Node3D.new()
 	chest.name = "Treasure"
-	for part: Array in [[Vector3(0.9, 0.45, 0.55), 0.2, "#5c3a1e"], [Vector3(0.94, 0.12, 0.59), 0.48, "#b08a3e"]]:
-		var m := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = part[0]
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(part[2])
-		mat.roughness = 1.0
-		box.material = mat
-		m.mesh = box
-		m.position.y = part[1]
-		chest.add_child(m)
+	chest.add_child(preload("res://src/view/props.gd").goods("chest"))
 	chest.add_to_group("interactable")
 	chest.set_meta("kind", "treasure")
 	chest.set_meta("party", key)

@@ -157,7 +157,7 @@ func greet(npc: Node) -> void:
 
 ## What `npc` says at dialogue node `node_id`, ready to read.
 func _line_of(npc: Node, node_id: String) -> String:
-	var vars := Dialogue.template_vars(npc.display_name, npc.memory, World.clock.hour(), npc.doing)
+	var vars := Dialogue.template_vars(npc.display_name, npc.memory, World.clock.hour(), npc.busy_with())
 	for key: String in ["player_feeling", "time_of_day", "doing"]:
 		vars[key] = tr(vars[key])
 	vars.news = Talk.news(npc)
@@ -601,7 +601,7 @@ func _redraw() -> void:
 		lines.append(_menu_text)
 	var vars := {}
 	if _npc != null and _menu_text == "":
-		vars = Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.doing)
+		vars = Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.busy_with())
 		for key: String in ["player_feeling", "time_of_day", "doing"]:
 			vars[key] = tr(vars[key])
 		vars.merge(_npc._stats.get("vars", {}))

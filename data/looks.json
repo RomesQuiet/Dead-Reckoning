@@ -1,0 +1,121 @@
+{
+	"_doc": "How people look (src/view/people/looks.gd). Dyes are what age-of-sail dyers had: no pure, bright colours. An outfit is a list of pieces: [piece, dyes, second dyes (trimming), cloth, second cloth, chance]. Lists are chosen from by the person's name, so somebody always looks like themselves. 'wants' in an outfit = how likely against the others.",
+	"cloths": ["linen", "wool", "canvas", "cotton", "leather", "suede", "knit", "velvet", "brocade", "fine", "cord", "straw"],
+	"dyes": {
+		"linen": ["#c9bda3", "#d3c8b2", "#b9ab8e", "#c2b8a4", "#ada083"],
+		"white": ["#dcd5c6", "#d5cebf", "#e0dacd"],
+		"indigo": ["#34455f", "#2c3a54", "#48607c", "#5d7389"],
+		"madder": ["#7c3029", "#8d4336", "#9c5844", "#6b2925"],
+		"ochre": ["#9d7c3d", "#8a6c36", "#ab8c50"],
+		"green": ["#4a5338", "#59603f", "#3d4a38", "#6a6e4e"],
+		"brown": ["#594330", "#6a503a", "#483629", "#7a6349", "#6e4a31"],
+		"grey": ["#69665f", "#7f7b74", "#54524e", "#918c82"],
+		"black": ["#2b2927", "#35312d"],
+		"plum": ["#513643", "#5d3f42"],
+		"hide": ["#5b3f29", "#4a3322", "#6f4f35", "#3a2a1e"],
+		"straw": ["#c4a868", "#b89a5c", "#cdb47a"],
+		"navy": ["#202c47"],
+		"facing": ["#8a2c27"],
+		"braid": ["#b3914d"],
+		"pipe": ["#d8d1c1"]
+	},
+	"hair": {
+		"dark": ["#17120f", "#1f1712", "#2a1e16", "#120f0e"],
+		"brown": ["#3a281b", "#4a3422", "#5a4029", "#2f2118"],
+		"fair": ["#8a6a42", "#9d7f55", "#6f5333", "#b0935f"],
+		"red": ["#6b3219", "#7c4022"]
+	},
+	"eyes": {"brown": ["#3a2414", "#4a2f1a", "#2c1b10", "#5a3b20"], "light": ["#5d7383", "#6b7f6a", "#7b8894", "#4f6b80", "#6e7a55"]},
+	"ancestry": {
+		"_doc": "island culture -> share of [caucasian, african, asian] forebears; ports mix",
+		"harbour": [0.72, 0.18, 0.10], "whitewash": [0.62, 0.26, 0.12], "thatch": [0.18, 0.52, 0.30], "northern": [0.88, 0.05, 0.07], "": [0.5, 0.3, 0.2]
+	},
+	"men": {
+		"villager": [
+			{"wants": 5, "wears": [["shirt", "linen"], ["breeches", "brown grey indigo green"], ["waistcoat", "brown grey green madder indigo", "", "wool", "", 0.55], ["stockings", "linen white grey", "", "knit", "", 0.7], ["shoes", "hide black", "", "leather", "", 0.9], ["belt", "hide", "", "leather", "", 0.35]]},
+			{"wants": 4, "wears": [["shirt_rolled", "linen"], ["trousers", "brown linen grey", "", "canvas"], ["shoes", "hide", "", "leather", "", 0.7], ["sash", "madder ochre indigo brown", "", "cotton", "", 0.3], ["belt", "hide", "", "leather", "", 0.5]]},
+			{"wants": 2, "wears": [["shirt", "linen white"], ["breeches", "brown grey black"], ["jacket", "brown indigo grey green", "same", "wool"], ["stockings", "white grey", "", "knit"], ["shoes", "hide black", "", "leather"]]}
+		],
+		"fisher": [
+			{"wants": 4, "wears": [["shirt_rolled", "linen indigo"], ["trousers", "linen brown grey", "", "canvas"], ["belt", "hide", "", "leather", "", 0.6], ["kerchief", "madder indigo ochre", "", "cotton", "", 0.4], ["boots", "hide black", "same", "leather", "", 0.3]]},
+			{"wants": 2, "wears": [["shirt_rolled", "linen"], ["trousers", "brown grey", "", "canvas"], ["apron", "hide linen", "", "canvas"], ["boots", "hide", "same", "leather", "", 0.5]]}
+		],
+		"farmer": [
+			{"wants": 4, "wears": [["shirt_rolled", "linen"], ["breeches", "brown linen green"], ["waistcoat", "brown green ochre", "", "wool", "", 0.35], ["stockings", "linen grey", "", "knit", "", 0.6], ["shoes", "hide", "", "leather"], ["kerchief", "madder ochre", "", "cotton", "", 0.25]]},
+			{"wants": 2, "wears": [["shirt", "linen"], ["trousers", "brown linen", "", "canvas"], ["belt", "hide", "", "leather"], ["shoes", "hide", "", "leather", "", 0.7]]}
+		],
+		"woodcutter": [
+			{"wants": 3, "wears": [["shirt_rolled", "linen brown"], ["breeches", "brown green grey"], ["waistcoat", "hide", "", "leather", "", 0.6], ["boots", "hide", "same", "leather"], ["belt", "hide black", "", "leather"]]}
+		],
+		"miner": [
+			{"wants": 3, "wears": [["shirt_rolled", "linen grey"], ["trousers", "brown grey", "", "canvas"], ["apron", "hide", "", "leather", "", 0.55], ["boots", "hide black", "same", "leather"], ["belt", "hide", "", "leather"]]}
+		],
+		"weaver": [
+			{"wants": 3, "wears": [["shirt", "white linen"], ["breeches", "grey indigo plum brown"], ["waistcoat", "plum indigo green ochre", "", "wool"], ["stockings", "white", "", "knit"], ["shoes", "hide black", "", "leather"], ["apron", "linen", "", "linen", "", 0.4]]}
+		],
+		"trader": [
+			{"wants": 3, "wears": [["shirt", "white"], ["breeches", "black brown plum grey"], ["waistcoat", "ochre madder green plum", "", "brocade"], ["coat", "brown plum green indigo madder", "same braid black", "wool", "velvet"], ["stockings", "white", "", "fine"], ["shoes", "black", "", "leather"]]},
+			{"wants": 2, "wears": [["shirt", "white"], ["breeches", "brown grey indigo"], ["waistcoat", "madder ochre indigo", "", "brocade"], ["stockings", "white", "", "fine"], ["shoes", "black hide", "", "leather"], ["sash", "ochre plum madder", "", "fine", "", 0.3]]}
+		],
+		"navigator": [
+			{"wants": 1, "wears": [["shirt", "white"], ["breeches", "linen grey"], ["waistcoat", "linen ochre", "", "wool"], ["jacket", "indigo navy", "same braid", "wool"], ["stockings", "white", "", "knit"], ["shoes", "black", "", "leather"], ["kerchief", "black", "", "fine", "", 0.6]]}
+		],
+		"thug": [
+			{"wants": 3, "wears": [["shirt_rolled", "linen grey"], ["trousers", "brown grey black", "", "canvas"], ["sash", "madder black ochre", "", "cotton", "", 0.6], ["belt", "hide black", "", "leather", "", 0.7], ["waistcoat", "hide", "", "leather", "", 0.5], ["boots", "hide black", "same", "leather"]]}
+		],
+		"pirate": [
+			{"wants": 4, "wears": [["shirt", "linen white"], ["breeches", "brown grey madder black"], ["sash", "madder ochre plum black", "", "cotton"], ["waistcoat", "brown black hide green", "", "wool", "", 0.5], ["boots", "hide black", "same", "leather", "", 0.7], ["kerchief", "madder black ochre", "", "cotton", "", 0.4], ["baldric", "hide black", "", "leather", "", 0.4]]},
+			{"wants": 3, "wears": [["shirt_rolled", "linen indigo"], ["trousers", "linen brown madder", "", "canvas"], ["belt", "hide", "", "leather"], ["baldric", "hide", "", "leather", "", 0.5], ["shoes", "hide", "", "leather", "", 0.5]]},
+			{"wants": 2, "wears": [["shirt", "linen"], ["breeches", "black brown"], ["jacket", "madder indigo brown black", "same braid", "wool"], ["sash", "madder ochre", "", "cotton"], ["boots", "hide black", "same", "leather"]]}
+		],
+		"captain": [
+			{"wants": 1, "wears": [["shirt", "white"], ["breeches", "black brown"], ["waistcoat", "ochre madder black", "", "brocade"], ["coat", "madder black plum indigo", "braid black ochre", "wool", "velvet"], ["sash", "madder ochre", "", "fine", "", 0.6], ["baldric_coat", "hide black", "", "leather"], ["boots", "black hide", "same", "leather"]]}
+		],
+		"soldier": [
+			{"wants": 1, "wears": [["shirt", "white"], ["breeches", "pipe", "", "wool"], ["waistcoat", "pipe", "", "wool"], ["coat", "navy", "facing", "wool"], ["baldric_coat", "pipe", "", "leather"], ["stockings", "white", "", "knit"], ["shoes", "black", "", "leather"]]}
+		],
+		"officer": [
+			{"wants": 1, "wears": [["shirt", "white"], ["breeches", "pipe", "", "wool"], ["waistcoat", "pipe", "", "fine"], ["coat", "navy", "braid", "wool", "brocade"], ["boots", "black", "same", "leather"]]}
+		],
+		"hermit": [
+			{"wants": 1, "wears": [["shirt", "linen"], ["trousers", "linen brown", "", "canvas"], ["sash", "brown", "", "canvas"]]}
+		]
+	},
+	"women": {
+		"villager": [
+			{"wants": 5, "wears": [["chemise", "linen white"], ["skirt", "brown indigo madder grey green ochre"], ["bodice", "brown black green indigo madder plum", "linen ochre", "wool", "linen"], ["apron", "linen white", "", "linen", "", 0.5], ["shoes", "hide black", "", "leather"], ["kerchief", "white madder ochre indigo", "", "fine", "", 0.3]]},
+			{"wants": 2, "wears": [["shirt", "linen"], ["skirt", "brown grey indigo"], ["waistcoat", "brown green indigo", "", "wool"], ["shoes", "hide", "", "leather"]]}
+		],
+		"fisher": [
+			{"wants": 3, "wears": [["chemise", "linen"], ["skirt", "indigo grey brown"], ["bodice", "brown black", "linen", "canvas", "linen"], ["apron", "linen hide", "", "canvas"], ["shoes", "hide", "", "leather", "", 0.5]]},
+			{"wants": 2, "wears": [["shirt_rolled", "linen"], ["trousers", "brown grey", "", "canvas"], ["belt", "hide", "", "leather"], ["boots", "hide", "same", "leather", "", 0.6]]}
+		],
+		"weaver": [
+			{"wants": 3, "wears": [["chemise", "white linen"], ["skirt", "plum indigo ochre madder"], ["bodice", "plum green indigo", "white ochre", "brocade", "linen"], ["apron", "white", "", "linen", "", 0.6], ["shoes", "hide black", "", "leather"]]}
+		],
+		"trader": [
+			{"wants": 3, "wears": [["chemise", "white"], ["skirt", "madder plum green indigo", "", "brocade"], ["bodice", "black plum madder", "ochre white", "velvet", "brocade"], ["shoes", "black", "", "leather"], ["kerchief", "white", "", "fine", "", 0.5]]}
+		],
+		"rover": [
+			{"wants": 3, "wears": [["shirt", "linen white"], ["breeches", "brown grey black green"], ["waistcoat", "brown madder green black indigo", "", "wool", "", 0.7], ["belt", "hide", "", "leather", "", 0.6], ["sash", "madder ochre plum", "", "cotton", "", 0.3], ["boots", "hide black", "same", "leather"]]},
+			{"wants": 2, "wears": [["shirt", "linen"], ["breeches", "brown black"], ["jacket", "indigo brown madder", "same", "wool"], ["boots", "hide black", "same", "leather"]]}
+		],
+		"soldier": [
+			{"wants": 1, "wears": [["shirt", "white"], ["breeches", "pipe", "", "wool"], ["waistcoat", "pipe", "", "wool"], ["coat", "navy", "facing", "wool"], ["baldric_coat", "pipe", "", "leather"], ["stockings", "white", "", "knit"], ["shoes", "black", "", "leather"]]}
+		]
+	},
+	"hats": {
+		"_doc": "role -> [hat, dyes, trim dyes, cloth, how likely]; what is left over = bare-headed",
+		"men": {"villager": [["cap", "grey brown madder indigo", "", "knit", 0.16], ["tricorn", "black brown", "same", "wool", 0.16], ["straw", "straw", "brown", "straw", 0.10], ["bandana", "madder indigo", "", "cotton", 0.05]],
+			"fisher": [["cap", "madder grey indigo", "", "knit", 0.35], ["straw", "straw", "brown", "straw", 0.2], ["bandana", "madder indigo linen", "", "cotton", 0.25]],
+			"farmer": [["straw", "straw", "brown", "straw", 0.62], ["cap", "brown grey", "", "knit", 0.12]],
+			"woodcutter": [["cap", "brown green madder", "", "knit", 0.4]], "miner": [["cap", "grey brown", "", "knit", 0.3], ["bandana", "linen grey", "", "cotton", 0.3]],
+			"trader": [["tricorn", "black", "braid same", "wool", 0.7]], "navigator": [["tricorn", "black indigo", "braid", "wool", 0.7]],
+			"thug": [["bandana", "black madder", "", "cotton", 0.35], ["tricorn", "brown black", "same", "leather", 0.15]],
+			"pirate": [["bandana", "madder black ochre", "", "cotton", 0.42], ["tricorn", "black brown", "same braid", "leather", 0.3]], "captain": [["tricorn", "black", "braid", "wool", 0.95]],
+			"soldier": [["tricorn", "black", "pipe", "wool", 1.0]], "officer": [["bicorne", "black", "braid", "wool", 1.0]], "hermit": [["straw", "straw", "brown", "straw", 0.3]]},
+		"women": {"villager": [["mobcap", "white linen", "indigo madder white", "linen", 0.36], ["straw", "straw", "indigo madder", "straw", 0.14], ["bandana", "madder ochre white indigo", "", "cotton", 0.16]],
+			"fisher": [["bandana", "madder indigo ochre", "", "cotton", 0.4], ["straw", "straw", "brown", "straw", 0.2]], "farmer": [["straw", "straw", "madder", "straw", 0.5], ["mobcap", "linen", "white", "linen", 0.2]], "weaver": [["mobcap", "white", "plum indigo", "linen", 0.4]],
+			"trader": [["straw", "straw", "plum", "straw", 0.35], ["mobcap", "white", "madder", "fine", 0.2]], "rover": [["bandana", "madder black", "", "cotton", 0.35], ["tricorn", "black brown", "same", "leather", 0.3]], "soldier": [["tricorn", "black", "pipe", "wool", 1.0]]}
+	}
+}

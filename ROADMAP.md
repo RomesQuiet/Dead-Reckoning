@@ -241,3 +241,13 @@ an Odyssey mercenary ladder), O5 full and deeper, O8 deeper (a pirate game), O10
 | Q7 More deeds (O10) | people do almost anything you can: carry a message, steal an item, fight at sea for you, betray their faction, spy, smuggle | 🔶 built 2026-12-16 (lean), needs play-test |
 | Q9 Trade contracts + quest chains (2026-12-16) | traders offer delivery contracts; people offer multi-step chains GROWN from their world (src/sim/chain_gen.gd: relative abroad, cargo lost to pirates, shortage, crews; words in data/chains.json); "!" over who has work | 🔶 built 2026-12-16 (4 motives), needs play-test |
 | Q8 Mysteries | seed-made mysteries that hang on the sim and the curse (Phase 3) | waits on the developer: what the curse is |
+
+## Realism pass (developer, 2026-12-25: "improve performance and graphic quality a lot, a realistic and coherent style, less lowpoly art, new dynamic animations, a character customisation, NPCs that look a lot less like NPCs")
+- R1 People: own bodies, faces, clothes, hair and beards; 379 recorded motions; feet planted, eyes, lips and moods ✅
+- R2 Character maker (New world screen, and Esc > Character > Change your looks), saved ✅
+- R3 Behaviour: they work at things, sit, chat in circles, notice you, step aside, startle, go to bed ✅
+- R4 World art: photo materials, scanned props, real grass, flowers and branches, new sky and clouds, furnished rooms, eye adaptation ✅
+- R5 Speed: see the report (start town 62 -> 76 fps, biggest town 35 -> 45, dips a third shorter) ✅; next: fewer draw calls in big towns
+- R6 Play-test by the developer ⏳
+- Later: a floating origin (the far islands' 8 mm steps), distinct silhouettes per trade, children and animals, sitting at tables indoors.
+
