@@ -457,6 +457,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 | 2026-12-25 | — | Look: **weathered realism, age of sail about 1700-1750**, one style guide (docs/STYLE.md). Low-poly packs are replaced by our own people (MakeHuman CC0 base), recorded motions (Rocketbox MIT, Mesh2Motion CC0), photo-scanned props and materials (Poly Haven CC0), code-built houses, ships and trees. | Developer asked for one realistic, coherent style; the choices in it are Claude's | He approved downloading from those four free sources. |
 | 2026-12-26 | — | Every fight has a reason that is said out loud, and a way out of it. | Developer asked for the review, Claude chose the rules | ADR-011 |
 | 2026-12-26 | — | Stealth: eyes in front, light and grass, ears; only wrong things matter; caught is a quarrel, not a game over. | Claude, developer asked to start | ADR-012; to be changed after playing |
+| 2026-12-26 | — | Simulation depth: detail near the player and for those they had to do with, numbers elsewhere, data wears off; what the player cannot know yet may be created on arrival if it fits the books. | Developer | ADR-013, ADR-014 |
 
 ## 10. Suggested Next Steps (Concrete, Small, and Reversible)
 

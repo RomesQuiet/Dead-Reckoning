@@ -136,6 +136,11 @@ static func material(what: String) -> ShaderMaterial:
 				m.set_shader_parameter("span", 1.3)
 				m.set_shader_parameter("tint", Color("#b39a58"))
 				m.set_shader_parameter("tint_amount", 0.5)
+			"straw":  # hay of this summer
+				m.set_shader_parameter("layer", 12.0)
+				m.set_shader_parameter("span", 0.9)
+				m.set_shader_parameter("tint", Color("#e0c67c"))
+				m.set_shader_parameter("tint_amount", 0.82)
 			"rubble":
 				m.set_shader_parameter("layer", 13.0)
 				m.set_shader_parameter("span", 2.4)

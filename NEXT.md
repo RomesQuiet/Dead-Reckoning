@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**1.10.0-alpha (2026-12-26), branch alpha/next:** stealth in depth, people who know the land and what happened on it (ADR-013), traders, Marines and pirates busy ashore (ADR-014). Next: the play-test (docs/PLAYTEST_1.10.0.md).
+
 **1.9.0-alpha (2026-12-26), branch alpha/next:** stealth, first version (ADR-012, docs/PLAYTEST_1.9.0.md). Next: the developer plays it and says what he wants of it.
 
 **1.8.0-alpha (2026-12-26), branch alpha/next:** fights have reasons and ways out (ADR-011), hitboxes as drawn, landmarks, town trades, birds (docs/reports/2026-12-26_reasons_and_places.md). 1.8.1: seen in the window and repaired; Low 720p 112-141 fps, High 1080p 65-82. Next: the developer plays it; frame rates and pictures in the window (ask first); then stealth (ask his wishes first).

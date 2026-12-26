@@ -30,6 +30,10 @@ func _physics_process(delta: float) -> void:
 	_alarm = maxf(_alarm - delta, 0.0)
 	var before := _flee
 	var here := Vector2(global_position.x, global_position.z)
+	_watch_left -= delta
+	if _watch_left <= 0.0:
+		_watch_left = 1.0 + randf() * 0.5
+		_look_out()
 	_flee = T.flee_step(_flee, here, _threat(), _alarm > 0.0 and not held, _flee_speed(), delta)
 	_flee_vel = (_flee - before) / maxf(delta, 0.0001)
 	_place()
@@ -40,8 +44,37 @@ func _flee_speed() -> float:
 	return lerpf(9.0, 5.0, float(track.get("size", 0.5)))
 
 
-## Who they run from: your boat (or you).
+## A pirate that lives off ships like her, close: she runs too (unless Marines are closer still), and says so.
+func _look_out() -> void:
+	var was := _pirate
+	_pirate = null
+	var near := 330.0
+	var guard := INF
+	for o: Node3D in get_tree().get_nodes_in_group("order_ship"):
+		if o.is_queued_for_deletion() or o.disabled():
+			continue
+		var d := o.global_position.distance_to(global_position)
+		if o.entry.kind == "marine":
+			guard = minf(guard, d)
+		elif d < near and o.entry.get("robs", false) and not o.entry.get("corsair", false):
+			near = d
+			_pirate = o
+	if guard < near:
+		_pirate = null
+	if _pirate:
+		_alarm = maxf(_alarm, 6.0)
+		if was == null:
+			preload("res://src/view/ship_temper.gd").shout(self, "chased", 20.0)
+
+
+var _pirate: Node3D
+var _watch_left := 0.0
+
+
+## Who they run from: the pirate on her heels, else your boat (or you).
 func _threat() -> Vector2:
+	if is_instance_valid(_pirate):
+		return Vector2(_pirate.global_position.x, _pirate.global_position.z)
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if p == null:
 		return Vector2.INF

@@ -40,3 +40,18 @@ func faded_weight(e: Dictionary) -> float:
 		return e.weight
 	var age_days := maxf(now - float(e.minutes), 0.0) / 1440.0
 	return e.weight * pow(0.5, age_days / half_life_days)
+
+
+## What no longer moves them is struck out, for good (developer, 2026-12-26: "the overtime erasing of this data"): small things after
+## some weeks, great ones after months, what they had with you last. Family and plain facts (weight 0) stay.
+func tidy() -> int:
+	if now < 0.0:
+		return 0
+	var before := entries.size()
+	entries.assign(entries.filter(func(e: Dictionary) -> bool:
+		if float(e.weight) == 0.0 or e.event == "family" or not e.has("minutes"):
+			return true
+		var days := (now - float(e.minutes)) / 1440.0
+		var w := absf(float(e.weight))
+		return days < (20.0 + w * 1.5 if e.about == "player" else 8.0 + w * 0.6)))
+	return before - entries.size()

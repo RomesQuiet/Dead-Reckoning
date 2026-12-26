@@ -1,0 +1,316 @@
+{
+	"_about": "The land people live on, as they know it (src/sim/land.gd, src/view/land.gd). names: what a river, a lake, a height, a bay, a tree, a rock that stand out may be called ({name} = a family of the island, {tree} = what it really is). reach: metres round their home that each trade knows. likes: which kinds of spot each trade is fond of. why: their story of it. happened: what they say where something happened, or of it. {place} {who} {ago} {where} are filled in.",
+	"names": {
+		"river": [
+			"{name}'s Water",
+			"The Millrace",
+			"The Cold Run",
+			"The Eel Beck",
+			"The Old River",
+			"The Widow's Stream",
+			"Silt Water"
+		],
+		"lake": [
+			"{name}'s Mere",
+			"The Black Pool",
+			"The Looking Glass",
+			"Heron Water",
+			"The Drowned Meadow"
+		],
+		"height": [
+			"{name}'s Seat",
+			"The Old Man",
+			"Gull Crown",
+			"The Weatherhead",
+			"The Long Climb",
+			"Windy Top"
+		],
+		"bay": [
+			"{name}'s Strand",
+			"Shell Bay",
+			"The Landing",
+			"Kelp Cove",
+			"Broken Oar Beach",
+			"The Quiet Shore"
+		],
+		"tree": [
+			"The {name} {tree}",
+			"The Crooked {tree}",
+			"The Big {tree}",
+			"The Leaning {tree}",
+			"Old {name}'s {tree}",
+			"The Hollow {tree}"
+		],
+		"rock": [
+			"The Sleeping Ox",
+			"{name}'s Stone",
+			"The Tooth",
+			"The Anvil Stone",
+			"The Split Rock",
+			"The Turtle"
+		]
+	},
+	"reach": {
+		"trader": 1900,
+		"navigator": 2600,
+		"fisher": 1300,
+		"woodcutter": 1500,
+		"hermit": 2400,
+		"miner": 1200,
+		"soldier": 900,
+		"farmer": 900,
+		"pirate": 1500
+	},
+	"likes": {
+		"": {
+			"tree": 1.4,
+			"bay": 1.3,
+			"height": 1.0,
+			"river": 1.2,
+			"lake": 1.3,
+			"shrine": 1.2,
+			"chapel": 1.2,
+			"graves": 0.6,
+			"gallows": 0.05,
+			"wreck": 0.8
+		},
+		"fisher": {
+			"bay": 2.4,
+			"river": 2.0,
+			"lake": 2.2,
+			"rowboat": 1.8,
+			"rock": 1.2,
+			"gallows": 0.05
+		},
+		"farmer": {
+			"tree": 2.2,
+			"river": 1.5,
+			"scarecrow": 1.5,
+			"beehives": 1.5,
+			"windmill": 1.6,
+			"haystacks": 1.6,
+			"gallows": 0.05
+		},
+		"woodcutter": {
+			"tree": 3.4,
+			"rock": 1.0,
+			"gallows": 0.05
+		},
+		"miner": {
+			"rock": 2.4,
+			"height": 2.0,
+			"pit_head": 1.8,
+			"gallows": 0.05
+		},
+		"navigator": {
+			"height": 2.6,
+			"lookout": 2.6,
+			"beacon": 2.4,
+			"bay": 1.5,
+			"gallows": 0.05
+		},
+		"hermit": {
+			"shrine": 2.0,
+			"standing_stones": 2.2,
+			"height": 1.8,
+			"lake": 1.6
+		}
+	},
+	"why": {
+		"": [
+			"I go to {place} when the town gets loud.",
+			"I grew up playing round {place}.",
+			"My mother used to take us to {place} on rest days.",
+			"I do my best thinking at {place}."
+		],
+		"tree": [
+			"I climbed {place} as a child. Fell out of it, too.",
+			"I met my first love under {place}.",
+			"My grandfather swore {place} was old when he was young.",
+			"There's no better shade than {place} at noon."
+		],
+		"bay": [
+			"I learned to swim at {place}. Nearly drowned, first.",
+			"After a storm I walk {place} to see what the sea brought.",
+			"I watch the boats come home from {place}."
+		],
+		"river": [
+			"The best trout on the island lie at {place}. Don't tell anyone.",
+			"We washed the linen at {place}, all of us girls and boys.",
+			"I like the noise {place} makes. It drowns out the neighbours."
+		],
+		"lake": [
+			"On a still day you can see the sky twice at {place}.",
+			"They say {place} has no bottom. I dropped a stone in once. I'm still waiting."
+		],
+		"height": [
+			"From {place} you can see every sail for miles.",
+			"I go up to {place} when I need reminding how small it all is.",
+			"My father showed me the stars from {place}."
+		],
+		"rock": [
+			"I had my dinner on {place} every day one summer.",
+			"I carved my name in {place}. It's still there, if you look low down.",
+			"{place}? I used to be king of it."
+		],
+		"graves": [
+			"My people lie at {place}. I look in on them.",
+			"I keep the weeds off at {place}. Somebody must."
+		],
+		"shrine": [
+			"I leave a crust at {place} before every voyage.",
+			"I asked for something at {place} once. I got it."
+		],
+		"chapel": [
+			"My parents were wed at {place}, when it still had a roof.",
+			"It's quiet in {place}. The good sort of quiet."
+		],
+		"wreck": [
+			"I knew a man who sailed on what's now {place}.",
+			"I got my kitchen door out of {place}. Good oak."
+		],
+		"lookout": [
+			"I kept watch at {place} the year of the raids."
+		],
+		"windmill": [
+			"My flour came from {place} when I was small."
+		]
+	},
+	"happened": {
+		"kill": [
+			"This is where {who} was killed. {ago}.",
+			"I can't walk by here without seeing {who}.",
+			"{who} died right here. I still hear it."
+		],
+		"fight": [
+			"That's where they fought. {ago}. Blood on the stones.",
+			"Somebody got their teeth knocked out about here."
+		],
+		"pirates": [
+			"They came ashore about here. {ago}.",
+			"I hid behind that wall when the pirates came."
+		],
+		"ruin": [
+			"A house came down here. {ago}. You could hear it across the island."
+		],
+		"sunk": [
+			"I saw a ship go down from here. {ago}."
+		]
+	},
+	"told": {
+		"kill": [
+			"{who} was killed {where}. {ago}.",
+			"Did you hear? {who}. Dead. {where}.",
+			"They found {who} {where}. Somebody did that."
+		],
+		"fight": [
+			"There was a fight {where}. {ago}.",
+			"Fists flew {where}, I'm told."
+		],
+		"pirates": [
+			"Pirates came ashore {where}. {ago}.",
+			"They landed {where}, bold as brass."
+		],
+		"ruin": [
+			"A house was shot down {where}. {ago}."
+		],
+		"sunk": [
+			"A ship went down {where}. {ago}."
+		]
+	},
+	"past": {
+		"": [
+			"{place}. Everybody here knows it.",
+			"That's {place}.",
+			"Look at that: {place}. Never gets old."
+		],
+		"height": [
+			"You can see {place} from half the island.",
+			"Up there, that's {place}."
+		],
+		"tree": [
+			"{place}. Still standing.",
+			"We call that {place}."
+		],
+		"rock": [
+			"Mind {place}. Everybody stubs a toe on it once."
+		],
+		"graves": [
+			"Quiet now. That's {place}.",
+			"I don't like {place} after dark."
+		],
+		"gallows": [
+			"{place}. Don't look up.",
+			"They haven't used {place} in years. Good."
+		],
+		"wreck": [
+			"There's {place}. She came in on a night like none since."
+		]
+	},
+	"overheard": [
+		"...no, no, by {place}. {dir} of here.",
+		"...if you ever need to be alone, {place}. Nobody goes there.",
+		"...saw lights at {place}, I swear it."
+	],
+	"ago": {
+		"today": "Today",
+		"yesterday": "Yesterday",
+		"days": "{n} days back",
+		"weeks": "Weeks back now"
+	},
+	"marines": {
+		"asks": [
+			"Seen any strangers off a black ship?",
+			"All quiet on your street?",
+			"That your boat at the dock?",
+			"Anybody sold you goods too cheap lately?",
+			"You were out late last night, I hear."
+		],
+		"answers": [
+			[
+				"None, sir. Only the usual ones.",
+				"If I had, I'd have run."
+			],
+			[
+				"Quiet as a grave, sir.",
+				"Quiet? With my neighbours?"
+			],
+			[
+				"Mine? I wish.",
+				"My brother's. He's paid the fee."
+			],
+			[
+				"Too cheap? On this island?",
+				"No, sir. Not to me, sir."
+			],
+			[
+				"Fishing, sir. The fish are up late.",
+				"I couldn't sleep. Is that a crime now?"
+			]
+		]
+	},
+	"pirates": {
+		"supply": [
+			"Flour, salt and whatever doesn't move.",
+			"My coin's as good as anyone's. Mostly.",
+			"Two sacks. And don't look at me like that."
+		],
+		"revel": [
+			"Another round! The sea can wait!",
+			"To the captain! May he fall off!",
+			"Who's got a fiddle?",
+			"I've slept in worse gutters than this."
+		],
+		"camp": [
+			"Keep the fire low.",
+			"Did you hear something?",
+			"Three days on this rock. Three.",
+			"The Marines never look up here."
+		],
+		"bury": [
+			"Deeper. No, deeper than that.",
+			"Count the paces. Then forget them.",
+			"If anyone asks, we were digging a well."
+		]
+	}
+}

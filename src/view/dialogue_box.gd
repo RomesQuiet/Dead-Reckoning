@@ -565,6 +565,8 @@ func _world_note(npc: Node) -> String:
 	else:
 		out += " Pirates named on the notice board here: " + ", ".join(posters.slice(0, 2).map(func(p: Dictionary) -> String: return "%s of %s (bounty %d)" % [p.title, p.name, int(p.bounty)])) + "."
 	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns."
+	if gen.has_node("Land"):
+		out += gen.get_node("Land").ai_note(npc)
 	return out
 
 

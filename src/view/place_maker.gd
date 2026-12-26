@@ -700,16 +700,16 @@ func haystacks() -> void:
 func hay_heap() -> void:
 	var w := r(1.12, 1.28)
 	var h := r(1.3, 1.55)
-	lathe("hay", Vector3.ZERO, [[w * 1.12, -0.12], [w * 1.05, h * 0.16], [w * 0.93, h * 0.42], [w * 0.7, h * 0.7], [w * 0.36, h * 0.92], [0.04, h]], 18, false, turn(r(0, TAU), r(-0.06, 0.06)))
+	lathe("straw", Vector3.ZERO, [[w * 1.12, -0.12], [w * 1.05, h * 0.16], [w * 0.93, h * 0.42], [w * 0.7, h * 0.7], [w * 0.36, h * 0.92], [0.04, h]], 18, false, turn(r(0, TAU), r(-0.06, 0.06)))
 	for j in 5:  # shoulders where it slid
 		var a := r(0, TAU)
-		boulder("hay", Vector3(cos(a) * w * 0.72, r(0.12, 0.35), sin(a) * w * 0.72), Vector3(r(0.7, 1.1), r(0.5, 0.8), r(0.7, 1.1)), turn(a), 0.1)
+		boulder("straw", Vector3(cos(a) * w * 0.72, r(0.12, 0.35), sin(a) * w * 0.72), Vector3(r(0.7, 1.1), r(0.5, 0.8), r(0.7, 1.1)), turn(a), 0.1)
 	for j in 46:  # wisps
 		var a := r(0, TAU)
 		var up := r(0.0, 0.85)
 		var out := w * lerpf(1.08, 0.3, up * up)
 		var at := Vector3(cos(a) * out, up * h, sin(a) * out)
-		tube("hay", [at, at + Vector3(cos(a + r(-0.9, 0.9)) * r(0.12, 0.3), r(-0.12, 0.12), sin(a + r(-0.9, 0.9)) * r(0.12, 0.3))], [0.012, 0.004], 4)
+		tube("straw", [at, at + Vector3(cos(a + r(-0.9, 0.9)) * r(0.12, 0.3), r(-0.12, 0.12), sin(a + r(-0.9, 0.9)) * r(0.12, 0.3))], [0.012, 0.004], 4)
 	tube("wood", [Vector3(w * 0.5, 0.75, 0.2), Vector3(w * 1.25, 1.75, 0.55)], [0.018, 0.02], 6)  # the fork left in it
 
 

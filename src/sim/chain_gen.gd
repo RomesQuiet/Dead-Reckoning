@@ -7,7 +7,8 @@ extends RefCounted
 ## facts = {giver, home, near: [island names], crews: {island: [{id, name}]},
 ##          kin?: {name, rel, island}       a relative who lives on another island
 ##          lost?: {good, from}             this island's news: the <good> ship from <from> never came (pirates)
-##          short?: {good, cheap}           this island pays dear for <good>; <cheap> sells it cheap}
+##          short?: {good, cheap}           this island pays dear for <good>; <cheap> sells it cheap
+##          spot?/camp?/dead?: {place, dir, x, z, who?, crew?, crew_id?}   somewhere on their island they know (land.gd)}
 ## words = data/chains.json "grammar" (titles, offers, step lines, findings per motive).
 ## Returns {motive, title, offer, steps: [{kind, text, after?, days, island?, crew_id?, crew?, good?, to?}], reward}
 ## or {} if the facts allow nothing.
@@ -22,6 +23,12 @@ static func make(facts: Dictionary, seed: int, words: Dictionary) -> Dictionary:
 		motives.append("short")
 	if not _all_crews(facts).is_empty() and not facts.near.is_empty():
 		motives.append("wolves")
+	if facts.has("spot"):  # the land they know (ADR-013): each place is really there
+		motives.append("keepsake")
+	if facts.has("camp"):
+		motives.append_array(["lights", "lights"])
+	if facts.has("dead"):
+		motives.append_array(["mourn", "mourn", "mourn"])
 	if motives.is_empty():
 		return {}
 	var motive: String = motives[posmod(hash([seed, "motive"]), motives.size())]
@@ -56,6 +63,12 @@ static func make(facts: Dictionary, seed: int, words: Dictionary) -> Dictionary:
 				v.merge({"crew": crew.name})
 				steps.append(_step(words, motive, "crew", seed, v, {"crew_id": crew.id, "crew": crew.name, "days": 14}))
 			steps.append(_step(words, motive, "delivery", seed, v, {"good": facts.short.good, "to": facts.home, "days": 10}))
+		"keepsake", "mourn", "lights":  # a walk to a place on their own island, and what is there
+			var at: Dictionary = {"keepsake": facts.get("spot"), "mourn": facts.get("dead"), "lights": facts.get("camp")}[motive]
+			v.merge({"place": at.place, "dir": at.get("dir", ""), "dead": at.get("who", ""), "crew": at.get("crew", "")})
+			steps.append(_step(words, motive, "place", seed, v, {"x": at.x, "z": at.z, "place": at.place, "days": 3, "after": _pick(words, motive, "found_here", seed, v)}))
+			if motive == "lights" or motive == "mourn" and at.has("crew_id"):
+				steps.append(_step(words, motive, "crew", seed, v, {"crew_id": at.crew_id, "crew": at.crew, "days": 14}))
 		"wolves":  # a crew preys on this island's boats: learn where they lie up, then beat them
 			var all := _all_crews(facts)  # (any crew on the notices of their island or the ones near: each person names their own)
 			var crew: Dictionary = all[posmod(hash([seed, "crew"]), all.size())]
@@ -66,7 +79,7 @@ static func make(facts: Dictionary, seed: int, words: Dictionary) -> Dictionary:
 	steps.append(_step(words, motive, "return", seed, v, {}))
 	var fights := steps.filter(func(s: Dictionary) -> bool: return s.kind == "crew").size()
 	return {"motive": motive, "title": _pick(words, motive, "title", seed, v), "offer": _pick(words, motive, "offer", seed, v),
-		"steps": steps, "reward": 500 + 450 * (steps.size() - 1) + 1200 * fights}
+		"steps": steps, "reward": 500 + 450 * (steps.size() - 1) + 1200 * fights - (300 if motive in ["keepsake", "mourn"] else 0)}
 
 
 ## The first crew on `island`'s notices, else on the home island's, else {}.

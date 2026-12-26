@@ -14,6 +14,7 @@ const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const LOOP_OUT := 380.0  ## patrols and roaming crews circle this far off an island's coast
 const MARCH_RADIUS := 14.0
 const Raids := preload("res://src/view/raids.gd")
+var shore := preload("res://src/view/shore_life.gd").new()  ## porters, the Marines' beat, sentries
 var raids := Raids.new()  ## pirates ashore
 const COVE_OUT := 70.0  ## a pirate crew at anchor lies this far off its cove's shore
 
@@ -31,6 +32,8 @@ func _gen() -> Node:
 func _ready() -> void:
 	raids.name = "Raids"
 	add_child(raids)
+	shore.name = "Shore"
+	add_child(shore)
 
 
 func _physics_process(delta: float) -> void:
@@ -399,9 +402,20 @@ func march() -> void:
 			leg[3] = 0
 		else:
 			leg[3] += 1
-		var corner: Vector2 = leg[0] + Vector2.from_angle(PI / 4.0 + int(leg[1]) * PI / 2.0) * MARCH_RADIUS
-		if Vector2(lead.global_position.x, lead.global_position.z).distance_to(corner) < 2.0 or leg[3] > 15:  # there, or something is in the way
-			leg[1] = (int(leg[1]) + 1) % 4
+		var beat: Array = shore.beat(leg[0]) if shore else []  # real places of the town (shore_life.gd); a square where it has none
+		var corner: Vector2 = beat[int(leg[1]) % beat.size()] if not beat.is_empty() else leg[0] + Vector2.from_angle(PI / 4.0 + int(leg[1]) * PI / 2.0) * MARCH_RADIUS
+		var told: Array = shore.report(leg[0]) if shore and not beat.is_empty() else []
+		if not told.is_empty():
+			corner = Vector2(told[0].x, told[0].z)
+		var there := Vector2(lead.global_position.x, lead.global_position.z).distance_to(corner) < (3.5 if not told.is_empty() else 2.0)
+		if there or leg[3] > 15:  # there, or something is in the way
+			if not told.is_empty():
+				if there:
+					shore.looked(told[0], lead)
+				else:
+					told[0].looked = true
+			else:
+				leg[1] = (int(leg[1]) + 1) % (beat.size() if not beat.is_empty() else 4)
 			leg[3] = 0
 		lead._home = Vector3(corner.x, lead._home.y, corner.y)
 		for b: Node in bodies:

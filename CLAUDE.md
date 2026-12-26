@@ -361,3 +361,12 @@ These .md files are the project's memory across sessions and devices. At the end
 - Searching people have meta `search` (a place) and the action "search". Tests that need a witness must turn them towards you.
 - `tools/parse.sh` does not catch errors in scripts that only the player loads: run one test after touching player.gd.
 - The crowd: somebody out of the camera's view tells their body what to do 15 times a second, stepping round others is worked out 20 times a second (`character.BRISK`; 17% of the crowd's cost, measured in turns).
+
+## The land they know, business ashore, stealth's second half (1.10.0-alpha, 2026-12-26; ADR-012, 013, 014)
+- **Simulation depth (developer's rule):** near you = names and details; an island you left = numbers and shares; strangers = nothing stored (work it out from who they are); people you met, fought, hired or do quests for keep more; everything wears off (`Land.forget`, `Memory.tidy`). What the player can't know yet may be made up when they come (`land.gd _past`): from the seed and the books, taking nothing from the books, and a saved fact from then on.
+- `Generated/Land` (`src/view/land.gd`; pure `src/sim/land.gd`; words `data/land.json`): `known(npc)`, `haunt(npc)`, `by(island, at)`, `note(event, at, who, by_you, seers)` (called by `Happenings.tell`), `told_of(npc)`, `pass_on`, `words`. Tests: `land.name_now(i)`.
+- An errand of the moment = meta `outing` {x, z, until, ...} on the person (`character._update_routine`); take it off and call `_update_routine()` when done.
+- `Generated/OrderShips/Shore` (`shore_life.gd`): porters (`world_gen.landed`), `beat()`, `report()`, `sentries()` (meta `watch`). Pirate parties do what the books say (`raids.task_of` reads `doing`); a party that isn't fighting has `npc.task == ""`.
+- Quest chains have a step kind `place` {x, z, place}: done by going there. A new step kind must be added to `player.load_state` too.
+- `player.stealth.tricks` (`tricks.gd`): crouched, G = stone, H = whistle, Tab = mark. Hay and bells: `hideouts.gd` (groups `hideout`, `alarm_bell`). An open fire: `campfire.gd` (group `lamp`, so it can be put out).
+- Tests: test_stealth_tricks, test_land, test_shore. Pictures: `tests/probe_doings.gd`, `tests/probe_sneak.gd`.

@@ -167,10 +167,11 @@ func goal(who: Node3D) -> Vector3:
 ## The free places of one kind near `who`'s own spot; one of the nearest three, so they don't all want the same.
 func _find(who: Node3D, use: String, reach: float) -> Node3D:
 	var near: Array = []
+	var land: Node = who.get_node_or_null("../Land")
 	for s: Node3D in who.get_tree().get_nodes_in_group("spot"):
 		if s.get_meta("use") == use and s.is_inside_tree() and is_free(s):
 			var d: float = Vector2(s.global_position.x - who._home.x, s.global_position.z - who._home.z).length()
-			if d < reach and absf(s.global_position.y - who.global_position.y) < 4.0:
+			if d < reach and absf(s.global_position.y - who.global_position.y) < 4.0 and not (land and land.shuns(who, s.global_position)):
 				var stand := s.global_position - s.global_basis.z * (0.7 if use == "seat" else 0.0)
 				if not who._is_blocked_shared(Vector2(stand.x, stand.z)):  # (a crate can stand in the way)
 					near.append([d, s])

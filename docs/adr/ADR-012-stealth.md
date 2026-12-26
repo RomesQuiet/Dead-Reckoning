@@ -28,3 +28,7 @@ nothing could be done unseen.
 - Somebody put to sleep from behind does not know it was you.
 - A new crime asks `errands._seen_doing` or `character.sees_you()`, never `sees(player position)`.
 - Not built: disguises, picking locks, dogs, throwing a stone to lure somebody.
+
+## Second half (1.10.0-alpha, 2026-12-26; developer: "I want horizon and AC depth stealth")
+Built in `src/view/tricks.gd` and `hideouts.gd`: hay heaps to hide in and pull people into, bushes and long grass; a thrown stone and a whistle to bring somebody over (fooled too often, they get wary); marking people (you see where you last SAW them, not through walls); leaping on somebody from above; a blade kills, bare hands put to sleep; a second one beside them too, once you have practice; bodies hidden in hay or growth; a Marine uniform taken off a sleeper (officers and close looks see through it); standing among people; the alarm bell a soldier runs to, whose rope you can cut; lamps you can put out; listening in on talk. Caught: soldiers who see you come for you with words first; out of sight they lose you, go to where they last had you, and search from place to place, hay first.
+Still not built: picking locks, dogs, takedowns while hanging from a ledge, traps.

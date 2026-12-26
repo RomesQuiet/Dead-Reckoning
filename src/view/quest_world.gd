@@ -319,6 +319,8 @@ static func markers(p: Node) -> Array:
 			for isl: Dictionary in p.get_tree().get_first_node_in_group("world_gen").world.islands:
 				if isl.name == a.get("to", a.get("island", "")) and not isl.get("towns", []).is_empty():
 					out.append({"name": (p.tr("Deliver: %s") if a.kind == "delivery" else p.tr("Go to: %s")) % a.get("to", a.get("island", "")), "pos": Vector3(isl.towns[0].pos[0], 0.0, isl.towns[0].pos[1])})
+		if a.get("kind") == "place" and a.get("state") == "open":
+			out.append({"name": str(a.get("place", "?")), "pos": Vector3(a.x, 0.0, a.z)})
 		if a.has("board") and a.get("state") in ["done", "collected"]:  # your reward waits at the board
 			var b := board_of(p, str(a.board))
 			if b.is_finite():
@@ -479,7 +481,7 @@ static func tick(errands: Node, p: Node3D) -> void:
 
 const Wrongs := preload("res://src/view/wrongs.gd")
 const ChainGen := preload("res://src/sim/chain_gen.gd")
-const STEP_KINDS := ["visit", "crew", "delivery", "return"]
+const STEP_KINDS := ["visit", "crew", "delivery", "return", "place"]
 static var _words := {}
 
 
@@ -524,7 +526,31 @@ static func chain_facts(errands: Node, npc: Node) -> Dictionary:
 				dear = {"good": g, "cheap": isl, "ratio": here}
 	if not dear.is_empty():
 		f.short = {"good": dear.good, "cheap": dear.cheap}
+	var land: Node = gen.get_node_or_null("Land")
+	if land:
+		_land_facts(f, land, gen, npc, now)
 	return f
+
+
+## What the land holds for this person's quests: a spot they know, pirates camped at one, where somebody of theirs was killed.
+static func _land_facts(f: Dictionary, land: Node, gen: Node, npc: Node, now: float) -> void:
+	var here := Vector2(npc.global_position.x, npc.global_position.z)
+	var some: Array = land.known(npc).filter(func(g: Dictionary) -> bool:
+		var d := here.distance_to(Vector2(g.pos.x, g.pos.z))
+		return d > 90.0 and d < 900.0)
+	if not some.is_empty():
+		var g: Dictionary = some[posmod(hash([npc.id, "spot"]), some.size())]
+		f.spot = {"place": land._the(str(g.name)), "x": g.pos.x, "z": g.pos.z, "dir": gen.WorldGen.compass(Vector2(g.pos.x, g.pos.z) - here).capitalize()}
+	for e: Dictionary in land.told_of(npc):
+		if e.event == "kill" and str(npc.id) in e.get("kin", []).map(func(k: Variant) -> String: return str(k)) and str(e.who) != "":
+			var by: String = land.by(gen.island_index(npc.island), Vector3(e.x, 0, e.z), 70.0)
+			f.dead = {"place": by if by != "" else "there", "who": e.who, "x": e.x, "z": e.z}
+			if e.has("crew") and str(e.get("by", "")) != "" and not gen.order.CrewInfo(int(e.crew)).is_empty():
+				f.dead.merge({"crew": str(e.by).capitalize(), "crew_id": int(e.crew)})
+	var raids: Node = gen.get_node_or_null("OrderShips/Raids")
+	if raids:
+		for c: Dictionary in raids.camps(npc.island):
+			f.camp = {"place": land._the(str(c.place)), "x": c.x, "z": c.z, "crew": str(c.crew).capitalize(), "crew_id": int(c.crew_id), "dir": gen.WorldGen.compass(Vector2(c.x, c.z) - here).capitalize()}
 
 
 ## The chain this person could give, grown from today's world, or {}. One person in three has one (by their id,
@@ -577,6 +603,8 @@ static func _make_step(errands: Node, chain: Dictionary) -> void:
 	match step.kind:
 		"visit":
 			a.island = step.island
+		"place":
+			a.merge({"x": step.x, "z": step.z, "place": step.place})
 		"crew":
 			a.crew = int(step.crew_id)
 			a.target_name = step.crew
@@ -596,6 +624,8 @@ static func _chains_tick(errands: Node, p: Node3D) -> void:
 		if a.is_empty():
 			_next_step(errands, giver)
 		elif a.kind == "visit" and _on_island(errands, p, a.island):
+			_next_step(errands, giver)
+		elif a.kind == "place" and Vector2(p.global_position.x - float(a.x), p.global_position.z - float(a.z)).length() < 12.0:
 			_next_step(errands, giver)
 		elif a.kind == "crew" and a.state == "done":
 			_next_step(errands, giver)

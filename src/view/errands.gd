@@ -1700,7 +1700,7 @@ func log_text() -> String:
 				what = tr("Sail the mail to %s, before it is late") % a.island
 			"parcel":
 				what = tr("Bring the parcel to %s") % a.target_name + _where_note(a.get("target_where", ""))
-			"visit", "crew", "return":  # quest chain steps: their own words
+			"visit", "crew", "return", "place":  # quest chain steps: their own words
 				what = "%s: %s" % [tr(a.title), a.text]
 			"delivery":
 				what = tr("Carry %d %s to %s's trader, for %s") % [a.units, tr(goods.get(a.good, {}).get("name", a.good)).to_lower(), a.to, a.giver_name]

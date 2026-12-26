@@ -114,6 +114,8 @@ static func ask_menu(box: Node, npc: Node) -> void:
 		{"text": "What's this place like?", "call": _town.bind(box, npc)},
 		{"text": "Heard any news?", "call": _news.bind(box, npc)},
 		{"text": "Where can I trade?", "call": _where.bind(box, npc, "trader")},
+		{"text": "Anything worth seeing round here?", "call": _sights.bind(box, npc)},
+		{"text": "What happened here lately?", "call": _happened.bind(box, npc)},
 		{"text": "Where's the dock?", "call": _where.bind(box, npc, "dock")},
 		{"text": "What do they say about me?", "call": _about_me.bind(box, npc)},
 		{"text": "Never mind.", "call": box.close}], npc)
@@ -162,6 +164,32 @@ static func _town(box: Node, npc: Node) -> void:
 	if town.get("name", "") != "":
 		out = _t("This is %s. %s") % [town.name, out]
 	_answer(box, npc, out)
+
+
+static func _land(npc: Node) -> Node:
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	return gen.get_node_or_null("Land") if gen else null
+
+
+## A landmark they really know, on your map from then on; or the spot they are fond of.
+static func _sights(box: Node, npc: Node) -> void:
+	var land := _land(npc)
+	var me := npc.get_tree().get_first_node_in_group("player")
+	var f: Dictionary = land.tip(npc, me) if land else {}
+	if f.is_empty():
+		var fond: Dictionary = land.haunt(npc) if land else {}
+		_answer(box, npc, land.Land.why(npc.id, fond) if not fond.is_empty() else _t("You've seen it all, then. More than most of us."))
+		return
+	land.onto_map(me, f)
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	var d := Vector2(f.pos.x - npc.global_position.x, f.pos.z - npc.global_position.z)
+	_answer(box, npc, _t("%s. About %d metres %s. I'll mark it on your chart.") % [f.name, int(round(d.length() / 10.0)) * 10, gen.WorldGen.compass(d)])
+
+
+static func _happened(box: Node, npc: Node) -> void:
+	var land := _land(npc)
+	var told: Array = land.told_of(npc) if land else []
+	_answer(box, npc, land.words(told[-1], "told", npc) if not told.is_empty() else _t("Here? Nothing, thank heaven. Not that I've heard."))
 
 
 static func _news(box: Node, npc: Node) -> void:

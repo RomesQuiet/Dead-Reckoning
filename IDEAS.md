@@ -21,6 +21,10 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-26 (developer): "make sure NPCs know the world they live in... remember places... connected to quests and simulation... props and trees and terrain and everything"; "respect the simulation depth according to the distance to the player and the player's interaction... overtime erasing"; "data the player doesn't know may be created for the closeup simulation. So there is story."** 🔶 1.10.0-alpha (ADR-013).
+- **2026-12-26 (developer): "enhance pirates, merchants and marines activity, mind that they're all NPCs".** 🔶 1.10.0-alpha (ADR-014). Later: convoys with an escort, captains haggling in person.
+- **2026-12-26 (developer): "I want horizon and AC depth stealth".** 🔶 1.10.0-alpha (ADR-012, second half). Later: locks, dogs, ledge takedowns, traps.
+
 - **2026-12-26 (developer): "continue working on the performance and start with stealth".** 🔶 1.9.0-alpha: stealth, first version (ADR-012; the rules are Claude's choice, to be judged by playing): eyes and ears, crouching, purses, sleepers, carrying, chests, counters, searching, being told to get out. Later ideas: disguises, picking locks, dogs, a stone thrown to lure somebody. The crowd costs 17% less.
 
 - **2026-12-26 (developer): "review combat on land and on sea....specially the reasons why they start. Check prop and ship hitboxes too, and add way more details to the world, to it feels unique everywhere."** ✅ 1.8.0-alpha: ADR-011 (reasons, answers, giving in), hitboxes compared by probe and fixed, landmarks with a history per island, town trades, birds. Not play-tested.

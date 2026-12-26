@@ -1860,7 +1860,7 @@ func load_state(data: Dictionary) -> void:
 	if data.get("asks") is Dictionary:
 		for g: Variant in data.asks:
 			var a: Variant = data.asks[g]
-			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "delivery", "visit", "crew", "return"] and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
+			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "delivery", "visit", "crew", "return", "place"] and (a.get("kind") != "place" or (a.get("x") is float or a.get("x") is int) and (a.get("z") is float or a.get("z") is int)) and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
 				asks[g] = a
 	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
 	rent_until = Save.number(data.get("rent_until"), -1.0)
@@ -1884,7 +1884,7 @@ func load_state(data: Dictionary) -> void:
 		for g: Variant in data.chains:
 			var c: Variant = data.chains[g]
 			if g is String and c is Dictionary and c.get("steps") is Array and not c.steps.is_empty() and c.get("title") is String and c.get("offer") is String \
-					and c.steps.all(func(s: Variant) -> bool: return s is Dictionary and s.get("kind") in ["visit", "crew", "delivery", "return"] and s.get("text") is String):
+					and c.steps.all(func(s: Variant) -> bool: return s is Dictionary and s.get("kind") in ["visit", "crew", "delivery", "return", "place"] and s.get("text") is String and (s.kind != "place" or (s.get("x") is float or s.get("x") is int) and (s.get("z") is float or s.get("z") is int))):
 				chains[g] = {"giver": g, "giver_name": str(c.get("giver_name", "?")), "title": c.title, "offer": c.offer, "steps": c.steps, "reward": clampi(int(Save.number(c.get("reward"), 0.0)), 0, 100000),
 					"motive": str(c.get("motive", "")), "step": clampi(int(Save.number(c.get("step"), 0.0)), 0, c.steps.size() - 1)}
 	chains_done = data.chains_done.filter(func(k: Variant) -> bool: return k is String) if data.get("chains_done") is Array else []

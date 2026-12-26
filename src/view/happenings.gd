@@ -31,6 +31,11 @@ static func tell(event: String, at: Vector3, who := "", by_you := false, except:
 	var told: String = {"down": "fight", "brute_down": "fight", "job_done": "job"}.get(event, event)
 	if by_you and Talk.lines().has("talk_" + told):
 		_remember(tree, told, at, who)
+	var books := tree.get_first_node_in_group("world_gen")
+	var land: Node = books.get_node_or_null("Land") if books and told in ["kill", "fight", "pirates", "ruin", "sunk"] else null
+	if land and land.has_method("note"):  # (who was there for it remembers the place: src/view/land.gd)
+		var seers: Array = tree.get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return not n.knocked_out and n.is_physics_processing() and n.global_position.distance_to(at) < minf(float(how[0]), 30.0) and (not bool(how[1]) or n.sees(at)))
+		land.note(told, at, who, by_you, seers)
 	var now := Time.get_ticks_msec()
 	if now - int(_said.get(event, -1000000)) < float(how[2]) * 1000.0:
 		return 0

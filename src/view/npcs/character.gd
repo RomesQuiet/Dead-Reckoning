@@ -560,7 +560,7 @@ func _animate() -> void:
 	var fighting := action in ["attack_player", "fight_foe"]
 	# (on the move in a fight the arms keep the guard of what they hold; standing, the whole body does)
 	_rig.stance(("Blocking" if _blade() != {} else "Guard") if guarding else (("pistol_idle" if weapon == "pistol" else ("one_hand_weapon_idle" if _blade() != {} else "fighting_idle")) if fighting and speed > 0.3 and speed < 4.5
-		else ("idle_lantern" if _held == "lantern" and speed > 0.3 else "")))
+		else ("walk_carry" if has_meta("carries") else "") if has_meta("carries") else ("idle_lantern" if _held == "lantern" and speed > 0.3 else "")))
 	if swimming and _rig.body.Busy and _stagger_left == 0.0 and not knocked_out:
 		_rig.body.Quit()  # (nobody waits with crossed arms in deep water)
 	if swimming:
@@ -750,7 +750,9 @@ func small_talk(circle: Array, _step: int, seconds: float) -> void:
 		if o._bubble_left > 0.0 and not o in circle:
 			return
 	if lead._words.is_empty():
-		lead._words = Talk.exchange(self, near < 6.0)
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		var word: String = gen.get_node("Land").pass_on(self, circle) if gen and gen.has_node("Land") else ""
+		lead._words = [word] if word != "" else Talk.exchange(self, near < 6.0)
 	if not lead._words.is_empty():
 		say_line(str(lead._words.pop_front()), maxf(seconds - 0.2, 2.4), false)
 
@@ -805,6 +807,9 @@ func scare(by: Node3D, seconds: float) -> void:
 
 
 ## Needs follow the clock; "home" (where idle walks to, and the leash centre) follows the routine.
+var _tidied := -1  ## the day their memories were last gone through
+
+
 func _update_routine() -> void:
 	var world := get_node_or_null("/root/World")
 	if world == null:
@@ -812,6 +817,9 @@ func _update_routine() -> void:
 	var now: float = world.clock.minutes
 	memory.now = now
 	memory.half_life_days = float(world.config.memory_half_life_days)
+	if world.clock.day() != _tidied:
+		_tidied = world.clock.day()
+		memory.tidy()
 	if _last_minutes >= 0.0 and now > _last_minutes:
 		needs = Routine.tick_needs(needs, doing, (now - _last_minutes) / 60.0)
 		if doing == "work":
@@ -828,6 +836,9 @@ func _update_routine() -> void:
 	on_errand = not out.is_empty()
 	if on_errand:
 		s = out
+	if has_meta("outing") and doing in ["work", "stroll"]:  # a walk to a spot of theirs (src/view/land.gd)
+		on_errand = true
+		s = {"place": [get_meta("outing").x, get_meta("outing").z]}
 	if s.has("place"):
 		_home = Vector3(s.place[0], _home.y, s.place[1])
 
@@ -2038,6 +2049,11 @@ func kill(by: String = "player") -> void:
 	_died_minutes = get_node("/root/World").clock.minutes
 	_lie()
 	Happenings.tell("kill", global_position, real_name, by == "player", [self])
+	var books := get_tree().get_first_node_in_group("world_gen")
+	if books and books.has_node("Land"):
+		for e: Dictionary in books.get_node("Land").happened.get(books.island_near(global_position), []):
+			if e.event == "kill" and e.who == real_name:
+				e.kin = family.duplicate()  # (they will go there)
 	var player := _player()
 	if has_meta("unit"):  # a Marine officer: gone from the order too
 		var world_gen := get_tree().get_first_node_in_group("world_gen")

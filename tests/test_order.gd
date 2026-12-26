@@ -90,7 +90,8 @@ func run() -> void:
 		probe.key = "probe"
 		gen.order_view.add_child(probe)
 		await wait(2)
-		check(probe.hostile(), "a %s crew attacks strangers" % e.nature)
+		var laden: Dictionary = {"kind": "pirate", "nature": e.nature, "guns": 20, "your_guns": 4, "load": 5, "flag": true}  # (since ADR-011 each nature wants something: a cargo, a struck flag)
+		check(probe.hostile() or not preload("res://src/sim/quarrel.gd").sea(laden).is_empty(), "a %s crew attacks strangers who have what it wants" % e.nature)
 		player.pirate_crew = int(e.id)
 		check(not probe.hostile(), "but not one of its own")
 		player.pirate_crew = -1

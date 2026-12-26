@@ -191,8 +191,8 @@ func build_seed(seed: int) -> void:
 	add_child(masonry)
 	var air := preload("res://src/view/ambience_view.gd").new()
 	air.name = "Ambience"
-	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")], ["Hideouts", preload("res://src/view/hideouts.gd")]]:  # what makes one island unlike the next
-		var node: Node3D = extra[1].new()
+	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")], ["Hideouts", preload("res://src/view/hideouts.gd")], ["Land", preload("res://src/view/land.gd")]]:  # what makes one island unlike the next
+		var node: Node = extra[1].new()
 		node.name = extra[0]
 		node.gen = self
 		add_child(node)
@@ -630,7 +630,7 @@ func island_index(island_name: String) -> int:
 
 ## Save: the whole order (a zipped string from C#) and the shipyards' work.
 func order_state() -> Dictionary:
-	return {"text": order.Save() if order else "", "ruins": ruins.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true)}
+	return {"text": order.Save() if order else "", "ruins": ruins.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true), "happened": get_node("Land").save_state() if has_node("Land") else {}}
 
 
 func load_order(data: Variant) -> void:
@@ -650,6 +650,8 @@ func load_order(data: Variant) -> void:
 			if k is String and b is Dictionary and b.get("posters") is Array and (b.get("stamp") is float or b.get("stamp") is int):
 				boards[k] = {"stamp": float(b.stamp), "posters": b.posters.filter(func(c: Variant) -> bool: return c is Dictionary and c.has_all(["title", "name", "tier", "bounty"]))}
 	wrongs = Wrongs.clean(data.get("wrongs"))
+	if has_node("Land"):
+		get_node("Land").load_state(data.get("happened"))
 	var was := ruins
 	ruins = {}
 	for k: Variant in (data.ruins if data.get("ruins") is Dictionary else {}):
@@ -1139,8 +1141,22 @@ func finish_live() -> void:
 		_living_steps.pop_front().call()
 
 
+var landed: Array = []  ## cargoes put ashore lately, for the porters (not saved)
+
+
+func _isle_name(id: String) -> String:
+	for i in world.islands.size():
+		if world.islands[i].get("id", "gen_%d" % i) == id:
+			return str(world.islands[i].name)
+	return ""
+
+
 func _live_market(now: float, hours: float) -> void:
 	if population:
+		var due: Array = shipments.filter(func(s: Dictionary) -> bool: return float(s.arrive) <= now and not s.robbed)
+		for s: Dictionary in due:  # (what is landed gets carried up to the market: shore_life.gd)
+			landed.append({"to": s.to, "good": s.good, "amount": s.amount, "minutes": now, "loads": clampi(int(s.amount) / 5, 2, 8), "from_name": _isle_name(s.from)})
+		landed = landed.slice(-40)
 		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
 
 
@@ -1462,7 +1478,8 @@ func directions(from: Vector3, to: Vector3) -> String:
 		var other: bool = town.get("name", "") != "" and town.get("name", "") != town_at(from).get("name", "")
 		return (tr("on %s") % street) + ((" " + tr("in %s") % town.name) if other else "")
 	var d := Vector2(to.x - from.x, to.z - from.z)
-	return tr("about %d metres %s of here") % [int(round(d.length() / 10.0)) * 10, WorldGen.compass(d)]
+	var near: String = get_node("Land").by(island_index(island_near(to)), to) if has_node("Land") else ""  # (people steer by what stands there)
+	return tr("about %d metres %s of here") % [int(round(d.length() / 10.0)) * 10, WorldGen.compass(d)] + (", " + near if near != "" else "")
 
 
 ## The island a point is ON (inside its shore radius), or "" at sea.

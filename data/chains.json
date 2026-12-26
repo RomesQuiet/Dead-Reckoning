@@ -2,43 +2,194 @@
 	"_about": "Quest chain GRAMMAR (2026-12-16, developer: 'chains should be procedurally generated, like the buildings, and according to the simulation'). src/sim/chain_gen.gd picks a motive the person's world allows (a relative abroad, a cargo ship of theirs taken by pirates, a shortage on their island, a crew preying on their boats) and grows the steps; these are only the words, one picked per seed. Each motive may override any part; 'any' is the fallback. {giver} {home} {island} {crew} {good} {kin} {rel} are filled from the world.",
 	"grammar": {
 		"any": {
-			"visit": ["Sail to {island} and ask around the docks", "Go to {island} and hear what the harbour folk know"],
-			"crew": ["Beat the crew of {crew}", "Find the crew of {crew} at sea and beat them"],
-			"delivery": ["Carry 10 {good} to the trader of {island}"],
-			"return": ["Go back to {giver} on {home}", "Tell {giver} it's done"]
+			"visit": [
+				"Sail to {island} and ask around the docks",
+				"Go to {island} and hear what the harbour folk know"
+			],
+			"crew": [
+				"Beat the crew of {crew}",
+				"Find the crew of {crew} at sea and beat them"
+			],
+			"delivery": [
+				"Carry 10 {good} to the trader of {island}"
+			],
+			"return": [
+				"Go back to {giver} on {home}",
+				"Tell {giver} it's done"
+			]
 		},
 		"kin": {
-			"title": ["{rel} Gone Quiet", "No Word From {island}", "Letters That Stopped"],
-			"offer": ["My {rel_low} {kin} lives on {island} and I've had no word in weeks. Will you go and see?", "{kin}, my {rel_low}, went to {island}. Nothing since. Please find out why."],
-			"visit": ["Find {giver}'s {rel_low} {kin} on {island}", "Ask after {kin} on {island}"],
-			"found_crew": ["On {island}: \"{kin}? Owes the crew of {crew} and hides from them.\"", "On {island} they say the crew of {crew} took {kin}'s boat and frightened them off the sea."],
-			"found_short": ["On {island}, {kin} is well but the island is short of {good}: they ask you to bring some.", "{kin} is fine, but nobody on {island} can get {good}. They beg you for a load."],
-			"found_well": ["{kin} is well on {island}: just busy. They send their love to {giver}.", "On {island}, {kin} laughs: no letters, no trouble. They send word home with you."],
-			"crew": ["Deal with the crew of {crew}, who hound {kin}", "Beat the crew of {crew} so {kin} can sail again"],
-			"delivery": ["Bring 10 {good} to {island} for {kin}'s people"],
-			"return": ["Tell {giver} how {kin} is", "Bring {giver} news of {kin}"]
+			"title": [
+				"{rel} Gone Quiet",
+				"No Word From {island}",
+				"Letters That Stopped"
+			],
+			"offer": [
+				"My {rel_low} {kin} lives on {island} and I've had no word in weeks. Will you go and see?",
+				"{kin}, my {rel_low}, went to {island}. Nothing since. Please find out why."
+			],
+			"visit": [
+				"Find {giver}'s {rel_low} {kin} on {island}",
+				"Ask after {kin} on {island}"
+			],
+			"found_crew": [
+				"On {island}: \"{kin}? Owes the crew of {crew} and hides from them.\"",
+				"On {island} they say the crew of {crew} took {kin}'s boat and frightened them off the sea."
+			],
+			"found_short": [
+				"On {island}, {kin} is well but the island is short of {good}: they ask you to bring some.",
+				"{kin} is fine, but nobody on {island} can get {good}. They beg you for a load."
+			],
+			"found_well": [
+				"{kin} is well on {island}: just busy. They send their love to {giver}.",
+				"On {island}, {kin} laughs: no letters, no trouble. They send word home with you."
+			],
+			"crew": [
+				"Deal with the crew of {crew}, who hound {kin}",
+				"Beat the crew of {crew} so {kin} can sail again"
+			],
+			"delivery": [
+				"Bring 10 {good} to {island} for {kin}'s people"
+			],
+			"return": [
+				"Tell {giver} how {kin} is",
+				"Bring {giver} news of {kin}"
+			]
 		},
 		"lost": {
-			"title": ["The {good} That Never Came", "Cargo Lost off {island}", "Missing Ship"],
-			"offer": ["Our {good} ship from {island} never came. Pirates, they say. Find out who, and make them pay.", "We were waiting for {good} from {island}. The ship is gone. Will you find out what happened?"],
-			"visit": ["Ask on {island} about the lost {good} ship", "Go to {island}, where the {good} ship sailed from"],
-			"found_crew": ["On {island}: \"The crew of {crew} took her, cargo and all.\"", "The harbour master of {island} names them: the crew of {crew}."],
-			"crew": ["Beat the crew of {crew}, who took the {good} ship"],
-			"delivery": ["Bring {home} the {good} it never got: 10 to its trader"]
+			"title": [
+				"The {good} That Never Came",
+				"Cargo Lost off {island}",
+				"Missing Ship"
+			],
+			"offer": [
+				"Our {good} ship from {island} never came. Pirates, they say. Find out who, and make them pay.",
+				"We were waiting for {good} from {island}. The ship is gone. Will you find out what happened?"
+			],
+			"visit": [
+				"Ask on {island} about the lost {good} ship",
+				"Go to {island}, where the {good} ship sailed from"
+			],
+			"found_crew": [
+				"On {island}: \"The crew of {crew} took her, cargo and all.\"",
+				"The harbour master of {island} names them: the crew of {crew}."
+			],
+			"crew": [
+				"Beat the crew of {crew}, who took the {good} ship"
+			],
+			"delivery": [
+				"Bring {home} the {good} it never got: 10 to its trader"
+			]
 		},
 		"short": {
-			"title": ["Short of {good}", "The {good} Run", "Empty Shelves on {home}"],
-			"offer": ["Nobody on {home} can get {good}, and {island} sells it cheap. Bring us some?", "We're short of {good} here. They have plenty on {island}."],
-			"crew": ["Clear the crew of {crew} off the {island} run first"],
-			"delivery": ["Buy {good} on {island} and bring 10 to the trader of {home}"]
+			"title": [
+				"Short of {good}",
+				"The {good} Run",
+				"Empty Shelves on {home}"
+			],
+			"offer": [
+				"Nobody on {home} can get {good}, and {island} sells it cheap. Bring us some?",
+				"We're short of {good} here. They have plenty on {island}."
+			],
+			"crew": [
+				"Clear the crew of {crew} off the {island} run first"
+			],
+			"delivery": [
+				"Buy {good} on {island} and bring 10 to the trader of {home}"
+			]
 		},
 		"wolves": {
-			"title": ["Sea Wolves", "Wolves at {home}'s Door", "No Safe Passage"],
-			"offer": ["The crew of {crew} rob every boat out of {home}. Someone has to stop them.", "Our fishers won't put out for fear of the crew of {crew}. Will you hunt them?"],
-			"visit": ["Find out on {island} where the crew of {crew} lies up"],
-			"found_crew": ["On {island}: \"The crew of {crew}? They water here and sail at dawn.\""],
-			"crew": ["Beat the crew of {crew}"],
-			"return": ["Tell {giver} the sea is safe", "Go back to {giver}: the boats can put out again"]
+			"title": [
+				"Sea Wolves",
+				"Wolves at {home}'s Door",
+				"No Safe Passage"
+			],
+			"offer": [
+				"The crew of {crew} rob every boat out of {home}. Someone has to stop them.",
+				"Our fishers won't put out for fear of the crew of {crew}. Will you hunt them?"
+			],
+			"visit": [
+				"Find out on {island} where the crew of {crew} lies up"
+			],
+			"found_crew": [
+				"On {island}: \"The crew of {crew}? They water here and sail at dawn.\""
+			],
+			"crew": [
+				"Beat the crew of {crew}"
+			],
+			"return": [
+				"Tell {giver} the sea is safe",
+				"Go back to {giver}: the boats can put out again"
+			]
+		},
+		"keepsake": {
+			"title": [
+				"Left at {place}",
+				"What {giver} Lost",
+				"A Small Thing at {place}"
+			],
+			"offer": [
+				"I was at {place} and came home without my mother's ring. I can't leave my work to look. Would you?",
+				"I left my father's knife by {place}, I'm sure of it. {dir} of here. Will you look before somebody else does?"
+			],
+			"place": [
+				"Look for what {giver} lost at {place}",
+				"Search round {place}, {dir} of {home}'s town"
+			],
+			"found_here": [
+				"It lay in the dirt by {place}, trodden in but whole. {giver} will want it back.",
+				"There, half under a root by {place}: just as {giver} said."
+			],
+			"return": [
+				"Bring {giver} what they lost"
+			]
+		},
+		"lights": {
+			"title": [
+				"Lights at {place}",
+				"Somebody at {place}",
+				"Smoke Over {place}"
+			],
+			"offer": [
+				"There's a fire at {place} at night, {dir} of here. Nobody camps there who has nothing to hide. Go and see who it is, will you? Quietly.",
+				"I walk to {place} every week. Not now: there are men there. Find out who they are."
+			],
+			"place": [
+				"See who camps at {place}, without being seen if you can"
+			],
+			"found_here": [
+				"Weapons, a flag rolled up on a spar: it is {crew}, lying low at {place}."
+			],
+			"crew": [
+				"Drive {crew} off: beat their crew",
+				"Beat the crew of {crew}"
+			],
+			"return": [
+				"Tell {giver} {place} is safe again"
+			]
+		},
+		"mourn": {
+			"title": [
+				"Where {dead} Fell",
+				"For {dead}"
+			],
+			"offer": [
+				"They killed {dead} there and I can't bring myself to go. Would you lay these on the spot for me?",
+				"I want to know that somebody stood there for {dead}. Will you go?"
+			],
+			"place": [
+				"Go to where {dead} was killed, for {giver}"
+			],
+			"found_here": [
+				"You lay the flowers down where {dead} fell. Nobody has washed the stones."
+			],
+			"return": [
+				"Tell {giver} you were there"
+			],
+			"crew": [
+				"{crew} did it. Make them pay for {dead}",
+				"Beat the crew of {crew}, who killed {dead}"
+			]
 		}
 	}
 }
