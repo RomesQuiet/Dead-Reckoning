@@ -68,6 +68,7 @@ func run() -> void:
 	quests.check_now()
 	check(quests.state.get("beat_brawler") == "active" and quests.log_text().contains("The Brawler"), "Mira's quest is active and in the quest log")
 	var brawler: Node = main.get_node("Brawler")
+	brawler.power = 1.0  # (a match for you: the blow does exactly what it says)
 	brawler.take_hit(brawler.health.current, player.global_position, 0.0)  # the player's final blow; Mira watches
 	quests.check_now()
 	check(quests.state.get("beat_brawler") == "done" and mira.memory.has("kept_promise"), "beating the Brawler completes it; Mira remembers you kept your promise")

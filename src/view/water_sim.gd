@@ -75,6 +75,9 @@ func _physics_process(_delta: float) -> void:
 	pass
 
 
+var _owed := 0.0  ## seconds of water not worked out yet
+
+
 func _step(delta: float) -> void:
 	_apply_quality()
 	if bridge == null:
@@ -84,6 +87,13 @@ func _step(delta: float) -> void:
 		return
 	if _gen == null or not is_instance_valid(_gen):
 		_gen = get_tree().get_first_node_in_group("world_gen")
+	# Still at the last step (a busy processor): the game doesn't wait, the water makes up for it next time (2026-12-26:
+	# it waited, up to 80 ms).
+	_owed += delta
+	if bridge.Busy():
+		return
+	delta = minf(_owed, 0.1)
+	_owed = 0.0
 	var here := player.global_position
 	bridge.Recenter(here.x, here.z)
 	_fill()
@@ -185,7 +195,7 @@ func _fill() -> void:
 			return
 		WorkerThreadPool.wait_for_group_task_completion(_fill_task)
 		_fill_task = -1
-		_hand_over(_fill_job)
+		bridge.HandOver(_fill_job.want, _fill_job.level, _fill_job.depth, _fill_job.fx, _fill_job.fz)
 	if int(bridge.Waiting()) == 0:
 		return
 	if _gen == null or not is_instance_valid(_gen):
@@ -198,6 +208,9 @@ func _fill() -> void:
 	var near_land := _islands_near(ground)
 	if near_land and ground and int(bridge.Waiting()) > BIG_REFILL:  # after a jump: every core at once (2026-12-14: the water
 		_start_refill(ground, wind, cell)                         # was wrong for many seconds after a teleport)
+		return
+	if ground and not near_land:  # the open sea, no island anywhere near: deep water (nothing to ask)
+		bridge.FillSea(SEA, 30.0)
 		return
 	while Time.get_ticks_usec() - start < FILL_BUDGET_USEC or not near_land:
 		var want: PackedInt32Array = bridge.Wanted(48 if near_land else 4096)  # (small batches near land: the time budget holds)
@@ -221,10 +234,6 @@ func _fill() -> void:
 			if ground == null:  # the hand-made test world: a flat sea floor at -1.2
 				level[k] = SEA
 				depth[k] = 0.8
-				continue
-			if not near_land:  # the open sea, no island anywhere near: deep water (nothing to ask)
-				level[k] = SEA
-				depth[k] = 30.0
 				continue
 			var lv := SEA
 			var f := Vector2.ZERO
@@ -451,28 +460,3 @@ func _refill_part(part: int, job: Dictionary) -> void:
 			job.depth[k] = lv - h
 			job.fx[k] = f.x
 			job.fz[k] = f.y
-
-
-func _hand_over(job: Dictionary) -> void:
-	var size: int = bridge.Size()
-	var c: Vector2i = bridge.Center()
-	var x0 := c.x - size / 2
-	var z0 := c.y - size / 2
-	var want: PackedInt32Array = job.want
-	var idx := PackedInt32Array()
-	var level := PackedFloat32Array()
-	var depth := PackedFloat32Array()
-	var fx := PackedFloat32Array()
-	var fz := PackedFloat32Array()
-	for k in int(job.n):
-		var i := want[k * 3 + 2]
-		var wx := x0 + posmod(i % size - x0, size)
-		var wz := z0 + posmod(i / size - z0, size)
-		if wx != want[k * 3] or wz != want[k * 3 + 1]:
-			continue  # the square moved on: this slot holds another cell now (it is queued again)
-		idx.append(i)
-		level.append(job.level[k])
-		depth.append(job.depth[k])
-		fx.append(job.fx[k])
-		fz.append(job.fz[k])
-	bridge.SetCells(idx, level, depth, fx, fz)

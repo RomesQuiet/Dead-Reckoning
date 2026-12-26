@@ -107,7 +107,7 @@ static func matte(m: Material) -> Material:
 		return m
 	if not _matte.has(m):
 		var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
-		var tint: Variant = Data.load_json("res://data/assets.json").get("recolor", {}).get(m.resource_name)
+		var tint: Variant = Data.shared("res://data/assets.json").get("recolor", {}).get(m.resource_name)
 		if tint is String:
 			c.albedo_color = Color(tint)
 		c.metallic = 0.0

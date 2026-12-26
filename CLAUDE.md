@@ -328,3 +328,11 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Techniques** (`player.fight.made`, `Combat.build/clean_made`), weapon families (`Combat.family`), levels on one scale (`npc_levels`, `Progression.worth`), people's own strength (`Combat.person_power`): tests that need exact damage set `npc.power = 1.0`.
 - **The leap** is worked out in `Motion.cs Weight` in degrees by where they are in it; no jump clips. In the air: `AIR_GRIP`, `SHORT_HOP`, `FALL_PULL` (player.gd).
 - **Houses:** dressing that runs along a wall goes through `facade._strip` (cut at doors and windows) or `_band(..., gap)`; floors and ceilings stop short of the walls' outer face (same plane = flicker); a wing takes its house's style (`"of"`). Doors open away from whoever comes. `tests/probe_houses.gd` walks through houses and lists what is wrong; test_doors.
+
+## No more freezes on the way (1.6.1-alpha, 2026-12-26)
+- **Never read a mesh back from the graphics card** (`surface_get_arrays`, `get_faces`, `create_trimesh_shape`, `create_convex_shape`): the game waits for the card, and headless probes don't show it. Ask `src/view/mesh_arrays.gd` (`of`, `faces`; `keep` for meshes made in code).
+- **Towns are built by time, not by number** (`world_gen.stream_props`: `PROPS_MS` 3 ms a frame, 40 behind the arrival screen; a budget >= `ALL_AT_ONCE` = everything now, for tests). Walls are worked out ahead on worker threads (`island_builder.walls_ahead`), a house takes two frames (`_make_props`, `_place_props`), old ones go a few a frame (`_leaving`), rooms are furnished within `FURNISH` 60 m (meta "room"). A test that looks inside a house must be near it or call `stream_props(p, 100000)`.
+- **The ground's shape is a `HeightMapShape3D`** scaled by STEP: 0.5 ms instead of 20, the very triangles drawn (test_hitboxes drops rays).
+- **The water never makes the game wait** (`bridge.Busy()` -> the time is owed to the next step).
+- Files that people only read: `Data.shared(path)`, never `load_json` per person. The same goes for meshes and piles that look the same (`Cloth.sheet`, `Worksite._heap`).
+- Probes: `probe_approach` (coming up to a town), `probe_props` (each kind of prop), `probe_ground`, `probe_person`, `probe_crowd` (two ways in turns inside ONE run: two separate runs differ by 20% by themselves; a "saving" of 1 ms turned out to be 0.2).

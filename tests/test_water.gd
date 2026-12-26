@@ -244,8 +244,9 @@ func run() -> void:
 	player.global_position = Vector3(lc.x, float(lake.level) - 1.6, lc.y)
 	player.velocity = Vector3.ZERO
 	await wait(120)
-	check(player.swimming and absf(player.global_position.y - (float(lake.level) - player.SWIM_DEPTH)) < 0.1,
-		"in a lake you swim at its surface (feet %.2f, lake level %.2f)" % [player.global_position.y, float(lake.level)])
+	var lake_top: float = player.water_surface(player.global_position)  # (the lake's level, less the hollow your own body makes in it)
+	check(player.swimming and absf(lake_top - float(lake.level)) < 0.2 and absf(player.global_position.y - (lake_top - player.SWIM_DEPTH)) < 0.06,
+		"in a lake you swim at its surface (feet %.2f, lake level %.2f, water at you %.2f)" % [player.global_position.y, float(lake.level), lake_top])
 
 	# 5. Characters float too (nobody walks along the bottom).
 	var npc: Node3D = null

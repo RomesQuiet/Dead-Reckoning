@@ -853,7 +853,11 @@ func _chunk_work(job: Dictionary) -> void:
 		return
 	var mine := terrain.island_at(origin.x + CHUNK / 2.0, origin.y + CHUNK / 2.0)
 	job.arrays = _grid_arrays(heights, n, STEP, 0.0, mine if mine != -1 else _nearest(origin), origin)
-	job.empty = false
+	job.empty = job.arrays.is_empty()
+	job.solid = PackedFloat32Array()
+	job.solid.resize(heights.size())
+	for i in heights.size():
+		job.solid[i] = heights[i] / STEP  # (the shape is scaled by STEP as a whole)
 	# plants and stones are worked out here too, off the main thread (stones ask the ground ~1000 times a chunk)
 	var growth := []
 	for i in terrain.islands.size():
@@ -881,8 +885,16 @@ func _chunk_place(job: Dictionary) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	body.add_child(mi)
+	# A height field with the very triangles you see (2026-12-26): 0.5 ms. Made from the mesh it took 20 ms a chunk, each
+	# time you walked 64 m, reading the triangles back from the graphics card on top of that. (Test: test_hitboxes.)
 	var col := CollisionShape3D.new()
-	col.shape = mesh.create_trimesh_shape()
+	var field := HeightMapShape3D.new()
+	field.map_width = roundi(CHUNK / STEP) + 1
+	field.map_depth = field.map_width
+	field.map_data = job.solid
+	col.shape = field
+	col.scale = Vector3.ONE * STEP
+	col.position = Vector3(CHUNK / 2.0, 0.0, CHUNK / 2.0)
 	body.add_child(col)
 	for g: Array in job.get("growth", []):  # plants and stones of every island this chunk touches (made in _chunk_work)
 		var i: int = g[0]

@@ -46,6 +46,9 @@ public partial class RipplesBridge : RefCounted
         if (t != null) { t.Wait(); _task = null; }
     }
 
+    /// <summary>Is the worker thread still at the last step? (Everything that changes cells would wait for it.)</summary>
+    public bool Busy() => _task != null && !_task.IsCompleted;
+
     public void Recenter(float x, float z) { Finish(); _f?.Recenter(x, z); }
 
     /// <summary>Cells that still need their level/depth/flow: [wx, wz, index] triples.</summary>
@@ -64,6 +67,29 @@ public partial class RipplesBridge : RefCounted
         if (_f == null) return;
         Finish();
         for (int k = 0; k < index.Length; k++) _f.SetCell(index[k], level[k], depth[k], fx[k], fz[k]);
+    }
+
+    /// <summary>The answers for `want` (Wanted()'s triples), worked out while the square may have moved on: a slot that holds
+    /// another cell by now is left (it is queued again).</summary>
+    public void HandOver(int[] want, float[] level, float[] depth, float[] fx, float[] fz)
+    {
+        if (_f == null) return;
+        Finish();
+        int n = _f.N, x0 = _f.CenterX - n / 2, z0 = _f.CenterZ - n / 2;
+        for (int k = 0; k < level.Length; k++)
+        {
+            int i = want[k * 3 + 2];
+            if (x0 + Mathf.PosMod(i % n - x0, n) != want[k * 3] || z0 + Mathf.PosMod(i / n - z0, n) != want[k * 3 + 1]) continue;
+            _f.SetCell(i, level[k], depth[k], fx[k], fz[k]);
+        }
+    }
+
+    /// <summary>Every cell still waiting is open sea.</summary>
+    public void FillSea(float level, float depth)
+    {
+        if (_f == null) return;
+        Finish();
+        foreach (var c in _f.Wanted(_f.WaitingCells)) _f.SetCell(c.i, level, depth, 0f, 0f);
     }
 
     /// <summary>The swell running through (4 x kx, kz, amplitude, phase): what it does where it meets something.</summary>

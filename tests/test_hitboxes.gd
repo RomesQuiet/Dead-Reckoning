@@ -50,4 +50,15 @@ func run() -> void:
 	if chunk:
 		var mi: MeshInstance3D = chunk.get_child(0)
 		var col: CollisionShape3D = chunk.get_child(1)
-		check((col.shape as ConcavePolygonShape3D).get_faces().size() == mi.mesh.get_faces().size(), "the ground's shape has exactly the triangles drawn")
+		var tri: PackedVector3Array = mi.mesh.get_faces()
+		var off := 0
+		var landed := 0
+		for k in 200:  # drop a ray in the middle of drawn triangles all over it: it must land on them
+			var f := (k * 7919) % (tri.size() / 3) * 3
+			var spot: Vector3 = mi.global_transform * ((tri[f] + tri[f + 1] + tri[f + 2]) / 3.0)
+			var down_on := PhysicsRayQueryParameters3D.create(spot + Vector3(0, 0.4, 0), spot - Vector3(0, 0.4, 0), 1)
+			var got: Dictionary = main.get_world_3d().direct_space_state.intersect_ray(down_on)
+			if got.is_empty() or got.collider == mi.get_parent():
+				landed += 1 if not got.is_empty() else 0
+				off += 1 if got.is_empty() or absf(got.position.y - spot.y) > 0.02 else 0
+		check(col.shape is HeightMapShape3D and landed > 100 and off == 0, "the ground's shape is the triangles drawn (%d rays, %d off)" % [landed, off])
