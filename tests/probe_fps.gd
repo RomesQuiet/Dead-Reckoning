@@ -66,6 +66,9 @@ func run() -> void:
 	var gen: Node = main.get_node("Generated")
 	settings.values.vsync = "off"  # measure the real cost, not the screen's 60 Hz
 	settings.apply()
+	if OS.get_environment("WIN") != "":  # WIN=1280x720: a window of that size, whatever the player's own settings say
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(Vector2i(int(OS.get_environment("WIN").get_slice("x", 0)), int(OS.get_environment("WIN").get_slice("x", 1))))
 	root.add_child(_clock)
 	await create_timer(4.0).timeout
 	print("MEM %d MB static" % (OS.get_static_memory_usage() / 1048576))

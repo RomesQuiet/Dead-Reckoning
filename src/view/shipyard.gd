@@ -32,7 +32,7 @@ func _ready() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(9.0, 0.4, length)
 	ramp.mesh = box
-	ramp.material_override = mat
+	ramp.material_override = preload("res://src/view/prop_maker.gd").material("wood")
 	var tilt := atan2(2.6, length)
 	ramp.rotation.x = tilt
 	ramp.position = Vector3(0, -0.6, length * 0.5 - 4.0)
@@ -59,7 +59,7 @@ func _ready() -> void:
 		var pm := BoxMesh.new()
 		pm.size = part[0]
 		post.mesh = pm
-		post.material_override = mat
+		post.material_override = preload("res://src/view/prop_maker.gd").material("wood")
 		post.position = part[1]
 		sign.add_child(post)
 	_label = Label3D.new()

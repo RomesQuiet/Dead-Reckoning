@@ -105,8 +105,8 @@ func _put(out: Dictionary) -> void:
 	body.collision_mask = 0
 	body.add_to_group("building")  # (nothing is dropped on it, people walk round it)
 	add_child(body)
-	body.global_position = p.pos
-	body.rotation.y = float(p.yaw)
+	var box := mesh.get_aabb()
+	_lay(body, p, maxf(box.size.x, box.size.z) * 0.38)
 	var mi := MeshInstance3D.new()
 	mi.name = "Look"
 	mi.mesh = mesh
@@ -124,9 +124,28 @@ func _put(out: Dictionary) -> void:
 	if p.kind == "beacon" or p.kind == "try_pots":
 		body.add_to_group("sound_spot")
 		body.set_meta("sound", "still")
-	var box := mesh.get_aabb()
 	up[p.id].body = body
 	up[p.id].reach = maxf(box.size.x, box.size.z) * 0.5
+
+
+## What stands upright stands level, deep enough on its low side; everything else lies as the ground lies.
+const UPRIGHT := ["lookout", "windmill", "gallows", "bell", "statue", "arch", "shrine", "pit_head", "chapel", "hut", "beacon", "cairn", "message_stone"]
+func _lay(body: Node3D, p: Dictionary, wide: float) -> void:
+	var g: RefCounted = gen.terrain.terrain
+	var ex: float = g.height(p.pos.x + wide, p.pos.z)
+	var wx: float = g.height(p.pos.x - wide, p.pos.z)
+	var sz: float = g.height(p.pos.x, p.pos.z + wide)
+	var nz: float = g.height(p.pos.x, p.pos.z - wide)
+	if p.kind in UPRIGHT:
+		body.global_position = p.pos - Vector3(0, clampf(p.pos.y - minf(minf(ex, wx), minf(sz, nz)), 0.0, 0.9) * 0.7, 0)
+		body.rotation.y = float(p.yaw)
+		return
+	var n := Vector3(wx - ex, 2.0 * wide, nz - sz).normalized()
+	var turn := Basis(Vector3.UP, float(p.yaw))
+	var axis := Vector3.UP.cross(n)
+	if axis.length() > 0.001:
+		turn = Basis(axis.normalized(), minf(Vector3.UP.angle_to(n), 0.35)) * turn
+	body.global_transform = Transform3D(turn, Vector3(p.pos.x, lerpf(p.pos.y, (ex + wx + sz + nz) / 4.0, 0.5) - 0.06, p.pos.z))
 
 
 func _find(player: Node3D, p: Dictionary) -> void:

@@ -158,6 +158,14 @@
 				"res://assets/models/kenney_town/stall-red.glb"
 			],
 			"length": 3.2
+		}, "stall_bare": {
+			"make": ["stall_bare"],
+			"files": [
+				"res://assets/models/kenney_town/stall.glb",
+				"res://assets/models/kenney_town/stall-green.glb",
+				"res://assets/models/kenney_town/stall-red.glb"
+			],
+			"length": 3.2
 		},
 		"deco_square": {
 			"make": ["cart", "lantern", "bench", "barrel", "crate"],

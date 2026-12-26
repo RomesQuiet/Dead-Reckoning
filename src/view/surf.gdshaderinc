@@ -65,7 +65,9 @@ Surf surf_at(vec3 p, float t) {
 	s.sheen = max(s.film, exp(-since / 1.6));
 	// foam: a lacy band on the leading edge going up, thin streaks pulled seaward in the backwash
 	float lace = surf_noise(p.xz * 2.1 + vec2(t * 0.12, -t * 0.09)) * 0.6 + surf_noise(p.xz * 5.7 - vec2(t * 0.25, 0.0)) * 0.4;
-	float front = (1.0 - smoothstep(0.0, 0.035, abs(best_edge))) * smoothstep(0.38, 0.62, lace + 0.25);
+	// (2026-12-26: it was a solid white band, like paint: thinner, torn into lace, half see-through)
+	float fine = surf_noise(p.xz * 13.0 + vec2(t * 0.3, t * 0.2));
+	float front = (1.0 - smoothstep(0.0, 0.020, abs(best_edge))) * smoothstep(0.40, 0.72, lace * 0.7 + fine * 0.45) * 0.72;
 	float streaks = s.film * drawdown * smoothstep(0.62, 0.8, lace) * (1.0 - smoothstep(0.0, 0.05, s.depth)) * 0.6;
 	s.foam = clamp(max(front, streaks), 0.0, 1.0) * smoothstep(0.05, 0.25, surf);
 	return s;

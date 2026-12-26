@@ -42,10 +42,11 @@ func block(what: String, c: Vector3, size: Vector3, b := Basis(), jit := 0.06) -
 func boulder(what: String, c: Vector3, size: Vector3, b := Basis(), jit := 0.16) -> void:
 	var s := _tool(what)
 	var big := maxf(size.x, maxf(size.y, size.z)) > 1.25
-	s.set_smooth_group(0 if big else 4294967295)  # (a big one is worn round, with dents; small ones are chips)
+	var mid_ := not big and maxf(size.x, maxf(size.y, size.z)) > 0.36
+	s.set_smooth_group(0 if big or mid_ else 4294967295)  # (a big one is worn round, with dents; small ones are chips)
 	var tiny := maxf(size.x, maxf(size.y, size.z)) < 0.1
-	var SIDES := 16 if big else (5 if tiny else 9)
-	var RINGS := 11 if big else (3 if tiny else 6)
+	var SIDES := 16 if big else (12 if mid_ else (5 if tiny else 9))
+	var RINGS := 11 if big else (8 if mid_ else (3 if tiny else 6))
 	var dents := []
 	for k in 9:
 		dents.append([Vector3(r(-1, 1), r(-1, 1), r(-1, 1)).normalized(), r(0.72, 0.93)])
@@ -79,15 +80,21 @@ func tube(what: String, pts: Array, radii: Array, sides := 7) -> void:
 	var s := _tool(what)
 	s.set_smooth_group(0)
 	var rings := []
+	var side := Vector3.ZERO
 	for k in pts.size():
 		var way: Vector3 = (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
-		var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+		# (each ring turns on from the last: chosen anew from "up" it jumped where a rib stands upright, and tore)
+		side = way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized() if side == Vector3.ZERO else (side - way * side.dot(way)).normalized()
 		var up := side.cross(way)
 		var ring := []
 		for i in sides:
 			var a := TAU * i / sides
 			ring.append(pts[k] + (side * cos(a) + up * sin(a)) * float(radii[k] if radii.size() > 1 else radii[0]))
 		rings.append(ring)
+	for e: int in [0, pts.size() - 1]:  # closed at both ends
+		var out: Vector3 = (pts[0] - pts[1] if e == 0 else pts[-1] - pts[-2]).normalized()
+		for i in sides:
+			_tri(s, pts[e], rings[e][i], rings[e][(i + 1) % sides], out)
 	for k in pts.size() - 1:
 		for i in sides:
 			var n := (i + 1) % sides

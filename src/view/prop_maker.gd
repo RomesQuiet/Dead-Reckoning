@@ -227,6 +227,9 @@ class Maker:
 				var a1 := TAU * (i + 1) / sides
 				var tc := c + b * Vector3(0, top[1], 0)
 				_tri(s, tc, c + b * Vector3(cos(a0) * top[0], top[1], sin(a0) * top[0]), c + b * Vector3(cos(a1) * top[0], top[1], sin(a1) * top[0]), b * Vector3.UP)
+				var low: Array = profile[0]
+				if b != Basis() and low[0] > 0.0:  # lying down, its other end shows too
+					_tri(s, c + b * Vector3(0, low[1], 0), c + b * Vector3(cos(a0) * low[0], low[1], sin(a0) * low[0]), c + b * Vector3(cos(a1) * low[0], low[1], sin(a1) * low[0]), b * Vector3.DOWN)
 
 	func _quad(s: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, facing: Vector3) -> void:
 		_tri(s, p0, p1, p2, facing)
@@ -318,14 +321,17 @@ class Maker:
 		for x: float in [-0.75, 0.75]:
 			box("dark", at + Vector3(x, 0.22, 0), Vector3(0.08, 0.44, 0.42))
 
-	func stall(at := Vector3.ZERO) -> void:
+	func stall_bare(at := Vector3.ZERO) -> void:  # (under a roof of its own: street_props.gd)
+		stall(at, false)
+
+	func stall(at := Vector3.ZERO, awning := true) -> void:
 		for x: float in [-1.5, 1.5]:  # four posts
 			for z: float in [-0.9, 0.9]:
 				box("dark", at + Vector3(x, 1.2, z), Vector3(0.12, 2.4 + (0.3 if z < 0.0 else 0.0), 0.12))
 		box("wood", at + Vector3(0, 0.9, 0.6), Vector3(3.2, 0.08, 0.7))  # the counter
 		box("wood", at + Vector3(0, 0.45, 0.93), Vector3(3.2, 0.85, 0.05))
 		# a sloped canvas awning, in stripes
-		for k in 8:
+		for k in 8 if awning else 0:
 			var x := -1.6 + 0.4 * k + 0.2
 			box("canvas" if k % 2 == 0 else "stripe", at + Vector3(x, 2.55, 0.0), Vector3(0.4, 0.03, 2.3), Basis(Vector3.RIGHT, -0.22))
 		# (what is for sale: site_style.gd stall)

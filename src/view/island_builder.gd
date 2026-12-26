@@ -199,7 +199,7 @@ func _house(p: Dictionary) -> void:
 	if p.type == "stall":
 		body.add_to_group("prop")  # walked round: its counter is no floor (character._is_blocked)
 		_box(body, size, Vector3(0, size.y / 2.0, 0), p.color, true, "Plaster")
-		var stall: Node3D = Assets.dress(body, "stall", hash(p.name))  # a real market stall if a pack gives one
+		var stall: Node3D = Assets.dress(body, "stall" if StreetProps.roll(String(p.get("name", "Stall")), "roof", 4) == 0 else "stall_bare", hash(p.name))  # a real market stall if a pack gives one
 		if stall:  # then its own shape is what stops you, not the blockout box round it
 			for c in body.get_children():
 				if c is CollisionShape3D:

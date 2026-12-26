@@ -112,6 +112,8 @@ static func stones(terrain: RefCounted, i: int, biome: Dictionary, origin: Vecto
 				s = {"kind": "pebble", "scale": lerpf(0.08, 0.3, jit), "sink": 0.2, "tilt": 1.0}
 		if s.is_empty():
 			continue
+		if lean > 0.38 and s.kind != "pebble":  # (deeper on a steep place: their low side hung in the air)
+			s.sink = minf(float(s.sink) + (lean - 0.38) * 0.35 + 0.1, 0.8)
 		if island.has("rivers") and s.kind != "pebble" and terrain.water_at(p.x, p.y) > h + 0.3 and lean < 0.38:
 			continue  # (no boulder in a calm lake)
 		var layer := 10 if dark else (7 if s.kind == "shard" or s.kind == "slab" and lean > 0.85 else (6 if v % 3 == 0 else 5))
