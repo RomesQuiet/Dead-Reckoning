@@ -333,6 +333,8 @@ func _bag(body: Control) -> void:
 				Errands.use_item(id)
 				_page("bag")).name = "Use_" + id
 		elif it.get("kind") in ["weapon", "gun"]:
+			if it.kind == "weapon":
+				_line(words, tr(str(Combat.family(it).text)), true)
 			MenuUI.button(c, tr("In your hand") if p.weapon == id else tr("Hold  (damage %d)") % int(it.damage), func() -> void:
 				p.select_weapon(id)
 				_page("bag")).name = "Hold_" + id
@@ -364,17 +366,59 @@ func _combat(body: Control) -> void:
 		_heading(col, tr("%s mastery %d") % [tr(Combat.cfg().styles[style].name), p.fight.level(style)])
 		var at: Array = Combat.progress(int(p.fight.xp[style]))
 		_line(col, (tr("%d / %d to the next level") % at if at[1] > 0 else tr("Mastered")) + "\n" + tr("Points to spend: %d") % p.fight.points(style))
+		for slot in 2:
+			_technique(col, p, style, slot)
 		for perk: Dictionary in Combat.cfg().styles[style].perks:
 			var have: int = p.fight.ranks_of(perk.id)
-			var kind := tr("ability, %d stamina") % int(perk.cost) if perk.has("cost") else "%d / %d" % [have, int(perk.ranks)]
-			var b := MenuUI.button(col, "%s  (%s)%s" % [tr(perk.name), kind, "   +" if Combat.can_buy(perk.id, p.fight.xp, p.fight.perks) else ""],
+			var b := MenuUI.button(col, "%s  (%d / %d)%s" % [tr(perk.name), have, int(perk.ranks), "   +" if Combat.can_buy(perk.id, p.fight.xp, p.fight.perks) else ""],
 				func() -> void:
 					p.fight.buy(perk.id)
 					_page("combat"))
 			b.name = "Perk_" + perk.id
 			b.disabled = not Combat.can_buy(perk.id, p.fight.xp, p.fight.perks)
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD
-			_line(col, tr(perk.text) + ("   " + tr("Learned.") if have > 0 and perk.has("cost") else ""), true)
+			_line(col, tr(perk.text), true)
+
+
+## One of your techniques (ADR-010): its key, what it is and costs; click the move to change it, a twist to add or drop it.
+func _technique(col: Control, p: Node, style: String, slot: int) -> void:
+	var at: int = p.fight.level(style)
+	var made: Dictionary = p.fight.made[style][slot]
+	var built := Combat.build(made)
+	var open := Combat.open_bases(style, at)
+	var next: Array = Combat.cfg().styles[style].bases.filter(func(b: Dictionary) -> bool: return int(b.from) > at)
+	var what: String = "%s  (%d)" % [tr(str(built.name)), int(built.cost)] if not built.is_empty() else tr("(nothing yet)")
+	var b := MenuUI.button(col, "%s:  %s" % [MenuUI.key_name("ability_%d" % (slot + 1)), what], func() -> void:
+		var i := open.map(func(o: Dictionary) -> String: return o.id).find(made.base)
+		p.fight.set_technique(style, slot, open[(i + 1) % open.size()].id, [])
+		_page("combat"))
+	b.name = "Move_%s_%d" % [style, slot]
+	b.disabled = open.size() < 2 and made.base != ""
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD
+	if not built.is_empty():
+		_line(col, tr(str(built.text)), true)
+	elif not next.is_empty():
+		_line(col, tr("Another move opens at mastery %d.") % int(next[0].from), true)
+	var room := Combat.twist_room(at)
+	if made.base == "" or room == 0:
+		return
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	col.add_child(flow)
+	for t: String in Combat.twists_for(made.base):
+		var on: bool = t in made.twists
+		var twist: Dictionary = Combat.cfg().twists[t]
+		var k := MenuUI.button(flow, ("- " if on else "+ ") + tr(str(twist.name)), func() -> void:
+			var list: Array = made.twists.duplicate()
+			if on:
+				list.erase(t)
+			else:
+				list.append(t)
+			p.fight.set_technique(style, slot, made.base, list)
+			_page("combat"))
+		k.name = "Twist_%s_%d_%s" % [style, slot, t]
+		k.disabled = not on and made.twists.size() >= room
+		k.tooltip_text = "%s  (%+d)" % [tr(str(twist.text)), int(twist.cost)]
 
 
 func _character(page: Control) -> void:  # ADR-004 R1: level, experience, stats to raise

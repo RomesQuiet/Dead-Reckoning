@@ -63,7 +63,6 @@ func away(day: int, here: Vector3) -> Array:
 			gen.order.PirateKilled(int(e.id))
 		else:
 			var killed: bool = String(e.nature) == "cruel" and roll < 15
-			region.wealth = float(region.wealth) * 0.98
 			if killed:
 				region.population = maxi(int(region.population) - 1, 0)
 			text = "%s raided the town: purses were taken%s." % [str(e.name).capitalize(), " and someone was killed" if killed else ""]

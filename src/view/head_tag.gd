@@ -86,6 +86,10 @@ func say(text: String, share: float, level: int = 0) -> void:
 	_fill.region_rect = Rect2(0, 0, maxf(WIDE * share, 1.0), HIGH)
 	_fill.modulate = Color(0.85, 0.18, 0.12).lerp(Color(0.35, 0.75, 0.3), clampf((share - 0.25) * 1.6, 0.0, 1.0))
 	_level.text = str(level) if level > 0 else ""
+	if level > 0 and is_inside_tree():  # against yours: grey = no match for you, white = even, amber = careful, red = run
+		var me := get_tree().get_first_node_in_group("player")
+		var gap: int = level - (preload("res://src/sim/progression.gd").level_for(me.xp) if me and me.get("xp") != null else level)
+		_level.modulate = Color("#e2503a") if gap >= 8 else Color("#f0a63c") if gap >= 3 else Color("#a9a294") if gap <= -5 else Color("#f3ead6")
 	_box.visible = level > 0
 
 

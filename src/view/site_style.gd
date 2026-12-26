@@ -154,6 +154,21 @@ static func marine(b: Node3D, body: Node3D, size: Vector3) -> void:
 
 ## Round the slipway: an open shed, stacked timber, a crane with a load, barrels, a workbench.
 static func yard(b: Node3D, body: Node3D) -> void:
+	for side: float in [-1.0, 1.0]:  # the ship house over the slip: posts down into the sea bed, braces, a long boarded roof
+		for k in 5:
+			var z := -9.0 + 5.6 * k
+			b._box(body, Vector3(0.42, 13.4, 0.42), Vector3(side * 7.1, 1.9, z), WOOD, true, "Wood")
+			b._box(body, Vector3(0.2, 2.4, 0.2), Vector3(side * 6.4, 7.7, z), WOOD, false, "Wood")
+			(body.get_child(body.get_child_count() - 1) as Node3D).rotation.z = side * -0.7
+			b._box(body, Vector3(0.24, 8.0, 0.24), Vector3(side * 3.6, 9.95, z), WOOD, false, "Wood")  # rafters
+			(body.get_child(body.get_child_count() - 1) as Node3D).rotation.z = side * 1.18
+		b._box(body, Vector3(0.36, 0.36, 24.0), Vector3(side * 7.1, 8.6, 2.2), WOOD, false, "Wood")
+		for k in 6:  # boards, each lapping the one below
+			b._box(body, Vector3(1.55, 0.07, 24.8), Vector3(side * (7.35 - 1.32 * k), 8.72 + 0.545 * k, 2.2), "#6f5236" if k % 2 == 0 else "#64482f", false, "Planks037A")
+			(body.get_child(body.get_child_count() - 1) as Node3D).rotation.z = side * -0.40
+	b._box(body, Vector3(0.5, 0.22, 25.0), Vector3(0, 11.72, 2.2), WOOD, false, "Wood")
+	for k in 5:
+		b._box(body, Vector3(14.0, 0.3, 0.3), Vector3(0, 8.6, -9.0 + 5.6 * k), WOOD, false, "Wood")
 	for x in [6.5, 11.5]:
 		for z in [-8.0, -2.0]:
 			b._box(body, Vector3(0.3, 3.2, 0.3), Vector3(x, 1.6, z), WOOD, true, "Planks037A")
@@ -161,20 +176,21 @@ static func yard(b: Node3D, body: Node3D) -> void:
 		b._box(body, Vector3(3.1, 0.15, 7.0), Vector3(9.0 + side * 1.45, 3.55, -5.0), "#7a3b32", false, "Planks037A")
 		(body.get_child(body.get_child_count() - 1) as Node3D).rotation.z = -side * 0.28
 	b._box(body, Vector3(3.0, 0.15, 1.1), Vector3(9.0, 0.95, -6.5), PLANK, true, "Planks037A")  # the bench
-	for i in 12:  # timber
-		b._box(body, Vector3(0.35, 0.3, 5.0), Vector3(-9.5 + 0.4 * (i % 5) + 0.2 * (i / 5), 0.15 + 0.31 * (i / 5), 1.0), PLANK if i % 2 == 0 else WOOD, false, "Planks037A")
-	b._box(body, Vector3(1.9, 0.9, 5.0), Vector3(-8.7, 0.45, 1.0), PLANK, true)
-	(body.get_child(body.get_child_count() - 2) as Node3D).visible = false  # (that box is only there to be solid)
-	b._box(body, Vector3(0.4, 5.5, 0.4), Vector3(6.2, 2.75, 3.0), WOOD, true, "Planks037A")  # the crane
-	b._box(body, Vector3(4.0, 0.25, 0.25), Vector3(4.4, 5.4, 3.0), WOOD, false, "Planks037A")
-	b._box(body, Vector3(0.05, 2.2, 0.05), Vector3(2.7, 4.2, 3.0), "#b79a6a", false)
-	b._box(body, Vector3(0.9, 0.7, 0.9), Vector3(2.7, 2.75, 3.0), PLANK, false, "Planks037A")
+	for i in 18:  # timber: as much as the island has in store (shipyard.gd hides the rest)
+		b._box(body, Vector3(0.35, 0.3, 5.0), Vector3(-10.0 + 0.4 * (i % 6) + 0.1 * (i / 6 % 2), 0.15 + 0.31 * (i / 6), 3.0), PLANK if i % 2 == 0 else WOOD, false, "Planks037A")
+		(body.get_child(body.get_child_count() - 1) as Node3D).name = "Log%d" % i
+	for spot: Array in [[Vector3(-7.6, 0, 3.0), PI / 2.0], [Vector3(9.0, 0, -4.4), 0.0], [Vector3(5.6, 0, 4.0), -PI / 2.0], [Vector3(-5.6, 0, 0.0), PI / 2.0], [Vector3(5.6, 0, -3.0), -PI / 2.0]]:  # where the shipwrights stand
+		b._spot(body, "yard", spot[0], spot[1])
+	b._box(body, Vector3(0.4, 5.5, 0.4), Vector3(9.4, 2.75, 5.0), WOOD, true, "Planks037A")  # the crane
+	b._box(body, Vector3(4.0, 0.25, 0.25), Vector3(7.6, 5.4, 5.0), WOOD, false, "Planks037A")
+	b._box(body, Vector3(0.05, 2.2, 0.05), Vector3(5.9, 4.2, 5.0), "#b79a6a", false)
+	b._box(body, Vector3(0.9, 0.7, 0.9), Vector3(5.9, 2.75, 5.0), PLANK, false, "Planks037A")
 	for k in 3:
 		var barrel := CylinderMesh.new()
 		barrel.top_radius = 0.38
 		barrel.bottom_radius = 0.38
 		barrel.height = 1.0
-		b._mesh(body, barrel, Vector3(6.4 + 0.85 * k, 0.5, -1.0), PLANK, "Planks037A")
+		b._mesh(body, barrel, Vector3(8.4 + 0.85 * k, 0.5, 0.6), PLANK, "Planks037A")
 
 
 ## Inside the ground floor: a hearth with firewood, shelves of crockery, a laid table, a rug, curtains, a sideboard and

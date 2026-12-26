@@ -11,6 +11,7 @@ var damage := 12
 var by_player := false
 var kind := "round"  ## (2026-12-16) round: the hull; chain: the rigging (she lies still a while); grape: the crew (close in)
 var _age := 0.0
+var _own: Array[RID] = []  ## the bodies of the ship that fired it
 
 
 func _ready() -> void:
@@ -55,8 +56,11 @@ const BLAST := 3.0  ## metres round the impact that hurt
 ## The ground, a wall or a person in the way: dust and splinters, and everyone close is hurt.
 func _hits_land(before: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(before, global_position, 1)
-	if shooter is CollisionObject3D:
-		q.exclude = [shooter.get_rid()]
+	if _own.is_empty() and is_instance_valid(shooter):  # (her own sides are solid since 1.5.2: every ball stopped in the ship that fired it)
+		for b: Node in [shooter] + shooter.find_children("*", "CollisionObject3D", true, false):
+			if b is CollisionObject3D:
+				_own.append(b.get_rid())
+	q.exclude = _own
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty() and _age < 0.2 and "Wall" in String(hit.collider.name):
 		hit = {}  # a gun on a battery fires through the gap in its own parapet
@@ -73,6 +77,10 @@ func _hits_land(before: Vector3) -> bool:
 		if not n.knocked_out and (n.global_position + Vector3.UP).distance_to(at) < BLAST:
 			n.take_hit(damage, at, 7.0, "player" if by_player else "cannon", true)
 	puff(get_parent(), at, Vector3.UP * 4.0, Color(0.5, 0.42, 0.3, 0.9), 1.1)
+	if not hit.is_empty() and hit.collider is Node3D and (hit.collider.has_meta("half") or hit.collider.is_in_group("shipyard")):
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if gen and gen.has_method("struck"):
+			gen.struck(hit.collider, float(damage), by_player)  # (walls come down: ADR-009)
 	return true
 
 

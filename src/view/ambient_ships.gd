@@ -43,7 +43,7 @@ func _physics_process(delta: float) -> void:
 	for k in many:
 		_next = (_next + 1) % _all.size()
 		var t: Dictionary = _all[_next]
-		if _gone.has(t.id):
+		if _gone.has(t.id) or (not _nodes.has(t.id) and not _there(t)):
 			continue
 		var was: Variant = _nodes.get(t.id)  # (untyped: a freed ship can't go into a typed variable, that was an error a frame)
 		if _nodes.has(t.id) and not is_instance_valid(was):  # sunk, or robbed and gone (they free themselves)
@@ -63,6 +63,27 @@ func _physics_process(delta: float) -> void:
 		elif d > GONE * _scale and not _busy(node):
 			node.queue_free()
 			_nodes.erase(t.id)
+
+
+var _havens := {}  ## island -> [share of its fishing boats, of its traders], asked once a game day
+var _havens_day := -1
+
+
+## An island shows its boats in proportion to those it still has (ADR-009): none left = an empty sea off its coast.
+func _there(t: Dictionary) -> bool:
+	var gen := get_parent()
+	if gen == null or gen.get("order") == null:
+		return true
+	var day := int(get_node("/root/World").clock.minutes / 1440.0)
+	if day != _havens_day:
+		_havens_day = day
+		_havens = {}
+		_gone = {}  # (what the yards have built since sails again; what is missing is missing from the count)
+	var i := int(t.get("island", t.get("from_i", -1)))
+	if not _havens.has(i):
+		var h: Dictionary = gen.order.Haven(i)
+		_havens[i] = [1.0, 1.0] if h.is_empty() else [float(h.fishers) / maxf(float(h.fishers_full), 1.0), float(h.traders) / maxf(float(h.traders_full), 1.0)]
+	return float(int(t.n) + 0.5) / float(t.of) < _havens[i][0 if t.kind == "fish" else 1] * 1.05
 
 
 var _turn := 0.0

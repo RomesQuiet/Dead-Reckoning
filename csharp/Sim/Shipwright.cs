@@ -86,6 +86,23 @@ namespace Sim
             o[0].X = 0f; return o;
         }
 
+        /// <summary>Her bones on the stocks: the keel on its blocks, stem and sternpost, then the frames, the first `share` of
+        /// them from the middle out (as shipwrights raise them), and ribbands to hold them.</summary>
+        public static ShipPart Frames(ShipPlan s, float share)
+        {
+            var p = new ShipPart { Name = "frames" }; uint oak = Col(0x4a6f96, SPAR), old = Col(0x2f4a68, SPAR); float L = s.Length, thick = Math.Clamp(L * 0.006f, 0.05f, 0.24f), deep = L * s.Draft; int all = Math.Clamp((int)(L / 0.9f), 7, 44);
+            Box(p, new Vector3(0, -deep - thick, 0), new Vector3(thick, thick * 1.3f, L * 0.46f), oak); for (float z = -L * 0.42f; z < L * 0.43f; z += MathF.Max(L * 0.07f, 0.9f)) Box(p, new Vector3(0, -deep - thick * 3.6f, z), new Vector3(thick * 2.6f, thick * 1.3f, thick * 1.5f), old);
+            if (share <= 0.06f) return p; Tube(p, new[] { new Vector3(0, -deep, -L * 0.45f), new Vector3(0, -deep * 0.3f, -L * 0.49f), Side(s, 0.01f, s.Deck + s.Fore, 0f) with { X = 0f } }, _ => thick * 1.2f, oak, 6); Tube(p, new[] { new Vector3(0, -deep, L * 0.46f), new Vector3(0, s.Deck, L * 0.485f) }, _ => thick * 1.2f, oak, 6);
+            for (int k = 0; k < all; k++)
+            {
+                float u = 0.05f + 0.90f * (k + 0.5f) / all; if (MathF.Abs(u - 0.5f) / 0.46f > share) continue; float top = DeckAt(s, u) + s.Rail * 0.8f; var c = Section(s, u, 14);
+                for (int side = -1; side <= 1; side += 2) { var line = new List<Vector3>(); foreach (var q in c) if (q.Y <= top) line.Add(new Vector3(side * MathF.Max(q.X - thick * 0.8f, 0f), q.Y, (u - 0.5f) * L + Rake(s, u, q.Y))); if (line.Count > 1) Tube(p, line, _ => thick, k % 3 == 0 ? old : oak, 4); }
+                Box(p, new Vector3(0, s.Deck - thick, (u - 0.5f) * L), new Vector3(MathF.Max(WidthAt(s, u, s.Deck) - thick * 2f, 0.05f), thick * 0.7f, thick * 0.6f), oak);
+            }
+            if (share > 0.5f) foreach (float h in new[] { 0.25f, 0.7f }) for (int side = -1; side <= 1; side += 2) { var line = new List<Vector3>(); for (int k = 0; k <= 16; k++) { float u = 0.5f + (k / 16f - 0.5f) * 0.88f * share; line.Add(Side(s, u, s.Deck * h, side, thick * 0.6f)); } Tube(p, line, _ => thick * 0.45f, old, 4); }
+            return p;
+        }
+
         /// <summary>The stem rakes forward and curves up; nothing else leaves its place along her.</summary>
         static float Rake(ShipPlan s, float u, float y) => u >= 0.14f ? 0f : -s.Length * 0.050f * MathF.Pow(1f - u / 0.14f, 2f) * S01(y, -s.Length * s.Draft, s.Deck + s.Fore + s.Rail);
 

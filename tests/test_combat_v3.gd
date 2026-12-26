@@ -151,23 +151,31 @@ func run() -> void:
 	player.fight.xp = {"fists": 0, "blades": 0, "guns": 0}
 	player.fight.perks = {}
 	check(Combat.level(0) == 0 and Combat.level(10) == 1 and Combat.level(550) == 10, "ten levels")
-	check(not player.fight.buy("kick"), "no level, no point")
+	check(not player.fight.buy("heavy_hands"), "no level, no point")
 	var power: float = player.power()
 	player.fight.learn("fists", 30)
 	check(player.fight.level("fists") == 2 and player.fight.points("fists") == 2 and player.fight.points("blades") == 0 and player.power() == power + 2.0,
 		"hitting with your fists raises fist mastery: 2 points and +2 power")
-	check(player.fight.buy("kick") and player.fight.buy("heavy_hands") and not player.fight.buy("heavy_hands") and not player.fight.buy("keen_edge"),
+	check(player.fight.buy("heavy_hands") and player.fight.buy("heavy_hands") and not player.fight.buy("heavy_hands") and not player.fight.buy("keen_edge"),
 		"the points buy fist skills and nothing else")
-	check(is_equal_approx(player.fight.damage_mult("fists"), 1.12) and player.fight.damage_mult("blades") == 1.0, "and make only your fists hit harder")
-	var cleaned: Array = Combat.clean({"fists": 10}, {"kick": 5, "heavy_hands": 4, "flying": 1})
-	check(cleaned[1] == {"kick": 1}, "a tampered save can't hold more than its points (%s)" % str(cleaned[1]))
+	check(is_equal_approx(player.fight.damage_mult("fists"), 1.20) and player.fight.damage_mult("blades") == 1.0, "and make only your fists hit harder")
+	var cleaned: Array = Combat.clean({"fists": 10}, {"footwork": 5, "heavy_hands": 4, "flying": 1})
+	check(cleaned[1] == {"footwork": 1}, "a tampered save can't hold more than its points (%s)" % str(cleaned[1]))
 
-	# 9. Abilities
+	# 9. Techniques (ADR-010): a base move and twists, as your mastery allows
+	check(player.fight.made.fists[0].base == "kick" and player.fight.made.blades[0].base == "lunge", "you start with one move for each kind of weapon")
+	check(Combat.build({"base": "kick", "twists": ["heavy", "long"]}).name == "Heavy Long Kick" and Combat.build({"base": "kick", "twists": ["heavy", "long"]}).cost == 53
+		and is_equal_approx(Combat.build({"base": "kick", "twists": ["heavy"]}).damage, 22 * 1.4), "twists change the numbers, the cost and the name")
+	check(player.fight.set_technique("fists", 0, "kick", ["heavy"]) and not player.fight.set_technique("fists", 0, "kick", ["heavy", "long"]) and not player.fight.set_technique("fists", 0, "palm", [])
+		and not player.fight.set_technique("fists", 0, "kick", ["deep"]), "mastery 2: one twist, no moves from further on, only twists that fit")
+	check(Combat.clean_made({"fists": [{"base": "palm", "twists": ["nonsense"]}, 5]}, {"fists": 0}).fists[0].base == "kick", "a tampered save can't hold moves you haven't opened")
+	player.fight.set_technique("fists", 0, "kick", [])
+	player.fight.made.fists[1] = {"base": "", "twists": []}
 	await _setup(1.8)
 	player.stamina = 20.0
 	check(not player.fight.use_ability(0), "too tired to kick")
 	player.stamina = player.STAMINA_MAX
-	check(not player.fight.use_ability(1), "Second Wind not learned")
+	check(not player.fight.use_ability(1), "nothing on the second key")
 	await _press("ability_1")
 	check(foe.health.current < foe.health.maximum - 20 and foe.velocity.z < -8.0 and player.stamina < 75.0,
 		"Kick hurts, throws them back and costs stamina (%.0f left)" % player.stamina)
@@ -175,7 +183,7 @@ func run() -> void:
 	player.bag = {"cutlass": 1, "pistol": 1, "shot": 5}
 	player.weapon = "cutlass"
 	player.fight.learn("blades", 60)
-	check(player.fight.buy("lunge") and player.fight.buy("whirlwind"), "blade points buy blade moves")
+	check(player.fight.set_technique("blades", 0, "whirlwind", []) and player.fight.set_technique("blades", 1, "lunge", []), "either move on either key")
 	await _setup(40.0)
 	await _press("ability_2")
 	await wait(40)
@@ -205,11 +213,51 @@ func run() -> void:
 	# 10. Guns: Quick Load and Deadeye
 	player.weapon = "pistol"
 	player.fight.learn("guns", 60)
-	check(player.fight.buy("quick_load") and player.fight.buy("deadeye"), "gun points buy gun moves")
+	check(player.fight.set_technique("guns", 0, "quick_load", []) and player.fight.set_technique("guns", 1, "deadeye", []), "gun moves")
 	player.fight.rest()
 	player.reload_left = 2.0
 	check(player.fight.use_ability(0) and player.reload_left == 0.0, "Quick Load")
 	check(player.fight.use_ability(1) and player.fight.deadeye_left > 0.0, "Deadeye is armed")
+
+	# 10b. What a weapon is like: a knife in the back, an estoc through a guard, a club on one; a hungry blow
+	player.bag = {"knife": 1, "estoc": 1, "club": 1, "pistol": 1}
+	player.weapon = "knife"
+	await _setup(1.4)
+	foe.rotation.y = PI  # facing you
+	player.swing(10.0, 2.0, 0.3, 0.0, false, "blades", "")
+	var front: int = foe.health.maximum - foe.health.current
+	await _setup(1.4)
+	foe.rotation.y = 0.0  # his back to you
+	player.swing(10.0, 2.0, 0.3, 0.0, false, "blades", "")
+	check(foe.health.maximum - foe.health.current > front * 2, "a knife from behind: %d, from the front %d" % [foe.health.maximum - foe.health.current, front])
+	var through := {}
+	for w: String in ["knife", "estoc"]:
+		player.weapon = w
+		await _setup(1.4)
+		foe._parries_used = 99
+		foe._set_action("block")
+		foe.rotation.y = PI
+		player.swing(20.0, 2.0, 0.3, 0.0, false, "blades", "")
+		through[w] = foe.health.maximum - foe.health.current
+	check(through.estoc > through.knife * 2, "an estoc goes through a guard (%d against %d)" % [through.estoc, through.knife])
+	check(Combat.family({"kind": "weapon", "family": "blunt"}).guard > 2.0 and Combat.family({}).back == 1.0, "a club wears guards down; bare hands are bare hands")
+	player.weapon = ""
+	player.health.current = 50
+	player.fight.xp.fists = 60
+	check(player.fight.set_technique("fists", 0, "kick", ["leeching"]), "a hungry kick")
+	await _setup(1.6)
+	player.health.current = 50
+	player.fight.use_ability(0)
+	check(player.health.current == 57, "gives health back (%d)" % player.health.current)
+	player.fight.set_technique("fists", 0, "kick", ["twin"])
+	await _setup(1.6)
+	player.fight.use_ability(0)
+	var once: int = foe.health.current
+	foe.global_position = player.global_position + Vector3(0, 0, -1.6)
+	await wait(30)
+	check(foe.health.current < once, "a twin kick lands twice")
+	player.fight.xp.fists = 30
+	player.fight.made = Combat.clean_made(null, player.fight.xp)
 
 	# 11. Armed enemies
 	player.weapon = ""
@@ -255,22 +303,26 @@ func run() -> void:
 	stats.merge({"id": "guard", "role": "soldier"}, true)
 	npc.stats = stats
 	main.add_child(npc)
-	check(npc.power == 4.0 and npc.weapon in ["cutlass", "pistol"] and npc.parries_left() == 1, "a soldier: power 4, one parry, a %s" % npc.weapon)
+	check(npc.power >= 3.2 and npc.power <= 6.0 and npc.weapon in ["cutlass", "sabre", "pistol"] and npc.parries_left() == 1, "a soldier: power %.1f, one parry, a %s" % [npc.power, npc.weapon])
 	npc.free()
 
 	# 14. The Combat page and the save
 	pause.open()
 	pause._page("combat")
 	await wait(2)
-	var perk: Button = pause._root.find_child("Perk_second_wind", true, false)
+	var perk: Button = pause._root.find_child("Perk_footwork", true, false)
 	check(perk != null and perk.disabled, "the Combat page lists the skills; no points left in fists")
+	check(pause._root.find_child("Move_blades_0", true, false) != null and pause._root.find_child("Twist_blades_0_heavy", true, false) != null, "and lets you put your techniques together")
 	player.fight.learn("fists", 30)
 	pause._page("combat")
 	await wait(2)
-	perk = pause._root.find_child("Perk_second_wind", true, false)
+	perk = pause._root.find_child("Perk_footwork", true, false)
 	perk.pressed.emit()
+	await wait(2)
+	player.fight.set_technique("fists", 1, "", [])
+	player.fight.made.fists[1] = {"base": "second_wind", "twists": []}
 	pause.close()
-	check(player.fight.ranks_of("second_wind") == 1, "a button spends the point")
+	check(player.fight.ranks_of("footwork") == 1, "a button spends the point")
 	player.weapon = ""
 	player.stamina = player.STAMINA_MAX
 	player.health.current = 20

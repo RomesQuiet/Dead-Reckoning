@@ -28,6 +28,7 @@ func _place(foe: Node3D, ahead: float) -> void:
 	side -= aim * side.dot(aim)  # (the camera looks over your shoulder with a pistol)
 	foe.set_physics_process(false)
 	foe.global_position = player.global_position + aim * ahead + Vector3(side.x, 0, side.z)
+	foe.look_at(Vector3(player.global_position.x, foe.global_position.y, player.global_position.z))  # (facing you: a back takes more)
 	foe.health.heal_full()
 	await wait(2)
 
@@ -37,6 +38,7 @@ func run() -> void:
 	await remove_npcs(["Brawler"])
 	await wait(30)
 	var foe: Node3D = main.find_child("Brawler", true, false)
+	foe.power = 1.0  # (everyone has their own strength: these numbers are against an ordinary one)
 	# 1. The hotbar
 	check(player.hotbar() == [""] and player.held().is_empty(), "empty hands: just your fists")
 	player.bag = {"pistol": 1, "cutlass": 1, "knife": 1, "shot": 3}

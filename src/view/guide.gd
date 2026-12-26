@@ -72,9 +72,15 @@ func now() -> Dictionary:
 const GOALS := [
 	["board", "Find paid work", "Work is posted on the notice board in town: follow the mark, stand right in front of it and press {interact}."],
 	["job", "Take a job", "Pick one of the jobs on the board. What it pays and how long you have stands beside it."],
+	["favour", "Somebody's trouble", "People with a gold mark over them have something on their mind. Ask."],
+	["yard", "Where ships are born", "Something stands on the slip at the shipyard. Go and see what, and whose."],
 	["hand", "Hire a hand", "You have coins to spare. Talk to people ({type_message}) and ask one to sail with you: a crew trims the sails and mans the guns."],
 	["ship", "Make her yours", "A shipyard paints your boat, puts her name on her stern and fits better sails, rudder and guns."],
+	["cargo", "Buy low, sell dear", "What lies about cheap here is wanted somewhere else. Ask a trader about cargo, with your boat at the dock."],
 	["far", "See another island", "Open the map ({map}), pick an island and set a course. Every one has its own people, prices and trouble."],
+	["hail", "A word across the water", "Not every sail is an enemy. Come alongside one that keeps the peace, and call over."],
+	["climb", "Get above it all", "Walls, roofs, mastheads: most things here can be climbed. Find something high and look round."],
+	["move", "A move of your own", "You fight better than you did. Put a technique together (Esc, Combat), and try it on somebody who deserves it."],
 	["flag", "Make a name", "Raise a flag of your own (Esc, Character), or ask a Marine or a pirate captain to take you in."]]
 
 
@@ -90,21 +96,58 @@ func _goal_done(p: Node3D, id: String) -> bool:
 			return p.ship_look.name != "" or not p.upgrades.is_empty() or p.ship_class != "boat"
 		"far":
 			return get_node("/root/World").visited.size() > 1
+		"favour":
+			return p.asks.keys().any(func(k: Variant) -> bool: return not (p.asks[k] is Dictionary and p.asks[k].has("board"))) or not p.chains.is_empty()
+		"yard":
+			return _yard(p).is_finite() and _yard(p).distance_to(p.global_position) < 26.0
+		"cargo":
+			var b := _boat()
+			return b != null and not b.bought.is_empty()
+		"climb":
+			return p.climb.active and p.global_position.y - _ground(p) > 4.0
+		"move":
+			for style: String in p.fight.made:
+				if p.fight.made[style].any(func(t: Dictionary) -> bool: return not t.twists.is_empty()):
+					return true
 		"flag":
 			return p.flag_up or not p.member_of.is_empty() or int(p.pirate_crew) >= 0
 	return false
 
 
 func _goal(p: Node3D) -> Array:
+	for g: Array in GOALS:  # (what you do on your own way counts, whatever the tracker shows)
+		if not p.guide.get(g[0], false) and _goal_done(p, g[0]):
+			p.guide[g[0]] = true
 	if not p.asks.is_empty() or not p.job.is_empty():
 		return []
 	for g: Array in GOALS:
-		if _goal_done(p, g[0]):
-			continue
-		if g[0] == "hand" and p.coins < 3000 or g[0] == "ship" and (p.coins < 2500 or not _yard(p).is_finite()):
-			continue  # (not yet: something else first)
+		if p.guide.get(g[0], false) or not _in_season(p, g[0]):
+			continue  # (done, or not yet: something else first)
 		return g
 	return []
+
+
+## Is this the moment for it? What makes no sense yet is not shown, and nobody is told why.
+func _in_season(p: Node3D, id: String) -> bool:
+	match id:
+		"hand":
+			return p.coins >= 3000
+		"yard":
+			return _yard(p).is_finite()
+		"ship":
+			return p.coins >= 2500 and _yard(p).is_finite()
+		"cargo":
+			return p.coins >= 1500
+		"hail":
+			return p._boat != null and get_node("/root/World").visited.size() > 1
+		"move":
+			return p.fight.xp.keys().any(func(s: String) -> bool: return p.fight.level(s) >= 1)
+	return true
+
+
+func _ground(p: Node3D) -> float:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return gen.terrain.terrain.height(p.global_position.x, p.global_position.z) if gen and gen.get("terrain") else 0.0
 
 
 func _next_goal(p: Node3D) -> Dictionary:
@@ -152,7 +195,7 @@ func markers() -> Array:
 	if not g.is_empty() and g[0] in ["board", "job"]:
 		var b: Vector3 = preload("res://src/view/quest_world.gd").board_of(p, "")
 		return [{"name": tr("Notice board"), "pos": b}] if b.is_finite() else []
-	if not g.is_empty() and g[0] == "ship":
+	if not g.is_empty() and g[0] in ["ship", "yard"]:
 		return [{"name": tr("Shipyard"), "pos": _yard(p)}]
 	return []
 

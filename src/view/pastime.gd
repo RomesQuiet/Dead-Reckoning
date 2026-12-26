@@ -116,6 +116,8 @@ func _weigh(who: Node3D, e: Dictionary, hour: float, rain: float) -> float:
 		return 0.0
 	if e.has("roles") and not who.role in e.roles:
 		return 0.0
+	if e.has("meta") and not who.has_meta(e.meta):  # (shipwrights at their yard)
+		return 0.0
 	var w := float(e.weight) * lerpf(1.0, float(e.get("rain", 1.0)), clampf(rain, 0.0, 1.0))
 	for t: String in e.get("traits", []):
 		w *= 0.3 + 1.4 * Traits.of(who.traits, t)

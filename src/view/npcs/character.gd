@@ -173,7 +173,7 @@ func _ready() -> void:
 	island = _stats.get("island", "")
 	role = _stats.get("role", "")
 	traits = Traits.complete(_stats.traits, real_name, role)  # + the extra traits from data/traits.json
-	power = float(_stats.get("power", Combat.cfg().role_power.get(role, 1.0)))
+	power = float(_stats.get("power", Combat.person_power(role, traits, str(id) + real_name)))
 	weapon = str(_stats.get("weapon", Combat.npc_weapon(role, str(id) + str(_stats.name))))
 	memory.insult_scale = Traits.insult_scale(traits)  # proud people feel insults more (src/sim/traits.gd)
 	produces = _stats.get("produces", "")
@@ -986,6 +986,7 @@ func notice(seconds: float = 6.0) -> void:
 
 func talked() -> void:
 	notice()
+	memory.now = maxf(memory.now, get_node("/root/World").clock.minutes)  # (they may not have thought yet)
 	_last_talk_minutes = memory.now
 	if _stats.has("role"):
 		learn(_stats.role)  # developer 2026-12-03: jobs show only once they've told you
@@ -1124,6 +1125,15 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		_material.albedo_color = flash
 		create_tween().tween_property(_material, "albedo_color", _color, 0.15)
 	return true
+
+
+## A blow of `damage` on their guard: some weapons wear it down faster, some go through it. Returns what goes through
+## besides (their guard only soaks what is left).
+func strain_guard(damage: float, wear: float, pierce: float) -> float:
+	if not (action == "block" or (fighter != null and fighter.busy_guard() and _windup_left <= 0.0)) or knocked_out:
+		return 0.0
+	_guard_used += damage * (wear - 1.0)
+	return damage * pierce / 0.2  # (a guard lets a fifth of a blow through: take_hit)
 
 
 func parries_left() -> int:
@@ -1843,7 +1853,7 @@ func _knock_out() -> void:
 	if _last_attacker == "player" and not sparring:  # ADR-004 R1: a fight you won
 		var p := get_tree().get_first_node_in_group("player")
 		if p:
-			p.gain_xp("knockout", float(level() * level()))
+			p.gain_xp("knockout", Progression.worth(level(), Progression.level_for(p.xp)))
 			p.fight.knocked_someone_out()
 			p.train(power)  # ADR-005: the strong make you stronger
 	var world := get_node("/root/World")

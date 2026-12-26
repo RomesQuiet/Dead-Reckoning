@@ -53,6 +53,7 @@ namespace Sim
         public double UnitOnlyShare;  // your unit's victories without you count this much
         public List<string> CorsairTiers = new();
         public double CorruptShare, ExposedPerYear, RulerWarPerYear, RulerWarDays = 6;
+        public HarbourConfig Harbour = new();
         public double KnownDays = 60, PersonKnowsMedium = 0.1, HonourPerDay = 0.05, ShipSpeed = 6.0;
         public string CaptureTier = "great";
         public double MortA = 0.0005, MortB = 0.085, Illness = 0.01, HomeReturn = 0.0004, RecruitPerDay = 0.02;
@@ -148,6 +149,7 @@ namespace Sim
                     Crew = D(s["crew"]), Speed = D(s["speed"], 1), Price = D(s["price"]), BuildDays = D(s["build_days"]),
                 };
             }
+            c.Harbour = HarbourConfig.Parse(root["harbour"]);
             c.ShipSpeed = D(root["ship_speed"], 6.0);
             c.CorsairSeats = I(root["corsairs"]["seats"]);
             foreach (var x in root["corsairs"]["tiers"].AsArray())
@@ -193,6 +195,10 @@ namespace Sim
         public Dictionary<int, double> Visited = new();  // island -> game minute last there (word of them)
         public double ShipReady = -1;  // game minute their new (bigger) ship is ready
         public int CapturedBy = -1;  // unit id
+        public double Coins = -1, Hull = 1.0, Ashore = -1;  // their purse, how sound the ship is (Ship "" = they have none, since Ashore): Harbour.cs
+        public Dictionary<string, double> Hold = new();
+        public string Doing = "";  // what they live off just now
+        public bool Settled;  // their end is in the books
         public bool Corsair;  // sails with the World Government's letter: the Marines leave it be
     }
 
@@ -201,7 +207,7 @@ namespace Sim
         public int Id;
         public string Post = "lieutenant";
         public Officer Officer;
-        public int Crew, Superior = -1;
+        public int Crew, Superior = -1, Hulls = -1;  // Hulls: ships it has now (0 = it serves ashore)
         public List<int> Islands = new();
         public int Hunt = -1;  // crew id hunted
         public double HuntUntil;
@@ -229,7 +235,7 @@ namespace Sim
         public double Minutes;
     }
 
-    public sealed class Order
+    public sealed partial class Order
     {
         public OrderConfig C;
         public ulong Seed;
@@ -348,7 +354,7 @@ namespace Sim
         public static Order Create(ulong seed, List<OrderIsland> islands, List<(string faction, int home, string name, string leader)> rulers,
             OrderConfig config, List<string> first, List<string> female, List<string> last, int hq, double minutes)
         {
-            var o = new Order { C = config, Seed = seed, Islands = islands, FirstNames = first, FemaleNames = female, LastNames = last, Hq = hq };
+            var o = new Order { C = config, H = config.Harbour, Seed = seed, Islands = islands, FirstNames = first, FemaleNames = female, LastNames = last, Hq = hq };
             o.Day = (long)(minutes / 1440.0);
             for (int i = 0; i < islands.Count; i++)
                 islands[i].Near = Enumerable.Range(0, islands.Count).Where(j => j != i).OrderBy(j => o.Dist(i, j)).ToList();
@@ -472,6 +478,8 @@ namespace Sim
                 return "war";
             if (u.Hunt >= 0)
                 return "hunt";
+            if (u.Hulls == 0)
+                return Hash01((long)Seed, u.Id, day, 79) < 0.5 ? "land" : "base";  // (no ship: they serve ashore)
             var p = C.Posts[u.Post];
             var split = p.TimeKingdom != null && Islands[u.Main].Kingdom ? p.TimeKingdom : p.Time;
             double x = Hash01((long)Seed, u.Id, day, 77);
@@ -485,7 +493,7 @@ namespace Sim
         }
 
         /// <summary>Whether a pirate crew is out at sea on a game day (else moored: home cove or the island it is at).</summary>
-        public bool AtSea(Crew c, long day) => c.To >= 0 || Hash01((long)Seed, c.Id, day, 91) < C.Tiers[c.Tier].AtSea;
+        public bool AtSea(Crew c, long day) => c.Ship != "" && (c.To >= 0 || Hash01((long)Seed, c.Id, day, 91) < C.Tiers[c.Tier].AtSea);
 
         /// <summary>The island whose waters a unit is in on this day (for battles and for who is near you).</summary>
         public int WatersOf(Unit u, long day)
@@ -590,7 +598,7 @@ namespace Sim
                     Say(made, u.Main, now, "order", $"{C.Posts[u.Post].Label} {u.Officer.Name} of the Marines has died, aged {(int)u.Officer.Age}.");
                     vacant.Add(u);
                 }
-                if (u.Crew < C.Posts[u.Post].Crew && r.Float() < 0.3)
+                if (!Real && u.Crew < C.Posts[u.Post].Crew && r.Float() < 0.3)
                     u.Crew++;  // recruits
                 if (u.Crew > 1 && r.Float() < C.HomeReturn * u.Crew / 365.0 * 50.0)  // very, very rarely a soldier goes home
                 {
@@ -599,6 +607,8 @@ namespace Sim
                     Say(made, home, now, "order", $"A Marine soldier came home to {Islands[home].Name} after years away.");
                 }
             }
+            if (Real)
+                Harbour(r, now, made);
             int people = Islands.Sum(i => i.Population);
             foreach (var c in Crews.Where(c => !c.Gone).ToList())
                 StepCrew(r, c, now, made);
@@ -606,15 +616,27 @@ namespace Sim
             foreach (var c in Crews.Where(c => c.Gone && c.Tier == "ruler").ToList())
                 if (!Crews.Any(x => !x.Gone && x.Tier == "ruler" && x.Faction == c.Faction))
                     Succession(c, now, made);
+            foreach (var c in Crews)
+                if (c.Gone)
+                    Settle(c);
             Crews.RemoveAll(c => c.Gone);  // (their end is in the news; hunts of them stop)
             // new small crews form when there are fewer pirates than the data's share
             var small = C.Tiers["small"];
             double have = Crews.Where(c => !c.Gone && c.Tier == "small").Sum(c => c.Members);
-            for (int k = 0; k < 20 && have < small.Share * people * 0.97; k++)
+            for (int k = 0; k < (Real ? 60 : 20) && have < small.Share * people * 0.97; k++)
             {
-                var c = NewCrew(r, "small", WeightedIsland(r, people), now);
+                int from = WeightedIsland(r, people);
+                if (Real && (Havens[from].Traders < Math.Max(Havens[from].TradersFull * 0.4, 1) || Regions[from].Population < 50 || r.Float() > 1.5 - Regions[from].Mood))
+                    continue;  // (no ship to be had there, nobody to go, or life is good)
+                var c = NewCrew(r, "small", from, now);
                 have += c.Members;
-                Say(made, c.Home, now, "order", $"A new pirate crew, {c.Name}, put to sea from {Islands[c.Home].Name} under {c.Captain.Name}.");
+                if (Real)
+                {
+                    c.Members = Enlist(from, c.Members);
+                    Havens[from].Traders--;
+                    c.Coins = c.Members * H.Meal * 5.0;
+                }
+                Say(made, c.Home, now, "order", Real ? $"{c.Captain.Name} and a few others took a sloop out of {Islands[c.Home].Name} and turned pirate: {c.Name}, they call themselves." : $"A new pirate crew, {c.Name}, put to sea from {Islands[c.Home].Name} under {c.Captain.Name}.");
             }
             Hunts(r, now, made);
             Battles(r, now, made, vacant);
@@ -666,8 +688,8 @@ namespace Sim
                 c.Mate.Status = "dead";
             if (c.Mate == null && c.Tier != "small" && r.Float() < 0.02)
                 c.Mate = NewOfficer(r, 18, 50, c.Captain.Honour * 0.2, c.Captain.Honour * 0.4, false, c.Nature);
-            if (c.Members < t.CrewMax && r.Float() < C.RecruitPerDay * 10)
-                c.Members++;
+            if (c.Members < t.CrewMax && r.Float() < C.RecruitPerDay * 10 && (!Real || c.Coins > 0 && c.To < 0))
+                c.Members += Real ? Enlist(c.Location, 1) : 1;
             if (r.Float() < C.HomeReturn * c.Members / 365.0 * 50.0 && c.Members > t.CrewMin)  // (x50: across the whole world a few a year)
             {
                 c.Members--;
@@ -678,6 +700,8 @@ namespace Sim
             if (sea && !c.Corsair && (n.Robs || n.Raids || c.Nature == "adventurer"))
                 c.Captain.Honour *= 1.0 + t.Growth * (0.5 + r.Float()) * (n.Raids ? 1.5 : 1.0);
             // a new ship for a crew that rose a tier
+            if (Real)
+                c.ShipReady = -1;  // (a yard builds it: Harbour.cs)
             if (c.ShipReady >= 0 && now >= c.ShipReady)
             {
                 c.Ship = t.Ship;
@@ -730,6 +754,8 @@ namespace Sim
 
         void SetVoyage(Crew c, int to, double now)
         {
+            if (c.Ship == "")
+                return;
             c.To = to;
             c.Depart = now;
             c.Arrive = now + Dist(c.Location, to) * 1.3 / (C.ShipSpeed * C.Ships[c.Ship].Speed);
@@ -737,7 +763,7 @@ namespace Sim
 
         void SetVoyage(Unit u, int to, double now)
         {
-            if (u.Location == to)
+            if (u.Location == to || u.Hulls == 0)
                 return;
             u.To = to;
             u.Depart = now;
@@ -775,6 +801,20 @@ namespace Sim
                     Say(made, va.Main, now, "order", $"Vice-Admiral {va.Officer.Title} has sailed to hunt {prey.Captain.Title}.");
                 }
             }
+            if (Real)  // ADR-009: a captain goes after whoever lives off robbing in his own waters
+                foreach (var cap in Units.Where(u => u.Post == "captain" && u.Hunt < 0 && u.To < 0 && !u.War && u.Hulls > 0 && u.Officer.Status == "alive" && u.Officer.Id != PlayerId && !IsCorrupt(u.Officer)))
+                {
+                    if (r.Float() >= 0.12)
+                        continue;
+                    double mine = PowerOf(cap);
+                    var prey = Crews.Where(c => !c.Gone && c.Ship != "" && c.To < 0 && !c.Corsair && (c.Doing is "robbing" or "raiding") && cap.Islands.Contains(c.Location) && c.Tier != "ruler").OrderByDescending(c => c.Captain.Honour).FirstOrDefault(c => PowerOf(c) < mine * 1.6);
+                    if (prey == null)
+                        continue;
+                    cap.Hunt = prey.Id;
+                    cap.HuntUntil = now + 8 * 1440.0;
+                    if (prey.Tier != "small")
+                        Say(made, cap.Main, now, "order", $"Captain {cap.Officer.Name} of the Marines is after {prey.Name}, who have been robbing off {Islands[prey.Location].Name}.");
+                }
             foreach (var adm in Units.Where(u => u.Post == "admiral" && u.Hunt < 0 && !u.War && u.Officer.Id != PlayerId && !IsCorrupt(u.Officer)))
             {
                 var ruler = Crews.Where(c => !c.Gone && c.Tier == "ruler" && C.Natures[c.Nature].Raids).OrderByDescending(c => c.Captain.Honour).FirstOrDefault();
@@ -853,6 +893,13 @@ namespace Sim
             bool marinesWin = r.Float() < pu / (pu + pc);
             u.Crew = Math.Max(1, u.Crew - (int)Math.Round(u.Crew * Losses(r, marinesWin)));
             c.Members = Math.Max(1, c.Members - (int)Math.Round(c.Members * Losses(r, !marinesWin)));
+            if (Real)
+            {
+                if (marinesWin)
+                    Spoils(r, c, null, now, made);
+                else if (u.Hulls > 0 && r.Float() < H.SinkChance)
+                    u.Hulls--;
+            }
             string where = Islands[c.Location].Name;
             string who = $"{C.Posts[u.Post].Label} {u.Officer.Name}";
             if (marinesWin)
@@ -918,6 +965,7 @@ namespace Sim
             w.Members = Math.Max(1, w.Members - (int)Math.Round(w.Members * Losses(r, true)));
             l.Members = Math.Max(1, l.Members - (int)Math.Round(l.Members * Losses(r, false)));
             w.Captain.Honour *= 1.0 + C.BountyGain * 0.5;
+            Spoils(r, l, w, now, made);
             if (w.Tier != "small" || l.Tier != "small" || r.Float() < 0.25)
                 Say(made, w.Location, now, "battle", $"{w.Name} fought {l.Name} off {Islands[w.Location].Name} and won.");
             if (r.Float() < C.OfficerDeath)
@@ -1032,6 +1080,7 @@ namespace Sim
         /// an empty lieutenant's post goes to a new officer from the ranks. The player competes like anyone.</summary>
         void Promote(Rng r, List<Unit> vacant, double now, List<OrderNews> made, double playerHonour, bool playerMarine)
         {
+            int people = Islands.Sum(i => i.Population);
             var queue = new Queue<Unit>(vacant.OrderByDescending(u => PostIndex(u.Post)));
             int guard = 0;
             while (queue.Count > 0 && guard++ < 500)
@@ -1041,6 +1090,8 @@ namespace Sim
                 if (pi <= 0)
                 {
                     var lp = C.Posts[u.Post];
+                    if (Real && u.Crew <= 0 && Islands[u.Main].Population <= 0)
+                        continue;  // (nobody left to serve)
                     var fresh = NewOfficer(r, lp.AgeMin, lp.AgeMax, lp.HonourMin * 0.6, lp.HonourMin, false);
                     u.Officer = fresh;
                     if (playerMarine && PlayerPost == "" && playerHonour >= 200 && playerHonour > fresh.Honour)
@@ -1048,7 +1099,10 @@ namespace Sim
                         Give(u, playerHonour);
                         Say(made, u.Main, now, "order", "The newcomer has been made a Marine Lieutenant.");
                     }
-                    u.Crew = Math.Max(u.Crew, lp.Crew / 2);
+                    if (Real)
+                        u.Crew += Enlist(u.Main, Math.Max(lp.Crew / 2 - u.Crew, 0));
+                    else
+                        u.Crew = Math.Max(u.Crew, lp.Crew / 2);
                     continue;
                 }
                 string below = C.PostOrder[pi - 1];
@@ -1068,6 +1122,8 @@ namespace Sim
                 if (best == null)
                 {
                     var p = C.Posts[u.Post];
+                    if (Real && u.Crew <= 0 && people <= 0)
+                        continue;
                     u.Officer = NewOfficer(r, p.AgeMin, p.AgeMax, p.HonourMin, p.HonourMax, true);
                     continue;
                 }
@@ -1305,11 +1361,13 @@ namespace Sim
             {
                 ["day"] = Day, ["next"] = NextId, ["player_post"] = PlayerPost, ["war"] = WarOn, ["war_until"] = WarUntil, ["war_island"] = WarIsland,
                 ["player_unit"] = PlayerUnit, ["rulers"] = new JsonArray(RulerA, RulerB, RulerIsland, RulerUntil),
+                ["harbour"] = SaveHarbour(),
                 ["crews"] = new JsonArray(Crews.Select(c => (JsonNode)new JsonObject
                 {
                     ["id"] = c.Id, ["name"] = c.Name, ["tier"] = c.Tier, ["nature"] = c.Nature, ["ship"] = c.Ship, ["faction"] = c.Faction,
                     ["members"] = c.Members, ["home"] = c.Home, ["loc"] = c.Location, ["to"] = c.To, ["depart"] = c.Depart, ["arrive"] = c.Arrive,
                     ["gone"] = c.Gone, ["ready"] = c.ShipReady, ["by"] = c.CapturedBy, ["corsair"] = c.Corsair,
+                    ["coins"] = c.Coins, ["hull"] = c.Hull, ["ashore"] = c.Ashore, ["doing"] = c.Doing, ["hold"] = new JsonArray(c.Hold.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
                     ["region"] = new JsonArray(c.Region.Select(i => (JsonNode)i).ToArray()),
                     ["visited"] = new JsonArray(c.Visited.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
                     ["captain"] = OfficerJson(c.Captain), ["mate"] = c.Mate == null ? null : OfficerJson(c.Mate),
@@ -1317,7 +1375,7 @@ namespace Sim
                 ["units"] = new JsonArray(Units.Select(u => (JsonNode)new JsonObject
                 {
                     ["id"] = u.Id, ["post"] = u.Post, ["crew"] = u.Crew, ["sup"] = u.Superior, ["hunt"] = u.Hunt, ["until"] = u.HuntUntil,
-                    ["war"] = u.War, ["to"] = u.To, ["depart"] = u.Depart, ["arrive"] = u.Arrive, ["loc"] = u.Location,
+                    ["war"] = u.War, ["to"] = u.To, ["depart"] = u.Depart, ["arrive"] = u.Arrive, ["loc"] = u.Location, ["hulls"] = u.Hulls,
                     ["islands"] = new JsonArray(u.Islands.Select(i => (JsonNode)i).ToArray()), ["officer"] = OfficerJson(u.Officer),
                 }).ToArray()),
             };
@@ -1370,6 +1428,13 @@ namespace Sim
                         Gone = n["gone"].GetValue<bool>(), ShipReady = n["ready"].GetValue<double>(), CapturedBy = Int(n["by"]), Corsair = n["corsair"]?.GetValue<bool>() ?? false,
                         Region = n["region"].AsArray().Select(Int).ToList(), Captain = OfficerFrom(n["captain"]), Mate = OfficerFrom(n["mate"]),
                     };
+                    c.Coins = n["coins"] == null ? -1 : n["coins"].GetValue<double>();
+                    c.Hull = n["hull"] == null ? 1 : n["hull"].GetValue<double>();
+                    c.Ashore = n["ashore"] == null ? -1 : n["ashore"].GetValue<double>();
+                    c.Doing = n["doing"]?.GetValue<string>() ?? "";
+                    if (n["hold"] is JsonArray hold)
+                        for (int i = 0; i + 1 < hold.Count; i += 2)
+                            c.Hold[hold[i].GetValue<string>()] = hold[i + 1].GetValue<double>();
                     var v = n["visited"].AsArray();
                     for (int i = 0; i + 1 < v.Count; i += 2)
                         c.Visited[Int(v[i])] = v[i + 1].GetValue<double>();
@@ -1380,15 +1445,19 @@ namespace Sim
                     Id = Int(n["id"]), Post = n["post"].GetValue<string>(), Crew = Int(n["crew"]), Superior = Int(n["sup"]), Hunt = Int(n["hunt"]),
                     HuntUntil = n["until"].GetValue<double>(), War = n["war"].GetValue<bool>(), To = Int(n["to"]), Depart = n["depart"].GetValue<double>(),
                     Arrive = n["arrive"].GetValue<double>(), Location = Int(n["loc"]), Islands = n["islands"].AsArray().Select(Int).ToList(),
-                    Officer = OfficerFrom(n["officer"]),
+                    Officer = OfficerFrom(n["officer"]), Hulls = n["hulls"] == null ? Math.Max(C.Posts[n["post"].GetValue<string>()].Ships, 1) : Int(n["hulls"]),
                 }).ToList();
-                bool ok = crews.All(c => C.Tiers.ContainsKey(c.Tier) && C.Natures.ContainsKey(c.Nature) && C.Ships.ContainsKey(c.Ship)
+                bool ok = crews.All(c => C.Tiers.ContainsKey(c.Tier) && C.Natures.ContainsKey(c.Nature) && (c.Ship == "" || C.Ships.ContainsKey(c.Ship))
                         && c.Home >= 0 && c.Home < Islands.Count && c.Location >= 0 && c.Location < Islands.Count && c.To < Islands.Count && c.Captain != null)
                     && units.All(u => C.Posts.ContainsKey(u.Post) && u.Islands.All(i => i >= 0 && i < Islands.Count) && u.Officer != null && u.Location >= 0 && u.Location < Islands.Count);
                 if (!ok)
                     return false;
                 Crews = crews;
                 Units = units;
+                LoadHarbour(o["harbour"]);
+                foreach (var c in Crews)
+                    if (c.Coins == -1 && Havens.Count > 0)
+                        c.Coins = StartPurse(c);  // (a save from before crews had a purse)
                 Day = (long)o["day"].GetValue<double>();
                 NextId = Int(o["next"]);
                 PlayerPost = o["player_post"].GetValue<string>();

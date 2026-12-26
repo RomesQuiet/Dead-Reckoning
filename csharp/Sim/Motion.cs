@@ -594,33 +594,52 @@ namespace Sim
             Mouth(dt);
         }
 
-        /// <summary>Off the ground and back on it: a leap opens into a stride, the legs reach for the ground coming down, and
-        /// the knees take the landing (2026-12-26: one stiff pose from take-off to ground, then upright at once).</summary>
+        static float Key(float p, ReadOnlySpan<float> k)
+        {   // k = place, value, place, value...: smoothly from one to the next
+            if (p <= k[0]) return k[1]; for (int i = 2; i < k.Length; i += 2) if (p <= k[i]) { float t = (p - k[i - 2]) / (k[i] - k[i - 2]); t = t * t * (3f - 2f * t); return k[i - 1] + (k[i + 1] - k[i - 1]) * t; } return k[^1];
+        }
+
+        float _airW, _airT;  // how much of them is in the air pose, how long they have been up
+
+        /// <summary>Off the ground and back on it. The joints are set here in degrees a leg can really do, by where they are in
+        /// the leap (0 taking off .. 0.5 at the top .. 1 about to land): the back leg pushes off straight and folds behind,
+        /// the front knee drives up and then reaches for the ground; from standing both legs push, tuck a little and
+        /// stretch out again. (2026-12-26: turns were added on top of a recorded crouch: knees folded to 167 degrees.)</summary>
         void Weight(float dt, Vector3 flat)
         {
             bool up = Afloat && _mode == Mode.Hold && _clip != null && _clip.Name.EndsWith("jump_air");
-            if (up)
+            if (up && !_wasUp) { _leapSide = -_leapSide; _airT = 0f; }
+            _airW = up ? MathF.Min(_airW + dt / 0.07f, 1f) : MathF.Max(_airW - dt / 0.10f, 0f);
+            if (up) { _airT += dt; _fallen = MathF.Max(_fallen, -Velocity.Y); }
+            if (_airW > 0f)
             {
-                if (!_wasUp) _leapSide = -_leapSide;
-                _fallen = MathF.Max(_fallen, -Velocity.Y);
-                float rise = Math.Clamp(Velocity.Y / 5f, -1f, 1f), down = MathF.Max(-rise, 0f), open = Math.Clamp((flat.Length() - 1.8f) / 3f, 0f, 1f) * (1f - down * 0.65f);
-                (int th, int ca) lead = _leapSide > 0f ? (_thL, _caL) : (_thR, _caR), trail = _leapSide > 0f ? (_thR, _caR) : (_thL, _caL);
-                void X(int b, float a) => _now.R[b] = _now.R[b] * Exp(new Vector3(a, 0f, 0f));
-                X(lead.th, -0.45f * open - 0.12f * down); X(lead.ca, 0.25f * open - 0.45f * down);
-                X(trail.th, 0.85f * open - 0.05f * down); X(trail.ca, 0.35f * open - 0.35f * down);
-                float wide = 0.25f + 0.55f * down;
-                _now.R[_upL] = Exp(new Vector3(-0.35f * open * _leapSide, 0f, wide)) * _now.R[_upL]; _now.R[_upR] = Exp(new Vector3(0.35f * open * _leapSide, 0f, -wide)) * _now.R[_upR];
-                _now.R[_s1] = Exp(new Vector3(0.16f * open + 0.10f * down, 0f, 0f)) * _now.R[_s1];
+                const float D = MathF.PI / 180f; float p = Math.Clamp(0.5f - Velocity.Y / 13f, 0f, 1f), run = Math.Clamp((flat.Length() - 1.2f) / 3.2f, 0f, 1f), ease = _airW * _airW * (3f - 2f * _airW), long_ = Math.Clamp((_airT - 0.9f) / 0.5f, 0f, 1f), pedal = MathF.Sin(_airT * 5.2f) * 16f * long_;
+                float leadHip = Key(p, stackalloc float[] { 0f, 48f, 0.3f, 60f, 0.6f, 46f, 1f, 27f }), leadKnee = Key(p, stackalloc float[] { 0f, 74f, 0.3f, 62f, 0.6f, 34f, 1f, 13f }), backHip = Key(p, stackalloc float[] { 0f, -24f, 0.3f, -18f, 0.6f, -4f, 1f, 6f }), backKnee = Key(p, stackalloc float[] { 0f, 10f, 0.3f, 48f, 0.6f, 62f, 1f, 46f });
+                float hip = Key(p, stackalloc float[] { 0f, -5f, 0.25f, 16f, 0.5f, 27f, 0.8f, 21f, 1f, 13f }), knee = Key(p, stackalloc float[] { 0f, 7f, 0.25f, 34f, 0.5f, 47f, 0.8f, 32f, 1f, 17f }), toes = Key(p, stackalloc float[] { 0f, 38f, 0.35f, 22f, 0.75f, 12f, 1f, 2f });
+                float L(float a, float b, float t) => a + (b - a) * t; bool left = _leapSide > 0f;
+                (int th, int ca, int fo) lead = left ? (_thL, _caL, _foL) : (_thR, _caR, _foR), back = left ? (_thR, _caR, _foR) : (_thL, _caL, _foL);
+                void Set(int b, Quaternion q) => _now.R[b] = MotionLibrary.Blend(_now.R[b], q, ease);
+                Quaternion Rx(float deg) => Exp(new Vector3(deg * D, 0f, 0f));
+                Set(lead.th, Rx(-(L(hip + 3f, leadHip, run) + pedal))); Set(lead.ca, Rx(L(knee + 5f, leadKnee, run) + MathF.Abs(pedal) * 0.6f)); Set(lead.fo, Rx(L(toes, toes * 0.5f, run)));
+                Set(back.th, Rx(-(L(hip - 3f, backHip, run) - pedal))); Set(back.ca, Rx(L(knee - 4f, backKnee, run) + MathF.Abs(pedal) * 0.6f)); Set(back.fo, Rx(L(toes, toes * 0.9f, run)));
+                // arms: against the legs on the run; from standing they swing up with the push and out for balance coming down
+                float swing = Key(p, stackalloc float[] { 0f, 62f, 0.4f, 44f, 0.8f, 18f, 1f, 6f }), outward = Key(p, stackalloc float[] { 0f, 14f, 0.5f, 30f, 1f, 38f }) + 10f * long_, elbow = Key(p, stackalloc float[] { 0f, 48f, 0.5f, 38f, 1f, 30f });
+                void Arm(int upper, int lower, float side, float fwd, float bent)
+                {   // rest = out at the side; brought down, held `outward`, swung forward, bent at the elbow
+                    var lie = Exp(new Vector3(0f, 0f, side * (outward - 44f) * D)); Set(upper, Rx(-fwd) * lie); var hinge = Vector3.Transform(Vector3.UnitX, Quaternion.Inverse(lie)); Set(lower, Exp(hinge * (-bent * D)));
+                }
+                float foreL = left ? -34f : 46f, foreR = left ? 46f : -34f; Arm(_upL, _loL, 1f, L(swing, foreL, run), L(elbow, 62f, run)); Arm(_upR, _loR, -1f, L(swing, foreR, run), L(elbow, 62f, run));
+                Set(_s1, Rx(L(Key(p, stackalloc float[] { 0f, -4f, 0.4f, 7f, 1f, 9f }), 11f, run)));
             }
-            else if (_fallen > 0f)
+            if (!up && _fallen > 0f)
             {
-                if (!Afloat) _sinkV = Math.Clamp(_fallen * 0.36f, 0.6f, 4.2f);
+                if (!Afloat) _sinkV = Math.Clamp(_fallen * (flat.Length() < 1.5f ? 0.78f : 0.42f), 0.6f, 6.5f);  // the knees take it: more when all of it is downward
                 _fallen = 0f;
             }
             _wasUp = up;
             float w = 2.1f * 2f * MathF.PI; int n = dt > 0.02f ? 3 : 1; float h = dt / n;  // a spring that gives and comes back once
             for (int i = 0; i < n; i++) { _sinkV += (-_sink * (w * w) - _sinkV * (2f * 0.72f * w)) * h; _sink += _sinkV * h; }
-            _sink = Math.Clamp(_sink, -0.02f, 0.36f);
+            _sink = Math.Clamp(_sink, -0.02f, 0.40f);
             if (_sink > 0.004f) { _now.R[_s1] = Exp(new Vector3(_sink * 1.1f, 0f, 0f)) * _now.R[_s1]; _now.R[_neck] = Exp(new Vector3(-_sink * 0.7f, 0f, 0f)) * _now.R[_neck]; }
         }
 

@@ -610,11 +610,10 @@ func _attack_list(player: Node) -> void:
 			strike = ["attack", tr("Fire"), 1.0 - player.reload_left / float(gun.reload)]
 		var heavy: Array = ["heavy", tr("Butt strike") if gun.get("kind") == "gun" else tr("Heavy blow"), 1.0 if player.stamina >= float(Combat.cfg().heavy.stamina) else 0.3]
 		rows = [strike, heavy, ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
-		var abilities: Array = Combat.abilities(player.fight.style())
 		for i in 2:
-			var p: Dictionary = abilities[i]
-			var owned: bool = player.fight.ranks_of(p.id) > 0
-			rows.append(["ability_%d" % (i + 1), tr(p.name), minf(player.stamina / float(p.cost), 1.0) if owned else 0.0, not owned])
+			var p: Dictionary = player.fight.ability(i)
+			if not p.is_empty():
+				rows.append(["ability_%d" % (i + 1), tr(p.name), minf(player.stamina / float(p.cost), 1.0)])
 		if player.swimming:
 			rows.append(["dive", tr("Dive"), 1.0])
 	# Only what you can do now, right-aligned on a soft shadow: the name, and its key in a small gold frame.

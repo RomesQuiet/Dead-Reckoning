@@ -99,17 +99,17 @@ public partial class MarketBridge : RefCounted
         return new Array { x, z };
     }
 
-    static Dictionary ToDict(Sim.Shipment s) => new Dictionary
+    public static Dictionary ToDict(Sim.Shipment s) => new Dictionary
     {
         { "id", s.Id }, { "from", s.From }, { "to", s.To }, { "good", s.Good }, { "amount", s.Amount }, { "depart", s.Depart },
-        { "arrive", s.Arrive }, { "fx", s.FromX }, { "fz", s.FromZ }, { "tx", s.ToX }, { "tz", s.ToZ }, { "robbed", s.Robbed },
+        { "arrive", s.Arrive }, { "fx", s.FromX }, { "fz", s.FromZ }, { "tx", s.ToX }, { "tz", s.ToZ }, { "robbed", s.Robbed }, { "by", s.By },
     };
 
-    static Sim.Shipment FromDict(Dictionary d) => new Sim.Shipment
+    public static Sim.Shipment FromDict(Dictionary d) => new Sim.Shipment
     {
         Id = d["id"].AsString(), From = d["from"].AsString(), To = d["to"].AsString(), Good = d["good"].AsString(), Amount = d["amount"].AsDouble(),
         Depart = d["depart"].AsDouble(), Arrive = d["arrive"].AsDouble(), FromX = d["fx"].AsDouble(), FromZ = d["fz"].AsDouble(),
-        ToX = d["tx"].AsDouble(), ToZ = d["tz"].AsDouble(), Robbed = d.ContainsKey("robbed") && d["robbed"].AsBool(),
+        ToX = d["tx"].AsDouble(), ToZ = d["tz"].AsDouble(), Robbed = d.ContainsKey("robbed") && d["robbed"].AsBool(), By = d.ContainsKey("by") ? d["by"].AsString() : "",
     };
 
     public static Dictionary ToDict(System.Collections.Generic.Dictionary<string, double> m)

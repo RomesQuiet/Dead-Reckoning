@@ -20,7 +20,7 @@ const ShipStyle := preload("res://src/sim/ship_style.gd")
 const Looks := preload("res://src/view/people/looks.gd")
 var appearance: Dictionary = Looks.yours()  ## your body, face and clothes (src/view/people/looks.gd), saved; the character screen changes it
 const BLOWS := {"fists": ["punch_jab", "punch_cross", "kick_side"], "blade": ["sword_regular_a", "sword_regular_b", "sword_attack"],
-	"knife": ["dagger_stab", "sword_regular_a", "dagger_stab"], "club": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"]}  ## the three blows of a run
+	"knife": ["dagger_stab", "sword_regular_a", "dagger_stab"], "club": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"], "axe": ["sword_regular_b", "sword_regular_a", "two_handed_overhead_slam"], "hammer": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"], "estoc": ["spear_thrust", "sword_regular_a", "spear_thrust"]}  ## the three blows of a run
 const Happenings := preload("res://src/view/happenings.gd")
 const BLOW_WIND := 0.12  ## seconds from the press to the blow landing: long enough to see it, short enough to feel at once
 const STEP_IN := 1.7  ## metres you step into a blow to reach somebody just out of it
@@ -63,6 +63,9 @@ var diving := false  ## holding dive: swimming down
 var _drown_hurt := 0.0  ## damage owed (whole points are taken)
 @export var acceleration: float = 40.0  ## how fast we reach full speed (units/s^2)
 @export var jump_velocity: float = 7.0
+const AIR_GRIP := 0.22  ## how much of your grip you keep off the ground
+const FALL_PULL := 1.18  ## coming down is a little quicker than going up: weight
+const SHORT_HOP := 60.0
 @export var gravity_scale: float = 2.0  ## >1 = snappier, less floaty jumps
 @export var turn_speed: float = 12.0  ## how fast the model turns toward movement
 @export var water_speed_factor: float = 0.5  ## wading is slower
@@ -692,7 +695,9 @@ func _physics_process(delta: float) -> void:
 	elif swimming:  # float: pulled to chest depth (worn out: you slip under), no gravity
 		velocity.y = clampf((surface - SWIM_DEPTH - (0.9 if stamina <= 0.0 else 0.0) - global_position.y) * 5.0, -3.0, 3.0)
 	elif not is_on_floor():
-		velocity += get_gravity() * gravity_scale * delta
+		velocity += get_gravity() * gravity_scale * (FALL_PULL if velocity.y < 0.0 else 1.0) * delta
+		if _leapt and velocity.y > jump_velocity * 0.45 and not Input.is_action_pressed("jump"):
+			velocity.y = move_toward(velocity.y, jump_velocity * 0.45, SHORT_HOP * delta)  # let go early = a short hop
 	if stunned_left > 0.0:
 		direction = Vector3.ZERO  # guard broken: you can't do anything for a moment
 	elif not blocking:
@@ -735,7 +740,10 @@ func _physics_process(delta: float) -> void:
 		var ahead := -_model.global_basis.z
 		velocity.x = ahead.x * float(_lunge.speed)
 		velocity.z = ahead.z * float(_lunge.speed)
-		if swing(blade_damage() * float(_lunge.damage), 1.9, 0.5, float(_lunge.knockback), true, "blades", ""):
+		technique = _lunge
+		var struck := swing(blade_damage() * float(_lunge.damage), 1.9 + float(_lunge.get("reach", 0.0)), 0.5, float(_lunge.knockback), true, "blades", "")
+		technique = {}
+		if struck:
 			_lunge_left = 0.0
 		if _lunge_left <= 0.0:  # (a dash ends where it ends: no sliding on)
 			velocity.x = 0.0
@@ -754,7 +762,7 @@ func _physics_process(delta: float) -> void:
 			speed *= water_speed_factor
 		if blocking or _heavy_left > 0.0 or _blow_left > 0.0:
 			speed *= _block.move_factor
-		var grip := acceleration
+		var grip := acceleration * (1.0 if is_on_floor() or swimming else AIR_GRIP)  # (in the air you keep your way: you can lean, not turn on a coin)
 		if swimming:
 			grip = SWIM_ACCEL  # the water holds you back: you glide, and a stroke takes a moment to get going
 		elif in_water:
@@ -960,15 +968,12 @@ func _animate(delta: float) -> void:
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
 	elif not is_on_floor() and (_leapt or _air > 0.18):  # (a blow that lifts you a hand's breadth is no jump)
-		if _leapt and _grounded:
-			_rig.once("Jump_Start", 0.35)
-		_rig.loop("Jump_Idle")
+		_rig.loop("Jump_Idle")  # (the whole leap is worked out from how you move: Motion.cs Weight)
 	else:
 		if not _grounded and _fall > 9.0:
 			Happenings.tell("fall", global_position)
-		if not _grounded and _fall > (6.0 if speed > 0.5 else 3.0):
-			if speed < 1.5:  # (on the run the knees take it and the legs run on: Motion.cs Weight)
-				_rig.once("Jump_Land", 0.55)
+		if not _grounded and _fall > 11.0 and speed < 1.5:  # (a jump's landing is in the knees: Motion.cs Weight; this is a real drop)
+			_rig.once("Jump_Land", 0.7)
 		_rig.loop("Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
 	_grounded = is_on_floor() or swimming
 	_leapt = _leapt and not (_grounded and velocity.y <= 0.0)
@@ -990,15 +995,20 @@ func spend_stamina(amount: float) -> void:
 func _try_punch(direction: Vector3) -> void:
 	if _punch_cooldown_left > 0.0:
 		return
-	if stamina < STAMINA_ATTACK:
+	var how := Combat.family(held())
+	if stamina < STAMINA_ATTACK * float(how.tire):
 		tired_left = 0.4
 		return
-	spend_stamina(STAMINA_ATTACK)
+	spend_stamina(STAMINA_ATTACK * float(how.tire))
 	var step := combo_step if _combo_window_left > 0.0 else 0
 	var hit: Dictionary = _combo[step].duplicate()
 	var blade := held()  # a weapon reaches further, and swings quicker or slower
 	hit.reach = float(hit.reach) + float(blade.get("reach", 0.0))
 	hit.recovery = float(hit.recovery) * float(blade.get("swing", 1.0))
+	hit.arc_dot = minf(float(hit.arc_dot), float(how.arc)) if float(how.arc) < 0.5 else float(how.arc)
+	if step == 2:
+		hit.last = float(how.last)
+		hit.reel = float(how.reel)
 	combo_step = (step + 1) % _combo.size()
 	_combo_window_left = float(hit.window) + BLOW_WIND
 	_punch_cooldown_left = float(hit.recovery) + BLOW_WIND
@@ -1018,6 +1028,7 @@ func _try_punch(direction: Vector3) -> void:
 
 ## The blow you began a moment ago lands (2026-12-26: it used to hurt the moment you pressed, before the arm had moved).
 var _blow := {}
+var technique := {}  ## what the blow being struck does besides (reel, leech: ADR-010)
 var _blow_left := 0.0
 var _blow_step := Vector3.ZERO
 
@@ -1027,7 +1038,10 @@ func _land_blow() -> void:
 	_blow_step = Vector3.ZERO
 	velocity.x *= 0.3
 	velocity.z *= 0.3
-	if swing(float(_blow.damage) + Errands.weapon_bonus(), float(_blow.reach), float(_blow.arc_dot), float(_blow.knockback), _blow.get("guard_break", false), fight.style(), ""):
+	technique = {"reel": _blow.reel} if float(_blow.get("reel", 0.0)) > 0.0 else {}
+	var landed := swing((float(_blow.damage) + Errands.weapon_bonus()) * float(_blow.get("last", 1.0)), float(_blow.reach), float(_blow.arc_dot), float(_blow.knockback), _blow.get("guard_break", false), fight.style(), "")
+	technique = {}
+	if landed:
 		_hit_stop(0.12 if step == 2 else 0.06)
 		_shake_left = 0.25 if step == 2 else 0.1
 
@@ -1093,12 +1107,22 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 	var forward := -_model.global_basis.z
 	var total := damage * Progression.damage_mult(stats) * fight.damage_mult(style)
 	var landed := false
+	var how := Combat.family(held()) if style == "blades" else Combat.family({})
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can hit anyone; they'll remember
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
 		if to_npc.length() <= reach and (arc_dot <= -1.0 or forward.dot(to_npc.normalized()) >= arc_dot) and not npc.knocked_out:
 			fight.last_style = style  # (set before the blow: a knockout teaches this style)
-			if npc.take_hit(int(round(total)), global_position, knockback, "player", guard_break):
+			var hurts := total
+			if float(how.back) > 1.0 and -npc.global_basis.z.dot(to_npc.normalized()) > 0.45:  # from behind
+				hurts *= float(how.back)
+			if npc.has_method("strain_guard"):
+				hurts += npc.strain_guard(hurts, float(how.guard), float(how.pierce))
+			if npc.take_hit(int(round(hurts)), global_position, knockback, "player", guard_break):
+				if technique.has("reel"):
+					npc._stagger_left = maxf(npc._stagger_left, float(technique.reel))
+				if technique.has("leech"):
+					health.current = mini(health.current + int(technique.leech), health.maximum)
 				Happenings.tell("blow", npc.global_position, npc.real_name, false, [npc])
 				fight.landed(style, heavy)
 				landed = true
@@ -1724,7 +1748,7 @@ func save_state() -> Dictionary:
 		"ship_class": ship_class, "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
-		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate()}
+		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate(), "techniques": fight.made.duplicate(true)}
 
 
 ## A new look, there and then (the character screen).
@@ -1801,6 +1825,7 @@ func load_state(data: Dictionary) -> void:
 	var learned: Array = Combat.clean(data.get("mastery"), data.get("perks"))
 	fight.xp = learned[0]
 	fight.perks = learned[1]
+	fight.made = Combat.clean_made(data.get("techniques"), fight.xp)
 	fight.rest()
 	_heavy_left = 0.0
 	_lunge_left = 0.0
@@ -1873,7 +1898,7 @@ func load_state(data: Dictionary) -> void:
 	ship_look = ShipStyle.clean(data.get("ship_look"))
 	guide = {}
 	if data.get("guide") is Dictionary:
-		for k: String in ["sails", "off", "board", "job"]:
+		for k: String in ["sails", "off", "board", "job", "favour", "yard", "hand", "ship", "cargo", "far", "hail", "climb", "move", "flag"]:
 			if data.guide.get(k) == true:
 				guide[k] = true
 	elif data.has("ship_class"):

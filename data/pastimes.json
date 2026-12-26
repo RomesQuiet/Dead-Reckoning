@@ -2,6 +2,7 @@
 	"_about": "What people do when nothing presses (src/view/pastime.gd). 'free' = things to do with time on their hands; 'work' = what a trade looks like. Each entry: at = the kind of place it needs (a node in group 'spot' with that use; '' = right where they are), weight, secs = how long, clips = what the body does there (taken in turn), enter/leave = how they get into and out of it, held = what's in the right hand (src/view/weapons.gd), hours, roles / traits (each trait multiplies the weight by 0.3..1.7), rain = weight factor when it rains, site = a small workplace that stands before them while they work (src/view/worksite.gd).",
 	"free": {
 		"sit": {"at": "seat", "weight": 26, "secs": [28, 70], "enter": "sit_down", "leave": "stand_up", "clips": ["sit_1", "sit_easy", "sit_look", "sit_2", "sit_wait", "sit_think", "sit_1", "sit_scratch", "sit_face", "sit_yawn"], "rain": 0.1},
+		"shipwork": {"at": "yard", "weight": 900, "secs": [16, 40], "held": "hammer", "clips": ["hammering", "work_table", "hammering", "face", "chop_wood", "look_1", "hammering"], "meta": "shipwright", "rain": 1.0},
 		"chat": {"at": "", "weight": 46, "secs": [22, 55], "clips": [], "traits": ["sociability"], "rain": 0.4},
 		"rail": {"at": "rail", "weight": 16, "secs": [18, 45], "clips": ["idle_rail"], "traits": ["patience"], "rain": 0.3},
 		"sea": {"at": "sea", "weight": 14, "secs": [14, 40], "clips": ["idle_foldarms", "look_1", "think", "look_3", "wait"], "traits": ["curiosity"], "rain": 0.3},

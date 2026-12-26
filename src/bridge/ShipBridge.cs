@@ -49,6 +49,9 @@ public partial class ShipBridge : RefCounted
     /// <summary>(half the room on deck, height of the deck) at u, 0 bow .. 1 stern.</summary>
     public static Vector2 Room(Godot.Collections.Dictionary plan, float u) { var r = Sim.Shipwright.Room(Read(plan), u); return new Vector2(r.X, r.Y); }
 
+    /// <summary>Her frames on the stocks, the first `share` of them (Shipwright.Frames).</summary>
+    public static ArrayMesh Frames(Godot.Collections.Dictionary plan, float share) { var m = new ArrayMesh(); Surface(m, Sim.Shipwright.Frames(Read(plan), share)); return m; }
+
     /// <summary>One gun port, looking to starboard: frame, lid triced up, muzzle. hw, hh = half its opening.</summary>
     public static ArrayMesh Port(float hw, float hh, string lid, string frame) { var m = new ArrayMesh(); Surface(m, Sim.Shipwright.Port(hw, hh, Rgb(lid), Rgb(frame))); return m; }
 

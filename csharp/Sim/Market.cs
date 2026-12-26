@@ -34,6 +34,7 @@ namespace Sim
         public double Amount;
         public double Depart, Arrive;  // game minutes
         public double FromX, FromZ, ToX, ToZ;  // the route, shore to shore
+        public string By = "";  // who took it, if they were known
         public bool Robbed;  // taken at sea: never arrives (its island hears when it's overdue)
     }
 
@@ -121,6 +122,8 @@ namespace Sim
                     }
                     if (buyer == null || Price(g, buyer) < Price(g, seller) * ShipIfDearerBy)
                         continue;
+                    if (voyages && transit.Count(t => t.From == seller.Id) >= seller.Ships)
+                        continue;  // ADR-009: every trader it has is at sea (or on the bottom)
                     if (voyages && transit.Any(t => t.From == seller.Id && t.To == buyer.Id && t.Good == g.Id && minutes - t.Depart < RouteEvery))
                         continue;  // a ship already left on this route not long ago
                     double amount = spareBest * (voyages ? ShipShare : Math.Clamp(ShipShare * days, 0.0, 1.0));
@@ -169,7 +172,7 @@ namespace Sim
                 string what = g != null ? g.Name.ToLowerInvariant() : ship.Good;
                 if (ship.Robbed)
                 {
-                    AddNews(buyer, minutes, "lost_" + ship.Good, $"The {what} ship from {seller?.Name ?? "abroad"} never came. Pirates, they say.");
+                    AddNews(buyer, minutes, "lost_" + ship.Good, $"The {what} ship from {seller?.Name ?? "abroad"} never came. {(ship.By != "" ? $"It was {ship.By}, they say." : "Pirates, they say.")}");
                     continue;
                 }
                 buyer.Market[ship.Good] = (buyer.Market.TryGetValue(ship.Good, out var st) ? st : 0.0) + ship.Amount;

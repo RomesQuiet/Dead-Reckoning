@@ -88,7 +88,7 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, color: String) -> void:
 
 ## Kept drawn while it matters: chasing you, held, or being boarded.
 func busy() -> bool:
-	return _engaged or _still or disabled() or get_node("/root/Naval").boarding(self)
+	return _engaged or _still or _foe != null or disabled() or get_node("/root/Naval").boarding(self)
 
 
 func _player() -> Node3D:
@@ -134,6 +134,40 @@ var _had_enough := false  ## they broke off: no more of it from them
 
 
 var _title_left := 0.0
+var _foe: Node3D  ## another ship they are fighting: Marines and pirates in the same waters (2026-12-26)
+var _foe_left := 0.0
+
+
+## Marines and pirates who sight each other near you fight it out, unless one of them is paid, licensed or far too weak.
+func _look_for_foe() -> void:
+	_foe = null
+	if entry.kind != "marine" or entry.get("corrupt", false) or entry.mode in ["base", "fortress", "hq"] or disabled():
+		return
+	for o: Node3D in get_tree().get_nodes_in_group("order_ship"):
+		if o == self or o.entry.kind != "pirate" or o.entry.get("corsair", false) or o.disabled() or o._still or o.engaged() or o.is_queued_for_deletion():
+			continue
+		if o.global_position.distance_to(global_position) < ENGAGE * 1.3 and float(entry.power) > float(o.entry.power) * 0.25:
+			_foe = o
+			o._foe = self
+			return
+
+
+## One of the two in that fight: round each other, broadsides, until one strikes, sinks or gets away.
+func _quarrel(delta: float) -> bool:
+	var f: Variant = _foe
+	if not is_instance_valid(f) or f.is_queued_for_deletion() or f.disabled() or f._beaten or f.global_position.distance_to(global_position) > LOSE:
+		_foe = null
+		return false
+	if entry.kind == "pirate" and hull < max_hull * float(ShipTemper.get_(self, "flees", 0.2)):
+		var away: Vector3 = (global_position - f.global_position).normalized()
+		get_node("/root/Naval").sail_at(self, global_position + away * 400.0, CHASE_SPEED * float(_cls.speed) * 1.1, 10.0, _hit_r, delta)
+	elif get_node("/root/Naval").sail_at(self, f.global_position, CHASE_SPEED * float(_cls.speed), FIRE_RANGE, _hit_r, delta):
+		_fire_left -= delta
+		if _fire_left <= 0.0 and int(_cls.guns) > 0:
+			_fire_left = FIRE_EVERY * 1.4
+			get_node("/root/Naval").fire(self, f, _gun_damage(), false, clampi(int(_cls.guns) / 6, 1, 4))
+	global_position.y = WATER_Y
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -157,6 +191,13 @@ func _physics_process(delta: float) -> void:
 	elif _engaged:
 		_engaged = false
 	if not _engaged:
+		_foe_left -= delta
+		if _foe_left <= 0.0:
+			_foe_left = 2.0
+			if _foe == null:
+				_look_for_foe()
+		if _foe != null and _quarrel(delta):
+			return
 		_place(false)
 		if boat and not _had_enough and boat.global_position.distance_to(global_position) < 90.0:
 			ShipTemper.shout(self, "pass", 240.0)  # (sailing by: a word across the water)
@@ -251,7 +292,7 @@ func _clear_way(want: Vector3) -> Vector3:
 
 
 func lead() -> Vector3:
-	return get_meta("way", Vector3.ZERO) if _engaged else Vector3.ZERO
+	return get_meta("way", Vector3.ZERO) if _engaged or _foe != null else Vector3.ZERO
 
 
 func hit_radius() -> float:
@@ -294,6 +335,8 @@ func _sunk(by_player: bool) -> void:
 			p.change_reputation("navy", -clampf(float(entry.power) / 4.0, 10.0, 150.0))
 		get_node("/root/SaveGame").say(tr("You sank the ship!"))
 		p.deed_of_note("sink")
+	elif entry.kind == "pirate" and gen and not _unit_shot and not _you_shot:  # the Marines (or a rival) sank her: they swim ashore
+		gen.order.Shipwreck(int(entry.id), get_node("/root/World").clock.minutes)
 	elif entry.kind == "pirate" and gen:  # your escort (or a stray ball) finished them
 		gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
 		if p and _unit_shot and _you_shot:
@@ -381,6 +424,8 @@ func arm_fighter(npc: Node, k: int) -> void:
 
 
 func prize_value() -> float:
+	if entry.kind == "pirate":
+		return float(entry.get("coins", 0))  # (their real purse: ADR-009)
 	return clampf(float(entry.power) * 400.0, 2000.0, 5000000.0)
 
 
@@ -388,6 +433,15 @@ func prize_value() -> float:
 func give_up(p: Node3D) -> String:
 	var gen := _gen()
 	var loot := int(prize_value())
+	var goods := ""
+	if entry.kind == "pirate" and gen:
+		var purse: Dictionary = gen.order.TakePurse(int(entry.id))
+		loot = int(purse.coins)
+		for good: String in purse.hold:
+			var take := mini(int(purse.hold[good]), p._boat.hold_free() if p._boat else 0)
+			if take > 0:
+				p._boat.cargo[good] = int(p._boat.cargo.get(good, 0)) + take
+				goods += ", %d %s" % [take, good]
 	p.coins += loot
 	p.train(float(entry.power))
 	_beaten = true
@@ -400,7 +454,7 @@ func give_up(p: Node3D) -> String:
 		p.fight_honour(_honour(), _unit_shot)
 		if gen and p.marine_post != "" and gen.order.PlayerCapture(String(entry.tier), p.reputation.get("navy", 0.0), now):
 			p.new_post(gen.order.PlayerPost)
-		out = tr("You beat %s and took their plunder: %d coins!") % [String(entry.name).capitalize(), loot]
+		out = tr("You beat %s and took their plunder: %d coins%s!") % [String(entry.name).capitalize(), loot, goods]
 	else:
 		if gen:
 			gen.order.UnitBeaten(int(entry.id), now)

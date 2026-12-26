@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## Ships (developer, 2026-12-13): the solid fits the hull; a destroyed ship sinks slowly with you still at her helm
 ## until the water takes you; a ship without a crew stays afloat and anyone can take her; names and bars sit high.
 
+const Progression := preload("res://src/sim/progression.gd")
 const ShipModel := preload("res://src/view/ship_model.gd")
 
 
@@ -38,7 +39,7 @@ func run() -> void:
 	who.power = 240.0
 	who.take_hit(100000, who.global_position + Vector3.RIGHT, 0.0, "player")
 	await wait(5)
-	check(who.knocked_out and player.xp - before == 5 * who.level() * who.level(), "beating a level %d gives %d XP" % [who.level(), player.xp - before])
+	check(who.knocked_out and player.xp - before == int(round(14 * Progression.worth(who.level(), Progression.level_for(before)))), "beating a level %d gives %d XP" % [who.level(), player.xp - before])
 	who.queue_free()
 	player.xp = 0
 	await wait(2)

@@ -47,6 +47,11 @@ static func level_of_power(power: float) -> int:
 	return int(rows[rows.size() - 1][1])
 
 
+## What beating somebody of `theirs` level is worth to one of `yours`: times the knockout experience.
+static func worth(theirs: int, yours: int) -> float:
+	return theirs * clampf(float(theirs) / maxf(yours, 1.0), 0.2, 2.0)
+
+
 ## Damage, health, dodge, sailing and price effects of the stats.
 static func damage_mult(stats: Dictionary) -> float:
 	return 1.0 + float(cfg().effects.strength) * int(stats.get("strength", 0))

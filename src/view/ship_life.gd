@@ -324,8 +324,12 @@ func _end_raid(taken: bool) -> void:
 		Naval._walls(r.prey, true)
 		r.prey.hold_still(false)
 		if taken and "ship" in r.prey:
+			var gen := get_tree().get_first_node_in_group("world_gen")
+			if gen and gen.get("order") and is_instance_valid(r.pirate) and r.pirate.get("entry") is Dictionary and r.pirate.entry.get("kind") == "pirate":
+				gen.order.CargoTaken(int(r.pirate.entry.id), str(r.prey.ship.good), float(r.prey.ship.amount))  # (it is in their hold now)
 			r.prey.ship.amount = 0.0
 			r.prey.ship.robbed = true
+			r.prey._lost_to_owner()
 			var won: Node3D = Naval.abandon(r.prey)  # the pirates take her with them
 			if won and is_instance_valid(r.pirate):
 				won.captured_by(r.pirate)

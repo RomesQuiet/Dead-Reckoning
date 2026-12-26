@@ -18,6 +18,7 @@ var storm := 0.0  ## 0..1: how deep in a storm the player is (the sea state and 
 var forced_current: Variant = null  ## tests: a fixed current everywhere (a Vector2)
 var wind_locked := false  ## tests set a fixed wind (and no current)
 var cheated := false  ## the cheat console was used in this game (shown on the HUD, saved)
+var emptied := false  ## everyone is dead but you (ADR-009): you were told
 var met_people: Dictionary = {}  ## {id: {name, x, z, minutes}}: islanders you met whose body has gone (the map remembers them)
 var seen: Dictionary = {}  ## {place id: what you saw there last time (population, stock, mood, unrest, ruler, color, minutes)}
 var visited: Array[String] = ["start"]  ## places you've been (map + fast travel, src/sim/atlas.gd ids)
@@ -74,7 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate(), "cheated": cheated, "seen": seen.duplicate(true), "met_people": met_people.duplicate(true)}
+	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate(), "cheated": cheated, "seen": seen.duplicate(true), "met_people": met_people.duplicate(true), "emptied": emptied}
 
 
 func load_state(data: Dictionary) -> void:
@@ -97,6 +98,7 @@ func load_state(data: Dictionary) -> void:
 				var pr: Variant = v.get("prices")
 				if pr is Dictionary and ["food", "timber", "iron", "cloth"].all(func(k: String) -> bool: return pr.get(k) is float or pr.get(k) is int):
 					seen[id].prices = {"food": float(pr.food), "timber": float(pr.timber), "iron": float(pr.iron), "cloth": float(pr.cloth)}
+	emptied = data.get("emptied") == true
 	met_people = {}
 	var saved_met: Variant = data.get("met_people")
 	if saved_met is Dictionary:

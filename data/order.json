@@ -88,6 +88,9 @@
 		"galleon": {"label": "Galleon", "length": 45, "hull": 750, "guns": 40, "crew": 300, "speed": 0.8, "price": 8000000, "build_days": 50, "slot": "pirate_galleon"},
 		"man_of_war": {"label": "Man-of-war", "length": 69, "hull": 1200, "guns": 100, "crew": 800, "speed": 0.78, "price": 20000000, "build_days": 80, "slot": "marine_man_of_war"}
 	},
+	"_harbour": "ADR-009 (csharp/Sim/Harbour.cs): how many people it takes to have a fishing boat, a trader, a building slip; material_share of a ship's price is timber, iron and cloth from the yard's own island (never the last keep_stock of its normal stores); coins a day: meal (a pirate), soldier_pay, tax and tribute (share of an island's wealth), coast_rob (taken per robbing pirate); chances a day: rob_chance (a cargo), steal_chance (a stranded crew takes a trader); sink_chance: a beaten ship goes down; house_people: share of a house's people who die when it is shot to a ruin",
+	"harbour": {"people_per_fisher": 160, "people_per_trader": 600, "people_per_slip": 2000, "material_share": 0.5, "keep_stock": 0.2, "meal": 60, "soldier_pay": 80, "tax": 0.0015, "tribute": 0.0012,
+		"price_share": 0.6, "rob_chance": 0.05, "coast_rob": 150, "sink_chance": 0.3, "steal_chance": 0.08, "stranded_days": 45, "house_timber": 60, "house_people": 0.5, "treasury_days": 60},
 	"ship_speed": 6.0,
 	"_ship_speed": "metres per game minute of a ship with speed 1.0 on an average course (the sim's voyage times)",
 	"upgrades": {

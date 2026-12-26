@@ -51,12 +51,14 @@ func _physics_process(delta: float) -> void:
 
 const NO_POP := 450.0  ## metres: nearer than this no ship is put on the sea
 var _looked_from := Vector3(INF, INF, INF)
-const NEW_SHIP_DAYS := 5.0
+const NEW_SHIP_DAYS := 1.0  ## (a fleet that lost one ship is seen again next day; a unit without any serves ashore)
 var _lost := {}  ## key -> game minute they have a ship again
 
 
-## This crew or unit has lost its ship (taken, sunk): none is drawn for it for some days.
+## This crew or unit has lost its ship (taken, sunk).
 func lose(key: String) -> void:
+	if key.begins_with("m") and _gen() and _gen().get("order"):
+		_gen().order.UnitShipLost(int(key.substr(1)))  # (a yard has to build them another: ADR-009)
 	_lost[key] = float(get_node("/root/World").clock.minutes) + NEW_SHIP_DAYS * 1440.0
 
 

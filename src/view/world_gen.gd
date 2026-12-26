@@ -78,7 +78,7 @@ var hazards: Node3D  ## hazards.gd: the sea's reefs and squalls
 var order: RefCounted  ## the world order (ADR-005): every pirate crew and Marine unit (src/bridge/OrderBridge.cs), saved
 var order_view: Node3D  ## order_ships.gd: the crews' and units' ships you can see
 var router: RefCounted  ## sea_route.gd: wind-aware routes round the islands, for every ship
-var yards: Dictionary = {}  ## {shipyard node name: {ship, label, length, start, days, for}}: what each shipyard is building, saved
+var _wounds := {}  ## {house name: what the guns have done to it so far}
 var mail: Array = []  ## war news still at sea: {arrive, island (index), text}
 var boards: Dictionary = {}  ## {island name: {stamp, posters}}: what its notice board shows
 var _order_news_day := {}  ## {island index: [day, count]}: at most a few pieces of order news per island a day
@@ -401,25 +401,33 @@ func _make_order(seed: int) -> void:
 			hq = index.get(f.home, 0)
 	order = Order.make(seed, isl, rulers, _config, hq, World.clock.minutes)
 	world.props += Sites.make(seed, world.islands, order.Sites(), Order.cfg(), preload("res://src/sim/terrain.gd").new(world.islands))
-	yards = {}
+	ruins = {}
+	var with_yard: Array = []
+	var houses: Array = []
+	for i in world.islands.size():
+		if world.islands[i].get("sites", []).any(func(s: Dictionary) -> bool: return s.kind == "shipyard"):
+			with_yard.append(i)
+		houses.append(world.islands[i].get("towns", []).reduce(func(n: int, t: Dictionary) -> int: return n + int(t.get("houses", 0)), 0))
+	order.OpenHarbours(with_yard, houses, ledger)  # ADR-009: fleets, purses, what is on the stocks
 	_order_news_day = {}
 
 
-## What a shipyard is building now: the world's own orders (a fishing boat, a sloop, a cutter, a brig, one after the
-## other, from hashes) or the ship you ordered. Made when first asked, kept in `yards` (saved).
-func yard(yard_name: String, island: int) -> Dictionary:
-	var now: float = World.clock.minutes
-	var y: Dictionary = yards.get(yard_name, {})
-	if y.is_empty() or (y.get("for", "") != "player" and now > float(y.start) + float(y.days) * 1440.0 + 720.0):
-		var n := int(y.get("n", posmod(hash([World.world_seed, yard_name]), 7))) + 1
-		var kinds := ["dinghy", "sloop", "dinghy", "cutter", "sloop", "brig", "dinghy"]
-		var kind: String = kinds[n % kinds.size()]
-		var ship := Order.ship(kind)
-		var days := float(ship.build_days)
-		var start: float = now - (float(posmod(hash([World.world_seed, yard_name, n]), 100)) / 100.0 * days * 1440.0 if y.is_empty() else 0.0)
-		y = {"ship": kind, "label": ship.label, "length": float(ship.length), "start": start, "days": days, "for": "world", "n": n, "island": island}
-		yards[yard_name] = y
-	return y
+## What is on a shipyard's slip now, from the world's books (ADR-009, csharp/Sim/Harbour.cs): {ship ("" = nothing), label,
+## length, share of the work done, for, owner, short (the good it waits for), days left, queue, stock (timber, 0..1)}.
+func yard(_yard_name: String, island: int) -> Dictionary:
+	var out := {"ship": "", "label": "", "length": 0.0, "share": 0.0, "for": "", "owner": "", "short": "", "days": 0.0, "queue": 0, "stock": 0.0, "island": island}
+	var h: Dictionary = order.Haven(island) if order and island >= 0 else {}
+	if h.is_empty():
+		return out
+	var region: Dictionary = ledger.get(world.islands[island].get("id", "gen_%d" % island), {})
+	var normal := maxf(float(region.get("population", 0)) * 0.15 * 15.0, 1.0)  # (data/goods.json: what an island keeps in store)
+	out.stock = clampf(float(region.get("market", {}).get("timber", normal)) / normal, 0.0, 1.0)
+	if h.stocks.is_empty():
+		return out
+	var b: Dictionary = h.stocks[0]
+	var ship := Order.ship(b.ship)
+	out.merge({"ship": b.ship, "label": ship.label, "length": float(ship.length), "share": float(b.share), "for": b["for"], "owner": b.owner, "short": b.short, "days": float(b.days), "queue": h.stocks.size() - 1}, true)
+	return out
 
 
 ## Order news (battles, deaths, promotions, new crews) goes up as island news where it happened: a few a day each.
@@ -490,7 +498,7 @@ func island_index(island_name: String) -> int:
 
 ## Save: the whole order (a zipped string from C#) and the shipyards' work.
 func order_state() -> Dictionary:
-	return {"text": order.Save() if order else "", "yards": yards.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true)}
+	return {"text": order.Save() if order else "", "ruins": ruins.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true)}
 
 
 func load_order(data: Variant) -> void:
@@ -509,13 +517,14 @@ func load_order(data: Variant) -> void:
 			var b: Variant = data.boards[k]
 			if k is String and b is Dictionary and b.get("posters") is Array and (b.get("stamp") is float or b.get("stamp") is int):
 				boards[k] = {"stamp": float(b.stamp), "posters": b.posters.filter(func(c: Variant) -> bool: return c is Dictionary and c.has_all(["title", "name", "tier", "bounty"]))}
-	yards = {}
-	if data.get("yards") is Dictionary:
-		for k: Variant in data.yards:
-			var y: Variant = data.yards[k]
-			if k is String and y is Dictionary and y.get("ship") is String and Order.cfg().ships.has(y.ship) \
-					and ["start", "days", "length"].all(func(f: String) -> bool: return y.get(f) is float or y.get(f) is int):
-				yards[k] = y.duplicate()
+	var was := ruins
+	ruins = {}
+	for k: Variant in (data.ruins if data.get("ruins") is Dictionary else {}):
+		if k is String and (data.ruins[k] is float or data.ruins[k] is int) and int(data.ruins[k]) < world.islands.size():
+			ruins[k] = int(data.ruins[k])
+	for k: String in was.merged(ruins):
+		if was.has(k) != ruins.has(k):
+			_rebuild(k)
 	for n: Node in get_tree().get_nodes_in_group("order_ship"):
 		n.queue_free()
 
@@ -1012,7 +1021,11 @@ func _live_order(now: float) -> void:
 			order.PlayerName = me.player_name
 			if order.PlayerPost != me.marine_post:
 				order.PlayerPost = me.marine_post  # (takes command of a unit of that post)
-		_order_news(order.Advance(now, _living_rng.state, honour, marine))
+		_order_news(order.AdvanceWorld(now, _living_rng.state, honour, marine, ledger, shipments, _region_near(me)))
+		_mend()
+		if order.Souls <= 0 and not World.emptied:
+			World.emptied = true
+			SaveGame.announce(tr("Nobody is left"), tr("There is not a living soul on any island or ship but you. No one will come."))
 		deliver_mail(now)
 		if me:
 			me.hear_news()
@@ -1029,6 +1042,97 @@ func _live_order(now: float) -> void:
 			me.marine_pay(now)
 			if me.marine_order == "escort" and order.PlayerUnit >= 0:
 				order.Station(island_index(island_near(me.global_position)))
+
+
+## The island whose waters you are in ("" = the open sea): what happens there happens before your eyes, not in the books.
+func _region_near(me: Node3D) -> String:
+	if me == null:
+		return ""
+	for i in world.islands.size():
+		var w: Dictionary = world.islands[i]
+		if Vector2(me.global_position.x - w.pos[0], me.global_position.z - w.pos[1]).length() < float(w.radius) + 1500.0:
+			return w.get("id", "gen_%d" % i)
+	return ""
+
+
+## A cannonball struck a house (or a shipyard): enough of them and it comes down, with whoever was in it (ADR-009).
+func struck(body: Node, damage: float, by_player: bool) -> void:
+	var nm := str(body.name)
+	var i := island_index(island_near(body.global_position))
+	if i < 0 or order == null:
+		return
+	_wounds[nm] = float(_wounds.get(nm, 0.0)) + damage
+	if body.is_in_group("shipyard"):
+		if _wounds[nm] > 140.0 and order.WreckStocks(i) != "":
+			_wounds.erase(nm)
+			SaveGame.say(tr("The ship on the slip is matchwood."))
+			_blamed(i, -20.0, by_player)
+		return
+	var half: Variant = body.get_meta("half", null)
+	if half == null or body.has_meta("ruin"):
+		return
+	var player := get_tree().get_first_node_in_group("player")
+	if player and player.home == nm:
+		return  # (your own house is let be)
+	if _wounds[nm] < clampf(half.x * half.y * half.z * 1.6, 60.0, 420.0):
+		return
+	_wounds.erase(nm)
+	ruins[nm] = i
+	var rid: String = world.islands[i].get("id", "gen_%d" % i)
+	var dead := 0
+	if not nm.begins_with("Marine") and ledger.has(rid):
+		dead = order.HouseRuined(i, ledger[rid])
+		ledger[rid].news.append({"minutes": World.clock.minutes, "kind": "battle", "text": "Cannon brought down a house on %s; %d were killed in it." % [world.islands[i].name, dead] if dead > 0 else "Cannon brought down a house on %s." % world.islands[i].name})
+	var at: Vector3 = body.global_position
+	for k in 5:
+		preload("res://src/view/cannonball.gd").puff(self, at + Vector3(randf_range(-1, 1) * half.x, 1.0 + k * 0.8, randf_range(-1, 1) * half.z), Vector3.UP * 3.5, Color(0.5, 0.44, 0.36, 0.9), 2.6)
+	_rebuild(nm)
+	load("res://src/view/happenings.gd").tell("ruin", at, "", by_player)
+	_blamed(i, -25.0 - dead * 5.0, by_player)
+
+
+func _blamed(i: int, much: float, by_player: bool) -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	var law: String = Errands.law_of(world.islands[i].name)
+	if by_player and player and law != "":
+		player.change_reputation(law, much)
+
+
+## The prop called `nm` is made again if it stands (it became a ruin, or was mended).
+func _rebuild(nm: String) -> void:
+	for key: Vector2i in _prop_cells:
+		for p: Dictionary in _prop_cells[key]:
+			if p.get("name", "") != nm:
+				continue
+			if _built_cells.has(key):
+				var list: Array = _built_cells[key]
+				for n: Variant in list.duplicate():
+					if is_instance_valid(n) and str(n.name) == nm:
+						list.erase(n)
+						remove_child(n)
+						n.queue_free()
+						list.append_array(_build_props([p]))
+			return
+	var old := get_node_or_null(nm)  # (a Marine place: always there, filed in no cell)
+	for p: Dictionary in world.props:
+		if old and p.get("name", "") == nm:
+			remove_child(old)
+			old.queue_free()
+			_build_props([p])
+			return
+
+
+## Houses the islands have built again.
+func _mend() -> void:
+	if ruins.is_empty():
+		return
+	for i in world.islands.size():
+		var n: int = order.TakeMended(i)
+		for nm: String in ruins.keys():
+			if n > 0 and ruins[nm] == i and not nm.begins_with("Marine"):
+				n -= 1
+				ruins.erase(nm)
+				_rebuild(nm)
 
 
 ## Those who left an island for a better one, those with a name and the many.

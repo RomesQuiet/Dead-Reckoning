@@ -88,7 +88,7 @@ func run() -> void:
 	await wait(20)
 	check(not player.guide.has("lesson") and player.guide.get("sails") == true and player.xp > xp0, "moored: you can sail")
 	check(not m.has_meta("on_ship") and m.global_position.distance_to(player.global_position) < 80.0, "and they step ashore")
-	check(player.chains.has(m.id) and player.asks.has("chain_" + m.id) and player.asks["chain_" + m.id].kind == "visit", "a letter to carry (%s, %s)" % [player.chains[m.id].title, str(player.asks.get("chain_" + m.id, {})).left(160)])
+	check(player.chains.has(m.id) and player.asks.has("chain_" + m.id) and player.asks["chain_" + m.id].kind in ["visit", "return"], "a letter to carry (%s, %s)" % [player.chains[m.id].title, str(player.asks.get("chain_" + m.id, {})).left(160)])
 	check(guide.now().is_empty(), "with a letter to carry the guide says no more")
 	# 3b. After that: the notice board, a job, and the world takes part
 	var kept: Dictionary = player.asks.duplicate(true)

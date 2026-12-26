@@ -127,7 +127,48 @@ func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
 			Assets.place(body, "deco_house", hash([house_name, side, 1]), Vector3(side * (half.x + 0.8), 0.0, half.z - 0.8), float(posmod(hash([house_name, side, 2]), 360)) * 0.0174)
 
 
+var ruins := {}  ## {house name: island index}: shot to pieces (ADR-009; saved with the world order)
+
+
+## What is left of a house the guns brought down: stumps of wall, heaps of its own stone, charred beams, a chimney still
+## standing, smoke. You can walk among it and hide behind it.
+func _ruin(p: Dictionary) -> void:
+	var size := Vector3(p.size[0], p.size[1], p.size[2])
+	var body := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
+	body.add_to_group("building")
+	body.set_meta("ruin", true)
+	var wall := HouseStyle.wall_tex(p)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(p.name)
+	for side in 4:
+		var along := size.x if side < 2 else size.z
+		var n := int(along / 1.6)
+		for k in n:
+			var h := dice.randf_range(0.3, 1.1) + (dice.randf_range(0.6, 2.2) if k == 0 or k == n - 1 else 0.0)
+			if dice.randf() < 0.3 and k > 0 and k < n - 1:
+				continue  # a gap the ball made
+			var at := -along / 2.0 + (k + 0.5) * along / n
+			var spot := Vector3(at, h / 2.0, (size.z / 2.0 - 0.15) * (1 if side == 0 else -1)) if side < 2 else Vector3((size.x / 2.0 - 0.15) * (1 if side == 2 else -1), h / 2.0, at)
+			_box(body, Vector3(along / n, h, 0.3) if side < 2 else Vector3(0.3, h, along / n), spot, p.color, true, wall)
+	for k in 14:  # rubble
+		var s := dice.randf_range(0.35, 0.95)
+		_box(body, Vector3(s, s * 0.6, s * 0.8), Vector3(dice.randf_range(-0.4, 0.4) * size.x, s * 0.22, dice.randf_range(-0.4, 0.4) * size.z), "#7d7466" if k % 3 == 0 else p.color, k < 5, wall)
+		(body.get_child(body.get_child_count() - 1) as Node3D).rotation = Vector3(dice.randf_range(-0.4, 0.4), dice.randf() * TAU, dice.randf_range(-0.4, 0.4)) if not body.get_child(body.get_child_count() - 1) is CollisionShape3D else Vector3.ZERO
+	for k in 7:  # beams of the roof, burnt
+		_box(body, Vector3(0.18, 0.18, dice.randf_range(2.2, 4.6)), Vector3(dice.randf_range(-0.35, 0.35) * size.x, dice.randf_range(0.25, 0.9), dice.randf_range(-0.3, 0.3) * size.z), "#1d1712", false, "Wood")
+		(body.get_child(body.get_child_count() - 1) as Node3D).rotation = Vector3(dice.randf_range(-0.35, 0.35), dice.randf() * TAU, 0.0)
+	_box(body, Vector3(0.9, size.y * 0.75, 0.7), Vector3(size.x * 0.28, size.y * 0.375, -size.z / 2.0 + 0.5), "#6d5a4a", true, "Brick")
+	var smoke := Node3D.new()
+	smoke.name = "Smoke"
+	smoke.position = Vector3(0, 0.8, 0)
+	smoke.add_to_group("chimney")
+	body.add_child(smoke)
+
+
 func _house(p: Dictionary) -> void:
+	if p.type == "house" and ruins.has(p.get("name", "")):
+		_ruin(p)
+		return
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
@@ -165,7 +206,8 @@ func _house(p: Dictionary) -> void:
 			var w := (size.x - DOOR.x) / 2.0  # front, either side of the door
 			_wall_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0))
 		_wall_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0))  # over the door
-		_box(body, Vector3(size.x, 0.1, size.z), Vector3(0, 0.05, 0), "#7a5a3a", true, "Floor")  # wooden floor
+		_box(body, Vector3(size.x - 0.12, 0.1, size.z - 0.12), Vector3(0, 0.05, 0), "#7a5a3a", true, "Floor")  # wooden floor (short of the walls' outer face: in the same plane the two flickered)
+		_box(body, Vector3(DOOR.x, 0.1, WALL + 0.06), Vector3(0, 0.062, half.z - WALL / 2.0 + 0.03), "#6b5138", false, "Wood")  # the threshold
 		var ramp_x := -half.x + WALL + RAMP_W / 2.0
 		var well := WALL + RAMP_W + 0.1  # the stairwell: the strip along the left wall, open in every upper floor
 		for f in range(1, floors):
@@ -176,7 +218,7 @@ func _house(p: Dictionary) -> void:
 			body.add_child(storey)
 			var base := FLOOR_H * f
 			var h := FLOOR_H if f < floors - 1 else size.y - base
-			_box(storey, Vector3(size.x - well, 0.2, size.z), Vector3(well / 2.0, base - 0.1, 0), "#7a5a3a", true, "Floor", body)  # its floor
+			_box(storey, Vector3(size.x - well - 0.06, 0.2, size.z - 0.12), Vector3(well / 2.0 - 0.03, base - 0.1, 0), "#7a5a3a", true, "Floor", body)  # its floor
 			_wall_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, -half.z + WALL / 2.0), body)
 			_wall_box(storey, Vector3(size.x, h, WALL), Vector3(0, base + h / 2.0, half.z - WALL / 2.0), body)
 			for side in [-1, 1]:
@@ -213,7 +255,7 @@ func _house(p: Dictionary) -> void:
 		var top := Node3D.new()  # the top ceiling + roof: hidden while you're inside (player.gd), so the camera sees in
 		top.name = "Top"
 		body.add_child(top)
-		_box(top, Vector3(size.x, 0.2, size.z), Vector3(0, size.y - 0.1, 0), "#7a5a3a", false, "Floor")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
+		_box(top, Vector3(size.x - 0.12, 0.2, size.z - 0.12), Vector3(0, size.y - 0.1, 0), "#7a5a3a", false, "Floor")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
 		body.set_meta("half", half)
 		_furniture(body, half)
 		SiteStyle.interior(self, body, half, String(p.get("name", "House")), ground_panes, String(p.get("kind", "")))
@@ -835,7 +877,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	holder.position = off
 	body.add_child(holder)
 	var wall := HouseStyle.wall_tex(p)
-	var wp := {"name": String(p.name) + "_wing", "size": [ws.x, ws.y, ws.z], "floors": fl, "roof_style": p.get("roof_style", "pitched"), "nodoor": true, "kind": "cottage"}
+	var wp := {"name": String(p.name) + "_wing", "size": [ws.x, ws.y, ws.z], "floors": fl, "roof_style": p.get("roof_style", "pitched"), "nodoor": true, "kind": p.get("kind", "house"), "of": String(p.name)}
 	var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
 	var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
 		"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),

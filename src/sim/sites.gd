@@ -216,7 +216,8 @@ static func build(site: Dictionary, tag: String) -> Array:
 		"shipyard":
 			f.out.append({"type": "shipyard", "name": "Shipyard_%s" % tag, "pos": [f.c.x, f.c.y], "y": f.y,
 				"rot": rad_to_deg(atan2(f.fwd.x, f.fwd.y)), "length": 26.0, "island": site.island})
-			f.house(-13, -6, 8, 6.0, 10, 1, "Shed", 90)
+			f.house(-14, -6, 8, 6.0, 10, 1, "Shed", 90)
+			f.out[-1].merge({"kind": "", "color": "#8a6b4a", "roof": "#6b4a34", "roof_style": "gable"}, true)  # (the shipwrights' own house: timber, not a barracks)
 	for p: Dictionary in f.out:
 		p.marine = site.kind != "shipyard"
 		p.site = tag

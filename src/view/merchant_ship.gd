@@ -98,6 +98,7 @@ func hit(damage: int, by_player: bool) -> void:
 		preload("res://src/view/ship_temper.gd").shout(self, "crippled" if surrendered() else "hurt", 6.0)
 	if hull <= 0.0:
 		ship.robbed = true  # down with its cargo: it never arrives
+		_lost_to_owner()
 		ship.amount = 0.0
 		if by_player:
 			var law: String = get_node("/root/Errands").law_of(_from_name())
@@ -111,6 +112,16 @@ func hit(damage: int, by_player: bool) -> void:
 	elif surrendered() and _held_at < 0.0:
 		hold_still(true)
 		get_node("/root/SaveGame").say(tr("The %s ship strikes its colours! Board it (E): no fight.") % ship.good)
+
+
+## One trader fewer for her home island (ADR-009): a yard must build the next one.
+func _lost_to_owner() -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or gen.get("order") == null:
+		return
+	for i in gen.world.islands.size():
+		if gen.world.islands[i].get("id", "gen_%d" % i) == ship.from:
+			gen.order.BoatLost(i, false)
 
 
 func surrendered() -> bool:
@@ -182,6 +193,7 @@ func give_up(p: Node3D) -> String:
 		p._boat.cargo[ship.good] = int(p._boat.cargo.get(ship.good, 0)) + take
 	ship.robbed = true
 	ship.amount = 0.0
+	_lost_to_owner()
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	get_node("/root/Naval").abandon(self)
 	for f: String in p.member_of:

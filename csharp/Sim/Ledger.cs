@@ -32,6 +32,8 @@ namespace Sim
         public double? Leaving;  // fractions of people on their way out add up over steps (null = never set)
         public double? RebelSupport;  // factions: unrest turned into support for the rebels (null = never set)
         public string Biome = "";  // what the land is like (C4: what it's good for)
+        public double Boats = 1.0, Homes = 1.0;  // ADR-009: share of the fishing boats it needs, of its houses that stand
+        public double Ships = double.MaxValue;  // traders of its own (not set = as many as it likes)
         public Dictionary<string, double> Market;  // C4: stock of each trade good (null = not set up yet)
         public List<News> News = new List<News>();
     }
@@ -97,7 +99,7 @@ namespace Sim
             var ids = regions.OrderBy(r => r.Id, StringComparer.Ordinal).ToList();  // order must not change the result
             foreach (var r in ids)
             {
-                double made = r.Population * r.FoodRate * days;
+                double made = r.Population * r.FoodRate * (0.7 + 0.3 * r.Boats) * (0.75 + 0.25 * r.Homes) * days;
                 double eaten = r.Population * FoodPerPerson * days;
                 r.Food = Math.Max(r.Food + made - eaten, 0.0);
             }

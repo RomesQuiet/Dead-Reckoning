@@ -153,9 +153,15 @@ func run() -> void:
 	player.coins = 2000000
 	errands._order_ship(yard.name, "cutter")
 	box.close()
-	check(player.ship_order.get("ship") == "cutter" and player.coins == 2000000 - int(Order.ship("cutter").price) and gen.yards[yard.name].for == "player",
+	check(player.ship_order.get("ship") == "cutter" and player.coins == 2000000 - int(Order.ship("cutter").price) and gen.yard(yard.name, yard.island)["for"] == "player",
 		"you order a cutter: paid, its keel is laid on that slipway")
-	world.clock.minutes = float(player.ship_order.ready) + 1.0
+	for day in 40:  # (built out of the island's own stores: they are kept full here)
+		if float(gen.yard(yard.name, yard.island).share) >= 1.0:
+			break
+		for good: String in ["timber", "iron", "cloth"]:
+			gen.ledger[gen.world.islands[yard.island].get("id", "gen_%d" % yard.island)].market[good] = 1e7
+		world.clock.minutes += 1440.0
+		gen.order.AdvanceWorld(world.clock.minutes, day, 0.0, false, gen.ledger, gen.shipments, "")
 	errands._take_ship(yard.name)
 	check(player.ship_class == "cutter" and boat2.ship_class == "cutter" and boat2.stats.hull == float(Order.ship("cutter").hull) and boat2.hit_radius() > 4.5,
 		"days later you sail away in it (hull %d, bigger hull box)" % int(boat2.stats.hull))
@@ -183,7 +189,7 @@ func run() -> void:
 	var st: Dictionary = gen.order_state()
 	var crews: int = o.CrewCount
 	gen.load_order(st)
-	check(o.CrewCount == crews and String(st.text).begins_with("gz:") and gen.yards.has(yard.name), "the order and the shipyards save and load (%d KB)" % (String(st.text).length() / 1024))
+	check(o.CrewCount == crews and String(st.text).begins_with("gz:") and not gen.order.Haven(yard.island).is_empty(), "the order and the shipyards save and load (%d KB)" % (String(st.text).length() / 1024))
 	var pst: Dictionary = player.save_state()
 	player.ship_class = "sloop"
 	player.upgrades = {}

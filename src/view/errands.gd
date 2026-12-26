@@ -303,7 +303,7 @@ func open_shop(npc: Node, note: String = "", arms := false) -> void:
 		var it: Dictionary = items.items[id]
 		if (it.kind in ["weapon", "gun", "ammo"]) != arms:
 			continue
-		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits, _charm())], "call": _buy.bind(npc, id)})
+		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits, _charm())] + ("  " + tr(str(preload("res://src/sim/combat.gd").family(it).text)) if it.kind == "weapon" else ""), "call": _buy.bind(npc, id)})
 	if arms:
 		choices.append({"text": "Back", "call": open_shop.bind(npc)})
 	else:
@@ -781,30 +781,41 @@ func notices(island_name: String) -> void:
 	_box().menu(tr("Notices of %s") % island_name + "\n" + "\n".join(lines), QuestWorld.board_choices(self, island_name) + [{"text": "Close", "call": _box().close}])
 
 
-## E at a shipyard's sign: what it is building, your boat, a new ship to order, upgrades.
+## E at a shipyard's sign: what it is building and for whom, what it is short of, your boat, a new ship to order.
 func shipyard(yard_name: String) -> void:
 	var p := _player()
 	var gen := _gen()
 	var Order := preload("res://src/sim/order.gd")
-	var node := get_tree().get_first_node_in_group("world_gen").find_child(yard_name, true, false)
-	var y: Dictionary = gen.yard(yard_name, node.island if node else -1)
-	var now: float = World.clock.minutes
-	var pct := int(clampf((now - float(y.start)) / maxf(float(y.days) * 1440.0, 1.0), 0.0, 1.0) * 100.0)
+	var node: Node = gen.find_child(yard_name, true, false)
+	var island: int = node.island if node else -1
+	if p.ship_order.get("yard") == yard_name and not p.ship_order.has("island") and gen.order.OrderForPlayer(island, String(p.ship_order.ship)):
+		p.ship_order.island = island  # (ordered in an older version: she is on the slip now)
+	var y: Dictionary = gen.yard(yard_name, island)
 	var mine: Dictionary = Order.with_upgrades(p.ship_class, p.upgrades, 40)
-	var text := tr("\"On the slipway: a %s, %d%% done.\"") % [tr(String(y.label)), pct]
+	var text := ""
+	if y.ship == "":
+		text = tr("\"Nothing on the slip. Nobody has ordered.\"")
+	elif y.short == "hands":
+		text = tr("\"There's nobody left to build ships.\"")
+	elif y.short != "":
+		text = tr("\"The %s for %s has to wait. There's no %s left on this island.\"") % [tr(String(y.label)).to_lower(), y.owner, y.short]
+	else:
+		text = tr("\"On the slip: a %s for %s, %d%% done.\"") % [tr(String(y.label)).to_lower(), y.owner, int(float(y.share) * 100.0)]
+	if int(y.queue) > 0:
+		text += "\n" + tr("%d more orders are waiting.") % int(y.queue)
 	text += "\n" + tr("Your boat: %s — hull %d, speed x%.2f, %d guns, hold %d. You have %s coins.") % [tr(Order.ship(p.ship_class).label), int(mine.hull), float(mine.speed), int(mine.guns), int(mine.hold), _money(p.coins)]
 	var choices: Array = []
 	if not p.ship_order.is_empty() and p.ship_order.get("yard") == yard_name:
-		if now >= float(p.ship_order.ready):
+		if y["for"] == "player" and float(y.share) >= 1.0:
 			choices.append({"text": tr("Take my new %s.") % tr(Order.ship(p.ship_order.ship).label), "call": _take_ship.bind(yard_name)})
-		else:
-			text += "\n" + tr("Your %s will be ready on day %d.") % [tr(Order.ship(p.ship_order.ship).label), int(float(p.ship_order.ready) / 1440.0) + 1]
-	elif p.ship_order.is_empty():
+		elif y["for"] == "player":
+			text += "\n" + tr("Your %s: %d more days of work.") % [tr(Order.ship(p.ship_order.ship).label), ceili(float(y.days))]
+	elif p.ship_order.is_empty() and y.short != "hands":
 		for id: String in Order.player_ships():
 			if id == p.ship_class:
 				continue
 			var c := Order.ship(id)
-			choices.append({"text": tr("Order a %s: %s coins, %d days.") % [tr(c.label), _money(float(c.price)), int(c.build_days)], "call": _order_ship.bind(yard_name, id)})
+			choices.append({"text": tr("Order a %s: %s coins, %d days, %d timber.") % [tr(c.label), _money(float(c.price)), int(c.build_days), int(gen.order.Need(id, "timber"))], "call": _order_ship.bind(yard_name, id)})
 	choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": ship_screen})
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, node)
@@ -873,27 +884,30 @@ func _order_ship(yard_name: String, id: String) -> void:
 		SaveGame.say(tr("You can't pay for that."))
 		shipyard(yard_name)
 		return
+	var node: Node = gen.find_child(yard_name, true, false)
+	if node == null or not gen.order.OrderForPlayer(node.island, id):
+		SaveGame.say(tr("Nobody here can build her."))
+		shipyard(yard_name)
+		return
 	p.coins -= int(c.price)
-	var now: float = World.clock.minutes
-	p.ship_order = {"yard": yard_name, "ship": id, "ready": now + float(c.build_days) * 1440.0}
-	var y: Dictionary = gen.yard(yard_name, -1)
-	gen.yards[yard_name] = {"ship": id, "label": c.label, "length": float(c.length), "start": now, "days": float(c.build_days), "for": "player", "n": y.get("n", 0), "island": y.get("island", -1)}
-	SaveGame.say(tr("The keel of your %s is laid. Come back on day %d.") % [tr(c.label), int(p.ship_order.ready / 1440.0) + 1])
+	p.ship_order = {"yard": yard_name, "ship": id, "island": node.island}
+	SaveGame.say(tr("The keel of your %s is laid. She takes the island's own timber, iron and cloth: %d days, if it lasts.") % [tr(c.label), int(c.build_days)])
 	shipyard(yard_name)
 
 
 func _take_ship(yard_name: String) -> void:
 	var p := _player()
 	var gen := _gen()
+	var node: Node = gen.find_child(yard_name, true, false)
+	if node == null or not gen.order.TakePlayerShip(node.island):
+		_box().close()
+		return
 	p.ship_class = p.ship_order.ship
 	p.upgrades = {}
 	p.ship_order = {}
 	var boat := _boat_of(p)
 	if boat and boat.has_method("apply_class"):
 		boat.apply_class(p.ship_class, p.upgrades, p.ship_style())
-	var y: Dictionary = gen.yards.get(yard_name, {})
-	y["for"] = "world"
-	y["start"] = -1e9  # the slipway is free: the yard starts its own next ship
 	SaveGame.say(tr("Your %s is yours. Fair winds!") % tr(preload("res://src/sim/order.gd").ship(p.ship_class).label))
 	_box().close()
 
@@ -944,6 +958,7 @@ func _speaker_ship() -> Node3D:
 ## power decide), or leave their crew. The Marines: ask to join (like asking any Marine).
 func hail(ship: Node3D) -> void:
 	var p := _player()
+	p.guide.hail = true  # (the guide: you know how to call over)
 	var e: Dictionary = ship.entry
 	var choices: Array = []
 	var text := ""
@@ -951,6 +966,7 @@ func hail(ship: Node3D) -> void:
 	if e.kind == "pirate":
 		var who: Dictionary = e.captain
 		text = tr("\"What do you want?\"") + "\n" + tr("%s, captain of %s (%s, %s).") % [who.title, String(e.name).capitalize(), tr(String(e.tier_label)), tr(String(e.nature_label))]
+		text += "\n" + tr("%d aboard, %s.") % [int(e.members), str(e.get("doing_text", ""))]
 		var officers: Array = _gen().order.CrewInfo(int(e.id)).get("officers", [])
 		if not officers.is_empty():
 			text += "\n" + tr("With them: %s.") % ", ".join(officers.map(func(o: Dictionary) -> String: return "%s %s" % [tr(String(o.post)), o.name]))

@@ -94,6 +94,9 @@ func hit(damage: int, by_player: bool) -> void:
 	if hull <= 0.0:
 		if by_player:
 			get_node("/root/Errands")._player().deed_of_note("sink")
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if gen and gen.get("order"):
+			gen.order.BoatLost(int(track.get("island", -1)), true)  # (one fishing boat fewer, till a yard builds another: ADR-009)
 		load("res://src/view/wreck.gd").sink(self)
 		queue_free()
 	elif disabled() and by_player and not was:

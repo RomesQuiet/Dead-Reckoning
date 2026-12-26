@@ -34,6 +34,7 @@ static class Program
         WorldOrder();
         Ripples();
         Clothes();
+        Harbours();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -821,6 +822,52 @@ static class Program
         foreach (var (wx, wz, i) in f.Wanted(1 << 20))
             f.SetCell(i, level(wx, wz), 8f, 0f, 0f);
         return f;
+    }
+
+    /// <summary>ADR-009: ships, people, goods and coins come from somewhere and can run out. A world of the game's own data
+    /// lives a year by itself; then its boats, its timber and at last its people are taken away.</summary>
+    static void Harbours()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "data/goods.json"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var goods = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "data/goods.json"))); var old = Market.Spec; Market.Spec = new MarketSpec();
+        foreach (var kv in goods["goods"].AsObject()) { var g = kv.Value; double D(string k) => g[k].GetValue<double>(); Market.Spec.Goods.Add(new GoodSpec { Id = kv.Key, Name = g["name"].GetValue<string>(), MadeBy = g["made_by"].GetValue<string>(), BasePrice = D("base_price"), MadePerWorker = D("made_per_worker"), UsedPerPerson = D("used_per_person"), KeepDays = D("keep_days") }); }
+        const int N = 30; bool loud = Environment.GetEnvironmentVariable("LOUD") != null;
+        (Order o, List<Region> regions, List<Shipment> sea, Dictionary<string, Dictionary<string, double>> shares, Dictionary<string, Port> ports) World()
+        {
+            var o = MakeOrder(N, 9000); var regions = new List<Region>(); var shares = new Dictionary<string, Dictionary<string, double>>(); var ports = new Dictionary<string, Port>(); var r = new Rng(5);
+            for (int i = 0; i < N; i++)
+            {
+                var isl = o.Islands[i]; isl.Id = "gen_" + i; long pop = i % 5 == 0 ? 60 : i % 3 == 0 ? 24000 : 7000; regions.Add(new Region { Id = isl.Id, Name = isl.Name, Population = pop, FoodRate = r.Range(1.0, 1.4), Food = pop * 12, Wealth = r.Range(1000, 3000), Mood = 0.65, Control = isl.Control }); Market.SetUp(regions[i]);
+                bool wood = i % 2 == 0; shares[isl.Name] = new Dictionary<string, double> { ["woodcutter"] = wood ? 0.06 : 0.016, ["miner"] = wood ? 0.008 : 0.03, ["weaver"] = 0.022 }; ports[isl.Id] = new Port { X = isl.X, Z = isl.Z, Radius = isl.Radius }; isl.Population = (int)pop;
+            }
+            o.Regions = regions; o.Transit = new List<Shipment>(); o.OpenHarbours(Enumerable.Range(0, N).Where(i => regions[i].Population > 1000), Enumerable.Repeat(200, N).ToList()); return (o, regions, o.Transit, shares, ports);
+        }
+        var (w, reg, seaNow, mix, port) = World(); var clock = System.Diagnostics.Stopwatch.StartNew(); double orderMs = 0; int day0 = (int)w.Day; var news = new List<OrderNews>();
+        void Days(int n, Action<int> each = null)
+        {
+            for (int k = 0; k < n; k++) { double now = (w.Day + 1) * 1440.0 + 1; each?.Invoke(k); Ledger.Step(reg, 1.0, now); clock.Restart(); news.AddRange(w.Advance(now, 77, 0, false)); orderMs += clock.Elapsed.TotalMilliseconds; Market.Step(reg, mix, 1.0, now, w.Transit, port); if (loud && k % 40 == 0) Tell(); }
+        }
+        void Tell() => Console.WriteLine($"  day {w.Day - day0,4}: people {reg.Sum(g => g.Population),7} wealth {reg.Average(g => g.Wealth),6:F0} food {reg.Average(Ledger.Stock),5:F1} timber {Market.Price("timber", reg[3]),4:F0} iron {Market.Price("iron", reg[3]),4:F0} fishers {w.Havens.Sum(h => h.Fishers),4} traders {w.Havens.Sum(h => h.Traders),4} at sea {w.Transit.Count,3} | crews {w.Crews.Count,5} pirates {w.Crews.Sum(c => c.Members),6} shipless {w.Crews.Count(c => c.Ship == ""),4} purse {w.Crews.Average(c => c.Coins),8:F0} | chest {w.Treasury / 1e6,6:F2}M soldiers {w.Units.Sum(u => u.Crew),5} hulls {w.Units.Sum(u => u.Hulls),4} | stocks {w.Havens.Sum(h => h.Stocks.Count),3} waiting {w.Havens.Sum(h => h.Stocks.Count(b => b.Short != "")),3}");
+        if (loud) { var bare = MakeOrder(N, 9000); foreach (int k in new[] { 0, 1, 2, 3, 4, 5 }) { Console.WriteLine($"  day {k * 60} without an economy: crews {bare.Crews.Count} pirates {bare.Crews.Sum(c => c.Members)} soldiers {bare.Units.Sum(u => u.Crew)}"); for (int d = 0; d < 60; d++) bare.Advance((bare.Day + 1) * 1440.0 + 1, 77, 0, false); } }
+        long people = reg.Sum(g => g.Population); int crews = w.Crews.Count; double boats = w.Havens.Sum(h => h.Fishers + h.Traders); Days(360);
+        if (loud) { Tell(); foreach (var g in w.Crews.GroupBy(c => c.Tier + " " + c.Doing).OrderByDescending(g => g.Count()).Take(14)) Console.WriteLine($"    {g.Key}: {g.Count()} purse {g.Average(c => c.Coins):F0}"); foreach (var n in news.GroupBy(n => n.Kind)) Console.WriteLine($"    news {n.Key} {n.Count()}: {string.Join(" / ", n.Take(3).Select(x => x.Text))}"); Console.WriteLine($"    {orderMs / 360:F1} ms a day"); }
+        double left = w.Havens.Sum(h => h.Fishers + h.Traders);
+        Check(reg.Sum(g => g.Population) > people * 0.8 && w.Crews.Count > crews * 0.4 && w.Crews.Count < crews * 1.3 && left > boats * 0.75, $"harbours: a year by itself and the world still stands ({people} -> {reg.Sum(g => g.Population)} people, {crews} -> {w.Crews.Count} crews, {boats:F0} -> {left:F0} boats)");
+        Check(w.Crews.Select(c => c.Doing).Distinct().Count() >= 5 && w.Crews.Count(c => c.Coins > 0) > w.Crews.Count * 0.6, "harbours: crews live off different things, most have something in the purse");
+        // no timber: no boats
+        double wood = w.Need("sloop", "timber"); Check(wood > 20, $"harbours: a sloop takes {wood:F0} timber"); double was = w.Havens.Sum(h => h.Fishers + h.Traders); foreach (var h in w.Havens) { h.Fishers = Math.Floor(h.Fishers * 0.3); h.Traders = Math.Floor(h.Traders * 0.3); }
+        double sunk = w.Havens.Sum(h => h.Fishers + h.Traders), foodBefore = reg.Sum(g => g.Food); Days(40, _ => { foreach (var g in reg) g.Market["timber"] = 0; });
+        double still = w.Havens.Sum(h => h.Fishers + h.Traders); Check(still < sunk * 1.15 && w.Havens.Any(h => h.Stocks.Any(b => b.Short == "timber")) && reg.Any(g => Market.Price("timber", g) > 300), $"harbours: boats sunk and no timber = a boat crisis ({was:F0} -> {sunk:F0} -> {still:F0} after 40 days, yards stand still, timber at {reg.Max(g => Market.Price("timber", g)):F0})");
+        Check(reg.Sum(g => g.Food) < foodBefore, "harbours: ...and less food, for want of fishing boats"); Days(200); double back = w.Havens.Sum(h => h.Fishers + h.Traders); Check(back > still * 1.15, $"harbours: with timber again the yards build ({still:F0} -> {back:F0} boats in 200 days)");
+        if (loud) Tell();
+        // a wreck stays a wreck until a yard, a theft or money gives them another
+        var c0 = w.Crews.First(c => c.Tier == "great" && c.Ship != "" && c.To < 0); c0.Coins = 0; w.Shipwreck(c0.Id, w.Day * 1440.0); Check(c0.Ship == "" && !w.AtSea(c0, w.Day), "harbours: a crew you sink is stranded ashore");
+        // everybody dead: nobody comes back
+        foreach (var g in reg) g.Population = 0; foreach (var i in w.Islands) i.Population = 0; foreach (var c in w.Crews) c.Gone = c.Settled = true; foreach (var u in w.Units) { u.Crew = 0; u.Officer.Status = "dead"; } Days(30);
+        Check(w.Souls == 0 && w.Crews.Count == 0 && reg.All(g => g.Population == 0) && w.Units.All(u => u.Officer.Status != "alive"), $"harbours: a world where everyone is dead stays empty ({w.Souls} souls, {w.Crews.Count} crews, {w.Units.Count(u => u.Officer.Status == "alive")} officers)");
+        // saved and loaded
+        var (a, _, _, _, _) = World(); a.Crews[3].Hold["iron"] = 12; a.Crews[3].Coins = 777; a.Havens[1].Fishers = 5; string text = a.Save(); var (b2, _, _, _, _) = World(); Check(b2.Load(text) && b2.Crews[3].Hold.GetValueOrDefault("iron") == 12 && b2.Crews[3].Coins == 777 && b2.Havens[1].Fishers == 5 && b2.Units.All(u => u.Hulls > 0), "harbours: purses, holds, fleets and yards are saved");
+        Market.Spec = old;
     }
 
     /// <summary>Clothes hang and lie as cloth does (2026-12-26): plumb in still air, stirred by a breeze and no more, sleeves on

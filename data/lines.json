@@ -710,6 +710,34 @@
 		{"t": "Lord, turn it aside.", "temper": "pious"},
 		{"t": "Far off yet. Finish your work.", "temper": "calm"}
 	],
+	"ev_launch": [
+		"There she goes! Down the slip!",
+		"A new ship in the water. Look at her!",
+		{"t": "Faster! Let her run!", "temper": "hot"},
+		{"t": "Stand clear of those ropes!", "temper": "timid"},
+		{"t": "Safe seas to whoever sails her.", "temper": "kind"},
+		{"t": "Think what that cost in timber.", "temper": "greedy"},
+		{"t": "Built here. By us.", "temper": "proud"},
+		{"t": "She floats! I had a coin on it.", "temper": "joker"},
+		{"t": "Who is she for? Did they say?", "temper": "curious"},
+		{"t": "Another one for the sea to eat.", "temper": "grim"},
+		{"t": "Bless this ship and all in her.", "temper": "pious"},
+		{"t": "Good clean work. She sits well.", "temper": "calm"}
+	],
+	"ev_ruin": [
+		"The house! The whole house came down!",
+		"There were people in there!",
+		{"t": "I'll kill whoever did that!", "temper": "hot"},
+		{"t": "We're next! We have to go!", "temper": "timid"},
+		{"t": "Dig! Somebody help me dig!", "temper": "kind"},
+		{"t": "Everything they owned was in there.", "temper": "greedy"},
+		{"t": "They'll answer for this. I swear it.", "temper": "proud"},
+		{"t": "No. No, that isn't funny at all.", "temper": "joker"},
+		{"t": "Where are they shooting from?", "temper": "curious"},
+		{"t": "So that's how it ends for them.", "temper": "grim"},
+		{"t": "Have mercy on them.", "temper": "pious"},
+		{"t": "Away from the walls. All of you. Now.", "temper": "calm"}
+	],
 	"ev_sunk": [
 		"She's going down! Look!",
 		"God help whoever's aboard.",

@@ -18,6 +18,7 @@ func run() -> void:
 	var b2: CharacterBody3D = main.get_node("BrawlerFarIsland")
 	for n in [b, b2]:
 		n.set_physics_process(false)  # frozen: only our hits change them
+		n.power = 1.0  # (everyone has their own strength: these numbers are against an ordinary one)
 	await wait(10)
 	player.global_position = Vector3.ZERO
 	b.global_position = Vector3(0, 0, -1.3)

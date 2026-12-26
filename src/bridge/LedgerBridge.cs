@@ -93,6 +93,7 @@ public partial class LedgerBridge : RefCounted
             Leaving = d.ContainsKey("leaving") ? d["leaving"].AsDouble() : null,
             RebelSupport = d.ContainsKey("rebel_support") ? d["rebel_support"].AsDouble() : null,
             Biome = Get(d, "biome", "").AsString(),
+            Boats = Get(d, "boats", 1.0).AsDouble(), Homes = Get(d, "homes", 1.0).AsDouble(), Ships = Get(d, "ships", double.MaxValue).AsDouble(),
         };
         if (d.ContainsKey("market") && d["market"].VariantType == Variant.Type.Dictionary)
         {

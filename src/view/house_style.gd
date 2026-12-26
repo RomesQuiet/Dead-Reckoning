@@ -335,8 +335,6 @@ static func _parapet(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> vo
 		var teeth := int(half.x * 2.0 / 1.2)
 		for i in teeth + 1:
 			b._box(top, Vector3(0.45, 0.35, 0.26), Vector3(-half.x + half.x * 2.0 * i / maxi(teeth, 1), y + 0.85, side * half.z), p.color, false, "Plaster007")
-	for i in 4:  # beam ends under the roof
-		b._box(top, Vector3(0.16, 0.16, 0.4), Vector3(-half.x * 0.75 + half.x * 0.5 * i, y - 0.28, half.z + 0.15), TRIM, false)
 
 
 static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int, style := "plain", p: Dictionary = {}) -> void:

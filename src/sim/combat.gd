@@ -67,9 +67,87 @@ static func style_of_perk(id: String) -> String:
 	return ""
 
 
-## A style's two abilities, in key order (the perks with a cost).
-static func abilities(style: String) -> Array:
-	return cfg().styles[style].perks.filter(func(p: Dictionary) -> bool: return p.has("cost"))
+# ---------------------------------------------------------------- techniques (ADR-010): a base move + twists
+
+static func base(id: String) -> Dictionary:
+	for style: String in cfg().styles:
+		for b: Dictionary in cfg().styles[style].bases:
+			if b.id == id:
+				return b
+	return {}
+
+
+## Base moves of a style open at this mastery level.
+static func open_bases(style: String, at: int) -> Array:
+	return cfg().styles[style].bases.filter(func(b: Dictionary) -> bool: return at >= int(b.from))
+
+
+static func twist_room(at: int) -> int:
+	var rooms: Array = cfg().twist_room
+	return int(rooms[clampi(at, 0, rooms.size() - 1)])
+
+
+## The twists a base takes.
+static func twists_for(id: String) -> Array:
+	return cfg().twists.keys().filter(func(t: String) -> bool: return id in cfg().twists[t]["for"])
+
+
+## A technique worked out: the base with its twists' numbers in it, its own name and its cost. {} = nothing there.
+static func build(made: Dictionary) -> Dictionary:
+	var out := base(str(made.get("base", ""))).duplicate(true)
+	if out.is_empty():
+		return {}
+	var words: Array = []
+	for t: String in made.get("twists", []):
+		var twist: Dictionary = cfg().twists[t]
+		words.append(str(twist.name))
+		out.cost = float(out.cost) + float(twist.cost)
+		for k: String in twist.get("add", {}):
+			if out.has(k) or not k in ["reach", "radius", "seconds", "knockback"]:
+				out[k] = float(out.get(k, 0.0)) + float(twist.add[k])
+	for t: String in made.get("twists", []):
+		for k: String in cfg().twists[t].get("x", {}):
+			if out.has(k):
+				out[k] = float(out[k]) * float(cfg().twists[t].x[k])
+	out.cost = int(round(float(out.cost)))
+	if not words.is_empty():
+		out.name = " ".join(words) + " " + str(out.name)
+	return out
+
+
+## Techniques as saved, with anything impossible thrown out (unknown moves, more twists than there is room for).
+static func clean_made(saved: Variant, xp: Dictionary) -> Dictionary:
+	var out := {}
+	for style: String in cfg().styles:
+		var at := level(int(xp.get(style, 0)))
+		var open := open_bases(style, at).map(func(b: Dictionary) -> String: return b.id)
+		out[style] = [{"base": open[0], "twists": []}, {"base": open[1] if open.size() > 1 else "", "twists": []}]
+		var list: Variant = saved.get(style) if saved is Dictionary else null
+		if not list is Array:
+			continue
+		for i in mini(list.size(), 2):
+			var m: Variant = list[i]
+			if not m is Dictionary or not (m.get("base") in open or m.get("base") == ""):
+				continue
+			var good: Array = []
+			for t: Variant in (m.twists if m.get("twists") is Array else []):
+				if t is String and cfg().twists.has(t) and m.base in cfg().twists[t]["for"] and not t in good and good.size() < twist_room(at):
+					good.append(t)
+			out[style][i] = {"base": m.base, "twists": good}
+	return out
+
+
+## What a weapon is like in the hand (data/combat.json weapons), by the item's family.
+static func family(item: Dictionary) -> Dictionary:
+	return cfg().weapons.get(str(item.get("family", "fists")) if item.get("kind") == "weapon" else "fists", cfg().weapons.fists)
+
+
+## How strong an ordinary person is: their trade, and what they are like (0.55..1.45 of it), always the same for them.
+static func person_power(role: String, traits: Dictionary, key: String) -> float:
+	if cfg().role_power.has(role):  # those who fight for a living: a green recruit to an old hand
+		return float(cfg().role_power[role]) * (0.8 + 0.7 * pow(float(posmod(hash(key + "/hand"), 1000)) / 1000.0, 2.0))
+	var bold := (float(traits.get("bravery", 0.5)) + float(traits.get("aggression", 0.5)) + float(posmod(hash(key + "/build"), 1000)) / 1000.0) / 3.0
+	return float(cfg().trade_power.get(role, 1.0)) * (1.0 + float(cfg().spread) * (bold - 0.5) * 2.0)
 
 
 ## Points of this style not spent yet: one per mastery level.

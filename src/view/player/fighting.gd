@@ -7,6 +7,7 @@ const Combat := preload("res://src/sim/combat.gd")
 var me: Node3D  ## the player
 var xp := {"fists": 0, "blades": 0, "guns": 0}
 var perks := {}  ## {perk id: ranks bought}
+var made := Combat.clean_made(null, {})  ## style -> your two techniques [{base, twists}] (ADR-010)
 var _wind_wait := 0.0  ## Second Wind needs a rest between uses
 var parries_used := 0
 var _parry_clock := 0.0
@@ -93,8 +94,7 @@ func power_bonus() -> float:
 func damage_mult(of: String) -> float:
 	var m := 1.0 + level(of) * float(Combat.cfg().mastery.damage_per_level)
 	for p: Dictionary in Combat.cfg().styles[of].perks:
-		if not p.has("cost"):  # (an ability's "damage" is its own blow)
-			m += float(p.get("damage", 0.0)) * ranks_of(p.id)
+		m += float(p.get("damage", 0.0)) * ranks_of(p.id)
 	return m
 
 
@@ -110,7 +110,19 @@ func learn(of: String, amount: int) -> void:
 	var before := level(of)
 	xp[of] = int(xp[of]) + amount
 	if level(of) > before:
-		SaveGame.announce(tr("%s mastery %d") % [tr(Combat.cfg().styles[of].name), level(of)], tr("One more point to spend (Esc > Combat)."))
+		SaveGame.announce(tr("%s mastery %d") % [tr(Combat.cfg().styles[of].name), level(of)], _opened(of, before))
+
+
+## What a new mastery level brings, in a line.
+func _opened(of: String, before: int) -> String:
+	var now := level(of)
+	var fresh: Array = Combat.open_bases(of, now).filter(func(b: Dictionary) -> bool: return int(b.from) > before)
+	made = Combat.clean_made(made, xp)
+	if not fresh.is_empty():
+		return tr("A new move: %s. Put your techniques together: Esc > Combat.") % tr(str(fresh[0].name))
+	if Combat.twist_room(now) > Combat.twist_room(before):
+		return tr("Your techniques can take one more twist (Esc > Combat).")
+	return tr("One more point to spend (Esc > Combat).")
 
 
 ## A blow of yours landed.
@@ -135,10 +147,20 @@ func buy(id: String) -> bool:
 
 # ---------------------------------------------------------------- abilities
 
-## The ability on key `slot` (0 or 1) for what you hold, or {} if you haven't bought it.
+## Your technique on key `slot` (0 or 1) for what you hold, worked out; {} if there is none.
 func ability(slot: int) -> Dictionary:
-	var p: Dictionary = Combat.abilities(style())[slot]
-	return p if ranks_of(p.id) > 0 else {}
+	return Combat.build(made[style()][slot])
+
+
+## Puts a move (and twists) on a key. False if you haven't the mastery for it.
+func set_technique(of: String, slot: int, base: String, twists: Array) -> bool:
+	var want := made.duplicate(true)
+	want[of][slot] = {"base": base, "twists": twists}
+	var got := Combat.clean_made(want, xp)
+	if got[of][slot].base != base or got[of][slot].twists.size() != twists.size():
+		return false
+	made = got
+	return true
 
 
 func ready_to_use(slot: int) -> bool:
@@ -148,6 +170,8 @@ func ready_to_use(slot: int) -> bool:
 	match str(p.id):
 		"quick_load":
 			return me.reload_left > 0.0  # (nothing to load: don't waste a bar)
+		"volley":
+			return int(me.bag.get("shot", 0)) >= 2 and me.reload_left <= 0.0
 		"second_wind":
 			return _wind_wait == 0.0 and me.health.current < me.health.maximum
 	return true
@@ -159,22 +183,45 @@ func use_ability(slot: int) -> bool:
 	var p := ability(slot)
 	me.spend_stamina(float(p.cost))
 	last_style = ""
+	if p.has("steady"):
+		me.guard = me._block.guard_max
+		parries_used = 0
 	match str(p.id):
-		"kick":
-			me.swing(float(p.damage), float(p.reach), 0.4, float(p.knockback), true, "fists", "Unarmed_Melee_Attack_Kick")
+		"kick", "palm":
+			_blow(p, float(p.damage), float(p.reach), 0.4, "fists", "Unarmed_Melee_Attack_Kick" if p.id == "kick" else "punch_cross")
 		"second_wind":
 			me.health.current = mini(me.health.current + int(p.heal), me.health.maximum)
 			_wind_wait = float(p.cooldown)
 		"whirlwind":
-			me.swing(me.blade_damage() * float(p.damage), float(p.radius), -1.0, float(p.knockback), true, "blades", "Sword_Attack")
+			_blow(p, me.blade_damage() * float(p.damage), float(p.radius), -1.0, "blades", "Sword_Attack")
+		"cut":
+			_blow(p, me.blade_damage() * float(p.damage), float(p.reach), 0.75, "blades", "two_handed_overhead_slam")
 		"lunge":
 			me.start_lunge(p)
 		"quick_load":
 			me.reload_left = 0.0
 		"deadeye":
 			deadeye_left = float(p.seconds)
+		"volley":
+			me._try_shoot(me.held())
+			me.get_tree().create_timer(0.35, false).timeout.connect(func() -> void:
+				me.reload_left = 0.0
+				me._punch_cooldown_left = 0.0
+				if me.held().get("kind") == "gun":
+					me._try_shoot(me.held()))
 	FloatText.at(me.get_parent(), me.global_position + Vector3.UP * 2.5, tr(p.name), Color("#ffb347"))
 	return true
+
+
+## One technique's blow, and what its twists do to those it lands on; again at once if it is a twin.
+func _blow(p: Dictionary, damage: float, reach: float, arc: float, of: String, clip: String, second := false) -> void:
+	me.technique = p
+	me.swing(damage, reach, arc, float(p.knockback), true, of, clip)
+	me.technique = {}
+	if p.has("again") and not second:
+		me.get_tree().create_timer(0.3, false).timeout.connect(func() -> void:
+			if me.stunned_left <= 0.0 and me.health.current > 0:
+				_blow(p, damage * float(p.again), reach, arc, of, clip, true))
 
 
 const FloatText := preload("res://src/view/float_text.gd")

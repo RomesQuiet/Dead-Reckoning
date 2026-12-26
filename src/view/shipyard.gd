@@ -1,25 +1,34 @@
 extends StaticBody3D
-## A shipyard (ADR-005, placed by src/sim/sites.gd, built by island_builder.gd): a slipway down into the sea with a
-## ship on it. What is being built and how far along it is lives in world_gen.gd `yards` (saved): its keel, then its
-## ribs, then its planks and mast appear as the work goes on. E at the sign = the shipwright's menu (src/view/errands.gd):
-## buy a new ship, order upgrades.
+## A shipyard (ADR-005, ADR-009; placed by src/sim/sites.gd, dressed by site_style.gd `yard`): a ship house over a slipway
+## running into the sea. The ship on it is a real order of the world's books (csharp/Sim/Harbour.cs): somebody paid for
+## her, she takes the island's own timber, iron and cloth day by day, and when she is done she slides into the water and
+## belongs to them. You see her keel, then her frames from the middle out, then her planks rising; masts are stepped
+## afloat. No timber on the island: the stacks are empty and the work stands still. E at the sign = the shipwright.
+
+const ShipModel := preload("res://src/view/ship_model.gd")
+const Bridge := preload("res://src/bridge/ShipBridge.cs")
+const Order := preload("res://src/sim/order.gd")
+const NEAR := 260.0  ## metres: the ship is only made when somebody is about
 
 var length := 26.0
 var island := -1
 var _hull: Node3D
+var _frames: MeshInstance3D
+var _skin: MeshInstance3D
 var _shown := -1.0
 var _shown_class := ""
+var _shown_for := ""
 var _check := 0.0
 var _label: Label3D
-const RIBS := 14
+var _logs := -1
+static var _mat: ShaderMaterial
 
 
 func _ready() -> void:
 	add_to_group("building")
 	add_to_group("shipyard")
-	var mat := _mat("#8b6a48")
-	# the slipway: a plank ramp from the yard down into the water, on posts
-	var ramp := MeshInstance3D.new()
+	var mat := _wood("#8b6a48")
+	var ramp := MeshInstance3D.new()  # the slipway: a plank ramp from the yard down into the water
 	var box := BoxMesh.new()
 	box.size = Vector3(9.0, 0.4, length)
 	ramp.mesh = box
@@ -37,22 +46,22 @@ func _ready() -> void:
 	_hull = Node3D.new()
 	_hull.name = "Hull"
 	_hull.rotation.x = tilt
-	_hull.position = Vector3(0, -0.2, length * 0.5 - 4.0)
 	add_child(_hull)
 	var sign := Node3D.new()
 	sign.name = "Sign"
-	sign.position = Vector3(-6.5, 0.0, -5.0)
+	sign.position = Vector3(-6.0, 0.0, -11.0)
 	add_child(sign)
 	sign.add_to_group("interactable")
 	sign.set_meta("kind", "shipyard")
 	sign.set_meta("yard", name)
-	var post := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(1.6, 1.0, 0.1)
-	post.mesh = pm
-	post.material_override = mat
-	post.position = Vector3(0, 1.6, 0)
-	sign.add_child(post)
+	for part: Array in [[Vector3(1.7, 0.9, 0.08), Vector3(0, 1.75, 0)], [Vector3(0.12, 2.3, 0.12), Vector3(-0.8, 1.15, 0)], [Vector3(0.12, 2.3, 0.12), Vector3(0.8, 1.15, 0)]]:
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = part[0]
+		post.mesh = pm
+		post.material_override = mat
+		post.position = part[1]
+		sign.add_child(post)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.fixed_size = true
@@ -67,59 +76,142 @@ func _process(delta: float) -> void:
 	_check -= delta
 	if _check > 0.0:
 		return
-	_check = 1.0
+	_check = 2.0
 	var gen := get_tree().get_first_node_in_group("world_gen")
-	if gen == null or not gen.has_method("yard"):
+	var cam := get_viewport().get_camera_3d()
+	if gen == null or not gen.has_method("yard") or (cam and cam.global_position.distance_to(global_position) > NEAR):
 		return
 	var y: Dictionary = gen.yard(name, island)
-	var p := clampf((float(get_node("/root/World").clock.minutes) - float(y.start)) / maxf(float(y.days) * 1440.0, 1.0), 0.0, 1.0)
-	_label.text = "%s\n%s: %d%%" % [tr("Shipyard"), tr(String(y.label)), int(p * 100.0)]
-	if absf(p - _shown) < 0.02 and y.ship == _shown_class:
+	show_work(y)
+	_hands(gen, y, cam)
+
+
+var _crew: Array = []
+
+
+## The shipwrights: people of this island, at work here by day while there is something to work with.
+func _hands(gen: Node, y: Dictionary, cam: Camera3D) -> void:
+	_crew = _crew.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree())
+	var hour: float = get_node("/root/World").clock.hour()
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or gen.population == null or gen.population.Busy or y.get("ship", "") == "" or y.get("short", "") != "" or hour < 6.5 or hour > 19.0 \
+			or _crew.size() >= 4 or island < 0 or player.global_position.distance_to(global_position) > 105.0 or not gen.ground_ready(global_position.x, global_position.z):
 		return
+	var spots := get_children().filter(func(c: Node) -> bool: return c.is_in_group("spot"))
+	if spots.is_empty():
+		return
+	var spot: Node3D = spots[_crew.size() % spots.size()]
+	if player.global_position.distance_to(global_position) < 45.0 and not gen._out_of_sight(Vector2(spot.global_position.x, spot.global_position.z), cam):
+		return  # (they don't appear before your eyes)
+	for row: int in gen.population.Pick(gen.world.islands[island].name, 12, hash([str(name), "hands"])):
+		if gen._bg.has(row):
+			continue
+		var n: Node3D = gen._spawn(row, spot.global_position + Vector3.UP * 0.3)
+		if n:
+			n.set_meta("shipwright", true)
+			n._stats["stroll"] = true
+			n.errands = [{"from": 6, "to": 20, "place": [spot.global_position.x, spot.global_position.z]}]
+			_crew.append(n)
+		return
+
+
+## What the books say is on the slip: {ship, label, length, share, for, owner, short, queue, stock}; "ship" "" = nothing.
+func show_work(y: Dictionary) -> void:
+	var p := float(y.get("share", 0.0))
+	if y.get("ship", "") == "":
+		_label.text = "%s\n%s" % [tr("Shipyard"), tr("The slip is empty")]
+	else:
+		_label.text = "%s\n%s %s: %d%%" % [tr("Shipyard"), tr(String(y.label)), tr("for %s") % y.owner, int(p * 100.0)]
+		if y.get("short", "") != "":
+			_label.text += "\n" + (tr("The work stands still: no %s") % y.short)
+	var logs := int(round(clampf(float(y.get("stock", 1.0)), 0.0, 1.0) * 18.0))
+	if logs != _logs:
+		_logs = logs
+		for i in 18:
+			var l := get_node_or_null("Log%d" % i) as Node3D
+			if l:
+				l.visible = i < logs
+	var changed: bool = str(y.get("ship", "")) != _shown_class or str(y.get("for", "")) != _shown_for or p < _shown - 0.02
+	if not changed and absf(p - _shown) < 0.02:
+		return
+	if changed and _shown > 0.6 and _hull.get_child_count() > 0:
+		_launch()
 	_shown = p
-	_shown_class = y.ship
-	_build_hull(float(y.length), p)
+	_shown_class = str(y.get("ship", ""))
+	_shown_for = str(y.get("for", ""))
+	_build(changed)
 
 
-## The ship on the slipway at share p of the work: keel (0+), ribs (up to 50%), planks (50-90%), mast (90%+).
-func _build_hull(ship_length: float, p: float) -> void:
+## The ship at `_shown` of the work: frames up to 0.45, planks and decks from there to 0.95.
+func _build(anew: bool) -> void:
+	if anew:
+		for c in _hull.get_children():
+			_hull.remove_child(c)
+			c.queue_free()
+		_frames = null
+		_skin = null
+	if _shown_class == "":
+		return
+	var cls := Order.ship(_shown_class)
+	var kind := {"cutter": "cutter", "dinghy": "dinghy"}.get(_shown_class, _shown_class) as String
+	var l := float(cls.length)
+	var plan := ShipModel.plan(kind, l, "navy" if _shown_for.begins_with("unit") else ("pirate" if _shown_for.begins_with("crew") else "merchant"), 0, {})
+	var c: Dictionary = ShipModel.CLASSES[kind]
+	var deep := l * float(c.draft)
+	# her keel lies along the slip, her bow inland; a long ship reaches out over the water
+	_hull.position = Vector3(0, -0.35, -6.0) + Basis(Vector3.RIGHT, _hull.rotation.x) * Vector3(0, deep + l * 0.03 + 0.1, l * 0.5)
+	if _frames == null:
+		_frames = MeshInstance3D.new()
+		_frames.name = "Frames"
+		_frames.material_override = _material()
+		_hull.add_child(_frames)
+	var bones := clampf(_shown / 0.45, 0.02, 1.0)
+	if not _frames.has_meta("share") or absf(float(_frames.get_meta("share")) - bones) > 0.04:
+		_frames.set_meta("share", bones)
+		_frames.mesh = Bridge.Frames(plan, bones)
+	if _shown > 0.45:
+		if _skin == null:
+			_skin = MeshInstance3D.new()
+			_skin.name = "Planks"
+			_skin.mesh = Bridge.Build(plan, false).hull
+			_skin.material_override = _material()
+			_hull.add_child(_skin)
+		var top := float(c.deck) + float(c.rail) + maxf(float(c.fore), float(c.aft)) + 0.6  # (no higher: masts are stepped afloat)
+		_skin.set_instance_shader_parameter("built", lerpf(-deep, top, clampf((_shown - 0.45) / 0.5, 0.0, 1.0)))
+		_skin.set_instance_shader_parameter("worn", 0.0)
+
+
+## Done: she slides down into the water and away.
+func _launch() -> void:
+	var gone := Node3D.new()
+	add_child(gone)
+	gone.transform = _hull.transform
 	for c in _hull.get_children():
-		c.queue_free()
-	var l := minf(ship_length, length - 2.0)
-	var beam := clampf(l * 0.28, 1.8, 7.0)
-	var wood := _mat("#6b4a2a")
-	var plank := _mat("#9a7048")
-	_part(Vector3(0.4, 0.5, l), Vector3(0, 0.45, 0), wood)  # keel
-	var ribs := int(round(clampf(p / 0.5, 0.0, 1.0) * RIBS))
-	for k in ribs:
-		var z := -l / 2.0 + l * (k + 0.5) / RIBS
-		var w := beam * (1.0 - pow(absf(z) / (l / 2.0), 2.0) * 0.7)
-		for side in [-1, 1]:
-			_part(Vector3(0.25, beam * 0.55, 0.25), Vector3(side * w / 2.0, 0.6 + beam * 0.27, z), wood)
-		_part(Vector3(w, 0.2, 0.25), Vector3(0, 0.7, z), wood)
-	var planks := clampf((p - 0.5) / 0.4, 0.0, 1.0)
-	if planks > 0.0:
-		for side in [-1, 1]:
-			for row in int(ceil(planks * 4.0)):
-				_part(Vector3(0.12, beam * 0.13, l * 0.86), Vector3(side * beam * 0.47, 0.75 + row * beam * 0.14, 0), plank)
-	if p >= 0.9:
-		_part(Vector3(0.3, l * 0.7, 0.3), Vector3(0, 0.7 + l * 0.35, -l * 0.05), wood)
+		c.reparent(gone, false)
+		if c.name == "Planks":
+			(c as MeshInstance3D).set_instance_shader_parameter("built", 99.0 if _shown_class == "" else 12.0)
+	_frames = null
+	_skin = null
+	var down := gone.position + gone.basis.z * (length + 26.0)
+	var t := create_tween()
+	t.tween_property(gone, "position", down, 9.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(gone, "rotation:x", 0.0, 9.0).set_ease(Tween.EASE_IN)
+	t.tween_callback(func() -> void:
+		preload("res://src/view/splash.gd").burst(get_tree(), gone.global_position, 3.0))
+	t.tween_property(gone, "position", down + Vector3(0, 0, 90.0), 24.0)
+	t.tween_callback(gone.queue_free)
+	preload("res://src/view/happenings.gd").tell("launch", global_position, str(Order.ship(_shown_class).label).to_lower(), false)
 
 
-func _part(size: Vector3, at: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	mi.mesh = b
-	mi.material_override = mat
-	mi.position = at
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hull.add_child(mi)
+static func _material() -> ShaderMaterial:
+	if _mat == null:
+		_mat = ShaderMaterial.new()
+		_mat.shader = preload("res://src/view/hull_build.gdshader")
+	return _mat
 
 
-static func _mat(color: String) -> StandardMaterial3D:
+static func _wood(color: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(color)
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
-	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	m.roughness = 0.9
 	return m

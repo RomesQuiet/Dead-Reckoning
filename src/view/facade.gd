@@ -74,7 +74,7 @@ static func style_of(p: Dictionary) -> String:
 ## The house's own choices, from its name (the same name always builds the same house).
 func _grammar(p: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([String(p.get("name", "")), "facade"])
+	rng.seed = hash([String(p.get("of", p.get("name", ""))), "facade"])  # (a wing is dressed like the house it belongs to)
 	style = "arid" if p.get("roof_style", "pitched") == "flat" else STYLES[rng.randi() % STYLES.size()]
 	bay_w = rng.randf_range(2.1, 3.0)
 	shutters = style in ["plain", "timber"] and rng.randf() < 0.8
@@ -170,7 +170,7 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 	if f == floors - 1:
 		_cornice(half, size.y)
 	if f == 0:
-		_band(half, 0.0, 0.5, 0.05)  # the plinth
+		_band(half, 0.0, 0.5, 0.05, 0.0 if p.get("nodoor", false) else _door.x / 2.0 + 0.02)  # the plinth, open where the door is (it ran across every doorway)
 
 
 ## The hole a window kind needs in a bay at u.
@@ -484,7 +484,8 @@ func _window(fr: Frame, kind: String, r: Rect2) -> void:
 		for k in bars + 1:
 			var x := lerpf(u0 - 0.1, u1 + 0.1, float(k) / bars)
 			_box(fr, "iron", x - 0.012, x + 0.012, v0, v0 + 0.88, 0.34, 0.37)
-	if shutters and not kind in ["double", "tall", "shopfront", "arcade"]:  # shutters thrown back against the wall
+	var last := fr.width / 2.0 - (0.6 if quoins else 0.06)  # (no shutter where the corner stones are, or round the corner)
+	if shutters and not kind in ["double", "tall", "shopfront", "arcade"] and u0 - r.size.x / 2.0 - 0.07 > -last and u1 + r.size.x / 2.0 + 0.07 < last:  # shutters thrown back against the wall
 		var sw := r.size.x / 2.0 + 0.04
 		_box(fr, "paint", u0 - sw - 0.03, u0 - 0.03, v0, v1, 0.0, 0.04)
 		_box(fr, "paint", u1 + 0.03, u1 + sw + 0.03, v0, v1, 0.0, 0.04)
@@ -510,7 +511,7 @@ func _dress_face(fr: Frame, bays: Array, base: float, high: float, f: int, floor
 			if f == 0:  # a rusticated ground floor: stone courses
 				var y := base + 0.5
 				while y < base + high - 0.3:
-					_box(fr, "stone", -w, w, y, y + 0.04, 0.0, 0.03)
+					_strip(fr, "stone", y, y + 0.04, 0.0, 0.03, parts)
 					y += 0.42
 		"timber":
 			if f > 0 or floors == 1:  # timber framing on the upper floors (or the only one)
@@ -518,7 +519,7 @@ func _dress_face(fr: Frame, bays: Array, base: float, high: float, f: int, floor
 				for x: float in posts:
 					_box(fr, "wood", x - 0.09, x + 0.09, base, base + high, 0.0, 0.05)
 				_box(fr, "wood", -w, w, base + high - 0.18, base + high, 0.0, 0.05)  # the top rail
-				_box(fr, "wood", -w, w, base + 0.85, base + 0.95, 0.0, 0.05)  # under the windows
+				_strip(fr, "wood", base + 0.85, base + 0.95, 0.0, 0.05, parts)  # under the windows
 				var all := [-w] + edges + [w]
 				for i in all.size() - 1:  # a brace in each bay without a window
 					var a: float = all[i]
@@ -533,7 +534,13 @@ func _dress_face(fr: Frame, bays: Array, base: float, high: float, f: int, floor
 						_beam(fr, a + 0.15, base + high - 0.2, b - 0.15, base + 0.95, 0.14)
 		"townhouse":
 			if f == 0:
-				_box(fr, "stone", -w, w, base, base + high, 0.0, 0.025)  # a stone ground floor
+				var ys := [base, base + high]  # a stone ground floor, cut round the door and the windows
+				for x: Array in parts:
+					ys.append_array([clampf(x[1].position.y, base, base + high), clampf(x[1].end.y, base, base + high)])
+				ys.sort()
+				for i in ys.size() - 1:
+					if ys[i + 1] - ys[i] > 0.005:
+						_strip(fr, "stone", ys[i], ys[i + 1], 0.0, 0.025, parts)
 		"arid":
 			if f == floors - 1:  # beam ends (vigas) poking out under the roof
 				var x := -w + 0.5
@@ -550,6 +557,25 @@ func _dress_face(fr: Frame, bays: Array, base: float, high: float, f: int, floor
 			_box(fr, "stone", w - len, w, y, top, 0.0, 0.05)
 			y = top + 0.04
 			k += 1
+
+
+## A strip of dressing right along a face from height v0 to v1, left out where a door or a window is (2026-12-26: stone
+## courses, rails and whole stone ground floors ran across the doors of half the houses).
+func _strip(fr: Frame, s: String, v0: float, v1: float, w0: float, w1: float, parts: Array) -> void:
+	var at := -fr.width / 2.0
+	var cuts: Array = []
+	for x: Array in parts:
+		var r: Rect2 = x[1]
+		if r.position.y < v1 - 0.002 and r.end.y > v0 + 0.002:
+			var more := 0.17 if x[0] == "door" else 0.0  # (its frame)
+			cuts.append([r.position.x - more, r.end.x + more])
+	cuts.sort()
+	for c: Array in cuts:
+		if c[0] - at > 0.02:
+			_box(fr, s, at, c[0], v0, v1, w0, w1)
+		at = maxf(at, c[1])
+	if fr.width / 2.0 - at > 0.02:
+		_box(fr, s, at, fr.width / 2.0, v0, v1, w0, w1)
 
 
 ## The cornice under the eaves: steps, and dentils on the grander styles.
@@ -647,7 +673,7 @@ func _beam(fr: Frame, u0: float, v0: float, u1: float, v1: float, width: float) 
 
 
 ## A band right round the house at height y: `tall`, sticking out `out`.
-func _band(half: Vector3, y: float, tall: float, out: float) -> void:
+func _band(half: Vector3, y: float, tall: float, out: float, gap := 0.0) -> void:
 	# (2026-12-17) a moulded profile, not a slab: it swells out in a curve (an ogee) from the wall to its full depth,
 	# then a flat top drips off. MOULD steps round all four sides.
 	var prev := Vector2(0.0, 0.0)  # (height above y, out from the wall)
@@ -655,18 +681,30 @@ func _band(half: Vector3, y: float, tall: float, out: float) -> void:
 		var t := float(k) / float(MOULD)
 		var cur := Vector2(t * tall, out * (0.5 - 0.5 * cos(t * PI)) * (0.85 + 0.15 * t))
 		if k > 0:
-			_ring(half, y + prev.x, prev.y, y + cur.x, cur.y)
+			_ring(half, y + prev.x, prev.y, y + cur.x, cur.y, gap)
 		prev = cur
-	_ring(half, y + tall, out, y + tall, 0.0)  # the top, back to the wall
+	_ring(half, y + tall, out, y + tall, 0.0, gap)  # the top, back to the wall
 
 
 ## One step of a band: a loop round the house from height y0 standing out o0 to y1 standing out o1.
-func _ring(half: Vector3, y0: float, o0: float, y1: float, o1: float) -> void:
+func _ring(half: Vector3, y0: float, o0: float, y1: float, o1: float, gap := 0.0) -> void:
 	var a := [Vector3(-half.x - o0, y0, -half.z - o0), Vector3(half.x + o0, y0, -half.z - o0), Vector3(half.x + o0, y0, half.z + o0), Vector3(-half.x - o0, y0, half.z + o0)]
 	var b := [Vector3(-half.x - o1, y1, -half.z - o1), Vector3(half.x + o1, y1, -half.z - o1), Vector3(half.x + o1, y1, half.z + o1), Vector3(-half.x - o1, y1, half.z + o1)]
 	for k in 4:
 		var side: Vector3 = [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT][k]  # (this edge's outward side)
 		var nrm := (side * maxf(y1 - y0, 0.001) - Vector3.UP * (o1 - o0)).normalized() if y1 > y0 else Vector3.UP  # (swelling out as it rises: its face looks down and out)
+		if k == 2 and gap > 0.0:  # (the front, on either side of the door)
+			for s: float in [1.0, -1.0]:
+				var g0 := Vector3(s * gap, y0, half.z + o0)
+				var g1 := Vector3(s * gap, y1, half.z + o1)
+				var c0 := Vector3(s * (half.x + o0), y0, half.z + o0)
+				var c1 := Vector3(s * (half.x + o1), y1, half.z + o1)
+				if s > 0.0:
+					_quad("stone", c0, g0, g1, c1, nrm)
+				else:
+					_quad("stone", g0, c0, c1, g1, nrm)
+				_quad("stone", g0, g0 - Vector3(0, 0, o0), g1 - Vector3(0, 0, o1), g1, Vector3(-s, 0, 0))  # its end, beside the door
+			continue
 		_quad("stone", a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k], nrm)
 
 

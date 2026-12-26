@@ -37,12 +37,12 @@ static func make(world_seed: int, islands: Array) -> Array:
 			var count := 1 + int(absi(hash([world_seed, key])) % 2)
 			for n in count:
 				var h := absi(hash([world_seed, key, n]))
-				out.append({"id": "lane_%s_%d" % [key, n], "kind": "lane", "a": a, "b": b, "from_i": i, "to_i": j, "phase": float(h % 1000) / 1000.0,
+				out.append({"id": "lane_%s_%d" % [key, n], "kind": "lane", "a": a, "b": b, "from_i": i, "to_i": j, "n": n, "of": count, "phase": float(h % 1000) / 1000.0,
 					"speed": SPEED * (0.8 + float(h / 7 % 40) / 100.0), "size": float(h / 13 % 100) / 100.0})
-		var boats := 2 if float(islands[i].radius) > 1500.0 else 1
+		var boats := 4 if float(islands[i].radius) > 1500.0 else 2  # (how many you may see: ambient_ships.gd draws them while the island has them)
 		for n in boats:
 			var h := absi(hash([world_seed, "fish", i, n]))
-			out.append({"id": "fish_%d_%d" % [i, n], "kind": "fish", "island": i, "c": ci, "r": float(islands[i].radius) + 110.0 + 70.0 * n + float(h % 60),
+			out.append({"id": "fish_%d_%d" % [i, n], "kind": "fish", "island": i, "c": ci, "n": n, "of": boats, "r": float(islands[i].radius) + 110.0 + 70.0 * (n % 2) + float(h % 60),
 				"phase": float(h / 5 % 1000) / 1000.0, "speed": FISH_SPEED, "size": float(h / 11 % 100) / 100.0, "dir": 1.0 if h % 2 == 0 else -1.0})
 	return out
 

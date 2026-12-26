@@ -54,6 +54,159 @@ public partial class OrderBridge : RefCounted
         return out_;
     }
 
+    /// <summary>ADR-009: the order's day over the Ledger's own islands and the cargoes at sea; both are written back. Nothing is
+    /// copied while the day has not turned (this is asked every heartbeat).</summary>
+    public Array AdvanceWorld(double minutes, long rngState, double playerHonour, bool playerMarine, Dictionary regions, Array transit, string near)
+    {
+        if ((long)(minutes / 1440.0) <= _o.Day)
+            return new Array();
+        var list = _o.Islands.Select(i => LedgerBridge.ToRegion(regions[i.Id].AsGodotDictionary())).ToList();
+        foreach (var r in list)
+            Sim.Market.SetUp(r);
+        var sea = transit.Select(v => MarketBridge.FromDict(v.AsGodotDictionary())).ToList();
+        (_o.Regions, _o.Transit, _o.PlayerNear) = (list, sea, near);
+        var news = Advance(minutes, rngState, playerHonour, playerMarine);
+        for (int i = 0; i < list.Count; i++)
+        {
+            var d = regions[_o.Islands[i].Id].AsGodotDictionary();
+            var r = list[i];
+            d["population"] = r.Population; d["wealth"] = r.Wealth; d["mood"] = r.Mood; d["market"] = MarketBridge.ToDict(r.Market);
+            d["boats"] = r.Boats; d["homes"] = r.Homes; d["ships"] = r.Ships;
+        }
+        for (int i = 0; i < sea.Count; i++)
+            if (sea[i].Robbed)
+            {
+                var d = transit[i].AsGodotDictionary();
+                d["robbed"] = true; d["by"] = sea[i].By; d["amount"] = sea[i].Amount;
+            }
+        return news;
+    }
+
+    /// <summary>The fleets and yards a world starts with: yards = island indices with a shipyard, houses = how many each island has.</summary>
+    public void OpenHarbours(Array yards, Array houses, Dictionary regions)
+    {
+        _o.Regions = _o.Islands.Select(i => LedgerBridge.ToRegion(regions[i.Id].AsGodotDictionary())).ToList();
+        _o.OpenHarbours(yards.Select(v => v.AsInt32()), houses.Select(v => v.AsInt32()).ToList());
+    }
+
+    /// <summary>What an island has in the water and on the stocks.</summary>
+    public Dictionary Haven(int island)
+    {
+        if (island < 0 || island >= _o.Havens.Count)
+            return new Dictionary();
+        var h = _o.Havens[island];
+        var stocks = new Array();
+        foreach (var b in h.Stocks)
+            stocks.Add(new Dictionary { { "ship", b.Ship }, { "for", b.For }, { "owner", Owner(b.For) }, { "share", System.Math.Clamp(b.Done / _o.C.Ships[b.Ship].BuildDays, 0, 1) }, { "short", b.Short },
+                { "days", System.Math.Max(_o.C.Ships[b.Ship].BuildDays - b.Done, 0) } });
+        return new Dictionary { { "fishers", h.Fishers }, { "traders", h.Traders }, { "fishers_full", h.FishersFull }, { "traders_full", h.TradersFull }, { "yard", h.Yard }, { "slips", _o.Slips(island) },
+            { "stocks", stocks }, { "ruins", h.Ruins }, { "houses", h.Houses } };
+    }
+
+    string Owner(string who)
+    {
+        if (who.StartsWith("crew:"))
+            return _o.CrewById(int.Parse(who.Substring(5)))?.Name ?? "";
+        return who.StartsWith("unit:") ? "the Marines" : who == "fish" ? "the fishermen" : who == "trade" ? "a trader" : who == "player" ? "you" : "";
+    }
+
+    public double Need(string ship, string good) => _o.Need(ship, good);
+    public double Treasury => _o.Treasury;
+    public long Souls => _o.Souls;
+
+    /// <summary>Your ship goes on this island's slip next (paid already).</summary>
+    public bool OrderForPlayer(int island, string ship)
+    {
+        if (island < 0 || island >= _o.Havens.Count || !_o.Havens[island].Yard)
+            return false;
+        foreach (var x in _o.Havens)
+            x.Stocks.RemoveAll(b => b.For == "player");
+        _o.Havens[island].Stocks.Insert(0, new Sim.Build { Ship = ship, For = "player", Island = island });
+        return true;
+    }
+
+    /// <summary>true once your ship is ready there; taking her clears the slip.</summary>
+    public bool TakePlayerShip(int island)
+    {
+        if (island < 0 || island >= _o.Havens.Count)
+            return false;
+        var b = _o.Havens[island].Stocks.FirstOrDefault(x => x.For == "player");
+        if (b == null || b.Done < _o.C.Ships[b.Ship].BuildDays)
+            return false;
+        _o.Havens[island].Stocks.Remove(b);
+        return true;
+    }
+
+    /// <summary>A fishing boat or trader of this island went down, or was taken.</summary>
+    public void BoatLost(int island, bool fisher) => _o.BoatLost(island, fisher);
+
+    /// <summary>A house shot to a ruin: returns how many died in it. The bodies are off the region's head count at once.</summary>
+    public int HouseRuined(int island, Dictionary region)
+    {
+        if (island < 0 || island >= _o.Havens.Count)
+            return 0;
+        _o.Regions ??= _o.Islands.Select(i => new Sim.Region { Id = i.Id, Population = i.Population }).ToList();
+        _o.Regions[island] = LedgerBridge.ToRegion(region);
+        int dead = _o.HouseRuined(island);
+        region["population"] = _o.Regions[island].Population; region["mood"] = _o.Regions[island].Mood; region["homes"] = _o.Regions[island].Homes;
+        return dead;
+    }
+
+    /// <summary>The ship on the slip was shot to pieces: what went into her is lost (yours stays: the yard starts her again).</summary>
+    public string WreckStocks(int island)
+    {
+        if (island < 0 || island >= _o.Havens.Count || _o.Havens[island].Stocks.Count == 0)
+            return "";
+        var b = _o.Havens[island].Stocks[0];
+        if (b.For == "player")
+            b.Done = 0;
+        else
+            _o.Havens[island].Stocks.RemoveAt(0);
+        return b.Ship;
+    }
+
+    /// <summary>Houses rebuilt on this island since last asked.</summary>
+    public int TakeMended(int island)
+    {
+        if (island < 0 || island >= _o.Havens.Count)
+            return 0;
+        int n = _o.Havens[island].Mended;
+        _o.Havens[island].Mended = 0;
+        return n;
+    }
+
+    /// <summary>A crew's ship went down but they live (another ship sank her): they are stranded ashore.</summary>
+    public void Shipwreck(int crew, double minutes) { _drawLast = null; _o.Shipwreck(crew, minutes); }
+    public void UnitShipLost(int unit) { _drawLast = null; _o.UnitShipLost(unit); }
+
+    /// <summary>A real crew near you took a cargo before your eyes: it is in their hold.</summary>
+    public void CargoTaken(int crew, string good, double amount)
+    {
+        var c = _o.CrewById(crew);
+        if (c == null)
+            return;
+        c.Hold[good] = System.Math.Min(c.Hold.GetValueOrDefault(good) + amount, _o.HoldRoom(c.Ship));
+        c.Doing = "robbing";
+        c.Captain.Honour *= 1.04;
+    }
+
+    /// <summary>What a beaten crew had: {coins, hold: {good: units}}. It is yours now, and gone from them.</summary>
+    public Dictionary TakePurse(int crew)
+    {
+        var c = _o.CrewById(crew);
+        var out_ = new Dictionary { { "coins", 0 }, { "hold", new Dictionary() } };
+        if (c == null)
+            return out_;
+        var hold = new Dictionary();
+        foreach (var (good, units) in c.Hold)
+            hold[good] = (int)units;
+        out_["coins"] = (long)System.Math.Max(c.Coins, 0.0);
+        out_["hold"] = hold;
+        c.Coins = 0;
+        c.Hold.Clear();
+        return out_;
+    }
+
     public long Day => _o.Day;
     public string PlayerPost { get => _o.PlayerPost; set => _o.Claim(value); }
     public string PlayerName { get => _o.PlayerName; set => _o.PlayerName = value; }
@@ -117,7 +270,7 @@ public partial class OrderBridge : RefCounted
         var out_ = new Array();
         foreach (var c in _o.Crews)
         {
-            if (c.Gone)
+            if (c.Gone || c.Ship == "")
                 continue;
             var (px, pz) = Coarse(c.Location, c.To, c.Depart, c.Arrive, minutes);
             double reach = range + (c.To < 0 ? _o.Islands[c.Location].Radius + 600 : 0);
@@ -168,13 +321,13 @@ public partial class OrderBridge : RefCounted
             double reach = range + (to < 0 ? _o.Islands[from].Radius + 600 : 0);
             return (px - x) * (px - x) + (pz - z) * (pz - z) <= reach * reach;
         }
-        var crews = _o.Crews.Where(c => !c.Gone && Within(c.Location, c.To, c.Depart, c.Arrive));
+        var crews = _o.Crews.Where(c => !c.Gone && c.Ship != "" && Within(c.Location, c.To, c.Depart, c.Arrive));
         foreach (var here in crews.GroupBy(c => (c.Location, c.To < 0)))
             foreach (var c in here.OrderByDescending(c => c.Id == keepCrew ? double.MaxValue : c.Captain.Honour).Take(perIsland))
                 out_.Add(CrewDict(c, day));
         var units = _o.Units.Where(u => u.Officer.Status == "alive")
             .Select(u => (u, w: u.To >= 0 ? u.Location : _o.WatersOf(u, day)))
-            .Where(p => Within(p.w, p.u.To, p.u.Depart, p.u.Arrive));
+            .Where(p => p.u.Hulls != 0 && Within(p.w, p.u.To, p.u.Depart, p.u.Arrive));
         foreach (var here in units.GroupBy(p => (p.w, p.u.To < 0)))
             foreach (var (u, _) in here.OrderByDescending(p => p.u.Officer.Honour).Take(perIsland))
                 out_.Add(UnitDict(u, day));
@@ -209,7 +362,7 @@ public partial class OrderBridge : RefCounted
     {
         _drawLast = null;  // (the world order changed: Drawable's cache is stale)
         var c = _o.CrewById(id);
-        if (c != null && c.Members > 1)
+        if (c != null && c.Members > 0)
             c.Members--;
     }
 
@@ -219,7 +372,7 @@ public partial class OrderBridge : RefCounted
     {
         _drawLast = null;  // (the world order changed: Drawable's cache is stale)
         var u = _o.UnitById(id);
-        if (u != null && u.Crew > 1)
+        if (u != null && u.Crew > 0)
             u.Crew--;
     }
 
@@ -249,7 +402,7 @@ public partial class OrderBridge : RefCounted
             { "nature_label", n.Label }, { "attacks", n.AttacksPlayer }, { "robs", n.Robs }, { "ship", c.Ship }, { "members", c.Members },
             { "power", _o.PowerOf(c) }, { "faction", c.Faction }, { "home", c.Home }, { "island", c.Location }, { "to", c.To }, { "depart", c.Depart },
             { "arrive", c.Arrive }, { "at_sea", _o.AtSea(c, day) }, { "captain", OfficerDict(c.Captain) }, { "mate", OfficerDict(c.Mate) },
-            { "bounty", c.Captain.Honour }, { "region", new Array(c.Region.Select(i => (Variant)i)) }, { "corsair", c.Corsair },
+            { "bounty", c.Captain.Honour }, { "coins", (long)System.Math.Max(c.Coins, 0.0) }, { "hull", c.Hull }, { "doing", c.Doing }, { "doing_text", _o.DoingText(c) }, { "held", (int)c.Hold.Values.Sum() }, { "region", new Array(c.Region.Select(i => (Variant)i)) }, { "corsair", c.Corsair },
         };
     }
 
@@ -260,7 +413,7 @@ public partial class OrderBridge : RefCounted
         return new Dictionary
         {
             { "kind", "marine" }, { "id", u.Id }, { "post", u.Post }, { "label", p.Label }, { "ship", p.Ship }, { "ships", p.Ships }, { "escort", p.Escort ?? "" },
-            { "crew", u.Crew }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
+            { "crew", u.Crew }, { "hulls", u.Hulls }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
             { "islands", new Array(u.Islands.Select(i => (Variant)i)) }, { "base", _o.BaseIsland(u) }, { "fortress", _o.FortressIsland(u) },
             { "to", u.To }, { "depart", u.Depart }, { "arrive", u.Arrive }, { "officer", OfficerDict(u.Officer) }, { "hunt", u.Hunt },
             { "corrupt", _o.IsCorrupt(u.Officer) }, { "player", u.Officer.Id == Sim.Order.PlayerId },
@@ -340,7 +493,7 @@ public partial class OrderBridge : RefCounted
         var c = _o.CrewById(id);
         if (c == null || c.Gone)
             return;
-        c.Gone = true;
+        c.Gone = c.Settled = true;  // (their ship is your prize or on the bottom, their purse was yours to take)
         c.Captain.Status = captured ? "captured" : "beaten";
         _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"The newcomer beat {c.Captain.Title} of {c.Name}{where}." });
     }
