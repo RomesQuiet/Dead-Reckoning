@@ -1060,15 +1060,20 @@ func _live_people(now: float, hours: float) -> void:
 	var batch: Array = []
 	for isl: String in groups:
 		batch.append_array(groups[isl])
-		if batch.size() >= 40:
-			steps.append(_live_batch.bind(batch, now, hours, by_name))
+		if batch.size() >= 20:
+			steps.append_array(_live_in_two(batch, now, hours, by_name))
 			batch = []
 	if not batch.is_empty():
-		steps.append(_live_batch.bind(batch, now, hours, by_name))
+		steps.append_array(_live_in_two(batch, now, hours, by_name))
 	_living_steps = steps + _living_steps
 
 
-func _live_batch(batch: Array, now: float, hours: float, by_name: Dictionary) -> void:
+## First where their hours have brought them, a frame later their meals, debts and meetings (both at once was a hitch).
+func _live_in_two(batch: Array, now: float, hours: float, by_name: Dictionary) -> Array[Callable]:
+	return [_live_hours.bind(batch, by_name), _live_batch.bind(batch, now, hours, by_name)]
+
+
+func _live_hours(batch: Array, by_name: Dictionary) -> void:
 	batch = batch.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree())  # (someone may have left since)
 	var wage := {}
 	for npc: Node in batch:
@@ -1077,6 +1082,10 @@ func _live_batch(batch: Array, now: float, hours: float, by_name: Dictionary) ->
 		npc.wage_factor = float(wage[npc.island])
 		if not npc.is_physics_processing():
 			npc._update_routine()  # frozen: no body to move, but the day still goes on
+
+
+func _live_batch(batch: Array, now: float, hours: float, by_name: Dictionary) -> void:
+	batch = batch.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree())
 	Living.step(batch, now, hours, _living_rng, by_name, politics)
 
 

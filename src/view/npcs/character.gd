@@ -498,12 +498,20 @@ func _around(move: Vector3) -> Vector3:
 	return (dir + right * clampf(push * 1.25, -1.1, 1.1)).normalized() * speed
 
 
+var _still_yaw := INF
+
+
 func _animate() -> void:
 	if not _rig:
 		return
 	var me := _player()
 	var d := global_position.distance_to(me.global_position)
 	var far := d > _far
+	# Standing quietly, some way from you, nothing here changes: told to the body 15 times a second instead of 60.
+	if not far and d > 6.0 and action == "idle" and _model.visible and velocity == Vector3.ZERO and rotation.y == _still_yaw and not swimming and not knocked_out \
+			and (Engine.get_physics_frames() + get_index()) % 4 != 0:
+		return
+	_still_yaw = rotation.y
 	_rig.awake(not far)  # nobody sees it: don't pose the skeleton
 	_model.visible = not far
 	_label.visible = not far and _label_shows(d)
@@ -1277,13 +1285,16 @@ func _toward(target: Vector3) -> Vector3:
 	_route_age += get_physics_process_delta_time()
 	if goal.distance_to(_give_up_goal) < 2.5 and memory_clock() < _give_up_until:
 		return _follow(here) if not _route.is_empty() and here.distance_to(_route[_route.size() - 1]) > 1.0 else Vector3.ZERO
-	if goal.distance_to(_route_goal) > 2.5 or _route.is_empty() or _route_age > (0.25 if _route_rough else 4.0):  # (rough: it had to guess about ground nobody had walked yet)
+	# (rough: it had to guess about ground nobody had walked yet; asked again soon, then less and less often: the far end of
+	# a long way can wait. And never twice in a third of a second: a squad behind its leader asked fifty times a second.)
+	var stale := goal.distance_to(_route_goal) > 2.5
+	if (stale or _route.is_empty() or _route_age > (minf(0.25 * pow(2.0, _rough_times), 2.0) if _route_rough else 4.0)) and (_route_age > 0.33 or (_route_age > 0.12 and goal.distance_to(_route_goal) > 8.0)):
 		var frame := Engine.get_physics_frames()
 		if frame != _plan_frame:
 			_plan_frame = frame
 			_plans_this_frame = 0
 			_plan_us = 0
-		if _plans_this_frame >= 2 or _plan_us > PLAN_US:  # a few plans per frame at most (and 4 ms); keep the old route meanwhile
+		if _plans_this_frame >= 1:  # one plan a frame (~1 ms); keep the old route meanwhile
 			return _follow(here) if not _route.is_empty() else direct
 		_plans_this_frame += 1
 		var t0 := Time.get_ticks_usec()
@@ -1291,6 +1302,7 @@ func _toward(target: Vector3) -> Vector3:
 		map.begin()
 		_route = Pathing.find_on(map, here, goal, _is_blocked_shared, Time.get_ticks_msec() / 1000.0)
 		_route_rough = map.rough
+		_rough_times = (0 if stale else _rough_times + 1) if _route_rough else 0
 		_plan_us += Time.get_ticks_usec() - t0
 		_route_goal = goal
 		_route_age = 0.0
@@ -1302,6 +1314,7 @@ func _toward(target: Vector3) -> Vector3:
 
 
 var _route_rough := false
+var _rough_times := 0
 var _walked_frame := -10
 var _aside := 1.0  ## which side they stepped to last (the other one next time)
 var _aside_left := 0.0
@@ -1408,8 +1421,9 @@ func _is_blocked(p: Vector2) -> bool:
 		if th > -0.4:
 			ref_y = th
 	# Ray from just above that ground: a wall or prop starts the ray inside it (no hit = solid), open ground is hit.
-	var ray := PhysicsRayQueryParameters3D.create(Vector3(p.x, ref_y + 1.2, p.y), Vector3(p.x, ref_y - 8.0, p.y), 1)
-	var ground := space.intersect_ray(ray)
+	_RAY.from = Vector3(p.x, ref_y + 1.2, p.y)
+	_RAY.to = Vector3(p.x, ref_y - 8.0, p.y)
+	var ground := space.intersect_ray(_RAY)
 	if ground.is_empty() or ground.position.y < -0.5:
 		return true  # inside something solid, a drop into the sea, or nothing underfoot
 	if Slope.steep(ground.normal):
@@ -1419,21 +1433,23 @@ func _is_blocked(p: Vector2) -> bool:
 		return true  # the top of a crate, cart, bench or bed: people walk round those, not over them
 	if under != null and not (under.is_in_group("walkable") or under.is_in_group("building")) and float(ground.position.y) > ref_y + STEP_UP:
 		return true  # the top of something taller than a step (a block, a cart, a low wall): not ground for a walker
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _PROBE
-	q.transform = Transform3D(Basis.IDENTITY, Vector3(p.x, ground.position.y + 0.75, p.y))  # low enough to feel a crate beside you
-	q.collision_mask = 1  # the world: buildings, props, trunks, steep ground
-	return not space.intersect_shape(q, 1).is_empty()
+	_FEEL.transform = Transform3D(Basis.IDENTITY, Vector3(p.x, ground.position.y + 0.75, p.y))  # low enough to feel a crate beside you
+	return not space.intersect_shape(_FEEL, 1).is_empty()
 
 
 const STEP_UP := 0.45  ## the highest thing a walker steps onto (houses, docks, bridges and the ground itself are walkable)
-static var _PROBE: SphereShape3D = _make_probe()
+# (the two questions are kept and asked again: hundreds are asked in a second)
+static var _RAY := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.DOWN, 1)
+static var _FEEL: PhysicsShapeQueryParameters3D = _make_probe()
 
 
-static func _make_probe() -> SphereShape3D:
+static func _make_probe() -> PhysicsShapeQueryParameters3D:
+	var q := PhysicsShapeQueryParameters3D.new()
 	var sph := SphereShape3D.new()
 	sph.radius = 0.4
-	return sph
+	q.shape = sph
+	q.collision_mask = 1  # the world: buildings, props, trunks, steep ground
+	return q
 
 
 func _act() -> Vector3:
