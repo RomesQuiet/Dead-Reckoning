@@ -400,6 +400,9 @@ func _folk(npc: Node) -> Array:
 
 func _ask(npc: Node) -> void:
 	var problem := Asks.problem(npc, _folk(npc), _region(npc), World.clock.day())
+	if _gen() and not preload("res://src/view/wrongs.gd").of(_gen(), npc).is_empty():  # (what was done to them weighs more than a debt)
+		if not QuestWorld.chain_for(self, npc).is_empty():
+			problem = {}
 	if problem.is_empty():
 		var chain := QuestWorld.chain_for(self, npc)  # (2026-12-16) no small problem today: maybe a longer story
 		if not chain.is_empty():

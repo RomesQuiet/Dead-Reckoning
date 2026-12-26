@@ -187,6 +187,8 @@ static func claim(errands: Node, giver: String) -> void:
 
 ## A crew the player beat (sunk, boarded, all down): wanted jobs on it are done; a captain's chart may turn up.
 static func on_crew_beaten(errands: Node, crew: int) -> void:
+	if errands._gen():
+		Wrongs.settle(errands._gen(), crew)
 	var p: Node = errands._player()
 	if p == null:
 		return
@@ -446,6 +448,7 @@ static func tick(errands: Node, p: Node3D) -> void:
 	_maps_tick(errands, p)
 	_hunt_tick(errands, p)
 	_forts_tick(errands, p)
+	Wrongs.tick(errands, p)
 
 
 # ---------------------------------------------------------------- quest chains (2026-12-16, developer: "implement quest chains", then "procedurally generated, like the buildings, according to the simulation")
@@ -455,6 +458,7 @@ static func tick(errands: Node, p: Node3D) -> void:
 ## the time limit, failing, the journal, the markers and saving work as for any quest; player.chains holds each
 ## chain whole ({giver, giver_name, title, offer, steps, step, reward}), player.chains_done who you finished one for.
 
+const Wrongs := preload("res://src/view/wrongs.gd")
 const ChainGen := preload("res://src/sim/chain_gen.gd")
 const STEP_KINDS := ["visit", "crew", "delivery", "return"]
 static var _words := {}
@@ -508,9 +512,13 @@ static func chain_facts(errands: Node, npc: Node) -> Dictionary:
 ## no random draws); never one you're doing or did for them.
 static func chain_for(errands: Node, npc: Node) -> Dictionary:
 	var p: Node = errands._player()
-	if p == null or posmod(hash([npc.id, "chain"]), 3) != 0 or npc.id in p.chains_done or p.chains.has(npc.id):
+	if p == null or npc.id in p.chains_done or p.chains.has(npc.id):
 		return {}
-	var made := ChainGen.make(chain_facts(errands, npc), hash([npc.id, "chain_seed"]), grammar())
+	var made := Wrongs.chain(errands._gen(), npc)  # (what was done to them comes first)
+	if made.is_empty() and posmod(hash([npc.id, "chain"]), 3) != 0:
+		return {}
+	if made.is_empty():
+		made = ChainGen.make(chain_facts(errands, npc), hash([npc.id, "chain_seed"]), grammar())
 	if made.is_empty():
 		return {}
 	made.merge({"giver": npc.id, "giver_name": npc.real_name, "step": 0})
@@ -606,7 +614,7 @@ static func chain_done(errands: Node, npc: Node) -> void:
 	p.chains_done.append(npc.id)
 	p.coins += int(chain.reward)
 	npc.coins = maxf(npc.coins - float(chain.reward) * 0.2, 0.0)  # (they give what they can; the rest is their island's thanks)
-	npc.memory.remember("helped_me", "player", 25.0)
+	npc.memory.remember("helped_me", "player", 25.0 if not str(chain.get("motive", "")).begins_with("wrong") else 45.0)
 	p.gain_xp("favour")
 	p.gain_xp("favour")
 	errands._box().close()

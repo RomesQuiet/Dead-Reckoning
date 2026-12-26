@@ -89,6 +89,20 @@ public partial class OrderBridge : RefCounted
         _o.OpenHarbours(yards.Select(v => v.AsInt32()), houses.Select(v => v.AsInt32()).ToList());
     }
 
+    /// <summary>What crews did to islanders since last asked: [{island, crew, name, captain, kind, minutes, good, from}].</summary>
+    public Array TakeWrongs()
+    {
+        var out_ = new Array();
+        foreach (var w in _o.Wrongs)
+        {
+            var c = _o.CrewById(w.Crew);
+            if (c != null)
+                out_.Add(new Dictionary { { "island", w.Island }, { "crew", w.Crew }, { "name", c.Name }, { "captain", c.Captain.Name }, { "kind", w.Kind }, { "minutes", w.Minutes }, { "good", w.Good }, { "from", w.From } });
+        }
+        _o.Wrongs.Clear();
+        return out_;
+    }
+
     /// <summary>What an island has in the water and on the stocks.</summary>
     public Dictionary Haven(int island)
     {

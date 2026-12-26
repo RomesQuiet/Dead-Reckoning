@@ -141,7 +141,7 @@ func thin(wanted: Array, view: Dictionary) -> Array:
 	return out
 
 
-## [0, unit, course] for your unit when it sails with you: off your boat's quarter, or at the nearest dock.
+## [0, unit, course, where] for your unit when it sails with you: off your boat's quarter, or at the nearest dock.
 func _my_unit(now: float) -> Array:
 	var gen := _gen()
 	var p := get_tree().get_first_node_in_group("player") as Node3D
@@ -154,10 +154,11 @@ func _my_unit(now: float) -> Array:
 	if p._boat:
 		var b: Node3D = p._boat
 		var at: Vector3 = b.global_position + b.global_basis.x * 35.0 + b.global_basis.z * 30.0
-		return [0.0, e, {"kind": "moor", "pos": Vector2(at.x, at.z), "dir": Vector2(-b.global_basis.z.x, -b.global_basis.z.z)}]
+		return [0.0, e, {"kind": "moor", "pos": Vector2(at.x, at.z), "dir": Vector2(-b.global_basis.z.x, -b.global_basis.z.z)}, Vector2(at.x, at.z)]
 	if island < 0:
 		return []
-	return [0.0, e, {"kind": "moor", "pos": anchor(island, "dock", int(e.id)), "dir": _out(island)}]
+	var berth := anchor(island, "dock", int(e.id))
+	return [0.0, e, {"kind": "moor", "pos": berth, "dir": _out(island)}, berth]
 
 
 static func _key(e: Dictionary) -> String:

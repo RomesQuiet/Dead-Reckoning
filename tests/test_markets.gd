@@ -46,7 +46,7 @@ func run() -> void:
 	region.food = 0.0
 	check(Ledger.price(region) > Ledger.BASE_PRICE * 3.0, "a famine: a meal costs %d (normally %d)" % [Ledger.price(region), Ledger.BASE_PRICE])
 	check(food_jobs.call() > before + 0.03, "...and people take up fishing and farming (%.0f%% -> %.0f%% of the island)" % [before * 100.0, food_jobs.call() * 100.0])
-	check(get_nodes_in_group("merchant_ship").size() > 0 or gen.ledger.values().any(func(r: Dictionary) -> bool: return r.news.any(func(n: Dictionary) -> bool: return n.kind.begins_with("cargo_"))), "merchant ships carry goods between islands (and it's news)")
+	check(gen.shipments.size() > 0 or get_nodes_in_group("merchant_ship").size() > 0 or gen.ledger.values().any(func(r: Dictionary) -> bool: return r.news.any(func(n: Dictionary) -> bool: return n.kind.begins_with("cargo_"))), "merchant ships carry goods between islands (and it's news)")
 
 
 ## Lets `days` of game time pass in 10-minute ticks (the market + the population's background ticks).

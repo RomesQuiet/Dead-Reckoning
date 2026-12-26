@@ -42,6 +42,7 @@ func run() -> void:
 	var landed := 0
 	for s: Node3D in ships:
 		s.set_physics_process(false)
+		s.set_meta("way", Vector3.ZERO)  # (they lie still: gunners aim where a ship will be)
 	for k in 5:  # (a gunner's aim is not perfect: some of these miss)
 		var was: float = ships[1].hull
 		root.get_node("Naval").fire(ships[0], ships[1], 5, false, 3)

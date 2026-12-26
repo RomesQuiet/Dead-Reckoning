@@ -114,6 +114,13 @@ func hit(damage: int, by_player: bool) -> void:
 		get_node("/root/SaveGame").say(tr("The %s ship strikes its colours! Board it (E): no fight.") % ship.good)
 
 
+## What you did to her is known at home once her crew are back there, and by the shore that saw it.
+func _remembered(kind: String) -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.get("wrongs") != null:
+		gen.Wrongs.note(gen, _from_name(), {"kind": kind, "crew": -1, "name": "you", "good": str(ship.good), "from": _from_name(), "minutes": get_node("/root/World").clock.minutes + 720.0})
+
+
 ## One trader fewer for her home island (ADR-009): a yard must build the next one.
 func _lost_to_owner() -> void:
 	var gen := get_tree().get_first_node_in_group("world_gen")
@@ -194,6 +201,7 @@ func give_up(p: Node3D) -> String:
 	ship.robbed = true
 	ship.amount = 0.0
 	_lost_to_owner()
+	_remembered("cargo")
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	get_node("/root/Naval").abandon(self)
 	for f: String in p.member_of:

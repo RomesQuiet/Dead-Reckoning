@@ -469,6 +469,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 
 - 2026-12-13 (developer): a ship sinks only when destroyed; a ship whose crew is dead or knocked out stays afloat and anyone may take her; whoever is aboard a sinking ship stays on until the water takes them.
 - 2026-12-26 (developer): the UI is baroque art made for this game (gilt carving, damask), and the menus are reworked; the parchment look is dropped.
+- 2026-12-26 (developer): nothing in the world appears out of nothing: ships are built in yards out of materials that can run short, the world can be emptied of people for good, and the ledger and the close-up simulation are one world (ADR-009). Combat: techniques the player puts together, weapons with a character, levels that mean strength (ADR-010).
 - 2026-12-26 (developer, play-test of 1.5.0): people and ships must have personalities you can tell apart, people speak about what happens round them, the world answers quests and deeds, every town's fountains and props differ. Fixes must keep the performance.
 - 2026-12-26 (developer): parry is Q, dodge is Ctrl. Water and light must answer to the world as much as the world answers to them ("there must be a balance"). Stealth is the next big step after this version.
 

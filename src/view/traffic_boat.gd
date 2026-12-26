@@ -96,6 +96,8 @@ func hit(damage: int, by_player: bool) -> void:
 			get_node("/root/Errands")._player().deed_of_note("sink")
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		if gen and gen.get("order"):
+			if by_player and int(track.get("island", -1)) >= 0:
+				gen.Wrongs.note(gen, str(gen.world.islands[int(track.island)].name), {"kind": "sunk", "crew": -1, "name": "you", "minutes": get_node("/root/World").clock.minutes})
 			gen.order.BoatLost(int(track.get("island", -1)), true)  # (one fishing boat fewer, till a yard builds another: ADR-009)
 		load("res://src/view/wreck.gd").sink(self)
 		queue_free()

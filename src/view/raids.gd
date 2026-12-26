@@ -65,6 +65,7 @@ func away(day: int, here: Vector3) -> Array:
 			var killed: bool = String(e.nature) == "cruel" and roll < 15
 			if killed:
 				region.population = maxi(int(region.population) - 1, 0)
+			Wrongs.note(gen, str(isl.name), _wrong(int(e.id)))
 			text = "%s raided the town: purses were taken%s." % [str(e.name).capitalize(), " and someone was killed" if killed else ""]
 		region.news.append({"minutes": float(day) * 1440.0, "kind": "battle", "text": text})
 		out.append({"island": i, "crew": int(e.id), "guarded": guarded, "text": text})
@@ -269,11 +270,25 @@ func fight(player: Node3D) -> void:
 		v.fright = null if brave else threat
 
 
+const Wrongs := preload("res://src/view/wrongs.gd")
+
+
+## This crew's raid, as its victims remember it.
+func _wrong(crew: int) -> Dictionary:
+	var c: Dictionary = _gen().order.CrewInfo(crew) if crew >= 0 else {}
+	return {} if c.is_empty() else {"kind": "raid", "crew": crew, "name": str(c.name), "captain": str(c.captain.name), "minutes": get_node("/root/World").clock.minutes}
+
+
 func _beaten(pirate: Node3D, victim: Node3D, party: Dictionary) -> void:
 	if victim.role != "soldier" and not victim.has_meta("robbed"):
 		victim.set_meta("robbed", true)
 		pirate.coins += victim.coins
 		victim.coins = 0
+		var w := _wrong(int(pirate.get_meta("pirate_of", -1)))
+		if not w.is_empty():  # (they will not forget whose hands those were)
+			victim.set_meta("wrong", w)
+			Wrongs.note(_gen(), victim.island, w)
+			Wrongs.carry(victim, w)
 		pirate.say_line(BOUNTY_SHOUT[posmod(hash(str(victim.name)), BOUNTY_SHOUT.size())], 3.0)
 	var spared: bool = str(victim.name).begins_with("Start") or victim.role in SPARED and victim.role != "soldier"
 	if party.nature == "cruel" and not spared and posmod(hash([str(victim.name), "end"]), 100) < 50:

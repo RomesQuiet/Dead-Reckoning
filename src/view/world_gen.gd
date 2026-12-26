@@ -78,6 +78,8 @@ var hazards: Node3D  ## hazards.gd: the sea's reefs and squalls
 var order: RefCounted  ## the world order (ADR-005): every pirate crew and Marine unit (src/bridge/OrderBridge.cs), saved
 var order_view: Node3D  ## order_ships.gd: the crews' and units' ships you can see
 var router: RefCounted  ## sea_route.gd: wind-aware routes round the islands, for every ship
+const Wrongs := preload("res://src/view/wrongs.gd")
+var wrongs := {}  ## {island name: [what was done there, by whom, when]} (src/view/wrongs.gd; saved)
 var _wounds := {}  ## {house name: what the guns have done to it so far}
 var mail: Array = []  ## war news still at sea: {arrive, island (index), text}
 var boards: Dictionary = {}  ## {island name: {stamp, posters}}: what its notice board shows
@@ -401,6 +403,7 @@ func _make_order(seed: int) -> void:
 			hq = index.get(f.home, 0)
 	order = Order.make(seed, isl, rulers, _config, hq, World.clock.minutes)
 	world.props += Sites.make(seed, world.islands, order.Sites(), Order.cfg(), preload("res://src/sim/terrain.gd").new(world.islands))
+	wrongs = {}
 	ruins = {}
 	var with_yard: Array = []
 	var houses: Array = []
@@ -498,7 +501,7 @@ func island_index(island_name: String) -> int:
 
 ## Save: the whole order (a zipped string from C#) and the shipyards' work.
 func order_state() -> Dictionary:
-	return {"text": order.Save() if order else "", "ruins": ruins.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true)}
+	return {"text": order.Save() if order else "", "ruins": ruins.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true)}
 
 
 func load_order(data: Variant) -> void:
@@ -517,6 +520,7 @@ func load_order(data: Variant) -> void:
 			var b: Variant = data.boards[k]
 			if k is String and b is Dictionary and b.get("posters") is Array and (b.get("stamp") is float or b.get("stamp") is int):
 				boards[k] = {"stamp": float(b.stamp), "posters": b.posters.filter(func(c: Variant) -> bool: return c is Dictionary and c.has_all(["title", "name", "tier", "bounty"]))}
+	wrongs = Wrongs.clean(data.get("wrongs"))
 	var was := ruins
 	ruins = {}
 	for k: Variant in (data.ruins if data.get("ruins") is Dictionary else {}):
@@ -1023,6 +1027,8 @@ func _live_order(now: float) -> void:
 				order.PlayerPost = me.marine_post  # (takes command of a unit of that post)
 		_order_news(order.AdvanceWorld(now, _living_rng.state, honour, marine, ledger, shipments, _region_near(me)))
 		_mend()
+		for w: Dictionary in order.TakeWrongs():
+			Wrongs.note(self, world.islands[int(w.island)].name, w)
 		if order.Souls <= 0 and not World.emptied:
 			World.emptied = true
 			SaveGame.announce(tr("Nobody is left"), tr("There is not a living soul on any island or ship but you. No one will come."))
@@ -1086,6 +1092,8 @@ func struck(body: Node, damage: float, by_player: bool) -> void:
 	var at: Vector3 = body.global_position
 	for k in 5:
 		preload("res://src/view/cannonball.gd").puff(self, at + Vector3(randf_range(-1, 1) * half.x, 1.0 + k * 0.8, randf_range(-1, 1) * half.z), Vector3.UP * 3.5, Color(0.5, 0.44, 0.36, 0.9), 2.6)
+	if by_player and dead > 0:
+		Wrongs.note(self, world.islands[i].name, {"kind": "ruin", "crew": -1, "name": "you", "minutes": World.clock.minutes})
 	_rebuild(nm)
 	load("res://src/view/happenings.gd").tell("ruin", at, "", by_player)
 	_blamed(i, -25.0 - dead * 5.0, by_player)

@@ -35,6 +35,7 @@ static class Program
         Ripples();
         Clothes();
         Harbours();
+        Leap();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -824,6 +825,26 @@ static class Program
         return f;
     }
 
+    /// <summary>A leap bends legs as legs bend (2026-12-26: knees folded to 167 degrees just after take-off).</summary>
+    static void Leap()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); var lib = new MotionLibrary(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/motion.bin"))); int B(string n) => Array.IndexOf(d.Bones, n);
+        var joints = d.Sexes[0].Joints; float hip = joints[B("thigh_l")].Y - joints[B("foot_l")].Y;
+        foreach (var (name, run) in new[] { ("from standing", 0f), ("on the run", 5f), ("at a sprint", 9f) })
+        {
+            var b = new Body(lib, false, d.Bones, d.Parents, joints, hip, 3) { Fine = true }; float y = 0f, vy = 0f, worst = 0f, wrong = 0f, off = 0f; bool air = false;
+            float Bend(string calf) { var q = b.Local[B(calf)]; return 2f * MathF.Atan2(q.X, q.W) * 57.3f; }
+            for (int f = 0; f < 170; f++)
+            {
+                if (f == 90) { vy = 7f; air = true; } if (air) { vy -= 19.6f / 60f; y += vy / 60f; if (y <= 0f && vy < 0f) { y = 0f; vy = 0f; air = false; } }
+                b.Velocity = new System.Numerics.Vector3(0f, vy, run); b.At = new System.Numerics.Vector3(0f, y, 0f); b.Afloat = air; if (air) b.Hold("jump_air"); else b.Free(); b.Step(1f / 60f); if (!air) continue;
+                foreach (var c in new[] { "calf_l", "calf_r" }) { float k = Bend(c); worst = MathF.Max(worst, k); wrong = MathF.Min(wrong, k); if (f == 92 && run == 0f) off = MathF.Max(off, k); }
+            }
+            Check(worst < 118f && wrong > -8f && off < 40f, $"leap: {name} the knees bend to {worst:F0} deg at most and never the wrong way ({wrong:F0}){(run == 0f ? $"; pushing off they are nearly straight ({off:F0})" : "")}");
+        }
+    }
+
     /// <summary>ADR-009: ships, people, goods and coins come from somewhere and can run out. A world of the game's own data
     /// lives a year by itself; then its boats, its timber and at last its people are taken away.</summary>
     static void Harbours()
@@ -842,10 +863,10 @@ static class Program
             }
             o.Regions = regions; o.Transit = new List<Shipment>(); o.OpenHarbours(Enumerable.Range(0, N).Where(i => regions[i].Population > 1000), Enumerable.Repeat(200, N).ToList()); return (o, regions, o.Transit, shares, ports);
         }
-        var (w, reg, seaNow, mix, port) = World(); var clock = System.Diagnostics.Stopwatch.StartNew(); double orderMs = 0; int day0 = (int)w.Day; var news = new List<OrderNews>();
+        var (w, reg, seaNow, mix, port) = World(); var clock = System.Diagnostics.Stopwatch.StartNew(); double orderMs = 0; int shipped = 0, lost = 0; var counted = new HashSet<string>(); int day0 = (int)w.Day; var news = new List<OrderNews>();
         void Days(int n, Action<int> each = null)
         {
-            for (int k = 0; k < n; k++) { double now = (w.Day + 1) * 1440.0 + 1; each?.Invoke(k); Ledger.Step(reg, 1.0, now); clock.Restart(); news.AddRange(w.Advance(now, 77, 0, false)); orderMs += clock.Elapsed.TotalMilliseconds; Market.Step(reg, mix, 1.0, now, w.Transit, port); if (loud && k % 40 == 0) Tell(); }
+            for (int k = 0; k < n; k++) { double now = (w.Day + 1) * 1440.0 + 1; each?.Invoke(k); Ledger.Step(reg, 1.0, now); clock.Restart(); news.AddRange(w.Advance(now, 77, 0, false)); orderMs += clock.Elapsed.TotalMilliseconds; foreach (var t in w.Transit) if (t.Robbed && counted.Add(t.Id)) lost++; shipped += Market.Step(reg, mix, 1.0, now, w.Transit, port).Count; if (loud && k % 40 == 0) Tell(); }
         }
         void Tell() => Console.WriteLine($"  day {w.Day - day0,4}: people {reg.Sum(g => g.Population),7} wealth {reg.Average(g => g.Wealth),6:F0} food {reg.Average(Ledger.Stock),5:F1} timber {Market.Price("timber", reg[3]),4:F0} iron {Market.Price("iron", reg[3]),4:F0} fishers {w.Havens.Sum(h => h.Fishers),4} traders {w.Havens.Sum(h => h.Traders),4} at sea {w.Transit.Count,3} | crews {w.Crews.Count,5} pirates {w.Crews.Sum(c => c.Members),6} shipless {w.Crews.Count(c => c.Ship == ""),4} purse {w.Crews.Average(c => c.Coins),8:F0} | chest {w.Treasury / 1e6,6:F2}M soldiers {w.Units.Sum(u => u.Crew),5} hulls {w.Units.Sum(u => u.Hulls),4} | stocks {w.Havens.Sum(h => h.Stocks.Count),3} waiting {w.Havens.Sum(h => h.Stocks.Count(b => b.Short != "")),3}");
         if (loud) { var bare = MakeOrder(N, 9000); foreach (int k in new[] { 0, 1, 2, 3, 4, 5 }) { Console.WriteLine($"  day {k * 60} without an economy: crews {bare.Crews.Count} pirates {bare.Crews.Sum(c => c.Members)} soldiers {bare.Units.Sum(u => u.Crew)}"); for (int d = 0; d < 60; d++) bare.Advance((bare.Day + 1) * 1440.0 + 1, 77, 0, false); } }
@@ -853,6 +874,7 @@ static class Program
         if (loud) { Tell(); foreach (var g in w.Crews.GroupBy(c => c.Tier + " " + c.Doing).OrderByDescending(g => g.Count()).Take(14)) Console.WriteLine($"    {g.Key}: {g.Count()} purse {g.Average(c => c.Coins):F0}"); foreach (var n in news.GroupBy(n => n.Kind)) Console.WriteLine($"    news {n.Key} {n.Count()}: {string.Join(" / ", n.Take(3).Select(x => x.Text))}"); Console.WriteLine($"    {orderMs / 360:F1} ms a day"); }
         double left = w.Havens.Sum(h => h.Fishers + h.Traders);
         Check(reg.Sum(g => g.Population) > people * 0.8 && w.Crews.Count > crews * 0.4 && w.Crews.Count < crews * 1.3 && left > boats * 0.75, $"harbours: a year by itself and the world still stands ({people} -> {reg.Sum(g => g.Population)} people, {crews} -> {w.Crews.Count} crews, {boats:F0} -> {left:F0} boats)");
+        Check(shipped > 60 && lost < shipped * 0.45, $"harbours: cargoes sail and most arrive ({shipped} sent, {lost} taken by pirates)");
         Check(w.Crews.Select(c => c.Doing).Distinct().Count() >= 5 && w.Crews.Count(c => c.Coins > 0) > w.Crews.Count * 0.6, "harbours: crews live off different things, most have something in the purse");
         // no timber: no boats
         double wood = w.Need("sloop", "timber"); Check(wood > 20, $"harbours: a sloop takes {wood:F0} timber"); double was = w.Havens.Sum(h => h.Fishers + h.Traders); foreach (var h in w.Havens) { h.Fishers = Math.Floor(h.Fishers * 0.3); h.Traders = Math.Floor(h.Traders * 0.3); }

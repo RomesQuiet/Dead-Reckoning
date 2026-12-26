@@ -473,7 +473,7 @@ func say(text: String) -> void:
 
 func _reply_ask(npc: Node, text: String, label: String, outcome: String) -> Dictionary:
 	return NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
-		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
+		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc) + preload("res://src/view/wrongs.gd").ai_note(get_tree().get_first_node_in_group("world_gen"), npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
 
 
 ## Starts a reply streaming in (not awaited): its words go over the speaker's head as they come. The returned dict
