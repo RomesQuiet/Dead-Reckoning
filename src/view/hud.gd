@@ -26,6 +26,9 @@ func _ready() -> void:
 		if c is Control:
 			c.theme = get_tree().root.theme
 	_place_tag.call_deferred()
+	var eye := preload("res://src/view/stealth_hud.gd").new()
+	eye.name = "Eye"
+	get_parent().add_child.call_deferred(eye)
 	_under = ColorRect.new()
 	_under.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_under.mouse_filter = Control.MOUSE_FILTER_IGNORE

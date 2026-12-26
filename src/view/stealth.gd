@@ -1,0 +1,480 @@
+extends RefCounted
+## Going unseen (ADR-012; rules: src/sim/stealth.gd). One for the player (`player.stealth`): crouching, how well each person near
+## makes you out, who is suspicious and where they look, and what you can do from behind: lift a purse, put somebody to
+## sleep, carry them off, open a chest that isn't yours, take from a counter. Looks at people five times a second, in turns, and
+## casts a ray only for those who face you and are near enough to make anything out.
+
+const Stealth := preload("res://src/sim/stealth.gd")
+const Sfx := preload("res://src/view/sfx.gd")
+const Traits := preload("res://src/sim/traits.gd")
+const NEAR := 30.0
+const HAND := 1.55  ## metres from which you reach a purse or a neck
+const SEARCH_SECONDS := 13.0
+const OUT_SECONDS := 7.0  ## to leave a house once you are told to
+
+var me: CharacterBody3D
+var crouched := false
+var carrying: Node3D = null
+var minds := {}  ## person -> {a: how sure (0..1), sees: 0..1 now, at: where you were last made out, mode: "" | look | search, left: seconds}
+var seen_best := 0.0  ## by whoever makes you out best (the eye on the screen)
+var light := 1.0
+var practice := 0  ## purses and sleepers so far (saved)
+var wrong := ""  ## what you are at that nobody should see: "" | house | fort | hands | body
+var hands_left := 0.0  ## seconds during which what your hands did counts as wrong
+var told_out := -1.0  ## seconds left to leave the house
+var _look := 0.0
+var _slow := 0.0
+var _cover := 0.0
+var _ground := "dirt"
+var _names := {}  ## who has been robbed or relieved today -> day
+
+
+func _init(player: CharacterBody3D) -> void:
+	me = player
+
+
+func _world() -> Node:
+	return me.get_node("/root/World")
+
+
+func _gen() -> Node:
+	return me.get_tree().get_first_node_in_group("world_gen")
+
+
+# ---------------------------------------------------------------- every physics step
+
+func tick(delta: float) -> void:
+	if Input.is_action_just_pressed("crouch") and me._boat == null and not me.swimming:
+		crouched = not crouched
+	if crouched and (me.swimming or me._boat != null or Input.is_action_pressed("sprint") or not me.is_on_floor() and me._air > 0.3 or me.is_busy()):
+		crouched = false
+	hands_left = maxf(hands_left - delta, 0.0)
+	_carry_body()
+	_look -= delta
+	if _look <= 0.0:
+		_look = 0.2
+		_people(0.2)
+	_slow -= delta
+	if _slow <= 0.0:
+		_slow = 0.6
+		_surroundings()
+
+
+func speed_mult() -> float:
+	return (0.62 if carrying else 1.0) * (0.42 if crouched else 1.0)
+
+
+## Where you are, how light it is there and what covers you: that changes slowly.
+func _surroundings() -> void:
+	var gen := _gen()
+	if gen == null or gen.get("terrain") == null or gen.terrain.terrain == null:
+		light = 1.0
+		_cover = 0.0
+		return
+	var sky: Node = gen.get("sky")
+	var at := me.global_position
+	var lamp := INF
+	var night: float = sky.night if sky else 0.0
+	if night > 0.2:
+		for l: Node3D in me.get_tree().get_nodes_in_group("lamp"):
+			lamp = minf(lamp, l.global_position.distance_to(at)) if l.is_visible_in_tree() else lamp
+	light = Stealth.light(night, lamp, me.indoors != null, float(sky.rain_now) if sky else 0.0)
+	_ground = me.get_node("/root/Music").scape.ground_under(me, gen)
+	_cover = 0.85 if _ground == "grass" else 0.0  # (high grass, crouched)
+	wrong = _what_wrong(gen)
+	if wrong == "house":
+		if told_out > 0.0:
+			told_out -= 0.6
+			if told_out <= 0.0:
+				_throw_out()
+	else:
+		told_out = -1.0
+
+
+func _what_wrong(gen: Node) -> String:
+	if carrying:
+		return "body"
+	if hands_left > 0.0:
+		return "hands"
+	if me.indoors != null and str(me.indoors.name) != me.home and not household(me.indoors).is_empty():
+		return "house"
+	if "navy" in me.member_of:
+		return ""
+	var i: int = gen.island_index(gen.island_on(me.global_position)) if gen.island_on(me.global_position) != "" else -1
+	if i >= 0:
+		for s: Dictionary in gen.world.islands[i].get("sites", []):
+			if s.kind != "shipyard" and Vector2(s.pos[0], s.pos[1]).distance_to(Vector2(me.global_position.x, me.global_position.z)) < float(s.get("radius", 30.0)) * 0.75:
+				return "fort"
+	return ""
+
+
+## Who lives in a house: those whose bed is there.
+func household(house: Node3D) -> Array:
+	return me.get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool:
+		return n._stats.has("home") and Vector2(n._stats.home[0] - house.global_position.x, n._stats.home[1] - house.global_position.z).length() < 9.0)
+
+
+# ---------------------------------------------------------------- eyes
+
+## How much of you this one gets right now, 0..1.
+func seen_by(n: Node3D) -> float:
+	if n.knocked_out or n.doing == "sleep" and n.action == "idle":
+		return 0.0
+	var to: Vector3 = me.global_position - n.global_position
+	var d := to.length()
+	if d > NEAR:
+		return 0.0
+	to.y = 0.0
+	var ahead: float = (-n.global_basis.z).dot(to.normalized()) if d > 0.3 else 1.0
+	if n.attention.left > 0.0 and n.attention.at != null and is_instance_valid(n.attention.at):  # (eyes go before the body)
+		ahead = maxf(ahead, n.global_position.direction_to(n.attention.at.global_position).dot(to.normalized()) - 0.1)
+	var s := Stealth.sight(d, ahead, light, crouched, _cover, Vector2(me.velocity.x, me.velocity.z).length())
+	if s <= 0.03:
+		return 0.0
+	var ray := PhysicsRayQueryParameters3D.create(n.global_position + Vector3.UP * 1.6, me.global_position + Vector3.UP * (0.75 if crouched else 1.3), 1)
+	return s if n.get_world_3d().direct_space_state.intersect_ray(ray).is_empty() else 0.0
+
+
+func _people(delta: float) -> void:
+	seen_best = 0.0
+	for k: Variant in minds.keys():
+		if not is_instance_valid(k):
+			minds.erase(k)
+	var caught_by: Node3D = null
+	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
+		if not n.is_physics_processing() or n == carrying or n.global_position.distance_squared_to(me.global_position) > NEAR * NEAR:
+			continue
+		if not crouched and wrong == "" and not minds.has(n):
+			continue  # (an honest walk through town costs nothing)
+		var s := seen_by(n)
+		seen_best = maxf(seen_best, s)
+		if n.id in me.crew or n.following or n.action in ["attack_player", "fight_foe", "warn"]:
+			minds.erase(n)
+			continue
+		if wrong == "" and not minds.has(n):
+			continue
+		var m: Dictionary = minds.get(n, {"a": 0.0, "sees": 0.0, "at": me.global_position, "mode": "", "left": 0.0})
+		m.sees = s
+		var was: float = m.a
+		m.a = Stealth.alert(m.a, s if wrong != "" else 0.0, delta, n.role == "soldier")
+		if s > 0.03:
+			m.at = me.global_position
+		minds[n] = m
+		_mind(n, m, was, delta)
+		if m.a >= 1.0 and wrong != "" and caught_by == null:
+			caught_by = n
+		if m.a <= 0.0 and m.mode == "":
+			minds.erase(n)
+	if caught_by:
+		caught(caught_by)
+
+
+## What goes on in somebody who isn't sure yet: a look, then they come and see, then they let it be.
+func _mind(n: Node3D, m: Dictionary, was: float, delta: float) -> void:
+	if m.a >= 0.3 and was < 0.3:
+		m.mode = "look"
+		n.attention.look(m.at + Vector3.UP, 2.5)
+		n.face_towards(m.at)
+		say(n, "hm")
+	if m.a >= 0.62 and m.mode != "search":
+		m.mode = "search"
+		m.left = SEARCH_SECONDS
+		say(n, "who")
+	match str(m.mode):
+		"search":
+			n.set_meta("search", m.at)
+			if n.global_position.distance_to(m.at) < 2.2 or m.sees > 0.03:
+				m.left -= delta
+				if m.sees <= 0.03:
+					n.face_towards(n.global_position + Vector3(sin(m.left * 1.1), 0, cos(m.left * 1.1)))
+			else:
+				m.left -= delta * 0.4
+			if m.left <= 0.0:
+				m.mode = ""
+				m.a = 0.0
+				n.remove_meta("search")
+				say(n, "nothing")
+		"look":
+			if m.a < 0.12:
+				m.mode = ""
+
+
+static func words() -> Dictionary:
+	return preload("res://src/sim/data.gd").shared("res://data/stealth.json")
+
+
+static var _spoke := -100000
+static func say(n: Node3D, what: String) -> void:
+	if Time.get_ticks_msec() - _spoke < 900:
+		return
+	_spoke = Time.get_ticks_msec()
+	var lines: Array = words()[what]
+	n.say_line(str(lines[randi() % lines.size()]), 3.0, false)
+
+
+# ---------------------------------------------------------------- ears
+
+## Something of yours was heard at `at`: those within `reach` who don't see you turn that way; who has reason to, comes to look.
+func heard(at: Vector3, reach: float, odd := false) -> void:
+	if reach <= 0.0:
+		return
+	var late: bool = light < 0.4
+	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
+		var d := n.global_position.distance_to(at)
+		if d > reach or not n.is_physics_processing() or n.knocked_out or n == carrying or n.id in me.crew or n.following or n.action != "idle":
+			continue
+		if n.doing == "sleep" and d > reach * 0.4:
+			continue
+		if not odd and wrong == "" and not (crouched or late and n.role == "soldier"):
+			continue
+		var m: Dictionary = minds.get(n, {"a": 0.0, "sees": 0.0, "at": at, "mode": "", "left": 0.0})
+		if m.sees > 0.03:
+			continue
+		m.at = at
+		var was: float = m.a
+		m.a = minf(maxf(m.a, 0.0) + (0.65 if odd else 0.16) * (1.0 - 0.5 * d / reach), 0.9)
+		minds[n] = m
+		_mind(n, m, was, 0.0)
+
+
+## (soundscape.gd, at each of your steps)
+func step(speed: float, ground: String) -> void:
+	var sky: Node = _gen().get("sky") if _gen() else null
+	heard(me.global_position, Stealth.noise(speed, crouched, ground, float(sky.rain_now) if sky else 0.0, int(me.stats.get("agility", 0))))
+
+
+# ---------------------------------------------------------------- caught
+
+## They are sure. What follows depends on what you were at, on who they are, and on whether they could tell who you are.
+func caught(n: Node3D) -> void:
+	var at := wrong
+	minds.erase(n)
+	n.remove_meta("search")
+	var known: bool = seen_by(n) >= Stealth.KNOWN
+	if at == "house" and told_out < 0.0:
+		told_out = OUT_SECONDS
+		say(n, "out")
+		n.face_towards(me.global_position)
+		return
+	if at == "house":
+		return  # (they are waiting for you to go)
+	say(n, "thief" if at == "hands" else ("fort" if at == "fort" else "body"))
+	Sfx.play(n, "guard", -30.0)
+	if known:
+		_blame(n, {"hands": -12.0, "fort": -8.0, "body": -15.0}.get(at, -8.0), {"hands": "stole_from_us", "fort": "trespass", "body": "saw_crime"}.get(at, "trespass"))
+	hands_left = 0.0
+	raise(n, me.global_position)
+
+
+## The household has had enough: you were told to go.
+func _throw_out() -> void:
+	told_out = -1.0
+	for n: Node3D in household(me.indoors) if me.indoors else []:
+		if n.is_physics_processing() and not n.knocked_out and seen_by(n) > 0.0:
+			say(n, "thief")
+			_blame(n, -5.0, "trespass")
+			raise(n, me.global_position)
+			return
+
+
+func _blame(n: Node3D, much: float, event: String) -> void:
+	n.memory.remember(event, "player", much * 2.0)
+	var law: String = me.get_node("/root/Errands").law_of(n.island)
+	if law != "":
+		me.change_reputation(law, much)
+
+
+## A shout: soldiers who hear it come to where you were; others look.
+func raise(n: Node3D, at: Vector3) -> void:
+	for o: Node3D in me.get_tree().get_nodes_in_group("npc"):
+		if o == n or o.knocked_out or not o.is_physics_processing() or o.action != "idle" or o.global_position.distance_to(n.global_position) > 38.0:
+			continue
+		if o.role == "soldier":
+			minds[o] = {"a": 0.7, "sees": 0.0, "at": at, "mode": "search", "left": SEARCH_SECONDS * 1.6}
+			o.set_meta("search", at)
+		else:
+			o.attention.look(at + Vector3.UP, 3.0)
+
+
+# ---------------------------------------------------------------- what you do from behind
+
+## Whoever stands with their back to you within reach and has no idea, or null.
+func mark() -> Node3D:
+	if not crouched or carrying:
+		return null
+	var best: Node3D = null
+	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
+		var d := n.global_position.distance_to(me.global_position)
+		if d > HAND + 0.4 or n.knocked_out or not n.is_physics_processing() or n.aboard or n.action in ["attack_player", "warn"] or (best and d > best.global_position.distance_to(me.global_position)):
+			continue
+		if (-me._model.global_basis.z).dot(me.global_position.direction_to(n.global_position)) < 0.3 or float(minds.get(n, {}).get("a", 0.0)) > 0.6 or seen_by(n) > 0.0:
+			continue
+		best = n
+	return best
+
+
+func prompt() -> String:
+	if carrying:
+		return me.tr("Put them down")
+	var n := mark()
+	if n:
+		return me.tr("Lift the purse  (attack: put to sleep)") if not _done(n) else me.tr("Attack: put to sleep")
+	if crouched and counter():
+		return me.tr("Take something from the counter")
+	return ""
+
+
+## E. True = it was for this.
+func use() -> bool:
+	if carrying:
+		put_down()
+		return true
+	var n := mark()
+	if n and not _done(n):
+		purse(n)
+		return true
+	var c := counter() if crouched else null
+	if c:
+		take_from(c)
+		return true
+	return false
+
+
+func _done(n: Node) -> bool:
+	return int(_names.get(n.id, -1)) == _world().clock.day()
+
+
+func purse(n: Node3D, roll := -1.0) -> int:
+	_names[n.id] = _world().clock.day()
+	hands_left = 1.2
+	wrong = "hands"
+	if me._rig:
+		me._rig.upper("bag", 0.0)
+	var busy: bool = n.pastime.kind == "chat" or n.pastime.at_work or n.pastime.seated
+	if not Stealth.unfelt(n.traits, busy, int(me.stats.get("agility", 0)), practice, randf() if roll < 0.0 else roll):
+		n.face_towards(me.global_position)
+		caught(n)
+		return 0
+	var got := int(n.coins * randf_range(0.3, 0.65))
+	n.coins -= got
+	me.coins += got
+	practice += 1
+	me.gain_xp("sneak")
+	me.get_node("/root/SaveGame").say(me.tr("You lifted %d coins.") % got if got > 0 else me.tr("The purse is empty."))
+	return got
+
+
+## The attack button, from behind and unseen: an arm round the neck. False = not here (then it is an ordinary blow).
+func takedown() -> bool:
+	var n := mark()
+	if n == null:
+		return false
+	hands_left = 1.6
+	wrong = "hands"
+	if me._rig:
+		me._rig.once("grab" if me._rig.body.Has("grab") else "Block_Hit", 0.7)
+	if float(n.power) > float(me.power()) * 2.2:  # too strong to hold
+		n.face_towards(me.global_position)
+		n.take_hit(maxi(int(n.health.maximum * 0.2), 1), me.global_position, 1.0, "player")
+		heard(n.global_position, 14.0, true)
+		return true
+	practice += 1
+	n._last_attacker = "someone"  # (they never saw who)
+	n.health.current = 0
+	n._knock_out()
+	n.memory.entries = n.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "hit_me" or e.about != "player")
+	n.set_meta("asleep", true)
+	me.gain_xp("sneak", 2.0)
+	heard(n.global_position, 3.2, true)
+	return true
+
+
+func pick_up(n: Node3D) -> void:
+	carrying = n
+	crouched = false
+	n.velocity = Vector3.ZERO
+	if n._rig:  # (limp at once, not still falling on your shoulder)
+		n._rig.once("Death_A", 0.06)
+
+
+func put_down() -> void:
+	if is_instance_valid(carrying):
+		carrying.global_position = me.global_position - me._model.global_basis.z * 0.9 + Vector3.UP * 0.2
+	carrying = null
+
+
+func _carry_body() -> void:
+	if carrying == null:
+		return
+	if not is_instance_valid(carrying) or not carrying.knocked_out or me.swimming or me._boat != null:
+		put_down()
+		return
+	carrying.global_position = me.global_position + Vector3.UP * 1.05 - me._model.global_basis.z * 0.12
+	carrying.rotation.y = me._model.global_rotation.y + PI / 2.0
+	carrying.velocity = Vector3.ZERO
+
+
+## A chest that isn't yours: what the household has put by (half of what they own between them).
+func chest(c: Node3D) -> int:
+	hands_left = 1.5
+	wrong = "hands"
+	var house: String = c.get_meta("house")
+	var key := "chest_" + house
+	if int(_names.get(key, -1)) == _world().clock.day():
+		me.get_node("/root/SaveGame").say(me.tr("Nothing left in it."))
+		return 0
+	_names[key] = _world().clock.day()
+	var got := 0
+	for n: Node3D in household(c.get_parent() as Node3D):
+		var part := int(n.coins * 0.5)
+		n.coins -= part
+		got += part
+		n.memory.remember("robbed_at_home", "someone", -20.0)
+	me.coins += got
+	practice += 1
+	Sfx.play(c, "door_open", -4.0, 1.3)
+	heard(c.global_position, 5.0, true)
+	if got > 0:
+		me.gain_xp("sneak", 2.0)
+	me.get_node("/root/SaveGame").say(me.tr("You took %d coins from the chest.") % got if got > 0 else me.tr("There is nothing in it."))
+	return got
+
+
+## A market counter within reach.
+func counter() -> Node3D:
+	for s: Node3D in me.get_tree().get_nodes_in_group("prop"):
+		if str(s.name).contains("Stall") and s.is_inside_tree() and s.global_position.distance_to(me.global_position) < 3.0:
+			return s if not int(_names.get(str(s.name), -1)) == _world().clock.day() else null
+	return null
+
+
+## Something small off the counter, out of the island's own stores.
+func take_from(c: Node3D) -> String:
+	hands_left = 1.2
+	wrong = "hands"
+	_names[str(c.name)] = _world().clock.day()
+	var errands: Node = me.get_node("/root/Errands")
+	var gen := _gen()
+	var region: Dictionary = errands._region_named(gen.island_on(c.global_position)) if gen else {}
+	var what: String = ["fish", "meal", "bandage", "knife"][posmod(hash([str(c.name), _world().clock.day()]), 4)]
+	me.bag[what] = int(me.bag.get(what, 0)) + 1
+	var it: Dictionary = errands.items.items[what]
+	if it.has("good") and not region.is_empty():
+		errands.Market.take(region, it.good, float(it.units))
+	elif region.has("food"):
+		region.food = maxf(float(region.food) - 1.0, 0.0)
+	practice += 1
+	me.gain_xp("sneak")
+	me.get_node("/root/SaveGame").say(me.tr("You slipped away with: %s.") % me.tr(it.name))
+	return what
+
+
+func save_state() -> Dictionary:
+	return {"practice": practice}
+
+
+func load_state(d: Variant) -> void:
+	practice = int(d.practice) if d is Dictionary and (d.get("practice") is float or d.get("practice") is int) else 0
+	minds.clear()
+	carrying = null
+	crouched = false

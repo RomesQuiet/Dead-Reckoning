@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**1.9.0-alpha (2026-12-26), branch alpha/next:** stealth, first version (ADR-012, docs/PLAYTEST_1.9.0.md). Next: the developer plays it and says what he wants of it.
+
 **1.8.0-alpha (2026-12-26), branch alpha/next:** fights have reasons and ways out (ADR-011), hitboxes as drawn, landmarks, town trades, birds (docs/reports/2026-12-26_reasons_and_places.md). 1.8.1: seen in the window and repaired; Low 720p 112-141 fps, High 1080p 65-82. Next: the developer plays it; frame rates and pictures in the window (ask first); then stealth (ask his wishes first).
 
 **1.7.0-alpha (2026-12-26), branch alpha/next:** a real sound system with our own sounds (docs/reports/2026-12-26_sound.md); water near land worked out on worker threads. Next: the developer listens and says what sounds wrong (real CC0 recordings could replace the weakest: ask before downloading); frame rates in the window; the 1.6 play-test; then stealth (ask his wishes first).

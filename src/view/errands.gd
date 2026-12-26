@@ -496,7 +496,7 @@ func on_beaten(npc: Node) -> void:
 ## Someone besides `npc` (out cold or not) saw you just now (Deeds.caught's rule: awake, active, a clear sight).
 func _seen_doing(npc: Node) -> bool:
 	for n: Node in get_tree().get_nodes_in_group("npc"):
-		if n != npc and not n.knocked_out and n.is_physics_processing() and n.sees(_player().global_position):
+		if n != npc and not n.knocked_out and n.sees_you():
 			return true
 	return false
 
@@ -1512,10 +1512,15 @@ func _downed_menu(npc: Node) -> void:
 		{"text": tr("Leave them."), "call": func() -> void: _box().close()},
 		{"text": tr("Kill them."), "call": func() -> void:
 			_box().close()
-			npc.kill()}])
+			npc.kill()},
+		{"text": tr("Carry them off."), "call": func() -> void:
+			_box().close()
+			_player().stealth.pick_up(npc)}])
 
 
 func interact(p: Node3D) -> bool:
+	if p._boat == null and p.stealth.use():  # a purse, a counter, somebody over your shoulder
+		return true
 	var down: Node3D = null if p._boat else _downed_near(p)
 	if down:
 		_downed_menu(down)
@@ -1536,7 +1541,7 @@ func interact(p: Node3D) -> bool:
 			if best.get_meta("house") == p.home:
 				open_chest()
 			else:
-				SaveGame.say(tr("Not your chest."))
+				p.stealth.chest(best)
 		"sign":
 			_sign(best)
 		"notice":
@@ -1618,6 +1623,9 @@ func prompt(p: Node3D) -> String:
 	if p._boat:
 		var does: String = p.deck_prompt()
 		return "" if does == "Leave the boat" and Naval.ship_alongside(p) != null else does  # a ship alongside has its own lines in the HUD
+	var sly: String = p.stealth.prompt()
+	if sly != "":
+		return sly
 	var down := _downed_near(p)
 	if down:
 		return tr("%s is out cold.") % down.display_name
@@ -1639,7 +1647,7 @@ func prompt(p: Node3D) -> String:
 			"bed":
 				return tr("Sleep until morning") if n.get_meta("house") == p.home else tr("Not your bed")
 			"chest":
-				return tr("Open your chest") if n.get_meta("house") == p.home else tr("Not your chest")
+				return tr("Open your chest") if n.get_meta("house") == p.home else tr("Open the chest (not yours)")
 			"sign":
 				return tr("Read the sign")
 			"notice":

@@ -353,3 +353,11 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Birds:** `birds_view.gd` + `birds.gdshader`: a flock flies in its shader, the script only decides which kind is where.
 - **Looking without the graphics card:** `docs/screenshots/2026-12-26/v180_cpu_*` were drawn by Blender on the processor from the arrays `PlaceMaker.work` returns.
 - **Look at it in the window (1.8.1):** `tests/probe_new.gd` (landmarks, a town, a shipyard, people) and `probe_fps.gd` with `PRESET=low|high WIN=1280x720 QUICK=1 POPULATION_MAX=1000000`, both through `tests/hidden.ps1`. What Blender shows two-sided can be missing in the game (culled faces): `lathe` closes both ends when it is turned, `tube` carries its frame along. Things on a slope: `places_view._lay`.
+
+## Stealth (1.9.0-alpha, 2026-12-26; ADR-012)
+- Rules `src/sim/stealth.gd` (pure: sight, light, noise, alert, unfelt), the rest `src/view/stealth.gd` = `player.stealth` (crouched, light, wrong, minds, mark(), purse(), takedown(), pick_up(), chest(), take_from()), the eye `stealth_hud.gd`, words `data/stealth.json`. Key C (pad Back).
+- **"Did anybody see that?" = `errands._seen_doing(npc)` or `character.sees_you()`** (eyes in front, light, grass, walls). `sees(point)` still means "a clear line to that spot within 25 m", whatever way they face.
+- Only wrong things raise suspicion (`_what_wrong`: house, fort, hands, body); a new crime sets `hands_left` and `wrong = "hands"`. A noise of yours: `stealth.heard(place, metres, odd)`.
+- Searching people have meta `search` (a place) and the action "search". Tests that need a witness must turn them towards you.
+- `tools/parse.sh` does not catch errors in scripts that only the player loads: run one test after touching player.gd.
+- The crowd: somebody out of the camera's view tells their body what to do 15 times a second, stepping round others is worked out 20 times a second (`character.BRISK`; 17% of the crowd's cost, measured in turns).

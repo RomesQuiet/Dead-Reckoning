@@ -16,6 +16,8 @@ func _enter_tree() -> void:
 	_add_key_action("jump", KEY_SPACE)
 	_add_key_action("sprint", KEY_SHIFT)
 	_add_key_action("interact", KEY_E)
+	_add_key_action("crouch", KEY_C)  # stealth (ADR-012)
+	_add_button_action("crouch", JOY_BUTTON_BACK)
 	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
 	_add_key_action("attack", KEY_F)
 	_add_mouse_action("dodge", MOUSE_BUTTON_RIGHT)

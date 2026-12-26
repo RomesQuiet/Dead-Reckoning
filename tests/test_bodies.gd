@@ -87,6 +87,7 @@ func run() -> void:
 	player.global_position = spot + Vector3(1.2, 0.2, 0)
 	other.take_hit(100000, spot + Vector3.RIGHT, 0.0)
 	await wait(2)
+	mira.look_at(Vector3(player.global_position.x, mira.global_position.y, player.global_position.z))  # (eyes are in front: ADR-012)
 	other.kill()
 	check(mira.memory.has("saw_me_kill"), "who sees you do it remembers")
 	other.take_away()

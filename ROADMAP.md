@@ -276,4 +276,4 @@ Built: ADR-009 (yards, materials, fleets, purses, treasury, finite people, ruins
 Later: a way into the wings of houses; other buildings where things are made (smithy, sawmill) drawing on the same stores; towns that burn; the player owning a yard.
 
 ## Stealth (developer, 2026-12-26: "after we will work on stealth")
-- Next. Not planned yet: ask the developer what they want first. Already there to build on: who sees whom (`character.sees`), witnesses and word that travels, `attention.gd` (looks, startles, alarm), night and lamps.
+- 🔶 First version built in 1.9.0-alpha (ADR-012), waits for the play-test. Done when the developer has lifted a purse, emptied a chest at night and got away from a fort unseen, and says it feels fair. Next: what he wishes for after playing; disguises, locks, dogs, luring.

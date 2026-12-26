@@ -272,7 +272,10 @@ func _steps(me: Node3D, gen: Node, delta: float) -> void:
 		if s[1] < stride:
 			continue
 		s[1] = 0.0
-		Sfx.play(at, "step_" + ground_under(w, gen), clampf(fast * 1.2 - 3.0, -3.0, 4.0) + (0.0 if w == me else -3.0), lerpf(0.94, 1.06, float(posmod(hash(str(w.name)), 100)) / 100.0))
+		var ground := ground_under(w, gen)
+		if w == me:
+			me.stealth.step(fast, ground)  # (they have ears: ADR-012)
+		Sfx.play(at, "step_" + ground, clampf(fast * 1.2 - 3.0, -3.0, 4.0) + (0.0 if w == me else -3.0) - (9.0 if w == me and me.stealth.crouched else 0.0), lerpf(0.94, 1.06, float(posmod(hash(str(w.name)), 100)) / 100.0))
 
 
 ## What somebody walks on: wood, stone, water, sand, grass or dirt.

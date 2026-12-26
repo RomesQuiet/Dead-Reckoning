@@ -356,6 +356,8 @@ func _physics_process(delta: float) -> void:
 
 ## Twice a second: what is going on, and what to do about it.
 func _think() -> void:
+	var eye := get_viewport().get_camera_3d()
+	_unseen = eye != null and not eye.is_position_in_frustum(global_position + Vector3.UP * 0.9) and not eye.is_position_in_frustum(global_position + Vector3.UP * 1.7)
 	_far = Settings.people_distance()  # (Settings "people_distance": how far people are drawn and animated)
 	_update_routine()
 	_share_rumors()
@@ -391,6 +393,8 @@ func _think() -> void:
 			chosen = "fight_foe"
 		elif is_instance_valid(fright) and not fright.get("knocked_out"):
 			chosen = "flee"
+	if has_meta("search") and chosen in ["idle", "approach", "watch", "seek_talk"]:  # (they heard or saw something: stealth.gd)
+		chosen = "search"
 	if chosen in ["attack_player", "block"]:  # first they say what it is about (src/view/quarrels.gd)
 		var first := Quarrels.before(self, d)
 		if first != "":
@@ -482,12 +486,17 @@ func neighbours(reach: float) -> Array:
 
 
 ## Round whoever is in the way instead of into them: on the side they are not on, else on the right.
+var _push := 0.0  ## to the right (or left) of where they were going, as last worked out
+
+
 func _around(move: Vector3) -> Vector3:
 	var speed := move.length()
 	if speed < 0.2:
 		return move
 	var dir := move / speed
 	var right := dir.cross(Vector3.UP)
+	if BRISK and (Engine.get_physics_frames() + get_index()) % 3 != 0:  # (twenty times a second is soon enough to step round somebody)
+		return move if _push == 0.0 else (dir + right * clampf(_push * 1.25, -1.1, 1.1)).normalized() * speed
 	var push := 0.0
 	var people := neighbours(2.4)
 	var me := _player()
@@ -504,12 +513,15 @@ func _around(move: Vector3) -> Vector3:
 		var need := 0.92 - absf(off)
 		if need > 0.0:
 			push += (-signf(off) if absf(off) > 0.06 else 1.0) * need * (1.0 - ahead / 2.8)
+	_push = push
 	if push == 0.0:
 		return move
 	return (dir + right * clampf(push * 1.25, -1.1, 1.1)).normalized() * speed
 
 
 var _still_yaw := INF
+var _unseen := false  ## out of the camera's view, as of the last think
+static var BRISK := true  ## (tests/probe_crowd.gd switches it off to compare)
 
 
 func _animate() -> void:
@@ -521,6 +533,9 @@ func _animate() -> void:
 	# Standing quietly, some way from you, nothing here changes: told to the body 15 times a second instead of 60.
 	if not far and d > 6.0 and action == "idle" and _model.visible and velocity == Vector3.ZERO and rotation.y == _still_yaw and not swimming and not knocked_out \
 			and (Engine.get_physics_frames() + get_index()) % 4 != 0:
+		return
+	# Behind your back (asked twice a second), 6 m off or more, about their day: the same, they walk on by themselves.
+	if not far and BRISK and _unseen and d > 6.0 and action == "idle" and _model.visible and not swimming and not knocked_out and (Engine.get_physics_frames() + get_index()) % 4 != 0:
 		return
 	_still_yaw = rotation.y
 	_rig.awake(not far)  # nobody sees it: don't pose the skeleton
@@ -1227,6 +1242,15 @@ func sees(where: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
+## Do they see YOU, and well enough to know it is you (ADR-012: eyes in front, light, grass)? For "did anybody see that?".
+func sees_you() -> bool:
+	var me := _player()
+	return me != null and me.get("stealth") != null and is_physics_processing() and me.stealth.seen_by(self) >= Stealth.KNOWN
+
+
+const Stealth := preload("res://src/sim/stealth.gd")
+
+
 ## Rumors: characters standing close tell each other strong first-hand memories about the player.
 ## The listener remembers "heard_<event>" at half weight, once. Rumors of rumors don't spread.
 ## shortcut: checks every character pair each think; fine for a few dozen, move into the Living sim at M2.3.
@@ -1558,6 +1582,11 @@ func _act() -> Vector3:
 					way = away
 				_face(way)
 				return way * speed * 1.3
+		"search":  # to where they last made you out, and a look round there
+			var spot: Vector3 = get_meta("search", global_position)
+			if _flat(spot - global_position).length() > 1.8:
+				_face(_flat(spot - global_position))
+				return _toward(spot) * speed * 0.55
 		"warn":  # up to you, and wait for an answer (quarrels.gd)
 			_face(to_player)
 			if to_player.length() > 2.8:
@@ -2024,7 +2053,7 @@ func kill(by: String = "player") -> void:
 	_knowers = []
 	var factions := {}
 	for other: Node in get_tree().get_nodes_in_group("npc"):
-		if by == "player" and other != self and other.is_physics_processing() and other.sees(global_position) and other.sees(player.global_position):  # (a shot from out of sight: they see them fall, not who)
+		if by == "player" and other != self and other.is_physics_processing() and other.sees(global_position) and other.sees_you():  # (a shot from out of sight: they see them fall, not who)
 			other.memory.remember("saw_me_kill", "player", -60.0)
 			_knowers.append(other)
 			if other.faction != "":

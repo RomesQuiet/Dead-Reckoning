@@ -112,6 +112,7 @@ var _dodge_cooldown_left: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
 var _rig: Rig  ## null if the model file is missing (then the capsule shows)
 var climb: RefCounted = preload("res://src/view/player/climbing.gd").new(self)  ## walls, cliffs, ship sides
+var stealth: RefCounted = preload("res://src/view/stealth.gd").new(self)  ## crouching, who sees you, purses, sleepers (ADR-012)
 var land_gun: RefCounted = preload("res://src/view/player/land_gun.gd").new(self)  ## a cannon ashore you're at
 var coins: int = 0
 const Progression := preload("res://src/sim/progression.gd")
@@ -673,6 +674,7 @@ func _physics_process(delta: float) -> void:
 	for wish: String in _wishes:
 		_wishes[wish] = maxf(_wishes[wish] - delta, 0.0)
 	fight.tick(delta)
+	stealth.tick(delta)
 	_update_guard(delta)
 	if _heavy_left > 0.0:
 		_heavy_left -= delta
@@ -710,8 +712,11 @@ func _physics_process(delta: float) -> void:
 			elif swimming:
 				_kick_left = 0.45  # a kick up out of the water (onto a shore or a ledge)
 				swimming = false
-	if stunned_left <= 0.0 and not blocking and not swimming:  # no fighting while you swim
-		if _pressed("attack", (reload_left if held().get("kind") == "gun" else _punch_cooldown_left) <= 0.0):
+	if stunned_left <= 0.0 and not blocking and not swimming and stealth.carrying == null:  # no fighting while you swim, or with somebody over your shoulder
+		if stealth.crouched and Input.is_action_just_pressed("attack") and stealth.takedown():
+			_wishes.erase("attack")
+			_punch_cooldown_left = 0.8
+		elif _pressed("attack", (reload_left if held().get("kind") == "gun" else _punch_cooldown_left) <= 0.0):
 			if held().get("kind") == "gun":
 				_try_shoot(held())
 			else:
@@ -755,7 +760,7 @@ func _physics_process(delta: float) -> void:
 			var n := get_floor_normal()
 			slope_factor = Slope.factor(n, direction)
 			sprint = sprint and Slope.can_sprint(n, direction)
-		var speed := (sprint_speed if sprint else walk_speed) * slope_factor
+		var speed: float = (sprint_speed if sprint and stealth.carrying == null else walk_speed) * slope_factor * stealth.speed_mult()
 		if swimming:
 			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:
@@ -959,8 +964,8 @@ func _animate(delta: float) -> void:
 	var kind := str(held().get("kind", ""))
 	var tense := _attack_recent_left > 0.0 or blocking or not get_tree().get_nodes_in_group("enemy").is_empty()
 	_breathless = clampf(_breathless + ((0.22 if speed > walk_speed + 1.0 else -0.12) + (0.5 if _attack_recent_left > 0.0 else 0.0)) * delta, 0.0, 1.0)
-	_rig.manner("", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind * (0.0 if indoors else 0.7))
-	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else "")
+	_rig.manner("crouch_walk" if stealth.crouched else "", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind * (0.0 if indoors else 0.7))
+	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else ("walk_carry" if stealth.carrying else ""))
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
 	elif not is_on_floor() and (_leapt or _air > 0.18):  # (a blow that lifts you a hand's breadth is no jump)
@@ -970,7 +975,7 @@ func _animate(delta: float) -> void:
 			Happenings.tell("fall", global_position)
 		if not _grounded and _fall > 11.0 and speed < 1.5:  # (a jump's landing is in the knees: Motion.cs Weight; this is a real drop)
 			_rig.once("Jump_Land", 0.7)
-		_rig.loop("Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
+		_rig.loop("Crouch_Idle" if stealth.crouched and speed < 0.25 else "Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
 	_grounded = is_on_floor() or swimming
 	_leapt = _leapt and not (_grounded and velocity.y <= 0.0)
 	_air = 0.0 if _grounded else _air + delta
@@ -1743,7 +1748,7 @@ func save_state() -> Dictionary:
 		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "found_places": found_places.duplicate(true),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true),
 		"ship_class": ship_class, "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
@@ -1888,6 +1893,7 @@ func load_state(data: Dictionary) -> void:
 				prices_seen[isl] = {"day": int(Save.number(e.get("day"), 0.0)), "goods": g}
 	hunted_at = Save.number(data.get("hunted_at"), -1.0)
 	forts = data.forts.duplicate(true) if data.get("forts") is Dictionary else {}
+	stealth.load_state(data.get("stealth"))
 	places = data.places.filter(func(k: Variant) -> bool: return k is String) if data.get("places") is Array else []
 	found_places = data.found_places.filter(func(k: Variant) -> bool: return k is Array and k.size() == 3 and k[0] is String and k[1] is float and k[2] is float) if data.get("found_places") is Array else []
 	if data.get("bribed") is Dictionary:
