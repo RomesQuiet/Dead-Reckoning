@@ -26,6 +26,7 @@ var _gull := 6.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Sfx.channels()
+	Sfx.warm()
 	for list: Array in TRACKS.values():
 		for file: String in list:
 			ResourceLoader.load_threaded_request(DIR + "music/" + file)

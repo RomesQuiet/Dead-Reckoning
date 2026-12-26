@@ -59,8 +59,20 @@ static func channels() -> void:
 
 static func sound(path: String) -> AudioStream:
 	if not _kept.has(path):
-		_kept[path] = load(path)
+		_kept[path] = ResourceLoader.load_threaded_get(path) if _asked.has(path) else load(path)
 	return _kept[path]
+
+
+static var _asked := {}
+
+
+## Reads every sound in the background (4 MB), so that no first creak of a door costs a frame.
+static func warm() -> void:
+	for f: String in FAMILIES:
+		for k in int(FAMILIES[f][0]):
+			var path := MADE + (f + ".ogg" if int(FAMILIES[f][0]) == 1 else "%s_%d.ogg" % [f, k + 1])
+			if not _asked.has(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_asked[path] = true
 
 
 static func take(family: String) -> String:
