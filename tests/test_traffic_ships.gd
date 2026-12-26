@@ -129,7 +129,7 @@ func run() -> void:
 	sea._nodes[a.id].free()
 	sea._nodes[b.id].global_position = player.global_position + Vector3(90000, 0, 0)  # far away: the next check lets it go
 	sea._check_left = 0.0
-	sea._physics_process(0.016)
+	sea._physics_process(0.5)  # (a whole round: each ship is looked at twice a second)
 	check(sea._gone.has(a.id) and not sea._nodes.has(a.id), "a sunk ship is struck off the list")
 	check(not sea._nodes.has(b.id), "and the ship after it is still looked after")
 

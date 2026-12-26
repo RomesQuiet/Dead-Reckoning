@@ -706,6 +706,19 @@ func _exit_tree() -> void:
 func _ring_pick(center: Vector2) -> Array:
 	if center.distance_to(_rings_settled_at) < RING_RESCAN:
 		return []
+	# The list of what is missing is made once for a place, nearest ring and tile first, and worked off (it was looked for
+	# anew every frame while tiles were coming in: hundreds of squares each time).
+	if center.distance_to(_ring_list_at) < RING_RESCAN and ring_scale == _ring_list_scale:
+		while not _ring_list.is_empty():
+			var t: Array = _ring_list.pop_back()
+			var k: Vector2i = t[1]
+			if not (_tiles[t[0]].has(k) or _tiles_empty[t[0]].has(k) or _ring_busy.has(Vector3i(t[0], k.x, k.y))):
+				return [t[0], k]
+		_rings_settled_at = _ring_list_at  # every ring is full round there
+		return []
+	_ring_list.clear()
+	_ring_list_at = center
+	_ring_list_scale = ring_scale
 	for r in RINGS.size():
 		var ring: Dictionary = RINGS[r]
 		for key: Vector2i in _tiles[r].keys():
@@ -717,21 +730,21 @@ func _ring_pick(center: Vector2) -> Array:
 		var size: float = ring.size
 		var span := int(ceil(float(ring.load) * ring_scale / size))
 		var c := Vector2i(floori(center.x / size), floori(center.y / size))
-		var best := INF
-		var best_key := Vector2i.ZERO
 		for dx in range(-span, span + 1):
 			for dz in range(-span, span + 1):
 				var key := c + Vector2i(dx, dz)
 				if _tiles[r].has(key) or _tiles_empty[r].has(key) or _ring_busy.has(Vector3i(r, key.x, key.y)):
 					continue
 				var d := _tile_center(ring, key).distance_to(center)
-				if d <= float(ring.load) * ring_scale and d < best:
-					best = d
-					best_key = key
-		if best < INF:
-			return [r, best_key]
-	_rings_settled_at = center  # every ring is full round here
-	return []
+				if d <= float(ring.load) * ring_scale:
+					_ring_list.append([r, key, r * 1e6 + d])
+	_ring_list.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2])  # (taken from the end)
+	return _ring_pick(center)
+
+
+var _ring_list: Array = []  ## [ring, tile, order], the next one last
+var _ring_list_at := Vector2(INF, INF)
+var _ring_list_scale := 0.0
 
 
 func _tile_center(ring: Dictionary, key: Vector2i) -> Vector2:
@@ -911,6 +924,9 @@ var _far_task := -1
 var _far_job := {}
 
 
+var _far_asked := Vector2(INF, INF)
+
+
 func _far_step(here: Vector2) -> void:
 	if _far_task != -1:
 		if not WorkerThreadPool.is_task_completed(_far_task):
@@ -918,6 +934,8 @@ func _far_step(here: Vector2) -> void:
 		WorkerThreadPool.wait_for_task_completion(_far_task)
 		_far_task = -1
 		_far_place(_far_job)
+	if here.distance_squared_to(_far_asked) < 400.0 or _far_done.size() >= terrain.islands.size():
+		return  # (nothing new has come near since)
 	var best := -1
 	var best_d := FAR_VIEW
 	for i in terrain.islands.size():
@@ -932,6 +950,8 @@ func _far_step(here: Vector2) -> void:
 		_far_done[best] = true
 		_far_job = {"i": best}
 		_far_task = WorkerThreadPool.add_task(_far_work.bind(_far_job), false, "island far view")
+	else:
+		_far_asked = here
 
 
 ## Tests and probes: every island's far view now, on this thread.

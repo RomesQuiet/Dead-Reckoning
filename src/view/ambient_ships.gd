@@ -32,12 +32,17 @@ func _physics_process(delta: float) -> void:
 	var now: float = get_node("/root/World").clock.minutes
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	_check_left -= delta
-	var recheck := _check_left <= 0.0
-	if recheck:
+	if _check_left <= 0.0:
 		_check_left = 0.5
 		var settings := get_node_or_null("/root/Settings")
 		_scale = settings.view_scale() if settings else 1.0  # Settings "view_distance"
-	for t: Dictionary in _all:
+	# Every ship twice a second, a few of them each step: all at once was a hitch of several ms.
+	_turn += float(_all.size()) * minf(delta / 0.5, 1.0)
+	var many := mini(int(_turn), _all.size())
+	_turn -= many
+	for k in many:
+		_next = (_next + 1) % _all.size()
+		var t: Dictionary = _all[_next]
 		if _gone.has(t.id):
 			continue
 		var was: Variant = _nodes.get(t.id)  # (untyped: a freed ship can't go into a typed variable, that was an error a frame)
@@ -46,20 +51,22 @@ func _physics_process(delta: float) -> void:
 			_nodes.erase(t.id)
 			continue
 		var node: Node3D = was
-		if not recheck:
-			continue  # (where each ship is only matters at the twice-a-second check: hundreds of them)
 		var pos: Vector2 = Traffic.where(t, now, islands).pos if node == null else Vector2(node.global_position.x, node.global_position.z)
 		var d: float = pos.distance_to(here)
 		if node == null:
-			if recheck and d < DRAW * _scale + 800.0 and t.kind == "lane" and not t.has("route"):
+			if d < DRAW * _scale + 800.0 and t.kind == "lane" and not t.has("route"):
 				var gen := get_parent()
 				if not Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").weather_for(now)):
 					continue  # (its way is being worked out: it appears at a later check)
-			if recheck and d < DRAW * _scale:
+			if d < DRAW * _scale:
 				_nodes[t.id] = _spawn(t)
-		elif recheck and d > GONE * _scale and not _busy(node):
+		elif d > GONE * _scale and not _busy(node):
 			node.queue_free()
 			_nodes.erase(t.id)
+
+
+var _turn := 0.0
+var _next := 0
 
 
 ## Held by a boarding or a fight: it must not vanish just because you drifted away.
