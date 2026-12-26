@@ -510,7 +510,7 @@ func _process(_delta: float) -> void:
 	if _arrival_left > 0.0:
 		_arrival_left -= _delta
 		var near := _missing(here)
-		if near.is_empty() or near[0][0] > ARRIVED:  # the ground is here: now its people (one a frame, world_gen.gd)
+		if (near.is_empty() or near[0][0] > ARRIVED) and get_parent().props_ready(here.x, here.y):  # the ground is here: now its people (one a frame, world_gen.gd)
 			if _arrival_left > PEOPLE_IN:
 				_arrival_left = PEOPLE_IN
 				get_parent()._check_left = 0.0

@@ -245,22 +245,30 @@ func build_seed(seed: int) -> void:
 
 ## Towns are built round you, not everywhere (2026-12-06 performance pass): a city world had 13,500 buildings =
 ## 220k nodes = 1 GB of RAM. Props sit in PROP_CELL-metre cells; cells within PROPS_LOAD of you are built (nearest
-## first, PROPS_PER_FRAME a frame; your own cell at once), cells beyond PROPS_UNLOAD are freed. The builder is
+## first, a few ms a frame; your own cell at once), cells beyond PROPS_UNLOAD are freed. The builder is
 ## deterministic (no randomness), so a cell built again is the same as before. ALWAYS_BUILT types stay everywhere.
 const PROP_CELL := 128.0
 const PROPS_LOAD := 420.0
 const PROPS_UNLOAD := 600.0
-const PROPS_PER_FRAME := 30
+const PROPS_MS := 3.0  ## milliseconds a frame for building and taking away (it was 30 a frame, whatever they cost: 0.4 s freezes on the way into a town)
+const PROPS_MS_COVERED := 40.0  ## ...behind the arrival screen
+const ALL_AT_ONCE := 1000  ## a budget this big (tests, probes) builds everything near in this call
 const PROPS_RESCAN := 8.0  ## metres you move before the cells are looked through again
 const ALWAYS_BUILT := ["dock", "shipyard", "board", "island"]
 var _prop_cells := {}  ## Vector2i -> [prop dicts]
 var _built_cells := {}  ## Vector2i -> [nodes]
 var _building: Array = []  ## [cell, next prop index]: the cell being built a few props a frame
 var _props_settled_at := Vector2(INF, INF)
+var _walls_task := -1  ## the walls of the houses in _building, worked out on worker threads
+var _leaving: Array = []  ## houses behind you, taken away a few at a time
 
 
 ## Sorts props into cells; returns the ones built everywhere.
 func _index_props(props: Array) -> Array:
+	_walls_done()
+	if _half:
+		_half.free()
+		_half = null
 	_prop_cells = {}
 	_built_cells = {}
 	_building = []
@@ -281,28 +289,89 @@ func _index_props(props: Array) -> Array:
 
 ## Builds props as children (not drawn beyond PROP_RANGE, like before) and returns their nodes.
 func _build_props(props: Array) -> Array:
+	return _place_props(_make_props(props))
+
+
+func _make_props(props: Array) -> Node3D:
 	var aside := Node3D.new()  # built and merged out of the scene, then moved in whole (island_builder.into)
 	into = aside
+	rooms_later = true
 	build(props)
+	rooms_later = false
 	into = null
+	return aside
+
+
+func _place_props(aside: Node3D) -> Array:
 	var made: Array = []
 	for n: Node in aside.get_children():
 		merge_boxes(n)
 		aside.remove_child(n)
 		add_child(n)
 		made.append(n)
-		for m: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
-			var small := m is MeshInstance3D and m.material_override != SkyView.glass() and m.material_override != SkyView.window_glow() and (m.global_transform * m.get_aabb()).get_longest_axis_size() < SMALL_PROP
-			var parent := str(m.get_parent().name)
-			var indoors := parent.begins_with("Bed") or parent.begins_with("Chest") or parent.begins_with("Inside")
-			m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else LANDMARK_RANGE if str(n.name).begins_with("Marine") else DETAIL_RANGE if m.has_meta("fine") else PROP_RANGE
-			if small or indoors:
-				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
+		_set_ranges(n, str(n.name).begins_with("Marine"))
 		if n.has_meta("half"):  # a house: one plain box + roof casts its shadow, not its dozens of pieces (2026-12-14)
 			_shadow_proxy(n)
 			FarHouse.ask(n, _arrays)
+		if n.has_meta("room"):
+			_bare.append(n)
 	aside.free()
 	return made
+
+
+var _half: Node3D = null  ## a prop built and not yet put in its place (a house is spread over two frames)
+var _bare: Array = []  ## houses whose room isn't furnished yet
+var _bare_wait := 0
+
+
+## Rooms are furnished when you come within FURNISH of them, one a frame (they are only drawn from INDOOR_RANGE, 30 m):
+## the towns round you were full of tables nobody could see. `all`: every one of them, now.
+const FURNISH := 60.0
+func _furnish(center: Vector2, all := false) -> void:
+	_bare_wait -= 1
+	if _bare.is_empty() or (_bare_wait > 0 and not all):
+		return
+	var best := -1
+	var best_d := FURNISH * FURNISH
+	for i in range(_bare.size() - 1, -1, -1):
+		var h: Variant = _bare[i]  # (untyped: it may have been taken away)
+		if not is_instance_valid(h):
+			_bare.remove_at(i)
+			best -= 1
+			continue
+		if all:
+			_furnish_one(h)
+			continue
+		var d := Vector2(h.global_position.x, h.global_position.z).distance_squared_to(center)
+		if d < best_d:
+			best_d = d
+			best = i
+	if all:
+		_bare.clear()
+	elif best >= 0:
+		_furnish_one(_bare[best])
+		_bare.remove_at(best)
+	else:
+		_bare_wait = 15
+
+
+func _furnish_one(house: Node3D) -> void:
+	(house.get_meta("room") as Callable).call()
+	house.remove_meta("room")
+	var room := house.get_node("Inside")
+	merge_boxes(room)
+	_set_ranges(room, false)
+
+
+## From how far each piece is drawn, and whether it casts a shadow.
+func _set_ranges(n: Node, landmark: bool) -> void:
+	for m: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):  # street signs' labels too
+		var small := m is MeshInstance3D and m.material_override != SkyView.glass() and m.material_override != SkyView.window_glow() and (m.global_transform * m.get_aabb()).get_longest_axis_size() < SMALL_PROP
+		var parent := str(m.get_parent().name)
+		var indoors := parent.begins_with("Bed") or parent.begins_with("Chest") or parent.begins_with("Inside")
+		m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else LANDMARK_RANGE if landmark else DETAIL_RANGE if m.has_meta("fine") else PROP_RANGE
+		if small or indoors:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
 
 
 ## True when the buildings round this point are in place (or there are none): people wait for them, like for ground.
@@ -325,20 +394,46 @@ func prop_cells_built() -> int:
 	return _built_cells.size()
 
 
-## Builds/frees town cells round `center`. `budget` props this call (tests pass a big one to build everything near).
+func _exit_tree() -> void:
+	_walls_done()
+	if _half:
+		_half.free()
+		_half = null
+
+
+## Waits for the walls being worked out (normally they are ready long before).
+func _walls_done() -> void:
+	if _walls_task >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_walls_task)
+	_walls_task = -1
+
+
+## Builds/frees town cells round `center`, for PROPS_MS of this frame (`budget` >= ALL_AT_ONCE: everything near, now).
 func stream_props(center: Vector2, budget: int) -> void:
+	var began := Time.get_ticks_usec()
+	var most := (PROPS_MS_COVERED if terrain and terrain._arrival_left > 0.0 else PROPS_MS) * 1000.0
+	while not _leaving.is_empty() and (budget >= ALL_AT_ONCE or Time.get_ticks_usec() - began < most * 0.5):
+		var n: Variant = _leaving.pop_back()
+		if is_instance_valid(n):
+			remove_child(n)
+			n.free()
+	while _stream_cell(center, budget >= ALL_AT_ONCE, began + int(most)):
+		pass
+	_furnish(center, budget >= ALL_AT_ONCE)
+
+
+## One cell's turn: chooses the nearest one missing, or goes on with the one begun. True = go on with the next.
+func _stream_cell(center: Vector2, at_once: bool, until: int) -> bool:
 	var mine := Vector2i(floori(center.x / PROP_CELL), floori(center.y / PROP_CELL))
-	if _prop_cells.has(mine) and not _built_cells.has(mine):
-		budget = maxi(budget, _prop_cells[mine].size())  # never stand in a town that isn't there
+	at_once = at_once or (_prop_cells.has(mine) and (not _built_cells.has(mine) or (not _building.is_empty() and _building[0] == mine)))  # never stand in a town that isn't there
 	if _building.is_empty() and center.distance_to(_props_settled_at) < PROPS_RESCAN:
-		return
+		return false
 	if _building.is_empty():
 		for key: Vector2i in _built_cells.keys():
 			if _cell_center(key).distance_to(center) > PROPS_UNLOAD:
 				for n: Variant in _built_cells[key]:
 					if is_instance_valid(n):
-						remove_child(n)
-						n.queue_free()
+						_leaving.append(n)
 				_built_cells.erase(key)
 		var best := INF
 		var best_key := Vector2i.ZERO
@@ -354,24 +449,31 @@ func stream_props(center: Vector2, budget: int) -> void:
 					best_key = key
 		if best == INF:
 			_props_settled_at = center
-			return
+			return false
 		_built_cells[best_key] = []
 		_building = [best_key, 0]
-	while budget > 0 and not _building.is_empty():
-		var key: Vector2i = _building[0]
-		var list: Array = _prop_cells[key]
-		var from: int = _building[1]
-		var to := mini(from + budget, list.size())
-		_built_cells[key].append_array(_build_props(list.slice(from, to)))
-		budget -= to - from
-		if to >= list.size():
-			_building = []
-			if budget > 0:
-				_props_settled_at = Vector2(INF, INF)
-				stream_props(center, budget)  # the next cell, with what's left of this frame's budget
-				return
-		else:
-			_building[1] = to
+		var houses: Array = _prop_cells[best_key].filter(func(p: Dictionary) -> bool: return p.type == "house")
+		if not houses.is_empty():
+			var work := func(i: int) -> void: walls_ahead(houses[i])
+			_walls_task = WorkerThreadPool.add_group_task(work, houses.size(), 3, true, "walls of a town")  # (before the distant hills, which are low priority)
+	if _walls_task >= 0 and not at_once and not WorkerThreadPool.is_group_task_completed(_walls_task):
+		return false
+	_walls_done()
+	var key: Vector2i = _building[0]
+	var list: Array = _prop_cells[key]
+	while _building[1] < list.size():
+		if not at_once and Time.get_ticks_usec() > until:
+			return false
+		if _half == null:
+			_half = _make_props([list[_building[1]]])
+			if not at_once and Time.get_ticks_usec() > until:
+				return false
+		_built_cells[key].append_array(_place_props(_half))
+		_half = null
+		_building[1] += 1
+	_building = []
+	_props_settled_at = Vector2(INF, INF)
+	return at_once or Time.get_ticks_usec() < until
 
 
 func _cell_center(key: Vector2i) -> Vector2:
@@ -933,7 +1035,7 @@ func _process(delta: float) -> void:
 		return
 	_follow(player.global_position)
 	_sea(player.global_position, delta)
-	stream_props(Vector2(player.global_position.x, player.global_position.z), PROPS_PER_FRAME)
+	stream_props(Vector2(player.global_position.x, player.global_position.z), 0)
 	FarHouse.tick()
 	_word_left -= delta
 	if _word_left <= 0.0:

@@ -49,21 +49,30 @@ static func build(who: Node3D, kind: String, at: Vector3, yaw: float) -> Node3D:
 static func _heap(root: Node3D, what: String, at: Vector3, half: Vector2, n: int, scale: float) -> void:
 	if n <= 0 or Props.mesh(what) == null:
 		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = Props.mesh(what)
-	mm.instance_count = n
-	var r := RandomNumberGenerator.new()
-	r.seed = hash([what, n, at])
-	for i in n:
-		var x := r.randf_range(-1.0, 1.0)
-		var z := r.randf_range(-1.0, 1.0)
-		var b := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU)).scaled(Vector3.ONE * scale * r.randf_range(0.85, 1.12))
-		mm.set_instance_transform(i, Transform3D(b, at + Vector3(x * half.x, (1.0 - maxf(absf(x), absf(z))) * 0.09 + r.randf() * 0.02, z * half.y)))
+	# (eight ways to pile them, shared by all: each basket of each stall was piled anew)
+	var way := posmod(hash([root.name, at]), 8)
+	var key := "%s%d_%.2f_%.2f_%.2f_%d" % [what, n, half.x, half.y, scale, way]
+	if not _heaps.has(key):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Props.mesh(what)
+		mm.instance_count = n
+		var r := RandomNumberGenerator.new()
+		r.seed = hash([what, n, way])
+		for i in n:
+			var x := r.randf_range(-1.0, 1.0)
+			var z := r.randf_range(-1.0, 1.0)
+			var b := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU)).scaled(Vector3.ONE * scale * r.randf_range(0.85, 1.12))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(x * half.x, (1.0 - maxf(absf(x), absf(z))) * 0.09 + r.randf() * 0.02, z * half.y)))
+		_heaps[key] = mm
 	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
+	mi.multimesh = _heaps[key]
+	mi.position = at
 	mi.visibility_range_end = 45.0
 	root.add_child(mi)
+
+
+static var _heaps := {}
 
 
 ## A smith's anvil, made here: waist, face and horn.

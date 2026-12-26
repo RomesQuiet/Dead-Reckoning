@@ -108,6 +108,20 @@ static func _make_noise() -> ImageTexture:
 
 ## A subdivided sheet hanging down from its origin, flat in x/y.
 static func sheet(width: float, drop: float, color: Color, taper: float = 1.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.material_override = plain(HANG, color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var key := "%.3f_%.3f_%.3f" % [width, drop, taper]
+	if not _sheets.has(key):
+		_sheets[key] = _sew(width, drop, taper)
+	mi.mesh = _sheets[key]
+	return mi
+
+
+static var _sheets := {}  ## one mesh per size: each stall sewed its seven flaps anew
+
+
+static func _sew(width: float, drop: float, taper: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const COLS := 12
@@ -122,8 +136,4 @@ static func sheet(width: float, drop: float, color: Color, taper: float = 1.0) -
 		for j in ROWS:
 			for c: Array in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]:
 				point.call(c[0], c[1])
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = plain(HANG, color)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+	return st.commit()

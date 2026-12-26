@@ -127,6 +127,7 @@ func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
 			Assets.place(body, "deco_house", hash([house_name, side, 1]), Vector3(side * (half.x + 0.8), 0.0, half.z - 0.8), float(posmod(hash([house_name, side, 2]), 360)) * 0.0174)
 
 
+var rooms_later := false  ## leave rooms bare for now: meta "room" on the house furnishes it
 var ruins := {}  ## {house name: island index}: shot to pieces (ADR-009; saved with the world order)
 
 
@@ -258,7 +259,12 @@ func _house(p: Dictionary) -> void:
 		_box(top, Vector3(size.x - 0.12, 0.2, size.z - 0.12), Vector3(0, size.y - 0.1, 0), "#7a5a3a", false, "Floor")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
 		body.set_meta("half", half)
 		_furniture(body, half)
-		SiteStyle.interior(self, body, half, String(p.get("name", "House")), ground_panes, String(p.get("kind", "")))
+		var room_name := String(p.get("name", "House"))
+		var room_kind := String(p.get("kind", ""))
+		if rooms_later:  # furnished when you come near (world_gen._furnish)
+			body.set_meta("room", func() -> void: SiteStyle.interior(self, body, half, room_name, ground_panes, room_kind))
+		else:
+			SiteStyle.interior(self, body, half, room_name, ground_panes, room_kind)
 		if p.get("for_sale", false):
 			var sign := _thing(body, "sign", Vector3(DOOR.x / 2.0 + 0.9, 0, half.z + 0.8), Vector3(0.9, 0.6, 0.1), "#d8c08a")
 			sign.set_meta("island", p.get("island", ""))
@@ -747,7 +753,7 @@ func merge_boxes(node: Node) -> void:
 			m.free()
 
 
-## The parts as one surface. (Each shared primitive is read from the graphics card once: SurfaceTool.append_from
+## The parts as one surface. (Each shared primitive is asked for its triangles once: SurfaceTool.append_from
 ## read it again for every part, a good share of the time a town took to build.)
 static var _arrays := {}  ## mesh -> its surface arrays
 
@@ -759,7 +765,7 @@ static func _joined(parts: Array) -> ArrayMesh:
 	var index := PackedInt32Array()
 	for m: MeshInstance3D in parts:
 		if not _arrays.has(m.mesh):
-			_arrays[m.mesh] = m.mesh.surface_get_arrays(0)
+			_arrays[m.mesh] = preload("res://src/view/mesh_arrays.gd").of(m.mesh)
 		var a: Array = _arrays[m.mesh]
 		var base := verts.size()
 		verts.append_array(m.transform * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
@@ -868,6 +874,20 @@ func _wall_box(parent: Node3D, size: Vector3, offset: Vector3, shape_parent: Nod
 
 ## A house's wing (town_plan._wing): a lower, closed block joined to it, walls from the facade kit (no door), a roof
 ## along its long side, a stone foot down into the ground, its own hitbox and shadow. You can't go in (no door).
+static func _wing_walls(p: Dictionary) -> Dictionary:
+	var s: Array = p.wing.size
+	return {"name": String(p.name) + "_wing", "size": [float(s[0]), float(s[1]), float(s[2])], "floors": int(p.wing.get("floors", 1)), "roof_style": p.get("roof_style", "pitched"), "nodoor": true, "kind": p.get("kind", "house"), "of": String(p.name)}
+
+
+## Works a house's walls out ahead (they stay in building_cache.gd): two thirds of what a house costs. For worker threads.
+static func walls_ahead(p: Dictionary) -> void:
+	for f in int(p.get("floors", 1)):
+		Facade.arrays(p, WALL, FLOOR_H, DOOR, f)
+	if p.has("wing"):
+		for f in int(p.wing.get("floors", 1)):
+			Facade.arrays(_wing_walls(p), WALL, FLOOR_H, DOOR, f)
+
+
 func _wing(body: Node3D, p: Dictionary) -> void:
 	var ws := Vector3(p.wing.size[0], p.wing.size[1], p.wing.size[2])
 	var off := Vector3(p.wing.off[0], 0.0, p.wing.off[1])
@@ -877,7 +897,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	holder.position = off
 	body.add_child(holder)
 	var wall := HouseStyle.wall_tex(p)
-	var wp := {"name": String(p.name) + "_wing", "size": [ws.x, ws.y, ws.z], "floors": fl, "roof_style": p.get("roof_style", "pitched"), "nodoor": true, "kind": p.get("kind", "house"), "of": String(p.name)}
+	var wp := _wing_walls(p)
 	var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
 	var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
 		"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),

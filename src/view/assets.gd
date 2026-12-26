@@ -200,9 +200,7 @@ static func fit_collision(body: Node3D, model: Node3D) -> void:
 			n = n.get_parent()
 		var key := [mi.mesh, xf]
 		if not _hulls.has(key):
-			var faces := mi.mesh.get_faces()
-			for i in faces.size():
-				faces[i] = xf * faces[i]
+			var faces := xf * preload("res://src/view/mesh_arrays.gd").faces(mi.mesh)
 			var shape := ConcavePolygonShape3D.new()
 			shape.set_faces(faces)
 			_hulls[key] = shape

@@ -57,7 +57,7 @@ static func _collect(n: Node, xf: Transform3D, arrays: Dictionary, parts: Array)
 					_part(p[0], p[1], at, parts)
 			elif m.mesh.get_surface_count() == 1:
 				if not arrays.has(m.mesh):
-					arrays[m.mesh] = m.mesh.surface_get_arrays(0)
+					arrays[m.mesh] = preload("res://src/view/mesh_arrays.gd").of(m.mesh)
 				_part(arrays[m.mesh], m.material_override if m.material_override else m.mesh.surface_get_material(0), at, parts)
 		_collect(c, at, arrays, parts)
 

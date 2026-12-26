@@ -152,11 +152,14 @@ class Maker:
 
 	func commit() -> ArrayMesh:
 		var m := ArrayMesh.new()
+		var kept: Array = []  # (its collider and the far house ask for the triangles again)
 		for what: String in st:
 			var s: SurfaceTool = st[what]
 			s.generate_normals()
-			s.commit(m)
+			kept.append(s.commit_to_arrays())
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, kept[-1])
 			m.surface_set_material(m.get_surface_count() - 1, load("res://src/view/prop_maker.gd").material(what))
+		preload("res://src/view/mesh_arrays.gd").keep(m, kept)
 		return m
 
 	## A box (centre, size), turned by `b`.
