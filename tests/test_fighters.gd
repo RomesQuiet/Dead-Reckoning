@@ -44,6 +44,14 @@ func run() -> void:
 		n.health.maximum = 1000
 		n.health.current = 1000
 
+	# 2a. While you are new to it (level 1, 2) they come one at a time
+	var at_first := 0
+	for k in 40:
+		await wait(6)
+		at_first = maxi(at_first, them.filter(func(n: Node) -> bool: return n._windup_left > 0.0).size())
+	check(at_first == 1, "a beginner is struck at by one at a time (%d)" % at_first)
+	player.xp = 100000
+
 	# 2. They take turns: never more than two at you at once, though all four want to; and all four get their turn
 	var most := 0
 	var swung := {}

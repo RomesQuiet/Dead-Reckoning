@@ -422,7 +422,7 @@ func _watch_rails(delta: float) -> void:
 			if s.engaged() and not s.disabled() and s.global_position.distance_to(p._boat.global_position) < s.hit_radius() + 22.0 and not boarding(s):
 				near = s
 	_alongside = _alongside + delta if near else 0.0
-	if _alongside > 4.0:
+	if near and _alongside > float(preload("res://src/view/ship_temper.gd").get_(near, "boards", 4.0)):  # (the cruel are over your rail in a moment)
 		_alongside = 0.0
 		_grapple(p, near, true)
 

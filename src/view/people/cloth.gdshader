@@ -89,8 +89,8 @@ void vertex() {
 		float along = dot(VERTEX, dir), up = VERTEX.y;
 		float r1 = textureLod(air_noise, vec2((along * 11.0 - blow.w) / 16.0, up * 0.33 + dot(VERTEX, cross(dir, vec3(0.0, 1.0, 0.0))) * 0.5), 0.0).b * 2.0 - 1.0;
 		float r2 = textureLod(air_noise, vec2((along * 26.0 - blow.w * 2.0) / 16.0, up * 0.9 + 0.3), 0.0).g * 2.0 - 1.0;
-		float fill = push > 0.0 ? push * 0.045 : push * 0.016;
-		VERTEX += NORMAL * loose * (fill * smoothstep(0.0, 0.7, hard) + (r1 * 0.020 + r2 * 0.007) * hard * (0.25 + past));
+		float fill = push > 0.0 ? push * 0.016 : push * 0.012;
+		VERTEX += NORMAL * loose * (fill * smoothstep(0.0, 0.7, hard) + (r1 * 0.010 + r2 * 0.004) * hard * (0.25 + past));
 	}
 }
 

@@ -15,7 +15,7 @@ for sex in "mf":
     chin = V[np.nonzero(head & (np.abs(V[:, 0]) < .004) & (V[:, 1] < ym - .02) & (V[:, 1] > ym - .06))[0]]; yc = chin[chin[:, 2].argmax()][1]; zc = chin[:, 2].max()
     eye = J["eye_l"]; half = .064 if sex == "m" else .060  # half the jaw's width
     x, y, z = np.abs(V[:, 0]), V[:, 1], V[:, 2]
-    line = ym + .002 + (eye[1] - .012 - ym) * S01(x, .030, half + .002)  # from the corner of the mouth up to the sideburns
+    line = ym + .004 + .010 * S01(x, .026, .046) + (eye[1] - .020 - ym - .014) * S01(x, half - .016, half + .004) ** 1.4  # low along the cheek, then up only in front of the ear
     out_ = N[:, 2] > -.75
     jaw = head & (y < line) & (y > yc - .030 - .010 * S01(x, 0, .05)) & (z > J["Head"][2] + .002) & (x < half + .010) & ~((x < .024) & (y > ym - .014)) & out_ & (d.W[:, rig.INDEX["Head"]] > .35)
     lipz = V[lip][:, 2].max()
@@ -37,32 +37,37 @@ for sex in "mf":
     if sex == "f":
         continue
     rng = np.random.default_rng(7)
+    near_x = lambda q: 90 * q[0]  # neighbours wave together
     def grow(name, sets):
         """Locks of coarse hair, each rooted in the skin, growing down and out and curling back in. Short ones lie nearly flat
         and close as fur; only longer ones hang. (2026-12-26: was layers of dots over the skin, which looked like static.)"""
         L, U, W, K, R, B = [], [], [], [], [], []
         for mask, count, length, wide, locks, way, rise in sets:
-            sm = soft(mask, 2); t = d.tris[(sm[d.tris] > .12).all(1)]; ar = np.linalg.norm(np.cross(V[t[:, 1]] - V[t[:, 0]], V[t[:, 2]] - V[t[:, 0]]), axis=1); k = rng.choice(len(t), count * 2, p=ar / ar.sum()); b = rng.dirichlet((1, 1, 1), count * 2)
-            p, n, s = (V[t[k]] * b[:, :, None]).sum(1), unit((N[t[k]] * b[:, :, None]).sum(1)), (sm[t[k]] * b).sum(1); keep = np.nonzero(s > rng.uniform(.15, .8, len(s)))[0][:count]
+            edge = soft(mask, 7); sm = np.minimum(soft(mask, 2), np.clip(edge * 1.5, 0, 1))  # thins out over a finger's breadth: no beard ends in a line
+            t = d.tris[(sm[d.tris] > .08).all(1)]; ar = np.linalg.norm(np.cross(V[t[:, 1]] - V[t[:, 0]], V[t[:, 2]] - V[t[:, 0]]), axis=1); k = rng.choice(len(t), count * 3, p=ar / ar.sum()); b = rng.dirichlet((1, 1, 1), count * 3)
+            p, n, s = (V[t[k]] * b[:, :, None]).sum(1), unit((N[t[k]] * b[:, :, None]).sum(1)), (sm[t[k]] * b).sum(1); keep = np.nonzero(s > rng.uniform(.05, .85, len(s)))[0][:count]
+            runs = p[keep][rng.choice(len(keep), max(6, len(keep) // 14), replace=False)]  # longer hair runs together in strands
             for i in keep:
-                go, much = way(p[i], n[i]); l = length * much * rng.uniform(.7, 1.25) * (.55 + .45 * s[i]); go = unit(go - n[i] * (go @ n[i])); go = unit(go + rng.normal(0, .16, 3)); q = [p[i] - n[i] * .0002]; dirn = unit(go + n[i] * rise * rng.uniform(.6, 1.6)); m = 3 if l < .016 else 4 if l < .035 else 5; up = [n[i]]
+                go, much = way(p[i], n[i]); l = length * much * (rng.uniform(.75, 1.2) if length < .06 else rng.uniform(.45, 1.15)) * (.35 + .65 * s[i]); wave = rng.uniform(0, 1.6) + near_x(p[i]); hangs = float(S01(l, .018, .045)); go = unit(go - n[i] * (go @ n[i])); go = unit(go + rng.normal(0, .13 - .07 * hangs, 3)); q = [p[i] - n[i] * .0002]; dirn = unit(go + n[i] * rise * rng.uniform(.6, 1.4)); m = 3 if l < .016 else 4 if l < .035 else 5 if l < .055 else 7; up = [n[i]]
+                near = runs[np.argmin(((runs - p[i]) ** 2).sum(1))]; pull = np.array([near[0] * .72 - p[i][0], 0, 0]) * (.8 * hangs)  # and draws in to a blunt point under the chin
                 for j in range(1, m):
-                    f = j / (m - 1); dirn = unit(dirn + np.array([0, -1, 0]) * (.10 + .30 * f) * min(l / .03, 1) + go * .10 - n[i] * .10 * f); x = q[-1] + dirn * l / (m - 1); at = d.tree.find_nearest(x.tolist()); gap = (np.array(x) - np.array(at[0])) @ np.array(at[1])
-                    if at[3] < .03 and gap < .0020 + .0020 * f: x = np.array(at[0]) + np.array(at[1]) * (.0020 + .0020 * f)
-                    q.append(x); up.append(unit(n[i] * .8 + unit((x - J["Head"]) * [1, .2, 1]) * .4))
-                L.append(q); U.append(np.array(up)); W.append(wide * rng.uniform(.75, 1.25)); K.append(locks[rng.integers(len(locks))] if s[i] > .7 else [5, 6, 7][rng.integers(3)]); R.append(t[k[i]]); B.append(b[i])
+                    f = j / (m - 1); dirn = unit(dirn + np.array([0, -1, 0]) * ((.10 + .30 * f) * min(l / .03, 1) + .9 * hangs) + go * .10 * (1 - hangs) - n[i] * .10 * f * (1 - hangs)); x = q[-1] + dirn * l / (m - 1) + pull * (f ** 1.3 - ((j - 1) / (m - 1)) ** 1.3) + np.array([math.sin(wave + f * 7), 0, .6 * math.cos(wave + f * 6)]) * .0032 * hangs * f; at = d.tree.find_nearest(x.tolist()); gap = (np.array(x) - np.array(at[0])) @ np.array(at[1]); least = .0020 + (.0020 + .010 * hangs) * f
+                    if at[3] < .03 and gap < least:  # it lies on the throat and chest, pushed forward and never off to the side
+                        off = np.array(at[0]) + np.array(at[1]) * least - x; off[0] *= 1 - hangs; x = x + off
+                    q.append(x); up.append(unit(n[i] * (.8 - .5 * hangs * f) + unit((x - J["Head"]) * [1, .2, 1]) * .4))
+                L.append(q); U.append(np.array(up)); W.append(wide * rng.uniform(.7, 1.2) * (.55 + .45 * s[i])); K.append(locks[rng.integers(len(locks))] if s[i] > .75 else [4, 5, 6][rng.integers(3)] if s[i] > .4 else [6, 7][rng.integers(2)]); R.append(t[k[i]]); B.append(b[i])
         v, f, uv = H.cards(L, U, W, K, 2, cup=-.04); per = [len(l) * 3 for l in L]; own = np.repeat(np.arange(len(L)), per)
         ref, w = np.array(R)[own], np.array(B)[own]; bn = np.zeros((len(v), 4), int); bn[:, 0] = rig.INDEX["Head"]; sh = np.zeros((len(v), 4)); sh[:, 0] = 1
         p = parts.piece(name, "strand", v, f, f, uv, ref, w, bn, sh); up = np.concatenate([np.repeat(u, 3, 0) for u in U])[p["weld"]]
         p["nrm"] = unit(up * .7 + p["nrm"] * np.sign((p["nrm"] * up).sum(1, keepdims=True) + 1e-9) * .3); p["tan"] = parts.tangents(p["pos"], p["uv"], p["tris"], p["nrm"]); p["card"] = own[p["weld"]][p["tris"][:, 0]]
         parts.save(OUT + "/m_%s.npz" % name, p); print(name, len(L), "locks", len(p["tris"]), "triangles", flush=True)
-    down = lambda p, n: (np.array([p[0] * 1.2, -1.0, .10 - 1.0 * float(S01(abs(p[0]), .045, .068))]), 1.0)
+    down = lambda p, n: (np.array([p[0] * 1.2, -1.0, .10 - .8 * float(S01(abs(p[0]), .040, .068))]), 1.0)
     side = lambda p, n: (np.array([np.sign(p[0]) * (.35 + .9 * float(S01(abs(p[0]), .002, .012))), -.85, .0]), .75 + .5 * float(S01(abs(p[0]), .004, .020)))
     chinny = lambda p, n: (np.array([-p[0] * 2.0, -1.0, .25]), .50 + 1.0 * float(S01(.050 - abs(p[0]), 0, .045)) * float(S01(ym - .008 - p[1], 0, .02)))
     front = jaw & (x < .036); under = jaw & (y < ym - .004); F, M_, B_ = (0, 1), (1, 2, 3), (3, 4, 5)
-    grow("beard_short", [(jaw, 950, .0085, .0085, F, down, .30), (jaw, 420, .0120, .0075, M_, down, .55), (tache, 230, .0100, .0070, F, side, .30)])
-    grow("beard_full", [(jaw, 850, .0130, .0095, F, down, .30), (under, 520, .0300, .0110, M_, chinny, .55), (under, 160, .0380, .0090, B_, chinny, .8), (tache, 260, .0165, .0080, F, side, .35)])
-    grow("beard_long", [(jaw, 800, .0150, .0100, F, down, .30), (under, 520, .0550, .0130, M_, chinny, .55), (front & (y < ym - .008), 380, .1150, .0150, M_, chinny, .5), (front & (y < ym - .008), 120, .1200, .0110, B_, chinny, .7), (tache, 280, .0240, .0090, F, side, .4)])
+    grow("beard_short", [(jaw, 1250, .0080, .0070, F, down, .30), (jaw, 600, .0110, .0060, M_, down, .45), (tache, 330, .0095, .0058, F, side, .30)])
+    grow("beard_full", [(jaw, 1100, .0115, .0075, F, down, .30), (under, 700, .0290, .0085, M_, chinny, .40), (under, 200, .0350, .0075, B_, chinny, .5), (tache, 360, .0150, .0062, F, side, .30)])
+    grow("beard_long", [(jaw, 1000, .0135, .0080, F, down, .30), (under, 560, .0480, .0100, M_, chinny, .40), (front & (y < ym - .008), 420, .0880, .0115, M_, chinny, .35), (front & (y < ym - .008), 130, .0950, .0095, B_, chinny, .45), (tache, 360, .0220, .0070, F, side, .4)])
     grow("goatee", [(front & (y < ym - .006), 360, .0110, .0085, F, chinny, .3), (front & (y < ym - .010), 260, .0280, .0095, M_, chinny, .5), (tache, 230, .0130, .0075, F, side, .3)])
     grow("moustache", [(tache, 260, .0140, .0080, F, side, .3), (tache, 130, .0220, .0075, M_, side, .5)])
     grow("sideburns", [(jaw & (x > .044) & (y > yc - .002), 420, .0100, .0085, F, down, .3), (jaw & (x > .044) & (y > yc - .002), 200, .0145, .0075, M_, down, .55)])

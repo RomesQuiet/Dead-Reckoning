@@ -51,6 +51,15 @@ static func make(kind: String, seed: int) -> Node3D:
 	return mi
 
 
+## One of the made things by itself (a bolt of cloth on a counter), shared.
+static func ware(kind: String) -> ArrayMesh:
+	if not _meshes.has(kind):
+		var m := Maker.new(1)
+		m.call(kind)
+		_meshes[kind] = m.commit()
+	return _meshes[kind]
+
+
 static func material(what: String) -> ShaderMaterial:
 	if not _mats.has(what):
 		var m := ShaderMaterial.new()
@@ -72,6 +81,30 @@ static func material(what: String) -> ShaderMaterial:
 				m.set_shader_parameter("span", 2.4)
 				m.set_shader_parameter("tint", Color("#a8a090"))
 				m.set_shader_parameter("tint_amount", 0.5)
+			"pale":  # limestone
+				m.set_shader_parameter("layer", 3.0)
+				m.set_shader_parameter("span", 2.4)
+				m.set_shader_parameter("tint", Color("#cfc4a8"))
+				m.set_shader_parameter("tint_amount", 0.65)
+			"granite":
+				m.set_shader_parameter("layer", 3.0)
+				m.set_shader_parameter("span", 2.0)
+				m.set_shader_parameter("tint", Color("#74757a"))
+				m.set_shader_parameter("tint_amount", 0.65)
+			"plaster":
+				m.set_shader_parameter("layer", 0.0)
+				m.set_shader_parameter("span", 2.4)
+				m.set_shader_parameter("tint", Color("#d9d0ba"))
+				m.set_shader_parameter("tint_amount", 0.6)
+			"tile":  # glazed tiles
+				m.set_shader_parameter("layer", 3.0)
+				m.set_shader_parameter("span", 0.8)
+				m.set_shader_parameter("tint", Color("#3f6f7c"))
+				m.set_shader_parameter("tint_amount", 0.85)
+				m.set_shader_parameter("gloss", 0.5)
+			"brass":
+				m.set_shader_parameter("tint", Color("#8a6a34"))
+				m.set_shader_parameter("metal", 0.8)
 			"iron":
 				m.set_shader_parameter("tint", Color("#2e2a26"))
 				m.set_shader_parameter("metal", 0.85)
@@ -93,6 +126,11 @@ static func material(what: String) -> ShaderMaterial:
 			"glass":
 				m.set_shader_parameter("tint", Color(1.0, 0.78, 0.45))
 				m.set_shader_parameter("gloss", 1.0)
+		if what.begins_with("cloth_"):  # canvas dyed (street_props.gd)
+			m.set_shader_parameter("layer", 18.0)
+			m.set_shader_parameter("span", 0.6)
+			m.set_shader_parameter("tint", Color(what.trim_prefix("cloth_")))
+			m.set_shader_parameter("tint_amount", 0.9)
 		_mats[what] = m
 	return _mats[what]
 

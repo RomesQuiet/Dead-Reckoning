@@ -33,6 +33,7 @@ static class Program
         SeaRoutes();
         WorldOrder();
         Ripples();
+        Clothes();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -820,6 +821,37 @@ static class Program
         foreach (var (wx, wz, i) in f.Wanted(1 << 20))
             f.SetCell(i, level(wx, wz), 8f, 0f, 0f);
         return f;
+    }
+
+    /// <summary>Clothes hang and lie as cloth does (2026-12-26): plumb in still air, stirred by a breeze and no more, sleeves on
+    /// the arm, tails and aprons outside what is under them, every button on its coat.</summary>
+    static void Clothes()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        if (dir == null) { Check(false, "clothes: assets/people is there"); return; }
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); var lib = new MotionLibrary(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/motion.bin")));
+        int first = Array.IndexOf(d.Bones, "skirt_0_a"), thigh = Array.IndexOf(d.Bones, "thigh_l"), foot = Array.IndexOf(d.Bones, "foot_l"), hips = Array.IndexOf(d.Bones, "pelvis");
+        foreach (var (female, wears) in new[] { (false, new[] { "shirt", "waistcoat", "breeches", "coat" }), (true, new[] { "chemise", "bodice", "skirt", "apron" }) })
+        {
+            var look = new Look { Female = female }; for (int k = 0; k < wears.Length; k++) look.Wears.Add(new Worn { Piece = wears[k], Dye0 = (uint)(k + 1), Dye1 = (uint)(k + 1) });
+            var made = Tailor.Make(d, look); string who = female ? "a skirt and apron" : "a coat"; float hip = d.Sexes[0].Joints[thigh].Y - d.Sexes[0].Joints[foot].Y;
+            foreach (var (name, wind, most) in new[] { ("still air", 0f, 9f), ("a breeze", 0.4f, 11f), ("a gale", 0.8f, 24f) })
+            {
+                var b = new Body(lib, female, d.Bones, d.Parents, made.Joints, hip, 7) { Lift = made.Lift, Fine = true, Wind = new System.Numerics.Vector3(wind * 0.8f, 0f, wind * 0.6f) }; double sum = 0; int n = 0;
+                for (int f = 0; f < 300; f++)
+                {
+                    b.Step(1f / 60f); if (f < 120 || f % 15 != 0) continue;
+                    for (int i = 0; i < 8; i++) { int j = first + i * 2 + 1; var q = System.Numerics.Quaternion.Identity; for (int p = j; p > 0; p = d.Parents[p]) q = b.Local[p] * q; var down = System.Numerics.Vector3.Transform(-System.Numerics.Vector3.UnitY, q); sum += Math.Acos(Math.Clamp(-down.Y, -1f, 1f)) * 57.3; n++; }
+                }
+                Check(sum / n < most, $"clothes: {who} hangs {sum / n:F1} deg off plumb in {name}");
+            }
+            // round the hips and legs, by direction and height: the outer garment stays outside the ones beneath
+            var cloth = made.Body.First(x => x.Kind == "cloth"); var mid = made.Joints[hips < 0 ? 1 : hips]; var outer = new float[wears.Length + 1, 40, 44]; int bad = 0, all = 0;
+            (int g, int a, int r, float far) At(int i) { var q = cloth.Pos[i]; float x = q.X - mid.X, z = q.Z - mid.Z; return ((int)(cloth.Color[i] & 0xFFFFFF), Math.Min((int)((MathF.Atan2(x, z) + MathF.PI) / (2f * MathF.PI) * 40f), 39), (int)((mid.Y - 0.05f - q.Y) / 0.018f), MathF.Sqrt(x * x + z * z)); }
+            for (int i = 0; i < cloth.Pos.Length; i++) { var (g, a, r, far) = At(i); if (g <= wears.Length && r >= 0 && r < 44 && far < 0.42f) outer[g, a, r] = MathF.Max(outer[g, a, r], far); }
+            for (int i = 0; i < cloth.Pos.Length; i++) { var (g, a, r, far) = At(i); if (g != wears.Length || r < 0 || r >= 44 || far > 0.42f) continue; float under = 0f; for (int o = 2; o < g; o++) under = MathF.Max(under, outer[o, a, r]); if (under <= 0f) continue; all++; if (far < under - 0.012f) bad++; }
+            Check(all > 200 && bad < all * 0.12, $"clothes: {who} lies over what is under it ({bad} of {all} points inside)");
+        }
     }
 
     static void Ripples()

@@ -105,6 +105,7 @@ const RAMP_W := 1.1  ## the stairs up (a ramp along the left wall, low end at th
 const Assets := preload("res://src/view/assets.gd")
 const SkyView := preload("res://src/view/sky.gd")
 const HouseStyle := preload("res://src/view/house_style.gd")
+const StreetProps := preload("res://src/view/street_props.gd")
 const SiteStyle := preload("res://src/view/site_style.gd")
 
 
@@ -233,9 +234,10 @@ func _house(p: Dictionary) -> void:
 		if p.get("kind", "") == "marine":
 			SiteStyle.marine(self, body, size)
 		return
-	var roof := PrismMesh.new()
-	roof.size = Vector3(size.x + 0.6, 0.6, size.z + 0.6)
-	_mesh(body, roof, Vector3(0, size.y + 0.3, 0), p.roof, "Planks037A")
+	if not StreetProps.stall_roof(body, String(p.get("name", "Stall")), size, Color(p.roof)):
+		var roof := PrismMesh.new()
+		roof.size = Vector3(size.x + 0.6, 0.6, size.z + 0.6)
+		_mesh(body, roof, Vector3(0, size.y + 0.3, 0), p.roof, "Planks037A")
 	SiteStyle.stall(self, body, size, String(p.get("name", "Stall")))
 	_spot(body, "counter", Vector3(0, 0, -0.15), 0.0)  # whoever sells stands behind it
 	for x: float in [-1.0, 0.1]:
@@ -298,6 +300,7 @@ func _board(p: Dictionary) -> void:
 	for side in [-1, 1]:
 		_box(body, Vector3(0.15, 2.2, 0.15), Vector3(side * 0.9, 1.1, 0), "#5c3a1e", true)
 	_box(body, Vector3(2.0, 1.2, 0.1), Vector3(0, 1.5, 0), "#c8b48a", true)
+	StreetProps.board_top(body, p.name)
 	var label := Label3D.new()
 	label.name = "Poster"
 	label.font_size = 64
@@ -326,10 +329,10 @@ func _tower(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), 0.0)
 	body.add_to_group("building")
 	if String(p.name).begins_with("GenWell"):  # the square's fountain, built in code (art pass 2026-12-14)
-		SiteStyle.fountain(self, body)
+		var reach := SiteStyle.fountain(body, StreetProps.fountain_kind(p.name, int(p.get("houses", 30)), str(p.get("culture", ""))), StreetProps.town_of(p.name))
 		for k in 4:
 			var a := PI / 8.0 + float(k) * TAU / 4.0
-			_spot(body, "well", Vector3(sin(a), 0, cos(a)) * 3.15, a + PI)
+			_spot(body, "well", Vector3(sin(a), 0, cos(a)) * reach, a + PI)
 		return
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = p.radius * 0.8
@@ -381,16 +384,18 @@ func _dock(p: Dictionary) -> void:
 ## A bench with two places to sit (src/view/pastime.gd). No collider: people walk up to it and sit.
 func _bench(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], float(p.get("y", 0.0)), p.pos[1]), deg_to_rad(float(p.get("rot", 0.0))))
-	for z: float in [-0.155, 0.0, 0.155]:  # three boards to sit on, two across the back
+	var other := StreetProps.bench(body, p.name)  # (other towns, other benches)
+	for z: float in [] if other else [-0.155, 0.0, 0.155]:  # three boards to sit on, two across the back
 		_box(body, Vector3(1.9, 0.045, 0.145), Vector3(0, 0.478, z), "#8b6a45", false, "Planks037A")
-	for y: float in [0.70, 0.90]:
+	for y: float in [] if other else [0.70, 0.90]:
 		_box(body, Vector3(1.9, 0.13, 0.035), Vector3(0, y, -0.215), "#8b6a45", false, "Planks037A")
-	for x: float in [-0.8, 0.8]:
+	for x: float in [] if other else [-0.8, 0.8]:
 		for z: float in [-0.19, 0.17]:
 			_box(body, Vector3(0.08, 0.46, 0.08), Vector3(x, 0.23, z), "#5c4430", false, "Wood")
 		_box(body, Vector3(0.07, 0.07, 0.4), Vector3(x, 0.42, -0.01), "#5c4430", false, "Wood")
 		_box(body, Vector3(0.07, 0.52, 0.06), Vector3(x, 0.74, -0.25), "#5c4430", false, "Wood")
-	_box(body, Vector3(1.6, 0.06, 0.05), Vector3(0, 0.16, -0.01), "#5c4430", false, "Wood")
+	if not other:
+		_box(body, Vector3(1.6, 0.06, 0.05), Vector3(0, 0.16, -0.01), "#5c4430", false, "Wood")
 	var low := _box_shape(Vector3(1.9, 0.5, 0.46))
 	_shape(body, low, Vector3(0, 0.25, 0))
 	body.add_to_group("prop")

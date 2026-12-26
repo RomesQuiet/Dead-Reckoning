@@ -128,6 +128,11 @@ func hostile() -> bool:
 	return price >= float(gen.faction_config.patrol.bounty) or pirate and price > 0.0
 
 
+const ShipTemper := preload("res://src/view/ship_temper.gd")
+var _warned := 0.0  ## seconds since they first called to you in this quarrel
+var _had_enough := false  ## they broke off: no more of it from them
+
+
 var _title_left := 0.0
 
 
@@ -143,7 +148,9 @@ func _physics_process(delta: float) -> void:
 	_escort(p, delta)
 	if boat and hostile():
 		var d := boat.global_position.distance_to(global_position)
-		if d < ENGAGE:
+		if d < ENGAGE and not _had_enough:
+			if not _engaged:
+				_warned = 0.0
 			_engaged = true
 		elif d > LOSE:
 			_engaged = false
@@ -151,12 +158,31 @@ func _physics_process(delta: float) -> void:
 		_engaged = false
 	if not _engaged:
 		_place(false)
+		if boat and not _had_enough and boat.global_position.distance_to(global_position) < 90.0:
+			ShipTemper.shout(self, "pass", 240.0)  # (sailing by: a word across the water)
 		return
-	var bears: bool = get_node("/root/Naval").sail_at(self, boat.global_position, CHASE_SPEED * float(_cls.speed), FIRE_RANGE, _hit_r, delta)
+	# Each captain fights in their own way: how close, how fast, and when it is enough (data/ship_tempers.json).
+	_warned += delta
+	ShipTemper.shout(self, "engage", 60.0)
+	var left := hull / max_hull
+	if left < float(ShipTemper.get_(self, "flees", 0.0)) and not disabled():
+		_had_enough = true
+		_engaged = false
+		ShipTemper.shout(self, "flee", 30.0)
+		return
+	var beaten_you: bool = boat.get("hull") != null and float(boat.hull) < 0.25 * float(boat.stats.hull)
+	if beaten_you and ShipTemper.get_(self, "spares", false):
+		_had_enough = true
+		_engaged = false
+		ShipTemper.shout(self, "you_low", 30.0)
+		return
+	var likes := FIRE_RANGE * float(ShipTemper.get_(self, "range", 0.8)) / 0.8
+	var bears: bool = get_node("/root/Naval").sail_at(self, boat.global_position, CHASE_SPEED * float(_cls.speed), likes, _hit_r, delta)
 	global_position.y = WATER_Y
 	_fire_left -= delta
-	if bears and _fire_left <= 0.0 and int(_cls.guns) > 0:
-		_fire_left = FIRE_EVERY
+	if bears and _fire_left <= 0.0 and int(_cls.guns) > 0 and (_warned > float(ShipTemper.get_(self, "warns", 0.0)) or _you_shot):
+		_fire_left = FIRE_EVERY * float(ShipTemper.get_(self, "every", 1.0))
+		ShipTemper.shout(self, "you_low" if beaten_you else "fire", 14.0)
 		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
 
 
@@ -196,7 +222,7 @@ func _title() -> String:
 	var gen := _gen()
 	var i: int = gen.island_index(gen.island_near(global_position)) if gen else -1
 	var known: bool = i >= 0 and gen.order.BoardShows(int(entry.id), i, get_node("/root/World").clock.minutes)
-	return ("%s\n%s" % [String(entry.name).capitalize(), entry.captain.get("title", "")] if known else tr("Pirate ship")) + share
+	return ("%s\n%s" % [String(entry.name).capitalize(), entry.captain.get("title", "")] if known else tr("Pirate ship")) + ("  ·  " + tr(str(ShipTemper.get_(self, "word", ""))) if has_meta("nature_known") else "") + share
 
 
 ## Where its course puts it now (snaps into place when it isn't near you, glides when it is).
@@ -235,6 +261,9 @@ func hit_radius() -> float:
 func hit(damage: int, by_player: bool) -> void:
 	hull -= damage
 	_you_shot = _you_shot or by_player
+	if by_player:
+		_had_enough = false
+		ShipTemper.shout(self, "crippled" if disabled() else "hurt", 6.0)
 	if by_player and _player():
 		_player().bribed.erase(key)  # shoot at them and the deal is off
 	if by_player and not _beaten:

@@ -83,7 +83,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 			var houses: Array = main_houses if k == 0 else _lay_out(rng, config, town, "%d_%d" % [i, k], look, props, Vector2.ZERO, null, island)
 			var at := Vector2(town.pos[0], town.pos[1])
 			if town.kind == "town":
-				props += _square(rng, at, float(town.height), kind, "%d_%d" % [i, k], island.name, float(config.towns.square_radius), houses.size())
+				props += _square(rng, at, float(town.height), kind, "%d_%d" % [i, k], island.name, float(config.towns.square_radius), houses.size(), str(island.culture))
 				_for_sale(houses, island.name)
 			var homes := houses.filter(func(h: Dictionary) -> bool: return not h.get("for_sale", false))
 			for p in _household_count(rng, kind, homes.size()):
@@ -502,10 +502,10 @@ static func _for_sale(houses: Array, island_name: String) -> void:
 
 
 ## A town's square: market stalls round a well, and the notice board (wanted posters, D5).
-static func _square(rng: RandomNumberGenerator, town: Vector2, y: float, kind: Dictionary, tag: String, island_name: String, sq: float, houses: int) -> Array:
+static func _square(rng: RandomNumberGenerator, town: Vector2, y: float, kind: Dictionary, tag: String, island_name: String, sq: float, houses: int, people := "") -> Array:
 	var well: Vector2 = town + Vector2(sq * 0.3, sq * 0.3)  # the very middle stays free: you arrive there
 	var board: Vector2 = town + Vector2(-sq * 0.3, sq * 0.3)
-	var out: Array = [{"type": "tower", "name": "GenWell%s" % tag, "pos": [well.x, well.y], "y": y, "radius": 0.9, "height": 0.9, "color": "#8a8a80", "roof": "#6b4423"},
+	var out: Array = [{"type": "tower", "name": "GenWell%s" % tag, "pos": [well.x, well.y], "y": y, "radius": 0.9, "height": 0.9, "color": "#8a8a80", "roof": "#6b4423", "houses": houses, "culture": people},
 		{"type": "board", "name": "GenBoard%s" % tag, "pos": [board.x, board.y], "y": y, "rot": rad_to_deg(atan2(town.x - board.x, town.y - board.y)), "island": island_name}]
 	var n := mini(rng.randi_range(kind.stalls[0], kind.stalls[1]), 1 + houses / 5)  # a village's square: a stall or two
 	for k in n:

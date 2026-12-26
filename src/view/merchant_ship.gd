@@ -94,6 +94,8 @@ func hit(damage: int, by_player: bool) -> void:
 	if by_player:
 		on_boarded()  # firing on a lawful ship is the same crime as boarding it
 	hull -= damage
+	if by_player:
+		preload("res://src/view/ship_temper.gd").shout(self, "crippled" if surrendered() else "hurt", 6.0)
 	if hull <= 0.0:
 		ship.robbed = true  # down with its cargo: it never arrives
 		ship.amount = 0.0

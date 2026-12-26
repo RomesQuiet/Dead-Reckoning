@@ -10,6 +10,7 @@ extends RefCounted
 const Combat := preload("res://src/sim/combat.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Glint := preload("res://src/view/glint.gd")
+const Progression := preload("res://src/sim/progression.gd")
 
 static var _on := {}  ## who is fought (instance id) -> {who presses them (instance id): until when (ms)}
 
@@ -65,7 +66,13 @@ func pick() -> void:
 	var s := style_of(me.weapon, str(item.get("look", "")), str(me.role if me.role != "" else me._stats.get("role", "")), me._stats.traits, me.power, str(me.name))
 	if s != style:
 		style = s
-		how = cfg().styles[s]
+		how = cfg().styles[s].duplicate(true)
+		var own: Dictionary = cfg().tempers.get(me.temper, {})  # the hot-headed press on, the timid keep away, the calm wait behind a guard
+		for k: String in own:
+			if k == "patience":
+				how.patience = [float(how.patience[0]) * float(own[k]), float(how.patience[1]) * float(own[k])]
+			else:
+				how[k] = float(how.get(k, 0.0)) * float(own[k]) if k != "keep" else float(how.keep) + float(own[k])
 
 
 func t(trait_: String) -> float:
@@ -96,7 +103,7 @@ func _pressing(target: Node3D) -> Dictionary:
 func claim(target: Node3D) -> bool:
 	var all := _pressing(target)
 	var mine := me.get_instance_id()
-	var most := int(cfg().at_once) + (1 if float(target.get("power") if target.get("power") is float else (target.power() if target.has_method("power") else 1.0)) > 3.0 * me.power + 12.0 else 0)
+	var most := (1 if target.get("xp") != null and Progression.level_for(target.xp) < 3 else int(cfg().at_once)) + (1 if float(target.get("power") if target.get("power") is float else (target.power() if target.has_method("power") else 1.0)) > 3.0 * me.power + 12.0 else 0)
 	if not all.has(mine) and all.size() >= most:
 		return false
 	all[mine] = Time.get_ticks_msec() + 2600
@@ -303,7 +310,7 @@ func strike(target: Node3D, d: float, dir: Vector3) -> void:
 		while left_in_chain < int(how.get("most", 2)) and _roll.randf() < float(how.chain) * (0.7 + 0.6 * t("aggression")):
 			left_in_chain += 1
 	var red: bool = str(choice[1]) in ["heavy", "shove", "knockdown", "grab"]
-	var wind: float = float(me._stats.attack_windup) * float(choice[2])
+	var wind: float = maxf(float(me._stats.attack_windup) * float(choice[2]), float(cfg().see_red if red else cfg().see_gold))  # (never quicker than an eye can follow)
 	me._swing_at = target
 	me._attack_kind = str(choice[1])
 	me._blow_mult = float(choice[3]) * float(Combat.cfg().fighting.damage)

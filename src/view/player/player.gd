@@ -1970,3 +1970,4 @@ func _update_indoors(delta: float) -> void:
 				s.visible = false
 	_spring_arm.spring_length = INDOOR_ARM if house else _outdoor_arm
 	_apply_camera_rotation()
+

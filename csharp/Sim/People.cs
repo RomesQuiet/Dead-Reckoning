@@ -32,6 +32,24 @@ namespace Sim
         internal int Welds;
         /// <summary>How far each point is from the edge of the cloth, and from a seam between two of its panels (metres, at most REACH). Worked out once.</summary>
         internal float[] Hem, Seam; internal const float REACH = 0.05f;
+        internal int[] One;       // a point of each welded group
+        internal int[] Host;      // small loose pieces (buttons, buckles): the point of the garment they are sewn to; -1 = part of it
+        int[] Sewn()
+        {
+            var of = new int[Welds]; Array.Fill(of, -1); var all = new List<List<int>>(); var to = new Stack<int>(); var one = One = new int[Welds]; for (int i = Count - 1; i >= 0; i--) one[Weld[i]] = i;
+            for (int i = 0; i < Welds; i++)
+            {
+                if (of[i] >= 0) continue; var l = new List<int>(); of[i] = all.Count; to.Push(i); while (to.Count > 0) { int u = to.Pop(); l.Add(u); foreach (int o in Beside[u]) if (of[o] < 0) { of[o] = all.Count; to.Push(o); } } all.Add(l);
+            }
+            var host = new int[Count]; Array.Fill(host, -1); var by = new int[all.Count]; Array.Fill(by, -1); int most = 0; foreach (var l in all) most = Math.Max(most, l.Count); if (most < 60) return host;
+            for (int n = 0; n < all.Count; n++)
+            {
+                var l = all[n]; if (l.Count > most / 12 || l.Count > 80) continue; var mid = Vector3.Zero; foreach (int u in l) mid += Pos[one[u]]; mid /= l.Count; float near = 0.03f * 0.03f;
+                foreach (var big in all) if (big.Count > most / 12) foreach (int u in big) { float q = Vector3.DistanceSquared(Pos[one[u]], mid); if (q < near) { near = q; by[n] = one[u]; } }
+            }
+            for (int i = 0; i < Count; i++) host[i] = by[of[Weld[i]]]; return host;
+        }
+        internal int[][] Beside;  // which points of the cloth hang on which (by welded point)
         internal void Sewing()
         {
             lock (this)
@@ -49,6 +67,9 @@ namespace Sim
                 foreach (var e in one.Values) if (e.n > 1 && e.split) { Join(Weld[e.a], e.a, e.b); Join(Weld[e.b], e.b, e.a); }
                 bool Straight(int u) { var l = ends[u]; if (l.Count != 2) return l.Count == 1; var p = Unit(Pos[l[0].to] - Pos[l[0].from]); var q = Unit(Pos[l[1].to] - Pos[l[1].from]); return Vector3.Dot(p, q) < -0.80f; }
                 static Vector3 Unit(Vector3 v) => v / MathF.Max(v.Length(), 1e-9f);
+                var next = new HashSet<int>[Welds]; for (int i = 0; i + 2 < Tris.Length; i += 3) for (int k = 0; k < 3; k++) { int u = Weld[Tris[i + k]], v = Weld[Tris[i + (k + 1) % 3]]; if (u == v) continue; (next[u] ??= new HashSet<int>()).Add(v); (next[v] ??= new HashSet<int>()).Add(u); }
+                Beside = new int[Welds][]; for (int i = 0; i < Welds; i++) Beside[i] = next[i] == null ? Array.Empty<int>() : System.Linq.Enumerable.ToArray(next[i]);
+                Host = Sewn();
                 Seam = Near(one.Values, e => e.n > 1 && e.split && Straight(Weld[e.a]) && Straight(Weld[e.b])); Hem = Near(one.Values, e => e.n == 1);
             }
         }
@@ -224,6 +245,7 @@ namespace Sim
 
             // 3. clothes
             var cloth = new Joiner("cloth");
+            var hang = new float[ROUND * DOWN];      // the same for what hangs free below the hips, by direction and height
             var thick = new float[PeopleData.Body];  // how far out the clothes put on so far reach, over each point of the body
             var cut = new List<(PeoplePiece p, Worn w, Vector3[] pos, bool[] gone, float[] loose)>();
             for (int n = 0; n < worn.Count; n++)
@@ -245,17 +267,34 @@ namespace Sim
                         var at = v[a] * wa + v[b] * wb + v[c] * wc; var up = PeopleData.Unit(dir[a] * wa + dir[b] * wb + dir[c] * wc); float off = Vector3.Dot(pos[i] - at, up), flat = 0.004f + 0.0025f * p.Layer;
                         if (off > flat) pos[i] -= up * ((off - flat) * press[i]);
                     }
-                p.Sewing(); cut.Add((p, w, pos, gone, Layered(d, p, pos, v, dir, thick, gone, press)));
+                p.Sewing(); if (p.Layer < 4) Settle(d, p, pos, v, dir); var was = Follow(p, move, changed); cut.Add((p, w, pos, gone, Layered(d, p, pos, v, dir, thick, gone, press)));
+                Hang(d, p, pos, joints, hang);
+                for (int i = 0; i < p.Count; i++)
+                {
+                    int h = p.Host[i]; if (h < 0) continue; var o = p.Nrm[h]; var by = pos[h] - was[h]; foreach (int g in p.Beside[p.Weld[h]]) { int q = p.One[g]; var m = pos[q] - was[q]; if (Vector3.Dot(m, o) > Vector3.Dot(by, o)) by = m; }  // (it goes with the cloth round it, on top)
+                    pos[i] = was[i] + by + o * 0.0022f;
+                }
             }
             foreach (var (p, w, pos, gone, loose) in cut)
             {
                 if (p.Slot != null && Array.IndexOf(p.Slot, (byte)5) >= 0)  // a collar folds down over the waistcoat and the coat put on after it
+                {   // it moves as one piece: the same all through its height, changing slowly round the neck
+                    var neck = joints[Array.IndexOf(d.Bones, "neck_01")]; const int N = 24; var need = new float[N]; var by = new float[p.Count];
+                    int Way(Vector3 q) => Math.Min((int)((MathF.Atan2(q.X - neck.X, q.Z - neck.Z) + MathF.PI) / (2f * MathF.PI) * N), N - 1);
                     for (int i = 0; i < p.Count; i++)
                     {
-                        if (p.Slot[i] != 5) continue; if (gone != null) gone[i] = false;
+                        if (p.Slot[i] != 5) continue; if (gone != null) gone[i] = false; loose[i] *= 0.3f;
                         int a = p.Ref[i * 3], b = p.Ref[i * 3 + 1], c = p.Ref[i * 3 + 2]; float wa = p.W[i * 3], wb = p.W[i * 3 + 1], wc = p.W[i * 3 + 2]; var at = v[a] * wa + v[b] * wb + v[c] * wc; var up = PeopleData.Unit(dir[a] * wa + dir[b] * wb + dir[c] * wc);
-                        float off = Vector3.Dot(pos[i] - at, up), least = MathF.Max(thick[a], MathF.Max(thick[b], thick[c])) + 0.003f; if (off < least) pos[i] += up * (least - off); loose[i] *= 0.3f;
+                        float off = Vector3.Dot(pos[i] - at, up); by[i] = Math.Clamp((off - 0.005f) / 0.006f, 0f, 1f); if (by[i] <= 0.3f) continue;  // (the stand of the collar stays at the neck, the fall goes over)
+                        float least = thick[a] * wa + thick[b] * wb + thick[c] * wc + 0.013f; int u = Way(pos[i]); need[u] = MathF.Max(need[u], Math.Clamp(least - off, 0f, 0.036f));
                     }
+                    for (int n = 0; n < 4; n++) { var next = new float[N]; for (int u = 0; u < N; u++) { float side = (need[(u + 1) % N] + need[(u + N - 1) % N]) * 0.5f; next[u] = MathF.Max(need[u] * 0.85f, need[u] * 0.5f + side * 0.5f); } need = next; }
+                    for (int i = 0; i < p.Count; i++)
+                    {
+                        if (p.Slot[i] != 5 || by[i] <= 0f) continue; float t = (MathF.Atan2(pos[i].X - neck.X, pos[i].Z - neck.Z) + MathF.PI) / (2f * MathF.PI) * N - 0.5f; int u = (int)MathF.Floor(t); t -= u; float m = need[(u + N) % N] * (1f - t) + need[(u + 1) % N] * t;
+                        var o = PeopleData.Unit(new Vector3(pos[i].X - neck.X, 0f, pos[i].Z - neck.Z)); pos[i] += (o + Vector3.UnitY * 0.25f) * (m * by[i]);
+                    }
+                }
                 cloth.Add(p, pos, Smooth(p, pos), gone, (i) =>
                 {
                     int slot = p.Slot != null ? p.Slot[i] : 0; if (slot == 5) slot = 0; uint dye = slot == 1 ? w.Dye1 : slot == 0 ? w.Dye0 : slot == 2 ? LEATHER : slot == 3 ? BRASS : BONE;
@@ -315,6 +354,17 @@ namespace Sim
         static float[] Layered(PeopleData d, PeoplePiece p, Vector3[] pos, Vector3[] v, Vector3[] dir, float[] thick, bool[] gone, float[] press)
         {
             var loose = new float[p.Count]; var mine = new float[PeopleData.Body]; const float GAP = 0.0032f;
+            var push = new Vector3[p.Count]; bool any = false;
+            for (int i = 0; i < p.Count; i++)
+            {
+                if (p.Slot != null && p.Slot[i] == 5) continue;
+                int a = p.Ref[i * 3], b = p.Ref[i * 3 + 1], c = p.Ref[i * 3 + 2]; float wa = p.W[i * 3], wb = p.W[i * 3 + 1], wc = p.W[i * 3 + 2];
+                float under = MathF.Max(thick[a] * wa + thick[b] * wb + thick[c] * wc, MathF.Max(thick[a], MathF.Max(thick[b], thick[c])) * 0.8f); if (under <= 0f) continue;
+                var by = pos[i] - (v[a] * wa + v[b] * wb + v[c] * wc); if (by.LengthSquared() >= 0.06f * 0.06f) continue;
+                var up = PeopleData.Unit(dir[a] * wa + dir[b] * wb + dir[c] * wc); float off = Vector3.Dot(by, up); if (off < under + GAP) { push[i] = up * (under + GAP - off); any = true; }
+            }
+            if (any) Ease(p, pos, push);
+            var lay = new Vector3[p.Count]; bool low = false;
             for (int i = 0; i < p.Count; i++)
             {
                 int a = p.Ref[i * 3], b = p.Ref[i * 3 + 1], c = p.Ref[i * 3 + 2]; float wa = p.W[i * 3], wb = p.W[i * 3 + 1], wc = p.W[i * 3 + 2];
@@ -323,12 +373,13 @@ namespace Sim
                 bool trunk = by.LengthSquared() < 0.06f * 0.06f;  // (a skirt or a coat tail hangs far from the skin: nothing to lie on)
                 if (p.Slot != null && p.Slot[i] == 5) { loose[i] = 0.3f; continue; }
                 if (trunk && off < least) { pos[i] += up * (least - off); off = least; }
-                else if (trunk && p.Layer >= 2 && under > 0f && p.Hem[i] < 0.022f && off > least + 0.002f) { float k = 1f - p.Hem[i] / 0.022f; k = k * k * (3f - 2f * k); float down = (off - least - 0.002f) * k; pos[i] -= up * down; off -= down; }
+                else if (trunk && p.Layer >= 2 && under > 0f && p.Hem[i] < 0.022f && off > least + 0.002f) { float k = 1f - p.Hem[i] / 0.022f; k = k * k * (3f - 2f * k); float down = (off - least - 0.002f) * k; lay[i] = up * -down; low = true; off -= down; }
                 float free = trunk ? Math.Clamp((off - under - 0.008f) / 0.045f, 0f, 0.55f) * Math.Clamp(p.Hem[i] / 0.03f, 0f, 1f) : 1f;
                 loose[i] = Math.Clamp(free * (press != null ? 1f - press[i] : 1f), 0f, 1f);
                 if (gone != null && gone[i] || !trunk || p.Slot != null && p.Slot[i] == 5) continue;
                 if (wa > 0.15f) mine[a] = MathF.Max(mine[a], off); if (wb > 0.15f) mine[b] = MathF.Max(mine[b], off); if (wc > 0.15f) mine[c] = MathF.Max(mine[c], off);
             }
+            if (low) Ease(p, pos, lay, false);
             for (int n = 0; n < 3; n++)  // (the body has more points than the cloth: the ones between take their neighbours')
             {
                 var next = (float[])mine.Clone();
@@ -337,6 +388,85 @@ namespace Sim
             }
             for (int i = 0; i < thick.Length; i++) thick[i] = MathF.Max(thick[i], mine[i]);
             return loose;
+        }
+
+        /// <summary>Moves cloth out by `push`, and the cloth round it along with it, less and less: a garment lifts as a sheet.
+        /// (2026-12-26: every point went by itself, which tore collars and necklines into spikes.)</summary>
+        static void Ease(PeoplePiece p, Vector3[] pos, Vector3[] push, bool must = true)
+        {
+            var all = new Vector3[p.Welds]; for (int i = 0; i < p.Count; i++) { int w = p.Weld[i]; if (push[i].LengthSquared() > all[w].LengthSquared()) all[w] = push[i]; }
+            var least = (Vector3[])all.Clone();
+            for (int n = 0; n < (must ? 6 : 14); n++)
+            {
+                var next = new Vector3[p.Welds];
+                for (int w = 0; w < p.Welds; w++)
+                {
+                    var l = p.Beside[w]; if (l.Length == 0) { next[w] = all[w]; continue; }
+                    var m = Vector3.Zero; foreach (int o in l) m += all[o]; m /= l.Length; m = m * 0.6f + all[w] * 0.4f; float need = least[w].Length(), has = m.Length();
+                    next[w] = !must ? m : need > has && has > 1e-6f ? m * (need / has) : need > has ? least[w] : m;
+                }
+                all = next;
+            }
+            for (int i = 0; i < p.Count; i++) pos[i] += all[p.Weld[i]];
+        }
+
+        /// <summary>Cloth has weight: on shoulders, the upper side of the arms and the thighs it lies on what is under it, and what
+        /// there is too much of hangs below. (2026-12-26: sleeves stood 5 cm off the arm all round, like blown up.)</summary>
+        static void Settle(PeopleData d, PeoplePiece p, Vector3[] pos, Vector3[] v, Vector3[] dir)
+        {
+            bool legs = p.Name.Contains("breeches") || p.Name.Contains("trousers"), boots = p.Name.Contains("boots") || p.Name.Contains("shoes") || p.Name.Contains("stockings"); if (boots) return;
+            var lies = new float[d.Bones.Length]; for (int b = 0; b < lies.Length; b++) { string q = d.Bones[b]; lies[b] = legs ? (q.StartsWith("thigh") || q.StartsWith("calf") ? 1f : 0f) : q.StartsWith("upperarm") || q.StartsWith("clavicle") ? 1f : q.StartsWith("lowerarm") ? 0.45f : q.StartsWith("spine_0") ? 0.7f : 0f; }
+            var push = new Vector3[p.Count]; bool any = false; float least = legs ? 0.016f : 0.005f + 0.0035f * p.Layer;
+            for (int i = 0; i < p.Count; i++)
+            {
+                if (p.Slot != null && p.Slot[i] > 1) continue; float k = 0f; for (int j = 0; j < 4; j++) k += lies[p.Bones[i * 4 + j]] * p.Share[i * 4 + j] / 255f; if (k < 0.05f) continue;
+                int a = p.Ref[i * 3], b = p.Ref[i * 3 + 1], c = p.Ref[i * 3 + 2]; float wa = p.W[i * 3], wb = p.W[i * 3 + 1], wc = p.W[i * 3 + 2];
+                var by = pos[i] - (v[a] * wa + v[b] * wb + v[c] * wc); if (by.LengthSquared() > 0.10f * 0.10f) continue; var up = PeopleData.Unit(dir[a] * wa + dir[b] * wb + dir[c] * wc); float off = Vector3.Dot(by, up);
+                float top = legs ? 0.55f : 0.35f + 0.65f * Math.Clamp((up.Y + 0.35f) / 0.6f, 0f, 1f); k *= top * 0.82f * (legs ? 1f : Math.Clamp((p.Hem[i] - 0.03f) / 0.06f, 0f, 1f)); if (off <= least) continue;
+                push[i] = up * ((least - off) * k); any = true;
+            }
+            if (any) Ease(p, pos, push, false);
+        }
+
+        const int ROUND = 48, DOWN = 64; const float STEP = 0.016f;
+
+        /// <summary>What hangs from the hips (skirts, aprons, coat tails) keeps outside all that hangs or stands under it, legs
+        /// and breeches too: at every direction and height it is at least as far out as the layer beneath and a little more.
+        /// (2026-12-26: only what lies ON the body was kept in order; aprons cut through skirts, tails through breeches.)</summary>
+        static void Hang(PeopleData d, PeoplePiece p, Vector3[] pos, Vector3[] joints, float[] outer)
+        {
+            int first = Array.IndexOf(d.Bones, "skirt_0_a"), hips = Array.IndexOf(d.Bones, "pelvis"); if (first < 0) return; if (hips < 0) hips = 1;
+            var mid = joints[hips]; float top = mid.Y + 0.06f; const float GAP = 0.007f;
+            int Row(float y) => (int)((top - y) / STEP); int Way(Vector3 v) => Math.Min((int)((MathF.Atan2(v.X - mid.X, v.Z - mid.Z) + MathF.PI) / (2f * MathF.PI) * ROUND), ROUND - 1);
+            float Out(Vector3 v) => MathF.Sqrt((v.X - mid.X) * (v.X - mid.X) + (v.Z - mid.Z) * (v.Z - mid.Z));
+            var field = new float[ROUND * DOWN]; int At(int a, int r) => (a + ROUND) % ROUND * DOWN + Math.Clamp(r, 0, DOWN - 1);
+            for (int a = 0; a < ROUND; a++) for (int r = 0; r < DOWN; r++) { float m = 0f; for (int da = -1; da <= 1; da++) for (int dr = -1; dr <= 1; dr++) m = MathF.Max(m, outer[At(a + da, r + dr)]); field[a * DOWN + r] = m; }
+            for (int n = 0; n < 2; n++) { var next = new float[field.Length]; for (int a = 0; a < ROUND; a++) for (int r = 0; r < DOWN; r++) { float m = 0f, k = 0f; for (int da = -1; da <= 1; da++) for (int dr = -1; dr <= 1; dr++) { float f = field[At(a + da, r + dr)]; if (f > 0f) { m += f; k++; } } next[a * DOWN + r] = field[a * DOWN + r] > 0f ? m / k : 0f; } field = next; }
+            float Under(Vector3 v)
+            {   // how far what is under it reaches here, read smoothly
+                float r = (top - v.Y) / STEP - 0.5f, a = (MathF.Atan2(v.X - mid.X, v.Z - mid.Z) + MathF.PI) / (2f * MathF.PI) * ROUND - 0.5f; int r0 = (int)MathF.Floor(r), a0 = (int)MathF.Floor(a); r -= r0; a -= a0;
+                float A(int x, int y) => field[At(a0 + x, r0 + y)]; float q = A(0, 0), w = A(1, 0), e = A(0, 1), t = A(1, 1); if (MathF.Min(MathF.Min(q, w), MathF.Min(e, t)) <= 0f) return MathF.Max(MathF.Max(q, w), MathF.Max(e, t));
+                return (q * (1f - a) + w * a) * (1f - r) + (e * (1f - a) + t * a) * r;
+            }
+            var mine = new float[ROUND * DOWN]; var push = new Vector3[p.Count]; bool any = false; bool Arm(int b) { var q = d.Bones[b]; return q.StartsWith("upperarm") || q.StartsWith("lowerarm") || q.StartsWith("hand") || q.StartsWith("thumb") || q.StartsWith("index") || q.StartsWith("middle") || q.StartsWith("ring") || q.StartsWith("pinky") || q.StartsWith("clavicle"); }
+            for (int i = 0; i < p.Count; i++)
+            {
+                int r = Row(pos[i].Y); if (r < 0 || r >= DOWN) continue; float free = 0f; for (int k = 0; k < 4; k++) { int b = p.Bones[i * 4 + k]; if (b >= first && b < first + 16) free += p.Share[i * 4 + k] / 255f; }
+                if (free < 0.02f && Arm(p.Bones[i * 4])) continue; float far = Out(pos[i]); if (far > 0.55f) continue;
+                if (free >= 0.02f && p.Layer > 0)
+                {
+                    float least = Under(pos[i]); if (least > 0f && far < least + GAP && far > 0.02f) { float k = (least + GAP) / far; float s = Math.Clamp(free * 2f, 0f, 1f) * Math.Clamp((0.060f - (least - far)) / 0.030f, 0f, 1f); k = (k - 1f) * s;  // (deeper in it is a fold on the inside: let it be)
+                        push[i] = new Vector3((pos[i].X - mid.X) * k, 0f, (pos[i].Z - mid.Z) * k); any = true; }
+                }
+            }
+            if (any) Ease(p, pos, push);
+            for (int i = 0; i < p.Count; i++)
+            {
+                int r = Row(pos[i].Y); if (r < 0 || r >= DOWN) continue; float free = 0f; for (int k = 0; k < 4; k++) { int b = p.Bones[i * 4 + k]; if (b >= first && b < first + 16) free += p.Share[i * 4 + k] / 255f; }
+                if (free < 0.02f && Arm(p.Bones[i * 4])) continue; float far = Out(pos[i]); if (far > 0.55f) continue;
+                int c = Way(pos[i]) * DOWN + r; mine[c] = MathF.Max(mine[c], far);
+            }
+            for (int c = 0; c < outer.Length; c++) outer[c] = MathF.Max(outer[c], mine[c]);
         }
 
         static Vector3[] Smooth(PeoplePiece p, Vector3[] pos)

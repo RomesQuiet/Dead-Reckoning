@@ -768,12 +768,13 @@ namespace Sim
             {
                 float a = 2f * MathF.PI * (i + 0.5f) / 8f; var d = new Vector3(MathF.Sin(a), 0f, MathF.Cos(a));
                 float hang = MathF.Atan2(Vector3.Dot(down, d), -down.Y);
-                float goal = hang + Math.Clamp(Vector3.Dot(drag, d) * 0.075f, -0.35f, 0.80f);
+                // wool and linen are heavy: a breeze stirs them, a gale lifts them a hand's breadth, and they always hang from the hip
+                float goal = hang + Math.Clamp(Vector3.Dot(drag, d) * 0.019f, -0.10f, 0.30f);
                 var x = new Vector2(_swing[i].X, _swing[i].Y); var vel = _swingV[i];
-                float w = 2f * MathF.PI * 1.5f;
-                vel.X += ((goal - x.X) * w * w - vel.X * 2f * 0.42f * w) * dt; x.X += vel.X * dt;
+                float w = 2f * MathF.PI * 1.25f;
+                vel.X += ((goal - x.X) * w * w - vel.X * 2f * 0.62f * w) * dt; x.X += vel.X * dt;
                 float goal2 = (goal - x.X) * 0.8f + Math.Clamp(-vel.X * 0.06f, -0.4f, 0.4f);
-                vel.Y += ((goal2 - x.Y) * w * w * 1.3f - vel.Y * 2f * 0.45f * w) * dt; x.Y += vel.Y * dt;
+                vel.Y += ((goal2 - x.Y) * w * w * 1.3f - vel.Y * 2f * 0.62f * w) * dt; x.Y += vel.Y * dt;
                 // the legs push it out: each string minds the leg on its side, the ones in the middle both
                 float left = Math.Clamp(0.5f + d.X * 1.6f, 0f, 1f);
                 float pushL = MathF.Atan2(Vector3.Dot(tl, d) + 0.035f, MathF.Max(-tl.Y, 0.02f)), pushR = MathF.Atan2(Vector3.Dot(tr, d) + 0.035f, MathF.Max(-tr.Y, 0.02f));
@@ -787,6 +788,12 @@ namespace Sim
                 x.Y = Math.Clamp(x.Y, -1.7f, 1.0f);
                 if (!float.IsFinite(x.X + x.Y + vel.X + vel.Y)) { x = Vector2.Zero; vel = Vector2.Zero; }
                 _swing[i] = x; _swingV[i] = vel;
+            }
+            // one cloth all round: a string can't stand out while the two beside it hang down
+            Span<Vector2> even = stackalloc Vector2[8]; for (int i = 0; i < 8; i++) { var m = (_swing[(i + 7) % 8] + _swing[(i + 1) % 8]) * 0.5f; even[i] = Vector2.Max(_swing[i], _swing[i] + (m - _swing[i]) * 0.45f); }
+            for (int i = 0; i < 8; i++)
+            {
+                float a = 2f * MathF.PI * (i + 0.5f) / 8f; var d = new Vector3(MathF.Sin(a), 0f, MathF.Cos(a)); var x = even[i];
                 var axis = Vector3.Cross(-Vector3.UnitY, d);  // turning about it swings the string outward
                 Local[_skirt + i * 2] = Quaternion.CreateFromAxisAngle(axis, x.X); Local[_skirt + i * 2 + 1] = Quaternion.CreateFromAxisAngle(axis, x.Y);
             }

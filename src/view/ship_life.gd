@@ -232,6 +232,10 @@ func _chatter() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		return
+	for ship: Variant in crews:  # a trader sailing by has a word for you
+		if is_instance_valid(ship) and ship.is_in_group("merchant_ship") and player.get("_boat") and ship.global_position.distance_to(player.global_position) < 70.0 \
+				and not (ship.has_method("surrendered") and ship.surrendered()) and preload("res://src/view/ship_temper.gd").shout(ship, "pass", 180.0):
+			return
 	for ship: Variant in crews:
 		if not is_instance_valid(ship) or ship.global_position.distance_to(player.global_position) > 60.0:
 			continue

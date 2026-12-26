@@ -7,6 +7,6 @@
 	"regen_delay": 1.0,
 	"break_stun": 1.0,
 	"move_factor": 0.4,
-	"parry_window": 0.2,
+	"parry_window": 0.25,
 	"parry_stagger": 1.2
 }

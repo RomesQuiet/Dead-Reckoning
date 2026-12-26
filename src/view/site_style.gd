@@ -12,6 +12,7 @@ const STONE := "#7d7466"
 const NAVY := "#34455f"
 const Props := preload("res://src/view/props.gd")
 const Worksite := preload("res://src/view/worksite.gd")
+const PropMaker := preload("res://src/view/prop_maker.gd")
 const GOODS := ["#8d4336", "#ab8c50", "#59603f", "#9c5844", "#d3c8b2", "#5d3f42"]  # (natural dyes: docs/STYLE.md)
 
 
@@ -37,6 +38,11 @@ static func stall(b: Node3D, body: Node3D, size: Vector3, name: String) -> void:
 		_hang(body, size.x / 7.0, 0.42, Vector3((k - 3) * size.x / 7.0, size.y + 0.05, size.z / 2.0 + 0.08), Color(tone), 0.55)
 	# what is for sale today: boxes and baskets of real fruit and roots, before the counter and on it
 	var goods := ["apple", "onion", "potato", "lemon", "lime"]
+	var trade: String = ["fruit", "fruit", "cloth", "pots", "wood"][_pick(name, "trade", 5)]
+	if trade != "fruit":
+		_wares(body, trade, size, front, name)
+		lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
+		return
 	for k in 3:
 		var x := (k - 1) * size.x * 0.33
 		var box: String = ["crate_open", "basket_a", "crate_open"][_pick(name, "box%d" % k, 3)]
@@ -52,8 +58,43 @@ static func stall(b: Node3D, body: Node3D, size: Vector3, name: String) -> void:
 	lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
 
 
+## A stall that sells something else than food: cloth, pots or things of wood.
+static func _wares(body: Node3D, trade: String, size: Vector3, front: float, name: String) -> void:
+	const TOP := 0.94
+	match trade:
+		"cloth":
+			for k in 4:  # lengths of cloth hung from the beam to show them, bolts on the counter
+				_hang(body, 0.5, 0.9 + 0.12 * _pick(name, "len%d" % k, 3), Vector3((k - 1.5) * 0.75, size.y - 0.35, -size.z / 2.0 + 0.2), Color(GOODS[_pick(name, "cloth%d" % k, GOODS.size())]), 0.0)
+			for k in 2:
+				var bolt := MeshInstance3D.new()
+				bolt.name = "Bolt"
+				bolt.mesh = PropMaker.ware("bolt")
+				bolt.position = Vector3(-0.75 + 1.5 * k, TOP, 0.6)
+				bolt.rotation.y = 0.15 - 0.3 * k
+				body.add_child(bolt, true)
+			Props.put(body, "basket_b", Vector3(-0.9, 0.0, front), 0.4, true, 1.9)
+			Props.put(body, "chest", Vector3(0.7, 0.0, front), 0.1)
+		"pots":
+			for k in 7:
+				Props.put(body, ["pot", "vase", "bowl", "goblet"][_pick(name, "ware%d" % k, 4)], Vector3(-1.35 + 0.45 * k, TOP, 0.55 + 0.12 * (k % 2)), k * 1.3, false, 1.0 + 0.2 * _pick(name, "big%d" % k, 3))
+			for k in 4:
+				Props.put(body, ["vase", "pot"][k % 2], Vector3(-1.2 + 0.75 * k, 0.0, front + 0.12 * (k % 2)), k * 2.1, true, 1.9)
+			Props.put(body, "crate_open", Vector3(size.x / 2.0 + 0.62, 0.0, -0.35), 0.8)
+		"wood":
+			for k in 4:
+				Props.put(body, ["bowl", "board", "spoon", "plate"][k], Vector3(-1.1 + 0.7 * k, TOP, 0.6), k * 0.7, false, 1.2)
+			Props.put(body, "stool", Vector3(-1.1, 0.0, front), 0.3)
+			Props.put(body, "bucket_a", Vector3(-0.35, 0.0, front + 0.05), 1.0)
+			Props.put(body, "wheel", Vector3(0.75, 0.0, front), 0.2)
+			Props.put(body, "ladder", Vector3(-size.x / 2.0 - 0.35, 0.0, 0.1), PI / 2.0)
+	Props.put(body, "barrel_b", Vector3(-size.x / 2.0 - 0.62, 0.0, -0.45), 0.8)
+
+
 ## A post with a lantern hanging from its arm (`arm` = which way, how far).
 static func lamp_post(b: Node3D, body: Node3D, at: Vector3, arm: Vector3, high := 2.6) -> void:
+	if preload("res://src/view/street_props.gd").lamp_post(body, at, arm, high):
+		Props.lantern(body, at + arm * 0.86 + Vector3(0, high - 0.17, 0))
+		return
 	b._box(body, Vector3(0.11, high, 0.11), at + Vector3(0, high / 2.0, 0), WOOD, false, "Wood")
 	b._box(body, Vector3(0.17, 0.12, 0.17), at + Vector3(0, 0.06, 0), WOOD, false, "Wood")
 	b._box(body, Vector3(maxf(absf(arm.x), 0.07), 0.07, maxf(absf(arm.z), 0.07)), at + arm / 2.0 + Vector3(0, high - 0.12, 0), WOOD, false, "Wood")
@@ -303,34 +344,28 @@ static func _free(windows: Array, want: float, reach: float, from: float, to: fl
 ## The town square's fountain (art pass, 2026-12-14; it was a pack model that looked like a paddling pool): an
 ## eight-sided basin of cut stone with a rim to sit on, water in it, a pillar with an upper bowl that spills over.
 ## Solid: the basin (you walk round it, or climb onto the rim). About 2.8 m across the basin's outside.
-static var _fountain: ArrayMesh
+static var _fall_mat: ShaderMaterial = null
 
 
-static func fountain(b: Node3D, body: Node3D) -> void:
-	var r := 2.6
-	if _fountain == null:  # turned stone: an eight-sided basin with a moulded foot and rim, a baluster, a bowl, a finial
-		var m = load("res://src/view/prop_maker.gd").Maker.new(1)
-		var basin := []
-		for q: Array in [[2.98, 0.0], [2.98, 0.10], [2.86, 0.16], [2.80, 0.24], [2.80, 0.60], [2.85, 0.66], [2.93, 0.70], [2.93, 0.79], [2.87, 0.83], [2.42, 0.83], [2.37, 0.79], [2.37, 0.70], [2.43, 0.66], [2.43, 0.14], [0.3, 0.14]]:
-			basin.append([float(q[0]) / cos(PI / 8.0), q[1]])
-		m.lathe("stone", Vector3.ZERO, basin, 8, false, Basis(Vector3.UP, PI / 8.0))
-		m.lathe("stone", Vector3.ZERO, [[0.46, 0.13], [0.46, 0.22], [0.37, 0.27], [0.28, 0.35], [0.245, 0.5], [0.29, 0.72], [0.33, 0.95], [0.30, 1.16], [0.22, 1.38], [0.20, 1.48], [0.27, 1.54], [0.31, 1.60], [0.46, 1.65], [0.69, 1.76], [0.85, 1.90], [0.91, 1.965], [0.91, 2.0], [0.85, 2.015], [0.80, 1.97], [0.60, 1.88], [0.20, 1.84], [0.14, 1.96], [0.10, 2.06], [0.12, 2.13], [0.155, 2.2], [0.15, 2.28], [0.09, 2.36], [0.04, 2.42]], 28, true)
-		_fountain = m.commit()
-	var stone := MeshInstance3D.new()
-	stone.name = "Fountain"
-	stone.mesh = _fountain
-	body.add_child(stone)
-	_pool(body, r - 0.15, 0.55, 1.15, 8, PI / 8.0)  # the basin's water (the spill from the bowl lands 1.15 m out)
-	_pool(body, 0.8, 1.985, 0.3, 24, 0.0)  # the bowl's water, brim-full (the jet falls back into its middle)
-	_sheet(body)
-	_falls(body)
-	var col := CollisionShape3D.new()
-	var shape := CylinderShape3D.new()
-	shape.radius = r + 0.2
-	shape.height = 0.82
-	col.shape = shape
-	col.position.y = 0.41
-	body.add_child(col)
+static func fountain(body: Node3D, kind: String, town: String) -> float:
+	var f: Dictionary = preload("res://src/view/street_props.gd").fountain(body, kind, town)
+	for q: Array in f.get("pools", []):
+		_pool(body, q[0], q[1], q[2], q[3], 0.0 if q[3] > 12 else (PI / 4.0 if q[3] == 4 else PI / q[3]))
+	for q: Array in f.get("boxes", []):  # still water in a trough
+		_pool(body, 0.5, 0.0, 0.0, 4, 0.0)
+		var water: MeshInstance3D = body.get_child(body.get_child_count() - 1)
+		var flat := BoxMesh.new()
+		flat.size = q[0]
+		water.mesh = flat
+		water.position = q[1]
+	for q: Array in f.get("sheets", []):
+		_sheet(body, q[0], q[1], q[2])
+		_drops(body, true, q[0], q[1], sqrt((float(q[1]) - float(q[2])) / 4.9) * 1.15)
+	for q: Array in f.get("jets", []):
+		_drops(body, false, q[1], q[0], 2.0 * float(q[1]) / 9.8 + 0.12)
+	for q: Array in f.get("streams", []):
+		_stream(body, q[0], q[1], q[2], q[3])
+	return f.reach
 
 
 ## A fountain's water surface: a flat disc at `y`, fountain_water.gdshader (see through, rings from `land`, foam).
@@ -354,9 +389,44 @@ static func _pool(body: Node3D, radius: float, y: float, land: float, sides: int
 	body.add_child(water, true)
 
 
-## The water that moves: a jet up out of the spout falling back into the bowl, and a sheet spilling all round the bowl's
-## lip into the basin. GPU particles (drops under gravity), drawn within 70 m.
-static func _falls(body: Node3D) -> void:
+## Water out of a spout: a rope of it along the path it falls (from `at`, going `by` m/s, down to `floor_y`), `wide` thick.
+static func _stream(body: Node3D, at: Vector3, by: Vector3, floor_y: float, wide: float) -> void:
+	var t_end := (by.y + sqrt(by.y * by.y + 19.6 * (at.y - floor_y))) / 9.8
+	var side := Vector3(by.z, 0.0, -by.x).normalized() if Vector2(by.x, by.z).length() > 0.01 else Vector3.RIGHT
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for turn in 2:  # two ribbons crossed: thick from every side
+		for j in 12:
+			var quad: Array = []
+			for c: Vector2i in [Vector2i(-1, j), Vector2i(1, j), Vector2i(1, j + 1), Vector2i(-1, j + 1)]:
+				var k := float(c.y) / 12.0
+				var t := t_end * k
+				var way := (by + Vector3(0, -9.8 * t, 0)).normalized()
+				var out: Vector3 = side if turn == 0 else side.cross(way)
+				quad.append([at + by * t + Vector3(0, -4.9 * t * t, 0) + out * c.x * wide * 0.5 * (1.0 - 0.35 * k), Vector2(0.03 * c.x + 0.05 * turn, k * 0.9), out.cross(way)])
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(quad[k][1])
+				st.set_normal(quad[k][2])
+				st.add_vertex(quad[k][0])
+	_falling(body, st.commit(), "Stream")
+
+
+static func _falling(body: Node3D, mesh: Mesh, name: String) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	mi.mesh = mesh
+	if _fall_mat == null:
+		_fall_mat = ShaderMaterial.new()
+		_fall_mat.shader = preload("res://src/view/fountain_fall.gdshader")
+	mi.material_override = _fall_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 90.0
+	body.add_child(mi, true)
+
+
+## Drops: a jet up out of a spout at `y` (`size` = its speed), or the spray over a bowl's lip (`size` = its radius).
+## GPU particles, drawn within 70 m.
+static func _drops(body: Node3D, spill: bool, size: float, y: float, life: float) -> void:
 	var drop := QuadMesh.new()
 	drop.size = Vector2(0.016, 0.06)  # a falling drop is a streak
 	var dm := StandardMaterial3D.new()
@@ -367,53 +437,52 @@ static func _falls(body: Node3D) -> void:
 	dm.albedo_color = Color(0.9, 0.95, 1.0, 0.5)
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # (lit drops facing the camera came out dark: water drops glint)
 	drop.material = dm
-	for spill in [false, true]:
-		var pm := ParticleProcessMaterial.new()
-		pm.gravity = Vector3(0, -9.8, 0)
-		if spill:  # over the whole lip, outward
-			pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
-			pm.emission_ring_axis = Vector3.UP
-			pm.emission_ring_radius = 0.86
-			pm.emission_ring_inner_radius = 0.82
-			pm.emission_ring_height = 0.01
-			pm.direction = Vector3(0, -1, 0)
-			pm.spread = 5.0
-			pm.initial_velocity_min = 0.0
-			pm.initial_velocity_max = 0.1
-			pm.radial_velocity_min = 0.45
-			pm.radial_velocity_max = 0.6
-		else:  # straight up out of the spout, opening a little
-			pm.direction = Vector3.UP
-			pm.spread = 7.0
-			pm.initial_velocity_min = 2.6
-			pm.initial_velocity_max = 2.9
-		pm.scale_min = 0.6
-		pm.scale_max = 1.3
-		var fade := Gradient.new()
-		fade.set_color(0, Color(1, 1, 1, 0.9))
-		fade.set_color(1, Color(1, 1, 1, 0.5))
-		var ramp := GradientTexture1D.new()
-		ramp.gradient = fade
-		pm.color_ramp = ramp
-		var gp := GPUParticles3D.new()
-		gp.name = "Spill" if spill else "Jet"
-		gp.process_material = pm
-		gp.draw_pass_1 = drop
-		gp.amount = 420 if spill else 260  # (the spill's drops are its spray: the sheet itself is _sheet)
-		gp.lifetime = 0.62 if spill else 0.72
-		gp.position = Vector3(0, 2.0 if spill else 2.42, 0)
-		gp.visibility_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 3, 4))
-		gp.visibility_range_end = 70.0
-		gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		body.add_child(gp, true)
+	var pm := ParticleProcessMaterial.new()
+	pm.gravity = Vector3(0, -9.8, 0)
+	if spill:  # over the whole lip, outward
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		pm.emission_ring_axis = Vector3.UP
+		pm.emission_ring_radius = size
+		pm.emission_ring_inner_radius = size - 0.04
+		pm.emission_ring_height = 0.01
+		pm.direction = Vector3(0, -1, 0)
+		pm.spread = 5.0
+		pm.initial_velocity_min = 0.0
+		pm.initial_velocity_max = 0.1
+		pm.radial_velocity_min = 0.45
+		pm.radial_velocity_max = 0.6
+	else:  # straight up out of the spout, opening a little
+		pm.direction = Vector3.UP
+		pm.spread = 7.0
+		pm.initial_velocity_min = size * 0.95
+		pm.initial_velocity_max = size * 1.05
+	pm.scale_min = 0.6
+	pm.scale_max = 1.3
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0.9))
+	fade.set_color(1, Color(1, 1, 1, 0.5))
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	pm.color_ramp = ramp
+	var gp := GPUParticles3D.new()
+	gp.name = "Spill" if spill else "Jet"
+	gp.process_material = pm
+	gp.draw_pass_1 = drop
+	gp.amount = int(490.0 * size) if spill else 260  # (the spill's drops are its spray: the sheet itself is _sheet)
+	gp.lifetime = life
+	gp.position = Vector3(0, y, 0)
+	gp.visibility_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 3, 4))
+	gp.visibility_range_end = 70.0
+	gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(gp, true)
 
 
 ## The sheet spilling over the bowl's whole lip: a curtain along the path water falls (out 0.5 m/s, down under gravity)
 ## from the lip (0.86 m out, 2.0 m up) to the basin's water (0.57 m up), fountain_fall.gdshader streaming down it.
-static func _sheet(body: Node3D) -> void:
+static func _sheet(body: Node3D, lip: float, top: float, down_to: float) -> void:
 	const AROUND := 40
 	const DOWN := 10
-	var t_end := sqrt((2.0 - 0.57) / 4.9)
+	var t_end := sqrt((top - down_to) / 4.9)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in AROUND:
@@ -422,18 +491,10 @@ static func _sheet(body: Node3D) -> void:
 			for c: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
 				var a := TAU * float(c.x) / AROUND
 				var t := t_end * float(c.y) / DOWN
-				var r := 0.86 + 0.5 * t
-				quad.append([Vector3(sin(a) * r, 2.0 - 4.9 * t * t, cos(a) * r), Vector2(float(c.x) / AROUND, float(c.y) / DOWN), Vector3(sin(a), 0.0, cos(a))])
+				var r := lip + 0.5 * t
+				quad.append([Vector3(sin(a) * r, top - 4.9 * t * t, cos(a) * r), Vector2(float(c.x) / AROUND, float(c.y) / DOWN), Vector3(sin(a), 0.0, cos(a))])
 			for k: int in [0, 1, 2, 0, 2, 3]:
 				st.set_uv(quad[k][1])
 				st.set_normal(quad[k][2])
 				st.add_vertex(quad[k][0])
-	var mi := MeshInstance3D.new()
-	mi.name = "Sheet"
-	mi.mesh = st.commit()
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://src/view/fountain_fall.gdshader")
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = 90.0
-	body.add_child(mi, true)
+	_falling(body, st.commit(), "Sheet")
