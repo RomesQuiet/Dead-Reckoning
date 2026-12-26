@@ -35,6 +35,8 @@ public partial class RipplesBridge : RefCounted
     public int Size() => _f?.N ?? 0;
     public float Cell() => _f?.Cell ?? 1f;
     public int Waiting() => _f?.WaitingCells ?? 0;
+    /// <summary>Is there any water round you, or anything not yet known? If not there is nothing to run or draw.</summary>
+    public bool AnyWater() { if (_f == null) return false; if (_f.WaitingCells > 0 || _f.DepthDirty) return true; return _f.Wet > 0; }
     public Vector2I Center() => _f == null ? Vector2I.Zero : new Vector2I(_f.CenterX, _f.CenterZ);
 
     /// <summary>Waits for the step running on the worker thread (call before changing the cells).</summary>
@@ -86,6 +88,8 @@ public partial class RipplesBridge : RefCounted
     }
 
     public void SetSolid(int index, bool on) { Finish(); _f?.SetSolid(index, on); }
+    /// <summary>The answers to Shallows(), in one go.</summary>
+    public void SetSolids(Vector4[] cells, byte[] on) { if (_f == null) return; Finish(); for (int k = 0; k < cells.Length && k < on.Length; k++) _f.SetSolid((int)cells[k].W, on[k] != 0); }
     public void SetSolidAt(float x, float z) { Finish(); _f?.SetSolidAt(x, z); }
     public bool SolidAt(float x, float z) => _f?.SolidAt(x, z) ?? false;
 

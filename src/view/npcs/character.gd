@@ -403,9 +403,21 @@ func _bear_themselves(hour: float, seen: bool) -> void:
 	var hurt := 1.0 - float(health.current) / float(health.maximum)
 	_breath = clampf(_breath + (0.10 if Vector2(velocity.x, velocity.z).length() > 3.0 or fighting else -0.06), 0.0, 1.0)
 	_rig.manner(manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if weapon == "pistol" else ("blade" if _blade() != {} else "fists")) if fighting else ""),
-		_breath, get_node("/root/World").wind * (0.0 if get_node("/root/Errands").house_at(global_position) else 0.7))
+		_breath, get_node("/root/World").wind * (0.0 if _under_roof() else 0.7))
 	var f := manner.face(memory.opinion_of("player") if attention.at == _player() and attention.left > 0.0 else 0.0, danger, fighting, pastime.kind == "chat", hurt)
 	_rig.mood(f[0], f[1], f[2], f[3])
+
+
+var _roof_at := Vector3.INF
+var _roofed := false
+
+
+## In a house? (Asked again only a step further on: it looks through every house about, and thirty people think at once.)
+func _under_roof() -> bool:
+	if _roof_at.distance_squared_to(global_position) > 1.0:
+		_roof_at = global_position
+		_roofed = get_node("/root/Errands").house_at(global_position) != null
+	return _roofed
 
 
 var _breath := 0.0  ## out of breath, 0..1

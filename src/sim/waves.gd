@@ -96,11 +96,12 @@ static func _lee(map: Dictionary, x: float, z: float) -> float:
 
 ## The waves as they stand round (x, z): for a hull that asks for many points close together.
 static func uniforms_at(x: float, z: float) -> Array[Vector4]:
-	var out := uniforms()
 	var k := lee(x, z)
-	if k != 1.0:
-		for i in out.size():
-			out[i].z *= k
+	if k == 1.0:
+		return _now()  # (one set a frame for every ship and wake: only read it)
+	var out := _now().duplicate()
+	for i in out.size():
+		out[i].z *= k
 	return out
 
 

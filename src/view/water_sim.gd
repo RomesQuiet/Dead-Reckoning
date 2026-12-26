@@ -87,7 +87,13 @@ func _step(delta: float) -> void:
 	var here := player.global_position
 	bridge.Recenter(here.x, here.z)
 	_fill()
-	_what_stands()
+	_tell_place()
+	if not bridge.AnyWater():  # inland: nothing to work out, nothing to send to the graphics card
+		return
+	_look_left -= delta
+	if _look_left <= 0.0:
+		_look_left = 0.05
+		_what_stands()
 	var w := Waves.uniforms_at(here.x, here.z)
 	bridge.Swell(w[0], w[1], w[2], w[3])
 	_disturb(delta)
@@ -112,6 +118,12 @@ func _show() -> void:
 			RenderingServer.global_shader_parameter_set("ripple_depth", _depth_tex)
 		else:
 			_depth_tex.update(depth)
+
+
+## Where the square lies now (it goes with you, also over dry land where nothing is worked out).
+func _tell_place() -> void:
+	if _tex == null:
+		return
 	var c: Vector2i = bridge.Center()
 	var cell: float = bridge.Cell()
 	RenderingServer.global_shader_parameter_set("ripple_area", Vector4(cell, float(bridge.Size()), 1.0, 0.0))
@@ -123,13 +135,23 @@ func _show() -> void:
 var _probe := PhysicsPointQueryParameters3D.new()
 
 
+var _look_left := 0.0
+
+
 func _what_stands() -> void:
 	var space := (get_viewport() as Viewport).world_3d.direct_space_state if get_viewport() else null
 	if space == null:
 		return
 	_probe.collision_mask = 1
 	var posts := get_tree().get_nodes_in_group("dock")
-	for c: Vector4 in bridge.Shallows(90, 9.0):
+	var cells: PackedVector4Array = bridge.Shallows(120, 9.0)
+	if cells.is_empty():
+		return
+	var on := PackedByteArray()
+	on.resize(cells.size())
+	posts = posts.filter(func(d: Node3D) -> bool: return absf(d.global_position.x - cells[0].x) < 220.0 and absf(d.global_position.z - cells[0].z) < 220.0)
+	for k in cells.size():
+		var c := cells[k]
 		_probe.position = Vector3(c.x, c.y - 0.12, c.z)
 		var hit := space.intersect_point(_probe, 1)
 		if hit.is_empty():
@@ -138,9 +160,10 @@ func _what_stands() -> void:
 				if d.global_position.distance_squared_to(_probe.position) < 10000.0 and _is_post(d, _probe.position, float(bridge.Cell()) * 0.5):
 					post = true
 					break
-			bridge.SetSolid(int(c.w), post)
+			on[k] = 1 if post else 0
 		else:
-			bridge.SetSolid(int(c.w), true)
+			on[k] = 1
+	bridge.SetSolids(cells, on)
 
 
 ## Is there a post of this pier within `near` of p? (island_builder._dock: a pair every 3 m)

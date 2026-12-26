@@ -106,11 +106,15 @@ namespace Sim
 
         void Wipe(int i)
         {
+            if (_known[i] && !float.IsNaN(_level[i])) Wet--;
             _h[i] = 0; _prev[i] = 0; _foam[i] = 0; _fx[i] = 0; _fz[i] = 0; _depth[i] = 30f;
             _level[i] = float.NaN; _known[i] = false; _solid[i] = false; DepthDirty = true;
         }
 
         bool Dry(int i) => _known[i] && (_solid[i] || float.IsNaN(_level[i]));
+
+        /// <summary>Cells with water in them. 0 (and none waiting) = you are inland: there is nothing to work out.</summary>
+        public int Wet { get; private set; }
 
         /// <summary>Something stands in the water at (x, z) (or no longer does).</summary>
         public void SetSolid(int i, bool on) { if (i >= 0 && i < _solid.Length && _solid[i] != on) { _solid[i] = on; if (on) { _h[i] = 0; _prev[i] = 0; } } }
@@ -150,6 +154,8 @@ namespace Sim
         public void SetCell(int i, float level, float depth, float fx, float fz)
         {
             if (i < 0 || i >= _h.Length) return;
+            if (_known[i] && !float.IsNaN(_level[i])) Wet--;
+            if (!float.IsNaN(level)) Wet++;
             _level[i] = level; _depth[i] = Math.Max(depth, 0f); _fx[i] = fx; _fz[i] = fz; _known[i] = true; DepthDirty = true;
             if (float.IsNaN(level)) { _h[i] = 0; _prev[i] = 0; }
         }

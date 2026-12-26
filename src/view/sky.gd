@@ -315,12 +315,19 @@ func cloud_spot(i: int, at: Vector3) -> Transform3D:
 ## and comes back. (Far places have their own: cloud_shade() in clouds.gdshaderinc.)
 func _cloud_shade(at: Vector3, delta: float) -> void:
 	var drift := _drift * -0.0009  # (in cloud heights of 1.2 km; the pattern moves against the look-up)
-	var want := through_clouds(Vector2(at.x, at.z) / 1200.0 + _slope + drift)
-	open_sun = move_toward(open_sun, want, delta * maxf(absf(want - open_sun), 0.15) * 0.8)
+	_look_up -= delta
+	if _look_up <= 0.0:  # (they come and go over seconds)
+		_look_up = 0.15
+		_sun_want = through_clouds(Vector2(at.x, at.z) / 1200.0 + _slope + drift)
+	open_sun = move_toward(open_sun, _sun_want, delta * maxf(absf(_sun_want - open_sun), 0.15) * 0.8)
 	if _sun:
 		_sun.light_energy = _sun_full * open_sun
 	RenderingServer.global_shader_parameter_set("clouds", Vector4(drift.x, drift.y, at.x / 1200.0, at.z / 1200.0))
 	RenderingServer.global_shader_parameter_set("cloud_sun", Vector4(_slope.x, _slope.y, _cover, open_sun))
+
+
+var _look_up := 0.0
+var _sun_want := 1.0
 
 
 ## clouds.gdshaderinc cloud_at() at h 0.2, and what a thickness like that lets through.
