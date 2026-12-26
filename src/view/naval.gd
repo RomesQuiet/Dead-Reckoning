@@ -61,7 +61,7 @@ func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int
 	var side := (target.global_position - from.global_position)
 	side.y = 0.0
 	var along := side.normalized().cross(Vector3.UP)
-	preload("res://src/view/sfx.gd").at(from, ["res://assets/audio/cc0/ambience/cannon.ogg"])
+	preload("res://src/view/sfx.gd").gun(from.global_position)
 	for k in count:
 		var b := Cannonball.new()
 		b.shooter = from
@@ -168,7 +168,7 @@ func _launch(b: Node3D, gun: Dictionary, at: Vector3) -> void:
 	_world().add_child(ball)
 	ball.global_position = arc.start
 	ball.velocity = arc.velocity
-	preload("res://src/view/sfx.gd").at(b, ["res://assets/audio/cc0/ambience/cannon.ogg"])
+	preload("res://src/view/sfx.gd").gun(b.global_position)
 	var out: Vector3 = b.global_basis.x * float(gun.side)
 	Cannonball.puff(_world(), arc.start, out * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)  # powder smoke
 

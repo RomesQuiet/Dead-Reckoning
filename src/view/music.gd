@@ -12,6 +12,8 @@ var mood := ""
 var players: Array[AudioStreamPlayer] = []  ## two, to cross-fade
 var crickets: AudioStreamPlayer
 var rain: AudioStreamPlayer
+const Sfx := preload("res://src/view/sfx.gd")
+var scape: Node  ## what the place sounds like (soundscape.gd)
 var _on := 0
 var _pick := 0
 var _wanted := ""
@@ -23,24 +25,30 @@ var _gull := 6.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Sfx.channels()
 	for list: Array in TRACKS.values():
 		for file: String in list:
 			ResourceLoader.load_threaded_request(DIR + "music/" + file)
 	for k in 2:
 		var p := _player_of("")
 		p.volume_db = -60.0
+		p.bus = "Music"
 		players.append(p)
 	crickets = _player_of("ambience/crickets.mp3")
 	rain = _player_of("ambience/rain.ogg")
 	for loop in [crickets, rain]:
 		loop.stream.loop = true
 		loop.volume_db = -14.0
+	scape = preload("res://src/view/soundscape.gd").new()
+	scape.name = "Soundscape"
+	add_child(scape)
 
 
 func _player_of(file: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	if file != "":
 		p.stream = load(DIR + file)
+	p.bus = "World"
 	add_child(p)
 	return p
 

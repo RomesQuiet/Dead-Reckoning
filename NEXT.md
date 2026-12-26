@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**1.7.0-alpha (2026-12-26), branch alpha/next:** a real sound system with our own sounds (docs/reports/2026-12-26_sound.md); water near land worked out on worker threads. Next: the developer listens and says what sounds wrong (real CC0 recordings could replace the weakest: ask before downloading); frame rates in the window; the 1.6 play-test; then stealth (ask his wishes first).
+
 **1.6.1-alpha (2026-12-26), branch alpha/next:** freezes on the way into towns, over new ground and by the water removed (docs/reports/2026-12-26_no_more_freezes.md). Next: frame rates in the window once no other game runs; the developer's play-test of 1.6; then stealth (ask his wishes first).
 
 - **1.6.0-alpha (2026-12-26): ships are built in shipyards out of real materials, everything can run out (boats, timber, people), pirates have purses and live off something, Marines a treasury; techniques you put together, weapons that differ, one scale of levels; a real leap; doors and houses fixed; a longer tour. ADR-009, ADR-010. Report `docs/reports/2026-12-26_nothing_from_nowhere.md`. NEXT: the developer plays `docs/PLAYTEST_1.6.0.md`; then STEALTH (ask the developer's wishes first).**

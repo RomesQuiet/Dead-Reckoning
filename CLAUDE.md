@@ -336,3 +336,11 @@ These .md files are the project's memory across sessions and devices. At the end
 - **The water never makes the game wait** (`bridge.Busy()` -> the time is owed to the next step).
 - Files that people only read: `Data.shared(path)`, never `load_json` per person. The same goes for meshes and piles that look the same (`Cloth.sheet`, `Worksite._heap`).
 - Probes: `probe_approach` (coming up to a town), `probe_props` (each kind of prop), `probe_ground`, `probe_person`, `probe_crowd` (two ways in turns inside ONE run: two separate runs differ by 20% by themselves; a "saving" of 1 ms turned out to be 0.2).
+
+## Sound (1.7.0-alpha, 2026-12-26)
+- **Our own sounds:** `tools/sound/make_sounds.py` (Blender's Python; recipes: ringing modes, bubbles, shaped noise) -> `assets/audio/made/*.ogg`. A new sound = a recipe + a line in its LIST, then `blender -b -P tools/sound/make_sounds.py -- <out folder> <name>`, then `--import`.
+- **One-shots:** `Sfx.play(node or place, family, louder, pitch)`; the table `FAMILIES` in `sfx.gd` holds takes, loudness, reach. Guns: `Sfx.gun(place)` (a crack close by, a late rumble from afar). Menus: `Sfx.ui`. Never `load()` a sound per call (a file nobody holds is read from disk again).
+- **The place:** `src/view/soundscape.gd` (`Music.scape`): loops by what is really there (wind, surf from the shore, rivers, falls, fires, a murmur by the people in the street), steps on what is under the feet (`ground_under`), work by the clip somebody is at (`WORK`), birds, bell, sails. Something that should be heard from its place: group `sound_spot` + meta `sound` ("fire" or "river"). Information rule: a silent street IS empty.
+- Channels World (muffled under water, echo in a room), Music, Interface; Settings "Sounds of the world" = `world_volume`.
+- Claude cannot listen: `tests/probe_sound.gd` records places to .wav and prints how loud they are. Test: test_sound.
+- `water_sim` asks the ground about new cells only on worker threads; walking along water costs a fifth of what it did. Probe: `tests/probe_walk.gd` (a walk through the biggest town, slow calls by script).

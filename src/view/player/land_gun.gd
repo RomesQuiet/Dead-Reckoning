@@ -110,7 +110,7 @@ func fire(at: Vector3) -> bool:
 	p.get_parent().add_child(ball)
 	ball.global_position = shot.start
 	ball.velocity = shot.velocity
-	preload("res://src/view/sfx.gd").at(post, ["res://assets/audio/cc0/ambience/cannon.ogg"])
+	preload("res://src/view/sfx.gd").gun(post.global_position)
 	Cannonball.puff(p.get_parent(), shot.start, post.global_basis.z * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)
 	p._shake_left = 0.2
 	_report()

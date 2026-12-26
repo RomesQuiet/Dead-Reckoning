@@ -66,6 +66,10 @@ func _process(delta: float) -> void:
 		var d: Variant = _near[i]  # (untyped: its house may have been streamed away)
 		if is_instance_valid(d) and d.rotation.y != float(_want.get(d, 0.0)):
 			var to := float(_want.get(d, 0.0))
+			if d.rotation.y == 0.0:
+				preload("res://src/view/sfx.gd").play(_mids[i], "door_open")
 			d.rotation.y = move_toward(d.rotation.y, to, delta * (6.5 if to != 0.0 else 1.9))
+			if to == 0.0 and d.rotation.y == 0.0:
+				preload("res://src/view/sfx.gd").play(_mids[i], "door_close")
 			if to == 0.0 and d.rotation.y == 0.0:
 				_want.erase(d)

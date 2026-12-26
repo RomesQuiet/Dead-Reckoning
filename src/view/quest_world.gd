@@ -425,7 +425,7 @@ static func use_fort(errands: Node, n: Node3D) -> void:
 		errands.get_node("/root/SaveGame").say(errands.tr("The Marines' pay chest: %d coins.") % pay)
 	else:
 		errands.get_node("/root/SaveGame").say(errands.tr("You set the stores alight."))
-		Sfx.at(n, ["chop"])
+		Sfx.play(n, "hammer_wood")
 	if seen:
 		p.change_reputation("navy", -25.0)
 	n.queue_free()

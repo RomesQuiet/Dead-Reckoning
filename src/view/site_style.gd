@@ -365,6 +365,8 @@ static var _fall_mat: ShaderMaterial = null
 
 static func fountain(body: Node3D, kind: String, town: String) -> float:
 	var f: Dictionary = preload("res://src/view/street_props.gd").fountain(body, kind, town)
+	body.add_to_group("sound_spot")  # (soundscape.gd: you hear it run)
+	body.set_meta("sound", "river" if kind in ["spouts", "tiers", "obelisk", "star", "basin"] else "still")
 	for q: Array in f.get("pools", []):
 		_pool(body, q[0], q[1], q[2], q[3], 0.0 if q[3] > 12 else (PI / 4.0 if q[3] == 4 else PI / q[3]))
 	for q: Array in f.get("boxes", []):  # still water in a trough

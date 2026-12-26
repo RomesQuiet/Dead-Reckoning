@@ -45,7 +45,7 @@ const PRESETS := {
 	"ultra": {"shadows": "ultra", "view_distance": "far", "people_distance": "far", "effects": "normal", "water": "ultra", "post_fx": "high", "resolution_3d": "100%"},
 }
 const PRESET_NAMES := ["high", "low", "medium", "ultra", "custom"]
-const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
+const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "world_volume": 0.9, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
 	"resolution": "auto", "anti_aliasing": "smaa", "fov": "75", "ui_size": "100%", "show_fps": "off", "post_fx": "high", "preset": "high"}
 ## Each graphics key and the values it may take (load_file keeps only these).
@@ -99,6 +99,8 @@ func load_file() -> void:
 			values.mouse_sensitivity = clampf(d.mouse_sensitivity, 0.0005, 0.01)
 		if d.get("volume") is float:
 			values.volume = clampf(d.volume, 0.0, 1.0)
+		if d.get("world_volume") is float:
+			values.world_volume = clampf(d.world_volume, 0.0, 1.0)
 		if d.get("music_volume") is float:
 			values.music_volume = clampf(d.music_volume, 0.0, 1.0)
 
@@ -155,6 +157,8 @@ func save_file() -> void:
 func apply() -> void:
 	TranslationServer.set_locale(values.language)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(values.volume, 0.0001)))
+	preload("res://src/view/sfx.gd").channels()
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("World"), linear_to_db(maxf(values.world_volume, 0.0001)))
 	Engine.max_fps = fps_cap()
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE if values.vsync == "on" else DisplayServer.VSYNC_DISABLED)

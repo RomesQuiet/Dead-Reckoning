@@ -251,7 +251,7 @@ func held() -> Dictionary:
 func select_weapon(id: String) -> void:
 	if id == "" or id in hotbar():
 		if id != weapon:
-			Sfx.at(self, ["cloth1"], -8.0)
+			Sfx.play(self, "draw")
 		weapon = id
 
 
@@ -287,7 +287,7 @@ func _try_shoot(gun: Dictionary) -> void:
 		return
 	if int(bag.get("shot", 0)) <= 0:
 		SaveGame.say(tr("No powder and shot left. Traders sell them."))
-		Sfx.at(self, ["metalPot1"], -14.0)
+		Sfx.play(self, "guard", -10.0, 1.6)
 		reload_left = 0.5
 		return
 	Trade.take(bag, "shot")
@@ -343,7 +343,7 @@ func _try_shoot(gun: Dictionary) -> void:
 	_shake_left = 0.15
 	if _rig:
 		_rig.once("Pistol_Shoot", 0.5)
-	Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)  # (the cannon, small and sharp)
+	Sfx.play(self, "pistol")  # (the cannon, small and sharp)
 
 
 ## A bright line where the ball flew and a puff of smoke (yours, or an enemy gunner's).
@@ -952,10 +952,6 @@ var _air := 0.0  ## seconds off the ground
 
 func _animate(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
-	_step_left -= delta
-	if is_on_floor() and speed > 1.0 and _step_left <= 0.0:
-		_step_left = 0.3 if speed > walk_speed + 1.0 else 0.45
-		Sfx.at(self, STEPS, -14.0)
 	if not _rig:
 		return
 	_model.position.y = move_toward(_model.position.y, SWIM_LIFT if swimming else 0.0, delta * 3.0)
@@ -1023,7 +1019,7 @@ func _try_punch(direction: Vector3) -> void:
 		_rig.blow(str(BLOWS[kind][step]), BLOW_WIND, 0.30 if step < 2 else 0.5)
 	if kind != "fists":
 		preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), BLOW_WIND + 0.16)
-	Sfx.at(self, ["knifeSlice"], -10.0)
+	Sfx.play(self, "swing")
 
 
 ## The blow you began a moment ago lands (2026-12-26: it used to hurt the moment you pressed, before the arm had moved).
@@ -1131,7 +1127,7 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 			_rig.once(anim, seconds)
 		if held().get("kind") == "weapon":  # (2026-12-16) the blade's streak of light
 			preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), seconds * 0.7)
-		Sfx.at(self, ["knifeSlice"], -10.0)  # the swing; whoever gets hit plays the impact
+		Sfx.play(self, "swing")  # the swing; whoever gets hit plays the impact
 	return landed
 
 
@@ -1158,7 +1154,7 @@ func _try_heavy(direction: Vector3) -> void:
 func _finish_heavy() -> void:
 	var cfg: Dictionary = Combat.cfg().heavy
 	var blade := held()
-	Sfx.at(self, ["knifeSlice"], -6.0, 0.7)
+	Sfx.play(self, "swing_heavy")
 	if swing(float(cfg.damage) + Errands.weapon_bonus(), float(cfg.reach) + float(blade.get("reach", 0.0)), float(cfg.arc_dot), float(cfg.knockback), true, fight.style(), "", 0.5, true):
 		_hit_stop(0.14)
 		_shake_left = 0.3
@@ -1170,7 +1166,7 @@ func start_lunge(p: Dictionary) -> void:
 	_attack_recent_left = 0.6
 	if _rig:
 		_rig.once("Sword_Attack", float(p.seconds) + 0.3)
-	Sfx.at(self, ["knifeSlice"], -6.0)
+	Sfx.play(self, "swing_heavy")
 
 
 ## An enemy turned your blow aside: you reel.
@@ -1217,7 +1213,7 @@ func _try_shockwave() -> void:
 	t.tween_callback(ring.queue_free)
 	if _rig:
 		_rig.once("Spellcast_Shoot", 0.5)
-	Sfx.at(self, ["metalPot1"])
+	Sfx.play(self, "parry")
 	if landed:
 		_hit_stop(0.1)
 
@@ -1269,7 +1265,7 @@ func _try_dodge(direction: Vector3) -> void:
 		_face(_dodge_direction, 1.0)
 	if _rig:
 		_rig.once(clip, dodge_time + (0.15 if clip == "Dodge_Forward" else 0.30))
-	Sfx.at(self, ["cloth1"], -6.0)
+	Sfx.play(self, "swing", -4.0, 0.8)
 
 
 ## Called by enemies. Ignored while dodging (health is invulnerable). Blocking takes a fraction of the
@@ -1292,7 +1288,7 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 		preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.35 + fighting_way() * 0.6, 2.0)
 		if _rig:
 			_rig.once("weapon_block" if held().get("kind") == "weapon" else "defend", 0.35)
-		Sfx.at(self, ["metalPot1"])
+		Sfx.play(self, "parry")
 		_hit_stop(0.1)
 		_shake_left = 0.15
 		return false
@@ -1315,7 +1311,8 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 	guarded = guarded and blocking  # (not if this blow broke the guard)
 	get_tree().call_group("hud", "flash", Color(0.8, 0.05, 0.05, 0.35) if not guarded else Color(0.3, 0.5, 0.9, 0.2))
 	var broken := stunned_left > 0.0
-	Sfx.at(self, ["cloth1"] if guarded else (["metalPot1"] if broken else ["dropLeather", "chop"]))
+	var steel: bool = attacker != null and attacker.has_method("_blade") and attacker._blade() != {}
+	Sfx.play(self, ("clang" if steel and str(held().get("kind", "")) == "weapon" else "guard") if guarded or broken else ("cut" if steel else "punch"))
 	if _rig:
 		_rig.flinch((global_position - from) * Vector3(1, 0, 1), clampf(float(amount) / 14.0, 0.4, 1.6) * (0.4 if guarded else 1.0))
 		if guarded or broken or amount * 9 > health.maximum:  # (a scratch only rocks you)

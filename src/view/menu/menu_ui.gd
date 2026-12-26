@@ -215,6 +215,7 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 		_slider(parent, translate.call("Mouse sensitivity"), 0.0005, 0.01, "mouse_sensitivity")
 	if group in ["", "audio"]:
 		_slider(parent, translate.call("Volume"), 0.0, 1.0, "volume")
+		_slider(parent, translate.call("Sounds of the world"), 0.0, 1.0, "world_volume")
 		_slider(parent, translate.call("Music volume"), 0.0, 1.0, "music_volume")
 	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
 		for row: Array in [["preset", "Quality preset"], ["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["anti_aliasing", "Smooth edges"],

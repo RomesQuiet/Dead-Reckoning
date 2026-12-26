@@ -27,8 +27,15 @@ func _ready() -> void:
 	add_child(mi)
 
 
+var _sang := false
+
+
 func _physics_process(delta: float) -> void:
 	_age += delta
+	var cam := get_viewport().get_camera_3d()
+	if not _sang and not by_player and cam and _age > 0.15 and cam.global_position.distance_to(global_position) < 45.0:  # you hear it coming
+		_sang = true
+		preload("res://src/view/sfx.gd").play(global_position, "ball")
 	velocity.y -= GRAVITY * delta
 	var before := global_position
 	global_position += velocity * delta
@@ -37,6 +44,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		if h.global_position.distance_to(global_position) < h.hit_radius() + 30.0 and ShipModel.hits(h, global_position):
 			h.hit(damage, by_player)
+			preload("res://src/view/sfx.gd").play(global_position, "crash")
 			_shot_effect(h)
 			puff(get_parent(), global_position, Vector3.UP * 3.0, Color(0.45, 0.3, 0.18), 0.5)  # splinters
 			queue_free()
@@ -76,6 +84,7 @@ func _hits_land(before: Vector3) -> bool:
 	for n: Node3D in get_tree().get_nodes_in_group("npc"):
 		if not n.knocked_out and (n.global_position + Vector3.UP).distance_to(at) < BLAST:
 			n.take_hit(damage, at, 7.0, "player" if by_player else "cannon", true)
+	preload("res://src/view/sfx.gd").play(at, "splinter", 3.0, 0.85)
 	puff(get_parent(), at, Vector3.UP * 4.0, Color(0.5, 0.42, 0.3, 0.9), 1.1)
 	if not hit.is_empty() and hit.collider is Node3D and (hit.collider.has_meta("half") or hit.collider.is_in_group("shipyard")):
 		var gen := get_tree().get_first_node_in_group("world_gen")

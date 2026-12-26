@@ -397,7 +397,7 @@ func take_damage(amount: int) -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	if p and p.god:
 		return
-	Sfx.at(self, ["creak1"])
+	Sfx.play(self, "crash")
 	hull -= amount
 	if hull <= 0.0:
 		_sink()

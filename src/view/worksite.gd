@@ -38,6 +38,9 @@ static func build(who: Node3D, kind: String, at: Vector3, yaw: float) -> Node3D:
 		"produce":
 			_heap(root, ["onion", "potato", "lime"][posmod(hash(str(who.name)), 3)], Vector3(-0.15, 0.10, -0.75), Vector2(0.16, 0.11), 16, 1.1)
 			_heap(root, ["potato", "apple", "onion", "lemon"][posmod(hash(str(who.name) + "b"), 4)], Vector3(0.95, 0.24, -0.75), Vector2(0.33, 0.10), 22, 1.1)
+		"fire":
+			root.add_to_group("sound_spot")
+			root.set_meta("sound", "fire")
 		"anvil":
 			_anvil(root, Vector3(0.0, 0.26, -0.8))
 		"nets":

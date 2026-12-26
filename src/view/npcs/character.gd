@@ -1098,7 +1098,7 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 	pastime.stop(self)
 	_leap_up()
 	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, str(amount), Color("#ffd34d") if broke else Color.WHITE)
-	Sfx.at(self, ["cloth1"] if blocked else (["metalPot1"] if broke else ["chop", "dropLeather"]))
+	Sfx.play(self, _blow_sound(attacker, blocked, broke, amount))
 	if blocked or broke:
 		preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + global_basis.z * -0.4, 1.6 if broke else 1.0)
 	if _rig:
@@ -1127,6 +1127,15 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 	return true
 
 
+## What a blow sounds like: steel or a fist, on flesh, on a guard, through it.
+func _blow_sound(attacker: String, blocked: bool, broke: bool, amount: int) -> String:
+	var me := _player()
+	var steel: bool = attacker == "player" and me != null and me.has_method("held") and str(me.held().get("kind", "")) == "weapon"
+	if blocked or broke:
+		return "clang" if steel and _blade() != {} else ("punch_heavy" if broke else "guard")
+	return "cut" if steel else ("punch_heavy" if amount * 6 > health.maximum else "punch")
+
+
 ## A blow of `damage` on their guard: some weapons wear it down faster, some go through it. Returns what goes through
 ## besides (their guard only soaks what is left).
 func strain_guard(damage: float, wear: float, pierce: float) -> float:
@@ -1146,7 +1155,7 @@ func _parry(me: Node3D) -> void:
 	react("hit_me", "player")  # you still went for them
 	me.thrown_off(float(Combat.cfg().parry.enemy_stagger))
 	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("Parried!" if parries_left() > 0 else "Their last parry!"), Color("#ff9d5c"))
-	Sfx.at(self, ["metalPot1"])
+	Sfx.play(self, "parry")
 	preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + global_basis.z * -0.4, 2.0)
 	if _rig:
 		_rig.once("Block_Hit", 0.4)
@@ -1644,7 +1653,7 @@ func _begin_blow(clip: String, wind: float, red: bool) -> void:
 	var hand: Node3D = _rig.body.HandNode(true)
 	Glint.at(hand, Glint.RED if red else Glint.GOLD, Vector3(0, 0.55 if _blade() != {} else 0.05, 0), 0.30 if red else 0.22)
 	if red:
-		Sfx.at(self, ["knifeSlice"], -14.0, 0.55)
+		Sfx.play(self, "swing")
 	if _blade() != {}:
 		get_tree().create_timer(maxf(wind - 0.16, 0.01), false, true).timeout.connect(_streak)
 
@@ -1756,7 +1765,7 @@ func _fire(target: Node3D) -> void:
 	if target != player:  # at one of their own quarrels
 		_gun_wait = float(gun.reload)
 		player.shot_effect(global_position + Vector3.UP * 1.4, target.global_position + Vector3.UP * 1.1)
-		Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)
+		Sfx.play(self, "pistol")
 		if _rig:
 			_rig.once("pistol_fire", 0.5)
 		if not target.knocked_out and global_position.distance_to(target.global_position) <= float(gun.range) and _clear_shot(target):
@@ -1767,7 +1776,7 @@ func _fire(target: Node3D) -> void:
 	_size_up()
 	var muzzle := global_position + Vector3.UP * 1.4
 	player.shot_effect(muzzle, player.global_position + Vector3.UP * 1.1)
-	Sfx.at(self, ["res://assets/audio/cc0/ambience/cannon.ogg"], -12.0, 1.8)
+	Sfx.play(self, "pistol")
 	if _rig:
 		_rig.once("pistol_fire", 0.5)
 	Attention.alarm(get_tree(), "shot", global_position, float(Pastime.data().notice.shot_reach), self)
@@ -1850,6 +1859,7 @@ func _stone_landed(stone: Node3D, target: Node3D) -> void:
 
 
 func _knock_out() -> void:
+	Sfx.play(self, "fall")
 	if _last_attacker == "player" and not sparring:  # ADR-004 R1: a fight you won
 		var p := get_tree().get_first_node_in_group("player")
 		if p:

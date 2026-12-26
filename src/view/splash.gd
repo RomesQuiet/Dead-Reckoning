@@ -9,6 +9,7 @@ static func burst(tree: SceneTree, at: Vector3, power: float) -> void:
 	# The real water takes the blow: a crater that rings outward (water_sim.gd), with foam.
 	var sim := load("res://src/view/water_sim.gd")
 	sim.poke(at, 0.5 + 1.3 * clampf(power, 0.1, 1.5), -0.22 * clampf(power, 0.1, 1.5), 1.2)
+	preload("res://src/view/sfx.gd").play(at, "splash" if power < 0.6 else "splash_big", clampf(power * 6.0 - 4.0, -4.0, 4.0))
 	var root: Node = tree.current_scene if tree.current_scene else tree.root
 	if root == null:
 		return
