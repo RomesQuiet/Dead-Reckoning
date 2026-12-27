@@ -1,6 +1,6 @@
 # Next (resume note)
 
-**1.11.1-alpha (2026-12-27), on `main` and alpha/1.6:** talking is seven times faster and does more (ADR-016, docs/ai_benchmark_2026-12-13.md); one start in thirty crashed while props were read (fixed, `tests/probe_warm.gd`); people lured by a whistle or a stone really come; nobody is set down on a roof, and those who leave take their baskets along (they piled up in the air); the guided tour `docs/tour_1.11/`. Next: the developer's play-test (docs/PLAYTEST_1.11.0.md). Open: frame rates of 1.11 in the window; the Windows export is old; rename "World Government" and the Marine ranks before selling.
+**1.11.1-alpha (2026-12-27), on `main` and alpha/1.6:** talking is seven times faster and does more (ADR-016, docs/ai_benchmark_2026-12-13.md); one start in thirty crashed while props were read (fixed, `tests/probe_warm.gd`); people lured by a whistle or a stone really come; nobody is set down on a roof, and those who leave take their baskets along (they piled up in the air); the guided tour `docs/tour_1.11/`. Next: the developer's play-test (docs/PLAYTEST_1.11.0.md). Measured (a million people, RX 5700 XT): Low 1280x720 110-144 fps, High 1920x1080 66-79, as in 1.8.1. Open: the Windows export is old; rename "World Government" and the Marine ranks before selling.
 
 **1.11.0-alpha (2026-12-27), branch alpha/next:** the developer's play-test list of 1.10.0, fixed (IDEAS.md, first entry). Next: his play-test (docs/PLAYTEST_1.11.0.md). Open: is stealth fun; the AI's small talk was only fenced in, not made better; the Windows export is old.
 
