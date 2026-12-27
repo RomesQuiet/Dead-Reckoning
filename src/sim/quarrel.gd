@@ -5,7 +5,7 @@ extends RefCounted
 ## this says why, what would settle it, and how long they wait. Words and seconds: data/quarrels.json.
 
 const Data := preload("res://src/sim/data.gd")
-const LAND := {"hit_me": "beat", "beat_me_up": "beat", "robbed": "rob", "robbed_me": "rob", "stole": "rob", "shook_me_down": "rob", "cheat": "rob", "saw_me_kill": "kill", "saw_crime": "kill", "killed": "kill", "murder": "kill",
+const LAND := {"heard_theft": "word", "hit_me": "beat", "beat_me_up": "beat", "robbed": "rob", "robbed_me": "rob", "stole": "rob", "shook_me_down": "rob", "cheat": "rob", "saw_me_kill": "kill", "saw_crime": "kill", "killed": "kill", "murder": "kill",
 	"insult": "insult", "threatened": "threat", "hired_against": "threat", "wronged_": "rob", "heard_": "word", "defeated_": "beat", "let_me_down": "trouble"}
 
 

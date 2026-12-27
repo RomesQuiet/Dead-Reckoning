@@ -33,6 +33,11 @@
 	"memory_text": {
 		"hit_me": "The player hit you.",
 		"heard_good_word": "Someone you know spoke well of the player.",
+		"robbed_me": "The player robbed you: they took your money. You want it back.",
+		"robbed_at_home": "Somebody broke into your house and took your savings. You do not know who.",
+		"gave_it_back": "The player robbed you once, and brought the money back.",
+		"heard_theft": "The player told you they robbed somebody here.",
+		"hired_me": "The player paid you to do something for them.",
 		"let_me_down": "You asked the player for help and they failed you.",
 		"promised_help": "The player promised to deal with the Brawler.",
 		"refused_help": "The player refused to help you.",

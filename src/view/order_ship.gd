@@ -313,7 +313,7 @@ func _title() -> String:
 	var gen := _gen()
 	var i: int = gen.island_index(gen.island_near(global_position)) if gen else -1
 	var known: bool = i >= 0 and gen.order.BoardShows(int(entry.id), i, get_node("/root/World").clock.minutes)
-	return ("%s\n%s" % [String(entry.name).capitalize(), entry.captain.get("title", "")] if known else tr("Pirate ship")) + ("  ·  " + tr(str(ShipTemper.get_(self, "word", ""))) if has_meta("nature_known") else "") + share
+	return ("%s\n%s" % [String(entry.name).capitalize(), entry.captain.get("title", "")] if known else tr("Pirate ship")) + share
 
 
 ## Where its course puts it now (snaps into place when it isn't near you, glides when it is).

@@ -82,7 +82,7 @@ func run() -> void:
 	check(not "rough" in brute.known, "what happens behind your back you don't see")
 	brute.global_position = player.global_position + Vector3(0, 0.5, 0) + ahead * 6.0  # in front of the camera
 	brute._social_tick()
-	check("rough" in brute.known and brute._label.text.contains("rough") and not brute._label.text.contains(brute.real_name), "seeing the brute attack shows 'rough' over him, but not his name (\"%s\")" % brute._label.text)
+	check("rough" in brute.known and not brute._label.text.contains("rough") and not brute._label.text.contains(brute.real_name), "seeing the brute attack tells you what he is like; nothing over his head does (\"%s\")" % brute._label.text)
 	brute._stats["role"] = "fisher"
 	brute.doing = "work"
 	for i in 6:

@@ -156,6 +156,8 @@ func _people(delta: float) -> void:
 			continue  # (an honest walk through town costs nothing)
 		var s := seen_by(n)
 		seen_best = maxf(seen_best, s)
+		if s > 0.2 and wrong == "house" and _thefts():
+			_thefts().saw(str(me.indoors.name), n)
 		if n.id in me.crew or n.following or n.action in ["attack_player", "fight_foe", "warn"]:
 			minds.erase(n)
 			continue
@@ -316,6 +318,16 @@ func caught(n: Node3D) -> void:
 
 
 ## The household has had enough: you were told to go.
+func _thefts() -> RefCounted:
+	var land: Node = _gen().get_node_or_null("Land") if _gen() else null
+	return land.thefts if land else null
+
+
+## Those who have you in plain view this moment.
+func watchers() -> Array:
+	return me.get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.is_physics_processing() and n != carrying and not n.id in me.crew and seen_by(n) > 0.2)
+
+
 func _throw_out() -> void:
 	told_out = -1.0
 	for n: Node3D in household(me.indoors) if me.indoors else []:
@@ -413,6 +425,8 @@ func purse(n: Node3D, roll := -1.0) -> int:
 	n.coins -= got
 	me.coins += got
 	practice += 1
+	if _thefts():
+		_thefts().note("purse", n.global_position, got, [n], watchers())
 	me.gain_xp("sneak")
 	me.get_node("/root/SaveGame").say(me.tr("You lifted %d coins.") % got if got > 0 else me.tr("The purse is empty."))
 	return got
@@ -522,12 +536,14 @@ func chest(c: Node3D) -> int:
 		return 0
 	_names[key] = _world().clock.day()
 	var got := 0
-	for n: Node3D in household(c.get_parent() as Node3D):
+	var home := household(c.get_parent() as Node3D)
+	for n: Node3D in home:
 		var part := int(n.coins * 0.5)
 		n.coins -= part
 		got += part
-		n.memory.remember("robbed_at_home", "someone", -20.0)
 	me.coins += got
+	if _thefts():  # (they find out when they are next at it: thefts.gd)
+		_thefts().note("chest", c.global_position, got, home, watchers(), house)
 	practice += 1
 	Sfx.play(c, "door_open", -4.0, 1.3)
 	heard(c.global_position, 5.0, true)
@@ -560,6 +576,9 @@ func take_from(c: Node3D) -> String:
 		errands.Market.take(region, it.good, float(it.units))
 	elif region.has("food"):
 		region.food = maxf(float(region.food) - 1.0, 0.0)
+	var keeper: Array = me.get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.role == "trader" and not n.dead and n.global_position.distance_to(c.global_position) < 14.0)
+	if _thefts() and not keeper.is_empty():
+		_thefts().note("counter", c.global_position, 60, keeper.slice(0, 1), watchers())
 	practice += 1
 	me.gain_xp("sneak")
 	me.get_node("/root/SaveGame").say(me.tr("You slipped away with: %s.") % me.tr(it.name))

@@ -127,7 +127,13 @@ namespace Sim
         public bool Afloat;                    // no feet on the ground
         public Vector3 Look; public bool Looking; public float LookPull = 1f; // a world point their eyes go to
         public Vector3 At;                     // where the body stands (world), for Look
-        public string Gait = "";               // the way they walk: "", stroll_1, walk_cool, walk_sore, walk_drunk, walk_formal...
+        string _gait = "";
+        public string Gait                     // the way they walk: "", stroll_1, walk_cool, walk_sore, walk_drunk, walk_formal... crouch_walk = down low, moving or not
+        {
+            get => _gait;
+            set { value ??= ""; if (_gait == value) return; bool was = Low; _gait = value; if (was != Low && _mode == Mode.Stand && _clip != null) { NextIdle(true); if (!_first) Leave(0.10f); } else if (was != Low && _mode == Mode.Move) Leave(0.10f); }
+        }
+        bool Low => _gait == "crouch_walk";
         string _rest = "";
         public string Rest                     // the way they stand: "", nervous, tired, stiff, bored, fists, blade, gun
         {
@@ -231,11 +237,11 @@ namespace Sim
         static readonly string[] TIRED = { "breathe_1", "yawn", "breathe_2", "stretch", "idle_4", "neck" };
         static readonly string[] STIFF = { "idle_2", "breathe_1", "idle_5", "breathe_2" };
         static readonly string[] BORED = { "wait", "idle_foldarms", "look_2", "sway", "cross", "idle_4", "look_1" };
-        static readonly string[] FISTS = { "fighting_idle" }, BLADE = { "one_hand_weapon_idle", "idle_sword" }, GUN = { "pistol_idle" };
+        static readonly string[] FISTS = { "fighting_idle" }, BLADE = { "one_hand_weapon_idle", "idle_sword" }, GUN = { "pistol_idle" }, CROUCH = { "crouch_idle" };
 
         void NextIdle(bool anywhere)
         {
-            var set = _rest switch { "nervous" => NERVOUS, "tired" => TIRED, "stiff" => STIFF, "bored" => BORED, "fists" => FISTS, "blade" => BLADE, "gun" => GUN, _ => CALM };
+            var set = Low ? CROUCH : _rest switch { "nervous" => NERVOUS, "tired" => TIRED, "stiff" => STIFF, "bored" => BORED, "fists" => FISTS, "blade" => BLADE, "gun" => GUN, _ => CALM };
             var next = _lib.Find(set[_rng.Next(set.Length)], _female) ?? _clip;
             if (next == _clip) next = _lib.Find(set[_rng.Next(set.Length)], _female) ?? _clip;  // seldom the same twice
             _clip = next; _rate = Rnd(0.92f, 1.08f);
@@ -405,6 +411,7 @@ namespace Sim
             if (_gaitsFor == Gait) return;
             _gaitsFor = Gait;
             var own = _lib.Find(Gait, _female);
+            if (Low && own != null) { for (int i = 0; i < _gaits.Length; i++) _gaits[i] = own; return; }  // (at any pace: creeping was mixed with upright walks, and at 2 m/s nothing of the crouch was left)
             _gaits[0] = _lib.Find("stroll_2", _female); _gaits[1] = _lib.Find("walk_slow_1", _female); _gaits[2] = _lib.Find("walk", _female); _gaits[3] = _lib.Find("walk_fast_2", _female);
             _gaits[4] = _lib.Find("run_slow", _female); _gaits[5] = _lib.Find("run", _female); _gaits[6] = _lib.Find("run_fast", _female);
             if (own != null && own.Speed > 0.1f)  // their own walk takes the place of the usual ones round its speed

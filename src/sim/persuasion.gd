@@ -18,6 +18,7 @@ const Traits := preload("res://src/sim/traits.gd")
 
 ## moral: how dark (0..1); danger: how risky (0..1); violent: needs a temper; base: reluctance before anything else
 const DEEDS := {
+	"crew": {"moral": 0.0, "danger": 0.3, "violent": false, "base": 0.3},  ## sign on with you for good (2026-12-27)
 	"follow": {"moral": 0.0, "danger": 0.15, "violent": false, "base": 0.15},
 	"attack": {"moral": 0.35, "danger": 0.5, "violent": true, "base": 0.3},
 	"rob": {"moral": 0.55, "danger": 0.35, "violent": true, "base": 0.3},

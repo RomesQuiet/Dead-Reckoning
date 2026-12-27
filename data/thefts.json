@@ -1,0 +1,18 @@
+{
+	"_about": "When somebody finds out they were robbed (src/view/thefts.gd): what they say, what the Marines answer, and what you hear if you own up. {n} = coins, {thief} = who they think it was.",
+	"found": ["My chest! Somebody has been at my chest!", "It's gone. All of it. {n} coins!", "We've been robbed! In our own house!", "The lid's open... No. No, no, no!"],
+	"found_purse": ["My purse! Where's my purse?", "I had coins on me this morning!", "Somebody's been in my pocket!"],
+	"found_counter": ["Who's been at my counter?", "There was more on this table. I'm not blind."],
+	"knew": ["It was you! I saw you in there!", "You! You were in my house!", "I know that face. You robbed me!"],
+	"report": ["I've been robbed! {n} coins, out of my own house!", "Somebody broke in and cleaned me out. Do something!"],
+	"report_named": ["I've been robbed, and I know who did it: {thief}!", "{thief} took {n} coins from me. People saw it!"],
+	"taken": ["Calm down. Where, and when? We'll look into it.", "Another one. Show us the house.", "Did anyone see their face?"],
+	"taken_named": ["That one? We'll have a word.", "Seen by people? Then there will be a price on it."],
+	"witness": ["I saw somebody go in there. That one.", "It was that stranger. I'd swear to it."],
+	"confess_mine": ["YOU? That was all we had! Give it back!", "You come here and tell me that to my FACE? My {n} coins, now!", "So it was you. I hope it was worth it."],
+	"confess_hers": ["You robbed {victim}? And you tell me? Everybody will know by tonight.", "{victim}'s savings? They cried over that. You should be ashamed.", "Why are you telling me? Tell {victim}. Or tell the Marines. I might."],
+	"confess_sly": ["You robbed {victim}? Ha. I heard nothing. You owe me a drink.", "Keep your voice down, fool. {victim} has friends."],
+	"confess_nothing": ["Took what? From whom? Nothing's missing that I know of.", "You're not making sense. Who was robbed?"],
+	"returned": ["...It's all here. I don't know what to say. Don't do it again.", "You brought it back? Hm. That took some nerve. We'll leave it there.", "Every coin. I still don't trust you. But thank you."],
+	"neighbour": ["They robbed {victim}. In broad daylight, or the middle of the night, who knows.", "Lock your chest. {victim} didn't."]
+}

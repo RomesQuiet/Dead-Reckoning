@@ -1056,6 +1056,7 @@ func end_spar(result: String) -> void:
 			memory.remember("beat_me_in_spar", "player", 8.0)  # respect
 			SaveGame.say(tr("You won the friendly fight against %s!") % display_name)
 			say_line(tr("Ha! Good fight. You've got fists."))
+			load("res://src/view/deeds.gd").proved(self)
 		"player_lost":
 			memory.remember("sparred_with_me", "player", 4.0)
 			SaveGame.say(tr("%s won the friendly fight.") % display_name)
@@ -2293,8 +2294,9 @@ func _update_label() -> void:
 		var parts: Array = []
 		if memory.has("introduced"):
 			parts.append(real_name)
-		if not known.is_empty() and not has_meta("soldier_of"):  # (in ranks the uniform says it: only the officer is named)
-			parts.append(", ".join(known.map(func(f: String) -> String: return tr(f))))
+		var trade := shown()
+		if not trade.is_empty() and not has_meta("soldier_of"):  # (in ranks the uniform says it: only the officer is named)
+			parts.append(", ".join(trade.map(func(f: String) -> String: return tr(f))))
 		if knocked_out:
 			parts.append(tr("dead" if dead else "knocked out"))
 		_label.text = "  ·  ".join(parts)
@@ -2302,8 +2304,13 @@ func _update_label() -> void:
 	if has_meta("unit") and health.current == health.maximum and not knocked_out:  # an officer at ease: rank and name only
 		_label.text = display_name
 		return
-	var state := tr("dead" if dead else ("knocked out" if knocked_out else (busy_with() if action == "idle" and doing != "" else action.replace("_", " "))))
-	_label.text = "%s (%s)" % [display_name, state]
+	_label.text = display_name + ("  ·  " + tr("dead" if dead else "knocked out") if knocked_out or dead else "")
+
+
+## What may stand over their head: whom they serve and what they do. What they are LIKE is for you to find out (developer, 2026-12-27:
+## "friendly or not or angry, those should be for the player to discover, not labels everywhere").
+func shown() -> Array:
+	return known.filter(func(f: String) -> bool: return f in [str(_stats.get("role", "")), str(_stats.get("faction_label", faction)), "marine", "pirate", "sailor"])
 
 
 func _hostile_near(point: Vector3, radius: float) -> Node3D:

@@ -216,6 +216,11 @@
 		],
 		"sunk": [
 			"A ship went down {where}. {ago}."
+		],
+		"theft": [
+			"Somebody robbed {who}. {ago}. Mind your chest.",
+			"{who} was cleaned out {where}. {ago}.",
+			"There's a thief about. Ask {who}."
 		]
 	},
 	"past": {

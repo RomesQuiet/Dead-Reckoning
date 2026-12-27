@@ -35,7 +35,7 @@ static class Program
         Ripples();
         Clothes();
         Harbours();
-        Leap();
+        Leap(); Crouch();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
     }
@@ -842,6 +842,28 @@ static class Program
                 foreach (var c in new[] { "calf_l", "calf_r" }) { float k = Bend(c); worst = MathF.Max(worst, k); wrong = MathF.Min(wrong, k); if (f == 92 && run == 0f) off = MathF.Max(off, k); }
             }
             Check(worst < 118f && wrong > -8f && off < 40f, $"leap: {name} the knees bend to {worst:F0} deg at most and never the wrong way ({wrong:F0}){(run == 0f ? $"; pushing off they are nearly straight ({off:F0})" : "")}");
+        }
+    }
+
+    /// <summary>Who crouches is seen crouching, standing and creeping, whatever they hold (2026-12-27: "I keep stood up but it says I'm crouched").</summary>
+    static void Crouch()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); var lib = new MotionLibrary(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/motion.bin"))); int B(string n) => Array.IndexOf(d.Bones, n);
+        foreach (bool female in new[] { false, true }) foreach (string rest in new[] { "", "fists", "blade", "gun" })
+        {
+            var joints = d.Sexes[female ? 1 : 0].Joints; float hip = joints[B("thigh_l")].Y - joints[B("foot_l")].Y; var said = new List<string>(); float worst = 0f, up = 0f;
+            foreach (float v in new[] { 0f, 0.4f, 1.0f, 1.6f, 2.1f, 3.7f })
+            {
+                float Low(bool low)
+                {
+                    var b = new Body(lib, female, d.Bones, d.Parents, joints, hip, 3) { Fine = true, Rest = rest, Gait = low ? "crouch_walk" : "" }; float sum = 0f; int n = 0;
+                    for (int f = 0; f < 200; f++) { b.Velocity = new System.Numerics.Vector3(0f, 0f, v); b.Free(); b.Step(1f / 60f); if (f >= 80) { sum += b.Hips.Y; n++; } }
+                    return sum / n;
+                }
+                float share = Low(true) / Low(false); worst = MathF.Max(worst, share); said.Add($"{v:0.0}:{share:0.00}");
+            }
+            Check(worst < 0.82f, $"crouch: {(female ? "a woman" : "a man")} ({(rest == "" ? "empty hands" : rest)}) stays low at every pace, hips against standing: {string.Join(" ", said)}");
         }
     }
 

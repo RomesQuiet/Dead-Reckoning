@@ -8,9 +8,10 @@ const Persuasion := preload("res://src/sim/persuasion.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Talk := preload("res://src/view/talk.gd")
 const Market := preload("res://src/sim/market.gd")
+const Bargain := preload("res://src/sim/bargain.gd")
 
 const NEAR := 45.0  ## who you can name: people they can see from where they stand
-const NAMES := {"follow": "Come with me for a day.", "attack": "Beat someone up for me.", "rob": "Rob someone for me.", "kill": "Kill someone for me.",
+const NAMES := {"crew": "Sail with me: join my crew.", "follow": "Come with me for a day.", "attack": "Beat someone up for me.", "rob": "Rob someone for me.", "kill": "Kill someone for me.",
 	"steal": "Steal something for me.", "threaten": "Frighten someone for me.", "apologise": "Tell someone I'm sorry.", "sail": "Sail my cargo and sell it.",
 	"praise": "Speak well of me to someone.", "fetch": "Bring someone to me.", "betray": "Leave the side you serve."}
 const BLAME := {"attack": 10.0, "rob": 15.0, "steal": 8.0, "threaten": 5.0, "kill": 30.0}  ## reputation lost with the law if they name you
@@ -45,6 +46,7 @@ static func facts(npc: Node, deed: String, target: Node, offer: float) -> Dictio
 
 ## The game's whole answer: judges, and on a yes takes the coins and starts the deed. Returns {ok, line, note}:
 ## `line` = what they say, `note` = what the game decided, in words for the AI's reply.
+## A price once named stands for a day (npc meta "bargain"): asked again, it is the same or better, and a plain yes takes it (answer()).
 static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictionary:
 	var player := npc.get_tree().get_first_node_in_group("player")
 	offer = clampf(offer, 0.0, float(player.coins))
@@ -52,20 +54,39 @@ static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictiona
 		return {"ok": false, "line": Talk._t("Who? Show me who you mean."), "note": "The player did not say who; ask them who they mean."}
 	if deed == "betray" and npc.faction == "":
 		return {"ok": false, "line": Talk._t("I serve nobody. There's no one to leave."), "note": "You serve no faction, so there is nothing to leave."}
+	if deed == "crew":
+		var no := _no_room(npc, player)
+		if no != "":
+			return {"ok": false, "line": Talk._t(no), "note": "You can't join the player's crew: " + no}
+	var was := bargain(npc)
+	var same: bool = not was.is_empty() and was.deed == deed and was.target == target
 	var verdict := Persuasion.judge(npc.traits, facts(npc, deed, target, offer))
+	if deed == "crew" and npc.navigation > 0.0 and not verdict.never:  # (a navigator knows what the trade pays)
+		var price: int = npc.get_node("/root/Errands")._box().navigator_price(npc)
+		verdict = {"ok": offer >= price, "never": false, "price": price, "why": "not_enough"}
+	if same and not verdict.never:
+		if offer >= int(was.price):
+			verdict.ok = true
+		elif not verdict.ok:
+			verdict.price = int(was.price)
+			verdict.why = "not_enough"
 	var who: String = target.display_name if target else ""
 	if verdict.ok and deed == "sail" and boat_with_cargo(player) == null:
 		return {"ok": false, "line": Talk._t("Bring your boat here with something in the hold, then we'll talk."), "note": "You would do it, but the player's boat with cargo is not here."}
 	if verdict.ok:
 		player.coins -= offer
 		npc.coins += offer
+		npc.remove_meta("bargain")
 		npc.memory.remember("hired_me", "player", 4.0 + minf(offer / 500.0, 6.0))
 		start(npc, deed, target)
 		var pay := (" for %d coins" % int(offer)) if offer > 0 else ""
-		return {"ok": true, "line": Talk.line(npc, "deed_yes"), "note": "You AGREED to %s%s%s and you are going to do it now." % [_verb(deed), (" " + who) if who != "" else "", pay]}
+		return {"ok": true, "line": Talk.line(npc, "deed_crew" if deed == "crew" else "deed_yes"), "note": "You AGREED to %s%s%s and you are going to do it now." % [_verb(deed), (" " + who) if who != "" else "", pay]}
 	if verdict.never:
+		npc.remove_meta("bargain")
 		return {"ok": false, "line": Talk.line(npc, "deed_never_" + verdict.why if Talk.lines().has("deed_never_" + verdict.why) else "deed_never"),
 			"note": "You REFUSED to %s%s: you would never do that, whatever they pay (%s)." % [_verb(deed), (" " + who) if who != "" else "", verdict.why.replace("_", " ")]}
+	if verdict.price > 0:
+		npc.set_meta("bargain", {"deed": deed, "target": target, "price": int(verdict.price), "until": float(npc.get_node("/root/World").clock.minutes) + 1440.0, "tried": same and was.get("tried", false), "proof": false})
 	if verdict.price > offer and verdict.why == "not_enough":
 		return {"ok": false, "line": Talk.line(npc, "deed_price").replace("{price}", str(verdict.price)),
 			"note": "You did not agree yet; you would do it for %d coins and said so." % verdict.price}
@@ -76,8 +97,85 @@ static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictiona
 	return {"ok": false, "line": line, "note": "You REFUSED to %s (%s); for %d coins you might." % [_verb(deed), verdict.why, verdict.price] if verdict.price > 0 else "You REFUSED."}
 
 
+## What you are haggling over with this person, or {}.
+static func bargain(npc: Node) -> Dictionary:
+	var b: Dictionary = npc.get_meta("bargain", {})
+	if b.is_empty() or float(b.until) < float(npc.get_node("/root/World").clock.minutes) or (b.target != null and not is_instance_valid(b.target)):
+		return {}
+	return b
+
+
+## Your line in the middle of a bargain (src/sim/bargain.gd reads it): a yes pays and it happens, a sum is an offer, big words
+## are weighed, a no ends it. {} = it had nothing to do with it.
+static func answer(npc: Node, text: String) -> Dictionary:
+	var b := bargain(npc)
+	if b.is_empty():
+		return {}
+	var said := Bargain.read(text)
+	var player := npc.get_tree().get_first_node_in_group("player")
+	if said.drop:
+		npc.remove_meta("bargain")
+		return {"ok": false, "line": Talk.line(npc, "deed_dropped"), "note": ""}
+	if said.number > 0 and not said.wont_pay:
+		if said.number > player.coins:
+			return _short(npc, player, mini(int(b.price), int(said.number)))
+		return ask(npc, b.deed, b.target, float(said.number))
+	if b.proof and (said.yes or said.proof) and not Bargain.says(text, "\\bpay\\b"):
+		return {"ok": false, "line": Talk.line(npc, "deed_spar"), "note": "", "spar": true}
+	if said.yes:
+		return _short(npc, player, int(b.price)) if player.coins < int(b.price) else ask(npc, b.deed, b.target, float(b.price))
+	if said.wont_pay or said.proof:
+		return _big_words(npc, player, b)
+	return {}
+
+
+static func _short(npc: Node, player: Node, price: int) -> Dictionary:
+	return {"ok": false, "line": Talk.line(npc, "deed_short").replace("{price}", str(price)).replace("{have}", str(int(player.coins))), "note": ""}
+
+
+## You won't pay, or you say you are worth more than coins: what they have heard of you may do, or a friendly fight for half; else the price stands.
+static func _big_words(npc: Node, player: Node, b: Dictionary) -> Dictionary:
+	var Social := preload("res://src/sim/social.gd")
+	var like: float = npc.memory.opinion_of("player")
+	if not b.tried:
+		b.tried = true
+		var level: int = preload("res://src/sim/progression.gd").level_for(player.xp)
+		if Bargain.impressed(npc.traits, level, int(player.stats.charisma), like, Talk.standing(npc) in ["rep_good", "rep_navy"]) >= 0.5:
+			b.price = maxi(int(b.price * 0.06) * 10, 10)
+			npc.set_meta("bargain", b)
+			return {"ok": false, "line": Talk.line(npc, "deed_moved").replace("{price}", str(b.price)), "note": ""}
+		if Social.accepts_spar(npc._stats.traits, like):
+			b.proof = true
+			npc.set_meta("bargain", b)
+			return {"ok": false, "line": Talk.line(npc, "deed_prove").replace("{price}", str(int(b.price) / 2)), "note": ""}
+	npc.set_meta("bargain", b)
+	return {"ok": false, "line": Talk.line(npc, "deed_unmoved").replace("{price}", str(b.price)), "note": ""}
+
+
+## The friendly fight is over (character.end_spar): you won = half the price, as they said.
+static func proved(npc: Node) -> void:
+	var b := bargain(npc)
+	if b.is_empty() or not b.proof:
+		return
+	b.proof = false
+	b.price = maxi(int(b.price * 0.05) * 10, 10)
+	npc.set_meta("bargain", b)
+	npc.say_line(Talk.line(npc, "deed_proved").replace("{price}", str(b.price)), 7.0)
+
+
+## Why somebody can't sign on, or "".
+static func _no_room(npc: Node, player: Node) -> String:
+	if npc.id in player.crew:
+		return "I'm in your crew already, captain."
+	if npc.faction != "":
+		return "I've sworn to serve where I am. I can't just sail off."
+	if player.crew.size() >= int(npc.get_node("/root/Errands").crew_size):
+		return "Your boat's full, captain. No room for me."
+	return ""
+
+
 static func _verb(deed: String) -> String:
-	return {"follow": "come along with the player", "attack": "beat up", "rob": "rob", "kill": "kill", "steal": "steal from",
+	return {"follow": "come along with the player", "crew": "join the player's crew", "attack": "beat up", "rob": "rob", "kill": "kill", "steal": "steal from",
 		"threaten": "frighten", "apologise": "take the player's apology to", "sail": "sail the player's cargo off and sell it",
 		"praise": "speak well of the player to", "fetch": "bring to the player", "betray": "leave the side you serve"}[deed]
 
@@ -85,6 +183,9 @@ static func _verb(deed: String) -> String:
 ## Sets them going. The target sees them coming: the brave fight back, the rest run.
 static func start(npc: Node, deed: String, target: Node) -> void:
 	var world := npc.get_node("/root/World")
+	if deed == "crew":
+		npc.get_node("/root/Errands").sign_on(npc)
+		return
 	if deed == "follow":
 		npc.following = true
 		npc.set_meta("follow_until", float(world.clock.minutes) + 24.0 * 60.0)

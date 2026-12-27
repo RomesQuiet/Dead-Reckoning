@@ -106,6 +106,9 @@ func weapon_bonus() -> int:
 func choices_for(npc: Node) -> Array:
 	var p := _player()
 	var out: Array = Quarrels.choices(npc)  # (somebody who has something against you wants an answer to that first)
+	var gen := _gen()
+	if gen and gen.has_node("Land"):
+		out.append_array(gen.get_node("Land").thefts.choices(npc))
 	if jobs.roles.has(npc.role):
 		out.append({"text": "Got any work for me?", "generic": true, "call": _offer_job.bind(npc)})
 	if npc.role == "trader":
@@ -588,12 +591,20 @@ func _invite(npc: Node) -> void:
 	elif p.crew.size() >= crew_size:
 		_say(npc, "Your boat's full, captain. No room for me.")
 	else:
-		p.crew.append(npc.id)
-		npc.following = true
-		npc.memory.remember("joined_crew", "player", 5.0)
-		Living.write(npc, World.clock.minutes, "joined the newcomer's crew, because %s" % _why(npc, true))
+		sign_on(npc)
 		_say(npc, "Aye, captain! Where are we going?")
-		SaveGame.say(tr("%s joined your crew.") % npc.real_name)
+
+
+## They are of your crew from now on (asked as a friend, or for coins: deeds.gd).
+func sign_on(npc: Node) -> void:
+	var p := _player()
+	p.crew.append(npc.id)
+	npc.following = true
+	npc.memory.remember("joined_crew", "player", 5.0)
+	if npc.navigation > 0.0:
+		p.navigator_skill = maxf(p.navigator_skill, npc.navigation)
+	Living.write(npc, World.clock.minutes, "joined the newcomer's crew, because %s" % _why(npc, true))
+	SaveGame.announce(tr("%s joined your crew") % npc.real_name, tr("They follow you ashore and come aboard with you. A crew trims the sails and mans the guns."))
 
 
 func _dismiss(npc: Node) -> void:
@@ -627,6 +638,9 @@ func crew_aboard(p: Node3D) -> void:
 		var npc := _npc_by_id(id)
 		if npc and not npc.aboard and not npc.knocked_out and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
 			npc.join_crew()
+	for npc: Node in get_tree().get_nodes_in_group("npc"):  # whoever goes with you for a while comes aboard too (2026-12-27)
+		if npc.following and not npc.aboard and not npc.id in p.crew and not npc.knocked_out and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
+			npc.join_crew()
 
 
 func crew_ashore(p: Node3D) -> void:
@@ -639,6 +653,13 @@ func crew_ashore(p: Node3D) -> void:
 			k += 1
 			npc.global_position = _beside(p, k)
 			npc.following = true
+	var away: Array = p.voyages.map(func(v: Dictionary) -> String: return str(v.who))
+	for npc: Node in get_tree().get_nodes_in_group("npc"):  # ...and your guests go ashore with you
+		if npc.aboard and not npc.id in p.crew and not str(npc.name) in away:
+			npc._set_aboard(false)
+			npc.following = true
+			k += 1
+			npc.global_position = _beside(p, k)
 
 
 ## Open ground next to the player for the k-th crewmate (not in the water, not inside the boat or a house).

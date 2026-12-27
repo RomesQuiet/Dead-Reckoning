@@ -10,7 +10,8 @@ extends Node
 const Land := preload("res://src/sim/land.gd")
 const Data := preload("res://src/sim/data.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
-const KINDS := ["kill", "fight", "pirates", "ruin", "sunk"]
+const KINDS := ["kill", "fight", "pirates", "ruin", "sunk", "theft"]
+var thefts: RefCounted = preload("res://src/view/thefts.gd").new(self)  ## what you took, and who knows of it
 const LASTS := {"kill": 16.0, "fight": 4.0, "pirates": 9.0, "ruin": 14.0, "sunk": 7.0}  ## days
 const YOURS := 2.5  ## times as long if you did it, or it befell somebody you had to do with
 const MOST := 14  ## per island
@@ -46,6 +47,7 @@ func _process(delta: float) -> void:
 	if me == null:
 		return
 	_count += 1
+	thefts.tick(me)
 	_near(Vector2(me.global_position.x, me.global_position.z))
 	var day: int = _now_day()
 	if day != _day:
@@ -446,13 +448,14 @@ func ai_note(npc: Node) -> String:
 # ---------------------------------------------------------------- saved
 
 func save_state() -> Dictionary:
-	return {"all": happened.duplicate(true), "told_to": told_to.duplicate()}
+	return {"all": happened.duplicate(true), "told_to": told_to.duplicate(), "thefts": thefts.save_state()}
 
 
 func load_state(d: Variant) -> void:
 	happened = {}
 	told_to = {}
 	of.clear()
+	thefts.load_state(d.get("thefts") if d is Dictionary else null)
 	if d is Dictionary and d.get("told_to") is Dictionary:
 		for k: Variant in d.told_to:
 			if k is String and (d.told_to[k] is float or d.told_to[k] is int):

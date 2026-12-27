@@ -950,5 +950,58 @@
 	"talk_sunk": [
 		"They say you sent a ship to the bottom. {who}.",
 		"{who} went down off the coast. That was you?"
+	],
+	"deed_crew": [
+		"Aye, captain. Let me fetch my things.",
+		"I'm yours, then. When do we sail?",
+		"Done. I was sick of this place anyway.",
+		{"t": "Coin's good. So am I. Show me the boat.", "trait": "greed"},
+		{"t": "You'll not be sorry, captain.", "trait": "loyalty"},
+		{"t": "I've never been past the bay. Let's go before I think about it.", "low": "bravery"}
+	],
+	"deed_dropped": [
+		"Suit yourself.",
+		"As you like. You know where I am.",
+		"Fair enough.",
+		{"t": "Your loss.", "trait": "pride"}
+	],
+	"deed_short": [
+		"You said {price}. I count {have} on you. Come back with the rest.",
+		"{price} it is. Only you haven't got {price}.",
+		"Nice thought. You carry {have} coins, though."
+	],
+	"deed_moved": [
+		"They do tell stories about you... {price}, then. No less.",
+		"Alright. For somebody like you, {price}.",
+		"I'd like to say I was there. {price}, and I'm in."
+	],
+	"deed_prove": [
+		"Prove it, then. A friendly fight, here and now. Put me down and it's {price}.",
+		"Talk is cheap. Beat me with your fists and I'll do it for {price}.",
+		"Great, are you? Show me. A friendly bout. You win, you pay {price}."
+	],
+	"deed_spar": [
+		"Ha! Come on, then.",
+		"Now we'll see.",
+		"Fists up!"
+	],
+	"deed_proved": [
+		"...You meant it. {price} coins, as I said.",
+		"Fair is fair. {price}. Are we agreed?"
+	],
+	"deed_unmoved": [
+		"Fine words. They don't buy bread. Still {price}.",
+		"I'm sure you are. {price} coins.",
+		"Everybody's somebody. It's {price}, all the same."
+	],
+	"ev_theft": [
+		"Robbed? Here?",
+		"I'd better look at my own chest.",
+		{"t": "First they come for the chests, then for us.", "temper": "timid"},
+		{"t": "Whoever it was, I'll break his fingers!", "temper": "hot"},
+		{"t": "Poor things. Can we help?", "temper": "kind"},
+		{"t": "How much was in it?", "temper": "greedy"},
+		{"t": "Did anybody see a face?", "temper": "curious"},
+		{"t": "Every coin finds a thief in the end.", "temper": "grim"}
 	]
 }

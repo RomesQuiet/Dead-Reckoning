@@ -13,6 +13,7 @@ const Traits := preload("res://src/sim/traits.gd")
 const Speech := preload("res://src/view/speech.gd")
 const Talk := preload("res://src/view/talk.gd")
 const Deeds := preload("res://src/view/deeds.gd")
+const Bargain := preload("res://src/sim/bargain.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const SPOKEN_SECONDS := 20.0  ## a line said in conversation stays up this long (the world is paused meanwhile anyway)
 ## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
@@ -126,8 +127,8 @@ func _redraw_picker() -> void:
 	for i in _picker.size():
 		var npc: Node3D = _picker[i]
 		var who: String = npc.display_name if npc.display_name != tr("Stranger") else tr("Someone")
-		if not npc.known.is_empty() and npc.display_name == tr("Stranger"):
-			who += " (%s)" % ", ".join(npc.known.map(func(f: String) -> String: return tr(f)))
+		if not npc.shown().is_empty() and npc.display_name == tr("Stranger"):
+			who += " (%s)" % ", ".join(npc.shown().map(func(f: String) -> String: return tr(f)))
 		var said := ""
 		if npc.last_spoke_msec >= 0 and Time.get_ticks_msec() - npc.last_spoke_msec < 30000:
 			said = "  \"%s\"" % npc._bubble.text
@@ -327,18 +328,22 @@ func _enlist(npc: Node, f: Dictionary) -> void:
 	SaveGame.say(tr("You joined %s as %s.") % [f.name, Factions.rank(gen.faction_config, f, player.reputation.get(f.id, 0.0))])
 
 
+func navigator_price(npc: Node) -> int:
+	var price := 6000
+	for p: Array in HIRE_PRICES:
+		if npc.memory.opinion_of("player") >= p[0]:
+			price = p[1]
+			break
+	return int(round(price * Traits.price_factor(npc.traits) / 10.0)) * 10  # a greedy navigator asks more
+
+
 ## Asks a navigator to join your crew. Returns {"ok", "line" (what they say), "note" (for the AI reply)}.
 func hire(npc: Node) -> Dictionary:
 	var captain := get_tree().get_first_node_in_group("player")
 	var opinion: float = npc.memory.opinion_of("player")
 	if opinion < 0.0:
 		return {"ok": false, "line": tr("Sail with you? After what you've done? Never."), "note": "The player asked you to join their crew. You refused: you don't like them."}
-	var price := 6000
-	for p: Array in HIRE_PRICES:
-		if opinion >= p[0]:
-			price = p[1]
-			break
-	price = int(round(price * Traits.price_factor(npc.traits) / 10.0)) * 10  # a greedy navigator asks more
+	var price := navigator_price(npc)
 	if captain.coins < price:
 		var cheaper := tr(" Get to know me better and it's cheaper.") if price > 1500 else ""
 		return {"ok": false, "line": tr("I'll navigate for you, but it's %d coins. You have %d.%s") % [price, captain.coins, cheaper],
@@ -361,7 +366,7 @@ func _extra_choices() -> Array:
 	if not _npc.sparring:
 		extra.append({"text": "Fancy a friendly fight?", "action": "spar", "generic": true})
 	if _npc.navigation > 0.0 and not _npc.aboard:
-		extra.append({"text": "Join my crew as navigator.", "action": "hire", "generic": true})
+		extra.append({"text": tr("Join my crew as navigator. (%d coins)") % navigator_price(_npc), "action": "hire", "generic": true})
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):
 		var secret: bool = _npc._stats.get("secret", false)
@@ -409,12 +414,23 @@ func say(text: String) -> void:
 	_text_box.editable = false
 	_label.text = tr("You:  %s") % text
 	_speak("...")
+	var read := Bargain.read(text)
+	var plain := Deeds.answer(npc, text)  # in the middle of a bargain a yes is a yes: no AI needed to hear it
+	if plain.is_empty() and read.confess:
+		plain = _confess(npc)
+	if plain.is_empty() and read.crew and not read.confess and npc.can_talk():
+		plain = Deeds.ask(npc, "crew", null, float(read.number))
+	if not plain.is_empty():
+		_plainly(npc, text, plain)
+		return
 	var talk := NpcTalk.with_deeds(NpcTalk.with_choices(npc.talk, _all_choices))  # anything you could pick, you can just say; and ask anyone for a deed
 	# (2026-12-16: starting the "none" reply beside the label was tried: 0.3 s sooner, but the two batched together
 	# changed the label's numbers and "Can you join me?" stopped being a deal. Label first, then stream the reply.)
 	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text, _history[-1][0] if not _history.is_empty() else ""), LABEL_SLOT))
 	if label in ["none", "threat"] and last_label == "asks_deed" and RegEx.create_from_string("\\d").search(text) != null:
 		label = "asks_deed"  # a sum named right after a deal was asked for is haggling over it (the AI missed "Alright, 300 then. Deal?")
+	if label in ["insult", "threat"] and read.about_me:
+		label = "none"  # ("I'm a brute" is about yourself, not about them)
 	if label == "none" and RegEx.create_from_string("(?i)\\b(join me|come (with|along)|follow me|travel with me|sail with me)\\b").search(text) != null:
 		label = "asks_deed"  # (2026-12-16) the 4B read "Can you join me on my journey?" as small talk, though it is its own example
 	last_label = label
@@ -426,11 +442,10 @@ func say(text: String) -> void:
 		return
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
 	var outcome := ""
-	var hired := {}
-	if label == "hire" and npc.navigation > 0.0 and not npc.aboard:  # asked in your own words: same rules as the choice
-		hired = hire(npc)
-		outcome = hired.note
 	var deed := {}
+	if label == "hire" and not npc.aboard:  # asked in your own words: they name a price first, and wait for your yes
+		deed = Deeds.ask(npc, "crew", null, 0.0)
+		outcome = deed.note
 	if label == "asks_deed":  # the AI only says WHAT was asked; persuasion.gd decides (src/view/deeds.gd)
 		var near: Array = Deeds.people_near(npc)
 		var names: Array = near.map(func(n: Node) -> String: return String(n.display_name))
@@ -440,7 +455,8 @@ func say(text: String) -> void:
 			outcome = deed.note
 	# A deal with a sum in it: the game's own words, so the number is right (the AI said "thirty" for 300) and no
 	# second AI call is needed.
-	var exact := not deed.is_empty() and RegEx.create_from_string("\\d").search(deed.line) != null
+	# (2026-12-27: and every other answer to a deed too: the AI told of a voyage that never was.)
+	var exact := not deed.is_empty()
 	var ask := _reply_ask(npc, text, label, outcome)
 	var reply: String = deed.get("line", "")
 	if not exact:
@@ -463,19 +479,38 @@ func say(text: String) -> void:
 	var note := ""
 	for event: String in remembered:
 		note += tr("\n   (%s will remember that: %s %+d)") % [npc.display_name, event.replace("_", " "), remembered[event]]
-	if not hired.is_empty() and not hired.ok:
-		note += "\n   (" + hired.line + ")"
 	_speak(reply)
 	_label.text = tr("You:  %s") % text + note
-	if not hired.is_empty() and hired.ok:
-		await get_tree().create_timer(2.5, true, false, true).timeout
-		close()  # they leave to get their charts
 	_text_box.edit()
+
+
+## The game's own answer to what you typed, in plain words.
+func _plainly(npc: Node, text: String, said: Dictionary) -> void:
+	busy = false
+	_text_box.editable = true
+	_history.append([text, said.line])
+	last_label = "bargain"
+	_speak(said.line)
+	_label.text = tr("You:  %s") % text
+	if said.get("spar", false):
+		close()
+		npc.start_spar()
+	elif said.get("over", false) or said.ok:
+		await get_tree().create_timer(1.6, true, false, true).timeout
+		if _npc == npc:
+			close()  # it is agreed: on with it
+	else:
+		_text_box.edit()
+
+
+func _confess(npc: Node) -> Dictionary:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return gen.get_node("Land").thefts.confess(npc) if gen and gen.has_node("Land") else {}
 
 
 func _reply_ask(npc: Node, text: String, label: String, outcome: String) -> Dictionary:
 	return NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
-		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc) + preload("res://src/view/wrongs.gd").ai_note(get_tree().get_first_node_in_group("world_gen"), npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
+		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _between_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc) + preload("res://src/view/wrongs.gd").ai_note(get_tree().get_first_node_in_group("world_gen"), npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
 
 
 ## Starts a reply streaming in (not awaited): its words go over the speaker's head as they come. The returned dict
@@ -492,6 +527,14 @@ func _stream_reply(npc: Node, ask: Dictionary) -> Dictionary:
 		s.done = true
 	run.call()
 	return s
+
+
+## What there is between you, said plainly: with nothing said, the AI told of voyages you never made together.
+static func _between_note(npc: Node) -> String:
+	var me := npc.get_tree().get_first_node_in_group("player")
+	if npc.id in me.crew:
+		return " You are a member of the player's crew."
+	return " You have never sailed or travelled with the player and are not in their crew." if not npc.memory.has("joined_crew") else " You once sailed in the player's crew; not any more."
 
 
 ## Where this person lives and works, for the AI: they know their own streets, so they can give directions.

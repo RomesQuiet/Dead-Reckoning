@@ -224,7 +224,7 @@ func report(middle: Vector2) -> Array:
 		return []
 	var now: float = get_node("/root/World").clock.minutes
 	for e: Dictionary in land.happened.get(_gen().island_near(Vector3(middle.x, 0, middle.y)), []):
-		if e.event in ["kill", "fight", "pirates"] and not e.get("looked", false) and now - float(e.minutes) < 240.0 and now - float(e.minutes) > 4.0 and not e.knows.is_empty() and middle.distance_to(Vector2(e.x, e.z)) < 130.0:
+		if e.event in ["kill", "fight", "pirates", "theft"] and not e.get("looked", false) and now - float(e.minutes) < 240.0 and now - float(e.minutes) > 4.0 and not e.knows.is_empty() and middle.distance_to(Vector2(e.x, e.z)) < 130.0:
 			return [e]
 	return []
 
