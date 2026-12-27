@@ -5,8 +5,8 @@
 		{"hour": 4.8, "sun": "#8fa8e0", "energy": 0.16, "top": "#0b1230", "horizon": "#24325a", "far": "#182244", "ambient": "#3a4a78", "night": 1.0},
 		{"hour": 6.0, "sun": "#ff9a6a", "energy": 0.34, "top": "#3a4d86", "horizon": "#e89a7c", "far": "#8583a8", "ambient": "#8f8ca4", "night": 0.4},
 		{"hour": 7.5, "sun": "#ffd9a8", "energy": 0.6, "top": "#4a82cc", "horizon": "#dfdcd8", "far": "#b9c8dc", "ambient": "#a4aab8", "night": 0.0},
-		{"hour": 12.0, "sun": "#ffffff", "energy": 0.7, "top": "#4080d9", "horizon": "#b3d9f2", "ambient": "#b2bac6", "night": 0.0},
-		{"hour": 16.5, "sun": "#fff0d0", "energy": 0.66, "top": "#4078c8", "horizon": "#c4d4e6", "ambient": "#b0b4c0", "night": 0.0},
+		{"hour": 12.0, "sun": "#fff5e4", "energy": 0.76, "top": "#3373d6", "horizon": "#b4daf4", "ambient": "#a4b4ca", "night": 0.0},
+		{"hour": 16.5, "sun": "#ffe8c0", "energy": 0.72, "top": "#3a72c8", "horizon": "#c4d4e6", "ambient": "#b0b4c0", "night": 0.0},
 		{"hour": 18.3, "sun": "#ffae4a", "energy": 0.55, "top": "#40598f", "horizon": "#f0ab66", "far": "#8d8bad", "ambient": "#9c96a6", "night": 0.1},
 		{"hour": 19.5, "sun": "#e0607a", "energy": 0.2, "top": "#272c5a", "horizon": "#b0607a", "far": "#46466f", "ambient": "#625e88", "night": 0.7},
 		{"hour": 21.0, "sun": "#8fa8e0", "energy": 0.18, "top": "#070d24", "horizon": "#18264a", "ambient": "#3a4a78", "night": 1.0}

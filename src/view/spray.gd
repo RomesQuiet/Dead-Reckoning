@@ -47,6 +47,7 @@ func _ready() -> void:
 	_p.draw_pass_1 = q
 	_p.top_level = true
 	add_child(_p)
+	throw(Vector3(0, -500, 0), Vector3.ZERO, 0.01, 0.1)  # (from the first one on it draws only what is thrown)
 
 
 func _exit_tree() -> void:
@@ -101,8 +102,18 @@ func _process(delta: float) -> void:
 		_p.global_position = cam.global_position.snapped(Vector3.ONE * 64.0)
 	_shore()
 	_crests(delta, cam)
-	_ships(delta, cam)
-	_people(delta, player)
+	_look -= delta
+	if _look <= 0.0:  # who is near enough to throw any
+		_look = 0.3
+		_near_ships = get_tree().get_nodes_in_group("hull").filter(func(s: Node3D) -> bool: return s.global_position.distance_squared_to(cam.global_position) < 28000.0)
+		_near_people = get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.is_physics_processing() and n.global_position.y < 2.2 and n.global_position.distance_squared_to(player.global_position) < 900.0)
+		_near_people.append(player)
+		for d: Dictionary in [_bows, _feet]:
+			for s: Variant in d.keys():
+				if not is_instance_valid(s):
+					d.erase(s)
+	_ships(delta)
+	_people(delta)
 
 
 ## Waves on the shore: against rocks and posts, and where they break.
@@ -124,6 +135,9 @@ func _shore() -> void:
 
 
 var _owed := 0.0
+var _look := 0.0
+var _near_ships: Array = []
+var _near_people: Array = []
 
 
 ## In a fresh wind and more it tears the tops off the waves and blows them downwind (spindrift).
@@ -155,9 +169,12 @@ func _crests(delta: float, cam: Camera3D) -> void:
 
 
 ## A bow that comes down on a wave throws it aside; at speed she keeps two curls of white at her stem.
-func _ships(delta: float, cam: Camera3D) -> void:
-	for s: Node3D in get_tree().get_nodes_in_group("hull"):
-		if s.global_position.distance_squared_to(cam.global_position) > 28000.0 or s.has_meta("sinking"):
+func _ships(delta: float) -> void:
+	for each: Variant in _near_ships:
+		if not is_instance_valid(each):
+			continue
+		var s: Node3D = each
+		if s.has_meta("sinking"):
 			continue
 		var length := float(s.hit_radius()) * 2.0 if s.has_method("hit_radius") else 8.0
 		var fwd := -s.global_basis.z
@@ -181,23 +198,19 @@ func _ships(delta: float, cam: Camera3D) -> void:
 				throw(at + fwd * randf_range(-0.8, 0.4), fwd * speed * 0.7 + out * randf_range(0.8, 2.2) * (0.6 + how * 0.5) + Vector3.UP * randf_range(0.8, 2.4) * (0.5 + how * 0.6), randf_range(0.35, 0.8) * (0.8 + length * 0.012), randf_range(0.6, 1.1))
 			if how > 1.6:
 				throw(at + Vector3.UP * 0.8, fwd * speed * 0.6 + out * 1.5 + Vector3.UP * 2.0, 1.6, 2.0, 1.0, 0.55)
-	for s: Variant in _bows.keys():
-		if not is_instance_valid(s):
-			_bows.erase(s)
 
 
 ## Feet in the shallows kick water up in front of them at every step, swimmers' arms and legs throw a little.
-func _people(delta: float, player: Node3D) -> void:
-	var who: Array = [player]
-	for n: Node3D in get_tree().get_nodes_in_group("npc"):
-		if n.is_physics_processing() and n.global_position.y < 2.2 and n.global_position.distance_squared_to(player.global_position) < 900.0:
-			who.append(n)
-	for n: Node3D in who:
+func _people(delta: float) -> void:
+	for each: Variant in _near_people:
+		if not is_instance_valid(each):
+			continue
+		var n: Node3D = each
 		var v: Vector3 = n.velocity if "velocity" in n else Vector3.ZERO
 		var speed := Vector2(v.x, v.z).length()
 		var had: Array = _feet.get(n, [0.0, false, 0.0])
 		var p := n.global_position
-		if p.y > 1.8 and not had[1]:
+		if (p.y > 1.8 or speed < 0.3 and v.y > -1.0) and not had[1]:
 			continue
 		var deep := deep_at(p)
 		var in_: bool = deep > 0.04
@@ -218,9 +231,6 @@ func _people(delta: float, player: Node3D) -> void:
 					throw(top + side * 0.35 + fwd * 0.5, fwd * speed * 0.4 + side * 0.4 + Vector3.UP * randf_range(0.7, 1.5), randf_range(0.18, 0.34), randf_range(0.35, 0.6))
 		had[1] = in_
 		_feet[n] = had
-	for n: Variant in _feet.keys():
-		if not is_instance_valid(n):
-			_feet.erase(n)
 
 
 ## How deep somebody stands in the water at p (their feet), the running surf included.

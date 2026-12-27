@@ -27,8 +27,6 @@ func _ready() -> void:
 	_box(fireflies, Vector3(16, 1.2, 16), Vector3(0, 1, 0), 180.0, 0.15, 0.5, Vector3.ZERO)
 	dust = _emitter("Dust", 18, 0.7, Vector2(0.28, 0.28), Color(0.75, 0.66, 0.5, 0.35), false)
 	_box(dust, Vector3(0.2, 0.05, 0.2), Vector3.UP, 70.0, 0.3, 0.9, Vector3(0, -0.8, 0))
-	splash = _emitter("Splash", 26, 0.6, Vector2(0.1, 0.1), Color(0.92, 0.97, 1.0, 0.8), true)
-	_box(splash, Vector3(0.5, 0.05, 0.5), Vector3.UP, 45.0, 1.2, 2.6, Vector3(0, -7.0, 0))
 	for i in SMOKES:
 		var s := _emitter("Smoke%d" % i, 14, 4.0, Vector2(0.7, 0.7), Color(0.7, 0.7, 0.72, 0.28), false)
 		_box(s, Vector3(0.1, 0.05, 0.1), Vector3.UP, 12.0, 0.7, 1.2, Vector3(0.45, 0.1, 0.2))
@@ -108,8 +106,6 @@ func _process(delta: float) -> void:
 	var running: bool = speed > 4.5 and speed < 30.0 and player.is_on_floor() and not player.swimming
 	dust.global_position = at + Vector3(0, 0.1, 0)
 	dust.emitting = running
-	splash.global_position = Vector3(at.x, player.water_surface(at) + 0.05, at.z)
-	splash.emitting = player.swimming and speed > 0.8 and speed < 30.0
 	_wait -= delta
 	if _wait > 0.0:
 		return

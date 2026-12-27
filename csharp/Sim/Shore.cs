@@ -126,7 +126,7 @@ namespace Sim
                 }
             });
             // 4. the water goes where it flows, and takes its foam along
-            float fade = MathF.Exp(-0.22f * dt), dry = MathF.Exp(-dt / 22f);
+            float fade = MathF.Exp(-0.42f * dt), dry = MathF.Exp(-dt / 22f);
             Parallel.For(0, M, sz =>
             {
                 int row = sz * M, up = Mod(sz - 1, M) * M, down = Mod(sz + 1, M) * M;
@@ -144,6 +144,7 @@ namespace Sim
                     float quick = change / dt, own = MathF.Sqrt(g * MathF.Max(MathF.Min(depth, Deepest), 0.02f));
                     float into = MathF.Max(-(U[i] - U[l] + W[i] - W[n]) / dx, 0f);
                     float make = MathF.Max(quick - 0.16f * own, 0f) * 1.6f + MathF.Max(into - 0.9f, 0f) * 0.35f;
+                    make *= Sea.Smooth(4.2f, 2.6f, -Floor[i]);  // (waves break where it is shallow; the solver's own edges, further out, make none)
                     float ux = (U[i] + U[l]) * 0.5f, uz = (W[i] + W[n]) * 0.5f;
                     float ax = MathF.Min(MathF.Abs(ux) * dt / dx, 0.9f), az = MathF.Min(MathF.Abs(uz) * dt / dx, 0.9f), f = Foam[i];
                     f += ax * ((ux > 0f ? Foam[l] : Foam[r]) - Foam[i]) + az * ((uz > 0f ? Foam[n] : Foam[d]) - Foam[i]);

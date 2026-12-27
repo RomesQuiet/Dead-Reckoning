@@ -154,8 +154,8 @@ func _ready() -> void:
 		_env.fog_aerial_perspective = 0.55  # far things sink into the sky behind THEM: warm toward a low sun, blue away from it
 		_env.fog_sun_scatter = 0.12
 		_env.adjustment_enabled = true
-		_env.adjustment_contrast = 1.07  # (2026-12-16) AgX is flat on its own
-		_env.adjustment_saturation = 1.02  # (natural pigments: docs/STYLE.md)
+		_env.adjustment_contrast = 1.12  # (2026-12-16) AgX is flat on its own
+		_env.adjustment_saturation = 1.10  # (natural pigments: docs/STYLE.md)
 		var sm := ShaderMaterial.new()
 		sm.shader = preload("res://src/view/sky.gdshader")
 		_env.sky.sky_material = sm

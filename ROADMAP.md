@@ -277,3 +277,6 @@ Later: a way into the wings of houses; other buildings where things are made (sm
 
 ## Stealth (developer, 2026-12-26: "after we will work on stealth")
 - 🔶 Built in 1.9.0 and 1.10.0-alpha (ADR-012: hiding, luring, marking, leaps, uniforms, blending in, bells), waits for the play-test. Done when the developer has lifted a purse, emptied a chest at night and got away from a fort unseen, and says it feels fair. Next: what he wishes for after playing; disguises, locks, dogs, luring.
+
+## The sea, again (developer, 2026-12-27)
+- 🔶 Built in 1.13.0-alpha (ADR-018), waits for the play-test. Done when the developer has stood in the surf, sailed through a storm, and says the water looks real.

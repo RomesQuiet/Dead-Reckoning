@@ -199,7 +199,10 @@ func run() -> void:
 	pirate.global_position = boat.global_position + Vector3(30, 0, 0)
 	var hull_before: float = boat.hull
 	pirate._fire_left = 0.0
-	await wait(180)
+	for i in 40:  # (a broadside in a seaway can miss: they load again)
+		await wait(20)
+		if boat.hull < hull_before:
+			break
 	check(boat.hull < hull_before, "...and fires on you (your hull %d -> %d)" % [hull_before, boat.hull])
 	pirate.hit(75, true)
 	check(pirate.disabled(), "beat it down and it's crippled")

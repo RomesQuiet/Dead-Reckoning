@@ -393,7 +393,7 @@ func march() -> void:
 			continue
 		var leg: Array = _legs[key]  # [town middle, corner, the leader's trail (newest first), calls spent not moving]
 		if leg.size() == 2:
-			leg.append_array([[], 0])
+			leg.append_array([[], 0, 0])
 		var lead: Node3D = bodies[0]
 		var trail: Array = leg[2]
 		if trail.is_empty() or lead.global_position.distance_to(trail[0]) > 0.4:
@@ -417,12 +417,20 @@ func march() -> void:
 			else:
 				leg[1] = (int(leg[1]) + 1) % (beat.size() if not beat.is_empty() else 4)
 			leg[3] = 0
+		# Somebody held up in a crowd: the leader stands and waits for him, a few seconds at most.
+		var behind := 0.0
+		for k in range(1, bodies.size()):
+			behind = maxf(behind, lead.global_position.distance_to(bodies[k].global_position))
+		leg[4] = leg[4] + 1 if behind > 4.5 and leg[4] < 20 else (0 if behind < 3.5 else leg[4])
+		if leg[4] > 0 and leg[4] < 20:
+			corner = Vector2(lead.global_position.x, lead.global_position.z)
+			leg[3] = 0
 		lead._home = Vector3(corner.x, lead._home.y, corner.y)
 		for b: Node in bodies:
 			b.set_meta("marching", true)  # (on duty: no sitting down for a chat half way round)
 		for k in range(1, bodies.size()):
 			var slot := _back_along(trail, 1.6 * float((k + 1) / 2))
-			var side := Vector3(corner.x - slot.x, 0, corner.y - slot.z).normalized().cross(Vector3.UP)
+			var side := Vector3(lead.global_position.x - slot.x, 0, lead.global_position.z - slot.z).normalized().cross(Vector3.UP)
 			slot += side * (0.5 if k % 2 == 1 else -0.5)
 			bodies[k]._home = Vector3(slot.x, bodies[k]._home.y, slot.z)
 

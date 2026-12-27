@@ -44,7 +44,9 @@ func run() -> void:
 	var most := 0.0
 	var up := 0.0
 	var worst := 0.0
-	for i in 420:
+	for i in 1500:  # (swells come in sets, and take a while to get here)
+		if i > 420 and most > 0.6 and up > 0.05:
+			break
 		await wait(1)
 		for m: float in [-6.0, -3.0, 0.0, 3.0, 8.0]:
 			var p := shore + out * m

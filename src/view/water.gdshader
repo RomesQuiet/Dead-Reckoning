@@ -8,7 +8,7 @@ shader_type spatial;
 // (csharp/Sim/FineWaves.cs), laid over the sea twice; how steep they are follows the wind (Cox and Munk's measurements), so a
 // gust is a dark rough patch that runs over the water. Its small copies hold the light right far away.
 // Colour from how much water you look through; what it mirrors and what lies under it are light, not paint. Foam is a layer of lace
-// that fills up where there is much of it: from the surf and the wakes (simulated, it drifts with the water), whitecaps, streaks.
+// that fills up where there is much of it: from the surf and the wakes (simulated, it drifts with the water), and whitecaps.
 render_mode blend_mix, cull_disabled, specular_schlick_ggx, depth_draw_always;
 
 uniform vec4 water_color : source_color = vec4(0.04, 0.165, 0.245, 1.0);  // what the open sea throws back
@@ -199,19 +199,17 @@ void fragment() {
 		c.rgb *= cloud_shade(at.xz, dist);
 
 		// --- foam: how much of it there is, and which threads of the lace that fills
-		float much = clamp(here.a, 0.0, 1.3) * 0.85;  // surf, wakes, churn: it drifts with the water
+		float much = here.a * 0.95 / (0.55 + here.a) * 1.02;  // (it fills up, it never closes to a sheet)  // surf, wakes, churn: it drifts with the water
 		float bunch = (1.0 - fold) * 1.5 + small.z * sqrt(steep) * 1.1;
-		much = max(much, smoothstep(0.34, 0.85, bunch) * smoothstep(0.45, 0.95, blows) * smoothstep(-0.1, 0.5, lift) * 0.9);  // whitecaps start in a fresh breeze
+		much = max(much, smoothstep(0.0, 0.42, bunch - mix(0.42, 0.20, smoothstep(0.5, 1.4, blows))) * smoothstep(0.45, 0.95, blows) * smoothstep(-0.2, 0.4, lift) * 0.95);  // whitecaps start in a fresh breeze
 		much = max(much, (1.0 - smoothstep(0.0, 0.16, depth)) * 0.42);  // where it meets anything
 		float foam = 0.0;
-		if (much > 0.01 || blows > 1.0) {
+		float net = 1.0;
+		if (much > 0.01) {
 			vec2 drift = here_xz - n.xz * 0.6;
 			vec2 lace = texture(lace_tex, drift / 8.0).rg;
-			float net = lace.r * 0.62 + texture(lace_tex, drift / 2.0 + 0.31).r * 0.38;
+			net = lace.r * 0.62 + texture(lace_tex, drift / 2.0 + 0.31).r * 0.38;
 			foam = smoothstep(1.02 - much, 1.30 - much * 0.95, net + much * 0.22);
-			vec2 w = sea_way.xy;  // in a strong wind it is drawn out into streaks along the wind
-			vec2 along = vec2(dot(here_xz, w) * 0.012, dot(here_xz, vec2(-w.y, w.x)) * 0.11);
-			foam = max(foam, smoothstep(0.55, 0.95, texture(lace_tex, along).r) * smoothstep(0.3, 0.75, net) * smoothstep(1.05, 1.7, blows) * 0.32);
 			foam *= 1.0 - 0.6 * smoothstep(150.0, 600.0, dist);
 		}
 
@@ -219,7 +217,7 @@ void fragment() {
 		// hundreds of waves: you see mostly the sides that face you, so the sea stays darker than the sky up to the horizon.
 		float blend = smoothstep(25.0, 220.0, dist);
 		float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		ndv = mix(ndv, sqrt(ndv * ndv + steep * 0.9), blend);
+		ndv = min(mix(ndv, sqrt(ndv * ndv + steep * 0.9), blend), 1.0);
 		float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 		// What it mirrors is light of its own: the sky with its clouds comes from the engine's reflection (SPECULAR below), and where the
 		// mirrored ray meets something drawn (a ship, a cliff, the town), that comes instead (`met`).
@@ -274,7 +272,7 @@ void fragment() {
 		c.rgb *= 1.0 - clamp(fresnel, 0.0, 0.9);  // what is mirrored doesn't go in
 
 		// The floor or a hull below is seen through the water, bent by the slope, and loses its light on the way up, red first.
-		vec3 clear = exp(-depth * SOAK) * (1.0 - smoothstep(10.0, 60.0, depth));  // (deep water hides its floor)
+		vec3 clear = exp(-depth * SOAK) * (1.0 - smoothstep(4.0, 18.0, depth));  // (deep water hides its floor)
 		vec3 through = vec3(0.0);
 		if (clear.g > 0.01) {
 			vec2 bend = n.xz * 0.035 * clamp(depth * 0.4, 0.0, 1.0) * near;
@@ -283,12 +281,12 @@ void fragment() {
 		// water with air beaten into it (under and round the foam) is pale green
 		float airy = clamp(much * 0.55, 0.0, 0.6) * (1.0 - foam);
 		vec3 seen = mix(c.rgb, vec3(0.20, 0.46, 0.46) * (1.0 - fresnel), airy) * (1.0 - exp(-depth * mix(0.17, 1.2, airy)));
-		ALBEDO = mix(seen, foam_color * (0.82 + 0.18 * foam), foam * 0.93);
-		EMISSION = (mirrored * met * clamp(fresnel * 1.15, 0.0, 0.85) + through * (1.0 - airy)) * (1.0 - foam * 0.93);
+		ALBEDO = mix(seen, foam_color * (0.62 + 0.38 * net) * mix(0.8, 1.0, foam), foam * 0.93);
+		EMISSION = min((mirrored * met * clamp(fresnel * 1.15, 0.0, 0.85) + through * (1.0 - airy)) * (1.0 - foam * 0.93), vec3(3.0));  // (a pixel of pure sun would bloom into a white ball)
 		ALPHA = smoothstep(0.0, mix(0.22, 0.05, inside * ripple_area.w), depth);  // the edge thins away to nothing: no hard line on the sand
 		// The waves too small for this pixel make the water rough instead: a clear mirror close by, a wide path of light under the sun far off
 		float lost = 0.0012 + steep * mix(0.10, 0.62, smoothstep(6.0, 260.0, dist));
-		ROUGHNESS = mix(clamp(sqrt(sqrt(2.0 * lost)) * 0.62, 0.05, 0.5), 0.95, foam);
+		ROUGHNESS = mix(clamp(sqrt(sqrt(2.0 * lost)) * 0.62, 0.10, 0.5), 0.95, foam);
 		SPECULAR = mix(0.42, 0.36, blend) * (1.0 - met) * (1.0 - foam);
 	}
 }
