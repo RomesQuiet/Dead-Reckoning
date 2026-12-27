@@ -25,6 +25,7 @@ static func build(who: Node3D, kind: String, at: Vector3, yaw: float) -> Node3D:
 	root.position = Vector3(at.x, who.global_position.y, at.z)
 	root.rotation.y = yaw
 	who.get_parent().add_child(root)
+	who.tree_exiting.connect(root.queue_free)  # (somebody who left the scene left their baskets behind, one set on the other)
 	for p: Array in SITES[kind]:
 		var here := Vector3(float(p[1]), 0.0, -float(p[2]))
 		if gen and gen.get("terrain") and gen.terrain and gen.terrain.terrain:

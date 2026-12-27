@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-27 (developer): a guided tour of alpha 1.11 that can be exported: the game, the version history, everything explained, with pictures and videos.** Done: `docs/tour_1.11/` (index.html; `pack.py` makes one file of it).
 - **2026-12-27 (developer, play-test of 1.10.0), all in 1.11.0-alpha, waits for his play-test:**
   - "some boats are laggy and are always turning 180 degrees instantly" ✅ ships come about in an arc (`src/sim/helm.gd`).
   - "I asked a person if she could sail with me... I said I would pay, she said she had sailed with me!... I said fine, and nothing happened!" ✅ a price stands for a day, a yes is a yes, big words are weighed or tested in a friendly fight, whoever says yes really joins the crew (`src/sim/bargain.gd`, `deeds.gd answer`).

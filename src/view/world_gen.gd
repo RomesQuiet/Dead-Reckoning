@@ -423,6 +423,8 @@ func _trade_of(body: Node3D, house_name: String) -> String:
 
 func _exit_tree() -> void:
 	_walls_done()
+	if population:
+		population.Tidy()  # (what .NET still held at the very end crashed the closing program now and then)
 	if _half:
 		_half.free()
 		_half = null
@@ -972,6 +974,8 @@ func _free_spot(xz: Vector2) -> Vector3:
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, 400.0, at.y), Vector3(at.x, -50.0, at.y), 1))
 		if hit.is_empty() or hit.position.y < 0.2:
 			continue  # no ground, or the sea
+		if hit.position.y > maxf(terrain.terrain.height(at.x, at.y), 0.0) + 2.5:
+			continue  # a roof, a tower, a mast: solid for climbers since 2026-12-10, no place to be set down on
 		var c: Node = hit.collider
 		if c.is_in_group("building") or (c.get_parent() and c.get_parent().is_in_group("building")):
 			continue

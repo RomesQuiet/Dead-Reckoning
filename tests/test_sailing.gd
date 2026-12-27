@@ -65,7 +65,7 @@ func run() -> void:
 	var ys := []
 	var tilts := []
 	var model: Node3D = boat.get_node("Model/Model")
-	for i in 60:  # ~2 s of real time: the waves follow the clock, and headless frames can be very fast
+	for i in 200:  # ~6 s of real time (2 s were less than half a swell when the PC was busy): the waves follow the clock, and headless frames can be very fast
 		await create_timer(0.03).timeout
 		Waves.state = 1.0
 		ys.append(model.position.y)

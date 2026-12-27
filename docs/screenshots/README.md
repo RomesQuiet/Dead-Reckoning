@@ -12,3 +12,4 @@ One folder per day (`tests/save_shots.ps1 <folder>` puts new ones there as JPG).
 
 `2026-12-13/tour_1.1/` - the 1.1-alpha tour and every UI screen; open `index.html` (also published privately: https://claude.ai/artifact/Qj1QNUhEeAGy17Z6PLApr8)
 - 2026-12-27: 1.11.0 (weapons made in code; far houses on the Low preset before and after; aiming, crouching, stealth signs).
+- 2026-12-27, `v1111_`: stills of the films in the guided tour `docs/tour_1.11/` (1.11.1); `v1110_floating_baskets_before` the fault found while filming.

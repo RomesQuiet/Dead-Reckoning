@@ -197,7 +197,7 @@ func _talk() -> void:
 	var out: Vector3 = (n.global_position - player.global_position).normalized()
 	cam.fov = 46.0
 	cam.look_at_from_position(mid + out.cross(Vector3.UP) * 3.9 - out * 2.8 + Vector3.UP * 0.3, mid)
-	main.get_node("HUD/Frame").visible = false
+	get_first_node_in_group("hud").frame.visible = false
 	cam.current = true
 	box.open(n)
 	while box._reading:
@@ -214,7 +214,7 @@ func _talk() -> void:
 	n.set_physics_process(true)
 	if box.is_open():
 		box.close()
-	main.get_node("HUD/Frame").visible = true
+	get_first_node_in_group("hud").frame.visible = true
 	_mine()
 	for k in int(9.0 * FPS):
 		var to: Vector3 = n.global_position - player.global_position
@@ -415,3 +415,133 @@ func _sail() -> void:
 		cam.look_at_from_position(boat.global_position + side * lerpf(13.0, -9.0, e) + f * lerpf(9.0, -13.0, e) + Vector3.UP * lerpf(2.6, 6.0, e), boat.global_position + Vector3.UP * 2.6), 10.0)
 	Input.action_release("move_forward")
 	_mine()
+
+
+## a Marine ship and a pirate, at each other with their guns, far from any land
+func _battle() -> void:
+	_hud(false)
+	player.visible = false
+	var pirate: Dictionary = {}
+	var marine: Dictionary = {}
+	for e: Dictionary in gen.order.Nearby(0.0, 0.0, 400000.0, root.get_node("World").clock.minutes):
+		if e.kind == "pirate" and pirate.is_empty() and e.ship in ["brig", "frigate", "galleon"]:
+			pirate = e
+		elif e.kind == "marine" and marine.is_empty() and not e.corrupt and e.ship in ["frigate", "warship", "brig"]:
+			marine = e
+	print("BATTLE ", marine.get("ship"), " ", pirate.get("ship"))
+	marine.mode = "patrol"
+	var fleet: Node = gen.get_node("OrderShips")
+	fleet.set_physics_process(false)
+	for n: Node in get_nodes_in_group("order_ship"):
+		n.queue_free()
+	await secs(0.1)
+	var far := Vector2(9000.0, 9000.0)
+	player.global_position = Vector3(far.x + 60.0, 1.0, far.y + 40.0)
+	player.set_physics_process(false)
+	var ships := []
+	for e: Dictionary in [marine, pirate]:
+		var s: Node3D = load("res://src/view/order_ship.gd").new()
+		s.key = ("m" if e.kind == "marine" else "p") + str(e.id)
+		s.entry = e
+		s.plan = {"kind": "moor", "pos": far + Vector2(ships.size() * 115.0, 0.0), "dir": Vector2.UP}
+		fleet.add_child(s)
+		ships.append(s)
+	cam.fov = 50.0
+	cam.current = true
+	cam.look_at_from_position(Vector3(far.x, 12, far.y + 90), Vector3(far.x + 60, 8, far.y))
+	await secs(9.0)
+	var fights := 0
+	var ang := 0.7
+	for k in int(15.0 * FPS):
+		if not is_instance_valid(ships[0]) or not is_instance_valid(ships[1]):
+			break
+		if Engine.get_process_frames() % 15 == 0:
+			_bare()
+		if k % 75 == 20:
+			fights += 1
+			var i := (k / 75) % 2
+			root.get_node("Naval").fire(ships[i], ships[1 - i], 4, false, 5)
+		var a: Vector3 = ships[0].global_position
+		var b: Vector3 = ships[1].global_position
+		ang += 0.0022
+		var mid := (a + b) * 0.5
+		var w := a.distance_to(b) * 0.55 + 34.0
+		player.global_position = mid + Vector3(0, 1, 0)
+		cam.look_at_from_position(mid + Vector3(sin(ang) * w, 7.0, cos(ang) * w), mid + Vector3.UP * 9.0)
+		await process_frame
+
+
+## your boat in a gale
+func _storm() -> void:
+	player.guide.sails = true
+	player.global_position = boat.global_position + Vector3.UP
+	player._toggle_boat(boat)
+	boat.moored = false
+	boat.global_position = Vector3(9000, boat.global_position.y, 9000)
+	main.get_node("HUD/CheatConsole").run("weather storm")
+	var Waves := load("res://src/sim/waves.gd")
+	Waves.locked_state = 3.2
+	_hud(false)
+	cam.current = true
+	Input.action_press("move_forward")
+	await _film(func(_u: float) -> void:
+		cam.look_at_from_position(boat.global_position + Vector3(15, 5, 12), boat.global_position + Vector3.UP * 3.0), 6.0)
+	print("ROLL storm %d" % Engine.get_process_frames())
+	await _film(func(u: float) -> void:
+		if Engine.get_process_frames() % 15 == 0:
+			_bare()
+		cam.look_at_from_position(boat.global_position + boat.global_basis * Vector3(lerpf(14.0, 8.0, u), 4.2, lerpf(-14.0, 6.0, u)), boat.global_position + Vector3.UP * 3.0), 10.0)
+	Input.action_release("move_forward")
+
+
+## the square of a city at the height of a head, with its people
+func _people() -> void:
+	root.get_node("Settings").values.crowds = "many"
+	await _to_city()
+	player.visible = false
+	var m := _town_middle()
+	player.global_position = m + Vector3.UP
+	cam.global_position = m + Vector3(0, 2.2, 14)
+	await secs(25.0)
+	cam.fov = 48.0
+	await _film(func(u: float) -> void:
+		if Engine.get_process_frames() % 15 == 0:
+			_bare()
+		var a := 0.6 + u * 0.9
+		cam.look_at_from_position(m + Vector3(sin(a) * 9.0, 2.0, cos(a) * 9.0), m + Vector3.UP * 1.3), 10.0)
+
+
+## the chart of the whole world
+func _map() -> void:
+	main.get_node("HUD/CheatConsole").run("reveal")
+	root.get_node("World").cheated = false
+	_mine()
+	_hud(true)
+	var map: Node = get_first_node_in_group("map_screen")
+	map.open()
+	map.show_zoom(300.0)
+	await secs(4.0)
+
+
+func _who() -> void:
+	await _to_city()
+	player.visible = false
+	var m := _town_middle()
+	player.global_position = m + Vector3.UP
+	cam.global_position = m + Vector3(0, 2.2, 14)
+	await secs(25.0)
+	cam.fov = 48.0
+	cam.current = true
+	var a := 1.299
+	cam.look_at_from_position(m + Vector3(sin(a) * 9.0, 2.0, cos(a) * 9.0), m + Vector3.UP * 1.3)
+	await secs(0.5)
+	for v: Node in main.find_children("*", "VisualInstance3D", true, false):
+		if not v.is_visible_in_tree() or v is Light3D:
+			continue
+		var c: Vector3 = v.global_transform * v.get_aabb().get_center()
+		if cam.is_position_behind(c) or c.distance_to(cam.global_position) > 160.0:
+			continue
+		var p := cam.unproject_position(c) * (1280.0 / root.get_visible_rect().size.x)
+		if Rect2(320, 60, 140, 95).has_point(p):
+			print("WHO %s %s at %s dist %.0f above square %.1f size %s" % [v.get_path(), v.get_class(), p.round(), c.distance_to(cam.global_position), c.y - m.y, v.get_aabb().size * v.global_basis.get_scale()])
+	RenderingServer.force_draw()

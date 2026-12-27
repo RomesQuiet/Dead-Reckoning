@@ -99,4 +99,5 @@ func _initialize() -> void:
 	_check(img.get_pixel(0, 0).a == 0.0 and top.a > 0.0, "sea stays clear, land is drawn")
 	_check(nw.get_luminance() > se.get_luminance(), "the face towards the light (NW) is brighter than the one away (%.2f vs %.2f)" % [nw.get_luminance(), se.get_luminance()])
 	_check(Relief.color(55.0, 60.0, 0.5).get_luminance() > Relief.color(2.0, 60.0, 0.5).get_luminance(), "high ground is paler than the shore")
+	print("RESULT: ", "FAIL" if _fails > 0 else "PASS")
 	quit(1 if _fails > 0 else 0)
