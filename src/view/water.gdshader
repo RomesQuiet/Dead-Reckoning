@@ -285,6 +285,10 @@ void fragment() {
 		ALBEDO = mix(seen, foam_color * (0.62 + 0.38 * net) * mix(0.8, 1.0, foam), foam * 0.93);
 		EMISSION = min((mirrored * met * clamp(fresnel * 1.15, 0.0, 0.85) + through * (1.0 - airy)) * (1.0 - foam * 0.93), vec3(3.0));  // (a pixel of pure sun would bloom into a white ball)
 		ALPHA = smoothstep(0.0, mix(0.22, 0.05, inside * ripple_area.w), depth);  // the edge thins away to nothing: no hard line on the sand
+		if (inside > 0.5) {  // over sand that stands higher than the water here there is none (the far, coarse mesh cuts through a beach)
+			float floor_ = textureLod(ripple_depth, rip_uv(at.xz), 0.0).r;
+			ALPHA *= floor_ < 0.0 ? smoothstep(-0.05, 0.01, at.y + 0.4 + floor_) : 1.0;
+		}
 		// The waves too small for this pixel make the water rough instead: a clear mirror close by, a wide path of light under the sun far off
 		float lost = 0.0012 + steep * mix(0.10, 0.62, smoothstep(6.0, 260.0, dist));
 		ROUGHNESS = mix(clamp(sqrt(sqrt(2.0 * lost)) * 0.62, 0.10, 0.5), 0.95, foam);

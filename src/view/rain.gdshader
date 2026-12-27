@@ -22,7 +22,7 @@ void vertex() {
 	float away = length(at);
 	vec3 along = normalize(slant);
 	vec3 side = normalize(cross(along, at) + vec3(0.0001, 0.0, 0.0));
-	float px = 1.3 * away / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y * 0.5);  // never thinner than a pixel: it pales instead
+	float px = 1.3 * away / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * 0.5);  // never thinner than a pixel: it pales instead
 	float wide = 0.006;
 	seen = min(wide / px, 1.0) * smoothstep(0.7, 2.2, away) * (1.0 - smoothstep(9.0, 13.0, length(flat_))) * step(d.w, amount);
 	vec3 p = at + side * VERTEX.x * max(wide, px) + along * VERTEX.y * mix(0.28, 0.42, d.x);

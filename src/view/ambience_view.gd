@@ -105,7 +105,8 @@ func _process(delta: float) -> void:
 	_last = at
 	var running: bool = speed > 4.5 and speed < 30.0 and player.is_on_floor() and not player.swimming
 	dust.global_position = at + Vector3(0, 0.1, 0)
-	dust.emitting = running
+	var air := get_parent().get_node_or_null("Sky")
+	dust.emitting = running and (air == null or air._wet < 0.2)  # (wet ground gives no dust)
 	_wait -= delta
 	if _wait > 0.0:
 		return
