@@ -7,6 +7,7 @@ const Terrain := preload("res://src/sim/terrain.gd")
 const Flora := preload("res://src/sim/flora.gd")
 const Data := preload("res://src/sim/data.gd")
 const Waves := preload("res://src/sim/waves.gd")
+const Cache := preload("res://src/view/terrain_cache.gd")
 
 
 func _init() -> void:
@@ -263,21 +264,31 @@ func run() -> void:
 		Waves.locked_state = -1.0
 		check(absf(npc.global_position.y - (Terrain.WATER_LEVEL - 1.3)) < 0.15 and npc.swimming and npc._rig != null and npc._rig.playing().contains("swim"), "a character in deep water floats too, swimming (feet %.2f, %s)" % [npc.global_position.y, npc._rig.playing() if npc._rig else "no body"])
 
-	# 6. The map draws a visited island's real coastline (not a circle), with its rivers and lakes.
+	# 6. The chart draws a visited island's real ground (coast, rivers, lakes), worked out on a worker thread.
 	var map: Control = root.find_child("MapScreen", true, false)
 	map._built_seed = -2  # (rebuild its per-world caches)
-	map.open()
 	var isl_d: Dictionary = gen.world.islands[lake_isl]
-	for i in 1200:  # coasts are charted on a worker thread while the map is open
-		if not map._coast_of(isl_d.name).is_empty():
+	map._refresh_places()
+	for place: Dictionary in map.places:
+		if place.name == isl_d.name:
+			root.get_node("World").visited.append(place.id)
+	map.open()
+	for i in 1200:
+		if map.chart.has_island(lake_isl) and map.chart.pending() == 0:
 			break
 		await process_frame
 	map.close()
-	var coast: PackedVector2Array = map._coast_of(isl_d.name)
-	var c := Vector2(isl_d.pos[0], isl_d.pos[1])
-	var dists := Array(coast).map(func(p: Vector2) -> float: return p.distance_to(c))
-	check(coast.size() == 72 and dists.max() <= float(isl_d.radius) * 1.26 and dists.max() - dists.min() > float(isl_d.radius) * 0.05,
-		"the map traces %s's coastline (%d points, %.0f-%.0f m from its middle)" % [isl_d.name, coast.size(), dists.min(), dists.max()])
+	var samples: Variant = Cache.fetch(Cache.Kind.CHART, lake_isl)
+	var land := 0
+	var sea := 0
+	if samples is PackedFloat32Array:
+		for k in range(0, samples.size(), 2):
+			if samples[k] > Terrain.WATER_LEVEL:
+				land += 1
+			else:
+				sea += 1
+	check(map.chart.has_island(lake_isl) and land > 500 and sea > 500,
+		"the chart draws %s's real ground (%d samples of land, %d of sea)" % [isl_d.name, land, sea])
 
 	# 7. The Ledger's head counts are real rows (two-way): more people on an island = more rows there after a tick.
 	var pop: RefCounted = gen.population

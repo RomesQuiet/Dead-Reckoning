@@ -1,4 +1,4 @@
-# ADR-018: the sea follows the wind, and breaks on the shore (2026-12-27)
+# ADR-019: the sea follows the wind, and breaks on the shore (2026-12-27)
 
 **Status:** built (1.13.0-alpha). **Context:** developer: "readjust the calculations and water physics, so they look real, specially with the wind, particles and interactions with objects (and people)". Until now four waves of fixed length only grew higher with the wind, the surf was painted on the sand, small waves were noise, and every splash was its own set of square particles.
 

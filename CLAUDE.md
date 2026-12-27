@@ -388,7 +388,7 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Ways of an island (ADR-017):** `gen.ways_of(island name)` -> `src/sim/customs.gd` (pure), words `data/customs.json`; `Talk.ways(npc)` ({} for Marines and pirates). A new kind of line: add it to "lines" and test_customs checks its holes. Feast days: `Customs.feasting`, `src/view/feast.gd`.
 - **Plain requests by talking** go in `Bargain.ACTS` (regular expressions, tested in test_bargain), so they happen for certain; the AI only gets what they don't match. Worked examples in talk_thread.gd are copied in tone by everybody: no questions in them.
 
-## A sea that follows the wind (1.13.0-alpha, 2026-12-27; ADR-018; report docs/reports/2026-12-27_sea_and_wind.md)
+## A sea that follows the wind (1.13.0-alpha, 2026-12-27; ADR-019; report docs/reports/2026-12-27_sea_and_wind.md)
 - **Eight waves** (`src/sim/waves.gd`: seven of the wind's sea + the old swell), their length follows the wind; the sums are C# (`csharp/Sim/Sea.cs`, `src/bridge/SeaBridge.cs`). `Waves.uniforms()` = 8 entries. `water.gdshader vertex()` and `Sea.cs` must use the same formulas (shoal, 2.2 to 5 m hand-over).
 - **Near land the long waves are simulated** (`csharp/Sim/Shore.cs`, inside `Ripples.cs`): they slow down, break, run up the sand and drain back. `WaterSim.run_at(p)` = how the water runs there (x, z m/s; y = depth), `Player.surf_on(at, deep)` = what it does to somebody standing in it (z = 1: off their feet). The depth texture is signed: below 0 = land.
 - **Small waves are a film** (`FineWaves.cs`, 32 pictures from a wind spectrum), foam a lace texture; the `sea_way` global turns them by fading over, never by turning.
@@ -398,3 +398,9 @@ These .md files are the project's memory across sessions and devices. At the end
 - **`character._stride`:** people about their day whom you can't see take one step in three (twice as long far off). Anything timed per physics step in character.gd must multiply by `_stride`.
 - Tried and dropped: Godot's `--render-thread separate` (freezes of 2 s with our threads).
 - Tests: test_surf, SimTests `Beach`. Pictures: `tests/probe_surf.gd -- /abs/prefix surf,storm,crown` (SEA_STATE, WIND, HOUR), costs: `tests/probe_seacost.gd`, `tests/probe_cpu.gd`.
+
+## The chart, rebuilt (1.13.0-alpha, 2026-12-27; ADR-018)
+- Replaces the drawing and controls of the older "Map" notes (relief.gd is gone; only `map_view.gd`'s camera and `atlas.gd` stay). Parts: `src/view/map_screen.gd` (input, travel, discovery), `src/view/map/` (`chart_world.gd` tiles, `chart_island.gd` water and towns, `chart_marks.gd` screen drawing, `map_panel.gd` side page, `chart_tools.gd` buttons, two `.gdshader`s), tiles in `src/sim/chart_tiles.gd`.
+- **Nothing of the map may run while it is closed** (developer: no speed lost): tiles are made on low-priority workers only while open; `close()` stops them and keeps one picture per island; the 3D world is `disable_3d` while open.
+- A new kind of built thing that should show on the chart: add its type to `chart_island.setup` and `_draw_town`. A new mark: `chart_marks.gd` (fill `map._spots` for its tooltip). A new layer: `map.LAYER_LIST`.
+- Named flags: `player.marks` entries may be `[x, z, name]`. Tests: test_map, test_map_view. Pictures: `tests/probe_map.gd`.

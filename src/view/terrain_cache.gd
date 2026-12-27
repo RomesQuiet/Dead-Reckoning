@@ -6,7 +6,7 @@ extends RefCounted
 
 const KEEP_WORLDS := 3  ## older worlds' files are deleted
 
-enum Kind { CHUNK, MID, FINE, FAR, COAST, RELIEF }
+enum Kind { CHUNK, MID, FINE, FAR, COAST, RELIEF, CHART }  ## (COAST, RELIEF: the old map's; kept so older files still read)
 
 static var dir := "user://terrain"  ## tests point this elsewhere
 static var _world := ""

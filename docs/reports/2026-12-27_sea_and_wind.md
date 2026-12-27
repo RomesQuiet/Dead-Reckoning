@@ -1,7 +1,7 @@
 # 1.13.0-alpha: a sea that follows the wind (2026-12-27)
 
 **What changed**
-- **Sea:** eight waves whose length and height follow the wind (ADR-018). Near land they are simulated: they slow down, break white, run up the sand and drain back, leaving it wet. Small waves come from a real wind spectrum; gusts run over the water as dark patches; foam is a lace that drifts with the water.
+- **Sea:** eight waves whose length and height follow the wind (ADR-019). Near land they are simulated: they slow down, break white, run up the sand and drain back, leaving it wet. Small waves come from a real wind spectrum; gusts run over the water as dark patches; foam is a lace that drifts with the water.
 - **People in it:** surf pushes whoever stands in it (0.8 m deep: up to 1.7 m/s measured), a big breaker takes their legs. Somebody who falls in swims to the nearest land (they used to float on the spot).
 - **Spray:** one set of particles for waves on rocks, crests in a wind, bows, feet, swimmers, falls and cannonballs.
 - **Light:** warmer sun, bluer shade, clearer air, less dark corners; rain clouds have a body.

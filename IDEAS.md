@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-27 (developer): "rebuild the map completely, so it has high resolution, fidelity, is easy to use, and many more. don't want performance decrease at all on the game."** Built in 1.13.0-alpha (ADR-018): the chart drawn from the real ground, search, side page with places, people and flags, named flags, ruler, buttons, legend. Waits for his play-test.
 - **2026-12-27 (developer): "continue working on the performance while I play, and review your last work on NPCs and uniqueness and diversity of the world".** Done in 1.12.0-alpha: no stop at midnight, ways of their own for every island (ADR-017), talk reviewed. Idea left: names by culture in new worlds.
 - **2026-12-27 (developer): a guided tour of alpha 1.11 that can be exported: the game, the version history, everything explained, with pictures and videos.** Done: `docs/tour_1.11/` (index.html; `pack.py` makes one file of it).
 - **2026-12-27 (developer, play-test of 1.10.0), all in 1.11.0-alpha, waits for his play-test:**
@@ -295,4 +296,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - 2026-12-26 (developer): "all those robberies and all of that... NPCs near the player should remember those very well so there are really interesting quests." BUILT in 1.6.0-alpha (`wrongs.gd`).
 - 2026-12-26 (developer): **stealth**, "after we will work on stealth". Started in 1.9.0-alpha (ADR-012).
 - 2026-12-27 (developer): "improve AI performance by a lot"; "performance and quality too, everything of AI improved, dynamically, make it have more options and mechanics, of the NPCs, improve the talking". Also: a guided tour of alpha 1.11 that can be exported, with pictures, videos and the version history. Done in 1.11.0-alpha: first words after 0.4 s instead of 3.0, whole answers after 0.8 instead of 6.3; people show you the way, tell true rumours, teach you to fight, take presents, laugh at jokes and remember what you told them (`talk_acts.gd`).
-- 2026-12-27 (developer): "target FPS performance now, and NPC and player mechanics. Target light and specially water. Again. Readjust the calculations and water physics. So they look real specially with the wind, particles and interactions with objects (and people)." Built in 1.13.0-alpha (ADR-018).
+- 2026-12-27 (developer): "target FPS performance now, and NPC and player mechanics. Target light and specially water. Again. Readjust the calculations and water physics. So they look real specially with the wind, particles and interactions with objects (and people)." Built in 1.13.0-alpha (ADR-019).

@@ -2,7 +2,8 @@ extends SceneTree
 ## Pure test of src/sim/map_view.gd (ADR-006 M-A): the map's camera. Zoom keeps the point under the pointer, the
 ## farthest zoom fits the whole sea, the nearest stops, the camera never leaves the sea, bands and fades are right.
 const MapView := preload("res://src/sim/map_view.gd")
-const Relief := preload("res://src/sim/relief.gd")
+const Tiles := preload("res://src/sim/chart_tiles.gd")
+const Terrain := preload("res://src/sim/terrain.gd")
 var _fails := 0
 
 
@@ -85,19 +86,51 @@ func _initialize() -> void:
 		{"rect": Rect2(10, 100, 60, 14), "prio": 5.0}]  # the same spot, same rank: the first asked wins
 	var got := MapView.place_labels(asks, Rect2(0, 0, 400, 400))
 	_check(got == [1, 2, 4], "labels: the most important wins an overlap, off-chart ones and double bookings are dropped (%s)" % str(got))
-	# M-E: hill shading
-	var n := 9
-	var heights := PackedFloat32Array()
-	heights.resize(n * n)
-	for y in n:
-		for x in n:
-			heights[y * n + x] = maxf(60.0 - Vector2(x - 4, y - 4).length() * 14.0, -3.0)  # one round hill, sea at the corners
-	var img := Relief.build(heights, n, 10.0, 60.0)
-	var top := img.get_pixel(4, 4)
-	var nw := img.get_pixel(3, 4)  # the hill's west face looks at the light
-	var se := img.get_pixel(5, 4)
-	_check(img.get_pixel(0, 0).a == 0.0 and top.a > 0.0, "sea stays clear, land is drawn")
-	_check(nw.get_luminance() > se.get_luminance(), "the face towards the light (NW) is brighter than the one away (%.2f vs %.2f)" % [nw.get_luminance(), se.get_luminance()])
-	_check(Relief.color(55.0, 60.0, 0.5).get_luminance() > Relief.color(2.0, 60.0, 0.5).get_luminance(), "high ground is paler than the shore")
+	# The chart's ground tiles (rebuilt map, 2026-12-27)
+	var rad := 3000.0
+	var root := Tiles.rect(rad, Vector3i.ZERO)
+	_check(root.has_point(Vector2(rad * 1.2, 0)) and Tiles.touches(rad, Vector3i.ZERO), "one tile holds the whole island and its shallows (%.0f m)" % root.size.x)
+	var kids: Array = []
+	for y in 2:
+		for x in 2:
+			kids.append(Tiles.rect(rad, Vector3i(1, x, y)))
+	_check(kids[0].position == root.position and kids[3].end.distance_to(root.end) < 0.01 and kids[0].end.distance_to(root.get_center()) < 0.01, "a tile splits into four that cover it exactly")
+	_check(Tiles.texel(rad, Tiles.depth_for(rad, 8.0)) <= 8.0 and Tiles.texel(rad, Tiles.depth_for(rad, 8.0) - 1) > 8.0, "the depth asked for is the coarsest that is fine enough")
+	_check(Tiles.texel(rad, Tiles.deepest(rad)) <= Tiles.FINEST and Tiles.depth_for(rad, 0.0001) == Tiles.deepest(rad), "the closest zoom stops at a sample a metre or finer (%.2f m)" % Tiles.texel(rad, Tiles.deepest(rad)))
+	var deep := Vector3i(4, 9, 6)
+	_check(Tiles.ancestor(deep, 2) == Vector3i(2, 2, 1) and Tiles.region(deep, 0) == Rect2(1.5, 1.5, Tiles.RES, Tiles.RES), "a tile knows the one above it")
+	# the same patch of ground, whether shown from the tile itself or from its ancestor's picture
+	var up := Tiles.rect(rad, Tiles.ancestor(deep, 2))
+	var part := Tiles.region(deep, 2)
+	var in_up := up.position + (part.position - Vector2(1.5, 1.5)) * (up.size.x / Tiles.RES)
+	_check(in_up.distance_to(Tiles.rect(rad, deep).position) < 0.01, "the piece of an ancestor shown in its place is the same ground")
+	var seen := Tiles.visible(rad, 3, Rect2(-100, -100, 200, 200))
+	_check(seen.size() == 4 and seen.all(func(k: Vector3i) -> bool: return Tiles.rect(rad, k).grow(0.1).has_point(Vector2.ZERO)), "only the tiles in view are asked for (%d)" % seen.size())
+	var isl := {"pos": [500.0, -300.0], "radius": 600.0, "peak": 80.0, "seed": 7, "towns": []}
+	var terrain := Terrain.new([isl])
+	var key := Vector3i(2, 1, 2)
+	var samples := Tiles.sample(terrain, 0, key, {"flora": {"round": 1}, "density": 16})
+	var tile := Tiles.rect(600.0, key)
+	var step := tile.size.x / Tiles.RES
+	var at := Vector2(500.0, -300.0) + tile.position + Vector2(40, 50) * step
+	_check(samples.size() == Tiles.SIDE * Tiles.SIDE * 2 and absf(samples[(51 * Tiles.SIDE + 41) * 2] - terrain.height(at.x, at.y)) < 0.01, "a sample is the real ground's height at that spot")
+	var trees := 0
+	for k in Tiles.SIDE * Tiles.SIDE:
+		if samples[k * 2 + 1] > 0.5:
+			trees += 1
+			_check_tree(samples[k * 2])
+	_check(trees > 0 and _wet_trees == 0, "close in, the trees are on the chart, and none in the sea (%d samples under crowns)" % trees)
+	var right := Tiles.sample(terrain, 0, Vector3i(2, 2, 2), {})
+	_check(absf(right[(20 * Tiles.SIDE + 1) * 2] - samples[(20 * Tiles.SIDE + 1 + Tiles.RES) * 2]) < 0.001, "neighbouring tiles share their edge")
+	_check(Tiles.sample(terrain, 0, key, {}, {"now": true}).is_empty(), "a tile told to stop gives nothing")
+	_check(Tiles.image(samples).get_size() == Vector2i(Tiles.SIDE, Tiles.SIDE), "the picture the shader reads is the size of the samples")
 	print("RESULT: ", "FAIL" if _fails > 0 else "PASS")
 	quit(1 if _fails > 0 else 0)
+
+
+var _wet_trees := 0
+
+
+func _check_tree(h: float) -> void:
+	if h < -1.0:
+		_wet_trees += 1

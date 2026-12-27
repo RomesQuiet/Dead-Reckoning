@@ -227,15 +227,26 @@ func run() -> void:
 	esc.pressed = true
 	map._unhandled_input(esc)
 	check(not map.layers_open and map.is_open(), "Esc closes the layers menu, not the map")
-	# relief: an island you have been to gets its hill shading, a few rows a frame
+	# the ground: an island you have been to is charted while the map is open, coarse first and finer as you come close
 	var isl_place: Dictionary = map.places[3]
 	world.visited.append(isl_place.id)
-	for k in 3000:
-		map._build_relief()
-		if map._relief.has(isl_place.name):
+	var isl_i: int = map.known_islands().filter(func(k: int) -> bool: return gen.world.islands[k].name == isl_place.name)[0]
+	map.view.snap(isl_place.arrive, 2.0)
+	for k in 6000:
+		await process_frame
+		if map.chart.has_island(isl_i) and map.chart.pending() == 0:
 			break
-		OS.delay_msec(5)
-	check(map._relief.has(isl_place.name) and map._relief[isl_place.name].tex != null, "a visited island's relief is built (%d x %d ground samples)" % [map._relief[isl_place.name].n, map._relief[isl_place.name].n])
+		OS.delay_msec(2)
+	var fine: int = map.chart._tex.keys().filter(func(key: Vector4i) -> bool: return key.x == isl_i and key.y >= 1).size()
+	check(map.chart.has_island(isl_i) and map.chart.pending() == 0 and fine > 0, "a visited island is charted, finely where you look (%d detail tiles)" % fine)
+	check(paused and root.disable_3d, "the world behind the chart is not drawn")
+	map.close()
+	check(map.chart.pending() == 0 and not root.disable_3d and map.chart._tex.keys().all(func(key: Vector4i) -> bool: return key.y == 0), "closed, the chart stops working and keeps only the whole-island pictures (%d)" % map.chart._tex.size())
+	await wait(3)
+	check(map.chart.pending() == 0 and map.chart._jobs.is_empty(), "...and nothing starts while you play")
+	map.open()
+	# unvisited islands are never charted
+	check(map.chart._tex.keys().all(func(key: Vector4i) -> bool: return gen.world.islands[key.x].name == isl_place.name or key.x in map.known_islands()), "only islands you have been to are charted")
 	# Clicking: an island on the chart picks it, a row picks and flies, "set course" plants a flag there.
 	map.show_zoom(1.0e9)
 	await wait(3)
@@ -248,15 +259,47 @@ func run() -> void:
 	press_at.pressed = false
 	map._unhandled_input(press_at)
 	check(map._selected == map.island_at(map.view.to_screen(map.places[target_i].center)), "clicking an island on the chart picks it")
-	map.queue_redraw()
-	await wait(3)
-	check(map._hits.size() >= 7, "the page has clickable rows and buttons (%d)" % map._hits.size())
-	map._click_page((map._hits[0][0] as Rect2).get_center())
-	check(map._selected == map._order[map._top] and map.view.goal_center.distance_to(map.places[map._selected].center) < 0.01, "clicking a name picks it and flies there")
+	var panel: Control = map.panel
+	check(panel.visible and panel.list.item_count == map.places.size(), "the page lists every island (%d)" % panel.list.item_count)
+	panel.list.item_clicked.emit(1, Vector2.ZERO, MOUSE_BUTTON_LEFT)
+	check(map._selected == map._order[1] and map.view.goal_center.distance_to(map.places[map._selected].center) < 0.01, "clicking a name picks it and flies there")
+	panel.search_box.text = isl_place.name.to_lower()
+	panel.rebuild()
+	check(panel.list.item_count >= 1 and panel.matching().has(3), "typing a name finds it (%d)" % panel.list.item_count)
+	panel.search_box.text = "zzzz"
+	panel.rebuild()
+	check(panel.list.item_count == 0, "...and nothing for a name there isn't")
+	panel.search_box.clear()
+	panel.rebuild()
+	var unseen: int = map._order.filter(func(i: int) -> bool: return not map.known(i))[0]
+	map.select(unseen, false)
+	check(panel.travel_button.disabled and not map.places[unseen].name in panel.info.text, "an island you haven't seen keeps its name, and you can't travel there")
+	map.select(3, false)
+	check(not panel.travel_button.disabled and isl_place.name in panel.info.text, "a known one is described")
 	player.marks = []
 	map.set_course()
 	check(player.marks.size() == 1, "set course puts a flag on the picked place")
+	panel.show_tab("flags")
+	panel.rename_flag("Buried rum")
+	check(panel.list.item_count == 1 and panel.list.get_item_text(0).contains("Buried rum"), "a flag can be named")
+	saves.save_game()
 	player.marks = []
+	saves.load_game()
+	check(player.marks.size() == 1 and player.marks[0].size() == 3 and player.marks[0][2] == "Buried rum", "and keeps its name through a save")
+	panel.remove_flag()
+	check(player.marks.is_empty(), "the page's Remove takes it away")
+	panel.show_tab("places")
+	# the ruler
+	map.set_measuring(true)
+	map.show_zoom(50.0)
+	for off: Vector2 in [Vector2(-100, 0), Vector2(100, 0)]:
+		press_at.position = chart.get_global_transform() * (chart.size * 0.5 + off)
+		press_at.pressed = true
+		map._unhandled_input(press_at)
+		press_at.pressed = false
+		map._unhandled_input(press_at)
+	check(map.measure.size() == 2 and absf(map.measure[0].distance_to(map.measure[1]) - 10000.0) < 1.0, "the ruler measures 200 px at 50 m a pixel as 10 km")
+	map.set_measuring(false)
 	player.waypoint = -1
 	map.close()
 
