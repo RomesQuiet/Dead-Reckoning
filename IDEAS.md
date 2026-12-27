@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-27 (developer): "rebuild the map completely, so it has high resolution, fidelity, is easy to use, and many more. don't want performance decrease at all on the game."** Built in 1.13.0-alpha (ADR-018): the chart drawn from the real ground, search, side page with places, people and flags, named flags, ruler, buttons, legend. Waits for his play-test.
 - **2026-12-27 (developer): "continue working on the performance while I play, and review your last work on NPCs and uniqueness and diversity of the world".** Done in 1.12.0-alpha: no stop at midnight, ways of their own for every island (ADR-017), talk reviewed. Idea left: names by culture in new worlds.
 - **2026-12-27 (developer): a guided tour of alpha 1.11 that can be exported: the game, the version history, everything explained, with pictures and videos.** Done: `docs/tour_1.11/` (index.html; `pack.py` makes one file of it).
 - **2026-12-27 (developer, play-test of 1.10.0), all in 1.11.0-alpha, waits for his play-test:**

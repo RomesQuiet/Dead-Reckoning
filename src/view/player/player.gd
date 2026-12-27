@@ -170,7 +170,7 @@ var ship_look: Dictionary = ShipStyle.fresh()  ## her paint, sails, figurehead a
 var guide: Dictionary = {}  ## how far the guided start has got (src/view/guide.gd), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
 var flags_known := {"faction:navy": true, "faction:government": true}  ## flags you can name (info rule: learned on islands, by joining, by boarding)
-var marks: Array = []  ## your flags on the map: [[x, z], ...] (at most MAX_MARKS, ADR-006)
+var marks: Array = []  ## your flags on the map: [[x, z] or [x, z, name], ...] (at most MAX_MARKS, ADR-006)
 var waypoint := -1  ## which flag is the one you head for (-1 none): the map draws a route to it, the HUD points at it
 const MAX_MARKS := 40
 var ship_order: Dictionary = {}  ## a ship you ordered at a shipyard: {yard, ship, ready (game minute)}
@@ -1893,8 +1893,11 @@ func load_state(data: Dictionary) -> void:
 				flags_known[k] = true
 	if data.get("marks") is Array:
 		for m: Variant in data.marks:
-			if m is Array and m.size() == 2 and marks.size() < MAX_MARKS:
-				marks.append([clampf(Save.number(m[0], 0.0), -60000.0, 60000.0), clampf(Save.number(m[1], 0.0), -60000.0, 60000.0)])
+			if m is Array and m.size() in [2, 3] and marks.size() < MAX_MARKS:
+				var mark: Array = [clampf(Save.number(m[0], 0.0), -101000.0, 101000.0), clampf(Save.number(m[1], 0.0), -101000.0, 101000.0)]
+				if m.size() == 3 and m[2] is String:  # (a name you gave it)
+					mark.append((m[2] as String).left(24))
+				marks.append(mark)
 	waypoint = clampi(int(Save.number(data.get("waypoint"), -1.0)), -1, marks.size() - 1)
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
