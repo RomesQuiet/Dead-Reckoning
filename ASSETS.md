@@ -37,3 +37,4 @@ No longer drawn since 2026-12-25 (files still in the repo, all CC0): Quaternius 
 | `assets/models/quaternius_ships/*.fbx` (sail_ship galleon = merchant ships, boat_with_sail = your boat, viking_boat, boat, lifeboat = fishing/ambient) | https://opengameart.org/content/lowpoly-ship-pack (zip "Ships by @Quaternius", 3.9 MB; only the FBX copied) | Quaternius | CC0 1.0 (`assets/models/quaternius_ships/LICENSE.txt`) | No (credit Quaternius anyway) | 2026-12-05 |
 
 - 2026-12-07: music and ambient sounds, CC0, from opengameart.org -> `assets/audio/cc0/` (29 MB; sources and authors in `LICENSE.txt` there).
+- 2026-12-27: 18 weapon models are our own work, made in code (`src/view/arms_maker.gd`). Nothing was downloaded.

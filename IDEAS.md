@@ -21,6 +21,19 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-27 (developer, play-test of 1.10.0), all in 1.11.0-alpha, waits for his play-test:**
+  - "some boats are laggy and are always turning 180 degrees instantly" ✅ ships come about in an arc (`src/sim/helm.gd`).
+  - "I asked a person if she could sail with me... I said I would pay, she said she had sailed with me!... I said fine, and nothing happened!" ✅ a price stands for a day, a yes is a yes, big words are weighed or tested in a friendly fight, whoever says yes really joins the crew (`src/sim/bargain.gd`, `deeds.gd answer`).
+  - "the lesson about sailing should be on the guided tour, no one is gonna ask an npc to teach them" ✅ it begins when you go aboard.
+  - "boat's hitboxes are still wrong... my old boat went through the merchant boat! the crew was gone!" ✅ hulls stop hulls; a crew you leave is still aboard, the fallen where they fell.
+  - "sometimes the game should give hints" ✅ `src/view/tips.gd`, Settings > Interface > Hints.
+  - "friendly or not or angry, those should be for the player to discover, not labels everywhere" ✅ only the name, the trade they told you and the uniform.
+  - "I stole his chest money, then I told him, and he started mixing things up with brutes... I said I was a brute, he got insulted!" ✅ owning up is understood; what you say of yourself is no insult.
+  - "npcs and people should discover what happened to their things! and report to marines and local guards" ✅ `src/view/thefts.gd`.
+  - "stealth is a total mess! I can't crouch, I keep stood up but it says I'm crouched... people's signs are very difficult to understand, and they travel miles!!!" ✅ the body crouches at every pace, one sign a person, words are read from 20 m at most. 🔶 whether stealth is FUN now is his to say.
+  - "if I get too far from the buildings, they become black or black artifacts" ✅ (only on the Low preset: two drawing passes disagreed).
+  - "it asked to ask a trader of transporting goods, but no one wanted!... come back in a few days!" ✅ every trader always has something to send.
+  - "include a much wider range of weapons, and enhance their quality and mechanics. Make stronger level people have more abilities. The guns, their aim doesn't make any sense" ✅ 24 kinds in 4 makes, our own models, real aim, thrown weapons, 7 techniques by rank (ADR-015). Later: gilding you can see on the better makes, repairing, a smith who makes to order.
 - **2026-12-26 (developer): "make sure NPCs know the world they live in... remember places... connected to quests and simulation... props and trees and terrain and everything"; "respect the simulation depth according to the distance to the player and the player's interaction... overtime erasing"; "data the player doesn't know may be created for the closeup simulation. So there is story."** 🔶 1.10.0-alpha (ADR-013).
 - **2026-12-26 (developer): "enhance pirates, merchants and marines activity, mind that they're all NPCs".** 🔶 1.10.0-alpha (ADR-014). Later: convoys with an escort, captains haggling in person.
 - **2026-12-26 (developer): "I want horizon and AC depth stealth".** 🔶 1.10.0-alpha (ADR-012, second half). Later: locks, dogs, ledge takedowns, traps.

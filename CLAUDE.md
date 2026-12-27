@@ -370,3 +370,13 @@ These .md files are the project's memory across sessions and devices. At the end
 - Quest chains have a step kind `place` {x, z, place}: done by going there. A new step kind must be added to `player.load_state` too.
 - `player.stealth.tricks` (`tricks.gd`): crouched, G = stone, H = whistle, Tab = mark. Hay and bells: `hideouts.gd` (groups `hideout`, `alarm_bell`). An open fire: `campfire.gd` (group `lamp`, so it can be put out).
 - Tests: test_stealth_tricks, test_land, test_shore. Pictures: `tests/probe_doings.gd`, `tests/probe_sneak.gd`.
+
+## The play-test list of 1.10 (1.11.0-alpha, 2026-12-27; ADR-015)
+- **Look with the developer's own settings:** he plays on the LOW preset (`PRESET=low` in probe_far_house, probe_fps). The black houses could only be seen there. An opaque shader that doesn't write VERTEX shares the engine's depth pass and may lose against itself: write `VERTEX = VERTEX * 1.0;` in it. The first two explanations for this bug were wrong: look again after every fix.
+- **Ships:** a visible ship FOLLOWS its place from the clock with a `Helm` (`src/sim/helm.gd`): never set a ship's position or heading straight from `where()` / `place()`. `Naval.give_way` keeps hulls apart; boats collide with boats (mask 15). Being pushed is not speed (`boat._speed` is clamped). After a fight `ShipLife.back_aboard`; `everybody()` = standing and fallen; meta `yielded`. `player._toggle_boat(boat)` when two lie side by side. Test: test_hulls.
+- **Talk:** `dialogue_box.say` first asks the plain rules (`Bargain.read` -> `Deeds.answer`, `thefts.confess`), then the AI; every answer to a deed is the game's own line. Meta `bargain` on the person = the price that stands. Deed "crew" = `Errands.sign_on`. Tests: test_bargain, test_thefts.
+- **Thefts:** `land.thefts` (`src/view/thefts.gd`): call `note()` for every new way to steal; owners find out, report, witnesses name you.
+- **Over heads:** `character.shown()` only. Words float for 20 m (`Speech.REACH`).
+- **Weapons:** `Errands.items` is `Arsenal.expand()`ed: ids like `sabre+fine`; use `get_slice("+", 0)` for the kind, `npc.has_gun()`, `Combat.npc_gun(weapon)`. Models `src/view/arms_maker.gd`. Shooting `src/view/player/gunplay.gd` (the ring shows the true cone); thrown `thrown.gd`. Techniques of the strong: data/combat.json `npc.moves` + `fighter._technique/finish`. Tests: test_arsenal, test_weapons.
+- **Hints:** `src/view/tips.gd` + data/tips.json (a new one needs its words and its moment; test_tips).
+- `tests/zz_*`, Blender on the processor for looking at models: see `docs/screenshots/2026-12-27/v1110_weapons.jpg`.

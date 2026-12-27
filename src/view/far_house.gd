@@ -64,7 +64,8 @@ static func _collect(n: Node, xf: Transform3D, arrays: Dictionary, parts: Array)
 
 static func _part(a: Array, mat: Material, at: Transform3D, parts: Array) -> void:
 	var sm := mat as ShaderMaterial
-	if mat == SkyView.window_glow() or mat == SkyView.glass():  # a window: dark glass by day, lit at night
+	# (real glass was left out before 1.11, and you saw the sky through a far house)
+	if mat == SkyView.window_glow() or mat == SkyView.glass() or sm and sm.shader.resource_path.ends_with("/glass.gdshader"):  # a window: dark glass by day, lit at night
 		parts.append([a, at, Color("#0b0f12"), PackedFloat32Array([-2.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0])])
 	elif sm and sm.shader == Builder.PROP_SHADER:
 		var get_it := func(k: String, otherwise: Variant) -> Variant:

@@ -84,6 +84,9 @@ func key(action: String) -> String:
 	for e in InputMap.action_get_events(action):
 		if e is InputEventKey:
 			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode).replace("Escape", "Esc").replace("Quoteleft", "`")
+	for e in InputMap.action_get_events(action):
+		if e is InputEventMouseButton:
+			return {MOUSE_BUTTON_LEFT: "LMB", MOUSE_BUTTON_RIGHT: "RMB", MOUSE_BUTTON_MIDDLE: "MMB"}.get(e.button_index, "?")
 	return "?"
 
 
@@ -674,7 +677,7 @@ func _attack_list(player: Node) -> void:
 		if gun.get("kind") == "gun":
 			strike = ["attack", tr("Fire"), 1.0 - player.reload_left / float(gun.reload)]
 		var heavy: Array = ["heavy", tr("Butt strike") if gun.get("kind") == "gun" else tr("Heavy blow"), 1.0 if player.stamina >= float(Combat.cfg().heavy.stamina) else 0.3]
-		rows = [strike, heavy, ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
+		rows = ([["aim", tr("Take aim (hold)"), 1.0]] if gun.get("kind") == "gun" else []) + [strike, heavy, ["block", tr("Guard"), 1.0 - (0.7 if player.stunned_left > 0.0 else 0.0)], ["dodge", tr("Dodge"), 1.0], ["special", tr("Shockwave"), sw]]
 		for i in 2:
 			var p: Dictionary = player.fight.ability(i)
 			if not p.is_empty():

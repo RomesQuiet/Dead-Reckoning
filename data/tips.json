@@ -10,7 +10,7 @@
 		"hunted": "Get out of their sight and they search where they last saw you. Hay heaps, long grass and roofs are good places to wait.",
 		"theft": "They will find out what is missing, and go to the Marines. Whoever saw you there may give your name.",
 		"wanted": "There is a price on you here. The Marines know your face: pay it off, lie low, or go where the word has not come yet.",
-		"gun": "Hold {aim} to take aim: the ring closes as your hand steadies. Shooting on the run is a gamble.",
+		"gun": "Hold the right mouse button ({aim}) to take aim: the ring closes as your hand steadies. Shooting on the run is a gamble.",
 		"climb": "Run at a wall and press {jump}: you can climb houses, cliffs and masts.",
 		"trade": "Prices differ from island to island. Esc > Prices keeps every price you have seen.",
 		"night": "Most people sleep at night, and fewer eyes see you. The Marines keep their watch.",

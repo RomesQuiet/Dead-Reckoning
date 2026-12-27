@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**1.11.0-alpha (2026-12-27), branch alpha/next:** the developer's play-test list of 1.10.0, fixed (IDEAS.md, first entry). Next: his play-test (docs/PLAYTEST_1.11.0.md). Open: is stealth fun; the AI's small talk was only fenced in, not made better; the Windows export is old.
+
 **1.10.0-alpha (2026-12-26), branch alpha/next:** stealth in depth, people who know the land and what happened on it (ADR-013), traders, Marines and pirates busy ashore (ADR-014). Next: the play-test (docs/PLAYTEST_1.10.0.md).
 
 **1.9.0-alpha (2026-12-26), branch alpha/next:** stealth, first version (ADR-012, docs/PLAYTEST_1.9.0.md). Next: the developer plays it and says what he wants of it.

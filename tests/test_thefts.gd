@@ -32,7 +32,7 @@ func run() -> void:
 	owner.global_position = at + Vector3(1, 0, 0)
 	owner.velocity = Vector3.ZERO
 	thefts.tick(player)
-	check(t.state == "found" and owner.memory.has("robbed_at_home") and owner._bubble.visible, "at the chest they find out, and say so: \"%s\"" % owner._bubble.text)
+	check(t.state == "found" and owner.memory.has("robbed_at_home") and owner._bubble_left > 0.0, "at the chest they find out, and say so: \"%s\"" % owner._bubble.text)
 	check(owner.memory.has_about("robbed_at_home", "someone") and not owner.memory.has_about("robbed_me", "player"), "...not who it was")
 	# to the soldiers
 	var soldier: Node3D = other

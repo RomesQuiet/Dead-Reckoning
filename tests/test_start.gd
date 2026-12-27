@@ -97,6 +97,9 @@ func run() -> void:
 	# The talk button: no walking up to press E. She says something; T lists her first; you pick her.
 	var box: Node = get_first_node_in_group("dialogue_box")
 	player.global_position = mentor.global_position + Vector3(7, 0.5, 0)
+	for n: Node3D in get_nodes_in_group("npc"):  # (a villager strolling by in front of you is who T talks to, and rightly so)
+		if n != mentor and n != brute and n.global_position.distance_to(player.global_position) < 14.0:
+			n.global_position += Vector3(40, 1, 0)
 	mentor.say_line("Feeling better? Come talk to me.")
 	var press := InputEventAction.new()
 	press.action = "type_message"

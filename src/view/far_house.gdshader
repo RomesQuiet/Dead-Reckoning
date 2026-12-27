@@ -29,6 +29,8 @@ void vertex() {
 	mat3 turn = mat3(MODEL_MATRIX);
 	wp = turn * VERTEX + vec3(mod(MODEL_MATRIX[3].x, 512.0), MODEL_MATRIX[3].y, mod(MODEL_MATRIX[3].z, 512.0));
 	wn = normalize(turn * NORMAL);
+	VERTEX = VERTEX * 1.0;  // (says that this shader places its own points: the depth pass then uses it too. With the engine's shared one the two
+	// differed by a hair on the Low preset, and whole walls lost against themselves: black, torn houses, 2026-12-27)
 }
 
 void fragment() {

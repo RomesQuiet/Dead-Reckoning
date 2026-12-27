@@ -26,6 +26,7 @@ float vnoise(vec2 p) {
 void vertex() {
 	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	lp = VERTEX;
+	VERTEX = VERTEX * 1.0;  // (as in far_house.gdshader: its own depth pass, or a far hull can lose against itself on Low)
 }
 
 // The grain of a board: long lines that wander round knots. x along, y across, in metres.

@@ -92,7 +92,7 @@ public partial class FarHouseBridge : RefCounted
             lods[limit * 0.5f] = less; last = less.Length; Levels++; TrianglesKept = less.Length / (float)index.Length; AreaKept = Area(v, less) / MathF.Max(Area(v, index), 0.01f);
         }
         using var im = new ImporterMesh();
-        im.AddSurface(Mesh.PrimitiveType.Triangles, a, null, lods, null, "", ((ulong)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift) | (ulong)Mesh.ArrayFormat.FlagCompressAttributes);
+        im.AddSurface(Mesh.PrimitiveType.Triangles, a, null, lods, null, "", ((ulong)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift));
         _v.Clear(); _n.Clear(); _uv.Clear(); _c.Clear(); _k.Clear();
         return im.GetMesh();
     }

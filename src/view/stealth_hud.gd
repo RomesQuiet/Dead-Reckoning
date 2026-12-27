@@ -34,7 +34,7 @@ func _draw() -> void:
 		return
 	var s: RefCounted = p.stealth
 	var room := get_viewport_rect().size
-	var c := Vector2(room.x / 2.0, room.y / 2.0 + 64.0)
+	var c := Vector2(room.x / 2.0, room.y * 0.20)  # (over the middle: in it, it lay on your own back)
 	var tone := GOLD.lerp(RED, smoothstep(0.25, 0.7, _open))
 	tone.a = _fade * 0.95
 	var back := Color(0, 0, 0, 0.45 * _fade)
