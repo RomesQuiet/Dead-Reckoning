@@ -208,7 +208,7 @@ static func _tag(text: String) -> Label:
 static func settings_rows(parent: Node, translate: Callable, group: String = "") -> void:
 	if group in ["", "interface"]:
 		_option(parent, translate.call("Language"), ["English", "Português"], Settings.LANGUAGES, "language")
-		for row: Array in [["ui_size", "Text and buttons"], ["show_fps", "Show frame rate"]]:  # (2026-12-16: the page held only Language)
+		for row: Array in [["ui_size", "Text and buttons"], ["hints", "Hints"], ["show_fps", "Show frame rate"]]:  # (2026-12-16: the page held only Language)
 			var vals: Array = Settings.GRAPHICS[row[0]].keys() if Settings.GRAPHICS[row[0]] is Dictionary else Settings.GRAPHICS[row[0]]
 			_option(parent, translate.call(row[1]), vals.map(func(v: String) -> String: return translate.call(v)), vals, row[0])
 	if group in ["", "controls"]:

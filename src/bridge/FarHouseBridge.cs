@@ -39,6 +39,36 @@ public partial class FarHouseBridge : RefCounted
         return how[5] > 0.5f ? new Vector2(uv.Y, uv.X) : uv;
     }
 
+    /// <summary>For the test: lighter copies made, and for the lightest the share of its triangles and of the house's outside kept.</summary>
+    public int Levels; public float TrianglesKept = 1f, AreaKept = 1f;
+
+    /// <summary>The house without its trimmings thinner than `limit` metres (bars, sills, mouldings, battens): whole closed pieces go
+    /// or stay. (2026-12-27: Godot's own simplifier took whole walls out of it, and from afar you looked into black houses.)</summary>
+    static int[] Without(List<Vector3> v, int[] index, float limit)
+    {
+        var at = new Dictionary<(int, int, int), int>(v.Count); var root = new List<int>(v.Count); var lo = new List<Vector3>(); var hi = new List<Vector3>(); var own = new int[v.Count];
+        int Find(int i) { while (root[i] != i) { root[i] = root[root[i]]; i = root[i]; } return i; }
+        for (int i = 0; i < v.Count; i++)
+        {
+            var key = ((int)MathF.Round(v[i].X * 500f), (int)MathF.Round(v[i].Y * 500f), (int)MathF.Round(v[i].Z * 500f));
+            if (!at.TryGetValue(key, out int id)) { at[key] = id = root.Count; root.Add(id); }
+            own[i] = id;
+        }
+        for (int t = 0; t + 2 < index.Length; t += 3) { int a = Find(own[index[t]]); root[Find(own[index[t + 1]])] = a; root[Find(own[index[t + 2]])] = a; }
+        for (int i = 0; i < root.Count; i++) { lo.Add(new Vector3(1e9f, 1e9f, 1e9f)); hi.Add(-lo[i]); }
+        for (int i = 0; i < v.Count; i++) { int r = Find(own[i]); lo[r] = lo[r].Min(v[i]); hi[r] = hi[r].Max(v[i]); }
+        var keep = new List<int>(index.Length);
+        for (int t = 0; t + 2 < index.Length; t += 3)
+        {
+            int r = Find(own[index[t]]); var s = hi[r] - lo[r]; float least = MathF.Min(s.X, MathF.Min(s.Y, s.Z)), most = MathF.Max(s.X, MathF.Max(s.Y, s.Z)), middle = s.X + s.Y + s.Z - least - most;
+            if (least > 0.005f && middle < limit) continue;  // (a flat piece is a wall, a pane, a slope of the roof: it stays, however narrow)
+            keep.Add(index[t]); keep.Add(index[t + 1]); keep.Add(index[t + 2]);
+        }
+        return keep.ToArray();
+    }
+
+    static float Area(List<Vector3> v, int[] ix) { float sum = 0f; for (int t = 0; t + 2 < ix.Length; t += 3) sum += (v[ix[t + 1]] - v[ix[t]]).Cross(v[ix[t + 2]] - v[ix[t]]).Length() * 0.5f; return sum; }
+
     public int Triangles() => _v.Count / 3;
 
     /// <summary>The mesh, with lighter copies for further away.</summary>
@@ -55,9 +85,14 @@ public partial class FarHouseBridge : RefCounted
         using var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max);
         a[(int)Mesh.ArrayType.Vertex] = v.ToArray(); a[(int)Mesh.ArrayType.Normal] = n.ToArray(); a[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); a[(int)Mesh.ArrayType.Color] = c.ToArray();
         a[(int)Mesh.ArrayType.Custom0] = k.ToArray(); a[(int)Mesh.ArrayType.Index] = index;
+        using var lods = new Godot.Collections.Dictionary(); int last = index.Length; Levels = 0;
+        foreach (float limit in new[] { 0.13f, 0.32f })
+        {
+            var less = Without(v, index, limit); if (less.Length > last * 0.8f || less.Length < 3) continue;
+            lods[limit * 0.5f] = less; last = less.Length; Levels++; TrianglesKept = less.Length / (float)index.Length; AreaKept = Area(v, less) / MathF.Max(Area(v, index), 0.01f);
+        }
         using var im = new ImporterMesh();
-        im.AddSurface(Mesh.PrimitiveType.Triangles, a, null, null, null, "", ((ulong)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift) | (ulong)Mesh.ArrayFormat.FlagCompressAttributes);
-        im.GenerateLods(25f, 60f, new Godot.Collections.Array());
+        im.AddSurface(Mesh.PrimitiveType.Triangles, a, null, lods, null, "", ((ulong)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift) | (ulong)Mesh.ArrayFormat.FlagCompressAttributes);
         _v.Clear(); _n.Clear(); _uv.Clear(); _c.Clear(); _k.Clear();
         return im.GetMesh();
     }

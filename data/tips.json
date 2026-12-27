@@ -1,0 +1,22 @@
+{
+	"_about": "Hints the game gives by itself, once each, when the moment comes (src/view/tips.gd decides when; Settings > Interface > Hints). {action} = its key.",
+	"tips": {
+		"save": "Nothing saves by itself. {quick_save} saves the game; Esc > System has as many saves as you like.",
+		"hurt": "You are badly hurt. {inventory} opens your bag: food and bandages heal. A bed heals you as well.",
+		"tired": "Every blow, dodge and sprint costs stamina (the rope at the bottom). Step back for a moment and it comes back.",
+		"gold": "A gold glint: press {block} just as the blow lands. A red one: get out of its way with {dodge}.",
+		"crouch": "{crouch} crouches. Down low, in long grass, in the dark or in a hay heap you are hard to see.",
+		"noticed": "The shield over somebody's head fills as they grow surer. Gold: they wonder. Amber: they come to look. Red: they are after you.",
+		"hunted": "Get out of their sight and they search where they last saw you. Hay heaps, long grass and roofs are good places to wait.",
+		"theft": "They will find out what is missing, and go to the Marines. Whoever saw you there may give your name.",
+		"wanted": "There is a price on you here. The Marines know your face: pay it off, lie low, or go where the word has not come yet.",
+		"gun": "Hold {aim} to take aim: the ring closes as your hand steadies. Shooting on the run is a gamble.",
+		"climb": "Run at a wall and press {jump}: you can climb houses, cliffs and masts.",
+		"trade": "Prices differ from island to island. Esc > Prices keeps every price you have seen.",
+		"night": "Most people sleep at night, and fewer eyes see you. The Marines keep their watch.",
+		"crew": "Ask somebody to sail with you (press {type_message} and say it). They name a price: answer yes, or haggle.",
+		"sheet": "Your sail flaps: {trim_in} hauls it in, {trim_out} lets it out. The pale field by the wind rose is where it draws.",
+		"map": "{map} opens the map: click an island to set a course or, once you know it, to travel there.",
+		"points": "You have points to spend: Esc > Character. Each one makes you a little better at something."
+	}
+}

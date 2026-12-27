@@ -282,7 +282,7 @@ func _physics_process(delta: float) -> void:
 	_stagger_left = maxf(_stagger_left - delta, 0.0)
 	_recover(delta)
 	_bubble_left -= delta
-	_bubble.visible = _bubble_left > 0.0
+	_bubble.visible = _bubble_left > 0.0 and _heard_from_here()
 	attention.tick(self, delta)
 	if _scared_left > 0.0:
 		_scared_left -= delta
@@ -942,6 +942,12 @@ func in_talk(on: bool) -> void:
 		_bubble_left = minf(_bubble_left, 4.0)
 
 
+## Near enough to you to make out the words.
+func _heard_from_here() -> bool:
+	var cam := get_viewport().get_camera_3d()
+	return cam == null or cam.global_position.distance_squared_to(global_position) < Speech.REACH * Speech.REACH
+
+
 func face_towards(point: Vector3) -> void:
 	if not pastime.seated and not _abed:
 		_face(_flat(point - global_position))
@@ -952,7 +958,11 @@ func face_towards(point: Vector3) -> void:
 func say_line(text: String, seconds: float = 4.0, to_you := true) -> void:
 	_bubble.text = text
 	_bubble_left = seconds
-	_bubble.visible = true
+	_bubble.visible = _heard_from_here()
+	if not is_physics_processing():  # (nobody else would take it down again: words of frozen people hung in the air for good)
+		get_tree().create_timer(seconds, true).timeout.connect(func() -> void:
+			if not is_physics_processing():
+				_bubble.visible = false)
 	last_spoke_msec = Time.get_ticks_msec()
 	if _rig and not dead:
 		var length := clampf(text.length() * 0.062, 0.7, seconds)

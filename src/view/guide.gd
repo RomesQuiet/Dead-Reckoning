@@ -10,6 +10,10 @@ const Sailing := preload("res://src/sim/sailing.gd")
 const QuestWorld := preload("res://src/view/quest_world.gd")
 const TEACHER := "StartMentor"
 const LETTER_PAY := 2500
+const COMES_ALONG := 90.0  ## metres from the boat at which the teacher still comes aboard with you
+var tips: RefCounted = preload("res://src/view/tips.gd").new()
+var _alone := false  ## a lesson without the teacher: the tracker says it all
+var _sailed := 0.0
 
 var _held := 0.0  ## seconds the step's thing has been going on
 var _wrong := 0.0  ## seconds it hasn't
@@ -31,6 +35,7 @@ func _process(delta: float) -> void:
 	elif _wait <= 0.0:
 		_wait = 0.5
 		_watch(p)
+		tips.tick(p, self, 0.5)
 
 
 func _player() -> Node3D:
@@ -62,8 +67,8 @@ func now() -> Dictionary:
 		if brute and brute.global_position.distance_to(p.global_position) < 14.0:
 			return {"title": tr("Your first fight"), "text": _keys(tr("Gold glint: press {block} just as the blow lands, and it is parried. Red glint: get out of the way with {dodge}. {attack} strikes, {heavy} breaks a guard.")), "share": -1.0}
 		return {}
-	if not p.guide.get("sails", false) and m.memory.has("defeated_start_brute"):
-		return {"title": tr("Learn to sail"), "text": tr("%s offered to teach you. Go and talk to them. (Or find your own way: the notice board in town has paid work.)") % who, "share": -1.0}
+	if not p.guide.get("sails", false):  # part of the tour: nobody has to ask for it (developer, 2026-12-27)
+		return {"title": tr("Learn to sail"), "text": _keys(tr("Your boat lies at the dock: follow the mark and go aboard ({interact}). The lesson starts by itself, and %s comes along if they are near.")) % who, "share": -1.0}
 	return _next_goal(p)
 
 
@@ -76,7 +81,7 @@ const GOALS := [
 	["yard", "Where ships are born", "Something stands on the slip at the shipyard. Go and see what, and whose."],
 	["hand", "Hire a hand", "You have coins to spare. Talk to people ({type_message}) and ask one to sail with you: a crew trims the sails and mans the guns."],
 	["ship", "Make her yours", "A shipyard paints your boat, puts her name on her stern and fits better sails, rudder and guns."],
-	["cargo", "Buy low, sell dear", "What lies about cheap here is wanted somewhere else. Ask a trader about cargo, with your boat at the dock."],
+	["cargo", "Buy low, sell dear", "Goods are dearer on one island than on the next. Ask a trader \"Any cargo to carry?\": they pay you to take a load over. (Boat at the dock? Then \"Trade cargo\" buys and sells on your own account.)"],
 	["far", "See another island", "Open the map ({map}), pick an island and set a course. Every one has its own people, prices and trouble."],
 	["hail", "A word across the water", "Not every sail is an enemy. Come alongside one that keeps the peace, and call over."],
 	["climb", "Get above it all", "Walls, roofs, mastheads: most things here can be climbed. Find something high and look round."],
@@ -102,7 +107,7 @@ func _goal_done(p: Node3D, id: String) -> bool:
 			return _yard(p).is_finite() and _yard(p).distance_to(p.global_position) < 26.0
 		"cargo":
 			var b := _boat()
-			return b != null and not b.bought.is_empty()
+			return b != null and not b.bought.is_empty() or p.asks.keys().any(func(k: Variant) -> bool: return str(k).begins_with("cargo_"))
 		"climb":
 			return p.climb.active and p.global_position.y - _ground(p) > 4.0
 		"move":
@@ -169,7 +174,7 @@ func _yard(p: Node3D) -> Vector3:
 func _keys(text: String) -> String:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var frame: Variant = hud.get("frame") if hud else null
-	for a: String in ["interact", "move_forward", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map"]:
+	for a: String in ["interact", "move_forward", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "crouch", "aim", "jump", "inventory", "quick_save"]:
 		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
 	return text
 
@@ -187,14 +192,23 @@ func markers() -> Array:
 	if step == "home":
 		var d := _dock()
 		return [{"name": tr("The dock"), "pos": d.get_meta("to")}] if d else []
-	if step == "" and (not m.met() or (m.memory.has("defeated_start_brute") and not p.guide.get("sails", false))):
-		return [{"name": m.display_name if m.met() else tr("Somebody"), "pos": m.global_position}]
+	if step == "" and not m.met():
+		return [{"name": tr("Somebody"), "pos": m.global_position}]
+	if step == "" and not p.guide.get("sails", false) and not (m.memory.has("promised_help") and not m.memory.has("defeated_start_brute")):
+		var b := _boat()
+		return [{"name": tr("Your boat"), "pos": b.global_position}] if b else []
 	if step != "" or not m.met() or (m.memory.has("promised_help") and not m.memory.has("defeated_start_brute")):
 		return []
 	var g := _goal(p)
 	if not g.is_empty() and g[0] in ["board", "job"]:
 		var b: Vector3 = preload("res://src/view/quest_world.gd").board_of(p, "")
 		return [{"name": tr("Notice board"), "pos": b}] if b.is_finite() else []
+	if not g.is_empty() and g[0] == "cargo":
+		var best: Node3D = null
+		for n: Node3D in get_tree().get_nodes_in_group("npc"):
+			if n.role == "trader" and not n.dead and not n.aboard and n.global_position.distance_to(p.global_position) < 900.0 and (best == null or n.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position)):
+				best = n
+		return [{"name": tr("Trader"), "pos": best.global_position}] if best else []
 	if not g.is_empty() and g[0] in ["ship", "yard"]:
 		return [{"name": tr("Shipyard"), "pos": _yard(p)}]
 	return []
@@ -228,21 +242,26 @@ func _watch(p: Node3D) -> void:
 	if m.memory.has("can_sail_already") and not p.guide.get("sails", false):
 		p.guide.sails = true
 		_letter(p, m)
+	if not p.guide.get("sails", false) and p.guide.get("lesson", "") == "" and p._boat != null and p._boat == _boat() and m.met() and int(p.guide.get("tries", 0)) < 2:
+		begin()  # aboard: here we go
 	if not p.guide.get("sails", false) and p.guide.get("lesson", "") == "" and float(p.sailed) > 2500.0:
 		p.guide.sails = true  # (you found out by yourself)
 
 
 func begin() -> void:
 	var p := _player()
+	var m := teacher()
 	p.guide.lesson = "board"
 	_held = 0.0
 	_wrong = 0.0
+	_sailed = float(p.sailed)
+	_alone = m == null or m.knocked_out or m.dead or p._boat != null and m.global_position.distance_to(p._boat.global_position) > COMES_ALONG
 	_say("board")
 
 
 func _say(id: String) -> void:
 	var m := teacher()
-	if m and is_instance_valid(m) and not m.knocked_out:
+	if m and is_instance_valid(m) and not m.knocked_out and not _alone:
 		m.say_line(tr(String(Lesson.STEPS[Lesson.index(id)].say)), 5.0)
 
 
@@ -271,6 +290,10 @@ func _teach(p: Node3D, step: String, delta: float) -> void:
 			stop(false)
 		return
 	_away = 0.0
+	if float(p.sailed) - _sailed > 2500.0:  # (off on a voyage of their own: they can sail)
+		stop(false)
+		p.guide.sails = true
+		return
 	if p._boat and p._boat.sinking >= 0.0:
 		stop(false)
 		return
@@ -284,7 +307,9 @@ func _teach(p: Node3D, step: String, delta: float) -> void:
 			_wrong = 0.0
 			var word := Lesson.help(step, f)
 			var m := teacher()
-			if word != "" and m:
+			if word != "" and _alone:
+				get_node("/root/SaveGame").say(tr(word))
+			elif word != "" and m:
 				m.say_line(tr(word), 4.0)
 	if _held >= float(s.hold) and Lesson.doing(step, f, _first_side):
 		_next(p, step, f)
@@ -307,7 +332,7 @@ func _next(p: Node3D, step: String, f: Dictionary) -> void:
 ## They come along: standing by the mast, looking where you steer.
 func _carry(p: Node3D) -> void:
 	var m := teacher()
-	if m == null or m.knocked_out:
+	if m == null or m.knocked_out or _alone:
 		return
 	if p._boat != null:
 		if _aboard == null:
@@ -356,10 +381,12 @@ func stop(done: bool) -> void:
 		return
 	m.memory.entries = m.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "wants_sailing")
 	if not done:
-		get_node("/root/SaveGame").say(tr("The lesson is broken off. Ask again when you like."))
+		p.guide.tries = int(p.guide.get("tries", 0)) + 1
+		get_node("/root/SaveGame").say(tr("The lesson is broken off. It goes on when you board your boat again."))
 		return
 	p.guide.sails = true
-	m.memory.remember("taught_you", "player", 6.0)
+	if not _alone:
+		m.memory.remember("taught_you", "player", 6.0)
 	for k in 3:
 		p.gain_xp("voyage")
 	QuestWorld.success(get_parent(), tr("You can sail"), tr("Wind on the beam is fastest. Sail out before the wind, in close against it. Zigzag to go upwind."))

@@ -1944,14 +1944,16 @@ func _shadow_proxy(house: Node3D) -> void:
 	var walls := MeshInstance3D.new()
 	walls.name = "ShadowProxy"
 	var box := BoxMesh.new()
-	box.size = half * 2.0
+	var top := house.get_node_or_null("Top")
+	var flat: bool = top == null or top.find_child("Roof", false, false) == null
+	var high := half.y * 2.0 - (0.75 if flat else 0.1)  # (under a flat roof, or its own shadow blackens it from 50 m on)
+	box.size = Vector3(half.x * 2.0 - 0.16, high, half.z * 2.0 - 0.16)
 	walls.mesh = _share(box)
-	walls.position = Vector3(0, half.y, 0)
+	walls.position = Vector3(0, high / 2.0, 0)
 	walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	walls.visibility_range_end = PROP_RANGE
 	house.add_child(walls)
-	var top := house.get_node_or_null("Top")
-	if top and top.find_child("Roof", false, false):  # pitched roofs only (a flat one is in the box already)
+	if not flat:  # pitched roofs only (a flat one is in the box already)
 		var rise := clampf(minf(half.x, half.z) * 0.65, 1.5, 4.2)
 		var roof := MeshInstance3D.new()
 		roof.name = "ShadowProxyRoof"

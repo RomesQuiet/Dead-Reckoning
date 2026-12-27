@@ -1262,8 +1262,9 @@ func _cargo_trade(npc: Node, boat: Node3D, g: String, buying: bool) -> void:
 
 ## (2026-12-16) What a trader hears from the ships: the good that sells dearest, against here, on one of the islands its
 ## ships sail to (the 2 nearest, like the trade lanes, src/sim/traffic.gd). {good, island, here, there, km} or {}.
+## any = whatever pays best, even if they are not short of it (there is always something to carry).
 ## shortcut: the price there is today's, not the one the last ship carried (prices drift slowly); store news if it shows.
-func _short_elsewhere(npc: Node) -> Dictionary:
+func _short_elsewhere(npc: Node, any := false) -> Dictionary:
 	var gen := _gen()
 	if gen == null:
 		return {}
@@ -1277,7 +1278,7 @@ func _short_elsewhere(npc: Node) -> Dictionary:
 		for g: String in goods:
 			var ph := Market.price(region, g)
 			var pt := Market.price(there, g)
-			if pt > ph * 1.25 and (best.is_empty() or pt / ph > float(best.there) / float(best.here)):
+			if (any or pt > ph * 1.25) and (best.is_empty() or pt / ph > float(best.there) / float(best.here)):
 				best = {"good": g, "island": isl.name, "here": ph, "there": pt, "km": at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0}
 	return best
 
@@ -1309,15 +1310,20 @@ const CONTRACT_FEE := 0.35  ## of the goods' value there, on top of it
 func _contract_offer(npc: Node) -> void:
 	var p := _player()
 	var s := _short_elsewhere(npc)
+	var short := not s.is_empty()
+	if not short:  # (2026-12-27, developer: "no one wanted! they said, all, come back in a few days!")
+		s = _short_elsewhere(npc, true)
 	if s.is_empty():
-		_box().menu(tr("%s:  Nothing worth the trip just now. Ask again in a few days.") % npc.display_name, [{"text": "Back", "call": open_shop.bind(npc)}], npc)
+		_box().menu(tr("%s:  I know of no island to send anything to.") % npc.display_name, [{"text": "Back", "call": open_shop.bind(npc)}], npc)
 		return
-	var fee := int(CONTRACT_UNITS * float(s.there) * CONTRACT_FEE)
+	var loss := Trade.cargo_price(float(s.here), true, npc.traits) - Trade.cargo_price(float(s.there), false, npc.traits)
+	var fee := int(maxf(CONTRACT_UNITS * float(s.there) * CONTRACT_FEE, CONTRACT_UNITS * maxf(float(loss), 0.0) + 300.0 + 30.0 * float(s.km)))  # (never at your cost)
 	var days := 2 + int(ceil(float(s.km) / 10.0))  # shortcut: 2 days + 1 per 10 km, not the real sailing time
 	var ask := {"kind": "delivery", "giver_id": npc.id, "giver_name": npc.display_name, "good": s.good, "units": CONTRACT_UNITS,
 		"to": s.island, "pay": fee, "deadline": World.clock.minutes + days * 1440.0, "state": "open"}
 	var name := tr(goods[s.good].name).to_lower()
-	var text := tr("%s:  %s is short on %s: a ship says they pay %d there, %d here. Bring their trader %d within %d days and they add %d coins.") % [
+	var text := tr("%s:  A trader on %s has asked for %s: they pay %d there, %d here. Take %d over within %d days and there's %d coins in it for you, on top.") % [
+		npc.display_name, s.island, name, int(s.there), int(s.here), CONTRACT_UNITS, days, fee] if not short else tr("%s:  %s is short on %s: a ship says they pay %d there, %d here. Bring their trader %d within %d days and they add %d coins.") % [
 		npc.display_name, s.island, name, int(s.there), int(s.here), CONTRACT_UNITS, days, fee]
 	_box().menu(text, [{"text": "I'll do it.", "call": func() -> void:
 			p.asks["cargo_" + npc.id] = ask
