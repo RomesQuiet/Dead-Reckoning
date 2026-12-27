@@ -1,5 +1,7 @@
 # Dead Reckoning: money, market and legal (AI estimate, 2026-12-03)
 
+> **Replaced 2026-12-27** by [docs/business/PLAN.md](docs/business/PLAN.md) (price now 14.99 USD). Kept for the legal notes.
+
 Written by Claude at the developer's request. **Not legal, tax or financial advice.** A Portuguese accountant (contabilista certificado) and a parent/guardian must confirm everything marked "confirm". Base price asked for: **19,99 EUR on Steam**.
 
 ## 1. Market facts (sources at the bottom)
