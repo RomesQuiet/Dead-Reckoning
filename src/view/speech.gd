@@ -2,6 +2,9 @@ extends RefCounted
 ## Everything anyone SAYS floats over them (developer, 2026-12-10): the talk box only holds what YOU say.
 
 
+const REACH := 20.0  ## metres from which you can still read what somebody says (2026-12-27: words hung in the air across half the island)
+
+
 ## A speech bubble that grows upward from its spot, same size on screen near or far.
 static func make(height: float) -> Label3D:
 	var l := Label3D.new()
@@ -15,6 +18,8 @@ static func make(height: float) -> Label3D:
 	l.width = 520.0
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	l.visible = false
+	l.visibility_range_end = REACH
+	l.visibility_range_end_margin = 2.0
 	return l
 
 
@@ -25,6 +30,7 @@ static func over(node: Node3D, text: String, height: float, seconds: float = 6.0
 		l = make(height)
 		l.name = "Speech"
 		l.no_depth_test = true  # a mast or a roof must not hide it
+		l.visibility_range_end = 220.0  # (shouted across the water)
 		node.add_child(l)
 	l.text = text
 	l.visible = true

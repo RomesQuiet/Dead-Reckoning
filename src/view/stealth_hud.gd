@@ -1,6 +1,7 @@
 extends Control
 ## The eye on the screen and the marks over people's heads (ADR-012): how well you are made out by whoever sees you best, and who
-## near you is suspicious. Only while it matters: crouching, or at something you shouldn't. Shows only people in view.
+## near you is suspicious. Only while it matters: crouching, or at something you shouldn't. One sign a person (a shield that fills:
+## gold = wondering, amber = coming to look, red = after you), nobody further than FAR, and a word under the eye that says how it stands.
 
 const GOLD := Color("#d8b25a")
 const RED := Color("#c8402e")
@@ -17,7 +18,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	var s: RefCounted = p.stealth if p and p.get("stealth") != null else null
-	var on: bool = s != null and not get_tree().paused and (s.crouched or s.wrong != "" or not s.minds.is_empty() or not s.tricks.marks.is_empty())
+	var on: bool = s != null and not get_tree().paused and (s.crouched or s.wrong != "" or not s.minds.is_empty() or s.tricks.hunted > 0.0)
 	if not on and _fade <= 0.0:
 		return
 	_fade = move_toward(_fade, 1.0 if on else 0.0, delta * 4.0)
@@ -52,45 +53,112 @@ func _draw() -> void:
 		draw_circle(c, minf(lift * 0.26, 2.6), Color(0, 0, 0, 0.7 * _fade))
 	if s.light < 0.35 or s._cover > 0.0 and s.crouched:  # (dark here, or high grass: a little crescent, a blade)
 		draw_arc(c + Vector2(half + 13.0, 0), 5.0, -1.2, 1.9, 10, tone, 2.0, true)
+	var font: Font = preload("res://src/view/ui_theme.gd").title_font()
+	var word: Array = state(s)
+	draw_string_outline(font, c + Vector2(-150, 40), word[0], HORIZONTAL_ALIGNMENT_CENTER, 300, 20, 7, Color(0, 0, 0, 0.6 * _fade))
+	draw_string(font, c + Vector2(-150, 40), word[0], HORIZONTAL_ALIGNMENT_CENTER, 300, 20, Color(word[1], _fade))
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	var font: Font = preload("res://src/view/ui_theme.gd").title_font()
-	for n: Variant in s.tricks.marks:  # whom you have made out, where you last saw them
-		if not is_instance_valid(n):
+	for n: Variant in s.tricks.marks:  # whom you have marked, where you last saw them: a small pennant, only near enough to matter
+		if not is_instance_valid(n) or s.minds.has(n) and float(s.minds[n].a) > 0.2 or n.has_meta("on_you"):
 			continue
 		var m: Dictionary = s.tricks.marks[n]
-		var old := clampf((Time.get_ticks_msec() - int(m.ms) - 400) / 1500.0, 0.0, 1.0)
-		var over: Vector3 = m.at + Vector3.UP * 2.35
-		if cam.is_position_behind(over):
+		var d: float = p.global_position.distance_to(m.at)
+		var over: Vector3 = m.at + Vector3.UP * 2.3
+		if d > FAR or cam.is_position_behind(over):
 			continue
+		var old := clampf((Time.get_ticks_msec() - int(m.ms) - 400) / 1500.0, 0.0, 1.0)
 		var q := cam.unproject_position(over)
-		var strong: bool = float(n.power) > float(p.power()) * 2.2
-		var hue := Color(RED if strong else (Color("#cfd8e6") if n.role == "soldier" else GOLD), lerpf(0.95, 0.38, old) * _fade)
-		var gem := PackedVector2Array([q + Vector2(0, -8), q + Vector2(7, 0), q + Vector2(0, 8), q + Vector2(-7, 0)])
-		draw_colored_polygon(gem, Color(0, 0, 0, 0.35 * _fade))
-		draw_polyline(gem + PackedVector2Array([gem[0]]), hue, 2.0, true)
-		if old < 0.5:  # which way they look, in plan: your bow is up
-			var way: Vector3 = -n.global_basis.z
-			var a: float = atan2(way.x, -way.z) + p._yaw
-			draw_line(q + Vector2.from_angle(a - PI / 2.0) * 9.0, q + Vector2.from_angle(a - PI / 2.0) * 17.0, hue, 2.5, true)
-	if s.tricks.hunted > 0.0 and s.tricks.last_seen.is_finite() and s.tricks.last_seen.distance_to(p.global_position) > 3.0:  # where they think you are
+		var size := lerpf(9.0, 5.0, d / FAR)
+		var hue := Color(RED if float(n.power) > float(p.power()) * 2.2 else PALE, lerpf(0.95, 0.35, old) * _fade * smoothstep(FAR, FAR * 0.8, d))
+		var flag := PackedVector2Array([q + Vector2(-size, -size), q + Vector2(size, -size), q + Vector2(0, size * 0.7)])
+		if old < 0.5:
+			draw_colored_polygon(flag, hue)
+		draw_polyline(flag + PackedVector2Array([flag[0]]), hue, 2.0, true)
+	if s.tricks.hunted > 0.0 and s.tricks.last_seen.is_finite() and s.tricks.last_seen.distance_to(p.global_position) > 3.0 and s.tricks.last_seen.distance_to(p.global_position) < FAR:  # where they think you are
 		var over: Vector3 = s.tricks.last_seen + Vector3.UP * 1.0
 		if not cam.is_position_behind(over):
 			var q := cam.unproject_position(over)
-			draw_arc(q, 15.0, 0.0, TAU, 28, Color(RED, 0.8 * _fade), 2.0, true)
-			draw_arc(q, 15.0, -PI / 2.0, -PI / 2.0 + TAU * s.tricks.hunted / 40.0, 28, Color(GOLD, 0.9 * _fade), 3.5, true)
-			draw_string(font, q + Vector2(-60, 36), tr("Last seen here"), HORIZONTAL_ALIGNMENT_CENTER, 120, 17, Color(GOLD, 0.85 * _fade))
+			draw_arc(q, 13.0, 0.0, TAU, 28, Color(RED, 0.8 * _fade), 2.0, true)
+			draw_string(font, q + Vector2(-70, 34), tr("Last seen here"), HORIZONTAL_ALIGNMENT_CENTER, 140, 17, Color(PALE, 0.85 * _fade))
+	var mid := room / 2.0
+	for who: Array in alarmed(s, p):
+		var n: Node3D = who[0]
+		var a: float = who[1]
+		var hue: Color = who[2]
+		var over: Vector3 = n.global_position + Vector3.UP * 2.3
+		var q := cam.unproject_position(over)
+		if cam.is_position_behind(over) or not Rect2(Vector2(40, 40), room - Vector2(80, 80)).has_point(q):  # out of sight: an arc on that side of you
+			var to := cam.global_basis.inverse() * (n.global_position - cam.global_position)
+			var way := atan2(to.x, -to.z) - PI / 2.0
+			draw_arc(mid, 118.0, way - 0.26, way + 0.26, 12, Color(0, 0, 0, 0.4 * _fade), 9.0, true)
+			draw_arc(mid, 118.0, way - 0.24 * maxf(a, 0.25), way + 0.24 * maxf(a, 0.25), 12, Color(hue, _fade), 5.0, true)
+			continue
+		_shield(q, a, hue)
+
+
+const PALE := Color("#efe6d2")
+const FAR := 45.0  ## no sign of anybody further off
+
+
+## In a word, how things stand.
+static func state(s: RefCounted) -> Array:
+	var T := TranslationServer
+	if s.tricks.hunted > 0.0:
+		return [str(T.translate("Hunted")) if s.seen_best > 0.05 else str(T.translate("Hunted: stay out of sight (%d)")) % int(ceil(s.tricks.hunted)), RED]
+	var worst := 0.0
+	var searching := false
 	for n: Variant in s.minds:
-		if not is_instance_valid(n):
+		if is_instance_valid(n):
+			worst = maxf(worst, float(s.minds[n].a))
+			searching = searching or s.minds[n].mode == "search"
+	if searching:
+		return [str(T.translate("Somebody is looking for you")), AMBER]
+	if worst >= 0.3:
+		return [str(T.translate("Somebody noticed something")), GOLD]
+	if s.seen_best > 0.2:
+		return [str(T.translate("In plain view")), PALE]
+	if s.tricks.inside:
+		return [str(T.translate("Hidden")), PALE]
+	if s.crouched and s._cover > 0.5:
+		return [str(T.translate("Hidden in the grass")), PALE]
+	return [str(T.translate("Hidden in the dark") if s.light < 0.35 else T.translate("Unseen")), PALE]
+
+
+const AMBER := Color("#e8902c")
+
+
+## Those who have noticed something, one sign each: [person, how full, colour]. gold = wondering, amber = coming to look, red = after you.
+static func alarmed(s: RefCounted, p: Node3D) -> Array:
+	var out: Array = []
+	for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
+		if n.knocked_out or not n.is_physics_processing() or n.global_position.distance_squared_to(p.global_position) > FAR * FAR:
 			continue
-		var a: float = s.minds[n].a
-		var at: Vector3 = n.global_position + Vector3.UP * 2.25
-		if a < 0.2 or cam.is_position_behind(at):
-			continue
-		var q := cam.unproject_position(at)
-		var mark := "!" if a >= 0.95 else "?"
-		var hue := GOLD.lerp(RED, smoothstep(0.35, 0.95, a))
-		draw_string_outline(font, q + Vector2(-7, 0), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 8, Color(0, 0, 0, 0.7 * _fade))
-		draw_string(font, q + Vector2(-7, 0), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(hue, _fade))
-		draw_arc(q + Vector2(0, -10), 19.0, -PI / 2.0, -PI / 2.0 + TAU * a, 24, Color(hue, 0.9 * _fade), 2.5, true)
+		if n.has_meta("on_you"):
+			out.append([n, 1.0, RED])
+		elif s.minds.has(n) and float(s.minds[n].a) >= 0.15:
+			out.append([n, float(s.minds[n].a), AMBER if s.minds[n].mode == "search" else GOLD])
+	return out
+
+
+## The sign itself: a shield that fills from below as they grow surer. Full and red = they have you.
+func _shield(q: Vector2, full: float, hue: Color) -> void:
+	var pts := PackedVector2Array([Vector2(-11, -15), Vector2(0, -19), Vector2(11, -15), Vector2(10, 0), Vector2(0, 13), Vector2(-10, 0)])
+	var back := PackedVector2Array()
+	for v: Vector2 in pts:
+		back.append(q + v * 1.22)
+	draw_colored_polygon(back, Color(0, 0, 0, 0.55 * _fade))
+	var top := lerpf(13.0, -19.0, clampf(full, 0.0, 1.0))
+	var level := PackedVector2Array([Vector2(-30, top), Vector2(30, top), Vector2(30, 30), Vector2(-30, 30)])
+	for part: PackedVector2Array in Geometry2D.intersect_polygons(pts, level):
+		var at := PackedVector2Array()
+		for v: Vector2 in part:
+			at.append(q + v)
+		if at.size() > 2:
+			draw_colored_polygon(at, Color(hue, _fade))
+	var rim := PackedVector2Array()
+	for v: Vector2 in pts:
+		rim.append(q + v)
+	rim.append(rim[0])
+	draw_polyline(rim, Color(hue, _fade), 2.0, true)

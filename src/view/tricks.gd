@@ -69,7 +69,7 @@ func tick(delta: float) -> void:
 func slow(delta: float) -> void:
 	hunted = maxf(hunted - delta, 0.0)
 	for n: Variant in marks.keys():
-		if not is_instance_valid(n) or n.dead or n.global_position.distance_to(me.global_position) > 130.0:
+		if not is_instance_valid(n) or n.dead or n.global_position.distance_to(me.global_position) > 70.0:
 			marks.erase(n)
 		elif _clear(n):
 			marks[n].at = n.global_position
@@ -277,7 +277,7 @@ func mark_one() -> Node3D:
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
 		var to: Vector3 = n.global_position + Vector3.UP - cam.global_position
 		var dot := ahead.dot(to.normalized())
-		if to.length() < 90.0 and dot > near and n.is_physics_processing() and not n.dead and _clear(n):
+		if to.length() < 45.0 and dot > near and n.is_physics_processing() and not n.dead and _clear(n):
 			best = n
 			near = dot
 	if best and marks.has(best):
