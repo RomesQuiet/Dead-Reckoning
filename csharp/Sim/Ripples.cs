@@ -12,6 +12,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Sim
 {
@@ -19,7 +20,8 @@ namespace Sim
     {
         public readonly int N;
         public readonly float Cell;
-        public float Speed = 1.9f;        // m/s ripples travel (a 1-2 m gravity ripple)
+        public float Speed = 1.9f;        // m/s ripples travel (a 1-2 m gravity ripple); slower where the water is shallow
+        public float Shelter = 1f;        // how much of the swell the land lets through here (Waves.lee)
         public float Damping = 0.55f;     // per second: how fast the rings fade
         public const float StepTime = 1f / 60f;
         const int Edge = 10;              // cells at the window's edge where waves are soaked up (no false echo)
@@ -31,10 +33,11 @@ namespace Sim
         /// <summary>The swell that runs through (src/sim/waves.gd): 4 x (kx, kz, amplitude, phase). This field holds only
         /// what the swell does to things: where it meets a rock, a quay, a post, the water that cannot go on is thrown
         /// back (2026-12-26, developer: "the water doesn't react to the world").</summary>
-        public readonly float[] Swell = new float[16];
+        public float[] Swell => Shore.Waves;  // (kx, kz, amplitude, phase) of the sea's waves for this step
         int _cursor;
         int _cx, _cz;                     // world cell at the window's middle
         bool _placed;
+        public readonly Shore Shore;      // the swell over a shallow floor, at half this resolution
         float _time;
         double _accum;
         readonly Queue<int> _wanted = new Queue<int>();  // storage indices waiting for their level/depth
@@ -42,8 +45,9 @@ namespace Sim
 
         public RippleField(int n, float cell)
         {
-            N = Math.Max(16, n);
+            N = Math.Max(16, n) / 2 * 2;
             Cell = cell;
+            Shore = new Shore(N / 2, cell * 2f);
             int c = N * N;
             _h = new float[c]; _prev = new float[c]; _level = new float[c]; _depth = new float[c];
             _fx = new float[c]; _fz = new float[c]; _adv = new float[c]; _foam = new float[c]; _known = new bool[c]; _solid = new bool[c];
@@ -109,7 +113,11 @@ namespace Sim
             if (_known[i] && !float.IsNaN(_level[i])) Wet--;
             _h[i] = 0; _prev[i] = 0; _foam[i] = 0; _fx[i] = 0; _fz[i] = 0; _depth[i] = 30f;
             _level[i] = float.NaN; _known[i] = false; _solid[i] = false; DepthDirty = true;
+            if (Whole(i)) Shore.Forget(Half(i));
         }
+
+        bool Whole(int i) => (i % N) % 2 == 0 && (i / N) % 2 == 0;  // (one of the four cells in a shore cell speaks for it)
+        int Half(int i) => (i / N / 2) * (N / 2) + (i % N) / 2;
 
         bool Dry(int i) => _known[i] && (_solid[i] || float.IsNaN(_level[i]));
 
@@ -117,7 +125,7 @@ namespace Sim
         public int Wet { get; private set; }
 
         /// <summary>Something stands in the water at (x, z) (or no longer does).</summary>
-        public void SetSolid(int i, bool on) { if (i >= 0 && i < _solid.Length && _solid[i] != on) { _solid[i] = on; if (on) { _h[i] = 0; _prev[i] = 0; } } }
+        public void SetSolid(int i, bool on) { if (i >= 0 && i < _solid.Length && _solid[i] != on) { _solid[i] = on; if (on) { _h[i] = 0; _prev[i] = 0; } if (Whole(i)) Shore.Block(Half(i), on); } }
         public void SetSolidAt(float x, float z) { int cx = CellOf(x), cz = CellOf(z); if (_placed && Inside(cx, cz)) SetSolid(Index(cx, cz), true); }
         public bool SolidAt(float x, float z) { int cx = CellOf(x), cz = CellOf(z); return _placed && Inside(cx, cz) && _solid[Index(cx, cz)]; }
 
@@ -151,13 +159,15 @@ namespace Sim
         }
 
         /// <summary>What lies at storage cell i: the resting water level (NaN = dry), the water's depth there and a river's flow.</summary>
-        public void SetCell(int i, float level, float depth, float fx, float fz)
+        /// <summary>floor: the ground against the sea's level (over 0 = land), NaN where the water is no sea (Shore.cs).</summary>
+        public void SetCell(int i, float level, float depth, float fx, float fz, float floor = float.NaN)
         {
             if (i < 0 || i >= _h.Length) return;
             if (_known[i] && !float.IsNaN(_level[i])) Wet--;
             if (!float.IsNaN(level)) Wet++;
             _level[i] = level; _depth[i] = Math.Max(depth, 0f); _fx[i] = fx; _fz[i] = fz; _known[i] = true; DepthDirty = true;
             if (float.IsNaN(level)) { _h[i] = 0; _prev[i] = 0; }
+            if (Whole(i)) Shore.Set(Half(i), float.IsNaN(floor) ? -30f : floor, !float.IsNaN(floor));
         }
 
         public bool IsWater(int i) => !float.IsNaN(_level[i]) || !_known[i];
@@ -219,6 +229,7 @@ namespace Sim
             {
                 _accum -= StepTime;
                 One(StepTime);
+                Shore.Step(StepTime, (_cx - N / 2) >> 1, (_cz - N / 2) >> 1, Shelter);
                 steps++;
             }
             return steps;
@@ -227,14 +238,13 @@ namespace Sim
         void One(float dt)
         {
             _time += dt;
-            float c2 = Speed * Speed * dt * dt / (Cell * Cell);
-            c2 = Math.Min(c2, 0.45f);  // (stability)
+            float unit = dt * dt / (Cell * Cell), most = Math.Min(Speed * Speed * unit, 0.45f);  // (stability)
             float keep = (float)Math.Exp(-Damping * dt);
             float foamKeep = (float)Math.Exp(-0.45f * dt);
             int x0 = _cx - N / 2, z0 = _cz - N / 2;
             var next = _prev;  // written in place of the old previous step (it is not needed after this cell)
             float swellTop = 0f;
-            for (int k = 0; k < 4; k++) swellTop += Swell[k * 4 + 2];
+            for (int k = 0; k < Sea.Count; k++) swellTop += Swell[k * 4 + 2];
             for (int sz = 0; sz < N; sz++)
             {
                 int wz = z0 + Mod(sz - z0, N);
@@ -251,13 +261,13 @@ namespace Sim
                     int l = row + Mod(sx - 1, N), r = row + Mod(sx + 1, N), u = up + sx, d = down + sx;
                     float sum = Side(l, h, lv) + Side(r, h, lv) + Side(u, h, lv) + Side(d, h, lv);
                     float slap = 0f;
-                    if (swellTop > 0.004f && _known[i] && _depth[i] > 0.3f)
+                    if (swellTop > 0.004f && _known[i] && _depth[i] > (Shore.Active > 0 ? Shore.Handed : 0.3f))
                     {
                         bool wl = Dry(l), wr = Dry(r), wu = Dry(u), wd = Dry(d);
                         if (wl || wr || wu || wd)
                         {   // the swell cannot go on here: what it would have carried through comes back as a wave of its own
                             float x = (wx + 0.5f) * Cell, z = (wz + 0.5f) * Cell, gx = 0f, gz = 0f, rise = 0f;
-                            for (int k = 0; k < 16; k += 4)
+                            for (int k = 0; k < Sea.Count * 4; k += 4)
                             {
                                 float kx = Swell[k], kz = Swell[k + 1], a = Swell[k + 2];
                                 float c = MathF.Cos(kx * x + kz * z + Swell[k + 3]) * a;
@@ -272,7 +282,7 @@ namespace Sim
                             slap = Math.Max(rise - 0.10f, 0f) * Math.Min((_depth[i] - 0.3f) * 2f, 1f);  // it rises against it: white water
                         }
                     }
-                    float lap = sum - 4f * h;
+                    float lap = sum - 4f * h, c2 = Math.Min(most, Sea.G * Math.Max(_depth[i], 0.05f) * unit);  // (a ripple feels the floor: it slows and turns toward the beach)
                     float v = (h - _prev[i]) * keep + c2 * lap;
                     float nh = h + v;
                     int e = Math.Min(ex, ez);
@@ -339,7 +349,36 @@ namespace Sim
 
         /// <summary>Height of the simulated water above its resting level at (x, z) (0 outside the window).</summary>
         public float Height(float x, float z) => Sample(x, z, _h, out float v) ? v : 0f;
-        public float FoamAt(float x, float z) => Sample(x, z, _foam, out float v) ? v : 0f;
+        public float FoamAt(float x, float z) => Sample(x, z, _foam, out float v) ? v + Lee(x, z, Shore.Foam) : 0f;
+
+        /// <summary>0..1: how far (x, z) is inside the square (it fades out at the edge, as in the shader).</summary>
+        public float Inner(float x, float z)
+        {
+            if (!_placed) return 0f;
+            float half = N * Cell * 0.5f, d = Math.Max(Math.Abs(x - (_cx + 0.5f) * Cell), Math.Abs(z - (_cz + 0.5f) * Cell)) / half;
+            return 1f - Sea.Smooth(0.78f, 0.94f, d);
+        }
+
+        /// <summary>The swell over a shallow floor at (x, z), against the resting level (Shore.cs); 0 where the sea's sums have it all.</summary>
+        public float Surge(float x, float z)
+        {
+            if (Shore.Active == 0) return 0f;
+            float gx = x / Shore.Cell - 0.5f, gz = z / Shore.Cell - 0.5f; int ix = (int)Math.Floor(gx), iz = (int)Math.Floor(gz); float tx = gx - ix, tz = gz - iz;
+            float S(int a, int b) => Shore.Shown(Shore.Mod(b, Shore.M) * Shore.M + Shore.Mod(a, Shore.M));
+            return ((S(ix, iz) * (1 - tx) + S(ix + 1, iz) * tx) * (1 - tz) + (S(ix, iz + 1) * (1 - tx) + S(ix + 1, iz + 1) * tx) * tz) * Inner(x, z);
+        }
+
+        float Lee(float x, float z, float[] a) => Shore.Active == 0 ? 0f : a[Shore.Mod((int)Math.Floor(z / Shore.Cell), Shore.M) * Shore.M + Shore.Mod((int)Math.Floor(x / Shore.Cell), Shore.M)];
+
+        /// <summary>How the water runs there (m/s) and how deep it stands (m): the push of a breaker, the drag of the backwash.</summary>
+        public (float x, float z, float deep) Run(float x, float z)
+        {
+            if (Shore.Active == 0 || Inner(x, z) <= 0f) return (0f, 0f, 0f);
+            int i = Shore.Mod((int)Math.Floor(z / Shore.Cell), Shore.M) * Shore.M + Shore.Mod((int)Math.Floor(x / Shore.Cell), Shore.M);
+            if (!Shore.Has(i)) return (0f, 0f, 0f);
+            float mine = 1f - Sea.Offshore(-Shore.Floor[i]);  // (further out the sums tell it: Sea.Orbital)
+            return (Lee(x, z, Shore.U) * mine, Lee(x, z, Shore.W) * mine, Shore.Depth(i));
+        }
 
         /// <summary>The surface's slope (dh/dx, dh/dz) at (x, z): water runs down it and pushes what floats.</summary>
         public (float x, float z) Slope(float x, float z)
@@ -370,24 +409,46 @@ namespace Sim
         public void ExportHalf(ushort[] main, ushort[] depth, bool withDepth)
         {
             float inv = 1f / (2f * Cell);
+            bool shore = Shore.Active > 0;
+            int half = N / 2;
+            if (shore)
+            {   // the shore's surface, twice as fine: each cell lies a quarter of the way to its neighbour
+                _shown ??= new float[half * half]; _all ??= new float[N * N];
+                Parallel.For(0, half, z => { for (int x = 0; x < half; x++) _shown[z * half + x] = Shore.Shown(z * half + x); });
+                Parallel.For(0, N, sz =>
+                {
+                    int z = sz / 2, z2 = Mod(sz % 2 == 0 ? z - 1 : z + 1, half);
+                    for (int sx = 0; sx < N; sx++)
+                    {
+                        int x = sx / 2, x2 = Mod(sx % 2 == 0 ? x - 1 : x + 1, half);
+                        _all[sz * N + sx] = _h[sz * N + sx] + _shown[z * half + x] * 0.5625f + _shown[z * half + x2] * 0.1875f + _shown[z2 * half + x] * 0.1875f + _shown[z2 * half + x2] * 0.0625f;
+                    }
+                });
+            }
+            var top = shore ? _all : _h;
             for (int sz = 0; sz < N; sz++)
             {
                 int row = sz * N, up = Mod(sz - 1, N) * N, down = Mod(sz + 1, N) * N;
                 for (int sx = 0; sx < N; sx++)
                 {
                     int i = row + sx;
-                    float gx = (_h[row + Mod(sx + 1, N)] - _h[row + Mod(sx - 1, N)]) * inv;
-                    float gz = (_h[down + sx] - _h[up + sx]) * inv;
+                    float gx = (top[row + Mod(sx + 1, N)] - top[row + Mod(sx - 1, N)]) * inv;
+                    float gz = (top[down + sx] - top[up + sx]) * inv;
                     int k = i * 4;
-                    main[k] = BitConverter.HalfToUInt16Bits((Half)_h[i]);
+                    main[k] = BitConverter.HalfToUInt16Bits((Half)top[i]);
                     main[k + 1] = BitConverter.HalfToUInt16Bits((Half)gx);
                     main[k + 2] = BitConverter.HalfToUInt16Bits((Half)gz);
-                    main[k + 3] = BitConverter.HalfToUInt16Bits((Half)_foam[i]);
+                    main[k + 3] = BitConverter.HalfToUInt16Bits((Half)(shore ? _foam[i] + Shore.Foam[(sz / 2) * half + sx / 2] : _foam[i]));
                     if (withDepth)
-                        depth[i] = BitConverter.HalfToUInt16Bits((Half)(_known[i] && float.IsNaN(_level[i]) ? 0f : Math.Min(_depth[i], 60f)));
+                        depth[i] = BitConverter.HalfToUInt16Bits((Half)(_known[i] && float.IsNaN(_level[i]) ? Math.Min(-Shore.Bed(Half(i)), 0f) : Math.Min(_depth[i], 60f)));  // (under 0 = land, as high as it stands)
                 }
             }
         }
+
+        float[] _shown, _all;
+
+        /// <summary>How wet the sand is (0..255 a shore cell, storage order), for the ground's shader.</summary>
+        public void ExportWet(byte[] wet) { for (int i = 0; i < wet.Length; i++) wet[i] = (byte)(Math.Clamp(Shore.Wet[i], 0f, 1f) * 255f); }
 
         /// <summary>Copies the field into `rgba` (4 values a cell, storage order): height, depth, foam, water(1)/dry(0).</summary>
         public void Export(float[] rgba)

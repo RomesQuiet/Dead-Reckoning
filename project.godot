@@ -87,6 +87,14 @@ ripple_center={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+shore_wet={
+"type": "sampler2D",
+"value": ""
+}
+sea_way={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
 ripple_depth={
 "type": "sampler2D",
 "value": ""

@@ -45,7 +45,6 @@ func _process(_delta: float) -> void:
 	_mesh.clear_surfaces()
 	for s: Variant in _trails.keys():
 		var trail: Array = _trails[s]
-		var waves := Waves.uniforms_at(trail[0][0].x, trail[0][0].z) if not trail.is_empty() else ([] as Array[Vector4])
 		while not trail.is_empty() and now - trail[0][2] > LIFE:
 			trail.pop_front()
 		if trail.is_empty() or not is_instance_valid(s):
@@ -61,7 +60,7 @@ func _process(_delta: float) -> void:
 				var lace := 0.6 + 0.4 * sin(p[2] * 23.0)  # patchy, and the same patch stays the same
 				for edge: float in [0.0, 1.0]:
 					var v: Vector3 = p[0] + p[1] * side * edge * (0.7 + age * 1.6)
-					v.y = Waves.SEA_LEVEL + Waves.height(v.x, v.z, waves) + 0.06
+					v.y = Waves.SEA_LEVEL + Waves.surface_at(v.x, v.z) + 0.06
 					_mesh.surface_set_normal(Vector3.UP)
 					_mesh.surface_set_color(Color(0.92, 0.97, 1.0, (1.0 - edge) * 0.4 * lace * (1.0 - age) * minf(age * 6.0, 1.0)))
 					_mesh.surface_add_vertex(v)

@@ -17,6 +17,8 @@ var _yaw := 0.0
 var _speed := 0.0
 var _x := Vector3.ZERO  ## heave (m), pitch, roll (rad)
 var _v := Vector3.ZERO
+var _ask := 0.0
+var _deep := 60.0  ## metres of water under her
 
 
 func _ready() -> void:
@@ -37,31 +39,15 @@ func _process(delta: float) -> void:
 	var basis := ship.global_basis.orthonormalized()
 	var forward := Vector3(-basis.z.x, 0.0, -basis.z.z).normalized()
 	var right := Vector3(basis.x.x, 0.0, basis.x.z).normalized()
-	var waves := Waves.uniforms_at(here.x, here.z)
-	var at := func(p: Vector3) -> float: return Waves.height(p.x, p.z, waves)
-	# The hull sits on the water over its whole footprint: 7 x 3 points on the waterplane, a plane fitted to them
-	# (heave = the average, pitch = the slope along her, roll = the slope across). A hull longer than the waves
-	# averages them out and hardly pitches; a launch on the same sea is thrown about (the size and area of the hull decide).
-	var sum := 0.0
-	var along_cov := 0.0
-	var along_var := 0.0
-	var across_cov := 0.0
-	var across_var := 0.0
-	var count := 0
-	for ia in 7:
-		var sa := (float(ia) / 6.0 - 0.5) * length * 0.9
-		for ib in 3:
-			var sb := (float(ib) / 2.0 - 0.5) * beam * 0.9
-			var hh: float = at.call(here + forward * sa + right * sb)
-			sum += hh
-			along_cov += hh * sa
-			along_var += sa * sa
-			across_cov += hh * sb
-			across_var += sb * sb
-			count += 1
-	var pitch_slope := along_cov / maxf(along_var, 0.001)
-	var roll_slope := across_cov / maxf(across_var, 0.001)
-	var want := Vector3(sum / count, clampf(atan(pitch_slope), -0.6, 0.6), clampf(atan(roll_slope) * 0.8, -0.7, 0.7))
+	# The hull sits on the water over its whole footprint: a plane fitted to the sea under it at 27 points (heave = the average,
+	# pitch = the slope along her, roll = the slope across), the wakes and the waves over a shallow floor included. A hull longer
+	# than the waves averages them out and hardly pitches; a launch on the same sea is thrown about.
+	_ask -= delta
+	if _ask <= 0.0:
+		_ask = 0.7
+		_deep = load("res://src/view/player/player.gd").sea_depth(here)
+	var sea := Waves.fit(here, forward, length, beam, _deep)
+	var want := Vector3(sea.x, clampf(atan(sea.y), -0.6, 0.6), clampf(atan(sea.z) * 0.8, -0.7, 0.7))
 	var yaw := atan2(forward.x, forward.z)
 	if _at.is_finite() and _at.distance_to(here) < 5.0:
 		_speed = lerpf(_speed, _at.distance_to(here) / delta, minf(delta * 3.0, 1.0))

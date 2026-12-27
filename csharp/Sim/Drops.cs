@@ -1,0 +1,46 @@
+// The pictures of spray (2026-12-28): four of them side by side, 128 x 128 each. R: a handful of drops, big ones round, small ones
+// flung outward; the value says how long each lasts. G: soft uneven mist. Made here: nothing to license.
+using System;
+
+namespace Sim
+{
+    public static class Drops
+    {
+        public const int S = 128;
+        public static byte[] Make(int seed)
+        {
+            var o = new byte[S * 4 * S * 2]; var rnd = new Random(seed); float R() => (float)rnd.NextDouble();
+            for (int p = 0; p < 4; p++)
+            {
+                var a = new float[S * S];
+                for (int k = 0; k < 190; k++)
+                {
+                    float far = MathF.Pow(R(), 0.62f) * 0.46f, ang = R() * MathF.Tau, cx = 0.5f + MathF.Cos(ang) * far, cz = 0.5f + MathF.Sin(ang) * far;
+                    float r = (0.006f + 0.026f * MathF.Pow(R(), 3.5f)) * (1.25f - far), lng = 1f + 2.6f * far / 0.46f * R(), last = 0.35f + 0.65f * R();
+                    int reach = (int)(r * lng * S) + 2;
+                    for (int z = (int)(cz * S) - reach; z <= cz * S + reach; z++) for (int x = (int)(cx * S) - reach; x <= cx * S + reach; x++)
+                    {
+                        if (x < 1 || z < 1 || x >= S - 1 || z >= S - 1) continue;
+                        float dx = (x + 0.5f) / S - cx, dz = (z + 0.5f) / S - cz, u = (dx * MathF.Cos(ang) + dz * MathF.Sin(ang)) / lng, v = -dx * MathF.Sin(ang) + dz * MathF.Cos(ang);
+                        float d = MathF.Sqrt(u * u + v * v) / r; if (d < 1.4f) a[z * S + x] = MathF.Max(a[z * S + x], last * Math.Clamp((1.4f - d) / 0.6f, 0f, 1f));
+                    }
+                }
+                float ox = R() * 50f, oz = R() * 50f;
+                for (int z = 0; z < S; z++) for (int x = 0; x < S; x++)
+                {
+                    float dx = (x + 0.5f) / S - 0.5f, dz = (z + 0.5f) / S - 0.5f, d = MathF.Sqrt(dx * dx + dz * dz) * 2f;
+                    float n = 0.5f * Noise(x / 22f + ox, z / 22f + oz) + 0.3f * Noise(x / 10f + oz, z / 10f + ox) + 0.2f * Noise(x / 4.5f + ox, z / 4.5f - oz);
+                    float soft = Sea.Smooth(1f, 0.15f, d + (0.5f - n) * 0.7f);
+                    int i = (z * S * 4 + p * S + x) * 2; o[i] = (byte)(a[z * S + x] * 255f); o[i + 1] = (byte)(Math.Clamp(soft * (0.45f + n * 0.8f), 0f, 1f) * 255f);
+                }
+            }
+            return o;
+        }
+        static float Noise(float x, float y)
+        {
+            int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y); float fx = x - ix, fy = y - iy; fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+            float H(int a, int b) { uint h = (uint)(a * 374761393 + b * 668265263); h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xffff) / 65535f; }
+            return Sea.Lerp(Sea.Lerp(H(ix, iy), H(ix + 1, iy), fx), Sea.Lerp(H(ix, iy + 1), H(ix + 1, iy + 1), fx), fy);
+        }
+    }
+}

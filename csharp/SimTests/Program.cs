@@ -33,6 +33,7 @@ static class Program
         SeaRoutes();
         WorldOrder();
         Ripples();
+        Beach();
         Clothes();
         Harbours();
         Leap(); Crouch();
@@ -943,6 +944,46 @@ static class Program
             for (int i = 0; i < cloth.Pos.Length; i++) { var (g, a, r, far) = At(i); if (g != wears.Length || r < 0 || r >= 44 || far > 0.42f) continue; float under = 0f; for (int o = 2; o < g; o++) under = MathF.Max(under, outer[o, a, r]); if (under <= 0f) continue; all++; if (far < under - 0.012f) bad++; }
             Check(all > 200 && bad < all * 0.12, $"clothes: {who} lies over what is under it ({bad} of {all} points inside)");
         }
+    }
+
+    /// <summary>The swell on a beach (csharp/Sim/Shore.cs): it comes in, slows, breaks, runs up the sand and drains back.</summary>
+    static void Beach()
+    {
+        const int M = 128; const float C = 0.9f;
+        Shore Make(Func<int, int, float> floor) { var f = new Shore(M, C); for (int z = 0; z < M; z++) for (int x = 0; x < M; x++) f.Set(z * M + x, floor(x, z), true); return f; }
+        void Sea1(float t, Shore on, float amp, float len) { Array.Clear(on.Waves); Array.Clear(Sea.Long); Sea.Long[0] = true; float k = 2f * MathF.PI / len; on.Waves[0] = k; on.Waves[2] = amp; on.Waves[3] = -MathF.Sqrt(9.81f * k) * t; }
+        // a beach that rises 1 in 14 toward +x, waterline at cell 90
+        float Sand(int x, int z) => (x - 90) * C / 14f;
+        var s = Make(Sand);
+        double before = s.Volume(); s.Step(1f / 60f, 0, 0, 1f);
+        for (int k = 0; k < 600; k++) s.Step(1f / 60f, 0, 0, 1f);
+        float still = 0f; for (int i = 0; i < M * M; i++) if (s.Floor[i] < 0f) still = MathF.Max(still, MathF.Abs(s.Eta[i]));
+        Check(still < 0.002f && Math.Abs(s.Volume() - before) < before * 0.001, $"beach: a flat sea stays flat ({still:F4} m)");
+        float top = 0f, foam = 0f, back = 0f, most = 0f, bar = 0f; int wetTo = 0; float t = 0f; double peak = 0, crest = 0, behind = 0;
+        for (int k = 0; k < 60 * 60; k++)
+        {
+            t += 1f / 60f; Sea1(t, s, 0.5f, 58f); s.Step(1f / 60f, 0, 0, 1f);
+            if (k < 60 * 25) continue;
+            int row = 64 * M;
+            for (int x = 90; x < M - 5; x++) if (s.Depth(row + x) > 0.02f) { wetTo = Math.Max(wetTo, x); top = MathF.Max(top, s.Eta[row + x]); back = MathF.Min(back, s.U[row + x]); most = MathF.Max(most, s.U[row + x]); }
+            for (int x = 60; x < 95; x++) foam = MathF.Max(foam, s.Foam[row + x]);
+            for (int x = 20; x < 90; x++) { bar = MathF.Max(bar, s.Eta[row + x]); if (float.IsNaN(s.Eta[row + x])) peak = 1; }
+            crest = Math.Max(crest, s.Eta[row + 74]); behind = Math.Min(behind, s.Eta[row + 74]);
+        }
+        Check(peak == 0 && bar < 1.6f, $"beach: it stays sound for a minute of waves (highest {bar:F2} m from a swell of 0.5)");
+        Check(wetTo >= 93 && wetTo < 118 && top > 0.15f, $"beach: waves run {(wetTo - 90) * C:F1} m up the sand, {top:F2} m high");
+        Check(most > 0.5f && back < -0.3f, $"beach: up at {most:F1} m/s, back at {-back:F1}");
+        Check(foam > 0.25f, $"beach: they break white ({foam:F2})");
+        Check(crest > -behind * 1.05, $"beach: crests stand higher than troughs are deep ({crest:F2} against {-behind:F2} m)");
+        Check(s.Wet[64 * M + 91] > 0.5f && s.Wet[64 * M + 126] < 0.01f, "beach: the sand they reached is wet, the dune is dry");
+        // a rock in the shallows: water strikes it, and lies quieter behind it
+        var rock = Make(Sand); for (int z = 58; z < 70; z++) for (int x = 70; x < 74; x++) rock.Block(z * M + x, true);
+        double lee = 0, open = 0, leeM = 0, openM = 0; int struck = 0, n9 = 0; t = 0f;
+        for (int k = 0; k < 60 * 45; k++) { t += 1f / 60f; Sea1(t, rock, 0.6f, 58f); rock.Step(1f / 60f, 0, 0, 1f); struck += rock.HitCount; if (k > 1500) { double a9 = rock.Eta[64 * M + 77], b9 = rock.Eta[20 * M + 77]; lee += a9 * a9; open += b9 * b9; leeM += a9; openM += b9; n9++; } }
+        lee = lee / n9 - leeM * leeM / n9 / n9; open = open / n9 - openM * openM / n9 / n9;  // (the waves, not the water they pile up)
+        Check(struck > 5 && lee < open * 0.75, $"beach: a rock is struck ({struck} times) and shelters what is behind it ({Math.Sqrt(lee / open):P0} of the waves beside it)");
+        var watch = System.Diagnostics.Stopwatch.StartNew(); for (int k = 0; k < 300; k++) rock.Step(1f / 60f, 0, 0, 1f); Console.WriteLine($"      beach: {watch.Elapsed.TotalMilliseconds / 300:F2} ms a step of {M} x {M}");
+        Array.Clear(Sea.Long);
     }
 
     static void Ripples()

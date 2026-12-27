@@ -5,6 +5,7 @@ extends RefCounted
 ## over; low things you vault. It costs stamina, and worn out you fall. A wall that moves (a ship) carries you.
 
 const Pose := preload("res://src/view/player/climb_pose.gd")
+const Vault := preload("res://src/view/vault.gd")
 
 const MASK := 5  ## the world and boats
 const SPEED := 2.2
@@ -37,6 +38,7 @@ var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _over_time := 0.5
 var _pose: SkeletonModifier3D = null
+var vault := Vault.new()  ## over something low at a run
 
 
 func _init(player: CharacterBody3D) -> void:
@@ -46,6 +48,12 @@ func _init(player: CharacterBody3D) -> void:
 ## True while climbing has the body (the player does nothing else that frame).
 func tick(delta: float) -> bool:
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	if vault.tick(p, delta):
+		if p._rig:
+			p._rig.move(p.velocity, p._model.global_rotation.y, true)
+		if not vault.active:
+			_cooldown = 0.15
+		return true
 	if _flying > 0.0:  # kicked off: you keep the speed of the kick for a moment
 		_flying -= delta
 		p.velocity += p.get_gravity() * p.gravity_scale * delta
@@ -118,6 +126,7 @@ func mast(delta: float, own: bool) -> bool:
 
 
 func stop(cooldown := 0.4) -> void:
+	vault.active = false
 	up_mast = false
 	active = false
 	_over = 0.0
@@ -153,6 +162,12 @@ func _try_start() -> bool:
 	dir.y = 0.0
 	dir = dir.normalized()
 	var feet := p.global_position
+	if running and p.stealth.carrying == null and vault.start(p, dir, p.sprint_speed):
+		p.spend_stamina(3.0)
+		p._face(dir, 1.0)
+		if p._rig:
+			p._rig.once("jump_running", vault._time)
+		return true
 	var reach := 0.9 if jump else 0.65
 	var hit := _face_at(feet + Vector3.UP * CHEST, dir, reach)
 	if hit.is_empty():

@@ -745,6 +745,13 @@ func _physics_process(delta: float) -> void:
 	var carried := Vector2.ZERO
 	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
 		carried = water_flow(global_position) * (1.0 if swimming else clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0) * 0.35)
+		if not swimming and is_on_floor():
+			var surf := surf_on(global_position, surface - global_position.y)
+			carried += Vector2(surf.x, surf.y)
+			if surf.z > 0.0 and _dodge_left <= 0.0:  # a breaker takes your legs away
+				knock_down()
+				velocity += Vector3(surf.x, 1.0, surf.y) * 1.6
+				load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, surface, global_position.z), 0.5)
 		if swimming and global_position.y + HEAD < surface - 0.3:  # under the water, slow eddies turn you about
 			var t := Time.get_ticks_msec() / 1000.0
 			carried += Vector2(sin(global_position.z * 0.21 + t * 0.31), cos(global_position.x * 0.17 - t * 0.27)) * 0.45
@@ -872,7 +879,22 @@ static func water_flow(at: Vector3) -> Vector2:
 		if f != Vector2.ZERO or gen.terrain.terrain.water_at(at.x, at.z) > WATER_LEVEL + 0.01:
 			return f + push
 	var sea: Vector2 = world.current_at(flat) if world else Vector2.ZERO
-	return sea + Waves.orbital(at.x, at.z, sea_depth(at)) * 0.55 + push  # (2026-12-26: a swimmer holds against part of it)
+	var run := WaterSim.run_at(at)  # over a shallow floor: the surf running in, and the drag back out
+	return sea + Waves.orbital(at.x, at.z, sea_depth(at)) * 0.55 + Vector2(run.x, run.z) * 0.8 + push  # (2026-12-26: a swimmer holds against part of it)
+
+
+const KNOCKS := 5.5  ## depth (m) x speed squared of the water that takes people off their feet (0.7 m deep at 2.8 m/s)
+
+
+## What running surf does to somebody who stands in it `deep` metres: x and y = how it shoves them (m/s), z = 1: off their feet.
+static func surf_on(at: Vector3, deep: float) -> Vector3:
+	var run := WaterSim.run_at(at)
+	if run.y < 0.08 or deep < 0.08:
+		return Vector3.ZERO
+	var flow := Vector2(run.x, run.z)
+	var fast := flow.length()
+	var hold := maxf(fast * clampf(deep / 0.8, 0.0, 1.0) - 0.25, 0.0) * 0.6  # (your feet hold against a little of it)
+	return Vector3(flow.x / maxf(fast, 0.01) * hold, flow.y / maxf(fast, 0.01) * hold, 1.0 if clampf(deep, 0.0, 1.2) * fast * fast > KNOCKS else 0.0)
 
 
 ## The water's surface here: the sea (with its swell, as deep water lets it stand), or a generated island's lake or
@@ -1317,8 +1339,10 @@ func _held(delta: float) -> void:
 			g.grab_finished()
 		return
 	knocked_down_left -= delta
-	velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
-	velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+	var deep := water_surface(global_position) - global_position.y
+	var surf := surf_on(global_position, deep) if deep > 0.08 else Vector3.ZERO  # lying in the surf it rolls you along
+	velocity.x = move_toward(velocity.x, surf.x * 1.5, 20.0 * delta)
+	velocity.z = move_toward(velocity.z, surf.y * 1.5, 20.0 * delta)
 	if not is_on_floor():
 		velocity += get_gravity() * gravity_scale * delta
 	move_and_slide()

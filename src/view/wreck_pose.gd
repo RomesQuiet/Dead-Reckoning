@@ -15,10 +15,9 @@ static func depth(length: float, k: float) -> float:
 
 ## The hull's offset from floating level at `k` (0 afloat .. 1 gone), with the sea under her at `at`.
 static func pose(k: float, length: float, list: float, trim: float, at: Vector3, basis: Basis) -> Transform3D:
-	var waves := Waves.uniforms_at(at.x, at.z)
 	var fwd := Vector3(-basis.z.x, 0.0, -basis.z.z).normalized() * length * 0.4
 	var side := Vector3(basis.x.x, 0.0, basis.x.z).normalized() * length * 0.15
-	var h := func(p: Vector3) -> float: return Waves.height(p.x, p.z, waves)
+	var h := func(p: Vector3) -> float: return Waves.surface_at(p.x, p.z)
 	var afloat := 1.0 - smoothstep(0.5, 1.0, k)  # once she is under, the waves roll over her
 	var bow: float = h.call(at + fwd)
 	var stern: float = h.call(at - fwd)
