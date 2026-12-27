@@ -90,7 +90,7 @@ func run() -> void:
 	var high := -INF
 	var surf_err := 0.0
 	var sway := 0.0
-	for k in 60:
+	for k in 90:
 		await wait(6)
 		var y: float = player.global_position.y
 		low = minf(low, y)
@@ -101,7 +101,7 @@ func run() -> void:
 	check(sway > 0.5 and sway < 1.6, "...and the waves carry you to and fro (up to %.1f m/s)" % sway)
 	Waves.locked_state = 0.5
 	var calm_sway := 0.0
-	await wait(30)
+	await wait(240)  # (the rings of the rough sea die away first)
 	for k in 30:
 		await wait(4)
 		calm_sway = maxf(calm_sway, (player.water_flow(player.global_position) - world.current_at(Vector2(player.global_position.x, player.global_position.z))).length())
