@@ -220,7 +220,8 @@ func ensure_model() -> void:
 	if has_model() or not is_inside_tree():
 		return
 	var gen := get_tree().get_first_node_in_group("world_gen")
-	var look := Looks.of_stats(_stats, gen.culture_of(home_island if aboard else island) if gen and gen.has_method("culture_of") else "")
+	var home := home_island if aboard else island
+	var look := Looks.of_stats(_stats, gen.culture_of(home) if gen and gen.has_method("culture_of") else "", gen.ways_of(home) if gen and gen.has_method("ways_of") else {})
 	_rig = Rig.attach(_model, look)
 	if not _rig:
 		return
@@ -726,7 +727,8 @@ func _passing_word() -> void:
 			return
 		var heard := Talk.standing(self)  # now and then, what they've heard about you
 		var kind: String = heard if heard != "" and randf() < 0.35 else "bark_" + str(vars.player_feeling)
-		line = Chatter.pick(Talk.pool(kind, [] if kind == heard else _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
+		var theirs := Talk.their_way(self, kind)
+		line = theirs if theirs != "" else Chatter.pick(Talk.pool(kind, [] if kind == heard else _barks.get(vars.player_feeling, [])), Talk.context(self), randf())
 	else:
 		line = Social.bark(_barks, vars.player_feeling, randf())
 	if line != "":

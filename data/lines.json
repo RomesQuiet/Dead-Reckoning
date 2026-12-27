@@ -555,51 +555,89 @@
 	],
 	"job_fisher": [
 		"I fish. When the sea lets me.",
-		"Nets, lines, and a great deal of waiting."
+		"Nets, lines, and a great deal of waiting.",
+		"Out before the light, back before the gulls. Then I mend what the rocks did to my nets.",
+		"I sit in a small boat and argue with fish. They're winning.",
+		"Herring in the cold months, whatever bites in the warm ones. You stop smelling it after a year.",
+		{"t": "I pull a net, and I share it with who needs it. There's always enough, if you share.", "trait": "kindness"}
 	],
 	"job_trader": [
 		"I buy cheap and sell dear. Don't tell anyone.",
-		"Trade. Whatever floats in, I can find a buyer."
+		"Trade. Whatever floats in, I can find a buyer.",
+		"I buy what's too much here and sell what's too little there. It sounds easier than it is.",
+		"I count. All day. Bales, casks, thieves.",
+		"Ask me what anything costs on any island. That's the job, the rest is carrying.",
+		{"t": "I make money. The goods are only how.", "trait": "greed"}
 	],
 	"job_farmer": [
 		"I grow what this soil will give.",
-		"Fields. Up before the sun, down after it."
+		"Fields. Up before the sun, down after it.",
+		"I feed people who think food comes from a stall.",
+		"Sow, weed, pray, reap. And carry water. Mostly I carry water.",
+		"I look after a field, two goats and a grudge against the crows.",
+		{"t": "I get up, I bend down, and at night I can't straighten up. That's farming.", "low": "energy"}
 	],
 	"job_thug": [
 		"I collect things. Often from people.",
-		"Bit of this, bit of that. Don't ask about that."
+		"Bit of this, bit of that. Don't ask about that.",
+		"I stand next to people until they change their minds.",
+		"I carry things. Sometimes the things don't want to be carried.",
+		"Odd jobs. The odder, the better paid.",
+		{"t": "I hit things. I'm told I have a gift.", "trait": "aggression"}
 	],
 	"job_hermit": [
 		"I keep to myself. It's a full day's work.",
-		"I watch the weather and mind my own."
+		"I watch the weather and mind my own.",
+		"I keep the quiet. Somebody has to.",
+		"I came here to be alone. You're the third this year.",
+		"I watch the weather and talk to a rock. The rock listens better than most."
 	],
 	"job_navigator": [
 		"I read the sea so captains don't drown.",
-		"Charts, stars and a good nose."
+		"Charts, stars and a good nose.",
+		"I know where we are. You'd be surprised how few people on a ship do.",
+		"Stars, a string and a bad temper. That's how you cross a sea.",
+		"I draw the coasts the captains keep hitting."
 	],
 	"job_woodcutter": [
 		"Timber. Every hull starts with my axe.",
-		"I fell trees. The trees disapprove."
+		"I fell trees. The trees disapprove.",
+		"Everything you've ever sat on, I cut down first.",
+		"I take the crooked ones. The straight ones go for masts, and the Marines pay for those.",
+		"I plant two for every one I take. My father didn't, and I walk an hour for that."
 	],
 	"job_miner": [
 		"I dig. Iron mostly, hope mostly.",
-		"Down the shaft all day."
+		"Down the shaft all day.",
+		"I dig a hole all day and come home darker than I went.",
+		"Follow the vein, prop the roof, don't sing too loud.",
+		"Iron, mostly. Once a gold button. We still talk about the button."
 	],
 	"job_weaver": [
 		"Cloth and sail. My fingers know it blind.",
-		"I weave. Half the sails you see are mine."
+		"I weave. Half the sails you see are mine.",
+		"Wool in, cloth out, and my back in between.",
+		"The sails on half those boats went through these hands.",
+		"I weave. The pattern's my grandmother's, the mistakes are mine."
 	],
 	"job_soldier": [
 		"I keep order. Give me no reason to.",
-		"Service. The pay's poor and the boots are worse."
+		"Service. The pay's poor and the boots are worse.",
+		"I walk round the town so that nothing happens. When nothing happens, they say I'm not needed.",
+		"Orders, boots, and more boots.",
+		"I wear the blue. People are politer to the blue than to me."
 	],
 	"job_pirate": [
 		"Salvage. Let's call it salvage.",
-		"I sail, and things come to me."
+		"I sail, and things come to me.",
+		"I redistribute. Has a nice sound, doesn't it?",
+		"Whatever the captain says, and whatever he doesn't see."
 	],
 	"job_other": [
 		"Whatever needs doing.",
-		"Odd work, here and there."
+		"Odd work, here and there.",
+		"Whatever needs doing. Today that's not much.",
+		"A bit of this, for a bit of that."
 	],
 	"town_food_dear": [
 		"Bread costs like gold here lately.",
@@ -608,11 +646,16 @@
 	"town_good": [
 		"It's a decent place. You could do worse.",
 		"Quiet, and nobody starves. I'll take that.",
-		"I was born here and I'll likely sink here."
+		"I was born here and I'll likely sink here.",
+		"We've got a roof, a well and neighbours. Two out of three are good.",
+		"Quiet, most days. We like the most-days part.",
+		"It grows on you. Like moss."
 	],
 	"town_poor": [
 		"Times are lean. Don't expect much from us.",
-		"It's seen better years, I'll say that."
+		"It's seen better years, I'll say that.",
+		"It was better. Everybody here will tell you when, and nobody agrees.",
+		"The young ones leave. You can hear it in the evenings."
 	],
 	"ev_fight": [
 		"They're fighting!",
@@ -1033,7 +1076,10 @@
 	"act_rumour": [
 		"You didn't hear it from me: {place}, about {far} metres {dir}.",
 		"Go and look at {place}. {dir}, some {far} metres. That's all I'll say.",
-		"They say there's something about {place}. {far} metres {dir} of here."
+		"They say there's something about {place}. {far} metres {dir} of here.",
+		"You didn't hear it from me: {place}, about {far} metres {dir}. Go and look.",
+		"People don't go to {place} after dark. {far} metres {dir}, if you're not people.",
+		"My cousin swears there's something at {place}. {far} metres {dir}. My cousin also swears he can whistle."
 	],
 	"act_lesson": [
 		"Feet apart. No. Again... Better. That's {style} for you.",

@@ -545,3 +545,23 @@ func _who() -> void:
 		if Rect2(320, 60, 140, 95).has_point(p):
 			print("WHO %s %s at %s dist %.0f above square %.1f size %s" % [v.get_path(), v.get_class(), p.round(), c.distance_to(cam.global_position), c.y - m.y, v.get_aabb().size * v.global_basis.get_scale()])
 	RenderingServer.force_draw()
+
+
+## the start town's square on its feast day, and who lives there
+func _feast() -> void:
+	_hud(false)
+	player.visible = false
+	var world: Node = root.get_node("World")
+	var Customs := load("res://src/sim/customs.gd")
+	var w: Dictionary = gen.ways_of(str(gen.world.islands[0].name))
+	var today := int(world.clock.minutes / 1440.0)
+	world.clock.minutes = (today + Customs.days_to(w, today)) * 1440.0 + 16.5 * 60.0
+	print("WAYS ", w.feast.name, " ", w.token.say, " ", w.dyes)
+	var m := _town_middle()
+	player.global_position = m + Vector3(0, 1, 4)
+	await secs(14.0)
+	await _film(func(u: float) -> void:
+		if Engine.get_process_frames() % 15 == 0:
+			_bare()
+		var a := 0.3 + u * 0.8
+		cam.look_at_from_position(m + Vector3(sin(a) * 15.0, 3.2, cos(a) * 15.0), m + Vector3.UP * 1.9), 4.0)

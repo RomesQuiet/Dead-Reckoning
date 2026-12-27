@@ -61,7 +61,8 @@ namespace Sim
             public double LastCrowd = -1;  // game minute of the crowd's last step
             public int OutCount;  // strangers with a body right now
             public readonly List<(long Day, int Fed, int Hungry)> Meals = new List<(long, int, int)>();  // the crowd's last few days (diaries)
-            public int Strangers => All.Count - Known.Count - OutCount;
+            public int Going;  // still in All, about to be taken out (Together)
+            public int Strangers => All.Count - Going - Known.Count - OutCount;
             public double Average => Strangers > 0 ? Math.Max(Purse, 0.0) / Strangers : 0.0;
         }
 
@@ -482,7 +483,7 @@ namespace Sim
             var from = IslandOf(p);
             if (!_islandByName.TryGetValue(island, out var to) || from == null || from == to)
                 return;
-            from.All.Remove(p);
+            Leaves(from, p);
             from.RoleCount[p.Role] = (from.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
             bool known = p.Known;
             if (known)
@@ -675,12 +676,38 @@ namespace Sim
         {
             if (Busy)
                 return false;
-            _task = System.Threading.Tasks.Task.Run(() => Step(minutes, hours, rng, regions, null, new List<Person>()));
+            _task = System.Threading.Tasks.Task.Run(() =>
+            {
+                Owed();
+                return Step(minutes, hours, rng, regions, null, new List<Person>());
+            });
             return true;
         }
 
         /// <summary>Waits for a running tick (saving, loading).</summary>
-        public void Finish() => _task?.Wait();
+        public void Finish()
+        {
+            _task?.Wait();
+            Owed();
+        }
+
+        /// <summary>Waits for a running tick only; what is owed stays for the next one (for what doesn't look at who lives where).</summary>
+        public void Wait() => _task?.Wait();
+
+        Action _owed;  // moves, births and deaths waiting for the next tick's thread (FollowSoon)
+        void Owed()
+        {
+            var o = _owed;
+            _owed = null;
+            o?.Invoke();
+        }
+
+        /// <summary>Follow(), but on the thread of the tick that starts next (50 ms and more at midnight, 2026-12-27).</summary>
+        public void FollowSoon(IList<(string From, string To, int N)> moves, IDictionary<string, int> targets, double minutes)
+        {
+            Finish();
+            _owed = () => FollowNow(moves, targets, minutes);
+        }
         const double CellSize = 50.0;
         readonly Dictionary<(int, int), List<int>> _cells = new Dictionary<(int, int), List<int>>();  // home + work spots
 
@@ -804,17 +831,24 @@ namespace Sim
         public (int Moved, int Born, int Died) Follow(IList<(string From, string To, int N)> moves, IDictionary<string, int> targets, double minutes)
         {
             Finish();
+            return FollowNow(moves, targets, minutes);
+        }
+
+        (int Moved, int Born, int Died) FollowNow(IList<(string From, string To, int N)> moves, IDictionary<string, int> targets, double minutes)
+        {
             var rng = new GodotRng((ulong)(_seed * 131 + (long)minutes));
             int moved = 0, born = 0, died = 0;
             foreach (var (fromName, toName, n) in moves)
             {
                 if (!_islandByName.TryGetValue(fromName, out var from) || !_islandByName.ContainsKey(toName))
                     continue;
+                Together(true);
                 foreach (var p in Strangers(from, n, rng))
                 {
                     MoveStranger(p, toName);
                     moved++;
                 }
+                Together(false);
             }
             foreach (var kv in targets)
             {
@@ -822,11 +856,15 @@ namespace Sim
                     continue;
                 int gap = kv.Value - isl.All.Count;
                 if (gap < 0)
+                {
+                    Together(true);
                     foreach (var p in Strangers(isl, -gap, rng))
                     {
                         Die(p);
                         died++;
                     }
+                    Together(false);
+                }
                 else if (gap > 0 && _islandSpec.ContainsKey(kv.Key))
                     for (int k = 0; k < gap; k++)
                     {
@@ -835,6 +873,22 @@ namespace Sim
                     }
             }
             return (moved, born, died);
+        }
+
+        /// <summary>Many leave their island's list at once: each looked for by itself in tens of thousands stopped the game for up to a
+        /// second at midnight (2026-12-27). Together(true) ... Together(false); what is left stays in the same order.</summary>
+        Dictionary<IslandPeople, HashSet<Person>> _leaving;
+        void Together(bool on)
+        {
+            if (on) { _leaving ??= new Dictionary<IslandPeople, HashSet<Person>>(); return; }
+            foreach (var (isl, who) in _leaving) { isl.All.RemoveAll(who.Contains); isl.Going = 0; }
+            _leaving = null;
+        }
+        void Leaves(IslandPeople isl, Person p)
+        {
+            if (_leaving == null) { isl.All.Remove(p); return; }
+            if (!_leaving.TryGetValue(isl, out var who)) _leaving[isl] = who = new HashSet<Person>();
+            if (who.Add(p)) isl.Going++;
         }
 
         /// <summary>Up to n strangers of an island with no body, from a random place in its list.</summary>
@@ -876,7 +930,7 @@ namespace Sim
             if (p.Out) { p.Out = false; isl.OutCount--; }  // their money left with the body
             else if (p.Known) { Forget(p); isl.Purse -= p.Coins; }
             else isl.Purse -= isl.Average;
-            isl.All.Remove(p);
+            Leaves(isl, p);
             isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
             p.Island = "";
             Dead.Add(p.Row);
@@ -913,12 +967,16 @@ namespace Sim
                 else
                     return;  // (a save from another world: stop before the rows go out of step)
             }
+            Together(true);
             foreach (var kv in moved)
                 if (kv.Key >= 0 && kv.Key < People.Count)
                     MoveStranger(People[kv.Key], kv.Value);
+            Together(false);
+            Together(true);
             foreach (int row in dead)
                 if (row >= 0 && row < People.Count)
                     Die(People[row]);
+            Together(false);
         }
 
         static (double, double) Spot(GodotRng rng, Settlement s, double share)

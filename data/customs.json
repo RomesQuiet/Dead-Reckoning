@@ -1,0 +1,80 @@
+{
+	"_about": "What sets the people of one island apart (src/sim/customs.gd): how they greet, what they swear by, what they eat, when they feast, their colours and the one thing most of them wear. Chosen from the island's seed, its culture (worldgen.json), its land and its history (places.json). {island} {dish} {feast} {token} {why} are filled in. fond = pastimes (pastimes.json) they are given to: how many times as often.",
+	"cultures": {
+		"harbour": {
+			"greet": ["Fair tide", "Dry decks to you", "Full nets", "Well moored"], "bye": ["Fair tide and a full hold.", "Mind the ebb.", "Dry decks till next time."],
+			"oath": ["By rope and tar", "By the harbour light", "Salt and splinters"], "dyes": ["indigo grey brown", "madder brown linen", "green brown linen", "indigo ochre grey"], "fond": {"sea": 2.2, "rail": 2.0, "drink": 1.5}
+		},
+		"whitewash": {
+			"greet": ["Good shade to you", "Sun on your wall", "Cool water", "Long days"], "bye": ["Keep to the shade.", "Cool water on your road.", "Till the evening breeze."],
+			"oath": ["By the white wall", "Sun strike me", "By my mother's well"], "dyes": ["linen white indigo", "white ochre linen", "madder linen white", "indigo white ochre"], "fond": {"fountain": 3.0, "sit": 1.7, "song": 2.0}
+		},
+		"thatch": {
+			"greet": ["Peace on your roof", "Rain come soft", "Eat with us", "Green be your path"], "bye": ["Go softly.", "May your roof hold.", "Rain come soft on you."],
+			"oath": ["By leaf and root", "By the old tree", "Mud take me"], "dyes": ["ochre brown linen", "green ochre brown", "madder ochre linen", "straw brown green"], "fond": {"dance": 3.5, "ground": 3.0, "song": 2.0, "squat": 2.0}
+		},
+		"northern": {
+			"greet": ["Warm hearth", "Stone hold you", "Dry wood to you", "Winter passed you by"], "bye": ["Keep the fire in.", "Mind the ice.", "Warm hearth to you."],
+			"oath": ["By frost and iron", "By my father's axe", "Ice take it"], "dyes": ["indigo grey brown", "plum brown grey", "madder grey brown", "green grey brown"], "fond": {"drink": 2.6, "chat": 1.3, "wait": 0.6}
+		},
+		"adobe": {
+			"greet": ["Water find you", "Dust off your feet", "Shade and salt", "The well is open"], "bye": ["Water find you on the way.", "Walk before the heat.", "Dust settle behind you."],
+			"oath": ["By the deep well", "By salt and sun", "Dust choke me"], "dyes": ["ochre madder linen", "linen ochre brown", "plum ochre madder", "madder linen brown"], "fond": {"sit": 1.8, "ground": 2.5, "fountain": 2.5, "pray": 2.0}
+		},
+		"blackstone": {
+			"greet": ["The mountain sleeps", "Cold ash", "Quiet ground", "Stand firm"], "bye": ["Tread light.", "Let it sleep.", "Quiet ground under you."],
+			"oath": ["By fire below", "By ash and ember", "Mountain hear me"], "dyes": ["black plum grey", "madder black grey", "grey black ochre", "plum brown black"], "fond": {"pray": 4.0, "sea": 1.6, "ground": 1.5}
+		}
+	},
+	"tokens": [
+		{"piece": "kerchief", "dyes": ["madder", "indigo", "ochre", "green", "plum", "white"], "say": "a {dye} neckerchief"},
+		{"piece": "sash", "dyes": ["madder", "ochre", "indigo", "green", "plum"], "say": "a {dye} sash"},
+		{"piece": "bandana", "dyes": ["madder", "ochre", "indigo", "green", "white"], "say": "a {dye} headscarf"},
+		{"piece": "straw", "dyes": ["straw"], "say": "a straw hat", "not": ["northern", "blackstone"]},
+		{"piece": "cap", "dyes": ["madder", "indigo", "green", "grey"], "say": "a {dye} knitted cap", "not": ["whitewash", "thatch", "adobe"]}
+	],
+	"dye_words": {"madder": "red", "indigo": "blue", "ochre": "yellow", "green": "green", "plum": "plum", "white": "white", "grey": "grey", "straw": "straw"},
+	"why": ["It was my mother's, and hers before.", "So the drowned can tell their own.", "The first families came ashore in them.", "Take it off and somebody's aunt will ask who died.", "A stranger gave them out in a hungry year. We never forgot.", "It keeps the bad luck guessing."],
+	"dishes": {
+		"_": ["eel pie", "barley soup with smoked fish", "salt cod and onions", "black bread and dripping"],
+		"tropical": ["grilled snapper with lime", "coconut fish stew", "fried plantain"], "jungle": ["fish wrapped in leaves", "pepper pot", "roast yam"], "desert": ["flat bread with date paste", "goat and lentils", "salted lemons"],
+		"badlands": ["bean stew with chillies", "dried goat", "flat bread from the ashes"], "savanna": ["millet cakes with honey", "spit-roast goat", "groundnut soup"], "snowy": ["seal broth", "smoked herring on rye", "blood sausage"],
+		"highland": ["mutton and turnips", "oat cakes and sheep's cheese", "barley broth"], "volcanic": ["bread baked in the hot ash", "eggs boiled in the spring", "black radish stew"], "swamp": ["fried frog legs", "eel in green sauce", "duck and marsh rice"],
+		"autumn": ["chestnut soup", "apple and pork pie", "mushrooms in cream"], "blossom": ["cherry dumplings", "sour plum fish", "honey cakes"], "temperate": ["eel pie", "leek and mussel soup", "plum duff"]
+	},
+	"feasts": {
+		"whalers": [["Whale Night", "for the last whale, and the boat that never came back"], ["the Lamp Feast", "when every house burns its best oil"]],
+		"kingdom": [["Crown Day", "for a king whose name nobody is sure of"], ["the Old Court", "when the poorest is king till midnight"]],
+		"smugglers": [["Dark Moon", "when no one saw anything, and no one asks"], ["Barrel Night", "for the cargo that floated in by itself"]],
+		"battlefield": [["the Quiet Drum", "for both sides"], ["Red Field Day", "for the ones who held the hill"]],
+		"pilgrims": [["the Long Walk", "for those who came on foot, over the sea they say"], ["Candle Eve", "a light for everybody missing"]],
+		"miners": [["First Seam", "for the first good stone that came up"], ["Lamp and Pick", "for those still down there"]],
+		"castaways": [["Landing Day", "for forty-one people and one plank"], ["the Feast of Splinters", "when we burn a piece of wreck"]],
+		"farmers": [["Last Sheaf", "when the last cart comes in"], ["the Scarecrow's Wedding", "nobody remembers why, and nobody would miss it"]],
+		"woodland": [["Green Night", "for the oldest tree on the island"], ["Smoke Day", "when the kilns are let go cold"]],
+		"plague": [["the Open Door", "for the day the doors were unbarred again"], ["the Counting", "when we say the names, and then we dance"]]
+	},
+	"sayings": {
+		"whalers": ["The sea pays late, but it pays in full.", "Never thank a calm."], "kingdom": ["Stones outlive kings.", "Even a crown has to come off to sleep."], "smugglers": ["A closed mouth catches no Marines.", "What washes up is nobody's fault."],
+		"battlefield": ["The grass grows best where it hurt.", "Bury the sword handle up."], "pilgrims": ["One more hill, says the hill.", "Carry less, arrive sooner."], "miners": ["Listen before you strike.", "Dark is only dark."],
+		"castaways": ["Nobody plans an island.", "Share the plank."], "farmers": ["Rain doesn't read the almanac.", "Plant for the neighbour's goat too."], "woodland": ["An axe remembers, a tree forgives.", "Slow wood burns longest."], "plague": ["Knock first, always.", "We've been fewer."]
+	},
+	"boasts": {
+		"whalers": "Every boat here has a whale's tooth in the keel. Go on, look.", "kingdom": "You're standing on a king, more or less. We build with him.", "smugglers": "There are more cellars here than houses. Don't ask me how I know.",
+		"battlefield": "My plough turns up more buttons than turnips.", "pilgrims": "People crossed the whole sea to pray here. We just live next to it.", "miners": "Put your ear to the ground at night. They never stopped digging.",
+		"castaways": "Nobody ever came here on purpose. Best people you'll meet, all the same.", "farmers": "Best soil in the whole sea. My grandfather ate a spoon of it to prove it.", "woodland": "We name our trees. The children, sometimes later.", "plague": "Half the doors here still have the mark, under the paint."
+	},
+	"lines": {
+		"hello": ["{greet}, stranger. That's how we say it here.", "{greet}.", "{greet}. And what brings you to {island}?"],
+		"again": ["{greet}.", "{greet}. You again."],
+		"friend": ["{greet}, friend!"],
+		"farewell": ["{bye}"],
+		"bark": ["{oath}, my feet hurt.", "\"{saying}\" My grandmother said that every day of her life.", "I could murder a plate of {dish}.", "{oath}, who left that there?", "Nobody makes {dish} like we do on {island}.", "{greet}.", "{boast}"],
+		"bark_feast": ["{greet}! It's {feast_a} tonight!", "You came on the right day: {feast_a}, {feast_why}.", "Come to the square later. It's {feast_a}.", "Leave the work, it's {feast_a}!", "{dish_c} for everybody tonight. {feast_a_c} comes only once in a while."],
+		"chat": ["{greet}.|{greet}. How's the back?|{oath}, don't ask.", "What's in the pot?|{dish_c}.|Again?|{oath}, be glad of it.", "\"{saying}\"|You sound like my father.|He was right, though.", "Are you coming to {feast_a}?|Do I look dead?|...|I'll be there.", "He left the house without {token}!|No.|I swear. Bare as an egg."],
+		"chat_feast": ["{feast_a_c} at last!|Is there {dish} left?|There's always {dish} left.", "Will you dance tonight?|{oath}, with these knees?|With those knees.", "My mother never missed {feast_a}.|She's watching, then. Stand up straight."],
+		"tell": ["We say \"{greet}\" here. Say it, and people look at you differently. Most of us wear {token}: {why} We eat {dish}, and we keep {feast_a}, {feast_why}. {when}"],
+		"greeted": ["{greet}! Well now. Somebody taught you manners.", "Listen to that! {greet} to you too.", "{greet}. You're picking it up.", "Ha! Say it like you're chewing. {greet}!"],
+		"greeted_wrong": ["That's not how we say it on {island}. But thank you.", "Hm? That's what they say somewhere else."]
+	}
+}

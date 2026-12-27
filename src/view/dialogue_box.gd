@@ -4,6 +4,7 @@ extends PanelContainer
 ## something to you and everyone you can talk to nearby; you pick who (no "walk up and press E").
 ## The world pauses while it's open. Logic: src/sim/dialogue.gd (scripted) and src/sim/npc_talk.gd (AI).
 
+const Customs := preload("res://src/sim/customs.gd")
 const Dialogue := preload("res://src/sim/dialogue.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const Social := preload("res://src/sim/social.gd")
@@ -452,6 +453,10 @@ func say(text: String) -> void:
 	_label.text = tr("You:  %s") % text
 	_speak("...")
 	var read := Bargain.read(text)
+	var ways := Talk.ways(npc)
+	if not ways.is_empty() and text.length() < 40 and Customs.greets(text, ways) != 0:  # greeted their way (or another island's)
+		_plainly(npc, text, {"ok": false, "line": Talk.greeted(npc, Customs.greets(text, ways)), "note": "The player greeted you the way people do on your island." if Customs.greets(text, ways) > 0 else ""})
+		return
 	var plain := Deeds.answer(npc, text)  # in the middle of a bargain a yes is a yes: no AI needed to hear it
 	if plain.is_empty() and read.confess:
 		plain = _confess(npc)
@@ -678,6 +683,9 @@ func _world_note(npc: Node) -> String:
 	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns."
 	if gen.has_node("Land"):
 		out += gen.get_node("Land").ai_note(npc)
+	var ways := Talk.ways(npc)
+	if not ways.is_empty():
+		out += Customs.ai_note(ways, World.clock.minutes)
 	return out
 
 

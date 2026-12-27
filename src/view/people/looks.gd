@@ -104,7 +104,34 @@ static func person(who: String, p: Dictionary) -> Dictionary:
 	var grubby: float = {"miner": 0.75, "fisher": 0.4, "farmer": 0.45, "woodcutter": 0.45, "thug": 0.55, "pirate": 0.5, "hermit": 0.7, "trader": 0.05, "soldier": 0.12, "officer": 0.02, "captain": 0.25}.get(role, 0.25)
 	out.marks = Vector4(clampf(grubby + bell(who, "dirt") * 0.2, 0.0, 0.9), 0.0, clampf(roll(who, "flush") * 0.5 + 0.1, 0.0, 0.7), 0.7 * roll(who, "freckles") if race == 0 and tint in ["red", "fair"] else 0.0)
 	out.shape = {"female": female, "sliders": s, "hair": hair.style, "beard": beard, "brow": pick(who, "brow", [1, 3, 5, 7, 8, 10, 11] if female else [2, 4, 5, 6, 9, 10, 12]), "queue": hair.queue, "wears": wear(who, female, role, p)}
+	if not p.get("ways", {}).is_empty() and not role in UNIFORMED:
+		_their_ways(who, out, p.ways)
 	return out
+
+
+const UNIFORMED := ["soldier", "officer", "pirate", "captain"]  ## their clothes come from their company, not from their island
+const DYED := ["waistcoat", "jacket", "coat", "skirt", "bodice", "breeches", "trousers", "kerchief", "sash", "cap", "bandana"]
+
+
+## Their island in their clothes (src/sim/customs.gd): most cloth in its colours, and the one thing most people there wear.
+static func _their_ways(who: String, look: Dictionary, ways: Dictionary) -> void:
+	for w: Dictionary in look.shape.wears:
+		if w.piece in DYED and roll(who, "ways " + w.piece) < 0.62:
+			var same: bool = str(w.dye) == str(w.dye2)
+			w.dye = dye(who, "ways2 " + w.piece, ways.dyes)
+			if same:
+				w.dye2 = w.dye
+	if roll(who, "token") < 0.66:
+		var t: Dictionary = ways.token
+		for place: String in PLACES:
+			if t.piece in PLACES[place]:
+				put_on(look, place, t.piece)
+		var worn: Dictionary = look.shape.wears[-1]
+		worn.dye = pick(who, "token dye", cfg().dyes[t.dye])
+		worn.dye2 = worn.dye
+		worn.cloth = cloth("straw" if t.piece == "straw" else ("knit" if t.piece == "cap" else "cotton"))
+		worn.cloth2 = worn.cloth
+		worn.pattern = 0 if roll(who, "token plain") < 0.7 or t.piece in ["straw", "cap"] else 6
 
 
 ## How you look until you change it (the character screen): a weathered young sailor.
@@ -235,11 +262,11 @@ static func role_of(stats: Dictionary) -> String:
 
 
 ## A character's record (data/npcs, worldgen) -> their look. `culture` = their island's.
-static func of_stats(stats: Dictionary, culture: String) -> Dictionary:
+static func of_stats(stats: Dictionary, culture: String, ways := {}) -> Dictionary:
 	var model := str(stats.get("model", "Male_Peasant")).get_file()
 	var who := str(stats.get("name", "someone"))
 	var t: Dictionary = stats.get("traits", {})
-	return person(who, {"female": model.begins_with("Female"), "role": role_of(stats), "rover": model.contains("Ranger"), "culture": culture,
+	return person(who, {"female": model.begins_with("Female"), "role": role_of(stats), "rover": model.contains("Ranger"), "culture": culture, "ways": ways,
 		"wealth": clampf(float(stats.get("coins", 500)) / 3000.0, 0.0, 1.0), "humor": float(t.get("humor", 0.5))})
 
 

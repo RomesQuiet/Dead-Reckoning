@@ -4,6 +4,8 @@
 ## drink, sing. At work: their trade, at a small workplace of its own. What there is to do is data/pastimes.json; who
 ## does what comes from the person and a count (no random draws). The walking is character.gd's, the body rig.gd's.
 
+const Talk := preload("res://src/view/talk.gd")
+const Customs := preload("res://src/sim/customs.gd")
 const Data := preload("res://src/sim/data.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Worksite := preload("res://src/view/worksite.gd")
@@ -124,15 +126,22 @@ func _weigh(who: Node3D, e: Dictionary, hour: float, rain: float) -> float:
 	return w
 
 
+const FEASTING := {"song": 9.0, "dance": 12.0, "drink": 6.0, "chat": 1.5}  ## how many times as often on a feast day
+var _ways := {}
+var _feast := false
+
+
 func _choose(who: Node3D, hour: float) -> void:
 	if not who._stats.get("stroll", false):
 		return  # someone with a post of their own stays at it
 	var all: Dictionary = data().free
 	var weights := {}
+	_ways = Talk.ways(who)
+	_feast = not _ways.is_empty() and Customs.feasting(_ways, who.get_node("/root/World").clock.minutes)
 	for k: String in all:
 		if who.doing == "eat" and not k in ["sit", "ground", "chat", "drink", "squat"]:
 			continue
-		var w := _weigh(who, all[k], hour, who._rain_here)
+		var w := _weigh(who, all[k], hour, who._rain_here) * float(_ways.get("fond", {}).get(k, 1.0)) * (float(FEASTING.get(k, 1.0)) if _feast else 1.0)
 		if w > 0.0:
 			weights[k] = w
 	for attempt in 4:

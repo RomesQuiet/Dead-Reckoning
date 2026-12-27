@@ -6,6 +6,7 @@ signal closed  ## the game menu's Map tab comes back to the menu when this fires
 ## The chart's camera is src/sim/map_view.gd (ADR-006): wheel / Q / E / right stick zoom, drag / WASD / left stick pan, Space centres on you.
 ## Rules: src/sim/atlas.gd. Visited places live in World.visited (saved).
 
+const Customs := preload("res://src/sim/customs.gd")
 const Atlas := preload("res://src/sim/atlas.gd")
 const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
@@ -985,6 +986,10 @@ func _draw_lists(font: Font, at: Vector2) -> void:
 	var lines: Array[String] = []
 	if known and p.has("biome"):
 		lines.append(tr(String(p.biome)) + ("" if p.get("culture_name", "") == "" else " · " + tr(String(p.culture_name))))
+	if known and get_tree().get_first_node_in_group("player") and p.name in get_tree().get_first_node_in_group("player").ways_known:
+		var ways: Dictionary = get_tree().get_first_node_in_group("world_gen").ways_of(str(p.name))
+		var left := Customs.days_to(ways, int(World.clock.minutes / 1440.0))
+		lines.append(tr("They greet with \"%s\", wear %s, and keep %s (%s)") % [ways.greet, ways.token.say, ways.feast.name, tr("today") if left == 0 else tr("in %d days") % left])
 	lines.append(tr("%s away · about %d h %02d min at sea") % [MapView.length_text(here.distance_to(p.center)), int(minutes / 60.0), int(minutes) % 60])
 	if known and World.seen.has(p.id):  # what you SAW there, last time (nobody tells the map what changed since)
 		var seen: Dictionary = World.seen[p.id]

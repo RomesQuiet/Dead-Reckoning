@@ -5,6 +5,7 @@ extends "res://src/view/island_builder.gd"
 ## Also keeps the sea under the player: the detailed water and the sea floor follow them, and a flat
 ## far sea reaches the horizon (the world is kilometres wide now).
 
+const Customs := preload("res://src/sim/customs.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
@@ -191,7 +192,7 @@ func build_seed(seed: int) -> void:
 	add_child(masonry)
 	var air := preload("res://src/view/ambience_view.gd").new()
 	air.name = "Ambience"
-	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")], ["Hideouts", preload("res://src/view/hideouts.gd")], ["Land", preload("res://src/view/land.gd")]]:  # what makes one island unlike the next
+	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")], ["Hideouts", preload("res://src/view/hideouts.gd")], ["Land", preload("res://src/view/land.gd")], ["Feast", preload("res://src/view/feast.gd")]]:  # what makes one island unlike the next
 		var node: Node = extra[1].new()
 		node.name = extra[0]
 		node.gen = self
@@ -834,6 +835,12 @@ func _out_of_sight(at: Vector2, cam: Camera3D) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, head, 1)).is_empty()
 
 
+## How people live on `island_name` (src/sim/customs.gd), {} = nobody's island.
+func ways_of(island_name: String) -> Dictionary:
+	var i := island_index(island_name)
+	return Customs.of(int(world.seed), world.islands[i]) if i >= 0 else {}
+
+
 ## The culture of `island_name` ("" = none): how its people look and dress (src/view/people/looks.gd).
 func culture_of(island_name: String) -> String:
 	for isl: Dictionary in world.islands:
@@ -1078,7 +1085,7 @@ func _process(delta: float) -> void:
 	if _living_left <= 0.0:
 		_living_left = LIVING_EVERY
 		live(true)
-	if not _living_steps.is_empty():  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
+	if not _living_steps.is_empty() and (order == null or order.DayDone):  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
 		_living_steps.pop_front().call()
 	_check_left -= delta
 	if _check_left > 0.0:
@@ -1130,7 +1137,7 @@ func live(sliced: bool = false) -> void:
 	var moves: Array = []
 	_living_steps = [func() -> void: moves.append_array(Ledger.step(ledger, hours / 24.0, now)),
 		func() -> void: Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config),
-		func() -> void: _live_order(now),
+		func() -> void: _live_order(now, sliced),
 		func() -> void: _live_moves(moves, now),
 		func() -> void: _live_people(now, hours),
 		func() -> void: _live_market(now, hours),
@@ -1165,7 +1172,7 @@ func _live_market(now: float, hours: float) -> void:
 
 
 ## The world order's day, and what of it reaches you.
-func _live_order(now: float) -> void:
+func _live_order(now: float, sliced := false) -> void:
 	if order:  # the world order's day (ADR-005): deaths, recruits, bounties, battles, hunts, promotions
 		var me := get_tree().get_first_node_in_group("player")
 		var honour: float = me.reputation.get("navy", 0.0) if me else 0.0
@@ -1174,7 +1181,17 @@ func _live_order(now: float) -> void:
 			order.PlayerName = me.player_name
 			if order.PlayerPost != me.marine_post:
 				order.PlayerPost = me.marine_post  # (takes command of a unit of that post)
-		_order_news(order.AdvanceWorld(now, _living_rng.state, honour, marine, ledger, shipments, _region_near(me)))
+		if order.BeginDay(now, _living_rng.state, honour, marine, ledger, shipments, _region_near(me)) and sliced:
+			_living_steps.push_front(_live_day.bind(now))  # (the day is worked out on another thread: up to 0.1 s at midnight)
+			return
+	_live_day(now)
+
+
+## ...once it is done (_process waits for it, and the rest of the heartbeat with it; finish_live() waits inside EndDay).
+func _live_day(now: float) -> void:
+	if order:
+		var me := get_tree().get_first_node_in_group("player")
+		_order_news(order.EndDay(ledger))
 		_mend()
 		for w: Dictionary in order.TakeWrongs():
 			Wrongs.note(self, world.islands[int(w.island)].name, w)
@@ -1304,7 +1321,7 @@ func _live_moves(moves: Array, now: float) -> void:
 			var targets := {}
 			for r: Dictionary in ledger.values():
 				targets[r.name] = int(float(r.population) * scale)
-			population.Follow(_row_moves, targets, now)
+			population.FollowSoon(_row_moves, targets, now)
 			_row_moves = []
 
 

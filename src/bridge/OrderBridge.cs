@@ -8,7 +8,10 @@ using System.Linq;
 
 public partial class OrderBridge : RefCounted
 {
-    Sim.Order _o;
+    Sim.Order _order;
+    /// <summary>The world order. Whoever asks while its day is being worked out on the other thread waits for it (at most some 50 ms).</summary>
+    Sim.Order _o { get { _day?.Wait(); return _order; } set => _order = value; }
+    System.Threading.Tasks.Task<List<Sim.OrderNews>> _day;
 
     public bool Ready => _o != null;
 
@@ -48,9 +51,23 @@ public partial class OrderBridge : RefCounted
     public Array Advance(double minutes, long rngState, double playerHonour, bool playerMarine)
     {
         _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        return Told(_o.Advance(minutes, (ulong)rngState, playerHonour, playerMarine));
+    }
+
+    static Array Told(List<Sim.OrderNews> news)
+    {
         var out_ = new Array();
-        foreach (var n in _o.Advance(minutes, (ulong)rngState, playerHonour, playerMarine))
+        // (thousands of crews: only what an island hears comes over, three things a day and every war: world_gen._order_news)
+        var told = new System.Collections.Generic.Dictionary<(int, long), int>();
+        foreach (var n in news.OrderBy(n => n.Kind == "war" ? 0 : n.Kind == "battle" ? 1 : 2))
+        {
+            var key = (n.Island, (long)(n.Minutes / 1440.0));
+            told.TryGetValue(key, out int before);
+            if (before >= 3 && n.Kind != "war")
+                continue;
+            told[key] = before + 1;
             out_.Add(new Dictionary { { "island", n.Island }, { "kind", n.Kind }, { "text", n.Text }, { "minutes", n.Minutes } });
+        }
         return out_;
     }
 
@@ -58,26 +75,54 @@ public partial class OrderBridge : RefCounted
     /// copied while the day has not turned (this is asked every heartbeat).</summary>
     public Array AdvanceWorld(double minutes, long rngState, double playerHonour, bool playerMarine, Dictionary regions, Array transit, string near)
     {
-        if ((long)(minutes / 1440.0) <= _o.Day)
+        if (!BeginDay(minutes, rngState, playerHonour, playerMarine, regions, transit, near))
             return new Array();
-        var list = _o.Islands.Select(i => LedgerBridge.ToRegion(regions[i.Id].AsGodotDictionary())).ToList();
-        foreach (var r in list)
+        return EndDay(regions);
+    }
+
+    List<Sim.Region> _list;
+    List<Sim.Shipment> _sea;
+    List<Dictionary> _seaBooks;
+
+    /// <summary>Starts the order's day on another thread. false = the day has not turned. Then EndDay once DayDone (world_gen._live_order).</summary>
+    public bool BeginDay(double minutes, long rngState, double playerHonour, bool playerMarine, Dictionary regions, Array transit, string near)
+    {
+        if ((long)(minutes / 1440.0) <= _o.Day)
+            return false;
+        _list = _o.Islands.Select(i => LedgerBridge.ToRegion(regions[i.Id].AsGodotDictionary())).ToList();
+        foreach (var r in _list)
             Sim.Market.SetUp(r);
-        var sea = transit.Select(v => MarketBridge.FromDict(v.AsGodotDictionary())).ToList();
-        (_o.Regions, _o.Transit, _o.PlayerNear) = (list, sea, near);
-        var news = Advance(minutes, rngState, playerHonour, playerMarine);
-        for (int i = 0; i < list.Count; i++)
+        _seaBooks = transit.Select(v => v.AsGodotDictionary()).ToList();
+        _sea = _seaBooks.Select(MarketBridge.FromDict).ToList();
+        (_o.Regions, _o.Transit, _o.PlayerNear) = (_list, _sea, near);
+        _drawLast = null;
+        var o = _order;
+        _day = System.Threading.Tasks.Task.Run(() => o.Advance(minutes, (ulong)rngState, playerHonour, playerMarine));
+        return true;
+    }
+
+    public bool DayDone => _day == null || _day.IsCompleted;
+
+    /// <summary>What the day brought: written back into the regions and the cargoes at sea; returns the news.</summary>
+    public Array EndDay(Dictionary regions)
+    {
+        if (_day == null)
+            return new Array();
+        var news = Told(_day.Result);
+        _day = null;
+        _drawLast = null;
+        for (int i = 0; i < _list.Count; i++)
         {
             var d = regions[_o.Islands[i].Id].AsGodotDictionary();
-            var r = list[i];
+            var r = _list[i];
             d["population"] = r.Population; d["wealth"] = r.Wealth; d["mood"] = r.Mood; d["market"] = MarketBridge.ToDict(r.Market);
             d["boats"] = r.Boats; d["homes"] = r.Homes; d["ships"] = r.Ships;
         }
-        for (int i = 0; i < sea.Count; i++)
-            if (sea[i].Robbed)
+        for (int i = 0; i < _sea.Count; i++)
+            if (_sea[i].Robbed)
             {
-                var d = transit[i].AsGodotDictionary();
-                d["robbed"] = true; d["by"] = sea[i].By; d["amount"] = sea[i].Amount;
+                var d = _seaBooks[i];
+                d["robbed"] = true; d["by"] = _sea[i].By; d["amount"] = _sea[i].Amount;
             }
         return news;
     }
@@ -332,6 +377,27 @@ public partial class OrderBridge : RefCounted
         _drawLast = DrawableNow(x, z, range, minutes, perIsland, keepCrew);
         (_drawX, _drawZ, _drawRange, _drawMin, _drawPer, _drawKeep) = (x, z, range, minutes, perIsland, keepCrew);
         return _drawLast;
+    }
+
+    /// <summary>The crew that lies at each island near (x, z), its best known (raids.gd): asked over the whole sea once a day, so
+    /// only those few become dictionaries (all the crews there: half a second, 2026-12-27).</summary>
+    public Array Moored(double x, double z, double range, double minutes)
+    {
+        long day = (long)(minutes / 1440.0);
+        var out_ = new Array();
+        foreach (var here in _o.Crews.Where(c => !c.Gone && c.Ship != "" && c.To < 0).GroupBy(c => c.Location))
+        {
+            if (here.Key < 0 || here.Key >= _o.Islands.Count)
+                continue;
+            var i = _o.Islands[here.Key];
+            double reach = range + i.Radius + 600;
+            if ((i.X - x) * (i.X - x) + (i.Z - z) * (i.Z - z) > reach * reach)
+                continue;
+            var c = here.Where(c => !_o.AtSea(c, day)).OrderByDescending(c => c.Captain.Honour).FirstOrDefault();
+            if (c != null)
+                out_.Add(CrewDict(c, day));
+        }
+        return out_;
     }
 
     Array DrawableNow(double x, double z, double range, double minutes, int perIsland, int keepCrew)

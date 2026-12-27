@@ -107,7 +107,7 @@ func moored(at: Vector3, reach: float) -> Array:
 	var now: float = get_node("/root/World").clock.minutes
 	var seen := {}
 	var out: Array = []
-	for e: Dictionary in gen.order.Drawable(at.x, at.z, reach, now, 200, -1):
+	for e: Dictionary in gen.order.Moored(at.x, at.z, reach, now):
 		var i := int(e.island)
 		if e.kind != "pirate" or int(e.to) >= 0 or e.at_sea or seen.has(i) or i < 0 or i >= gen.world.islands.size() or gen.world.islands[i].get("towns", []).is_empty() \
 				or gen.world.islands[i].get("id") == "start":  # (the island you learn on is left alone)

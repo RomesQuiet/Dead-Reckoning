@@ -2,6 +2,7 @@ extends RefCounted
 ## Gives the line pool (data/lines.json + src/sim/chatter.gd) what it needs from the world, and the things you can
 ## always ask or say to anyone ("Ask about something." / "Say something to them.").
 
+const Customs := preload("res://src/sim/customs.gd")
 const Chatter := preload("res://src/sim/chatter.gd")
 const Data := preload("res://src/sim/data.gd")
 const Dialogue := preload("res://src/sim/dialogue.gd")
@@ -66,7 +67,23 @@ static func _t(s: String) -> String:
 	return str(TranslationServer.translate(s))
 
 
+## How they say it on their island (src/sim/customs.gd): "" = as anybody would. The Marines come from everywhere.
+static func their_way(npc: Node, kind: String) -> String:
+	var w := ways(npc)
+	return "" if w.is_empty() else _t(Customs.line(w, kind, _node(npc, "World").clock.minutes, randf(), randf()))
+
+
+static func ways(npc: Node) -> Dictionary:
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	if gen == null or not gen.has_method("ways_of") or npc.role in ["soldier", "officer", "pirate", "captain"]:
+		return {}
+	return gen.ways_of(npc.home_island if npc.aboard else npc.island)
+
+
 static func line(npc: Node, kind: String) -> String:
+	var theirs := their_way(npc, kind) if kind in ["hello", "again", "friend", "farewell"] else ""
+	if theirs != "":
+		return theirs
 	var out := _t(Chatter.pick(pool(kind), context(npc), randf()))
 	var time: String = Dialogue.template_vars("", npc.memory, _node(npc, "World").clock.hour(), "").time_of_day
 	return out.replace("{time_of_day}", TranslationServer.translate(time))
@@ -85,6 +102,10 @@ static func exchange(npc: Node, you_are_close: bool) -> Array:
 		var told := news(npc)
 		if told != "":
 			return [told] + Array(_t(Chatter.pick(pool("chat_reply"), context(npc), randf())).split("|"))
+	if kind == "chat":
+		var theirs := their_way(npc, "chat")
+		if theirs != "":
+			return Array(theirs.split("|"))
 	return Array(_t(Chatter.pick(pool(kind), context(npc), randf())).split("|"))
 
 
@@ -112,6 +133,7 @@ static func ask_menu(box: Node, npc: Node) -> void:
 	box.menu("", [
 		{"text": "What do you do?", "call": _job.bind(box, npc)},
 		{"text": "What's this place like?", "call": _town.bind(box, npc)},
+		{"text": "What are your ways here?", "call": _customs.bind(box, npc)},
 		{"text": "Heard any news?", "call": _news.bind(box, npc)},
 		{"text": "Where can I trade?", "call": _where.bind(box, npc, "trader")},
 		{"text": "Anything worth seeing round here?", "call": _sights.bind(box, npc)},
@@ -132,6 +154,9 @@ static func say_menu(box: Node, npc: Node) -> void:
 	var food: String = Trade.any_food(errands.items, npc.get_tree().get_first_node_in_group("player").bag)
 	if food != "":
 		choices.append({"text": "Give them food.", "call": _gift.bind(box, npc, food)})
+	var w := ways(npc)
+	if not w.is_empty() and w.island in npc.get_tree().get_first_node_in_group("player").ways_known:
+		choices.push_front({"text": _t("Greet them their way: \"%s.\"") % w.greet, "call": func() -> void: _answer(box, npc, greeted(npc, 1))})
 	choices.append({"text": "Tell them a joke.", "call": _joke.bind(box, npc)})
 	if npc.get_tree().get_first_node_in_group("player").coins >= 50:
 		choices.append({"text": "Give them 50 coins.", "call": _act.bind(box, npc, "gives", "50")})
@@ -186,6 +211,34 @@ static func _town(box: Node, npc: Node) -> void:
 	if town.get("name", "") != "":
 		out = _t("This is %s. %s") % [town.name, out]
 	_answer(box, npc, out)
+
+
+## How they live: from then on you can greet them their way (and it is on the map).
+static func _customs(box: Node, npc: Node) -> void:
+	var w := ways(npc)
+	if w.is_empty():
+		_answer(box, npc, _t("Me? I'm not from here. Ask one of the islanders."))
+		return
+	learn_ways(npc, w)
+	_answer(box, npc, _t(Customs.fill(Customs.cfg().lines.tell[0], w, int(_node(npc, "World").clock.minutes / 1440.0))))
+
+
+static func learn_ways(npc: Node, w: Dictionary) -> void:
+	var me := npc.get_tree().get_first_node_in_group("player")
+	if not w.island in me.ways_known:
+		me.ways_known.append(w.island)
+		_node(npc, "SaveGame").say(_t("You know the ways of %s: greet people with \"%s\".") % [w.island, w.greet])
+
+
+## You greeted them as they do here (1), or as they do elsewhere (-1): once a day it counts.
+static func greeted(npc: Node, how: int) -> String:
+	var w := ways(npc)
+	if how > 0 and _first_today(npc, "greeted_day"):
+		npc.memory.remember("greeted_our_way", "player", 3.0)
+		if npc._rig and not npc.pastime.seated:
+			npc._rig.gesture("wave_1")
+	var some: Array = Customs.cfg().lines["greeted" if how > 0 else "greeted_wrong"]
+	return _t(Customs.fill(some[randi() % some.size()], w, int(_node(npc, "World").clock.minutes / 1440.0)))
 
 
 static func _land(npc: Node) -> Node:

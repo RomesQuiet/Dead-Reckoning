@@ -33,7 +33,7 @@ public partial class PopulationBridge : RefCounted
     public bool IsKnown(int i) => _pop.People[i].Known;
 
     /// <summary>Notables (ADR-003 level 3): where the player was seen, their goals, the news they make.</summary>
-    public void PlayerSeen(string island, double minutes) { _pop.Finish(); _pop.PlayerSeen(island, minutes); }
+    public void PlayerSeen(string island, double minutes) { _pop.Wait(); _pop.PlayerSeen(island, minutes); }
     public void SetGoal(int i, string goal) { _pop.Finish(); _pop.People[i].Goal = goal; }
     public void MakeNotable(int i, string goal) { _pop.Finish(); _pop.Know(_pop.People[i], _pop.People[i].Out); _pop.People[i].Notable = true; _pop.People[i].Goal = goal; }
     public void MoveTo(int i, string island) { _pop.Finish(); _pop.MoveTo(_pop.People[i], island); }
@@ -62,6 +62,20 @@ public partial class PopulationBridge : RefCounted
     /// Returns [moved, born, died].</summary>
     public Array Follow(Array moves, Dictionary targets, double minutes)
     {
+        var (m, t) = Moves(moves, targets);
+        var (moved, born, died) = _pop.Follow(m, t, minutes);
+        return new Array { moved, born, died };
+    }
+
+    /// <summary>The same, on the thread of the next Tick.</summary>
+    public void FollowSoon(Array moves, Dictionary targets, double minutes)
+    {
+        var (m, t) = Moves(moves, targets);
+        _pop.FollowSoon(m, t, minutes);
+    }
+
+    static (List<(string, string, int)>, System.Collections.Generic.Dictionary<string, int>) Moves(Array moves, Dictionary targets)
+    {
         var m = new List<(string, string, int)>();
         foreach (var v in moves)
         {
@@ -70,12 +84,11 @@ public partial class PopulationBridge : RefCounted
         }
         var t = new System.Collections.Generic.Dictionary<string, int>();
         foreach (var k in targets.Keys) t[k.AsString()] = targets[k].AsInt32();
-        var (moved, born, died) = _pop.Follow(m, t, minutes);
-        return new Array { moved, born, died };
+        return (m, t);
     }
 
     /// <summary>How many live on an island now (rows; the dead aren't counted).</summary>
-    public int CountOn(string island) => _pop.Islands.FirstOrDefault(i => i.Name == island)?.All.Count ?? 0;
+    public int CountOn(string island) => Settled().Islands.FirstOrDefault(i => i.Name == island)?.All.Count ?? 0;
 
     public void Build(long seed, Dictionary spec)
     {
@@ -129,6 +142,7 @@ public partial class PopulationBridge : RefCounted
     }
 
     public void Finish() => _pop.Finish();
+    Sim.Population Settled() { _pop.Finish(); return _pop; }
 
     /// <summary>One thorough clean-up of .NET's memory, for the end of a loading screen: what building a world leaves behind
     /// otherwise stops the game three or four times for 40-70 ms in the first seconds of play (measured 2026-12-26).</summary>

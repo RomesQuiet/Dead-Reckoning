@@ -5,6 +5,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>disable</Nullable>
+    <Optimize>true</Optimize> <!-- also in the Debug build, which is the one the game runs from the project folder: without it .NET never optimises our code (2026-12-27) -->
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="csharp/**" />
