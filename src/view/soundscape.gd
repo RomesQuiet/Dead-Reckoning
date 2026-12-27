@@ -339,12 +339,6 @@ func _nature(me: Node3D, gen: Node, delta: float) -> void:
 			_bird = randf_range(18.0, 50.0)
 			if land and gen.town_at(me.global_position).is_empty() and rains < 0.3:
 				Sfx.play(at, "owl")
-	if world.storm > 0.55:
-		_thunder -= delta
-		if _thunder <= 0.0:
-			_thunder = randf_range(14.0, 45.0)
-			var a := randf() * TAU
-			Sfx.play(me.global_position + Vector3(cos(a) * 900.0, 300.0, sin(a) * 900.0), "thunder", randf_range(-6.0, 0.0), randf_range(0.85, 1.05))
 
 
 ## The bell of the town you are near: three strokes at six, noon and six.

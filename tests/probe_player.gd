@@ -687,3 +687,94 @@ func _deck() -> void:
 		print("AT ", player.position.snapped(Vector3.ONE * 0.01), " planks ", snappedf(boat.deck.height(player.position.x, player.position.z), 0.01))
 	await look(140, -14, 2.0)
 	await secs(1.0)
+
+
+## a fine afternoon in the start town that turns: clouds, wind, rain, a thunderstorm; and the rainbow after it
+func _wland() -> void:
+	var sky: Node = gen.sky
+	cheat("time 16.5; weather clear")
+	await secs(5.0)
+	roll("wland")
+	await look(-60, 6, 1.6)
+	await secs(1.5)
+	sky.force_weather = "storm"
+	var m := middle()
+	var d: Node3D = get_nodes_in_group("dock")[0]
+	await go(m + (flat(d.global_position) - m).normalized() * 30.0, false, 3.0, 9.0)
+	await look(70, 8, 1.6)
+	await secs(3.0)
+	await go(m, true, 7.0, 8.0)
+	sky.strike(player.global_position + Vector3(-sin(player._yaw), 0, -cos(player._yaw)) * 900.0, true)
+	await secs(3.5)
+	await go(m + (flat(d.global_position) - m).normalized() * 34.0, true, 3.0, 9.0)
+	await look(0, 10, 0.8)
+	await secs(5.0)
+	sky.force_weather = "clear"
+	root.get_node("World").clock.minutes += 40.0
+	await secs(4.0)
+	for k in int(16.0 * FPS):  # with your back to the sun, up a little
+		var sun: Vector3 = sky._sun.global_basis.z
+		aim(player.global_position - Vector3(sun.x, 0, sun.z) * 50.0, 0.16, 0.03)
+		press("W", k > 240 and k < 660)
+		await process_frame
+	press("W", false)
+	await secs(1.0)
+
+
+## the same at your helm: a squall comes over the sea, lightning, and it clears
+func _wsea() -> void:
+	var sky: Node = gen.sky
+	player.guide.sails = true
+	player.global_position = boat.global_position + Vector3.UP
+	player._toggle_boat(boat)
+	boat.moored = false
+	boat.global_position = Vector3(3000, boat.global_position.y, 3000)
+	cheat("time 16.5; weather clear")
+	Waves.locked_state = 1.2
+	press("W")
+	await secs(8.0)
+	roll("wsea")
+	for k in int(46.0 * FPS):
+		var t := k / float(FPS)
+		if k == 4 * FPS:
+			sky.force_weather = "storm"
+		if k == 33 * FPS:
+			sky.force_weather = "clear"
+			root.get_node("World").clock.minutes += 40.0
+		Waves.locked_state = lerpf(1.2, 3.0, smoothstep(6.0, 20.0, t) * smoothstep(44.0, 34.0, t))
+		var head := -boat.global_basis.z
+		if k == 19 * FPS or k == 26 * FPS:
+			var ahead := -player.get_viewport().get_camera_3d().global_basis.z
+			sky.strike(player.global_position + Vector3(ahead.x, 0, ahead.z).normalized() * 1100.0, true)
+		var c: Dictionary = root.get_node("Errands").guide.cue()
+		press("X", str(c.get("text", "")).contains("pull the sail in"))
+		press("Z", str(c.get("text", "")).contains("let the sail out"))
+		if t < 33.0:
+			aim(player.global_position + head.rotated(Vector3.UP, sin(t * 0.25) * 0.9) * 30.0, -0.02, 0.03)
+		else:
+			var sun: Vector3 = sky._sun.global_basis.z
+			aim(player.global_position - Vector3(sun.x, 0, sun.z) * 50.0, 0.10, 0.03)
+		await process_frame
+
+
+## snow on an island of the north
+func _wsnow() -> void:
+	var at := Vector2.INF
+	for isl: Dictionary in gen.world.islands:
+		if isl.get("biome", "") == "snowy" and not isl.towns.is_empty() and at == Vector2.INF:
+			at = Vector2(isl.towns[0].pos[0], isl.towns[0].pos[1])
+	print("SNOW at ", at)
+	if at == Vector2.INF:
+		return
+	gen.terrain.stand_on(at + Vector2(30, 10))
+	put(at + Vector2(30, 10), at)
+	cheat("time 10.5; weather rain")
+	await secs(16.0)
+	put(at + Vector2(30, 10), at)
+	await secs(1.5)
+	roll("wsnow")
+	await look(40, 6, 1.5)
+	await look(-60, 0, 1.8)
+	await go(at, false, 5.0, 10.0)
+	await look(160, 4, 2.5)
+	await secs(1.0)

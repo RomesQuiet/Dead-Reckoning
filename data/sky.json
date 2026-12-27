@@ -12,12 +12,14 @@
 		{"hour": 21.0, "sun": "#8fa8e0", "energy": 0.18, "top": "#070d24", "horizon": "#18264a", "ambient": "#3a4a78", "night": 1.0}
 	],
 	"weathers": {
-		"clear": {"chance": 0.5, "dim": 1.0, "grey": 0.0, "fog": 1.0, "clouds": 0.4, "rain": false},
-		"cloudy": {"chance": 0.18, "dim": 0.85, "grey": 0.25, "fog": 1.1, "clouds": 1.0, "rain": false},
-		"haze": {"chance": 0.08, "dim": 0.95, "grey": 0.15, "fog": 2.2, "clouds": 0.2, "rain": false},
-		"mist": {"chance": 0.08, "dim": 0.85, "grey": 0.35, "fog": 5.0, "clouds": 0.3, "rain": false},
-		"overcast": {"chance": 0.1, "dim": 0.55, "grey": 0.7, "fog": 1.6, "clouds": 1.0, "rain": false},
-		"rain": {"chance": 0.06, "dim": 0.45, "grey": 0.8, "fog": 2.4, "clouds": 1.0, "rain": true}
+		"clear": {"chance": 0.46, "dim": 1.0, "grey": 0.0, "fog": 1.0, "clouds": 0.4, "rain": 0.0},
+		"cloudy": {"chance": 0.18, "dim": 0.85, "grey": 0.25, "fog": 1.1, "clouds": 1.0, "rain": 0.0},
+		"haze": {"chance": 0.08, "dim": 0.95, "grey": 0.15, "fog": 2.2, "clouds": 0.2, "rain": 0.0},
+		"mist": {"chance": 0.08, "dim": 0.85, "grey": 0.35, "fog": 5.0, "clouds": 0.3, "rain": 0.0},
+		"overcast": {"chance": 0.08, "dim": 0.55, "grey": 0.7, "fog": 1.6, "clouds": 1.0, "rain": 0.0},
+		"drizzle": {"chance": 0.05, "dim": 0.6, "grey": 0.6, "fog": 2.6, "clouds": 1.0, "rain": 0.3},
+		"rain": {"chance": 0.04, "dim": 0.45, "grey": 0.8, "fog": 2.4, "clouds": 1.0, "rain": 0.7},
+		"storm": {"chance": 0.03, "dim": 0.3, "grey": 0.92, "fog": 3.0, "clouds": 1.0, "rain": 1.0, "thunder": 1.0}
 	},
 	"fog_end": 3900,
 	"places": {
@@ -26,7 +28,7 @@
 		"jungle": {"tint": "#86b89a", "fog": 1.5},
 		"desert": {"tint": "#e8cf9a", "fog": 1.2},
 		"badlands": {"tint": "#d89a70", "fog": 1.2},
-		"snowy": {"tint": "#e8f0ff", "fog": 1.4},
+		"snowy": {"tint": "#e8f0ff", "fog": 1.4, "snow": true},
 		"blossom": {"tint": "#f2c8dc", "fog": 1.1},
 		"autumn": {"tint": "#e0b890", "fog": 1.1}
 	}

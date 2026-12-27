@@ -115,7 +115,7 @@ func _process(delta: float) -> void:
 	var hour: float = world.clock.hour() if world else 12.0
 	var day := hour > 6.5 and hour < 18.5
 	var sky := get_parent().get_node_or_null("Sky")
-	var dry: bool = sky == null or not str(sky.weather).contains("rain") and not str(sky.weather).contains("storm")
+	var dry: bool = sky == null or float(sky.rain_now) < 0.08
 	var outdoors: bool = player.indoors == null and at.y > 1.0 and dry
 	var here := camera.global_position
 	leaves.global_position = at + Vector3(0, 6.0, 0)

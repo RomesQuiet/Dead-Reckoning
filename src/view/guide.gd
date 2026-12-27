@@ -190,7 +190,7 @@ func cue() -> Dictionary:
 	var f := facts(p)
 	f.wants = Input.is_action_pressed("move_forward")
 	var now_ := Time.get_ticks_msec()
-	if not f.wants or float(f.get("speed", 0.0)) > 0.7:
+	if not f.wants or float(f.get("speed", 0.0)) > 0.7 or (p._boat._fend == Vector3.ZERO and p._boat.get_slide_collision_count() == 0):  # (a big ship is slow to start: that is not stuck)
 		_moving_at = now_
 	if now_ - _moving_at > 2200:  # held down, and going nowhere
 		_stuck_till = now_ + 3500

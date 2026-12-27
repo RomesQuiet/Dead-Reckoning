@@ -418,3 +418,9 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Walking the deck:** `deck.gd` reads each plank from the ship you see (`Bridge.Room`): `walk(from, to)`, `height(x, z)`, ladders between decks, `_things` = what you walk round.
 - A boat pressed against something is shoved off by hands (`boat._fend`); your own boat is moored bow to the sea.
 - **Sailing guide:** `sailing_lesson.gd` has 6 steps in plain words and `cue()` = the one key to press now, big on the screen (also after the lesson, only when something is wrong). No sailors' words. Test of it: `probe_player.gd -- lesson` plays a robot that only obeys the line; it must reach "home".
+
+## Weather (1.14.0-alpha, 2026-12-27; developer: "refine the weather overall")
+- `Daylight.sky(data, seed, minutes)` = what the sky does now ({name, dim, grey, fog, clouds, rain 0..1, thunder 0..1}): one kind grows into the next over 80 s (clouds first, then rain), showers come and go. Kinds: clear, cloudy, haze, mist, overcast, drizzle, rain, storm (`data/sky.json`; `rain` is a NUMBER). The cheat `weather storm` works. Ask `sky.rain_now` and `sky.snowing`, never the name.
+- `sky.gd`: `strike(where, bolt)` = lightning (global uniform `lightning`, one lamp without shadows, a ribbon bolt; the thunder comes at 340 m a second), `rainbow` (wet, sun out and low), mist in the morning and after rain (height fog at the ground under the camera), dark storm skies (`gloom`), wet things dry slowly. Snow = the same `rain.gdshader` on places with `"snow": true`.
+- Bad weather brings wind: `World.front` (set by sky.gd) -> `World._blown`.
+- Pictures: `tests/probe_weather.gd`; films: `probe_player.gd -- wland`, `wsea`, `wsnow`.

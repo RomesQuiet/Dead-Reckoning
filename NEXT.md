@@ -220,6 +220,9 @@
 - **Ship fights + boarding fights v1 (2026-12-01, ADR-002):** full suite run 2026-12-01: one failure (the navy test waited too little for real cannonballs to land) fixed and re-run; windowed: town 28, sea 79, hamlet 60, a sea fight 44 FPS (tests/probe_seafight.gd). Next ideas: ship upgrades, crews on the guns, escorts, or the mysteries.
 - **Title decided: Dead Reckoning** (2026-12-01): main menu + project name updated. Check name clashes (a 2023 film, a 2022 pirate board game) before any store page. Currency name still open.
 
+## 2026-12-27, night: 1.14.0-alpha (boats, guide, weather)
+No water inside ships and bow waves, real hitboxes on boats and decks, a plain sailing guide with one big line, weather that builds up (drizzle, thunderstorms, snow, mist, rainbow). Next: the developer plays it; then more town speed (terrain script, HUD panels).
+
 ## 2026-12-27, evening: robot player, fixes, speed (on alpha/next; not in the game folder yet)
 Filmed the game with a robot player (`tests/probe_player.gd`), fixed what the films showed (blue sheets on the beach, thick rain, black nights, big spray puffs, dust on wet ground), and made it faster: start island walking 132 -> 147 fps, worst frames about halved; the HUD costs half. Town speed is nearly unchanged: next, the terrain script and the HUD panels there.
 

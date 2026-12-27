@@ -14,6 +14,7 @@ uniform float near_cut = 0.0; // the rough far copies are not drawn this close: 
 #include "res://src/view/surf.gdshaderinc"
 #include "res://src/view/clouds.gdshaderinc"
 global uniform float wetness;
+global uniform float rain;
 
 const int SAND = 0;
 const int GRASS = 1;
@@ -116,6 +117,26 @@ Mat sample_layer(int layer, vec3 p, vec3 n, float detail) {
 }
 
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+float ring_hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+vec2 rain_rings(vec2 p) {
+	vec2 s = vec2(0.0);
+	for (int layer = 0; layer < 2; layer++) {
+		vec2 q = p / 0.7 + float(layer) * vec2(0.37, 0.71);
+		vec2 c = floor(q);
+		float r0 = ring_hash(c + float(layer) * 13.1);
+		vec2 centre = c + 0.25 + 0.5 * vec2(r0, ring_hash(c + 5.7));
+		float life = fract(TIME * 1.3 + r0 * 7.0);
+		vec2 d = q - centre;
+		float dist = length(d);
+		float wave = sin((dist - life * 0.55) * 40.0) * smoothstep(0.12, 0.0, abs(dist - life * 0.55)) * (1.0 - life);
+		s += d / max(dist, 0.001) * wave * step(ring_hash(c + 2.3), rain * 0.9);
+	}
+	return s;
+}
 
 void fragment() {
 	float dist = distance(wpos, CAMERA_POSITION_WORLD);
@@ -251,6 +272,10 @@ void fragment() {
 		alb *= mix(1.0, 0.45, pool);
 		rough = mix(rough, 0.03, pool);
 		nor = normalize(mix(nor, vec3(0.0, 1.0, 0.0), pool * 0.97));
+		if (rain > 0.02 && pool > 0.05 && dist < 28.0) {  // drops ring in them
+			vec2 ring = rain_rings(mod(wpos.xz, 700.0)) * 0.30 * pool * (1.0 - smoothstep(10.0, 28.0, dist));
+			nor = normalize(nor + vec3(-ring.x, 0.0, -ring.y));
+		}
 	}
 	// the surf: a sheet of water running up the beach and back, the sand soaking it up (surf.gdshaderinc)
 	if (wpos.y < 2.6 && wpos.y > -0.6) {
