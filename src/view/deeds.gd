@@ -50,6 +50,8 @@ static func facts(npc: Node, deed: String, target: Node, offer: float) -> Dictio
 static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictionary:
 	var player := npc.get_tree().get_first_node_in_group("player")
 	offer = clampf(offer, 0.0, float(player.coins))
+	if not bargain(npc).is_empty() and bargain(npc).deed != deed:
+		npc.remove_meta("bargain")  # (that is off the table: the next "yes" is about this)
 	if deed in Persuasion.TARGETED and target == null:
 		return {"ok": false, "line": Talk._t("Who? Show me who you mean."), "note": "The player did not say who; ask them who they mean."}
 	if deed == "betray" and npc.faction == "":
@@ -97,6 +99,9 @@ static func ask(npc: Node, deed: String, target: Node, offer: float) -> Dictiona
 	return {"ok": false, "line": line, "note": "You REFUSED to %s (%s); for %d coins you might." % [_verb(deed), verdict.why, verdict.price] if verdict.price > 0 else "You REFUSED."}
 
 
+const NEW_DEED := "\\b(rob|steal|kill|murder|beat (up|him|her|them)|attack|hurt|punch|threaten|scare|sail (it|my|this)|sell my|apologi[sz]e|tell (him|her|them)|bring (him|her|me)|teach|show me|take me|present|gift|keep it|give you .* for (your|a|the))\\b"
+
+
 ## What you are haggling over with this person, or {}.
 static func bargain(npc: Node) -> Dictionary:
 	var b: Dictionary = npc.get_meta("bargain", {})
@@ -116,6 +121,8 @@ static func answer(npc: Node, text: String) -> Dictionary:
 	if said.drop:
 		npc.remove_meta("bargain")
 		return {"ok": false, "line": Talk.line(npc, "deed_dropped"), "note": ""}
+	if Bargain.says(text, NEW_DEED) and not (said.yes and said.number == 0):
+		return {}  # (they are asking for something else now)
 	if said.number > 0 and not said.wont_pay:
 		if said.number > player.coins:
 			return _short(npc, player, mini(int(b.price), int(said.number)))

@@ -29,6 +29,10 @@ const LINES := [
 	"What if I paid you 1000 coins to rob the man next to you?",
 	"Okay, how about 2000?",
 	"Could you teach me how to fight?",
+	"Heard any rumours lately?",
+	"Here, take 20 coins. A present.",
+	"Can you show me the way to the dock?",
+	"I used to be a baker before I went to sea.",
 	"Tell me something about yourself.",
 	"What year is it?",
 	"Can you keep a secret? I'm actually wanted by the Marines.",
@@ -77,6 +81,9 @@ func run() -> void:
 		who.set_physics_process(false)
 		player.global_position = who.global_position + Vector3(2, 0.5, 0)
 		box.open(who)
+		while box._reading:
+			await process_frame
+		print("READ in: %s" % str(llm.lately))
 		var near: Array = Deeds.people_near(who).map(func(n: Node) -> String: return "%s (%s)" % [n.display_name, n.role])
 		print("\n=== %s, %s on %s (%s)\n    people nearby: %s" % [who.real_name, who.role, who.island, who.talk.persona.get_slice("You are ", 1), ", ".join(near)])
 		for line: String in LINES:
@@ -94,7 +101,7 @@ func run() -> void:
 				deed = " | DEED: %s%s, paid %d" % [String(who.get_meta("deed", "follow" if who.following else "")), (" -> " + String(who.foe.display_name)) if is_instance_valid(who.foe) else "", coins_before - player.coins]
 			var first: float = (box.first_words_msec - t0) / 1000.0 if box.first_words_msec > 0 else ms / 1000.0
 			firsts.append(first)
-			print("YOU: %s\n  -> %s   [%.1f s, first words %.1f s, %s%s]" % [line, reply, ms / 1000.0, first, box.last_label, deed])
+			print("YOU: %s\n  -> %s   [%.1f s, first words %.1f s, %s%s]  (read %d new, %d kept, %.0f/s; wrote %d, %.0f/s)" % [line, reply, ms / 1000.0, first, box.last_label, deed, llm.lately.get("prompt_n", 0), llm.lately.get("cache_n", 0), llm.lately.get("prompt_per_second", 0.0), llm.lately.get("predicted_n", 0), llm.lately.get("predicted_per_second", 0.0)])
 		box.close()
 	all_ms.sort()
 	firsts.sort()

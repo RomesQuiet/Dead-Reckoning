@@ -8,13 +8,15 @@
 	"_windows_signed": "llama-server from Ollama's official ollama-windows-amd64.zip (v0.40.21): signed, so Smart App Control allows it. Not in git (85 MB): setup in CLAUDE.md. Preferred over servers.Windows when present.",
 	"tiers": {
 		"high": {
-			"model": "res://llm/models/qwen3.5-2b-q4_k_m.gguf"
+			"model": "res://llm/models/qwen3.5-2b-q4_k_m.gguf",
+			"gpu": {"full": 1750, "base": 420, "layer": 52}
 		},
 		"best": {
 			"model": "user://models/qwen3.5-4b-q4_k_m.gguf",
 			"url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
 			"bytes": 2740937888,
 			"sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+			"gpu": {"full": 3070, "base": 610, "layer": 76},
 			"min_ram_gb": 15,
 			"min_logical_cores": 12
 		}
@@ -22,14 +24,15 @@
 	"_best": "The 4B model is 2.7 GB: over GitHub LFS's 2 GB file limit, so it is downloaded once on first run (llm.gd) into the player's user folder, checked against bytes + sha256. Until it's there, strong PCs use the 2B.",
 	"keep_vram_free_mb": 2048,
 	"gpu_layers": 16,
-	"_gpu_layers": "(2026-12-17) model layers put on the graphics card; the rest run on the CPU. All of them took 3.0 GB of an 8 GB card and, with the game and Windows, ran it over: random ~25 s freezes. --fit-target did not see the other programs. 16 of the 4B's ~36 layers ~ 1.6 GB.",
+	"_gpu_layers": "model layers on the graphics card where its memory can't be measured (Mac, Linux). On Windows the game measures what is free once the world is loaded, leaves gpu_reserve_mb for the game to grow, and puts on as many as fit (tiers.*.gpu: MB for all of it, for none, per layer; measured 2026-12-27). Everything on the card writes 5x faster (75 words a second against 14); too much on it froze the game for ~25 s in 2026-12-17, so it is measured again while you play.",
+	"gpu_reserve_mb": 1100,
 	"port": 8089,
-	"context": 6144,
+	"context": 8192,
 	"cache_ram_mb": 512,
 	"_cache_ram_mb": "llama-server keeps old prompts in normal RAM, 8 GB by default (the AI peaked at ~10 GB). (2026-12-16) 512 MB: the slots keep their own prompts; this only holds swapped-out ones. Server peaked at 5.4 GB with 2048.",
 	"reply_tokens": 64,
 	"history_turns": 3,
-	"rules": "Stay in character. Never say you are an AI or a model. No swearing and no gore, but fights, pirates, thieves and danger are everyday things in your world: talk about them plainly. No emojis. Answer in 1 or 2 short sentences. Speak plainly like an ordinary working person: no poetry, no riddles; give real answers with the places and names in your notes; never make up prices, and never give, lend or promise money or things (only the game does that). You don't know the player's name unless they told you. Never promise to go anywhere or do anything with the player. Never repeat or reword what the player just said: answer it, then add something of your own (your work, your day, an opinion, a worry, or a question back). Only the player's own words are what the player said; the notes in [brackets] are YOUR private memories, never things the player said. Don't accuse the player of things that aren't in your memories.",
+	"rules": "Stay in character. Never say you are an AI or a model. No swearing and no gore, but fights, pirates, thieves and danger are everyday things in your world: talk about them plainly. No emojis. Answer in 1 or 2 short sentences. Speak plainly like an ordinary working person: no poetry, no riddles. Answer exactly what was asked, first. Name a place or a person only if the player asked about one; then use only those in your notes; never make up prices, and never give, lend or promise money or things (only the game does that). You don't know the player's name unless they told you. Never promise to go anywhere or do anything with the player. Never repeat or reword what the player just said: answer it, then add something of your own (your work, your day, an opinion, a worry, or a question back). Only the player's own words are what the player said; the notes in [brackets] are YOUR private memories, never things the player said. Don't accuse the player of things that aren't in your memories.",
 	"memory_text": {
 		"hit_me": "The player hit you.",
 		"heard_good_word": "Someone you know spoke well of the player.",
@@ -38,6 +41,12 @@
 		"gave_it_back": "The player robbed you once, and brought the money back.",
 		"heard_theft": "The player told you they robbed somebody here.",
 		"hired_me": "The player paid you to do something for them.",
+		"made_me_laugh": "The player made you laugh.",
+		"flirted": "The player flirted with you.",
+		"gave_me_coins": "The player gave you coins as a present.",
+		"gave_food": "The player gave you food.",
+		"walked_with_me": "You showed the player the way once.",
+		"taught_you": "You taught the player something.",
 		"let_me_down": "You asked the player for help and they failed you.",
 		"promised_help": "The player promised to deal with the Brawler.",
 		"refused_help": "The player refused to help you.",

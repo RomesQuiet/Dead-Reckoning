@@ -135,6 +135,7 @@ const Weapons := preload("res://src/view/weapons.gd")
 const Fighter := preload("res://src/view/npcs/fighter.gd")
 const Glint := preload("res://src/view/glint.gd")
 const Quarrels := preload("res://src/view/quarrels.gd")
+var TalkActs: GDScript = load("res://src/view/talk_acts.gd")  ## (load: it preloads scripts that preload this one)
 var fighter: Fighter  ## how they fight: made with the first fight
 var _blow_mult := 1.0  ## how hard the blow under way is meant (their style's row)
 ## ADR-008: what they fight with, and what runs out: parries and guard (how many and how much by their rank).
@@ -372,7 +373,7 @@ func _think() -> void:
 	var hour: float = clock.clock.hour() if clock else 12.0
 	if d < 30.0:
 		attention.think(self, THINK_INTERVAL, me)
-	var spare: bool = action == "idle" and not knocked_out and fetching == null and doing != "sleep" and doing != "" and not following and task == "" and not has_meta("on_ship") and not has_meta("marching") and d < 70.0 and attention.aside == Vector3.ZERO
+	var spare: bool = action == "idle" and not knocked_out and fetching == null and doing != "sleep" and doing != "" and not following and task == "" and not has_meta("on_ship") and not has_meta("marching") and not has_meta("leads") and d < 70.0 and attention.aside == Vector3.ZERO
 	pastime.think(self, THINK_INTERVAL, spare, hour)
 	var chosen := Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {}))
 	if chosen == "approach" and attention.company_enough(THINK_INTERVAL):
@@ -393,6 +394,8 @@ func _think() -> void:
 			chosen = "fight_foe"
 		elif is_instance_valid(fright) and not fright.get("knocked_out"):
 			chosen = "flee"
+	if has_meta("leads") and chosen in ["approach", "watch", "seek_talk"]:
+		chosen = "idle"
 	if has_meta("search") and chosen in ["idle", "approach", "watch", "seek_talk"]:  # (they heard or saw something: stealth.gd)
 		chosen = "search"
 	if chosen in ["attack_player", "block"]:  # first they say what it is about (src/view/quarrels.gd)
@@ -1655,6 +1658,11 @@ func _act() -> Vector3:
 
 ## Nothing presses: to bed at night, something to do by day, else a stroll round their spot.
 func _own_business(speed: float) -> Vector3:
+	if has_meta("leads"):  # showing you the way (talk_acts.gd): ahead of you, and waiting when you fall behind
+		var o: Dictionary = get_meta("leads")
+		var on := _toward(Vector3(o.x, global_position.y, o.z)) if not o.get("waits", false) else Vector3.ZERO
+		_face_softly(on if on != Vector3.ZERO else _flat(_player().global_position - global_position))
+		return on * speed * 0.72
 	if doing == "sleep" or not _night.is_empty():
 		var bedward := _bed_walk(speed)
 		if bedward.is_finite():
@@ -2013,6 +2021,9 @@ func _deed_tick() -> void:
 		remove_meta("follow_until")
 		following = false
 		say_line(Talk.line(self, "follow_end"), 5.0)
+	if has_meta("leads"):
+		TalkActs.leading(self)
+		return
 	if has_meta("errand"):
 		var them: Variant = get_meta("errand")
 		if not is_instance_valid(them) or them.knocked_out:
@@ -2240,7 +2251,7 @@ func save_state() -> Dictionary:
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
 		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
 		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home),
-		"aboard": aboard, "home_island": home_island}
+		"aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", [])}
 
 
 func load_state(data: Dictionary) -> void:
@@ -2255,6 +2266,9 @@ func load_state(data: Dictionary) -> void:
 	if saved_needs is Dictionary:
 		for k: String in ["hunger", "rest"]:
 			needs[k] = clampf(Save.number(saved_needs.get(k), needs[k]), 0.0, 1.0)
+	var told: Variant = data.get("told_me")
+	if told is Array and not told.is_empty():
+		set_meta("told_me", told.filter(func(x: Variant) -> bool: return x is String).map(func(x: String) -> String: return x.left(160)).slice(-6))
 	var saved_goal: Variant = data.get("goal")
 	goal = saved_goal if saved_goal is String and talk.get("goals", {}).has(saved_goal) else "none"
 	last_reflection_day = int(Save.number(data.get("last_reflection_day"), 0))

@@ -19,8 +19,9 @@ const SPOKEN_SECONDS := 20.0  ## a line said in conversation stays up this long 
 ## A navigator's price depends on what they think of you: a friend sails cheap, a stranger dear,
 ## and someone who dislikes you won't sail with you at any price.
 const HIRE_PRICES := [[30.0, 1500], [10.0, 3000], [0.0, 6000]]  ## [min opinion, coins]
-const LABEL_SLOT := 0  ## AI server slots: one per request kind, so each keeps its cache
-const REPLY_SLOT := 1
+const Thread_ := preload("res://src/sim/talk_thread.gd")
+const Acts := preload("res://src/view/talk_acts.gd")
+const TALK_SLOT := 1  ## the AI server's slot of the conversation (0: quests, reflections)
 
 var _npc: Node
 var _choices: Array = []
@@ -232,16 +233,51 @@ func _draw() -> void:
 var _name_plate: StyleBox
 
 
-## Pre-loads this character's prompts into the AI (1-token answers) while the player reads, so typing is faster.
-## (Warming up earlier, while walking, was tried: with the world running the AI gets ~1/3 speed and FPS dips.)
-## shortcut: first line ~6-9 s on the 2017 MacBook; save/restore slot caches per character if it bothers.
+## The conversation as the AI has it (talk_thread.gd): made when the box opens, read by the model while you read their greeting, and kept
+## for a while after, so coming back a moment later costs nothing.
+var _thread: Thread_
+var _thread_npc: Node
+var _thread_choices: Array = []
+var _thread_near: Array = []
+var _thread_at := 0.0
+var _reading := false
+
+
+## Prices in a choice may move; what counts is which choices there are.
+static func _words(c: Dictionary) -> String:
+	return str(c.text).get_slice("(", 0)
+
+
+func _same_talk(npc: Node) -> bool:
+	return _thread != null and _thread_npc == npc and World.clock.minutes - _thread_at < 20.0 and _thread_choices.map(_words) == _all_choices.map(_words)
+
+
+func _start_thread(npc: Node) -> void:
+	_thread_at = World.clock.minutes
+	if _same_talk(npc):
+		_thread_choices = _all_choices  # (fresh callables behind the same words)
+		return
+	_thread_npc = npc
+	_thread_choices = _all_choices
+	_thread_near = Deeds.people_near(npc)
+	var talk := Acts.with_acts(NpcTalk.with_deeds(NpcTalk.with_choices(npc.talk, _all_choices)))  # anything you could pick, you can just say
+	var known := _goal_note(npc) + _between_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc) + Acts.company(npc, _thread_near) + preload("res://src/view/wrongs.gd").ai_note(get_tree().get_first_node_in_group("world_gen"), npc)
+	var day := Living.day_text(npc, World.clock.minutes)
+	if day != "":
+		known += " Your own day (it happened to YOU, not said by the player): %s" % day.trim_prefix("Earlier today you: ")
+	known += " Your memories of the player: %s" % NpcTalk.memory_lines(npc.memory, Llm.config.memory_text) + Acts.heard(npc)
+	_thread = Thread_.new(talk, npc.display_name, known, Llm.config.rules, _thread_near.map(func(n: Node) -> String: return String(n.display_name)))
+
+
 func _warm_up(npc: Node) -> void:
-	var label_body := NpcTalk.label_request(npc.talk, npc.display_name, "Hi")
-	label_body.max_tokens = 1
-	await Llm.chat(label_body, LABEL_SLOT)  # one at a time: 2 cores can't do both faster
-	var reply_body := NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, [], "Hi", "none")
-	reply_body.max_tokens = 1
-	Llm.chat(reply_body, REPLY_SLOT)
+	var before := _thread
+	_start_thread(npc)
+	if _thread == before:
+		return  # (you only turned round: they still know what you were talking about)
+	_reading = true
+	await Llm.recall(Thread_.common(Llm.config.rules), TALK_SLOT)
+	await Llm.write(_thread.parts.duplicate(), TALK_SLOT, "", {}, 0)
+	_reading = false
 
 
 ## A menu in the box (src/view/errands.gd: shop, bag, chest, favours): choices are {"text", "call": Callable};
@@ -374,8 +410,8 @@ func _extra_choices() -> Array:
 			if secret:
 				_npc.learn(_npc._stats.get("faction_label", _npc.faction))  # they just told you, quietly
 			extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join", "generic": true})
-	extra.append({"text": "Ask about something.", "generic": true, "call": Talk.ask_menu.bind(self, _npc)})
-	extra.append({"text": "Say something to them.", "generic": true, "call": Talk.say_menu.bind(self, _npc)})
+	extra.append({"text": "Ask about something.", "generic": true, "opens": true, "call": Talk.ask_menu.bind(self, _npc)})
+	extra.append({"text": "Say something to them.", "generic": true, "opens": true, "call": Talk.say_menu.bind(self, _npc)})
 	return Errands.choices_for(_npc) + extra
 
 
@@ -409,6 +445,7 @@ func say(text: String) -> void:
 		_label.text = tr("%s doesn't seem to hear you.  (AI: %s, try again in a few seconds)") % [npc.display_name, Llm.status]
 		_speak("...")
 		return
+	Acts.hear(npc, text)
 	busy = true
 	first_words_msec = 0
 	_text_box.editable = false
@@ -420,55 +457,83 @@ func say(text: String) -> void:
 		plain = _confess(npc)
 	if plain.is_empty() and read.crew and not read.confess and npc.can_talk():
 		plain = Deeds.ask(npc, "crew", null, float(read.number))
+	if plain.is_empty() and Bargain.says(text, "\\b(join me|come (with|along with) me|follow me|travel with me)\\b"):
+		plain = Deeds.ask(npc, "follow", null, float(read.number))
 	if not plain.is_empty():
 		_plainly(npc, text, plain)
 		return
-	var talk := NpcTalk.with_deeds(NpcTalk.with_choices(npc.talk, _all_choices))  # anything you could pick, you can just say; and ask anyone for a deed
-	# (2026-12-16: starting the "none" reply beside the label was tried: 0.3 s sooner, but the two batched together
-	# changed the label's numbers and "Can you join me?" stopped being a deal. Label first, then stream the reply.)
-	var label := NpcTalk.parse_label(talk, await Llm.chat(NpcTalk.label_request(talk, npc.display_name, text, _history[-1][0] if not _history.is_empty() else ""), LABEL_SLOT))
-	if label in ["none", "threat"] and last_label == "asks_deed" and RegEx.create_from_string("\\d").search(text) != null:
-		label = "asks_deed"  # a sum named right after a deal was asked for is haggling over it (the AI missed "Alright, 300 then. Deal?")
+	var pick := Bargain.picks(text, _all_choices, npc.talk.events)  # plain enough to need no AI: "any work for me?", "let's trade", "I'll deal with him"
+	if pick.has("choice"):
+		busy = false
+		_text_box.editable = true
+		last_label = "choice_%d" % pick.choice
+		_run(_all_choices[pick.choice])
+		return
+	if pick.has("label"):
+		last_label = pick.label
+		NpcTalk.apply(npc.talk, pick.label, npc.memory)
+	while _reading:  # (still reading who they are: you were quicker than that)
+		await get_tree().process_frame
+	if not _same_talk(npc):
+		await _warm_up(npc)
+	var th := _thread
+	# One request says what your line was; the next goes straight on from there with their answer, word by word.
+	var first: Dictionary = await Llm.write(th.line(text), TALK_SLOT, Thread_.grammar(th.talk, th.names), {"temperature": 0.0}, 28)
+	if _npc != npc:
+		busy = false
+		_text_box.editable = true
+		_thread = null  # (what the slot holds is not what we wrote down)
+		return
+	th.wrote_label(first)
+	var said := th.read(first.get("text", ""))
+	var label: String = said.label
+	if pick.has("label") and label != pick.label:
+		label = pick.label
+		th.unlabel("The player means it: %s" % npc.talk.events[label].means)
 	if label in ["insult", "threat"] and read.about_me:
 		label = "none"  # ("I'm a brute" is about yourself, not about them)
-	if label == "none" and RegEx.create_from_string("(?i)\\b(join me|come (with|along)|follow me|travel with me|sail with me)\\b").search(text) != null:
-		label = "asks_deed"  # (2026-12-16) the 4B read "Can you join me on my journey?" as small talk, though it is its own example
+	if NpcTalk.choice_index(label) >= 0 and not text.contains("?") and Bargain.says(text, "^\\s*(hi|hello|hey|good (morning|day|evening|afternoon)|greetings|ahoy)\\b"):
+		label = "none"  # (a greeting asks for nothing)
+		th.unlabel("That was only a greeting.")
 	last_label = label
 	if NpcTalk.choice_index(label) >= 0:
 		busy = false
 		_text_box.editable = true
-		if _npc == npc:
-			_run(_all_choices[NpcTalk.choice_index(label)])
+		th.close("")
+		th.note("The player asked: \"%s\"." % text)
+		_run(_thread_choices[NpcTalk.choice_index(label)])
 		return
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
-	var outcome := ""
+	Acts.feel(npc, label)
 	var deed := {}
-	if label == "hire" and not npc.aboard:  # asked in your own words: they name a price first, and wait for your yes
+	if label == "hire" and not npc.aboard:  # they name a price first, and wait for your yes
 		deed = Deeds.ask(npc, "crew", null, 0.0)
-		outcome = deed.note
-	if label == "asks_deed":  # the AI only says WHAT was asked; persuasion.gd decides (src/view/deeds.gd)
-		var near: Array = Deeds.people_near(npc)
-		var names: Array = near.map(func(n: Node) -> String: return String(n.display_name))
-		var what := NpcTalk.parse_deed(await Llm.chat(NpcTalk.deed_request(text, names, _history), LABEL_SLOT), names)
-		if not what.is_empty() and _npc == npc:
-			deed = Deeds.ask(npc, what.deed, near[what.target] if what.target >= 0 else null, what.offer)
-			outcome = deed.note
-	# A deal with a sum in it: the game's own words, so the number is right (the AI said "thirty" for 300) and no
-	# second AI call is needed.
-	# (2026-12-27: and every other answer to a deed too: the AI told of a voyage that never was.)
-	var exact := not deed.is_empty()
-	var ask := _reply_ask(npc, text, label, outcome)
+	elif label == "asks_deed":  # the AI only says WHAT was asked; persuasion.gd decides (src/view/deeds.gd)
+		if said.deed.is_empty():
+			deed = {"ok": false, "line": tr("Say that again? What do you want me to do?"), "note": ""}
+		else:
+			var at: int = said.deed.target
+			if at < 0 and Bargain.says(text, "\\b(next to you|beside you|over there|that (man|woman|one|guy|person|fool)|those|him|her|them|nearest|closest)\\b"):
+				at = 0  # (they mean whoever stands nearest)
+			var whom: Variant = _thread_near[at] if at >= 0 and at < _thread_near.size() else null
+			deed = Deeds.ask(npc, said.deed.deed, whom if is_instance_valid(whom) else null, said.deed.offer)
+	elif Acts.EVENTS.get(label, {}).get("bare", false):
+		deed = Acts.act(npc, label, text)
+	# What the game decided is said in the game's own words, so it is true (the AI said "thirty" for 300, and told of a voyage that never was).
 	var reply: String = deed.get("line", "")
-	if not exact:
-		var stream := _stream_reply(npc, ask)
-		while not stream.done:
-			await get_tree().process_frame
-		reply = NpcTalk.clean(stream.text, npc.display_name)
-	if not exact and NpcTalk.bad_reply(reply, text, _history) and _npc == npc:  # once more, hotter; then a plain line rather than a broken one
-		ask.temperature = 1.0
-		reply = NpcTalk.clean(await Llm.chat(ask, REPLY_SLOT), npc.display_name)
-		if NpcTalk.bad_reply(reply, text, _history):
-			reply = tr("I don't follow you.")
+	if deed.is_empty():
+		reply = await _speak_on(npc, th)
+		if _npc == npc and NpcTalk.bad_reply(reply, text, _history):  # once more; then a plain line rather than a broken one
+			var again: Dictionary = await Llm.write(th.line("(Say that differently, in your own voice.)"), TALK_SLOT, Thread_.grammar(th.talk, th.names), {"temperature": 0.0}, 28)
+			th.wrote_label(again)
+			reply = await _speak_on(npc, th)
+			if NpcTalk.bad_reply(reply, text, _history):
+				reply = tr("I don't follow you.")
+	else:
+		th.close("")
+		th.note("You answered: \"%s\" %s" % [reply, deed.get("note", "")])
+	for event: String in remembered:
+		th.note(Llm.config.memory_text.get(event, "You will remember this of the player: %s." % event.replace("_", " ")))
 	busy = false
 	_text_box.editable = true
 	if _npc != npc:
@@ -490,6 +555,8 @@ func _plainly(npc: Node, text: String, said: Dictionary) -> void:
 	_text_box.editable = true
 	_history.append([text, said.line])
 	last_label = "bargain"
+	if _thread != null and _thread_npc == npc:
+		_thread.note("The player said: \"%s\" You answered: \"%s\" %s" % [text, said.line, said.get("note", "")])
 	_speak(said.line)
 	_label.text = tr("You:  %s") % text
 	if said.get("spar", false):
@@ -508,25 +575,21 @@ func _confess(npc: Node) -> Dictionary:
 	return gen.get_node("Land").thefts.confess(npc) if gen and gen.has_node("Land") else {}
 
 
-func _reply_ask(npc: Node, text: String, label: String, outcome: String) -> Dictionary:
-	return NpcTalk.reply_request(npc.talk, npc.display_name, npc.memory, Llm.config, _history, text, label,
-		Living.day_text(npc, World.clock.minutes), outcome, _goal_note(npc) + _between_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc) + preload("res://src/view/wrongs.gd").ai_note(get_tree().get_first_node_in_group("world_gen"), npc), "European Portuguese" if Settings.values.language == "pt_PT" else "English")
-
-
-## Starts a reply streaming in (not awaited): its words go over the speaker's head as they come. The returned dict
-## fills as it goes (text, done); drop = true hangs up.
-func _stream_reply(npc: Node, ask: Dictionary) -> Dictionary:
-	var s := {"text": "", "done": false, "drop": false}
-	var grow := func(so_far: String) -> void:
-		s.text = so_far
-		if _npc == npc:
-			first_words_msec = first_words_msec if first_words_msec > 0 else Time.get_ticks_msec()
-			_speak(NpcTalk.clean(so_far, npc.display_name, true))
-	var run := func() -> void:
-		s.text = await Llm.chat_stream(ask, REPLY_SLOT, grow, func() -> bool: return s.drop or _npc != npc)
-		s.done = true
-	run.call()
-	return s
+## Their answer, from after the label on: over their head as it comes. Returns it cleaned.
+func _speak_on(npc: Node, th: Thread_) -> String:
+	var grow := func(so_far: String) -> bool:
+		if _npc != npc:
+			return false
+		first_words_msec = first_words_msec if first_words_msec > 0 else Time.get_ticks_msec()
+		_speak(NpcTalk.clean(so_far, npc.display_name, true))
+		return true
+	var out: Dictionary = await Llm.write(th.parts.duplicate(), TALK_SLOT, "", Llm.config.get("sampling", {"temperature": 0.7}).merged({"stop": ["<|im_end|>", "\n", "|"]}, true), int(Llm.config.reply_tokens), grow)
+	if _npc != npc:
+		_thread = null
+		return ""
+	th.wrote(out.get("tokens", []), out.get("text", ""))
+	th.used = int(out.get("used", 0))
+	return NpcTalk.clean(out.get("text", ""), npc.display_name)
 
 
 ## What there is between you, said plainly: with nothing said, the AI told of voyages you never made together.
@@ -577,7 +640,7 @@ func _world_note(npc: Node) -> String:
 		return ""
 	var at := Vector2(here.pos[0], here.pos[1])
 	var day: int = World.clock.day()
-	var out := " WHAT YOU KNOW (true; never invent other places, rulers or famous people):"
+	var out := " WHAT YOU KNOW (true; never invent other places, rulers or famous people; speak of these only when the talk is about them):"
 	var ruler: Dictionary = gen.ruler_of(gen.region_of(npc))
 	out += " You are on %s%s." % [here_name, (", ruled by " + String(ruler.get("name", ""))) if ruler.get("name", "") != "" else ", which no one rules"]
 	out += " Today is day %d of year %d." % [(day - 1) % 365 + 1, (day - 1) / 365 + 1]

@@ -8,6 +8,9 @@
 6. Start a new world: does the guide take you to the sailing lesson by itself?
 7. Ask a trader "Any cargo to carry?".
 
+**Talking** (T)
+7b. Is it quick enough now? Try "show me the way to the dock", "heard any rumours?", "teach me to fight", "here, take 20 coins", a joke. Tell them something about yourself and come back the next day.
+
 **Stealth, again**
 8. Crouch with C and creep. Are the shields over heads clear? (gold = wondering, amber = coming, red = after you)
 9. What still annoys you?

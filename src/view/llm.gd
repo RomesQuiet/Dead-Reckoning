@@ -13,6 +13,11 @@ var config: Dictionary = Data.load_json("res://data/llm/config.json")
 var status: String = "off"  ## "off" | "starting" | "ready" | "failed: <why>"
 var tier: String = ""  ## "high" | "best" (see llm_setup.gd)
 var download: String = ""  ## the 4B model, fetched once in the background: "" | "34%" | "checking" | "done" | "failed: <why>"
+var gpu := 0  ## model layers on the graphics card now (99 = all)
+var _card := 0  ## the card's memory, MB
+var _look_left := 150.0
+var _end := -1  ## the token that ends a turn
+var lately := {}  ## the server's own times for the last answer (tests/probe_talk_player.gd prints them)
 var _pid: int = -1
 var _download: HTTPRequest
 
@@ -56,11 +61,15 @@ func start() -> void:
 	if not FileAccess.file_exists(server) or not FileAccess.file_exists(model):
 		status = "failed: missing llm/ files (Git LFS not pulled?)"
 		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(KEPT))
 	status = "starting"
+	gpu = await _layers(server, 0)
+	if status != "starting":
+		return  # (stopped meanwhile)
 	OS.set_environment("LLAMA_ARG_CACHE_RAM", str(int(config.cache_ram_mb)))  # (env, not a flag: an older server ignores it)
 	_pid = OS.create_process(server, ["-m", model, "--host", "127.0.0.1", "--port", str(config.port),
-		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "3",
-		"--fit-target", str(config.keep_vram_free_mb), "-ngl", str(int(config.get("gpu_layers", 99))), "--log-disable", "--no-webui",
+		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "2",
+		"--fit-target", str(config.keep_vram_free_mb), "-ngl", str(gpu), "--log-disable", "--no-webui", "--slot-save-path", ProjectSettings.globalize_path(KEPT),
 		"--reasoning-budget", "0"])  # no hidden "thinking" before answering (2026-12-13: LFM2.5 ignored enable_thinking and spent every word on it)
 	var note := FileAccess.open(LEFT, FileAccess.WRITE)
 	if note:
@@ -70,9 +79,53 @@ func start() -> void:
 		await get_tree().create_timer(0.5, true, false, true).timeout
 		var reply := await _request("/health", HTTPClient.METHOD_GET, "")
 		if reply.contains("ok"):
+			var ends: Variant = JSON.parse_string(await _request("/tokenize", HTTPClient.METHOD_POST, JSON.stringify({"content": "<|im_end|>", "parse_special": true})))
+			_end = int(ends.tokens[0]) if ends is Dictionary and not ends.get("tokens", []).is_empty() else -1
 			status = "ready"
 			return
 	status = "failed: server did not start"
+
+
+## How much of the model goes on the graphics card now. Windows says how much of the card everything together uses (the AI server's own
+## "free" leaves out the other programs: that filled the card and froze the game, 2026-12-17). own = MB of it that are the AI's.
+func _layers(server: String, own: int) -> int:
+	var otherwise := int(config.get("gpu_layers", 16))
+	if OS.get_name() != "Windows" or not config.tiers[tier].has("gpu"):
+		return otherwise
+	var out := [[], []]
+	var task := WorkerThreadPool.add_task(func() -> void:
+		if _card == 0:
+			OS.execute(server, ["--list-devices"], out[0], true)
+		OS.execute("powershell", ["-NoProfile", "-Command", "(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory | Measure-Object DedicatedUsage -Maximum).Maximum"], out[1]), false, "how full is the card")
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().create_timer(0.1, true, false, true).timeout
+	WorkerThreadPool.wait_for_task_completion(task)
+	if _card == 0 and not out[0].is_empty():
+		var m := RegEx.create_from_string("\\((\\d+) MiB").search(str(out[0][0]))
+		_card = int(m.get_string(1)) if m else 0
+	var used := int(float(str(out[1][0]).strip_edges()) / 1048576.0) if not out[1].is_empty() else 0
+	if _card <= 0 or used <= 0:
+		return otherwise if _card > 0 else 0
+	free_mb = _card - used
+	return LlmSetup.layers(_card, used - own, config.tiers[tier].gpu, int(config.gpu_reserve_mb))
+
+
+var free_mb := 0  ## of the card, at the last look
+
+
+## Now and then, with nobody talking: has the card filled up (another program, a bigger town)? Then the AI makes room.
+func _look_again() -> void:
+	if not is_ready() or gpu == 0 or OS.get_name() != "Windows":
+		return
+	var g: Dictionary = config.tiers[tier].get("gpu", {})
+	if g.is_empty():
+		return
+	var own := int(g.full) if gpu >= 99 else int(g.base) + gpu * int(g.layer)
+	var fits: int = await _layers(real_path(config.windows_signed), own)
+	var box := get_tree().get_first_node_in_group("dialogue_box")
+	if is_ready() and free_mb < 350 and fits < gpu and not (box and (box.busy or box.visible)):
+		stop()
+		start()
 
 
 ## A res:// or user:// path as the computer sees it. In an exported game llm/ lies next to the exe, not inside it.
@@ -99,62 +152,91 @@ func chat(body: Dictionary, slot: int) -> String:
 	return ""
 
 
-## Like chat(), but the answer comes word by word (server-sent events): on_text(text so far) is called as it grows,
-## so the first words show while the rest is still being written. cancel() -> true hangs up (the server then stops).
-## Returns the whole text, or "" if anything failed or it was cancelled.
-func chat_stream(body: Dictionary, slot: int, on_text: Callable, cancel: Callable = Callable()) -> String:
+## A conversation's next answer (src/sim/talk_thread.gd): prompt = texts and token numbers, going on exactly where the slot
+## stopped. on_text(raw so far) as it comes; return false from it to hang up. Returns {text, tokens, used, ms: {...}} or {}.
+func write(prompt: Array, slot: int, grammar: String, sampling: Dictionary, tokens: int, on_text := Callable()) -> Dictionary:
 	if not is_ready():
-		return ""
-	body = body.duplicate()
-	body.id_slot = slot
-	body.cache_prompt = true
-	body.stream = true
-	body.chat_template_kwargs = {"enable_thinking": false}
+		return {}
+	var one: Array = []  # (neighbouring texts as one: a list of nothing but texts means several prompts to the server)
+	for p: Variant in prompt:
+		if p is String and not one.is_empty() and one[-1] is String:
+			one[-1] += p
+		else:
+			one.append(p)
+	var body := {"prompt": one, "id_slot": slot, "cache_prompt": true, "stream": true, "return_tokens": true, "n_predict": tokens, "stop": ["<|im_end|>"]}
+	if grammar != "":
+		body.grammar = grammar
+	body.merge(sampling)
 	var http := HTTPClient.new()
 	if http.connect_to_host("127.0.0.1", int(config.port)) != OK:
-		return ""
+		return {}
 	var t0 := Time.get_ticks_msec()
-	var text := ""
-	var pending := PackedByteArray()  # bytes after the last full line (a UTF-8 letter may be split between chunks)
+	var out := {"text": "", "tokens": [], "used": 0, "ms": {}}
+	var pending := PackedByteArray()
 	var sent := false
 	while Time.get_ticks_msec() - t0 < 60000:
 		http.poll()
 		var st := http.get_status()
-		if cancel.is_valid() and cancel.call():
-			break
 		if st == HTTPClient.STATUS_CONNECTED and not sent:
-			if http.request(HTTPClient.METHOD_POST, "/v1/chat/completions", ["Content-Type: application/json"], JSON.stringify(body)) != OK:
-				break
+			if http.request(HTTPClient.METHOD_POST, "/completion", ["Content-Type: application/json"], JSON.stringify(body)) != OK:
+				return {}
 			sent = true
 			continue
 		if st == HTTPClient.STATUS_BODY:
 			var chunk := http.read_response_body_chunk()
-			if not chunk.is_empty():
+			while not chunk.is_empty():
 				pending.append_array(chunk)
-				var cut := pending.rfind(10)  # newline
-				if cut >= 0:
-					var grew := false
-					for line: String in pending.slice(0, cut).get_string_from_utf8().split("\n"):
-						if not line.begins_with("data: ") or line == "data: [DONE]":
-							continue
-						var j: Variant = JSON.parse_string(line.substr(6))
-						if j is Dictionary and not (j.get("choices", []) as Array).is_empty():
-							var piece: Variant = j.choices[0].get("delta", {}).get("content", "")
-							if piece is String and piece != "":
-								text += piece
-								grew = true
-					pending = pending.slice(cut + 1)
-					if grew and on_text.is_valid():
-						on_text.call(text)
-				continue
+				http.poll()
+				chunk = http.read_response_body_chunk() if http.get_status() == HTTPClient.STATUS_BODY else PackedByteArray()
+			var cut := pending.rfind(10)
+			if cut >= 0:
+				var grew := false
+				for line: String in pending.slice(0, cut).get_string_from_utf8().split("\n"):
+					var j: Variant = JSON.parse_string(line.substr(6)) if line.begins_with("data: ") else null
+					if not j is Dictionary:
+						continue
+					if j.get("content", "") is String and j.get("content", "") != "":
+						out.text += j.content
+						grew = true
+					for t: Variant in j.get("tokens", []) if j.get("tokens") is Array and not j.get("stop", false) else []:
+						if int(t) != _end:  # (the end is ours to write: left in, the model went on as if it were you)
+							out.tokens.append(int(t))
+					if j.get("stop", false):
+						lately = j.get("timings", {})
+						out.ms = j.get("timings", {})
+						out.used = int(j.get("tokens_cached", 0))
+				pending = pending.slice(cut + 1)
+				if grew and on_text.is_valid() and on_text.call(out.text) == false:
+					http.close()
+					return out
+			if http.get_status() == HTTPClient.STATUS_BODY:
+				await get_tree().process_frame
+			continue
 		elif sent and st != HTTPClient.STATUS_REQUESTING:
 			http.close()
-			return text  # done (or the server hung up)
+			return out
 		elif st in [HTTPClient.STATUS_DISCONNECTED, HTTPClient.STATUS_CANT_CONNECT, HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_CANT_RESOLVE]:
 			break
 		await get_tree().process_frame
 	http.close()
-	return ""
+	return {}
+
+
+const KEPT := "user://ai_kept/"  ## what the model had read (llama.cpp slot files): the part of every talk that is the same
+
+## Puts a slot where it had read exactly `text`: from disk in a blink, or by reading it now and keeping it for next time.
+func recall(text: String, slot: int) -> void:
+	if not is_ready():
+		return
+	var name := "%s.bin" % (tier + text + str(config.tiers[tier].model)).md5_text()
+	if FileAccess.file_exists(KEPT + name):
+		var got: Variant = JSON.parse_string(await _request("/slots/%d?action=restore" % slot, HTTPClient.METHOD_POST, JSON.stringify({"filename": name})))
+		if got is Dictionary and int(got.get("n_restored", 0)) > 0:
+			return
+	for old: String in DirAccess.get_files_at(KEPT):  # (one is enough: the rules changed, or the model)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(KEPT + old))
+	await write([text], slot, "", {}, 0)
+	await _request("/slots/%d?action=save" % slot, HTTPClient.METHOD_POST, JSON.stringify({"filename": name}))
 
 
 ## Downloads a tier's model to `<model>.part`, checks it, then renames it to `model` (only a checked file ever has
@@ -192,7 +274,11 @@ func _fetch(spec: Dictionary) -> void:
 		start()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_look_left -= delta
+	if _look_left <= 0.0:
+		_look_left = 150.0
+		_look_again()
 	if _download:  # (Hugging Face's redirect hides the size: get_body_size() stays -1, so use the size we expect)
 		download = "%d%%" % (100 * _download.get_downloaded_bytes() / maxi(1, int(_download.get_meta("bytes"))))
 

@@ -40,3 +40,20 @@ static func number(text: String) -> int:
 static func impressed(traits: Dictionary, level: int, charisma: int, like: float, good_name: bool) -> float:
 	var t := func(k: String) -> float: return float(traits.get(k, 0.5))
 	return clampf(0.04 * level + 0.07 * charisma + clampf(like / 100.0, -0.3, 0.4) + (0.25 if good_name else 0.0) + 0.25 * (t.call("curiosity") - 0.5) - 0.35 * (t.call("greed") - 0.4) - 0.2 * (t.call("cunning") - 0.5), 0.0, 1.0)
+
+
+const WORK := "\\b(any|some|got|have|need|looking for|give me|is there)\\b.{0,24}\\b(jobs?|work)\\b"
+const TRADE := "\\b(let'?s trade|(want|like) to trade|what (do|have) you (sell|got to sell)|show me (your|the) (goods|wares|stock)|(want|like) to buy something)\\b"
+const PROMISE := "\\b(i'?ll|i will|let me|leave it to me|i can)\\b.{0,30}\\b(help|handle|deal with|take care of|beat|fight|stop|sort)\\b"
+
+## Lines so plain that no AI need read them: {choice: index} of what is on offer, or {label} the person has, or {}.
+static func picks(text: String, choices: Array, events: Dictionary) -> Dictionary:
+	text = text.replace("’", "'")
+	for want: Array in [[WORK, "work for me"], [TRADE, "Let's trade"]]:
+		if says(text, want[0]):
+			for i in choices.size():
+				if str(choices[i].text).contains(want[1]):
+					return {"choice": i}
+	if events.has("promise") and says(text, PROMISE) and not text.contains("?") and not says(text, "\\b(won't|not|never)\\b"):
+		return {"label": "promise"}
+	return {}

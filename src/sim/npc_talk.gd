@@ -1,32 +1,10 @@
 extends RefCounted
-## Free-text talk with a character through the local LLM (see src/view/llm.gd).
-## Two small requests per line the player types:
-##   1. label: the LLM may ONLY pick one of the character's allowed events (data/npcs/<id>.json "talk.events")
-##      or "none". The game then writes that event's fixed weights into memory -- the LLM never sets numbers,
-##      and the Utility AI (brain.gd) still makes every decision (spec §2 guardrail).
-##   2. reply: the LLM writes what the character says, fed with its persona, memories and the global rules.
-## Everything here is pure (builds request bodies, checks results) so it is testable without the model.
+## Free-text talk with a character through the local LLM (see src/view/llm.gd): the rules round it. The conversation itself, one growing
+## prompt, is src/sim/talk_thread.gd. The LLM may ONLY pick one of the labels a character has (data "talk.events", the choices on
+## offer, deeds, talk_acts.gd); what a label does is the game's: fixed weights into memory, prices, yes or no (spec §2 guardrail).
+## Everything here is pure, so it is testable without the model. Reflections and quests are requests of their own, below.
 
 const Dialogue := preload("res://src/sim/dialogue.gd")
-
-
-## Request body for step 1. Response = a JSON string like "promise".
-static func label_request(talk: Dictionary, name: String, text: String, before: String = "") -> Dictionary:
-	var system := "Label the player's message to %s. %s\n" % [name, talk.situation]
-	for label: String in talk.events:
-		system += "%s = %s\n" % [label, talk.events[label].means]
-	system += "none = anything else (questions, greetings, small talk, being friendly). If unsure, answer none.\nAnswer with the label only."
-	var messages: Array = [{"role": "system", "content": system}]
-	for plain: String in ["Hi!", "Where do you live?", "Do you have a phone?"]:  # worked examples of none: the tiny model labels anything otherwise
-		messages += _turn(plain, JSON.stringify("none"))
-	for label: String in talk.events:
-		var ex: Variant = talk.events[label].example  # one line, or a few (2026-12-13: one example was too few for "asks_deed")
-		for line: String in (ex if ex is Array else [ex]):
-			messages += _turn(line, JSON.stringify(label))
-	# the line before, so a bare "how about 2000?" in the middle of a deal is still a deal (never in the fixed part: cache)
-	messages.append({"role": "user", "content": ("(Just before, the player said: \"%s\")\n%s" % [before, text]) if before != "" else text})
-	return {"messages": messages, "temperature": 0.0, "max_tokens": 8,
-		"response_format": {"type": "json_schema", "json_schema": {"schema": {"type": "string", "enum": labels(talk)}}}}
 
 
 ## The character's events plus one per conversation choice ("choice_0"...), so the player can say any choice in
@@ -35,10 +13,12 @@ static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
 	var out := talk.duplicate()
 	out.events = talk.events.duplicate()
 	for i in choices.size():
+		if choices[i].get("opens", false):
+			continue  # (a menu of ready-made lines: nobody SAYS "ask about something")
 		if not (choices[i].has("next") or choices[i].has("action") or choices[i].has("remember") or choices[i].has("call")):
 			continue  # "Leave": only ends the talk. The tiny model picked it for any odd line (closing the box); the button stays
 		var said: String = choices[i].text
-		out.events["choice_%d" % i] = {"means": "the player clearly asks for or says this (not just small talk): \"%s\"" % said, "example": said, "remember": {}}
+		out.events["choice_%d_%s" % [i, _slug(said)]] = {"means": "the player clearly asks for or says this (not just small talk): \"%s\"" % said, "example": said, "remember": {}}
 	return out
 
 
@@ -55,35 +35,6 @@ static func with_deeds(talk: Dictionary) -> Dictionary:
 	out.events = talk.events.duplicate()
 	out.events["asks_deed"] = ASKS_DEED
 	return out
-
-
-## Request body: what exactly they were asked. `names` = people nearby (index = position). Response = JSON
-## {"deed": one of DEED_KINDS, "target": one of the names or "nobody", "offer": whole coins}.
-static func deed_request(text: String, names: Array, history: Array = []) -> Dictionary:
-	var system := "The player asks someone to do a deed. Say which deed (follow = come along for a while; crew = join the player's crew and sail with them; attack = beat up or hurt; rob = take their money by force; steal = quietly take something of theirs; threaten = scare them; apologise = tell them you are sorry; sail = take your cargo to another island and sell it; kill = kill; praise = speak well of the player to someone; fetch = bring someone to the player; betray = leave the faction they serve), who it is aimed at (one of: %s; or nobody) and how many coins the player offers now (0 if none). If the player only names a new price (\"how about 2000?\"), it is the same deed as before at the new price." % ", ".join(names.map(func(n: String) -> String: return "\"%s\"" % n))
-	var messages: Array = [{"role": "system", "content": system}]
-	messages += _turn("Come with me, I'll pay 50.", JSON.stringify({"deed": "follow", "target": "nobody", "offer": 50}))
-	# (2026-12-13) the talk so far: "Okay, how about 2000?" means nothing alone; it was read as "come along" after "rob him"
-	var before := ""
-	for pair: Array in history.slice(-2):
-		before += "Player: %s\nThem: %s\n" % [pair[0], pair[1]]
-	messages.append({"role": "user", "content": ("Earlier:\n%sNow the player says: %s" % [before, text]) if before != "" else text})
-	return {"messages": messages, "temperature": 0.0, "max_tokens": 40, "response_format": {"type": "json_schema", "json_schema": {"schema": {
-		"type": "object", "required": ["deed", "target", "offer"], "properties": {
-			"deed": {"type": "string", "enum": DEED_KINDS}, "target": {"type": "string", "enum": names + ["nobody"]},
-			"offer": {"type": "integer", "minimum": 0}}}}}}
-
-
-## Safe reading of the answer: {deed, target (index into names or -1), offer}. Anything odd = {} (trust boundary).
-static func parse_deed(raw: String, names: Array) -> Dictionary:
-	var json := JSON.new()
-	if json.parse(raw) != OK or not json.data is Dictionary:
-		return {}
-	var d: Dictionary = json.data
-	if not str(d.get("deed", "")) in DEED_KINDS:
-		return {}
-	var offer := float(d.get("offer", 0)) if (d.get("offer", 0) is float or d.get("offer", 0) is int) else 0.0
-	return {"deed": str(d.deed), "target": names.find(str(d.get("target", ""))), "offer": maxf(offer, 0.0)}
 
 
 ## Q1 (2026-12-14): a person's quest, made by the AI. The game gives the real problem (`want`, from asks.gd) and
@@ -111,21 +62,22 @@ static func parse_quest(raw: String) -> Dictionary:
 	return json.data
 
 
+## "Got any work for me?" -> "got_any_work": a label that says what it is is picked right far more often than a number.
+static func _slug(said: String) -> String:
+	var words: Array = []
+	for w: String in said.to_lower().get_slice("(", 0).split(" ", false).slice(0, 4):
+		var clean := ""
+		for ch: String in w:
+			clean += ch if ch >= "a" and ch <= "z" else ""
+		if clean != "":
+			words.append(clean)
+	return "_".join(words)
+
+
 ## Which choice a label stands for, or -1.
 static func choice_index(label: String) -> int:
-	return int(label.trim_prefix("choice_")) if label.begins_with("choice_") and label.trim_prefix("choice_").is_valid_int() else -1
-
-
-static func labels(talk: Dictionary) -> Array:
-	return ["none"] + talk.events.keys()
-
-
-## Turns the raw step-1 answer into a safe label. Anything unexpected becomes "none" (trust boundary).
-static func parse_label(talk: Dictionary, raw: String) -> String:
-	var json := JSON.new()
-	if json.parse(raw) != OK:
-		return "none"
-	return json.data if json.data is String and json.data in labels(talk) else "none"
+	var n := label.trim_prefix("choice_").get_slice("_", 0)
+	return int(n) if label.begins_with("choice_") and n.is_valid_int() else -1
 
 
 ## Writes the event's fixed weights into memory, once per event. Returns what was remembered ({} = nothing).
@@ -140,36 +92,6 @@ static func apply(talk: Dictionary, label: String, memory: RefCounted) -> Dictio
 			remember[event] = talk.events[label].remember[event]
 	Dialogue.choose({"remember": remember}, memory)
 	return remember
-
-
-## Request body for step 2. history = [[player_line, reply], ...], oldest first.
-## day: what their simulated day was like (src/sim/living.gd day_text), so what they say matches the sim.
-## outcome: what the game decided just now (e.g. "You agreed to join the player's crew."), so the reply matches it.
-## known: what they always know about themselves (their street, why they came): sent with every line.
-static func reply_request(talk: Dictionary, name: String, memory: RefCounted, config: Dictionary,
-		history: Array, text: String, label: String, day: String = "", outcome: String = "", known: String = "", language: String = "English") -> Dictionary:
-	# Fixed parts first, changing parts (memory) only in the LAST message: the server can then reuse its
-	# cached copy of everything before it (this model can't reuse a cache that changes in the middle).
-	var system := "You are %s, %s\n%s\nRules: %s" % [name, talk.persona, talk.situation, config.rules]
-	var now := "Your memories of the player: " + memory_lines(memory, config.memory_text)
-	if known.strip_edges() != "":
-		now = known.strip_edges() + " " + now
-	if day != "" and label == "asks_news":  # only when asked: otherwise the tiny model drags it into everything
-		now = "Your own day (things that happened to YOU, not said by the player): %s %s" % [day.trim_prefix("Earlier today you: "), now]
-	if talk.events.has(label):
-		now += " What the player just did: %s." % talk.events[label].means
-	if outcome != "":
-		now += " " + outcome
-	var messages: Array = [{"role": "system", "content": system}]
-	for pair: Array in history.slice(-int(config.history_turns)):
-		messages += _turn(pair[0], pair[1])
-	if not history.is_empty():  # tiny models love to repeat themselves: name the line to avoid
-		now += " You last said: \"%s\" Say something different this time." % history[-1][1]
-	now += " Answer in %s." % language  # the game's language, not the player's: a Portuguese line made every later reply Portuguese
-	messages.append({"role": "user", "content": "[%s]\n%s" % [now, text]})
-	var body := {"messages": messages, "max_tokens": int(config.reply_tokens)}
-	body.merge(config.get("sampling", {"temperature": 0.7}))  # data/llm/config.json: tune without code
-	return body
 
 
 ## Memories about the player as plain sentences, plus one clear feeling (tiny models need it spelled out).

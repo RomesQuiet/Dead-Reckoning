@@ -116,6 +116,9 @@ static func ask_menu(box: Node, npc: Node) -> void:
 		{"text": "Where can I trade?", "call": _where.bind(box, npc, "trader")},
 		{"text": "Anything worth seeing round here?", "call": _sights.bind(box, npc)},
 		{"text": "What happened here lately?", "call": _happened.bind(box, npc)},
+		{"text": "Show me the way...", "call": _ways.bind(box, npc)},
+		{"text": "Heard any rumours?", "call": _act.bind(box, npc, "asks_rumour", "")},
+		{"text": "Teach me to fight.", "call": _act.bind(box, npc, "asks_lesson", "")},
 		{"text": "Where's the dock?", "call": _where.bind(box, npc, "dock")},
 		{"text": "What do they say about me?", "call": _about_me.bind(box, npc)},
 		{"text": "Never mind.", "call": box.close}], npc)
@@ -129,9 +132,28 @@ static func say_menu(box: Node, npc: Node) -> void:
 	var food: String = Trade.any_food(errands.items, npc.get_tree().get_first_node_in_group("player").bag)
 	if food != "":
 		choices.append({"text": "Give them food.", "call": _gift.bind(box, npc, food)})
+	choices.append({"text": "Tell them a joke.", "call": _joke.bind(box, npc)})
+	if npc.get_tree().get_first_node_in_group("player").coins >= 50:
+		choices.append({"text": "Give them 50 coins.", "call": _act.bind(box, npc, "gives", "50")})
 	choices.append({"text": "Ask them to do something.", "call": load("res://src/view/deeds.gd").menu.bind(box, npc)})  # (load: deeds.gd preloads this file)
 	choices.append({"text": "Never mind.", "call": box.close})
 	box.menu("", choices, npc)
+
+
+static func _act(box: Node, npc: Node, label: String, text: String) -> void:
+	_answer(box, npc, str(load("res://src/view/talk_acts.gd").act(npc, label, text).line))
+
+
+static func _ways(box: Node, npc: Node) -> void:
+	var choices: Array = [["The dock.", "dock"], ["The shipyard.", "shipyard"], ["The notice board.", "board"], ["A trader.", "trader"], ["The Marines.", "marines"], ["Somewhere worth seeing.", "sight"]].map(func(w: Array) -> Dictionary:
+		return {"text": w[0], "call": _act.bind(box, npc, "asks_way", w[1])})
+	choices.append({"text": "Never mind.", "call": box.close})
+	box.menu(_t("Where to?"), choices, npc)
+
+
+static func _joke(box: Node, npc: Node) -> void:
+	load("res://src/view/talk_acts.gd").feel(npc, "jokes")
+	_answer(box, npc, line(npc, "act_joke" if Traits.of(npc.traits, "humor") >= 0.4 else "act_joke_flat"))
 
 
 static func _answer(box: Node, npc: Node, text: String) -> void:

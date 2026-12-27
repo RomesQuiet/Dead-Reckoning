@@ -59,8 +59,6 @@ func run() -> void:
 
 	# --- the AI only extracts what was asked ---
 	var names := ["Rook", "Tess"]
-	check(NpcTalk.parse_deed("{\"deed\": \"kill\", \"target\": \"Tess\", \"offer\": 300}", names) == {"deed": "kill", "target": 1, "offer": 300.0}, "the AI's answer is read safely")
-	check(NpcTalk.parse_deed("{\"deed\": \"burn the town\", \"target\": \"Tess\", \"offer\": 3}", names).is_empty(), "an unknown deed is ignored")
 	check(NpcTalk.with_deeds({"events": {}}).events.has("asks_deed"), "anyone can be asked for a deed in your own words")
 
 	# --- a yes is carried out ---

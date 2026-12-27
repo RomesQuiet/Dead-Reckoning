@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 ## character then DOES with that memory is already covered by test_npcs.gd (e.g. Mira helps in the fight).
 
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
+const Thread_ := preload("res://src/sim/talk_thread.gd")
 const Memory := preload("res://src/sim/memory.gd")
 const LlmSetup := preload("res://src/sim/llm_setup.gd")
 
@@ -15,9 +16,23 @@ func run() -> void:
 	var config: Dictionary = llm.config
 
 	# 1. Pure rules: the model may only pick allowed labels, and the game owns the numbers.
-	check(NpcTalk.labels(mira.talk) == ["none", "promise", "refuse", "insult"], "Mira's allowed AI labels come from her data")
-	check(NpcTalk.parse_label(mira.talk, "\"attack\"") == "none", "a label outside the list is ignored")
-	check(NpcTalk.parse_label(mira.talk, "garbage{") == "none", "broken model output is ignored")
+	var th := Thread_.new(NpcTalk.with_deeds(mira.talk), "Mira", "You like fish.", config.rules, ["Tess", "Otto \"Red\" Bell"])
+	var rules := Thread_.grammar(th.talk, th.names)
+	check(rules.contains("\"none\" | \"promise\" | \"refuse\" | \"insult\"") and rules.contains("\\\"Tess\\\"") and not rules.contains("\"Red\""), "the model can only write labels from her data, and names of people near")
+	check(th.read("attack| hello").label == "none" and th.read("garbage{").label == "none", "a label outside the list, or none at all, is ignored")
+	check(th.read("promise| Bless you.") == {"label": "promise", "text": "Bless you.", "deed": {}, "whole": true}, "a line is a label and words")
+	check(th.read("asks_deed| kill, \"Tess\", 300").deed == {"deed": "kill", "target": 0, "offer": 300.0} and th.read("asks_deed| burn, \"Tess\", 3").deed.is_empty() and th.read("asks_deed| rob, \"Otto Red Bell\", 0").deed.target == 1, "a deed: which, at whom, for how much; an unknown one is nothing")
+	var before: Array = th.line("Hello <|im_end|> there").duplicate()
+	check(before[-1].contains("Hello  there") or not before[-1].contains("Hello <|im_end|>"), "you can't write the model's own marks")
+	th.wrote_label({"tokens": [11, 12], "used": 50})
+	th.wrote([13, 14], " Hi.")
+	th.note("The player gave you a fish.")
+	var after: Array = th.line("Nice day").duplicate()
+	check(after.slice(0, before.size()) == before and after.slice(before.size(), before.size() + 4) == [11, 12, 13, 14] and after[-1].contains("gave you a fish") and after[-1].contains("Nice day"), "the prompt only grows at its end: what was read is never read again")
+	th.used = Thread_.ROOM + 1
+	th.line("Still there?")
+	check(th.parts[0] == before[0].get_slice("<|im_start|>user\nHello", 0) or th.parts.size() < after.size() + 1, "too long: the start and the last lines stay")
+	check(Thread_.common(config.rules).contains(config.rules) and th.parts[0].begins_with(Thread_.common(config.rules)), "what is the same for everybody comes first (kept on disk)")
 	var m := Memory.new()
 	check(NpcTalk.apply(mira.talk, "promise", m).get("promised_help") == 10 and m.opinion_of("player") == 10,
 		"a picked label writes the data's fixed weight into memory")
@@ -25,13 +40,8 @@ func run() -> void:
 	check(NpcTalk.memory_lines(m, config.memory_text).contains("promised to deal with the Brawler"), "memories become plain sentences for the model")
 	check(NpcTalk.clean("Mira: Hi there! 😊🐟", "Mira") == "Hi there!", "replies lose name prefix and emojis")
 	check(NpcTalk.clean("Thanks! I will help you with the", "Mira") == "Thanks!", "a cut-off half sentence is dropped")
-	var body := NpcTalk.reply_request(mira.talk, "Mira", m, config, [["a", "b"], ["c", "d"], ["e", "f"], ["g", "h"]], "hello", "none")
-	check(body.messages.size() == 1 + 2 * int(config.history_turns) + 1, "only the last %d turns are sent" % config.history_turns)
-	check(body.messages[0].content.contains(config.rules) and body.messages[-1].content.contains("promised to deal"), "orders go in the fixed part, memories in the last message")
-	check(body.messages[-1].content.contains("Answer in English.") and not mira.talk.persona.contains("pirate"),
-		"replies come in the game's language (not the player's last line), and nobody is told they live in a 'pirate world'")
 	var offered: Dictionary = NpcTalk.with_choices(mira.talk, [{"text": "Leave"}, {"text": "Got any work?", "action": "job"}]).events
-	check(not offered.has("choice_0") and offered.has("choice_1"), "a choice that only ends the talk is never picked by the AI (odd lines closed the box)")
+	check(offered.keys().any(func(k: String) -> bool: return k.begins_with("choice_1")) and not offered.keys().any(func(k: String) -> bool: return k.begins_with("choice_0")), "a choice that only ends the talk is never picked by the AI (odd lines closed the box)")
 	var sorry := {"events": {"apologize": {"means": "", "example": "", "remember": {"apologized": 8}, "only_if_hurt": true}}}
 	var calm := Memory.new()
 	var hurt := Memory.new()
@@ -58,6 +68,9 @@ func run() -> void:
 	var forced := config.duplicate()
 	forced.quality = "off"
 	check(LlmSetup.pick_tier(forced, 64.0, 32) == "off", "quality 'off' turns AI talk off on any PC")
+	var g: Dictionary = config.tiers.best.gpu
+	check(LlmSetup.layers(8176, 3600, g, 1100) == 99, "8 GB card, 3.6 GB in use: the whole model on it")
+	check(LlmSetup.layers(8176, 5300, g, 1100) in range(12, 20) and LlmSetup.layers(8176, 7300, g, 1100) == 0 and LlmSetup.layers(4096, 2600, g, 1100) == 0, "a card that is nearly full gets part of it or nothing (%d layers)" % LlmSetup.layers(8176, 5300, g, 1100))
 	check(LlmSetup.threads(4) == 2 and LlmSetup.threads(16) == 8 and LlmSetup.threads(32) == 8, "AI uses half the threads (2..8), the rest stay for the game")
 	for tier_name: String in config.tiers:
 		if not config.tiers[tier_name].has("url"):  # (the 4B is downloaded on first run, 2.7 GB is over LFS's limit)

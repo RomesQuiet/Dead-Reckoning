@@ -10,7 +10,7 @@ extends Node
 
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const LIGHT_RANGE := 60.0  ## "light" = characters within this distance of the player (≈ same island)
-const SLOT := 2  ## AI server slot for reflections (0 = talk labels, 1 = replies)
+const SLOT := 0  ## AI server slot for reflections (0 = talk labels, 1 = replies)
 
 var queue: Array[Node] = []
 var _running := false

@@ -19,5 +19,15 @@ static func pick_tier(config: Dictionary, ram_gb: float, logical_cores: int) -> 
 	return "high"
 
 
+## Model layers that fit on the graphics card: total and used in MB (used by everything: the game, the desktop, other programs),
+## gpu = {full, base, layer} MB of this model, reserve = what the game may still need. 99 = all of it, 0 = none.
+static func layers(total: int, used: int, gpu: Dictionary, reserve: int) -> int:
+	var spare := total - used - reserve
+	if spare >= int(gpu.full):
+		return 99
+	var n := int(float(spare - int(gpu.base)) / float(gpu.layer))
+	return n if n >= 4 else 0
+
+
 static func threads(logical_cores: int) -> int:
 	return clampi(logical_cores / 2, 2, 8)

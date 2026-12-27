@@ -1003,5 +1003,58 @@
 		{"t": "How much was in it?", "temper": "greedy"},
 		{"t": "Did anybody see a face?", "temper": "curious"},
 		{"t": "Every coin finds a thief in the end.", "temper": "grim"}
+	],
+	"act_lead": [
+		"{place}? Come on, I'm going that way.",
+		"I'll show you. Keep up.",
+		"Follow me. It isn't far to {place}.",
+		{"t": "Better I take you than you ask the wrong person.", "temper": "calm"},
+		{"t": "With me! I know a shorter way.", "temper": "joker"},
+		{"t": "Of course, dear. This way.", "temper": "kind"}
+	],
+	"act_point": [
+		"{place}: {where}. You'll find it.",
+		"I've no time to walk you there. {where}.",
+		"{where}. You can't miss {place}.",
+		{"t": "Do I look like a guide? {where}.", "temper": "proud"},
+		{"t": "{where}. For a coin I'd have carried you.", "temper": "greedy"}
+	],
+	"act_there": [
+		"Here we are: {place}.",
+		"There. {place}, as promised.",
+		"That's it. Mind yourself."
+	],
+	"act_come": [
+		"This way!",
+		"Are you coming?",
+		"Over here!",
+		"Keep up, will you?"
+	],
+	"act_rumour": [
+		"You didn't hear it from me: {place}, about {far} metres {dir}.",
+		"Go and look at {place}. {dir}, some {far} metres. That's all I'll say.",
+		"They say there's something about {place}. {far} metres {dir} of here."
+	],
+	"act_lesson": [
+		"Feet apart. No. Again... Better. That's {style} for you.",
+		"Don't look at my hands, look at my shoulder. There! You felt that one.",
+		"Slowly first. Fast comes by itself. Good. That will keep you alive a while longer."
+	],
+	"act_coins": [
+		"{n} coins? For me? ...Thank you.",
+		"I don't know what to say. Thank you.",
+		"{n}? You're a strange one. Thank you.",
+		{"t": "I don't take charity. ...Well. This once.", "temper": "proud"},
+		{"t": "Ha! Do that again any time you like.", "temper": "greedy"}
+	],
+	"act_joke": [
+		"Ha! That's terrible. Tell me another.",
+		"Hah! I'm stealing that one.",
+		"Ha ha! Oh, that's bad."
+	],
+	"act_joke_flat": [
+		"...Was that it?",
+		"I don't get it.",
+		"Hm."
 	]
 }

@@ -439,7 +439,7 @@ func _ask(npc: Node) -> void:
 	var line: String = tr(problem.text)
 	if Llm.is_ready():  # Q1: the person makes the quest (terms + words); the game keeps the motive and the pay
 		_box().menu("%s:  ..." % npc.display_name, [], npc)
-		var made := NpcTalk.parse_quest(await Llm.chat(NpcTalk.quest_request(npc.real_name, npc.role, problem.text, Asks.allowed(problem)), 0))
+		var made := NpcTalk.parse_quest(await Llm.chat(NpcTalk.quest_request(npc.real_name, npc.role, problem.text, Asks.allowed(problem)), 0))  # (slot 0: the talk's own slot keeps its place)
 		if not made.is_empty():
 			problem.merge(Asks.clean_terms(problem, made), true)
 			var said := NpcTalk.clean(made.line, npc.real_name)

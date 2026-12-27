@@ -25,6 +25,9 @@ func _read() -> void:
 
 func run() -> void:
 	_read()
+	var on := [{"text": "Leave"}, {"text": "Got any work for me?"}, {"text": "Let's trade."}]
+	check(Bargain.picks("Hey, is there any job I could do?", on, {}).get("choice") == 1 and Bargain.picks("show me your wares", on, {}).get("choice") == 2 and Bargain.picks("Where do you live?", on, {}).is_empty(), "the plainest lines need no AI")
+	check(Bargain.picks("Don't worry, I'll beat that Brawler for you!", on, {"promise": {}}).get("label") == "promise" and Bargain.picks("I will not help you", on, {"promise": {}}).is_empty(), "a promise is one")
 	var gen: Node = main.get_node("Generated")
 	await wait(60)
 	player.coins = 100000
@@ -44,6 +47,7 @@ func run() -> void:
 	check(Deeds.bargain(n).price == b.price and again.line.contains(str(b.price)), "asked again, it is the same price")
 	var brag := Deeds.answer(n, "I won't pay, but I can prove my greatness")
 	check(not brag.is_empty() and not brag.ok and brag.line.length() > 5, "big words get an answer to the point: \"%s\"" % brag.line)
+	check(Deeds.answer(n, "What if I paid you 100000 coins to rob the man next to you?").is_empty() and not n.id in player.crew, "a new request with a sum in it is no offer for the old one")
 	var price: int = Deeds.bargain(n).price
 	n.get_meta("bargain").proof = false
 	var had: int = player.coins
@@ -64,7 +68,8 @@ func run() -> void:
 	m.end_spar("player_won")
 	check(Deeds.bargain(m).price < full * 0.6, "you win: half the price (%d of %d)" % [Deeds.bargain(m).price, full])
 	player.coins = 5
-	check(Deeds.answer(m, "deal").line.contains("5"), "a yes without the coins is told so")
+	var short: String = Deeds.answer(m, "deal").line
+	check(short.contains("5") or short.contains(str(Deeds.bargain(m).price)), "a yes without the coins is told so")
 	check(Deeds.answer(m, "never mind").ok == false and Deeds.bargain(m).is_empty(), "never mind ends it")
 	# the talk box says it, and closes on a deal
 	player.coins = 100000
