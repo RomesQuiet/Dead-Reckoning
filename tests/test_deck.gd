@@ -27,7 +27,11 @@ func run() -> void:
 	check(boat.global_position.distance_to(was) > speed * 0.5, "she runs on as she was (%.1f m)" % boat.global_position.distance_to(was))
 	for k in 40:
 		player.position = boat.deck.clamp_to_deck(player.position + Vector3(5, 0, 5))
-	check(absf(player.position.x) <= boat.deck.half_beam and player.position.z <= boat.deck.helm.z + 0.31, "the rails keep you aboard")
+	check(absf(player.position.x) <= boat.deck.half_beam and absf(player.position.z) <= boat.deck.half_length, "the rails keep you aboard")
+	var post: Array = boat.deck._things[1]
+	var there: Vector3 = boat.deck.clamp_to_deck(Vector3(post[0], 0, post[1]))
+	check(Vector2(there.x - post[0], there.z - post[1]).length() > float(post[2]) + 0.17, "you walk round the mast and the guns, not through them")
+	check(boat.touch != null and boat.touch.collision_layer == 4 and boat.collision_layer == 64, "others touch her real shape")
 	check(not player.order_broadside(), "with no crew an order from the helm fires nothing")
 	var gun: Dictionary = boat.deck.guns[0]
 	player.position = boat.deck.clamp_to_deck(gun.at + Vector3(0.4, 0, 0))

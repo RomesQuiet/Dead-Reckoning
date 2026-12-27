@@ -1107,6 +1107,12 @@ func _process(delta: float) -> void:
 	_sea(player.global_position, delta)
 	stream_props(Vector2(player.global_position.x, player.global_position.z), 0)
 	FarHouse.tick()
+	if _sea_mat == null and get_parent().has_node("Water"):
+		var sea := get_parent().get_node("Water") as MeshInstance3D
+		_sea_mat = (sea.material_override if sea.material_override else sea.get_active_material(0)) as ShaderMaterial
+	var eye := get_viewport().get_camera_3d()
+	if eye:
+		preload("res://src/view/hull_water.gd").tick(get_tree(), _sea_mat, eye.global_position)
 	_word_left -= delta
 	if _word_left <= 0.0:
 		refresh_known()
@@ -1157,6 +1163,7 @@ func _process(delta: float) -> void:
 	_waking.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(here) < b.global_position.distance_squared_to(here))
 
 
+var _sea_mat: ShaderMaterial = null
 var _check_step := 9  ## how far the half-second round is
 
 

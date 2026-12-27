@@ -46,38 +46,102 @@ func show_arc(shot: Dictionary) -> void:
 			m.global_position = shot.start + shot.velocity * t + Vector3.DOWN * 4.9 * t * t
 
 
-## Rebuilt for the ship the boat now is.
+const STATIONS := 40
+var _rooms: PackedVector2Array = []  ## at each station from bow to stern: half the room on deck, how high it lies
+var _length := 7.0
+var _steps: Array = []  ## the ladders between two decks: [z, way they run (+1 aft), x off the middle, how high, how long]
+var _things: Array = []  ## [x, z, radius] of what stands on deck
+
+
+## Rebuilt for the ship the boat now is: where you may stand is read from the ship you see (2026-12-27: it was a flat rectangle).
 func fit(cls: String, gun_count: int, wheel_at: Vector3) -> void:
-	var length := float(Order.ship(cls).length)
+	const ShipModel := preload("res://src/view/ship_model.gd")
+	_length = float(Order.ship(cls).length)
 	helm = wheel_at
-	half_beam = maxf(2.8, length * 0.25) / 2.0
-	half_length = maxf(length * 0.35, helm.z)
+	half_length = _length * 0.5
+	_rooms = []
+	_steps = []
+	_things = [[helm.x, helm.z - 0.55, 0.16]]
+	var model := ShipModel.model_of(get_parent())
+	if model:
+		var plan: Dictionary = JSON.parse_string(model.get_meta("plan"))
+		for k in STATIONS + 1:
+			var room: Vector2 = ShipModel.Bridge.Room(plan, float(k) / STATIONS)
+			_rooms.append(Vector2(room.x, room.y + model.position.y))
+		var c: Dictionary = ShipModel.CLASSES[model.get_meta("kind")]
+		for one: Array in [[0.2, float(c.fore), 1.0], [0.7, float(c.aft), -1.0]]:
+			if one[1] > 0.05:
+				_steps.append([(one[0] - 0.5) * _length, one[2], _room_at((one[0] - 0.5) * _length + one[2] * 0.4).x * 0.74, one[1], one[1] * 1.25])
+		for s: Vector4 in model.get_meta("solids", []):
+			_things.append([s.x, s.z, s.w])
+		for mast: Array in model.get_meta("masts", []):
+			_things.append([mast[0].x, mast[0].z, ShipModel.mast_radius(model)])
+	else:
+		for k in STATIONS + 1:
+			_rooms.append(Vector2(1.4, helm.y))
+	half_beam = 0.0
+	for r: Vector2 in _rooms:
+		half_beam = maxf(half_beam, r.x)
 	for g: Dictionary in guns:
 		g.node.queue_free()
 	guns = []
 	var per_side := clampi(gun_count / 2, 1, GUNS_SHOWN)
 	for side: float in [-1.0, 1.0]:
 		for k in per_side:
-			var z := lerpf(-half_length * 0.65, half_length * 0.25, (k + 0.5) / per_side)
-			var at := Vector3(side * (half_beam - 0.45), helm.y, z)
+			var z := lerpf(-_length * 0.23, _length * 0.09, (k + 0.5) / per_side)
+			var room := _room_at(z)
+			var at := Vector3(side * (room.x - 0.5), room.y, z)
+			_things.append([at.x, at.z, 0.18 if _length < 12.0 else 0.36])  # (on a launch you squeeze past them)
 			guns.append({"at": at, "side": side, "left": 0.0, "node": _cannon(at, side)})
 	for n: Node3D in _gunners:
 		n.queue_free()
 	_gunners = []
 
 
-## Where you may stand: the deck, kept off the rails, and round what stands on it (hatches, capstan, masts).
+func _room_at(z: float) -> Vector2:
+	var k := clampf((z / _length + 0.5) * STATIONS, 0.0, STATIONS - 0.001)
+	return _rooms[int(k)].lerp(_rooms[int(k) + 1], k - int(k)) if absf(_rooms[int(k)].y - _rooms[int(k) + 1].y) < 0.25 else _rooms[roundi(k)]
+
+
+## How high the planks lie there: the deck, or a rung of the ladder between two of them.
+func height(x: float, z: float) -> float:
+	var y := _room_at(z).y
+	for s: Array in _steps:
+		var along: float = (z - float(s[0])) * float(s[1])
+		if along > -0.05 and along < float(s[4]) and absf(absf(x) - float(s[2])) < 0.5:
+			y = maxf(y, _room_at(float(s[0]) + float(s[1]) * 0.3).y + float(s[3]) * (1.0 - along / float(s[4])))
+	return y
+
+
+## One step over the deck: where you come to stand if you want to go from `from` to `to`. A deck higher than your knee needs its
+## ladder; from a higher one you can drop down.
+func walk(from: Vector3, to: Vector3) -> Vector3:
+	var now := height(from.x, from.z)
+	for way: Vector3 in [to, Vector3(to.x, to.y, from.z), Vector3(from.x, to.y, to.z)]:
+		var out := clamp_to_deck(way)
+		if out.y - now < 0.5:
+			return out
+	return clamp_to_deck(from)
+
+
+## Where you may stand: the deck, kept off the rails, and round what stands on it (hatches, capstan, masts, guns, the wheel).
 func clamp_to_deck(p: Vector3) -> Vector3:
-	var out := Vector3(clampf(p.x, -(half_beam - 0.35), half_beam - 0.35), helm.y, clampf(p.z, -half_length, helm.z + 0.3))
-	var model := preload("res://src/view/ship_model.gd").model_of(get_parent())
-	for s: Vector4 in model.get_meta("solids", []) if model else []:
-		var off := Vector2(out.x - s.x, out.z - s.z)
-		var r := s.w + 0.22
-		if off.length() < r:
-			off = off.normalized() * r if off.length() > 0.01 else Vector2(r, 0.0)
-			out.x = clampf(s.x + off.x, -(half_beam - 0.35), half_beam - 0.35)
-			out.z = s.z + off.y
+	var out := _on_planks(p)
+	for turn in 2:  # (pushed off one thing you may touch the next)
+		for s: Array in _things:
+			var off := Vector2(out.x - s[0], out.z - s[1])
+			var r: float = s[2] + (0.2 if _length < 12.0 else 0.24)
+			if off.length() < r:
+				off = off.normalized() * r if off.length() > 0.01 else Vector2(0.0, r)
+				out = _on_planks(Vector3(s[0] + off.x, 0.0, s[1] + off.y))
+	out.y = height(out.x, out.z)
 	return out
+
+
+func _on_planks(p: Vector3) -> Vector3:
+	var z := clampf(p.z, -_length * 0.42, _length * 0.465)
+	var side := maxf(_room_at(z).x - 0.3, 0.0)
+	return Vector3(clampf(p.x, -side, side), p.y, z)
 
 
 func near_helm(p: Vector3) -> bool:

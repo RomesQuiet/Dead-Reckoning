@@ -614,3 +614,76 @@ func _night() -> void:
 	await go(m, true, 5.0, 26.0)
 	await look(150, 6, 2.5)
 	await secs(1.0)
+
+
+## the sailing lesson, by somebody who knows nothing: it does what the big line says, and nothing else
+func _lesson() -> void:
+	var m: Node3D = gen.get_node("StartMentor")
+	m.talked()
+	m.memory.remember("defeated_start_brute", "player", 5.0)
+	var d: Node3D = get_nodes_in_group("dock")[0]
+	var a := flat(d.get_meta("from"))
+	var b := flat(d.get_meta("to"))
+	var world := root.get_node("World")
+	world.wind_locked = true
+	world.wind = ((b - a).normalized() + (b - a).normalized().orthogonal() * 0.5).normalized() * 0.8
+	Waves.locked_state = 1.0
+	player.global_position = boat.global_position + Vector3.UP
+	m.global_position = player.global_position + Vector3(1, 0, 1)
+	await secs(3.0)
+	await tap("E")
+	await secs(1.0)
+	roll("lesson")
+	var guide: Node = root.get_node("Errands").guide
+	var was := ""
+	for k in int(75.0 * FPS):
+		var step: String = player.guide.get("lesson", "")
+		if step != was:
+			print("STEP ", step, " after ", snappedf(k / float(FPS), 0.1), " s")
+			was = step
+		if step == "home":
+			break
+		var c: Dictionary = guide.cue()
+		var says: String = c.get("text", "")
+		if k % 120 == 0:
+			var f: Dictionary = guide.facts(player)
+			print("DOES ", step, " angle ", roundi(f.angle), " speed ", snappedf(f.speed, 0.1), " trim ", snappedf(f.trim, 0.01), "/", snappedf(f.best, 0.01), " at ", boat.global_position.round(), " says ", says)
+		press("W", not says.contains("backwards"))
+		press("S", says.contains("backwards"))
+		press("A", says.contains("turn left"))
+		press("D", says.contains("turn right"))
+		press("X", says.contains("pull the sail in"))
+		press("Z", says.contains("let the sail out"))
+		aim(player.global_position - boat.global_basis.z * 30.0, -0.2, 0.05)
+		await process_frame
+	let_go()
+	await secs(3.0)
+
+
+## leaving the wheel at sea and walking the deck: along the rail, round the mast, up to the guns
+func _deck() -> void:
+	player.guide.sails = true
+	var look_ := OS.get_environment("SHIP")
+	if look_ != "":
+		boat.apply_class(look_, {})
+	player.global_position = boat.global_position + Vector3.UP
+	player._toggle_boat(boat)
+	boat.moored = false
+	boat.global_position = Vector3(9000, boat.global_position.y, 9000)
+	Waves.locked_state = 2.2
+	press("W")
+	await secs(9.0)
+	roll("deck")
+	await secs(3.0)
+	await tap("Space")
+	press("W", false)
+	for way: Array in [["W", 2.5, 0.0], ["D", 1.2, 0.0], ["W", 1.5, 0.0], ["S", 3.0, 0.0], ["A", 2.0, 0.0], ["W", 3.5, 25.0], ["S", 2.0, 0.0]]:
+		if way[2] != 0.0:
+			await look(way[2], 0.0, 0.6)
+		press(way[0])
+		await secs(way[1])
+		press(way[0], false)
+		await secs(0.2)
+		print("AT ", player.position.snapped(Vector3.ONE * 0.01), " planks ", snappedf(boat.deck.height(player.position.x, player.position.z), 0.01))
+	await look(140, -14, 2.0)
+	await secs(1.0)

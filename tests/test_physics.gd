@@ -64,7 +64,7 @@ func run() -> void:
 		if peak > 2.0:
 			low = minf(low, boat._speed)
 	var bz := boat.global_position.z
-	check(bz > -33.8 and bz < -33.0, "boat stops at the shore (z=%.2f)" % bz)
+	check(bz > -33.8 and bz < -32.9, "boat stops at the shore (z=%.2f)" % bz)
 	check(low < peak * 0.5, "boat loses speed against land (%.2f, was %.2f)" % [low, peak])
 	Input.action_release("move_forward")
 	player._toggle_boat()
@@ -109,6 +109,7 @@ func run() -> void:
 	# 7. Houses (2026-12-04): every storey is a room. You walk up the stairs (a ramp along the left wall, low end at
 	# the front) to the next storey and stand on its floor; the storeys above you hide. A hill house's door ramp
 	# takes you from the street up to its floor. Built on a slab above the sea, so water plays no part.
+	player._yaw = 0.0  # (she glanced off the shore: you stepped off her looking askew)
 	var ground := StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	col.shape = BoxShape3D.new()

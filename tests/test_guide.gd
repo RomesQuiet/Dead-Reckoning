@@ -28,12 +28,22 @@ func _sail(boat: Node3D, guide: Node, angle: float, side: float) -> String:
 func run() -> void:
 	# 1. The rules of the lesson
 	var f := {"aboard": true, "helm": true, "speed": 6.0, "angle": 90.0, "trim": 0.6, "best": 0.6, "side": 1.0}
-	check(Lesson.doing("beam", f) and Lesson.doing("trim", f) and not Lesson.doing("run", f) and not Lesson.doing("irons", f), "wind on the beam, sail trimmed")
+	check(Lesson.doing("beam", f) and Lesson.doing("trim", f) and Lesson.cue("beam", f).good and Lesson.cue("trim", f).good, "wind on the beam, sail trimmed")
 	f.angle = 130.0
 	f.best = 0.87
-	check(not Lesson.doing("beat", f) and Lesson.help("beat", f).contains("Haul"), "close to the wind with a slack sail is not it, and you are told why (%s)" % Lesson.help("beat", f))
+	check(not Lesson.doing("beat", f) and Lesson.cue("beat", f).text.contains("{trim_in}"), "close to the wind with a slack sail is not it, and you are told why (%s)" % Lesson.cue("beat", f).text)
 	f.trim = 0.85
-	check(Lesson.doing("beat", f) and not Lesson.doing("tack", f, 1.0) and Lesson.doing("tack", f, -1.0), "a tack is the same on the other side")
+	check(Lesson.doing("beat", f) and Lesson.cue("beat", f).good, "beside the red, sail set: that is it")
+	# The big line never lies: turning the way it says brings the bow nearer to where it should be
+	for side: float in [-1.0, 1.0]:
+		for deg: float in [20.0, 175.0]:
+			var wind := Vector2.RIGHT
+			var head := deg_to_rad(deg) * side
+			var fwd := Vector2.from_angle(head)
+			var text: String = Lesson.cue("beam", {"aboard": true, "helm": true, "angle": deg, "side": signf(fwd.cross(wind)), "speed": 5.0}).text
+			var after := Vector2.from_angle(head + (-0.1 if text.contains("left") else 0.1))  # (y points down: left is a smaller angle)
+			var Sail := load("res://src/sim/sailing.gd")
+			check(absf(Sail.wind_angle(after, wind) - 90.0) < absf(Sail.wind_angle(fwd, wind) - 90.0), "wind %d degrees off, side %d: %s" % [deg, side, text])
 
 	var gen: Node = main.get_node("Generated")
 	var errands: Node = root.get_node("Errands")
@@ -74,10 +84,10 @@ func run() -> void:
 	check(m.global_position.distance_to(player.global_position) < 4.0 and m.has_meta("on_ship") and m._model.is_visible_in_tree(), "the teacher stands beside you (%.1f m)" % m.global_position.distance_to(player.global_position))
 	Input.action_press("move_forward")
 	var seen: Array = []
-	for leg: Array in [[90.0, 1.0], [90.0, 1.0], [90.0, 1.0], [20.0, 1.0], [175.0, 1.0], [128.0, 1.0], [128.0, -1.0]]:
+	for leg: Array in [[90.0, 1.0], [90.0, 1.0], [90.0, 1.0], [128.0, 1.0]]:
 		seen.append(await _sail(boat, guide, leg[0], leg[1]))
 	Input.action_release("move_forward")
-	check(seen == ["beam", "trim", "run", "irons", "beat", "tack", "home"], "cast off, beam, trim, run, irons, beat, tack, home (%s)" % ", ".join(seen))
+	check(seen == ["beam", "trim", "beat", "home"], "set off, wind from the side, sail, beside the red, home (%s)" % ", ".join(seen))
 	var dock: Node3D = boat._nearest_dock()
 	var end: Vector3 = dock.get_meta("to")
 	boat.global_position = Vector3(end.x + 4.0, boat.global_position.y, end.z)

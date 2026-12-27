@@ -341,8 +341,8 @@ func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
 		side = (b - a).cross(Vector3.UP).normalized()
 	var along := (b - a).normalized()
 	var yaw := atan2(-along.x, -along.z)
-	if (-boat.global_basis.z).dot(along) < 0.0:
-		yaw += PI  # keep the bow pointing the way it already roughly faced
+	if boat.get("prize") == true and (-boat.global_basis.z).dot(along) < 0.0:
+		yaw += PI  # (a prize is left as she lay; your own boat is turned bow to the open sea, ready to go: 2026-12-27)
 	var hull := maxf(2.8, float(Order.ship(boat.ship_class).length) * 0.25)  # (boat.apply_class's box)
 	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + hull / 2.0 + 0.4), yaw)
 	return on_line + Vector3.UP
@@ -424,7 +424,9 @@ func order_broadside() -> bool:
 func _on_deck(delta: float) -> void:
 	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := Vector3(move.x, 0, move.y).rotated(Vector3.UP, _yaw)
-	position = _boat.deck.clamp_to_deck(position + dir * DECK_SPEED * delta)
+	var foot := position.y
+	position = _boat.deck.walk(position, position + dir * DECK_SPEED * delta)
+	position.y = move_toward(foot, position.y, delta * (4.0 if position.y > foot else 6.0))  # (up a ladder, or a drop to the lower deck)
 	if dir.length() > 0.1:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-turn_speed * delta))
 	if _rig:

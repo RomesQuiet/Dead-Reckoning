@@ -51,8 +51,8 @@ func _process(_delta: float) -> void:
 			if trail.is_empty():
 				_trails.erase(s)
 			continue
-		if trail.size() < 2:
-			continue
+		if trail.size() < 2 or s.global_position.distance_squared_to(from) < 19600.0:
+			continue  # near you the water itself shows her track (water.gdshader hull_wake): flat ribbons lay over the waves as grey sheets
 		for side: float in [-1.0, 1.0]:  # two halves: foam down the middle, nothing at the edges
 			_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 			for p: Array in trail:

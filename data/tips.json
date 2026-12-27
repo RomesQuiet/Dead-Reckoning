@@ -15,7 +15,7 @@
 		"trade": "Prices differ from island to island. Esc > Prices keeps every price you have seen.",
 		"night": "Most people sleep at night, and fewer eyes see you. The Marines keep their watch.",
 		"crew": "Ask somebody to sail with you (press {type_message} and say it). They name a price: answer yes, or haggle.",
-		"sheet": "Your sail flaps: {trim_in} hauls it in, {trim_out} lets it out. The pale field by the wind rose is where it draws.",
+		"sheet": "Your sail is set wrong: {trim_in} pulls it in, {trim_out} lets it out. Put the gold line in the green part next to the wind circle.",
 		"map": "{map} opens the map: click an island to set a course or, once you know it, to travel there.",
 		"points": "You have points to spend: Esc > Character. Each one makes you a little better at something."
 	}

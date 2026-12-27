@@ -99,6 +99,56 @@ vec2 rain_rings(vec2 p) {
 	return s;
 }
 
+// The nearest hulls (src/view/hull_water.gd): the rows of the way into her own space with her place in w; length, half beam, rail, speed.
+uniform int hulls = 0;
+uniform vec4 hull_x[6];
+uniform vec4 hull_y[6];
+uniform vec4 hull_z[6];
+uniform vec4 hull_is[6];
+varying vec3 real;  // where the water is drawn (the crests push it sideways: `at` is where it rests)
+varying float parted;  // foam thrown up by a hull
+
+vec3 in_hull(int k, vec3 p) {
+	vec3 r = p - vec3(hull_x[k].w, hull_y[k].w, hull_z[k].w);
+	return vec3(dot(hull_x[k].xyz, r), dot(hull_y[k].xyz, r), dot(hull_z[k].xyz, r));
+}
+
+// How wide she is, 0..1, at u = 0 the bow .. 1 the stern (Shipwright.Plan).
+float hull_plan(float u) {
+	return u < 0.45 ? max(pow(sin(clamp(u, 0.0, 0.45) / 0.45 * 1.5708), 0.75), 0.03) : 1.0 - 0.36 * pow(max(min(u, 1.0) - 0.55, 0.0) / 0.45, 2.0);
+}
+
+// Her share of that width at height y: she draws in towards the keel (Shipwright.Section).
+float hull_low(float plan, float y, float length_) {
+	float t = -y / (length_ * 0.09 * (0.42 + 0.58 * sqrt(plan)));
+	float fine = 0.30 + 0.70 * pow(plan, 1.6);
+	float w = mix(0.94, 0.70 + 0.24 * fine, clamp(t / 0.14, 0.0, 1.0));
+	w = mix(w, 0.40 + 0.34 * fine, clamp((t - 0.14) / 0.41, 0.0, 1.0));
+	return mix(w, 0.0, clamp((t - 0.55) / 0.40, 0.0, 1.0));
+}
+
+// What her way through the water does to it at p (her own space): x = how high, y = foam.
+vec2 hull_wake(vec3 p, vec4 is) {
+	float u = p.z / is.x + 0.5;
+	float v = abs(is.w);
+	float amp = min(v * v * 0.017, 0.16 + is.x * 0.016);
+	float beyond = max(max(-u, u - 1.0), 0.0) * is.x;
+	float d = length(vec2(max(abs(p.x) - is.y * hull_plan(u), 0.0), beyond));
+	float a = (u - 0.05) / 0.10;
+	float b = (u - 0.48) / 0.24;
+	float c = (u - 1.04) / 0.09;
+	float side = exp(-a * a) - 0.55 * exp(-b * b) + 0.5 * exp(-c * c);
+	float h = side * exp(-d / (0.05 * is.x + 0.35));
+	// the two arms, spreading as she goes
+	float arm = (abs(p.x) - max(u, 0.0) * is.x * 0.30 - 0.1 * is.y) / (0.030 * is.x + 0.16 + max(u, 0.0) * 0.25);
+	float go = step(0.0, u) * exp(-max(u, 0.0) * 1.15);
+	h += 0.75 * exp(-arm * arm) * go;
+	float foam_ = exp(-(arm + 0.4) * (arm + 0.4) * 1.6) * go + exp(-d * 3.2 / (0.4 + 0.02 * is.x)) * (0.35 + 0.65 * exp(-a * a * 0.5)) * step(0.0, u) * step(u, 1.0);
+	float back = p.x / (is.y * (0.55 + max(u - 1.0, 0.0) * 0.35));  // the churned track behind her
+	foam_ += 0.75 * exp(-back * back) * step(0.97, u) * exp(-max(u - 1.0, 0.0) * 0.8);
+	return vec2(h * amp, foam_ * smoothstep(0.8, 4.0, v));
+}
+
 void vertex() {
 	vec3 start = VERTEX;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -108,6 +158,8 @@ void vertex() {
 	lift = 0.0;
 	fold = 1.0;
 	inside = 0.0;
+	real = world;
+	parted = 0.0;
 	lee = lee_at(world.xz);
 	lee.y = clamp(lee.y / lee_was_here, 0.0, 6.0);
 	if (!far_ring) {
@@ -145,10 +197,39 @@ void vertex() {
 		lift = clamp(h / full, -1.0, 1.0) * min(full * 2.0, 1.0);
 		tilt *= fade;
 		at.y += h;
+		parted = 0.0;
+		real = at + vec3(push.x, 0.0, push.y) * fade;
+		for (int k = 0; k < hulls; k++) {
+			vec4 is = hull_is[k];
+			vec3 p = in_hull(k, real);
+			if (abs(p.z) > is.x * 3.2 || abs(p.x) > is.x * 1.2) {
+				continue;
+			}
+			vec2 w = hull_wake(p, is);
+			vec2 g = vec2(hull_wake(p + vec3(0.15, 0.0, 0.0), is).x, hull_wake(p + vec3(0.0, 0.0, 0.15), is).x) - w.x;
+			tilt += (hull_x[k].xz * g.x + hull_z[k].xz * g.y) / 0.15;
+			float lift_ = w.x;
+			parted = max(parted, w.y);
+			// never over her rail: she shoulders a steep one aside
+			float d = max(max(abs(p.x) - is.y, abs(p.z) - is.x * 0.5), 0.0);
+			float over = p.y + lift_ - (is.z - 0.12 - 0.05 * is.z);
+			lift_ -= max(over, 0.0) * (1.0 - smoothstep(0.1, 1.2 + is.y, d));
+			VERTEX.y += lift_;
+			at.y += lift_;
+			real.y += lift_;
+		}
 	}
 }
 
 void fragment() {
+	for (int k = 0; k < hulls; k++) {  // no sea inside a ship
+		vec4 is = hull_is[k];
+		vec3 p = in_hull(k, real);
+		float u = p.z / is.x + 0.5;
+		if (u > 0.012 && u < 0.992 && abs(p.x) < is.y * hull_plan(u) * hull_low(hull_plan(u), p.y, is.x) - 0.03) {
+			discard;
+		}
+	}
 	float dist = length(VERTEX);
 	vec3 eye = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float near = 1.0 - smoothstep(25.0, 140.0, dist);
@@ -203,6 +284,7 @@ void fragment() {
 		float much = here.a * 0.95 / (0.55 + here.a) * 1.02;  // (it fills up, it never closes to a sheet)  // surf, wakes, churn: it drifts with the water
 		float bunch = (1.0 - fold) * 1.5 + small.z * sqrt(steep) * 1.1;
 		much = max(much, smoothstep(0.0, 0.42, bunch - mix(0.42, 0.20, smoothstep(0.5, 1.4, blows))) * smoothstep(0.45, 0.95, blows) * smoothstep(-0.2, 0.4, lift) * 0.95);  // whitecaps start in a fresh breeze
+		much = max(much, min(parted, 1.0) * 0.92);  // thrown aside by a hull
 		much = max(much, (1.0 - smoothstep(0.0, 0.16, depth)) * 0.42);  // where it meets anything
 		float foam = 0.0;
 		float net = 1.0;

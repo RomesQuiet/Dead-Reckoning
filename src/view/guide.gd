@@ -17,7 +17,6 @@ var _sailed := 0.0
 
 var _held := 0.0  ## seconds the step's thing has been going on
 var _wrong := 0.0  ## seconds it hasn't
-var _first_side := 0.0
 var _away := 0.0
 var _aboard: Node3D  ## the teacher, while on your deck
 var _wait := 0.0
@@ -68,7 +67,7 @@ func now() -> Dictionary:
 			return {"title": tr("Your first fight"), "text": _keys(tr("Gold glint: press {block} just as the blow lands, and it is parried. Red glint: get out of the way with {dodge}. {attack} strikes, {heavy} breaks a guard.")), "share": -1.0}
 		return {}
 	if not p.guide.get("sails", false):  # part of the tour: nobody has to ask for it (developer, 2026-12-27)
-		return {"title": tr("Learn to sail"), "text": _keys(tr("Your boat lies at the dock: follow the mark and go aboard ({interact}). The lesson starts by itself, and %s comes along if they are near.")) % who, "share": -1.0}
+		return {"title": tr("Learn to sail"), "text": _keys(tr("Go to your boat at the dock (the gold mark) and press {interact} to get on. A short lesson starts by itself, and %s comes along if they are near.")) % who, "share": -1.0}
 	return _next_goal(p)
 
 
@@ -174,9 +173,32 @@ func _yard(p: Node3D) -> Vector3:
 func _keys(text: String) -> String:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var frame: Variant = hud.get("frame") if hud else null
-	for a: String in ["interact", "move_forward", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "crouch", "aim", "jump", "inventory", "quick_save"]:
+	for a: String in ["interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "crouch", "aim", "jump", "inventory", "quick_save"]:
 		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
 	return text
+
+
+var _moving_at := 0
+var _stuck_till := 0
+
+
+## The big line on the screen while you steer: what to press right now ({} = nothing).
+func cue() -> Dictionary:
+	var p := _player()
+	if p == null or p._boat == null or p._boat.sinking >= 0.0:
+		return {}
+	var f := facts(p)
+	f.wants = Input.is_action_pressed("move_forward")
+	var now_ := Time.get_ticks_msec()
+	if not f.wants or float(f.get("speed", 0.0)) > 0.7:
+		_moving_at = now_
+	if now_ - _moving_at > 2200:  # held down, and going nowhere
+		_stuck_till = now_ + 3500
+		_moving_at = now_
+	f.stuck = now_ < _stuck_till
+	f.crewed = not p.crew.is_empty()
+	var c: Dictionary = Lesson.cue(p.guide.get("lesson", ""), f)
+	return {} if c.is_empty() else {"text": _keys(tr(String(c.text))), "good": c.good}
 
 
 ## The one mark for it in the world and on the map.
@@ -276,7 +298,15 @@ func facts(p: Node3D) -> Dictionary:
 	var wind: Vector2 = get_node("/root/World").wind_at(here)
 	var fwd: Vector2 = b.forward_2d()
 	var angle := Sailing.wind_angle(fwd, wind)
-	return {"aboard": true, "helm": p.at_helm, "speed": absf(b._speed), "angle": angle, "trim": b.trim, "best": Sailing.ideal_trim(angle), "side": signf(fwd.cross(wind)), "moored": b.moored}
+	var clear := 999.0
+	var sea := 0.0
+	var d := _dock()
+	if d:
+		var from := Vector2(d.get_meta("from").x, d.get_meta("from").z)
+		var to := Vector2(d.get_meta("to").x, d.get_meta("to").z)
+		clear = Geometry2D.get_closest_point_to_segment(here, from, to).distance_to(here)
+		sea = rad_to_deg(fwd.angle_to(to - from))
+	return {"clear": clear, "sea": sea, "aboard": true, "helm": p.at_helm, "speed": absf(b._speed), "angle": angle, "trim": b.trim, "best": Sailing.ideal_trim(angle), "side": signf(fwd.cross(wind)), "moored": b.moored}
 
 
 func _teach(p: Node3D, step: String, delta: float) -> void:
@@ -297,7 +327,7 @@ func _teach(p: Node3D, step: String, delta: float) -> void:
 	if p._boat and p._boat.sinking >= 0.0:
 		stop(false)
 		return
-	if Lesson.doing(step, f, _first_side):
+	if Lesson.doing(step, f):
 		_held += delta
 		_wrong = 0.0
 	else:
@@ -311,7 +341,7 @@ func _teach(p: Node3D, step: String, delta: float) -> void:
 				get_node("/root/SaveGame").say(tr(word))
 			elif word != "" and m:
 				m.say_line(tr(word), 4.0)
-	if _held >= float(s.hold) and Lesson.doing(step, f, _first_side):
+	if _held >= float(s.hold) and Lesson.doing(step, f):
 		_next(p, step, f)
 
 
@@ -319,8 +349,6 @@ func _next(p: Node3D, step: String, f: Dictionary) -> void:
 	preload("res://src/view/sfx.gd").ui(get_tree(), "select_001")
 	_held = 0.0
 	_wrong = 0.0
-	if step == "beat":
-		_first_side = float(f.side)
 	var i := Lesson.index(step) + 1
 	if i >= Lesson.STEPS.size():
 		stop(true)
@@ -389,7 +417,7 @@ func stop(done: bool) -> void:
 		m.memory.remember("taught_you", "player", 6.0)
 	for k in 3:
 		p.gain_xp("voyage")
-	QuestWorld.success(get_parent(), tr("You can sail"), tr("Wind on the beam is fastest. Sail out before the wind, in close against it. Zigzag to go upwind."))
+	QuestWorld.success(get_parent(), tr("You can sail"), tr("Wind from the side is fastest. Keep the gold line in the green. Never steer into the red: go around it in zigzags."))
 	_letter(p, m)
 
 

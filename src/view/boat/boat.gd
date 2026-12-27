@@ -57,6 +57,9 @@ var captor: Node3D = null  ## the ship whose prize crew is sailing her
 var souls: Array = []  ## [person, where on her]: still aboard a taken or sinking ship
 var hand: Node3D = null  ## whoever took her helm (developer, 2026-12-13: anyone may)
 const Helm := preload("res://src/sim/helm.gd")
+var _fend := Vector3.ZERO  ## how she is being pushed clear of what she touches (m/s)
+const HULLS := 64  ## collision layer 7: boats against boats
+var touch: StaticBody3D  ## what others can touch of her
 var _helm := Helm.new()
 var _route: PackedVector2Array = []  ## where the hand is taking her
 var _adrift := 0.0  ## seconds she has lain with nobody at her helm
@@ -88,6 +91,23 @@ func _fit_hull() -> void:
 	var m := ShipModel.model_of(self)
 	if m:
 		ShipModel.fit(get_node("CollisionShape3D") as CollisionShape3D, self, -0.3, float(ShipModel.CLASSES[m.get_meta("kind")].rail) * 0.5)
+		# That one has no hollows and stays level: it pushes against docks, rocks and other ships only. What people, balls and
+		# climbers meet is her real shape, which rolls with her (2026-12-27: from outside she was a closed block to half her rail).
+		if touch == null:
+			touch = StaticBody3D.new()
+			touch.name = "Touch"
+			touch.collision_layer = 4
+			touch.collision_mask = 0
+			touch.add_child(CollisionShape3D.new())
+			add_child(touch)
+			collision_layer = HULLS
+			collision_mask |= HULLS
+		(touch.get_child(0) as CollisionShape3D).shape = ShipModel.solid(m)
+		m.solid = touch
+		for other: Node in get_tree().get_nodes_in_group("boat") + [self]:
+			if other.get("touch") != null:
+				add_collision_exception_with(other.touch)
+				(other as PhysicsBody3D).add_collision_exception_with(touch)
 	if _tag:
 		_tag.fit()
 
@@ -228,6 +248,12 @@ func _physics_process(delta: float) -> void:
 		var side := global_basis.x
 		velocity += side * wind.dot(Vector2(side.x, side.z)) * 0.05 * absf(_speed)
 	var carried := Vector3(drift.x, 0.0, drift.y) if driver != null or holding else Vector3.ZERO  # (nobody aboard and not running on: she lies at anchor)
+	if _fend != Vector3.ZERO:  # fended off: she comes away from what she lies against, and her bow with her
+		carried += _fend
+		var fwd := -global_basis.z
+		var along := fwd - _fend.normalized() * fwd.dot(_fend.normalized())
+		if fwd.dot(_fend) < 0.0 and along.length() > 0.05:
+			rotate_y(clampf(fwd.signed_angle_to(along, Vector3.UP), -1.0, 1.0) * 0.6 * delta)
 	velocity += carried  # the current carries the hull (and everyone aboard) along
 	var was_at := global_position
 	move_and_slide()
@@ -245,6 +271,13 @@ func _physics_process(delta: float) -> void:
 		driver.sailed += absf(_speed) * delta  # experience: every metre sailed makes you a better navigator
 	if get_slide_collision_count() > 0:
 		take_damage(Sailing.crash_damage(stats, speed_before - absf(_speed)))
+	# Pushing against a dock, a rock or a beach with the sail up: the hands shove her off (2026-12-27: she stuck there for good).
+	var off := Vector3.ZERO
+	if driver != null and throttle != 0.0 and absf(_speed) < 1.5:
+		for k in get_slide_collision_count():
+			off += get_slide_collision(k).get_normal()
+		off.y = 0.0
+	_fend = _fend.move_toward(off.normalized() * 1.1 if off.length() > 0.05 else Vector3.ZERO, delta * (4.0 if off != Vector3.ZERO else 1.2))
 
 	var flat := Vector2(global_position.x, global_position.z)
 	_storm(flat, delta)
