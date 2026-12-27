@@ -404,3 +404,9 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Nothing of the map may run while it is closed** (developer: no speed lost): tiles are made on low-priority workers only while open; `close()` stops them and keeps one picture per island; the 3D world is `disable_3d` while open.
 - A new kind of built thing that should show on the chart: add its type to `chart_island.setup` and `_draw_town`. A new mark: `chart_marks.gd` (fill `map._spots` for its tooltip). A new layer: `map.LAYER_LIST`.
 - Named flags: `player.marks` entries may be `[x, z, name]`. Tests: test_map, test_map_view. Pictures: `tests/probe_map.gd`.
+
+## The robot player and what it found (2026-12-27)
+- `tests/probe_player.gd` plays with real key and mouse events through your own camera and draws the keys on the film (scenes town, shore, map, sail, storm, fight, night): `Godot --resolution 1920x1080 --write-movie x.avi --fixed-fps 60 --script tests/probe_player.gd -- shore`. Look at a film of real play before calling something finished: the bugs below were in no still picture. For the developer's phone: 1080p, 20 fps, under 30 MB.
+- Rain is `rain.gdshader` (nothing moved by the script; `sky.rain.visible`, not `emitting`). At night `sky.gd` takes the ambient light from the hour's colour, not from the nearly black sky.
+- `Shore.Shown`: dry sand is drawn just under the ground only beside water; elsewhere at sea level, or the coarse far mesh stands out of the hill as blue sheets.
+- `world_gen._process`: the half-second round is four steps in four frames. People standing about step 20 times a second (`_long_step`). `tests/probe_perf_who.gd` counts people who went back to sleep, so its character.gd line is several times too high.

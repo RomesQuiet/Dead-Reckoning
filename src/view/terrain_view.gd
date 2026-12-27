@@ -66,6 +66,7 @@ func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callabl
 	_coarse = _material.duplicate()
 	_coarse.set_shader_parameter("near_cut", NEAR_CUT)
 	falls.clear()
+	_falls_seen = -1
 	for i in islands.size():
 		_water_view(i)  # (far views are built when an island comes within FAR_VIEW: _far_step)
 		if progress.is_valid():
@@ -292,7 +293,11 @@ static func _drop_mesh(size: float, alpha: float, streak := false) -> QuadMesh:
 ## How a waterfall throws whoever is under it (m/s to add): pressed down and out under the falling water, pushed out
 ## and under in the churning pool at its foot. Zero away from every fall.
 func fall_push(p: Vector3) -> Vector3:
-	for f: Dictionary in falls:
+	if _falls_seen != falls.size() or Vector2(p.x - _falls_at.x, p.z - _falls_at.z).length_squared() > 100.0:  # (only those near by are asked: there are hundreds)
+		_falls_seen = falls.size()
+		_falls_at = p
+		_falls_near = falls.filter(func(f: Dictionary) -> bool: return absf(p.x - f.foot.x) < 31.0 and absf(p.z - f.foot.z) < 31.0)
+	for f: Dictionary in _falls_near:
 		var foot: Vector3 = f.foot
 		if absf(p.x - foot.x) > 20.0 or absf(p.z - foot.z) > 20.0:
 			continue
@@ -495,6 +500,9 @@ var _sprays: Array[CPUParticles3D] = []
 ## Every waterfall: {lip, foot, across (lip vector), out (downstream, flat), drop (m), power, pour (its falling water)}.
 ## water_sim.gd churns the pools; fall_push() throws whoever stands or swims under one.
 var falls: Array[Dictionary] = []
+var _falls_near: Array[Dictionary] = []
+var _falls_at := Vector3.INF
+var _falls_seen := -1
 var _spray_wait := 0.0
 var _veil_mat: ShaderMaterial = null
 

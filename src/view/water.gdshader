@@ -118,6 +118,7 @@ void vertex() {
 		float depth = inside > 0.0 ? mix(60.0, max(textureLod(ripple_depth, rip_uv(world.xz), 0.0).r, 0.0), inside) : 60.0;
 		// waves rear up over a shelf and lie down on a beach (Sea.Shoal); over a shallow floor near you the long ones are simulated
 		float shoal = mix(0.25, 1.0, smoothstep(0.0, 3.0, depth)) * (1.0 + 0.55 * (1.0 - smoothstep(2.0, 12.0, depth))) * lee.y;
+		shoal *= mix(mix(1.0, 0.16, lee.z), 1.0, inside);  // past the square round you nobody knows how deep it is: near land the sea stays low, or its crests stood on the beach
 		float longs = mix(1.0, smoothstep(2.2, 5.0, depth), inside * ripple_area.w);
 		float h = 0.0;
 		float full = 0.001;

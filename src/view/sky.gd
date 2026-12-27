@@ -20,7 +20,7 @@ var weather := "clear"
 var lights: Array[OmniLight3D] = []
 var clouds: MultiMeshInstance3D
 var stars: MultiMeshInstance3D
-var rain: CPUParticles3D
+var rain: MultiMeshInstance3D
 var _moon: MeshInstance3D
 var _sun: DirectionalLight3D
 var _env: Environment
@@ -255,23 +255,26 @@ func _make_stars() -> void:
 	add_child(_moon)
 
 
-func _make_rain() -> void:
-	var drop := BoxMesh.new()
-	drop.size = Vector3(0.02, 0.5, 0.02)
-	drop.material = _flat(Color(0.75, 0.82, 0.95, 0.6))
-	rain = CPUParticles3D.new()
-	rain.mesh = drop
-	rain.amount = 600
-	rain.lifetime = 0.9
-	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents = Vector3(18, 1, 18)
-	rain.direction = Vector3.DOWN
-	rain.spread = 3.0
-	rain.gravity = Vector3.ZERO
-	rain.initial_velocity_min = 18.0
-	rain.initial_velocity_max = 22.0
-	rain.local_coords = false
-	rain.emitting = false
+func _make_rain() -> void:  # (rain.gdshader does all of it: the drops cost the script nothing)
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://src/view/rain.gdshader")
+	q.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = q
+	mm.instance_count = 2600
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	for i in mm.instance_count:
+		mm.set_instance_custom_data(i, Color(dice.randf(), dice.randf(), dice.randf(), dice.randf()))
+	rain = MultiMeshInstance3D.new()
+	rain.multimesh = mm
+	rain.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain.visible = false
 	add_child(rain)
 
 
@@ -284,7 +287,6 @@ func _process(delta: float) -> void:
 	_drift += wind * delta * 6.0
 	_cloud_shade(at, delta)
 	stars.global_position = at
-	rain.global_position = at + Vector3(0, 9, 0)
 	_left -= delta
 	if _left <= 0.0:
 		_left = 0.5
@@ -423,7 +425,8 @@ func apply(now: bool) -> void:
 		var cl := Color(1, 1, 1).lerp(l.horizon, 0.35) * lerpf(1.0, 0.2, night) * lerpf(1.0, 0.7, _grey)
 		_tell_sky("cloud_color", cl)
 		_env.ambient_light_color = grey.call(l.ambient)
-		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0) * (1.0 + 1.5 * low) * lerpf(1.0, 0.45, _inside)
+		_env.ambient_light_sky_contribution = lerpf(0.42, 0.12, night)  # (a night sky is nearly black straight up: the open ground under it went pitch dark beside lit walls)
+		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4 * (1.0 - night)) * (AMBIENT_BOOST if FORWARD else 1.0) * (1.0 + 1.5 * low + 2.4 * night) * lerpf(1.0, 0.45, _inside)
 		_env.fog_light_color = horizon
 		_env.fog_depth_end = float(data.fog_end) / maxf(_fog, 0.5)  # mist and rain pull the wall of air closer
 		_env.fog_depth_begin = _env.fog_depth_end * 0.04
@@ -457,10 +460,11 @@ func apply(now: bool) -> void:
 	cloud.a = 0.85
 	_cloud_mat.albedo_color = cloud
 	clouds.multimesh.visible_instance_count = int(CLOUDS * float(w.clouds)) * 3
-	rain.emitting = bool(w.rain)
 	_wet = lerpf(_wet, 1.0 if bool(w.rain) else 0.0, step * 0.5)
 	RenderingServer.global_shader_parameter_set("wetness", _wet)  # props darken in rain, dry off after
 	rain_now = lerpf(rain_now, (0.6 + 0.4 * clampf(float(world.storm), 0.0, 1.0)) if bool(w.rain) else 0.0, step)
+	rain.visible = rain_now > 0.02
+	(rain.multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("amount", rain_now)
 	RenderingServer.global_shader_parameter_set("rain", rain_now)  # rings on the water
 	glass().emission_energy_multiplier = clampf(night * 1.4, 0.0, 1.0) * 1.6
 	var lit := clampf(night * 1.4, 0.0, 1.0)

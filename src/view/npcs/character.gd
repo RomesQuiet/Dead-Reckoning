@@ -461,6 +461,8 @@ func _long_step() -> int:
 	if attention.aside != Vector3.ZERO or velocity.length_squared() > 16.0:
 		return 1
 	var d := global_position.distance_squared_to(_player().global_position)
+	if d > 25.0 and velocity == Vector3.ZERO and global_position == _rest_at:
+		return 3  # standing about: twenty times a second is soon enough to set off
 	return 3 if _unseen and d > 64.0 else (2 if d > 480.0 else 1)
 
 

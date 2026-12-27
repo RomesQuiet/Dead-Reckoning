@@ -35,7 +35,7 @@ void vertex() {
 void fragment() {
 	vec2 t = textureLod(drops, vec2((UV.x + pic) * 0.25, UV.y), max(log2(length(dFdx(UV)) * 128.0), 0.0)).rg;
 	float grain = smoothstep(age * 0.75, age * 0.75 + 0.30, t.r);  // the drops part: the thin ones go first
-	float a = mix(max(grain * 0.75, t.g * (1.0 - age) * 0.42), t.g * (1.0 - age) * 0.55, misty);
+	float a = mix(max(grain * 0.75, t.g * (1.0 - age) * 0.42), smoothstep(age * 0.6, 1.0, t.g) * (1.0 - age) * 0.34, misty);
 	vec4 b = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
 	a *= smoothstep(0.0, mix(0.08, 0.6, misty), VERTEX.z - b.z / b.w);
 	a *= smoothstep(0.25, 1.0, -VERTEX.z) * COLOR.a * smoothstep(1.0, 0.8, age);

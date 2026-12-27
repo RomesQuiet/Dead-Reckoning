@@ -209,7 +209,18 @@ namespace Sim
                 }
                 return n > 0 ? s / n : 0f;
             }
-            if (Depth(i) <= Thin) return Floor[i] > 0f ? Floor[i] - 0.06f : Eta[i];
+            if (Depth(i) <= Thin)
+            {
+                if (Floor[i] <= 0f) return Eta[i];
+                int x = i % M, z = i / M;  // (beside water only: farther up the coarse mesh of the distance stood out of the hill as blue sheets)
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int j = Mod(z + dz, M) * M + Mod(x + dx, M);
+                        if (_on[j] && Floor[j] < Wall * 0.5f && Depth(j) > Thin) return Floor[i] - 0.06f;
+                    }
+                return 0f;
+            }
             return Eta[i] * (1f - Sea.Offshore(-Floor[i]));
         }
 

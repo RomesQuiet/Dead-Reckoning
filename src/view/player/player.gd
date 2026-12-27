@@ -606,7 +606,11 @@ func _physics_process(delta: float) -> void:
 		return
 	if climb.mast(delta, false) or climb.tick(delta):
 		return  # up a mast or on a wall: climbing.gd moves you
-	var surface := water_surface(global_position)
+	# (well above the water on firm ground there is nothing new to learn until you have gone two metres)
+	if not is_on_floor() or absf(global_position.y - _dry_at.y) > 0.5 or global_position.distance_squared_to(_dry_at) > 4.0:
+		_surface_was = water_surface(global_position)
+		_dry_at = global_position if is_on_floor() and global_position.y > _surface_was + 2.5 else Vector3.INF
+	var surface := _surface_was
 	var in_water := global_position.y < surface - 0.2  # feet under the surface
 	_kick_left = maxf(_kick_left - delta, 0.0)
 	var was_swimming := swimming
@@ -780,6 +784,10 @@ const HANG_AFTER := 0.6  ## seconds in the air going less than HANG_MOVE metres
 const HANG_MOVE := 0.5
 var _hang_time := 0.0
 var _hang_from := Vector3.ZERO
+
+
+var _dry_at := Vector3.INF
+var _surface_was := -0.4
 
 
 func _cliff(delta: float) -> bool:

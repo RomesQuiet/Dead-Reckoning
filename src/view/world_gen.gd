@@ -1117,13 +1117,23 @@ func _process(delta: float) -> void:
 		live(true)
 	if not _living_steps.is_empty() and (order == null or order.DayDone):  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
 		_living_steps.pop_front().call()
+	# Twice a second, in four frames one after the other (all in one was a hitch of up to 14 ms in a big town).
 	_check_left -= delta
-	if _check_left > 0.0:
+	if _check_left <= 0.0:
+		_check_left = 0.5
+		_check_step = 0
+		_sync_ships(player.global_position)
 		return
-	_check_left = 0.5
+	if _check_step > 2:
+		return
+	_check_step += 1
+	if _check_step == 1:
+		_fly_flags(player)
+		return
+	if _check_step == 3:
+		_stream_people(player.global_position)  # (the crowd after the people with names)
+		return
 	_waking.clear()  # (whoever still should wake is found again below)
-	_sync_ships(player.global_position)
-	_fly_flags(player)
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
@@ -1145,7 +1155,9 @@ func _process(delta: float) -> void:
 				_waking.append(npc)
 	var here: Vector3 = player.global_position
 	_waking.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(here) < b.global_position.distance_squared_to(here))
-	_stream_people(here)  # (the crowd after the people with names)
+
+
+var _check_step := 9  ## how far the half-second round is
 
 
 ## Everyone on every island lives on (src/sim/living.gd), near or far: frozen people catch up on their
