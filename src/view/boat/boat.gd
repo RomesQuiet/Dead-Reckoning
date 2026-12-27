@@ -56,6 +56,8 @@ var slot := ""  ## her looks (data/assets.json), so a saved prize comes back the
 var captor: Node3D = null  ## the ship whose prize crew is sailing her
 var souls: Array = []  ## [person, where on her]: still aboard a taken or sinking ship
 var hand: Node3D = null  ## whoever took her helm (developer, 2026-12-13: anyone may)
+const Helm := preload("res://src/sim/helm.gd")
+var _helm := Helm.new()
 var _route: PackedVector2Array = []  ## where the hand is taking her
 var _adrift := 0.0  ## seconds she has lain with nobody at her helm
 var _helmsman: Node3D
@@ -220,6 +222,7 @@ func _physics_process(delta: float) -> void:
 	rotate_y(_yaw_rate * delta)
 
 	var speed_before := absf(_speed)
+	var own_way := _speed
 	velocity = -global_basis.z * _speed  # stays flat on the water: no gravity
 	if driver:  # leeway: a wind on the beam slips her sideways a little
 		var side := global_basis.x
@@ -236,6 +239,8 @@ func _physics_process(delta: float) -> void:
 	_speed = (went - carried).dot(-global_basis.z)  # (speed through the water: the current is not her own way)
 	if get_slide_collision_count() > 0 and absf(went.dot(-global_basis.z)) < absf(_speed):
 		_speed = went.dot(-global_basis.z)  # aground or against a hull: the water running past is not way on her
+	# (being shoved is not way of her own: a hull pressed against another took each push for speed and shot off, 2026-12-27)
+	_speed = clampf(_speed, 0.0, speed_before) if own_way >= 0.0 else clampf(_speed, -speed_before, 0.0)
 	if driver and driver.get("sailed") != null:
 		driver.sailed += absf(_speed) * delta  # experience: every metre sailed makes you a better navigator
 	if get_slide_collision_count() > 0:
@@ -483,9 +488,7 @@ func _follow_captor(delta: float) -> void:
 	var to: Vector3 = captor.global_position + captor.global_basis.z * (captor.hit_radius() + hit_radius() + 8.0) - global_position
 	to.y = 0.0
 	if to.length() > 3.0:
-		var dir := to.normalized()
-		global_position += dir * minf(9.0 * delta, to.length())
-		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * 1.5))
+		_steer_for(global_position + to, 9.0, delta)
 
 
 ## Someone takes her helm and sails her to the nearest dock.
@@ -531,12 +534,22 @@ func _follow_hand(delta: float) -> void:
 		_step_ashore()
 		return
 	var to := Vector3(_route[0].x - global_position.x, 0.0, _route[0].y - global_position.z)
-	if to.length() < 3.0:
+	if to.length() < (3.0 if _route.size() == 1 else 3.0 + hit_radius()):
 		_route.remove_at(0)
 		return
-	var dir: Vector3 = to.normalized()
-	global_position += dir * minf(float(stats.max_speed) * 0.6 * delta, to.length())
-	rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * 1.5))
+	_steer_for(global_position + to, float(stats.max_speed) * 0.6, delta)
+
+
+## Whoever has her helm: she turns as fast as a hull her size can, slows where the turn is sharp, and stops against what is in the way.
+func _steer_for(at: Vector3, fast: float, delta: float) -> void:
+	var to := at - global_position
+	var fwd := -global_basis.z
+	var off := fwd.signed_angle_to(Vector3(to.x, 0.0, to.z), Vector3.UP)
+	var turn := Helm.rate(hit_radius()) * 1.4 * delta
+	rotate_y(clampf(off, -turn, turn))
+	_speed = move_toward(_speed, minf(fast * clampf(1.15 - absf(off) / 1.6, 0.15, 1.0), to.length()), 2.0 * delta)
+	move_and_collide(-global_basis.z * _speed * delta)
+	global_position.y = _float_height
 
 
 ## In port: she is tied up, and whoever brought her in goes ashore.
@@ -552,6 +565,24 @@ func _step_ashore() -> void:
 	who.set_physics_process(true)
 
 
+## Tied up with somebody else's sailors on her deck: they walk off, glad to.
+func _put_ashore() -> void:
+	var dock := _nearest_dock()
+	if dock == null or (dock.get_meta("to") as Vector3).distance_to(global_position) > 60.0:
+		return
+	var k := 0
+	for r: Array in souls.duplicate():
+		var n: Variant = r[0]
+		if not is_instance_valid(n) or n.knocked_out or n == hand:
+			continue
+		souls.erase(r)
+		n.remove_meta("on_ship")
+		n.remove_meta("yielded")
+		n.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.2 + 0.1 * k) + Vector3.UP * 0.2
+		n.set_physics_process(true)
+		k = mini(k + 1, 6)
+
+
 ## Adrift for a while: anyone aboard or swimming alongside takes her. Those on her go first.
 func look_for_hand(seconds: float) -> void:
 	if driver or captor or hand or sinking >= 0.0 or moored or not prize:
@@ -564,6 +595,8 @@ func look_for_hand(seconds: float) -> void:
 	var near: Array = on_her + get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool:
 		return not n in on_her and not n.has_meta("on_ship") and Vector2(n.global_position.x - global_position.x, n.global_position.z - global_position.z).length() < reach() + 2.0 and absf(n.global_position.y - global_position.y) < 8.0)
 	for n: Variant in near:
+		if is_instance_valid(n) and n.has_meta("yielded") and _adrift < 45.0:
+			continue  # (they gave her up to you: only once you have clearly left her to them)
 		if is_instance_valid(n) and not n.knocked_out and not n.dead and not n.following and not n.aboard and not n.has_meta("deckhand") and not str(n.id).begins_with("start_"):
 			take_helm_by(n)
 			return
@@ -571,6 +604,8 @@ func look_for_hand(seconds: float) -> void:
 
 ## The people still on her go where she goes, and swim once the deck is under.
 func _carry_souls(motion: Transform3D) -> void:
+	if moored and not souls.is_empty() and sinking < 0.0:
+		_put_ashore()
 	for r: Array in souls.duplicate():
 		var n: Variant = r[0]
 		if not is_instance_valid(n):

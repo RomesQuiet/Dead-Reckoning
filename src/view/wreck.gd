@@ -160,7 +160,7 @@ func _take_people(ship: Node3D) -> void:
 	var gen := tree.get_first_node_in_group("world_gen")
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
 	if life and life.crews.has(ship):
-		people = life.release(ship)
+		people = life.everybody(ship)
 	var naval := get_node_or_null("/root/Naval")
 	if naval:
 		people.append_array(naval.founder(ship))

@@ -80,7 +80,7 @@ func _muster() -> void:
 		if not crews.has(ship) and not Naval.boarding(ship):
 			_crew(ship)
 	for ship: Variant in crews.keys():  # nobody left standing: she is anyone's
-		if is_instance_valid(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.knocked_out):
+		if is_instance_valid(ship) and not Naval.boarding(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.knocked_out):
 			Naval.crewless(ship)
 
 
@@ -157,7 +157,7 @@ func _carry() -> void:
 				var way: Vector3 = there.origin - spot.origin
 				spot.origin = there.origin
 				spot.basis = Basis.looking_at((-ship.global_basis.z) * signf(cos(_age * 0.12)), Vector3.UP) if way.length() > 0.0 else spot.basis
-			npc.global_position = spot.origin
+			npc.global_position = spot.origin if not c.has("at") or not npc.knocked_out else ship.global_transform * (c.at as Vector3)
 			var face := -spot.basis.z
 			if does == "talk" or does == "mend":
 				face = ship.global_basis.x * (-signf(float(post[1])))
@@ -189,15 +189,55 @@ func release(ship: Node3D, most: int = MOST) -> Array:
 	if not crews.has(ship):
 		_crew(ship)
 	var out: Array = []
+	var fallen: Array = []
 	for c: Dictionary in crews.get(ship, []):
 		if not is_instance_valid(c.npc):
 			continue
-		if out.size() >= most:
+		if c.npc.knocked_out:
+			fallen.append(c)  # (they lie where they fell, and she carries them)
+		elif out.size() >= most:
 			send(c.npc)  # the rest get below
-		elif not c.npc.knocked_out:
+		else:
 			c.npc.remove_meta("on_ship")
 			c.npc.set_physics_process(true)
 			out.append(c.npc)
+	if fallen.is_empty():
+		crews.erase(ship)
+	else:
+		crews[ship] = fallen
+	return out
+
+
+## After a fight on her deck: whoever is alive goes back to their post, the fallen lie where they are. Nobody vanishes, and
+## those who are down stay down when you come again. yielded = they gave the ship up.
+func back_aboard(ship: Node3D, people: Array, yielded := false) -> void:
+	var list: Array = crews.get(ship, [])
+	var taken: Array = list.map(func(c: Dictionary) -> int: return int(c.post))
+	for n: Node3D in people:
+		var post := 0
+		while post in taken and post < POSTS.size() - 1:
+			post += 1
+		taken.append(post)
+		n.remove_meta("deckhand")
+		n.foe = null
+		n.velocity = Vector3.ZERO
+		n.set_physics_process(false)
+		n.set_meta("on_ship", true)
+		if n.action in ["attack_player", "fight_foe", "block", "warn"]:
+			n._set_action("idle")
+		if yielded and not n.knocked_out:
+			n.set_meta("yielded", true)
+		var c := {"npc": n, "post": post}
+		if n.knocked_out:
+			c.at = ship.global_transform.affine_inverse() * n.global_position
+		list.append(c)
+	if not list.is_empty():
+		crews[ship] = list
+
+
+## Everybody on her, standing or not, for whoever takes her over.
+func everybody(ship: Node3D) -> Array:
+	var out := aboard(ship)
 	crews.erase(ship)
 	return out
 
@@ -219,6 +259,7 @@ func send(npc: Node) -> void:
 	var gen := _gen()
 	var row: int = npc.get_meta("row", -1)
 	npc.remove_meta("on_ship")
+	npc.remove_meta("yielded")
 	if row >= 0 and gen._bg.get(row) == npc and not gen.population.Busy:
 		npc.faction = ""
 		gen._despawn(row)

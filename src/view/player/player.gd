@@ -509,7 +509,8 @@ func _show_aim() -> void:
 	_boat.deck.show_arc({} if gun.is_empty() else Naval.lay(_boat, gun, at))
 
 
-func _toggle_boat() -> void:
+## Leaves the boat you are on, or boards the nearest (`her`: that one, when two lie side by side).
+func _toggle_boat(her: Node3D = null) -> void:
 	if _boat:
 		var boat := _boat
 		boat.deck.show_arc({})
@@ -533,7 +534,7 @@ func _toggle_boat() -> void:
 		return
 
 	var near: Array = get_tree().get_nodes_in_group("boat").filter(func(b: Node3D) -> bool:
-		return not b.is_queued_for_deletion() and global_position.distance_to(b.global_position) < b.reach())
+		return not b.is_queued_for_deletion() and (her == null or b == her) and global_position.distance_to(b.global_position) < b.reach())
 	near.sort_custom(func(a: Node3D, b: Node3D) -> bool: return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position))
 	for boat: Node3D in near:
 			boat.release_captor()  # the helm is yours now

@@ -144,6 +144,10 @@ func run() -> void:
 		n.take_hit(9999, player.global_position, 0.0, "player")
 	await wait(20)
 	gen.population.Finish()
+	check(naval.fight.is_empty() and real.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.knocked_out and n.has_meta("on_ship")), "beaten, they lie on the deck of the prize: nobody has vanished")
+	for n: Variant in real:
+		if is_instance_valid(n) and gen._bg.has(int(n.get_meta("row", -1))):
+			gen._despawn(int(n.get_meta("row")))
 	check(rows.all(func(r: int) -> bool: return gen.population.Person(r).state.memory.any(func(e: Dictionary) -> bool: return e.about == "player" and e.event == "boarded_my_ship")),
 		"back home, the crew remember being boarded (and who beat them): they'll talk about it")
 	check(mate.coins > mate_coins and mate.memory.has_about("got_my_share", "player"), "your crewmate got a share of the prize (%d coins)" % (mate.coins - mate_coins))

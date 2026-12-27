@@ -316,7 +316,7 @@ func _outings(me: Node3D) -> void:
 	if out >= 5:
 		return
 	var all: Array = get_tree().get_nodes_in_group("npc")
-	for k in 12:
+	for k in (12 if not all.is_empty() else 0):
 		var n: Node3D = all[(_count * 5 + k * 7) % all.size()]
 		if not n.is_physics_processing() or n.knocked_out or n.action != "idle" or not n._stats.get("stroll", false) or n.on_errand or n.following or n.has_meta("marching") or n.has_meta("shipwright") or n.aboard or not n.doing in ["work", "stroll"] or n.role in gen.KEEP_THEIR_POST \
 				or int(_outing_day.get(n.id, -1)) == day or n.pastime.kind == "chat":

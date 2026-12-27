@@ -15,6 +15,8 @@ const STRIKE := 0.4  ## share of hull at which they strike their colours (surren
 var hull := HULL
 var max_hull := HULL  ## traffic ships are weaker or tougher by their size (traffic_merchant.gd)
 var _attacked := false  ## the crime is counted once per ship
+const Helm := preload("res://src/sim/helm.gd")
+var _helm := Helm.new()
 var _held_at := -1.0  ## game minute it stopped (grappled or struck): the voyage resumes later
 
 
@@ -52,13 +54,17 @@ func _ready() -> void:
 	_place()
 
 
-func _physics_process(_delta: float) -> void:
-	_place()
+func _physics_process(delta: float) -> void:
+	_place(delta)
 
 
 ## Where the voyage is now. Over land (a straight route can cross an island)? Pushed out to that island's shore.
-func _place() -> void:
-	var now: float = get_node("/root/World").clock.minutes if _held_at < 0.0 else _held_at  # held: it stays where it stopped
+func _place(delta := 0.0) -> void:
+	if _held_at >= 0.0 and _helm.speed >= 0.0:
+		_helm.resume(0.0)  # held: she stays where she stopped
+		_say_tag()
+		return
+	var now: float = get_node("/root/World").clock.minutes
 	var t := clampf((now - float(ship.depart)) / maxf(float(ship.arrive) - float(ship.depart), 1.0), 0.0, 1.0)
 	var a := Vector2(ship.fx, ship.fz)
 	var b := Vector2(ship.tx, ship.tz)
@@ -69,10 +75,13 @@ func _place() -> void:
 			var c := Vector2(isl.pos[0], isl.pos[1])
 			if p.distance_to(c) < float(isl.radius) + 60.0:
 				p = c + (p - c).normalized() * (float(isl.radius) + 60.0)
-	global_position = Vector3(p.x, WATER_Y, p.y)
-	var dir := Vector3(b.x - a.x, 0, b.y - a.y)
-	if dir.length() > 0.1:
-		look_at(global_position + dir, Vector3.UP)
+	_helm.follow(self, p, (b - a).normalized(), hit_radius(), delta)
+	global_position.y = WATER_Y
+	get_node("/root/Naval").give_way(self, delta)
+	_say_tag()
+
+
+func _say_tag() -> void:
 	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull, 1)
 
 
@@ -84,10 +93,7 @@ func hit_radius() -> float:
 
 ## Its speed over the sea (m per real second: 1 game minute each), for gunners to lead it. Zero while held.
 func lead() -> Vector3:
-	if _held_at >= 0.0:
-		return Vector3.ZERO
-	var d := Vector3(float(ship.tx) - float(ship.fx), 0, float(ship.tz) - float(ship.fz))
-	return d / maxf(float(ship.arrive) - float(ship.depart), 1.0)
+	return Vector3.ZERO if _held_at >= 0.0 else _helm.way(self)
 
 
 func hit(damage: int, by_player: bool) -> void:

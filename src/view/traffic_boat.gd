@@ -16,6 +16,8 @@ var _flee_vel := Vector2.ZERO
 const FLEE_SPEED := 6.0
 
 
+const Helm := preload("res://src/sim/helm.gd")
+var _helm := Helm.new()
 const MAX_HULL := 24.0
 const DISABLED := 0.4
 var _held := false
@@ -60,18 +62,18 @@ func _physics_process(delta: float) -> void:
 		threat = Vector2(at.x, at.z)
 	_flee = T.flee_step(_flee, Vector2(global_position.x, global_position.z), threat, _alarm > 0.0, FLEE_SPEED, delta)
 	_flee_vel = (_flee - before) / maxf(delta, 0.0001)
-	_place()
+	_place(delta)
 
 
-func _place() -> void:
+func _place(delta := 0.0) -> void:
 	if track.is_empty():
 		return
 	var w: Dictionary = preload("res://src/sim/traffic.gd").where(track, get_node("/root/World").clock.minutes, islands)
 	var T := preload("res://src/sim/traffic.gd")
 	var p: Vector2 = T.push_out(w.pos + _flee, islands, track.c if track.kind == "fish" else Vector2.INF)
-	global_position = Vector3(p.x, WATER_Y, p.y)
-	var heading: Vector2 = (w.dir * 2.5 + _flee_vel).normalized() if _flee_vel.length() > 0.5 else w.dir
-	look_at(global_position + Vector3(heading.x, 0.0, heading.y), Vector3.UP)
+	_helm.follow(self, p, w.dir, hit_radius(), delta)
+	global_position.y = WATER_Y
+	get_node("/root/Naval").give_way(self, delta)
 
 
 func hit_radius() -> float:
@@ -79,11 +81,7 @@ func hit_radius() -> float:
 
 
 func lead() -> Vector3:
-	var T := preload("res://src/sim/traffic.gd")
-	var now: float = get_node("/root/World").clock.minutes
-	var a: Vector2 = T.where(track, now, islands).pos
-	var b: Vector2 = T.where(track, now + 1.0, islands).pos
-	return Vector3(b.x - a.x + _flee_vel.x, 0.0, b.y - a.y + _flee_vel.y)
+	return Vector3.ZERO if _held or disabled() else _helm.way(self)
 
 
 func hit(damage: int, by_player: bool) -> void:

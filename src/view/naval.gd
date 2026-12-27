@@ -383,6 +383,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		if npc == null:  # nobody left at home (or no population): an outsider signed on for the voyage
 			npc = hand(k, at)
 		npc.set_meta("deckhand", true)
+		npc.remove_meta("yielded")
 		if mine:
 			npc.collision_mask = (npc.collision_mask & ~4) | OWN_DECK
 		npc._home = at
@@ -493,9 +494,15 @@ func _end_fight(won: bool) -> void:
 	for n: Variant in fight.mates:
 		if is_instance_valid(n) and fight.mine:
 			n.collision_mask = (n.collision_mask & ~OWN_DECK) | 4
-	for n: Variant in fight.crew:
-		if not is_instance_valid(n):
-			continue
+	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
+	var hers: Array = fight.crew.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	for n: Node3D in hers:
+		if fight.mine:
+			n.collision_mask = (n.collision_mask & ~OWN_DECK) | 4
+	if life and is_instance_valid(s):  # they are still aboard, on their feet or not (2026-12-27: a crew was gone the moment you stepped off)
+		life.back_aboard(s, hers, won)
+		hers = []
+	for n: Node3D in hers:
 		var row: int = n.get_meta("row", -1)
 		if row >= 0 and gen and gen._bg.has(row):
 			n.faction = ""  # (they serve only aboard)
@@ -515,7 +522,7 @@ func _end_fight(won: bool) -> void:
 	if won:
 		if p._boat == null and is_instance_valid(boat) and boat.global_position.distance_to(p.global_position) < 80.0:
 			p.global_position = boat.global_position + Vector3.UP
-			p._toggle_boat()  # back aboard your own boat with the prize
+			p._toggle_boat(boat)  # back aboard your own boat with the prize
 		_prize(p, s)
 	else:
 		s.hold_still(false)
@@ -578,6 +585,7 @@ func abandon(ship: Node3D) -> Node3D:
 	var boat: Node3D = load("res://src/view/boat/boat.tscn").instantiate()
 	_prizes += 1
 	boat.name = "Prize%d" % _prizes
+	boat.position.y = -0.3
 	boat.prize = true
 	var marine: bool = ship.is_in_group("navy_patrol") or (ship.is_in_group("order_ship") and ship.entry.kind == "marine")
 	boat.slot = ("marine_" if marine else "pirate_") + cls
@@ -605,9 +613,14 @@ func abandon(ship: Node3D) -> Node3D:
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
 	if life and life.crews.has(ship):  # the fallen stay on her deck
 		var inv := boat.global_transform.affine_inverse()
-		for n: Node3D in life.release(ship):
+		for n: Node3D in life.everybody(ship):
 			n.set_physics_process(false)
 			n.set_meta("on_ship", true)
+			n.set_meta("yielded", true)
+			if n.get("_rig") and not n.knocked_out:
+				n._rig.stance("")
+				n._rig.move(Vector3.ZERO, n.global_rotation.y)
+				n._rig.loop("idle_foldarms")
 			boat.souls.append([n, inv * n.global_position])
 	if ship.is_in_group("order_ship") and ship.get_parent().has_method("lose"):
 		ship.get_parent().lose(ship.key)  # (a beaten Marine unit has no ship until it gets another one: a new one stood in her place at once)
@@ -641,7 +654,7 @@ func take_over(p: Node3D) -> bool:
 		if b != p._boat and b.sinking < 0.0 and b.global_position.distance_to(p._boat.global_position) < b.reach() + p._boat.reach():
 			p._toggle_boat()
 			p.global_position = b.global_position + Vector3.UP
-			p._toggle_boat()
+			p._toggle_boat(b)
 			return p._boat == b
 	return false
 
@@ -746,6 +759,36 @@ func _rerig() -> void:
 				h.hold_still(false)
 
 
+const ROOM := 0.62  ## two hulls keep at least this share of their two half lengths apart, middle to middle
+var _hulls: Array = []
+var _hulls_at := -1
+
+
+## No ship sails through another (2026-12-27): whoever comes too close is eased aside, and the way she makes counts for nothing.
+func give_way(ship: Node3D, delta: float) -> void:
+	if delta <= 0.0 or boarding(ship):
+		return
+	var frame := Engine.get_physics_frames() / 20
+	if frame != _hulls_at:
+		_hulls_at = frame
+		_hulls = get_tree().get_nodes_in_group("hull")
+	var at := ship.global_position
+	for o: Variant in _hulls:
+		if not is_instance_valid(o) or o == ship or o.is_queued_for_deletion():
+			continue
+		var off: Vector3 = at - o.global_position
+		off.y = 0.0
+		var room: float = (ship.hit_radius() + o.hit_radius()) * ROOM
+		var d := off.length()
+		if d < room and ship.get("_helm") and o.get("_helm") and ship._helm.speed < 0.7 and o._helm.speed < 0.7:
+			continue  # (both lie at their moorings)
+		if d >= room or d > 60.0 or (o.get("captor") == ship):
+			continue
+		var out: Vector3 = off / d if d > 0.1 else ship.global_basis.x
+		at += out * minf(room - d, 7.0 * delta)
+	ship.global_position = at
+
+
 ## How an enemy ship sails in a fight (2026-12-17, developer: "enhance and fix the in-ocean fighting"): she turns at
 ## her own rate (the bigger, the slower), closes in, then lies broadside on and circles you at gun range (which way:
 ## from her name), easing in or out to it. Returns whether her guns bear: you are in range and off her side, where
@@ -775,4 +818,5 @@ func sail_at(ship: Node3D, target: Vector3, speed: float, fire_range: float, hit
 	ship.global_position += fwd * way * delta
 	ship.look_at(ship.global_position + fwd, Vector3.UP)
 	ship.set_meta("way", fwd * way)
+	give_way(ship, delta)
 	return dist < fire_range + hit_r and absf(fwd.dot(to)) < BEAR

@@ -19,6 +19,8 @@ const FIRE_RANGE := 60.0
 const FIRE_EVERY := 4.0
 const DISABLED := 0.3
 const CHASE_SPEED := 9.0
+const Helm := preload("res://src/sim/helm.gd")
+var _helm := Helm.new()
 
 var key := ""
 var entry: Dictionary = {}
@@ -317,14 +319,19 @@ func _title() -> String:
 ## Where its course puts it now (snaps into place when it isn't near you, glides when it is).
 func _place(snap: bool) -> void:
 	var at: Dictionary = OrderShips.place(plan, get_node("/root/World").clock.minutes)
-	var target := Vector3(at.pos.x, WATER_Y, at.pos.y)
-	if snap or global_position.distance_to(target) > 150.0:
-		global_position = target
-	else:
-		global_position = global_position.move_toward(target, 25.0 * get_physics_process_delta_time())
-	var dir: Vector2 = at.dir
-	if dir.length() > 0.01:
-		look_at(global_position + Vector3(dir.x, 0, dir.y), Vector3.UP)
+	if snap:
+		_helm.speed = -1.0
+	elif has_meta("way"):  # back from a chase: on from how she goes now
+		_helm.resume((get_meta("way") as Vector3).length())
+		remove_meta("way")
+	var to: Vector2 = at.pos
+	var here := Vector2(global_position.x, global_position.z)
+	if not snap and here.distance_to(to) > 60.0 and here.distance_to(to) < Helm.LOST:  # a way off her course: not through a headland
+		var way := _clear_way(Vector3(to.x - here.x, 0.0, to.y - here.y).normalized())
+		to = here + Vector2(way.x, way.z) * minf(here.distance_to(to), 90.0)
+	_helm.follow(self, to, at.dir, _hit_r, get_physics_process_delta_time())
+	global_position.y = WATER_Y
+	get_node("/root/Naval").give_way(self, get_physics_process_delta_time())
 
 
 func _clear_way(want: Vector3) -> Vector3:
@@ -340,7 +347,7 @@ func _clear_way(want: Vector3) -> Vector3:
 
 
 func lead() -> Vector3:
-	return get_meta("way", Vector3.ZERO) if _engaged or _foe != null else Vector3.ZERO
+	return get_meta("way", Vector3.ZERO) if _engaged or _foe != null else (Vector3.ZERO if _still or disabled() else _helm.way(self))
 
 
 func hit_radius() -> float:

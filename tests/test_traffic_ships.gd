@@ -46,7 +46,7 @@ func run() -> void:
 	player.global_position = Vector3(100, 0.5, -280)
 	var gap0 := Vector2(small.global_position.x - player.global_position.x, small.global_position.z - player.global_position.z).length()
 	small.hit(2, true)
-	await wait(180)
+	await wait(420)  # (she has to come about and gather way first)
 	var gap1 := Vector2(small.global_position.x - player.global_position.x, small.global_position.z - player.global_position.z).length()
 	check(gap1 > gap0 + 12.0, "a ship you shot at runs away from you (%.0f m -> %.0f m)" % [gap0, gap1])
 	check(absf(big.global_position.x + 100.0) < 0.5 and absf(big.global_position.z + 300.0) < 0.5, "an untouched ship stays on its lane (%.1f, %.1f)" % [big.global_position.x, big.global_position.z])
