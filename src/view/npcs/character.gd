@@ -175,7 +175,7 @@ func _ready() -> void:
 	role = _stats.get("role", "")
 	traits = Traits.complete(_stats.traits, real_name, role)  # + the extra traits from data/traits.json
 	power = float(_stats.get("power", Combat.person_power(role, traits, str(id) + real_name)))
-	weapon = str(_stats.get("weapon", Combat.npc_weapon(role, str(id) + str(_stats.name))))
+	weapon = made_well(str(_stats.get("weapon", Combat.npc_weapon(role, str(id) + str(_stats.name)))))
 	memory.insult_scale = Traits.insult_scale(traits)  # proud people feel insults more (src/sim/traits.gd)
 	produces = _stats.get("produces", "")
 	faction = _stats.get("faction", "")
@@ -417,7 +417,7 @@ func _bear_themselves(hour: float, seen: bool) -> void:
 	var duty := role == "soldier" and doing == "work"
 	var hurt := 1.0 - float(health.current) / float(health.maximum)
 	_breath = clampf(_breath + (0.10 if Vector2(velocity.x, velocity.z).length() > 3.0 or fighting else -0.06), 0.0, 1.0)
-	_rig.manner(manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if weapon == "pistol" else ("blade" if _blade() != {} else "fists")) if fighting else ""),
+	_rig.manner(manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if has_gun() else ("blade" if _blade() != {} else "fists")) if fighting else ""),
 		_breath, get_node("/root/World").wind * (0.0 if _under_roof() else 0.7))
 	var f := manner.face(memory.opinion_of("player") if attention.at == _player() and attention.left > 0.0 else 0.0, danger, fighting, pastime.kind == "chat", hurt)
 	_rig.mood(f[0], f[1], f[2], f[3])
@@ -559,7 +559,7 @@ func _animate() -> void:
 	var guarding := action == "block" or (fighter != null and fighter.busy_guard())
 	var fighting := action in ["attack_player", "fight_foe"]
 	# (on the move in a fight the arms keep the guard of what they hold; standing, the whole body does)
-	_rig.stance(("Blocking" if _blade() != {} else "Guard") if guarding else (("pistol_idle" if weapon == "pistol" else ("one_hand_weapon_idle" if _blade() != {} else "fighting_idle")) if fighting and speed > 0.3 and speed < 4.5
+	_rig.stance(("Blocking" if _blade() != {} else "Guard") if guarding else ((("rifle_idle" if _item().get("long", false) else "pistol_idle") if has_gun() else ("one_hand_weapon_idle" if _blade() != {} else "fighting_idle")) if fighting and speed > 0.3 and speed < 4.5
 		else ("walk_carry" if has_meta("carries") else "") if has_meta("carries") else ("idle_lantern" if _held == "lantern" and speed > 0.3 else "")))
 	if swimming and _rig.body.Busy and _stagger_left == 0.0 and not knocked_out:
 		_rig.body.Quit()  # (nobody waits with crossed arms in deep water)
@@ -1731,9 +1731,9 @@ func _streak() -> void:
 func aim_at(target: Node3D) -> void:
 	_attack_kind = "shot"
 	_swing_at = target
-	_windup_left = float(Combat.cfg().npc.gun.aim)
+	_windup_left = float(Combat.npc_gun(weapon).aim)
 	if _rig:
-		_rig.once("pistol_idle_aim", _windup_left)
+		_rig.once("rifle_idle" if _item().get("long", false) else "pistol_idle_aim", _windup_left)
 		Glint.at(_rig.body.HandNode(true), Glint.RED, Vector3(0, 0, 0.25), 0.4)
 	else:
 		_material.albedo_color = HEAVY_COLOR
@@ -1768,6 +1768,9 @@ func _finish_attack() -> void:
 	var before_them := to_them.length() < 0.7 or (-global_basis.z).dot(to_them.normalized()) > 0.25  # (step round them and the blow goes by)
 	if _attack_kind == "shot":
 		_fire(blow_at)
+	elif fighter and Combat.cfg().npc.moves.has(_attack_kind):  # a technique of theirs
+		_size_up()
+		hit = fighter.finish(_attack_kind, blow_at, (float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult)
 	elif blow_at != player:  # one of them hits another
 		if not blow_at.knocked_out and before_them and to_them.length() <= _reach() + 0.5:
 			var red := _attack_kind in ["heavy", "shove", "knockdown"]
@@ -1796,9 +1799,24 @@ func _finish_attack() -> void:
 	_swing_at = null
 
 
-## The blade in their hand ({} = fists or a pistol).
+func _item() -> Dictionary:
+	return Errands.items.items.get(weapon, {})
+
+
+func has_gun() -> bool:
+	return _item().get("kind") == "gun"
+
+
+## The same weapon in the make somebody of their strength would carry (src/sim/arsenal.gd).
+func made_well(id_: String) -> String:
+	if id_ == "" or id_.contains("+"):
+		return id_
+	return id_ + preload("res://src/sim/arsenal.gd").make_for(Combat.rank_index(power), str(id) + real_name)
+
+
+## The blade in their hand ({} = fists or a gun).
 func _blade() -> Dictionary:
-	var item: Dictionary = Errands.items.items.get(weapon, {})
+	var item: Dictionary = _item()
 	return item if item.get("kind") == "weapon" else {}
 
 
@@ -1807,8 +1825,8 @@ func _reach() -> float:
 
 
 func _can_shoot(player: Node3D, distance: float) -> bool:
-	var gun: Dictionary = Combat.cfg().npc.gun
-	return weapon == "pistol" and not sparring and _gun_wait == 0.0 and _cooldown_left == 0.0 \
+	var gun: Dictionary = Combat.npc_gun(weapon)
+	return has_gun() and not sparring and _gun_wait == 0.0 and _cooldown_left == 0.0 \
 		and distance >= float(gun.min) and distance <= float(gun.range) and _clear_shot(player)
 
 
@@ -1824,14 +1842,14 @@ func _clear_line(from: Vector3, to: Vector3) -> bool:
 
 ## The aim is over: a dodge, a wall or distance saves you.
 func _fire(target: Node3D) -> void:
-	var gun: Dictionary = Combat.cfg().npc.gun
+	var gun: Dictionary = Combat.npc_gun(weapon)
 	var player := _player()
 	if target != player:  # at one of their own quarrels
 		_gun_wait = float(gun.reload)
 		player.shot_effect(global_position + Vector3.UP * 1.4, target.global_position + Vector3.UP * 1.1)
 		Sfx.play(self, "pistol")
 		if _rig:
-			_rig.once("pistol_fire", 0.5)
+			_rig.once("rifle_fire" if _item().get("long", false) else "pistol_fire", 0.5)
 		if not target.knocked_out and global_position.distance_to(target.global_position) <= float(gun.range) and _clear_shot(target):
 			target.take_hit(int(round(float(gun.damage) * Order.fight_factor(power, target.power))), global_position, 3.0, str(name), true)
 		return
@@ -1842,7 +1860,7 @@ func _fire(target: Node3D) -> void:
 	player.shot_effect(muzzle, player.global_position + Vector3.UP * 1.1)
 	Sfx.play(self, "pistol")
 	if _rig:
-		_rig.once("pistol_fire", 0.5)
+		_rig.once("rifle_fire" if _item().get("long", false) else "pistol_fire", 0.5)
 	Attention.alarm(get_tree(), "shot", global_position, float(Pastime.data().notice.shot_reach), self)
 	if global_position.distance_to(player.global_position) <= float(gun.range) and _clear_shot(player):
 		player.take_hit(int(gun.damage), global_position, 3.0, self, true)

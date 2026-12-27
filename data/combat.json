@@ -68,7 +68,11 @@
 		"axe": {"arc": 0.05, "tire": 1.35, "back": 1.2, "guard": 1.6, "pierce": 0.0, "last": 1.5, "reel": 0.3, "text": "slow, wide, and the third blow is terrible"},
 		"cutlass": {"arc": 0.35, "tire": 1.0, "back": 1.2, "guard": 1.0, "pierce": 0.0, "last": 1.15, "reel": 0.0, "text": "does everything well enough"},
 		"sabre": {"arc": -0.1, "tire": 1.05, "back": 1.2, "guard": 0.9, "pierce": 0.0, "last": 1.1, "reel": 0.0, "text": "long sweeping cuts that catch two at once"},
-		"estoc": {"arc": 0.86, "tire": 0.9, "back": 1.5, "guard": 0.8, "pierce": 0.55, "last": 1.2, "reel": 0.0, "text": "a needle: long, narrow, straight through a guard"}
+		"estoc": {"arc": 0.86, "tire": 0.9, "back": 1.5, "guard": 0.8, "pierce": 0.55, "last": 1.2, "reel": 0.0, "text": "a needle: long, narrow, straight through a guard"},
+		"broad": {"arc": 0.1, "tire": 1.2, "back": 1.2, "guard": 1.4, "pierce": 0.1, "last": 1.35, "reel": 0.2, "text": "heavy and wide: a guard doesn't like it"},
+		"hammer": {"arc": 0.4, "tire": 1.45, "back": 1.1, "guard": 3.2, "pierce": 0.2, "last": 1.4, "reel": 1.2, "text": "slow; shatters guards, and whoever is hit reels"},
+		"spear": {"arc": 0.82, "tire": 1.05, "back": 1.4, "guard": 0.9, "pierce": 0.3, "last": 1.2, "reel": 0.0, "text": "keeps them a pole's length away"},
+		"pole": {"arc": -0.05, "tire": 1.5, "back": 1.2, "guard": 1.9, "pierce": 0.15, "last": 1.6, "reel": 0.4, "text": "long, slow, and it clears a room"}
 	},
 	"fighting": {
 		"_about": "How people fight (src/view/npcs/fighter.gd). keep = the distance they like (m); circle 0..1 = how much they move round you; patience = [least, most] x their attack_cooldown between runs of blows; chain = the odds of another blow after one that landed (at most `most` more); guard / dodge = the odds of answering a blow they see coming; out = the odds of stepping back out after landing one; flank = goes for your back; poise = walks through hits. blows: [motion, kind, wind-up x attack_windup, damage x, how often]. damage = every blow x this (they come in runs now: each one alone weighs less). Kinds punch = gold, can be parried; heavy, shove, knockdown, grab = red, get out of the way.",
@@ -104,12 +108,25 @@
 	},
 	"npc": {
 		"weapons": {
-			"soldier": ["cutlass", "cutlass", "sabre", "pistol"],
-			"pirate": ["knife", "cutlass", "axe", "cutlass", "club", "pistol"],
-			"sailor": ["", "", "knife"],
-			"captain": ["sabre", "estoc", "axe", "pistol"]
+			"soldier": ["cutlass", "cutlass", "sabre", "pistol", "pike", "musket"],
+			"pirate": ["knife", "cutlass", "axe", "cutlass", "club", "pistol", "dirk", "pike", "blunderbuss", "broadsword"],
+			"sailor": ["", "", "knife", "pin", "boathook"],
+			"captain": ["sabre", "estoc", "axe", "pistol", "rapier", "broadsword", "halberd", "double_pistol", "warhammer"]
 		},
 		"blade_share": 0.6,
-		"gun": {"damage": 30, "range": 22.0, "min": 4.0, "aim": 1.1, "reload": 7.0}
+		"gun": {"damage": 30, "range": 22.0, "min": 4.0, "aim": 1.1, "reload": 7.0},
+		"guns": {"musket": {"damage": 46, "range": 40.0, "min": 6.0, "aim": 1.6, "reload": 10.0}, "carbine": {"damage": 38, "range": 32.0, "min": 5.0, "aim": 1.35, "reload": 8.0}, "blunderbuss": {"damage": 40, "range": 11.0, "min": 2.0, "aim": 0.95, "reload": 9.0}, "dragon": {"damage": 32, "range": 9.0, "min": 2.0, "aim": 0.85, "reload": 7.5}, "double_pistol": {"damage": 26, "range": 20.0, "min": 3.5, "aim": 1.0, "reload": 4.5}},
+		"_moves": "Techniques of the strong (src/view/npcs/fighter.gd): how many somebody knows by rank (Ordinary, Fighter, Veteran, Elite, Master, Legend), which ones their style can have, and what each does. wait = seconds between two of any kind; tell = seconds the red glint warns you.",
+		"moves_by_rank": [0, 0, 1, 2, 3, 4],
+		"moves_wait": [9.0, 9.0, 9.0, 7.0, 5.5, 4.5],
+		"moves": {
+			"lunge": {"name": "Lunge", "styles": ["duelist", "drilled", "cutthroat", "hacker"], "tell": 0.8, "damage": 1.6, "speed": 13.0, "from": 3.0, "to": 7.0, "clip": "spear_thrust"},
+			"whirl": {"name": "Whirlwind", "styles": ["hacker", "duelist", "bruiser", "drilled"], "tell": 0.95, "damage": 1.4, "radius": 3.1, "from": 0.0, "to": 3.0, "clip": "sword_attack"},
+			"quake": {"name": "Ground blow", "styles": ["bruiser", "brawler", "hacker"], "tell": 1.1, "damage": 1.2, "radius": 4.2, "from": 0.0, "to": 4.0, "clip": "two_handed_overhead_slam", "floors": true},
+			"wind": {"name": "Second wind", "styles": ["bruiser", "brawler", "duelist", "drilled", "hacker"], "below": 0.45, "heal": 0.3, "once": true},
+			"rally": {"name": "Rally", "styles": ["drilled", "duelist", "hacker"], "friends": 1, "seconds": 8.0},
+			"dust": {"name": "Dust in the eyes", "styles": ["cutthroat", "brawler", "gunner"], "tell": 0.55, "from": 0.0, "to": 3.4, "stun": 1.1, "clip": "overhandthrow"},
+			"snap": {"name": "Snap shot", "styles": ["gunner"], "loads": true}
+		}
 	}
 }

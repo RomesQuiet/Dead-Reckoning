@@ -24,7 +24,7 @@ func style() -> String:
 	match str(me.held().get("kind", "")):
 		"gun":
 			return "guns"
-		"weapon":
+		"weapon", "thrown":
 			return "blades"
 	return "fists"
 

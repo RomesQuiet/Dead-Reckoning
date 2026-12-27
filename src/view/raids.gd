@@ -214,7 +214,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		if npc.task == "":
 			npc.doing = "stroll"  # (nothing presses: pastime.gd)
 		npc.set_meta("pirate_of", int(e.id))
-		npc.weapon = preload("res://src/sim/combat.gd").npc_weapon("pirate", str(npc.stats.name))
+		npc.weapon = npc.made_well(preload("res://src/sim/combat.gd").npc_weapon("pirate", str(npc.stats.name)))
 		npc.set_meta("wants", _wants(e, task))
 		if task in ["supply", "revel", "camp"]:
 			npc.stats.stroll = true  # (they look about for themselves)

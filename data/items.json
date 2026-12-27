@@ -36,7 +36,19 @@
 			"reach": 0.0,
 			"swing": 0.7,
 			"good": "iron",
-			"units": 8
+			"units": 8,
+			"common": true
+		},
+		"dirk": {
+			"name": "Dirk",
+			"kind": "weapon",
+			"look": "dirk",
+			"family": "knife",
+			"damage": 10,
+			"reach": 0.15,
+			"swing": 0.75,
+			"good": "iron",
+			"units": 14
 		},
 		"club": {
 			"name": "Wooden club",
@@ -47,7 +59,19 @@
 			"reach": 0.2,
 			"swing": 1.0,
 			"good": "timber",
-			"units": 25
+			"units": 25,
+			"common": true
+		},
+		"pin": {
+			"name": "Belaying pin",
+			"kind": "weapon",
+			"look": "pin",
+			"family": "blunt",
+			"damage": 6,
+			"reach": 0.05,
+			"swing": 0.85,
+			"good": "timber",
+			"units": 14
 		},
 		"cutlass": {
 			"name": "Cutlass",
@@ -58,7 +82,19 @@
 			"reach": 0.4,
 			"swing": 1.0,
 			"good": "iron",
-			"units": 20
+			"units": 20,
+			"common": true
+		},
+		"broadsword": {
+			"name": "Broadsword",
+			"kind": "weapon",
+			"look": "broadsword",
+			"family": "broad",
+			"damage": 19,
+			"reach": 0.55,
+			"swing": 1.2,
+			"good": "iron",
+			"units": 42
 		},
 		"sabre": {
 			"name": "Sabre",
@@ -70,6 +106,28 @@
 			"swing": 1.15,
 			"good": "iron",
 			"units": 45
+		},
+		"rapier": {
+			"name": "Rapier",
+			"kind": "weapon",
+			"look": "rapier",
+			"family": "estoc",
+			"damage": 12,
+			"reach": 0.85,
+			"swing": 0.8,
+			"good": "iron",
+			"units": 46
+		},
+		"estoc": {
+			"name": "Estoc",
+			"kind": "weapon",
+			"look": "estoc",
+			"family": "estoc",
+			"damage": 14,
+			"reach": 0.9,
+			"swing": 0.95,
+			"good": "iron",
+			"units": 50
 		},
 		"axe": {
 			"name": "Boarding axe",
@@ -93,16 +151,60 @@
 			"good": "iron",
 			"units": 18
 		},
-		"estoc": {
-			"name": "Estoc",
+		"warhammer": {
+			"name": "War hammer",
 			"kind": "weapon",
-			"look": "estoc",
-			"family": "estoc",
-			"damage": 14,
-			"reach": 0.9,
-			"swing": 0.95,
+			"look": "warhammer",
+			"family": "hammer",
+			"damage": 24,
+			"reach": 0.45,
+			"swing": 1.5,
 			"good": "iron",
-			"units": 50
+			"units": 48
+		},
+		"boathook": {
+			"name": "Boat hook",
+			"kind": "weapon",
+			"look": "boathook",
+			"family": "spear",
+			"damage": 9,
+			"reach": 1.1,
+			"swing": 1.1,
+			"good": "timber",
+			"units": 40
+		},
+		"pike": {
+			"name": "Boarding pike",
+			"kind": "weapon",
+			"look": "pike",
+			"family": "spear",
+			"damage": 15,
+			"reach": 1.35,
+			"swing": 1.2,
+			"good": "iron",
+			"units": 28
+		},
+		"harpoon": {
+			"name": "Harpoon",
+			"kind": "weapon",
+			"look": "harpoon",
+			"family": "spear",
+			"damage": 21,
+			"reach": 1.0,
+			"swing": 1.4,
+			"good": "iron",
+			"units": 40
+		},
+		"halberd": {
+			"name": "Halberd",
+			"kind": "weapon",
+			"look": "halberd",
+			"family": "pole",
+			"damage": 25,
+			"reach": 1.15,
+			"swing": 1.55,
+			"good": "iron",
+			"units": 60
 		},
 		"pistol": {
 			"name": "Flintlock pistol",
@@ -114,7 +216,129 @@
 			"range": 30,
 			"reload": 2.5,
 			"good": "iron",
-			"units": 60
+			"units": 60,
+			"tight": 0.55,
+			"loose": 2.6,
+			"zoom": 0.74,
+			"kick": 2.6
+		},
+		"double_pistol": {
+			"name": "Double-barrelled pistol",
+			"kind": "gun",
+			"look": "double_pistol",
+			"damage": 38,
+			"head": 3.0,
+			"head_kills_below_power": 10,
+			"range": 26,
+			"reload": 4.2,
+			"tight": 0.7,
+			"loose": 2.9,
+			"good": "iron",
+			"units": 115,
+			"barrels": 2,
+			"zoom": 0.76,
+			"kick": 2.8
+		},
+		"dragon": {
+			"name": "Dragon pistol",
+			"kind": "gun",
+			"look": "dragon",
+			"damage": 11,
+			"head": 1.6,
+			"head_kills_below_power": 10,
+			"range": 13,
+			"reload": 3.6,
+			"tight": 3.6,
+			"loose": 5.0,
+			"good": "iron",
+			"units": 80,
+			"pellets": 6,
+			"zoom": 0.85,
+			"kick": 4.0,
+			"knockback": 9.0,
+			"pitch": 0.85
+		},
+		"blunderbuss": {
+			"name": "Blunderbuss",
+			"kind": "gun",
+			"look": "blunderbuss",
+			"damage": 13,
+			"head": 1.6,
+			"head_kills_below_power": 10,
+			"range": 17,
+			"reload": 4.6,
+			"tight": 3.0,
+			"loose": 4.6,
+			"good": "iron",
+			"units": 110,
+			"pellets": 9,
+			"zoom": 0.8,
+			"kick": 5.0,
+			"knockback": 13.0,
+			"long": true,
+			"pitch": 0.7
+		},
+		"carbine": {
+			"name": "Carbine",
+			"kind": "gun",
+			"look": "carbine",
+			"damage": 62,
+			"head": 3.0,
+			"head_kills_below_power": 10,
+			"range": 55,
+			"reload": 4.2,
+			"tight": 0.24,
+			"loose": 3.4,
+			"good": "iron",
+			"units": 130,
+			"zoom": 0.6,
+			"kick": 3.0,
+			"long": true,
+			"pitch": 0.92
+		},
+		"musket": {
+			"name": "Musket",
+			"kind": "gun",
+			"look": "musket",
+			"damage": 88,
+			"head": 3.0,
+			"head_kills_below_power": 10,
+			"range": 80,
+			"reload": 6.0,
+			"tight": 0.16,
+			"loose": 4.4,
+			"good": "iron",
+			"units": 150,
+			"zoom": 0.5,
+			"kick": 3.8,
+			"long": true,
+			"pitch": 0.82
+		},
+		"throwing_knife": {
+			"name": "Throwing knives",
+			"kind": "thrown",
+			"look": "throwing_knife",
+			"damage": 26,
+			"range": 20,
+			"reload": 0.6,
+			"speed": 22,
+			"pack": 4,
+			"good": "iron",
+			"units": 12
+		},
+		"grenade": {
+			"name": "Grenades",
+			"kind": "thrown",
+			"look": "grenade",
+			"damage": 80,
+			"range": 24,
+			"reload": 1.4,
+			"speed": 13,
+			"fuse": 2.2,
+			"blast": 5.0,
+			"pack": 2,
+			"good": "iron",
+			"units": 40
 		},
 		"shot": {
 			"name": "Powder and shot",
@@ -124,5 +348,29 @@
 			"units": 2
 		}
 	},
-	"_goods": "Non-food items are made of a trade good (data/goods.json): price = units x the island's market price for it (x the trader's greed). Buying takes those units out of the island's stock (the price rises); selling puts them back."
+	"_goods": "Non-food items are made of a trade good (data/goods.json): price = units x the island's market price for it (x the trader's greed). Buying takes those units out of the island's stock (the price rises); selling puts them back.",
+	"tiers": {
+		"rusty": {
+			"name": "Rusty %s",
+			"damage": 0.75,
+			"price": 0.4,
+			"aim": 1.5,
+			"quick": 1.1
+		},
+		"fine": {
+			"name": "Fine %s",
+			"damage": 1.2,
+			"price": 2.4,
+			"aim": 0.75,
+			"quick": 0.94
+		},
+		"master": {
+			"name": "Master's %s",
+			"damage": 1.45,
+			"price": 7.0,
+			"aim": 0.55,
+			"quick": 0.88
+		}
+	},
+	"_tiers": "Every weapon and gun also comes in these makes (src/sim/arsenal.gd): damage, price, aim (spread) and quick (swing / reload) x these. Guns: tight / loose = half the ring in degrees, steady and from the hip; zoom = the view while aiming; kick = how far a shot throws the ring open; pellets, barrels. thrown: fuse + blast = a grenade."
 }

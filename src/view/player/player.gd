@@ -20,7 +20,9 @@ const ShipStyle := preload("res://src/sim/ship_style.gd")
 const Looks := preload("res://src/view/people/looks.gd")
 var appearance: Dictionary = Looks.yours()  ## your body, face and clothes (src/view/people/looks.gd), saved; the character screen changes it
 const BLOWS := {"fists": ["punch_jab", "punch_cross", "kick_side"], "blade": ["sword_regular_a", "sword_regular_b", "sword_attack"],
-	"knife": ["dagger_stab", "sword_regular_a", "dagger_stab"], "club": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"], "axe": ["sword_regular_b", "sword_regular_a", "two_handed_overhead_slam"], "hammer": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"], "estoc": ["spear_thrust", "sword_regular_a", "spear_thrust"]}  ## the three blows of a run
+	"knife": ["dagger_stab", "sword_regular_a", "dagger_stab"], "club": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"], "axe": ["sword_regular_b", "sword_regular_a", "two_handed_overhead_slam"], "hammer": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"], "estoc": ["spear_thrust", "sword_regular_a", "spear_thrust"],
+	"rapier": ["spear_thrust", "sword_regular_a", "spear_thrust"], "dirk": ["dagger_stab", "sword_regular_a", "dagger_stab"], "pike": ["spear_thrust", "sword_regular_b", "spear_thrust"], "boathook": ["spear_thrust", "sword_regular_b", "spear_thrust"], "harpoon": ["spear_thrust", "spear_thrust", "two_handed_overhead_slam"],
+	"halberd": ["sword_regular_b", "spear_thrust", "two_handed_overhead_slam"], "warhammer": ["sword_regular_b", "sword_regular_a", "two_handed_overhead_slam"], "pin": ["sword_regular_a", "sword_regular_b", "two_handed_overhead_slam"], "broadsword": ["sword_regular_b", "sword_regular_a", "two_handed_overhead_slam"]}  ## the three blows of a run
 const Happenings := preload("res://src/view/happenings.gd")
 const BLOW_WIND := 0.12  ## seconds from the press to the blow landing: long enough to see it, short enough to feel at once
 const STEP_IN := 1.7  ## metres you step into a blow to reach somebody just out of it
@@ -276,75 +278,13 @@ func _show_held() -> void:
 		Weapons.hold(_rig, now)
 
 
-## A pistol ball goes where the dot in the middle of the screen is. On the head = a head shot (much harder; it kills
-## all but the strong). Anywhere else in line with someone = a body shot (no need to be exact up and down).
+## The ball goes where the ring in the middle of the screen is (gunplay.gd). On the head = a head shot (it kills all but the strong).
 const HEAD_HEIGHT := 1.65
-const HEAD_RADIUS := 0.22
-const BODY_HALF_WIDTH := 0.55
+var gunplay: RefCounted = preload("res://src/view/player/gunplay.gd").new(self)
 
 
-func _try_shoot(gun: Dictionary) -> void:
-	if reload_left > 0.0:
-		return
-	if int(bag.get("shot", 0)) <= 0:
-		SaveGame.say(tr("No powder and shot left. Traders sell them."))
-		Sfx.play(self, "guard", -10.0, 1.6)
-		reload_left = 0.5
-		return
-	Trade.take(bag, "shot")
-	reload_left = float(gun.reload) * fight.reload_mult()
-	_attack_recent_left = 0.6
-	preload("res://src/view/people/attention.gd").alarm(get_tree(), "shot", global_position, 60.0, self)
-	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
-	var middle := get_viewport().get_visible_rect().size / 2.0
-	var from := cam.project_ray_origin(middle)
-	var dir := cam.project_ray_normal(middle)
-	var flat_dir := Vector2(dir.x, dir.z).normalized()
-	var muzzle := global_position + Vector3.UP * 1.4
-	var space := get_world_3d().direct_space_state
-	var target: Node3D = null
-	var head := false
-	var best := float(gun.range)
-	var end := Vector3.ZERO
-	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
-		var away := Vector2(npc.global_position.x - global_position.x, npc.global_position.z - global_position.z)
-		if npc.knocked_out or not npc.visible or away.length() > best or away.length() < 0.3 or away.dot(flat_dir) <= 0.0:
-			continue
-		var skull := npc.global_position + Vector3.UP * HEAD_HEIGHT
-		var on_head: bool = (skull - from - dir * (skull - from).dot(dir)).length() <= HEAD_RADIUS
-		var side := Vector2(npc.global_position.x - from.x, npc.global_position.z - from.z)
-		if not on_head and absf(side.cross(flat_dir)) > BODY_HALF_WIDTH:
-			continue
-		var at := skull if on_head else npc.global_position + Vector3.UP * 1.1
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, at, 1)).is_empty():
-			continue  # a wall or a hill is in the way
-		target = npc
-		head = on_head
-		end = at
-		best = away.length()
-	if not target:
-		end = muzzle + Vector3(flat_dir.x, 0.0, flat_dir.y) * float(gun.range)
-		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, end, 1))
-		if not wall.is_empty():
-			end = wall.position
-	_face(end - global_position, 1.0)
-	if target:
-		if fight.deadeye_left > 0.0:
-			head = true
-			fight.deadeye_left = 0.0
-		var damage := float(gun.damage) * Progression.damage_mult(stats) * fight.damage_mult("guns") * (float(gun.head) if head else 1.0)
-		fight.landed("guns")  # (before the blow: a knockout teaches guns)
-		if head:
-			FloatText.at(get_parent(), end + Vector3.UP * 0.9, tr("Head shot!"), Color("#ff5040"))
-		target.take_hit(int(round(damage)), global_position, 4.0, "player", true)
-		if head and target.knocked_out and target.power < float(gun.head_kills_below_power):
-			target.kill()  # (the strong only go down)
-		_hit_stop(0.05)
-	shot_effect(muzzle + (end - muzzle).normalized() * 0.5, end)
-	_shake_left = 0.15
-	if _rig:
-		_rig.once("Pistol_Shoot", 0.5)
-	Sfx.play(self, "pistol")  # (the cannon, small and sharp)
+func _try_shoot(_gun: Dictionary) -> void:
+	gunplay.shoot()
 
 
 ## A bright line where the ball flew and a puff of smoke (yours, or an enemy gunner's).
@@ -617,7 +557,9 @@ func _physics_process(delta: float) -> void:
 	_update_camera_from_sticks(delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
 	var cam: Camera3D = _pivot.get_node("SpringArm3D/Camera3D")
-	cam.h_offset = (0.7 if _held_look == "pistol" else 0.0) + randf_range(-1.0, 1.0) * _shake_left * 0.4  # a pistol looks over your shoulder: your head isn't on the dot
+	gunplay.tick(delta)
+	cam.fov = float(Settings.FOVS[Settings.values.fov]) * gunplay.fov_mult()
+	cam.h_offset = (0.7 if held().get("kind") in ["gun", "thrown"] else 0.0) + randf_range(-1.0, 1.0) * _shake_left * 0.4  # a pistol looks over your shoulder: your head isn't on the dot
 	cam.v_offset = randf_range(-1.0, 1.0) * _shake_left * 0.4
 	if _boat and not at_helm and not _boat.deck.gun_near(position).is_empty():  # laying a gun: up and over, to see the arc
 		cam.h_offset += 1.6
@@ -721,12 +663,14 @@ func _physics_process(delta: float) -> void:
 		if (stealth.crouched or not is_on_floor()) and Input.is_action_just_pressed("attack") and stealth.takedown():
 			_wishes.erase("attack")
 			_punch_cooldown_left = 0.8
-		elif _pressed("attack", (reload_left if held().get("kind") == "gun" else _punch_cooldown_left) <= 0.0):
+		elif _pressed("attack", (reload_left if held().get("kind") in ["gun", "thrown"] else _punch_cooldown_left) <= 0.0):
 			if held().get("kind") == "gun":
 				_try_shoot(held())
+			elif held().get("kind") == "thrown":
+				gunplay.throw()
 			else:
 				_try_punch(direction)
-		if _pressed("dodge", _dodge_cooldown_left <= 0.0 and is_on_floor()):
+		if _pressed("dodge", _dodge_cooldown_left <= 0.0 and is_on_floor()) and not (held().get("kind") == "gun" and Input.is_action_pressed("aim")):
 			_try_dodge(direction)
 		if Input.is_action_just_pressed("special"):
 			_try_shockwave()
@@ -734,6 +678,8 @@ func _physics_process(delta: float) -> void:
 			_try_heavy(direction)
 		for i in 2:
 			if Input.is_action_just_pressed("ability_%d" % (i + 1)):
+				if i == 0 and gunplay.aiming:
+					continue  # (the left trigger is taking aim)
 				if stealth.crouched:  # (down low there is nothing to kick: a stone to throw, a whistle)
 					stealth.tricks.whistle() if i == 1 else stealth.tricks.stone()
 				else:
@@ -773,6 +719,8 @@ func _physics_process(delta: float) -> void:
 			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:
 			speed *= water_speed_factor
+		if gunplay.aiming:
+			speed *= 0.45
 		if blocking or _heavy_left > 0.0 or _blow_left > 0.0:
 			speed *= _block.move_factor
 		var grip := acceleration * (1.0 if is_on_floor() or swimming else AIR_GRIP)  # (in the air you keep your way: you can lean, not turn on a coin)
@@ -788,7 +736,7 @@ func _physics_process(delta: float) -> void:
 
 	if lock != null and not swimming and not Input.is_action_pressed("sprint") and _dodge_left <= 0.0:
 		_face(lock.global_position - global_position, turn_speed * delta)  # eyes on them: you step round and back
-	elif direction.length_squared() > 0.01:
+	elif direction.length_squared() > 0.01 and not gunplay.aiming:
 		_face(direction, turn_speed * delta)
 	var carried := Vector2.ZERO
 	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
@@ -973,7 +921,7 @@ func _animate(delta: float) -> void:
 	var tense := _attack_recent_left > 0.0 or blocking or not get_tree().get_nodes_in_group("enemy").is_empty()
 	_breathless = clampf(_breathless + ((0.22 if speed > walk_speed + 1.0 else -0.12) + (0.5 if _attack_recent_left > 0.0 else 0.0)) * delta, 0.0, 1.0)
 	_rig.manner("crouch_walk" if stealth.crouched else "", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind * (0.0 if indoors else 0.7))
-	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else ("walk_carry" if stealth.carrying else ""))
+	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else ("walk_carry" if stealth.carrying else ("rifle_idle" if held().get("long", false) and not swimming else ("pistol_idle_aim" if gunplay.aiming else ""))))
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
 	elif not is_on_floor() and (_leapt or _air > 0.18):  # (a blow that lifts you a hand's breadth is no jump)
@@ -1913,6 +1861,12 @@ func load_state(data: Dictionary) -> void:
 	ship_look = ShipStyle.clean(data.get("ship_look"))
 	guide = {}
 	if data.get("guide") is Dictionary:
+		if data.guide.get("tips") is Dictionary:
+			guide.tips = {}
+			for k: Variant in data.guide.tips:
+				if k is String:
+					guide.tips[k] = true
+		guide.tries = clampi(int(Save.number(data.guide.get("tries"), 0)), 0, 9)
 		for k: String in ["sails", "off", "board", "job", "favour", "yard", "hand", "ship", "cargo", "far", "hail", "climb", "move", "flag"]:
 			if data.guide.get(k) == true:
 				guide[k] = true

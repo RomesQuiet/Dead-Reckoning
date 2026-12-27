@@ -332,7 +332,7 @@ func _bag(body: Control) -> void:
 			MenuUI.button(c, tr("Use  (+%d HP)") % int(it.heal), func() -> void:
 				Errands.use_item(id)
 				_page("bag")).name = "Use_" + id
-		elif it.get("kind") in ["weapon", "gun"]:
+		elif it.get("kind") in ["weapon", "gun", "thrown"]:
 			if it.kind == "weapon":
 				_line(words, tr(str(Combat.family(it).text)), true)
 			MenuUI.button(c, tr("In your hand") if p.weapon == id else tr("Hold  (damage %d)") % int(it.damage), func() -> void:

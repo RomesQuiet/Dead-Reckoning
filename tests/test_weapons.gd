@@ -33,6 +33,27 @@ func _place(foe: Node3D, ahead: float) -> void:
 	await wait(2)
 
 
+## The middle of the screen on `high` metres over their feet, and a steady hand.
+func _aim_at(foe: Node3D, high: float) -> void:
+	for k in 14:
+		await wait(1)
+		var cam := root.get_viewport().get_camera_3d()
+		var to := (foe.global_position + Vector3.UP * high - cam.project_ray_origin(root.get_viewport().get_visible_rect().size / 2.0)).normalized()
+		var dir := -cam.global_basis.z
+		player._pitch = clampf(player._pitch + (asin(to.y) - asin(dir.y)), -1.2, 1.2)
+		player._yaw += wrapf(atan2(-to.x, -to.z) - atan2(-dir.x, -dir.z), -PI, PI)
+		player._apply_camera_rotation()
+	player.gunplay.steady = 1.0
+	player.gunplay.kick = 0.0
+
+
+func _shoot() -> void:
+	player.gunplay.steady = 1.0
+	player.gunplay.kick = 0.0
+	player._try_shoot(player.held())
+	await wait(3)
+
+
 func run() -> void:
 	var errands: Node = root.get_node("Errands")
 	await remove_npcs(["Brawler"])
@@ -72,9 +93,10 @@ func run() -> void:
 	var on_screen := view.unproject_position(player.global_position + Vector3.UP * 1.5)
 	check(on_screen.x < root.get_viewport().get_visible_rect().size.x / 2.0 - 40.0, "with the pistol out you stand left of the dot, not on it")
 	await _place(foe, 12.0)
-	await _attack()
+	await _aim_at(foe, 1.1)
+	await _shoot()
 	check(foe.health.maximum - foe.health.current == 45 and player.bag.shot == 2, "a shot hits at 12 m for 45 and costs one ball (%d)" % (foe.health.maximum - foe.health.current))
-	await _attack()
+	await _shoot()
 	check(foe.health.maximum - foe.health.current == 45 and player.bag.shot == 2, "no second shot while reloading")
 	await wait(150)
 	var wall := StaticBody3D.new()
@@ -86,17 +108,19 @@ func run() -> void:
 	main.add_child(wall)
 	await _place(foe, 14.0)
 	wall.global_position = player.global_position.lerp(foe.global_position, 0.5) + Vector3.UP
-	await wait(2)
-	await _attack()
+	await _aim_at(foe, 1.1)
+	await _shoot()
 	check(foe.health.current == foe.health.maximum and player.bag.shot == 1, "a wall stops the ball")
 	wall.free()
 	await wait(150)
 	await _place(foe, 40.0)
-	await _attack()
+	await _aim_at(foe, 1.1)
+	await _shoot()
 	check(foe.health.current == foe.health.maximum, "40 m is out of range")
 	await wait(150)
 	await _place(foe, 8.0)
-	await _attack()
+	await _aim_at(foe, 1.1)
+	await _shoot()
 	check(foe.health.current == foe.health.maximum and not player.bag.has("shot"), "no powder and shot: nothing happens")
 	# 3b. The head. Level the camera and put the middle of the screen on their head.
 	player._pitch = 0.0
@@ -108,14 +132,8 @@ func run() -> void:
 		player.bag.shot = 2
 		await wait(150)
 		await _place(foe, 10.0)
-		var cam := root.get_viewport().get_camera_3d()
-		var middle := root.get_viewport().get_visible_rect().size / 2.0
-		var from := cam.project_ray_origin(middle)
-		var dir := cam.project_ray_normal(middle)
-		var along := Vector2(foe.global_position.x - from.x, foe.global_position.z - from.z).length() / Vector2(dir.x, dir.z).length()
-		foe.global_position.y = from.y + dir.y * along - player.HEAD_HEIGHT  # their head where the dot is
-		await wait(2)
-		await _attack()
+		await _aim_at(foe, player.HEAD_HEIGHT)
+		await _shoot()
 		if strong:
 			check(not foe.dead, "the very strong don't die of a head shot (%d of %d health left, down: %s)" % [foe.health.current, foe.health.maximum, foe.knocked_out])
 		else:

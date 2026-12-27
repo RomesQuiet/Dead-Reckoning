@@ -21,6 +21,8 @@ func _enter_tree() -> void:
 	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
 	_add_key_action("attack", KEY_F)
 	_add_mouse_action("dodge", MOUSE_BUTTON_RIGHT)
+	_add_mouse_action("aim", MOUSE_BUTTON_RIGHT)  # with a gun in hand the right button takes aim (Ctrl still dodges)
+	_add_axis_action("aim", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_add_key_action("dodge", KEY_CTRL)  # (developer, 2026-12-26: parry on Q, dodge on Ctrl; in the water Ctrl dives)
 	_add_key_action("choice_1", KEY_1)  # dialogue answers
 	_add_key_action("choice_2", KEY_2)

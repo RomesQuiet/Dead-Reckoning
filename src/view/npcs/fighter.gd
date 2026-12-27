@@ -32,6 +32,12 @@ var _taunt_wait := 4.0
 var _blow: Array = []
 var _for := "?"  ## the weapon their style was chosen for
 var _roll := RandomNumberGenerator.new()
+var moves: Array = []  ## the techniques they know: none for ordinary people, more the stronger they are (data/combat.json npc.moves)
+var move_wait := 2.5
+var _winded := false  ## had their second wind already
+var _dash := Vector3.ZERO
+var _dash_left := 0.0
+var _dash_hits := 0.0  ## what the lunge under way does to whoever it meets
 
 
 func _init(who: CharacterBody3D) -> void:
@@ -46,7 +52,7 @@ static func cfg() -> Dictionary:
 
 ## What someone like this fights like, always the same for the same person. Pure (tests).
 static func style_of(weapon: String, look: String, role: String, traits: Dictionary, power: float, name: String) -> String:
-	if weapon == "pistol":
+	if weapon == "pistol" or not Combat.cfg().npc.guns.get(weapon.get_slice("+", 0), {}).is_empty():
 		return "gunner"
 	if look == "":
 		if power >= 9.0 and Traits.of(traits, "aggression") >= 0.5:
@@ -67,6 +73,7 @@ func pick() -> void:
 	if s != style:
 		style = s
 		how = cfg().styles[s].duplicate(true)
+		moves = Combat.moves_of(Combat.rank_index(me.power), s, str(me.name))
 		var own: Dictionary = cfg().tempers.get(me.temper, {})  # the hot-headed press on, the timid keep away, the calm wait behind a guard
 		for k: String in own:
 			if k == "patience":
@@ -157,6 +164,11 @@ func act(target: Node3D, delta: float) -> Vector3:
 	if hop_left > 0.0:
 		hop_left -= delta
 		return _hop * clampf(hop_left / 0.18, 0.0, 1.0)
+	move_wait -= delta
+	if _dash_left > 0.0:
+		return _dashing(target, delta)
+	if move_wait <= 0.0 and _technique(target, d, dir):
+		return Vector3.ZERO
 	var keep := maxf(float(how.keep) + (0.5 - t("bravery")) * 0.7, reach + 0.25) if style != "gunner" else float(how.keep)
 	_watch(target, d, dir, delta)
 	if hop_left > 0.0:
@@ -324,7 +336,7 @@ func strike(target: Node3D, d: float, dir: Vector3) -> void:
 
 ## Between lifting the blade and bringing it down: they step into it, and follow you with it until it falls.
 func during(delta: float) -> Vector3:
-	if me._attack_kind == "shot" or not is_instance_valid(me._swing_at):
+	if me._attack_kind == "shot" or Combat.cfg().npc.moves.has(me._attack_kind) or not is_instance_valid(me._swing_at):
 		return Vector3.ZERO
 	var to: Vector3 = me._flat(me._swing_at.global_position - me.global_position)
 	if me._windup_left > 0.14:
@@ -377,11 +389,122 @@ func turn(dir: Vector3, delta: float) -> void:
 		me.rotation.y = lerp_angle(me.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-11.0 * delta))
 
 
+# ---------------------------------------------------------------- the techniques of the strong (2026-12-27)
+
+## Is this the moment for one of theirs? Then it begins: a red glint, its name over their head, and time enough to get away.
+func _technique(target: Node3D, d: float, dir: Vector3) -> bool:
+	if moves.is_empty() or me.sparring or me._cooldown_left > 0.5 or guard_left > 0.0:
+		return false
+	var rows: Dictionary = Combat.cfg().npc.moves
+	var life := float(me.health.current) / float(me.health.maximum)
+	for id: String in moves:
+		var m: Dictionary = rows[id]
+		match id:
+			"wind":
+				if _winded or life > float(m.below):
+					continue
+				_winded = true
+				me.health.current = mini(me.health.current + int(me.health.maximum * float(m.heal)), me.health.maximum)
+			"rally":
+				var mates: Array = me.neighbours(10.0).filter(func(o: Node3D) -> bool: return o != me and not o.knocked_out and o.action in ["attack_player", "fight_foe"])
+				if mates.size() < int(m.friends):
+					continue
+				for o: Node3D in mates:
+					o._cooldown_left = 0.0
+					o.health.current = mini(o.health.current + int(o.health.maximum * 0.15), o.health.maximum)
+					if o.fighter:
+						o.fighter.left_in_chain = maxi(o.fighter.left_in_chain, 1)
+			"snap":
+				if me._gun_wait < 1.5:
+					continue
+				me._gun_wait = 0.0
+			_:
+				if d < float(m.from) or d > float(m.to) or friend_between(target) or not claim(target) or id == "lunge" and bad(me.global_position + dir * minf(d, 3.0)):
+					continue
+				me._swing_at = target
+				me._attack_kind = id
+				me._blow_mult = float(m.damage if m.has("damage") else 0.0) * float(Combat.cfg().fighting.damage)
+				me._windup_left = float(m.tell)
+				left_in_chain = 0
+				me._begin_blow(str(m.clip), float(m.tell), true)
+		_named(str(m.name))
+		move_wait = float(Combat.cfg().npc.moves_wait[Combat.rank_index(me.power)]) * _roll.randf_range(0.8, 1.3)
+		return m.has("tell")
+	move_wait = 0.4  # (nothing fits now: look again in a moment)
+	return false
+
+
+func _named(what: String) -> void:
+	preload("res://src/view/float_text.gd").at(me.get_parent(), me.global_position + Vector3.UP * 2.6, me.tr(what), Color("#ff8a5c"))
+
+
+## The wind-up is over (character._finish_attack): what the technique does. blow = its damage. True if it hit.
+func finish(id: String, target: Node3D, blow: float) -> bool:
+	var m: Dictionary = Combat.cfg().npc.moves[id]
+	match id:
+		"lunge":
+			var to: Vector3 = me._flat(target.global_position - me.global_position)
+			_dash = to.normalized() * float(m.speed)
+			_dash_left = clampf((to.length() + 0.6) / float(m.speed), 0.15, 0.6)
+			_dash_hits = blow
+			return false
+		"whirl", "quake":
+			var got := false
+			for o: Node3D in _foes(target):
+				if me._flat(o.global_position - me.global_position).length() > float(m.radius) or absf(o.global_position.y - me.global_position.y) > 1.1:
+					continue  # (in the air, a jump clears it)
+				if id == "quake" and o.has_method("is_on_floor") and not o.is_on_floor():
+					continue
+				if _hurt(o, blow, 9.0):
+					got = true
+					if m.get("floors", false) and o.has_method("knock_down"):
+						o.knock_down()
+			if id == "quake":
+				preload("res://src/view/cannonball.gd").puff(me.get_parent(), me.global_position + Vector3.UP * 0.2, Vector3.UP * 3.0, Color(0.55, 0.48, 0.38, 0.8), 1.0)
+				preload("res://src/view/sfx.gd").play(me, "splinter", 2.0, 0.6)
+			return got
+		"dust":
+			if me._flat(target.global_position - me.global_position).length() > float(m.to) + 0.5 or target.get("blocking") == true:
+				return false  # (a raised guard covers your eyes)
+			preload("res://src/view/cannonball.gd").puff(me.get_parent(), target.global_position + Vector3.UP * 1.5, Vector3.UP, Color(0.6, 0.52, 0.4, 0.8), 0.6)
+			if target.has_method("thrown_off"):
+				if target.health.invulnerable:
+					return false
+				target.thrown_off(float(m.stun))
+			else:
+				target._stagger_left = maxf(float(target._stagger_left), float(m.stun))
+			return true
+	return false
+
+
+func _foes(target: Node3D) -> Array:
+	var out: Array = [target]
+	for o: Node3D in me.neighbours(5.0):
+		if o != me and o != target and not o.knocked_out and (o.foe == me or o.following and target == me._player()):
+			out.append(o)
+	return out
+
+
+func _hurt(o: Node3D, blow: float, push: float) -> bool:
+	if o == me._player():
+		return o.take_hit(int(round(blow)), me.global_position, push, me, true)
+	return o.take_hit(maxi(1, int(round(blow * me.Order.fight_factor(me.power, o.power)))), me.global_position, push, str(me.name), true)
+
+
+func _dashing(target: Node3D, delta: float) -> Vector3:
+	_dash_left -= delta
+	if _dash_hits > 0.0 and me._flat(target.global_position - me.global_position).length() < 1.5:
+		_hurt(target, _dash_hits, 7.0)
+		_dash_hits = 0.0
+		_dash_left = minf(_dash_left, 0.05)
+	return Vector3.ZERO if bad(me.global_position + _dash.normalized() * 0.8) else _dash
+
+
 # ---------------------------------------------------------------- pistols
 
 ## Keeps their range, looks for a clear line (not through a friend), loads behind something. INF = nothing left but fists.
 func _gunplay(target: Node3D, d: float, dir: Vector3, speed: float) -> Vector3:
-	var gun: Dictionary = Combat.cfg().npc.gun
+	var gun: Dictionary = Combat.npc_gun(me.weapon)
 	if me._gun_wait > 0.0:
 		if d < 2.2 and me._gun_wait > 1.0:
 			return Vector3.INF

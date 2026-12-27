@@ -186,6 +186,30 @@ func _n(i: int) -> String:  # 12345 -> "12,345"
 
 # ---------------------------------------------------------------- the HUD
 
+## The middle of the screen: a dot; with a gun out, the ring the ball leaves in (gunplay.gd): red over somebody, filling as you load.
+func _aim(player: Node) -> void:
+	var c := size / 2.0
+	var g: Dictionary = player.gunplay.gun()
+	draw_circle(c, 3.6, Color(0, 0, 0, 0.6))
+	draw_circle(c, 2.2, GOLD)
+	if g.is_empty() or player._boat != null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var r := maxf(tan(deg_to_rad(player.gunplay.spread())) / tan(deg_to_rad(cam.fov) / 2.0) * size.y / 2.0, 7.0)
+	var on: bool = player.gunplay.on_target()
+	var hue := Color("#e2503a") if on else Color(TEXT, 0.9)
+	if player.reload_left > 0.0:
+		draw_arc(c, r, 0.0, TAU, 40, Color(TEXT, 0.25), 2.0, true)
+		draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - clampf(player.reload_left / float(g.reload), 0.0, 1.0)), 40, GOLD, 2.5, true)
+		return
+	for k in 4:
+		var a := k * PI / 2.0 + PI / 4.0
+		draw_arc(c, r, a - 0.5, a + 0.5, 10, Color(0, 0, 0, 0.45), 4.5, true)
+		draw_arc(c, r, a - 0.5, a + 0.5, 10, hue, 2.0, true)
+
+
 func _draw() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null or hud == null:
@@ -197,8 +221,7 @@ func _draw() -> void:
 		if not paused:
 			_lock_mark(player)
 		if not paused:
-			draw_circle(size / 2.0, 3.6, Color(0, 0, 0, 0.6))  # the aim
-			draw_circle(size / 2.0, 2.2, GOLD)
+			_aim(player)
 		return
 	_top_left(player)
 	_banner(player)
@@ -544,6 +567,8 @@ func _hotbar(player: Node) -> void:
 		var it: Dictionary = items.get(id, {})
 		picture(self, r.get_center() + Vector2(0, -4), str(it.get("look", "fist")), GOLD if on else TEXT)
 		_ctext(_body(), Vector2(r.get_center().x, r.end.y - 7.0), tr(str(it.get("name", "Fists"))).get_slice(" ", tr(str(it.get("name", "Fists"))).get_slice_count(" ") - 1).capitalize(), 13, TEXT)
+		if it.get("kind") == "thrown":
+			_text(_body(), Vector2(r.position.x, r.position.y + 19), str(int(player.bag.get(id, 0))), 15, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, w - 8.0)
 		if it.get("kind") == "gun":
 			_text(_body(), Vector2(r.position.x, r.position.y + 19), str(int(player.bag.get("shot", 0))), 15, GOLD if player.bag.get("shot", 0) > 0 else Color(1.0, 0.45, 0.35), HORIZONTAL_ALIGNMENT_RIGHT, w - 8.0)
 			if player.reload_left > 0.0:
@@ -564,6 +589,38 @@ static func picture(on: CanvasItem, c: Vector2, look: String, color: Color) -> v
 			on.draw_line(c + Vector2(-13, 13), c + Vector2(-7, 7), color, 4.0)
 			on.draw_line(c + Vector2(-12, 2), c + Vector2(-2, 12), color, 3.0)
 			on.draw_polyline(PackedVector2Array([c + Vector2(-6, 6), c + Vector2(4, -6), c + Vector2(far, -far)]), color, 4.0 if look == "cutlass" else 2.5)
+		"dirk", "throwing_knife":
+			on.draw_line(c + Vector2(-9, 9), c + Vector2(-4, 4), color, 4.0)
+			on.draw_line(c + Vector2(-8, 1), c + Vector2(-1, 8), color, 2.0)
+			on.draw_line(c + Vector2(-4, 4), c + Vector2(12, -12), color, 2.5)
+		"rapier", "estoc", "broadsword":
+			on.draw_line(c + Vector2(-14, 14), c + Vector2(-8, 8), color, 4.0)
+			on.draw_line(c + Vector2(-13, 3), c + Vector2(-3, 13), color, 2.5)
+			on.draw_line(c + Vector2(-8, 8), c + Vector2(15, -15), color, 4.5 if look == "broadsword" else 1.8)
+		"pike", "harpoon", "boathook", "halberd":
+			on.draw_line(c + Vector2(-15, 15), c + Vector2(10, -10), color, 2.0)
+			on.draw_colored_polygon(PackedVector2Array([c + Vector2(15, -15), c + Vector2(6, -11), c + Vector2(11, -6)]), color)
+			if look == "halberd":
+				on.draw_colored_polygon(PackedVector2Array([c + Vector2(3, -3), c + Vector2(0, -13), c + Vector2(8, -8)]), color)
+			elif look != "pike":
+				on.draw_arc(c + Vector2(4, -10), 5.0, 0.6, 3.4, 8, color, 2.0)
+		"warhammer", "pin":
+			on.draw_line(c + Vector2(-12, 12), c + Vector2(6, -6), color, 3.0 if look == "warhammer" else 6.0)
+			if look == "warhammer":
+				on.draw_line(c + Vector2(-1, -11), c + Vector2(11, 1), color, 8.0)
+		"musket", "carbine", "blunderbuss", "dragon":
+			var long := 17.0 if look == "musket" else 13.0
+			on.draw_line(c + Vector2(-16, 6), c + Vector2(-6, 0), color, 6.0)
+			on.draw_line(c + Vector2(-7, 0), c + Vector2(long, -7), color, 2.5)
+			if look in ["blunderbuss", "dragon"]:
+				on.draw_line(c + Vector2(long - 3, -11), c + Vector2(long + 1, -2), color, 3.0)
+		"double_pistol":
+			on.draw_line(c + Vector2(-8, -5), c + Vector2(15, -5), color, 3.0)
+			on.draw_line(c + Vector2(-8, -1), c + Vector2(15, -1), color, 3.0)
+			on.draw_line(c + Vector2(-6, -2), c + Vector2(-12, 10), color, 6.0)
+		"grenade":
+			on.draw_circle(c + Vector2(-1, 3), 9.0, color)
+			on.draw_line(c + Vector2(4, -5), c + Vector2(9, -12), color, 2.0)
 		"pistol":
 			on.draw_line(c + Vector2(-8, -3), c + Vector2(15, -3), color, 5.0)
 			on.draw_line(c + Vector2(-6, -2), c + Vector2(-12, 10), color, 7.0)

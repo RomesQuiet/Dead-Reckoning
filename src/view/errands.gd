@@ -32,7 +32,8 @@ const RENT_WEEK := 7.0 * 1440.0  ## game minutes a week's rent lasts
 const WANTED_FACE := "Stranger in a green cloak"  ## the player has no name yet: posters describe you
 
 var jobs: Dictionary = Data.load_json("res://data/jobs.json")
-var items: Dictionary = Data.load_json("res://data/items.json")
+const Arsenal := preload("res://src/sim/arsenal.gd")
+var items: Dictionary = Arsenal.expand(Data.load_json("res://data/items.json"))
 var goods: Dictionary = Data.load_json("res://data/goods.json").get("goods", {})  ## trade goods (cargo menu)
 var crew_size: int = int(Data.load_json("res://data/boats/sloop.json").get("crew", 4))
 var _tick := 0.0
@@ -302,11 +303,12 @@ func open_shop(npc: Node, note: String = "", arms := false) -> void:
 	if note != "":
 		text += "\n" + tr(note)
 	var choices: Array = []
+	var table: Array = Arsenal.on_offer(items, str(npc.id), World.clock.day(), float(region.get("wealth", 2000.0))) if arms else []
 	for id: String in items.items:
 		var it: Dictionary = items.items[id]
-		if (it.kind in ["weapon", "gun", "ammo"]) != arms:
+		if (it.kind in ["weapon", "gun", "ammo", "thrown"]) != arms or arms and not id in table:
 			continue
-		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits, _charm())] + ("  " + tr(str(preload("res://src/sim/combat.gd").family(it).text)) if it.kind == "weapon" else ""), "call": _buy.bind(npc, id)})
+		choices.append({"text": tr("Buy %s  (%d coins)") % [tr(it.name), Trade.price(items, id, region, npc.traits, _charm())] + ("  " + about(it) if it.kind != "ammo" and arms else ""), "call": _buy.bind(npc, id)})
 	if arms:
 		choices.append({"text": "Back", "call": open_shop.bind(npc)})
 	else:
@@ -317,18 +319,28 @@ func open_shop(npc: Node, note: String = "", arms := false) -> void:
 	_box().menu(text, choices, npc)
 
 
+## A weapon in a line: what it does and what it is like.
+func about(it: Dictionary) -> String:
+	match str(it.kind):
+		"gun":
+			return tr("%s damage to %d m, %.1f s to load") % [("%d x %d" % [int(it.pellets), int(it.damage)]) if it.has("pellets") else str(int(it.damage)), int(it.range), float(it.reload)] + (tr(", two shots") if int(it.get("barrels", 1)) > 1 else "")
+		"thrown":
+			return tr("%d damage, thrown") % int(it.damage) + (tr(", to all within %d m") % int(it.blast) if it.has("blast") else "")
+	return tr("+%d damage; %s") % [int(it.damage), tr(str(preload("res://src/sim/combat.gd").family(it).text))]
+
+
 func _buy(npc: Node, id: String) -> void:
 	var p := _player()
 	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag, npc.traits, _charm())
 	if left >= 0:
 		p.gain_xp("trade")
-	var arms: bool = items.items[id].kind in ["weapon", "gun", "ammo"]
+	var arms: bool = items.items[id].kind in ["weapon", "gun", "ammo", "thrown"]
 	if left < 0:
 		open_shop(npc, "You can't afford that.", arms)
 		return
 	npc.coins += float(p.coins - left)
 	p.coins = left
-	if items.items[id].kind in ["weapon", "gun"]:
+	if items.items[id].kind in ["weapon", "gun", "thrown"]:
 		p.select_weapon(id)  # what you've just bought is in your hand
 	open_shop(npc, tr("Bought: %s.") % tr(items.items[id].name), arms)
 
@@ -367,7 +379,7 @@ func open_bag(note: String = "") -> void:
 		var it: Dictionary = items.items.get(id, {})
 		if it.get("kind") in ["food", "medicine"]:
 			choices.append({"text": tr("Use %s x%d  (+%d HP)") % [tr(it.name), p.bag[id], int(it.heal)], "call": _use.bind(id)})
-		elif it.get("kind") in ["weapon", "gun"]:
+		elif it.get("kind") in ["weapon", "gun", "thrown"]:
 			choices.append({"text": tr("Hold the %s  (damage %d)") % [tr(it.name), int(it.damage)], "call": func() -> void:
 				p.select_weapon(id)
 				open_bag()})
@@ -1549,6 +1561,11 @@ func _downed_menu(npc: Node) -> void:
 		{"text": tr("Carry them off."), "call": func() -> void:
 			_box().close()
 			_player().stealth.pick_up(npc)}]
+	if items.items.has(npc.weapon):
+		choices.append({"text": tr("Take their weapon (%s).") % tr(items.items[npc.weapon].name).to_lower(), "call": func() -> void:
+			_box().close()
+			_player().bag[npc.weapon] = int(_player().bag.get(npc.weapon, 0)) + 1
+			npc.weapon = ""})
 	if npc.role == "soldier" and npc.faction == "navy" and not tricks.uniform:
 		choices.append({"text": tr("Put on their uniform."), "call": func() -> void:
 			_box().close()

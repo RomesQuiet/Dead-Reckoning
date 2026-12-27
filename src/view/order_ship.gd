@@ -477,7 +477,7 @@ func arm_fighter(npc: Node, k: int) -> void:
 		npc.real_name = String(who.name)
 		npc.display_name = String(who.title)
 	var carries := "captain" if k == 0 else ("pirate" if entry.kind == "pirate" else "soldier")
-	npc.weapon = Combat.npc_weapon(carries, str(npc.real_name))
+	npc.weapon = npc.made_well(Combat.npc_weapon(carries, str(npc.real_name)))
 
 
 func prize_value() -> float:

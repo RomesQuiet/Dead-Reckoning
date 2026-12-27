@@ -70,7 +70,7 @@ static func take(bag: Dictionary, item: String) -> void:
 static func hotbar(items: Dictionary, bag: Dictionary) -> Array:
 	var out: Array = [""]
 	for item: String in items.items:
-		if items.items[item].kind in ["weapon", "gun"] and int(bag.get(item, 0)) > 0:
+		if items.items[item].kind in ["weapon", "gun", "thrown"] and int(bag.get(item, 0)) > 0:
 			out.append(item)
 	return out
 

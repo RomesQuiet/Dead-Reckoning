@@ -183,6 +183,20 @@ static func clean(saved_xp: Variant, saved_perks: Variant) -> Array:
 # ---------------------------------------------------------------- enemies
 
 ## What someone of this role carries ("" = fists), always the same for the same person (`key`).
+## The numbers of the gun in an enemy's hand (their aim is a telegraph, not a ring).
+static func npc_gun(weapon: String) -> Dictionary:
+	var base: Dictionary = cfg().npc.gun
+	var own: Dictionary = cfg().npc.guns.get(weapon.get_slice("+", 0), {})
+	return base if own.is_empty() else base.merged(own, true)
+
+
+## The techniques somebody of this rank and style knows: always the same for the same person.
+static func moves_of(rank_: int, style: String, key: String) -> Array:
+	var can: Array = cfg().npc.moves.keys().filter(func(m: String) -> bool: return style in cfg().npc.moves[m].styles)
+	can.sort_custom(func(a: String, b: String) -> bool: return hash([key, a]) < hash([key, b]))
+	return can.slice(0, int(cfg().npc.moves_by_rank[clampi(rank_, 0, 5)]))
+
+
 static func npc_weapon(role: String, key: String) -> String:
 	var list: Array = cfg().npc.weapons.get(role, [])
 	return "" if list.is_empty() else str(list[posmod(hash(key), list.size())])

@@ -22,6 +22,7 @@ const LOOKS := {
 ## look -> [model, turn about the grip, slide along it, scale]: the scanned ones (src/view/props.gd).
 const REAL := {"sabre": ["held_sabre", PI, 0.0, 1.0], "cutlass": ["held_cutlass", PI, 0.0, 1.0], "knife": ["held_knife", PI / 2.0, 0.0, 1.0], "axe": ["held_axe", PI, 0.0, 1.0], "hammer": ["held_hammer", PI / 2.0, 0.0, 1.0],
 	"hoe": ["held_spade", 0.0, 0.0, 1.0], "pick": ["held_pick", PI / 2.0, 0.0, 1.0], "estoc": ["held_estoc", PI / 2.0, 0.0, 1.0], "goblet": ["goblet", 0.0, -0.02, 1.0], "basket": ["basket_open", 0.0, -0.36, 1.25], "lantern": ["lantern", 0.0, -0.50, 0.8]}
+const Arms := preload("res://src/view/arms_maker.gd")
 const HANGS := ["lantern", "basket"]  ## these hang straight down whatever the hand does
 const Props := preload("res://src/view/props.gd")
 const ALONG_FINGERS := Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))  ## a barrel points where the fingers do
@@ -40,7 +41,7 @@ static func hold(rig: RefCounted, look: String, right := true) -> void:
 		return
 	var held := Node3D.new()
 	held.name = "Held"
-	if look == "pistol":
+	if Arms.is_gun(look):
 		held.basis = ALONG_FINGERS
 	hand.add_child(held)
 	fill(held, look)
@@ -48,6 +49,11 @@ static func hold(rig: RefCounted, look: String, right := true) -> void:
 
 ## The thing itself, under `into`.
 static func fill(into: Node3D, look: String) -> void:
+	if Arms.has(look):
+		var made := MeshInstance3D.new()
+		made.mesh = Arms.mesh(look)
+		into.add_child(made)
+		return
 	if REAL.has(look) and Props.has(REAL[look][0]):
 		var how: Array = REAL[look]
 		var it := Props.make(how[0])
