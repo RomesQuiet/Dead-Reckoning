@@ -121,7 +121,7 @@ static func _their_ways(who: String, look: Dictionary, ways: Dictionary) -> void
 			w.dye = dye(who, "ways2 " + w.piece, ways.dyes)
 			if same:
 				w.dye2 = w.dye
-	if roll(who, "token") < 0.66:
+	if roll(who, "token") < 0.6:
 		var t: Dictionary = ways.token
 		for place: String in PLACES:
 			if t.piece in PLACES[place]:

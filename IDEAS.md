@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-27 (developer): "continue working on the performance while I play, and review your last work on NPCs and uniqueness and diversity of the world".** Done in 1.12.0-alpha: no stop at midnight, ways of their own for every island (ADR-017), talk reviewed. Idea left: names by culture in new worlds.
 - **2026-12-27 (developer): a guided tour of alpha 1.11 that can be exported: the game, the version history, everything explained, with pictures and videos.** Done: `docs/tour_1.11/` (index.html; `pack.py` makes one file of it).
 - **2026-12-27 (developer, play-test of 1.10.0), all in 1.11.0-alpha, waits for his play-test:**
   - "some boats are laggy and are always turning 180 degrees instantly" ✅ ships come about in an arc (`src/sim/helm.gd`).

@@ -19,3 +19,8 @@
 10. A pistol or a musket: hold the right mouse button, wait for the ring to close, fire. Does the ball go where you aim?
 11. Try a halberd, a rapier, throwing knives, a grenade. Which feel wrong?
 12. Fight somebody strong (level 10 and up). Can you read their techniques in time?
+
+**New in 1.12.0**
+13. Ask somebody "What are your ways here?", then greet the next one their way. Do two islands feel different: clothes, words, evenings?
+14. Find a feast day (they tell you how many days). Is the square alive?
+15. Play past midnight in a big town: any stop?

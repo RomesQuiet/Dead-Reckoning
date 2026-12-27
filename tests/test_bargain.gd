@@ -28,6 +28,10 @@ func run() -> void:
 	var on := [{"text": "Leave"}, {"text": "Got any work for me?"}, {"text": "Let's trade."}]
 	check(Bargain.picks("Hey, is there any job I could do?", on, {}).get("choice") == 1 and Bargain.picks("show me your wares", on, {}).get("choice") == 2 and Bargain.picks("Where do you live?", on, {}).is_empty(), "the plainest lines need no AI")
 	check(Bargain.picks("Don't worry, I'll beat that Brawler for you!", on, {"promise": {}}).get("label") == "promise" and Bargain.picks("I will not help you", on, {"promise": {}}).is_empty(), "a promise is one")
+	var can := {"asks_way": 1, "asks_rumour": 1, "asks_lesson": 1, "gives": 1}
+	for t: Array in [["Take me to your house.", "asks_way"], ["Can you show me the way to the dock?", "asks_way"], ["Heard any rumours lately?", "asks_rumour"], ["Could you teach me how to fight?", "asks_lesson"], ["Here, take 20 coins. A present.", "gives"],
+			["Take me with you!", ""], ["Can you keep a secret?", ""], ["I'll give you 50 coins if you come with me", ""], ["Take 200 coins to rob him", ""], ["What do you think of the Marines?", ""], ["Can you lend me 100 coins?", ""]]:
+		check(Bargain.picks(t[0], on, can).get("label", "") == t[1], "\"%s\" is %s" % [t[0], t[1] if t[1] != "" else "for the AI"])
 	check(not Bargain.could_be("What do you do all day?", "Got any work for me?") and Bargain.could_be("Need a hand with anything?", "Got any work for me?"), "asking what they do is not asking for work")
 	var gen: Node = main.get_node("Generated")
 	await wait(60)

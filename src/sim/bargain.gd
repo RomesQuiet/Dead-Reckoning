@@ -54,6 +54,15 @@ static func could_be(text: String, choice: String) -> bool:
 	return not choice.contains("work for me") or says(text, ABOUT_WORK)
 
 
+## Asked for in plain words, so it is done and not only talked about (2026-12-27: "teach me to fight" got a proverb).
+const ACTS := [
+	["asks_way", "\\b(take|bring|lead|guide|walk) me (to|there|over|down|up|back)\\b|\\bshow me (the way|where|to|your (house|home)|something worth|the (dock|shipyard|market|trader|notice board))\\b", "\\b(with you|to sea|to court|not|don'?t)\\b"],
+	["asks_rumour", "\\b(heard|hear|any|know|got|tell me)\\b.{0,24}\\b(rumou?rs?|gossip|secrets|whispers)\\b", "\\bkeep\\b"],
+	["asks_lesson", "\\b(teach|train) me\\b.{0,30}\\b(fight|fighting|sword|swordplay|blade|shoot|shooting|punch|box|defend|weapons?)\\b", "\\b(not|don'?t)\\b"],
+	["gives", "\\b(here|take|have)\\b.{0,20}\\b\\d+ (coins?|gold)\\b", "\\?|\\b(if|when|lend|owe|deal|for (coming|the|a|an|your (help|work|boat))|to (come|rob|kill|beat|help|do|go))\\b"],
+]
+
+
 ## Lines so plain that no AI need read them: {choice: index} of what is on offer, or {label} the person has, or {}.
 static func picks(text: String, choices: Array, events: Dictionary) -> Dictionary:
 	text = text.replace("’", "'")
@@ -62,6 +71,9 @@ static func picks(text: String, choices: Array, events: Dictionary) -> Dictionar
 			for i in choices.size():
 				if str(choices[i].text).contains(want[1]):
 					return {"choice": i}
+	for want: Array in ACTS:
+		if events.has(want[0]) and says(text, want[1]) and not says(text, want[2]):
+			return {"label": want[0]}
 	if events.has("promise") and says(text, PROMISE) and not text.contains("?") and not says(text, "\\b(won't|not|never)\\b"):
 		return {"label": "promise"}
 	return {}

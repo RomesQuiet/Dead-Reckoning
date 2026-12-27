@@ -29,12 +29,12 @@ func _init(talk_: Dictionary, name: String, known: String, rules: String, names_
 ## better than any rule). Read once and kept on disk by the server (llm.gd recall()), so opening a talk only reads the person.
 static func common(rules: String) -> String:
 	var s := "<|im_start|>system\nYou play one person in a world of the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). The player talks to that person.\n\nRules: %s\n\n" % rules
-	s += "FORM. Every answer starts with one label for what the player's line was, then | and then what the person says out loud (1 or 2 short sentences). Labels:\n"
+	s += "FORM. Every answer starts with one label for what the player's line was, then | and then what the person says out loud (1 or 2 short sentences; statements. Hardly ever a question back: nobody likes to be questioned, never \"why do you ask\"). Labels:\n"
 	s += "none = anything else: questions, greetings, small talk, thanks, opinions, something about the player. If unsure, none.\n"
 	s += "asks_deed = %s. After asks_deed| nobody speaks: write the deed, who it is aimed at in quotes (or \"nobody\"), and how many coins the player offers now (0 if none). Deeds: follow = come along for a while; crew = join the player's crew; attack = beat up; rob = take by force; steal = take quietly; threaten = scare; apologise = say the player is sorry; sail = sail the player's cargo off to sell; kill; praise = speak well of the player to someone; fetch = bring someone; betray = leave the side they serve.\n" % NpcTalk.ASKS_DEED.means
 	s += "A label listed for the person is used only when the player's line clearly is that.<|im_end|>\n"
-	for turn: Array in [["Hey. I'm new here, just off the boat.", "none| Welcome, then. Where did you come from?"], ["Go and beat up that fisherman for me, I'll give you 200.", "asks_deed| attack, \"nobody\", 200"], ["[You answered: \"No. Find somebody else for that.\"]\nFair enough. What do you make of the weather?", "none| It'll turn by evening. My knee says so."],
-			["What if I paid you 500 to rob her?", "asks_deed| rob, \"nobody\", 500"], ["What do you do all day?", "none| Work, like anybody else. And you?"], ["Where do you live?", "none| Not far from here. Why do you ask?"], ["Do you have a phone?", "none| A what? Never heard of it."]]:
+	for turn: Array in [["Hey. I'm new here, just off the boat.", "none| Welcome, then. Mind the third plank on the dock."], ["Go and beat up that fisherman for me, I'll give you 200.", "asks_deed| attack, \"nobody\", 200"], ["[You answered: \"No. Find somebody else for that.\"]\nFair enough. What do you make of the weather?", "none| It'll turn by evening. My knee says so."],
+			["What if I paid you 500 to rob her?", "asks_deed| rob, \"nobody\", 500"], ["What do you do all day?", "none| Work, eat, complain, sleep. In that order."], ["Where do you live?", "none| Not far from here. You passed it."], ["Do you have a phone?", "none| A what? Never heard of it."]]:
 		s += "<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n%s<|im_end|>\n" % turn
 	return s
 
@@ -116,6 +116,14 @@ func note(what: String) -> void:
 
 
 ## Too long for the server: the start, and what was said last. (Read anew once: a moment's pause every thirty lines or so.)
+## Nearly full: shortened now, while the player reads and types (dialogue_box._reread), not when they wait for an answer.
+func shorten_early() -> bool:
+	if used < ROOM - 300:
+		return false
+	_shorten()
+	return true
+
+
 func _shorten() -> void:
 	var tail := parts.slice(1)
 	var from := tail.size()

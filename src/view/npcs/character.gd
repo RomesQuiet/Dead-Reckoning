@@ -838,6 +838,11 @@ func _update_routine() -> void:
 		doing = s.get("doing", "")
 		_update_label()
 	var out := Routine.slot(errands, world.clock.hour(), jitter) if doing in ["work", "stroll"] else {}
+	if doing in ["work", "stroll"] and _stats.get("stroll", false):
+		var gen := get_tree().get_first_node_in_group("world_gen") if is_inside_tree() else null
+		var feast: Dictionary = gen.feast_place(self) if gen and gen.has_method("feast_place") else {}
+		if not feast.is_empty():
+			out = feast
 	on_errand = not out.is_empty()
 	if on_errand:
 		s = out

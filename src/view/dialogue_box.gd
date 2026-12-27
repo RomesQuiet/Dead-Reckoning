@@ -281,6 +281,14 @@ func _warm_up(npc: Node) -> void:
 	_reading = false
 
 
+## A long talk is read again from its last lines on (some 3 s), while you read their answer and type yours.
+func _reread(th: Thread_) -> void:
+	_reading = true
+	await Llm.recall(Thread_.common(Llm.config.rules), TALK_SLOT)
+	await Llm.write(th.parts.duplicate(), TALK_SLOT, "", {}, 0)
+	_reading = false
+
+
 ## A menu in the box (src/view/errands.gd: shop, bag, chest, favours): choices are {"text", "call": Callable};
 ## the callable decides what's next (another menu, or close()). npc may be null (your bag).
 func menu(text: String, choices: Array, speaker: Node = null) -> void:
@@ -467,12 +475,17 @@ func say(text: String) -> void:
 	if not plain.is_empty():
 		_plainly(npc, text, plain)
 		return
-	var pick := Bargain.picks(text, _all_choices, npc.talk.events)  # plain enough to need no AI: "any work for me?", "let's trade", "I'll deal with him"
+	var pick := Bargain.picks(text, _all_choices, Acts.with_acts(npc.talk).events)  # plain enough to need no AI: "any work for me?", "let's trade", "I'll deal with him"
 	if pick.has("choice"):
 		busy = false
 		_text_box.editable = true
 		last_label = "choice_%d" % pick.choice
 		_run(_all_choices[pick.choice])
+		return
+	if Acts.EVENTS.get(pick.get("label", ""), {}).get("bare", false):
+		Acts.feel(npc, pick.label)
+		_plainly(npc, text, Acts.act(npc, pick.label, text).merged({} if pick.label == "asks_way" else {"ok": false}, true))  # (only who walks off with you ends the talk)
+		last_label = pick.label
 		return
 	if pick.has("label"):
 		last_label = pick.label
@@ -555,6 +568,8 @@ func say(text: String) -> void:
 	_speak(reply)
 	_label.text = tr("You:  %s") % text + note
 	_text_box.edit()
+	if th.shorten_early():
+		_reread(th)
 
 
 ## The game's own answer to what you typed, in plain words.

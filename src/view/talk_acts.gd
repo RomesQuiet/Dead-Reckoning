@@ -22,7 +22,7 @@ const EVENTS := {
 const PLACES := {"dock": "dock|harbou?r|pier|boats?\\b|quay", "shipyard": "shipyard|yard|slip|shipwright", "board": "board|notice|jobs?\\b|bount", "trader": "trader|shop|market|store|stall|buy|sell|merchant", "law": "marines?|soldiers?|base|fort|guards?|headquarters", "sight": ""}
 
 
-const SIGHTS := "\\b(sights?|see|seeing|view|beautiful|pretty|interesting|special|around|anywhere|somewhere|landmarks?)\\b"
+const SIGHTS := "\\b(sights?|see|seeing|view|beautiful|pretty|interesting|special|around|anywhere|somewhere|landmarks?|something|nice)\\b"
 const HOME := "\\b(your|you) (house|home|place|live|family|bed|door)\\b|\\bwhere you (live|sleep)\\b"
 
 

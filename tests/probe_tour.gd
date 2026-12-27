@@ -565,3 +565,28 @@ func _feast() -> void:
 			_bare()
 		var a := 0.3 + u * 0.8
 		cam.look_at_from_position(m + Vector3(sin(a) * 15.0, 3.2, cos(a) * 15.0), m + Vector3.UP * 1.9), 4.0)
+
+
+## seven people each of three islands, in rows
+func _folk() -> void:
+	_hud(false)
+	player.visible = false
+	var Customs := load("res://src/sim/customs.gd")
+	var Looks := load("res://src/view/people/looks.gd")
+	var Rig := load("res://src/view/rig.gd")
+	var m := _town_middle() + Vector3(0, 0, 60)
+	m.y = 60.0
+	var sets := [{"name": "Snow Test", "seed": 3, "culture": "northern", "biome": "snowy"}, {"name": "Dust Test", "seed": 5, "culture": "adobe", "biome": "desert"}, {"name": "Leaf Test", "seed": 9, "culture": "thatch", "biome": "jungle"}]
+	for r in 3:
+		var w: Dictionary = Customs.of(7, sets[r])
+		print("FOLK ", sets[r].culture, " ", w.token.say, " ", w.dyes)
+		for k in 7:
+			var n := Node3D.new()
+			main.add_child(n)
+			n.global_position = m + Vector3(k * 1.05 - 3.2, r * 2.35, 0)
+			n.rotation.y = PI
+			Rig.attach(n, Looks.person("%s %d" % [sets[r].name, k], {"role": ["fisher", "farmer", "weaver", "trader", "miner", "villager", "woodcutter"][k], "female": k % 2 == 1, "culture": w.culture, "ways": w}))
+	cam.fov = 40.0
+	cam.current = true
+	cam.look_at_from_position(m + Vector3(0, 3.4, 10.5), m + Vector3(0, 3.3, 0))
+	await secs(7.0)

@@ -888,6 +888,33 @@ func _errands(who: Variant, role: String, work: Vector2, share: int) -> Array:
 	return out
 
 
+var _feasts := {}  ## island name -> its town, on its feast day (worked out once a day)
+var _feast_day := -1
+
+
+## Their place on the square while the feast lasts (src/sim/customs.gd), {} = no feast, or not for them. Three in four go.
+func feast_place(npc: Node3D) -> Dictionary:
+	var now: float = World.clock.minutes
+	var day := int(now / 1440.0)
+	if day != _feast_day:
+		_feast_day = day
+		_feasts = {}
+		for isl: Dictionary in world.get("islands", []):
+			if not isl.get("towns", []).is_empty() and Customs.days_to(ways_of(str(isl.name)), day) == 0:
+				_feasts[str(isl.name)] = isl.towns[0]
+	if not _feasts.has(npc.island) or npc.role in KEEP_THEIR_POST or npc.role == "soldier" or fmod(now, 1440.0) < 16.0 * 60.0:
+		return {}
+	var h := absi(hash([npc.id, day, "feast"]))
+	var town: Dictionary = _feasts[npc.island]
+	var middle := Vector2(town.pos[0], town.pos[1])
+	if h % 100 >= 75 or middle.distance_to(Vector2(npc.global_position.x, npc.global_position.z)) > ERRAND_WALK * 1.5:
+		return {}
+	h /= 100
+	var side := Vector2.from_angle(h % 628 / 100.0) * (2.5 + h % 60 / 10.0)
+	var at := middle + (side if side.distance_to(Vector2(4.2, 4.2)) > 3.6 else -side)
+	return {"place": [at.x, at.y]}
+
+
 ## A body for one of the many. Without `at`: where they are now, if there's open ground and you wouldn't see them appear.
 func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	var info: Dictionary = population.Person(row)

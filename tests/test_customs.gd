@@ -42,7 +42,7 @@ func run() -> void:
 				check(false, "somebody is half dressed")
 		return c
 	var many: int = wears.call(a, a.token.piece)
-	check(many >= 55, "%d in a hundred wear %s" % [many, a.token.say])
+	check(many >= 48, "%d in a hundred wear %s" % [many, a.token.say])
 	check(Looks.person("A Marine", {"role": "soldier", "ways": a}) == Looks.person("A Marine", {"role": "soldier"}), "a uniform stays a uniform")
 	# feasts: they come round, and the square is dressed for one
 	var here: Dictionary = gen.ways_of(gen.island_on(player.global_position))
@@ -53,6 +53,16 @@ func run() -> void:
 	var feast: Node = gen.get_node("Feast")
 	feast.look(player.global_position)
 	check(Customs.feasting(here, world.clock.minutes) and feast._up != null and feast._up.get_child_count() >= feast.POLES, "poles and pennants on the square")
+	var called := 0
+	var asked := 0
+	for x: Node3D in get_nodes_in_group("npc"):
+		if x.island == here.island and x._stats.get("stroll", false) and not x.role in gen.KEEP_THEIR_POST and x.role != "soldier" and x.global_position.distance_to(player.global_position) < 90.0:
+			asked += 1
+			var home: Vector3 = x._home
+			x._update_routine()
+			called += int(x.on_errand and Vector2(x._home.x - gen.world.islands[0].towns[0].pos[0], x._home.z - gen.world.islands[0].towns[0].pos[1]).length() < 10.0)
+			x._home = home
+	check(asked > 3 and called >= asked / 2, "people come to the square (%d of %d)" % [called, asked])
 	var inside := 0
 	for p: Node in feast._up.get_children():
 		if p is StaticBody3D:
