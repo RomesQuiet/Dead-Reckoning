@@ -146,7 +146,7 @@ func seen_by(n: Node3D) -> float:
 func _people(delta: float) -> void:
 	seen_best = 0.0
 	for k: Variant in minds.keys():
-		if not is_instance_valid(k):
+		if not is_instance_valid(k) or k.knocked_out:  # (whoever is out cold looks for nobody)
 			minds.erase(k)
 	var caught_by: Node3D = null
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
@@ -156,7 +156,7 @@ func _people(delta: float) -> void:
 			continue  # (an honest walk through town costs nothing)
 		var s := seen_by(n)
 		seen_best = maxf(seen_best, s)
-		if s > 0.2 and wrong == "house" and _thefts():
+		if s > 0.2 and wrong == "house" and me.indoors and _thefts():
 			_thefts().saw(str(me.indoors.name), n)
 		if n.id in me.crew or n.following or n.action in ["attack_player", "fight_foe", "warn"]:
 			minds.erase(n)

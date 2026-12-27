@@ -428,6 +428,8 @@ func _on_deck(delta: float) -> void:
 	if dir.length() > 0.1:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-turn_speed * delta))
 	if _rig:
+		_rig.manner("", "", 1.0 - stamina / STAMINA_MAX, World.wind * 0.7)
+		_rig.stance("")
 		_rig.move(dir * DECK_SPEED, _model.global_rotation.y)
 		_rig.loop("Unarmed_Idle")
 	_show_aim()
@@ -576,6 +578,8 @@ func _physics_process(delta: float) -> void:
 			_show_aim()
 			if _rig:
 				_rig.move(Vector3.ZERO, _model.global_rotation.y)
+				_rig.manner("", "", 1.0 - stamina / STAMINA_MAX, World.wind * 0.7)  # (a crouch or a guard from before stayed in the body: a hunched helmsman, 2026-12-27)
+				_rig.stance("")
 				_rig.loop("helm")  # stands at the wheel
 			if Input.is_action_just_pressed("attack"):
 				order_broadside()

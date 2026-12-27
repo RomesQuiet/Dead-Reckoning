@@ -46,6 +46,14 @@ const WORK := "\\b(any|some|got|have|need|looking for|give me|is there)\\b.{0,24
 const TRADE := "\\b(let'?s trade|(want|like) to trade|what (do|have) you (sell|got to sell)|show me (your|the) (goods|wares|stock)|(want|like) to buy something)\\b"
 const PROMISE := "\\b(i'?ll|i will|let me|leave it to me|i can)\\b.{0,30}\\b(help|handle|deal with|take care of|beat|fight|stop|sort)\\b"
 
+const ABOUT_WORK := "\\b(work|jobs?|tasks?|errands?|hire|earn|coins?|money|pay|help|hand|useful|do for you|need)\\b"
+
+
+## The AI says your line was this choice: could it be? ("What do you do all day?" was taken for "Got any work for me?", 2026-12-27.)
+static func could_be(text: String, choice: String) -> bool:
+	return not choice.contains("work for me") or says(text, ABOUT_WORK)
+
+
 ## Lines so plain that no AI need read them: {choice: index} of what is on offer, or {label} the person has, or {}.
 static func picks(text: String, choices: Array, events: Dictionary) -> Dictionary:
 	text = text.replace("’", "'")

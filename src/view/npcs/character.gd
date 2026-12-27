@@ -327,7 +327,7 @@ func _physics_process(delta: float) -> void:
 			move = attention.aside * float(_stats.move_speed) * 0.55
 		elif calm or action == "flee":
 			move = _around(move)
-		var free_roam := action == "idle" or following or sparring or fetching != null or action in ["fight_foe", "run_errand"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
+		var free_roam := action == "idle" or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home

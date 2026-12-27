@@ -96,5 +96,5 @@ func run() -> void:
 			missing.append(s)
 	check(missing.is_empty(), "all sound files exist %s" % str(missing))
 	var before := root.get_child_count()
-	preload("res://src/view/sfx.gd").at(player, ["chop"])
+	preload("res://src/view/sfx.gd").play(player, "punch")
 	check(root.get_child_count() == before + 1, "a sound effect plays as its own node")

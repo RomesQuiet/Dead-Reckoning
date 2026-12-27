@@ -28,17 +28,23 @@ static func ask() -> void:
 	for name: String in info():
 		if name.begins_with("_") or not has(name):
 			continue
-		ResourceLoader.load_threaded_request("res://assets/models/props/%s.glb" % name)
+		_ask("res://assets/models/props/%s.glb" % name)
 		for picture: String in info()[name].pictures.values():
 			for k: String in ["d", "n", "r"]:
 				var file := "res://assets/textures/props/%s_%s.webp" % [picture, k]
 				if not _pending.has(file) and ResourceLoader.exists(file):
-					_pending[file] = true
-					ResourceLoader.load_threaded_request(file)
+					_ask(file)
+
+
+static func _ask(file: String) -> void:
+	if ResourceLoader.load_threaded_request(file) == OK:
+		_pending[file] = null
 
 
 static func warm() -> void:
 	ask()
+	for file: String in _pending:
+		_pending[file] = ResourceLoader.load_threaded_get(file)
 	for name: String in info():
 		if not name.begins_with("_"):
 			mesh(name)
@@ -46,6 +52,7 @@ static func warm() -> void:
 
 
 static var _asked := false
+static var _old: Array = []  ## the models' own materials. Kept: thrown away while the engine still made their shader on another thread, they crashed one start in thirty (2026-12-27, tests/probe_warm.gd)
 static var _pending := {}
 
 
@@ -80,6 +87,7 @@ static func mesh(name: String) -> Mesh:
 					var pictures: Dictionary = info()[name].pictures
 					for s in made.get_surface_count():
 						var was := made.surface_get_material(s)
+						_old.append(was)
 						var key: String = pictures.get(was.resource_name if was else "", pictures.values()[0])
 						made.surface_set_material(s, material(key))
 					_mesh[name] = made

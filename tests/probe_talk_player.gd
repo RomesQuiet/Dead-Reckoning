@@ -12,6 +12,7 @@ const Living := preload("res://src/sim/living.gd")
 const LINES := [
 	"Hello there! I just arrived, I don't know anyone here.",
 	"What's this place called?",
+	"What do you do all day?",
 	"What is the biggest island in this world?",
 	"Do you have a map I can use?",
 	"Where can I buy a ship?",

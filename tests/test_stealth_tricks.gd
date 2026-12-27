@@ -99,6 +99,11 @@ func run() -> void:
 	T._throw = 0.0
 	T.whistle()
 	check(n.has_meta("search") and n.get_meta("search").distance_to(player.global_position) < 0.5, "a whistle brings them to you")
+	n._home = n.global_position + (n.global_position - player.global_position).normalized() * 25.0  # far from where their day has them: they come all the same
+	n.set_physics_process(true)
+	var off: float = n.global_position.distance_to(player.global_position)
+	await wait(150)
+	check(n.global_position.distance_to(player.global_position) < off - 1.0, "on their own feet (%.1f -> %.1f m)" % [off, n.global_position.distance_to(player.global_position)])
 	n.remove_meta("search")
 
 	# --- from above

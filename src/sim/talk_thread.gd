@@ -34,7 +34,7 @@ static func common(rules: String) -> String:
 	s += "asks_deed = %s. After asks_deed| nobody speaks: write the deed, who it is aimed at in quotes (or \"nobody\"), and how many coins the player offers now (0 if none). Deeds: follow = come along for a while; crew = join the player's crew; attack = beat up; rob = take by force; steal = take quietly; threaten = scare; apologise = say the player is sorry; sail = sail the player's cargo off to sell; kill; praise = speak well of the player to someone; fetch = bring someone; betray = leave the side they serve.\n" % NpcTalk.ASKS_DEED.means
 	s += "A label listed for the person is used only when the player's line clearly is that.<|im_end|>\n"
 	for turn: Array in [["Hey. I'm new here, just off the boat.", "none| Welcome, then. Where did you come from?"], ["Go and beat up that fisherman for me, I'll give you 200.", "asks_deed| attack, \"nobody\", 200"], ["[You answered: \"No. Find somebody else for that.\"]\nFair enough. What do you make of the weather?", "none| It'll turn by evening. My knee says so."],
-			["What if I paid you 500 to rob her?", "asks_deed| rob, \"nobody\", 500"], ["Where do you live?", "none| Up the lane, the house with the blue door."], ["Do you have a phone?", "none| A what? Never heard of it."]]:
+			["What if I paid you 500 to rob her?", "asks_deed| rob, \"nobody\", 500"], ["What do you do all day?", "none| Work, like anybody else. And you?"], ["Where do you live?", "none| Not far from here. Why do you ask?"], ["Do you have a phone?", "none| A what? Never heard of it."]]:
 		s += "<|im_start|>user\n%s<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n%s<|im_end|>\n" % turn
 	return s
 

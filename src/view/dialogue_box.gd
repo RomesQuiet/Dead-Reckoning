@@ -492,6 +492,9 @@ func say(text: String) -> void:
 		th.unlabel("The player means it: %s" % npc.talk.events[label].means)
 	if label in ["insult", "threat"] and read.about_me:
 		label = "none"  # ("I'm a brute" is about yourself, not about them)
+	if NpcTalk.choice_index(label) >= 0 and not Bargain.could_be(text, str(_thread_choices[NpcTalk.choice_index(label)].text)):
+		label = "none"
+		th.unlabel("That was a question about you, answer it.")
 	if NpcTalk.choice_index(label) >= 0 and not text.contains("?") and Bargain.says(text, "^\\s*(hi|hello|hey|good (morning|day|evening|afternoon)|greetings|ahoy)\\b"):
 		label = "none"  # (a greeting asks for nothing)
 		th.unlabel("That was only a greeting.")
@@ -563,8 +566,10 @@ func _plainly(npc: Node, text: String, said: Dictionary) -> void:
 		close()
 		npc.start_spar()
 	elif said.get("over", false) or said.ok:
+		_text_box.edit()
+		var lines := _history.size()
 		await get_tree().create_timer(1.6, true, false, true).timeout
-		if _npc == npc:
+		if _npc == npc and not busy and _history.size() == lines and _text_box.text == "":  # (unless you are already saying the next thing: it was swallowed)
 			close()  # it is agreed: on with it
 	else:
 		_text_box.edit()

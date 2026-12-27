@@ -28,6 +28,7 @@ func run() -> void:
 	var on := [{"text": "Leave"}, {"text": "Got any work for me?"}, {"text": "Let's trade."}]
 	check(Bargain.picks("Hey, is there any job I could do?", on, {}).get("choice") == 1 and Bargain.picks("show me your wares", on, {}).get("choice") == 2 and Bargain.picks("Where do you live?", on, {}).is_empty(), "the plainest lines need no AI")
 	check(Bargain.picks("Don't worry, I'll beat that Brawler for you!", on, {"promise": {}}).get("label") == "promise" and Bargain.picks("I will not help you", on, {"promise": {}}).is_empty(), "a promise is one")
+	check(not Bargain.could_be("What do you do all day?", "Got any work for me?") and Bargain.could_be("Need a hand with anything?", "Got any work for me?"), "asking what they do is not asking for work")
 	var gen: Node = main.get_node("Generated")
 	await wait(60)
 	player.coins = 100000
