@@ -8,7 +8,7 @@ const Save := preload("res://src/sim/save.gd")
 const SLOTS := 3
 const GAP := 20.0  ## seconds between two of them: what happens sooner is in the next one
 const SAME_PLACE := 300.0  ## seconds before entering the same town again counts
-const NPCS_A_FRAME := 90
+const NPCS_A_FRAME := 45
 const CALM := 20.0  ## metres to anybody who is after you
 
 var on := DisplayServer.get_name() != "headless"  ## (tests turn it on)
@@ -21,6 +21,7 @@ var _quiet := 0.0
 var _island := "?"
 var _places := {}  ## place -> seconds since you were last there
 var _data := {}  ## the save being put together ({} = none)
+var _copy := {}
 var _npcs: Array = []
 var _gen: Node = null
 var _writing := -1
@@ -152,7 +153,7 @@ func _go_on() -> void:
 	if not _npcs.is_empty():
 		for n: Variant in _npcs.slice(0, NPCS_A_FRAME):
 			if is_instance_valid(n):
-				_data.characters[n.name] = n.save_state()
+				_data.characters[n.name] = n.save_state().duplicate(true)  # (its own copy: the world goes on while it is written)
 		_npcs = _npcs.slice(NPCS_A_FRAME)
 		if _npcs.is_empty():
 			var small: Dictionary = _saves().gather(true)
@@ -165,8 +166,14 @@ func _go_on() -> void:
 			return
 		if not _gen.save_done():
 			return
-		_gen.save_take(_data)
-	var data := _data.duplicate(true)  # (its own copy: the world goes on while it is written)
+		if _copy.is_empty():
+			_gen.save_take(_data)
+	for k: String in _data:  # a copy of the rest, one part a frame (all of it at once took 25 ms)
+		if not _copy.has(k):
+			_copy[k] = _data[k] if k == "characters" else (_data[k].duplicate(true) if _data[k] is Dictionary or _data[k] is Array else _data[k])
+			return
+	var data := _copy
+	_copy = {}
 	_data = {}
 	_saves()._write_info(_path)
 	var path := _path
@@ -185,6 +192,7 @@ func _written() -> void:
 func stop() -> void:
 	wish = ""
 	_data = {}
+	_copy = {}
 	_npcs = []
 	_fought = 0.0
 	_island = "?"

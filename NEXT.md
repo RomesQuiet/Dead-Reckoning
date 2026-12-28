@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.22.2-alpha (2026-12-28), on `alpha/next` only:** stutter fixes (CLAUDE.md "Smooth frames"). Before, real graphics, 1080p, 1M people, his settings: start 100 fps, biggest town 71 (37 frames over 25 ms in 35 s, worst 74 ms), sea 130. After: NOT measured yet (needs the graphics card free: `probe_smooth.gd`, WHERE=start|city|sea). Then: what people cost to draw (24 of them = 2.5 ms a frame).
+
 **0.22.1-alpha (2026-12-28), on `main` (local):** 0.21.0 (crew orders) merged with the 0.22.0 menus; Continue makes the people once. Next: his play-test.
 
 **0.22.0-alpha (2026-12-28), on `main` (local):** menus and chart easier to read, baroque art at twice the size, 4K title picture, blurred backdrop, a real loading bar. Next: his look at them (open the game, press M, Esc, and watch a load).

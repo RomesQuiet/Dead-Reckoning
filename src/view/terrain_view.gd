@@ -131,12 +131,26 @@ func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sheet.visibility_range_end = 2000.0
 	add_child(sheet)
+	var lip_mid := (l0 + l1) / 2.0
+	var foot_mid := (f0 + f1) / 2.0
+	var out_dir := Vector3(foot_mid.x - lip_mid.x, 0.0, foot_mid.z - lip_mid.z)
+	if out_dir.length() < 0.01:
+		out_dir = (l1 - l0).cross(Vector3.UP)
+	out_dir = out_dir.normalized()
+	var drop := maxf(lip_mid.y - foot_mid.y, 0.5)
+	# Close up the falling particles ARE the waterfall; from further than they run, the veil shows it (_near_falls swaps them).
+	falls.append({"lip": lip_mid, "foot": foot_mid, "across": l1 - l0, "out": out_dir, "drop": drop, "power": clampf(drop / 6.0, 0.5, 2.0), "sheet": sheet, "veil": sheet.mesh, "l0": l0, "l1": l1, "wide": f0.distance_to(f1),
+		"spray": null, "pour": null})
+
+
+## The haze over the foot of a fall, made when you come near (2026-12-28: every fall of the world had one standing by).
+func _haze(f: Dictionary) -> CPUParticles3D:
 	var spray := CPUParticles3D.new()  # (CPU particles: the Compatibility renderer)
 	spray.name = "Spray"
 	spray.amount = 40
 	spray.lifetime = 1.4
 	spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	spray.emission_box_extents = Vector3(f0.distance_to(f1) * 0.4, 0.2, 1.0)
+	spray.emission_box_extents = Vector3(float(f.wide) * 0.4, 0.2, 1.0)
 	spray.direction = Vector3.UP
 	spray.spread = 35.0
 	spray.initial_velocity_min = 1.5
@@ -153,21 +167,43 @@ func _waterfall(i: int, ri: int, k: int, lip: Array, foot: Array) -> void:
 	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	puff.material = mist
 	spray.mesh = puff
-	spray.visibility_range_end = SPRAY_RANGE
-	spray.emitting = false  # _process turns it on when you're near (hundreds of falls: only the ones in sight move)
-	sheet.add_child(spray)
-	_sprays.append(spray)
-	spray.position = (f0 + f1) / 2.0
-	var lip_mid := (l0 + l1) / 2.0
-	var foot_mid := (f0 + f1) / 2.0
-	var out_dir := Vector3(foot_mid.x - lip_mid.x, 0.0, foot_mid.z - lip_mid.z)
-	if out_dir.length() < 0.01:
-		out_dir = (l1 - l0).cross(Vector3.UP)
-	out_dir = out_dir.normalized()
-	var drop := maxf(lip_mid.y - foot_mid.y, 0.5)
-	var pour := _pour(sheet, l0, l1, foot_mid, out_dir, drop)
-	# Close up the falling particles ARE the waterfall; from further than they run, the veil shows it (_process swaps them).
-	falls.append({"lip": lip_mid, "foot": foot_mid, "across": l1 - l0, "out": out_dir, "drop": drop, "power": clampf(drop / 6.0, 0.5, 2.0), "pour": pour, "sheet": sheet, "veil": sheet.mesh})
+	(f.sheet as Node3D).add_child(spray)
+	spray.position = f.foot
+	return spray
+
+
+## The falls round you get their falling water and their haze, those left behind lose them (called twice a second). There are hundreds of
+## falls in the world: kept ready all of them, their 1400 particle systems and 464 pools cost every frame, wherever you were.
+func _near_falls(at: Vector3, spray_range: float, pour_range: float) -> void:
+	var some := false
+	for f: Dictionary in falls:
+		var d := (f.foot as Vector3).distance_to(at)
+		if d < spray_range:
+			if f.spray == null:
+				f.spray = _haze(f)
+			f.spray.visibility_range_end = spray_range
+		elif f.spray != null and d > spray_range + 25.0:
+			f.spray.queue_free()
+			f.spray = null
+		if d < pour_range:
+			some = true
+			if f.pour == null:
+				f.pour = _pour(f.sheet, f.l0, f.l1, f.foot, f.out, f.drop)
+		elif f.pour != null and d > pour_range + 25.0:
+			for n: String in ["Pour", "PourSplash", "Pool"]:
+				var old := (f.sheet as Node).get_node_or_null(n)
+				if old:
+					old.name = "Gone"
+					old.queue_free()
+			f.pour = null
+		if f.pour != null or (f.sheet as MeshInstance3D).mesh == null:
+			# the veil goes once the particles have had time to fill the fall (you walked in from pour_range)
+			var want: Mesh = null if f.pour != null and d < pour_range * 0.77 else f.veil
+			if (f.sheet as MeshInstance3D).mesh != want:
+				(f.sheet as MeshInstance3D).mesh = want
+	var rocks := get_node_or_null("FallRocks") as Node3D
+	if rocks and rocks.visible != some:
+		rocks.visible = some  # (it draws the ground from above each time the camera moves: only for water that falls)
 
 
 ## A waterfall's falling water as real particles (developer, 2026-12-12: "the water falling from rivers should be
@@ -184,7 +220,6 @@ func _pour(sheet: Node3D, l0: Vector3, l1: Vector3, foot: Vector3, out: Vector3,
 	pour.amount = clampi(int(width * drop * 45.0), 400, 4000)
 	pour.lifetime = fall_time * 1.6 + 1.5  # (down a cascade it runs over the rock: slower than a free fall)
 	pour.local_coords = false
-	pour.emitting = false
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(width * 0.5, 0.15, 0.2)
@@ -209,6 +244,7 @@ func _pour(sheet: Node3D, l0: Vector3, l1: Vector3, foot: Vector3, out: Vector3,
 	pm.sub_emitter_mode = ParticleProcessMaterial.SUB_EMITTER_AT_COLLISION
 	pm.sub_emitter_amount_at_collision = 1
 	pour.process_material = pm
+	_keep_pour = [pm]  # (kept: with the last fall gone its shader would be thrown away, and compiled again at the next)
 	pour.draw_pass_1 = _drop_mesh(0.8, 0.85, true)
 	pour.visibility_aabb = AABB(Vector3(-width, -drop - 3.0, -2.0), Vector3(2.0 * width, drop + 5.0, drop + 8.0))
 	sheet.add_child(pour)
@@ -218,7 +254,6 @@ func _pour(sheet: Node3D, l0: Vector3, l1: Vector3, foot: Vector3, out: Vector3,
 	splash.amount = pour.amount
 	splash.lifetime = 1.1
 	splash.local_coords = false
-	splash.emitting = false
 	var sm := ParticleProcessMaterial.new()
 	sm.direction = Vector3.UP
 	sm.spread = 55.0
@@ -230,6 +265,7 @@ func _pour(sheet: Node3D, l0: Vector3, l1: Vector3, foot: Vector3, out: Vector3,
 	sm.scale_min = 0.6
 	sm.scale_max = 1.4
 	splash.process_material = sm
+	_keep_pour.append(sm)
 	splash.draw_pass_1 = _drop_mesh(0.35, 0.55)
 	splash.visibility_aabb = pour.visibility_aabb
 	sheet.add_child(splash)
@@ -251,6 +287,7 @@ func _pour(sheet: Node3D, l0: Vector3, l1: Vector3, foot: Vector3, out: Vector3,
 	return pour
 
 
+static var _keep_pour: Array = []
 static var _drop_mats := {}
 static var _drop_tex: Texture2D = null
 
@@ -496,7 +533,6 @@ static func _river_material() -> ShaderMaterial:
 var _ring_wait := 0.0
 const SPRAY_RANGE := 400.0  ## a waterfall's spray is drawn and simulated only this close (Settings "effects")
 var ring_scale := 1.0  ## x every ring's load/unload distance (Settings "view_distance")
-var _sprays: Array[CPUParticles3D] = []
 ## Every waterfall: {lip, foot, across (lip vector), out (downstream, flat), drop (m), power, pour (its falling water)}.
 ## water_sim.gd churns the pools; fall_push() throws whoever stands or swims under one.
 var falls: Array[Dictionary] = []
@@ -544,25 +580,7 @@ func _process(_delta: float) -> void:
 		if scale != ring_scale:  # View distance changed in Settings: the rings grow or shrink from here
 			ring_scale = scale
 			_rings_settled_at = Vector2(INF, INF)
-		for sp: CPUParticles3D in _sprays:
-			sp.visibility_range_end = spray_range
-			var on := sp.global_position.distance_squared_to(player.global_position) < spray_range * spray_range
-			if sp.emitting != on:
-				sp.emitting = on
-		var pour_range := minf(spray_range, 160.0)
-		if settings and str(settings.values.get("water", "high")) == "off":
-			pour_range = 0.0
-		for f: Dictionary in falls:
-			var pour: Node = f.pour
-			if pour:
-				var near: bool = (f.foot as Vector3).distance_squared_to(player.global_position) < pour_range * pour_range
-				if pour.get("emitting") != near:
-					pour.set("emitting", near)
-				# the veil goes once the particles have had time to fill the fall (you walked in from pour_range)
-				var close: bool = (f.foot as Vector3).distance_squared_to(player.global_position) < pour_range * pour_range * 0.6
-				var want: Mesh = null if close else f.veil
-				if (f.sheet as MeshInstance3D).mesh != want:
-					(f.sheet as MeshInstance3D).mesh = want
+		_near_falls(player.global_position, spray_range, 0.0 if settings and str(settings.values.get("water", "high")) == "off" else minf(spray_range, 160.0))
 	_ring_wait -= _delta
 	if _ring_wait <= 0.0:  # the solid ground first; then one distant tile a frame until the rings are full
 		_ring_wait = 0.0 if _ring_step(here) else 0.25  # (tiles build on a worker thread: check each frame while busy)

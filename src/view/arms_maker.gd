@@ -10,13 +10,14 @@ const WOOD := "wood"
 const PALE := "pale"
 const LEATHER := "leather"
 
+const LOOKS := ["dirk", "throwing_knife", "pin", "club", "broadsword", "rapier", "warhammer", "boathook", "pike", "harpoon", "halberd", "pistol", "double_pistol", "dragon", "blunderbuss", "carbine", "musket", "grenade"]
 static var _made := {}
 static var _mats := {}
 var _tools := {}  ## material -> SurfaceTool
 
 
 static func has(look: String) -> bool:
-	return look in ["dirk", "throwing_knife", "pin", "club", "broadsword", "rapier", "warhammer", "boathook", "pike", "harpoon", "halberd", "pistol", "double_pistol", "dragon", "blunderbuss", "carbine", "musket", "grenade"]
+	return look in LOOKS
 
 
 static func is_gun(look: String) -> bool:
@@ -35,6 +36,15 @@ static func mesh(look: String) -> ArrayMesh:
 			out.surface_set_material(out.get_surface_count() - 1, material(m))
 		_made[look] = out
 	return _made[look]
+
+
+## Every weapon made behind the loading screen (18 of them, ~4 ms each), not when somebody draws it. Returns their materials.
+static func warm() -> Array[Material]:
+	for look: String in LOOKS:
+		mesh(look)
+	var out: Array[Material] = []
+	out.assign(_mats.values())
+	return out
 
 
 static func material(m: String) -> StandardMaterial3D:

@@ -357,6 +357,7 @@ public partial class PeopleStage : Node
             if (p.Asleep || p.Anim == null || paused && !p.Always || !p.IsVisibleInTree()) continue;
             Shown++; p.Far = p.Always ? 0.0 : p.GlobalPosition.DistanceTo(eye); p.Due += (float)delta;
             float wait = p.Far < 28.0 ? 0f : p.Far < 55.0 ? 0.030f : p.Far < 100.0 ? 0.062f : 0.125f;
+            if (wait < 0.066f && p.Far > 4.0 && cam != null && !cam.IsPositionInFrustum(p.GlobalPosition + Vector3.Up)) wait = 0.066f;  // (behind your back: nobody sees the difference)
             if (p.Due < wait) continue;
             p.Prepare(space); _work.Add(p); _dt.Add(Mathf.Min(p.Due, 0.2f)); p.Due = 0f;
         }

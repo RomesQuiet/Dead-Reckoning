@@ -20,7 +20,7 @@ func run() -> void:
 	var loading: Node = root.get_node("Loading")
 	check(not loading.visible, "the loading screen is gone once the world is built")
 	loading.step("Testing", 0.5)
-	check(loading.visible and loading._label.text == "Testing" and is_equal_approx(loading._bar.value, 0.5), "a loading step shows its text and how far along it is")
+	check(loading.visible and loading._label.text == "Testing" and is_equal_approx(loading.at(), 0.5), "a loading step shows its text and how far along it is")
 	loading.done()
 
 	# 1. Rivers and lakes: in the data, downhill, carved, out of towns.

@@ -802,6 +802,7 @@ func _stream_people(p: Vector3) -> void:
 	var most: int = Settings.CROWDS.get(Settings.values.get("crowds", "normal"), 16)
 	var here := PackedVector2Array()  # where they stand: a newcomer keeps some distance
 	var ahead := 0
+	var gone := 0
 	var left: Array = []  # [metres, row] of strangers who have been out of your sight for a while and won't be missed
 	for row: int in _bg.keys():
 		var n: Variant = _bg[row]  # (untyped: it may be freed)
@@ -813,7 +814,9 @@ func _stream_people(p: Vector3) -> void:
 		var with_you: bool = n.following or n.aboard or n.knocked_out or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
 		var far: float = n.global_position.distance_to(p)
 		if not with_you and far > BG_GONE:
-			_despawn(row)
+			if gone < 2 or _crowd_open > 5:  # (two a round: ten at once were 15 ms)
+				_despawn(row)
+				gone += 1
 			continue
 		here.append(Vector2(n.global_position.x, n.global_position.z))
 		var unseen: int = 0 if cam == null or cam.is_position_in_frustum(n.global_position + Vector3.UP) else int(n.get_meta("unseen", 0)) + 1
@@ -1157,7 +1160,12 @@ func _process(delta: float) -> void:
 	_word_left -= delta
 	if _word_left <= 0.0:
 		refresh_known()
-	_wake_next()
+	if not _resting.is_empty():
+		var tired: Variant = _resting.pop_back()
+		if is_instance_valid(tired) and tired.is_inside_tree() and not tired.knocked_out and not tired.aboard and not tired.has_meta("on_ship"):
+			_set_active(tired, false)
+	else:
+		_wake_next()
 	_living_left -= delta
 	if _living_left <= 0.0:
 		_living_left = LIVING_EVERY
@@ -1180,6 +1188,7 @@ func _process(delta: float) -> void:
 	if _check_step == 3:
 		_stream_people(player.global_position)  # (the crowd after the people with names)
 		return
+	_resting.clear()
 	_waking.clear()  # (whoever still should wake is found again below)
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
@@ -1197,7 +1206,10 @@ func _process(delta: float) -> void:
 				npc.set_physics_process(false)
 				npc.visible = true
 			elif not (near and ready):
-				_set_active(npc, false)
+				if _crowd_open > 5:
+					_set_active(npc, false)
+				elif npc.is_physics_processing():
+					_resting.append(npc)  # (one a frame: a whole street going to sleep at once was 15 ms)
 			elif not npc.is_physics_processing():
 				_waking.append(npc)
 	var here: Vector3 = player.global_position
@@ -1205,6 +1217,7 @@ func _process(delta: float) -> void:
 
 
 var _sea_mat: ShaderMaterial = null
+var _resting: Array = []  ## people left behind who go to sleep, one a frame
 var _check_step := 9  ## how far the half-second round is
 
 

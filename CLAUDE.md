@@ -481,3 +481,9 @@ These .md files are the project's memory across sessions and devices. At the end
 - Continue builds the SAVED world and its people ONCE (`SaveGame.ready_world`; `load_population` keeps people nobody has lived with yet, `world_gen._fresh_people`). While a save is waiting, `world_gen.warm_day()` runs after the load, not at build. test_continue. With a million people Continue takes about 28 s (New game 34 s), measured 2026-12-28 with probe_loading.
 - **Title picture:** `tests/probe_title.gd -- /abs/title.jpg 18.2 300 27 30` (drawn off screen at 3840x2160), copy to `assets/ui/title.jpg`, `--import`, then restore unrelated `.import` files (`git checkout -- assets/audio assets/textures`).
 - test_menu only LISTS missing pt_PT lines; it does not fail on them (older notes say it does).
+
+## Smooth frames (0.22.2-alpha, 2026-12-28)
+- **Find a stutter:** `tests/probe_smooth.gd` (WHERE=start|city|sea, MINE=1 = the player's settings, WHO=1 = names the script and the person behind each slow call) splits every slow frame into steps / process / draw; `tests/probe_base.gd` = what a frame is made of, one thing off at a time. Both through hidden.ps1.
+- **Never make a new kind of material in the middle of play:** the engine compiles a shader for each new combination of features (~35 ms) and throws it away with the last material that used it. Shaders go in `.gdshader` files (warmed by themselves), plain effect materials need their combination in `src/view/ready_looks.gd`.
+- Waterfalls get their particles, haze and pool only near you (`terrain_view._near_falls`): 932 systems all over the world cost every frame. Anything that exists hundreds of times must not have a standing particle node.
+- People fall asleep one a frame (`world_gen._resting`), strangers go two a round; bodies behind the camera are posed 15 times a second (`PeopleStage`).

@@ -76,3 +76,4 @@ Kept on purpose, so the history stays as it happened:
 The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is now `docs/playtests/PLAYTEST_0.x.y.md`, and `tour_1.x` folders are now `tour_0.x.y`.
 | 0.22.0 | - | 2026-12-28 | Menus and chart easier to read, sharper baroque art, a 4K title picture, blurred menu backdrop, a loading bar that only goes forward |
 | 0.22.1 | - | 2026-12-28 | Continue makes the people once; crew orders (0.21.0) and the new menus together in one game |
+| 0.22.2 | - | 2026-12-28 | Fewer stutters: no shaders compiled in the middle of a fight, waterfalls only where you are, crowd and autosave in smaller steps |

@@ -25,6 +25,9 @@ func _ready() -> void:
 	for m: Material in _shader_files():
 		_add(mats, m)
 		_add(multi, m)
+	for m: Material in preload("res://src/view/ready_looks.gd").all() + preload("res://src/view/arms_maker.gd").warm():
+		if not mats.has(m):
+			mats.append(m)
 	_add(mats, preload("res://src/view/sky.gd").glass())
 	_add(mats, preload("res://src/view/sky.gd").window_glow())
 	var quad := QuadMesh.new()
