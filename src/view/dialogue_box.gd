@@ -471,6 +471,10 @@ func say(text: String) -> void:
 	if not ways.is_empty() and text.length() < 40 and Customs.greets(text, ways) != 0:  # greeted their way (or another island's)
 		_plainly(npc, text, {"ok": false, "line": Talk.greeted(npc, Customs.greets(text, ways)), "note": "The player greeted you the way people do on your island." if Customs.greets(text, ways) > 0 else ""})
 		return
+	var told := Bargain.orders(text)  # said so plainly that it is done or refused, never only talked about
+	if told != "":
+		_plainly(npc, text, Deeds.ask(npc, told, Deeds.whom(npc, text) if told in Deeds.Persuasion.TARGETED else null, float(read.number), {"text": text}))
+		return
 	var plain := Deeds.answer(npc, text)  # in the middle of a bargain a yes is a yes: no AI needed to hear it
 	if plain.is_empty():
 		plain = Errands.mates.heard(npc, text)  # an order to one of your crew
@@ -545,7 +549,7 @@ func say(text: String) -> void:
 			if at < 0 and Bargain.says(text, "\\b(next to you|beside you|over there|that (man|woman|one|guy|person|fool)|those|him|her|them|nearest|closest)\\b"):
 				at = 0  # (they mean whoever stands nearest)
 			var whom: Variant = _thread_near[at] if at >= 0 and at < _thread_near.size() else null
-			deed = Deeds.ask(npc, said.deed.deed, whom if is_instance_valid(whom) else null, said.deed.offer)
+			deed = Deeds.ask(npc, said.deed.deed, whom if is_instance_valid(whom) else null, said.deed.offer, {"text": text})
 	elif Acts.EVENTS.get(label, {}).get("bare", false):
 		deed = Acts.act(npc, label, text)
 	# What the game decided is said in the game's own words, so it is true (the AI said "thirty" for 300, and told of a voyage that never was).

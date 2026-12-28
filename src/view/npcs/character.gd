@@ -962,7 +962,7 @@ func _update_routine() -> void:
 	on_errand = not out.is_empty()
 	if on_errand:
 		s = out
-	if has_meta("outing") and doing in ["work", "stroll"]:  # a walk to a spot of theirs (src/view/land.gd)
+	if has_meta("outing") and (doing in ["work", "stroll"] or get_meta("outing").has("told")):  # a walk to a spot of theirs (src/view/land.gd)
 		on_errand = true
 		s = {"place": [get_meta("outing").x, get_meta("outing").z]}
 	if s.has("place"):
@@ -2168,6 +2168,12 @@ func _deed_tick() -> void:
 	if has_meta("leads"):
 		TalkActs.leading(self)
 		return
+	if has_meta("outing") and get_meta("outing").has("told") and (following or float(world.clock.minutes) > float(get_meta("outing").until)):  # sent somewhere by you, long enough
+		remove_meta("outing")
+		_update_routine()
+	if has_meta("distracts"):
+		Deeds.distracting(self)
+		return
 	if has_meta("errand"):
 		var them: Variant = get_meta("errand")
 		if not is_instance_valid(them) or them.knocked_out:
@@ -2398,7 +2404,7 @@ func save_state() -> Dictionary:
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
 		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
 		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home),
-		"aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", [])}
+		"aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {})}
 
 
 func load_state(data: Dictionary) -> void:
@@ -2413,6 +2419,9 @@ func load_state(data: Dictionary) -> void:
 	if saved_needs is Dictionary:
 		for k: String in ["hunger", "rest"]:
 			needs[k] = clampf(Save.number(saved_needs.get(k), needs[k]), 0.0, 1.0)
+	var sw: Variant = data.get("swayed")
+	if sw is Dictionary and sw.get("used") is Dictionary and sw.get("moved") is Dictionary and sw.moved.values().all(func(m: Variant) -> bool: return m is Array and m.size() == 2):
+		set_meta("swayed", sw.duplicate(true))
 	var told: Variant = data.get("told_me")
 	if told is Array and not told.is_empty():
 		set_meta("told_me", told.filter(func(x: Variant) -> bool: return x is String).map(func(x: String) -> String: return x.left(160)).slice(-6))

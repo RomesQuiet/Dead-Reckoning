@@ -612,7 +612,7 @@ func _finish(npc: Node) -> void:
 func _invite(npc: Node) -> void:
 	var p := _player()
 	if npc.faction != "":
-		_say(npc, "I've sworn to serve where I am. I can't just sail off.")
+		load("res://src/view/deeds.gd")._decide(_box(), npc, "crew", null, 0.0, {})  # (sworn to serve: you have to talk them out of it)
 	elif p.crew.size() >= crew_size:
 		_say(npc, "Your boat's full, captain. No room for me.")
 	else:

@@ -127,6 +127,8 @@ func household(house: Node3D) -> Array:
 func seen_by(n: Node3D) -> float:
 	if n.knocked_out or n.doing == "sleep" and n.action == "idle":
 		return 0.0
+	if n.has_meta("blind_until") and float(n.get_meta("blind_until")) > float(n.get_node("/root/World").clock.minutes):
+		return 0.0  # (you talked them into looking the other way: deeds.gd)
 	var to: Vector3 = me.global_position - n.global_position
 	var d := to.length()
 	if d > NEAR:

@@ -11,8 +11,9 @@ extends RefCounted
 ##   ambitious people weigh it more), + a grudge against the one you name, + a hot temper for violent deeds;
 ##   - conscience (kindness, honesty, faith) x how dark the deed is, - fear (timid people, a strong target),
 ##   - a friend or family as the target, - dark deeds at night for the superstitious.
-## Some asks are never taken, at any price: hurting their own family, a killing by the very kind or the devout
-## (unless they hate the target), anything from someone who hates you.
+## Some asks no coins will buy: hurting their own family, a killing by the very kind or the devout (unless they hate the
+## target), anything for someone they hate. But nobody is out of reach (developer, 2026-12-28): WORDS move them, one way of
+## talking a day each (sway()), and what you gained stays, so the hardest take you several days.
 
 const Traits := preload("res://src/sim/traits.gd")
 
@@ -30,9 +31,19 @@ const DEEDS := {
 	"praise": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.1},  ## Q7: speak well of you to someone
 	"fetch": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.15},  ## Q7: bring someone to you
 	"betray": {"moral": 0.6, "danger": 0.6, "violent": false, "base": 0.45},  ## Q7: walk out on their own faction
+	# 2026-12-28 (developer: "you should be able to convince any NPC to doing anything")
+	"wait": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 0.05},
+	"go": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.2},  ## to a place here, or home
+	"show": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 0.3},  ## dance, sing, kneel...
+	"give": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 1.7},  ## half their purse
+	"forgive": {"moral": 0.1, "danger": 0.0, "violent": false, "base": 0.3},  ## let go of what you did to them
+	"reconcile": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.35},  ## make peace with somebody
+	"shun": {"moral": 0.3, "danger": 0.1, "violent": false, "base": 0.45},  ## turn against somebody
+	"distract": {"moral": 0.1, "danger": 0.15, "violent": false, "base": 0.2},  ## keep somebody talking
+	"look_away": {"moral": 0.45, "danger": 0.4, "violent": false, "base": 0.35},  ## see nothing of what you do, for an hour
 }
-const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten", "praise", "fetch"]  ## they need to be told who
-const HARMFUL := ["attack", "rob", "kill", "steal", "threaten"]  ## never against family; a grudge helps
+const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten", "praise", "fetch", "reconcile", "shun", "distract"]  ## they need to be told who
+const HARMFUL := ["attack", "rob", "kill", "steal", "threaten", "shun"]  ## against family only with a great deal of talking; a grudge helps
 const PRICE_CAP := 400.0  ## a price over this many times their purse = no price will do
 const HATES_YOU := -40.0
 
@@ -47,14 +58,21 @@ static func judge(traits: Dictionary, ask: Dictionary) -> Dictionary:
 	var target_like := float(ask.get("target_like", 0.0))
 	var family := bool(ask.get("family", false))
 	var dark := deed in ["rob", "kill", "steal"]
-	# never, at any price
+	# what no coins will buy: only words can bring them there
+	var wall := 0.0
+	var hard := ""
+	if deed == "give":
+		hard = "purse"  # (to pay them for their own money makes no sense)
 	if like <= HATES_YOU:
-		return _no(true, "hates_you")
+		wall += 1.6
+		hard = "hates_you"
 	if deed in HARMFUL and family:
-		return _no(true, "family")
+		wall += 2.2
+		hard = "family"
 	if deed == "kill" and target_like > -20.0 and (Traits.of(traits, "kindness") >= 0.85 or Traits.of(traits, "faith") >= 0.85):
-		return _no(true, "conscience")
-	var score := -float(d.base)
+		wall += 1.2
+		hard = "conscience"
+	var score := -float(d.base) - wall + float(ask.get("moved", 0.0))
 	score += clampf(like / 50.0, -1.0, 1.0) * (0.4 + 0.5 * Traits.of(traits, "loyalty")) * (1.0 - 0.4 * Traits.of(traits, "ambition"))
 	if deed in HARMFUL:
 		score += clampf(-target_like / 50.0, -1.0, 1.0) * 0.6  # a grudge helps, a friend hinders
@@ -68,6 +86,8 @@ static func judge(traits: Dictionary, ask: Dictionary) -> Dictionary:
 		score -= 0.35 * Traits.of(traits, "superstition")
 	var appeal_k := 0.25 + 0.8 * Traits.of(traits, "greed") + 0.35 * Traits.of(traits, "ambition")
 	var scale := maxf(float(ask.get("purse", 0.0)), 600.0)
+	if hard != "":
+		return {"ok": score > 0.0, "never": score <= 0.0, "score": score, "price": 0 if score > 0.0 else -1, "why": "" if score > 0.0 else hard}
 	score += log(1.0 + float(ask.get("offer", 0.0)) / scale) * appeal_k
 	# what it would take: solve log(1 + price / scale) * k = what's missing (the sly ask for more)
 	var missing := -score + log(1.0 + float(ask.get("offer", 0.0)) / scale) * appeal_k
@@ -94,5 +114,26 @@ static func noticed(thief: Dictionary, victim: Dictionary, night: bool) -> bool:
 	return Traits.of(victim, "cunning") + 0.3 * Traits.of(victim, "energy") > Traits.of(thief, "cunning") + 0.3 + (0.3 if night else 0.0)
 
 
-static func _no(never: bool, why: String) -> Dictionary:
-	return {"ok": false, "never": never, "score": -9.0, "price": -1, "why": why}
+## Ways of talking somebody round, and what each does to this person (about -0.4 .. 0.8 of score). about = {like, charisma, level,
+## strength (yours / theirs)}. Everybody has a side to be taken from: the proud by praise, the kind by a plea, the timid by a threat.
+const WAYS := ["reason", "flatter", "friend", "pity", "frighten", "lie"]
+
+
+static func sway(traits: Dictionary, way: String, about: Dictionary) -> float:
+	var t := func(k: String) -> float: return Traits.of(traits, k) - 0.5
+	var like := clampf(float(about.get("like", 0.0)) / 50.0, -1.0, 1.0)
+	var out := 0.0
+	match way:
+		"reason":
+			out = maxf(0.3 + 0.3 * t.call("patience") + 0.3 * t.call("curiosity") - 0.3 * t.call("pride"), 0.25)  # (a good reason always counts for something: nobody is out of reach)
+		"flatter":
+			out = 0.25 + 0.7 * t.call("pride") + 0.3 * t.call("ambition") - 0.5 * t.call("cunning")
+		"friend":
+			out = 0.7 * like * (0.5 + Traits.of(traits, "loyalty")) + 0.2 * t.call("kindness")
+		"pity":
+			out = 0.2 + 0.8 * t.call("kindness") + 0.2 * t.call("faith") - 0.3 * t.call("aggression")
+		"frighten":
+			out = clampf(0.5 * (float(about.get("strength", 1.0)) - 0.8), -0.4, 0.6) - 0.9 * t.call("bravery")
+		"lie":
+			out = 0.3 - 0.8 * t.call("cunning") - 0.2 * t.call("honesty")
+	return clampf(out + 0.04 * float(about.get("charisma", 0)) + 0.01 * float(about.get("level", 0)), -0.4, 0.8)

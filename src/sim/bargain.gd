@@ -19,6 +19,54 @@ static func says(text: String, what: String) -> bool:
 	return _made[what].search(text) != null
 
 
+## Told to do something, in words so plain that they need no AI (it took "Dance for me!" for small talk, 2026-12-28): the deed, or "".
+const TOLD := "^\\s*((please|now|hey|listen|you there|ok|okay|and|just|friend|then|so|well|captain|sir)[,.!]* )*((can|could|will|would) you (please |just )?|(i|we)( want| need| would like|'d like) you to |you (should|must|have to|need to|better) |i order you to )?(please |just |now )*"
+const ORDERS := [
+	["kill", "((go )?(and )?(kill|murder|get rid of|finish off) (?!(me|you|yourself|time|us)\\b)\\w+)"],
+	["rob", "((go )?(and )?(rob|mug) (?!(me|you|us)\\b)\\w+)"],
+	["steal", "((go )?(and )?(steal (something |anything )?from|pick .{2,20} pocket))"],
+	["threaten", "((go )?(and )?(threaten|scare|frighten) (?!(me|you|us)\\b)\\w+)"],
+	["attack", "((go )?(and )?(attack|beat( up)?|punch|hurt) (?!(me|you|us|up me)\\b)\\w+)"],
+	["fetch", "((bring|fetch|get) (?!me\\b).{2,30} (to me|over here|here))\\b"],
+	["give", "(give|hand)( me| over)+ (all |half |some )?(of )?(your|the) (money|coins|purse|gold|cash|valuables|savings)\\b"],
+	["distract", "(distract\\b|keep .{1,30} (busy|talking|occupied|distracted)|(go )?(and )?(talk|speak|chat) (to|with) .{2,40}\\b(so|while|until)\\b)"],
+	["go", "(go (to|back to|down to|over to|up to|stand (at|by)|wait (at|by)) (the |your |my )?\\w+|go (home|away)\\b|leave (here|town|this place)\\b|get (out of here|lost)\\b)"],
+	["wait", "(wait|stay|stand|stop) (right )?(here|there|for me|still|put|where you are)\\b"],
+	["show", "(dance|sing|kneel|bow|clap|laugh|salute|pray|sit down|get (down )?on your knees)\\b"],
+	["look_away", "(look (the other way|away|elsewhere)|pretend (you (saw|see|didn't see|don't see)|not to)|turn (around|your back)|close your eyes|don't look)\\b"],
+	["forgive", "(forget (about )?(what|that|everything) (i|we)\\b|don't hold (it|that) against me|let (it|bygones) (go|be))"],
+	["reconcile", "(make (peace|up) with|be friends with|forgive (him|her|them)\\b)"],
+	["shun", "((never|don't) (ever )?(speak|talk) (to|with)|stay away from|have nothing (more )?to do with|stop (seeing|talking to|speaking to))\\b"],
+]
+
+
+static func orders(text: String) -> String:
+	text = text.replace("’", "'")
+	for o: Array in ORDERS:
+		if says(text, TOLD + o[1]):
+			return o[0]
+	return ""
+
+
+## How somebody argues, in plain words: which of persuasion.gd's WAYS, or "". (The threat first: "please, or I'll hurt you" is a threat.)
+const ARGUES := [
+	["frighten", "\\b(or else|or i('ll| will)|you('ll| will) (regret|be sorry)|don't make me|last chance|i('ll| will|'d| could| can) (hurt|break|cut|gut|beat|kill|sink|burn|destroy|ruin) (you|your)|you know what i('ll| will| can) do)\\b"],
+	["lie", "\\b(marines?|captain|king|governor|admiral|boss|wife|husband|brother|sister|mother|father|friends?|everyone|everybody) (already |just |have |has |also )?(said|says|told|ordered|wants?|agreed|sent)\\b|\\b(orders? (from|of)|i('m| am) (a|an|the) (marine|officer|admiral|captain|governor|official|prince|princess|king))\\b"],
+	["friend", "\\b(we('re| are) friends|as a friend|for (old times|a friend|friendship)|(my|good|old|dear) friend|do (it|this) for me|we('ve| have) been through|you (can )?trust me|you know me)\\b"],
+	["pity", "\\b(please|i beg|i'm begging|have (mercy|a heart|pity)|desperate|no ?(one|body) else (to|will|can|would) (turn|help|ask)|i need (you|your help|this)|i('m| am) (starving|dying|lost|alone|begging))\\b"],
+	["flatter", "\\b(someone (as|so|like you)|you('re| are) the \\w+est\\b|you('re| are) (the |so |such |very |a |really )?(only one|best|bravest|strongest|smartest|clever|brave|strong|skilled|smart|great|good|famous|tough|wise)|no ?(one|body) else (could|can|is)|no ?(one|body) (is )?(better|braver|stronger|smarter|as good)|a (man|woman|person|fighter) like you)\\b"],
+	["reason", "\\b(because|think (about|of) (it|what|how)|it('s| is) (right|fair|safe|easy|only fair|for the best|worth)|you('ll| will|'d| would) (be|get|have|earn|win|gain|feel|live)|you deserve|no ?(one|body) will (know|see|find)|(he|she|they|it) (deserves?|had it coming)|what (do|have) you (got )?to lose|makes sense|otherwise)\\b"],
+]
+
+
+static func argues(text: String) -> String:
+	text = text.replace("’", "'")
+	for w: Array in ARGUES:
+		if says(text, w[1]):
+			return w[0]
+	return ""
+
+
 ## {yes, wont_pay, proof, drop, crew, confess, about_me: bool, number: coins named (0 = none)}.
 static func read(text: String) -> Dictionary:
 	text = text.replace("’", "'")

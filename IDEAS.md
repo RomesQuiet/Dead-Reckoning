@@ -313,3 +313,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-28) "review the crew mechanics": DONE in 0.18.0-alpha (eight faults repaired, test_crew). Open for the developer to decide: wages and food, orders, talking to the crew at sea, mutiny.
 - (2026-12-28) Crew: talk to them at sea, orders to each person, wages and food, mutiny ("build all of them, start with talking to the crew at sea"): DONE in 0.19.0-alpha.
 - (2026-12-28) "enable quick pause in the game, and quick speed up when sailing": DONE in 0.19.0-alpha (P; Shift at the helm).
+- (2026-12-28) "you should be able to convince any NPC to doing anything": DONE in 0.20.0-alpha for 21 kinds of deed; what players ask for beyond them is collected in user://asked_for.txt.

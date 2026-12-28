@@ -1110,5 +1110,21 @@
 		"...Was that it?",
 		"I don't get it.",
 		"Hm."
-	]
+	],
+	"deed_other": ["I wouldn't know where to begin.", "I'd need to see somebody else do it first.", "That's beyond me, friend. Truly."],
+	"deed_distract": ["And did you hear what they pay for fish now?", "No, but wait, it gets better.", "Funny you should say that...", "So I told him, no, listen...", "You don't say. And then?"],
+	"deed_never_purse": ["My purse? You must think me simple.", "Hand it over, just like that? No."],
+	"sway_again": ["You said that already.", "Same words, same answer.", "I heard you the first time."],
+	"sway_reason_good": ["Hm. There's sense in that.", "I hadn't looked at it that way.", "You may have a point."],
+	"sway_reason_bad": ["That's your reason? No.", "Sounds clever. Still wrong."],
+	"sway_flatter_good": ["Well. It's true, nobody else could.", "You've noticed, then? Few do.", "Go on. I'm listening."],
+	"sway_flatter_bad": ["Butter's cheap. Keep it.", "People who talk like that want something."],
+	"sway_friend_good": ["For you... let me think on it.", "You've been good to me. That counts.", "A friend asks, and I can't just laugh."],
+	"sway_friend_bad": ["Friends? Since when?", "We're not that close, you and me."],
+	"sway_pity_good": ["Don't look at me like that... you've got me half way.", "I can't bear to see somebody plead.", "You poor soul. Hm."],
+	"sway_pity_bad": ["Stand up straight. It's embarrassing.", "Tears don't work on me."],
+	"sway_frighten_good": ["Easy, easy! No need for that. I'm thinking.", "Alright! Alright. Let me breathe.", "Please. I've people waiting at home."],
+	"sway_frighten_bad": ["Try it. Go on.", "I've been threatened by better than you."],
+	"sway_lie_good": ["Is that so? Nobody told me.", "They said that? Then it's another matter.", "Well, if it comes from them..."],
+	"sway_lie_bad": ["That's a lie, and a poor one.", "Funny. I spoke to them this morning."]
 }
