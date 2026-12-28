@@ -10,6 +10,7 @@ These .md files are the project's memory across sessions and devices. At the end
 
 ## How we work (confirmed by the developer)
 - **Every screenshot goes into the project and into a commit** (developer, 2026-12-10): after any probe, run `tests/save_shots.ps1 <folder>` (-> `docs/screenshots/<date>/` as JPG) and commit them.
+- **A finished version always goes into the game folder and `main`, without asking** (developer, 2026-12-28: "you should always do it").
 - **Claude builds everything** (scenes, scripts, data). The developer only reviews: Claude says what should be visible/how to test it, then the developer checks.
 - Work milestone by milestone from `ROADMAP.md`, always checking what's next. Track progress in the app's task list.
 - The developer does NOT open/edit Godot unless unavoidable. Claude edits `.tscn`/`.gd` as text and verifies via headless Godot + the visual probe.

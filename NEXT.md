@@ -1,6 +1,6 @@
 # Next (resume note)
 
-**0.22.2-alpha (2026-12-28), on `alpha/next` only:** stutter fixes (CLAUDE.md "Smooth frames"). Before, real graphics, 1080p, 1M people, his settings: start 100 fps, biggest town 71 (37 frames over 25 ms in 35 s, worst 74 ms), sea 130. After, same machine and way: start 131 (99% of frames under 17.7 ms), biggest town 86 (14 frames over 25 ms, worst 38), sea 136. Old bug seen, not fixed: a tall waterfall (39 m, probe_fall.gd "front") shows no falling water from close up, also in 0.22.1. Then: what people cost to draw (24 of them = 2.5 ms a frame).
+**0.22.2-alpha (2026-12-28), on `main` (local):** stutter fixes (CLAUDE.md "Smooth frames"). Before, real graphics, 1080p, 1M people, his settings: start 100 fps, biggest town 71 (37 frames over 25 ms in 35 s, worst 74 ms), sea 130. After, same machine and way: start 131 (99% of frames under 17.7 ms), biggest town 86 (14 frames over 25 ms, worst 38), sea 136. Old bug seen, not fixed: a tall waterfall (39 m, probe_fall.gd "front") shows no falling water from close up, also in 0.22.1. Then: what people cost to draw (24 of them = 2.5 ms a frame).
 
 **0.22.1-alpha (2026-12-28), on `main` (local):** 0.21.0 (crew orders) merged with the 0.22.0 menus; Continue makes the people once. Next: his play-test.
 
