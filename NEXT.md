@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**1.15.0-alpha (2026-12-28), branch alpha/next:** slower first fights, a first morning in the start town (14 steps, then sailing, then the next island, then the guide ends), autosave in the background. Next: into the game folder when the developer says so; his play-test: is the morning fun, is anything unclear? Open: not yet seen in a game window; snow does not settle on low ground.
+
 **1.13.0-alpha (2026-12-27), branch alpha/next:** a sea that follows the wind, surf that is simulated and takes hold of people, one spray for all water, clearer light, vaulting, a cheaper crowd (ADR-019, docs/reports/2026-12-27_sea_and_wind.md). Next: into the game folder and main when the developer says so; his play-test (docs/PLAYTEST_1.11.0.md, end). Open: test_order_extras "walks its round together" still fails now and then (a soldier held up in a crowd); test_worldgen takes 270 s; the Windows export is old.
 **1.13.0-alpha (2026-12-27), branch claude/map-rebuild-resolution-fidelity-574ba6:** the map is rebuilt (ADR-018): the real ground at up to 1 m a sample, search, side page, named flags, ruler, legend; nothing of it runs while you play. Merged into `main`. Next: the developer tries it (M).
 

@@ -78,6 +78,8 @@
 		"_about": "How people fight (src/view/npcs/fighter.gd). keep = the distance they like (m); circle 0..1 = how much they move round you; patience = [least, most] x their attack_cooldown between runs of blows; chain = the odds of another blow after one that landed (at most `most` more); guard / dodge = the odds of answering a blow they see coming; out = the odds of stepping back out after landing one; flank = goes for your back; poise = walks through hits. blows: [motion, kind, wind-up x attack_windup, damage x, how often]. damage = every blow x this (they come in runs now: each one alone weighs less). Kinds punch = gold, can be parried; heavy, shove, knockdown, grab = red, get out of the way.",
 		"at_once": 2,
 		"damage": 0.5,
+		"_ease": "the first levels: every wind-up and every rest of whoever fights you takes this much longer (level 1, 2, 3...; then 1)",
+		"ease": [1.5, 1.35, 1.2, 1.1],
 		"see_gold": 0.46,
 		"see_red": 0.72,
 		"tempers": {"hot": {"chain": 1.5, "patience": 0.7, "guard": 0.5}, "timid": {"keep": 0.6, "patience": 1.5, "dodge": 1.5, "chain": 0.6}, "kind": {"patience": 1.25, "chain": 0.8}, "greedy": {"out": 1.3}, "proud": {"guard": 1.2, "out": 0.6}, "joker": {"circle": 1.4, "dodge": 1.2}, "curious": {"circle": 1.2}, "grim": {"patience": 0.9, "out": 0.7}, "pious": {"guard": 1.2}, "calm": {"guard": 1.5, "patience": 1.2, "chain": 0.9}},

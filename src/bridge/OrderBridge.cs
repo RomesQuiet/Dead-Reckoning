@@ -87,7 +87,7 @@ public partial class OrderBridge : RefCounted
     /// <summary>Starts the order's day on another thread. false = the day has not turned. Then EndDay once DayDone (world_gen._live_order).</summary>
     public bool BeginDay(double minutes, long rngState, double playerHonour, bool playerMarine, Dictionary regions, Array transit, string near)
     {
-        if ((long)(minutes / 1440.0) <= _o.Day)
+        if ((long)(minutes / 1440.0) <= _o.Day || !SaveDone)  // (not while an autosave reads it: a moment later)
             return false;
         _list = _o.Islands.Select(i => LedgerBridge.ToRegion(regions[i.Id].AsGodotDictionary())).ToList();
         foreach (var r in _list)
@@ -602,5 +602,20 @@ public partial class OrderBridge : RefCounted
     }
 
     public string Save() => _o.Save();
+    System.Threading.Tasks.Task<string> _saving;
+    /// <summary>The same on a worker thread (autosave.gd): begin, ask, take. The sea goes on meanwhile: if a list changes under it, it reads again.</summary>
+    public void SaveSoon()
+    {
+        var o = _o;
+        _saving = System.Threading.Tasks.Task.Run(() =>
+        {
+            for (int k = 0; k < 4; k++)
+                try { return o.Save(); }
+                catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException or System.NullReferenceException or System.IndexOutOfRangeException) { }
+            return null;
+        });
+    }
+    public bool SaveDone => _saving == null || _saving.IsCompleted;
+    public string SaveTake() { var s = _saving?.Result ?? _o.Save(); _saving = null; return s; }
     public bool Load(string text) { _drawLast = null; return _o.Load(text); }
 }

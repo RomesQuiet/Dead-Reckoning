@@ -27,6 +27,12 @@ static func rank_index(power: float) -> int:
 	return best
 
 
+## How much slower people fight you at this level (data/combat.json fighting.ease): the first fights leave time to see and to learn.
+static func ease_at(level: int) -> float:
+	var row: Array = cfg().fighting.ease
+	return float(row[maxi(level, 1) - 1]) if maxi(level, 1) <= row.size() else 1.0
+
+
 static func rank(power: float) -> Dictionary:
 	return cfg().ranks[rank_index(power)]
 

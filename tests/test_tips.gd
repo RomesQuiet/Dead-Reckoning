@@ -55,7 +55,8 @@ func run() -> void:
 	player.guide.clear()
 	var m: Node3D = gen.get_node("StartMentor")
 	m.talked()
-	check(guide.now().title == "Learn to sail" and guide.markers()[0].name == "Your boat", "after the first talk the tour goes to your boat")
+	player.guide.town = 99
+	check(guide.now().title == "Learn to sail" and guide.markers()[0].name == "Your boat", "after the town the tour goes to your boat")
 	var boat: Node3D = main.get_node("Boat")
 	player.global_position = boat.global_position + Vector3.UP
 	player._toggle_boat(boat)

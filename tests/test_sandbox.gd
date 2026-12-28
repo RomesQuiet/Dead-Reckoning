@@ -24,16 +24,12 @@ func run() -> void:
 	brawler.global_position = Vector3(0, 0, -60)
 	player.global_position = Vector3(0, 0, 0)
 
-	# --- S1 autosave: not with an enemy near or under half HP; the newest save wins.
+	# --- S1 autosave: not with an enemy near (more in test_autosave); the newest save wins.
 	brawler._set_action("attack_player")
 	brawler.global_position = Vector3(5, 0, 0)
-	check(not saves.autosave(), "no autosave with an enemy close")
+	check(not saves.auto.calm(player), "no autosave with an enemy close")
 	brawler._set_action("idle")
 	brawler.global_position = Vector3(0, 0, -60)
-	player.health.current = 30
-	check(not saves.autosave(), "no autosave under half health")
-	player.health.heal_full()
-	check(not saves.autosave() and not FileAccess.file_exists(saves.auto_slot()), "there is no autosave at all (not built yet)")
 	var before: int = saves.list_saves().size()
 	check(saves.save_new() == "Saved" and saves.list_saves().size() == before + 1, "Save makes a new save of its own")
 	check(saves.latest_slot() == saves.list_saves()[0].path, "the newest save is the one just made")

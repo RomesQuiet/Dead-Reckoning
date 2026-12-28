@@ -86,6 +86,18 @@ func t(trait_: String) -> float:
 	return Traits.of(me._stats.traits, trait_)
 
 
+## How much longer their blows and rests take against this one: 1 unless it is you, and new to this.
+func ease_for(target: Variant) -> float:
+	if not is_instance_valid(target) or target.get("xp") == null:
+		return 1.0
+	return Combat.ease_at(Progression.level_for(target.xp)) * (1.25 if drill() != "" else 1.0)
+
+
+## What the teacher shows you now (src/view/guide.gd): "" | hit (they only take it) | gold | red.
+func drill() -> String:
+	return str(me.get_meta("drill", "")) if me.sparring else ""
+
+
 func busy_guard() -> bool:
 	return guard_left > 0.0
 
@@ -113,7 +125,7 @@ func claim(target: Node3D) -> bool:
 	var most := (1 if target.get("xp") != null and Progression.level_for(target.xp) < 3 else int(cfg().at_once)) + (1 if float(target.get("power") if target.get("power") is float else (target.power() if target.has_method("power") else 1.0)) > 3.0 * me.power + 12.0 else 0)
 	if not all.has(mine) and all.size() >= most:
 		return false
-	all[mine] = Time.get_ticks_msec() + 2600
+	all[mine] = Time.get_ticks_msec() + int(2600 * ease_for(target))  # (slower blows, longer turns)
 	return true
 
 
@@ -167,7 +179,7 @@ func act(target: Node3D, delta: float) -> Vector3:
 	move_wait -= delta
 	if _dash_left > 0.0:
 		return _dashing(target, delta)
-	if move_wait <= 0.0 and _technique(target, d, dir):
+	if move_wait <= 0.0 and drill() == "" and _technique(target, d, dir):
 		return Vector3.ZERO
 	var keep := maxf(float(how.keep) + (0.5 - t("bravery")) * 0.7, reach + 0.25) if style != "gunner" else float(how.keep)
 	_watch(target, d, dir, delta)
@@ -184,6 +196,8 @@ func act(target: Node3D, delta: float) -> Vector3:
 	var open: bool = _is_open(target, dir)
 	if open and me._cooldown_left < 0.9 and guard_left == 0.0:
 		free = true  # a stumble, a turned back: now
+	if drill() == "hit":
+		free = false
 	if free and (left_in_chain > 0 or claim(target)):
 		if d <= reach * 0.96 + (0.7 if me._rig else 0.0) and not friend_between(target):
 			strike(target, d, dir)
@@ -253,7 +267,7 @@ func _watch(target: Node3D, d: float, dir: Vector3, delta: float) -> void:
 	if not coming:
 		_seen_blow = false
 		return
-	if _seen_blow or d > 3.6 or me._windup_left > 0.0:
+	if _seen_blow or d > 3.6 or me._windup_left > 0.0 or drill() != "":
 		return
 	_seen_blow = true
 	var heavy: bool = float(target.get("_heavy_left") if target.get("_heavy_left") != null else 0.0) > 0.0 or str(target.get("_attack_kind")) in ["heavy", "knockdown"]
@@ -299,9 +313,11 @@ func strike(target: Node3D, d: float, dir: Vector3) -> void:
 	var best := -1.0
 	for b: Array in rows:  # [clip, kind, wind-up x, damage x, how often]
 		var want := float(b[4]) * _roll.randf_range(0.35, 1.0)
+		if drill() != "" and (str(b[1]) == "punch") != (drill() == "gold"):
+			continue
 		match str(b[1]):
 			"heavy", "shove", "knockdown", "grab":
-				if me.sparring:
+				if me.sparring and drill() == "":
 					continue
 				want *= 0.55 + tough * 2.2
 				if _guarded_for > 0.9:
@@ -317,15 +333,18 @@ func strike(target: Node3D, d: float, dir: Vector3) -> void:
 			choice = b
 	_blow = choice
 	left_in_chain -= 1
-	if left_in_chain < 0:  # the first of a run: how many more?
+	if drill() != "":
+		left_in_chain = 0
+		me.health.heal_full()
+	elif left_in_chain < 0:  # the first of a run: how many more?
 		left_in_chain = 0
 		while left_in_chain < int(how.get("most", 2)) and _roll.randf() < float(how.chain) * (0.7 + 0.6 * t("aggression")):
 			left_in_chain += 1
 	var red: bool = str(choice[1]) in ["heavy", "shove", "knockdown", "grab"]
-	var wind: float = maxf(float(me._stats.attack_windup) * float(choice[2]), float(cfg().see_red if red else cfg().see_gold))  # (never quicker than an eye can follow)
+	var wind: float = maxf(float(me._stats.attack_windup) * float(choice[2]), float(cfg().see_red if red else cfg().see_gold)) * ease_for(target)  # (never quicker than an eye can follow)
 	me._swing_at = target
 	me._attack_kind = str(choice[1])
-	me._blow_mult = float(choice[3]) * float(Combat.cfg().fighting.damage)
+	me._blow_mult = float(choice[3]) * float(Combat.cfg().fighting.damage) * (0.3 if drill() != "" else 1.0)
 	me._windup_left = wind
 	guard_left = 0.0
 	_drive = dir * clampf((d - 1.15) / maxf(wind * 0.55, 0.1), 0.0, 5.0)  # a step into it, on the way down
@@ -351,11 +370,14 @@ func during(delta: float) -> Vector3:
 func after(hit: bool) -> void:
 	var rest := float(me._stats.attack_cooldown)
 	if left_in_chain > 0 and hit:
-		me._cooldown_left = 0.10 + 0.12 * _roll.randf()
+		me._cooldown_left = 0.10 + 0.12 * _roll.randf() + 0.5 * (ease_for(me._swing_at) - 1.0)
 		return
 	left_in_chain = 0
 	let_go(me._swing_at)
-	me._cooldown_left = rest * _roll.randf_range(float(how.patience[0]), float(how.patience[1])) * lerpf(0.8, 1.25, t("patience")) + (0.0 if hit else 0.45)  # a miss leaves them off balance
+	if drill() == "red" and not hit and is_instance_valid(me._swing_at) and me._swing_at.get("fight") != null:
+		me._swing_at.fight.did.dodge += 1
+	me._cooldown_left = rest * _roll.randf_range(float(how.patience[0]), float(how.patience[1])) * lerpf(0.8, 1.25, t("patience")) + (0.0 if hit else 0.45)
+	me._cooldown_left *= ease_for(me._swing_at)  # a miss leaves them off balance
 	if hit and _roll.randf() < float(how.get("out", 0.0)) and is_instance_valid(me._swing_at):  # in, and out again
 		hop(me._flat(me._swing_at.global_position - me.global_position).normalized(), true)
 

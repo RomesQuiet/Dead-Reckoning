@@ -153,6 +153,7 @@ func open(npc: Node) -> void:
 	_history = []
 	npc.talked()
 	_attend(npc)
+	Errands.guide.met(npc)
 	get_tree().paused = true
 	Engine.max_fps = 30  # world is frozen anyway; frees the CPU/GPU for the AI (10 made the box and the streamed words choppy)
 	_show(Dialogue.start_node(npc.dialogue, npc.memory))

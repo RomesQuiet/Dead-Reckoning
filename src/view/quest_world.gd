@@ -222,6 +222,7 @@ static func _mail_tick(errands: Node, p: Node3D) -> void:
 
 static func success(errands: Node, title: String, text: String) -> void:
 	errands.get_node("/root/SaveGame").announce(title, text)
+	errands.get_node("/root/SaveGame").auto.ask("quest")
 	Sfx.ui(errands.get_tree(), "confirmation_001")
 
 

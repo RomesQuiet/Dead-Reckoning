@@ -240,6 +240,7 @@ func _job_tick() -> void:
 			p.change_reputation(boss.faction, JOB_REP)  # you did their people a service: it gets around
 		Living.write(boss, World.clock.minutes, "hired the newcomer for a job, and they did it well")
 		boss.say_line(tr(j.done), 5.0)
+		SaveGame.auto.ask("quest")
 		SaveGame.say(tr("Job done: +%d coins.") % int(j.pay))
 		_player().gain_xp("job")
 		p.job = {}
@@ -399,6 +400,7 @@ func use_item(id: String) -> void:
 	var p := _player()
 	var it: Dictionary = items.items[id]
 	Trade.take(p.bag, id)
+	p.guide.ate = true  # (the guide: you know your bag)
 	p.health.current = mini(p.health.current + int(it.heal), p.health.maximum)
 
 

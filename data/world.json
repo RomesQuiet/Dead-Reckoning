@@ -8,8 +8,6 @@
 	"memory_half_life_days": 3.0,
 	"rumor_range": 4.0,
 	"rumor_min_weight": 10,
-	"autosave_seconds": 180,
-	"_autosave": "Real seconds between autosaves (also on docking and each new day). Skipped while a fight is near or HP is under half; dying loads the newest save.",
 	"knockout_hours": 4.0,
 	"body_found_hours": 6.0,
 	"_bodies": "Someone knocked out stays down knockout_hours (game time; 1 hour = 1 real minute). A dead body waits to be seen or told of; far from you, one in a town is found after body_found_hours.",

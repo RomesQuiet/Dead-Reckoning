@@ -1901,13 +1901,16 @@ func load_state(data: Dictionary) -> void:
 	ship_look = ShipStyle.clean(data.get("ship_look"))
 	guide = {}
 	if data.get("guide") is Dictionary:
+		if data.guide.get("sails") == true and not data.guide.has("town"):
+			guide.over = true  # (they sailed before the guide had an end)
 		if data.guide.get("tips") is Dictionary:
 			guide.tips = {}
 			for k: Variant in data.guide.tips:
 				if k is String:
 					guide.tips[k] = true
+		guide.town = clampi(int(Save.number(data.guide.get("town"), 99 if data.guide.get("sails") == true else 0)), 0, 99)  # (a save from before the town part: whoever can sail is past it)
 		guide.tries = clampi(int(Save.number(data.guide.get("tries"), 0)), 0, 9)
-		for k: String in ["sails", "off", "board", "job", "favour", "yard", "hand", "ship", "cargo", "far", "hail", "climb", "move", "flag"]:
+		for k: String in ["sails", "off", "over", "board", "job", "ate", "saved", "brute", "purse", "told", "quarrel"]:
 			if data.guide.get(k) == true:
 				guide[k] = true
 	elif data.has("ship_class"):

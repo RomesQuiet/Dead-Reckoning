@@ -301,3 +301,6 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-27) "boat's interaction with ocean is buggy, the water gets through them, and they don't separate the water. Also their hitboxes with all the parts and props": DONE (hull_water.gd, boat.touch, deck.gd).
 - (2026-12-27) "the navigation guide isn't understandable": DONE (six plain steps, the big line says which key, red = against the wind, green = where the sail belongs).
 - (2026-12-27) "refine the ... and weather overall and take a video of it, on land and sea" (a word was missing): DONE for the weather (fronts, drizzle, thunderstorms with lightning, snow, mist, rainbow).
+- (2026-12-28) "solve the blue thing up there, the stripes, and recorted sea": DONE (the game folder ran an old C# build; the gap between near and far sea; torn mirror flakes).
+- (2026-12-28) "make combat a little slower in the beginning, and introduce to the player way more mechanics in the start town, and make it more interesting, and then only when the guide is finished, teach sailing, and teach to go to the next island and stop the guide": DONE in 1.15.0-alpha, waits for his play-test.
+- (2026-12-28) "enable auto saves everytime a fight is finished or a quest is completed, or the player arrives to another island or enters an important building or town": DONE in 1.15.0-alpha.

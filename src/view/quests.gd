@@ -31,6 +31,8 @@ func check_now() -> void:
 	for change: Dictionary in QuestRules.update(quests, state, memories):
 		var q := by_id(change.id)
 		SaveGame.say(tr("New quest: %s" if change.now == "active" else "Quest complete: %s") % tr(q.title))
+		if change.now == "done":
+			SaveGame.auto.ask("quest")
 		var player := get_tree().get_first_node_in_group("player")
 		if change.now == "done" and player and q.get("coins", 0) > 0:
 			player.coins += int(q.coins)

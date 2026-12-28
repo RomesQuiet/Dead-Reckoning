@@ -1002,6 +1002,8 @@ func sense() -> Dictionary:
 	if c.wanted == 1.0 or c.dislike >= OUTRAGE:
 		reach = maxf(reach, OUTRAGE_REACH)  # they come for you, not only if you walk into them
 	c.player_in_aggro = 1.0 if d < reach else 0.0
+	if c.player_in_aggro == 1.0 and action != "attack_player" and player.get("stealth") != null and player.stealth.crouched and not sees_you():
+		c.player_in_aggro = 0.0  # (you are creeping up on them, and they have not noticed)
 	c.danger = 1.0 if _hostile_near(global_position, DANGER_RANGE * (1.0 + 1.6 * maxf(0.5 - Traits.of(traits, "bravery"), 0.0))) else 0.0  # (the timid run sooner)
 	c.fight_near = 1.0 if d < 15.0 and _hostile_near(player.global_position, 6.0) else 0.0
 	c.player_attacking = 1.0 if d < 4.0 and player.has_method("is_attacking") and player.is_attacking() else 0.0
@@ -1192,6 +1194,8 @@ func end_spar(result: String) -> void:
 			SaveGame.say(tr("You won the friendly fight against %s!") % display_name)
 			say_line(tr("Ha! Good fight. You've got fists."))
 			load("res://src/view/deeds.gd").proved(self)
+		"drill":
+			pass  # (practice with the teacher: src/view/guide.gd says the words)
 		"player_lost":
 			memory.remember("sparred_with_me", "player", 4.0)
 			SaveGame.say(tr("%s won the friendly fight.") % display_name)
@@ -1914,12 +1918,13 @@ func _finish_attack() -> void:
 			"grab":
 				player.grab(self)
 			"knockdown":
-				if player.take_hit(damage, global_position, _stats.attack_knockback * 1.5, self, true):
+				hit = player.take_hit(damage, global_position, _stats.attack_knockback * 1.5, self, true)
+				if hit:
 					player.knock_down()
 			"heavy":
-				player.take_hit(int(round(damage * float(Combat.cfg().heavy.enemy_damage))), global_position, _stats.attack_knockback * 1.5, self, true)
+				hit = player.take_hit(int(round(damage * float(Combat.cfg().heavy.enemy_damage))), global_position, _stats.attack_knockback * 1.5, self, true)
 			"shove":
-				player.take_hit(damage, global_position, _stats.attack_knockback * 2.4, self, true)
+				hit = player.take_hit(damage, global_position, _stats.attack_knockback * 2.4, self, true)
 			_:
 				hit = player.take_hit(damage, global_position, float(_stats.attack_knockback) * 0.6, self)
 	_attack_kind = "punch"

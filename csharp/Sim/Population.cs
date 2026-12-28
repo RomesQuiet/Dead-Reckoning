@@ -668,7 +668,9 @@ namespace Sim
         System.Threading.Tasks.Task<List<LivingEvent>> _task;
 
         /// <summary>True while a tick is running on its own thread: don't touch anyone until it's done.</summary>
-        public bool Busy => _task != null && !_task.IsCompleted;
+        /// <summary>Somebody is reading everyone on another thread (an autosave): nobody may be changed until it is done.</summary>
+        public System.Threading.Tasks.Task Reading;
+        public bool Busy => Reading != null && !Reading.IsCompleted || _task != null && !_task.IsCompleted;
 
         /// <summary>Starts a tick on a background thread (the people without a body only; bodies tick in the game).
         /// regions are copies made for this tick, so nothing is shared with the game while it runs.</summary>
@@ -687,12 +689,13 @@ namespace Sim
         /// <summary>Waits for a running tick (saving, loading).</summary>
         public void Finish()
         {
+            Reading?.Wait();
             _task?.Wait();
             Owed();
         }
 
         /// <summary>Waits for a running tick only; what is owed stays for the next one (for what doesn't look at who lives where).</summary>
-        public void Wait() => _task?.Wait();
+        public void Wait() { Reading?.Wait(); _task?.Wait(); }
 
         Action _owed;  // moves, births and deaths waiting for the next tick's thread (FollowSoon)
         void Owed()

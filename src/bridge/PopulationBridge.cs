@@ -245,14 +245,12 @@ public partial class PopulationBridge : RefCounted
     {
         _pop.Finish();
         var out_ = new Array();
-        foreach (var p in _pop.People)
+        foreach (int row in bodies.Keys.Select(k => k.AsInt32()).OrderBy(k => k))  // (the ones without a body are in SaveBlob: fast and compact)
         {
-            var st = bodies.ContainsKey(p.Row) ? bodies[p.Row].AsGodotDictionary() : null;
-            if (st == null)
-                continue;  // (the ones without a body are in SaveBlob: fast and compact)
+            var p = _pop.People[row]; var st = bodies[row].AsGodotDictionary();
             if (!p.Known && !Remembers(st))  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
                 continue;
-            var d = st != null ? st.Duplicate(true) : State(p);
+            var d = st.Duplicate(true);
             d["row"] = p.Row;
             out_.Add(d);
         }
@@ -264,13 +262,32 @@ public partial class PopulationBridge : RefCounted
     public byte[] SaveBlob(Dictionary bodies)
     {
         _pop.Finish();
+        return Blob(_pop, new HashSet<int>(bodies.Keys.Select(k => k.AsInt32())), 16);
+    }
+
+    System.Threading.Tasks.Task<byte[]> _blob;
+    /// <summary>The same on worker threads (autosave.gd): begin, ask, take. Until it is done the people count as Busy.</summary>
+    public void BlobSoon(Dictionary bodies)
+    {
+        _pop.Finish();
+        var pop = _pop; var skip = new HashSet<int>(bodies.Keys.Select(k => k.AsInt32()));
+        pop.Reading = _blob = System.Threading.Tasks.Task.Run(() => { _crowd = Crowd(pop); return Blob(pop, skip, 2); });
+    }
+    Dictionary _crowd;
+    /// <summary>What CrowdState gives, read along with the blob.</summary>
+    public Dictionary CrowdTake() { var c = _crowd ?? CrowdState(); _crowd = null; return c; }
+    public bool BlobDone => _blob == null || _blob.IsCompleted;
+    public byte[] BlobTake() { var b = _blob?.Result ?? System.Array.Empty<byte>(); _blob = null; return b; }
+
+    static byte[] Blob(Sim.Population pop, HashSet<int> skip, int threads)
+    {
         var rows = new List<Sim.Person>();
-        foreach (var p in _pop.People)
-            if (p.Known && !bodies.ContainsKey(p.Row))
+        foreach (var p in pop.People)
+            if (p.Known && !skip.Contains(p.Row))
                 rows.Add(p);
         int parts = System.Math.Max(1, System.Math.Min(16, rows.Count / 2000));
         var chunks = new byte[parts][];
-        System.Threading.Tasks.Parallel.For(0, parts, k =>
+        System.Threading.Tasks.Parallel.For(0, parts, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = threads }, k =>
         {
             using var ms = new System.IO.MemoryStream();
             using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Fastest, true))
@@ -380,6 +397,11 @@ public partial class PopulationBridge : RefCounted
     public Dictionary CrowdState()
     {
         _pop.Finish();
+        return Crowd(_pop);
+    }
+
+    static Dictionary Crowd(Sim.Population _pop)
+    {
         var islands = new Dictionary();
         foreach (var isl in _pop.Islands)
         {

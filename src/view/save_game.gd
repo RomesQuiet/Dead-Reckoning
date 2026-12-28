@@ -1,16 +1,14 @@
 extends Node
 ## Autoload "SaveGame": F5 = quick save, F9 = quick load, saves you make yourself (Esc > System > Save makes a new one),
-## death (you choose one of your saves), and the startup data check. There is NO autosave (developer, 2026-12-12).
+## death (you choose one of your saves), and the startup data check. It also saves by itself: src/view/autosave.gd (developer, 2026-12-28).
 ## Collects each node's save_state() (player, boats, characters by node name); format: src/sim/save.gd.
 
 const Save := preload("res://src/sim/save.gd")
 const TerrainCache := preload("res://src/view/terrain_cache.gd")
 const Validate := preload("res://src/sim/validate.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
-const SAFE_RANGE := 20.0  ## no autosave with an enemy this close
 const DEATH_DELAY := 2.5  ## seconds of "You died" (the screen fades to red) before you choose a save
 const SaveList := preload("res://src/view/menu/save_list.gd")
-const AUTOSAVE := false  ## not built yet: the game never saves on its own
 
 var slot_dir := "user://"  ## tests point this at their own folder so they never touch real saves
 
@@ -24,17 +22,13 @@ var data_problems: Array[String] = []
 var pending_look: Dictionary = {}  ## the body, face and clothes chosen for a new game (looks_screen.gd)
 var pending_name := ""  ## the name typed for a new game, picked up by the player when the world is built
 var _message_left: float = 0.0
-var _autosave_left: float = 0.0
+var auto: Node = preload("res://src/view/autosave.gd").new()
 var _last_day := -1
 var dying := false  ## the "You died" moment: the game ignores input until the save loads
 
 
 func quick_slot() -> String:
 	return slot_dir + "save_1.json"
-
-
-func auto_slot() -> String:
-	return slot_dir + "autosave.json"
 
 
 ## Every save you made, newest first: [{path, time, label}]. (autosave.json from older versions is left out.)
@@ -51,7 +45,7 @@ func list_saves() -> Array:
 			var label := String(info.get("name", ""))
 			var where := String(info.get("where", ""))
 			var stamp := Time.get_datetime_string_from_unix_time(when, true)
-			var title := tr("Quick save") if f == "save_1.json" else tr("Save")
+			var title := tr("Quick save") if f == "save_1.json" else (tr("Autosave") if f.begins_with("save_auto_") else tr("Save"))
 			out.append({"path": path, "time": when, "label": "%s  -  %s%s%s\n%s" % [title, label if label != "" else tr("(unnamed)"), ("  -  " + tr("Day %d") % int(info.get("day", 1))) if info.has("day") else "", ("  -  " + where) if where != "" else "", stamp]})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.time) > int(b.time))
 	return out
@@ -97,7 +91,8 @@ func save_new() -> String:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_autosave_left = float(World.config.autosave_seconds)
+	auto.name = "Autosave"
+	add_child(auto)
 	data_problems = Validate.check_all()
 	for problem in data_problems:
 		push_error("DATA: " + problem)
@@ -134,20 +129,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		say(load_game())
 
 
-## Autosave is not built (the game never saves by itself); kept so old callers do nothing.
-func autosave() -> bool:
-	if not AUTOSAVE:
-		return false
-	var player := get_tree().get_first_node_in_group("player")
-	if player == null or dying or player.health.current * 2 < player.health.maximum:
-		return false
-	for enemy: Node3D in get_tree().get_nodes_in_group("enemy"):
-		if enemy.global_position.distance_to(player.global_position) < SAFE_RANGE:
-			return false
-	if save_game(auto_slot()) != tr("Saved"):
-		return false
-	say(tr("Autosaved"))
-	return true
+## A good moment to save (docked, slept): done as soon as all is calm (src/view/autosave.gd).
+func autosave() -> void:
+	auto.ask("rest")
 
 
 ## The player died: the screen fades to red ("You died"), then YOU choose which of your saves to go back to.
@@ -228,11 +212,9 @@ func open_load_list(parent: Node, then: Callable) -> void:
 	list.cancelled.connect(list.queue_free)
 
 
-## Returns a short message for the player.
-func save_game(path: String = "") -> String:
-	if path == "":
-		path = quick_slot()
-	Loading.step(tr("Saving your game"), 0.0)  # (a big world takes a few seconds: the screen says so, instead of freezing)
+## Everything a save holds. later = without the people of the streets one by one (autosave.gd has them) and with the two big parts
+## begun on worker threads (world_gen.save_done / save_take).
+func gather(later: bool) -> Dictionary:
 	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}, "world_settings": Settings.world_state(),
 		"world_builder": WorldGen.BUILDER}
 	var gen := get_tree().get_first_node_in_group("world_gen")
@@ -240,16 +222,22 @@ func save_game(path: String = "") -> String:
 		gen.finish_live()  # (the world's last heartbeat, if it is still being worked through)
 		data.ledger = gen.ledger_state()
 		data.politics = gen.politics_state()
-		data.population = gen.population_state()
+		data.population = gen.population_state(later)
 		data.shipments = gen.shipments.duplicate(true)
-		data.order = gen.order_state()
+		data.order = gen.order_state(later)
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
 	for boat in get_tree().get_nodes_in_group("boat"):
 		data.boats[boat.name] = boat.save_state()
-	for npc in get_tree().get_nodes_in_group("npc"):
-		data.characters[npc.name] = npc.save_state()
+	if not later:
+		for npc in get_tree().get_nodes_in_group("npc"):
+			data.characters[npc.name] = npc.save_state()
+	return data
+
+
+## The two files of a save (also on a worker thread: it touches nothing but `data`).
+func write_files(path: String, data: Dictionary) -> Error:
 	var blob: Variant = data.get("population", {}).get("blob") if data.get("population") is Dictionary else null
 	if data.get("population") is Dictionary:
 		data.population.erase("blob")
@@ -260,7 +248,20 @@ func save_game(path: String = "") -> String:
 			pf.close()
 	elif FileAccess.file_exists(path + ".pop"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".pop"))
-	var err := Save.write(path, data)
+	return Save.write(path, data)
+
+
+## Returns a short message for the player.
+func save_game(path: String = "") -> String:
+	if path == "":
+		path = quick_slot()
+	var who := get_tree().get_first_node_in_group("player")
+	if who and who.get("guide") != null:
+		who.guide.saved = true  # (the guide: you know how to save)
+	Loading.step(tr("Saving your game"), 0.0)  # (a big world takes a few seconds: the screen says so, instead of freezing)
+	auto.stop()
+	var data := gather(false)
+	var err := write_files(path, data)
 	_write_info(path)
 	TerrainCache.save()  # the ground worked out so far goes to disk with the save
 	preload("res://src/view/building_cache.gd").save()  # and the houses' wall meshes
@@ -299,6 +300,7 @@ func _load_prizes(boats: Variant) -> void:
 func load_game(path: String = "") -> String:
 	if path == "":
 		path = quick_slot()
+	auto.stop()
 	Loading.step(tr("Loading your game"), 0.0)
 	var data := Save.read(path)
 	if data.has("error"):

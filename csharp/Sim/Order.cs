@@ -1362,7 +1362,8 @@ namespace Sim
                 ["day"] = Day, ["next"] = NextId, ["player_post"] = PlayerPost, ["war"] = WarOn, ["war_until"] = WarUntil, ["war_island"] = WarIsland,
                 ["player_unit"] = PlayerUnit, ["rulers"] = new JsonArray(RulerA, RulerB, RulerIsland, RulerUntil),
                 ["harbour"] = SaveHarbour(),
-                ["crews"] = new JsonArray(Crews.Select(c => (JsonNode)new JsonObject
+            };
+            var crews = Crews.ToArray().Select(c => new JsonObject
                 {
                     ["id"] = c.Id, ["name"] = c.Name, ["tier"] = c.Tier, ["nature"] = c.Nature, ["ship"] = c.Ship, ["faction"] = c.Faction,
                     ["members"] = c.Members, ["home"] = c.Home, ["loc"] = c.Location, ["to"] = c.To, ["depart"] = c.Depart, ["arrive"] = c.Arrive,
@@ -1371,18 +1372,27 @@ namespace Sim
                     ["region"] = new JsonArray(c.Region.Select(i => (JsonNode)i).ToArray()),
                     ["visited"] = new JsonArray(c.Visited.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
                     ["captain"] = OfficerJson(c.Captain), ["mate"] = c.Mate == null ? null : OfficerJson(c.Mate),
-                }).ToArray()),
-                ["units"] = new JsonArray(Units.Select(u => (JsonNode)new JsonObject
+                });
+            var units = Units.ToArray().Select(u => new JsonObject
                 {
                     ["id"] = u.Id, ["post"] = u.Post, ["crew"] = u.Crew, ["sup"] = u.Superior, ["hunt"] = u.Hunt, ["until"] = u.HuntUntil,
                     ["war"] = u.War, ["to"] = u.To, ["depart"] = u.Depart, ["arrive"] = u.Arrive, ["loc"] = u.Location, ["hulls"] = u.Hulls,
                     ["islands"] = new JsonArray(u.Islands.Select(i => (JsonNode)i).ToArray()), ["officer"] = OfficerJson(u.Officer),
-                }).ToArray()),
-            };
-            var raw = System.Text.Encoding.UTF8.GetBytes(o.ToJsonString());
+                });
             using var mem = new System.IO.MemoryStream();
-            using (var gz = new System.IO.Compression.GZipStream(mem, System.IO.Compression.CompressionLevel.Optimal))
-                gz.Write(raw, 0, raw.Length);
+            using (var gz = new System.IO.Compression.GZipStream(mem, System.IO.Compression.CompressionLevel.Fastest))
+            using (var w = new System.Text.Json.Utf8JsonWriter(gz))
+            {   // one crew after the other straight into the file: all of them as one tree was so much to clear up that the game stood still
+                w.WriteStartObject();
+                foreach (var kv in o) { w.WritePropertyName(kv.Key); if (kv.Value == null) w.WriteNullValue(); else kv.Value.WriteTo(w); }
+                foreach (var (name, rows) in new[] { ("crews", crews), ("units", units) })
+                {
+                    w.WriteStartArray(name);
+                    foreach (var row in rows) row.WriteTo(w);
+                    w.WriteEndArray();
+                }
+                w.WriteEndObject();
+            }
             return "gz:" + Convert.ToBase64String(mem.ToArray());  // (a full world's order is megabytes of text: zipped ~6x smaller)
         }
 

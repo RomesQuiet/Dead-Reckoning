@@ -15,6 +15,9 @@ var deadeye_left := 0.0  ## > 0: the next shot that hits is a head shot
 var last_style := ""  ## the style of your last blow (a knockout teaches that one)
 
 
+var did := {"hit": 0, "heavy": 0, "parry": 0, "dodge": 0}  ## counted for the guide's practice (never saved)
+
+
 func _init(player: Node3D) -> void:
 	me = player
 
@@ -64,6 +67,7 @@ func use_parry() -> bool:
 
 ## A parry or a perfect dodge gives some stamina back.
 func gain(what: String) -> void:
+	did["parry" if what == "parry" else "dodge"] += 1
 	me.stamina = minf(me.stamina + float(Combat.cfg().stamina_back[what]), me.STAMINA_MAX)
 
 
@@ -128,6 +132,7 @@ func _opened(of: String, before: int) -> String:
 ## A blow of yours landed.
 func landed(of: String, heavy: bool = false) -> void:
 	last_style = of
+	did["heavy" if heavy else "hit"] += 1
 	if of == "":
 		return
 	learn(of, int(Combat.cfg().mastery.heavy if heavy else Combat.cfg().mastery.hit))

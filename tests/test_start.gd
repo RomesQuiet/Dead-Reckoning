@@ -110,8 +110,7 @@ func run() -> void:
 		check(box.get_node("Box/Label").text.contains("Feeling better?"), "the list shows what they said")
 		box._pick(0)
 	check(mentor.display_name != "Stranger" and box.last_line.contains(mentor.real_name), "the mentor introduces themselves (%s)" % mentor.real_name)
-	box.choose(1)  # "Is there anything I can do?"
-	box.choose(0)  # "I'll handle him."
+	box.choose(0)  # "I'll get it back for you."
 	box.close()
 	quests.check_now()
 	check(quests.state.get("start_trouble") == "active", "you promised: the first quest starts")
@@ -124,6 +123,8 @@ func run() -> void:
 			break
 	brute.take_hit(9999, player.global_position, 0.0, "player")
 	await wait(5)
+	box.open(mentor)  # (you tell them)
+	box.close()
 	quests.check_now()
 	check(quests.state.get("start_trouble") == "done" and player.coins >= coins_before + 30, "beating the brute finishes it and pays (%d coins)" % player.coins)
 

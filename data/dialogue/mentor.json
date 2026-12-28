@@ -20,8 +20,19 @@
 		{
 			"if": {
 				"has": [
+					"town_done"
+				],
+				"not": [
+					"can_sail_already"
+				]
+			},
+			"node": "boat"
+		},
+		{
+			"if": {
+				"has": [
 					"promised_help",
-					"defeated_start_brute"
+					"brute_dealt"
 				]
 			},
 			"node": "thanks"
@@ -56,8 +67,16 @@
 	],
 	"nodes": {
 		"hello": {
-			"text": "Easy there, you washed up on the beach. I'm {name}. It's a small island, but it'll do while you find your feet.",
+			"text": "Easy there, you washed up on the beach. I'm {name}. You picked a bad day: the brute on the {brute_where} has just walked off with my purse.",
 			"choices": [
+				{
+					"text": "I'll get it back for you.",
+					"remember": {
+						"met": 2,
+						"promised_help": 10
+					},
+					"next": "promised"
+				},
 				{
 					"text": "How do things work around here?",
 					"remember": {
@@ -66,41 +85,28 @@
 					"next": "how"
 				},
 				{
-					"text": "Is there anything I can do?",
-					"remember": {
-						"met": 2
-					},
-					"next": "ask"
-				},
-				{
-					"text": "I'll manage.",
+					"text": "I'll manage on my own.",
 					"remember": {
 						"met": 1
 					},
 					"next": "manage"
+				},
+				{
+					"text": "I know all this. Just show me the boat. (skips the town lessons)",
+					"remember": {
+						"met": 1,
+						"knows_ropes": 1
+					},
+					"next": "skip"
 				}
 			]
 		},
 		"how": {
-			"text": "Press T to talk: you pick who, whoever's near or just spoke to you. Answer, or press T again to say anything you like. People remember what you do. In a fight, watch their hands: a gold glint you can parry (Q, just as it lands), a red one you get away from (Ctrl). M shows your map. And there's a boat at the dock, if you know what to do with one.",
+			"text": "Press T to talk, and say anything you like: people remember it. M is your map, I is your bag. The rest I'll show you, if you help me with that brute.",
 			"choices": [
 				{
-					"text": "Got it. Anything I can do?",
+					"text": "Tell me about the brute.",
 					"next": "ask"
-				},
-				{
-					"text": "Teach me to sail.",
-					"if": {
-						"not": [
-							"wants_sailing",
-							"taught_you",
-							"can_sail_already"
-						]
-					},
-					"remember": {
-						"wants_sailing": 3
-					},
-					"next": "lesson"
 				},
 				{
 					"text": "Thanks.",
@@ -109,10 +115,10 @@
 			]
 		},
 		"ask": {
-			"text": "There's a brute on the {brute_where}. He pushes everyone around. Could you deal with him? Careful, he grabs.",
+			"text": "He's on the {brute_where}. He pushes everyone around, and now he has my purse. Could you get it back? Careful, he grabs.",
 			"choices": [
 				{
-					"text": "I'll handle him.",
+					"text": "I'll get it back.",
 					"remember": {
 						"promised_help": 10
 					},
@@ -131,7 +137,7 @@
 			"text": "Suit yourself. Good {time_of_day}."
 		},
 		"promised": {
-			"text": "Thank you! He's on the {brute_where}. I've marked it on your map (M). If he gets rough, I'll throw stones from behind you."
+			"text": "You will? Thank you! But not like that, you can hardly stand. First show me what you can do. He's on the {brute_where}, I've marked it on your map (M)."
 		},
 		"refused": {
 			"text": "...Right. Of course."
@@ -141,20 +147,6 @@
 			"choices": [
 				{
 					"text": "I'm on it."
-				},
-				{
-					"text": "Teach me to sail.",
-					"if": {
-						"not": [
-							"wants_sailing",
-							"taught_you",
-							"can_sail_already"
-						]
-					},
-					"remember": {
-						"wants_sailing": 3
-					},
-					"next": "lesson"
 				}
 			]
 		},
@@ -162,78 +154,10 @@
 			"text": "Oh. It's you."
 		},
 		"thanks": {
-			"text": "You did it! That beach is ours again. Now, you'll be wanting to see more than one island. Do you know how to handle a boat?",
-			"choices": [
-				{
-					"text": "Teach me to sail.",
-					"if": {
-						"not": [
-							"wants_sailing",
-							"taught_you",
-							"can_sail_already"
-						]
-					},
-					"remember": {
-						"wants_sailing": 3
-					},
-					"next": "lesson"
-				},
-				{
-					"text": "I can sail well enough.",
-					"if": {
-						"not": [
-							"wants_sailing",
-							"taught_you",
-							"can_sail_already"
-						]
-					},
-					"remember": {
-						"can_sail_already": 1
-					},
-					"next": "knows"
-				},
-				{
-					"text": "Later.",
-					"next": "later"
-				}
-			]
+			"text": "My purse! I had given it up already. Here, take this for your trouble. People will hear about this, you know."
 		},
 		"impressed": {
-			"text": "You knocked that brute out? Maybe you'll do fine out there. Do you know how to handle a boat?",
-			"choices": [
-				{
-					"text": "Teach me to sail.",
-					"if": {
-						"not": [
-							"wants_sailing",
-							"taught_you",
-							"can_sail_already"
-						]
-					},
-					"remember": {
-						"wants_sailing": 3
-					},
-					"next": "lesson"
-				},
-				{
-					"text": "I can sail well enough.",
-					"if": {
-						"not": [
-							"wants_sailing",
-							"taught_you",
-							"can_sail_already"
-						]
-					},
-					"remember": {
-						"can_sail_already": 1
-					},
-					"next": "knows"
-				},
-				{
-					"text": "Later.",
-					"next": "later"
-				}
-			]
+			"text": "So that brute got what was coming to him, and nobody even asked you to. People will hear about this."
 		},
 		"lesson": {
 			"text": "Good. She's tied up at the dock. Go aboard and take the wheel, I'm right behind you."
@@ -249,6 +173,46 @@
 		},
 		"old_hand": {
 			"text": "There's my sailor. Mind the wind out there, and good {time_of_day}."
+		},
+		"boat": {
+			"text": "You've seen all there is to see in this town. The rest is out there, over the water. Do you know how to handle a boat?",
+			"choices": [
+				{
+					"text": "Teach me to sail.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"wants_sailing": 3
+					},
+					"next": "lesson"
+				},
+				{
+					"text": "I can sail well enough.",
+					"if": {
+						"not": [
+							"wants_sailing",
+							"taught_you",
+							"can_sail_already"
+						]
+					},
+					"remember": {
+						"can_sail_already": 1
+					},
+					"next": "knows"
+				},
+				{
+					"text": "Later.",
+					"next": "later"
+				}
+			]
+		},
+		"skip": {
+			"text": "In a hurry, are you? She's tied up at the dock. Mind the wind."
 		}
 	}
 }

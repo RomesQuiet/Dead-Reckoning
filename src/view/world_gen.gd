@@ -635,8 +635,10 @@ func island_index(island_name: String) -> int:
 
 
 ## Save: the whole order (a zipped string from C#) and the shipyards' work.
-func order_state() -> Dictionary:
-	return {"text": order.Save() if order else "", "ruins": ruins.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true), "happened": get_node("Land").save_state() if has_node("Land") else {}}
+func order_state(later := false) -> Dictionary:
+	if later and order:
+		order.SaveSoon()
+	return {"text": order.Save() if order and not later else "", "ruins": ruins.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true), "happened": get_node("Land").save_state() if has_node("Land") else {}}
 
 
 func load_order(data: Variant) -> void:
@@ -1062,7 +1064,24 @@ func load_shipments(data: Variant) -> void:
 
 
 ## Save: the people who remember you (and anyone with a body that must stay: your crew, whoever follows you).
-func population_state() -> Dictionary:
+## Autosave: is nothing of the world being worked out right now / are its two big parts read / here they are.
+func save_ready() -> bool:
+	return (population == null or not population.Busy) and (order == null or order.DayDone)
+
+
+func save_done() -> bool:
+	return (population == null or population.BlobDone) and (order == null or order.SaveDone)
+
+
+func save_take(data: Dictionary) -> void:
+	if order:
+		data.order.text = order.SaveTake()
+	if population:
+		data.population.blob = population.BlobTake()
+		data.population.crowd = population.CrowdTake()
+
+
+func population_state(later := false) -> Dictionary:
 	if population == null:
 		return {}
 	var bodies := {}
@@ -1073,6 +1092,10 @@ func population_state() -> Dictionary:
 			bodies[row] = n.save_state()
 			if n.following or n.aboard or n.knocked_out:
 				keep.append(row)
+	if later:
+		var out := {"rows": population.SaveState(bodies), "keep": keep}
+		population.BlobSoon(bodies)
+		return out
 	return {"rows": population.SaveState(bodies), "keep": keep, "crowd": population.CrowdState(), "blob": population.SaveBlob(bodies)}  # ("blob" = the known people, binary: SaveGame writes it beside the save)
 
 
