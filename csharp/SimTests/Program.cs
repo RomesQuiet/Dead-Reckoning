@@ -13,6 +13,7 @@ static class Program
 
     static int Main()
     {
+        if (Environment.GetEnvironmentVariable("ONLY") == "new") { FlatBeach(); OddKeys(); return 0; }
         LedgerGolden();
         LedgerRules();
         RngIsStable();
@@ -33,7 +34,7 @@ static class Program
         SeaRoutes();
         WorldOrder();
         Ripples();
-        Beach();
+        Beach(); FlatBeach(); OddKeys();
         Clothes();
         Harbours();
         Leap(); Crouch();
@@ -984,6 +985,102 @@ static class Program
         Check(struck > 5 && lee < open * 0.75, $"beach: a rock is struck ({struck} times) and shelters what is behind it ({Math.Sqrt(lee / open):P0} of the waves beside it)");
         var watch = System.Diagnostics.Stopwatch.StartNew(); for (int k = 0; k < 300; k++) rock.Step(1f / 60f, 0, 0, 1f); Console.WriteLine($"      beach: {watch.Elapsed.TotalMilliseconds / 300:F2} ms a step of {M} x {M}");
         Array.Clear(Sea.Long);
+    }
+
+    /// <summary>A beach as good as level (2026-12-28, developer: "waves in the beach get buggy, specially on horizontal beaches"): sand at 1 in 120 with low
+    /// humps in it. The water must stay water there: no saw teeth from cell to cell, no cells that blink between wet and dry.</summary>
+    static void FlatBeach()
+    {
+        const int M = 160; const float C = 0.84f;
+        var s = new Shore(M, C);
+        float Sand(int x, int z) => MathF.Max((x - 110) * C / 120f + 0.05f * MathF.Sin(x * 0.31f) * MathF.Cos(z * 0.23f), x < 25 ? -0.55f - (25 - x) * 0.25f : -9f);
+        for (int z = 0; z < M; z++) for (int x = 0; x < M; x++) s.Set(z * M + x, Sand(x, z), true);
+        void Sea1(float t, float amp, float len) { Array.Clear(s.Waves); Array.Clear(Sea.Long); Sea.Long[0] = true; float k = 2f * MathF.PI / len, a = 0.35f; s.Waves[0] = k * MathF.Cos(a); s.Waves[1] = k * MathF.Sin(a); s.Waves[2] = amp; s.Waves[3] = -MathF.Sqrt(9.81f * k) * t; }
+        var wet = new bool[M * M]; int blinks = 0, edge = 0; double teeth = 0, size = 0, foam = 0; float top = 0f, step = 0f, shownStep = 0f; int nf = 0;
+        for (int k = 0; k < 60 * 60; k++)
+        {
+            Sea1(k / 60f, 0.35f, 40f); s.Step(1f / 60f, 0, 0, 1f);
+            if (k == 60 * 45 && Environment.GetEnvironmentVariable("PROFILE") != null) for (int x = 2; x < M - 2; x++) Console.Write($"{x}:{s.Eta[80 * M + x]:F2}/{s.Floor[80 * M + x]:F2} ");
+            if (k < 60 * 30) continue;
+            for (int z = 14; z < M - 14; z += 3) for (int x = 14; x < M - 14; x++)
+            {
+                int i = z * M + x; bool w = s.Depth(i) > 0.004f; if (k > 60 * 30 && w != wet[i]) blinks++; wet[i] = w;
+                if (s.Floor[i] > -0.6f && w && s.Depth(i - 1) > 0.02f && s.Depth(i + 1) > 0.02f && s.Depth(i - M) > 0.02f && s.Depth(i + M) > 0.02f)
+                {
+                    float d0 = s.Eta[i] - s.Eta[i - 1], d1 = s.Eta[i + 1] - s.Eta[i], d2 = s.Eta[i + 2] - s.Eta[i + 1]; if (d0 * d1 < 0f && d1 * d2 < 0f) teeth += d1 * d1; size += s.Eta[i] * s.Eta[i]; nf++; top = MathF.Max(top, s.Eta[i]); step = MathF.Max(step, MathF.Abs(s.Eta[i + 1] - s.Eta[i])); foam += s.Foam[i];
+                }
+                if (k % 30 == 0) { float a = s.Shown(i), b = s.Shown(i + 1); if (MathF.Abs(a - b) > shownStep && (s.Depth(i) > 0.004f || s.Depth(i + 1) > 0.004f)) shownStep = MathF.Abs(a - b); if (w != (s.Depth(i + 1) > 0.004f)) edge++; }
+            }
+        }
+        double saw = Math.Sqrt(teeth / Math.Max(size, 1e-9)); double each = blinks / 30.0 / Math.Max(edge / 60.0, 1.0);
+        Console.WriteLine($"      flat beach: teeth {saw:P1} of the waves, top {top:F2} m, steepest {step:F2} m a cell, drawn step at the edge {shownStep:F2} m, {each:F2} blinks a second a cell of the edge, foam {foam / Math.Max(nf, 1):F2}");
+        Check(top > 0.12f && top < 0.9f && saw < 0.08, $"flat beach: waves run in ({top:F2} m), and no saw teeth from cell to cell ({saw:P1})");
+        Check(each < 1.2, $"flat beach: the edge of the water doesn't blink ({each:F2} a second)");
+        Check(shownStep < 0.55f, $"flat beach: no walls in the water that is drawn ({shownStep:F2} m)");
+        Array.Clear(Sea.Long);
+    }
+
+    /// <summary>Keys pressed as people press them (2026-12-28, developer: "so they don't look weird in strange positions and in strange key pressing"): sideways,
+    /// back and forth in a hurry, round and round, blows and guards in every one of them. No joint may jump, the chest looks where they face, the
+    /// feet go the way the body goes.</summary>
+    static void OddKeys()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); var lib = new MotionLibrary(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/motion.bin"))); int B(string n) => Array.IndexOf(d.Bones, n);
+        var joints = d.Sexes[0].Joints; float hip = joints[B("thigh_l")].Y - joints[B("foot_l")].Y; const float D = 57.2958f;
+        string[] watch = { "pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r" };
+        static float Yaw(System.Numerics.Quaternion q) { var f = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ, q); return MathF.Atan2(f.X, f.Z); }
+        static float Wrap(float a) { a = (a + MathF.PI) % (2 * MathF.PI); return a < 0 ? a + MathF.PI : a - MathF.PI; }
+        // keys(frame) -> (x, z) in the world; lockOn = they keep facing +Z
+        void Run(string name, Func<int, (float x, float z)> keys, bool lockOn, float pace, Action<Body, int> also = null, float popMax = 19f, float twistMax = 40f, Func<int, bool> air = null)
+        {
+            var b = new Body(lib, false, d.Bones, d.Parents, joints, hip, 3) { Fine = true, TurnOnSpot = false, Rest = "fists" }; var v = System.Numerics.Vector3.Zero; float face = 0f, y = 0f, vy = 0f; bool up = false;
+            var was = new System.Numerics.Quaternion[watch.Length]; float pop = 0f, twist = 0f, slip = 0f; string where = ""; int slips = 0; float worstKnee = 0f;
+            for (int f = 0; f < 900; f++)
+            {
+                var (x, z) = keys(f); var want = new System.Numerics.Vector3(x, 0f, z); if (want.Length() > 1f) want /= want.Length(); want *= pace;
+                var gap = want - v; float step = 28f / 60f; v = gap.Length() <= step ? want : v + gap / gap.Length() * step;
+                if (!lockOn && want.Length() > 0.1f) face += Wrap(MathF.Atan2(want.X, want.Z) - face) * MathF.Min(12f / 60f, 1f);
+                if (air != null && air(f) && !up) { up = true; vy = 7f; } if (up) { vy -= 19.6f / 60f; y += vy / 60f; if (y <= 0f && vy < 0f) { y = 0f; vy = 0f; up = false; } }
+                b.Velocity = new System.Numerics.Vector3(v.X, vy, v.Z); b.Facing = face; b.Strafe = lockOn; b.At = new System.Numerics.Vector3(0f, y, 0f); b.Afloat = up; if (up) b.Hold("jump_air"); else b.Free(); also?.Invoke(b, f); b.Step(1f / 60f);
+                var g = System.Numerics.Quaternion.Identity; foreach (var n in new[] { "pelvis", "spine_01", "spine_02", "spine_03" }) g = g * b.Local[B(n)];
+                if (f > 30)
+                {
+                    for (int i = 0; i < watch.Length; i++) { float dot = MathF.Min(MathF.Abs(System.Numerics.Quaternion.Dot(was[i], b.Local[B(watch[i])])), 1f), a = 2f * MathF.Acos(dot) * D; if (a > pop) { pop = a; where = $"{watch[i]} at {f}"; } }
+                    if (!up && b.Playing is "move" or "fighting_idle") twist = MathF.Max(twist, MathF.Abs(Wrap(Yaw(g))) * D);
+                    if (!up && v.Length() > 1.2f && b.Playing == "move") { float go = Wrap(MathF.Atan2(v.X, v.Z) - b.ModelYaw), hips = Yaw(b.Local[B("pelvis")]); float off = MathF.Abs(Wrap(go - hips)); off = MathF.Min(off, MathF.PI - off); slip += off * D; slips++; }
+                    foreach (var c in new[] { "calf_l", "calf_r" }) { var q = b.Local[B(c)]; worstKnee = MathF.Min(worstKnee, 2f * MathF.Atan2(q.X, q.W) * D); }
+                }
+                if (Environment.GetEnvironmentVariable("SHOW") == name && f is > 432 and < 446) Console.WriteLine($"  {f} {b.Playing} v {v.Length():F2} back {b.ModelYaw * D:F0} arm {2f * MathF.Acos(MathF.Min(MathF.Abs(System.Numerics.Quaternion.Dot(was[9], b.Local[B(watch[9])])), 1f)) * D:F0} q {b.Local[B(watch[9])]}");
+                for (int i = 0; i < watch.Length; i++) was[i] = b.Local[B(watch[i])];
+            }
+            Check(pop < popMax && twist < twistMax && (slips == 0 || slip / slips < 26f) && worstKnee > -14f, $"odd keys, {name}: biggest jump {pop:F0} deg a frame ({where}), chest off by {twist:F0}, feet off their way by {(slips > 0 ? slip / slips : 0f):F0}, knees {worstKnee:F0}");
+        }
+        (float, float) Spin(int f, float w) => (MathF.Sin(f * w), MathF.Cos(f * w));
+        Run("left and right in turns, locked on", f => (f / 20 % 2 == 0 ? 1f : -1f, 0f), true, 3.6f);
+        Run("sideways to backwards and back, locked on", f => f / 25 % 2 == 0 ? (1f, 0f) : (1f, -1f), true, 3.6f);
+        Run("round in a circle, locked on", f => Spin(f, 0.05f), true, 3.6f);
+        Run("round in a circle, guard up", f => Spin(f, 0.05f), true, 1.8f, (b, f) => b.Stance("defend"), 19f, 55f);  // (the guard itself is held a little sideways)
+        Run("turning about at a run", f => (0f, f / 30 % 2 == 0 ? 1f : -1f), false, 6.2f);
+        Run("all four ways in a hurry", f => (f / 9 % 4) switch { 0 => (0f, 1f), 1 => (1f, 0f), 2 => (0f, -1f), _ => (-1f, 0f) }, false, 3.6f);
+        Run("tapping a key", f => (0f, f % 12 < 3 ? 1f : 0f), false, 3.6f);
+        Run("blows on the move, sideways", f => (f / 40 % 2 == 0 ? 1f : -1f, 0.2f), true, 2.4f, (b, f) => { if (f % 34 == 0) b.Blow(f % 68 == 0 ? "punch_jab" : "punch_cross", 0.12f); }, 70f, 75f);
+        Run("guard up and down", f => (0f, 1f), true, 1.8f, (b, f) => b.Stance(f / 10 % 2 == 0 ? "defend" : ""), 24f, 55f);
+        Run("crouch and stand in turns, walking", f => (0f, 1f), false, 2f, (b, f) => b.Gait = f / 14 % 2 == 0 ? "crouch_walk" : "", 24f);
+        Run("jumping sideways", f => (1f, 0f), true, 3.6f, null, 24f, 60f, f => f % 60 == 0);
+        Run("a guard kept up in a leap", f => (0f, 1f), true, 3.6f, (b, f) => b.Stance("defend"), 24f, 60f, f => f % 70 == 0);
+        // a blow struck in the air is a blow: the fist goes out
+        float Reach(bool up)
+        {
+            var b = new Body(lib, false, d.Bones, d.Parents, joints, hip, 3) { Fine = true, TurnOnSpot = false }; float far = 0f; int hl = B("hand_l"), hr = B("hand_r");
+            for (int f = 0; f < 100; f++) { b.Afloat = up && f > 60; b.Velocity = new System.Numerics.Vector3(0f, b.Afloat ? 6f - (f - 60) * 0.3f : 0f, 0f); if (b.Afloat) b.Hold("jump_air"); else b.Free(); if (f == 68) b.Blow("punch_cross", 0.12f); b.Step(1f / 60f); if (f > 70 && f < 84) far = MathF.Max(far, MathF.Max(b.Where(hl).Z, b.Where(hr).Z) - b.Hips.Z); }
+            return far;
+        }
+        float ground = Reach(false), leap = Reach(true); Check(leap > ground * 0.75f, $"odd keys, a punch in mid-air is a punch: the fist reaches {leap:F2} m ({ground:F2} on the ground)");
+        // nobody slides about in a pose made for standing still
+        var held = new Body(lib, false, d.Bones, d.Parents, joints, hip, 3) { Fine = true }; float moved = 0f; System.Numerics.Quaternion last = default;
+        for (int f = 0; f < 120; f++) { held.Hold("talk_1"); held.Velocity = new System.Numerics.Vector3(0f, 0f, f > 60 ? 2f : 0f); held.Step(1f / 60f); if (f > 90) moved += MathF.Acos(MathF.Min(MathF.Abs(System.Numerics.Quaternion.Dot(last, held.Local[B("thigh_l")])), 1f)) * 2f * D; last = held.Local[B("thigh_l")]; }
+        Check(moved > 25f, $"odd keys, pushed along while talking: they walk, they don't slide (thigh turned {moved:F0} deg)");
     }
 
     static void Ripples()

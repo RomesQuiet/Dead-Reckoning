@@ -37,8 +37,8 @@ func run() -> void:
 		for dock: Node3D in get_nodes_in_group("dock"):
 			if Vector2(dock.global_position.x, dock.global_position.z).distance_to(p) < 60.0:
 				near_dock = 5.0
-		if r < 699.0 and absf(rise - 2.2) + near_dock < best:
-			best = absf(rise - 2.2) + near_dock
+		if r < 699.0 and absf(rise - (float(OS.get_environment("RISE")) if OS.get_environment("RISE") != "" else 2.2)) + near_dock < best:
+			best = absf(rise - (float(OS.get_environment("RISE")) if OS.get_environment("RISE") != "" else 2.2)) + near_dock
 			shore = p
 			out = d
 	world.wind_locked = true

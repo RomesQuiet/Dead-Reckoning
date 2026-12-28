@@ -212,6 +212,16 @@ public partial class PersonBridge : Node3D
         if (_anim == null) return;
         _anim.Velocity = new N.Vector3(velocity.X, velocity.Y, velocity.Z); _anim.Facing = facing + Mathf.Pi; _anim.Afloat = afloat; _yawHere = facing;
     }
+    /// <summary>They keep facing something while they go any way at all (locked on, aiming, fighting).</summary>
+    public void Strafe(bool on) { if (_anim != null) _anim.Strafe = on; }
+    /// <summary>Hands on something: two places in the world (a wheel's rim); grip 0 lets go.</summary>
+    public void HoldOn(Vector3 left, Vector3 right, float grip)
+    {
+        if (_anim == null) return;
+        _anim.Grip = grip; if (grip <= 0f) return;
+        N.Vector3 In(Vector3 w) { var v = _skel.ToLocal(w); return new N.Vector3(v.X, v.Y, v.Z); }
+        _anim.HandL = In(left); _anim.HandR = In(right);
+    }
     public void LookAt_(Vector3 point, float pull) { if (_anim == null) return; _anim.Look = new N.Vector3(point.X, point.Y, point.Z); _anim.Looking = true; _anim.LookPull = pull; }
     public void LookAway() { if (_anim != null) _anim.Looking = false; }
     public bool Hold(string clip, float rate) => _anim != null && _anim.Hold(clip, rate);

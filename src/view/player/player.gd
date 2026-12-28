@@ -430,6 +430,8 @@ func _on_deck(delta: float) -> void:
 	if dir.length() > 0.1:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-turn_speed * delta))
 	if _rig:
+		_rig.hands()
+		_rig.strafe(false)
 		_rig.manner("", "", 1.0 - stamina / STAMINA_MAX, World.wind * 0.7)
 		_rig.stance("")
 		_rig.move(dir * DECK_SPEED, _model.global_rotation.y)
@@ -583,7 +585,9 @@ func _physics_process(delta: float) -> void:
 				_rig.move(Vector3.ZERO, _model.global_rotation.y)
 				_rig.manner("", "", 1.0 - stamina / STAMINA_MAX, World.wind * 0.7)  # (a crouch or a guard from before stayed in the body: a hunched helmsman, 2026-12-27)
 				_rig.stance("")
-				_rig.loop("helm")  # stands at the wheel
+				_rig.strafe(false)
+				_rig.loop("Unarmed_Idle")  # stands at the wheel, both hands on it
+				_rig.hands(_boat.wheel_hands())
 			if Input.is_action_just_pressed("attack"):
 				order_broadside()
 			elif Input.is_action_just_pressed("jump"):
@@ -953,6 +957,8 @@ func _animate(delta: float) -> void:
 	if not _rig:
 		return
 	_model.position.y = move_toward(_model.position.y, SWIM_LIFT if swimming else 0.0, delta * 3.0)
+	_rig.hands()
+	_rig.strafe((lock != null and not Input.is_action_pressed("sprint") or gunplay.aiming) and not swimming)
 	_rig.move(velocity, _model.global_rotation.y, swimming or (not is_on_floor() and (_leapt or _air > 0.18)))
 	var kind := str(held().get("kind", ""))
 	var tense := _attack_recent_left > 0.0 or blocking or not get_tree().get_nodes_in_group("enemy").is_empty()

@@ -54,6 +54,19 @@ func move(velocity: Vector3, facing: float, afloat := false) -> void:
 	body.Drive(velocity, facing, afloat)
 
 
+## They keep facing something whatever way they go (locked on, aiming, in a fight): they step sideways and back instead of turning.
+func strafe(on: bool) -> void:
+	body.Strafe(on)
+
+
+## Both hands on something (world places); no places = let go.
+func hands(places: Array = []) -> void:
+	if places.size() == 2:
+		body.HoldOn(places[0], places[1], 1.0)
+	else:
+		body.HoldOn(Vector3.ZERO, Vector3.ZERO, 0.0)
+
+
 ## How they carry themselves: gait (a walk clip, "" = the usual), rest (how they stand: nervous, tired, stiff, bored, fists, blade, gun),
 ## breath 0..1 (out of breath) and the wind on their clothes.
 func manner(gait: String, rest: String, breath: float, wind: Vector2) -> void:

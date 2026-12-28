@@ -123,6 +123,7 @@ namespace Sim
         // ---- what the game asks for
         public Vector3 Velocity;               // world, m/s
         public float Facing;                   // world yaw the game wants them to face
+        public bool Strafe;                    // the facing is kept whatever way they go (locked on, aiming, a guard): else they turn to where they go
         public bool TurnOnSpot = true;         // step round when they turn standing still
         public bool Afloat;                    // no feet on the ground
         public Vector3 Look; public bool Looking; public float LookPull = 1f; // a world point their eyes go to
@@ -152,7 +153,7 @@ namespace Sim
         Mode _mode = Mode.Stand;
         Clip _clip; float _time, _rate = 1f;    // Stand / Hold
         string _hold = "";
-        float _phase, _speed;                   // Move
+        float _pace, _phase, _speed;                   // Move
         Clip _act; float _actTime, _actRate; bool _actUpper; float _actWeight; string _then = ""; bool _keepEnd; float _fadeOut;
         bool _turning; float _turnFrom, _turnBy;
         Clip _stance, _stanceNext; float _stanceTime, _stanceWeight; string _stanceName = "";
@@ -253,6 +254,7 @@ namespace Sim
         /// <summary>Stand about (or walk, as Velocity says).</summary>
         public void Free()
         {
+            _walkOff = false;
             if (_mode != Mode.Hold) return;
             _hold = ""; _mode = Mode.Stand; NextIdle(true); Leave(0.12f);
         }
@@ -260,6 +262,7 @@ namespace Sim
         /// <summary>Keep doing something: a trade, a seat, a stance.</summary>
         public bool Hold(string name, float rate = 1f)
         {
+            if (_walkOff) { if (_speed > 0.5f && !Afloat && !Stays(name)) return true; _walkOff = false; }
             if (_mode == Mode.Hold && _hold == name) { _rate = rate; return true; }
             var c = _lib.Find(name, _female);
             if (c == null) return false;
@@ -349,7 +352,11 @@ namespace Sim
             var flat = new Vector3(Velocity.X, 0f, Velocity.Z);
             float speed = flat.Length();
             _speed += (speed - _speed) * (1f - MathF.Exp(-dt * 12f));
-            if (_first) { ModelYaw = Facing; _speed = speed; }
+            if (_first) { ModelYaw = Facing; _speed = _pace = speed; }
+            _pace += Math.Clamp((_speed - _pace) * (1f - MathF.Exp(-dt * 7f)), -9f * dt, 9f * dt);
+            // pushed or walked along in a pose made for standing (talking, working, sitting): they walk (2026-12-28: they slid like a statue)
+            _slide = _mode == Mode.Hold && !Afloat && speed > 0.7f && !Stays(_hold) ? _slide + dt : 0f;
+            if (_slide > 0.10f) { _walkOff = true; _mode = Mode.Move; _phase = 0.02f; _slide = 0f; Leave(0.10f); }
             if (_mode != Mode.Hold)
             {
                 bool move = speed > (_mode == Mode.Move ? 0.12f : 0.25f);
@@ -358,12 +365,15 @@ namespace Sim
             }
             Turn(dt, flat, speed);
             Base(dt, flat, speed);
+            _legsOwn = 1f;
             Settle(dt);
             Act(dt);
+            Hips_(dt);
             Living(dt, flat);
             for (int i = 0; i < _n; i++) Local[i] = _now.R[i];
             Weight(dt, flat);
             for (int i = 0; i < _n; i++) Local[i] = _now.R[i];
+            Hands(dt);
             Twists();
             Feet(dt);
             Hips = _off[_pelvis] + _now.P * _legs + new Vector3(0f, Lift - _drop - _sink, 0f);
@@ -433,12 +443,22 @@ namespace Sim
             Gaits();
             var dir = Vector3.Transform(flat, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -ModelYaw));
             float way = speed > 0.05f ? MathF.Atan2(dir.X, dir.Z) : 0f;
-            bool back = MathF.Abs(way) > 1.75f;
+            // Backwards only where they keep facing something (locked on, aiming, a guard), and not to and fro at the border between the two;
+            // whoever simply turns about is through it in a moment: the feet go where they face until the body has come round.
+            // Of the two ways to do it (hips toward where they go, or away from it and the legs going backwards) they take the one their hips
+            // are nearer to: from left to right and back again the hips stay as they are.
+            if (Strafe)
+            {
+                float ahead = MathF.Abs(Angle(way - _hipsNow)) + MathF.Max(MathF.Abs(way) - 1.5f, 0f) * 3f, astern = MathF.Abs(Angle(way - MathF.PI - _hipsNow)) + MathF.Max(1.5f - MathF.Abs(way), 0f) * 3f + 0.25f;
+                _back = _back ? astern < ahead + 0.35f : astern < ahead - 0.35f;
+            }
+            else _back = false;
+            bool back = _back;
             float v = _speed / _legs;
-            int k = 0;
-            while (k < 5 && _gaits[k + 1].Speed <= v) k++;
+            int k = 0; float like = _pace / _legs;  // (WHICH walk or run it is changes at a body's own rate: the game gets to a sprint in a fifth of a second, and arms flew up in two frames)
+            while (k < 5 && _gaits[k + 1].Speed <= like) k++;
             var a = _gaits[k]; var b = _gaits[k + 1];
-            float w = b.Speed > a.Speed + 0.01f ? Math.Clamp((v - a.Speed) / (b.Speed - a.Speed), 0f, 1f) : 1f;
+            float w = b.Speed > a.Speed + 0.01f ? Math.Clamp((like - a.Speed) / (b.Speed - a.Speed), 0f, 1f) : 1f;
             float stride = a.Stride + (b.Stride - a.Stride) * w;
             float over = Math.Clamp(v / MathF.Max(a.Speed + (b.Speed - a.Speed) * w, 0.1f), 0.55f, 1.5f);  // faster or slower than any clip: longer or shorter steps, and quicker ones
             _phase = MotionLibrary.Wrap(_phase + dt * v / MathF.Max(stride, 0.2f) * MathF.Pow(over, -0.35f) * (back ? -1f : 1f), 1f);
@@ -450,16 +470,34 @@ namespace Sim
                 _new.P = Vector3.Lerp(_new.P, _tmp.P, w);
                 for (int i = 0; i < 7; i++) _new.F[i] += (_tmp.F[i] - _new.F[i]) * w;
             }
-            // going sideways or backwards: the hips turn that way, the chest stays facing ahead
+            // going sideways or backwards: the hips turn that way (Hips_ below), the chest stays facing ahead
             float hips = back ? Angle(way - MathF.PI) : way;
-            hips = Math.Clamp(hips, -1.05f, 1.05f) * Math.Clamp(speed / 0.6f, 0f, 1f);
-            if (MathF.Abs(hips) > 0.02f)
-            {
-                _new.R[_pelvis] = Quaternion.CreateFromAxisAngle(Vector3.UnitY, hips) * _new.R[_pelvis];
-                var undo = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -hips / 3f);
-                _new.R[_s1] = undo * _new.R[_s1]; _new.R[_s2] = undo * _new.R[_s2]; _new.R[_s3] = undo * _new.R[_s3];
-            }
+            if (!Strafe) hips *= Math.Clamp((2.2f - MathF.Abs(way)) / 0.9f, 0f, 1f);
+            _hipsWant = Math.Clamp(hips, -1.40f, 1.40f) * Math.Clamp(speed / 0.6f, 0f, 1f);
         }
+
+        bool _back, _walkOff; float _hipsWant, _hipsNow, _legsOwn = 1f, _legsShare = 1f, _slide;
+
+        /// <summary>The hips turn the way they go, whatever arms and chest are doing on top (2026-12-28: it was done before a guard or a blow was laid over the
+        /// spine, which then pointed where the hips did; and it was done at once: from sideways to backwards they snapped round by 120 degrees).</summary>
+        void Hips_(float dt)
+        {
+            if (_mode != Mode.Move && !Afloat) _hipsWant = 0f;  // (in a leap they stay as they left the ground)
+            float gap = _hipsWant - _hipsNow; _hipsNow += Math.Clamp(gap * (1f - MathF.Exp(-dt * 13f)), -9f * dt, 9f * dt);
+            _legsShare += (_legsOwn - _legsShare) * (1f - MathF.Exp(-dt * 16f));
+            float turn = _hipsNow * _legsShare; if (MathF.Abs(turn) < 0.01f) return;
+            _now.R[_pelvis] = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn) * _now.R[_pelvis];
+            var undo = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -turn / 3f);
+            _now.R[_s1] = undo * _now.R[_s1]; _now.R[_s2] = undo * _now.R[_s2]; _now.R[_s3] = undo * _now.R[_s3];
+        }
+
+        /// <summary>What is done on the spot, or is a way of moving itself: held whatever their speed.</summary>
+        bool Stays(string name)
+        {
+            foreach (var w in STAYS) if (name.Contains(w)) return true;
+            return _lib.Find(name, _female) is Clip c && c.Speed > 0.1f;
+        }
+        static readonly string[] STAYS = { "swim", "jump", "climb", "ledge", "death", "rail", "roll" };
 
         // ---- the pose they leave dies away instead of being cut off (Bollo 2018, "inertialization")
         static Vector3 Log(Quaternion q)
@@ -493,7 +531,7 @@ namespace Sim
                 }
                 else _actTime += dt * _actRate;
                 float stride = _mode == Mode.Move && !IsFall(_act.Name) ? Math.Clamp((_speed - 0.35f) / 0.9f, 0f, 1f) : 0f;
-                if (stride > 0f) _legsPose.Copy(_new);
+                _legsOwn = stride; if (stride > 0f) _legsPose.Copy(_new);
                 _lib.Sample(_act, _actTime, _new);
                 if (stride > 0f)
                 {   // the legs go on under it; the chest still faces where the blow turns it
@@ -606,6 +644,7 @@ namespace Sim
             if (p <= k[0]) return k[1]; for (int i = 2; i < k.Length; i += 2) if (p <= k[i]) { float t = (p - k[i - 2]) / (k[i] - k[i - 2]); t = t * t * (3f - 2f * t); return k[i - 1] + (k[i + 1] - k[i - 1]) * t; } return k[^1];
         }
 
+        float _armsFree = 1f, _airP, _airRun;
         float _airW, _airT;  // how much of them is in the air pose, how long they have been up
 
         /// <summary>Off the ground and back on it. The joints are set here in degrees a leg can really do, by where they are in
@@ -616,11 +655,13 @@ namespace Sim
         {
             bool up = Afloat && _mode == Mode.Hold && _clip != null && _clip.Name.EndsWith("jump_air");
             if (up && !_wasUp) { _leapSide = -_leapSide; _airT = 0f; }
-            _airW = up ? MathF.Min(_airW + dt / 0.07f, 1f) : MathF.Max(_airW - dt / 0.10f, 0f);
+            if (_act != null && !_actUpper && IsFall(_act.Name)) up = false;  // (a roll, a fall, a knock have their own way through the air)
+            _airW = up ? MathF.Min(_airW + dt / 0.13f, 1f) : MathF.Max(_airW - dt / 0.10f, 0f);
             if (up) { _airT += dt; _fallen = MathF.Max(_fallen, -Velocity.Y); }
             if (_airW > 0f)
             {
-                const float D = MathF.PI / 180f; float p = Math.Clamp(0.5f - Velocity.Y / 13f, 0f, 1f), run = Math.Clamp((flat.Length() - 1.2f) / 3.2f, 0f, 1f), ease = _airW * _airW * (3f - 2f * _airW), long_ = Math.Clamp((_airT - 0.9f) / 0.5f, 0f, 1f), pedal = MathF.Sin(_airT * 5.2f) * 16f * long_;
+                if (up) { _airP = Math.Clamp(0.5f - Velocity.Y / 13f, 0f, 1f); _airRun = Math.Clamp((flat.Length() - 1.2f) / 3.2f, 0f, 1f); }  // (once down, out of the pose they landed in: the fall ending at once threw the knees up for a frame)
+                const float D = MathF.PI / 180f; float p = _airP, run = _airRun, ease = _airW * _airW * (3f - 2f * _airW), long_ = Math.Clamp((_airT - 0.9f) / 0.5f, 0f, 1f), pedal = MathF.Sin(_airT * 5.2f) * 16f * long_;
                 float leadHip = Key(p, stackalloc float[] { 0f, 48f, 0.3f, 60f, 0.6f, 46f, 1f, 27f }), leadKnee = Key(p, stackalloc float[] { 0f, 74f, 0.3f, 62f, 0.6f, 34f, 1f, 13f }), backHip = Key(p, stackalloc float[] { 0f, -24f, 0.3f, -18f, 0.6f, -4f, 1f, 6f }), backKnee = Key(p, stackalloc float[] { 0f, 10f, 0.3f, 48f, 0.6f, 62f, 1f, 46f });
                 float hip = Key(p, stackalloc float[] { 0f, -5f, 0.25f, 16f, 0.5f, 27f, 0.8f, 21f, 1f, 13f }), knee = Key(p, stackalloc float[] { 0f, 7f, 0.25f, 34f, 0.5f, 47f, 0.8f, 32f, 1f, 17f }), toes = Key(p, stackalloc float[] { 0f, 38f, 0.35f, 22f, 0.75f, 12f, 1f, 2f });
                 float L(float a, float b, float t) => a + (b - a) * t; bool left = _leapSide > 0f;
@@ -635,9 +676,12 @@ namespace Sim
                 {   // rest = out at the side; brought down, held `outward`, swung forward, bent at the elbow
                     var lie = Exp(new Vector3(0f, 0f, side * (outward - 44f) * D)); Set(upper, Rx(-fwd) * lie); var hinge = Vector3.Transform(Vector3.UnitX, Quaternion.Inverse(lie)); Set(lower, Exp(hinge * (-bent * D)));
                 }
+                // a blow struck up there, a guard, somebody over the shoulder: the arms are busy, only the legs leap
+                _armsFree += ((_act != null || _stanceWeight > 0.3f ? 0f : 1f) - _armsFree) * (1f - MathF.Exp(-dt * 18f)); float whole = ease; ease *= _armsFree;
                 float foreL = left ? -34f : 46f, foreR = left ? 46f : -34f; Arm(_upL, _loL, 1f, L(swing, foreL, run), L(elbow, 62f, run)); Arm(_upR, _loR, -1f, L(swing, foreR, run), L(elbow, 62f, run));
                 Set(_s1, Rx(L(Key(p, stackalloc float[] { 0f, -4f, 0.4f, 7f, 1f, 9f }), 11f, run)));
             }
+            else _armsFree = 1f;
             if (!up && _fallen > 0f)
             {
                 if (!Afloat) _sinkV = Math.Clamp(_fallen * (flat.Length() < 1.5f ? 0.78f : 0.42f), 0.6f, 6.5f);  // the knees take it: more when all of it is downward
@@ -749,6 +793,30 @@ namespace Sim
             float a = _legL + _drop + MathF.Max(_sink, 0f), b = _legR + _drop + MathF.Max(_sink, 0f);
             if (a > 0.004f) Raise(_thL, _caL, _foL, a);
             if (b > 0.004f) Raise(_thR, _caR, _foR, b);
+        }
+
+        /// <summary>Hands on something (a ship's wheel): where each hand goes, in the model's own space. Grip 0 = the arms do as they like.</summary>
+        public Vector3 HandL, HandR; public float Grip; float _grip;
+
+        void Hands(float dt)
+        {
+            _grip += (Grip - _grip) * (1f - MathF.Exp(-dt * 8f)); if (_grip < 0.02f) return;
+            var hips = _off[_pelvis] + _now.P * _legs + new Vector3(0f, Lift - _drop - _sink, 0f);
+            Arm(_clL, _upL, _loL, _haL, HandL - hips, 1f); Arm(_clR, _upR, _loR, _haR, HandR - hips, -1f);
+        }
+
+        /// <summary>One arm to a point: shoulder and elbow worked out, the elbow hanging down and a little out.</summary>
+        void Arm(int cl, int up, int lo, int ha, Vector3 to, float side)
+        {
+            var q = Quaternion.Identity; var at = Vector3.Zero; Span<int> chain = stackalloc int[12]; int n = 0;
+            for (int i = up; i >= 0 && i != _pelvis; i = _parent[i]) chain[n++] = i;
+            q = Local[_pelvis]; for (int k = n - 1; k >= 0; k--) { at += Vector3.Transform(_off[chain[k]], q); if (k > 0) q *= Local[chain[k]]; }
+            var above = q; var u = above * Local[up]; var l = u * Local[lo]; var h = l * Local[ha];
+            float l1 = _off[lo].Length(), l2 = _off[ha].Length(); var goal = to - at; float dist = Math.Clamp(goal.Length(), 0.12f, (l1 + l2) * 0.985f); var ax = Vector3.Normalize(goal);
+            var hint = new Vector3(side * 0.45f, -1f, -0.35f); var bend = Vector3.Normalize(hint - ax * Vector3.Dot(hint, ax));
+            float x = (dist * dist + l1 * l1 - l2 * l2) / (2f * dist), y = MathF.Sqrt(MathF.Max(l1 * l1 - x * x, 0f)); var elbow = ax * x + bend * y; var hand = ax * dist;
+            var u2 = Between(Vector3.Transform(_off[lo], u), elbow) * u; var l2q = Between(Vector3.Transform(_off[ha], u2 * Local[lo]), hand - elbow) * (u2 * Local[lo]);
+            Local[up] = MotionLibrary.Blend(Local[up], Quaternion.Normalize(Quaternion.Inverse(above) * u2), _grip); Local[lo] = MotionLibrary.Blend(Local[lo], Quaternion.Normalize(Quaternion.Inverse(u2) * l2q), _grip);
         }
 
         void Raise(int th, int ca, int fo, float up)

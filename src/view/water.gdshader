@@ -167,10 +167,12 @@ void vertex() {
 		float fade = 1.0 - smoothstep(150.0, 188.0, out_);
 		inside = rip_fade(world.xz) * fade;
 		vec4 r = inside > 0.0 ? textureLod(ripple_tex, rip_uv(world.xz), 0.0) : vec4(0.0);
-		float depth = inside > 0.0 ? mix(60.0, max(textureLod(ripple_depth, rip_uv(world.xz), 0.0).r, 0.0), inside) : 60.0;
+		float depth = inside > 0.0 ? max(textureLod(ripple_depth, rip_uv(world.xz), 0.0).r, 0.0) : 60.0;
 		// waves rear up over a shelf and lie down on a beach (Sea.Shoal); over a shallow floor near you the long ones are simulated
 		float shoal = mix(0.25, 1.0, smoothstep(0.0, 3.0, depth)) * (1.0 + 0.55 * (1.0 - smoothstep(2.0, 12.0, depth))) * lee.y;
-		shoal *= mix(mix(1.0, 0.16, lee.z), 1.0, inside);  // past the square round you nobody knows how deep it is: near land the sea stays low, or its crests stood on the beach
+		// (the two answers fade over: sliding the DEPTH from shallow to 60 m went through 3 m on the way, where waves stand tallest: a jagged wall of
+		// them round the square on every level beach, 2026-12-28)
+		shoal = mix(lee.y * mix(1.0, 0.12, lee.z), shoal, inside);  // past the square round you nobody knows how deep it is: near land the sea stays low, or its crests stood on the beach
 		float longs = mix(1.0, smoothstep(2.2, 5.0, depth), inside * ripple_area.w);
 		float h = 0.0;
 		float full = 0.001;

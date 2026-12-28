@@ -80,8 +80,10 @@ namespace Sim
                 for (int sx = 0; sx < M; sx++)
                 {
                     int i = row + sx;
-                    if (!_on[i] || Floor[i] > -Handed) continue;
+                    if (!_on[i] || Floor[i] > -0.25f) continue;
                     int wx = x0 + Mod(sx - x0, M);
+                    // (on a beach as good as level all of the square is shallow: the swell comes in over its rim, or there was none at all: 2026-12-28)
+                    if (Floor[i] > -Handed && Math.Min(Math.Min(wx - x0, x0 + M - 1 - wx), Math.Min(wz - z0, z0 + M - 1 - wz)) >= 4) continue;
                     float depth = -Floor[i], keep = Sea.Smooth(Handed, Open, depth);
                     // the square's own edge as well: nothing may come back from there
                     int e = Math.Min(Math.Min(wx - x0, x0 + M - 1 - wx), Math.Min(wz - z0, z0 + M - 1 - wz));
@@ -94,6 +96,7 @@ namespace Sim
                         float h = w[p + 2] * sh * MathF.Sin(kx * x + kz * z + w[p + 3]);
                         eta += h; u += h * c * kx / kk; v += h * c * kz / kk;
                     }
+                    if (depth < Handed) { float most = depth * 0.42f, by = MathF.Min(1f, most / MathF.Max(MathF.Abs(eta), 1e-4f)); eta *= by; u *= by; v *= by; }  // (no wave stands higher than its water carries)
                     Eta[i] += (eta - Eta[i]) * hold; U[i] += (u - U[i]) * hold; W[i] += (v - W[i]) * hold;
                 }
             });

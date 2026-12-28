@@ -309,3 +309,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-28) "enable auto saves everytime a fight is finished or a quest is completed, or the player arrives to another island or enters an important building or town": DONE in 1.15.0-alpha.
 - (2026-12-28) "make ships able to be given to the player": DONE in 0.16.0-alpha (traders, islands, the Marines; any ship you have can become your own).
 - (2026-12-28) "improve ship spawn on sea and combat on sea. Does the guide explain every mechanic? (Basic mechanics)": DONE in 0.17.0-alpha (meetings.gd, naval.gd; the missing basics are in the guide or in one-time hints).
+- (2026-12-28) "improve players and NPCs animations so they don't look weird in strange positions and in strange key pressing. The splashes and particles on the hull should follow real physics, they are spitted to the front. Some places where waves in the beach get buggy, specially on horizontal beaches": DONE in 0.18.0-alpha.

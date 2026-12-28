@@ -137,11 +137,11 @@ func _make_wheel() -> void:
 	pm.size = Vector3(0.14, 1.0, 0.14)
 	post.mesh = pm
 	post.material_override = wood
-	post.position = Vector3(0, 0.55, 1.75)
+	post.position = Vector3(0, 0.55, 1.86)
 	post.name = "WheelPost"
 	add_child(post)
 	_wheel = Node3D.new()
-	_wheel.position = Vector3(0, 1.15, 1.7)
+	_wheel.position = Vector3(0, 1.15, 1.81)
 	add_child(_wheel)
 	for k in 4:  # four spokes through the middle = eight handles, plus a rim
 		var spoke := MeshInstance3D.new()
@@ -159,6 +159,13 @@ func _make_wheel() -> void:
 	rim.rotation.x = PI / 2.0
 	rim.material_override = wood
 	_wheel.add_child(rim)
+
+
+## Where the skipper's hands lie on the wheel's rim (left, right): they turn with it a little, then take a new hold.
+func wheel_hands() -> Array:
+	var b := deck.global_basis.orthonormalized()
+	var turn := clampf(_wheel_angle, -0.55, 0.55)
+	return [PI - 0.4 + turn, 0.4 + turn].map(func(a: float) -> Vector3: return _wheel.global_position + (b.x * cos(a) + b.y * sin(a)) * 0.34 + b.z * 0.04)
 
 
 ## Hull/Mast/Sail go under one "Model" node (looks only, separate from the physics body).
@@ -412,9 +419,9 @@ func apply_class(cls: String, levels: Dictionary, style: Dictionary = {}) -> voi
 	seat.basis = Basis.IDENTITY
 	var wp := get_node_or_null("WheelPost") as Node3D
 	if wp:
-		wp.transform = Transform3D(Basis.IDENTITY, helm + Vector3(0, 0.25, -0.55))
+		wp.transform = Transform3D(Basis.IDENTITY, helm + Vector3(0, 0.25, -0.44))
 	if _wheel:
-		_wheel.transform = Transform3D(Basis.IDENTITY, helm + Vector3(0, 0.85, -0.6))
+		_wheel.transform = Transform3D(Basis.IDENTITY, helm + Vector3(0, 0.85, -0.49))
 	_find_sails()
 	deck.fit(ship_class, guns, helm)
 	_fit_hull()

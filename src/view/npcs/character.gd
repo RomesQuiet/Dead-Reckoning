@@ -668,6 +668,7 @@ func _animate() -> void:
 	var step := get_physics_process_delta_time() * _stride
 	if not knocked_out:
 		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming and speed > 0.5 else 0.0, step * 3.0)
+	_rig.strafe(action in ["attack_player", "fight_foe", "block"])
 	_rig.move(velocity, rotation.y, swimming or not is_on_floor())
 	_rig.look_at(attention.eyes(self) if d < 26.0 and not (doing == "sleep" and action == "idle") else Vector3.INF, attention.pull)
 	if _in_hand() != _held:

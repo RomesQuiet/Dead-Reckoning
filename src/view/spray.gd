@@ -176,9 +176,10 @@ func _ships(delta: float) -> void:
 		var s: Node3D = each
 		if s.has_meta("sinking"):
 			continue
-		var length := float(s.hit_radius()) * 2.0 if s.has_method("hit_radius") else 8.0
+		var size := measure(s)
+		var length: float = size.x
 		var fwd := -s.global_basis.z
-		var bow := s.global_position + fwd * length * 0.47
+		var bow := s.global_position + fwd * length * 0.5
 		var was: Array = _bows.get(s, [])
 		var model := s.get_node_or_null("Model")
 		var lift: float = (model.motion * (s.global_transform.affine_inverse() * bow)).y if model and "motion" in model else 0.0
@@ -191,13 +192,49 @@ func _ships(delta: float) -> void:
 		var how := maxf(speed - 2.5, 0.0) * 0.22 + down * clampf(speed * 0.35, 0.2, 1.6)
 		if how < 0.35 or randf() > delta * (8.0 + 16.0 * how):
 			continue
+		# The sea lies still and the hull comes: her planks push it out of the way, square to themselves and up along them. So a drop leaves
+		# the bow sideways and up with a part of her speed, hardly forward, and she sails past it while it falls (2026-12-28, developer: "they
+		# are spitted to the front": it was given seven tenths of her speed ahead, and it began in front of her stem).
 		for side: float in [-1.0, 1.0]:
-			var out := (s.global_basis.x * side + fwd * 0.35).normalized()
-			var at := Vector3(bow.x, SEA + sea + 0.1, bow.z) + out * length * 0.05
-			for k in clampi(int(1.0 + how * 2.0), 1, 7):
-				throw(at + fwd * randf_range(-0.8, 0.4), fwd * speed * 0.7 + out * randf_range(0.8, 2.2) * (0.6 + how * 0.5) + Vector3.UP * randf_range(0.8, 2.4) * (0.5 + how * 0.6), randf_range(0.35, 0.8) * (0.8 + length * 0.012), randf_range(0.6, 1.1))
+			for k in clampi(int(1.0 + how * 1.5), 1, 5):
+				var u := randf() * randf() * 0.30 + 0.01  # (from the stem back to her shoulder, thickest at the stem)
+				var thrown_ := bow_drop(u, size.y / length, maxf(speed, 0.0), down)
+				var at := Vector3(bow.x, SEA + sea + 0.05, bow.z) - fwd * u * length + s.global_basis.x * side * (size.y * 0.5 * plan(u) + 0.05)
+				var v := s.global_basis.x * side * thrown_.x + fwd * thrown_.z + Vector3.UP * thrown_.y
+				throw(at, v * randf_range(0.65, 1.1), randf_range(0.35, 0.8) * (0.8 + how * 0.25), randf_range(0.6, 1.1), 0.0, 0.9)
 			if how > 1.6:
-				throw(at + Vector3.UP * 0.8, fwd * speed * 0.6 + out * 1.5 + Vector3.UP * 2.0, 1.6, 2.0, 1.0, 0.55)
+				var m := bow_drop(0.05, size.y / length, maxf(speed, 0.0), down)
+				throw(Vector3(bow.x, SEA + sea + 0.5, bow.z) - fwd * 0.05 * length + s.global_basis.x * side * size.y * 0.3, s.global_basis.x * side * m.x * 0.6 + Vector3.UP * m.y * 0.5, 1.3, 1.6, 1.0, 0.38)
+
+
+static var _sizes := {}
+
+
+## A hull's true length and beam (the bow of a small boat was taken to be 70 cm ahead of itself).
+static func measure(s: Node3D) -> Vector2:
+	var id := s.get_instance_id()
+	if not _sizes.has(id) or _sizes[id].z != float(s.get_child_count()):
+		if _sizes.size() > 60:
+			_sizes.clear()
+		var ShipModel := preload("res://src/view/ship_model.gd")
+		var m: Node3D = ShipModel.model_of(s)
+		var length: float = float(m.get_meta("length")) if m and m.has_meta("length") else (float(s.hit_radius()) * 2.0 if s.has_method("hit_radius") else 8.0)
+		var beam := length * (float(ShipModel.CLASSES[m.get_meta("kind")].beam) if m and m.has_meta("kind") and ShipModel.CLASSES.has(m.get_meta("kind")) else 0.28)
+		_sizes[id] = Vector3(length, beam, float(s.get_child_count()))
+	return Vector2(_sizes[id].x, _sizes[id].y)
+
+
+## How wide she is at u = 0 the stem .. 1 the stern, as a share of her beam (Shipwright.Plan).
+static func plan(u: float) -> float:
+	return pow(sin(clampf(u, 0.0, 0.45) / 0.45 * PI / 2.0), 0.75) if u < 0.45 else 1.0
+
+
+## The way water leaves her side at u (0 = the stem): (out, up, ahead) m/s, seen from the shore. beam_share = beam / length.
+static func bow_drop(u: float, beam_share: float, speed: float, slam: float) -> Vector3:
+	var wide := (plan(u + 0.03) - plan(maxf(u - 0.01, 0.0))) / 0.04 * beam_share * 0.5  # how fast her side goes outward along her: the tangent of her entry
+	var entry := clampf(atan(wide), 0.05, 0.9)
+	var push := speed * sin(entry)  # what of her speed meets the water squarely
+	return Vector3(push * cos(entry) + slam * 0.55, push * 0.75 + slam * 0.6 + 0.35, push * sin(entry) * 0.6)
 
 
 ## Feet in the shallows kick water up in front of them at every step, swimmers' arms and legs throw a little.
