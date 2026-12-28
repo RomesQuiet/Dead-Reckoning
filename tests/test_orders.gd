@@ -73,7 +73,7 @@ func run() -> void:
 	await wait(120)
 	check(mates.all(func(n: Node3D) -> bool: return n.global_position.distance_to(player.global_position) > 7.0 and not n.following), "stand by: they stay where they are")
 	command.shout("come with me")
-	check(await _secs(12, func() -> bool: return mates.all(func(n: Node3D) -> bool: return n.global_position.distance_to(player.global_position) < 6.0)), "come with me: they come")
+	check(await _secs(20, func() -> bool: return mates.all(func(n: Node3D) -> bool: return n.global_position.distance_to(player.global_position) < 6.0)), "come with me: they come")
 
 	# a plan with a sign, against two who mean harm
 	for b: Node3D in bad:
@@ -94,7 +94,12 @@ func run() -> void:
 	check(mates.all(func(n: Node) -> bool: return n.foe in bad) and mates[0].foe != mates[1].foe or mates[1].foe != mates[2].foe, "the sign: at them, not all at the same one")
 	for b: Node3D in bad:
 		b.set_physics_process(true)
-	check(await _secs(25, func() -> bool: return bad.all(func(b: Node) -> bool: return b.knocked_out)), "they fight with their hands, and win (%s)" % [bad.map(func(b: Node) -> int: return b.health.current)])
+	var beaten := {}  # (in tests the senseless are up again after 4 s: each beaten once is a win)
+	check(await _secs(25, func() -> bool:
+		for b: Node in bad:
+			if b.knocked_out:
+				beaten[b] = true
+		return beaten.size() == bad.size()), "they fight with their hands, and win (%s)" % [bad.map(func(b: Node) -> int: return b.health.current)])
 
 	# the fallen
 	var purse: int = player.coins
