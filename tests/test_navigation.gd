@@ -140,6 +140,8 @@ func run() -> void:
 	check(not nav.aboard and nav._bubble.text.contains("%d coins" % liked), "...someone they like pays less (%d): \"%s\"" % [liked, nav._bubble.text])
 	player.coins = 10000
 	_hire(box, nav)
+	check(nav.following and nav.visible, "they come with you, they don't vanish")
+	nav.join_crew()
 	check(nav.aboard and not nav.visible and nav.island == "" and player.coins == 10000 - liked and player.crew.has(nav.id) and is_equal_approx(player.navigator_skill, nav.navigation), "paid %d coins: they join your crew and leave the island (skill %.2f)" % [liked, nav.navigation])
 	check(hz.current_skill() > skill_before + 0.4, "your navigation skill jumps (%.2f -> %.2f), so the sea gets safer" % [skill_before, hz.current_skill()])
 	check(not nav.can_talk() and not player.talk_candidates().has(nav), "they're aboard, not standing around to chat")

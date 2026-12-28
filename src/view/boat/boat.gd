@@ -205,7 +205,7 @@ func _physics_process(delta: float) -> void:
 		var haul := Input.get_axis("trim_out", "trim_in")
 		_hands_off = 0.0 if haul != 0.0 else _hands_off + delta
 		trim = clampf(trim + haul * 0.6 * delta, 0.0, 1.0)
-		var sailors: int = driver.crew.size() if driver.get("crew") != null else 0
+		var sailors: int = driver.hands() if driver.has_method("hands") else 0
 		if sailors > 0 and _hands_off > 1.5 - 0.35 * int(stats.get("rigging", 0)):  # a crew trims her for you, the quicker the more hands; take a sheet yourself and they leave it
 			trim = move_toward(trim, Sailing.ideal_trim(Sailing.wind_angle(forward_2d(), World.wind_at(Vector2(global_position.x, global_position.z)))), minf(0.06 + 0.05 * sailors, 0.4) * delta)
 	if moored:

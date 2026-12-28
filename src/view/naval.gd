@@ -546,6 +546,7 @@ func _end_fight(won: bool) -> void:
 		if is_instance_valid(n) and fight.mine:
 			n.collision_mask = (n.collision_mask & ~OWN_DECK) | 4
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
+	get_node("/root/Errands").crew_carried(fight.mates)
 	var hers: Array = fight.crew.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	for n: Node3D in hers:
 		if fight.mine:

@@ -440,12 +440,26 @@ func _character(page: Control) -> void:  # ADR-004 R1: level, experience, stats 
 	# ADR-005: how strong you are in a fight (you alone, plus a crew at your back), and the ship you sail
 	var strong := MenuUI.card(page, tr("Power %d") % int(round(p.power())) + "  ·  " + tr(str(Combat.rank(p.power()).name)))
 	_line(strong, tr("You alone: %.1f   ·   your crew: %.1f   (a lone pirate is about 1; a small crew's captain about 20)") % [p.own_power(), p.crew_power()])
+	var people := MenuUI.card(page, tr("Your crew") + "  ·  %d / %d" % [p.crew.size(), Errands.crew_size])
+	if p.crew.is_empty():
+		_line(people, tr("Nobody yet. Talk to people you get on with and ask them to sail with you; a navigator keeps you clear of squalls and reefs."))
+	for n: Node in Errands.crew_mates():
+		var where_ := tr("aboard") if n.aboard else (tr("lies senseless") if n.knocked_out else (tr("with you") if n.following else tr("waits at %s") % _place_of(n)))
+		var like: float = n.memory.opinion_of("player")
+		var mood := tr("devoted to you") if like >= 60.0 else (tr("content") if like >= 15.0 else (tr("uneasy") if like >= 0.0 else tr("close to leaving")))
+		_line(people, "%s  ·  %s%s  ·  %s  ·  %s" % [n.real_name, tr(str(n.role)) if str(n.role) != "" else tr("sailor"), "  " + tr("(navigator, skill %d%%)") % int(n.navigation * 100.0) if n.navigation > 0.0 else "", mood, where_])
 	var ship: Dictionary = Order.ship(p.ship_class)
 	var ups: Array = []
 	for u: String in p.upgrades:
 		if int(p.upgrades[u]) > 0:
 			ups.append("%s %d" % [tr(u.capitalize()), int(p.upgrades[u])])
 	_line(strong, tr("Your ship: %s") % tr(String(ship.get("label", p.ship_class))) + (("   ·   " + ", ".join(ups)) if not ups.is_empty() else ""))
+
+
+func _place_of(n: Node3D) -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var name_: String = gen.island_near(n.global_position) if gen else ""
+	return name_ if name_ != "" else tr("sea")
 
 
 ## ADR-007: who you are and who you sail for.

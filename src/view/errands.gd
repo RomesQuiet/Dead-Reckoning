@@ -36,7 +36,13 @@ var jobs: Dictionary = Data.load_json("res://data/jobs.json")
 const Arsenal := preload("res://src/sim/arsenal.gd")
 var items: Dictionary = Arsenal.expand(Data.load_json("res://data/items.json"))
 var goods: Dictionary = Data.load_json("res://data/goods.json").get("goods", {})  ## trade goods (cargo menu)
-var crew_size: int = int(Data.load_json("res://data/boats/sloop.json").get("crew", 4))
+## How many can sail with you: your ship decides (2026-12-28: a frigate had room for four, like your first boat). Not a real ship's hundreds: these
+## are people with names who follow you ashore.
+const ROOM := {"dinghy": 2, "boat": 4, "sloop": 6, "cutter": 6, "brig": 8, "frigate": 12}
+var crew_size: int:
+	get:
+		var p := _player()
+		return int(ROOM.get(p.ship_class, 4)) if p else 4
 var _tick := 0.0
 var _lit_home := ""
 
@@ -618,8 +624,7 @@ func sign_on(npc: Node) -> void:
 	p.crew.append(npc.id)
 	npc.following = true
 	npc.memory.remember("joined_crew", "player", 5.0)
-	if npc.navigation > 0.0:
-		p.navigator_skill = maxf(p.navigator_skill, npc.navigation)
+	crew_changed()
 	Living.write(npc, World.clock.minutes, "joined the newcomer's crew, because %s" % _why(npc, true))
 	SaveGame.announce(tr("%s joined your crew") % npc.real_name, tr("They follow you ashore and come aboard with you. A crew trims the sails and mans the guns."))
 
@@ -640,6 +645,7 @@ func _why(npc: Node, good: bool) -> String:
 func _leave_crew(npc: Node, line: String, diary: String) -> void:
 	var p := _player()
 	p.crew.erase(npc.id)
+	crew_changed()
 	if npc.aboard:
 		npc._set_aboard(false)
 		npc.global_position = p.global_position + Vector3(2, 0.5, 0)
@@ -655,9 +661,44 @@ func crew_aboard(p: Node3D) -> void:
 		var npc := _npc_by_id(id)
 		if npc and not npc.aboard and not npc.knocked_out and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
 			npc.join_crew()
+	crew_changed()
+	var left: Array = crew_mates().filter(func(n: Node) -> bool: return not n.aboard).map(func(n: Node) -> String: return n.real_name)
+	if not left.is_empty():
+		SaveGame.say(tr("Not aboard: %s.") % ", ".join(left))
 	for npc: Node in get_tree().get_nodes_in_group("npc"):  # whoever goes with you for a while comes aboard too (2026-12-27)
 		if npc.following and not npc.aboard and not npc.id in p.crew and not npc.knocked_out and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
 			npc.join_crew()
+
+
+## Your crew, those of them who are in the world.
+func crew_mates() -> Array:
+	var p := _player()
+	return p.crew.map(_npc_by_id).filter(func(n: Variant) -> bool: return n != null and not n.dead)
+
+
+## Somebody joined, left, came aboard or died: the best navigator who is still with you reads the charts (2026-12-28: the skill of one who had left, or was
+## dead, stayed with you for ever).
+func crew_changed() -> void:
+	var p := _player()
+	p.navigator_skill = 0.0
+	for n: Node in crew_mates():
+		if not n.knocked_out and (n.aboard or n.following):
+			p.navigator_skill = maxf(p.navigator_skill, n.navigation)
+	p.hands_at = -1
+
+
+## After a fight on another ship: whoever of yours was struck down there is carried back (2026-12-28: they lay on her deck and were gone with her).
+func crew_carried(mates: Array) -> void:
+	var names: Array = []
+	for n: Variant in mates:
+		if is_instance_valid(n) and n.knocked_out and not n.dead:
+			n._get_up(n.global_position)
+			n.health.current = maxi(int(n.health.maximum * 0.3), 1)
+			n.join_crew()
+			names.append(n.real_name)
+	if not names.is_empty():
+		SaveGame.say(tr("Your people carry %s back aboard.") % ", ".join(names))
+	crew_changed()
 
 
 func crew_ashore(p: Node3D) -> void:

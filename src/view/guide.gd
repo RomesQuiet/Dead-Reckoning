@@ -346,7 +346,7 @@ func cue() -> Dictionary:
 		_stuck_till = now_ + 3500
 		_moving_at = now_
 	f.stuck = now_ < _stuck_till
-	f.crewed = not p.crew.is_empty()
+	f.crewed = p.hands() > 0
 	var c: Dictionary = Lesson.cue(p.guide.get("lesson", ""), f)
 	return {} if c.is_empty() else {"text": _keys(tr(String(c.text))), "good": c.good}
 

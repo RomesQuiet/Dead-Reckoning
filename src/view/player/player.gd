@@ -413,9 +413,28 @@ func deck_prompt() -> String:
 	return "Fire the cannon" if not _boat.deck.gun_near(position).is_empty() else "Leave the boat"
 
 
+var hands_at := -1  ## when they were counted (physics frame), -1 = count again
+var _hands := 0
+var _hands_of := -1
+
+
+## How many of your crew are aboard to work the ship (2026-12-28: those you had left ashore trimmed the sails and fired the guns too).
+func hands() -> int:
+	var now := Engine.get_physics_frames()
+	if hands_at < 0 or now - hands_at > 30 or _hands_of != crew.size():
+		hands_at = now
+		_hands_of = crew.size()
+		_hands = 0
+		for id: String in crew:
+			var n: Node = Errands._npc_by_id(id)
+			if n == null or n.aboard and not n.dead:
+				_hands += 1
+	return _hands
+
+
 ## From the helm the guns are your crew's: you give the order.
 func order_broadside() -> bool:
-	if crew.is_empty():
+	if hands() == 0:
 		SaveGame.say("Nobody is at your guns. Leave the helm (Space) and fire one yourself.")
 		return false
 	return Naval.player_fire(self)
@@ -573,7 +592,7 @@ func _physics_process(delta: float) -> void:
 		cam.v_offset += 1.8
 	_update_indoors(delta)
 	if _boat:
-		_boat.deck.man(crew.size())
+		_boat.deck.man(hands())
 		if not at_helm and climb.mast(delta, true):
 			_boat.deck.show_arc({})
 			return

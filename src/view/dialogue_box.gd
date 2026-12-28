@@ -389,15 +389,17 @@ func hire(npc: Node) -> Dictionary:
 	var opinion: float = npc.memory.opinion_of("player")
 	if opinion < 0.0:
 		return {"ok": false, "line": tr("Sail with you? After what you've done? Never."), "note": "The player asked you to join their crew. You refused: you don't like them."}
+	if npc.id in captain.crew:
+		return {"ok": false, "line": tr("I'm in your crew already, captain."), "note": "You are in the player's crew already."}
+	if captain.crew.size() >= Errands.crew_size:
+		return {"ok": false, "line": tr("Your boat's full, captain. No room for me."), "note": "The player asked you to join, but there is no room on their ship."}
 	var price := navigator_price(npc)
 	if captain.coins < price:
 		var cheaper := tr(" Get to know me better and it's cheaper.") if price > 1500 else ""
 		return {"ok": false, "line": tr("I'll navigate for you, but it's %d coins. You have %d.%s") % [price, captain.coins, cheaper],
 			"note": "The player asked you to join their crew. You'd do it for %d coins, but they only have %d." % [price, captain.coins]}
 	captain.coins -= price
-	npc.join_crew()
-	captain.crew.append(npc.id)
-	captain.navigator_skill = maxf(captain.navigator_skill, npc.navigation)
+	Errands.sign_on(npc)  # (they walk with you to the ship: they used to vanish where they stood)
 	SaveGame.say(tr("%s joined your crew as navigator for %d coins (skill %d%%).") % [npc.real_name, price, int(npc.navigation * 100.0)])
 	return {"ok": true, "line": tr("Deal. I'll get my charts."), "note": "The player hired you as their navigator for %d coins. You agreed and are joining their crew now." % price}
 
@@ -411,7 +413,7 @@ func _extra_choices() -> Array:
 		extra.append({"text": "Come with me.", "action": "follow", "generic": true})
 	if not _npc.sparring:
 		extra.append({"text": "Fancy a friendly fight?", "action": "spar", "generic": true})
-	if _npc.navigation > 0.0 and not _npc.aboard:
+	if _npc.navigation > 0.0 and not _npc.aboard and not _npc.id in get_tree().get_first_node_in_group("player").crew:
 		extra.append({"text": tr("Join my crew as navigator. (%d coins)") % navigator_price(_npc), "action": "hire", "generic": true})
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):

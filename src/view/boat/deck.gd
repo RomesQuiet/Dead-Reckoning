@@ -158,10 +158,14 @@ func gun_near(p: Vector3) -> Dictionary:
 
 
 ## Your crew stand by the guns (looks only): as many as you have, up to one a gun.
+var _for := ""  ## the crew they were made for
+
+
 func man(count: int) -> void:
 	count = mini(count, guns.size())
-	if count == _gunners.size():
+	if count == _gunners.size() and _for == str(get_node("/root/Errands")._player().crew if get_node("/root/Errands")._player() else []):
 		return
+	_for = str(get_node("/root/Errands")._player().crew)
 	for n: Node3D in _gunners:
 		n.queue_free()
 	_gunners = []
@@ -172,7 +176,13 @@ func man(count: int) -> void:
 		add_child(man_node)
 		man_node.position = g.at + Vector3(-g.side * 0.55, 0.0, 0.35)
 		man_node.rotation.y = -g.side * PI / 2.0  # (a person's front is +z before the model's own turn)
-		var rig := Rig.attach(man_node, Looks.person("gunner %d" % k, {"role": "fisher"}))
+		# your own people, as you know them, not strangers in their place (2026-12-28)
+		var mates: Array = get_node("/root/Errands").crew_mates().filter(func(n: Node) -> bool: return n.aboard)
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		var look: Dictionary = Looks.of_stats(mates[k]._stats, gen.culture_of(mates[k].home_island) if gen and gen.has_method("culture_of") else "", gen.ways_of(mates[k].home_island) if gen and gen.has_method("ways_of") else {}) if k < mates.size() else Looks.person("gunner %d" % k, {"role": "fisher"})
+		if k < mates.size():
+			man_node.set_meta("mate", mates[k].id)
+		var rig := Rig.attach(man_node, look)
 		if rig:
 			rig.loop("Unarmed_Idle")
 		_gunners.append(man_node)

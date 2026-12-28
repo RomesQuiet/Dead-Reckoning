@@ -1090,7 +1090,7 @@ func population_state(later := false) -> Dictionary:
 		var n: Variant = _bg[row]
 		if is_instance_valid(n):
 			bodies[row] = n.save_state()
-			if n.following or n.aboard or n.knocked_out:
+			if n.following or n.aboard or n.knocked_out or n.id in get_tree().get_first_node_in_group("player").crew:  # (one told to wait somewhere is still of your crew)
 				keep.append(row)
 	if later:
 		var out := {"rows": population.SaveState(bodies), "keep": keep}
