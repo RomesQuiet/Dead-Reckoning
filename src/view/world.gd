@@ -44,8 +44,9 @@ func _process(delta: float) -> void:
 		var here := Vector2(p.global_position.x, p.global_position.z) if p else Vector2.ZERO
 		# eased toward the value here, so a jump (a teleport, a time skip) glides over a couple of seconds, never snaps
 		var ease := 1.0 - exp(-delta / 1.5)
-		wind = wind.lerp(Climate.wind_at(world_seed, here, clock.minutes), ease)
-		mean_wind = mean_wind.lerp(Climate.mean_wind_at(world_seed, here, clock.minutes), ease)
+		_blow = lerpf(_blow, front, 1.0 - exp(-delta / 12.0))
+		wind = wind.lerp(_blown(Climate.wind_at(world_seed, here, clock.minutes)), ease)
+		mean_wind = mean_wind.lerp(_blown(Climate.mean_wind_at(world_seed, here, clock.minutes)), ease)
 		current = Climate.current_at(world_seed, here, clock.minutes)
 		storm = lerpf(storm, Climate.storm_at(world_seed, here, clock.minutes), ease)
 	else:
@@ -54,7 +55,17 @@ func _process(delta: float) -> void:
 
 ## The wind (blows to, length 0..1) at a point on the sea plane (x, z), now.
 func wind_at(p: Vector2) -> Vector2:
-	return wind if wind_locked else Climate.wind_at(world_seed, p, clock.minutes)
+	return wind if wind_locked else _blown(Climate.wind_at(world_seed, p, clock.minutes))
+
+
+var front := 0.0  ## 0..1 how bad the weather here is (sky.gd): rain comes with wind, a thunderstorm with a lot of it
+var _blow := 0.0
+
+
+func _blown(w: Vector2) -> Vector2:
+	if _blow < 0.01:
+		return w
+	return w.normalized() * maxf(minf(w.length() * (1.0 + 0.5 * _blow), maxf(w.length(), 1.0)), 0.75 * _blow)
 
 
 ## What a route is planned in: the sea's real weather at that time (minutes), or one fixed wind while tests/cheats lock it.

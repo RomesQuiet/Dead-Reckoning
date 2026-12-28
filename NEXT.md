@@ -1,6 +1,8 @@
 # Next (resume note)
 
 **Business plan (2026-12-27):** docs/business/PLAN.md + the spreadsheet, price 14.99. Waits on the developer: parent for the Steam account, the name, the real subscription cost. No game code changed.
+**1.13.0-alpha (2026-12-27), branch alpha/next:** a sea that follows the wind, surf that is simulated and takes hold of people, one spray for all water, clearer light, vaulting, a cheaper crowd (ADR-019, docs/reports/2026-12-27_sea_and_wind.md). Next: into the game folder and main when the developer says so; his play-test (docs/PLAYTEST_1.11.0.md, end). Open: test_order_extras "walks its round together" still fails now and then (a soldier held up in a crowd); test_worldgen takes 270 s; the Windows export is old.
+**1.13.0-alpha (2026-12-27), branch claude/map-rebuild-resolution-fidelity-574ba6:** the map is rebuilt (ADR-018): the real ground at up to 1 m a sample, search, side page, named flags, ruler, legend; nothing of it runs while you play. Merged into `main`. Next: the developer tries it (M).
 
 **1.12.0-alpha (2026-12-27), branch alpha/next:** the game no longer stands still at midnight (up to 1.8 s), every island has ways of its own (ADR-017), plain requests are done and not only talked about. Report docs/reports/2026-12-27_midnight_and_ways.md. Next: into the game folder when the developer says so; his play-test (docs/PLAYTEST_1.11.0.md, end). Open: names by culture (needs a new world), the Windows export is old.
 
@@ -218,6 +220,12 @@
 - **Piracy v1 (2026-11-30, ADR-001):** rob merchant ships from your boat (E alongside), hold + fencing, consequences through word + markets. Next: a real boarding fight, NPC pirates/escorts, or the mysteries.
 - **Ship fights + boarding fights v1 (2026-12-01, ADR-002):** full suite run 2026-12-01: one failure (the navy test waited too little for real cannonballs to land) fixed and re-run; windowed: town 28, sea 79, hamlet 60, a sea fight 44 FPS (tests/probe_seafight.gd). Next ideas: ship upgrades, crews on the guns, escorts, or the mysteries.
 - **Title decided: Dead Reckoning** (2026-12-01): main menu + project name updated. Check name clashes (a 2023 film, a 2022 pirate board game) before any store page. Currency name still open.
+
+## 2026-12-27, night: 1.14.0-alpha (boats, guide, weather)
+No water inside ships and bow waves, real hitboxes on boats and decks, a plain sailing guide with one big line, weather that builds up (drizzle, thunderstorms, snow, mist, rainbow). Next: the developer plays it; then more town speed (terrain script, HUD panels).
+
+## 2026-12-27, evening: robot player, fixes, speed (on alpha/next; not in the game folder yet)
+Filmed the game with a robot player (`tests/probe_player.gd`), fixed what the films showed (blue sheets on the beach, thick rain, black nights, big spray puffs, dust on wet ground), and made it faster: start island walking 132 -> 147 fps, worst frames about halved; the HUD costs half. Town speed is nearly unchanged: next, the terrain script and the HUD panels there.
 
 ## 2026-12-06 terrain
 - Built terrain detail/rings + slope walkability; review by walking up a mountain (should slow, then slide on cliffs). Tune data/slopes.json. Full suite not yet run since these shared changes.

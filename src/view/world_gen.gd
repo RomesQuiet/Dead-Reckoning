@@ -112,6 +112,9 @@ func _ready() -> void:
 	var water_life: Node = load("res://src/view/water_life.gd").new()  # spray, wet people, seas over the rail
 	water_life.name = "WaterLife"
 	add_child(water_life)
+	var spray: Node = load("res://src/view/spray.gd").new()  # drops and mist: surf, crests, bows, feet
+	spray.name = "Spray"
+	add_child(spray)
 	var ship_life: Node = load("res://src/view/ship_life.gd").new()  # who is on each boat
 	ship_life.name = "ShipLife"
 	add_child(ship_life)
@@ -120,7 +123,7 @@ func _ready() -> void:
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife", "Spray"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -1104,6 +1107,12 @@ func _process(delta: float) -> void:
 	_sea(player.global_position, delta)
 	stream_props(Vector2(player.global_position.x, player.global_position.z), 0)
 	FarHouse.tick()
+	if _sea_mat == null and get_parent().has_node("Water"):
+		var sea := get_parent().get_node("Water") as MeshInstance3D
+		_sea_mat = (sea.material_override if sea.material_override else sea.get_active_material(0)) as ShaderMaterial
+	var eye := get_viewport().get_camera_3d()
+	if eye:
+		preload("res://src/view/hull_water.gd").tick(get_tree(), _sea_mat, eye.global_position)
 	_word_left -= delta
 	if _word_left <= 0.0:
 		refresh_known()
@@ -1114,13 +1123,23 @@ func _process(delta: float) -> void:
 		live(true)
 	if not _living_steps.is_empty() and (order == null or order.DayDone):  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
 		_living_steps.pop_front().call()
+	# Twice a second, in four frames one after the other (all in one was a hitch of up to 14 ms in a big town).
 	_check_left -= delta
-	if _check_left > 0.0:
+	if _check_left <= 0.0:
+		_check_left = 0.5
+		_check_step = 0
+		_sync_ships(player.global_position)
 		return
-	_check_left = 0.5
+	if _check_step > 2:
+		return
+	_check_step += 1
+	if _check_step == 1:
+		_fly_flags(player)
+		return
+	if _check_step == 3:
+		_stream_people(player.global_position)  # (the crowd after the people with names)
+		return
 	_waking.clear()  # (whoever still should wake is found again below)
-	_sync_ships(player.global_position)
-	_fly_flags(player)
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
@@ -1142,7 +1161,10 @@ func _process(delta: float) -> void:
 				_waking.append(npc)
 	var here: Vector3 = player.global_position
 	_waking.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(here) < b.global_position.distance_squared_to(here))
-	_stream_people(here)  # (the crowd after the people with names)
+
+
+var _sea_mat: ShaderMaterial = null
+var _check_step := 9  ## how far the half-second round is
 
 
 ## Everyone on every island lives on (src/sim/living.gd), near or far: frozen people catch up on their
@@ -1704,7 +1726,7 @@ func _follow(p: Vector3) -> void:
 	if _far_sea:
 		var eye := get_viewport().get_camera_3d()  # (round the camera, as the near sea is: round you, a gap opened between them)
 		var at := eye.global_position if eye else p
-		_far_sea.global_position = Vector3(snappedf(at.x, 4.0), -0.4, snappedf(at.z, 4.0))
+		_far_sea.global_position = Vector3(at.x, -0.44, at.z)  # (exactly round the camera: in steps of 4 m it left a gap to the near sea, a row of white dashes; a hair lower: it lies under the near sea's rim)
 	var wall := get_node_or_null("StormWall") as Node3D
 	if wall:
 		wall.visible = Vector2(p.x, p.z).length() > 48000.0  # from far inside it only showed as odd pale panels in the fog
@@ -1746,9 +1768,41 @@ func _sea(p: Vector3, delta: float) -> void:
 		var mat := water.get_surface_override_material(0) as ShaderMaterial
 		if mat:
 			mat.set_shader_parameter("waves", Waves.uniforms())
-			mat.set_shader_parameter("chop", clampf(0.4 + Waves.state * 0.45, 0.4, 2.6))  # short chop grows with the sea
+			_small_waves(mat, delta)
 			if _sea_quality != str(Settings.values.get("water", "high")):
 				_make_sea_mesh()
+
+
+## The film of the wind's small waves (csharp/Sim/FineWaves.cs), worked out behind the loading screen, and the way they run: when the
+## wind has turned they fade over to the new way (turned round, they would swing like a carpet).
+static var _film: Texture2DArray = null
+static var _lace: ImageTexture = null
+var _way := INF
+var _way_was := 0.0
+var _way_over := 1.0
+
+
+func _film_of(mat: ShaderMaterial) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _film == null:
+		_film = Texture2DArray.new()
+		_film.create_from_images(Waves._sea.TheFilm())
+		_lace = ImageTexture.create_from_image(Waves._sea.Lace())
+	mat.set_shader_parameter("film", _film)
+	mat.set_shader_parameter("lace_tex", _lace)
+
+
+func _small_waves(mat: ShaderMaterial, delta: float) -> void:
+	if mat.get_shader_parameter("film") == null:
+		_film_of(mat)
+	if World.wind.length() > 0.03 and _way_over >= 1.0 and absf(wrapf(World.mean_wind.angle() - _way, -PI, PI)) > 0.22:
+		_way_was = _way if _way < INF else World.mean_wind.angle()
+		_way = World.mean_wind.angle()
+		_way_over = 0.0
+	_way_over = minf(_way_over + delta / 6.0, 1.0)
+	var way := _way if _way < INF else 0.0
+	RenderingServer.global_shader_parameter_set("sea_way", Vector4(cos(way), sin(way), _way_was, 1.0 - smoothstep(0.0, 1.0, _way_over)))
 
 
 ## The near sea's mesh, as fine as Settings "water" asks (src/view/sea_mesh.gd).
@@ -1795,7 +1849,7 @@ func _make_far_sea() -> void:
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water == null:
 		return
-	var inner := 190.0
+	var inner := 182.0  # (under the rim of the near sea, sea_mesh.gd RADIUS 190)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segments := 64
@@ -1811,9 +1865,8 @@ func _make_far_sea() -> void:
 	_far_sea.name = "FarSea"
 	_far_sea.mesh = st.commit()
 	var mat: ShaderMaterial = water.get_surface_override_material(0).duplicate()
-	mat.set_shader_parameter("waves", [Vector4(), Vector4(), Vector4(), Vector4()])
-	mat.set_shader_parameter("pattern", 0.0)  # (crests are per vertex: on huge triangles they smeared into bright streaks)
-	mat.set_shader_parameter("chop", 0.0)
+	_film_of(mat)
+	mat.set_shader_parameter("far_ring", true)  # (no big waves: on huge triangles they smeared into bright streaks)
 	_far_sea.material_override = mat
 	_far_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_far_sea)

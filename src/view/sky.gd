@@ -20,7 +20,7 @@ var weather := "clear"
 var lights: Array[OmniLight3D] = []
 var clouds: MultiMeshInstance3D
 var stars: MultiMeshInstance3D
-var rain: CPUParticles3D
+var rain: MultiMeshInstance3D
 var _moon: MeshInstance3D
 var _sun: DirectionalLight3D
 var _env: Environment
@@ -154,8 +154,8 @@ func _ready() -> void:
 		_env.fog_aerial_perspective = 0.55  # far things sink into the sky behind THEM: warm toward a low sun, blue away from it
 		_env.fog_sun_scatter = 0.12
 		_env.adjustment_enabled = true
-		_env.adjustment_contrast = 1.07  # (2026-12-16) AgX is flat on its own
-		_env.adjustment_saturation = 1.02  # (natural pigments: docs/STYLE.md)
+		_env.adjustment_contrast = 1.12  # (2026-12-16) AgX is flat on its own
+		_env.adjustment_saturation = 1.10  # (natural pigments: docs/STYLE.md)
 		var sm := ShaderMaterial.new()
 		sm.shader = preload("res://src/view/sky.gdshader")
 		_env.sky.sky_material = sm
@@ -255,23 +255,26 @@ func _make_stars() -> void:
 	add_child(_moon)
 
 
-func _make_rain() -> void:
-	var drop := BoxMesh.new()
-	drop.size = Vector3(0.02, 0.5, 0.02)
-	drop.material = _flat(Color(0.75, 0.82, 0.95, 0.6))
-	rain = CPUParticles3D.new()
-	rain.mesh = drop
-	rain.amount = 600
-	rain.lifetime = 0.9
-	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents = Vector3(18, 1, 18)
-	rain.direction = Vector3.DOWN
-	rain.spread = 3.0
-	rain.gravity = Vector3.ZERO
-	rain.initial_velocity_min = 18.0
-	rain.initial_velocity_max = 22.0
-	rain.local_coords = false
-	rain.emitting = false
+func _make_rain() -> void:  # (rain.gdshader does all of it: the drops cost the script nothing)
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://src/view/rain.gdshader")
+	q.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = q
+	mm.instance_count = 4200
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	for i in mm.instance_count:
+		mm.set_instance_custom_data(i, Color(dice.randf(), dice.randf(), dice.randf(), dice.randf()))
+	rain = MultiMeshInstance3D.new()
+	rain.multimesh = mm
+	rain.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain.visible = false
 	add_child(rain)
 
 
@@ -283,8 +286,8 @@ func _process(delta: float) -> void:
 	var wind: Vector2 = get_node("/root/World").wind
 	_drift += wind * delta * 6.0
 	_cloud_shade(at, delta)
+	_lightning(at, delta)
 	stars.global_position = at
-	rain.global_position = at + Vector3(0, 9, 0)
 	_left -= delta
 	if _left <= 0.0:
 		_left = 0.5
@@ -295,6 +298,103 @@ func _process(delta: float) -> void:
 		_lamp_left = 0.35
 		light_lamps(at)
 		_light_room()
+
+
+# ---------------------------------------------------------------- lightning
+
+var snowing := false
+var thunder := 0.0   ## 0..1 how much of a thunderstorm it is here
+var rainbow := 0.0
+var strikes := 0     ## so far (tests)
+var _mist := 0.0
+var _mist_at := 0.0
+var _next_strike := 4.0
+var _since := 9.0    ## seconds since the last one
+var _strong := 0.0
+var _bolt: MeshInstance3D
+var _flash_lamp: DirectionalLight3D
+var _bangs: Array = []  ## [seconds until you hear it, where, how loud]
+
+
+## A strike somewhere round you: the clouds light up on that side, often a bolt stands under them, and the thunder comes as late
+## as it is far (340 m a second). Soft-edged and at most three pulses: nobody should have to look away.
+func _lightning(at: Vector3, delta: float) -> void:
+	for b: Array in _bangs:
+		b[0] -= delta
+		if b[0] <= 0.0:
+			preload("res://src/view/sfx.gd").play(b[1], "thunder", b[2], randf_range(0.85, 1.05))
+	_bangs = _bangs.filter(func(b: Array) -> bool: return b[0] > 0.0)
+	_since += delta
+	if thunder > 0.15:
+		_next_strike -= delta * thunder
+		if _next_strike <= 0.0:
+			_next_strike = randf_range(5.0, 17.0)
+			strike(at + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * (450.0 + 2600.0 * randf() * randf()), randf() < 0.65)
+	if _since > 1.2:
+		if _flash_lamp and _flash_lamp.visible:
+			_flash_lamp.visible = false
+			_bolt.visible = false
+			RenderingServer.global_shader_parameter_set("lightning", Vector4(0, 1, 0, 0))
+		return
+	var glow := maxf(maxf(exp(-_since * 14.0), 0.75 * exp(-absf(_since - 0.16) * 20.0)), 0.45 * exp(-absf(_since - 0.36) * 11.0)) * _strong
+	var to := (_bolt.global_position + Vector3.UP * 500.0 - at).normalized()
+	RenderingServer.global_shader_parameter_set("lightning", Vector4(to.x, to.y, to.z, glow * 0.7))
+	_flash_lamp.light_energy = glow * 0.95
+	(_bolt.material_override as StandardMaterial3D).albedo_color = Color(3.4, 3.7, 4.6, clampf(glow * 2.2, 0.0, 1.0))
+
+
+func strike(where: Vector3, bolt: bool) -> void:
+	strikes += 1
+	if _flash_lamp == null:
+		_flash_lamp = DirectionalLight3D.new()
+		_flash_lamp.shadow_enabled = false
+		_flash_lamp.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		_flash_lamp.light_color = Color(0.78, 0.85, 1.0)
+		_flash_lamp.light_specular = 0.6
+		add_child(_flash_lamp)
+		_bolt = MeshInstance3D.new()
+		_bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.disable_fog = true
+		_bolt.material_override = mat
+		add_child(_bolt)
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else Vector3.ZERO
+	var away := Vector2(where.x - eye.x, where.z - eye.z).length()
+	_bolt.global_position = Vector3(where.x, 0.0, where.z)
+	_bolt.mesh = _bolt_mesh(Vector2(where.z - eye.z, eye.x - where.x).normalized(), maxf(away * 0.0024, 0.6))
+	_bolt.visible = bolt
+	_flash_lamp.visible = true
+	_flash_lamp.look_at_from_position(Vector3.ZERO, -(Vector3(where.x - eye.x, 700.0, where.z - eye.z).normalized()), Vector3.UP if away > 50.0 else Vector3.RIGHT)
+	_strong = clampf(1.25 - away / 3600.0, 0.35, 1.0) * (1.0 if bolt else 0.7)
+	_since = 0.0
+	_bangs.append([away / 340.0, where + Vector3.UP * 250.0, lerpf(3.0, -9.0, clampf(away / 3000.0, 0.0, 1.0))])
+
+
+## A crooked line from the clouds to the ground with a few arms, as a flat ribbon that faces you.
+func _bolt_mesh(side: Vector2, wide: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var across := Vector3(side.x, 0.0, side.y)
+	var line := func(from: Vector3, to: Vector3, w: float, joints: int, self_: Callable) -> void:
+		var was := from
+		for k in range(1, joints + 1):
+			var f := float(k) / joints
+			var jag := from.distance_to(to) * 0.045 * (1.0 if k < joints else 0.0)
+			var p := from.lerp(to, f) + across * randf_range(-jag, jag) + Vector3.UP * randf_range(-jag, jag) * 0.4
+			var a := across * w * (1.0 - 0.5 * (f - 1.0 / joints)) * 0.5
+			var b := across * w * (1.0 - 0.5 * f) * 0.5
+			for v: Vector3 in [was - a, was + a, p + b, was - a, p + b, p - b]:
+				st.add_vertex(v)
+			if w > wide * 0.6 and k > 2 and k < joints - 2 and randf() < 0.3:
+				var out := p + across * randf_range(90.0, 230.0) * (1.0 if randf() < 0.5 else -1.0) + Vector3.DOWN * randf_range(80.0, 230.0)
+				self_.call(p, out, w * 0.4, 6, self_)
+			was = p
+	line.call(Vector3(randf_range(-120, 120), 900.0, randf_range(-120, 120)), Vector3(0, -2, 0), wide, 18, line)
+	return st.commit()
 
 
 ## The clouds live in a square that repeats for ever: each one is drawn in the copy nearest you.
@@ -323,7 +423,7 @@ func _cloud_shade(at: Vector3, delta: float) -> void:
 	if _sun:
 		_sun.light_energy = _sun_full * open_sun
 	RenderingServer.global_shader_parameter_set("clouds", Vector4(drift.x, drift.y, at.x / 1200.0, at.z / 1200.0))
-	RenderingServer.global_shader_parameter_set("cloud_sun", Vector4(_slope.x, _slope.y, _cover, open_sun))
+	RenderingServer.global_shader_parameter_set("cloud_sun", Vector4(_slope.x, _slope.y, minf(_cover, 0.84), open_sun))  # (never quite shut: a sheet without a seam looks like nothing at all)
 
 
 var _look_up := 0.0
@@ -391,12 +491,20 @@ func apply(now: bool) -> void:
 	var world := get_node("/root/World")
 	var hour: float = world.clock.hour()
 	var l: Dictionary = Daylight.at(data, hour)
-	weather = force_weather if force_weather != "" else Daylight.weather(data, world.world_seed, world.clock.minutes)
-	if force_weather == "" and world.storm > 0.45:
-		weather = "rain"  # in a storm it pours, whatever the seed's weather says
-	var w: Dictionary = data.weathers[weather]
+	var w: Dictionary = Daylight.mix(data, force_weather, force_weather, 0.0) if force_weather != "" else Daylight.sky(data, world.world_seed, world.clock.minutes)
+	if force_weather == "" and world.storm > 0.2:  # the great storms of the open sea bring their own sky, thicker the deeper you go in
+		var deep := smoothstep(0.2, 0.6, float(world.storm))
+		var there: Dictionary = data.weathers.storm
+		for k: String in ["dim", "grey", "fog", "clouds", "rain", "thunder"]:
+			w[k] = lerpf(w[k], there[k], deep)
+		if deep > 0.6:
+			w.name = "storm"
+	weather = w.name
 	var place := _place()
-	var step := 1.0 if now else 0.08
+	snowing = place.get("snow", false) and float(w.rain) > 0.0
+	thunder = 0.0 if snowing else float(w.thunder)
+	world.front = maxf(float(w.thunder), float(w.rain) * 0.35)  # bad weather brings wind
+	var step := 1.0 if now else 0.05
 	_dim = lerpf(_dim, float(w.dim), step)
 	_grey = lerpf(_grey, float(w.grey), step)
 	_fog = lerpf(_fog, float(w.fog) * float(place.get("fog", 1.0)), step)
@@ -404,7 +512,8 @@ func apply(now: bool) -> void:
 	tint.a = 0.45 if place.has("tint") else 0.0
 	_tint = _tint.lerp(tint, step)
 	night = l.night
-	var grey := func(c: Color) -> Color: return c.lerp(Color(c.v, c.v, c.v * 1.04) * 0.9, _grey)
+	var gloom := lerpf(1.0, _dim, clampf((_grey - 0.3) * 1.25, 0.0, 0.85))  # (under a storm the sky itself is dark: it stood there white, 2026-12-27)
+	var grey := func(c: Color) -> Color: return c.lerp(Color(c.v, c.v * 1.01, c.v * 1.07) * 0.9, _grey) * Color(gloom, gloom, gloom)
 	var horizon: Color = grey.call(l.horizon)
 	horizon = horizon.lerp(Color(_tint.r, _tint.g, _tint.b) * horizon.v, _tint.a)
 	var away: Color = grey.call(l.far)
@@ -420,10 +529,11 @@ func apply(now: bool) -> void:
 		_tell_sky("ground_horizon_color", horizon.lerp(away, 0.5))
 		_tell_sky("ground_bottom_color", horizon * 0.4)
 		_tell_sky("night", snappedf(night, 0.01))
-		var cl := Color(1, 1, 1).lerp(l.horizon, 0.35) * lerpf(1.0, 0.2, night) * lerpf(1.0, 0.7, _grey)
+		var cl := Color(1, 1, 1).lerp(l.horizon, 0.35) * lerpf(1.0, 0.2, night) * lerpf(1.0, 0.7, _grey) * lerpf(1.0, gloom, 0.6)
 		_tell_sky("cloud_color", cl)
 		_env.ambient_light_color = grey.call(l.ambient)
-		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4) * (AMBIENT_BOOST if FORWARD else 1.0) * (1.0 + 1.5 * low) * lerpf(1.0, 0.45, _inside)
+		_env.ambient_light_sky_contribution = lerpf(0.42, 0.12, night)  # (a night sky is nearly black straight up: the open ground under it went pitch dark beside lit walls)
+		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4 * (1.0 - night)) * (AMBIENT_BOOST if FORWARD else 1.0) * (1.0 + 1.5 * low + 1.9 * night) * lerpf(1.0, 0.45, _inside)
 		_env.fog_light_color = horizon
 		_env.fog_depth_end = float(data.fog_end) / maxf(_fog, 0.5)  # mist and rain pull the wall of air closer
 		_env.fog_depth_begin = _env.fog_depth_end * 0.04
@@ -457,11 +567,31 @@ func apply(now: bool) -> void:
 	cloud.a = 0.85
 	_cloud_mat.albedo_color = cloud
 	clouds.multimesh.visible_instance_count = int(CLOUDS * float(w.clouds)) * 3
-	rain.emitting = bool(w.rain)
-	_wet = lerpf(_wet, 1.0 if bool(w.rain) else 0.0, step * 0.5)
+	var wet_was := _wet
+	_wet = lerpf(_wet, 0.12 if snowing else clampf(float(w.rain) * 2.0, 0.0, 1.0), step * (0.5 if float(w.rain) > _wet * 0.5 else 0.12))  # (it dries slowly)
+	# The sun out again behind the last of a shower, and not high: a rainbow opposite it.
+	var bow := smoothstep(0.25, 0.6, _wet) * smoothstep(0.35, 0.1, rain_now) * (1.0 - night) * smoothstep(0.35, 0.8, _sun_full * open_sun) * (1.0 - _grey) if wet_was >= _wet else 0.0
+	if _sun:
+		bow *= smoothstep(0.62, 0.5, _sun.global_basis.z.y)
+	rainbow = move_toward(rainbow, bow, 1.0 if now else 0.08)
+	RenderingServer.global_shader_parameter_set("rainbow", rainbow)
+	# Mist lies in the low ground of a still morning, and rises off wet land after the rain.
+	if _env:
+		var dawn := smoothstep(4.0, 5.6, hour) * smoothstep(9.2, 7.2, hour) * smoothstep(0.75, 0.3, float(world.wind.length()))
+		var steam := smoothstep(0.3, 0.8, _wet) * smoothstep(0.3, 0.05, rain_now) * (1.0 - night)
+		_mist = lerpf(_mist, maxf(dawn, steam * 0.6), step)
+		var g: Variant = get_parent().get("terrain")
+		var eye := get_viewport().get_camera_3d()
+		var land: float = maxf(g.terrain.height_fast(eye.global_position.x, eye.global_position.z), 0.0) if eye and g and g.terrain else 0.0
+		_mist_at = lerpf(_mist_at, land, step)
+		_env.fog_height = lerpf(8.0, _mist_at + 3.5, _mist)
+		_env.fog_height_density = 0.006 + 0.09 * _mist
 	RenderingServer.global_shader_parameter_set("wetness", _wet)  # props darken in rain, dry off after
-	rain_now = lerpf(rain_now, (0.6 + 0.4 * clampf(float(world.storm), 0.0, 1.0)) if bool(w.rain) else 0.0, step)
-	RenderingServer.global_shader_parameter_set("rain", rain_now)  # rings on the water
+	rain_now = lerpf(rain_now, float(w.rain), step * 1.6 if not now else 1.0)
+	rain.visible = rain_now > 0.02
+	(rain.multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("amount", rain_now)
+	(rain.multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("snow", 1.0 if snowing else 0.0)
+	RenderingServer.global_shader_parameter_set("rain", 0.0 if snowing else rain_now)  # rings on the water
 	glass().emission_energy_multiplier = clampf(night * 1.4, 0.0, 1.0) * 1.6
 	var lit := clampf(night * 1.4, 0.0, 1.0)
 	window_glow().emission_energy_multiplier = lit * 1.6

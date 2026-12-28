@@ -303,13 +303,40 @@ static func fit(col: CollisionShape3D, ship: Node, low: float = -0.8, above_deck
 	(m as Floating).solid = col.get_parent()
 
 
+## What stands on her deck and is as solid as it looks: hatches, capstan, companion, pumps (place, radius), and the wheel.
+static func things_on_deck(m: Node3D) -> Array:
+	var out: Array = m.get_meta("solids", []).duplicate()
+	if float(m.get_meta("length")) >= 17.0:
+		var h: Vector3 = m.get_meta("helm", Vector3.ZERO)
+		out.append(Vector4(h.x, h.y, h.z - 0.55, 0.3))
+	return out
+
+
+static func mast_radius(m: Node3D) -> float:
+	return clampf(float(m.get_meta("length")) * 0.009, 0.08, 0.4)
+
+
+## An eight-sided post added to a list of triangles.
+static func _post(faces: PackedVector3Array, foot: Vector3, r: float, high: float) -> void:
+	var up := Vector3.UP * high
+	for k in 8:
+		var a := foot + Vector3(cos(k * TAU / 8.0), 0.0, sin(k * TAU / 8.0)) * r
+		var b := foot + Vector3(cos((k + 1) * TAU / 8.0), 0.0, sin((k + 1) * TAU / 8.0)) * r
+		faces.append_array(PackedVector3Array([a, b, b + up, a, b + up, a + up, a + up, b + up, foot + up]))
+
+
 ## The touchable ship under a model.
 static func solid(m: Node3D) -> ConcavePolygonShape3D:
 	var key: String = m.get_meta("plan")
 	if not _solids.has(key):
 		var s := ConcavePolygonShape3D.new()
 		s.backface_collision = true
-		s.set_faces(Bridge.Solid(JSON.parse_string(key)))
+		var faces: PackedVector3Array = Bridge.Solid(JSON.parse_string(key))
+		for t: Vector4 in things_on_deck(m):
+			_post(faces, Vector3(t.x, t.y, t.z), t.w, 0.95)
+		for mast: Array in m.get_meta("masts", []):
+			_post(faces, mast[0], mast_radius(m), float(mast[1]))
+		s.set_faces(faces)
 		if _solids.size() > 60:
 			_solids.clear()
 		_solids[key] = s

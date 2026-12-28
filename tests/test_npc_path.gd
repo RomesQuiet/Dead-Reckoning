@@ -28,7 +28,7 @@ func run() -> void:
 	check(d < 3.5, "the brawler got round the wall and reached the player (%.1f m away)" % d)
 	check(min_wall_gap > 0.9, "and never stood inside the wall (closest %.1f m to its middle line)" % min_wall_gap)
 
-	# Low props (a row of crates, group "prop") are walked round too, never climbed over (ADR-005 brief: "NPCs take
+	# Low props (a row of crates, group "prop") are walked round too, or vaulted at a run (2026-12-28), never climbed onto (ADR-005 brief: "NPCs take
 	# props into account when pathing").
 	wall.queue_free()
 	b.sparring = false
@@ -56,10 +56,10 @@ func run() -> void:
 	var highest := -99.0
 	for i in 600:
 		await wait(1)
-		if absf(b.global_position.z + 6.0) < 0.8 and absf(b.global_position.x) < 6.0:
+		if not b._vault.active and absf(b.global_position.z + 6.0) < 0.8 and absf(b.global_position.x) < 6.0:
 			highest = maxf(highest, b.global_position.y - y0)
 	var d2 := Vector2(b.global_position.x - player.global_position.x, b.global_position.z - player.global_position.z).length()
-	check(d2 < 3.5 and highest < 0.3, "the brawler walked round the crates to the player (%.1f m away, never on top: %s)" % [d2, "yes" if highest < 0.3 else "climbed %.1f m" % highest])
+	check(d2 < 3.5 and highest < 0.3, "the brawler got past the crates to the player (%.1f m away, never standing on top: %s)" % [d2, "yes" if highest < 0.3 else "climbed %.1f m" % highest])
 	b.sparring = false
 
 	# Speed-ups (2026-12-06) must not change answers: shared "is this solid?" answers equal the direct ones, a wall

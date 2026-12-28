@@ -5,7 +5,7 @@ uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
 uniform vec2 sun_uv = vec2(0.5, 0.2);
 uniform float shafts = 0.0;
 uniform vec3 shaft_color : source_color = vec3(1.0, 0.9, 0.7);
-uniform float vignette = 0.22;
+uniform float vignette = 0.13;
 uniform float aspect = 1.78;
 uniform float under = 0.0;  // 0..1: the camera is under the water (post_fx.gd)
 

@@ -42,11 +42,27 @@ func run() -> void:
 	check(sun.light_energy < day_energy * 0.4 and sky.glass().emission_energy_multiplier > day_glow + 1.0 and lit > 0 and sun.global_basis.z.y > 0.0,
 		"at night: moonlight, windows glow, %d lamps light your town" % lit)
 	set_hour.call(12.0, "rain")
-	check(sky.rain.emitting and sun.light_energy < day_energy * 0.6, "rain falls and the day goes dim")
+	check(sky.rain.visible and sun.light_energy < day_energy * 0.6, "rain falls and the day goes dim")
+	set_hour.call(12.0, "storm")
+	check(sky.thunder == 1.0 and sky.rain_now > 0.95, "a thunderstorm")
+	var before: int = sky.strikes
+	sky._next_strike = 0.01
+	await wait(4)
+	check(sky.strikes == before + 1 and sky._bangs.size() == 1 and sky._bangs[0][0] > 1.0, "lightning, and the thunder is still on its way (%.1f s)" % sky._bangs[0][0])
+	# One weather grows out of the other: clouds first, then rain; and it never jumps
+	var mixed := Daylight.mix(data, "clear", "storm", 0.45)
+	check(mixed.clouds > 0.8 and mixed.rain == 0.0, "the clouds draw in before the first drop")
+	var worst := 0.0
+	var was := Daylight.sky(data, 5, 0.0)
+	for m in range(1, 1440 * 6):
+		var one := Daylight.sky(data, 5, float(m))
+		worst = maxf(worst, maxf(absf(one.rain - was.rain), absf(one.dim - was.dim)))
+		was = one
+	check(worst < 0.09, "in six days it never changes by more than %.3f a second" % worst)
 	set_hour.call(12.0, "mist")
 	var misty: float = main.get_node("WorldEnvironment").environment.fog_depth_end
 	set_hour.call(12.0, "clear")
-	check(not sky.rain.emitting and misty * 3.0 < main.get_node("WorldEnvironment").environment.fog_depth_end, "mist thickens the air")
+	check(not sky.rain.visible and misty * 3.0 < main.get_node("WorldEnvironment").environment.fog_depth_end, "mist thickens the air")
 	check(sky.clouds.multimesh.visible_instance_count > 0 and sky.clouds.multimesh.instance_count == 210, "there are clouds")
 	var cam := Vector3(12345.0, 5.0, -6789.0)
 	var quarters := {}

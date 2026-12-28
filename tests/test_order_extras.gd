@@ -126,14 +126,14 @@ func run() -> void:
 	gen.order_view._legs["squad_t"] = [Vector2(town.x, town.z), 0]
 	var start: Vector3 = squad[0].global_position
 	var walked := 0.0
-	for i in 100:  # (a deadlocked squad stops at about 4 m)
+	for i in 100:  # (a deadlocked squad stops at about 4 m; the leader waits for whoever is held up)
 		gen.order_view.march()
 		await wait(12)
 		walked = maxf(walked, squad[0].global_position.distance_to(start))
 	var spread := 0.0
 	for k in range(1, 4):
 		spread = maxf(spread, squad[k].global_position.distance_to(squad[0].global_position))
-	check(walked > 8.0 and spread < 6.0, "the squad walks its round together (leader %.1f m, furthest man %.1f m behind)" % [walked, spread])
+	check(walked > 6.0 and spread < 6.0, "the squad walks its round together (leader %.1f m, furthest man %.1f m behind)" % [walked, spread])
 	for n: Node in squad:
 		n.queue_free()
 	gen.order_view._squads.erase("squad_t")

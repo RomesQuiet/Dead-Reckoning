@@ -19,6 +19,8 @@ uniform vec3 bounce_color = vec3(0.1);  // the light the ground (or the sea) und
 uniform vec3 sun_to = vec3(0.0, 1.0, 0.0);  // toward the sun or the moon, and its light. (Not LIGHT0: a cloud over the sun
 uniform vec3 sun_light = vec3(1.0);         // dims the lamp many times a second, and every time the mirrored sky was redrawn)
 #include "res://src/view/clouds.gdshaderinc"
+global uniform vec4 lightning;  // toward the last strike, w = how bright it is now
+global uniform float rainbow;
 
 const int STEPS = 12;
 const float THICK = 0.62;   // how tall they may grow (in cloud heights)
@@ -100,7 +102,20 @@ void sky() {
 		} else {
 			vec4 c = HALF_RES_COLOR;
 			col += sun_col * smoothstep(0.99988, 0.99993, toward) * 7.0 * (1.0 - night) * step(0.0, d.y);  // the disc
-			col = col * (1.0 - c.a) + c.rgb;
+			// a rainbow stands 42 degrees from the point opposite the sun, red outside; a fainter one at 51, the other way round
+			if (rainbow > 0.004 && d.y > -0.02) {
+				float r = acos(clamp(dot(d, -sun_to), -1.0, 1.0));
+				vec3 bow = vec3(0.0);
+				for (int k = 0; k < 2; k++) {
+					float x = k == 0 ? (r - 0.705) / 0.040 : (0.925 - r) / 0.055;
+					vec3 band = clamp(1.0 - abs(vec3(x) - vec3(0.80, 0.50, 0.20)) * vec3(3.2, 3.0, 3.2), 0.0, 1.0);
+					bow += band * (k == 0 ? 1.0 : 0.28);
+				}
+				float inside_ = smoothstep(0.71, 0.60, r) * 0.10;  // (the sky is paler inside it)
+				col += (bow * 0.42 + inside_) * rainbow * smoothstep(-0.02, 0.10, d.y) * dot(sun_col, vec3(0.33));
+			}
+			float lit = lightning.w * (0.10 + 0.55 * pow(max(dot(d, lightning.xyz), 0.0), 3.0) + 1.5 * pow(max(dot(d, lightning.xyz), 0.0), 26.0));
+			col = col * (1.0 - c.a) + c.rgb + vec3(0.62, 0.70, 0.95) * lit * (0.25 + 0.75 * c.a);
 		}
 		COLOR = col;
 	}

@@ -137,7 +137,7 @@ func _world_sounds() -> void:
 			var at := p.global_position + Vector3(40.0, 0, 0).rotated(Vector3.UP, k * PI / 4.0)
 			by_sea = ground.height(at.x, at.z) < -0.4
 	_keep(crickets, p != null and night and p._boat == null)
-	_keep(rain, gen != null and gen.get("sky") != null and gen.sky.rain.emitting)
+	_keep(rain, gen != null and gen.get("sky") != null and gen.sky.rain_now > 0.08 and not gen.sky.snowing)
 	_wave -= 0.5
 	if by_sea and _wave <= 0.0:
 		_wave = randf_range(3.0, 6.0)

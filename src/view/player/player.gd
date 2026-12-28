@@ -170,7 +170,7 @@ var ship_look: Dictionary = ShipStyle.fresh()  ## her paint, sails, figurehead a
 var guide: Dictionary = {}  ## how far the guided start has got (src/view/guide.gd), saved
 var upgrades: Dictionary = {}  ## {plating|sails|cannons|hold: level} on your boat, saved
 var flags_known := {"faction:navy": true, "faction:government": true}  ## flags you can name (info rule: learned on islands, by joining, by boarding)
-var marks: Array = []  ## your flags on the map: [[x, z], ...] (at most MAX_MARKS, ADR-006)
+var marks: Array = []  ## your flags on the map: [[x, z] or [x, z, name], ...] (at most MAX_MARKS, ADR-006)
 var waypoint := -1  ## which flag is the one you head for (-1 none): the map draws a route to it, the HUD points at it
 const MAX_MARKS := 40
 var ship_order: Dictionary = {}  ## a ship you ordered at a shipyard: {yard, ship, ready (game minute)}
@@ -341,8 +341,8 @@ func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
 		side = (b - a).cross(Vector3.UP).normalized()
 	var along := (b - a).normalized()
 	var yaw := atan2(-along.x, -along.z)
-	if (-boat.global_basis.z).dot(along) < 0.0:
-		yaw += PI  # keep the bow pointing the way it already roughly faced
+	if boat.get("prize") == true and (-boat.global_basis.z).dot(along) < 0.0:
+		yaw += PI  # (a prize is left as she lay; your own boat is turned bow to the open sea, ready to go: 2026-12-27)
 	var hull := maxf(2.8, float(Order.ship(boat.ship_class).length) * 0.25)  # (boat.apply_class's box)
 	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + hull / 2.0 + 0.4), yaw)
 	return on_line + Vector3.UP
@@ -424,7 +424,9 @@ func order_broadside() -> bool:
 func _on_deck(delta: float) -> void:
 	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := Vector3(move.x, 0, move.y).rotated(Vector3.UP, _yaw)
-	position = _boat.deck.clamp_to_deck(position + dir * DECK_SPEED * delta)
+	var foot := position.y
+	position = _boat.deck.walk(position, position + dir * DECK_SPEED * delta)
+	position.y = move_toward(foot, position.y, delta * (4.0 if position.y > foot else 6.0))  # (up a ladder, or a drop to the lower deck)
 	if dir.length() > 0.1:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-turn_speed * delta))
 	if _rig:
@@ -606,7 +608,11 @@ func _physics_process(delta: float) -> void:
 		return
 	if climb.mast(delta, false) or climb.tick(delta):
 		return  # up a mast or on a wall: climbing.gd moves you
-	var surface := water_surface(global_position)
+	# (well above the water on firm ground there is nothing new to learn until you have gone two metres)
+	if not is_on_floor() or absf(global_position.y - _dry_at.y) > 0.5 or global_position.distance_squared_to(_dry_at) > 4.0:
+		_surface_was = water_surface(global_position)
+		_dry_at = global_position if is_on_floor() and global_position.y > _surface_was + 2.5 else Vector3.INF
+	var surface := _surface_was
 	var in_water := global_position.y < surface - 0.2  # feet under the surface
 	_kick_left = maxf(_kick_left - delta, 0.0)
 	var was_swimming := swimming
@@ -745,6 +751,13 @@ func _physics_process(delta: float) -> void:
 	var carried := Vector2.ZERO
 	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
 		carried = water_flow(global_position) * (1.0 if swimming else clampf((surface - global_position.y) / SWIM_DEPTH, 0.0, 1.0) * 0.35)
+		if not swimming and is_on_floor():
+			var surf := surf_on(global_position, surface - global_position.y)
+			carried += Vector2(surf.x, surf.y)
+			if surf.z > 0.0 and _dodge_left <= 0.0:  # a breaker takes your legs away
+				knock_down()
+				velocity += Vector3(surf.x, 1.0, surf.y) * 1.6
+				load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, surface, global_position.z), 0.5)
 		if swimming and global_position.y + HEAD < surface - 0.3:  # under the water, slow eddies turn you about
 			var t := Time.get_ticks_msec() / 1000.0
 			carried += Vector2(sin(global_position.z * 0.21 + t * 0.31), cos(global_position.x * 0.17 - t * 0.27)) * 0.45
@@ -773,6 +786,10 @@ const HANG_AFTER := 0.6  ## seconds in the air going less than HANG_MOVE metres
 const HANG_MOVE := 0.5
 var _hang_time := 0.0
 var _hang_from := Vector3.ZERO
+
+
+var _dry_at := Vector3.INF
+var _surface_was := -0.4
 
 
 func _cliff(delta: float) -> bool:
@@ -872,7 +889,22 @@ static func water_flow(at: Vector3) -> Vector2:
 		if f != Vector2.ZERO or gen.terrain.terrain.water_at(at.x, at.z) > WATER_LEVEL + 0.01:
 			return f + push
 	var sea: Vector2 = world.current_at(flat) if world else Vector2.ZERO
-	return sea + Waves.orbital(at.x, at.z, sea_depth(at)) * 0.55 + push  # (2026-12-26: a swimmer holds against part of it)
+	var run := WaterSim.run_at(at)  # over a shallow floor: the surf running in, and the drag back out
+	return sea + Waves.orbital(at.x, at.z, sea_depth(at)) * 0.55 + Vector2(run.x, run.z) * 0.8 + push  # (2026-12-26: a swimmer holds against part of it)
+
+
+const KNOCKS := 5.5  ## depth (m) x speed squared of the water that takes people off their feet (0.7 m deep at 2.8 m/s)
+
+
+## What running surf does to somebody who stands in it `deep` metres: x and y = how it shoves them (m/s), z = 1: off their feet.
+static func surf_on(at: Vector3, deep: float) -> Vector3:
+	var run := WaterSim.run_at(at)
+	if run.y < 0.08 or deep < 0.08:
+		return Vector3.ZERO
+	var flow := Vector2(run.x, run.z)
+	var fast := flow.length()
+	var hold := maxf(fast * clampf(deep / 0.8, 0.0, 1.0) - 0.25, 0.0) * 0.6  # (your feet hold against a little of it)
+	return Vector3(flow.x / maxf(fast, 0.01) * hold, flow.y / maxf(fast, 0.01) * hold, 1.0 if clampf(deep, 0.0, 1.2) * fast * fast > KNOCKS else 0.0)
 
 
 ## The water's surface here: the sea (with its swell, as deep water lets it stand), or a generated island's lake or
@@ -1317,8 +1349,10 @@ func _held(delta: float) -> void:
 			g.grab_finished()
 		return
 	knocked_down_left -= delta
-	velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
-	velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+	var deep := water_surface(global_position) - global_position.y
+	var surf := surf_on(global_position, deep) if deep > 0.08 else Vector3.ZERO  # lying in the surf it rolls you along
+	velocity.x = move_toward(velocity.x, surf.x * 1.5, 20.0 * delta)
+	velocity.z = move_toward(velocity.z, surf.y * 1.5, 20.0 * delta)
 	if not is_on_floor():
 		velocity += get_gravity() * gravity_scale * delta
 	move_and_slide()
@@ -1893,8 +1927,11 @@ func load_state(data: Dictionary) -> void:
 				flags_known[k] = true
 	if data.get("marks") is Array:
 		for m: Variant in data.marks:
-			if m is Array and m.size() == 2 and marks.size() < MAX_MARKS:
-				marks.append([clampf(Save.number(m[0], 0.0), -60000.0, 60000.0), clampf(Save.number(m[1], 0.0), -60000.0, 60000.0)])
+			if m is Array and m.size() in [2, 3] and marks.size() < MAX_MARKS:
+				var mark: Array = [clampf(Save.number(m[0], 0.0), -101000.0, 101000.0), clampf(Save.number(m[1], 0.0), -101000.0, 101000.0)]
+				if m.size() == 3 and m[2] is String:  # (a name you gave it)
+					mark.append((m[2] as String).left(24))
+				marks.append(mark)
 	waypoint = clampi(int(Save.number(data.get("waypoint"), -1.0)), -1, marks.size() - 1)
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:

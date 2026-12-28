@@ -241,10 +241,9 @@ static func ornament(ci: CanvasItem, name: String, at: Vector2, w: float, tint: 
 
 ## A small diamond stud.
 static func diamond(ci: CanvasItem, c: Vector2, r: float, fill: Color = BRASS_LIGHT, edge: Color = INK) -> void:
-	var pts := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
-	ci.draw_colored_polygon(pts, fill)
-	pts.append(pts[0])
-	ci.draw_polyline(pts, edge, 1.5)
+	for k in 2:  # (four-cornered primitives: they are drawn together, polygons one by one)
+		var w := r + (1.1 if k == 0 else -1.1)
+		ci.draw_primitive(PackedVector2Array([c + Vector2(0, -w), c + Vector2(w, 0), c + Vector2(0, w), c + Vector2(-w, 0)]), PackedColorArray([edge if k == 0 else fill]), PackedVector2Array())
 
 
 ## "Dead Reckoning  alpha 0.5.0" from project.godot (shown in menus and the HUD corner).

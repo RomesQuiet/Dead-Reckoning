@@ -6,6 +6,10 @@
 // Used by terrain.gdshader (sand) and rock.gdshader; the sea itself thins away to nothing at the edge (water.gdshader).
 
 global uniform float surf;
+// Near you the water on the beach is simulated (csharp/Sim/Shore.cs, drawn by the sea itself): there the sand only shows how wet it left it.
+global uniform sampler2D shore_wet : repeat_enable, filter_linear;
+global uniform vec4 ripple_area;
+global uniform vec2 ripple_center;
 
 float surf_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float surf_noise(vec2 p) {
@@ -70,5 +74,17 @@ Surf surf_at(vec3 p, float t) {
 	float front = (1.0 - smoothstep(0.0, 0.020, abs(best_edge))) * smoothstep(0.40, 0.72, lace * 0.7 + fine * 0.45) * 0.72;
 	float streaks = s.film * drawdown * smoothstep(0.62, 0.8, lace) * (1.0 - smoothstep(0.0, 0.05, s.depth)) * 0.6;
 	s.foam = clamp(max(front, streaks), 0.0, 1.0) * smoothstep(0.05, 0.25, surf);
+	if (ripple_area.w > 0.5) {
+		vec2 d = abs(p.xz - ripple_center) / (ripple_area.x * ripple_area.y * 0.5);
+		float real = 1.0 - smoothstep(0.78, 0.94, max(d.x, d.y));
+		if (real > 0.0) {
+			float wet = textureLod(shore_wet, p.xz / (ripple_area.x * ripple_area.y), 0.0).r;
+			s.film *= 1.0 - real;
+			s.depth *= 1.0 - real;
+			s.foam *= 1.0 - real;
+			s.damp = mix(s.damp, smoothstep(0.02, 0.6, wet), real);
+			s.sheen = mix(s.sheen, smoothstep(0.72, 1.0, wet), real);
+		}
+	}
 	return s;
 }

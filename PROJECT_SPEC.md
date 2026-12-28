@@ -477,6 +477,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 - 2026-12-26 (developer, play-test of 1.5.0): people and ships must have personalities you can tell apart, people speak about what happens round them, the world answers quests and deeds, every town's fountains and props differ. Fixes must keep the performance.
 - 2026-12-26 (developer): parry is Q, dodge is Ctrl. Water and light must answer to the world as much as the world answers to them ("there must be a balance"). Stealth is the next big step after this version.
 - 2026-12-27 (developer): what people are like is for the player to find out, never a label over their head. The sailing lesson is part of the guided start. What is stolen is missed, and the law hears of it.
+- 2026-12-27 (developer): the map is to be rebuilt: high resolution and fidelity, easy to use, more in it, and no performance lost in the game.
 
 ---
 

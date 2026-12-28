@@ -280,6 +280,11 @@ func _physics_process(delta: float) -> void:
 	_be_counted()
 	if _walk != null:
 		_walk.work_off(Time.get_ticks_msec() / 1000.0, _is_blocked)
+	_stride = _long_step()
+	if _stride > 1:
+		if (Engine.get_physics_frames() + get_index()) % _stride != 0:
+			return
+		delta *= _stride
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
 	_stagger_left = maxf(_stagger_left - delta, 0.0)
 	_recover(delta)
@@ -300,6 +305,20 @@ func _physics_process(delta: float) -> void:
 		return
 	var surface: float = _surface_here()
 	swimming = global_position.y < surface - ((0.2 if knocked_out else 1.1) if swimming else 1.3)  # deep water: they float (chest deep), like you; a body floats at the top
+	if _vault.tick(self, delta):
+		_animate()
+		return
+	var deep := surface - global_position.y if surface > -INF else 0.0
+	var surf := Vector3.ZERO  # the surf round their legs: it shoves them, and a breaker throws them over (as it does you)
+	if deep > 0.08 and not swimming and is_on_floor():
+		surf = Player.surf_on(global_position, deep)
+		if surf.z > 0.0 and _stagger_left == 0.0 and not knocked_out:
+			velocity += Vector3(surf.x, 1.2, surf.y) * 1.8
+			_stagger_left = 1.6
+			_windup_left = 0.0
+			if _rig:
+				_rig.once("Hit_B", 1.4)
+			remark("breaker")
 	if swimming:
 		velocity.y = clampf((surface - (0.35 if knocked_out else 1.3) - global_position.y) * 5.0, -3.0, 3.0)  # (out cold or dead: the body floats at the top)
 	elif not is_on_floor():
@@ -322,6 +341,10 @@ func _physics_process(delta: float) -> void:
 			if pastime.seated or _abed:
 				return
 		move = _act()
+		if deep > 0.05:
+			move = _in_water(move, deep, calm)
+		else:
+			_wants_ashore = false
 		if action == "idle":
 			move *= _pace  # about their day: their own pace, hurrying in the rain, slower uphill
 		if attention.aside != Vector3.ZERO and calm:
@@ -330,6 +353,10 @@ func _physics_process(delta: float) -> void:
 			move = _around(move)
 		var free_roam := action == "idle" or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
+		if _wants_ashore:
+			free_roam = true
+		if move.length_squared() > 9.0 and action in ["flee", "attack_player", "fight_foe", "run_errand", "search", "follow"] and is_on_floor():
+			_leap_over(move)
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
 
@@ -344,16 +371,99 @@ func _physics_process(delta: float) -> void:
 	velocity.z = along.y
 	# Standing still on the ground there is nothing to work out, and the physics step is the dear part of a crowd.
 	# Anything that moves them (a push, a teleport, ground going away under a jump) changes velocity or position.
-	if not (is_on_floor() and global_position == _rest_at and velocity.x == 0.0 and velocity.z == 0.0 and velocity.y <= 0.0 and not swimming):
-		var carried := Player.water_flow(global_position) if swimming else Vector2.ZERO  # a river or the current carries a swimmer
+	if not (is_on_floor() and global_position == _rest_at and velocity.x == 0.0 and velocity.z == 0.0 and velocity.y <= 0.0 and not swimming and surf == Vector3.ZERO):
+		var carried := Player.water_flow(global_position) if swimming else Vector2(surf.x, surf.y)  # a river or the current carries a swimmer
 		velocity.x += carried.x
 		velocity.z += carried.y
+		velocity *= _stride
 		move_and_slide()
+		velocity /= _stride
 		velocity.x -= carried.x
 		velocity.z -= carried.y
 		_rest_at = global_position
 	_carry(delta)
 	_animate()
+
+
+const Vault := preload("res://src/view/vault.gd")
+var _vault := Vault.new()
+var _vault_wait := 0
+var _wants_ashore := false
+var _ashore := Vector3.ZERO  ## the way to the nearest land, for somebody in the water
+var _ashore_left := 0.0
+
+
+## Somebody who runs goes over what is low instead of round it: straight at whoever they are after, or on the way they flee.
+func _leap_over(move: Vector3) -> void:
+	_vault_wait -= 1
+	if _vault_wait > 0:
+		return
+	_vault_wait = 6
+	var dir := move
+	if action in ["attack_player", "fight_foe"]:
+		var to: Node3D = _player() if action == "attack_player" else foe
+		if is_instance_valid(to) and _flat(to.global_position - global_position).length() > 2.6 and absf(to.global_position.y - global_position.y) < 1.5:
+			dir = _flat(to.global_position - global_position)
+	if _vault.start(self, dir, move.length()):
+		_face(dir)
+		_vault_wait = 40
+		if _rig:
+			_rig.once("jump_running", _vault._time)
+
+
+## In the water: it holds the legs back, those with nothing to do there step up out of the surf, and a swimmer makes for the
+## nearest land (the routes know only dry ground: they used to float on the spot for ever).
+func _in_water(move: Vector3, deep: float, calm: bool) -> Vector3:
+	_wants_ashore = false
+	if not swimming:
+		move *= lerpf(1.0, 0.45, clampf(deep / 1.3, 0.0, 1.0))
+	if knocked_out or not calm or action == "follow" or fetching or (deep < 0.12 and not swimming):
+		return move
+	_ashore_left -= get_physics_process_delta_time() * _stride
+	if _ashore_left <= 0.0:
+		_ashore_left = 2.5
+		_ashore = _way_ashore()
+	if _ashore == Vector3.ZERO or (not swimming and move.length_squared() > 0.2):
+		return move
+	_wants_ashore = true
+	_face(_ashore)
+	return _ashore * float(_stats.move_speed) * (0.6 if swimming else 0.5)
+
+
+func _way_ashore() -> Vector3:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or gen.get("terrain") == null or gen.terrain.terrain == null:
+		return Vector3.ZERO
+	var ground: RefCounted = gen.terrain.terrain
+	for r: float in [3.0, 6.0, 12.0, 24.0, 48.0, 96.0]:
+		var best := Vector3.ZERO
+		var high := -INF
+		for k in 16:
+			var dir := Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0))
+			var p := global_position + dir * r
+			var h: float = ground.height_fast(p.x, p.z) - maxf(ground.water_at(p.x, p.z), -0.4)
+			if h > 0.7 and h > high and h < 4.0 + r * 0.5:
+				high = h
+				best = dir
+		if best != Vector3.ZERO:
+			return best
+	return Vector3.ZERO
+
+
+var _stride := 1  ## how many physics steps they take in one
+
+
+## Somebody about their day whom you can't see walks in steps three times as long, three times as seldom (and twice, where they are so
+## far off that the step is a pixel): the same way at the same pace, for a third of the work.
+func _long_step() -> int:
+	if not BRISK or action != "idle" or swimming or knocked_out or _stagger_left > 0.0 or _windup_left > 0.0 or _scared_left > 0.0 or not is_on_floor() or following or has_meta("marching") or has_meta("on_ship") or fetching != null or _vault.active:
+		return 1
+	if attention.aside != Vector3.ZERO or velocity.length_squared() > 16.0:
+		return 1
+	var d := global_position.distance_squared_to(_player().global_position)
+	if d > 25.0 and velocity == Vector3.ZERO and global_position == _rest_at:
+		return 3  # standing about: twenty times a second is soon enough to set off
+	return 3 if _unseen and d > 64.0 else (2 if d > 480.0 else 1)
 
 
 ## Twice a second: what is going on, and what to do about it.
@@ -441,6 +551,7 @@ func _under_roof() -> bool:
 
 var _breath := 0.0  ## out of breath, 0..1
 var _rain_here := 0.0  ## how hard it rains (read from the sky every think): they hunch and hurry
+var _surface_was := -INF
 var _dry_at := Vector3.INF  ## where they last stood on dry ground (the water check is skipped until they move off it)
 
 
@@ -450,9 +561,13 @@ func _surface_here() -> float:
 	var p := global_position
 	if p.y >= 200.0:
 		return -INF
-	if not swimming and is_on_floor() and _flat(p - _dry_at).length_squared() < 4.0 and absf(p.y - _dry_at.y) < 0.5:
-		return -INF
+	if not swimming and is_on_floor():
+		if _flat(p - _dry_at).length_squared() < 4.0 and absf(p.y - _dry_at.y) < 0.5:
+			return -INF
+		if _stride == 1 and (Engine.get_physics_frames() + get_index()) % 4 != 0:  # (feet on the ground: fifteen times a second tells them soon enough)
+			return _surface_was
 	var s := Player.water_surface(p)
+	_surface_was = s
 	_dry_at = p if not swimming and is_on_floor() and p.y > s + 0.6 else Vector3.INF
 	return s
 
@@ -535,11 +650,11 @@ func _animate() -> void:
 	var d := global_position.distance_to(me.global_position)
 	var far := d > _far
 	# Standing quietly, some way from you, nothing here changes: told to the body 15 times a second instead of 60.
-	if not far and d > 6.0 and action == "idle" and _model.visible and velocity == Vector3.ZERO and rotation.y == _still_yaw and not swimming and not knocked_out \
+	if not far and _stride < 3 and d > 6.0 and action == "idle" and _model.visible and velocity == Vector3.ZERO and rotation.y == _still_yaw and not swimming and not knocked_out \
 			and (Engine.get_physics_frames() + get_index()) % 4 != 0:
 		return
 	# Behind your back (asked twice a second), 6 m off or more, about their day: the same, they walk on by themselves.
-	if not far and BRISK and _unseen and d > 6.0 and action == "idle" and _model.visible and not swimming and not knocked_out and (Engine.get_physics_frames() + get_index()) % 4 != 0:
+	if not far and _stride == 1 and BRISK and _unseen and d > 6.0 and action == "idle" and _model.visible and not swimming and not knocked_out and (Engine.get_physics_frames() + get_index()) % 4 != 0:
 		return
 	_still_yaw = rotation.y
 	_rig.awake(not far)  # nobody sees it: don't pose the skeleton
@@ -550,7 +665,7 @@ func _animate() -> void:
 	_wear_tint()
 	_rig.shadows(d <= NEAR)  # only people near you cast shadows (skinned shadows are the costly part of a crowd)
 	var speed := Vector2(velocity.x, velocity.z).length()
-	var step := get_physics_process_delta_time()
+	var step := get_physics_process_delta_time() * _stride
 	if not knocked_out:
 		_model.position.y = move_toward(_model.position.y, Player.SWIM_LIFT if swimming and speed > 0.5 else 0.0, step * 3.0)
 	_rig.move(velocity, rotation.y, swimming or not is_on_floor())
@@ -626,7 +741,7 @@ func _bed_walk(speed: float) -> Vector3:
 		if _flat(steps[i] - global_position).length() < 0.35:
 			_night.at = i + 1
 			return Vector3.ZERO
-	_night.waited = float(_night.get("waited", 0.0)) + get_physics_process_delta_time()
+	_night.waited = float(_night.get("waited", 0.0)) + get_physics_process_delta_time() * _stride
 	if _night.waited > 25.0:  # something is in the way: sleep where they are
 		_night = {"steps": [global_position], "at": 1, "yaw": rotation.y, "raise": 0.0, "bed": global_position}
 	var to := _flat(steps[i] - global_position)
@@ -1372,8 +1487,8 @@ func _toward(target: Vector3) -> Vector3:
 	var here := Vector2(global_position.x, global_position.z)
 	var goal := Vector2(target.x, target.z)
 	var direct := Vector3(goal.x - here.x, 0.0, goal.y - here.y).normalized()
-	var dt := get_physics_process_delta_time()
-	if Engine.get_physics_frames() - _walked_frame > 3:  # setting off: nothing to measure yet
+	var dt := get_physics_process_delta_time() * _stride
+	if Engine.get_physics_frames() - _walked_frame > 3 + _stride:  # setting off: nothing to measure yet
 		_progress_t = 0.0
 		_progress_at = here
 	_walked_frame = Engine.get_physics_frames()
@@ -1414,7 +1529,7 @@ func _toward(target: Vector3) -> Vector3:
 	if here.distance_to(goal) < 2.5 and (action != "idle" or pastime._site != null or here.distance_to(goal) < (1.8 if pastime.place != null else 0.9) or _line_clear(here, goal)):
 		_route.clear()
 		return direct
-	_route_age += get_physics_process_delta_time()
+	_route_age += dt
 	if goal.distance_to(_give_up_goal) < 2.5 and memory_clock() < _give_up_until:
 		return _follow(here) if not _route.is_empty() and here.distance_to(_route[_route.size() - 1]) > 1.0 else Vector3.ZERO
 	# (rough: it had to guess about ground nobody had walked yet; asked again soon, then less and less often: the far end of
@@ -1698,7 +1813,7 @@ func _own_business(speed: float) -> Vector3:
 		_face_softly(way if way != Vector3.ZERO else to_goal)
 		return way * speed * 0.5 * clampf(to_goal.length() / 1.1, 0.4, 1.0)
 	if _stats.get("stroll", false) and doing != "sleep":
-		_stroll_wait -= get_physics_process_delta_time()
+		_stroll_wait -= get_physics_process_delta_time() * _stride
 		if _stroll_wait <= 0.0:
 			_stroll_wait = randf_range(4.0, 14.0)
 			for attempt in 4:  # somewhere they can stand: not into a wall, a crate or somebody
@@ -2376,7 +2491,7 @@ func _player() -> Node3D:
 ## Turning as people do: a moment, not a jump.
 func _face_softly(direction: Vector3) -> void:
 	if direction.length_squared() > 0.0001:
-		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-9.0 * get_physics_process_delta_time()))
+		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-9.0 * get_physics_process_delta_time() * _stride))
 
 
 func _face(direction: Vector3) -> void:

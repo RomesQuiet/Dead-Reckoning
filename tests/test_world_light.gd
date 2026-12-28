@@ -54,10 +54,12 @@ func run() -> void:
 		no.append(0.0)
 	f.SetCells(idx, lv, dp, no, no)
 	var sea := func(t: float) -> void:
-		var o: Array = []
+		var o := PackedVector4Array()
 		for k in [0.27, 0.48]:
 			o.append(Vector4(k, 0.0, 0.25, -sqrt(9.81 * k) * t))
-		f.Swell(o[0], o[1], Vector4.ZERO, Vector4.ZERO)
+		o.resize(8)
+		Waves._sea.Tell(o, 0)
+		f.Swell(1.0)
 	for k in 240:
 		sea.call(k / 60.0)
 		f.Step(1.0 / 60.0)

@@ -102,6 +102,14 @@
 		{"t": "We should raise a cup tonight.", "time": "evening"},
 		{"t": "Get under the roof, friend, you'll catch your death.", "weather": "rain"}
 	],
+	"breaker": [
+		{"t": "That one had my name on it!"},
+		{"t": "Salt in my eyes, salt in my teeth..."},
+		{"t": "The sea's in a mood today!"},
+		{"t": "My boots! Full to the brim!"},
+		{"t": "Whoa! It took my legs clean away!"},
+		{"t": "Never turn your back on the water. I know. I know!"}
+	],
 	"cold": [
 		"You've got some nerve talking to me.",
 		"I've nothing to say to you.",

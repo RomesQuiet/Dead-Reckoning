@@ -30,10 +30,38 @@ public partial class RipplesBridge : RefCounted
         _depthBytes = new byte[n * n * 2];
         _image = null;
         _depthImage = null;
+        _wet = new byte[_f.Shore.M * _f.Shore.M];
+        _wetImage = null;
     }
 
     public int Size() => _f?.N ?? 0;
     public float Cell() => _f?.Cell ?? 1f;
+    /// <summary>0..1: does the shore solver have the long waves here? And what it makes of them (m over the resting level).</summary>
+    public float Handed(float x, float z) => _f == null || _f.Shore.Active == 0 ? 0f : _f.Inner(x, z);
+    public float Surge(float x, float z) => _f?.Surge(x, z) ?? 0f;
+    /// <summary>All the simulated water adds at a point: the shore's waves and the ripples.</summary>
+    public float Over(float x, float z) => _f == null ? 0f : _f.Surge(x, z) + _f.Height(x, z);
+    /// <summary>How the water runs over a shallow floor: x, z in m/s, and (z of the vector) how deep it stands there.</summary>
+    public Vector3 Run(float x, float z) { if (_f == null) return Vector3.Zero; var r = _f.Run(x, z); return new Vector3(r.x, r.z, r.deep); }
+    /// <summary>Where the sea has struck something hard since the last call: (x, how hard in m/s, z) each.</summary>
+    public Vector3[] Hits() { lock (_lock) { var h = _hits.ToArray(); _hits.Clear(); return h; } }
+    readonly List<Vector3> _hits = new List<Vector3>();
+    byte[] _wet; Image _wetImage; bool _wetFresh;
+    /// <summary>How wet the sand is, a byte per shore cell (storage order), or null when nothing is new.</summary>
+    public Image WetPicture()
+    {
+        if (_f == null || _wet == null) return null;
+        lock (_lock)
+        {
+            if (!_wetFresh) return null;
+            _wetFresh = false;
+            int m = _f.Shore.M;
+            if (_wetImage == null) _wetImage = Image.CreateFromData(m, m, false, Image.Format.R8, _wet); else _wetImage.SetData(m, m, false, Image.Format.R8, _wet);
+        }
+        return _wetImage;
+    }
+    public bool Coast() => _f != null && _f.Shore.Active > 0;
+
     public int Waiting() => _f?.WaitingCells ?? 0;
     /// <summary>Is there any water round you, or anything not yet known? If not there is nothing to run or draw.</summary>
     public bool AnyWater() { if (_f == null) return false; if (_f.WaitingCells > 0 || _f.DepthDirty) return true; return _f.Wet > 0; }
@@ -66,12 +94,12 @@ public partial class RipplesBridge : RefCounted
     {
         if (_f == null) return;
         Finish();
-        for (int k = 0; k < index.Length; k++) _f.SetCell(index[k], level[k], depth[k], fx[k], fz[k]);
+        for (int k = 0; k < index.Length; k++) _f.SetCell(index[k], level[k], depth[k], fx[k], fz[k], float.NaN);
     }
 
     /// <summary>The answers for `want` (Wanted()'s triples), worked out while the square may have moved on: a slot that holds
     /// another cell by now is left (it is queued again).</summary>
-    public void HandOver(int[] want, float[] level, float[] depth, float[] fx, float[] fz)
+    public void HandOver(int[] want, float[] level, float[] depth, float[] fx, float[] fz, float[] floor)
     {
         if (_f == null) return;
         Finish();
@@ -80,7 +108,7 @@ public partial class RipplesBridge : RefCounted
         {
             int i = want[k * 3 + 2];
             if (x0 + Mathf.PosMod(i % n - x0, n) != want[k * 3] || z0 + Mathf.PosMod(i / n - z0, n) != want[k * 3 + 1]) continue;
-            _f.SetCell(i, level[k], depth[k], fx[k], fz[k]);
+            _f.SetCell(i, level[k], depth[k], fx[k], fz[k], floor[k]);
         }
     }
 
@@ -89,17 +117,16 @@ public partial class RipplesBridge : RefCounted
     {
         if (_f == null) return;
         Finish();
-        foreach (var c in _f.Wanted(_f.WaitingCells)) _f.SetCell(c.i, level, depth, 0f, 0f);
+        foreach (var c in _f.Wanted(_f.WaitingCells)) _f.SetCell(c.i, level, depth, 0f, 0f, float.NaN);
     }
 
-    /// <summary>The swell running through (4 x kx, kz, amplitude, phase): what it does where it meets something.</summary>
-    public void Swell(Vector4 a, Vector4 b, Vector4 c, Vector4 d)
+    /// <summary>The sea's waves of this moment for the next step (SeaBridge.Tell), and how much of them the land lets through here.</summary>
+    public void Swell(float shelter)
     {
         if (_f == null) return;
         Finish();
-        var s = _f.Swell;
-        int k = 0;
-        foreach (var w in new[] { a, b, c, d }) { s[k++] = w.X; s[k++] = w.Y; s[k++] = w.Z; s[k++] = w.W; }
+        Array.Copy(Sim.Sea.Waves, _f.Swell, _f.Swell.Length);
+        _f.Shelter = shelter;
     }
 
     /// <summary>Shallow cells to look at next, as (x, resting level, z, storage index as a number) each.</summary>
@@ -152,6 +179,8 @@ public partial class RipplesBridge : RefCounted
         foreach (var p in pokes) _f.Poke(p.x, p.z, p.r, p.h, p.foam);
         if (rain.rate > 0f) _f.Rain(rain.rate, rain.dt, rain.size);
         int steps = _f.Step(dt);
+        if (_f.Shore.HitCount > 0) lock (_lock) for (int k = 0; k < _f.Shore.HitCount && _hits.Count < 24; k++) { var h = _f.Shore.Hits[k]; _hits.Add(new Vector3(h.x, h.hit, h.z)); }
+        if (_f.Shore.Active > 0) lock (_lock) { _f.ExportWet(_wet); _wetFresh = true; }
         bool withDepth = _f.DepthDirty;
         _f.DepthDirty = false;
         _f.ExportHalf(_main, _depth, withDepth);

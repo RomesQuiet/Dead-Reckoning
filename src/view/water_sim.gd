@@ -17,6 +17,7 @@ var bridge: RefCounted = null
 var quality := ""
 var _tex: ImageTexture = null
 var _depth_tex: ImageTexture = null
+var _wet_tex: ImageTexture = null
 var _bodies := {}  ## node id -> [last position, dip] (the hollow each one makes in the water, moved along with it)
 var _gen: Node = null
 var _fill_task := -1
@@ -38,6 +39,7 @@ func _exit_tree() -> void:
 		RenderingServer.global_shader_parameter_set("ripple_area", Vector4(1.0, 1.0, 0.0, 0.0))
 		if bridge:
 			bridge.Finish()
+		Waves._sea.Near(null)
 
 
 func _apply_quality() -> void:
@@ -52,12 +54,14 @@ func _apply_quality() -> void:
 	var spec: Array = QUALITY[q]
 	if int(spec[0]) == 0:
 		bridge = null
+		Waves._sea.Near(null)
 		RenderingServer.global_shader_parameter_set("ripple_area", Vector4(1.0, 1.0, 0.0, 0.0))
 		return
 	if bridge:
 		bridge.Finish()
 	bridge = load("res://src/bridge/RipplesBridge.cs").new()
 	bridge.Setup(int(spec[0]), float(spec[1]))
+	Waves._sea.Near(bridge)
 	_tex = null
 	_depth_tex = null
 
@@ -102,8 +106,8 @@ func _step(delta: float) -> void:
 	if _look_left <= 0.0:
 		_look_left = 0.05
 		_what_stands()
-	var w := Waves.uniforms_at(here.x, here.z)
-	bridge.Swell(w[0], w[1], w[2], w[3])
+	Waves._now()
+	bridge.Swell(Waves.lee(here.x, here.z))
 	_disturb(delta)
 	bridge.StepAsync(delta)  # (on a worker thread: the game goes on meanwhile)
 
@@ -126,6 +130,13 @@ func _show() -> void:
 			RenderingServer.global_shader_parameter_set("ripple_depth", _depth_tex)
 		else:
 			_depth_tex.update(depth)
+	var wet: Image = bridge.WetPicture()
+	if wet:
+		if _wet_tex == null or _wet_tex.get_width() != wet.get_width():
+			_wet_tex = ImageTexture.create_from_image(wet)
+			RenderingServer.global_shader_parameter_set("shore_wet", _wet_tex)
+		else:
+			_wet_tex.update(wet)
 
 
 ## Where the square lies now (it goes with you, also over dry land where nothing is worked out).
@@ -134,7 +145,7 @@ func _tell_place() -> void:
 		return
 	var c: Vector2i = bridge.Center()
 	var cell: float = bridge.Cell()
-	RenderingServer.global_shader_parameter_set("ripple_area", Vector4(cell, float(bridge.Size()), 1.0, 0.0))
+	RenderingServer.global_shader_parameter_set("ripple_area", Vector4(cell, float(bridge.Size()), 1.0, 1.0 if bridge.Coast() else 0.0))  # (w: the shore solver has the long waves in the shallows)
 	RenderingServer.global_shader_parameter_set("ripple_center", Vector2((c.x + 0.5) * cell, (c.y + 0.5) * cell))
 
 
@@ -193,7 +204,7 @@ func _fill() -> void:
 			return
 		WorkerThreadPool.wait_for_group_task_completion(_fill_task)
 		_fill_task = -1
-		bridge.HandOver(_fill_job.want, _fill_job.level, _fill_job.depth, _fill_job.fx, _fill_job.fz)
+		bridge.HandOver(_fill_job.want, _fill_job.level, _fill_job.depth, _fill_job.fx, _fill_job.fz, _fill_job.floor)
 	if int(bridge.Waiting()) == 0:
 		return
 	if _gen == null or not is_instance_valid(_gen):
@@ -385,6 +396,14 @@ static func slope_at(p: Vector3) -> Vector2:
 	return live.bridge.Slope(p.x, p.z) if live and live.bridge else Vector2.ZERO
 
 
+## How the water runs over a shallow floor at p: x and z in m/s, y = how deep it stands (0 = no shore here).
+static func run_at(p: Vector3) -> Vector3:
+	if live == null or live.bridge == null:
+		return Vector3.ZERO
+	var r: Vector3 = live.bridge.Run(p.x, p.z)
+	return Vector3(r.x, r.z, r.y)
+
+
 static func foam_at(p: Vector3) -> float:
 	return float(live.bridge.Foam(p.x, p.z)) if live and live.bridge else 0.0
 
@@ -402,11 +421,12 @@ func _start_refill(ground: RefCounted, wind: Vector2, cell: float) -> void:
 	var n := want.size() / 3
 	if n == 0:
 		return
-	var job := {"want": want, "n": n, "ground": ground, "wind": wind, "cell": cell, "level": PackedFloat32Array(), "depth": PackedFloat32Array(), "fx": PackedFloat32Array(), "fz": PackedFloat32Array(), "parts": clampi(n / 128, 1, 32)}
+	var job := {"want": want, "n": n, "ground": ground, "wind": wind, "cell": cell, "level": PackedFloat32Array(), "depth": PackedFloat32Array(), "fx": PackedFloat32Array(), "fz": PackedFloat32Array(), "floor": PackedFloat32Array(), "parts": clampi(n / 128, 1, 32)}
 	job.level.resize(n)  # (packed arrays are copied on assignment: always write through the job itself)
 	job.depth.resize(n)
 	job.fx.resize(n)
 	job.fz.resize(n)
+	job.floor.resize(n)
 	_fill_job = job
 	_fill_task = WorkerThreadPool.add_group_task(_refill_part.bind(job), int(job.parts), -1, false, "water refill")
 
@@ -425,6 +445,7 @@ func _refill_part(part: int, job: Dictionary) -> void:
 		if lv > SEA + 0.01:
 			f = ground.flow_at(x, z, job.wind)
 		var h: float = ground.height(x, z)
+		job.floor[k] = h - SEA if absf(lv - SEA) < 0.01 else NAN  # (the sea's own ground, dry or not: the waves run up it)
 		if h > lv - 0.03:
 			job.level[k] = NAN
 			job.depth[k] = 0.0

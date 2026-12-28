@@ -24,3 +24,9 @@
 13. Ask somebody "What are your ways here?", then greet the next one their way. Do two islands feel different: clothes, words, evenings?
 14. Find a feast day (they tell you how many days). Is the square alive?
 15. Play past midnight in a big town: any stop?
+
+**New in 1.13.0**
+16. Stand on a beach on a windy day. Do the waves look real? Walk into them up to the waist: do they push you, and does a big one knock you over fairly?
+17. Sail in a fresh wind and in a storm: spray at the bow, white tops, dark gusts on the water.
+18. Run (Shift) straight at a fence, a barrel or a low wall: you go over it. Does it ever go wrong?
+19. Is the light better, or too strong now?

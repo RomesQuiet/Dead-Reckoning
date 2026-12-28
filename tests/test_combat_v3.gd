@@ -267,6 +267,7 @@ func run() -> void:
 	check(foe._model.find_child("Held", true, false) != null and foe._reach() > 1.9, "a swordsman draws his blade and reaches further")
 	foe._attack_kind = "punch"
 	hp = player.health.current
+	foe._blow_mult = 1.0  # (whatever flurry they were in)
 	foe._finish_attack()
 	check(hp - player.health.current == int(round((10 + 12 * 0.6) * Combat.fight_factor(foe.power, player.power()))), "and cuts harder than a fist (%d)" % (hp - player.health.current))
 	foe._set_action("idle")

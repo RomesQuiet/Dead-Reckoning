@@ -1,6 +1,5 @@
 extends Node
 ## What the water does to people and decks (developer, 2026-12-12: "real fluid physics... and many more"):
-##  - spray: in a big sea the wind tears spray off the wave crests round you;
 ##  - wet: a swim, the rain or a sea over the rail soaks people (darker, glossier skin and cloth, and drips), and they
 ##    dry off over a couple of minutes; meta "wet" 0..1 on each body (yours and everyone's near you);
 ##  - deck wash: when a wave stands higher than your boat's rail (a small hull in a big sea, or one that can't rise fast
@@ -16,8 +15,6 @@ const DRY_SECONDS := 140.0
 
 var deck_wet := 0.0  ## your boat's decks (0..1)
 var washes := 0  ## seas that came over your rail (tests)
-var _spray_pool: Array[CPUParticles3D] = []
-var _spray_wait := 0.0
 var _wet_wait := 0.0
 var _wash_wait := 0.0
 var _shown_wet := -1.0
@@ -32,82 +29,11 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null or delta <= 0.0:
 		return
-	_spray(delta)
 	_wet_wait -= delta
 	if _wet_wait <= 0.0:
 		_wet_wait = 0.25
 		_soak(0.25, player)
 	_deck_wash(delta, player)
-
-
-# --- spray off the crests ---
-
-func _spray(delta: float) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var rough := clampf((Waves.state - 1.5) / 3.0, 0.0, 1.0)
-	if rough <= 0.0:
-		return
-	_spray_wait -= delta
-	if _spray_wait > 0.0:
-		return
-	_spray_wait = lerpf(0.45, 0.05, rough)
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var look := -cam.global_basis.z
-	var ang := atan2(look.z, look.x) + randf_range(-1.2, 1.2)
-	var p := cam.global_position + Vector3(cos(ang), 0.0, sin(ang)) * randf_range(10.0, 90.0)
-	var gen := get_tree().get_first_node_in_group("world_gen")
-	if gen and gen.get("terrain") and gen.terrain.terrain and gen.terrain.terrain.height_fast(p.x, p.z) > -2.0:
-		return  # land or shallows
-	var full := 0.0
-	for w: Vector4 in Waves.uniforms():
-		full += w.z
-	var h := Waves.surface_at(p.x, p.z)
-	if full <= 0.0 or h / full < 0.5:
-		return  # only off the tops
-	var world := get_node_or_null("/root/World")
-	var wind: Vector2 = world.wind if world else Vector2(1, 0)
-	var e := _spray_emitter()
-	e.global_position = Vector3(p.x, SEA + h + 0.2, p.z)
-	e.direction = Vector3(wind.x, 0.5, wind.y).normalized()
-	e.gravity = Vector3(wind.x * 7.0, -5.0, wind.y * 7.0)
-	e.initial_velocity_min = 2.0 + 4.0 * rough
-	e.initial_velocity_max = 4.0 + 8.0 * rough
-	e.restart()
-
-
-func _spray_emitter() -> CPUParticles3D:
-	for e in _spray_pool:
-		if not e.emitting:
-			return e
-	if _spray_pool.size() >= 14:
-		return _spray_pool[randi() % _spray_pool.size()]
-	var e := CPUParticles3D.new()
-	e.one_shot = true
-	e.explosiveness = 0.75
-	e.amount = 28
-	e.lifetime = 1.3
-	e.spread = 28.0
-	e.local_coords = false
-	e.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	e.emission_sphere_radius = 1.5
-	e.scale_amount_min = 0.6
-	e.scale_amount_max = 1.8
-	var q := QuadMesh.new()
-	q.size = Vector2(0.45, 0.45)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.albedo_color = Color(0.9, 0.95, 1.0, 0.45)
-	q.material = m
-	e.mesh = q
-	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(e)
-	_spray_pool.append(e)
-	return e
 
 
 # --- wet people ---

@@ -119,16 +119,16 @@ func _make(h: Dictionary) -> Node3D:
 	m.shader = preload("res://src/view/squall.gdshader")
 	cloud.material_override = m
 	var top := MeshInstance3D.new()
-	var dome := SphereMesh.new()
-	dome.radius = h.radius * 1.35
-	dome.height = 34.0
-	dome.radial_segments = 32
-	dome.rings = 12
-	top.mesh = dome
+	var room := BoxMesh.new()  # (the cloud is marched through inside this box)
+	var half := Vector3(h.radius * 2.3, 50.0, h.radius * 2.3)
+	room.size = half * 2.0
+	top.mesh = room
 	var tm := m.duplicate() as ShaderMaterial
 	tm.set_shader_parameter("cloud", 1.0)
+	tm.set_shader_parameter("half_", half)
+	tm.set_shader_parameter("seed", float(absi(hash(h.cell)) % 97) * 0.137)
 	top.material_override = tm
-	top.position.y = 38.0
+	top.position.y = 78.0
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cloud.add_child(top)
 	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
