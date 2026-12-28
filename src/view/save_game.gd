@@ -3,6 +3,7 @@ extends Node
 ## death (you choose one of your saves), and the startup data check. It also saves by itself: src/view/autosave.gd (developer, 2026-12-28).
 ## Collects each node's save_state() (player, boats, characters by node name); format: src/sim/save.gd.
 
+const ShipStyle := preload("res://src/sim/ship_style.gd")
 const Save := preload("res://src/sim/save.gd")
 const TerrainCache := preload("res://src/view/terrain_cache.gd")
 const Validate := preload("res://src/sim/validate.gd")
@@ -287,14 +288,23 @@ func _load_prizes(boats: Variant) -> void:
 		if not (n is String and p is Dictionary and p.get("class") is String and p.get("slot") is String):
 			continue
 		var cls: String = p["class"]
-		if not load("res://src/sim/order.gd").cfg().ships.has(cls) or p.slot != p.slot.validate_node_name() or not (p.slot.begins_with("pirate_") or p.slot.begins_with("marine_")):
+		if not load("res://src/sim/order.gd").cfg().ships.has(cls) or p.slot != p.slot.validate_node_name() or not (p.slot.begins_with("pirate_") or p.slot.begins_with("marine_") or p.slot == "boat_player"):
 			continue
 		var boat: Node3D = load("res://src/view/boat/boat.tscn").instantiate()
 		boat.name = n
 		boat.prize = true
+		boat.gift = p.get("gift") == true
 		boat.slot = p.slot
 		first.get_parent().add_child(boat)
-		boat.apply_class(cls, {})
+		var kept: Dictionary = p.kept if p.get("kept") is Dictionary else {}
+		if not kept.is_empty():  # (your own ship once)
+			var fit := {}
+			for k: Variant in kept.upgrades if kept.get("upgrades") is Dictionary else {}:
+				fit[str(k)] = clampi(int(Save.number(kept.upgrades[k], 0)), 0, 9)
+			boat.kept = {"upgrades": fit, "look": ShipStyle.clean(kept.get("look"))}
+			boat.apply_class(cls, fit, ShipStyle.dressed(boat.kept.look, fit, null))
+		else:
+			boat.apply_class(cls, {})
 
 
 func load_game(path: String = "") -> String:

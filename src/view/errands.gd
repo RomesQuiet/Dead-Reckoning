@@ -21,6 +21,7 @@ const Quarrels := preload("res://src/view/quarrels.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const QuestWorld := preload("res://src/view/quest_world.gd")
+const ShipGifts := preload("res://src/view/ship_gifts.gd")
 const Guide := preload("res://src/view/guide.gd")
 var guide := Guide.new()  ## the guided start: what a newcomer should do next, the sailing lesson
 const REACH := 2.4  ## metres: what E can reach
@@ -115,6 +116,8 @@ func choices_for(npc: Node) -> Array:
 	if npc.role == "trader":
 		out.append({"text": "Let's trade.", "call": open_shop.bind(npc)})
 		out.append_array(_deliveries(npc))
+		if Social.is_friend(npc.memory.opinion_of("player")) and not p.ships_given.has("island:" + str(npc.island)):
+			out.append({"text": "Could you spare me a ship?", "generic": true, "call": _ask_ship.bind(npc)})
 		if not p.asks.has("cargo_" + npc.id):
 			out.append({"text": "Any cargo to carry?", "call": _contract_offer.bind(npc)})
 		var hold := _boat_near(p)
@@ -860,6 +863,7 @@ func shipyard(yard_name: String) -> void:
 			var c := Order.ship(id)
 			choices.append({"text": tr("Order a %s: %s coins, %d days, %d timber.") % [tr(c.label), _money(float(c.price)), int(c.build_days), int(gen.order.Need(id, "timber"))], "call": _order_ship.bind(yard_name, id)})
 	choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": ship_screen})
+	choices.append_array(_other_ships(node))
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, node)
 
@@ -885,6 +889,7 @@ func boatshop(sign: Node3D) -> void:
 		if id != p.ship_class:
 			var c := Order.ship(id)
 			choices.append({"text": "Buy a %s now (%d guns, hull %d): %s coins." % [c.label, int(c.guns), int(c.hull), _money(float(ready_price(id)))], "call": buy_ready.bind(sign, id)})
+	choices = _other_ships(sign) + choices
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, sign)
 
@@ -907,6 +912,28 @@ func buy_ready(sign: Node3D, id: String) -> void:
 		p.moor_at_dock(boat, dock)  # (it waits for you here)
 	SaveGame.say("The %s is yours, moored at this dock." % preload("res://src/sim/order.gd").ship(id).label)
 	_box().close()
+
+
+func _ask_ship(npc: Node) -> void:
+	var r := ShipGifts.ask(_player(), npc)
+	_box().close()
+	npc.say_line(tr(str(r.line)), 7.0)
+
+
+## Ships of yours lying here that are not your own ship yet, for the seller's and the yard's list.
+func _other_ships(at: Node3D) -> Array:
+	return ShipGifts.here(_player(), at.global_position).map(func(b: Node3D) -> Dictionary:
+		var named := str(b.kept.get("look", {}).get("name", ""))
+		return {"text": tr("Make the %s lying here my own ship.") % (tr(String(ShipGifts.Order.ship(b.ship_class).label)) + (" \"%s\"" % named if named != "" else "")), "call": _make_mine.bind(b)})
+
+
+func _make_mine(b: Node3D) -> void:
+	_box().close()
+	if is_instance_valid(b) and ShipGifts.make_mine(_player(), b):
+		SaveGame.say(tr("The %s is your own ship now. Your old one stays here for you.") % tr(String(ShipGifts.Order.ship(_player().ship_class).label)))
+		SaveGame.auto.ask("ship")
+	else:
+		SaveGame.say(tr("Not now."))
 
 
 func _boat_of(p: Node3D) -> Node3D:

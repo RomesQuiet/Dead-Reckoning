@@ -314,6 +314,9 @@ static func markers(p: Node) -> Array:
 	var out: Array = []
 	for m: Dictionary in p.maps:
 		out.append({"name": "X", "pos": Vector3(m.x, float(m.get("y", 0.0)), m.z)})
+	for b: Node3D in p.get_tree().get_nodes_in_group("boat"):
+		if b.prize and b.gift:
+			out.append({"name": p.tr("Your new ship"), "pos": b.global_position})
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
 		if a.get("kind") in ["delivery", "visit", "mail"] and a.get("state") == "open":  # (2026-12-16) a contract or a chain's voyage: the island's dock town
@@ -668,4 +671,5 @@ static func chain_done(errands: Node, npc: Node) -> void:
 	p.gain_xp("favour")
 	p.gain_xp("favour")
 	errands._box().close()
+	preload("res://src/view/ship_gifts.gd").thanks(p, npc)
 	success(errands, errands.tr("Quest done: %s") % _named(errands, chain.title), errands.tr("%s thanks you. %d coins.") % [chain.giver_name, int(chain.reward)])

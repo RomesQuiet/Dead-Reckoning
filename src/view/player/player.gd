@@ -487,6 +487,7 @@ func _toggle_boat(her: Node3D = null) -> void:
 			at_helm = true
 			boat.holding = false
 			boat.driver = self
+			boat.gift = false
 			_dodge_left = 0.0
 			health.invulnerable = false
 			$CollisionShape3D.disabled = true  # don't shove our own boat
@@ -1502,6 +1503,8 @@ func new_post(post: String) -> void:
 	marine_post = post
 	var rank := tr(Order.marine_rank(reputation.get("navy", 0.0), post))
 	SaveGame.announce(tr("The Marines"), tr("Another officer's great capture: you step down to %s.") % rank if down else tr("You are now %s of the Marines!") % rank)
+	if not down:
+		preload("res://src/view/ship_gifts.gd").navy(self)
 
 
 ## Marines are paid every few days; whoever took pirates' money may be found out on pay day.
@@ -1522,6 +1525,7 @@ func marine_pay(now: float) -> void:
 	var pay := Order.salary(reputation.get("navy", 0.0), marine_post)
 	coins += pay
 	SaveGame.say(tr("Marine pay: %d coins.") % pay)
+	preload("res://src/view/ship_gifts.gd").navy(self)  # (a ship still owed: the treasury was empty)
 
 
 ## Great news posted on the island you stand on is told to you, once.
@@ -1727,6 +1731,7 @@ func train(foe: float) -> void:
 var dug: Array = []  ## pirate treasures you have already taken (src/view/raids.gd)
 var maps: Array = []  ## Q4 treasure maps you hold: {key, island, x, z, y, wreck, clue} (src/view/quest_world.gd)
 var chains: Dictionary = {}  ## quest chains under way: {giver id: {id, giver, giver_name, step, vars}} (src/view/quest_world.gd)
+var ships_given := {}  ## who has given you a ship already: "island:<name>", "navy:<post>" -> true (src/view/ship_gifts.gd)
 var chains_done: Array = []  ## giver ids whose chain you finished (each person has one at most)
 var prices_seen: Dictionary = {}  ## cargo prices you saw yourself: {island: {"day", "goods": {good: sell price}}} (Trade.best_seen)
 var places: Array = []  ## landmarks you have found (src/view/places_view.gd): ids
@@ -1744,7 +1749,7 @@ func save_state() -> Dictionary:
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
-		"ship_class": ship_class, "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
+		"ship_class": ship_class, "ships_given": ships_given.keys(), "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
 		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate(), "techniques": fight.made.duplicate(true)}
@@ -1899,6 +1904,9 @@ func load_state(data: Dictionary) -> void:
 	if ship_class == "sloop" and data.get("save_ships", 0) < 2:
 		ship_class = "boat"  # saves before 2026-12-06 called the 7 m starter a "sloop" (the real sloop is a 20 m ship now)
 	ship_look = ShipStyle.clean(data.get("ship_look"))
+	ships_given = {}
+	for k: Variant in data.ships_given if data.get("ships_given") is Array else []:
+		ships_given[str(k)] = true
 	guide = {}
 	if data.get("guide") is Dictionary:
 		if data.guide.get("sails") == true and not data.guide.has("town"):

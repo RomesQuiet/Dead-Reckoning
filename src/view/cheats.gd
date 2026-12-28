@@ -26,8 +26,11 @@ seed <n>                    brand-new world from this seed
 give <item> [n]             items: fish meal feast bandage club cutlass   bag   list what you carry
 bounty <faction> <n>        set your bounty (0 clears)   friends   everyone near you likes you
 crew <n>                    the n nearest people join your crew   house   you own the nearest house for sale
+ship <class>                a ship is given to you: boat sloop cutter brig frigate
 favour                      the nearest person gives you their favour now   job   finish your job now"""
 const READ_ONLY := ["help", "places", "factions"]
+
+const Order_ := preload("res://src/sim/order.gd")
 
 var _line: LineEdit
 var _out: RichTextLabel
@@ -243,6 +246,12 @@ func _exec(cmd: String, args: Array) -> String:
 				gen.hazards.cheat_skill = clampf(float(args[0]), 0.0, 1.0)
 			var s: float = gen.hazards.current_skill()
 			return "Navigation skill %.2f: dangers x%.2f (%d in sight)" % [s, Navigation.rate(s) / Navigation.BASE_RATE, gen.hazards.hazard_count()]
+		"ship":
+			var cls: String = args[0] if not args.is_empty() else "sloop"
+			if not Order_.ship(cls).has("player"):
+				return "Ships: " + ", ".join(Order_.player_ships())
+			var b := preload("res://src/view/ship_gifts.gd").give(player, cls, "A cheat", player.global_position)
+			return "A %s lies at the nearest dock." % cls if b else "No dock."
 		"give":
 			var id: String = args[0] if not args.is_empty() else ""
 			if not Errands.items.items.has(id):

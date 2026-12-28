@@ -116,6 +116,7 @@ func run() -> void:
 	player.stealth.purse(brute, 0.0)
 	check(player.stealth.practice > 0 and player.coins > had, "the purse is lifted")
 	check(await _until("tell"), "and that settles it, without a blow")
+	player.global_position = m.global_position + Vector3(20, 0.5, 0)
 	check(guide.markers()[0].name == m.real_name, "back to the teacher")
 	box.open(m)
 	check(box.last_line.contains("purse"), "who is glad (\"%s\")" % box.last_line)

@@ -171,6 +171,14 @@ public partial class OrderBridge : RefCounted
 
     public double Need(string ship, string good) => _o.Need(ship, good);
     public double Treasury => _o.Treasury;
+    /// <summary>The Marines pay for a ship out of their chest (for an officer of theirs: you). false = the chest can't bear it.</summary>
+    public bool NavyPays(string ship)
+    {
+        double cost = _o.C.Ships[ship].Price * _o.H.PriceShare;
+        if (_o.Treasury < cost * 2.0) return false;
+        _o.Treasury -= cost;
+        return true;
+    }
     public long Souls => _o.Souls;
 
     /// <summary>Your ship goes on this island's slip next (paid already).</summary>

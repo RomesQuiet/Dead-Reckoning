@@ -357,7 +357,7 @@ func markers() -> Array:
 func _town_marks(p: Node3D, m: Node3D) -> Array:
 	match str(Day.STEPS[town_step(p)].id):
 		"hit", "parry", "dodge", "tell":
-			return [{"name": m.real_name, "pos": m.global_position}]
+			return [] if m.global_position.distance_to(p.global_position) < 8.0 else [{"name": m.real_name, "pos": m.global_position}]
 		"buy":
 			var t := _trader(p)
 			return [{"name": tr("Trader"), "pos": t.global_position}] if t else []

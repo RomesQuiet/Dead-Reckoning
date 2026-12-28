@@ -52,6 +52,8 @@ var sinking := -1.0  ## seconds she has been going down (-1 = afloat). She stays
 var _list := 0.0
 var _sink_trim := 0.0
 var prize := false  ## a ship you (or someone) took: she stays where left, and is gone for good once sunk
+var gift := false  ## given to you and not yet boarded: marked (src/view/ship_gifts.gd)
+var kept := {}  ## {upgrades, look} of a ship that was your own once
 var slot := ""  ## her looks (data/assets.json), so a saved prize comes back the same
 var captor: Node3D = null  ## the ship whose prize crew is sailing her
 var souls: Array = []  ## [person, where on her]: still aboard a taken or sinking ship
@@ -674,7 +676,7 @@ func save_state() -> Dictionary:
 	if not aboard_her.is_empty():
 		out.souls = aboard_her
 	if prize:
-		out.prize = {"class": ship_class, "slot": slot}
+		out.prize = {"class": ship_class, "slot": slot, "gift": gift, "kept": kept.duplicate(true)}
 	return out
 
 
