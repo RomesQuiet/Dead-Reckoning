@@ -1,7 +1,7 @@
 # 1.5.0-alpha: wind, hair, fights, ships, light and water (2026-12-26)
 
 The developer's words are in `IDEAS.md` (2026-12-26). Pictures: `docs/screenshots/2026-12-26/v150_*`. Play-test list:
-`docs/PLAYTEST_1.5.0.md`.
+`docs/playtests/PLAYTEST_0.5.0.md`.
 
 ## What changed
 | You said | What it was | What there is now |
