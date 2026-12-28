@@ -47,6 +47,10 @@ func run() -> void:
 	var line := Geometry3D.get_closest_point_to_segment(Vector3(ship.global_position.x, 0, ship.global_position.z), near.get_meta("from"), near.get_meta("to"))
 	var off: float = line.distance_to(Vector3(ship.global_position.x, 0, ship.global_position.z))
 	check(off > 3.0 and off < 14.0, "alongside, not in the planks (%.1f m)" % off)
+	var bow: Vector3 = ship.global_position - ship.global_basis.z * 10.0
+	var stern: Vector3 = ship.global_position + ship.global_basis.z * 10.0
+	var deep: float = maxf(gen.terrain.terrain.height(bow.x, bow.z), gen.terrain.terrain.height(stern.x, stern.z))
+	check(deep < -0.7, "with water under her from bow to stern (%.1f m)" % deep)
 	check(preload("res://src/view/quest_world.gd").markers(player).any(func(m: Dictionary) -> bool: return m.name == "Your new ship"), "marked for you")
 	check(own.ship_class == "boat" and player.ship_class == "boat", "your own boat is still your own")
 

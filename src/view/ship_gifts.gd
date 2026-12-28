@@ -17,12 +17,32 @@ static func _gen(p: Node) -> Node:
 	return p.get_tree().get_first_node_in_group("world_gen")
 
 
-## The dock nearest to a place (null = none in the world).
-static func dock_by(p: Node3D, at: Vector3) -> Node3D:
+const DRY := 150.0  ## a metre too little water at a dock counts as this many metres further away
+
+
+## The highest ground under a ship of this length lying at `at` (metres; the sea stands at -0.4).
+static func _ground_under(p: Node, at: Vector3, along: Vector3, length: float) -> float:
+	var gen := _gen(p)
+	if gen == null or gen.get("terrain") == null or gen.terrain.terrain == null:
+		return -10.0
+	var top := -INF
+	for k: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+		var q := at + along * length * k
+		top = maxf(top, gen.terrain.terrain.height(q.x, q.z))
+	return top
+
+
+## The dock nearest to a place where a ship this long has water under her (null = none in the world).
+static func dock_by(p: Node3D, at: Vector3, length := 20.0) -> Node3D:
 	var best: Node3D = null
 	var near := INF
 	for d: Node3D in p.get_tree().get_nodes_in_group("dock"):
-		var far: float = (d.get_meta("to") as Vector3).distance_to(at)
+		var end: Vector3 = d.get_meta("to")
+		var along: Vector3 = (end - (d.get_meta("from") as Vector3)).normalized()
+		var across := along.cross(Vector3.UP) * 6.0
+		var far := end.distance_to(at)
+		if far < near:
+			far += DRY * maxf(minf(_ground_under(p, end + across, along, length), _ground_under(p, end - across, along, length)) + 1.0, 0.0)
 		if far < near:
 			near = far
 			best = d
@@ -51,12 +71,15 @@ static func lay(p: Node3D, cls: String, dock: Node3D, slot := "") -> Node3D:
 	var length := float(Order.ship(cls).length)
 	var best := b + across * 6.0
 	var room := -INF
+	var along := (b - a).normalized()
 	for t: float in [1.0, 0.75, 0.5]:
 		for side: float in [1.0, -1.0]:
 			var at: Vector3 = a.lerp(b, t) + across * side * 6.0
-			var free := 60.0
+			var free := 60.0 - 40.0 * maxf(_ground_under(p, at, along, length) + 1.0, 0.0)  # (shallow water is no room)
 			for o: Node3D in boats:
-				free = minf(free, Vector2(o.global_position.x - at.x, o.global_position.z - at.z).length() - (float(Order.ship(o.ship_class).length) + length) * 0.5)
+				if (o.global_position - b).dot(across) * side < 0.0:
+					continue  # (on the other side of the planks: in nobody's way, and the end of the dock is where the water is deep)
+				free = minf(free, 60.0 + minf(Vector2(o.global_position.x - at.x, o.global_position.z - at.z).length() - (float(Order.ship(o.ship_class).length) + length) * 0.5, 0.0) * 3.0)
 			if free > room + 0.5:
 				room = free
 				best = at
@@ -68,7 +91,7 @@ static func lay(p: Node3D, cls: String, dock: Node3D, slot := "") -> Node3D:
 
 ## A ship for you, at the dock nearest to `at`. from = who gives her, for the words.
 static func give(p: Node3D, cls: String, from: String, at: Vector3, slot := "") -> Node3D:
-	var dock := dock_by(p, at)
+	var dock := dock_by(p, at, float(Order.ship(cls).length))
 	var boat := lay(p, cls, dock, slot)
 	if boat == null:
 		return null
