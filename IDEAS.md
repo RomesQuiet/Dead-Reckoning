@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-28 (developer): "make a doc for small input AIs to read and comment my project, including version history, objectives, features and aims".** Done: `docs/REVIEW_BRIEF.md` (one page to paste into another AI; no personal details; update its version and history before reusing it).
 - **2026-12-27 (developer): "If I sell the game for 14.99 on steam, with its release version (a lot better than now), make a financial and community marketing and everything predict based on financial models."** Done: docs/business/PLAN.md and Dead_Reckoning_financial_model.xlsx (rebuild: tools/business/build_model.ps1). Open: an adult for the Steam account, the name, his real AI subscription cost.
 - **2026-12-27 (developer): "continue working on the performance while I play, and review your last work on NPCs and uniqueness and diversity of the world".** Done in 1.12.0-alpha: no stop at midnight, ways of their own for every island (ADR-017), talk reviewed. Idea left: names by culture in new worlds.
 - **2026-12-27 (developer): a guided tour of alpha 1.11 that can be exported: the game, the version history, everything explained, with pictures and videos.** Done: `docs/tour_1.11/` (index.html; `pack.py` makes one file of it).
