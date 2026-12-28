@@ -165,6 +165,7 @@ func _haze(f: Dictionary) -> CPUParticles3D:
 	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mist.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mist.albedo_texture = _drop_texture()  # (round and soft: it was grey squares)
 	puff.material = mist
 	spray.mesh = puff
 	(f.sheet as Node3D).add_child(spray)
