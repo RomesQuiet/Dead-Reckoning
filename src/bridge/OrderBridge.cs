@@ -17,7 +17,7 @@ public partial class OrderBridge : RefCounted
 
     public void Create(long seed, Array islands, Array rulers, string configText, Dictionary names, int hq, double minutes)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var isl = new List<Sim.OrderIsland>();
         foreach (var v in islands)
         {
@@ -43,14 +43,14 @@ public partial class OrderBridge : RefCounted
     /// <summary>Who controls / which islands are kingdoms now (factions change it).</summary>
     public void SetControl(int island, string control, bool kingdom)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         _o.Islands[island].Control = control;
         _o.Islands[island].Kingdom = kingdom;
     }
 
     public Array Advance(double minutes, long rngState, double playerHonour, bool playerMarine)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         return Told(_o.Advance(minutes, (ulong)rngState, playerHonour, playerMarine));
     }
 
@@ -95,7 +95,7 @@ public partial class OrderBridge : RefCounted
         _seaBooks = transit.Select(v => v.AsGodotDictionary()).ToList();
         _sea = _seaBooks.Select(MarketBridge.FromDict).ToList();
         (_o.Regions, _o.Transit, _o.PlayerNear) = (_list, _sea, near);
-        _drawLast = null;
+        _drawLast = _drawHalf = null;
         var o = _order;
         _day = System.Threading.Tasks.Task.Run(() => o.Advance(minutes, (ulong)rngState, playerHonour, playerMarine));
         return true;
@@ -110,7 +110,7 @@ public partial class OrderBridge : RefCounted
             return new Array();
         var news = Told(_day.Result);
         _day = null;
-        _drawLast = null;
+        _drawLast = _drawHalf = null;
         for (int i = 0; i < _list.Count; i++)
         {
             var d = regions[_o.Islands[i].Id].AsGodotDictionary();
@@ -243,8 +243,8 @@ public partial class OrderBridge : RefCounted
     }
 
     /// <summary>A crew's ship went down but they live (another ship sank her): they are stranded ashore.</summary>
-    public void Shipwreck(int crew, double minutes) { _drawLast = null; _o.Shipwreck(crew, minutes); }
-    public void UnitShipLost(int unit) { _drawLast = null; _o.UnitShipLost(unit); }
+    public void Shipwreck(int crew, double minutes) { _drawLast = _drawHalf = null; _o.Shipwreck(crew, minutes); }
+    public void UnitShipLost(int unit) { _drawLast = _drawHalf = null; _o.UnitShipLost(unit); }
 
     /// <summary>A real crew near you took a cargo before your eyes: it is in their hold.</summary>
     public void CargoTaken(int crew, string good, double amount)
@@ -264,7 +264,7 @@ public partial class OrderBridge : RefCounted
         if (c == null) return;
         c.Coins = System.Math.Max(c.Coins, 0.0) + coins;
         if (good != "" && units > 0) c.Hold[good] = c.Hold.GetValueOrDefault(good) + units;
-        _drawLast = null;
+        _drawLast = _drawHalf = null;
     }
 
     public Dictionary TakePurse(int crew)
@@ -287,26 +287,26 @@ public partial class OrderBridge : RefCounted
     public string PlayerPost { get => _o.PlayerPost; set => _o.Claim(value); }
     public string PlayerName { get => _o.PlayerName; set => _o.PlayerName = value; }
     public int PlayerUnit => _o.PlayerUnit;
-    public bool PlayerCapture(string tier, double honour, double minutes) { _drawLast = null; return _o.PlayerCapture(tier, honour, minutes); }
+    public bool PlayerCapture(string tier, double honour, double minutes) { _drawLast = _drawHalf = null; return _o.PlayerCapture(tier, honour, minutes); }
 
     /// <summary>Your unit's victories since the last call: [{island, honour}].</summary>
     public Array TakeEarned()
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var out_ = new Array();
         foreach (var (island, honour) in _o.Earned)
             out_.Add(new Dictionary { { "island", island }, { "honour", honour } });
         _o.Earned.Clear();
         return out_;
     }
-    public void PlayerOrder(int hunt, double minutes) { _drawLast = null; _o.PlayerOrder(hunt, minutes); }
-    public void Station(int island) { _drawLast = null; _o.Station(island); }
+    public void PlayerOrder(int hunt, double minutes) { _drawLast = _drawHalf = null; _o.PlayerOrder(hunt, minutes); }
+    public void Station(int island) { _drawLast = _drawHalf = null; _o.Station(island); }
 
     /// <summary>Islands a sea ruler took since the last call: [{island, faction}].</summary>
     public Array Seized()
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var out_ = new Array();
         foreach (var (island, faction) in _o.Seized)
             out_.Add(new Dictionary { { "island", island }, { "faction", faction } });
@@ -316,7 +316,7 @@ public partial class OrderBridge : RefCounted
 
     public void StartRulerWar(int attacker, int defender, double minutes)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var a = _o.CrewById(attacker);
         var b = _o.CrewById(defender);
         if (a != null && b != null)
@@ -379,12 +379,37 @@ public partial class OrderBridge : RefCounted
 
     public Array Drawable(double x, double z, double range, double minutes, int perIsland, int keepCrew)
     {
-        if (_drawLast != null && range == _drawRange && perIsland == _drawPer && keepCrew == _drawKeep && minutes >= _drawMin && minutes - _drawMin < 5.0
-                && (x - _drawX) * (x - _drawX) + (z - _drawZ) * (z - _drawZ) < 3600.0 && (long)(minutes / 1440.0) == (long)(_drawMin / 1440.0))
+        if (DrawnStill(x, z, range, minutes, perIsland, keepCrew))
             return _drawLast;
-        _drawLast = DrawableNow(x, z, range, minutes, perIsland, keepCrew);
+        _drawLast = new Array();
+        DrawCrews(_drawLast, x, z, range, minutes, perIsland, keepCrew);
+        DrawUnits(_drawLast, x, z, range, minutes, perIsland);
+        _drawHalf = null;
         (_drawX, _drawZ, _drawRange, _drawMin, _drawPer, _drawKeep) = (x, z, range, minutes, perIsland, keepCrew);
         return _drawLast;
+    }
+
+    bool DrawnStill(double x, double z, double range, double minutes, int perIsland, int keepCrew) => _drawLast != null && range == _drawRange && perIsland == _drawPer && keepCrew == _drawKeep && minutes >= _drawMin && minutes - _drawMin < 5.0
+        && (x - _drawX) * (x - _drawX) + (z - _drawZ) * (z - _drawZ) < 3600.0 && (long)(minutes / 1440.0) == (long)(_drawMin / 1440.0);
+
+    Array _drawHalf;
+
+    /// <summary>Drawable, made ready over three steps of the game (in one it was 5 to 8 ms): the pirates, then the Marines. True: ask for it now.</summary>
+    public bool DrawableReady(double x, double z, double range, double minutes, int perIsland, int keepCrew)
+    {
+        if (DrawnStill(x, z, range, minutes, perIsland, keepCrew))
+            return true;
+        if (_drawHalf == null)
+        {
+            _drawHalf = new Array();
+            DrawCrews(_drawHalf, x, z, range, minutes, perIsland, keepCrew);
+            return false;
+        }
+        DrawUnits(_drawHalf, x, z, range, minutes, perIsland);
+        _drawLast = _drawHalf;
+        _drawHalf = null;
+        (_drawX, _drawZ, _drawRange, _drawMin, _drawPer, _drawKeep) = (x, z, range, minutes, perIsland, keepCrew);
+        return false;
     }
 
     /// <summary>The crew that lies at each island near (x, z), its best known (raids.gd): asked over the whole sea once a day, so
@@ -410,27 +435,31 @@ public partial class OrderBridge : RefCounted
         return out_;
     }
 
-    Array DrawableNow(double x, double z, double range, double minutes, int perIsland, int keepCrew)
+    bool Within(int from, int to, double depart, double arrive, double x, double z, double range, double minutes)
+    {
+        var (px, pz) = Coarse(from, to, depart, arrive, minutes);
+        double reach = range + (to < 0 ? _o.Islands[from].Radius + 600 : 0);
+        return (px - x) * (px - x) + (pz - z) * (pz - z) <= reach * reach;
+    }
+
+    void DrawCrews(Array out_, double x, double z, double range, double minutes, int perIsland, int keepCrew)
     {
         long day = (long)(minutes / 1440.0);
-        var out_ = new Array();
-        bool Within(int from, int to, double depart, double arrive)
-        {
-            var (px, pz) = Coarse(from, to, depart, arrive, minutes);
-            double reach = range + (to < 0 ? _o.Islands[from].Radius + 600 : 0);
-            return (px - x) * (px - x) + (pz - z) * (pz - z) <= reach * reach;
-        }
-        var crews = _o.Crews.Where(c => !c.Gone && c.Ship != "" && Within(c.Location, c.To, c.Depart, c.Arrive));
+        var crews = _o.Crews.Where(c => !c.Gone && c.Ship != "" && Within(c.Location, c.To, c.Depart, c.Arrive, x, z, range, minutes));
         foreach (var here in crews.GroupBy(c => (c.Location, c.To < 0)))
             foreach (var c in here.OrderByDescending(c => c.Id == keepCrew ? double.MaxValue : c.Captain.Honour).Take(perIsland))
                 out_.Add(CrewDict(c, day));
+    }
+
+    void DrawUnits(Array out_, double x, double z, double range, double minutes, int perIsland)
+    {
+        long day = (long)(minutes / 1440.0);
         var units = _o.Units.Where(u => u.Officer.Status == "alive")
             .Select(u => (u, w: u.To >= 0 ? u.Location : _o.WatersOf(u, day)))
-            .Where(p => p.u.Hulls != 0 && Within(p.w, p.u.To, p.u.Depart, p.u.Arrive));
+            .Where(p => p.u.Hulls != 0 && Within(p.w, p.u.To, p.u.Depart, p.u.Arrive, x, z, range, minutes));
         foreach (var here in units.GroupBy(p => (p.w, p.u.To < 0)))
             foreach (var (u, _) in here.OrderByDescending(p => p.u.Officer.Honour).Take(perIsland))
                 out_.Add(UnitDict(u, day));
-        return out_;
     }
 
     /// <summary>The Marine units ashore today on an island near (x, z): their soldiers walk its town.</summary>
@@ -459,7 +488,7 @@ public partial class OrderBridge : RefCounted
     /// <summary>A pirate of this crew killed ashore: one fewer (the last one aboard stays).</summary>
     public void PirateKilled(int id)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var c = _o.CrewById(id);
         if (c != null && c.Members > 0)
             c.Members--;
@@ -469,7 +498,7 @@ public partial class OrderBridge : RefCounted
 
     public void SoldierKilled(int id)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var u = _o.UnitById(id);
         if (u != null && u.Crew > 0)
             u.Crew--;
@@ -478,7 +507,7 @@ public partial class OrderBridge : RefCounted
     /// <summary>An officer killed ashore: dead for good, the post is filled on the next day.</summary>
     public void OfficerKilled(int id, double minutes)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var u = _o.UnitById(id);
         if (u == null || u.Officer.Status != "alive" || u.Officer.Id == Sim.Order.PlayerId)
             return;
@@ -588,7 +617,7 @@ public partial class OrderBridge : RefCounted
     /// <summary>The player beat a crew (its captain down, its fighters beaten): it's broken, and the world hears of it.</summary>
     public void CrewBeaten(int id, double minutes, string where, bool captured)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var c = _o.CrewById(id);
         if (c == null || c.Gone)
             return;
@@ -600,7 +629,7 @@ public partial class OrderBridge : RefCounted
     /// <summary>The player beat a Marine unit's crew: its officer loses honour, the unit limps home with fewer soldiers.</summary>
     public void UnitBeaten(int id, double minutes)
     {
-        _drawLast = null;  // (the world order changed: Drawable's cache is stale)
+        _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var u = _o.UnitById(id);
         if (u == null)
             return;
@@ -625,5 +654,5 @@ public partial class OrderBridge : RefCounted
     }
     public bool SaveDone => _saving == null || _saving.IsCompleted;
     public string SaveTake() { var s = _saving?.Result ?? _o.Save(); _saving = null; return s; }
-    public bool Load(string text) { _drawLast = null; return _o.Load(text); }
+    public bool Load(string text) { _drawLast = _drawHalf = null; return _o.Load(text); }
 }

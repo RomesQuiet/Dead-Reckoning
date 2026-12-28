@@ -78,3 +78,4 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.22.1 | - | 2026-12-28 | Continue makes the people once; crew orders (0.21.0) and the new menus together in one game |
 | 0.22.2 | - | 2026-12-28 | Fewer stutters: no shaders compiled in the middle of a fight, waterfalls only where you are, crowd and autosave in smaller steps |
 | 0.22.3 | - | 2026-12-28 | Much faster towns (a third fewer things to draw), waterfalls that run from top to bottom |
+| 0.22.4 | - | 2026-12-28 | Hitches in big towns: from 37 slow frames in 35 seconds to 5 |

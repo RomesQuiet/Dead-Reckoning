@@ -276,6 +276,14 @@ static func _wear(house: Node3D, mesh: ArrayMesh) -> void:
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (its shadow is the plain box, world_gen._shadow_proxy)
 	var pieces := house.find_children("*", "GeometryInstance3D", true, false)
 	house.add_child(far)
+	var seen := MeshInstance3D.new()  # how windows and puddles mirror this house, from near too (mirrors.gd; no camera sees it)
+	seen.name = "Mirrored"
+	seen.mesh = mesh
+	seen.material_override = material()
+	seen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	seen.layers = 1 << 18  # (Mirrors.ONLY)
+	seen.visibility_range_end = 300.0
+	house.add_child(seen)
 	for g: GeometryInstance3D in pieces:  # drawn only while the whole house is near: all of it changes over at once
 		if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and not g is Label3D:
 			g.visibility_parent = g.get_path_to(far)

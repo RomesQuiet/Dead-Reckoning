@@ -13,9 +13,21 @@ var _in := "rest"
 var _tot := {}
 var _sum := {}
 var _slow := {}
+var _mir := {}
+var _came: Array = []
+var _went: Array = []
 var _now: Array = []  ## slow calls of this frame
 var _over := 3000.0
 var gc: RefCounted = load("res://src/bridge/LivingBridge.cs").new()
+
+
+## Stands first or last in the line of nodes of a frame: what comes before all of them (signals), between, and after (timers, tweens, freeing).
+class Post extends Node:
+	var owner_: SceneTree
+	var name_ := ""
+
+	func _process(_d: float) -> void:
+		owner_._phase(name_)
 
 
 func _init() -> void:
@@ -58,15 +70,34 @@ func run() -> void:
 	if where != "sea":
 		gen.terrain.stream_around(from, 999)
 		player.global_position = Vector3(from.x, gen.terrain.terrain.height(from.x, from.y) + 1.0, from.y)
+	var spans: GDScript = load("res://src/sim/spans.gd")
+	var mir: Node = null
+	for c: Node in gen.get_node("Sky").get_children():
+		if c.get_script() and c.get_script().resource_path.ends_with("mirrors.gd"):
+			mir = c
+	spans.on = true
+	node_added.connect(func(n: Node) -> void:
+		if _came.size() < 60:
+			_came.append(str(n.name).rstrip("0123456789_").left(16)))
+	node_removed.connect(func(n: Node) -> void:
+		if _went.size() < 60:
+			_went.append(str(n.name).rstrip("0123456789_").left(16)))
 	var who := OS.has_environment("WHO")
 	physics_frame.connect(func() -> void:
 		_phase("steps")
 		if who:
 			_tick(true))
 	process_frame.connect(func() -> void:
-		_phase("process")
+		_phase("signal")
 		if who:
 			_tick(false))
+	for k: Array in [[-100000, "process"], [100000, "after"]]:
+		var post := Post.new()
+		post.owner_ = self
+		post.name_ = k[1]
+		post.process_priority = k[0]
+		post.process_mode = Node.PROCESS_MODE_ALWAYS
+		root.add_child(post)
 	RenderingServer.frame_pre_draw.connect(_phase.bind("draw"))
 	RenderingServer.frame_post_draw.connect(_phase.bind("rest"))
 	if who:
@@ -110,13 +141,23 @@ func run() -> void:
 		var g: float = gc.Gc()[3]
 		var n := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 		if ms > 25.0:
-			lines.append([ms, "HITCH %5.1f s %5.0f ms | steps %.1f (%d) process %.1f draw %.1f rest %.1f | gpu %.1f | .NET stop %.1f | nodes %+d | pipelines %+d | %s" % [(Time.get_ticks_msec() - t0) / 1000.0, ms, _ph.get("steps", 0.0), Engine.get_physics_frames() - ticks, _ph.get("process", 0.0), _ph.get("draw", 0.0), _ph.get("rest", 0.0), gpu[-1],
-				g - g0[3], n - nodes, pipes() - pl, ", ".join(_now)]])
+			lines.append([ms, "HITCH %5.1f s %5.0f ms | steps %.1f (%d) signal %.1f process %.1f after %.1f draw %.1f rest %.1f | gpu %.1f | .NET stop %.1f | nodes %+d | pipelines %+d | %s" % [(Time.get_ticks_msec() - t0) / 1000.0, ms, _ph.get("steps", 0.0), Engine.get_physics_frames() - ticks, _ph.get("signal", 0.0), _ph.get("process", 0.0), _ph.get("after", 0.0), _ph.get("draw", 0.0), _ph.get("rest", 0.0), gpu[-1],
+				g - g0[3], n - nodes, pipes() - pl, ", ".join(spans.frame + _now) + " | mirror %d | came %s | went %s" % [mir._since if mir else -9, ",".join(_came.slice(0, 5)), ",".join(_went.slice(0, 4))]]])
+		if mir:
+			var k := mini(mir._since, 9)
+			var b: Array = _mir.get_or_add(k, [0, 0.0, 0.0, 0.0])
+			b[0] += 1
+			b[1] += ms
+			b[2] += float(_ph.get("draw", 0.0))
+			b[3] = maxf(b[3], float(_ph.get("draw", 0.0)))
 		for k: String in _ph:
 			_tot[k] = float(_tot.get(k, 0.0)) + _ph[k]
 		_ph.clear()
 		pl = pipes()
 		_now.clear()
+		spans.frame.clear()
+		_came.clear()
+		_went.clear()
 		g0[3] = g
 		ticks = Engine.get_physics_frames()
 		nodes = n
@@ -129,6 +170,9 @@ func run() -> void:
 		s.filter(func(a: float) -> bool: return a > 25.0).size(), s.filter(func(a: float) -> bool: return a > 50.0).size(), s.size(), cpu[cpu.size() / 2], gpu[gpu.size() / 2], gpu[int(gpu.size() * 0.95)], float(gc.Gc()[3]) - gall,
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), root.size])
 	print("PHASES a frame: ", ", ".join(_tot.keys().map(func(k: String) -> String: return "%s %.2f" % [k, _tot[k] / all.size()])), " | steps a frame %.2f" % (float(Engine.get_physics_frames() - tick0) / all.size()))
+	for k in range(-1, 10):
+		if _mir.has(k):
+			print("PHASES mirror %d: %d frames, %.1f ms, draw %.1f, worst draw %.1f" % [k, _mir[k][0], _mir[k][1] / _mir[k][0], _mir[k][2] / _mir[k][0], _mir[k][3]])
 	lines.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	for l: Array in lines.slice(0, 25):
 		print(l[1])

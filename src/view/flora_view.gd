@@ -332,6 +332,7 @@ static func _cards(buf: PackedFloat32Array, named: String, from: float) -> Multi
 	mmi.multimesh = mm
 	mmi.material_override = Impostor.material()
 	mmi.visibility_range_begin = from
+	mmi.layers = 1 | 4  # (in the mirrors: mirrors.gd IN)
 	mmi.visibility_range_begin_margin = 10.0
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mmi

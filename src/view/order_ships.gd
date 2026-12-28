@@ -5,6 +5,7 @@ extends Node3D
 ## view.per_island of those hanging round one island, view.apart metres from each other (a crowd read as nonsense). Also Marine
 ## squads walking a town on their "land" days and guards at the bases you come near. Node "Generated/OrderShips".
 
+const Spans := preload("res://src/sim/spans.gd")
 const OrderShip := preload("res://src/view/order_ship.gd")
 const SeaRoute := preload("res://src/sim/sea_route.gd")
 const Sailing := preload("res://src/sim/sailing.gd")
@@ -45,7 +46,9 @@ func _physics_process(delta: float) -> void:
 	_march_left -= delta
 	if _march_left <= 0.0:
 		_march_left = 0.2
+		var t2 := Spans.start()
 		march()
+		Spans.add("march", t2)
 	_left -= delta
 	if not _coming.is_empty():
 		add_child(_coming.pop_front())
@@ -57,11 +60,17 @@ func _physics_process(delta: float) -> void:
 	if _squads_due:  # (the step after the last ship)
 		_squads_due = false
 		if gen != null and gen.order != null and player != null and not gen.world.is_empty():
+			var t := Spans.start()
 			_squads_near(player.global_position, get_node("/root/World").clock.minutes)
+			Spans.add("squads", t)
 		return
-	_left = 1.0
 	if gen == null or gen.order == null or player == null or gen.world.is_empty():
+		_left = 1.0
 		return
+	var view: Dictionary = Order.cfg().view
+	if not gen.order.DrawableReady(player.global_position.x, player.global_position.z, float(view.sight), get_node("/root/World").clock.minutes, int(view.order_ships_max) * 6, player.pirate_crew):
+		return  # (the list is being made, a part a step)
+	_left = 1.0
 	refresh(player.global_position, true)
 
 
@@ -94,10 +103,15 @@ func refresh(at: Vector3, sliced := false) -> void:
 	var here := Vector2(at.x, at.z)
 	var wanted: Array = []
 	var me := get_tree().get_first_node_in_group("player")
-	for e: Dictionary in gen.order.Drawable(at.x, at.z, float(view.sight), now, int(view.order_ships_max) * 6, me.pirate_crew if me else -1):
+	var t0 := Spans.start()
+	var some: Array = gen.order.Drawable(at.x, at.z, float(view.sight), now, int(view.order_ships_max) * 6, me.pirate_crew if me else -1)
+	Spans.add("drawable", t0)
+	for e: Dictionary in some:
 		if float(_lost.get(_key(e), -INF)) > now or meetings.on.has(_key(e)):
 			continue
+		var t1 := Spans.start()
 		var plan := course(e, now)
+		Spans.add("course", t1)
 		if plan.is_empty():
 			continue
 		var pos: Vector2 = place(plan, now).pos

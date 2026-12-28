@@ -6,6 +6,8 @@ extends "res://src/view/island_builder.gd"
 ## far sea reaches the horizon (the world is kilometres wide now).
 
 const Customs := preload("res://src/sim/customs.gd")
+const Mirrors := preload("res://src/view/mirrors.gd")
+const Spans := preload("res://src/sim/spans.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const Save := preload("res://src/sim/save.gd")
 const Living := preload("res://src/sim/living.gd")
@@ -364,7 +366,9 @@ func _furnish(center: Vector2, all := false) -> void:
 	if all:
 		_bare.clear()
 	elif best >= 0:
+		var t := Spans.start()
 		_furnish_one(_bare[best])
+		Spans.add("furnish", t)
 		_bare.remove_at(best)
 	else:
 		_bare_wait = 15
@@ -385,6 +389,8 @@ func _set_ranges(n: Node, landmark: bool) -> void:
 		var parent := str(m.get_parent().name)
 		var indoors := parent.begins_with("Bed") or parent.begins_with("Chest") or parent.begins_with("Inside")
 		m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else LANDMARK_RANGE if landmark else DETAIL_RANGE if m.has_meta("fine") else PROP_RANGE
+		if (landmark or str(n.name).begins_with("Wall")) and not (small or indoors or m.has_meta("fine")):
+			m.layers = 1 | Mirrors.IN  # (in the picture the windows and puddles mirror)
 		if small or indoors:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
 		if m.material_override == SkyView.window_glow():  # the lamplight behind a window: not drawn by day (sky.gd _show_panes)
@@ -465,8 +471,11 @@ func stream_props(center: Vector2, budget: int) -> void:
 	while not _leaving.is_empty() and (budget >= ALL_AT_ONCE or Time.get_ticks_usec() - began < most * 0.5):
 		var n: Variant = _leaving.pop_back()
 		if is_instance_valid(n):
+			var t := Spans.start()
+			var what: String = n.name if Spans.on else &""
 			remove_child(n)
 			n.free()
+			Spans.add("gone " + what, t)
 	while _stream_cell(center, budget >= ALL_AT_ONCE, began + int(most)):
 		pass
 	# One big job a frame (2026-12-28): a house, a room and a joined house in the same frame were 14-25 ms together.
@@ -524,10 +533,14 @@ func _stream_cell(center: Vector2, at_once: bool, until: int) -> bool:
 		if _half == null:
 			if alone and Time.get_ticks_usec() - (until - int(PROPS_MS * 1000.0)) > 1000:
 				return false
+			var t0 := Spans.start()
 			_half = _make_props([p])
+			Spans.add("make " + str(p.type), t0)
 			if alone or (not at_once and Time.get_ticks_usec() > until):
 				return false
+		var t1 := Spans.start()
 		_built_cells[key].append_array(_place_props(_half, [p]))
+		Spans.add("place " + str(p.type), t1)
 		_half = null
 		_building[1] += 1
 		if alone:
@@ -842,7 +855,9 @@ func _stream_people(p: Vector3) -> void:
 		var far: float = n.global_position.distance_to(p)
 		if not with_you and far > BG_GONE:
 			if gone < 2 or _crowd_open > 5:  # (two a round: ten at once were 15 ms)
+				var t := Spans.start()
 				_despawn(row)
+				Spans.add("despawn", t)
 				gone += 1
 			continue
 		here.append(Vector2(n.global_position.x, n.global_position.z))
@@ -861,7 +876,10 @@ func _stream_people(p: Vector3) -> void:
 	if room <= 0 and (left.is_empty() or left[-1][0] < enough):
 		return
 	var way := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z).normalized() * CROWD_AHEAD if cam else Vector3.ZERO
-	for one: Array in population.Nearby(p.x + way.x, p.z + way.z, BG_NEAR, 40, CROWD_APART, here):  # [row, where they are now]
+	var t1 := Spans.start()
+	var them: Array = population.Nearby(p.x + way.x, p.z + way.z, BG_NEAR, 40, CROWD_APART, here)  # [row, where they are now]
+	Spans.add("nearby", t1)
+	for one: Array in them:
 		if _crowd_open <= 0 and not _out_of_sight(one[1], cam):
 			continue
 		if room <= 0:  # every place is taken: the stranger furthest behind you gives theirs up
@@ -1178,10 +1196,13 @@ func _process(delta: float) -> void:
 	_sea(player.global_position, delta)
 	stream_props(Vector2(player.global_position.x, player.global_position.z), 0)
 	if not _busy:
+		var t0 := Spans.start()
 		FarHouse.tick()
+		Spans.add("far house", t0)
 	if _sea_mat == null and get_parent().has_node("Water"):
 		var sea := get_parent().get_node("Water") as MeshInstance3D
 		_sea_mat = (sea.material_override if sea.material_override else sea.get_active_material(0)) as ShaderMaterial
+		sea.layers = 1 | Mirrors.IN
 	var eye := get_viewport().get_camera_3d()
 	if eye:
 		preload("res://src/view/hull_water.gd").tick(get_tree(), _sea_mat, eye.global_position)
@@ -1191,30 +1212,42 @@ func _process(delta: float) -> void:
 	if not _resting.is_empty():
 		var tired: Variant = _resting.pop_back()
 		if is_instance_valid(tired) and tired.is_inside_tree() and not tired.knocked_out and not tired.aboard and not tired.has_meta("on_ship"):
+			var t1 := Spans.start()
 			_set_active(tired, false)
+			Spans.add("asleep", t1)
 	else:
+		var t2 := Spans.start()
 		_wake_next()
+		Spans.add("wake", t2)
 	_living_left -= delta
 	if _living_left <= 0.0:
 		_living_left = LIVING_EVERY
 		live(true)
 	if not _living_steps.is_empty() and (order == null or order.DayDone):  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
+		var t3 := Spans.start()
 		_living_steps.pop_front().call()
+		Spans.add("life, %d left" % _living_steps.size() if Spans.on else "", t3)
 	# Twice a second, in four frames one after the other (all in one was a hitch of up to 14 ms in a big town).
 	_check_left -= delta
 	if _check_left <= 0.0:
 		_check_left = 0.5
 		_check_step = 0
+		var t4 := Spans.start()
 		_sync_ships(player.global_position)
+		Spans.add("ships", t4)
 		return
 	if _check_step > 2:
 		return
 	_check_step += 1
 	if _check_step == 1:
+		var t5 := Spans.start()
 		_fly_flags(player)
+		Spans.add("flags", t5)
 		return
 	if _check_step == 3:
+		var t6 := Spans.start()
 		_stream_people(player.global_position)  # (the crowd after the people with names)
+		Spans.add("crowd", t6)
 		return
 	_resting.clear()
 	_waking.clear()  # (whoever still should wake is found again below)
@@ -1951,6 +1984,7 @@ func _make_far_sea() -> void:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(p[v])
 	_far_sea = MeshInstance3D.new()
+	_far_sea.layers = 1 | Mirrors.IN
 	_far_sea.name = "FarSea"
 	_far_sea.mesh = st.commit()
 	var mat: ShaderMaterial = water.get_surface_override_material(0).duplicate()

@@ -712,6 +712,7 @@ namespace Sim
             _owed = () => FollowNow(moves, targets, minutes);
         }
         const double CellSize = 50.0;
+        const int LookedAt = 150;  // people of one square Nearby looks at
         readonly Dictionary<(int, int), List<int>> _cells = new Dictionary<(int, int), List<int>>();  // home + work spots
 
         /// <summary>The islands' people, from the seed. Ids "bg_N" (never clash with the named "gen_N").</summary>
@@ -1043,28 +1044,44 @@ namespace Sim
         {
             var found = new List<(double, Person)>();
             var seen = new HashSet<int>();
+            double reach = radius * radius * 1.0001;
             int r = (int)Math.Ceiling(radius / CellSize);
             int cx = (int)Math.Floor(x / CellSize), cz = (int)Math.Floor(z / CellSize);
+            void Look(Person p)
+            {
+                if (p.Handle != null || p.Island == "" || p.TravelTo != "")  // (a notable at sea isn't in town)
+                    return;
+                // (neither their work nor their home in reach: what they are at needn't be worked out)
+                if ((p.WorkX - x) * (p.WorkX - x) + (p.WorkZ - z) * (p.WorkZ - z) > reach && (p.HomeX - x) * (p.HomeX - x) + (p.HomeZ - z) * (p.HomeZ - z) > reach)
+                    return;
+                if (!p.Known && !p.Out)
+                    p.Doing = DoingAt(p, _hour);  // a stranger's routine: from the clock, nothing stored
+                if (p.Doing == "sleep" || !seen.Add(p.Row))
+                    return;
+                var (px, pz) = Where(p);
+                double d = Math.Sqrt((px - x) * (px - x) + (pz - z) * (pz - z));
+                if (d <= radius)
+                    found.Add((d, p));
+            }
+            string island = "";
             for (int i = cx - r; i <= cx + r; i++)
             {
                 for (int j = cz - r; j <= cz + r; j++)
                 {
                     if (!_cells.TryGetValue((i, j), out var list))
                         continue;
-                    foreach (int row in list)
-                    {
-                        var p = People[row];
-                        if (!p.Known && !p.Out)
-                            p.Doing = DoingAt(p, _hour);  // a stranger's routine: from the clock, nothing stored
-                        if (p.Handle != null || p.Doing == "sleep" || p.Island == "" || p.TravelTo != "" || !seen.Add(row))  // (a notable at sea isn't in town)
-                            continue;
-                        var (px, pz) = Where(p);
-                        double d = Math.Sqrt((px - x) * (px - x) + (pz - z) * (pz - z));
-                        if (d <= radius)
-                            found.Add((d, p));
-                    }
+                    // The middle of a big town holds tens of thousands, and forty at most are wanted, spread out: of a crowded square a
+                    // hundred and fifty are looked at, always the same ones (2026-12-28: all of them were 3 to 40 ms).
+                    int step = apart > 0.0 ? Math.Max(1, list.Count / LookedAt) : 1;
+                    for (int k = 0; k < list.Count; k += step)
+                        Look(People[list[k]]);
+                    if (step > 1 && island == "")
+                        island = People[list[0]].Island;
                 }
             }
+            if (island != "" && _islandByName.TryGetValue(island, out var here))  // ...and everybody who is somebody to you
+                foreach (var p in here.Known)
+                    Look(p);
             if (apart <= 0.0)
                 return found.OrderBy(f => f.Item1).Take(max).Select(f => f.Item2).ToList();
             var spots = taken ?? new List<(double X, double Z)>();
@@ -1077,7 +1094,10 @@ namespace Sim
                     if (chosen.Count >= max)
                         return chosen;
                     var (px, pz) = Where(p);
-                    if (spots.Any(s => (s.X - px) * (s.X - px) + (s.Z - pz) * (s.Z - pz) < gap * gap))
+                    bool near = false;
+                    for (int k = 0; k < spots.Count && !near; k++)
+                        near = (spots[k].X - px) * (spots[k].X - px) + (spots[k].Z - pz) * (spots[k].Z - pz) < gap * gap;
+                    if (near)
                         continue;
                     spots.Add((px, pz));
                     chosen.Add(p);

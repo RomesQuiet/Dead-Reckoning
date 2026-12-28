@@ -473,7 +473,16 @@ func _long_step() -> int:
 
 
 ## Twice a second: what is going on, and what to do about it.
+const Spans := preload("res://src/sim/spans.gd")
+
+
 func _think() -> void:
+	var t0 := Spans.start()
+	_think_()
+	Spans.add("think " + str(name) if Spans.on else "", t0)
+
+
+func _think_() -> void:
 	var eye := get_viewport().get_camera_3d()
 	_unseen = eye != null and not eye.is_position_in_frustum(global_position + Vector3.UP * 0.9) and not eye.is_position_in_frustum(global_position + Vector3.UP * 1.7)
 	_far = Settings.people_distance()  # (Settings "people_distance": how far people are drawn and animated)
@@ -1514,6 +1523,13 @@ func memory_clock() -> float:
 
 
 func _toward(target: Vector3) -> Vector3:
+	var t0 := Spans.start()
+	var way := _toward_(target)
+	Spans.add("way " + str(name) if Spans.on else "", t0)
+	return way
+
+
+func _toward_(target: Vector3) -> Vector3:
 	var here := Vector2(global_position.x, global_position.z)
 	var goal := Vector2(target.x, target.z)
 	var direct := Vector3(goal.x - here.x, 0.0, goal.y - here.y).normalized()

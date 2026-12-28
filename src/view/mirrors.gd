@@ -3,6 +3,12 @@ extends Node3D
 ## you, photographed in six directions by a reflection probe. Two take turns: one shows while the other, further along your
 ## way, is being photographed (a side a frame), so nothing flickers. Settings > Graphics > Light and reflections: high.
 
+## What stands in the picture is only what is on these two layers (2026-12-28): the ground, the sea, town walls, Marine buildings and far
+## trees (IN), and one plain copy of every house that no camera sees (ONLY, far_house.gd). With every chair, tree and passer-by of the
+## street in it, one side of it held the game up for 24 ms, every 14 m you walked; and the people stood in the windows like ghosts.
+const IN := 4
+const ONLY := 1 << 18
+
 const STEP := 14.0  ## metres you go before a new picture
 const HOURS := 0.4  ## ...or this much of the day passes
 const READY := 14  ## frames until a new picture is complete
@@ -26,6 +32,7 @@ func _ready() -> void:
 		p.blend_distance = 30.0
 		p.mesh_lod_threshold = 8.0
 		p.enable_shadows = false
+		p.cull_mask = IN | ONLY
 		p.intensity = 0.0
 		p.visible = false
 		p.top_level = true
@@ -41,6 +48,8 @@ func _process(delta: float) -> void:
 			p.visible = false
 		_at = Vector3.INF
 		return
+	if cam.cull_mask & ONLY:
+		cam.cull_mask &= ~ONLY
 	if _since >= 0:
 		_since += 1
 		if _since > READY:  # the new one is complete: over to it
@@ -48,7 +57,7 @@ func _process(delta: float) -> void:
 			_probes[1 - _shows].intensity = t
 			_probes[_shows].intensity = 1.0 - t
 			if t >= 1.0:
-				_probes[_shows].visible = false
+				_probes[_shows].intensity = 0.0  # (not hidden: switched on again it cost 20 ms)
 				_shows = 1 - _shows
 				_since = -1
 		return
@@ -73,4 +82,5 @@ func _process(delta: float) -> void:
 	next.global_position = here + Vector3.UP * 0.4  # (moving it takes the picture anew)
 	next.intensity = 0.0
 	next.visible = true
+	_probes[_shows].visible = true
 	_since = 0

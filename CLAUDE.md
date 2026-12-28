@@ -497,3 +497,8 @@ These .md files are the project's memory across sessions and devices. At the end
 - **HUD:** eight panels, each asked 20 times a second and painted only when its values changed; a new value shown must be in its panel's list.
 - **Waterfalls** (replaces the older notes on `_pour`, FallRocks, the pool box and the veil): `terrain_view._run_sheet` lays one sheet of water on the river's own course, near and far (`fall_run.gdshader`); the particles are only drops that tear off it.
 - **Before any graphics run look for an open Godot in a separate step, each time:** two games on one card freeze both for two seconds at a time.
+
+## Hitches (0.22.4-alpha, 2026-12-28)
+- `src/sim/spans.gd` = the stopwatch inside the bigger jobs (`var t := Spans.start()` ... `Spans.add("name", t)`; off in the game): a new job that may take over 1 ms gets one. `tests/probe_smooth.gd` prints them beside every slow frame, with what came into the world and what left.
+- **Mirrors** (`mirrors.gd`): the reflection picture holds only layer `Mirrors.IN` (ground, water, town walls, Marine buildings, far trees) and `Mirrors.ONLY` (one plain copy of each house, "Mirrored", no camera sees it). New big things that windows should mirror need `layers = 1 | Mirrors.IN`. Cost alone: `tests/probe_mirror.gd`.
+- `Population.Nearby` looks at 150 people of each 50 m square (always the same) and at everybody who knows you; `order.DrawableReady` makes the ship list a part a step.

@@ -5,6 +5,7 @@ extends Node3D
 ## - Chunks: CHUNK x CHUNK metres, mesh + collision (world layer 1), built nearest-first around the player
 ##   (BUILDS_PER_FRAME at most), freed when far. Sea-only chunks are remembered as empty.
 
+const Spans := preload("res://src/sim/spans.gd")
 const Terrain := preload("res://src/sim/terrain.gd")
 const Flora := preload("res://src/sim/flora.gd")
 const FloraView := preload("res://src/view/flora_view.gd")
@@ -206,7 +207,9 @@ func _near_falls(at: Vector3, spray_range: float, pour_range: float) -> void:
 					old.queue_free()
 			f.pour = null
 	if not next.is_empty():
+		var t0 := Spans.start()
 		next.run = _run_sheet(next)
+		Spans.add("fall", t0)
 		(next.sheet as MeshInstance3D).mesh = next.run
 		(next.sheet as MeshInstance3D).material_override = _run_mat
 
@@ -517,6 +520,7 @@ func _water_view(i: int) -> void:
 		mi.name = "River_%d_%d" % [i, ri]
 		mi.mesh = st
 		mi.material_override = _river_material()
+		mi.layers = 1 | 4
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 3000.0
 		add_child(mi)
@@ -536,6 +540,7 @@ func _water_view(i: int) -> void:
 		mi.name = "Lake_%d_%d" % [i, li]
 		mi.mesh = _lake_surface(float(lake.r) * 1.05)
 		mi.material_override = _river_material()
+		mi.layers = 1 | 4
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 4000.0
 		add_child(mi)
@@ -690,7 +695,9 @@ func _process(_delta: float) -> void:
 	if player == null or terrain == null:
 		return
 	var here := Vector2(player.global_position.x, player.global_position.z)
+	var t1 := Spans.start()
 	_chunk_step(here)
+	Spans.add("ground", t1)
 	if player.get("_boat") == null:  # (aboard, the deck carries you)
 		stand_on(here)
 	if _arrival_left > 0.0:
@@ -819,7 +826,9 @@ func _ring_step(center: Vector2) -> bool:
 			WorkerThreadPool.wait_for_task_completion(t[0])
 			_ring_tasks.erase(t)
 			_ring_busy.erase(Vector3i(t[1].r, t[1].key.x, t[1].key.y))
+			var t0 := Spans.start()
 			_place_tile(t[1])
+			Spans.add("tile", t0)
 			return true  # (one a frame: three at once were a hitch)
 	while _ring_tasks.size() < RING_WORKERS:
 		var pick := _ring_pick(center)
@@ -1005,6 +1014,7 @@ func _place_tile(job: Dictionary) -> void:
 	mi.name = "%s_%d_%d" % [ring.name, key.x, key.y]
 	mi.mesh = _mesh_from(job.arrays)
 	mi.material_override = _coarse
+	mi.layers = 1 | 4  # (in the mirrors: mirrors.gd IN)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.position = Vector3(job.origin.x, 0.0, job.origin.y)
@@ -1082,6 +1092,7 @@ func _chunk_place(job: Dictionary) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	body.add_child(mi)
+	mi.layers = 1 | 4  # (in the mirrors: mirrors.gd IN)
 	# A height field with the very triangles you see (2026-12-26): 0.5 ms. Made from the mesh it took 20 ms a chunk, each
 	# time you walked 64 m, reading the triangles back from the graphics card on top of that. (Test: test_hitboxes.)
 	var col := CollisionShape3D.new()
@@ -1183,6 +1194,7 @@ func _far_place(job: Dictionary) -> void:
 	mi.name = "Far_%s" % str(isl.name).replace(" ", "_")
 	mi.mesh = _mesh_from(job.arrays)
 	mi.material_override = _coarse
+	mi.layers = 1 | 4  # (in the mirrors: mirrors.gd IN)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.position = Vector3(job.origin.x, 0.0, job.origin.y)
