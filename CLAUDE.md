@@ -424,3 +424,4 @@ These .md files are the project's memory across sessions and devices. At the end
 - `sky.gd`: `strike(where, bolt)` = lightning (global uniform `lightning`, one lamp without shadows, a ribbon bolt; the thunder comes at 340 m a second), `rainbow` (wet, sun out and low), mist in the morning and after rain (height fog at the ground under the camera), dark storm skies (`gloom`), wet things dry slowly. Snow = the same `rain.gdshader` on places with `"snow": true`.
 - Bad weather brings wind: `World.front` (set by sky.gd) -> `World._blown`.
 - Pictures: `tests/probe_weather.gd`; films: `probe_player.gd -- wland`, `wsea`, `wsnow`.
+- **After every merge into another folder: `dotnet build GameSim.csproj` THERE, then `tests/test_built.gd` there** (2026-12-28: the game folder ran an old build with new shaders: water on the hill, stripes on the sand). The far sea follows the camera exactly and lies under the near sea's rim (a gap = white dashes 190 m out).

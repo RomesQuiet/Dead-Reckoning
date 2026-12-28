@@ -1726,7 +1726,7 @@ func _follow(p: Vector3) -> void:
 	if _far_sea:
 		var eye := get_viewport().get_camera_3d()  # (round the camera, as the near sea is: round you, a gap opened between them)
 		var at := eye.global_position if eye else p
-		_far_sea.global_position = Vector3(snappedf(at.x, 4.0), -0.4, snappedf(at.z, 4.0))
+		_far_sea.global_position = Vector3(at.x, -0.44, at.z)  # (exactly round the camera: in steps of 4 m it left a gap to the near sea, a row of white dashes; a hair lower: it lies under the near sea's rim)
 	var wall := get_node_or_null("StormWall") as Node3D
 	if wall:
 		wall.visible = Vector2(p.x, p.z).length() > 48000.0  # from far inside it only showed as odd pale panels in the fog
@@ -1849,7 +1849,7 @@ func _make_far_sea() -> void:
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water == null:
 		return
-	var inner := 190.0
+	var inner := 182.0  # (under the rim of the near sea, sea_mesh.gd RADIUS 190)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segments := 64
