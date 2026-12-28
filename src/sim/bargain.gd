@@ -4,8 +4,10 @@ extends RefCounted
 
 const YES := "\\b(yes|yeah|yep|aye|ok|okay|fine|deal|agreed|al+right|all right|sure|done|very well|i accept|accepted|i('ll| will|ll) pay|i('ll| will|ll) take it|here you (go|are)|here's (the|your)|take (it|the (coins|money))|let's do it|let's go|sounds good|you're on|you have a deal|why not|of course|gladly)\\b"
 const WONT_PAY := "(\\b(won't|wont|will not|not going to|not gonna|never|can't|cannot|cant|don't want to|dont want to|refuse to|shouldn't) (\\w+ ){0,3}(pay|spend|afford|give you)\\b|\\bfor (free|nothing)\\b|\\b(no|without|have no|haven't any|don't have (any|the|that)?) ?(\\w+ )?(money|coins?|payment)\\b|\\btoo (much|expensive|dear)\\b)"
+## "I don't want you to come", "don't give me any food": the opposite of asking.
+const NOT_THAT := "(?<!if you )\\b(don't|do not|didn't|never|no need|needn't|not|won't|stop)\\b.{0,24}\\b(come|join|follow|bring|give|get|fetch|buy|lend|borrow|bet|sail)"
 const PROOF := "\\b(prove|proof|show you|greatness|famous|legend(ary)?|greatest|strongest|bravest|best (captain|fighter|sailor|pirate)|worthy|you know who i am|trust me|you won't regret|my (name|word|deeds|strength|skill))\\b"
-const DROP := "(^\\s*no\\b|\\b(never ?mind|forget (it|about it)|no thanks|no thank you|not interested|no deal|changed my mind)\\b)"
+const DROP := "(^\\s*no\\b|\\b(never ?mind|forget (it|about it)|no thanks|no thank you|not interested|no deal|changed my mind|(just |only )?(joking|kidding)|just a joke)\\b)"
 const CREW := "\\b(sail with (me|us)|join (my|our) (crew|ship|boat)|(be|become|part of|on|in|into) (my|our) crew|sign on|come aboard|work (on|aboard) (my|our) (ship|boat)|be (my|our) (sailor|navigator|mate|first mate|deckhand|gunner)|need a (crew|sailor|navigator|hand|deckhand))\\b"
 const CONFESS := "\\bi\\s*(just|have|'ve|ve|did|also|really|actually|already)?\\s*(just |also )?(stole|stolen|steal|robbed|rob|looted|burgled|broke into|emptied|took|taken|lifted|nicked)\\b.*\\b(you|your|yours|chest|money|coins|savings|purse|house|home|him|her|his|them|their|it)\\b"
 const ABOUT_ME := "\\bi\\s*('?m| am| was)\\s+(just\\s+|only\\s+|also\\s+)?(a|an|the|your)\\b"
@@ -30,9 +32,9 @@ const ORDERS := [
 	["fetch", "((bring|fetch|get) (?!me\\b).{2,30} (to me|over here|here))\\b"],
 	["give", "(give|hand)( me| over)+ (all |half |some )?(of )?(your|the) (money|coins|purse|gold|cash|valuables|savings)\\b"],
 	["distract", "(distract\\b|keep .{1,30} (busy|talking|occupied|distracted)|(go )?(and )?(talk|speak|chat) (to|with) .{2,40}\\b(so|while|until)\\b)"],
-	["follow", "(come (with|along( with)?) me|follow me|join me)\\b"],
+	["follow", "(come (with|along( with)?) me|follow me|join me|(guard|protect|defend) me|be my bodyguard)\\b"],
 	["other", "((go )?.{0,24}(and )?(buy|fetch|get) me (a|an|some|the|my)\\b)"],
-	["other", "((go )?(and )?(follow|trail) (that|him|her|them|this)\\b)"],
+	["trail", "((go )?(and )?(follow|trail|spy on|watch|shadow|keep an eye on) (that|him|her|them|this|the)\\b)"],
 	["apologise", "((go )?(and )?(say (you|i|i'm|that i'm)? ?(am )?sorry to|apologi[sz]e to|tell (him|her|them|that \\w+) (that )?i('m| am) sorry))"],
 	["tell", "((go )?(and )?tell (?!(me|us|you|a|the truth|everyone|everybody|your)\\b).{2,24}\\b.{3,})"],
 	["praise", "(tell (everyone|everybody|people|them all).{0,12}(i('m| am)|about me))"],
@@ -81,6 +83,8 @@ static func argues(text: String) -> String:
 static func read(text: String) -> Dictionary:
 	text = text.replace("’", "'")
 	var out := {"wont_pay": says(text, WONT_PAY), "proof": says(text, PROOF), "crew": says(text, CREW), "confess": says(text, CONFESS), "about_me": says(text, ABOUT_ME), "number": number(text)}
+	if says(text, NOT_THAT):
+		out.crew = false
 	out.yes = says(text, YES) and not out.wont_pay and not says(text, "\\b(not|isn't|no|don't|won't|never)\\s+(a\\s+)?(\\w+\\s+)?(ok|okay|fine|deal|agreed|pay|sure)\\b")
 	out.drop = says(text, DROP) and not out.wont_pay and not out.proof and out.number == 0
 	return out
@@ -110,6 +114,8 @@ const ABOUT_WORK := "\\b(work|jobs?|tasks?|errands?|hire|earn|coins?|money|pay|h
 
 ## The AI says your line was this choice: could it be? ("What do you do all day?" was taken for "Got any work for me?", 2026-12-27.)
 static func could_be(text: String, choice: String) -> bool:
+	if choice.contains("passing through"):
+		return says(text, "\\b(pass(ing)?|just (looking|visiting|travell?ing)|on my way)\\b")  # ("I'm lost" is not that)
 	return not choice.contains("work for me") or says(text, ABOUT_WORK)
 
 

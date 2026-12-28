@@ -1142,6 +1142,8 @@
 	"act_loan": ["{n} coins, for two days. Don't make me come looking.", "Here's {n}. I want it back the day after tomorrow."],
 	"act_no_loan": ["Lend you money? I don't know you well enough.", "I'd rather keep my coins and your friendship.", "Ask me when we know each other better."],
 	"act_paid": ["Paid in full. I knew you were good for it.", "All of it! I'd lend to you again."],
+	"act_sure": ["If it makes you happy.", "Alright, why not.", "That? Easily done.", "Fine, fine."],
+	"act_shrug": ["Hm. I couldn't say.", "That's beyond me, I'm afraid.", "Ask me something easier.", "I'd rather not talk about that."],
 	"act_sent_off": ["Fine. I was going anyway.", "Suit yourself. Good day.", "Alright, alright. I'm gone."],
 	"act_how_pirate": ["Then hoist a flag of your own and see who follows. Or call out to a pirate ship at sea, if you dare.", "You need no papers for that. Your own flag on your own mast, or a crew at sea that takes you in."],
 	"act_how_marine": ["Ask any Marine. They only take people with a good name, mind.", "Go to the Marines and say so. If they've heard good things of you, you're in."],

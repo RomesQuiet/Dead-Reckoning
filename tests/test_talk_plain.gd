@@ -28,8 +28,9 @@ func run() -> void:
 
 	# a deal, called off; never paid twice
 	r = Deeds.ask(rook, "follow", null, 500.0)
-	check(r.ok and rook.following and player.coins == 500, "hired")
-	check(not Deeds.ask(rook, "follow", null, 300.0).ok and player.coins == 500, "with you already: no second payment")
+	var left: int = player.coins
+	check(r.ok and rook.following and left > 500 and left < 1000, "hired, and an honest man takes only what it is worth (%d of 500)" % (1000 - left))
+	check(not Deeds.ask(rook, "follow", null, 300.0).ok and player.coins == left, "with you already: no second payment")
 	Acts.plain(rook, "wait no, cancel that")
 	check(not rook.following and player.coins == 1000, "called off, the coins come back")
 
@@ -95,6 +96,28 @@ func run() -> void:
 		heard = heard or tess.memory.has("insulted")
 	check(heard, "she hears it, and knows it came from you")
 
+	check(NpcTalk.bad_reply("Give me my food, \"nobody\", 0", "x", []) and not NpcTalk.bad_reply("They call him \"Barrel\", and he is 40.", "x", []), "no computer forms, wherever they stand")
+
+	# on somebody's heels
+	rook.memory.entries.clear()
+	rook.memory.remember("helped_me", "player", 60.0)
+	check(Deeds.ask(rook, "trail", tess, 0.0).ok and rook.has_meta("trails"), "he goes after her")
+	tess.set_physics_process(false)
+	tess.global_position = rook.global_position + Vector3(14, 0, 0)
+	var far: float = rook.global_position.distance_to(tess.global_position)
+	await wait(240)
+	check(rook.global_position.distance_to(tess.global_position) < far - 3.0 and rook.global_position.distance_to(tess.global_position) > 3.0, "and keeps some way behind (%.1f -> %.1f m)" % [far, rook.global_position.distance_to(tess.global_position)])
+	rook.get_meta("trails").until = 0.0
+	player.global_position = rook.global_position + Vector3(1.5, 0.3, 0)
+	await wait(60)
+	check(not rook.has_meta("trails") and rook._bubble.text.contains("Tess"), "then he tells you what he saw: \"%s\"" % rook._bubble.text)
+	tess.set_physics_process(true)
+	check(NpcTalk.honest("Come on, let's go to the wreck. It's quiet there. Want to?") == "It's quiet there." and NpcTalk.honest("I'll give you a net.") == "" and NpcTalk.honest("Why do you ask?") == "Why do you ask?" and NpcTalk.honest("I'll tell the watch if you do that.") != "" and NpcTalk.honest("I can't give you that.") != "", "no empty offers, no questions back")
+
+	rook.following = true
+	check(Acts.plain(rook, "stop following me").has("line") and not rook.following, "told to stop, he stops")
+	check(Acts.plain(rook, "don't give me any food").is_empty() and not Bargain.read("I don't want you to join my crew").crew and Bargain.orders("guard me") == "follow", "no is not yes")
+
 	# prices for small things, haggling
 	rook.traits.merge({"kindness": 0.5, "greed": 0.5}, true)
 	rook.memory.entries.clear()
@@ -120,6 +143,6 @@ func run() -> void:
 	check(NpcTalk.fresh("By the harbour light, no.", [], ["by the harbour light"]) == "By the harbour light, no." and NpcTalk.fresh("Hm.", ["Hm."], []) == "Hm.", "the first time is fine, and something is always said")
 	for q: Array in [["do you need help with anything?", 0], ["give me a quest", 0], ["help me rob him", -1], ["please help me", -1]]:
 		check(int(Bargain.picks(q[0], [{"text": "Anything I can help with?"}], {}).get("choice", -1)) == q[1], "\"%s\"" % q[0])
-	for o: Array in [["turn around", "show"], ["jump", "show"], ["follow that man", "other"], ["tell everyone I'm a hero", "praise"], ["tell me a secret", ""], ["tell the truth", ""], ["follow me", "follow"], ["100 coins if you dance", "show"], ["I'll give you 50 to go home", "go"], ["300 coins if you come with me", "follow"], ["go to the dock and buy me a rope", "other"], ["kill him for 5 coins", "kill"], ["join us for dinner?", ""], ["can you kill a shark?", ""], ["I'll pay you 500 to say sorry to him", "apologise"], ["say sorry to her", "apologise"], ["tell him I said hi", "tell"]]:
+	for o: Array in [["turn around", "show"], ["jump", "show"], ["follow that man", "trail"], ["keep an eye on her", "trail"], ["tell everyone I'm a hero", "praise"], ["tell me a secret", ""], ["tell the truth", ""], ["follow me", "follow"], ["100 coins if you dance", "show"], ["I'll give you 50 to go home", "go"], ["300 coins if you come with me", "follow"], ["go to the dock and buy me a rope", "other"], ["kill him for 5 coins", "kill"], ["join us for dinner?", ""], ["can you kill a shark?", ""], ["I'll pay you 500 to say sorry to him", "apologise"], ["say sorry to her", "apologise"], ["tell him I said hi", "tell"]]:
 		check(Bargain.orders(o[0]) == o[1], "told \"%s\" = %s (%s)" % [o[0], o[1], Bargain.orders(o[0])])
 	check(NpcTalk.parse_quest(JSON.stringify({"hours": 24, "no_kill": true, "unseen": true, "line": "{\"no_kill\": true, \"unseen\": true}"})).is_empty() and not NpcTalk.parse_quest(JSON.stringify({"hours": 24, "no_kill": true, "unseen": true, "line": "Get my coins back, and don't be seen."})).is_empty(), "nobody speaks in computer forms")

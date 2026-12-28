@@ -2175,6 +2175,9 @@ func _deed_tick() -> void:
 	if int(lent.get("lent", 0)) > 0 and float(world.clock.minutes) > float(lent.get("due", INF)):  # you never paid them back
 		lent.due = INF
 		memory.remember("never_paid_me_back", "player", -15.0)
+	if has_meta("trails"):
+		Deeds.trailing(self)
+		return
 	if has_meta("distracts"):
 		Deeds.distracting(self)
 		return

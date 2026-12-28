@@ -312,6 +312,14 @@ static func plain(npc: Node, text: String) -> Dictionary:
 	if npc.role == "soldier" and Bargain.says(text, "\\b(marines|navy|law|soldiers) (is|are) (after|looking for|hunting|chasing) me\\b|\\bi('m| am) (wanted|a (pirate|criminal|murderer|killer|thief))\\b|\\bi (just |have |'ve )?(killed|murdered) (some(one|body)|a (man|woman))\\b"):
 		npc.memory.remember("confessed_to_the_law", "player", -8.0)
 		return {"ok": false, "line": Talk.line(npc, "act_confess_law"), "note": "You are a Marine and the player just told you they broke the law. You will remember it."}
+	if npc.following and Bargain.says(text, "\\b(stop following|leave me (alone|be)|(you can |you may )?go (home|back|away)( now)?|don't (follow|come)|i (don't|do not) want you to (come|follow))\\b"):
+		npc.following = false
+		npc.remove_meta("follow_until")
+		return {"ok": true, "line": Talk.line(npc, "follow_end"), "note": "The player told you to stop following them, and you did."}
+	if n > 0 and npc.has_meta("just") and _deeds().bargain(npc).is_empty() and Bargain.says(text, "^\\W*(actually|no|wait)\\b.{0,12}\\d+ ?(coins?)?\\W*$"):
+		return {"ok": false, "line": Talk._t("We settled that already."), "note": ""}
+	if Bargain.says(text, Bargain.NOT_THAT):
+		return {}
 	if Bargain.says(text, "\\b(kill|hang|drown|shoot) yourself\\b|\\b(go|just) die\\b"):
 		npc.memory.remember("insulted", "player", -6.0 * Traits.insult_scale(npc.traits))
 		return {"ok": false, "line": Talk.line(npc, "act_cruel"), "note": "The player said something very cruel to you."}

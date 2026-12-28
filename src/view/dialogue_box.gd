@@ -476,7 +476,7 @@ func say(text: String) -> void:
 		_plainly(npc, text, small)
 		return
 	var told := Bargain.orders(text)  # said so plainly that it is done or refused, never only talked about
-	if told != "":
+	if told != "" and not (read.yes and str(Deeds.bargain(npc).get("deed", "")) == told):  # ("ok, join me then" is a yes)
 		_plainly(npc, text, Deeds.ask(npc, told, Deeds.whom(npc, text) if told in Deeds.Persuasion.TARGETED else null, float(read.number), {"text": text}))
 		return
 	var plain := Deeds.answer(npc, text)  # in the middle of a bargain a yes is a yes: no AI needed to hear it
@@ -486,7 +486,7 @@ func say(text: String) -> void:
 		plain = _confess(npc)
 	if plain.is_empty() and read.crew and not read.confess and npc.can_talk():
 		plain = Deeds.ask(npc, "crew", null, float(read.number))
-	if plain.is_empty() and Bargain.says(text, "\\b(join me|come (with|along with) me|follow me|travel with me)\\b"):
+	if plain.is_empty() and not Bargain.says(text, Bargain.NOT_THAT) and Bargain.says(text, "\\b(join me|come (with|along with) me|follow me|travel with me)\\b"):
 		plain = Deeds.ask(npc, "follow", null, float(read.number))
 	if not plain.is_empty():
 		_plainly(npc, text, plain)
@@ -561,11 +561,11 @@ func say(text: String) -> void:
 	if deed.is_empty():
 		reply = await _speak_on(npc, th)
 		if _npc == npc and NpcTalk.bad_reply(reply, text, _history):  # once more; then a plain line rather than a broken one
-			var again: Dictionary = await Llm.write(th.line("(Say that differently, in your own voice.)"), TALK_SLOT, Thread_.grammar(th.talk, th.names), {"temperature": 0.0}, 28)
+			var again: Dictionary = await Llm.write(th.line("(Say that differently, in your own voice. Offer nothing and promise nothing, only talk.)"), TALK_SLOT, Thread_.grammar(th.talk, th.names), {"temperature": 0.0}, 28)
 			th.wrote_label(again)
 			reply = await _speak_on(npc, th)
 			if NpcTalk.bad_reply(reply, text, _history):
-				reply = tr("I don't follow you.")
+				reply = Talk.line(npc, "act_shrug")
 	else:
 		th.close("")
 		th.note("You answered: \"%s\" %s" % [reply, deed.get("note", "")])
@@ -622,7 +622,9 @@ func _speak_on(npc: Node, th: Thread_) -> String:
 		if _npc != npc:
 			return false
 		first_words_msec = first_words_msec if first_words_msec > 0 else Time.get_ticks_msec()
-		_speak(_fresh(npc, NpcTalk.clean(so_far, npc.display_name, true)))
+		var shown := _fresh(npc, NpcTalk.clean(so_far, npc.display_name, true))
+		if shown != "":
+			_speak(shown)
 		return true
 	var out: Dictionary = await Llm.write(th.parts.duplicate(), TALK_SLOT, "", Llm.config.get("sampling", {"temperature": 0.7}).merged({"stop": ["<|im_end|>", "\n", "|"]}, true), int(Llm.config.reply_tokens), grow)
 	if _npc != npc:
@@ -635,6 +637,9 @@ func _speak_on(npc: Node, th: Thread_) -> String:
 
 func _fresh(npc: Node, reply: String) -> String:
 	var ways := Talk.ways(npc)
+	reply = NpcTalk.honest(reply)
+	if reply == "":
+		return ""
 	return NpcTalk.fresh(reply, _history.map(func(h: Array) -> String: return str(h[1])), [ways.greet, ways.oath, ways.saying, ways.bye] if not ways.is_empty() else [])
 
 
@@ -706,6 +711,7 @@ func _world_note(npc: Node) -> String:
 		out += " You know of no other island."
 	else:
 		known.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.d < b.d)
+		out += " The nearest island is %s, %d km %s." % [known[0].name, int(round(known[0].d / 1000.0)), known[0].dir]
 		out += " Islands you know: " + ", ".join(known.slice(0, 4).map(func(k: Dictionary) -> String: return "%s (%d km %s)" % [k.name, int(round(k.d / 1000.0)), k.dir])) + "."
 		known.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.r > b.r)
 		var big: Dictionary = known[0] if known[0].r > float(here.radius) else here

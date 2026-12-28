@@ -15,9 +15,9 @@ const NAMES := {"crew": "Sail with me: join my crew.", "follow": "Come with me f
 	"steal": "Steal something for me.", "threaten": "Frighten someone for me.", "apologise": "Tell someone I'm sorry.", "sail": "Sail my cargo and sell it.",
 	"praise": "Speak well of me to someone.", "fetch": "Bring someone to me.", "betray": "Leave the side you serve.",
 	"wait": "Wait here.", "go": "Go somewhere.", "show": "Dance, sing, kneel...", "give": "Give me half your money.", "forgive": "Forget what I did to you.", "reconcile": "Make peace with someone.",
-	"shun": "Have nothing more to do with someone.", "distract": "Keep someone busy talking.", "look_away": "Look the other way for an hour.", "tell": "Take a message to someone."}
+	"shun": "Have nothing more to do with someone.", "distract": "Keep someone busy talking.", "look_away": "Look the other way for an hour.", "tell": "Take a message to someone.", "trail": "Follow someone and tell me where they go."}
 ## The menu's pages (one list of twenty is no list).
-const PAGES := [["Come with me, or go...", ["follow", "crew", "wait", "go", "betray"]], ["About somebody here...", ["fetch", "praise", "apologise", "distract", "reconcile", "shun"]],
+const PAGES := [["Come with me, or go...", ["follow", "crew", "wait", "go", "betray"]], ["About somebody here...", ["fetch", "praise", "apologise", "distract", "trail", "reconcile", "shun"]],
 	["Something rough...", ["attack", "threaten", "steal", "rob", "kill"]], ["For me...", ["give", "sail", "forgive", "look_away", "show"]]]
 const SHOWS := {"dance": ["dance_simple", "dance_1"], "sing": ["singing"], "kneel": ["kneel"], "pray": ["pray"], "clap": ["clapping"], "laugh": ["laugh"], "salute": ["salute"], "sit": ["sit_ground_idle"], "jump": [], "turn": []}
 const WAY_NAMES := {"reason": "Give them a good reason.", "flatter": "Tell them nobody else could do it.", "friend": "Ask it as a friend.", "pity": "Plead with them.", "frighten": "Frighten them.", "lie": "Tell them a lie."}
@@ -72,6 +72,10 @@ static func undo(npc: Node) -> Dictionary:
 		npc.following = false
 		npc.remove_meta("follow_until")
 	elif j.deed in ["wait", "go"]:
+		npc.remove_meta("outing")
+		npc._update_routine()
+	elif j.deed == "trail":
+		npc.remove_meta("trails")
 		npc.remove_meta("outing")
 		npc._update_routine()
 	elif j.deed == "look_away":
@@ -181,6 +185,10 @@ static func ask(npc: Node, deed: String, target: Node, offer: float, with := {})
 	var who: String = target.display_name if target else ""
 	if verdict.ok and deed == "sail" and boat_with_cargo(player) == null:
 		return {"ok": false, "line": Talk._t("Bring your boat here with something in the hold, then we'll talk."), "note": "You would do it, but the player's boat with cargo is not here."}
+	if verdict.ok and offer > 0.0 and not same and Traits.of(npc.traits, "honesty") >= 0.45:  # (you offered far too much: an honest one says what it is worth)
+		var fair := int(Persuasion.judge(npc.traits, facts(npc, deed, target, 0.0)).price)
+		if fair > 0:
+			offer = minf(offer, fair)
 	if verdict.ok:
 		player.coins -= offer
 		npc.coins += offer
@@ -188,6 +196,11 @@ static func ask(npc: Node, deed: String, target: Node, offer: float, with := {})
 		swayed(npc).moved.erase(_key(deed, target))
 		if deed == "crew" and npc.faction != "":
 			start(npc, "betray", null)
+		if offer <= 0.0 and Persuasion.DEEDS[deed].get("small", false):  # (a small thing for nothing is a small thing)
+			npc.memory.remember("hired_me", "player", 0.5)
+			start(npc, deed, target, with)
+			npc.set_meta("just", {"deed": deed, "coins": 0, "until": float(npc.get_node("/root/World").clock.minutes) + 30.0})
+			return {"ok": true, "line": Talk.line(npc, "act_sure"), "note": "You agreed to %s, for nothing." % _verb(deed)}
 		npc.memory.remember("hired_me", "player", 4.0 + minf(offer / 500.0, 6.0))
 		start(npc, deed, target, with)
 		npc.set_meta("just", {"deed": deed, "coins": int(offer), "until": float(npc.get_node("/root/World").clock.minutes) + 30.0})
@@ -302,7 +315,7 @@ static func _verb(deed: String) -> String:
 	return {"follow": "come along with the player", "crew": "join the player's crew", "attack": "beat up", "rob": "rob", "kill": "kill", "steal": "steal from",
 		"threaten": "frighten", "apologise": "take the player's apology to", "sail": "sail the player's cargo off and sell it",
 		"praise": "speak well of the player to", "fetch": "bring to the player", "betray": "leave the side you serve", "wait": "wait here", "go": "go where the player says", "show": "do as the player asks", "give": "give the player half your money", "forgive": "forget what the player did to you",
-		"reconcile": "make peace with", "shun": "turn your back on", "distract": "keep talking", "look_away": "look the other way", "tell": "take the player's words to"}[deed]
+		"reconcile": "make peace with", "shun": "turn your back on", "distract": "keep talking", "look_away": "look the other way", "tell": "take the player's words to", "trail": "follow and watch"}[deed]
 
 
 ## Sets them going. The target sees them coming: the brave fight back, the rest run.
@@ -373,6 +386,10 @@ static func start(npc: Node, deed: String, target: Node, with := {}) -> void:
 			if n != npc and n.faction == was and was != "":
 				n.memory.remember("deserted", npc.id, -20.0)
 		npc.say_line(Talk.line(npc, "deed_betray"), 5.0)
+		return
+	if deed == "trail":
+		npc.following = false
+		npc.set_meta("trails", {"who": target, "until": now + 60.0, "saw": [], "from": target.global_position})
 		return
 	if deed == "tell":
 		npc.set_meta("words", _words(str(with.get("text", ""))))
@@ -688,6 +705,42 @@ static func _other(npc: Node, text: String) -> Dictionary:
 			f.store_line(text.left(300))
 	npc.get_node("/root/SaveGame").say(Talk._t("Nobody in this world can do that yet."))
 	return {"ok": false, "line": Talk.line(npc, "deed_other"), "note": "You don't know how to do what the player asked, and said so."}
+
+
+## (character._deed_tick) on somebody's heels, some way behind; after an hour they come and tell you what they saw: only that (information rule).
+static func trailing(npc: Node3D) -> void:
+	var t: Dictionary = npc.get_meta("trails")
+	var who: Variant = t.who
+	var now: float = npc.get_node("/root/World").clock.minutes
+	var me := npc.get_tree().get_first_node_in_group("player") as Node3D
+	var gen := npc.get_tree().get_first_node_in_group("world_gen")
+	if is_instance_valid(who) and not t.has("done"):
+		var gap: float = npc.global_position.distance_to(who.global_position)
+		if gap > 9.0:
+			_outing(npc, who.global_position, 5.0)
+		elif npc.has_meta("outing") and gap < 7.0:
+			npc.remove_meta("outing")
+			npc._update_routine()
+			_outing(npc, npc.global_position, 5.0)
+		for o: Node3D in people_near(who):
+			if o != npc and o.global_position.distance_to(who.global_position) < 2.5 and o._bubble.visible and not o.display_name in t.saw:
+				t.saw.append(o.display_name)
+	if not t.has("done") and (now > float(t.until) or not is_instance_valid(who) or who.knocked_out):
+		t.done = true
+		npc.remove_meta("outing")
+		npc.following = true
+	if t.has("done") and me and me.global_position.distance_to(npc.global_position) < 4.0:
+		npc.remove_meta("trails")
+		npc.following = false
+		if not is_instance_valid(who) or who.dead:
+			npc.say_line(Talk._t("I lost them. Gone, just like that."), 7.0)
+			return
+		var out := Talk._t("%s went %d metres in all that time") % [who.display_name, int(who.global_position.distance_to(t.from))] if who.global_position.distance_to(t.from) > 8.0 else Talk._t("%s hardly moved") % who.display_name
+		var where: String = gen.street_at(who.global_position) if gen and gen.has_method("street_at") else ""
+		out += (Talk._t(", and is on %s now") % where) if where != "" else ""
+		out += ". " + (Talk._t("Stood talking with %s.") % ", ".join(t.saw.slice(0, 2)) if not t.saw.is_empty() else Talk._t("Spoke to nobody."))
+		npc.say_line(out, 9.0)
+		npc.get_node("/root/SaveGame").say(out)
 
 
 ## (character._deed_tick) keeping somebody busy: they look at whoever talks to them, not at you.

@@ -94,7 +94,7 @@ func run() -> void:
 	var rook: Node = main.get_node("Rook")
 	var tess: Node = main.get_node("Tess")
 	await remove_npcs(["Rook", "Tess"])
-	rook.traits.merge({"bravery": 0.95, "aggression": 0.9, "kindness": 0.05, "faith": 0.0, "greed": 0.9, "superstition": 0.0}, true)
+	rook.traits.merge({"bravery": 0.95, "aggression": 0.9, "kindness": 0.05, "faith": 0.0, "greed": 0.9, "superstition": 0.0, "honesty": 0.2}, true)
 	tess.traits.merge({"bravery": 0.1}, true)
 	tess.coins = 400.0
 	rook.power = 4.0

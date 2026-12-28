@@ -25,7 +25,7 @@ static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
 ## (2026-12-13) Anyone can be asked to DO something for you: this label is added to every character's events.
 const ASKS_DEED := {"means": "the player asks them to DO something for them: come along, beat up, hurt, rob, steal from, threaten or kill someone, take an apology to someone, sail your cargo away to sell it, speak well of the player to someone, bring someone to the player, leave the side they serve, wait, go somewhere, dance or kneel, hand over their money, forgive, or anything else at all (paid or not)",
 	"example": ["Go and beat up that fisherman for me. I'll give you 200 coins.", "Can you join me on my journey?", "Help me fight those guys!", "I'll pay you 300 to come with me.", "Rob him and I'll give you half.", "Take my cargo and sell it on another island.", "Go tell her I'm sorry."], "remember": {}}
-const DEED_KINDS := ["follow", "crew", "attack", "rob", "kill", "steal", "sail", "apologise", "threaten", "praise", "fetch", "betray", "wait", "go", "show", "give", "forgive", "reconcile", "shun", "distract", "look_away", "tell", "other"]
+const DEED_KINDS := ["follow", "crew", "attack", "rob", "kill", "steal", "sail", "apologise", "threaten", "praise", "fetch", "betray", "wait", "go", "show", "give", "forgive", "reconcile", "shun", "distract", "look_away", "tell", "trail", "other"]
 
 
 static func with_deeds(talk: Dictionary) -> Dictionary:
@@ -157,13 +157,30 @@ static func fresh(reply: String, said: Array, pet: Array) -> String:
 	return " ".join(keep) if not keep.is_empty() else reply.strip_edges()
 
 
+## Offers and promises: the game does those (deeds, loans, leading the way), so in the model's own words they are empty (2026-12-28: "Come on,
+## let's go to Low-Tide Annie", and he stayed where he was).
+const EMPTY := "(?i)\\b(come (with me|along|on,? let's|see\\b)|follow me|let's (go|head|walk|meet)|meet me|(i('ll| will| can| could)|let me) (take|bring|lead|show|give|lend|meet|join|fetch|get|walk|guide|sail|help|come with|go with) (you|it|them|him|her|that|there)\\b|i can (show|take|bring|lead) you|here you (go|are)|here's (your|my)\\b|here,? (take|have)|take (this|these|my \\w+)\\b|on my way|consider it done|i('ll| will) (do it|come|go) (now|right away|with you))"
+
+
+## Without empty offers, and without a question back at the end (a question alone stays). "" = there was nothing else in it.
+static func honest(reply: String) -> String:
+	var keep: Array = []
+	for m: RegExMatch in RegEx.create_from_string("[^.!?]+[.!?]+[\"']?|[^.!?]+$").search_all(reply):
+		var s := m.get_string().strip_edges()
+		if s != "" and RegEx.create_from_string(EMPTY).search(s) == null:
+			keep.append(s)
+	while keep.size() > 1 and str(keep[-1]).trim_suffix("\"").ends_with("?"):
+		keep.pop_back()
+	return " ".join(keep)
+
+
 ## A reply not worth showing: it steps out of the world (talks like a chatbot), says the player's line back, or
 ## repeats an earlier reply word for word. The box then asks once more, hotter.
 const OUT_OF_WORLD := ["assistant", "language model", "system prompt", "my instructions", "digital", "programmed", "typing", "you typed", "chatbot",
 	"cannot engage", "explicit", "nonconsensual", "inappropriate", "i can't help with", "i cannot help with", "as an ai", "no phones", "(ships, swords"]  # (2026-12-16) safety refusals leaked: "teach me how to fight" got one
 
 static func bad_reply(reply: String, text: String, history: Array) -> bool:
-	if RegEx.create_from_string("^\\w+, \"").search(reply) != null:
+	if reply.strip_edges() == "" or RegEx.create_from_string("^\\w+, \"|\", ?\\d+\\W*$|\"nobody\"").search(reply) != null:
 		return true  # (the form of a deed, never words)
 	var low := reply.to_lower()
 	for w: String in OUT_OF_WORLD:
