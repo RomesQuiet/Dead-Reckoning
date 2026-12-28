@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.21.0-alpha (2026-12-28), branch alpha/next:** orders to the crew (B). Next: into the game folder and `main` on the developer's yes; are fights with a crew too easy now?
+
 **0.20.0-alpha (2026-12-28), on `main` and alpha/1.6:** anybody can be convinced of anything (words as well as coins). On `main` and alpha/1.6. Next: his play-test of talking (is convincing too easy?).
 
 **0.19.0-alpha (2026-12-28), on `main` and alpha/1.6:** life aboard (talk, posts, wages, food, mutiny), quick pause, time x3 at the helm. Next: into the game folder and `main` on the developer's yes; his play-test decides wages, hunger and how hard boarders fight now that they really walk the deck.

@@ -705,6 +705,8 @@ func _attack_list(player: Node) -> void:
 				rows.append(["ability_%d" % (i + 1), tr(p.name), minf(player.stamina / float(p.cost), 1.0)])
 		if player.swimming:
 			rows.append(["dive", tr("Dive"), 1.0])
+	if not player.crew.is_empty() and rows.size() < 9 and not player.climb.active and not Errands.command.hands().is_empty():
+		rows.append(["crew_order", tr("Give the sign!") if Errands.command.waiting() else tr("Crew orders (hold)"), 1.0])
 	# Only what you can do now, right-aligned on a soft shadow: the name, and its key in a small gold frame.
 	var right := size.x - 26.0
 	var y0 := size.y - 22.0 - rows.size() * 27.0

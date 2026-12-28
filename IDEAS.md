@@ -315,3 +315,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-28) "enable quick pause in the game, and quick speed up when sailing": DONE in 0.19.0-alpha (P; Shift at the helm).
 - (2026-12-28) "you should be able to convince any NPC to doing anything": DONE in 0.20.0-alpha for 21 kinds of deed; what players ask for beyond them is collected in user://asked_for.txt.
 - (2026-12-28) "make a very difficult test of talks that anyone would try without knowing what are the mechanics of the game. All the answers and actions should make sense": DONE in 0.20.0-alpha (probe_talk_hard, 150 lines; about 25 faults fixed). Run it again with new lines after every change to talking.
+- (2026-12-28) "add more crew commands like charge defend, attack those, come with me, stand by, do something. Easy and general, and highly sophisticated too": DONE in 0.21.0-alpha (12 orders, wheel on B, typed plans with groups, signs and conditions).

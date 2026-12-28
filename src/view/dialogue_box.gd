@@ -471,6 +471,10 @@ func say(text: String) -> void:
 	if not ways.is_empty() and text.length() < 40 and Customs.greets(text, ways) != 0:  # greeted their way (or another island's)
 		_plainly(npc, text, {"ok": false, "line": Talk.greeted(npc, Customs.greets(text, ways)), "note": "The player greeted you the way people do on your island." if Customs.greets(text, ways) > 0 else ""})
 		return
+	var ordered: Dictionary = Errands.command.heard(npc, text)  # the captain speaks to one of the crew
+	if not ordered.is_empty():
+		_plainly(npc, text, ordered)
+		return
 	var small := Acts.plain(npc, text)  # a bet, a loan, "give it back": what anybody tries
 	if not small.is_empty():
 		_plainly(npc, text, small)

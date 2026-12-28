@@ -20,6 +20,7 @@
 		"points": "You have points to spend: Esc > Character. Each one makes you a little better at something.",
 		"lock": "More than one of them? {lock_on} keeps your eyes on one, and pressed again lets go.",
 		"swap": "The number keys or the mouse wheel change what is in your hand. A blade is fast, a club breaks guards, a gun reaches far.",
+		"orders": "Your crew fights beside you. Tap {crew_order} for the order that fits what you look at; hold it for all of them: charge, defend me, stand by, fall back... On that wheel {type_message} lets you say it in your own words.",
 		"swim": "Swimming tires you. {dive} dives, {jump} brings you up again. Make for land before your strength runs out.",
 		"cannon": "Red lights along her side: her broadside is coming. Turn your bow to her or sail out from beside her. Yours: aim and {attack}. Keys 1, 2, 3 load round shot (holes), chain shot (cuts sails) or grape (hits the crew). A shot through her bow or stern does half as much again.",
 		"boarding": "She is crippled. Sail close and press {interact} to board her: beat her crew and she is yours, with all she carries.",

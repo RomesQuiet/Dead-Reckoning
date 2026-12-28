@@ -651,6 +651,8 @@ func _leave_crew(npc: Node, line: String, diary: String) -> void:
 	var p := _player()
 	p.crew.erase(npc.id)
 	p.crew_book.erase(npc.id)
+	command._drop(npc)
+	command.plans.erase(npc.id)
 	crew_changed()
 	if npc.aboard:
 		npc._set_aboard(false)
@@ -1844,12 +1846,14 @@ func log_text() -> String:
 
 
 var mates := preload("res://src/view/crew.gd").new()  ## your crew aboard: posts, food, wages, mutiny
+var command := preload("res://src/view/command.gd").new()  ## orders to the crew: the key, the wheel, your own words
 var hurry := preload("res://src/view/hurry.gd").new()  ## quick pause, and time x3 at the helm
 
 
 func _ready() -> void:
 	add_child(mates)
 	add_child(hurry)
+	add_child(command)
 	guide.name = "Guide"
 	add_child(guide)
 

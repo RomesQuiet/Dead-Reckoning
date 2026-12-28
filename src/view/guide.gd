@@ -323,7 +323,7 @@ func _yard(p: Node3D) -> Vector3:
 func _keys(text: String) -> String:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var frame: Variant = hud.get("frame") if hud else null
-	for a: String in ["interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save", "lock_on", "dive", "ability_1", "ability_2"]:
+	for a: String in ["crew_order", "interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save", "lock_on", "dive", "ability_1", "ability_2"]:
 		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
 	return text
 

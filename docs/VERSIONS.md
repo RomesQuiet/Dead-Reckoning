@@ -62,6 +62,7 @@ The number lives in one place: `config/version` in `project.godot` (the game sho
 | 0.18.0 | - | 2026-12-28 | No odd poses in odd key combinations, hands on the wheel, bow spray by real physics, waves on level beaches, crew reviewed and repaired |
 | 0.19.0 | - | 2026-12-28 | Your crew live aboard: you talk to them at sea and give each a post, they want wages and food, and may take the ship; people fight properly on decks; quick pause (P), time x3 at the helm (Shift) |
 | 0.20.0 | - | 2026-12-28 | Anybody can be talked into anything: six ways to argue, nine new things to ask, plain commands understood without the AI; real bets, loans, begging, messages and calling a deal off |
+| 0.21.0 | - | 2026-12-28 | Orders to your crew: a key, a wheel, or your own words with groups, plans and signs; the crew fights at your side |
 
 ## Where old names still appear
 

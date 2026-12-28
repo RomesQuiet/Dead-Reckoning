@@ -13,7 +13,7 @@ var _near := 0.0
 
 ## Which hint fits now, or "". f = plain facts (pure, for the test).
 static func due(f: Dictionary, had: Dictionary) -> String:
-	for id: String in ["hurt", "cannon", "boarding", "gold", "lock", "swim", "lure", "hunted", "noticed", "gun", "tired", "sheet", "theft", "wanted", "swap", "yard", "points", "crouch", "climb", "save", "crew", "trade", "night", "map"]:
+	for id: String in ["hurt", "cannon", "boarding", "gold", "orders", "lock", "swim", "lure", "hunted", "noticed", "gun", "tired", "sheet", "theft", "wanted", "swap", "yard", "points", "crouch", "climb", "save", "crew", "trade", "night", "map"]:
 		if f.get(id, false) and not had.has(id):
 			return id
 	return ""
@@ -35,6 +35,10 @@ func tick(p: Node3D, guide: Node, delta: float) -> String:
 	return id
 
 
+func get_errands(p: Node) -> Node:
+	return p.get_node("/root/Errands")
+
+
 func facts(p: Node3D, guide: Node) -> Dictionary:
 	var world: Node = guide.get_node("/root/World")
 	var tree := guide.get_tree()
@@ -48,7 +52,7 @@ func facts(p: Node3D, guide: Node) -> Dictionary:
 	var bounty := 0.0
 	for v: Variant in p.bounty.values():
 		bounty += float(v)
-	return {"lock": ashore and foes >= 2, "swap": foes == 0 and p.hotbar().size() >= 2, "swim": p.swimming, "lure": p.stealth.crouched and p.stealth.tricks.inside == null and p.stealth.seen_best > 0.0,
+	return {"orders": ashore and foes >= 1 and not get_errands(p).command.hands().is_empty(), "lock": ashore and foes >= 2, "swap": foes == 0 and p.hotbar().size() >= 2, "swim": p.swimming, "lure": p.stealth.crouched and p.stealth.tricks.inside == null and p.stealth.seen_best > 0.0,
 		"cannon": ships.any(func(s: Node3D) -> bool: return s.fighting() and not s.disabled()), "boarding": ships.any(func(s: Node3D) -> bool: return s.disabled() and s.global_position.distance_to(p.global_position) < 120.0),
 		"yard": yard.is_finite() and yard.distance_to(p.global_position) < 40.0, "hurt": float(p.health.current) < 0.4 * float(p.health.maximum), "gold": ashore and foes > 0, "hunted": p.stealth.tricks.hunted > 0.0, "noticed": p.stealth.crouched and not p.stealth.minds.is_empty(),
 		"gun": p.held().get("kind", "") == "gun", "tired": p.stamina < 15.0, "sheet": p._boat != null and p.at_helm and p.crew.is_empty() and p.guide.get("lesson", "") == "" and p.sailed > 600.0 and absf(p._boat._speed) < 1.5 and not p._boat.moored,

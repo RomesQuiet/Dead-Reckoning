@@ -446,7 +446,7 @@ func _character(page: Control) -> void:  # ADR-004 R1: level, experience, stats 
 	else:
 		_line(people, tr("Food aboard for %.1f days   ·   wages %d coins a day") % [p.stores / p.crew.size(), Errands.crew_mates().reduce(func(a: int, n: Node) -> int: return a + Errands.mates.wage(n), 0)] + (("   ·   " + tr("you owe them %d coins") % Errands.mates.owed()) if Errands.mates.owed() > 0 else ""))
 	for n: Node in Errands.crew_mates():
-		var where_ := tr("aboard") if n.aboard else (tr("lies senseless") if n.knocked_out else (tr("with you") if n.following else tr("waits at %s") % _place_of(n)))
+		var where_ := tr("aboard") if n.aboard else (tr("lies senseless") if n.knocked_out else (tr("with you") + ("  (%s)" % Errands.command.doing(n) if Errands.command.doing(n) != "" else "") if n.following else tr("waits at %s") % _place_of(n)))
 		var like: float = n.memory.opinion_of("player")
 		var mood := tr("devoted to you") if like >= 60.0 else (tr("content") if like >= 15.0 else (tr("uneasy") if like >= 0.0 else tr("close to leaving")))
 		_line(people, "%s  ·  %s%s  ·  %s  ·  %s" % [n.real_name, tr(str(n.role)) if str(n.role) != "" else tr("sailor"), "  " + tr("(navigator, skill %d%%)") % int(n.navigation * 100.0) if n.navigation > 0.0 else "", mood, tr(Errands.mates.rules.posts[str(Errands.mates.book(n.id).post)].does) if n.aboard else where_])
