@@ -33,7 +33,48 @@ func run() -> void:
 	check(folk[0].aboard and not folk[1].aboard and player.hands() == 1, "one is aboard, one missed the boat: one pair of hands (%d)" % player.hands())
 	check(saves.message.contains(folk[1].real_name), "and you are told who is not aboard (\"%s\")" % saves.message)
 	await wait(20)
-	check(boat.deck._gunners.size() == 1 and boat.deck._gunners[0].get_meta("mate", "") == folk[0].id, "it is your own hand who stands at the gun")
+	var mates: Node = errands.mates
+	await wait(40)
+	check(folk[0].visible and folk[0].global_position.distance_to(boat.global_position) < 5.0 and folk[0]._rig != null, "your hand stands on deck as themselves")
+	check(player.talk_candidates() == [folk[0]], "and is who you can talk to at sea")
+	var box0: Node = get_first_node_in_group("dialogue_box")
+	box0.open(folk[0])
+	var texts: Array = box0._choices.map(func(c: Dictionary) -> String: return c.text)
+	print("at sea: ", texts)
+	check("How are you holding up?" in texts and "I have a job for you aboard." in texts and not "Leave my crew." in texts, "ship's business to talk about")
+	box0.close()
+	check(mates.heard(folk[0], "Man the guns!").get("ok", false) and mates.book(folk[0].id).post == "guns" and mates.heard(folk[0], "nice weather").is_empty(), "an order in plain words gives a post")
+	for post: String in mates.rules.posts:
+		mates.order(folk[0], post)
+		mates.tick(player)
+		check(mates.posted(post) == 1 and boat.deck.clamp_to_deck(mates._posts[folk[0]][0]).distance_to(mates._posts[folk[0]][0]) < 0.3, "post \"%s\": a place on the deck %s" % [post, mates._posts[folk[0]][0]])
+
+	# food at sea, wages
+	player.stores = 1.0
+	mates.eat(720.0)
+	check(is_equal_approx(player.stores, 0.5), "half a day, half a ration")
+	player.bag = {}
+	mates.order(folk[0], "")
+	mates.tick(player)
+	var mood: float = mates.mood(folk[0])
+	mates.eat(1440.0)
+	mates.eat(1440.0)
+	check(player.stores == 0.0 and mates.mood(folk[0]) < mood - 5.0, "hungry, they hold it against you (%.0f -> %.0f)" % [mood, mates.mood(folk[0])])
+	mates.order(folk[0], "fish") if mates.mood(folk[0]) > -12.0 else mates.book(folk[0].id).set("post", "fish")
+	mates.tick(player)
+	mates.eat(720.0)
+	check(player.stores > 0.0, "a line over the side feeds one and more")
+	var pay: int = mates.wage(folk[0])
+	player.coins = 10000
+	mates.book(folk[0].id).at -= 1440.0
+	mates.pay_day(player)
+	check(player.coins == 10000 - pay and pay >= 200, "a day's pay (%d)" % pay)
+	player.coins = 0
+	mates.book(folk[0].id).at -= 1440.0
+	mates.pay_day(player)
+	check(mates.owed() == pay and mates.how(folk[0]).contains(str(pay)), "no money: you owe it, and they say so")
+	mates.book(folk[0].id).owed = 0
+	mates.book(folk[0].id).post = "guns"
 	folk[0]._set_aboard(false)
 	player.hands_at = -1
 	check(player.hands() == 0 and not player.order_broadside(), "nobody aboard: nobody fires")
@@ -46,7 +87,8 @@ func run() -> void:
 	player.coins = 1000000
 	nav.memory.remember("saved_me", "player", 40)
 	var box: Node = get_first_node_in_group("dialogue_box")
-	check(box.hire(nav).ok and nav.following and nav.visible and is_equal_approx(player.navigator_skill, 0.8), "a hired navigator walks with you")
+	var hired: Dictionary = box.hire(nav)
+	check(hired.ok and nav.following and not nav.aboard and is_equal_approx(player.navigator_skill, 0.8), "a hired navigator walks with you")
 	errands._leave_crew(nav, "Bye.", "left")
 	check(player.navigator_skill == 0.0, "gone, and the skill with them")
 	box.hire(nav)

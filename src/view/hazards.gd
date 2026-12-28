@@ -24,7 +24,7 @@ func current_skill() -> float:
 	if cheat_skill >= 0.0:
 		return cheat_skill
 	var player := get_tree().get_first_node_in_group("player")
-	return Navigation.skill(player.sailed, player.navigator_skill) if player else 0.0
+	return minf(Navigation.skill(player.sailed, player.navigator_skill) + (0.1 if get_node("/root/Errands").mates.posted("lookout") > 0 else 0.0), 1.0) if player else 0.0  # (a lookout sees the reef sooner)
 
 
 func _process(delta: float) -> void:

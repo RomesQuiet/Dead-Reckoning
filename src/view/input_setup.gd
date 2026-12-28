@@ -90,6 +90,7 @@ func _enter_tree() -> void:
 	_add_key_action("map_measure", KEY_R)  # the ruler
 	_add_key_action("map_search", KEY_G)  # type a place's name
 	_add_key_action("map_panel", KEY_H)  # hide or show the side page
+	_add_key_action("quick_pause", KEY_P)  # the world stands still, no menu (src/view/hurry.gd)
 	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd

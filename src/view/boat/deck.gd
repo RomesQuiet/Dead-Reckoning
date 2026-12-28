@@ -1,10 +1,8 @@
 extends Node3D
 ## Your boat's deck (developer, 2026-12-10): you walk it freely, the cannons stand along both rails, and your crew
-## (when you have one) mans them. Rides the waves with the hull (boat.gd moves this node). Child "Deck" of the boat.
+## (when you have one, src/view/crew.gd) mans them. Rides the waves with the hull (boat.gd moves this node). Child "Deck" of the boat.
 
 const Order := preload("res://src/sim/order.gd")
-const Rig := preload("res://src/view/rig.gd")
-const Looks := preload("res://src/view/people/looks.gd")
 const REACH := 1.3  ## how close you stand to use the helm or a gun
 const GUNS_SHOWN := 4  ## per side at most (a man-of-war's hundred would be a wall of boxes)
 
@@ -12,7 +10,6 @@ var guns: Array = []  ## {at: Vector3 (deck-local), side: -1 port / 1 starboard,
 var helm := Vector3(0, 0.3, 2.3)
 var half_beam := 1.4
 var half_length := 2.4
-var _gunners: Array = []
 var _arc: Array = []  ## dots along the path a ball would take
 
 
@@ -93,9 +90,6 @@ func fit(cls: String, gun_count: int, wheel_at: Vector3) -> void:
 			var at := Vector3(side * (room.x - 0.5), room.y, z)
 			_things.append([at.x, at.z, 0.18 if _length < 12.0 else 0.36])  # (on a launch you squeeze past them)
 			guns.append({"at": at, "side": side, "left": 0.0, "node": _cannon(at, side)})
-	for n: Node3D in _gunners:
-		n.queue_free()
-	_gunners = []
 
 
 func _room_at(z: float) -> Vector2:
@@ -155,37 +149,6 @@ func gun_near(p: Vector3) -> Dictionary:
 		if Vector2(p.x - g.at.x, p.z - g.at.z).length() < REACH and (best.is_empty() or p.distance_to(g.at) < p.distance_to(best.at)):
 			best = g
 	return best
-
-
-## Your crew stand by the guns (looks only): as many as you have, up to one a gun.
-var _for := ""  ## the crew they were made for
-
-
-func man(count: int) -> void:
-	count = mini(count, guns.size())
-	if count == _gunners.size() and _for == str(get_node("/root/Errands")._player().crew if get_node("/root/Errands")._player() else []):
-		return
-	_for = str(get_node("/root/Errands")._player().crew)
-	for n: Node3D in _gunners:
-		n.queue_free()
-	_gunners = []
-	for k in count:
-		var g: Dictionary = guns[(k / 2) + (k % 2) * (guns.size() / 2)]  # (alternate sides)
-		var man_node := Node3D.new()
-		man_node.name = "Gunner%d" % k
-		add_child(man_node)
-		man_node.position = g.at + Vector3(-g.side * 0.55, 0.0, 0.35)
-		man_node.rotation.y = -g.side * PI / 2.0  # (a person's front is +z before the model's own turn)
-		# your own people, as you know them, not strangers in their place (2026-12-28)
-		var mates: Array = get_node("/root/Errands").crew_mates().filter(func(n: Node) -> bool: return n.aboard)
-		var gen := get_tree().get_first_node_in_group("world_gen")
-		var look: Dictionary = Looks.of_stats(mates[k]._stats, gen.culture_of(mates[k].home_island) if gen and gen.has_method("culture_of") else "", gen.ways_of(mates[k].home_island) if gen and gen.has_method("ways_of") else {}) if k < mates.size() else Looks.person("gunner %d" % k, {"role": "fisher"})
-		if k < mates.size():
-			man_node.set_meta("mate", mates[k].id)
-		var rig := Rig.attach(man_node, look)
-		if rig:
-			rig.loop("Unarmed_Idle")
-		_gunners.append(man_node)
 
 
 func _process(delta: float) -> void:

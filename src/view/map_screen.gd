@@ -582,6 +582,8 @@ func arrive_at(place: Dictionary, pass_time: bool) -> String:
 		followers[i].global_position = player.global_position + Vector3(1.5 + i, 0.5, 1.5)
 		followers[i].velocity = Vector3.ZERO
 	var minutes := Atlas.travel_minutes(from, here()) if pass_time else 0.0
+	if minutes > 0.0:
+		Errands.mates.sailed(minutes)
 	World.clock.minutes += minutes
 	if visible:
 		close()

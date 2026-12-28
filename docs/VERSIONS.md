@@ -60,6 +60,7 @@ The number lives in one place: `config/version` in `project.godot` (the game sho
 | 0.16.0 | - | 2026-12-28 | Ships can be given to you, any ship of yours can become your own |
 | 0.17.0 | - | 2026-12-28 | Ships meet you on the open sea, sea fights that can be read, the guide covers every basic control |
 | 0.18.0 | - | 2026-12-28 | No odd poses in odd key combinations, hands on the wheel, bow spray by real physics, waves on level beaches, crew reviewed and repaired |
+| 0.19.0 | - | 2026-12-28 | Your crew live aboard: you talk to them at sea and give each a post, they want wages and food, and may take the ship; people fight properly on decks; quick pause (P), time x3 at the helm (Shift) |
 
 ## Where old names still appear
 

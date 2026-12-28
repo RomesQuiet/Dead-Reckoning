@@ -350,8 +350,10 @@ func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
 
 ## Who the talk button would offer right now (people who just spoke to you first, then the nearest).
 func talk_candidates() -> Array:
-	if _boat:
-		return []
+	if _boat:  # at sea: whoever sails with you, the nearest first
+		var on_deck: Array = Errands.mates.aboard().filter(func(n: Node3D) -> bool: return n.can_talk() and n.visible)
+		on_deck.sort_custom(func(a: Node3D, b: Node3D) -> bool: return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position))
+		return on_deck
 	var now := Time.get_ticks_msec()
 	var entries: Array = []
 	var reach := maxf(Social.TALK_RADIUS, Social.SPOKE_RADIUS)
@@ -413,6 +415,8 @@ func deck_prompt() -> String:
 	return "Fire the cannon" if not _boat.deck.gun_near(position).is_empty() else "Leave the boat"
 
 
+var crew_book := {}  ## {id: {post, owed (coins), at (paid up to: game minutes)}} (src/view/crew.gd)
+var stores := 0.0  ## food for the crew, in days for one person
 var hands_at := -1  ## when they were counted (physics frame), -1 = count again
 var _hands := 0
 var _hands_of := -1
@@ -476,6 +480,8 @@ func _show_aim() -> void:
 
 ## Leaves the boat you are on, or boards the nearest (`her`: that one, when two lie side by side).
 func _toggle_boat(her: Node3D = null) -> void:
+	if _boat == null and Naval.fight.get("mutiny", false):
+		return  # (the wheel is what you are fighting for)
 	if _boat:
 		var boat := _boat
 		boat.deck.show_arc({})
@@ -592,7 +598,6 @@ func _physics_process(delta: float) -> void:
 		cam.v_offset += 1.8
 	_update_indoors(delta)
 	if _boat:
-		_boat.deck.man(hands())
 		if not at_helm and climb.mast(delta, true):
 			_boat.deck.show_arc({})
 			return
@@ -1260,9 +1265,10 @@ func _update_guard(delta: float) -> void:
 
 ## A tiny freeze on impact makes hits feel heavy.
 func _hit_stop(seconds: float = 0.06) -> void:
+	var was := 1.0 if Engine.time_scale < 1.0 else Engine.time_scale
 	Engine.time_scale = 0.05
 	await get_tree().create_timer(seconds, true, false, true).timeout
-	Engine.time_scale = 1.0
+	Engine.time_scale = was if Errands.hurry.on else 1.0
 
 
 func _try_dodge(direction: Vector3) -> void:
@@ -1679,6 +1685,9 @@ func _die() -> void:
 	if _rig:
 		_rig.once("Death_A")
 	velocity = Vector3.ZERO
+	if Naval.fight.get("mutiny", false):  # they don't kill you: they put you ashore
+		Naval.mutiny_over(false)
+		return
 	SaveGame.player_died()
 
 
@@ -1769,7 +1778,7 @@ var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, st
 func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
-		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(),
+		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true), "stores": stores,
 		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
@@ -1840,6 +1849,12 @@ func load_state(data: Dictionary) -> void:
 	_apply_stats()
 	sailed = maxf(Save.number(data.get("sailed"), 0.0), 0.0)
 	navigator_skill = clampf(Save.number(data.get("navigator_skill"), 0.0), 0.0, 1.0)
+	stores = Save.number(data.get("stores"), 0.0)
+	crew_book = {}
+	for id: Variant in data.get("crew_book", {}) if data.get("crew_book") is Dictionary else {}:
+		var b: Variant = data.crew_book[id]
+		if b is Dictionary and str(b.get("post", "")) in Errands.mates.rules.posts:
+			crew_book[str(id)] = {"post": str(b.get("post", "")), "owed": int(Save.number(b.get("owed"), 0.0)), "at": Save.number(b.get("at"), World.clock.minutes)}
 	crew = []
 	for c: Variant in data.get("crew", []) if data.get("crew") is Array else []:
 		if c is String:
@@ -2012,7 +2027,9 @@ func _update_indoors(delta: float) -> void:
 		return
 	_indoor_check_left = 0.2
 	if _boat:  # a bigger ship, a camera further back: or you look out from inside her sails
-		_spring_arm.spring_length = maxf(_outdoor_arm, float(Order.ship(_boat.ship_class).length) * 0.6)
+		var far := maxf(_outdoor_arm, float(Order.ship(_boat.ship_class).length) * 0.6) if at_helm or climb.up_mast else _outdoor_arm  # (walking the deck you are among your people)
+		if absf(_spring_arm.spring_length - far) > 0.05:
+			create_tween().tween_property(_spring_arm, "spring_length", far, 0.19)
 	elif indoors == null:
 		_spring_arm.spring_length = _outdoor_arm
 	var house: Node3D = null if _boat else Errands.house_at(global_position)

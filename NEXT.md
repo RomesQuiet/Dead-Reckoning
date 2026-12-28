@@ -1,6 +1,8 @@
 # Next (resume note)
 
-**0.18.0-alpha (2026-12-28), branch alpha/next:** animations that hold in odd key combinations, hands on the wheel, bow spray by real physics, waves on level beaches. Next: into the game folder and `main` when the developer says so.
+**0.19.0-alpha (2026-12-28), branch alpha/next:** life aboard (talk, posts, wages, food, mutiny), quick pause, time x3 at the helm. Next: into the game folder and `main` on the developer's yes; his play-test decides wages, hunger and how hard boarders fight now that they really walk the deck.
+
+**0.18.0-alpha (2026-12-28), on `main` and alpha/1.6:** animations that hold in odd key combinations, hands on the wheel, bow spray by real physics, waves on level beaches. Next: into the game folder and `main` when the developer says so.
 
 **0.17.0-alpha (2026-12-28), on `main` and alpha/1.6:** ships meet you on the open sea, readable sea fights, the guide covers every basic control. Before it 0.16.0: ships can be given to you. Next: his play-test. Open: some main docks stand in bad places (changes every world: ask).
 

@@ -1207,7 +1207,7 @@ func end_spar(result: String) -> void:
 
 
 func can_talk() -> bool:
-	return not dialogue.is_empty() and not knocked_out and action != "attack_player" and not aboard
+	return not dialogue.is_empty() and not knocked_out and action != "attack_player" and (not aboard or has_meta("on_deck"))
 
 
 ## Joins your crew: out of the world, off their island (the Living sim skips them), saved with you.
@@ -1224,6 +1224,9 @@ func _set_aboard(on: bool) -> void:
 		following = false
 	else:
 		island = home_island
+	if not on and has_meta("on_deck"):  # (crew.gd had them standing on your deck)
+		remove_meta("on_deck")
+		remove_meta("on_ship")
 	visible = not on
 	set_physics_process(not on)
 	$CollisionShape3D.set_deferred("disabled", on)
@@ -1530,6 +1533,9 @@ func _toward(target: Vector3) -> Vector3:
 	if _aside_left > 0.0:
 		_aside_left -= dt
 		return _aside_way
+	if on_a_deck():  # on a deck there are no streets: the map of ways calls it all sea, and they stood still (2026-12-28)
+		_route.clear()
+		return direct
 	# (The last steps to a bench or a counter are walked straight: the streets' map, 1.2 m a square, calls its edge solid.)
 	if here.distance_to(goal) < 2.5 and (action != "idle" or pastime._site != null or here.distance_to(goal) < (1.8 if pastime.place != null else 0.9) or _line_clear(here, goal)):
 		_route.clear()
@@ -1647,6 +1653,10 @@ static func _forget_round(n: Variant) -> void:
 
 
 func _is_blocked_shared(p: Vector2) -> bool:
+	if on_a_deck():  # planks under that spot, no higher than a step
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(p.x, global_position.y + 1.2, p.y), Vector3(p.x, global_position.y - 2.0, p.y), 1 | 4 | 32)
+		var planks := get_world_3d().direct_space_state.intersect_ray(ray)
+		return planks.is_empty() or planks.position.y > global_position.y + STEP_UP
 	if WalkMap.on_grid(p):
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		if gen != null and gen.terrain != null and gen.terrain.terrain != null and gen.terrain.terrain.height_fast(p.x, p.y) > -0.4:
@@ -1663,6 +1673,12 @@ func _is_blocked_shared(p: Vector2) -> bool:
 		known = _is_blocked(p)
 		_block_memory[key] = known
 	return known
+
+
+## Fighting or walking on a ship: hers, or yours.
+func on_a_deck() -> bool:
+	var naval := get_node("/root/Naval")
+	return has_meta("on_ship") or not naval.fight.is_empty() and (self in naval.fight.crew or self in naval.fight.mates)
 
 
 ## Is this ground point solid for a walker (a wall, a prop, a trunk, steep ground, or the sea)?

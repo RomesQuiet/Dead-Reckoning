@@ -1,0 +1,48 @@
+{
+	"_about": "Your crew at sea (src/view/crew.gd). wage = coins a day (x greed; navigators x1.6). Weights go into their memory of you. Moods fade with memory_half_life_days (data/world.json).",
+	"wage": 250,
+	"navigator": 1.6,
+	"paid": 1.5,
+	"unpaid": -6.0,
+	"hungry": -14.0,
+	"fish_a_day": 1.5,
+	"stores_per_head": 10,
+	"bundle": 2.0,
+	"mutiny": {"mood": -12.0, "hate": -35.0, "least": 2, "grace_minutes": 240, "calmed_minutes": 1440},
+	"posts": {
+		"": {"name": "Lend a hand where it's needed", "does": "lends a hand", "aye": ["Aye. I'll see what wants doing.", "Right you are, captain."]},
+		"sails": {"name": "Take the sails", "does": "works the sails", "aye": ["Aye, to the sheets!", "I'll have her drawing like a cart horse."]},
+		"guns": {"name": "Stand to the guns", "does": "stands to the guns", "aye": ["Powder's dry, captain.", "Aye. Give the word and she'll roar."]},
+		"lookout": {"name": "Keep a lookout", "does": "keeps the lookout", "aye": ["Nothing gets past me.", "Aye. I'll sing out if I see a sail."]},
+		"fish": {"name": "Catch us some fish", "does": "fishes over the side", "aye": ["Fish for supper, then.", "Aye. Let's see what's biting."]},
+		"repairs": {"name": "Mend the hull", "does": "mends the hull", "aye": ["Pass me the mallet.", "Aye, I'll plug what I can."]}
+	},
+	"lines": {
+		"idle": ["Good to have planks under my feet.", "Where to next, captain?", "Beats digging turnips.", "My mother thinks I'm at church.", "I could get used to this."],
+		"sails": ["She's drawing well.", "Bit more on that sheet...", "Feel that? She likes this wind."],
+		"guns": ["Clean barrel, clean shot.", "I've named this one after my aunt. Loud, she was.", "Powder's dry."],
+		"lookout": ["Nothing but water.", "Horizon's clear.", "Thought I saw a whale. Might've been a wave."],
+		"fish": ["Come on, take it...", "Had a big one. Truly.", "They're biting today."],
+		"repairs": ["She'll hold.", "Who hammered this one in? Shame on them.", "Another nail, another mile."],
+		"storm": ["Hold on to something!", "I don't like this sky!", "She's rolling like a pig!"],
+		"night": ["Quiet, isn't it. Just the water.", "Look at those stars.", "Whose turn is it to sleep?"],
+		"rain": ["Wet through. Again.", "At least it fills the barrel."],
+		"hungry": ["When do we eat?", "My belly's talking louder than you, captain.", "I'd eat the sailcloth."],
+		"owed": ["Pay day came and went, captain.", "Coin's promised, coin's owed.", "I don't sail for the view."],
+		"happy": ["Best ship I ever served on.", "I'd follow you round the world, captain.", "Good wind, good captain."],
+		"sour": ["Hmph.", "Some captain.", "I've had better berths in a pigsty."]
+	},
+	"how": {
+		"happy": ["Never better, captain. I'd not swap ships for a sack of gold.", "Fed, paid and at sea. What more is there?"],
+		"fine": ["Can't complain. The work's fair.", "Well enough, captain."],
+		"uneasy": ["I've been happier. Let's leave it there.", "Truth? I'm wondering why I signed on."],
+		"sour": ["You want the truth? The crew's had enough of you. So have I.", "Ask me again when you've earned it."],
+		"hungry": ["Hungry, captain. We all are. Buy stores, or put somebody on the fishing lines."],
+		"owed": ["You owe me %d coins. That's how I am."]
+	},
+	"demand": {
+		"owed": "Captain! We've worked and we've not been paid. Settle up, or somebody else will hold that wheel.",
+		"hungry": "Captain! We're starving down here. Find us food, or we'll find us a captain.",
+		"hate": "We've had enough of you, captain. Give us one reason not to throw you off your own ship."
+	}
+}

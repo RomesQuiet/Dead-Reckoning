@@ -176,7 +176,7 @@ func player_fire(p: Node3D, at: Variant = null) -> bool:
 	var side := side_of(b, target)
 	if float(_guns_left[side]) > 0.0:
 		return false
-	_guns_left[side] = RELOAD
+	_guns_left[side] = RELOAD * (1.0 - 0.1 * mini(get_node("/root/Errands").mates.posted("guns"), 3))  # (hands at the guns load quicker)
 	p.guide.guns = true
 	var rail: Array = b.deck.guns.filter(func(g: Dictionary) -> bool: return (g.side > 0.0) == (side == 1))
 	var count := clampi(int(b.guns) / 2, 1, 8)  # ADR-005: your class and upgrades
@@ -295,7 +295,7 @@ func _physics_process(_delta: float) -> void:
 	var p := _player()
 	if p and p._boat == null:
 		aboard.append(p)
-		if is_instance_valid(fight.boat):
+		if is_instance_valid(fight.boat) and fight.boat != s:
 			aboard.append(fight.boat)  # lashed alongside
 	carry(moved, aboard)
 
@@ -529,6 +529,12 @@ func _process(delta: float) -> void:
 	var fighting: Array = standing.filter(func(n: Node) -> bool: return n.action in ["attack_player", "block", "help_player"])
 	fight.age += delta
 	fight.calm = 0.0 if not fighting.is_empty() else fight.calm + delta
+	if fight.get("mutiny", false):
+		if standing.is_empty() or (fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0):
+			mutiny_over(true)
+		elif p.global_position.distance_to(s.global_position) > maxf(16.0, float(fight.deck.get_meta("long", 24.0)) * 0.7):
+			mutiny_over(false)  # overboard: she sails without you
+		return
 	if standing.is_empty():
 		_end_fight(true)
 	elif fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0:
@@ -536,6 +542,72 @@ func _process(delta: float) -> void:
 		_end_fight(true)
 	elif p._boat != null or p.global_position.distance_to(fight.deck.global_position) > maxf(16.0, float(fight.deck.get_meta("long", 24.0)) * 0.62):
 		_end_fight(false)
+
+
+## Your own crew against you, on your own deck (src/view/crew.gd decides when).
+func mutiny(p: Node3D, rebels: Array) -> void:
+	var her: Node3D = p._boat
+	var own := ShipModel.model_of(her)
+	if own == null or not fight.is_empty():
+		return
+	var deck := StaticBody3D.new()
+	deck.name = "BoardingDeck"
+	deck.collision_layer = OWN_DECK
+	deck.collision_mask = 0
+	_world().add_child(deck)
+	var col := CollisionShape3D.new()
+	col.shape = ShipModel.solid(own)
+	deck.add_child(col)
+	deck.global_transform = own.global_transform
+	deck.set_meta("long", float(own.get_meta("length")))
+	her.set_meta("calm", true)
+	for n: Node3D in rebels:
+		n._set_aboard(false)
+		n.set_meta("on_ship", true)
+	p._toggle_boat()
+	her.moored = false
+	p.global_position = ShipModel.on_deck(her, 0.0, 0.66) + Vector3.UP * 0.25
+	for k in rebels.size():
+		var n: Node3D = rebels[k]
+		n.global_position = ShipModel.on_deck(her, 0.55 if k % 2 else -0.55, 0.27 + 0.05 * (k / 2)) + Vector3.UP * 0.15
+		n._home = n.global_position
+		n.collision_mask = (n.collision_mask & ~4) | OWN_DECK
+		n.following = false
+		n.island = ""
+		n.hunts = true
+		n.remove_meta("let_be")
+		n.set_meta("refused", Time.get_ticks_msec() + 3600000)  # (no talking now: quarrels.gd)
+		n._think_left = 0.0
+	var mates := _crew_on_deck(p, deck, her)
+	for m: Node3D in mates:
+		m.collision_mask = (m.collision_mask & ~4) | OWN_DECK
+	_was = her.global_transform
+	fight = {"ship": her, "deck": deck, "crew": rebels, "boat": her, "calm": 0.0, "age": 0.0, "mates": mates, "mine": true, "field": her, "gone": false, "mutiny": true}
+	SaveGame.announce(tr("Mutiny!"), tr("%d of your crew are taking the ship. %d stand with you.") % [rebels.size(), mates.size()])
+
+
+func mutiny_over(won: bool) -> void:
+	var p := _player()
+	var f := fight
+	fight = {}
+	var errands := get_node("/root/Errands")
+	for n: Variant in f.crew + f.mates:
+		if is_instance_valid(n):
+			n.collision_mask = (n.collision_mask & ~OWN_DECK) | 4
+			n.hunts = false
+			n.remove_meta("refused")
+	for n: Variant in f.crew:
+		if is_instance_valid(n) and won and not n.knocked_out and not n.dead:  # nobody left who wants to fight: they kneel
+			n.knocked_out = true
+	f.deck.queue_free()
+	f.ship.remove_meta("calm")
+	if not won:
+		errands.mates.lost(p, f.crew)
+		return
+	errands.crew_carried(f.mates)
+	p.global_position = f.ship.global_position + Vector3.UP
+	p._toggle_boat(f.ship)
+	errands.mates.put_down(f.crew)
 
 
 func _end_fight(won: bool) -> void:

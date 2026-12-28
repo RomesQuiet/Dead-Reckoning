@@ -122,6 +122,7 @@ func choices_for(npc: Node) -> Array:
 	if npc.role == "trader":
 		out.append({"text": "Let's trade.", "call": open_shop.bind(npc)})
 		out.append_array(_deliveries(npc))
+		out.append_array(mates.provisions(npc))
 		if Social.is_friend(npc.memory.opinion_of("player")) and not p.ships_given.has("island:" + str(npc.island)):
 			out.append({"text": "Could you spare me a ship?", "generic": true, "call": _ask_ship.bind(npc)})
 		if not p.asks.has("cargo_" + npc.id):
@@ -145,6 +146,7 @@ func choices_for(npc: Node) -> Array:
 		var a: Dictionary = p.asks[giver]
 		if a.kind == "debt" and a.target == npc.id and a.state == "open":
 			out.append({"text": tr("You owe %s %d coins. Pay up.") % [a.giver_name, a.amount], "call": _collect.bind(npc, a)})
+	out.append_array(mates.choices(npc))
 	if npc.id in p.crew:
 		out.append({"text": "Leave my crew.", "call": _dismiss.bind(npc)})
 	elif not npc.aboard and npc.navigation <= 0.0 and Social.is_friend(npc.memory.opinion_of("player")):
@@ -621,12 +623,15 @@ func _invite(npc: Node) -> void:
 ## They are of your crew from now on (asked as a friend, or for coins: deeds.gd).
 func sign_on(npc: Node) -> void:
 	var p := _player()
+	if p.crew.is_empty():
+		p.stores = maxf(p.stores, float(mates.rules.bundle))  # (the first brings a bundle of their own food)
 	p.crew.append(npc.id)
+	mates.book(npc.id)
 	npc.following = true
 	npc.memory.remember("joined_crew", "player", 5.0)
 	crew_changed()
 	Living.write(npc, World.clock.minutes, "joined the newcomer's crew, because %s" % _why(npc, true))
-	SaveGame.announce(tr("%s joined your crew") % npc.real_name, tr("They follow you ashore and come aboard with you. A crew trims the sails and mans the guns."))
+	SaveGame.announce(tr("%s joined your crew") % npc.real_name, tr("They follow you ashore and come aboard with you. A crew trims the sails and mans the guns.") + " " + tr("They want %d coins a day, and food at sea.") % mates.wage(npc))
 
 
 func _dismiss(npc: Node) -> void:
@@ -645,6 +650,7 @@ func _why(npc: Node, good: bool) -> String:
 func _leave_crew(npc: Node, line: String, diary: String) -> void:
 	var p := _player()
 	p.crew.erase(npc.id)
+	p.crew_book.erase(npc.id)
 	crew_changed()
 	if npc.aboard:
 		npc._set_aboard(false)
@@ -1837,7 +1843,13 @@ func log_text() -> String:
 	return t
 
 
+var mates := preload("res://src/view/crew.gd").new()  ## your crew aboard: posts, food, wages, mutiny
+var hurry := preload("res://src/view/hurry.gd").new()  ## quick pause, and time x3 at the helm
+
+
 func _ready() -> void:
+	add_child(mates)
+	add_child(hurry)
 	guide.name = "Guide"
 	add_child(guide)
 

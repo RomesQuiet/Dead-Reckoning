@@ -55,7 +55,6 @@ func run() -> void:
 	target.add_to_group("hull")
 	player.crew.append("test_hand")
 	await wait(5)
-	check(boat.deck._gunners.size() == 1, "your crewman stands to a gun")
 	check(player.order_broadside() and _balls() >= 2, "and fires on your order")
 	# You aim where you like: no target needed, and the ball comes down there.
 	target.free()

@@ -143,7 +143,7 @@ func bad(at: Vector3) -> bool:
 
 ## Nothing under that spot for a good way down, or only water: a quay, a cliff, a ship's side.
 func drop_at(at: Vector3) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.8, at + Vector3.DOWN * 2.2, 1)
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.8, at + Vector3.DOWN * 2.2, 1 | 4 | 32)  # (land, a ship, your own deck: on board every step used to look like an edge)
 	var hit := me.get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty():
 		return true

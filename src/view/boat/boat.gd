@@ -207,7 +207,7 @@ func _physics_process(delta: float) -> void:
 		trim = clampf(trim + haul * 0.6 * delta, 0.0, 1.0)
 		var sailors: int = driver.hands() if driver.has_method("hands") else 0
 		if sailors > 0 and _hands_off > 1.5 - 0.35 * int(stats.get("rigging", 0)):  # a crew trims her for you, the quicker the more hands; take a sheet yourself and they leave it
-			trim = move_toward(trim, Sailing.ideal_trim(Sailing.wind_angle(forward_2d(), World.wind_at(Vector2(global_position.x, global_position.z)))), minf(0.06 + 0.05 * sailors, 0.4) * delta)
+			trim = move_toward(trim, Sailing.ideal_trim(Sailing.wind_angle(forward_2d(), World.wind_at(Vector2(global_position.x, global_position.z)))), minf(0.06 + 0.05 * (sailors + 2 * Errands.mates.posted("sails")), 0.5) * delta)
 	if moored:
 		hull = minf(hull + stats.repair_per_second * delta, stats.hull)
 		if driver == null:  # tied up: it goes nowhere, and being put against a dock can't wreck it (fast travel sank boats)
@@ -230,7 +230,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var target := _speed if holding and driver == null else 0.0
 	if throttle > 0.0:
-		target = Sailing.target_speed(stats, forward_2d(), wind, trim) * throttle * cheat_speed * _seamanship()
+		target = Sailing.target_speed(stats, forward_2d(), wind, trim) * throttle * cheat_speed * _seamanship() * (1.0 + 0.03 * mini(Errands.mates.posted("sails"), 3))
 	elif throttle < 0.0:
 		target = throttle * stats.reverse_speed
 	if sinking >= 0.0:  # water in her: the helm still answers, but she is slower every moment
