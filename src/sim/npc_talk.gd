@@ -57,7 +57,7 @@ static func quest_request(name: String, role: String, want: String, allowed: Arr
 ## Safe reading of quest_request's answer: the dict, or {} if it isn't one (trust boundary).
 static func parse_quest(raw: String) -> Dictionary:
 	var json := JSON.new()
-	if json.parse(raw) != OK or not json.data is Dictionary or not json.data.get("line") is String:
+	if json.parse(raw) != OK or not json.data is Dictionary or not json.data.get("line") is String or json.data.line.contains("{") or json.data.line.contains("_") or json.data.line.count(" ") < 3:  # (once it wrote its own form into the words, and somebody said that aloud)
 		return {}
 	return json.data
 
