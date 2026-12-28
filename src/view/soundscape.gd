@@ -33,6 +33,10 @@ var _was_in := false
 var _was_under := false
 var _odd := false
 var _saved := 0.0
+var _rest := 0.0
+var _now := {}  ## loop -> its loudness now, dB
+var _paved := {}  ## square metre of a town -> a street? (other people's steps only)
+var _paved_of := 0
 var _down := true
 var _up := 0.0  ## seconds in the air
 
@@ -62,6 +66,7 @@ func _begin(p: Node, name_: String) -> void:
 	p.volume_db = -60.0
 	add_child(p)
 	_to[name_] = -60.0
+	_now[name_] = -60.0
 
 
 func _player_of(n: String) -> Node:
@@ -79,10 +84,13 @@ func level(n: String) -> float:
 
 func _process(delta: float) -> void:
 	for n: String in _to:
-		var p := _player_of(n)
 		var to: float = _to[n]
-		if p.volume_db != to:
-			p.volume_db = move_toward(p.volume_db, to, delta * (60.0 if n == "under" else 22.0))
+		if _now[n] == to and _look > 0.0:  # (there already: only looked after now and then)
+			continue
+		var p := _player_of(n)
+		if _now[n] != to:
+			_now[n] = move_toward(_now[n], to, delta * (60.0 if n == "under" else 22.0))
+			p.volume_db = _now[n]
 		if p.playing != (p.volume_db > -55.0):
 			if p.playing:
 				p.stop()
@@ -95,7 +103,9 @@ func _process(delta: float) -> void:
 			_to[n] = -60.0
 		_rooms(null)
 		return
-	_rooms(me)
+	_odd = not _odd  # (half of it one frame, half the next: a sixtieth of a second late, half the work)
+	if not _odd:
+		_rooms(me)
 	if get_tree().paused:
 		return
 	_look -= delta
@@ -108,14 +118,16 @@ func _process(delta: float) -> void:
 			2: _people(me)
 			3: _bell(me, gen)
 	_saved += delta
-	_odd = not _odd
-	if _odd:  # (feet and hammers every other frame: a sixtieth of a second late, half the work)
+	_rest += delta
+	if _odd:
 		_steps(me, gen, _saved)
 		_work(_saved)
 		_saved = 0.0
-	_nature(me, gen, delta)
-	_ship(me, delta)
-	_body(me, delta)
+	else:
+		_nature(me, gen, _rest)
+		_ship(me, _rest)
+		_body(me, _rest)
+		_rest = 0.0
 
 
 # ---------------------------------------------------------------- rooms and water
@@ -258,10 +270,10 @@ func _steps(me: Node3D, gen: Node, delta: float) -> void:
 		var s: Array = _went[w]
 		var moved := Vector2(at.x - s[0].x, at.z - s[0].z).length()
 		s[0] = at
-		var down: bool = w.is_on_floor()
-		if w == me and down and not _down and not w.swimming:  # you land
-			Sfx.play(at, "step_" + ground_under(w, gen), clampf(_up * 9.0, 0.0, 7.0), 0.85)
 		if w == me:
+			var down: bool = w.is_on_floor()
+			if down and not _down and not w.swimming:  # you land
+				Sfx.play(at, "step_" + ground_under(w, gen), clampf(_up * 9.0, 0.0, 7.0), 0.85)
 			_down = down
 			_up = 0.0 if down else _up + delta
 		if moved > 1.0 or moved < 0.004 or w.swimming or not w.is_on_floor():
@@ -291,13 +303,29 @@ func ground_under(w: Node3D, gen: Node) -> String:
 		var n := str(hit.collider.name)
 		return "stone" if n.contains("Wall") or n.contains("Bridge") or n.contains("Tower") or n.contains("Stone") or n.contains("Marine") else "wood"
 	var town: Dictionary = gen.town_at(at)
-	if not town.is_empty() and gen.street_at(at) != "":
+	if not town.is_empty() and _on_street(w, gen):
 		return "stone" if str(town.get("rank", "")) in ["town", "city"] else "dirt"
 	var h := at.y
 	if h < 1.9:
 		return "sand"
 	var steep: float = w.get_floor_normal().y if w.has_method("get_floor_normal") else 1.0
 	return "stone" if steep < 0.80 else ("grass" if town.is_empty() else "dirt")
+
+
+## A town has hundreds of streets to measure against, and twenty people walk past you: theirs is remembered by the metre.
+## Yours is always asked (the ground you tread on is heard: stealth).
+func _on_street(w: Node3D, gen: Node) -> bool:
+	var at := w.global_position
+	if w.is_in_group("player"):
+		return gen.street_at(at) != ""
+	var world_id: int = gen.terrain.terrain.get_instance_id()
+	if world_id != _paved_of or _paved.size() > 4000:
+		_paved_of = world_id
+		_paved.clear()
+	var cell := Vector2i(floori(at.x), floori(at.z))
+	if not _paved.has(cell):
+		_paved[cell] = gen.street_at(at) != ""
+	return _paved[cell]
 
 
 ## Hammers and axes, at each stroke of whoever swings them.

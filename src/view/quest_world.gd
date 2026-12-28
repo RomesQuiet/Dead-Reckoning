@@ -298,11 +298,39 @@ static func _maps_tick(errands: Node, p: Node3D) -> void:
 			_chests[m.key] = raids._chest(Vector3(m.x, float(m.get("y", 0.0)), m.z), m.key)
 
 
+static var _boards: Array = []
+static var _boards_of: Array = []
+static var _boards_n := -1
+static var _found := {}  ## person id -> their body, once found (markers: asked every frame)
+static var _look_again := {}  ## person id -> when to look for them again, ms
+
+
+static func _person(tree: SceneTree, id: String) -> Node3D:
+	var had: Variant = _found.get(id)
+	if is_instance_valid(had) and had.is_inside_tree() and had.id == id:
+		return had
+	var now := Time.get_ticks_msec()
+	if now < int(_look_again.get(id, 0)):
+		return null
+	for n: Node3D in tree.get_nodes_in_group("npc"):
+		if n.id == id:
+			_found[id] = n
+			_look_again.erase(id)
+			return n
+	_look_again[id] = now + 250
+	return null
+
+
 ## Where an island's notice board nearest to you stands (INF = none).
 static func board_of(p: Node3D, island: String) -> Vector3:
 	var best := Vector3(INF, INF, INF)
-	for prop: Dictionary in p.get_tree().get_first_node_in_group("world_gen").world.get("props", []):
-		if prop.get("type", "") == "board" and (island == "" or prop.get("island", "") == island):
+	var props: Array = p.get_tree().get_first_node_in_group("world_gen").world.get("props", [])
+	if not is_same(props, _boards_of) or props.size() != _boards_n:  # (thousands of props, a handful of boards: picked out once a world)
+		_boards_of = props
+		_boards_n = props.size()
+		_boards = props.filter(func(d: Dictionary) -> bool: return d.get("type", "") == "board")
+	for prop: Dictionary in _boards:
+		if (island == "" or prop.get("island", "") == island):
 			var at := Vector3(prop.pos[0], float(prop.get("y", 0.0)), prop.pos[1])
 			if not best.is_finite() or at.distance_squared_to(p.global_position) < best.distance_squared_to(p.global_position):
 				best = at
@@ -330,9 +358,9 @@ static func markers(p: Node) -> Array:
 			if b.is_finite():
 				out.append({"name": p.tr("Claim your reward"), "pos": b})
 		if a.get("state") == "open" and a.has("target"):
-			for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
-				if n.id == a.target and not n.dead:
-					out.append({"name": a.get("target_name", "?"), "pos": n._home})
+			var n := _person(p.get_tree(), str(a.target))
+			if n != null and not n.dead:
+				out.append({"name": a.get("target_name", "?"), "pos": n._home})
 	return out
 
 

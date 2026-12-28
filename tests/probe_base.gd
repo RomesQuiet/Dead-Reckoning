@@ -88,49 +88,57 @@ func run() -> void:
 		var d := {}
 		_count(root, d, q[1])
 		print("COUNT %s: %s" % [q[0], _top(d)])
+	# whose are the things in the world? (by the nearest named part, and whether they are within their own range)
+	var eye := root.get_camera_3d().global_position
+	var by := {}
+	var beyond := {}
+	for n: Node in root.find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if not g.is_visible_in_tree():
+			continue
+		var up: Node = g
+		while up.get_parent() and up.get_parent() != gen and up.get_parent() != main:
+			up = up.get_parent()
+		var key := str(up.name).rstrip("0123456789_@").left(14) + "/" + str(g.name).rstrip("0123456789_@").left(14)
+		by[key] = int(by.get(key, 0)) + 1
+		if g.visibility_range_end > 0.0 and g.global_position.distance_to(eye) > g.visibility_range_end + 15.0:
+			beyond[key] = int(beyond.get(key, 0)) + 1
+	print("COUNT owners: ", _top(by))
+	print("COUNT beyond their range: ", beyond.values().reduce(func(a: int, b: int) -> int: return a + b, 0), " ", _top(beyond))
 	await _look("as it is")
+	await _look("as it is 2")
+	var hide := func(what: String, list: Array) -> void:
+		var was: Array = list.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.visible)
+		for n: Node in was:
+			n.visible = false
+		await _look("no %s (%d)" % [what, was.size()])
+		for n: Variant in was:
+			if is_instance_valid(n):
+				n.visible = true
+	var far_ones: Array = root.find_children("*", "GeometryInstance3D", true, false).filter(func(g: GeometryInstance3D) -> bool: return g.is_visible_in_tree() and g.visibility_range_end > 0.0 and g.global_position.distance_to(eye) > g.visibility_range_end + 15.0)
+	await hide.call("things beyond their range", far_ones)
+	await hide.call("people", get_nodes_in_group("npc"))
+	await hide.call("HUD", [main.get_node("HUD")])
+	await hide.call("trees etc", root.find_children("*", "MultiMeshInstance3D", true, false))
+	await hide.call("labels", root.find_children("*", "Label3D", true, false))
+	var built: Array = []
+	for c: Array in gen._built_cells.values():
+		built.append_array(c)
+	await hide.call("buildings", built)
+	await _look("as it is 3")
+	var sun: Light3D = gen.get_node("Sky").get("_sun")
+	sun.shadow_enabled = false
+	await _look("no sun shadow")
+	sun.shadow_enabled = true
+	await hide.call("lamps", root.find_children("*", "OmniLight3D", true, false) + root.find_children("*", "SpotLight3D", true, false))
+	await hide.call("mirrors", root.find_children("*", "ReflectionProbe", true, false))
 	var env: Environment = gen.get_node("Sky").get("_env")
-	var offs: Array = [
-		["HUD", main.get_node("HUD")], ["Mirrors", gen.get_node_or_null("Mirrors")], ["Grass", gen.get_node_or_null("Grass")], ["Terrain", gen.get_node_or_null("Terrain")], ["Birds", gen.get_node_or_null("Birds")], ["Impostors", gen.get_node_or_null("Impostors")], ["Ambience", gen.get_node_or_null("Ambience")], ["Places", gen.get_node_or_null("Places")], ["Traffic", gen.get_node_or_null("Traffic")]]
-	for o: Array in offs:
-		if o[1] != null and "visible" in o[1]:
-			o[1].visible = false
-			await _look("no " + o[0])
-			o[1].visible = true
-	for n: Node in root.find_children("*", "ReflectionProbe", true, false):
-		n.visible = false
-	await _look("no reflection probes")
-	var sun: Light3D = gen.get_node("Sky").get("sun")
-	if sun:
-		sun.shadow_enabled = false
-		await _look("no sun shadow")
-		sun.shadow_enabled = true
 	for fx: String in ["ssao_enabled", "volumetric_fog_enabled", "glow_enabled", "ssr_enabled"]:
-		if env and env.get(fx):
+		if env.get(fx):
 			env.set(fx, false)
 			await _look("no " + fx)
 			env.set(fx, true)
-	var folk := get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.visible)
-	for n: Node in folk:
-		n.visible = false
-	await _look("people unseen (%d)" % folk.size())
-	for n: Node in folk:
-		n.visible = true
-	await _look("as it is, again")
-	var held: Array = []
-	for n: Node in folk:
-		if n.is_physics_processing():
-			n.set_physics_process(false)
-			held.append(n)
-	await _look("people held still (%d)" % held.size())
-	for n: Node in held:
-		n.set_physics_process(true)
-	for name: String in ["PeopleStage"]:
-		for n: Node in root.find_children("*", name, true, false):
-			n.set_process(false)
-			await _look("no " + name)
-			n.set_process(true)
+	await _look("as it is 4")
 	paused = true
 	await _look("all paused")
 	paused = false
-	await _look("as it is, at the end")

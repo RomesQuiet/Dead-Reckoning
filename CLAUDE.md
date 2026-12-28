@@ -488,3 +488,12 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Never make a new kind of material in the middle of play:** the engine compiles a shader for each new combination of features (~35 ms) and throws it away with the last material that used it. Shaders go in `.gdshader` files (warmed by themselves), plain effect materials need their combination in `src/view/ready_looks.gd`.
 - Waterfalls get their particles, haze and pool only near you (`terrain_view._near_falls`): 932 systems all over the world cost every frame. Anything that exists hundreds of times must not have a standing particle node.
 - People fall asleep one a frame (`world_gen._resting`), strangers go two a round; bodies behind the camera are posed 15 times a second (`PeopleStage`).
+
+## Fewer things to draw (0.22.3-alpha, 2026-12-28)
+- **What costs is the number of draws** (~3.5 us each on the main thread), not the number of nodes: 13,000 things beyond their range cost nothing.
+- **A near house is one mesh per floor** ("Near", `far_house.gd`, `FarHouseBridge.Near`, `prop_many.gdshader`): the numbers of each material sit in a table (`kinds`), the shared code in `prop.gdshaderinc`. A new uniform of `prop.gdshader` must go into that table too. test_far_house compares every corner.
+- Shadow boxes of houses are ONE unit box / prism, scaled by the node. Far forests: one draw a tile from 420 m (`flora_view.add_impostors`). Lamplight behind windows (group `night_pane`) is not drawn by day.
+- **People** have light copies of their meshes from ~11 m and ~24 m (`PersonBridge.Tier`): every point of a mesh is worked on, whatever detail is drawn.
+- **HUD:** eight panels, each asked 20 times a second and painted only when its values changed; a new value shown must be in its panel's list.
+- **Waterfalls** (replaces the older notes on `_pour`, FallRocks, the pool box and the veil): `terrain_view._run_sheet` lays one sheet of water on the river's own course, near and far (`fall_run.gdshader`); the particles are only drops that tear off it.
+- **Before any graphics run look for an open Godot in a separate step, each time:** two games on one card freeze both for two seconds at a time.

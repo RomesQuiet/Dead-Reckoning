@@ -109,6 +109,7 @@ func _flag_line(gen: Node, player: Node) -> String:
 var _ask_left := 0.0
 var _talkers: Array = []
 var _act := ""
+var _said := ""  ## the message the strip shows
 
 
 func _process(delta: float) -> void:
@@ -136,6 +137,9 @@ func _process(delta: float) -> void:
 		_ask_left = 0.1
 		_talkers = player.talk_candidates()
 		_act = Errands.prompt(player)
+	elif SaveGame.message == _said:
+		return  # (the words below change with these; a new message is shown at once)
+	_said = SaveGame.message
 	var talkers: Array = _talkers.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	var npc: Node = talkers[0] if not talkers.is_empty() else null
 	if npc and npc.has_method("notice"):
@@ -185,11 +189,14 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and _prompt:
 		_prompt.visible = false
+	elif what == NOTIFICATION_UNPAUSED:
+		_ask_left = 0.0  # (shown again at once)
 
 
 ## The game menu hides the whole HUD behind its book.
 func menu_open(on: bool) -> void:
 	_menu_open = on
+	_ask_left = 0.0
 	if frame:
 		frame.visible = not on
 	_prompt.visible = false

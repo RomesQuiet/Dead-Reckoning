@@ -52,27 +52,63 @@ var _told: Dictionary = {}
 
 
 func _giver_vars(q: Dictionary) -> Dictionary:
-	for npc in get_tree().get_nodes_in_group("npc"):
-		if npc.name == q.get("giver", "") and npc._stats.has("vars"):
-			_told[q.id] = npc._stats.vars
+	var npc := _named(str(q.get("giver", "")))
+	if npc != null and npc._stats.has("vars"):
+		_told[q.id] = npc._stats.vars
 	return _told.get(q.id, {})
+
+
+var _who: Dictionary = {}  ## node name -> the person, once found
+var _ask_again: Dictionary = {}  ## node name -> when to look for them again (ms): nobody by that name is about
+
+
+## The person with that node name (the whole world of people is walked only until they are found).
+func _named(who: String) -> Node:
+	var n: Variant = _who.get(who)
+	if is_instance_valid(n) and n.is_inside_tree() and n.name == who:
+		return n
+	var now := Time.get_ticks_msec()
+	if now < int(_ask_again.get(who, 0)):
+		return null
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if npc.name == who:
+			_who[who] = npc
+			return npc
+	_ask_again[who] = now + 250
+	return null
+
+
+static var _tag_rx: RegEx
 
 
 ## The quest's text with what you were told; anything never told reads as a plain phrase, never a {tag}.
 func text_of(q: Dictionary) -> String:
 	var t := Dialogue.fill(tr(q.text), _giver_vars(q))
-	var rx := RegEx.create_from_string("\\{\\w+\\}")
-	return rx.sub(t, tr("spot you were told of"), true)
+	if _tag_rx == null:
+		_tag_rx = RegEx.create_from_string("\\{\\w+\\}")
+	return _tag_rx.sub(t, tr("spot you were told of"), true)
 
 
-## Map markers of active quests: [{"name", "pos": Vector3}] (the giver told you where: quest "marker").
+var _marks: Array = []
+var _marks_frame := -1
+
+
+## Map markers of active quests: [{"name", "pos": Vector3}] (the giver told you where: quest "marker"). Worked out once a
+## frame: the compass and the marks in the world both ask. Only read the list.
 func markers() -> Array:
+	if _marks_frame != Engine.get_process_frames():
+		_marks_frame = Engine.get_process_frames()
+		_marks = _find_markers()
+	return _marks
+
+
+func _find_markers() -> Array:
 	var out: Array = []
 	for q: Dictionary in quests:
 		if state.get(q.id) == "active" and q.has("marker"):
-			for npc in get_tree().get_nodes_in_group("npc"):
-				if npc.name == q.marker:
-					out.append({"name": tr(q.title), "pos": npc._home})
+			var npc := _named(str(q.marker))
+			if npc != null:
+				out.append({"name": tr(q.title), "pos": npc._home})
 	var player := get_tree().get_first_node_in_group("player")
 	if player and "maps" in player:  # Q4 maps + who a quest names (src/view/quest_world.gd)
 		out.append_array(preload("res://src/view/quest_world.gd").markers(player))
@@ -95,6 +131,9 @@ func save_state() -> Dictionary:
 
 func load_state(data: Dictionary) -> void:
 	state.clear()
+	_who.clear()
+	_ask_again.clear()
+	_marks_frame = -1
 	for id: String in data:
 		if data[id] in ["active", "done"] and not by_id(id).is_empty():
 			state[id] = data[id]

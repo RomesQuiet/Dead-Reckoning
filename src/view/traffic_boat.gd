@@ -22,6 +22,9 @@ const MAX_HULL := 24.0
 const DISABLED := 0.4
 var _held := false
 var _robbed := false
+var _tag_left := 0.0
+var _close: Array = []  ## the islands she could run into (asked once a second: she needs no list of the whole sea twice a step)
+var _close_left := 0.0
 
 
 func _ready() -> void:
@@ -48,7 +51,9 @@ func _dressed(shape: CollisionShape3D) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _tag:
+	_tag_left -= delta
+	if _tag and _tag_left <= 0.0:  # (four times a second, like the other ships: order_ship.gd)
+		_tag_left = 0.25
 		_tag.say("", hull / MAX_HULL, 1)
 	if _held or disabled():
 		return  # grappled, or crippled and drifting
@@ -68,9 +73,16 @@ func _physics_process(delta: float) -> void:
 func _place(delta := 0.0) -> void:
 	if track.is_empty():
 		return
-	var w: Dictionary = preload("res://src/sim/traffic.gd").where(track, get_node("/root/World").clock.minutes, islands)
 	var T := preload("res://src/sim/traffic.gd")
-	var p: Vector2 = T.push_out(w.pos + _flee, islands, track.c if track.kind == "fish" else Vector2.INF)
+	_close_left -= delta
+	if delta <= 0.0:
+		_close = islands  # (just made: she stands nowhere yet)
+	elif _close_left <= 0.0:
+		_close_left = 1.0
+		var here := Vector2(global_position.x, global_position.z)
+		_close = islands.filter(func(i: Dictionary) -> bool: return here.distance_to(Vector2(i.pos[0], i.pos[1])) < float(i.radius) + 1500.0)
+	var w: Dictionary = T.where(track, get_node("/root/World").clock.minutes, _close)
+	var p: Vector2 = T.push_out(w.pos + _flee, _close, track.c if track.kind == "fish" else Vector2.INF)
 	_helm.follow(self, p, w.dir, hit_radius(), delta)
 	global_position.y = WATER_Y
 	get_node("/root/Naval").give_way(self, delta)

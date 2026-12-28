@@ -933,6 +933,16 @@ static func walls_ahead(p: Dictionary) -> void:
 			Facade.arrays(_wing_walls(p), WALL, FLOOR_H, DOOR, f)
 
 
+static var _unit_box: BoxMesh
+
+
+## One metre each way, for the shadow boxes: stretched by their nodes they are one mesh, so the shadow map draws them together.
+static func unit_box() -> BoxMesh:
+	if _unit_box == null:
+		_unit_box = BoxMesh.new()  # (a cube of 1 m unless told otherwise)
+	return _unit_box
+
+
 func _wing(body: Node3D, p: Dictionary) -> void:
 	var ws := Vector3(p.wing.size[0], p.wing.size[1], p.wing.size[2])
 	var off := Vector3(p.wing.off[0], 0.0, p.wing.off[1])
@@ -974,9 +984,8 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	col.size = ws
 	_shape(body, col, off + Vector3(0, ws.y / 2.0, 0))
 	var shade := MeshInstance3D.new()  # (its shadow: one box, like the house's)
-	var sb := BoxMesh.new()
-	sb.size = ws
-	shade.mesh = _share(sb)
+	shade.mesh = unit_box()
+	shade.scale = ws
 	shade.position = Vector3(0, ws.y / 2.0, 0)
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	holder.add_child(shade)

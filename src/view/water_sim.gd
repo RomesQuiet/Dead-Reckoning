@@ -274,8 +274,8 @@ func _disturb(delta: float) -> void:
 			_climb.erase(id)
 	# Falls churn the water at their feet.
 	var tv := _gen.get_node_or_null("Terrain") if _gen else null
-	if tv and "falls" in tv:
-		for f: Dictionary in tv.falls:
+	if tv and tv.has_method("falls_by"):
+		for f: Dictionary in tv.falls_by(mid):
 			var foot: Vector3 = f.foot
 			if absf(foot.x - mid.x) < half and absf(foot.z - mid.z) < half:
 				var across: Vector3 = f.across

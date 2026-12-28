@@ -27,30 +27,84 @@ var breath_visible := false
 var _trail := 1.0  ## pale "you just lost this" part of the health bar, eases down
 var _danger := 0.0
 var _t := 0.0
-## The panels are painted 20 times a second, the marks in the world and the aim (a second one of these, `live`, behind
-## the panels) every frame: painting all of it every frame cost 4 ms of processor and 2 of graphics card (2026-12-26).
+## The marks in the world and the aim (a second one of these, `live`, behind the panels) are painted every frame: painting
+## all of it every frame cost 4 ms of processor and 2 of graphics card (2026-12-26). Each panel is one more of these
+## (`part`), asked 20 times a second, in turns, what it would show (`_look_at`), and painted only when that is something else.
 const REPAINT := 0.05
+const PARTS := ["top_left", "banner", "top_right", "mission", "stamina", "hotbar", "helm", "attacks"]
 var live := false
-var _paint_left := 0.0
-var _was_paused := false
+var part := ""
+var main: Control  ## the one that holds the panels (itself, for that one)
+var _parts: Array[Control] = []
+var _state := -1  ## paused, on the screen: when that changes every panel is asked at once
+var _hostile_left := 0.0
+var _hostile := 0
+var _words := {}  ## action -> the word for its key (asked anew every second, and when a pad comes or goes)
+var _words_left := 0.0
+# what a panel shows, worked out by _look_at:
+var _seen: Array = []
+var _next := 0.0  ## seconds until it is asked again
+var _anyway := 0  ## askings until it is painted whatever it shows (a new language, a new font)
+var _slow := 0  ## askings until the dear questions are put again
+var _spot := ""
+var _bounty := 0
+var _ranks := ""
+var _under_flag := ""
+var _raw := ""
+var _other := ""
+var _head := ""
+var _share := -1.0
+var _bar_items: Array = []
+var _bag_was := 0
+var _rows: Array = []
+var _keys: Array = []
 
 
 func _ready() -> void:
-	if not live:
-		var marks: Control = get_script().new()
+	if main == null:
+		main = self
+		var marks := _another()
 		marks.live = true
-		marks.hud = hud
 		marks.show_behind_parent = true
 		add_child(marks)
+		for k in PARTS.size():
+			var p := _another()
+			p.part = PARTS[k]
+			p._next = REPAINT * k / PARTS.size()  # (not all in one frame)
+			p._anyway = 2 + k * 2
+			add_child(p)
+			p.set_process(false)
+			_parts.append(p)
+		get_viewport().size_changed.connect(_all_anew)
+		Input.joy_connection_changed.connect(_pads_changed)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # (the round picture, drawn small)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS  # (2026-12-16) coins, health and the mission box stay current while a menu or talk is open
 
 
+func _another() -> Control:
+	var c: Control = get_script().new()
+	c.main = self
+	c.hud = hud
+	return c
+
+
+## The window has another size: letters are cut anew for it.
+func _all_anew() -> void:
+	_state = -1
+	for p in _parts:
+		p._anyway = 0
+
+
+func _pads_changed(_id: int, _on: bool) -> void:
+	_words.clear()
+
+
 func _process(delta: float) -> void:
 	if live:
-		queue_redraw()
+		if is_visible_in_tree():
+			queue_redraw()
 		return
 	_t += delta
 	var player := get_tree().get_first_node_in_group("player")
@@ -60,20 +114,106 @@ func _process(delta: float) -> void:
 	breath_visible = player.breath < 0.999 and not get_tree().paused
 	var frac := float(player.health.current) / maxf(float(player.health.maximum), 1.0)
 	_trail = frac if frac >= _trail else maxf(frac, _trail - delta * 0.35)
-	var hostile := 0
-	for e: Node3D in get_tree().get_nodes_in_group("enemy"):  # only what you can see: the information rule
-		if not e.knocked_out and e.global_position.distance_to(player.global_position) < DANGER_SEE:
-			hostile += 1
-	_danger = move_toward(_danger, clampf(hostile / 4.0, 0.0, 1.0), delta * 0.5)
-	_paint_left -= delta
-	if _paint_left <= 0.0 or _was_paused != get_tree().paused:
-		_paint_left = REPAINT
-		_was_paused = get_tree().paused
+	_hostile_left -= delta
+	if _hostile_left <= 0.0:
+		_hostile_left = 0.1
+		_hostile = 0
+		for e: Node3D in get_tree().get_nodes_in_group("enemy"):  # only what you can see: the information rule
+			if not e.knocked_out and e.global_position.distance_to(player.global_position) < DANGER_SEE:
+				_hostile += 1
+	_danger = move_toward(_danger, clampf(_hostile / 4.0, 0.0, 1.0), delta * 0.5)
+	_words_left -= delta
+	if _words_left <= 0.0:
+		_words_left = 1.0
+		_words.clear()
+	var state := (1 if get_tree().paused else 0) + (2 if is_visible_in_tree() else 0)
+	var all := state != _state
+	_state = state
+	if state < 2:
+		return  # (hidden behind a menu)
+	for p in _parts:
+		p._next -= delta
+		if all or p._next <= 0.0:
+			p._ask(player)
+
+
+## Does this panel show something else than what is painted?
+func _ask(player: Node) -> void:
+	if _next <= 0.0:
+		_next = maxf(_next + REPAINT, 0.0)
+	_anyway -= 1
+	_slow -= 1
+	var now := _look_at(player)
+	if _slow <= 0:
+		_slow = 5
+	if _anyway <= 0 or now != _seen:
+		_seen = now
+		if _anyway <= 0:
+			_anyway = 20
 		queue_redraw()
+
+
+## All that this panel's picture depends on.
+func _look_at(player: Node) -> Array:
+	var paused := get_tree().paused
+	match part:
+		"top_left":
+			var hp: int = player.health.current
+			var low: bool = hp > 0 and float(hp) / maxf(float(player.health.maximum), 1.0) < 0.3
+			var guards: bool = player.guard < 99.0 or player.stunned_left > 0.0 or player.blocking
+			return [player.xp, player.points, hp, player.health.maximum, main._trail, main._t if low else 0.0, player.guard if guards else -1.0,
+				player.stunned_left > 0.0, key("pause"), key("map"), key("inventory")]
+		"banner":
+			if _slow <= 0:
+				_spot = _place(player)
+			var h: float = World.clock.hour()
+			return [_spot, World.clock.day(), int(h), int(fmod(h, 1.0) * 60.0)]
+		"top_right":
+			if _slow <= 0:
+				_ranks = hud._memberships(player).strip_edges()
+				_under_flag = player.flag_key()
+			_bounty = 0
+			for v: Variant in player.bounty.values():
+				_bounty += int(v)
+			return [player.coins, _bounty, _ranks, _under_flag, main._danger]
+		"mission":
+			_ask_mission()
+			return [_head, _raw, _share]
+	if paused:
+		return [false]
+	match part:
+		"stamina":
+			var tired: bool = player.tired_left > 0.0
+			var pips: bool = not player._boat and not player.swimming
+			return [player.stamina, tired and int(main._t * 12.0) % 2 == 0, player.breath if main.breath_visible else -1.0,
+				player.fight.parry_max() if pips else -1, player.fight.parries() if pips else -1]
+		"hotbar":
+			if player._boat:
+				return [false]
+			player.held()  # (drops a sold weapon from your hand before we draw)
+			var bag_is: int = player.bag.hash()
+			if bag_is != _bag_was or _bar_items.is_empty():
+				_bag_was = bag_is
+				_bar_items = player.hotbar()
+			return [bag_is, player.weapon, maxf(player.reload_left, 0.0)]
+		"helm":
+			return [Engine.get_process_frames()] if player._boat and player.at_helm else [false]  # (nothing about it stands still)
+		"attacks":
+			_rows = _attack_rows(player)
+			_keys = _rows.map(func(r: Array) -> Array: return [key(r[0]), Input.is_action_pressed(r[0])])
+			return [_rows, _keys]
+	return []
 
 
 ## The key (or pad button) of an action, for prompts and the attack list: "E", "T"... or the pad's face button.
 func key(action: String) -> String:
+	var known: Dictionary = main._words if main != null else _words
+	if not known.has(action):
+		known[action] = _key_word(action)
+	return known[action]
+
+
+func _key_word(action: String) -> String:
 	if not Input.get_connected_joypads().is_empty():
 		for e in InputMap.action_get_events(action):
 			if e is InputEventJoypadButton:
@@ -120,8 +260,12 @@ func _body() -> Font:
 ## Text with a dark outline (readable over the 3D world). align + width: CENTER/RIGHT need a box width.
 func _text(font: Font, pos: Vector2, s: String, size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	size = maxi(size, 16)  # (2026-12-16) nothing smaller: 13-15 px labels were unreadable over a bright sky
-	draw_string_outline(font, pos, s, align, width, size, 5, Color(0.03, 0.01, 0.0, 0.8 * color.a))
+	_halo(font, pos, s, size, color.a, align, width)
 	draw_string(font, pos, s, align, width, size, color)
+
+
+func _halo(font: Font, pos: Vector2, s: String, size: int, alpha: float, align: int, width: float) -> void:
+	draw_string_outline(font, pos, s, align, width, size, 5, Color(0.03, 0.01, 0.0, 0.8 * alpha))
 
 
 func _ctext(font: Font, center: Vector2, s: String, size: int, color: Color, width: float = 300.0) -> void:
@@ -243,13 +387,24 @@ func _draw() -> void:
 		if not paused:
 			_aim(player)
 		return
-	_top_left(player)
-	_banner(player)
-	_top_right(player)
-	_mission(player)
+	if _seen.is_empty():
+		return
+	match part:
+		"top_left": _top_left(player)
+		"banner": _banner(player)
+		"top_right": _top_right(player)
+		"mission": _mission()
 	if paused:
 		return
-	_bottom(player)
+	match part:
+		"stamina": _stamina(player)
+		"hotbar":
+			if not player._boat:
+				_hotbar(player)
+		"helm":
+			if player._boat and player.at_helm:
+				_helm(player._boat)
+		"attacks": _attack_list()
 
 
 func _top_left(player: Node) -> void:
@@ -262,9 +417,9 @@ func _top_left(player: Node) -> void:
 	var hp := Rect2(158, 34, 270, 20)
 	var low: bool = frac < 0.3 and player.health.current > 0
 	if low:  # shines when low
-		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
+		var pulse := 0.5 + 0.5 * sin(main._t * 6.0)
 		draw_rect(hp.grow(4.0), Color(1.0, 0.25, 0.2, 0.18 + 0.4 * pulse), false, 5.0)
-	draw_rect(Rect2(hp.position + Vector2(2, 2), Vector2((hp.size.x - 4.0) * _trail, hp.size.y - 4.0)), Color(1.0, 0.85, 0.7, 0.55))
+	draw_rect(Rect2(hp.position + Vector2(2, 2), Vector2((hp.size.x - 4.0) * main._trail, hp.size.y - 4.0)), Color(1.0, 0.85, 0.7, 0.55))
 	_bar(hp, frac, Color(1.0, 0.42, 0.32) if low else Color(0.70, 0.12, 0.12), true)
 	_ctext(_body(), Vector2(hp.get_center().x, hp.position.y + 16), "%d / %d" % [player.health.current, player.health.maximum], 16, Color.WHITE)
 	var prog := Progression.progress(player.xp)
@@ -278,9 +433,9 @@ func _top_left(player: Node) -> void:
 
 
 ## Where you are and when, over the compass.
-func _banner(player: Node) -> void:
+func _banner(_player: Node) -> void:
 	var cx := size.x / 2.0
-	_ctext(_title(), Vector2(cx, 30), _place(player).to_upper(), 24, GOLD, 600.0)
+	_ctext(_title(), Vector2(cx, 30), _spot.to_upper(), 24, GOLD, 600.0)
 	var day: int = World.clock.day()
 	var h: float = World.clock.hour()
 	_ctext(_body(), Vector2(cx, 51), "%s %d  ·  %s %d  ·  %02d:%02d" % [tr("Day"), (day - 1) % 365 + 1, tr("Year"), (day - 1) / 365 + 1, int(h), int(fmod(h, 1.0) * 60.0)], 17, TEXT)
@@ -307,10 +462,21 @@ func _compass(player: Node3D) -> void:
 		var a := clampf(1.6 * (1.0 - absf(off) / COMPASS), 0.0, 1.0)
 		if a <= 0.0:
 			continue
-		if k % 3 == 0:
-			_ctext(_title(), Vector2(cx + off, y + 5.0), WINDS[k / 3], 20 if k % 6 == 0 else 16, Color(GOLD if k % 6 == 0 else DIM, a), 60.0)
-		else:
+		if k % 3 != 0:
 			draw_line(Vector2(cx + off, y + 2.0), Vector2(cx + off, y + 9.0), Color(BRASS, a * 0.9), 1.0)
+	var font := _title()
+	for turn in 4:  # the letters, those of one picture together: big shadows, big letters, small shadows, small letters
+		var small := turn / 2
+		for k in range(small, 8, 2):
+			var off := wrapf(k * TAU / 8.0 - look, -PI, PI) * px
+			var a := clampf(1.6 * (1.0 - absf(off) / COMPASS), 0.0, 1.0)
+			if a <= 0.0:
+				continue
+			var at := Vector2(cx + off - 30.0, y + 5.0)
+			if turn % 2 == 0:
+				_halo(font, at, WINDS[k], 16 if small else 20, a, HORIZONTAL_ALIGNMENT_CENTER, 60.0)
+			else:
+				draw_string(font, at, WINDS[k], HORIZONTAL_ALIGNMENT_CENTER, 60.0, 16 if small else 20, Color(DIM if small else GOLD, a))
 	for m: Dictionary in Quests.markers():
 		_bearing(player, m.pos, look, cx, y, px, GOLD)
 	for i in player.marks.size():
@@ -365,31 +531,26 @@ func _top_right(player: Node) -> void:
 	var cc := Vector2(size.x - 64.0, 66.0)
 	_veil(Rect2(size.x - 380.0, 6, 380, 118), 1, 0.5)
 	_disc(cc, 33.0)
-	_flag(player, cc)
+	_flag(cc)
 	var x := cc.x - 66.0  # right edge of the text column
 	var w := 240.0
 	_text(_body(), Vector2(x - w, 28), "%s %s" % [_n(player.coins), tr("coins")], 20, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, w)
-	var bounty := 0
-	for v: Variant in player.bounty.values():
-		bounty += int(v)
-	if bounty > 0:
-		_text(_body(), Vector2(x - w, 50), "%s %s" % [tr("Bounty"), _n(bounty)], 20, Color(1.0, 0.5, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, w)
-	var ranks: String = hud._memberships(player).strip_edges()
-	if ranks != "":
-		_text(_body(), Vector2(x - w, 70), ranks, 16, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	if _bounty > 0:
+		_text(_body(), Vector2(x - w, 50), "%s %s" % [tr("Bounty"), _n(_bounty)], 20, Color(1.0, 0.5, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, w)
+	if _ranks != "":
+		_text(_body(), Vector2(x - w, 70), _ranks, 16, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
 	var db := Rect2(x - 170.0, 84.0, 170.0, 5.0)  # danger: how aggressive what you can see is
-	_bar(db, _danger, Color(0.35, 0.7, 0.35).lerp(Color(0.85, 0.15, 0.1), _danger))
+	_bar(db, main._danger, Color(0.35, 0.7, 0.35).lerp(Color(0.85, 0.15, 0.1), main._danger))
 	_text(_body(), Vector2(x - w, 108), tr("Danger"), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
 
 
 ## The flag you sail under (yours, your crew's, your faction's), else a plain white pennant.
-func _flag(player: Node, cc: Vector2) -> void:
+func _flag(cc: Vector2) -> void:
 	var gen := get_tree().get_first_node_in_group("world_gen")
-	var key: String = player.flag_key()
 	draw_line(cc + Vector2(-15, 18), cc + Vector2(-15, -19), BRASS, 2.5)
-	if gen != null and key != "":
+	if gen != null and _under_flag != "":
 		var r := Rect2(cc + Vector2(-13, -17), Vector2(31, 21))
-		draw_texture_rect(gen.flag_texture(key), r, false)
+		draw_texture_rect(gen.flag_texture(_under_flag), r, false)
 		draw_rect(r, Color(GOLD, 0.8), false, 1.5)
 		return
 	var pts := PackedVector2Array([cc + Vector2(-13, -18), cc + Vector2(16, -10), cc + Vector2(-13, -2)])
@@ -399,27 +560,33 @@ func _flag(player: Node, cc: Vector2) -> void:
 
 
 ## The mission tracker, under the menu hint: what you were told to do (quests + favours + your job).
-func _mission(player: Node3D) -> void:
-	var raw := (Quests.log_text() + Errands.log_text()).strip_edges()
-	var title := tr("Mission")
+func _ask_mission() -> void:
+	if _slow > 0 and _share < 0.0:
+		return  # (four times a second; every time while a bar is filling)
 	var step: Dictionary = Errands.guide.now()  # the guided start: one thing at a time
-	if not step.is_empty():
-		raw = step.text + Errands.guide.other_work()  # (a job you took meanwhile is not hidden by it)
-		title = step.title
-	elif raw == "":
+	var guided := not step.is_empty()
+	if _slow <= 0 or guided != (_head != tr("Mission")):
+		_other = Errands.guide.other_work() if guided else (Quests.log_text() + Errands.log_text()).strip_edges()  # (a job you took meanwhile is not hidden by it)
+	_raw = str(step.text) + _other if guided else _other
+	_head = str(step.title) if guided else tr("Mission")
+	_share = float(step.get("share", -1.0))
+
+
+func _mission() -> void:
+	if _raw == "":
 		return  # (the guide is over and you have no mission: the sea is yours)
 	var font := _body()
 	var width := 300.0
-	var body := raw.replace("•", "◆")
+	var body := _raw.replace("•", "◆")
 	var h: float = font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 17).y
 	var r := Rect2(14, 170, width + 24.0, h + 46.0)
 	_veil(Rect2(0, r.position.y, r.end.x + 110.0, r.size.y), -1, 0.62)
-	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), title.to_upper(), 18, GOLD)
+	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), _head.to_upper(), 18, GOLD)
 	_shade_x(r.position.x + 12, r.end.x, r.position.y + 33, r.position.y + 34.5, Color(BRASS, 1.0), Color(BRASS, 0.0))
 	draw_multiline_string_outline(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, 4, Color(0, 0, 0, 0.8))
 	draw_multiline_string(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, TEXT)
-	if float(step.get("share", -1.0)) >= 0.0:  # how long you have kept it up
-		_bar(Rect2(r.position.x + 12, r.end.y + 2.0, width, 7), float(step.share), GOLD)
+	if _share >= 0.0:  # how long you have kept it up
+		_bar(Rect2(r.position.x + 12, r.end.y + 2.0, width, 7), _share, GOLD)
 
 
 ## Floating marks in the world: where a mission points, and things you can use close by (bed, chest, sign...).
@@ -437,7 +604,10 @@ func _markers(player: Node3D) -> void:
 		var main_one: bool = i == player.waypoint
 		_marker(cam, player, at + Vector3(0, 3.2, 0), tr("Waypoint") if main_one else tr("Flag %d") % (i + 1), main_one)
 	_givers(cam, player)
-	for n: Node3D in Errands.interactables_near(player.global_position, 10.0):
+	for one: Variant in _things:
+		if not is_instance_valid(one) or not one.is_inside_tree():
+			continue
+		var n: Node3D = one
 		var d := Vector2(n.global_position.x - player.global_position.x, n.global_position.z - player.global_position.z).length()
 		if d < 10.0 and absf(n.global_position.y - player.global_position.y) < 2.5:
 			_marker(cam, player, n.global_position + Vector3(0, 1.0, 0), tr(str(n.get_meta("kind", "")).capitalize()), false)
@@ -447,6 +617,9 @@ var _has_work := {}  ## person id -> [day, true if Asks.problem found them one] 
 const GIVER_RANGE := 25.0
 var _about: Array = []
 var _about_next := 0
+var _things: Array = []  ## what you can use about you
+var _workers: Array = []  ## those of _about who have work
+var _work_next := 0
 
 
 ## (2026-12-16, developer: "enhance the quest system") A gold "!" over whoever has work for you, as in most open-world
@@ -454,6 +627,27 @@ var _about_next := 0
 ## Information rule: a person's "!" only over people you have met (they tell you their troubles); traders and boards
 ## show what they are to anyone.
 func _givers(cam: Camera3D, player: Node3D) -> void:
+	if Engine.get_process_frames() >= _work_next:  # (who has work: a dozen times a second; where they stand: every frame)
+		_work_next = Engine.get_process_frames() + 6
+		_look_for_work(player)
+	for one: Variant in _workers:
+		if not is_instance_valid(one) or not one.is_inside_tree():
+			continue
+		var n: Node3D = one
+		if n.knocked_out or n.global_position.distance_squared_to(player.global_position) > GIVER_RANGE * GIVER_RANGE or not n.is_visible_in_tree() or cam.is_position_behind(n.global_position):
+			continue
+		_bang(cam.unproject_position(n.global_position + Vector3(0, 2.45, 0)))
+	for one: Variant in _things:
+		if not is_instance_valid(one) or not one.is_inside_tree():
+			continue
+		var b: Node3D = one
+		if b.get_meta("kind", "") == "notice" and not cam.is_position_behind(b.global_position):
+			_bang(cam.unproject_position(b.global_position + Vector3(0, 2.6, 0)))
+
+
+func _look_for_work(player: Node3D) -> void:
+	_things = Errands.interactables_near(player.global_position, GIVER_RANGE)
+	_workers = []
 	var day: int = World.clock.day()
 	var asked := false
 	if Engine.get_process_frames() >= _about_next:  # (who is about at all: asked now and then, not of a whole world of people every frame)
@@ -468,17 +662,14 @@ func _givers(cam: Camera3D, player: Node3D) -> void:
 		var work: bool = n.role == "trader"
 		if not work and n.has_method("met") and n.met() and not player.asks.has(n.id) and n.can_talk():  # (information rule: only people you have met)
 			var c: Array = _has_work.get(n.id, [-1, false])
-			if int(c[0]) != day and not asked:  # (one new person a frame: each answer reads the island's folk)
+			if int(c[0]) != day and not asked:  # (one new person a time: each answer reads the island's folk)
 				asked = true
 				var region: Dictionary = get_tree().get_first_node_in_group("world_gen").region_of(n) if get_tree().get_first_node_in_group("world_gen") else {}
 				c = [day, not Asks.problem(n, Errands._folk(n), region, day).is_empty() or not load("res://src/view/quest_world.gd").chain_for(Errands, n).is_empty()]
 				_has_work[n.id] = c
 			work = bool(c[1])
-		if work and not cam.is_position_behind(n.global_position):
-			_bang(cam.unproject_position(n.global_position + Vector3(0, 2.45, 0)))
-	for b: Node3D in Errands.interactables_near(player.global_position, GIVER_RANGE):
-		if b.get_meta("kind", "") == "notice" and not cam.is_position_behind(b.global_position):
-			_bang(cam.unproject_position(b.global_position + Vector3(0, 2.6, 0)))
+		if work:
+			_workers.append(n)
 
 
 func _bang(p: Vector2) -> void:
@@ -531,27 +722,22 @@ func _edge_arrow(player: Node3D, pos: Vector3, p: Vector2, behind: bool, label: 
 
 # ---------------------------------------------------------------- bottom
 
-func _bottom(player: Node) -> void:
+func _stamina(player: Node) -> void:
 	var cx := size.x / 2.0
 	var by := size.y
 	# Stamina (attacks cost it): a rope of slanted ticks.
 	var tired: bool = player.tired_left > 0.0
 	var frac: float = player.stamina / player.STAMINA_MAX
 	var sr := Rect2(cx - 170.0, by - 100.0, 340.0, 10.0)
-	_bar(sr, frac, Color(0.95, 0.35, 0.25) if tired and int(_t * 12.0) % 2 == 0 else Color("#c9943f"), true, true)
+	_bar(sr, frac, Color(0.95, 0.35, 0.25) if tired and int(main._t * 12.0) % 2 == 0 else Color("#c9943f"), true, true)
 	_text(_body(), Vector2(sr.position.x + 6.0, sr.position.y - 9.0), tr("Stamina") + (" (" + tr("worn out!") + ")" if player.stamina <= 0.0 else ""), 14, DIM)
 	# Breath: only under water.
-	if breath_visible:
+	if main.breath_visible:
 		var br := Rect2(cx - 110.0, by - 124.0, 220.0, 9.0)
 		_bar(br, player.breath, Color(0.45, 0.85, 0.95))
 		_text(_body(), Vector2(br.position.x, br.position.y - 4.0), tr("Breath") + (" (" + tr("drowning!") + ")" if player.breath <= 0.0 else ""), 14, DIM)
-	if not player._boat:
-		_hotbar(player)
-		if not player.swimming:
-			_fight_pips(player, sr)
-	elif player.at_helm:
-		_helm(player._boat)
-	_attack_list(player)
+	if not player._boat and not player.swimming:
+		_fight_pips(player, sr)
 
 
 ## ADR-008, over the stamina rope on the right: your parries as diamonds.
@@ -566,9 +752,8 @@ static var _slot_frame: StyleBox
 
 ## The weapon slots, like Fortnite: number key, picture, name; the one in your hand is raised and gold.
 func _hotbar(player: Node) -> void:
-	var bar: Array = player.hotbar()
+	var bar := _bar_items
 	var items: Dictionary = Errands.items.items
-	player.held()  # (drops a sold weapon from your hand before we draw)
 	var w := 62.0
 	var x: float = size.x / 2.0 - (w + 6.0) * player.SLOTS / 2.0 + 3.0
 	for i in player.SLOTS:
@@ -670,7 +855,7 @@ static func picture(on: CanvasItem, c: Vector2, look: String, color: Color) -> v
 
 
 ## Eight rows: the key and the name of the attack on it (the empty ones are for powers you make or learn).
-func _attack_list(player: Node) -> void:
+func _attack_rows(player: Node) -> Array:
 	var rows: Array = []  # [action, name, ready 0..1, dimmed]
 	if player.land_gun.post:
 		rows = [["attack", "Fire the cannon", 1.0 - player.land_gun.reload_left() / 4.0], ["interact", "Leave the cannon", 1.0]]
@@ -707,25 +892,44 @@ func _attack_list(player: Node) -> void:
 			rows.append(["dive", tr("Dive"), 1.0])
 	if not player.crew.is_empty() and rows.size() < 9 and not player.climb.active and not Errands.command.hands().is_empty():
 		rows.append(["crew_order", tr("Give the sign!") if Errands.command.waiting() else tr("Crew orders (hold)"), 1.0])
-	# Only what you can do now, right-aligned on a soft shadow: the name, and its key in a small gold frame.
+	return rows
+
+
+## Only what you can do now, right-aligned on a soft shadow: the name, and its key in a small gold frame.
+func _attack_list() -> void:
+	var rows := _rows
 	var right := size.x - 26.0
 	var y0 := size.y - 22.0 - rows.size() * 27.0
 	_veil(Rect2(right - 330.0, y0 - 10.0, 356.0, rows.size() * 27.0 + 32.0), 1, 0.55)
-	for i in rows.size():
-		var row: Array = rows[i]
-		var y := y0 + i * 27.0
-		var dim: bool = row.size() > 3 and row[3]
-		var ready := clampf(row[2], 0.0, 1.0)
-		var word := key(row[0])
-		var kw := maxf(26.0, _body().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 14.0)
-		var kr := Rect2(right - kw, y, kw, 23.0)
-		var pressed := Input.is_action_pressed(row[0])
-		draw_rect(kr, Color("#5e1c23") if pressed else Color(LEATHER, 0.9))
-		draw_rect(kr, Color(BRASS, 0.4 if dim else 1.0), false, 1.0)
-		_ctext(_body(), kr.get_center() + Vector2(0, 6), word, 17, Color(GOLD, 0.5) if dim else GOLD)
-		_text(_body(), Vector2(right - 320.0, y + 17.0), tr(str(row[1])), 18, Color(DIM, 0.5) if dim else (TEXT if ready >= 1.0 else DIM), HORIZONTAL_ALIGNMENT_RIGHT, 310.0 - kw)
-		if ready < 1.0 and not dim:  # filling up again
-			draw_line(Vector2(right - kw - 90.0, y + 23.0), Vector2(right - kw - 90.0 + 80.0 * ready, y + 23.0), Color(BRASS, 0.9), 2.0)
+	var font := _body()
+	var wide: Array[float] = []
+	for k: Array in _keys:
+		wide.append(maxf(26.0, font.get_string_size(k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 14.0))
+	for turn in 6:  # all frames, then all shadows of the keys, all keys...: what shares a picture is drawn together (the rows never touch)
+		for i in rows.size():
+			var row: Array = rows[i]
+			var y := y0 + i * 27.0
+			var dim: bool = row.size() > 3 and row[3]
+			var ready := clampf(row[2], 0.0, 1.0)
+			var word: String = _keys[i][0]
+			var kw := wide[i]
+			var kr := Rect2(right - kw, y, kw, 23.0)
+			var at := kr.get_center() + Vector2(-150.0, 6.0)
+			match turn:
+				0:
+					draw_rect(kr, Color("#5e1c23") if _keys[i][1] else Color(LEATHER, 0.9))
+					draw_rect(kr, Color(BRASS, 0.4 if dim else 1.0), false, 1.0)
+				1:
+					_halo(font, at, word, 17, 0.5 if dim else GOLD.a, HORIZONTAL_ALIGNMENT_CENTER, 300.0)
+				2:
+					draw_string(font, at, word, HORIZONTAL_ALIGNMENT_CENTER, 300.0, 17, Color(GOLD, 0.5) if dim else GOLD)
+				3:
+					_halo(font, Vector2(right - 320.0, y + 17.0), tr(str(row[1])), 18, 0.5 if dim else (TEXT.a if ready >= 1.0 else DIM.a), HORIZONTAL_ALIGNMENT_RIGHT, 310.0 - kw)
+				4:
+					draw_string(font, Vector2(right - 320.0, y + 17.0), tr(str(row[1])), HORIZONTAL_ALIGNMENT_RIGHT, 310.0 - kw, 18, Color(DIM, 0.5) if dim else (TEXT if ready >= 1.0 else DIM))
+				5:
+					if ready < 1.0 and not dim:  # filling up again
+						draw_line(Vector2(right - kw - 90.0, y + 23.0), Vector2(right - kw - 90.0 + 80.0 * ready, y + 23.0), Color(BRASS, 0.9), 2.0)
 
 
 const Sailing := preload("res://src/sim/sailing.gd")

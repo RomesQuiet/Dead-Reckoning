@@ -30,6 +30,7 @@ const LINES := {
 }
 
 var crews: Dictionary = {}  ## ship -> [{"npc", "post"}]
+var _joining: Dictionary = {}  ## ship -> {"rows", "next", "k", "count"}: people still coming on deck, one a step (a whole crew at once was a 20 ms hitch)
 var raid: Dictionary = {}  ## pirates boarding a trader: {"pirate", "prey", "t"}
 var _look := 0.0
 var _talk := 4.0
@@ -48,6 +49,12 @@ func _physics_process(delta: float) -> void:
 		_muster()
 		_watch()
 		_raid_tick()
+	if not _joining.is_empty() and not _gen().population.Busy:  # (their row waits for the tick)
+		var s: Variant = _joining.keys()[0]
+		if is_instance_valid(s) and not s.is_queued_for_deletion():
+			_join_one(s)
+		else:
+			_joining.erase(s)
 	_carry()
 	if not raid.is_empty() and is_instance_valid(raid.prey):
 		var moved: Transform3D = raid.prey.global_transform * (raid.was as Transform3D).affine_inverse()
@@ -78,9 +85,9 @@ func _muster() -> void:
 		if crews.size() >= SHIPS:
 			break
 		if not crews.has(ship) and not Naval.boarding(ship):
-			_crew(ship)
+			_crew(ship, false)
 	for ship: Variant in crews.keys():  # nobody left standing: she is anyone's
-		if is_instance_valid(ship) and not Naval.boarding(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.knocked_out):
+		if is_instance_valid(ship) and not _joining.has(ship) and not Naval.boarding(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.knocked_out):
 			Naval.crewless(ship)
 
 
@@ -101,38 +108,58 @@ func _watch() -> void:
 				npc._rig.shadows(d < 25.0)
 
 
-## Put her people aboard (now, for tests and for a boarding that comes before the muster).
-func _crew(ship: Node3D) -> void:
+## Put her people aboard: all now (tests, a boarding that comes before the muster), or one a step.
+func _crew(ship: Node3D, at_once := true) -> void:
 	var gen := _gen()
 	if gen.population == null or gen.population.Busy:
 		return
 	var taken := 0
 	for other: Variant in crews:
 		taken += crews[other].size()
+	for other: Variant in _joining:  # (and those still on their way up)
+		taken += int(_joining[other].count) - int(_joining[other].k)
 	# the people you see are her real crew (ADR-005: small pirates 5-10, Marine lieutenant 20, ...), as many as fit on show;
 	# traders and fishers have the few their data gives. (Only up to `fighters_max` of them fight you at once.)
 	var real: int = int(ship.entry.get("members", ship.entry.get("crew", ship._cls.crew))) if "entry" in ship else 0
 	var count := clampi(maxi(int(ship.crew_size()), real), 1, MOST)
 	count = clampi(mini(count, ALL - taken), 1, MOST)
 	var rows: Array = gen.population.Pick(ship.crew_home(), count * 2, hash([ship.name, "crew"]))  # (the same every time)
-	var people: Array = []
-	var next := 0
-	for k in count:
-		var npc: Node3D = null
-		while npc == null and next < rows.size():
-			if not gen._bg.has(rows[next]):  # not someone already walking about ashore
-				npc = gen._spawn(rows[next], _spot(ship, POSTS[k]).origin)
-			next += 1
-		if npc == null:
-			npc = Naval.hand(k, ship.global_position)  # an outsider signed on for the voyage
-		npc.set_meta("on_ship", true)
-		npc.set_physics_process(false)  # the ship carries them
-		if ship.is_in_group("order_ship"):
-			npc.learn("marine" if ship.entry.kind == "marine" else "pirate")  # you see whose deck they work
-		else:
-			npc.learn("sailor")
-		people.append({"npc": npc, "post": k})
-	crews[ship] = people
+	crews[ship] = []
+	_joining[ship] = {"rows": rows, "next": 0, "k": 0, "count": count}
+	if at_once:
+		_all_aboard(ship)
+
+
+## Whoever is still on their way comes up now.
+func _all_aboard(ship: Node3D) -> void:
+	while _joining.has(ship):
+		_join_one(ship)
+
+
+## The next one of her crew, at the next post.
+func _join_one(ship: Node3D) -> void:
+	var gen := _gen()
+	var j: Dictionary = _joining[ship]
+	var rows: Array = j.rows
+	var k: int = j.k
+	var npc: Node3D = null
+	while npc == null and int(j.next) < rows.size():
+		var row: int = rows[j.next]
+		j.next += 1
+		if not gen._bg.has(row):  # not someone already walking about ashore
+			npc = gen._spawn(row, _spot(ship, POSTS[k]).origin)
+	if npc == null:
+		npc = Naval.hand(k, ship.global_position)  # an outsider signed on for the voyage
+	npc.set_meta("on_ship", true)
+	npc.set_physics_process(false)  # the ship carries them
+	if ship.is_in_group("order_ship"):
+		npc.learn("marine" if ship.entry.kind == "marine" else "pirate")  # you see whose deck they work
+	else:
+		npc.learn("sailor")
+	crews[ship].append({"npc": npc, "post": k})
+	j.k = k + 1
+	if k + 1 >= int(j.count):
+		_joining.erase(ship)
 
 
 ## Everyone stays where their ship takes them.
@@ -188,6 +215,7 @@ func _spot(ship: Node3D, post: Array) -> Transform3D:
 func release(ship: Node3D, most: int = MOST) -> Array:
 	if not crews.has(ship):
 		_crew(ship)
+	_all_aboard(ship)
 	var out: Array = []
 	var fallen: Array = []
 	for c: Dictionary in crews.get(ship, []):
@@ -237,6 +265,7 @@ func back_aboard(ship: Node3D, people: Array, yielded := false) -> void:
 
 ## Everybody on her, standing or not, for whoever takes her over.
 func everybody(ship: Node3D) -> Array:
+	_all_aboard(ship)
 	var out := aboard(ship)
 	crews.erase(ship)
 	return out
@@ -252,6 +281,7 @@ func _send_home(ship: Variant) -> void:
 		if is_instance_valid(c.npc):
 			send(c.npc)
 	crews.erase(ship)
+	_joining.erase(ship)
 
 
 ## Off the deck and back into the population (or gone, for an outsider).

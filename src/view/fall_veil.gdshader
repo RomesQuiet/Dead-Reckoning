@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, shadows_disabled;
-// A waterfall seen from afar (terrain_view._waterfall): a curved sheet of white water streaming down in ropes and gaps,
+// A waterfall until you first come near it (terrain_view._waterfall; then fall_run.gdshader takes over): a curved sheet of white water streaming down in ropes and gaps,
 // thin at its edges, glassy and green-blue where it is thick near the lip, churned white where it lands, lit by the sun
-// with light shining through it (2026-12-14: it was a flat white panel: falls read as stairs). Close up the GPU
-// particles take over (terrain_view swaps them). UV = metres (across, down the fall), UV2 = 0..1 (across, down).
+// with light shining through it (2026-12-14: it was a flat white panel: falls read as stairs).
+// UV = metres (across, down the fall), UV2 = 0..1 (across, down).
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
 void fragment() {

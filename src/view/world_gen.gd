@@ -300,7 +300,7 @@ func _index_props(props: Array) -> Array:
 
 ## Builds props as children (not drawn beyond PROP_RANGE, like before) and returns their nodes.
 func _build_props(props: Array) -> Array:
-	return _place_props(_make_props(props))
+	return _place_props(_make_props(props), props)
 
 
 func _make_props(props: Array) -> Node3D:
@@ -313,8 +313,12 @@ func _make_props(props: Array) -> Node3D:
 	return aside
 
 
-func _place_props(aside: Node3D) -> Array:
+func _place_props(aside: Node3D, props: Array) -> Array:
 	var made: Array = []
+	var houses := {}
+	for p: Dictionary in props:
+		if p.type == "house":
+			houses[str(p.get("name", ""))] = p
 	for n: Node in aside.get_children():
 		merge_boxes(n)
 		aside.remove_child(n)
@@ -323,7 +327,7 @@ func _place_props(aside: Node3D) -> Array:
 		_set_ranges(n, str(n.name).begins_with("Marine"))
 		if n.has_meta("half"):  # a house: one plain box + roof casts its shadow, not its dozens of pieces (2026-12-14)
 			_shadow_proxy(n)
-			FarHouse.ask(n, _arrays)
+			FarHouse.ask(n, _arrays, houses.get(str(n.name), {}))
 		if n.has_meta("room"):
 			_bare.append(n)
 	aside.free()
@@ -383,6 +387,9 @@ func _set_ranges(n: Node, landmark: bool) -> void:
 		m.visibility_range_end = INDOOR_RANGE if indoors else SMALL_PROP_RANGE if small else LANDMARK_RANGE if landmark else DETAIL_RANGE if m.has_meta("fine") else PROP_RANGE
 		if small or indoors:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # a shadow is another draw call
+		if m.material_override == SkyView.window_glow():  # the lamplight behind a window: not drawn by day (sky.gd _show_panes)
+			m.add_to_group("night_pane")
+			m.visible = SkyView.panes_lit
 
 
 ## True when the buildings round this point are in place (or there are none): people wait for them, like for ground.
@@ -442,10 +449,19 @@ func _walls_done() -> void:
 	_walls_task = -1
 
 
+var _busy := false  ## this frame already built or took away much: the houses in one piece (FarHouse.tick) wait for a quieter one
+var _busy_frames := 0  ## ...but not for ever
+
+
+## The arrival screen is up: nobody sees a long frame.
+func _covered() -> bool:
+	return terrain != null and terrain._arrival_left > 0.0
+
+
 ## Builds/frees town cells round `center`, for PROPS_MS of this frame (`budget` >= ALL_AT_ONCE: everything near, now).
 func stream_props(center: Vector2, budget: int) -> void:
 	var began := Time.get_ticks_usec()
-	var most := (PROPS_MS_COVERED if terrain and terrain._arrival_left > 0.0 else PROPS_MS) * 1000.0
+	var most := (PROPS_MS_COVERED if _covered() else PROPS_MS) * 1000.0
 	while not _leaving.is_empty() and (budget >= ALL_AT_ONCE or Time.get_ticks_usec() - began < most * 0.5):
 		var n: Variant = _leaving.pop_back()
 		if is_instance_valid(n):
@@ -453,7 +469,12 @@ func stream_props(center: Vector2, budget: int) -> void:
 			n.free()
 	while _stream_cell(center, budget >= ALL_AT_ONCE, began + int(most)):
 		pass
-	_furnish(center, budget >= ALL_AT_ONCE)
+	# One big job a frame (2026-12-28): a house, a room and a joined house in the same frame were 14-25 ms together.
+	var full := budget < ALL_AT_ONCE and not _covered() and Time.get_ticks_usec() - began > 1500
+	_busy_frames = _busy_frames + 1 if full else 0
+	if not full or _busy_frames % 6 == 1:
+		_furnish(center, budget >= ALL_AT_ONCE)
+	_busy = budget < ALL_AT_ONCE and not _covered() and Time.get_ticks_usec() - began > 1500 and _busy_frames % 3 != 2
 
 
 ## One cell's turn: chooses the nearest one missing, or goes on with the one begun. True = go on with the next.
@@ -498,13 +519,19 @@ func _stream_cell(center: Vector2, at_once: bool, until: int) -> bool:
 	while _building[1] < list.size():
 		if not at_once and Time.get_ticks_usec() > until:
 			return false
+		var p: Dictionary = list[_building[1]]
+		var alone: bool = p.type == "house" and not at_once and not _covered()  # a house can't be cut: each half gets a frame of its own
 		if _half == null:
-			_half = _make_props([list[_building[1]]])
-			if not at_once and Time.get_ticks_usec() > until:
+			if alone and Time.get_ticks_usec() - (until - int(PROPS_MS * 1000.0)) > 1000:
 				return false
-		_built_cells[key].append_array(_place_props(_half))
+			_half = _make_props([p])
+			if alone or (not at_once and Time.get_ticks_usec() > until):
+				return false
+		_built_cells[key].append_array(_place_props(_half, [p]))
 		_half = null
 		_building[1] += 1
+		if alone:
+			return false
 	_building = []
 	_props_settled_at = Vector2(INF, INF)
 	return at_once or Time.get_ticks_usec() < until
@@ -1150,7 +1177,8 @@ func _process(delta: float) -> void:
 	_follow(player.global_position)
 	_sea(player.global_position, delta)
 	stream_props(Vector2(player.global_position.x, player.global_position.z), 0)
-	FarHouse.tick()
+	if not _busy:
+		FarHouse.tick()
 	if _sea_mat == null and get_parent().has_node("Water"):
 		var sea := get_parent().get_node("Water") as MeshInstance3D
 		_sea_mat = (sea.material_override if sea.material_override else sea.get_active_material(0)) as ShaderMaterial
@@ -2098,6 +2126,8 @@ func flag_in_view(at: Vector3, cam: Camera3D) -> Node3D:
 
 ## A house's shadow from two plain shapes (walls + roof) instead of every plank, tile row and shutter: the shadow map
 ## draws each piece again per split, and towns were the biggest cost of the frame (2026-12-14, speed pass).
+## (One metre big and stretched by the node: one mesh for every house, which the engine draws in one go.)
+static var _unit_prism: PrismMesh
 func _shadow_proxy(house: Node3D) -> void:
 	for m: GeometryInstance3D in house.find_children("*", "GeometryInstance3D", true, false):
 		if m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
@@ -2105,12 +2135,11 @@ func _shadow_proxy(house: Node3D) -> void:
 	var half: Vector3 = house.get_meta("half")
 	var walls := MeshInstance3D.new()
 	walls.name = "ShadowProxy"
-	var box := BoxMesh.new()
 	var top := house.get_node_or_null("Top")
 	var flat: bool = top == null or top.find_child("Roof", false, false) == null
 	var high := half.y * 2.0 - (0.75 if flat else 0.1)  # (under a flat roof, or its own shadow blackens it from 50 m on)
-	box.size = Vector3(half.x * 2.0 - 0.16, high, half.z * 2.0 - 0.16)
-	walls.mesh = _share(box)
+	walls.mesh = unit_box()
+	walls.scale = Vector3(half.x * 2.0 - 0.16, high, half.z * 2.0 - 0.16)
 	walls.position = Vector3(0, high / 2.0, 0)
 	walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	walls.visibility_range_end = PROP_RANGE
@@ -2119,9 +2148,11 @@ func _shadow_proxy(house: Node3D) -> void:
 		var rise := clampf(minf(half.x, half.z) * 0.65, 1.5, 4.2)
 		var roof := MeshInstance3D.new()
 		roof.name = "ShadowProxyRoof"
-		var prism := PrismMesh.new()
-		prism.size = Vector3(half.x * 2.0 + 1.0, rise, half.z * 2.0 + 1.0)
-		roof.mesh = _share(prism)
+		if _unit_prism == null:
+			_unit_prism = PrismMesh.new()
+			_unit_prism.size = Vector3.ONE
+		roof.mesh = _unit_prism
+		roof.scale = Vector3(half.x * 2.0 + 1.0, rise, half.z * 2.0 + 1.0)
 		roof.position = Vector3(0, half.y * 2.0 + rise / 2.0, 0)
 		roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		roof.visibility_range_end = PROP_RANGE

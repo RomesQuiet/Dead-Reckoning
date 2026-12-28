@@ -12,6 +12,7 @@ var _shows := 0
 var _since := -1
 var _at := Vector3.INF
 var _hour := -1.0
+var _waited := 0.0  ## seconds a new picture has been put off
 
 
 func _ready() -> void:
@@ -32,7 +33,7 @@ func _ready() -> void:
 		_probes.append(p)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var on: bool = get_node("/root/Settings").values.get("post_fx", "high") == "high"
 	var cam := get_viewport().get_camera_3d()
 	if not on or cam == null:
@@ -61,6 +62,11 @@ func _process(_delta: float) -> void:
 	var hour: float = get_node("/root/World").clock.hour()
 	if here.distance_to(_at) < STEP and absf(hour - _hour) < HOURS:
 		return
+	_waited += delta  # not on the frames where houses or ground are being put down: a calmer moment, 1.5 s off at most
+	if _waited < 1.5 and gen != null and (not gen._building.is_empty() or not gen._leaving.is_empty()
+			or (gen.terrain != null and (not gen.terrain._ring_tasks.is_empty() or not gen.terrain._chunk_tasks.is_empty()))):
+		return
+	_waited = 0.0
 	_at = here
 	_hour = hour
 	var next := _probes[1 - _shows]

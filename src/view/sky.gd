@@ -76,6 +76,9 @@ static func window_glow() -> StandardMaterial3D:
 	return _window
 
 
+static var panes_lit := true  ## false by day: the glow is see-through then, and its panes (group "night_pane") aren't drawn at all
+
+
 static var _panes := {}
 
 
@@ -597,6 +600,23 @@ func apply(now: bool) -> void:
 	window_glow().emission_energy_multiplier = lit * 1.6
 	preload("res://src/view/far_house.gd").material().set_shader_parameter("lit", lit * 1.3)
 	window_glow().albedo_color.a = lit * 0.85  # (by day not there at all: you see into the room)
+	if (lit > 0.0) != panes_lit:
+		_show_panes(lit > 0.0)
+
+
+## Dusk and dawn: the panes of the town come and go. A lamp somebody put out (tricks.gd) stays out, and the panes of the room
+## you are in are _light_room's.
+func _show_panes(on: bool) -> void:
+	panes_lit = on
+	for pane: Node3D in get_tree().get_nodes_in_group("night_pane"):
+		if pane in _room_panes:
+			continue
+		if on and pane.has_meta("put_out"):
+			pane.remove_meta("put_out")
+		elif on or pane.visible:
+			pane.visible = on
+		else:
+			pane.set_meta("put_out", true)
 
 
 ## The air of the island you're on ({} = open sea or an ordinary island).
@@ -630,7 +650,7 @@ func _light_room() -> void:
 	if house != _room_house:
 		for pane: Variant in _room_panes:
 			if is_instance_valid(pane):
-				pane.visible = true
+				pane.visible = panes_lit or not pane.is_in_group("night_pane")
 		_room_panes.clear()
 		_room_house = house
 		if house:

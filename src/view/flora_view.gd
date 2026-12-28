@@ -277,28 +277,61 @@ const IMPOSTOR_FROM := 200.0  ## metres: real trees nearer (the chunks), picture
 
 ## Far forests on a distance-ring tile (terrain_view): one MultiMesh of crossed picture cards per kind + variant
 ## (impostor.gd), from IMPOSTOR_FROM out to the ring's own reach. Same placement and variant as the real trees.
+## Once the whole tile is far (WHOLE_FROM) it is one drawn piece instead of up to 16.
 static func add_impostors(tile: Node3D, trees: Array, origin: Vector2) -> void:
 	var groups := {}  # per 64 m: the range is measured to each group's middle
 	for p: Dictionary in trees:
 		groups.get_or_add(Vector2i(floori((p.x - origin.x) / 64.0), floori((p.z - origin.y) / 64.0)), []).append(p)
+	var all := PackedFloat32Array()
+	var patches: Array[MultiMeshInstance3D] = []
 	for k: Vector2i in groups:
 		var list: Array = groups[k]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = Impostor.mesh()
-		mm.instance_count = list.size()
-		for n in list.size():
-			var p: Dictionary = list[n]
+		var buf := PackedFloat32Array()  # per tree: the three rows of its transform (12 numbers), then its custom data (4)
+		buf.resize(list.size() * 16)
+		var at := 0
+		for p: Dictionary in list:
 			var v := absi(hash([int(p.x * 10.0), int(p.z * 10.0)])) % TreeMaker.VARIANTS
 			var big: Vector2 = Impostor.size(p.kind, v) * float(p.scale)
-			mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3(big.x, big.y, big.x)), Vector3(p.x - origin.x, p.y - 0.15 - Impostor.SINK * float(p.scale), p.z - origin.y)))
-			mm.set_instance_custom_data(n, Color(fposmod(p.yaw * 7.13, 1.0), float(Impostor.slot(p.kind, v)), 0, 0))
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Impostors_%d_%d" % [k.x, k.y]
-		mmi.multimesh = mm
-		mmi.material_override = Impostor.material()
-		mmi.visibility_range_begin = IMPOSTOR_FROM
-		mmi.visibility_range_begin_margin = 10.0
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var c := cos(float(p.yaw)) * big.x
+			var s := sin(float(p.yaw)) * big.x
+			buf[at] = c
+			buf[at + 2] = s
+			buf[at + 3] = p.x - origin.x
+			buf[at + 5] = big.y
+			buf[at + 7] = p.y - 0.15 - Impostor.SINK * float(p.scale)
+			buf[at + 8] = -s
+			buf[at + 10] = c
+			buf[at + 11] = p.z - origin.y
+			buf[at + 12] = fposmod(p.yaw * 7.13, 1.0)
+			buf[at + 13] = float(Impostor.slot(p.kind, v))
+			at += 16
+		all.append_array(buf)
+		var mmi := _cards(buf, "Impostors_%d_%d" % [k.x, k.y], IMPOSTOR_FROM)
 		tile.add_child(mmi)
+		patches.append(mmi)
+	if patches.size() > 1:
+		var whole := _cards(all, "Impostors_all", WHOLE_FROM)
+		tile.add_child(whole)
+		for m: MultiMeshInstance3D in patches:  # (drawn only while the whole is not)
+			m.visibility_parent = m.get_path_to(whole)
+
+
+## Metres from a tile's middle: every patch of it is then past IMPOSTOR_FROM too (their middles lie within 136 m of it).
+const WHOLE_FROM := 420.0
+
+
+static func _cards(buf: PackedFloat32Array, named: String, from: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = Impostor.mesh()
+	mm.instance_count = buf.size() / 16
+	mm.buffer = buf
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = named
+	mmi.multimesh = mm
+	mmi.material_override = Impostor.material()
+	mmi.visibility_range_begin = from
+	mmi.visibility_range_begin_margin = 10.0
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi

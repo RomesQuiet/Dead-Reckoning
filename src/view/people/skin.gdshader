@@ -54,11 +54,15 @@ void fragment() {
 	a = mix(a, a * vec3(0.52, 0.42, 0.33), clamp(grime, 0.0, 0.7));
 	// relief: the slope of the fine height, turned with the picture; the pores on top, near you only
 	vec2 e = face ? vec2(1.0 / 1024.0, 1.0 / 1536.0) : vec2(1.0 / 1024.0);
-	float dx = bump(uv + vec2(e.x, 0.0), skin.x, face, e) - bump(uv - vec2(e.x, 0.0), skin.x, face, e);
-	float dy = bump(uv + vec2(0.0, e.y), skin.x, face, e) - bump(uv - vec2(0.0, e.y), skin.x, face, e);
-	vec2 n = vec2(-dx, -dy) * 0.85 * near;
-	vec3 p = texture(pores, uv * (face ? vec2(9.0, 13.5) : vec2(16.0))).xyz;
-	n += (p.xy * 2.0 - 1.0) * vec2(1.0, 1.0) * 0.30 * near * (1.0 - COLOR.b);
+	vec2 n = vec2(0.0);
+	vec3 p = vec3(0.5, 0.5, 1.0);
+	if (near > 0.0) {  // (past 9 m both count for nothing: five pictures not read)
+		float dx = bump(uv + vec2(e.x, 0.0), skin.x, face, e) - bump(uv - vec2(e.x, 0.0), skin.x, face, e);
+		float dy = bump(uv + vec2(0.0, e.y), skin.x, face, e) - bump(uv - vec2(0.0, e.y), skin.x, face, e);
+		n = vec2(-dx, -dy) * 0.85 * near;
+		p = texture(pores, uv * (face ? vec2(9.0, 13.5) : vec2(16.0))).xyz;
+		n += (p.xy * 2.0 - 1.0) * vec2(1.0, 1.0) * 0.30 * near * (1.0 - COLOR.b);
+	}
 	NORMAL_MAP = vec3(n * 0.5 + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 1.0;
 	float wet = clamp(max(marks.y, wetness * 0.7), 0.0, 1.0);

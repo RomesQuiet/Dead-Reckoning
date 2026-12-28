@@ -23,6 +23,8 @@ var _left := 0.0
 var _squads: Dictionary = {}  ## {key: [characters]}
 var placed := 0  ## how many ships are drawn (tests, F3)
 var _march_left := 0.0
+var _coming: Array[Node3D] = []  ## ships made but not on the sea yet: one a step (all in one step was a hitch)
+var _squads_due := false
 var _legs: Dictionary = {}  ## {squad key: [town centre, which corner the leader walks to]}
 
 
@@ -45,14 +47,28 @@ func _physics_process(delta: float) -> void:
 		_march_left = 0.2
 		march()
 	_left -= delta
-	if _left > 0.0:
+	if not _coming.is_empty():
+		add_child(_coming.pop_front())
 		return
-	_left = 1.0
+	if _left > 0.0 and not _squads_due:
+		return
 	var gen := _gen()
 	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if _squads_due:  # (the step after the last ship)
+		_squads_due = false
+		if gen != null and gen.order != null and player != null and not gen.world.is_empty():
+			_squads_near(player.global_position, get_node("/root/World").clock.minutes)
+		return
+	_left = 1.0
 	if gen == null or gen.order == null or player == null or gen.world.is_empty():
 		return
-	refresh(player.global_position)
+	refresh(player.global_position, true)
+
+
+func _exit_tree() -> void:
+	for s in _coming:
+		s.free()
+	_coming.clear()
 
 
 const NO_POP := 450.0  ## metres: nearer than this no ship is put on the sea
@@ -68,8 +84,10 @@ func lose(key: String) -> void:
 	_lost[key] = float(get_node("/root/World").clock.minutes) + NEW_SHIP_DAYS * 1440.0
 
 
-## Which ships should be drawn round `at` now, and where each one is.
-func refresh(at: Vector3) -> void:
+## Which ships should be drawn round `at` now, and where each one is. sliced = the new ones come one a step, then the squads.
+func refresh(at: Vector3, sliced := false) -> void:
+	while not _coming.is_empty():
+		add_child(_coming.pop_front())
 	var gen := _gen()
 	var view: Dictionary = Order.cfg().view
 	var now: float = get_node("/root/World").clock.minutes
@@ -128,9 +146,14 @@ func refresh(at: Vector3) -> void:
 			s.entry = keep[key][1]
 			s.plan = keep[key][2]
 			s.name = "OrderShip_" + key
-			add_child(s)
-	placed = get_tree().get_nodes_in_group("order_ship").size()
-	_squads_near(at, now)
+			if sliced:
+				_coming.append(s)
+			else:
+				add_child(s)
+	placed = get_tree().get_nodes_in_group("order_ship").size() + _coming.size()
+	_squads_due = sliced
+	if not sliced:
+		_squads_near(at, now)
 
 
 const HAZY := 1450.0  ## metres: beyond this a ship may come and go, she is a speck in the haze

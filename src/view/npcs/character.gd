@@ -278,8 +278,13 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -65.0:
 		global_position = _home
 	_be_counted()
-	if _walk != null:
+	if _walk != null and _worked_in != Engine.get_physics_frames():  # (one list for everybody: whoever comes first asks for all)
+		_worked_in = Engine.get_physics_frames()
 		_walk.work_off(Time.get_ticks_msec() / 1000.0, _is_blocked)
+	# In the middle of a long step there is nothing to decide, unless something has just happened to them.
+	if _stride > 1 and (Engine.get_physics_frames() + get_index()) % _stride != 0 and action == "idle" and _stagger_left <= 0.0 and _windup_left <= 0.0 and _scared_left <= 0.0 \
+			and not knocked_out and not following and attention.aside == Vector3.ZERO:
+		return
 	_stride = _long_step()
 	if _stride > 1:
 		if (Engine.get_physics_frames() + get_index()) % _stride != 0:
@@ -451,6 +456,7 @@ func _way_ashore() -> Vector3:
 
 
 var _stride := 1  ## how many physics steps they take in one
+static var _worked_in := -1  ## the physics frame the walk map's open questions were last asked in
 
 
 ## Somebody about their day whom you can't see walks in steps three times as long, three times as seldom (and twice, where they are so
@@ -576,13 +582,20 @@ func _surface_here() -> float:
 
 # ---------------------------------------------------------------- other people about
 
-static var _crowd := {}  ## 4 m cell -> who is awake there (as of the last physics frame)
+static var _crowd := {}  ## 4 m cell -> who is awake there (listed anew every third physics frame; how near they are is asked live)
 static var _crowd_next := {}
 static var _crowd_frame := -1
 
 
+var _counted_in := -1
+
+
 func _be_counted() -> void:
 	var f := Engine.get_physics_frames()
+	f -= f % 3
+	if f == _counted_in:
+		return
+	_counted_in = f
 	if f != _crowd_frame:
 		_crowd = _crowd_next
 		_crowd_next = {}
@@ -601,7 +614,7 @@ func neighbours(reach: float) -> Array:
 	for x in range(-1, 2):
 		for z in range(-1, 2):
 			for o: Variant in _crowd.get(at + Vector2i(x, z), []):
-				if is_instance_valid(o) and o != self and o.global_position.distance_squared_to(global_position) < reach * reach:
+				if is_instance_valid(o) and o != self and o.is_inside_tree() and o.global_position.distance_squared_to(global_position) < reach * reach:
 					out.append(o)
 	return out
 
@@ -657,6 +670,11 @@ func _animate() -> void:
 		return
 	# Behind your back (asked twice a second), 6 m off or more, about their day: the same, they walk on by themselves.
 	if not far and _stride == 1 and BRISK and _unseen and d > 6.0 and action == "idle" and _model.visible and not swimming and not knocked_out and (Engine.get_physics_frames() + get_index()) % 4 != 0:
+		return
+	# Walking about their day in view, 6 m off or more: speed and heading every step, the rest (hands, eyes, how they hold themselves) 15 times a second.
+	if not far and _stride == 1 and BRISK and d > 6.0 and action == "idle" and velocity != Vector3.ZERO and _model.visible and _model.position.y == 0.0 and not swimming and not knocked_out \
+			and not has_meta("carries") and (Engine.get_physics_frames() + get_index()) % 4 != 0:
+		_rig.move(velocity, rotation.y, not is_on_floor())
 		return
 	_still_yaw = rotation.y
 	_rig.awake(not far)  # nobody sees it: don't pose the skeleton

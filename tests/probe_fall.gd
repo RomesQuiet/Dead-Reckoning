@@ -24,7 +24,9 @@ func run() -> void:
 	var lip: Vector3 = best.lip
 	var out: Vector3 = best.out
 	var side: Vector3 = Vector3.UP.cross(out).normalized()
-	print("fall: drop %.1f m, width %.1f m, pour %s" % [float(best.drop), (best.across as Vector3).length(), best.pour])
+	print("fall: drop %.1f m, width %.1f m, foot y %.1f, lip y %.1f" % [float(best.drop), (best.across as Vector3).length(), foot.y, lip.y])
+	var clock: RefCounted = root.get_node("World").clock
+	clock.minutes = floorf(clock.minutes / 1440.0) * 1440.0 + 720.0  # noon: the morning mist hides the pool
 	tv.stream_around(Vector2(foot.x, foot.z), 999)
 	var stand := foot + out * 14.0
 	player.global_position = Vector3(stand.x, maxf(t.height(stand.x, stand.z), foot.y) + 1.0, stand.z)
@@ -33,6 +35,11 @@ func run() -> void:
 	main.add_child(cam)
 	cam.current = true
 	var mid := (lip + foot) * 0.5
+	for k in 40:  # (falls get their water one at a time, the nearest first)
+		if best.run != null and best.pour != null:
+			break
+		_close_menus()
+		await wait(30)
 	for view: Array in [["front", mid + out * 30.0 + side * 6.0], ["side", mid + side * 28.0 + out * 6.0], ["far", mid + out * 70.0 + side * 20.0 + Vector3.UP * 30.0], ["pool", foot + out * 6.0 + Vector3.UP * 1.2]]:
 		var at: Vector3 = view[1]
 		at.y = maxf(at.y, t.height(at.x, at.z) + 1.5)
@@ -53,9 +60,9 @@ func run() -> void:
 		_close_menus()
 		await wait(4)
 		var pour: Node = best.pour
-		print("%s: pour emitting %s" % [view[0], pour.get("emitting") if pour else "none"])
+		print("%s: real water %s, drops emitting %s" % [view[0], best.run != null, pour.get("emitting") if pour else "none"])
 		root.get_texture().get_image().save_png("%s_fall_%s.png" % [prefix, view[0]])
-	# From 450 m away (you are there too): the particles stop, the moving veil shows the fall.
+	# From 450 m away (you are there too): the drops stop, the water stays.
 	var away := mid + out * 450.0 + side * 80.0
 	player.global_position = Vector3(away.x, t.height(away.x, away.z) + 1.0, away.z)
 	away.y = maxf(t.height(away.x, away.z) + 20.0, mid.y)
@@ -76,7 +83,7 @@ func run() -> void:
 	await wait(150)
 	_close_menus()
 	await wait(4)
-	print("distant: pour emitting %s, veil shown %s" % [best.pour.get("emitting") if best.pour else "none", (best.sheet as MeshInstance3D).mesh != null])
+	print("distant: drops %s (none wanted), real water %s" % [best.pour, best.run != null])
 	root.get_texture().get_image().save_png("%s_fall_distant.png" % prefix)
 
 

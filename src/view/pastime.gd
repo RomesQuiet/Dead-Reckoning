@@ -181,13 +181,19 @@ func _find(who: Node3D, use: String, reach: float) -> Node3D:
 		if s.get_meta("use") == use and s.is_inside_tree() and is_free(s):
 			var d: float = Vector2(s.global_position.x - who._home.x, s.global_position.z - who._home.z).length()
 			if d < reach and absf(s.global_position.y - who.global_position.y) < 4.0 and not (land and land.shuns(who, s.global_position)):
-				var stand := s.global_position - s.global_basis.z * (0.7 if use == "seat" else 0.0)
-				if not who._is_blocked_shared(Vector2(stand.x, stand.z)):  # (a crate can stand in the way)
-					near.append([d, s])
-	if near.is_empty():
-		return null
+				near.append([d, s])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	return near[_roll(who, "which%d" % _count, mini(near.size(), 3))][1]
+	var open: Array = []
+	for n: Array in near:  # (the nearest first: whether a crate stands in the way is a ray and a ball each, and three are enough)
+		var s: Node3D = n[1]
+		var stand := s.global_position - s.global_basis.z * (0.7 if use == "seat" else 0.0)
+		if not who._is_blocked_shared(Vector2(stand.x, stand.z)):
+			open.append(s)
+			if open.size() == 3:
+				break
+	if open.is_empty():
+		return null
+	return open[_roll(who, "which%d" % _count, open.size())]
 
 
 static func is_free(s: Node3D) -> bool:

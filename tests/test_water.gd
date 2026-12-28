@@ -66,6 +66,38 @@ func run() -> void:
 	check(dry_bed.is_empty(), "each river's bed is cut under its water %s" % str(dry_bed.slice(0, 3)))
 	check(in_town.is_empty(), "rivers stop at a town's edge unless they run through it (bridged) %s" % str(in_town.slice(0, 3)))
 	check(falls >= 1 and gen.terrain.find_children("Fall_*", "MeshInstance3D", false, false).size() == falls, "where a river drops steeply it's a waterfall (one per cascade), its falling water drawn (%d)" % falls)
+	# The water of a fall lies on its course: over its bed (it ran inside the rock, 2026-12-28), from the lip to the foot.
+	var tv: Node = gen.terrain
+	var buried := 0
+	var seen := 0
+	var short: Array[String] = []
+	for f: Dictionary in tv.falls.slice(0, 12):
+		var water: PackedVector3Array = tv._run_sheet(f).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var top := -INF
+		var low := INF
+		for n in water.size():
+			var v := water[n]
+			top = maxf(top, v.y)
+			low = minf(low, v.y)
+			if n % 11 >= 3 and n % 11 <= 7:  # (11 points across: the middle ones; the edges lie on the banks)
+				seen += 1
+				buried += 1 if t.height(v.x, v.z) > v.y + 0.1 else 0
+		if top < float(f.lip.y) - 0.1 or low > float(f.foot.y) + 0.6 or (f.drops as PackedVector3Array).is_empty():
+			short.append("%.0f..%.0f of %.0f..%.0f" % [top, low, float(f.lip.y), float(f.foot.y)])
+	check(seen > 0 and buried * 20 <= seen, "the water of a fall lies over its rock (%d of %d points under it)" % [buried, seen])
+	check(short.is_empty(), "and reaches from the lip to the foot %s" % str(short.slice(0, 3)))
+	# The river you see is at the level you swim at (on big islands it was drawn metres down in its trench).
+	var level := 0
+	var sunk := 0
+	for isl: Dictionary in gen.world.islands:
+		for river: Dictionary in isl.get("rivers", []).slice(0, 2):
+			var line: PackedVector3Array = tv._river_surface(river.pts, float(river.depth)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var row := 0
+			for k in river.pts.size() - 1:
+				level += 1
+				sunk += 1 if absf(line[row * 9 + 4].y - float(river.pts[k][2])) > 0.2 else 0
+				row += 1 if Terrain.is_fall(river.pts[k], river.pts[k + 1]) else clampi(ceili(Vector2(river.pts[k][0], river.pts[k][1]).distance_to(Vector2(river.pts[k + 1][0], river.pts[k + 1][1])) / 2.0), 1, 60)
+	check(level > 0 and sunk * 20 <= level, "rivers are drawn at their water's level (%d of %d places lower)" % [sunk, level])
 	# Flow: a river carries things downstream (along its course, never up it); the open sea has the current instead.
 	var flowing := 0
 	var wrong_way := 0
