@@ -307,7 +307,7 @@ void fragment() {
 		vec3 mirrored = vec3(0.0);
 		float met = 0.0;
 		if (mirror && dist < 700.0 && fresnel > 0.035 && foam < 0.7) {
-			vec2 smooth_ = tilt * 0.6 + here.gb * 0.4 + small.xy * sqrt(steep) * 0.22;  // (ripples blur the image, they don't tear it)
+			vec2 smooth_ = tilt * 0.6 + here.gb * 0.4 + small.xy * sqrt(steep) * mix(0.07, 0.16, near);  // (ripples blur the image, they don't tear it)
 			vec3 calm = normalize((VIEW_MATRIX * vec4(normalize(vec3(-smooth_.x, 1.0, -smooth_.y)), 0.0)).xyz);
 			vec3 rd = reflect(normalize(VERTEX), calm);
 			// straight across the screen: both ends once through the projection, then only sums
@@ -315,6 +315,7 @@ void fragment() {
 			vec4 pd = PROJECTION_MATRIX * vec4(rd, 0.0);
 			float stride = 0.7 + 0.018 * -VERTEX.z;
 			float far_ = 0.0;
+			bool hit = false;
 			for (int i = 0; i < 18; i++) {
 				float before = far_;
 				far_ += stride;
@@ -331,6 +332,7 @@ void fragment() {
 					if (sv.z / sv.w - (VERTEX.z + rd.z * far_) > stride * 1.9 + 0.5) {
 						continue;  // it passes behind something close to you
 					}
+					hit = true;
 					float lo = before;
 					float hi = far_;
 					for (int k = 0; k < 4; k++) {
@@ -347,8 +349,17 @@ void fragment() {
 					float edge = smoothstep(0.0, 0.08, min(ruv.x, 1.0 - ruv.x)) * smoothstep(0.0, 0.08, min(ruv.y, 1.0 - ruv.y));
 					met = edge * (1.0 - smoothstep(400.0, 700.0, dist));
 					vec2 wob = n.xz * vec2(0.010, 0.022) * near;  // the waves break the mirror image up, more up and down than sideways
-					mirrored = textureLod(screen_tex, clamp(ruv + wob, vec2(0.001), vec2(0.999)), 0.8 + 1.6 * clamp(blows, 0.0, 1.0)).rgb;
+					mirrored = textureLod(screen_tex, clamp(ruv + wob, vec2(0.001), vec2(0.999)), 2.0 + 1.6 * clamp(blows, 0.0, 1.0)).rgb;
 					break;
+				}
+			}
+			// The sky beside a mirrored hill comes from the same blurred picture: else the hill's image ended in torn, hard-edged flakes.
+			if (!hit && pd.w > 0.0) {
+				vec2 suv = clamp(pd.xy / pd.w * 0.5 + 0.5, vec2(0.01), vec2(0.99));  // (past the edge of the screen the sky goes on much the same)
+				vec4 sv = INV_PROJECTION_MATRIX * vec4(suv * 2.0 - 1.0, max(texture(depth_tex, suv).r, 1e-7), 1.0);
+				if (sv.z / sv.w < VERTEX.z) {  // sky or a hill behind the water, never somebody in front of it
+					met = smoothstep(0.0, 0.25, pd.w) * (1.0 - smoothstep(400.0, 700.0, dist));
+					mirrored = textureLod(screen_tex, suv, 2.0 + 1.6 * clamp(blows, 0.0, 1.0)).rgb;
 				}
 			}
 		}
