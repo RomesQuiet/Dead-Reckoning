@@ -246,8 +246,8 @@ func build_seed(seed: int) -> void:
 	else:  # compile every shader now, behind the loading screen (it says done once it has: shader_warmup.gd)
 		# ...and run one minute of the world's day now too: the first step compiles the C# simulation (Ledger, Living,
 		# Factions, Order, Market), which was a 100-170 ms stall 15 s into play (2026-12-17 stutter pass)
-		_living_minutes = World.clock.minutes - 1.0
-		live(false)
+		if not SaveGame.continue_after_load:  # (a save still to come: that would age the people it is about to fill in)
+			warm_day()
 		var warm := preload("res://src/view/shader_warmup.gd").new()
 		warm.name = "ShaderWarmup"
 		add_child(warm)
@@ -749,9 +749,15 @@ func _place_at_start() -> void:
 		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
 
+var people_builds := 0  ## times the people were made (tests: Continue makes them once)
+var _fresh_people := false  ## just made and nothing has lived with them yet: a load can use them as they are
+
+
 ## Everyone on every island, as data: the Ledger's head counts (scaled to POPULATION_MAX) living in each island's
 ## settlements, with the island's mix of jobs. Same seed = the same people.
 func _build_population(seed: int) -> void:
+	people_builds += 1
+	_fresh_people = true
 	if population:
 		population.Finish()
 	population = load("res://src/bridge/PopulationBridge.cs").new()
@@ -1115,8 +1121,10 @@ func load_population(data: Variant, blob: PackedByteArray = PackedByteArray()) -
 			remove_child(n)
 			n.queue_free()
 	_bg = {}
-	_build_population(World.world_seed)  # everyone as the seed made them...
-	_await_people(0.3, 0.8)
+	if not _fresh_people:  # (Continue built this world a moment ago: making a million people again took 17 s)
+		_build_population(World.world_seed)  # everyone as the seed made them...
+		_await_people(0.3, 0.8)
+	_fresh_people = false
 	if not data is Dictionary:
 		return
 	if data.get("crowd") is Dictionary:
@@ -1135,6 +1143,7 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		return
+	_fresh_people = false  # (from here on people get bodies, move and earn)
 	_follow(player.global_position)
 	_sea(player.global_position, delta)
 	stream_props(Vector2(player.global_position.x, player.global_position.z), 0)
@@ -1207,6 +1216,7 @@ var _living_steps: Array[Callable] = []  ## what is left of the last heartbeat (
 ## `sliced`: the people's part is spread over the next frames (the game); tests call it plain and get it all at once.
 func live(sliced: bool = false) -> void:
 	finish_live()  # (a very slow frame rate)
+	_fresh_people = false
 	var now: float = World.clock.minutes
 	_living_rng.seed = hash([World.world_seed, int(now)])
 	if _living_minutes < 0.0:
@@ -1225,6 +1235,12 @@ func live(sliced: bool = false) -> void:
 		func() -> void: _live_crowd(now, hours)]
 	if not sliced:
 		finish_live()
+
+
+## One minute of the world's day at once (behind the loading screen, to compile the C# simulation).
+func warm_day() -> void:
+	_living_minutes = World.clock.minutes - 1.0
+	live(false)
 
 
 ## What is left of the last heartbeat, at once (before the next one, before saving).

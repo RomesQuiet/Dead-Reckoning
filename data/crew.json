@@ -32,6 +32,18 @@
 		"happy": ["Best ship I ever served on.", "I'd follow you round the world, captain.", "Good wind, good captain."],
 		"sour": ["Hmph.", "Some captain.", "I've had better berths in a pigsty."]
 	},
+	"orders": {
+		"charge": ["At them!", "Yaaaah!", "With you, captain!"], "attack": ["That one? Done.", "I see them.", "Leave them to me."], "surround": ["Round the side, quick.", "Cutting them off."],
+		"defend": ["Nobody gets past me.", "On you, captain.", "Close in! Backs together!"], "go": ["On my way.", "Over there. Aye."], "standby": ["Standing by.", "Ready when you are.", "Not moving an inch."],
+		"come": ["Right behind you.", "Lead on.", "Coming!"], "back": ["Fall back!", "Off them! Back!", "Leaving. Gladly."], "free": ["I'll see what's needed.", "Leave it to us.", "Thought you'd never ask."],
+		"scout": ["I'll have a look.", "Back before you know it."], "search": ["Finders keepers. Well, mostly.", "Let's see what they had."], "help": ["Hold on, I'm coming!", "I'll get them up."]
+	},
+	"no": {
+		"hate": ["Do it yourself.", "Find another fool."],
+		"fear": ["There's too many! I'll stay by you.", "Are you mad? They'd cut us to pieces. I'm not leaving your side."],
+		"innocent": ["They've done nothing to us, captain. No.", "I didn't sign on for that."],
+		"what": ["Say again, captain?", "What was that, captain?"]
+	},
 	"how": {
 		"happy": ["Never better, captain. I'd not swap ships for a sack of gold.", "Fed, paid and at sea. What more is there?"],
 		"fine": ["Can't complain. The work's fair.", "Well enough, captain."],

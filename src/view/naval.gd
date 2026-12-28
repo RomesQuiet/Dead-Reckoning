@@ -526,7 +526,7 @@ func _process(delta: float) -> void:
 		return
 	var s: Node3D = fight.ship
 	var standing: Array = fight.crew.filter(func(n: Node) -> bool: return is_instance_valid(n) and not n.knocked_out)
-	var fighting: Array = standing.filter(func(n: Node) -> bool: return n.action in ["attack_player", "block", "help_player"])
+	var fighting: Array = standing.filter(func(n: Node) -> bool: return n.action in ["attack_player", "block", "help_player", "fight_foe"])
 	fight.age += delta
 	fight.calm = 0.0 if not fighting.is_empty() else fight.calm + delta
 	if fight.get("mutiny", false):

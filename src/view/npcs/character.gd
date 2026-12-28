@@ -351,11 +351,11 @@ func _physics_process(delta: float) -> void:
 			move = attention.aside * float(_stats.move_speed) * 0.55
 		elif calm or action == "flee":
 			move = _around(move)
-		var free_roam := action == "idle" or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
+		var free_roam := action == "idle" or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search", "obey"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if _wants_ashore:
 			free_roam = true
-		if move.length_squared() > 9.0 and action in ["flee", "attack_player", "fight_foe", "run_errand", "search", "follow"] and is_on_floor():
+		if move.length_squared() > 9.0 and action in ["flee", "attack_player", "fight_foe", "run_errand", "search", "follow", "obey"] and is_on_floor():
 			_leap_over(move)
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
@@ -507,6 +507,8 @@ func _think() -> void:
 			chosen = "flee"
 	if has_meta("leads") and chosen in ["approach", "watch", "seek_talk"]:
 		chosen = "idle"
+	if has_meta("order_at") and not chosen in ["fight_foe", "flee", "attack_player"]:  # your orders (src/view/command.gd)
+		chosen = "obey"
 	if has_meta("search") and chosen in ["idle", "approach", "watch", "seek_talk"]:  # (they heard or saw something: stealth.gd)
 		chosen = "search"
 	if chosen in ["attack_player", "block"]:  # first they say what it is about (src/view/quarrels.gd)
@@ -1224,6 +1226,8 @@ func _set_aboard(on: bool) -> void:
 		following = false
 	else:
 		island = home_island
+	for key: String in ["order_at", "order_run", "order_face"]:
+		remove_meta(key)
 	if not on and has_meta("on_deck"):  # (crew.gd had them standing on your deck)
 		remove_meta("on_deck")
 		remove_meta("on_ship")
@@ -1775,6 +1779,14 @@ func _act() -> Vector3:
 		"fight_foe":
 			if is_instance_valid(foe):
 				return _fighter().act(foe, get_physics_process_delta_time())
+		"obey":
+			var post: Vector3 = get_meta("order_at", global_position)
+			var to_post := _flat(post - global_position)
+			if to_post.length() > 0.9:
+				_face(to_post)
+				return _toward(post) * speed * (1.3 if get_meta("order_run", false) and to_post.length() > 3.0 else 0.8)
+			if has_meta("order_face"):
+				_face(_flat((get_meta("order_face") as Vector3) - global_position))
 		"follow":
 			_face(to_player)
 			if to_player.length() > 3.0:

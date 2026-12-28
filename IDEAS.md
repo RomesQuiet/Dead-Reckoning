@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-28 (developer): "fix Continue so it only makes the people once, also, make sure all your changes and the other 1.21 changes are playable".** Done in 0.22.1-alpha (0.21.0 orders merged into main).
 - **2026-12-28 (developer): "Enhance the map and menus, making them easier to read and understand, and refine the baroque art, and background menus, also, make the progress bar really a progress bar. Make them high resolution".** Done in 0.22.0-alpha; waits for his look.
 - **2026-12-28 (developer): "rename every version ever so it follows the real world and is very well organized, don't erase old version history names, keep them somewhere".** Done: docs/VERSIONS.md (0.x.y until release, old names kept); play-test lists and tours renamed; git tags.
 - **2026-12-28 (developer): "make a doc for small input AIs to read and comment my project, including version history, objectives, features and aims".** Done: `docs/REVIEW_BRIEF.md` (one page to paste into another AI; no personal details; update its version and history before reusing it). Updated to 1.14 the same day.
@@ -316,3 +317,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-28) "enable quick pause in the game, and quick speed up when sailing": DONE in 0.19.0-alpha (P; Shift at the helm).
 - (2026-12-28) "you should be able to convince any NPC to doing anything": DONE in 0.20.0-alpha for 21 kinds of deed; what players ask for beyond them is collected in user://asked_for.txt.
 - (2026-12-28) "make a very difficult test of talks that anyone would try without knowing what are the mechanics of the game. All the answers and actions should make sense": DONE in 0.20.0-alpha (probe_talk_hard, 150 lines; about 25 faults fixed). Run it again with new lines after every change to talking.
+- (2026-12-28) "add more crew commands like charge defend, attack those, come with me, stand by, do something. Easy and general, and highly sophisticated too": DONE in 0.21.0-alpha (12 orders, wheel on B, typed plans with groups, signs and conditions).

@@ -1,6 +1,9 @@
 # Next (resume note)
 
-**0.22.0-alpha (2026-12-28), on `main` (local):** menus and chart easier to read, baroque art at twice the size, 4K title picture, blurred backdrop, a real loading bar. Next: his look at them (open the game, press M, Esc, and watch a load). Open: Continue still makes the million people twice (about 17 s of its load).
+**0.22.1-alpha (2026-12-28), on `main` (local):** 0.21.0 (crew orders) merged with the 0.22.0 menus; Continue makes the people once. Next: his play-test.
+
+**0.22.0-alpha (2026-12-28), on `main` (local):** menus and chart easier to read, baroque art at twice the size, 4K title picture, blurred backdrop, a real loading bar. Next: his look at them (open the game, press M, Esc, and watch a load).
+**0.21.0-alpha (2026-12-28), on `main`:** orders to the crew (B). Next: his play-test; are fights with a crew too easy now?
 
 **0.20.0-alpha (2026-12-28), on `main` and alpha/1.6:** anybody can be convinced of anything (words as well as coins). On `main` and alpha/1.6. Next: his play-test of talking (is convincing too easy?).
 
