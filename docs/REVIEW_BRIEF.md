@@ -1,6 +1,6 @@
 # Dead Reckoning: review brief
 
-State on 2026-12-28, version 1.14.0-alpha. This page is complete on its own: you need no other file.
+State on 2026-12-28, version 0.14.0-alpha. This page is complete on its own: you need no other file.
 
 ## Your task, reviewer
 
@@ -67,7 +67,7 @@ Built and covered by automated tests, many of them little played by a person.
 
 ## Technology
 
-Godot 4.6 (.NET), GDScript for the game and C# for the simulation, Forward+ renderer, Jolt physics. Automated headless tests. Frame rates on a mid-range PC (RX 5700 XT), a million people, measured at 1.13.0: about 80-120 fps on Low at 720p, 64-86 on High at 1080p (not measured again for 1.14).
+Godot 4.6 (.NET), GDScript for the game and C# for the simulation, Forward+ renderer, Jolt physics. Automated headless tests. Frame rates on a mid-range PC (RX 5700 XT), a million people, measured at 0.13.0: about 80-120 fps on Low at 720p, 64-86 on High at 1080p (not measured again for 0.14).
 
 ## Version history
 
@@ -75,22 +75,22 @@ Work started 2026-11-29. About 300 commits in one month.
 
 | Version | Date | Main changes |
 |---|---|---|
-| Prototype | 11-29 to 11-30 | Movement, sea, boat, combat toy, first AI talk, saves, sandbox, big islands, map |
-| Early alpha | 12-01 to 12-11 | Generated towns, economy, factions, sea fights, world order of crews and Marines, weather and time |
-| 1.0.1-1.0.6 | 12-12 | New renderer, real water, sea weather, Jolt physics (biggest town 11 to 90 fps) |
-| 1.0.7-1.1 | 12-13 | Persuading people to do deeds, levels, sinking and prize ships, first tested Windows export |
-| 1.2-1.2.2 | 12-16 to 12-17 | Art and building detail, grown quests, cargo trade, freeze and stutter fixes |
-| 1.3.0 | 12-25 | Realism pass: new people, character creator, faces, towns, night, sea |
-| 1.4.0 | 12-26 | New menus, reflections, lock-on |
-| 1.5.0-1.5.2 | 12-26 | One wind, hair, fighting styles, new ships, play-test fixes |
-| 1.6-1.7 | 12-26 | Finite world resources, people remember wrongs, no load freezes, own sound system |
-| 1.8-1.10 | 12-26 | Every fight has a reason and a way out, landmarks, stealth, people know local history |
-| 1.11 | 12-27 | Ships that steer, weapons arsenal, thefts found out, talk seven times faster |
-| 1.12.0 | 12-27 | Island customs and feasts, plain requests acted on, midnight freeze fixed |
-| 1.13.0 | 12-27 | Sea that follows the wind, simulated surf, one spray for all water, map rebuilt, vaulting, cheaper crowds |
-| 1.14.0 | 12-27 to 12-28 | Weather that builds up, no water inside ships, solid deck objects, clearer sailing guide, cheaper on-screen display, sea reflection fixes |
+| 0.0.1 | 11-29 to 11-30 | Movement, sea, boat, combat toy, first AI talk, saves, sandbox, big islands, map |
+| 0.0.2-0.0.3 | 12-01 to 12-11 | Generated towns, economy, factions, sea fights, world order of crews and Marines, weather and time |
+| 0.0.4-0.0.9 | 12-12 | New renderer, real water, sea weather, Jolt physics (biggest town 11 to 90 fps) |
+| 0.0.10-0.1.0 | 12-13 | Persuading people to do deeds, levels, sinking and prize ships, first tested Windows export |
+| 0.2.0-0.2.5 | 12-16 to 12-17 | Art and building detail, grown quests, cargo trade, freeze and stutter fixes |
+| 0.3.0 | 12-26 | Realism pass: new people, character creator, faces, towns, night, sea |
+| 0.4.0 | 12-26 | New menus, reflections, lock-on |
+| 0.5.0-0.5.2 | 12-26 | One wind, hair, fighting styles, new ships, play-test fixes |
+| 0.6-0.7 | 12-26 | Finite world resources, people remember wrongs, no load freezes, own sound system |
+| 0.8-0.10 | 12-26 | Every fight has a reason and a way out, landmarks, stealth, people know local history |
+| 0.11 | 12-27 | Ships that steer, weapons arsenal, thefts found out, talk seven times faster |
+| 0.12.0 | 12-27 | Island customs and feasts, plain requests acted on, midnight freeze fixed |
+| 0.13.0 | 12-27 | Sea that follows the wind, simulated surf, one spray for all water, map rebuilt, vaulting, cheaper crowds |
+| 0.14.0 | 12-27 to 12-28 | Weather that builds up, no water inside ships, solid deck objects, clearer sailing guide, cheaper on-screen display, sea reflection fixes |
 
-All dates are 2026.
+All dates are 2026. Version 1.0.0 is reserved for the Steam release.
 
 ## Weak points (as we see them)
 

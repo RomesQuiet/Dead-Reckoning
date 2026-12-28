@@ -1,0 +1,70 @@
+# Versions
+
+Every version of Dead Reckoning, with its name today and the name it had before (renamed 2026-12-28).
+
+## The rule from now on
+
+The way most software is numbered: `MAJOR.MINOR.PATCH`.
+
+- **0.x.y = not released yet.** Everything until the Steam release is `0.`, with `-alpha`, later `-beta`.
+- **MINOR** (0.**15**.0): new features or a big rework.
+- **PATCH** (0.15.**1**): fixes only.
+- **1.0.0 = the Steam release.** After it: 1.0.1 for fixes, 1.1.0 for new content, 2.0.0 only if old saves or the game itself change completely.
+- A number is used once and never goes back.
+
+The number lives in one place: `config/version` in `project.godot` (the game shows it on screen). Each release gets one row here and one git tag `v<number>`.
+
+**Old to new:** from 1.1 on, the `1.` became `0.` (1.14.0 is now 0.14.0). Older builds are numbered 0.0.x.
+
+## All versions
+
+| Version | Old name | Date | Main changes |
+|---|---|---|---|
+| 0.0.1 | (no number: Phase 0, 0.5 and 1 builds) | 2026-11-29 | Movement, sea, boat, combat toy, first AI talk, saves |
+| 0.0.2 | 0.5.0-alpha | 2026-12-01 | First numbered build: biomes, island cultures, UI theme, slots for 3D models |
+| 0.0.3 | 1.0.0-alpha ("Alpha 1.0") | 2026-12-10 | Walkable deck, aimed cannons, raids, AI talk on Windows |
+| 0.0.4 | 1.0.1-alpha ("Patch 1.0.1") | 2026-12-12 | Choose a save after death, no autosave, smoother simulation |
+| 0.0.5 | 1.0.2-alpha ("Patch 1.0.2") | 2026-12-12 | Faster saves, more detailed ships, wind-driven sails |
+| 0.0.6 | 1.0.3-alpha | 2026-12-12 | Sea weather, currents, river flow, splashes |
+| 0.0.7 | 1.0.4-alpha | 2026-12-12 | Painted streets, storm seas, liquid rivers, finer ground |
+| 0.0.8 | 1.0.5-alpha | 2026-12-12 | Simulated water, floating things, wrecks, waterfalls |
+| 0.0.9 | 1.0.6-alpha | 2026-12-12 | Jolt physics and a speed pass |
+| 0.0.10 | 1.0.7-alpha | 2026-12-13 | Steady wind, deeds by persuasion, more traits and names |
+| 0.0.11 | 1.0.8-alpha | 2026-12-13 | Steal, threaten, apologise and sail deeds |
+| 0.0.12 | 1.0.9-alpha | 2026-12-13 | Ships sink only when destroyed, empty ships can be taken |
+| 0.0.13 | 1.0.10-alpha | 2026-12-13 | Levels and health bars, XP by level |
+| 0.1.0 | 1.1-alpha | 2026-12-13 | First tested Windows export |
+| 0.2.0 | 1.2-alpha | 2026-12-16 | Screenshot tour of the overhaul |
+| 0.2.1 | 1.2.1-alpha | 2026-12-17 | Beach surf rebuilt, building trim |
+| 0.2.2 | 1.2.2-alpha (the first one) | 2026-12-17 | Stutter fix, tiled roofs, stone arches |
+| 0.2.3 | 1.2.3-alpha | 2026-12-17 | Real bricks and stones on walls |
+| 0.2.4 | 1.2.4-alpha, then also called "1.2.1-alpha final" | 2026-12-17 | Plaster skin, lapped boards |
+| 0.2.5 | 1.2.2-alpha (the second one) | 2026-12-17 | Real glass, fountain water, ships fight broadside on, freeze fix |
+| 0.3.0 | 1.3.0-alpha | 2026-12-26 | Realism pass: people, character creator, towns, night, sea |
+| 0.4.0 | 1.4.0-alpha | 2026-12-26 | New menus, reflections, lock-on |
+| 0.5.0 | 1.5.0-alpha | 2026-12-26 | One wind, hair, fighting styles, new ships |
+| 0.5.2 | 1.5.2-alpha | 2026-12-26 | Play-test fixes (0.5.1 was only ever a branch name) |
+| 0.6.0 | 1.6.0-alpha | 2026-12-26 | Finite world resources, people remember wrongs |
+| 0.6.1 | 1.6.1-alpha | 2026-12-26 | No more load freezes |
+| 0.7.0 | 1.7.0-alpha | 2026-12-26 | Own sound system, 150 sounds |
+| 0.8.0 | 1.8.0-alpha | 2026-12-26 | Every fight has a reason, landmarks, town trades |
+| 0.8.1 | 1.8.1-alpha | 2026-12-26 | Frame rates measured |
+| 0.9.0 | 1.9.0-alpha | 2026-12-26 | Stealth, first version |
+| 0.10.0 | 1.10.0-alpha | 2026-12-26 | Deeper stealth, people who know local history |
+| 0.11.0 | 1.11.0-alpha | 2026-12-27 | Ships that steer, weapons, thefts found out |
+| 0.11.1 | 1.11.1-alpha | 2026-12-27 | Talk seven times faster, load crash fixed |
+| 0.12.0 | 1.12.0-alpha | 2026-12-27 | Island customs and feasts, midnight freeze fixed |
+| 0.13.0 | 1.13.0-alpha | 2026-12-27 | Sea that follows the wind, surf, rebuilt map, vaulting |
+| 0.14.0 | 1.14.0-alpha | 2026-12-27 | Weather that builds up, ship fixes, clearer sailing guide |
+| 0.15.0 | 1.15.0-alpha | 2026-12-28 | A first morning in the start town, background autosave (branch `alpha/next` only, not on `main` yet) |
+
+## Where old names still appear
+
+Kept on purpose, so the history stays as it happened:
+
+- Commit messages (rewriting them would rewrite the project's history).
+- Notes, reports and decisions written at the time (`CLAUDE.md`, `NEXT.md`, `ROADMAP.md`, `IDEAS.md`, `docs/reports/`, `docs/adr/`), and the text inside the old tours.
+- Screenshot file names such as `v1110_weapons.jpg`.
+- Branch names such as `alpha/1.6`.
+
+The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is now `docs/playtests/PLAYTEST_0.x.y.md`, and `tour_1.x` folders are now `tour_0.x.y`.

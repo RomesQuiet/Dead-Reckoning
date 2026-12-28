@@ -1,6 +1,6 @@
 # Dead Reckoning at 14.99 USD on Steam: money, marketing and community forecast
 
-Written 2026-12-27 by Claude. Numbers: [Dead_Reckoning_financial_model.xlsx](Dead_Reckoning_financial_model.xlsx) (change the yellow cells; rebuild with `tools/business/build_model.ps1`). Assumes a finished release version, much better than 1.12.0-alpha, out in **March 2028**.
+Written 2026-12-27 by Claude. Numbers: [Dead_Reckoning_financial_model.xlsx](Dead_Reckoning_financial_model.xlsx) (change the yellow cells; rebuild with `tools/business/build_model.ps1`). Assumes a finished release version, much better than 0.12.0-alpha, out in **March 2028**.
 
 **This is a forecast built on guesses, not a promise, and not tax or legal advice.** The least certain guesses are the chance of each scenario and the wishlist rates.
 

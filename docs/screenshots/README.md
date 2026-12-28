@@ -10,8 +10,8 @@ One folder per day (`tests/save_shots.ps1 <folder>` puts new ones there as JPG).
 
 - `2026-12-26/` - the realism pass (1.3.0): `v130_before_` the version of that morning, `v130_you_` through the player's camera, `v130_people_` people and the character maker, `v130_town_`, `v130_night_`, `v130_jungle_`, `v130_autumn_`, `v130_dusk_`; `v140_` the baroque pass (1.4.0): `v140_ui_` every screen, `v140_dusk_` and `v140_rain_` reflections, `v140_people_` patterned clothes `v152_cpu_` clothes, beards, collars, fountains and benches of 1.5.2, drawn on the processor (not game pictures). `v160_cpu_` the shipyard, the leap and a door of 1.6.0, the same way.
 
-`2026-12-13/tour_1.1/` - the 1.1-alpha tour and every UI screen; open `index.html` (also published privately: https://claude.ai/artifact/Qj1QNUhEeAGy17Z6PLApr8)
+`2026-12-13/tour_0.1.0/` - the 1.1-alpha tour and every UI screen; open `index.html` (also published privately: https://claude.ai/artifact/Qj1QNUhEeAGy17Z6PLApr8)
 - 2026-12-27: 1.11.0 (weapons made in code; far houses on the Low preset before and after; aiming, crouching, stealth signs).
-- 2026-12-27, `v1111_`: stills of the films in the guided tour `docs/tour_1.11/` (1.11.1); `v1110_floating_baskets_before` the fault found while filming.
+- 2026-12-27, `v1111_`: stills of the films in the guided tour `docs/tour_0.11.1/` (1.11.1); `v1110_floating_baskets_before` the fault found while filming.
 - 2026-12-27, `v1120_`: people of three islands side by side, a square on its feast day.
 - 2026-12-27, `v1130_`: the new sea (surf by day and evening, splash, a bow, from above, a storm) and the old one before it.
