@@ -518,6 +518,14 @@ func _process(_delta: float) -> void:
 	if _arrival_left > 0.0:
 		_arrival_left -= _delta
 		var near := _missing(here)
+		var left := 0
+		for m: Array in near:
+			left += 1 if m[0] <= ARRIVED else 0
+		_arrival_wanted = maxi(_arrival_wanted, left)
+		var share := 0.85 * (1.0 - float(left) / maxi(_arrival_wanted, 1))
+		if left == 0 and _arrival_left <= PEOPLE_IN:
+			share = 0.85 + 0.15 * (1.0 - clampf(_arrival_left / PEOPLE_IN, 0.0, 1.0))
+		get_node("/root/Loading").step("Dropping anchor", share)
 		if (near.is_empty() or near[0][0] > ARRIVED) and get_parent().props_ready(here.x, here.y):  # the ground is here: now its people (one a frame, world_gen.gd)
 			if _arrival_left > PEOPLE_IN:
 				_arrival_left = PEOPLE_IN
@@ -578,6 +586,7 @@ func stand_on(here: Vector2) -> void:
 
 
 var _arrival_left := 0.0  ## seconds the arrival screen may still stay
+var _arrival_wanted := 0  ## chunks that were missing near you when it went up (the bar counts them down)
 const PEOPLE_IN := 1.5  ## at most this much of it for the people to come in, once the ground is there
 
 
@@ -586,7 +595,8 @@ func cover_arrival() -> void:
 	if DisplayServer.get_name() == "headless" or get_tree().paused:
 		return
 	_arrival_left = 15.0
-	get_node("/root/Loading").step("Dropping anchor", 0.5)
+	_arrival_wanted = 0
+	get_node("/root/Loading").step("Dropping anchor", 0.0)
 
 
 ## Loads up to `budget` missing chunks (nearest first) and frees far ones. Tests call it with a big budget.
@@ -604,6 +614,24 @@ func stream_around(center: Vector2, budget: int) -> void:
 	for i in mini(budget, wanted.size()):
 		_build_chunk(wanted[i][1])
 	_settled_at = center if wanted.size() <= budget else Vector2(INF, INF)
+
+
+## The same for the start of a world, behind the loading screen: every missing chunk, on the worker threads, telling
+## how far it got (0..1). It was one long call that left the loading bar still for 9 s.
+func fill_around(center: Vector2, progress: Callable) -> void:
+	_chunk_finish()
+	var wanted := _missing(center)
+	var next := 0
+	while next < wanted.size() or not _chunk_tasks.is_empty():
+		while next < wanted.size() and _chunk_tasks.size() < CHUNK_WORKERS:
+			var job := {"key": wanted[next][1]}
+			_chunk_tasks.append([WorkerThreadPool.add_task(_chunk_work.bind(job), true, "terrain chunk"), job])
+			next += 1
+		var t: Array = _chunk_tasks.pop_front()
+		WorkerThreadPool.wait_for_task_completion(t[0])
+		_chunk_place(t[1])
+		progress.call(float(next - _chunk_tasks.size()) / wanted.size())
+	_settled_at = center
 
 
 ## One ring tile per call (nearest first, inner ring first); tiles beyond a ring's unload distance go. True = built one.

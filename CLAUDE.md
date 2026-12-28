@@ -467,3 +467,12 @@ These .md files are the project's memory across sessions and devices. At the end
 - What anybody tries is answered by the game itself, never by the AI alone: `talk_acts.plain()` (bets, loans, begging, food, "give it back", cruelty, arrests, keys, becoming a pirate or Marine), then `Bargain.ORDERS`, then `Deeds.answer`, then the AI. True know-how the AI may tell: "HOW THINGS ARE DONE" in talk_thread.gd: change it when the rules of the game change. `NpcTalk.fresh` strikes out pet phrases and sentences already said.
 - Coins named "to do X" never count for something else that lies on the table; an honest person takes the price they asked, not more; `Deeds.undo` calls a fresh deal or present off.
 - probe_talk_hard marks itself now (WANT per line + `_faults` for every answer, "SCORE n of m"; TALK_SKIP = another person): add a WANT for each new line. `NpcTalk.honest` cuts empty offers and questions back out of what the AI says: what a person offers must come from the game. Deed `trail` = follow somebody and report. "Don't ..." is never read as asking (`Bargain.NOT_THAT`). Honest people take the fair price, not all you offer.
+
+## Readable UI, loading bar (0.22.0-alpha, 2026-12-28)
+- **Text sizes** are in `ui_theme.gd` (default 23, Tag 20, Heading 27). Chart names are all scaled by `chart_marks.gd LETTER`. Don't add small text.
+- **Carved art** is drawn at twice its design size (`tools/ui/baroque.py K`, `gilt.gd RES`: CUTS stay in design pixels; change both together).
+- **Behind a menu:** `MenuUI.backdrop(parent)` (blur shader), never a flat dim. The version tag (group `version_tag`) hides while a menu or the chart is up.
+- **Loading is ONE bar that never goes back:** a caller with several jobs gives each a stretch (`Loading.span`), long work reports real shares (`world_gen._await_people`, `terrain_view.fill_around`, `load_game`). `done()` is ignored while shaders warm (group `warming`). Time it with `tests/probe_loading.gd` (scratch APPDATA only; `DR_LOAD_LOG=1` prints every step).
+- Continue builds the SAVED world once (`SaveGame.ready_world`).
+- **Title picture:** `tests/probe_title.gd -- /abs/title.jpg 18.2 300 27 30` (drawn off screen at 3840x2160), copy to `assets/ui/title.jpg`, `--import`, then restore unrelated `.import` files (`git checkout -- assets/audio assets/textures`).
+- test_menu only LISTS missing pt_PT lines; it does not fail on them (older notes say it does).

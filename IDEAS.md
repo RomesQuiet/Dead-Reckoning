@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-28 (developer): "Enhance the map and menus, making them easier to read and understand, and refine the baroque art, and background menus, also, make the progress bar really a progress bar. Make them high resolution".** Done in 0.22.0-alpha; waits for his look.
 - **2026-12-28 (developer): "rename every version ever so it follows the real world and is very well organized, don't erase old version history names, keep them somewhere".** Done: docs/VERSIONS.md (0.x.y until release, old names kept); play-test lists and tours renamed; git tags.
 - **2026-12-28 (developer): "make a doc for small input AIs to read and comment my project, including version history, objectives, features and aims".** Done: `docs/REVIEW_BRIEF.md` (one page to paste into another AI; no personal details; update its version and history before reusing it). Updated to 1.14 the same day.
 - **2026-12-27 (developer): "If I sell the game for 14.99 on steam, with its release version (a lot better than now), make a financial and community marketing and everything predict based on financial models."** Done: docs/business/PLAN.md and Dead_Reckoning_financial_model.xlsx (rebuild: tools/business/build_model.ps1). Open: an adult for the Steam account, the name, his real AI subscription cost.

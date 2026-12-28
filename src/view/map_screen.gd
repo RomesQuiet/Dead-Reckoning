@@ -18,8 +18,8 @@ const Sea := preload("res://src/view/map/chart_sea.gdshader")
 const UiTheme := preload("res://src/view/ui_theme.gd")
 const WHEEL_STEP := 0.8  ## one wheel notch = this much closer (or 1 / this farther)
 const ZOOM_RATE := 1.8  ## octaves per second with a key or the stick held
-const OPEN_MPP := 12.0  ## the chart opens on you at this zoom
-const PANEL_W := 430.0
+const OPEN_MPP := 5.0  ## the chart opens on you at this zoom
+const PANEL_W := 480.0
 const EDGE := 16.0
 const ENEMY_RANGE := 30.0
 const CRUISE := 14.0  ## m/s a ship makes at full speed (atlas.gd): sailing time = route cost / this
@@ -507,6 +507,7 @@ func open() -> void:
 		_was_3d = get_viewport().disable_3d
 	_note = ""
 	visible = true
+	get_tree().call_group("version_tag", "hide")  # (it sat on the chart)
 	_fit_chart()
 	view.snap(here(), OPEN_MPP)
 	_make_order()
@@ -529,6 +530,7 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
+	get_tree().call_group("version_tag", "show")
 	chart.stop()
 	get_viewport().disable_3d = _was_3d
 	get_viewport().gui_release_focus()

@@ -32,7 +32,7 @@ void fragment() {
 		float off = abs(fract(a / step_a + 0.5) - 0.5) * step_a * length(d) / mpp;
 		line = max(line, (1.0 - smoothstep(0.3, 1.1, off)) * (1.0 - smoothstep(30000.0, 75000.0, length(d))));
 	}
-	c = mix(c, vec3(0.86, 0.76, 0.52), line * 0.16);
+	c = mix(c, vec3(0.86, 0.76, 0.52), line * 0.08);
 	float out_r = length(world) - wall;
 	c = mix(c, vec3(0.05, 0.06, 0.09), smoothstep(-600.0, 900.0, out_r));
 	c *= 1.0 - 0.28 * pow(length(UV - 0.5) * 1.35, 3.0);  // the lamp's light falls off toward the corners

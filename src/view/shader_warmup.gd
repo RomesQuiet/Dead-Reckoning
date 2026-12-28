@@ -11,6 +11,7 @@ var _left := FRAMES
 
 
 func _ready() -> void:
+	add_to_group("warming")  # (the loading screen waits for us)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		_finish()
@@ -51,8 +52,10 @@ func _ready() -> void:
 		i += 1
 	_hold.call_deferred(cam)
 	var loading := get_node_or_null("/root/Loading")
-	if loading:
-		loading.step(tr("Preparing the graphics"), 0.99)
+	var saves := get_node_or_null("/root/SaveGame")
+	if loading and not (saves and saves.continue_after_load):  # (a save still to be loaded: the bar isn't nearly full yet)
+		loading.span(0.0, 1.0)
+		loading.step(tr("Preparing the graphics"), 0.88)
 	print("Shader warm-up: %d materials, %d on MultiMeshes" % [mats.size(), multi.size()])
 
 
@@ -77,6 +80,7 @@ func _finish() -> void:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.population and DisplayServer.get_name() != "headless":
 		gen.population.Tidy()
+	remove_from_group("warming")
 	var loading := get_node_or_null("/root/Loading")
 	if loading:
 		loading.done()

@@ -3,23 +3,36 @@
 import bpy, numpy as np, math, os, sys
 OUT = sys.argv[sys.argv.index("--") + 1]; ONLY = sys.argv[sys.argv.index("--") + 2].split(",") if len(sys.argv) > sys.argv.index("--") + 2 else []
 pi = math.pi
+K = 2  # pictures are carved at twice the size they are designed in (sharp on a 4K screen); gilt.gd's RES
+
+def grid(h, w):  # the design coordinates of every pixel
+    Y, X = np.mgrid[0:h * K, 0:w * K].astype(np.float32); return Y / K, X / K
 
 class Relief:
-    def __init__(s, w, h): s.w, s.h = w, h; s.z = np.zeros((h, w), np.float32)
+    def __init__(s, w, h): s.w, s.h = w * K, h * K; s.z = np.zeros((h * K, w * K), np.float32)
     def stroke(s, pts, wid, hei, groove=0.0, veins=1, base=0.0, flat=0.55):
         """A carved ridge along pts; wid/hei per point. veins = furrows across it (a leaf), groove = how deep."""
-        p = np.asarray(pts, np.float32); n = len(p); wid = np.broadcast_to(np.asarray(wid, np.float32), n); hei = np.broadcast_to(np.asarray(hei, np.float32), n)
-        m = float(wid.max()) + 2; x0, y0 = np.floor(p.min(0) - m).astype(int); x1, y1 = np.ceil(p.max(0) + m).astype(int)
+        p = np.asarray(pts, np.float32) * K; n = len(p); wid = np.broadcast_to(np.asarray(wid, np.float32) * K, n); hei = np.broadcast_to(np.asarray(hei, np.float32) * K, n); base = base * K
+        m = float(wid.max()) + 2 * K; x0, y0 = np.floor(p.min(0) - m).astype(int); x1, y1 = np.ceil(p.max(0) + m).astype(int)
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, s.w), min(y1, s.h)
         if x1 <= x0 or y1 <= y0: return
+        # the path is filled in point by point first: with points farther apart than a pixel a ridge came out as a row of beads
+        run = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+        if run[-1] > 1.0:
+            u = np.linspace(0, run[-1], int(run[-1] / 0.8) + 2)
+            p = np.stack([np.interp(u, run, p[:, 0]), np.interp(u, run, p[:, 1])], 1).astype(np.float32); wid = np.interp(u, run, wid).astype(np.float32); hei = np.interp(u, run, hei).astype(np.float32)
         t = np.gradient(p, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-6
         for ya in range(y0, y1, 64):
-            yb = min(ya + 64, y1); Y, X = np.mgrid[ya:yb, x0:x1].astype(np.float32)
-            dx = X[..., None] - p[:, 0]; dy = Y[..., None] - p[:, 1]; d = np.sqrt(dx * dx + dy * dy); q = d / np.maximum(wid, 0.5); j = q.argmin(-1)
-            ii, jj = np.indices(j.shape); sd = q[ii, jj, j]; side = np.sign(dx[ii, jj, j] * t[j, 1] - dy[ii, jj, j] * t[j, 0]) * sd
-            z = hei[j] * np.clip(1 - sd * sd, 0, 1) ** flat
-            if groove: z *= 1 - groove * np.abs(np.cos(side * veins * pi * 0.5 + (0 if veins % 2 else pi / 2))) ** 6 * np.clip(1.2 - sd, 0, 1)
-            s.z[ya:yb, x0:x1] = np.maximum(s.z[ya:yb, x0:x1], np.where(sd < 1, base + z, 0))
+            for xa in range(x0, x1, 64):
+                yb, xb = min(ya + 64, y1), min(xa + 64, x1)
+                near = np.nonzero((p[:, 0] > xa - wid) & (p[:, 0] < xb + wid) & (p[:, 1] > ya - wid) & (p[:, 1] < yb + wid))[0]  # only the points that reach this patch
+                if not len(near): continue
+                Y, X = np.mgrid[ya:yb, xa:xb].astype(np.float32)
+                q = p[near]; dx = X[..., None] - q[:, 0]; dy = Y[..., None] - q[:, 1]; d = np.sqrt(dx * dx + dy * dy) / np.maximum(wid[near], 0.5 * K); j = d.argmin(-1)
+                ii, jj = np.indices(j.shape); sd = d[ii, jj, j]; n_ = near[j]; side = np.sign(dx[ii, jj, j] * t[n_, 1] - dy[ii, jj, j] * t[n_, 0]) * sd
+                z = hei[n_] * np.clip(1 - sd * sd, 0, 1) ** flat
+                if groove: z *= 1 - groove * np.abs(np.cos(side * veins * pi * 0.5 + (0 if veins % 2 else pi / 2))) ** 6 * np.clip(1.2 - sd, 0, 1)
+                s.z[ya:yb, xa:xb] = np.maximum(s.z[ya:yb, xa:xb], np.where(sd < 1, base + z, 0))
     def ball(s, c, r, h, base=0.0): s.stroke([c, (c[0] + .01, c[1])], [r, r], [h, h], flat=0.5, base=base)
     def leaf(s, stem, size, hei, lobes=5, sides=(1, -1), base=0.0, spread=1.0):
         """An acanthus leaf along a stem: lobes that curl forward on both sides, each furrowed, the middle rib on top."""
@@ -64,11 +77,10 @@ def curve(k, n):
     return np.stack(o)
 
 def rim(w, h):  # distance to the nearest edge
-    Y, X = np.mgrid[0:h, 0:w].astype(np.float32); return np.minimum(np.minimum(X, w - 1 - X), np.minimum(Y, h - 1 - Y)), X, Y
+    Y, X = grid(h, w); return np.minimum(np.minimum(X, w - 1 - X), np.minimum(Y, h - 1 - Y)), X, Y
 
-def ridge(d, at, wid, hei): return hei * np.clip(1 - ((d - at) / wid) ** 2, 0, 1) ** 0.55
-def beads(H, d, X, Y, at, r, hei, step):
-    w, h = X.shape[1], X.shape[0]
+def ridge(d, at, wid, hei): return K * hei * np.clip(1 - ((d - at) / wid) ** 2, 0, 1) ** 0.55
+def beads(H, w, h, at, r, hei, step):
     for k in range(int(w / step) + 1):
         for (x, y) in ((k * step, at), (k * step, h - 1 - at)): 
             if at - 1 <= x <= w - at: H.ball((x, y), r, hei)
@@ -79,7 +91,7 @@ def beads(H, d, X, Y, at, r, hei, step):
 def page():
     """The great frame: corners 352, edges repeat every 320 px."""
     H = Relief(512, 512); d, X, Y = rim(1024, 1024); q = Relief(1024, 1024); D = d
-    q.z = np.maximum(ridge(D, 30, 13, 20), np.maximum(ridge(D, 62, 7, 13), ridge(D, 10, 7, 9))); q.z = np.maximum(q.z, np.where((D > 6) & (D < 66), 4.0, 0)); beads(q, D, X, Y, 47, 6.2, 12, 20)
+    q.z = np.maximum(ridge(D, 30, 13, 20), np.maximum(ridge(D, 62, 7, 13), ridge(D, 10, 7, 9))); q.z = np.maximum(q.z, np.where((D > 6) & (D < 66), 4.0 * K, 0)); beads(q, 1024, 1024, 47, 6.4, 13, 20)
     c = Relief(512, 512)
     c.scroll((150, 62), 46, pi * 0.62, 1.25, -1, 15, 26, leaves=2, size=66, tail=[(62, 62), (92, 98)])
     c.scroll((262, 44), 30, pi * 0.75, 1.15, -1, 10, 21, leaves=2, size=50, tail=[(168, 92), (212, 82)])
@@ -87,7 +99,7 @@ def page():
     c.leaf(curve([(60, 60), (100, 128), (112, 176)], 40), 44, 20, 6)
     c.diagonal()
     c.leaf(curve([(34, 34), (84, 84), (140, 140)], 50), 58, 30, 6); c.shell((58, 58), 56, 27, 9, pi * 0.75, pi * 1.75, base=8); c.ball((60, 60), 15, 44)
-    q.z[:512, :512] = np.maximum(q.z[:512, :512], c.z); q.z[:512, 512:] = np.maximum(q.z[:512, 512:], c.z[:, ::-1]); q.z[512:] = np.maximum(q.z[512:], q.z[:512][::-1]); return q
+    n = 512 * K; q.z[:n, :n] = np.maximum(q.z[:n, :n], c.z); q.z[:n, n:] = np.maximum(q.z[:n, n:], c.z[:, ::-1]); q.z[n:] = np.maximum(q.z[n:], q.z[:n][::-1]); return q
 
 def crest():
     """The cartouche on top of a page: a shell over an oval field, scrolls and leaves falling to both sides."""
@@ -99,28 +111,28 @@ def crest():
     q.leaf(curve([(432, 262), (438, 284), (426, 306)], 30), 26, 22, 3)
     q.mirror()
     th = np.linspace(0, 2 * pi, 160); q.stroke(np.stack([m + 92 * np.cos(th), 196 + 74 * np.sin(th)], 1), 13, 30, base=4); q.stroke(np.stack([m + 74 * np.cos(th), 196 + 57 * np.sin(th)], 1), 4, 18)
-    Y, X = np.mgrid[0:330, 0:1000].astype(np.float32); e = ((X - m) / 72) ** 2 + ((Y - 196) / 55) ** 2; q.z = np.where(e < 1, 0, q.z)  # (the field stays open: a letter or an emblem goes in)
+    Y, X = grid(330, 1000); e = ((X - m) / 72) ** 2 + ((Y - 196) / 55) ** 2; q.z = np.where(e < 1, 0, q.z)  # (the field stays open: a letter or an emblem goes in)
     q.shell((m, 122), 92, 30, 11, pi * 1.08, pi * 1.92, base=10); q.leaf(curve([(m, 262), (m, 284), (m, 308)], 24), 30, 30, 3); return q
 
 def slim():
     """The small frame (HUD, buttons, fields): corners 120, edges repeat every 144 px."""
     q = Relief(384, 384); d, X, Y = rim(384, 384)
-    q.z = np.maximum(ridge(d, 13, 8, 13), ridge(d, 28, 4, 7)); q.z = np.maximum(q.z, np.where((d > 5) & (d < 30), 2.5, 0))
+    q.z = np.maximum(ridge(d, 13, 8, 13), ridge(d, 28, 4, 7)); q.z = np.maximum(q.z, np.where((d > 5) & (d < 30), 2.5 * K, 0))
     c = Relief(192, 192); c.scroll((66, 27), 19, pi * 0.65, 1.1, -1, 7, 15, leaves=1, size=38, tail=[(22, 26), (40, 44)]); c.leaf(curve([(70, 30), (92, 26), (116, 15)], 30), 15, 11, 4); c.diagonal()
     c.leaf(curve([(14, 14), (34, 34), (58, 58)], 40), 25, 17, 4); c.ball((19, 19), 10, 25)
-    q.z[:192, :192] = np.maximum(q.z[:192, :192], c.z); q.z[:192, 192:] = np.maximum(q.z[:192, 192:], c.z[:, ::-1]); q.z[192:] = np.maximum(q.z[192:], q.z[:192][::-1]); return q
+    n = 192 * K; q.z[:n, :n] = np.maximum(q.z[:n, :n], c.z); q.z[:n, n:] = np.maximum(q.z[:n, n:], c.z[:, ::-1]); q.z[n:] = np.maximum(q.z[n:], q.z[:n][::-1]); return q
 
 def plate():
     """A button: a raised rim with a leaf at each end. Ends 150, the middle repeats every 84 px."""
-    q = Relief(384, 128); d, X, Y = rim(384, 128); q.z = np.maximum(ridge(d, 12, 8, 13), ridge(d, 25, 3.5, 6)); q.z = np.maximum(q.z, np.where((d > 5) & (d < 27), 2.5, 0))
+    q = Relief(384, 128); d, X, Y = rim(384, 128); q.z = np.maximum(ridge(d, 12, 8, 13), ridge(d, 25, 3.5, 6)); q.z = np.maximum(q.z, np.where((d > 5) & (d < 27), 2.5 * K, 0))
     c = Relief(384, 128)
     for sg in (1, -1): c.scroll((52, 64 + sg * 27), 17, pi * 0.5 * -sg + pi, 1.1, -sg, 6.5, 14, leaves=1, size=34, tail=[(14, 64), (26, 64 + sg * 12)])
     c.leaf(curve([(18, 64), (58, 64), (112, 64)], 40), 27, 17, 5); c.ball((16, 64), 11, 24); c.mirror(); q.z = np.maximum(q.z, c.z); return q
 
 def medal():
     """A round frame: a wreath of leaves between two mouldings, a shell on top."""
-    q = Relief(400, 400); Y, X = np.mgrid[0:400, 0:400].astype(np.float32); r = np.hypot(X - 200, Y - 208)
-    q.z = np.maximum(ridge(r, 124, 8, 16), ridge(r, 164, 7, 13)); q.z = np.maximum(q.z, np.where((r > 120) & (r < 168), 3.0, 0))
+    q = Relief(400, 400); Y, X = grid(400, 400); r = np.hypot(X - 200, Y - 208)
+    q.z = np.maximum(ridge(r, 124, 8, 16), ridge(r, 164, 7, 13)); q.z = np.maximum(q.z, np.where((r > 120) & (r < 168), 3.0 * K, 0))
     for k in range(22):
         for sg in (1, -1):
             a = pi / 2 + sg * (0.10 + k * (pi - 0.42) / 22); p = [(200 + 144 * math.cos(a + sg * f * 0.24), 208 + 144 * math.sin(a + sg * f * 0.24)) for f in np.linspace(0, 1, 16)]; q.leaf(p, 19, 12, 2)
@@ -129,7 +141,7 @@ def medal():
 
 def bar():
     """The frame of a long bar: ends 150, middle repeats every 100 px. The trough is open (transparent)."""
-    q = Relief(400, 112); Y, X = np.mgrid[0:112, 0:400].astype(np.float32); d = np.minimum(np.minimum(Y - 26, 86 - Y), np.minimum(X - 70, 330 - X)); d = np.where((Y >= 26) & (Y <= 86) & (X >= 70) & (X <= 330), d, -1)
+    q = Relief(400, 112); Y, X = grid(112, 400); d = np.minimum(np.minimum(Y - 26, 86 - Y), np.minimum(X - 70, 330 - X)); d = np.where((Y >= 26) & (Y <= 86) & (X >= 70) & (X <= 330), d, -1)
     q.z = np.maximum(ridge(d, 7, 7, 12), 0); c = Relief(400, 112)
     for sg in (1, -1): c.scroll((40, 56 + sg * 25), 17, 0.2 * sg, 1.2, -sg, 6.5, 15, leaves=1, size=36, tail=[(84, 56 + sg * 12), (66, 56 + sg * 6)])
     c.leaf(curve([(74, 56), (44, 56), (6, 56)], 40), 24, 17, 5); c.ball((78, 56), 13, 24); c.mirror(); q.z = np.maximum(q.z, c.z); return q
@@ -150,12 +162,12 @@ def pointer():
 
 def rose():
     """The wind rose: a ring, and a star of sixteen points, each split into a light and a dark side by its ridge."""
-    q = Relief(512, 512); Y, X = np.mgrid[0:512, 0:512].astype(np.float32); r = np.hypot(X - 256, Y - 256); a = np.arctan2(X - 256, 256 - Y)
-    q.z = np.maximum(ridge(r, 232, 11, 17), ridge(r, 206, 5, 9)); q.z = np.maximum(q.z, np.where((r > 200) & (r < 240), 3, 0))
+    q = Relief(512, 512); Y, X = grid(512, 512); r = np.hypot(X - 256, Y - 256); a = np.arctan2(X - 256, 256 - Y)
+    q.z = np.maximum(ridge(r, 232, 11, 17), ridge(r, 206, 5, 9)); q.z = np.maximum(q.z, np.where((r > 200) & (r < 240), 3 * K, 0))
     for n, R, wd, z in ((8, 150, 0.17, 10), (4, 168, 0.20, 15), (0, 196, 0.24, 21)):
         for k in range(4 if n != 8 else 8):
             c = k * pi / 2 + (pi / 4 if n == 4 else 0) if n != 8 else k * pi / 4 + pi / 8
-            da = (a - c + pi) % (2 * pi) - pi; al = r * np.cos(da); ac = np.abs(r * np.sin(da)); w = np.where(al < R * 0.26, al / 0.26 * wd, (R - al) / 0.74 * wd * 1.0); s = np.where((al > 0) & (al < R) & (ac < w), z * (1 - ac / np.maximum(w, 1e-3)) + 4, 0); q.z = np.maximum(q.z, s)
+            da = (a - c + pi) % (2 * pi) - pi; al = r * np.cos(da); ac = np.abs(r * np.sin(da)); w = np.where(al < R * 0.26, al / 0.26 * wd, (R - al) / 0.74 * wd * 1.0); s = np.where((al > 0) & (al < R) & (ac < w), K * (z * (1 - ac / np.maximum(w, 1e-3)) + 4), 0); q.z = np.maximum(q.z, s)
     q.ball((256, 256), 26, 32)
     for k in range(32): b = k * pi / 16; q.ball((256 + 219 * math.sin(b), 256 - 219 * math.cos(b)), 4.5 if k % 2 else 7, 14)
     return q
@@ -169,39 +181,40 @@ def damask():
             q.scroll((cx + sd * 26, cy + 62), 20, pi / 2 - sd * pi / 2, 1.1, sd, 7, 1, tail=[(cx, cy + 118), (cx + sd * 22, cy + 100)]); q.leaf(curve([(cx, cy + 30), (cx + sd * 26, cy + 4), (cx + sd * 50, cy - 26)], 30), 20, 1, 4)
         q.leaf(curve([(cx, cy + 40), (cx, cy - 30), (cx, cy - 104)], 40), 36, 1, 5); q.shell((cx, cy + 40), 28, 1, 7)
         for sd in (1, -1): q.leaf(curve([(cx + sd * 92, cy - 10), (cx + sd * 112, cy - 40), (cx + sd * 118, cy - 74)], 20), 16, 1, 3)
-    z = np.clip(q.z[n:2 * n, n:2 * n], 0, 1); a = np.clip(z * 3, 0, 1); rng = np.random.default_rng(3); Y, X = np.mgrid[0:n, 0:n]
-    warp = 0.5 + 0.5 * np.sin(X * 2 * pi / 3); weft = 0.5 + 0.5 * np.sin(Y * 2 * pi / 3); v = 0.40 + a * (0.34 + 0.16 * z) + 0.05 * (warp * a + weft * (1 - a)) + rng.normal(0, 0.012, (n, n)); v = np.clip(v, 0, 1)
+    n *= K; z = np.clip(q.z[n:2 * n, n:2 * n] / K, 0, 1); a = np.clip(z * 3, 0, 1); rng = np.random.default_rng(3); Y, X = np.mgrid[0:n, 0:n]
+    warp = 0.5 + 0.5 * np.sin(X * 2 * pi / (3 * K)); weft = 0.5 + 0.5 * np.sin(Y * 2 * pi / (3 * K)); v = 0.40 + a * (0.34 + 0.16 * z) + 0.05 * (warp * a + weft * (1 - a)) + rng.normal(0, 0.012, (n, n)); v = np.clip(v, 0, 1)
     im = bpy.data.images.new("damask", n, n); im.pixels.foreach_set(np.stack([v, v, v, np.ones_like(v)], -1)[::-1].astype(np.float32).ravel()); im.filepath_raw = os.path.join(OUT, "damask.png"); im.file_format = "PNG"; im.save()
 
 def light():
-    s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.samples = 72; s.cycles.use_denoising = True; s.render.film_transparent = True; s.view_settings.view_transform = "Standard"; s.view_settings.look = "None"; s.cycles.max_bounces = 5
-    w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.36, 0.30, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.35
+    s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.samples = 40; s.cycles.use_denoising = True; s.render.film_transparent = True; s.view_settings.view_transform = "Standard"; s.view_settings.look = "None"; s.cycles.max_bounces = 5
+    w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.36, 0.30, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.75
     for at, size, power, col in (((-900, 1100, 900), 900, 3.9e7, (1, 0.90, 0.74)), ((1300, -300, 700), 700, 0.7e7, (0.62, 0.74, 1.0)), ((-200, -1400, 600), 800, 0.8e7, (1.0, 0.55, 0.32))):
-        L = bpy.data.lights.new("a", "AREA"); L.size = size; L.energy = power; L.color = col; o = bpy.data.objects.new("a", L); o.location = at; s.collection.objects.link(o)
+        L = bpy.data.lights.new("a", "AREA"); L.size = size * K; L.energy = power * K * K; L.color = col; o = bpy.data.objects.new("a", L); o.location = [v * K for v in at]; s.collection.objects.link(o)
         import mathutils; o.rotation_euler = (-mathutils.Vector(at)).to_track_quat("-Z", "Y").to_euler()
     m = bpy.data.materials.new("gilt"); m.use_nodes = True; n = m.node_tree.nodes; l = m.node_tree.links; b = n["Principled BSDF"]; b.inputs["Metallic"].default_value = 1.0; b.inputs["Roughness"].default_value = 0.30
-    no = n.new("ShaderNodeTexNoise"); no.inputs["Scale"].default_value = 0.035; no.inputs["Detail"].default_value = 8; tc = n.new("ShaderNodeTexCoord"); l.new(tc.outputs["Object"], no.inputs["Vector"])
+    no = n.new("ShaderNodeTexNoise"); no.inputs["Scale"].default_value = 0.035 / K; no.inputs["Detail"].default_value = 8; tc = n.new("ShaderNodeTexCoord"); l.new(tc.outputs["Object"], no.inputs["Vector"])
     ge = n.new("ShaderNodeNewGeometry"); r = n.new("ShaderNodeValToRGB"); r.color_ramp.elements[0].position = 0.40; r.color_ramp.elements[0].color = (0.30, 0.07, 0.03, 1); r.color_ramp.elements[1].position = 0.485; r.color_ramp.elements[1].color = (0.80, 0.49, 0.17, 1); l.new(ge.outputs["Pointiness"], r.inputs[0])  # bole showing in the hollows
-    mx = n.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs[0].default_value = 0.25; l.new(r.outputs[0], mx.inputs[6]); r2 = n.new("ShaderNodeValToRGB"); r2.color_ramp.elements[0].position = 0.42; r2.color_ramp.elements[0].color = (0.55, 0.27, 0.08, 1); r2.color_ramp.elements[1].color = (0.92, 0.64, 0.28, 1); l.new(no.outputs[0], r2.inputs[0]); l.new(r2.outputs[0], mx.inputs[7]); l.new(mx.outputs[2], b.inputs["Base Color"])
+    mx = n.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs[0].default_value = 0.25; l.new(r.outputs[0], mx.inputs[6]); r2 = n.new("ShaderNodeValToRGB"); r2.color_ramp.elements[0].position = 0.42; r2.color_ramp.elements[0].color = (0.55, 0.27, 0.08, 1); r2.color_ramp.elements[1].color = (0.92, 0.64, 0.28, 1); l.new(no.outputs[0], r2.inputs[0]); l.new(r2.outputs[0], mx.inputs[7]); ao = n.new("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = 16.0 * K; deep = n.new("ShaderNodeMapRange"); deep.inputs[1].default_value = 0.35; deep.inputs[2].default_value = 0.92; deep.inputs[3].default_value = 0.42; l.new(ao.outputs["AO"], deep.inputs[0]); sh = n.new("ShaderNodeVectorMath"); sh.operation = "SCALE"; l.new(mx.outputs[2], sh.inputs[0]); l.new(deep.outputs[0], sh.inputs["Scale"]); l.new(sh.outputs[0], b.inputs["Base Color"])
     ro = n.new("ShaderNodeMapRange"); ro.inputs[3].default_value = 0.22; ro.inputs[4].default_value = 0.46; l.new(no.outputs[0], ro.inputs[0]); l.new(ro.outputs[0], b.inputs["Roughness"]); return m
 
 def render(name, q, mat):
-    z = q.z.copy(); mask = z > 0.8
+    z = q.z.copy(); mask = z > 0.8 * K
     for _ in range(1): z = (z * 4 + np.roll(z, 1, 0) + np.roll(z, -1, 0) + np.roll(z, 1, 1) + np.roll(z, -1, 1)) / 8
     h, w = z.shape; Y, X = np.mgrid[0:h, 0:w]; co = np.stack([X - w / 2 + 0.5, h / 2 - Y - 0.5, z], -1).reshape(-1, 3).astype(np.float32)
     keep = mask[:-1, :-1] | mask[1:, :-1] | mask[:-1, 1:] | mask[1:, 1:]; i = (np.arange(h * w).reshape(h, w)[:-1, :-1])[keep]; f = np.stack([i, i + w, i + w + 1, i + 1], 1)
     me = bpy.data.meshes.new(name); me.vertices.add(len(co)); me.vertices.foreach_set("co", co.ravel()); me.loops.add(f.size); me.loops.foreach_set("vertex_index", f.ravel()); me.polygons.add(len(f)); me.polygons.foreach_set("loop_start", np.arange(0, f.size, 4)); me.update(); me.validate(); me.shade_smooth(); me.materials.append(mat)
     o = bpy.data.objects.new(name, me); s = bpy.context.scene; s.collection.objects.link(o)
-    c = bpy.data.cameras.new("c"); c.type = "ORTHO"; c.ortho_scale = max(w, h); c.clip_end = 5000; co_ = bpy.data.objects.new("c", c); co_.location = (0, 0, 1000); s.collection.objects.link(co_); s.camera = co_
+    c = bpy.data.cameras.new("c"); c.type = "ORTHO"; c.ortho_scale = max(w, h); c.clip_end = 5000 * K; co_ = bpy.data.objects.new("c", c); co_.location = (0, 0, 1000 * K); s.collection.objects.link(co_); s.camera = co_
     s.render.resolution_x, s.render.resolution_y = w, h; s.render.filepath = os.path.join(OUT, name + ".png"); s.render.image_settings.color_mode = "RGBA"; bpy.ops.render.render(write_still=True); bpy.data.objects.remove(o); bpy.data.objects.remove(co_)
 
 def even(name, corner, step, bead):
     """The light drifts along an edge: evened out over the piece that repeats (and into the corners), or every repeat shows."""
+    band = (24 if corner < 200 else 60) * K; corner, step, bead, fade = corner * K, step * K, bead * K, 90 * K
     im = bpy.data.images.load(os.path.join(OUT, name + ".png")); w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(h, w, 4)
     for ax in (0, 1):
-        for sl in (slice(0, 24 if corner < 200 else 60), slice(-(24 if corner < 200 else 60), None)):
+        for sl in (slice(0, band), slice(-band, None)):
             b = a[:, sl] if ax == 0 else a[sl]; n = b.shape[ax]; m = b[..., :3].mean(axis=(1 - ax, 2)); k = np.ones(bead) / bead; m = np.convolve(np.pad(m, bead, mode="edge"), k, "same")[bead:-bead]
-            goal = m[corner:corner + step].mean(); g = goal / np.maximum(m, 1e-3); u = np.arange(n); ramp = np.clip(np.minimum(u - (corner - 90), (corner + step + 90) - u) / 90, 0, 1); g = 1 + (g - 1) * ramp
+            goal = m[corner:corner + step].mean(); g = goal / np.maximum(m, 1e-3); u = np.arange(n); ramp = np.clip(np.minimum(u - (corner - fade), (corner + step + fade) - u) / fade, 0, 1); g = 1 + (g - 1) * ramp
             b[..., :3] *= g[:, None, None] if ax == 0 else g[None, :, None]
     im.pixels.foreach_set(np.clip(a, 0, 1).ravel()); im.save()
 

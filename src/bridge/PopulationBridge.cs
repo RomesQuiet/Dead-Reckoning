@@ -90,6 +90,11 @@ public partial class PopulationBridge : RefCounted
     /// <summary>How many live on an island now (rows; the dead aren't counted).</summary>
     public int CountOn(string island) => Settled().Islands.FirstOrDefault(i => i.Name == island)?.All.Count ?? 0;
 
+    int _counted, _wanted;
+    /// <summary>Is the crowd still being made, and how far is it (0..1)? For the loading bar.</summary>
+    public bool Making => _making != null && !_making.IsCompleted;
+    public double Progress => _wanted == 0 ? 1.0 : System.Math.Min(1.0, (double)System.Threading.Volatile.Read(ref _counted) / _wanted);
+
     public void Build(long seed, Dictionary spec)
     {
         _pop.Finish();
@@ -127,7 +132,9 @@ public partial class PopulationBridge : RefCounted
             }
             s.Islands.Add(isl);
         }
-        _making = System.Threading.Tasks.Task.Run(() => Sim.Population.Generate(seed, s));
+        _counted = 0;
+        _wanted = s.Islands.Where(i => i.Settlements.Count > 0 && i.Roles.Length > 0).Sum(i => i.Count);
+        _making = System.Threading.Tasks.Task.Run(() => Sim.Population.Generate(seed, s, n => System.Threading.Interlocked.Add(ref _counted, n)));
     }
 
     /// <summary>Starts a background tick for everyone without a body. False if one is still running.</summary>

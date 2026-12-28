@@ -280,3 +280,6 @@ Later: a way into the wings of houses; other buildings where things are made (sm
 
 ## The sea, again (developer, 2026-12-27)
 - 🔶 Built in 1.13.0-alpha (ADR-019), waits for the play-test. Done when the developer has stood in the surf, sailed through a storm, and says the water looks real.
+
+## Readable menus and chart (developer, 2026-12-28; version 0.22.0-alpha)
+- 🔶 Built, waits for his look. Done when the developer says the chart and menus are easy to read, the art looks right and the loading bar behaves.

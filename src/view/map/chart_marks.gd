@@ -14,6 +14,7 @@ const RED := Color("#e0483c")
 const PEOPLE := Color("#f0a24a")
 const SITE_NAMES := {"hq": "Marine HQ", "fortress": "Marine fortress", "base": "Marine base", "shipyard": "Shipyard"}  ## ADR-005: no other kinds of building
 const RANKS := ["city", "town", "village", "hamlet"]
+const LETTER := 1.4  ## every name on the chart, this much bigger than the sizes below (2026-12-28: too small to read)
 
 var map: Control
 var _asks: Array = []  ## this draw's labels (placed by priority, none on top of another)
@@ -52,7 +53,7 @@ func _draw() -> void:
 	_you(view, r)
 	_ruler(view)
 	_flush(r)
-	_compass(Vector2(r.end.x - 60.0, 66.0))
+	_compass(Vector2(r.end.x - 66.0, 78.0))
 	_scale_bar(view, r)
 	if map._pad:
 		var c := r.get_center()
@@ -65,6 +66,7 @@ func _draw() -> void:
 
 func _ask(text: String, at: Vector2, size_px: int, color: Color, prio: float, centred := false, angle := 0.0, title := false) -> void:
 	var font := _title if title else _font
+	size_px = roundi(size_px * LETTER)
 	var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px)
 	var off := Vector2(-sz.x / 2.0 if centred else 0.0, 0.0)
 	var box := Rect2(off + Vector2(0, -sz.y * 0.7), Vector2(sz.x, sz.y * 0.85))
@@ -77,7 +79,7 @@ func _flush(r: Rect2) -> void:
 	for i: int in MapView.place_labels(_asks, r):
 		var a: Dictionary = _asks[i]
 		draw_set_transform(a.at, a.angle)
-		draw_string_outline(a.font, a.off, a.text, HORIZONTAL_ALIGNMENT_LEFT, -1, a.size, 5, Color(DARK, a.color.a * 0.85))
+		draw_string_outline(a.font, a.off, a.text, HORIZONTAL_ALIGNMENT_LEFT, -1, a.size, 7, Color(DARK, a.color.a * 0.85))
 		draw_string(a.font, a.off, a.text, HORIZONTAL_ALIGNMENT_LEFT, -1, a.size, a.color)
 	draw_set_transform(Vector2.ZERO)
 
@@ -456,13 +458,13 @@ func _grid(view: MapView, r: Rect2) -> void:
 	while x < w.end.x:
 		var sx := view.to_screen(Vector2(x, 0)).x
 		draw_line(Vector2(sx, 0), Vector2(sx, r.size.y), line, 1.0)
-		draw_string(_font, Vector2(sx + 3, r.size.y - 4), MapView.length_text(absf(x)) + (" E" if x > 0.0 else (" W" if x < 0.0 else "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(INK, 0.6))
+		draw_string(_font, Vector2(sx + 3, r.size.y - 4), MapView.length_text(absf(x)) + (" E" if x > 0.0 else (" W" if x < 0.0 else "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, 0.75))
 		x += step
 	var z := ceilf(w.position.y / step) * step
 	while z < w.end.y:
 		var sy := view.to_screen(Vector2(0, z)).y
 		draw_line(Vector2(0, sy), Vector2(r.size.x, sy), line, 1.0)
-		draw_string(_font, Vector2(3, sy - 3), MapView.length_text(absf(z)) + (" S" if z > 0.0 else (" N" if z < 0.0 else "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(INK, 0.6))
+		draw_string(_font, Vector2(3, sy - 3), MapView.length_text(absf(z)) + (" S" if z > 0.0 else (" N" if z < 0.0 else "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(INK, 0.75))
 		z += step
 
 
@@ -473,7 +475,7 @@ func _wind(r: Rect2) -> void:
 		return
 	var dir := wind.normalized()
 	var len_px := 14.0 + 22.0 * minf(wind.length(), 1.0)
-	var col := Color(0.85, 0.93, 1.0, 0.5)
+	var col := Color(0.85, 0.93, 1.0, 0.3)
 	var gx := 130.0
 	var y := gx / 2.0
 	while y < r.size.y:
@@ -499,19 +501,19 @@ func _compass(c: Vector2) -> void:
 		var side := dir.orthogonal() * (5.5 if long else 3.5)
 		draw_colored_polygon(PackedVector2Array([tip, c + side, c]), RED if k == 0 else GOLD)
 		draw_colored_polygon(PackedVector2Array([tip, c, c - side]), Color("#8c2a22") if k == 0 else BRASS)
-	draw_string_outline(_title, c + Vector2(-20, -39), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 17, 5, DARK)
-	draw_string(_title, c + Vector2(-20, -39), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 17, INK)
+	draw_string_outline(_title, c + Vector2(-20, -40), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 24, 6, DARK)
+	draw_string(_title, c + Vector2(-20, -40), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 24, INK)
 
 
 func _scale_bar(view: MapView, r: Rect2) -> void:
 	var len_m := MapView.nice_step(view.mpp * 130.0)
 	var px := len_m / view.mpp
-	var at := Vector2(r.size.x - px - 22.0, r.size.y - 26.0)
-	draw_rect(Rect2(at + Vector2(-8, -22), Vector2(px + 16, 34)), Color(DARK, 0.6))
+	var at := Vector2(r.size.x - px - 22.0, r.size.y - 28.0)
+	draw_rect(Rect2(at + Vector2(-10, -28), Vector2(px + 20, 42)), Color(DARK, 0.6))
 	for k in 4:  # a chart's striped scale
 		draw_rect(Rect2(at + Vector2(px / 4.0 * k, 0), Vector2(px / 4.0, 5)), INK if k % 2 == 0 else BRASS)
 	draw_rect(Rect2(at, Vector2(px, 5)), DARK, false, 1.0)
-	draw_string(_font, at + Vector2(0, -6), MapView.length_text(len_m), HORIZONTAL_ALIGNMENT_CENTER, px, 14, INK)
+	draw_string(_font, at + Vector2(0, -6), MapView.length_text(len_m), HORIZONTAL_ALIGNMENT_CENTER, px, 20, INK)
 
 
 ## The card for what is under the pointer (or the crosshair).
@@ -528,13 +530,13 @@ func _tooltip(r: Rect2) -> void:
 			return
 		title = map.places[i].name if map.known(i) else tr("Unknown island")
 		sub = MapView.length_text(map.here().distance_to(map.places[i].center))
-	var w := maxf(_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 22.0
-	var h := 46.0 if sub != "" else 30.0
+	var w := maxf(_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x, _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x) + 28.0
+	var h := 66.0 if sub != "" else 40.0
 	var p := at + Vector2(18, 18)
 	p.x = minf(p.x, r.size.x - w - 4.0)
 	p.y = minf(p.y, r.size.y - h - 4.0)
 	draw_rect(Rect2(p, Vector2(w, h)), Color(0.11, 0.06, 0.04, 0.95))
 	draw_rect(Rect2(p, Vector2(w, h)), BRASS, false, 1.5)
-	draw_string(_font, p + Vector2(11, 20), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
+	draw_string(_font, p + Vector2(14, 28), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, GOLD)
 	if sub != "":
-		draw_string(_font, p + Vector2(11, 37), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+		draw_string(_font, p + Vector2(14, 54), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)

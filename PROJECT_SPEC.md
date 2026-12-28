@@ -395,6 +395,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 
 | Date | Question # | Decision / Answer | Decided by | Notes |
 |------|-----------|-------------------|------------|-------|
+| 2026-12-28 | — | UI pass: bigger text in menus and chart, carved art rendered at 2x, 4K title backdrop, one loading bar with real progress. | Developer (asked), Claude (how) | 0.22.0-alpha |
 | 2026-12-16 | — | Overhaul passes (AI talk, art, menus, trade, quests, animation, sea combat): AI replies stream; anti-aliasing SMAA by default; cargo trading + trade contracts + quest chains; shot types (round, chain, grape); no character-model download (current free CC0 packs are the best found). | Developer (asked), Claude (how) | docs/reports/2026-12-16_overhaul.md, docs/reports/2026-12-16_review_vs_games.md |
 | 2026-12-13 | — | New work must not lower performance, the AI's above all. | Developer | AI prompt cache capped at 2 GB RAM; model, context and speed settings unchanged. |
 | 2026-12-12 | — | Real water: a simulated surface near the player (~57 m each way at High), wave maths beyond; swimmers ride the swell in every sea; ship hull boxes stay level (the deck you walk on rides the waves). Water quality setting, "whatever it costs". | Developer (scope, range, cost); Claude (method) | The hull box staying level keeps docking and boarding safe; say if hulls should tilt physically. |

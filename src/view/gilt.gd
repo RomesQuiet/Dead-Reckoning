@@ -4,6 +4,7 @@ extends StyleBox
 ## repeat a whole number of times, so nothing is ever stretched or cut.
 
 const DIR := "res://assets/ui/baroque/"
+const RES := 2.0  ## picture pixels per design pixel (tools/ui/baroque.py K): sharp on a 4K screen
 ## frame -> [corner px, repeat px] in the picture; "row" = only a left and a right end (plate, bar)
 const CUTS := {"page": [352, 320], "slim": [120, 144], "plate": [150, 84, "row"], "bar": [150, 100, "row"]}
 
@@ -56,7 +57,7 @@ func paint(ci: RID, rect: Rect2) -> void:
 	var cut: Array = CUTS.get(frame, [0, 1])
 	var row: bool = cut.size() > 2
 	if row:
-		k = rect.size.y / float(tex(frame).get_height())
+		k = rect.size.y / (tex(frame).get_height() / RES)
 	else:
 		k = minf(k, minf(rect.size.x, rect.size.y) / (2.0 * maxf(cut[0], 1.0)))
 	var field := rect.grow(-minf(inset, minf(rect.size.x, rect.size.y) * 0.2)) if frame != "" else rect
@@ -66,14 +67,16 @@ func paint(ci: RID, rect: Rect2) -> void:
 		RenderingServer.canvas_item_add_rect(ci, field, fill)
 		if silk > 0.0:
 			var t := tex("damask")
-			RenderingServer.canvas_item_add_texture_rect(ci, field, t.get_rid(), true, Color(fill.lightened(0.35), silk * fill.a))
+			RenderingServer.canvas_item_add_set_transform(ci, Transform2D.IDENTITY.scaled(Vector2.ONE / RES))  # (tiles at its design size)
+			RenderingServer.canvas_item_add_texture_rect(ci, Rect2(field.position * RES, field.size * RES), t.get_rid(), true, Color(fill.lightened(0.35), silk * fill.a))
+			RenderingServer.canvas_item_add_set_transform(ci, Transform2D.IDENTITY)
 		if shade > 0.0:
 			_edges(ci, field, minf(minf(field.size.x, field.size.y) * 0.5, 130.0))
 	if frame == "":
 		return
 	var t := tex(frame)
 	var c: float = cut[0]
-	var size := t.get_size()
+	var size := t.get_size() / RES
 	var d := c * k
 	if row:
 		_put(ci, t, Rect2(rect.position, Vector2(d, rect.size.y)), Rect2(0, 0, c, size.y))
@@ -91,11 +94,11 @@ func paint(ci: RID, rect: Rect2) -> void:
 	if crest > 0.0:
 		var ct := tex("crest")
 		var w := crest * ct.get_width() / ct.get_height()
-		_put(ci, ct, Rect2(rect.get_center().x - w / 2.0, rect.position.y - crest * 0.72, w, crest), Rect2(Vector2.ZERO, ct.get_size()))
+		_put(ci, ct, Rect2(rect.get_center().x - w / 2.0, rect.position.y - crest * 0.72, w, crest), Rect2(Vector2.ZERO, ct.get_size() / RES))
 
 
 func _put(ci: RID, t: Texture2D, to: Rect2, from: Rect2) -> void:
-	RenderingServer.canvas_item_add_texture_rect_region(ci, to, t.get_rid(), from, light)
+	RenderingServer.canvas_item_add_texture_rect_region(ci, to, t.get_rid(), Rect2(from.position * RES, from.size * RES), light)
 
 
 func _run(ci: RID, t: Texture2D, to: Rect2, from: Rect2, step: float, down: bool) -> void:

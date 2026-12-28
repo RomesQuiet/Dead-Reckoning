@@ -133,14 +133,14 @@ func build_seed(seed: int) -> void:
 	var config := Data.load_json("res://data/worldgen.json")
 	if OS.is_debug_build() and OS.get_environment("SMALL_WORLD") != "":  # (art probes: a world of a few islands loads in seconds)
 		config.island_count = [int(OS.get_environment("SMALL_WORLD")), int(OS.get_environment("SMALL_WORLD"))]
-	world = WorldGen.generate(seed, config, generate_start)
+	world = WorldGen.generate(seed, config, generate_start, func(f: float) -> void: _loading("Charting the islands", 0.18 * f))
 	_streets = {}
 	for prop: Dictionary in world.props:
 		if prop.type == "path" and prop.has("town"):
 			if not _streets.has(prop.town):
 				_streets[prop.town] = []
 			_streets[prop.town].append(prop)
-	_loading("Counting the islanders", 0.04)
+	_loading("Counting the islanders", 0.19)
 	ledger = Ledger.create(world.islands, config, seed)
 	Market.set_spec(Data.load_json("res://data/goods.json"))
 	for i in world.islands.size():  # what each island's land is good for (C4 markets)
@@ -153,26 +153,26 @@ func build_seed(seed: int) -> void:
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
 	_config = config
-	_loading("Naming everyone in the world", 0.07)
+	_loading("Naming everyone in the world", 0.2)
 	_build_population(seed)
-	_loading("Raising pirate crews and the Marines", 0.10)
+	_loading("Raising pirate crews and the Marines", 0.2)
 	_make_order(seed)
 	_living_minutes = -1.0
 	built_seed = seed
 	Waves.swell = float(posmod(seed, 628)) / 100.0
-	_loading("Raising the mountains and digging the rivers", 0.13)
+	_loading("Raising the mountains and digging the rivers", 0.25)
 	TerrainCache.open(seed, WorldGen.BUILDER, world.islands)  # ground worked out before is not worked out again
 	preload("res://src/view/building_cache.gd").open(seed, WorldGen.BUILDER, world.islands)  # houses worked out before (facade.gd): from memory or disk
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
 	terrain.set_streets(_ground_marks())  # streets are painted on the ground (terrain.gdshader), not laid as flat objects
-	terrain.setup(world.islands, config.biomes, func(f: float) -> void: _loading("Raising the mountains and digging the rivers", 0.13 + 0.57 * f))
+	terrain.setup(world.islands, config.biomes, func(f: float) -> void: _loading("Raising the mountains and digging the rivers", 0.25 + 0.1 * f))
 	hazards = HazardsView.new()
 	hazards.name = "Hazards"
 	hazards.islands = world.islands
 	add_child(hazards)
-	_loading("Charting the sea lanes", 0.70)
+	_loading("Charting the sea lanes", 0.35)
 	var ground: RefCounted = terrain.terrain
 	router = SeaRoute.new(world.islands, func(p: Vector2) -> bool: return ground.height(p.x, p.y) > -1.6, Data.load_json("res://data/boats/sloop.json").polar)
 	router.climate_seed = int(seed)  # routes read the wind and current of each place and time (sea_climate.gd)
@@ -210,14 +210,14 @@ func build_seed(seed: int) -> void:
 	preload("res://src/view/props.gd").warm()
 	preload("res://src/view/rock_maker.gd").warm()
 	preload("res://src/view/tree_maker.gd").warm()
-	_loading("Building the towns", 0.73)
+	_loading("Building the towns", 0.4)
 	_build_props(_index_props(world.props))  # docks, shipyards, notice boards: everywhere, always (fast travel, yards)
-	_loading("Waking the townsfolk", 0.90)
+	_loading("Waking the townsfolk", 0.5)
 	_people = []
 	_bg = {}
 	for i in world.people.size():
 		if i % 40 == 0:
-			_loading("Waking the townsfolk", 0.90 + 0.10 * i / world.people.size())
+			_loading("Waking the townsfolk", 0.5 + 0.02 * i / world.people.size())
 		var person: Dictionary = world.people[i]
 		var npc := CHARACTER.instantiate()
 		npc.name = person.get("node", "Gen_%d" % i)  # start island people have fixed names (quests point at them)
@@ -236,6 +236,7 @@ func build_seed(seed: int) -> void:
 		_people.append(npc)
 		_set_active(npc, false)  # wakes up once the ground under them is built...
 		npc.remove_meta("frozen_at")  # ...where their day has brought them by then
+	_await_people(0.52, 0.7)  # the longest wait (a million people, made on all cores): counted on the bar
 	if generate_start:
 		_place_at_start()
 	if DisplayServer.get_name() == "headless":  # (nothing is drawn: no shaders to compile)
@@ -672,6 +673,13 @@ func load_order(data: Variant) -> void:
 		n.queue_free()
 
 
+## Waits for the crowd to be made, moving the bar by the people counted so far.
+func _await_people(from: float, to: float) -> void:
+	while population != null and population.Making:
+		_loading("Naming everyone in the world", lerpf(from, to, population.Progress))
+		OS.delay_msec(60)
+
+
 ## Loading screen step (autoload Loading; absent in --script tests that run without it).
 func _loading(text: String, share: float) -> void:
 	var loading := get_node_or_null("/root/Loading")
@@ -727,7 +735,7 @@ func _serve(person: Dictionary, faction_id: String, label: String, role: String,
 
 ## Real game: solid ground on the start island, you standing in its little town, the boat at its dock.
 func _place_at_start() -> void:
-	terrain.stream_around(Vector2.ZERO, 999)
+	terrain.fill_around(Vector2.ZERO, func(f: float) -> void: _loading("Going ashore", 0.7 + 0.16 * f))
 	var town: Dictionary = world.islands[0].towns[0]
 	var player := get_parent().get_node_or_null("Player")
 	if player:
@@ -1108,6 +1116,7 @@ func load_population(data: Variant, blob: PackedByteArray = PackedByteArray()) -
 			n.queue_free()
 	_bg = {}
 	_build_population(World.world_seed)  # everyone as the seed made them...
+	_await_people(0.3, 0.8)
 	if not data is Dictionary:
 		return
 	if data.get("crowd") is Dictionary:

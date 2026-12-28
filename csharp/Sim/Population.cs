@@ -717,7 +717,7 @@ namespace Sim
         /// <summary>The islands' people, from the seed. Ids "bg_N" (never clash with the named "gen_N").</summary>
         /// <summary>Everyone, island by island. Islands are made side by side on all cores (each from its own dice: the same
         /// seed gives the same people whatever the order), then numbered in island order.</summary>
-        public static Population Generate(long seed, PopulationSpec spec)
+        public static Population Generate(long seed, PopulationSpec spec, System.Action<int> counted = null)
         {
             var pop = new Population { _seed = seed, _spec = spec };
             foreach (var kv in spec.Roles)
@@ -742,7 +742,10 @@ namespace Sim
                         (p.HomeX, p.HomeZ) = (made[i][k - 1].HomeX + 1.5, made[i][k - 1].HomeZ);
                     }
                     made[i].Add(p);
+                    if ((k & 1023) == 1023)
+                        counted?.Invoke(1024);  // (for the loading bar)
                 }
+                counted?.Invoke(isl.Count & 1023);
             });
             for (int i = 0; i < spec.Islands.Count; i++)
             {

@@ -109,12 +109,22 @@ func new_game() -> void:
 	Reflection.queue.clear()
 
 
+## Before the game scene is made (title screen): the save's own world, clock and settings, so that world_gen builds
+## the right world the first time. It used to build the default seed's and then throw it away for the saved one.
+func ready_world(path: String) -> void:
+	var data := Save.read(path if path != "" else latest_slot())
+	if data.get("world") is Dictionary:
+		World.load_state(data.world)
+		Settings.load_world(data.get("world_settings"))
+
+
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if continue_after_load and player:
 		continue_after_load = false
 		var pick := continue_path if continue_path != "" else latest_slot()
 		continue_path = ""
+		Loading.span(0.52, 0.98)
 		say(load_game(pick))
 	_message_left -= delta
 	if _message_left <= 0.0:
@@ -261,9 +271,12 @@ func save_game(path: String = "") -> String:
 		who.guide.saved = true  # (the guide: you know how to save)
 	Loading.step(tr("Saving your game"), 0.0)  # (a big world takes a few seconds: the screen says so, instead of freezing)
 	auto.stop()
+	Loading.step(tr("Saving your game"), 0.1)
 	var data := gather(false)
+	Loading.step(tr("Saving your game"), 0.45)
 	var err := write_files(path, data)
 	_write_info(path)
+	Loading.step(tr("Saving your game"), 0.75)
 	TerrainCache.save()  # the ground worked out so far goes to disk with the save
 	preload("res://src/view/building_cache.gd").save()  # and the houses' wall meshes
 	Loading.done()
@@ -319,6 +332,7 @@ func load_game(path: String = "") -> String:
 	if data.get("world") is Dictionary:
 		World.load_state(data.world)
 	Settings.load_world(data.get("world_settings"))  # this world's own crowds, depth, talk choices
+	Loading.step(tr("Loading your game"), 0.15)
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.built_seed != World.world_seed:
 		gen.build_seed(World.world_seed)  # the save is from another world: rebuild it before placing people
@@ -327,12 +341,16 @@ func load_game(path: String = "") -> String:
 		for key: String in ["ledger", "politics", "population", "shipments", "order", "boats", "characters"]:
 			data.erase(key)
 	if gen:
+		Loading.step(tr("Counting the islanders"), 0.25)
 		gen.load_ledger(data.get("ledger"))
 		gen.load_politics(data.get("politics"))
+		Loading.step(tr("Naming everyone in the world"), 0.3)
 		var pop_file := path + ".pop"
 		gen.load_population(data.get("population"), FileAccess.get_file_as_bytes(pop_file) if FileAccess.file_exists(pop_file) else PackedByteArray())  # before the characters: bodies that must exist are made here
+		Loading.step(tr("Raising pirate crews and the Marines"), 0.7)
 		gen.load_shipments(data.get("shipments"))
 		gen.load_order(data.get("order"))
+	Loading.step(tr("Waking the townsfolk"), 0.85)
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
 	_load_prizes(data.get("boats", {}))
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)

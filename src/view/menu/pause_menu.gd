@@ -60,6 +60,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open() -> void:
 	get_tree().call_group("hud", "menu_open", true)
+	get_tree().call_group("version_tag", "hide")
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_page(_tab if _tab != "map" else "journal")
@@ -69,6 +70,7 @@ func close() -> void:
 	_clear()
 	_from_menu = false
 	get_tree().call_group("hud", "menu_open", false)
+	get_tree().call_group("version_tag", "show")
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -132,10 +134,7 @@ func _pick_group(g: String) -> void:
 func _looks_screen() -> void:
 	var p := get_tree().get_first_node_in_group("player")
 	var r := _new_root()
-	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.005, 0.0, 0.66)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	r.add_child(dim)
+	MenuUI.backdrop(r)
 	var screen: Control = load("res://src/view/menu/looks_screen.gd").new()
 	screen.name = "Screen"
 	r.add_child(screen)
@@ -151,10 +150,7 @@ func _looks_screen() -> void:
 ## A dimmed backdrop and a parchment sheet with room for pages; returns the sheet's column.
 func _shell(side_margin: int) -> VBoxContainer:
 	var r := _new_root()
-	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.005, 0.0, 0.66)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	r.add_child(dim)
+	MenuUI.backdrop(r)
 	return MenuUI.sheet(r, side_margin)
 
 

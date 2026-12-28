@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.22.0-alpha (2026-12-28), on `main` (local):** menus and chart easier to read, baroque art at twice the size, 4K title picture, blurred backdrop, a real loading bar. Next: his look at them (open the game, press M, Esc, and watch a load). Open: Continue still makes the million people twice (about 17 s of its load).
+
 **0.20.0-alpha (2026-12-28), on `main` and alpha/1.6:** anybody can be convinced of anything (words as well as coins). On `main` and alpha/1.6. Next: his play-test of talking (is convincing too easy?).
 
 **0.19.0-alpha (2026-12-28), on `main` and alpha/1.6:** life aboard (talk, posts, wages, food, mutiny), quick pause, time x3 at the helm. Next: into the game folder and `main` on the developer's yes; his play-test decides wages, hunger and how hard boarders fight now that they really walk the deck.

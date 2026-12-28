@@ -73,3 +73,4 @@ Kept on purpose, so the history stays as it happened:
 - Branch names such as `alpha/1.6`.
 
 The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is now `docs/playtests/PLAYTEST_0.x.y.md`, and `tour_1.x` folders are now `tour_0.x.y`.
+| 0.22.0 | - | 2026-12-28 | Menus and chart easier to read, sharper baroque art, a 4K title picture, blurred menu backdrop, a loading bar that only goes forward (0.21.0 = orders to the crew, on branch alpha/next) |

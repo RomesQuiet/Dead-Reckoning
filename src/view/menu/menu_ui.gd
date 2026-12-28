@@ -7,6 +7,17 @@ const Sfx := preload("res://src/view/sfx.gd")
 const Ui := preload("res://src/view/ui_theme.gd")
 
 
+## What lies behind a menu: the picture under it, out of focus and darkened (backdrop.gdshader).
+static func backdrop(parent: Node) -> void:
+	var r := ColorRect.new()
+	r.name = "Backdrop"
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://src/view/menu/backdrop.gdshader")
+	r.material = mat
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(r)
+
+
 ## A gilded page in the middle of the screen, its title under the cartouche; returns its column.
 static func panel(parent: Node, title: String) -> VBoxContainer:
 	var center := CenterContainer.new()
@@ -168,7 +179,8 @@ static func settings_screen(col: VBoxContainer, translate: Callable, group: Stri
 	plate(col, translate.call("Back"), back, 280.0).grab_focus.call_deferred()
 
 
-## The controls as cards: a line is a heading, the next its "key: what it does | key: ..." in two columns.
+## The controls as cards: a line is a heading, the next its "key: what it does | key: ...". One key to a line, the key
+## in a small cap (two columns side by side never lined up: a long line on the left pushed its neighbour down).
 static func _controls(parent: Node, text: String) -> void:
 	var into: VBoxContainer = null
 	for line: String in text.split("\n", false):
@@ -177,18 +189,19 @@ static func _controls(parent: Node, text: String) -> void:
 			continue
 		if into == null:
 			into = card(parent)
-		var grid := columns(into, 2, 8)
 		for one: String in line.split(" | "):
 			var row := HBoxContainer.new()
-			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			grid.add_child(row)
+			row.add_theme_constant_override("separation", 20)
+			into.add_child(row)
+			var slot := HBoxContainer.new()
+			slot.custom_minimum_size = Vector2(280, 0)
+			slot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			slot.alignment = BoxContainer.ALIGNMENT_END
+			row.add_child(slot)
 			var k := Label.new()
 			k.text = one.get_slice(": ", 0)
-			k.custom_minimum_size = Vector2(190, 0)
-			k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			k.autowrap_mode = TextServer.AUTOWRAP_WORD
-			k.add_theme_color_override("font_color", Ui.BRASS_LIGHT)
-			row.add_child(k)
+			k.theme_type_variation = "KeyCap"
+			slot.add_child(k)
 			var what := Label.new()
 			what.text = one.substr(one.find(": ") + 2)
 			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -218,12 +231,19 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 		_slider(parent, translate.call("Sounds of the world"), 0.0, 1.0, "world_volume")
 		_slider(parent, translate.call("Music volume"), 0.0, 1.0, "music_volume")
 	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
-		for row: Array in [["preset", "Quality preset"], ["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["anti_aliasing", "Smooth edges"],
-				["fov", "Field of view"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"],
-				["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["view_distance", "View distance"], ["people_distance", "People drawn within"], ["effects", "Effects"], ["water", "Water"]]:
-			var opts: Variant = Settings.GRAPHICS[row[0]] if row[0] != "resolution" else Settings.sizes_here()
-			var vals: Array = opts.keys() if opts is Dictionary else opts
-			_option(parent, translate.call(row[1]), vals.map(func(v: String) -> String: return translate.call(v)), vals, row[0])
+		for part: Array in [["", [["preset", "Quality preset"]]],
+				["Screen", [["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"]]],
+				["Picture", [["anti_aliasing", "Smooth edges"], ["fov", "Field of view"], ["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["water", "Water"], ["effects", "Effects"]]],
+				["Distance", [["view_distance", "View distance"], ["people_distance", "People drawn within"]]]]:
+			if part[0] != "":
+				var head := Label.new()
+				head.text = translate.call(part[0])
+				head.theme_type_variation = "Heading"
+				parent.add_child(head)
+			for row: Array in part[1]:
+				var opts: Variant = Settings.GRAPHICS[row[0]] if row[0] != "resolution" else Settings.sizes_here()
+				var vals: Array = opts.keys() if opts is Dictionary else opts
+				_option(parent, translate.call(row[1]), vals.map(func(v: String) -> String: return translate.call(v)), vals, row[0])
 	if group in ["", "game"]:
 		var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
 		_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
@@ -259,6 +279,13 @@ static func _ruled(parent: Node) -> HBoxContainer:
 	return row
 
 
+## A value as it is read: a capital first, short names of techniques in capitals.
+static func _shown(n: String) -> String:
+	if n in ["smaa", "taa"]:
+		return n.to_upper()
+	return n.substr(0, 1).to_upper() + n.substr(1)
+
+
 static func _option(parent: Node, label: String, names: Array, values: Array, key: String, warn: bool = false) -> void:
 	var row := _ruled(parent)
 	var l := Label.new()
@@ -267,9 +294,9 @@ static func _option(parent: Node, label: String, names: Array, values: Array, ke
 	row.add_child(l)
 	var o := OptionButton.new()
 	o.name = key
-	o.custom_minimum_size = Vector2(240, 0)
-	for n in names:
-		o.add_item(n)
+	o.custom_minimum_size = Vector2(280, 0)
+	for n: String in names:
+		o.add_item(_shown(n))
 	o.selected = values.find(Settings.values[key])
 	if not warn:
 		o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, values[i]))

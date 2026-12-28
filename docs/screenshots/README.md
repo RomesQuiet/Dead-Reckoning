@@ -15,3 +15,4 @@ One folder per day (`tests/save_shots.ps1 <folder>` puts new ones there as JPG).
 - 2026-12-27, `v1111_`: stills of the films in the guided tour `docs/tour_0.11.1/` (1.11.1); `v1110_floating_baskets_before` the fault found while filming.
 - 2026-12-27, `v1120_`: people of three islands side by side, a square on its feast day.
 - 2026-12-27, `v1130_`: the new sea (surf by day and evening, splash, a bow, from above, a storm) and the old one before it.
+- 2026-12-28, `ui2_`: the menus, chart, title and loading screen of 0.22.0.

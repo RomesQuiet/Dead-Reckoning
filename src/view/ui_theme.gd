@@ -17,7 +17,7 @@ const BRASS_LIGHT := Color("#f3cf85")
 const RUST := Color("#f3cf85")  ## titles
 const WINE := Color("#3f1217")
 const TEXT := Color("#f4e8cf")
-const DIM := Color("#cdb68c")
+const DIM := Color("#e0cca4")
 
 
 ## Ebony with a hairline of gold: cards, fields, small buttons.
@@ -89,10 +89,27 @@ static func _knob() -> Texture2D:
 	return ImageTexture.create_from_image(im)
 
 
+## A tick box: a gold-edged square; on = filled with gold and ticked.
+static func _tick(on: bool) -> Texture2D:
+	const N := 26
+	var im := Image.create_empty(N, N, false, Image.FORMAT_RGBA8)
+	for y in N:
+		for x in N:
+			var edge := mini(mini(x, y), mini(N - 1 - x, N - 1 - y))
+			var col := BRASS_LIGHT if edge < 2 else (Color("#c9943f") if on else Color("#120a08"))
+			if on and edge >= 2:
+				var p := Vector2(x, y)
+				var d := minf(p.distance_to(Geometry2D.get_closest_point_to_segment(p, Vector2(6, 13), Vector2(11, 18))),
+					p.distance_to(Geometry2D.get_closest_point_to_segment(p, Vector2(11, 18), Vector2(20, 8))))
+				col = col.lerp(Color("#1b0d08"), clampf(2.4 - d, 0.0, 1.0))
+			im.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(im)
+
+
 static func make() -> Theme:
 	var t := Theme.new()
 	t.default_font = _font("res://assets/fonts/CrimsonPro.ttf", 500)
-	t.default_font_size = 21
+	t.default_font_size = 23
 	var title_font := title_font()
 	# Pages.
 	var page := page()
@@ -156,7 +173,7 @@ static func make() -> Theme:
 	# Titles (menu headings).
 	t.set_type_variation("Title", "Label")
 	t.set_font("font", "Title", title_font)
-	t.set_font_size("font_size", "Title", 38)
+	t.set_font_size("font_size", "Title", 42)
 	t.set_color("font_color", "Title", RUST)
 	t.set_color("font_shadow_color", "Title", Color(0, 0, 0, 0.75))
 	t.set_constant("shadow_offset_x", "Title", 0)
@@ -164,10 +181,10 @@ static func make() -> Theme:
 	t.set_constant("shadow_outline_size", "Title", 5)
 	t.set_type_variation("Heading", "Label")
 	t.set_font("font", "Heading", title_font)
-	t.set_font_size("font_size", "Heading", 24)
+	t.set_font_size("font_size", "Heading", 27)
 	t.set_color("font_color", "Heading", RUST)
 	# Buttons. The usual one: ebony and a hairline. "Plate": the grand one with carved ends.
-	t.set_font_size("font_size", "Button", 21)
+	t.set_font_size("font_size", "Button", 23)
 	t.set_font("font", "Button", _font("res://assets/fonts/CrimsonPro.ttf", 600))
 	var usual := {"normal": [Color("#1d120e"), Color(BRASS, 0.75), 1], "hover": [Color("#4a161c"), BRASS_LIGHT, 1], "pressed": [Color("#6a2028"), BRASS_LIGHT, 2], "disabled": [Color(0.09, 0.055, 0.045, 0.6), Color(BRASS, 0.3), 1]}
 	for state: String in usual:
@@ -183,7 +200,7 @@ static func make() -> Theme:
 	t.set_color("font_disabled_color", "Button", Color(DIM, 0.55))
 	t.set_type_variation("Plate", "Button")
 	t.set_font("font", "Plate", title_font)
-	t.set_font_size("font_size", "Plate", 24)
+	t.set_font_size("font_size", "Plate", 27)
 	t.set_stylebox("normal", "Plate", plate(Color("#230f10")))
 	t.set_stylebox("hover", "Plate", plate(Color("#5e1c23"), Color(1.18, 1.14, 1.05)))
 	t.set_stylebox("pressed", "Plate", plate(Color("#7a2630"), Color(1.25, 1.2, 1.1)))
@@ -193,7 +210,7 @@ static func make() -> Theme:
 	for variation: String in ["TabButton", "TabActive"]:
 		t.set_type_variation(variation, "Button")
 		t.set_font("font", variation, title_font)
-		t.set_font_size("font_size", variation, 23)
+		t.set_font_size("font_size", variation, 27)
 		var on := variation == "TabActive"
 		for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 			var box := _box(Color(0.42, 0.10, 0.13, 0.55) if on else (Color(1, 0.85, 0.55, 0.08) if state == "hover" else Color(0, 0, 0, 0)), Color(BRASS_LIGHT, 0.9) if on else Color(0, 0, 0, 0), 0, 0, 7)
@@ -209,6 +226,30 @@ static func make() -> Theme:
 	t.set_color("caret_color", "LineEdit", RUST)
 	t.set_stylebox("background", "ProgressBar", _box(LEATHER, BRASS, 2, 3, 0))
 	t.set_stylebox("fill", "ProgressBar", _box(Color("#c9943f"), BRASS_LIGHT, 1, 2, 0))
+	# A key of the keyboard, as a cap (the Controls page).
+	t.set_type_variation("KeyCap", "Label")
+	var cap := _box(Color("#24150f"), BRASS, 1, 6, 3)
+	cap.border_width_bottom = 3
+	cap.content_margin_left = 12
+	cap.content_margin_right = 12
+	t.set_stylebox("normal", "KeyCap", cap)
+	t.set_color("font_color", "KeyCap", BRASS_LIGHT)
+	t.set_font_size("font_size", "KeyCap", 21)
+	# Tick boxes (2026-12-28: the engine's own were small grey squares; on and off looked alike).
+	for kind: String in ["CheckBox", "CheckButton"]:
+		for state: String in ["checked", "checked_disabled"]:
+			t.set_icon(state, kind, _tick(true))
+		for state: String in ["unchecked", "unchecked_disabled"]:
+			t.set_icon(state, kind, _tick(false))
+		for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var row := _box(Color(1, 0.85, 0.55, 0.10) if state.begins_with("hover") else Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 3, 4)
+			t.set_stylebox(state, kind, row)
+		t.set_stylebox("focus", kind, _box(Color(0, 0, 0, 0), BRASS_LIGHT, 1, 3, 4))
+		t.set_color("font_color", kind, DIM)
+		t.set_color("font_pressed_color", kind, TEXT)
+		t.set_color("font_hover_color", kind, BRASS_LIGHT)
+		t.set_color("font_hover_pressed_color", kind, BRASS_LIGHT)
+		t.set_constant("h_separation", kind, 10)
 	# On the 3D world: text on a soft dark veil.
 	t.set_type_variation("HudPanel", "Label")
 	t.set_stylebox("normal", "HudPanel", veil())
@@ -223,7 +264,7 @@ static func make() -> Theme:
 	t.set_constant("outline_size", "BarText", 4)
 	t.set_type_variation("Tag", "Label")  # small muted line inside a page
 	t.set_color("font_color", "Tag", DIM)
-	t.set_font_size("font_size", "Tag", 18)
+	t.set_font_size("font_size", "Tag", 20)
 	t.set_type_variation("CornerTag", "Label")  # version tag over the world
 	t.set_color("font_color", "CornerTag", TEXT)
 	t.set_color("font_outline_color", "CornerTag", Color(0, 0, 0, 0.8))
@@ -255,6 +296,7 @@ static func version() -> String:
 static func tag(parent: Node) -> Label:
 	var l := Label.new()
 	l.name = "VersionTag"
+	l.add_to_group("version_tag")  # (hidden while the chart or a menu is up)
 	l.theme_type_variation = "CornerTag"
 	l.theme = parent.get_tree().root.theme  # CanvasLayers pass no theme down
 	l.text = version() + "  ·  " + parent.tr("ALPHA: things will change")

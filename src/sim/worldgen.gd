@@ -14,7 +14,7 @@ const BUILDER := 15  ## 15: houses with wings, L and T footprints (2026-12-14); 
 
 ## with_start: also make the small start island at the origin (the real game). Without it (the test world)
 ## the hand-made starter islands sit around the origin and config.reserved keeps them clear.
-static func generate(seed: int, config: Dictionary, with_start: bool = false) -> Dictionary:
+static func generate(seed: int, config: Dictionary, with_start: bool = false, progress: Callable = Callable()) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var islands: Array = []
@@ -31,7 +31,10 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false) ->
 		taken.append({"pos": Vector2.ZERO, "radius": r})
 	else:
 		taken = config.reserved.map(func(rr: Array) -> Dictionary: return {"pos": Vector2(rr[0], rr[1]), "radius": float(rr[2])})
-	for i in rng.randi_range(config.island_count[0], config.island_count[1]):
+	var count := rng.randi_range(config.island_count[0], config.island_count[1])
+	for i in count:
+		if progress.is_valid():
+			progress.call(float(i) / count)
 		# With a start island, the first other island is close enough to see: that's where you sail first.
 		var spot := _free_spot(rng, config, taken, config.start.first_island_within if with_start and i == 0 else [])
 		if spot.is_empty():

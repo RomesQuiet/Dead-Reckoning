@@ -35,7 +35,7 @@ func _ready() -> void:
 	search_box = LineEdit.new()
 	search_box.placeholder_text = tr("Find a place or a town (G)")
 	search_box.clear_button_enabled = true
-	search_box.add_theme_font_size_override("font_size", 17)
+	search_box.add_theme_font_size_override("font_size", 21)
 	search_box.text_changed.connect(func(_t: String) -> void: rebuild())
 	search_box.text_submitted.connect(func(_t: String) -> void:
 		if tab == "places" and not _rows.is_empty():
@@ -60,14 +60,14 @@ func _ready() -> void:
 	list.focus_mode = Control.FOCUS_NONE
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.size_flags_stretch_ratio = 0.85
-	list.add_theme_font_size_override("font_size", 16)
+	list.add_theme_font_size_override("font_size", 20)
 	list.item_clicked.connect(_clicked)
 	v.add_child(list)
 	info = RichTextLabel.new()
 	info.bbcode_enabled = true
 	info.focus_mode = Control.FOCUS_NONE
 	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	info.add_theme_font_size_override("normal_font_size", 16)
+	info.add_theme_font_size_override("normal_font_size", 21)
 	info.meta_clicked.connect(_link)
 	v.add_child(info)
 	_flag_row = HBoxContainer.new()
@@ -76,7 +76,7 @@ func _ready() -> void:
 	_flag_name.placeholder_text = tr("Name this flag")
 	_flag_name.max_length = 24
 	_flag_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_flag_name.add_theme_font_size_override("font_size", 16)
+	_flag_name.add_theme_font_size_override("font_size", 20)
 	_flag_name.text_submitted.connect(func(t: String) -> void:
 		rename_flag(t)
 		_flag_name.release_focus())
@@ -92,7 +92,7 @@ func _ready() -> void:
 	var hint := Label.new()
 	hint.text = tr("Right click: flag · R: measure · L: layers · H: hide this page · M: close")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
-	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_font_size_override("font_size", 16)
 	hint.modulate = Color(1, 1, 1, 0.7)
 	v.add_child(hint)
 
@@ -101,7 +101,7 @@ func _button(text: String, pressed: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE  # (the keys belong to the chart)
-	b.add_theme_font_size_override("font_size", 16)
+	b.add_theme_font_size_override("font_size", 20)
 	b.pressed.connect(pressed)
 	return b
 
@@ -244,7 +244,7 @@ func describe(i: int) -> String:
 	var known: bool = map.known(i)
 	var at: Vector2 = map.here()
 	var minutes := Atlas.travel_minutes(at, p.center)
-	var out: Array[String] = ["[font_size=23][color=#f3cf85]%s[/color][/font_size]" % (p.name if known else tr("Unknown island"))]
+	var out: Array[String] = ["[font_size=30][color=#f3cf85]%s[/color][/font_size]" % (p.name if known else tr("Unknown island"))]
 	if map._note != "":
 		out.append("[color=#ff9a78]%s[/color]" % map._note)
 	if known and p.has("biome"):

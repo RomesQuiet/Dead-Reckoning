@@ -108,6 +108,7 @@ func new_game() -> void:
 	if is_instance_valid(_name_edit):
 		SaveGame.pending_name = _name_edit.text
 	SaveGame.pending_look = Looks.to_save(_look) if not _look.is_empty() else {}
+	Loading.span(0.0, 0.96)
 	Loading.step("Charting the islands", 0.0)  # up before the long build starts
 	get_tree().change_scene_to_file(GAME)
 
@@ -122,6 +123,7 @@ func _show_new_world() -> void:
 	_settings = Control.new()
 	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_settings)
+	MenuUI.backdrop(_settings)
 	var page := MenuUI.sheet(_settings, 300)  # (a page with a scroll area: it grows with every new world setting)
 	MenuUI.heading(page, tr("New world"))
 	var v := MenuUI.scroll_area(page)
@@ -191,7 +193,9 @@ func _show_looks() -> void:
 
 func continue_game() -> void:
 	SaveGame.continue_after_load = true
-	Loading.step("Charting the islands", 0.0)
+	Loading.span(0.0, 0.52)  # building the world; loading the save fills the rest (save_game.gd)
+	Loading.step("Loading your game", 0.0)
+	SaveGame.ready_world(SaveGame.continue_path)  # the saved world is built once, not the default one first
 	get_tree().change_scene_to_file(GAME)
 
 
@@ -209,6 +213,7 @@ func _show_settings(group: String = "") -> void:
 	_settings.name = "Settings"
 	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_settings)
+	MenuUI.backdrop(_settings)
 	MenuUI.settings_screen(MenuUI.sheet(_settings, 240), tr, _group, _show_settings, _build, false)  # Back rebuilds: a new language shows at once
 
 
