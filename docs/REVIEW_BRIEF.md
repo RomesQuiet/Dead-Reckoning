@@ -1,6 +1,6 @@
 # Dead Reckoning: review brief
 
-State on 2026-12-28, version 1.12.0-alpha. This page is complete on its own: you need no other file.
+State on 2026-12-28, version 1.14.0-alpha. This page is complete on its own: you need no other file.
 
 ## Your task, reviewer
 
@@ -54,23 +54,24 @@ An open-world pirate sandbox for PC (Windows), third person, single player. You 
 
 Built and covered by automated tests, many of them little played by a person.
 
-- **World:** seeded generation of 26-34 islands in a sea 100 km across, towns that grow their own streets, mountains, rivers, lakes, day and night, weather, storms, currents. A new seed makes a new world.
-- **Sailing:** wind and sail trim, real waves, reefs, sinking, taking over ships, broadsides with crewed cannons, boarding, shipyards, ship upgrades and looks.
+- **World:** seeded generation of 26-34 islands in a sea 100 km across, towns that grow their own streets, mountains, rivers, lakes, day and night, currents, surf. Weather that builds up: drizzle, thunderstorms with lightning, snow, mist, rainbows. A new seed makes a new world.
+- **Sailing:** wind and sail trim, waves that follow the wind, bow waves, a step-by-step sailing guide, reefs, sinking, taking over ships, broadsides with crewed cannons, boarding, shipyards, ship upgrades and looks.
 - **Combat:** combos, block, parry, dodge, lock-on, blades, guns, thrown weapons, fighting styles, knockouts, techniques you assemble.
 - **Stealth:** sight, light and noise, takedowns, pickpocketing, searches.
+- **Moving:** vaulting over fences and low walls at a run, climbing, swimming; surf can knock you off your feet.
 - **People:** up to about a million simulated (near you in detail, far away as numbers), daily routines, jobs, families, temperaments, memory, rumours, local customs and feasts.
 - **Factions and economy:** pirate crews and Marine units with named officers, markets and prices, cargo trade, bounties, ranks, your own name and flag.
 - **Quests:** requests from people's real problems, notice-board jobs, chains of steps, treasure maps, delivery contracts.
 - **Talk:** type anything; a local model (Qwen 3.5, 2B or 4B) reads it and answers. Menus work with the AI off.
-- **Menus and help:** character creator, map with fog of knowledge, journal, saves, settings with quality presets, first-time guide and hints.
+- **Menus and help:** character creator, a detailed map (search, named flags, ruler, legend) that shows only what you know, journal, saves, settings with quality presets, first-time guide and hints.
 
 ## Technology
 
-Godot 4.6 (.NET), GDScript for the game and C# for the simulation, Forward+ renderer, Jolt physics. Automated headless tests. Frame rates on a mid-range PC (RX 5700 XT), a million people: 110-144 fps on Low at 720p, 66-79 on High at 1080p.
+Godot 4.6 (.NET), GDScript for the game and C# for the simulation, Forward+ renderer, Jolt physics. Automated headless tests. Frame rates on a mid-range PC (RX 5700 XT), a million people, measured at 1.13.0: about 80-120 fps on Low at 720p, 64-86 on High at 1080p (not measured again for 1.14).
 
 ## Version history
 
-Work started 2026-11-29. About 290 commits in one month.
+Work started 2026-11-29. About 300 commits in one month.
 
 | Version | Date | Main changes |
 |---|---|---|
@@ -86,6 +87,8 @@ Work started 2026-11-29. About 290 commits in one month.
 | 1.8-1.10 | 12-26 | Every fight has a reason and a way out, landmarks, stealth, people know local history |
 | 1.11 | 12-27 | Ships that steer, weapons arsenal, thefts found out, talk seven times faster |
 | 1.12.0 | 12-27 | Island customs and feasts, plain requests acted on, midnight freeze fixed |
+| 1.13.0 | 12-27 | Sea that follows the wind, simulated surf, one spray for all water, map rebuilt, vaulting, cheaper crowds |
+| 1.14.0 | 12-27 to 12-28 | Weather that builds up, no water inside ships, solid deck objects, clearer sailing guide, cheaper on-screen display, sea reflection fixes |
 
 All dates are 2026.
 
