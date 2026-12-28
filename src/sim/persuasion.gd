@@ -32,9 +32,10 @@ const DEEDS := {
 	"fetch": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.15},  ## Q7: bring someone to you
 	"betray": {"moral": 0.6, "danger": 0.6, "violent": false, "base": 0.45},  ## Q7: walk out on their own faction
 	# 2026-12-28 (developer: "you should be able to convince any NPC to doing anything")
-	"wait": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 0.05},
-	"go": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.2},  ## to a place here, or home
-	"show": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 0.3},  ## dance, sing, kneel...
+	"wait": {"moral": 0.0, "danger": 0.0, "violent": false, "base": -0.05, "small": true},
+	"go": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.1, "small": true},  ## to a place here, or home
+	"show": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 0.08, "small": true},  ## dance, sing, kneel...
+	"tell": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.05, "small": true},  ## carry your words to somebody
 	"give": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 1.7},  ## half their purse
 	"forgive": {"moral": 0.1, "danger": 0.0, "violent": false, "base": 0.3},  ## let go of what you did to them
 	"reconcile": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.35},  ## make peace with somebody
@@ -42,7 +43,7 @@ const DEEDS := {
 	"distract": {"moral": 0.1, "danger": 0.15, "violent": false, "base": 0.2},  ## keep somebody talking
 	"look_away": {"moral": 0.45, "danger": 0.4, "violent": false, "base": 0.35},  ## see nothing of what you do, for an hour
 }
-const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten", "praise", "fetch", "reconcile", "shun", "distract"]  ## they need to be told who
+const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten", "praise", "fetch", "reconcile", "shun", "distract", "tell"]  ## they need to be told who
 const HARMFUL := ["attack", "rob", "kill", "steal", "threaten", "shun"]  ## against family only with a great deal of talking; a grudge helps
 const PRICE_CAP := 400.0  ## a price over this many times their purse = no price will do
 const HATES_YOU := -40.0
@@ -85,7 +86,7 @@ static func judge(traits: Dictionary, ask: Dictionary) -> Dictionary:
 	if dark and (bool(ask.get("night", false)) or bool(ask.get("storm", false))):
 		score -= 0.35 * Traits.of(traits, "superstition")
 	var appeal_k := 0.25 + 0.8 * Traits.of(traits, "greed") + 0.35 * Traits.of(traits, "ambition")
-	var scale := maxf(float(ask.get("purse", 0.0)), 600.0)
+	var scale := maxf(float(ask.get("purse", 0.0)), 600.0) if not d.get("small", false) else 120.0  # (nobody asks a week's pay for a song)
 	if hard != "":
 		return {"ok": score > 0.0, "never": score <= 0.0, "score": score, "price": 0 if score > 0.0 else -1, "why": "" if score > 0.0 else hard}
 	score += log(1.0 + float(ask.get("offer", 0.0)) / scale) * appeal_k

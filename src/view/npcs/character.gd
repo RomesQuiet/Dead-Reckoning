@@ -2171,6 +2171,10 @@ func _deed_tick() -> void:
 	if has_meta("outing") and get_meta("outing").has("told") and (following or float(world.clock.minutes) > float(get_meta("outing").until)):  # sent somewhere by you, long enough
 		remove_meta("outing")
 		_update_routine()
+	var lent: Dictionary = get_meta("swayed", {})
+	if int(lent.get("lent", 0)) > 0 and float(world.clock.minutes) > float(lent.get("due", INF)):  # you never paid them back
+		lent.due = INF
+		memory.remember("never_paid_me_back", "player", -15.0)
 	if has_meta("distracts"):
 		Deeds.distracting(self)
 		return

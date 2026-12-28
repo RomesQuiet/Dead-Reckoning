@@ -22,18 +22,25 @@ static func says(text: String, what: String) -> bool:
 ## Told to do something, in words so plain that they need no AI (it took "Dance for me!" for small talk, 2026-12-28): the deed, or "".
 const TOLD := "^\\s*((please|now|hey|listen|you there|ok|okay|and|just|friend|then|so|well|captain|sir)[,.!]* )*((can|could|will|would) you (please |just )?|(i|we)( want| need| would like|'d like) you to |you (should|must|have to|need to|better) |i order you to )?(please |just |now )*"
 const ORDERS := [
-	["kill", "((go )?(and )?(kill|murder|get rid of|finish off) (?!(me|you|yourself|time|us)\\b)\\w+)"],
-	["rob", "((go )?(and )?(rob|mug) (?!(me|you|us)\\b)\\w+)"],
+	["kill", "((go )?(and )?(kill|murder|get rid of|finish off) (?!(me|you|yourself|time|us|a|an|any)\\b)\\w+)"],
+	["rob", "((go )?(and )?(rob|mug) (?!(me|you|us|a|an|any)\\b)\\w+)"],
 	["steal", "((go )?(and )?(steal (something |anything )?from|pick .{2,20} pocket))"],
-	["threaten", "((go )?(and )?(threaten|scare|frighten) (?!(me|you|us)\\b)\\w+)"],
-	["attack", "((go )?(and )?(attack|beat( up)?|punch|hurt) (?!(me|you|us|up me)\\b)\\w+)"],
+	["threaten", "((go )?(and )?(threaten|scare|frighten) (?!(me|you|us|a|an|any)\\b)\\w+)"],
+	["attack", "((go )?(and )?(attack|beat( up)?|punch|hurt) (?!(me|you|us|up me|a|an|any)\\b)\\w+)"],
 	["fetch", "((bring|fetch|get) (?!me\\b).{2,30} (to me|over here|here))\\b"],
 	["give", "(give|hand)( me| over)+ (all |half |some )?(of )?(your|the) (money|coins|purse|gold|cash|valuables|savings)\\b"],
 	["distract", "(distract\\b|keep .{1,30} (busy|talking|occupied|distracted)|(go )?(and )?(talk|speak|chat) (to|with) .{2,40}\\b(so|while|until)\\b)"],
+	["follow", "(come (with|along( with)?) me|follow me|join me)\\b"],
+	["other", "((go )?.{0,24}(and )?(buy|fetch|get) me (a|an|some|the|my)\\b)"],
+	["other", "((go )?(and )?(follow|trail) (that|him|her|them|this)\\b)"],
+	["apologise", "((go )?(and )?(say (you|i|i'm|that i'm)? ?(am )?sorry to|apologi[sz]e to|tell (him|her|them|that \\w+) (that )?i('m| am) sorry))"],
+	["tell", "((go )?(and )?tell (?!(me|us|you|a|the truth|everyone|everybody|your)\\b).{2,24}\\b.{3,})"],
+	["praise", "(tell (everyone|everybody|people|them all).{0,12}(i('m| am)|about me))"],
+	["sail", "((take|sail) my (ship|boat|cargo) (to|and|away)|sell my cargo)"],
 	["go", "(go (to|back to|down to|over to|up to|stand (at|by)|wait (at|by)) (the |your |my )?\\w+|go (home|away)\\b|leave (here|town|this place)\\b|get (out of here|lost)\\b)"],
 	["wait", "(wait|stay|stand|stop) (right )?(here|there|for me|still|put|where you are)\\b"],
-	["show", "(dance|sing|kneel|bow|clap|laugh|salute|pray|sit down|get (down )?on your knees)\\b"],
-	["look_away", "(look (the other way|away|elsewhere)|pretend (you (saw|see|didn't see|don't see)|not to)|turn (around|your back)|close your eyes|don't look)\\b"],
+	["show", "(dance|sing|kneel|bow|clap|laugh|salute|pray|jump|turn (around|round)$|sit down|get (down )?on your knees)\\b"],
+	["look_away", "(look (the other way|away|elsewhere)|pretend (you (saw|see|didn't see|don't see)|not to)|turn your back|close your eyes|don't look)\\b"],
 	["forgive", "(forget (about )?(what|that|everything) (i|we)\\b|don't hold (it|that) against me|let (it|bygones) (go|be))"],
 	["reconcile", "(make (peace|up) with|be friends with|forgive (him|her|them)\\b)"],
 	["shun", "((never|don't) (ever )?(speak|talk) (to|with)|stay away from|have nothing (more )?to do with|stop (seeing|talking to|speaking to))\\b"],
@@ -42,6 +49,9 @@ const ORDERS := [
 
 static func orders(text: String) -> String:
 	text = text.replace("’", "'")
+	if not _made.has("pays"):  # "100 coins if you dance" asks for the dance (the sum is read elsewhere)
+		_made.pays = RegEx.create_from_string("(?i)^\\W*(i('ll| will| can|'d)? ?(give|pay|offer)( you)? )?\\d[\\d,.]*k? ?(coins?|gold)? (if you( will|'ll)?|to|for you to|and you) ")
+	text = _made.pays.sub(text, "")
 	for o: Array in ORDERS:
 		if says(text, TOLD + o[1]):
 			return o[0]
@@ -92,6 +102,7 @@ static func impressed(traits: Dictionary, level: int, charisma: int, like: float
 
 const WORK := "\\b(any|some|got|have|need|looking for|give me|is there)\\b.{0,24}\\b(jobs?|work)\\b"
 const TRADE := "\\b(let'?s trade|(want|like) to trade|what (do|have) you (sell|got to sell)|show me (your|the) (goods|wares|stock)|(want|like) to buy something)\\b"
+const HELP := "\\b(give me (a |another )?(quest|mission|task)|(any|got a|have a) (quest|quests|mission|missions|tasks?)\\b|(do|are) you (need|needing|in need of) (any |some |my )?(help|a hand)|(can|could|may) i help( you)?|need (any )?help( with (any|some)thing)?\\?|anything i can (do|help))"
 const PROMISE := "\\b(i'?ll|i will|let me|leave it to me|i can)\\b.{0,30}\\b(help|handle|deal with|take care of|beat|fight|stop|sort)\\b"
 
 const ABOUT_WORK := "\\b(work|jobs?|tasks?|errands?|hire|earn|coins?|money|pay|help|hand|useful|do for you|need)\\b"
@@ -119,6 +130,10 @@ static func picks(text: String, choices: Array, events: Dictionary) -> Dictionar
 			for i in choices.size():
 				if str(choices[i].text).contains(want[1]):
 					return {"choice": i}
+	if says(text, HELP):
+		for i in choices.size():
+			if str(choices[i].text).contains("I can help with"):
+				return {"choice": i}
 	for want: Array in ACTS:
 		if events.has(want[0]) and says(text, want[1]) and not says(text, want[2]):
 			return {"label": want[0]}

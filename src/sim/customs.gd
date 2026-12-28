@@ -91,4 +91,4 @@ static func greets(text: String, ways: Dictionary) -> int:
 
 ## For the AI: true things about how people live here.
 static func ai_note(ways: Dictionary, minutes: float) -> String:
-	return fill(" Ways of your island: people greet each other with \"{greet}\", swear \"{oath}\", wear {token}, eat {dish}, say \"{saying}\", and keep a feast, {feast_a} ({feast_why}). {when} Use the greeting or the oath now and then.", ways, int(minutes / 1440.0))
+	return fill(" Ways of your island: people greet each other with \"{greet}\", swear \"{oath}\", wear {token}, eat {dish}, say \"{saying}\", and keep a feast, {feast_a} ({feast_why}). {when} Say the greeting only when you meet, the oath or the saying once in a talk at most: mostly just talk.", ways, int(minutes / 1440.0))

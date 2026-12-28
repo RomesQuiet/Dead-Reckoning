@@ -471,6 +471,10 @@ func say(text: String) -> void:
 	if not ways.is_empty() and text.length() < 40 and Customs.greets(text, ways) != 0:  # greeted their way (or another island's)
 		_plainly(npc, text, {"ok": false, "line": Talk.greeted(npc, Customs.greets(text, ways)), "note": "The player greeted you the way people do on your island." if Customs.greets(text, ways) > 0 else ""})
 		return
+	var small := Acts.plain(npc, text)  # a bet, a loan, "give it back": what anybody tries
+	if not small.is_empty():
+		_plainly(npc, text, small)
+		return
 	var told := Bargain.orders(text)  # said so plainly that it is done or refused, never only talked about
 	if told != "":
 		_plainly(npc, text, Deeds.ask(npc, told, Deeds.whom(npc, text) if told in Deeds.Persuasion.TARGETED else null, float(read.number), {"text": text}))
@@ -618,7 +622,7 @@ func _speak_on(npc: Node, th: Thread_) -> String:
 		if _npc != npc:
 			return false
 		first_words_msec = first_words_msec if first_words_msec > 0 else Time.get_ticks_msec()
-		_speak(NpcTalk.clean(so_far, npc.display_name, true))
+		_speak(_fresh(npc, NpcTalk.clean(so_far, npc.display_name, true)))
 		return true
 	var out: Dictionary = await Llm.write(th.parts.duplicate(), TALK_SLOT, "", Llm.config.get("sampling", {"temperature": 0.7}).merged({"stop": ["<|im_end|>", "\n", "|"]}, true), int(Llm.config.reply_tokens), grow)
 	if _npc != npc:
@@ -626,7 +630,12 @@ func _speak_on(npc: Node, th: Thread_) -> String:
 		return ""
 	th.wrote(out.get("tokens", []), out.get("text", ""))
 	th.used = int(out.get("used", 0))
-	return NpcTalk.clean(out.get("text", ""), npc.display_name)
+	return _fresh(npc, NpcTalk.clean(out.get("text", ""), npc.display_name))
+
+
+func _fresh(npc: Node, reply: String) -> String:
+	var ways := Talk.ways(npc)
+	return NpcTalk.fresh(reply, _history.map(func(h: Array) -> String: return str(h[1])), [ways.greet, ways.oath, ways.saying, ways.bye] if not ways.is_empty() else [])
 
 
 ## What there is between you, said plainly: with nothing said, the AI told of voyages you never made together.
@@ -707,7 +716,13 @@ func _world_note(npc: Node) -> String:
 		out += " No pirate's name has reached this island."
 	else:
 		out += " Pirates named on the notice board here: " + ", ".join(posters.slice(0, 2).map(func(p: Dictionary) -> String: return "%s of %s (bounty %d)" % [p.title, p.name, int(p.bounty)])) + "."
-	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns."
+	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns: whoever needs a bed rents a house (a sign hangs by its door)."
+	if npc.role == "trader":
+		out += " You ARE the trader here: you yourself sell food, bandages, swords, guns and goods; whoever wants to buy says so."
+	var me := get_tree().get_first_node_in_group("player") as Node3D
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if not b.prize and b.global_position.distance_to(me.global_position) < 400.0:  # (she lies there for all to see)
+			out += " The player's own ship, a %s, lies at the shore here; she has room for a crew of %d." % [str(preload("res://src/sim/order.gd").ship(b.ship_class).label).to_lower(), Errands.crew_size]
 	if gen.has_node("Land"):
 		out += gen.get_node("Land").ai_note(npc)
 	var ways := Talk.ways(npc)

@@ -281,7 +281,7 @@
 		"Find someone without a conscience.",
 		"No. And shame on you for asking.",
 		{"t": "The gods see everything. No.", "trait": "faith"},
-		{"t": "Not in the dark, not with the spirits watching. No.", "trait": "superstition"},
+		{"t": "Not in the dark, not with the spirits watching. No.", "trait": "superstition", "time": "night"},
 		{"t": "They've never wronged me. No.", "trait": "kindness"}
 	],
 	"deed_never": [
@@ -1126,5 +1126,26 @@
 	"sway_frighten_good": ["Easy, easy! No need for that. I'm thinking.", "Alright! Alright. Let me breathe.", "Please. I've people waiting at home."],
 	"sway_frighten_bad": ["Try it. Go on.", "I've been threatened by better than you."],
 	"sway_lie_good": ["Is that so? Nobody told me.", "They said that? Then it's another matter.", "Well, if it comes from them..."],
-	"sway_lie_bad": ["That's a lie, and a poor one.", "Funny. I spoke to them this morning."]
+	"sway_lie_bad": ["That's a lie, and a poor one.", "Funny. I spoke to them this morning."],
+	"act_keeps": ["A gift's a gift. It's mine now.", "Too late. I've already spent it in my head.", "You gave it, I took it. That's how it goes."],
+	"act_undone": ["As you like. Here's your money back.", "Fair enough. Take your coins.", "Changed your mind? Here. No harm done."],
+	"act_cruel": ["That's a cruel thing to say to anybody. Go away.", "Say that again and we're done talking.", "What did I ever do to you?"],
+	"act_law_soldier": ["On your word alone? Show me a crime, and I'll act.", "What have they done? I don't lock folk up for standing there."],
+	"act_law": ["That's the Marines' business, not mine.", "I don't carry tales to the Marines.", "Go to them yourself. I keep out of it."],
+	"act_alms": ["Here, {n} coins. Eat something.", "I haven't much. {n} coins, take it.", "We've all been there. {n} coins."],
+	"act_no_alms": ["So have I, friend. There's work on the notice board.", "Coins don't grow here. Ask round for work.", "If I gave to everyone who asked, I'd be asking too."],
+	"act_feeds": ["Here, take this fish. It's dried, but it's good.", "You look it. Take my fish, I'll manage.", "Nobody goes hungry in front of me. Here."],
+	"act_no_food": ["I've nothing on me. A trader will sell you a meal.", "That was my own dinner you're asking for. Try the trader."],
+	"act_no_bet": ["I work too hard for my coins to throw them in the air.", "I don't gamble.", "Not me. That's how my cousin lost his boat."],
+	"act_bet_lost": ["Heads... it's yours. Here, {n} coins. Bah!", "You win! {n} coins. Take them before I cry."],
+	"act_bet_won": ["Tails! That's {n} coins for me. Thank you kindly.", "Ha! Mine. {n} coins, please and thank you."],
+	"act_loan": ["{n} coins, for two days. Don't make me come looking.", "Here's {n}. I want it back the day after tomorrow."],
+	"act_no_loan": ["Lend you money? I don't know you well enough.", "I'd rather keep my coins and your friendship.", "Ask me when we know each other better."],
+	"act_paid": ["Paid in full. I knew you were good for it.", "All of it! I'd lend to you again."],
+	"act_sent_off": ["Fine. I was going anyway.", "Suit yourself. Good day.", "Alright, alright. I'm gone."],
+	"act_how_pirate": ["Then hoist a flag of your own and see who follows. Or call out to a pirate ship at sea, if you dare.", "You need no papers for that. Your own flag on your own mast, or a crew at sea that takes you in."],
+	"act_how_marine": ["Ask any Marine. They only take people with a good name, mind.", "Go to the Marines and say so. If they've heard good things of you, you're in."],
+	"act_scared": ["Take it! Take it, just leave me be.", "Here! It's all the food I have. Please."],
+	"act_keys": ["You ask strange things. Look in your own book for that.", "I wouldn't know. It's written down somewhere, surely."],
+	"act_confess_law": ["You do know who you're talking to? I'll remember your face.", "Say that once more, in front of my officer.", "Careful. I wear this coat for a reason."]
 }

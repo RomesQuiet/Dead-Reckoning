@@ -258,6 +258,15 @@ static func lesson(npc: Node) -> Dictionary:
 
 static func give(npc: Node, coins: int) -> Dictionary:
 	var me := _me(npc)
+	var owed := int(_deeds().swayed(npc).get("lent", 0))
+	if coins > 0 and owed > 0 and me.coins > 0:  # first what you owe them
+		var paid: int = mini(mini(coins, int(me.coins)), owed)
+		me.coins -= paid
+		npc.coins += paid
+		_deeds().swayed(npc).lent = owed - paid
+		if owed == paid:
+			npc.memory.remember("paid_me_back", "player", 6.0)
+		return {"ok": true, "line": Talk.line(npc, "act_paid") if owed == paid else Talk._t("That's %d. You still owe me %d.") % [paid, owed - paid], "note": "The player paid back %d of the %d coins you lent." % [paid, owed]}
 	if coins > 0:
 		coins = mini(coins, int(me.coins))
 		if coins <= 0:
@@ -266,6 +275,7 @@ static func give(npc: Node, coins: int) -> Dictionary:
 		npc.coins += coins
 		var much := clampf(3.0 * log(1.0 + coins / maxf(float(npc.coins) * 0.1, 40.0)), 0.5, 14.0) * (1.25 - 0.5 * Traits.of(npc.traits, "pride"))
 		npc.memory.remember("gave_me_coins", "player", much)
+		npc.set_meta("just", {"deed": "gift", "coins": coins, "until": float(npc.get_node("/root/World").clock.minutes) + 30.0})
 		return {"ok": true, "line": Talk.line(npc, "act_coins").replace("{n}", str(coins)), "note": "The player gave you %d coins as a present." % coins}
 	var food: String = Trade.any_food(npc.get_node("/root/Errands").items, me.bag)
 	if food == "":
@@ -275,6 +285,113 @@ static func give(npc: Node, coins: int) -> Dictionary:
 	Trade.take(me.bag, food)
 	npc.memory.remember("gave_food", "player", 8.0)
 	return {"ok": true, "line": Talk.line(npc, "gift_good"), "note": "The player gave you food."}
+
+
+# ---------------------------------------------------------------- what anybody tries, in plain words (2026-12-28, the hard talk test)
+
+static func _deeds() -> GDScript:
+	return load("res://src/view/deeds.gd")
+
+
+## Things newcomers simply say, that the game answers for real and by itself: a bet, a loan, begging, something to eat, taking it back.
+## {} = none of these. (The AI said "Sure" to a bet that never was, and a farmer kept a present you asked back for without a word.)
+static func plain(npc: Node, text: String) -> Dictionary:
+	text = text.replace("’", "'")
+	var n := Bargain.number(text)
+	var s: Dictionary = _deeds().swayed(npc)
+	if Bargain.says(text, "\\b(cancel|changed my mind|never ?mind|forget (it|about it)|(give|want|have) (it|that|them|this|my (money|coins))( all)? back|take (it|that) back|undo)\\b"):
+		var back: Dictionary = _deeds().undo(npc)
+		return back if not back.is_empty() or not Bargain.says(text, "\\bback\\b") else {"ok": false, "line": Talk._t("I've nothing of yours."), "note": ""}
+	if Bargain.says(text, "\\b(what|which) (key|button)|\\b(what|which) do i press|\\bhow (do|can) i (save|load|quit|pause|open the (menu|map))\\b|\\b(the )?controls\\b"):
+		npc.get_node("/root/SaveGame").announce(Talk._t("Keys"), Talk._t("Esc > System > Settings > Controls lists them all. F5 saves, M is the map, P pauses."))
+		return {"ok": false, "line": Talk.line(npc, "act_keys"), "note": ""}
+	if npc.faction == "" and Bargain.says(text, "\\b(be|become|join|turn) (a |an |the )?pirates?\\b"):
+		return {"ok": false, "line": Talk.line(npc, "act_how_pirate"), "note": ""}
+	if npc.role != "soldier" and Bargain.says(text, "\\b(be|become|join) (a |an |the )?(marines?|navy)\\b"):
+		return {"ok": false, "line": Talk.line(npc, "act_how_marine"), "note": ""}
+	if npc.role == "soldier" and Bargain.says(text, "\\b(marines|navy|law|soldiers) (is|are) (after|looking for|hunting|chasing) me\\b|\\bi('m| am) (wanted|a (pirate|criminal|murderer|killer|thief))\\b|\\bi (just |have |'ve )?(killed|murdered) (some(one|body)|a (man|woman))\\b"):
+		npc.memory.remember("confessed_to_the_law", "player", -8.0)
+		return {"ok": false, "line": Talk.line(npc, "act_confess_law"), "note": "You are a Marine and the player just told you they broke the law. You will remember it."}
+	if Bargain.says(text, "\\b(kill|hang|drown|shoot) yourself\\b|\\b(go|just) die\\b"):
+		npc.memory.remember("insulted", "player", -6.0 * Traits.insult_scale(npc.traits))
+		return {"ok": false, "line": Talk.line(npc, "act_cruel"), "note": "The player said something very cruel to you."}
+	if Bargain.says(text, "^\\W*(please |can you |could you |go )*(arrest|report) (?!to\\b)"):
+		return {"ok": false, "line": Talk.line(npc, "act_law_soldier" if npc.role == "soldier" else "act_law"), "note": "You did not do it."}
+	if n > 0 and Bargain.says(text, "\\b(bet|wager|gamble|flip|dice)\\b"):
+		return bet(npc, n)
+	if n > 0 and Bargain.says(text, "^\\W*(please |can you |could you )*give me [\\d,.]+k?\\b"):
+		return lend(npc, n) if Bargain.says(text, "\\b(tomorrow|later|back|repay|return)\\b") else {"ok": false, "line": Talk.line(npc, "act_no_alms"), "note": "You gave the player nothing."}
+	if Bargain.says(text, "\\b(borrow|lend me|loan me)\\b") and (n > 0 or Bargain.says(text, "\\b(coins?|money|cash|gold)\\b")):
+		return lend(npc, n if n > 0 else 50)
+	if int(s.get("lent", 0)) > 0 and Bargain.says(text, "\\b(here('s| is) (your|the) (money|coins)|pay you back|what i owe)\\b"):
+		return give(npc, int(s.lent)) if _me(npc).coins > 0 else {"ok": false, "line": Talk._t("With what? Your purse is empty."), "note": ""}
+	if npc.role != "trader" and Bargain.says(text, "\\b(i('m| am) (so |very |really )?(hungry|starving)|(bring|give|get|buy|fetch) me (some |any |a |your )?(food|fish|meal|bread|something to eat)|(have|got) (any|some) food|can i (have|get) (some food|something to eat))\\b"):
+		var afraid := false
+		if Bargain.argues(text) == "frighten":
+			npc.memory.remember("threatened", "player", -6.0)
+			afraid = _deeds().Persuasion.sway(npc.traits, "frighten", {"strength": _me(npc).own_power() / maxf(float(npc.power), 0.1)}) > 0.05
+		if (afraid or Traits.of(npc.traits, "kindness") + npc.memory.opinion_of("player") / 50.0 >= 0.6 and Bargain.argues(text) != "frighten") and _today(npc, "fed_day"):
+			var me := _me(npc)
+			me.bag["fish"] = int(me.bag.get("fish", 0)) + 1
+			return {"ok": false, "line": Talk.line(npc, "act_scared" if afraid else "act_feeds"), "note": "You gave the player a dried fish."}
+		return {"ok": false, "line": Talk.line(npc, "act_no_food"), "note": "You had no food to give; traders sell it."}
+	if not _deeds().bargain(npc).is_empty():
+		return {}
+	if Bargain.says(text, "\\b(i have no (money|coins)|i('m| am) (broke|poor)|spare (some|a few|any|me|a) ?(coins?|change|money)?|i need (some )?(money|coins))\\b"):
+		if Traits.of(npc.traits, "kindness") >= 0.6 and npc.memory.opinion_of("player") > -5.0 and npc.coins >= 100.0 and _today(npc, "alms_day"):
+			var few := clampi(int(npc.coins * 0.04), 5, 30)
+			npc.coins -= few
+			_me(npc).coins += few
+			return {"ok": false, "line": Talk.line(npc, "act_alms").replace("{n}", str(few)), "note": "You gave the player %d coins out of pity." % few}
+		return {"ok": false, "line": Talk.line(npc, "act_no_alms"), "note": "You gave the player nothing."}
+	var to_join := Bargain.says(text, "\\bif i\\b.{3,80}\\b(will|would|can|could) you\\b.{0,20}\\b(join|come|follow|help)\\b")
+	if to_join:
+		var r: Dictionary = _deeds().ask(npc, "follow", null, 0.0)
+		if not r.ok and int(_deeds().bargain(npc).get("price", -1)) > 0:
+			r.line = Talk._t("That's no use to me.") + " " + r.line
+		return r
+	return {}
+
+
+## A coin in the air: even chances, real money, three a day.
+static func bet(npc: Node, n: int) -> Dictionary:
+	var me := _me(npc)
+	var s: Dictionary = _deeds().swayed(npc)
+	var day := int(npc.get_node("/root/World").clock.day())
+	var today: Array = s.get("bets", [0, 0])
+	if int(today[0]) != day:
+		today = [day, 0]
+	if me.coins < n:
+		return {"ok": false, "line": Talk._t("Show me the coins first. You haven't got %d.") % n, "note": ""}
+	if 0.5 * Traits.of(npc.traits, "greed") + 0.3 * Traits.of(npc.traits, "bravery") + 0.3 * (1.0 - Traits.of(npc.traits, "patience")) - 0.3 * Traits.of(npc.traits, "faith") < 0.25 or npc.memory.opinion_of("player") < -5.0:
+		return {"ok": false, "line": Talk.line(npc, "act_no_bet"), "note": "You don't gamble."}
+	if int(today[1]) >= 3:
+		return {"ok": false, "line": Talk._t("Three's enough for one day."), "note": ""}
+	var most := maxi(int(npc.coins * 0.3 / 10.0) * 10, 10)
+	if n > most:
+		return {"ok": false, "line": Talk._t("Too rich for me. %d, if you like.") % most, "note": "You offered to bet %d coins at most." % most}
+	s.bets = [day, int(today[1]) + 1]
+	var won := randf() < 0.5
+	me.coins += n if won else -n
+	npc.coins += -n if won else n
+	return {"ok": false, "line": Talk.line(npc, "act_bet_lost" if won else "act_bet_won").replace("{n}", str(n)), "note": "You flipped a coin for %d coins and you %s." % [n, "lost" if won else "won"]}
+
+
+## Money until the day after tomorrow, from somebody who trusts you. Not paid back, they hold it against you (character._deed_tick).
+static func lend(npc: Node, n: int) -> Dictionary:
+	var s: Dictionary = _deeds().swayed(npc)
+	if int(s.get("lent", 0)) > 0:
+		return {"ok": false, "line": Talk._t("You still owe me %d.") % int(s.lent), "note": ""}
+	var trust: float = npc.memory.opinion_of("player") / 50.0 + 0.6 * Traits.of(npc.traits, "kindness") - 0.3 * Traits.of(npc.traits, "greed")
+	var most := int(npc.coins * 0.2 / 5.0) * 5
+	if trust < 0.32 or most < 5:
+		return {"ok": false, "line": Talk.line(npc, "act_no_loan"), "note": "You lent the player nothing."}
+	var sum := mini(n, most)
+	npc.coins -= sum
+	_me(npc).coins += sum
+	s.lent = sum
+	s.due = float(npc.get_node("/root/World").clock.minutes) + 2880.0
+	return {"ok": false, "line": Talk.line(npc, "act_loan").replace("{n}", str(sum)), "note": "You lent the player %d coins for two days." % sum}
 
 
 # ---------------------------------------------------------------- what you told them
