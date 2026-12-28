@@ -64,7 +64,7 @@ func run() -> void:
 	spot.y = -0.4
 	naval._guns_left = [0.0, 0.0]
 	check(_balls() == 0 and naval.player_fire(player, spot), "an order with nothing there still fires")
-	await wait(1)
+	await wait(12)  # (they go off one after the other: the second is laid on the middle)
 	var ball: Node3D = _all_balls()[1]
 	var last := ball.global_position
 	for k in 600:

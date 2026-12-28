@@ -32,6 +32,7 @@ const YIELD_AFTER := 3.0  ## seconds with nobody willing to fight: the crew give
 const SHARE := 0.05  ## each crewmate's share of a prize's value
 
 var _guns_left: Array = [0.0, 0.0]  ## seconds until the port / starboard guns are loaded again
+var _volley: Array = []  ## [seconds left, what goes off]: a broadside rolls down the side, gun after gun
 var _reload_left: float:  ## the side you are looking over
 	get:
 		return float(_guns_left[side_looked_at()])
@@ -56,30 +57,65 @@ func _world() -> Node:
 
 
 ## Fires a broadside of `count` balls from `from` at `target` (spread along its length).
-func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3) -> void:
+func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3, load_ := "round") -> void:
 	preload("res://src/view/happenings.gd").tell("cannon", from.global_position)
+	for k in count:
+		_after(k * ROLL, _ball.bind(from, target, damage, by_player, k, count, load_))
+
+
+const ROLL := 0.13  ## seconds between one gun of a broadside and the next
+
+
+func _after(seconds: float, what: Callable) -> void:
+	if seconds <= 0.0:
+		what.call()
+	else:
+		_volley.append([seconds, what])
+
+
+## One gun of a broadside of theirs. (Everything is asked now: both ships have moved since the first gun.)
+func _ball(from_: Variant, target_: Variant, damage: int, by_player: bool, k: int, count: int, load_: String) -> void:
+	if not is_instance_valid(from_) or not is_instance_valid(target_) or from_.is_queued_for_deletion() or target_.is_queued_for_deletion():
+		return
+	var from: Node3D = from_
+	var target: Node3D = target_
 	var side := (target.global_position - from.global_position)
 	side.y = 0.0
 	var along := side.normalized().cross(Vector3.UP)
+	var b := Cannonball.new()
+	b.shooter = from
+	b.damage = int(ceil(damage * float(SHOT_DAMAGE[load_])))
+	b.by_player = by_player
+	b.kind = load_
+	_world().add_child(b)
 	preload("res://src/view/sfx.gd").gun(from.global_position)
-	for k in count:
-		var b := Cannonball.new()
-		b.shooter = from
-		b.damage = damage
-		b.by_player = by_player
-		_world().add_child(b)
-		var start: Vector3 = from.global_position + side.normalized() * 2.0 + Vector3.UP * 1.5 + along * (k - (count - 1) / 2.0) * 1.5
-		b.global_position = start
-		var aim_at: Vector3 = target.global_position + Vector3.UP * 0.8 + along * (k - (count - 1) / 2.0) * 1.2
-		if not by_player:  # (2026-12-17) their gunners miss more the further off you are: about 1 m in 20
-			var off := Vector2(aim_at.x - start.x, aim_at.z - start.z).length() * SCATTER
-			aim_at += Vector3(randf_range(-off, off), randf_range(-0.3, 0.6) * off, randf_range(-off, off))
-		if target.has_method("lead"):  # where it will be when the ball gets there (ships move)
-			aim_at += target.lead() * (Vector2(aim_at.x - start.x, aim_at.z - start.z).length() / BALL_SPEED)
-		b.velocity = Cannonball.aim(start, aim_at, BALL_SPEED)
-		Cannonball.puff(_world(), start, side.normalized() * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)  # powder smoke
+	var wide: float = clampf(float(from.hit_radius()) * 1.2 / maxf(count, 1), 1.5, 5.0) if from.has_method("hit_radius") else 1.5  # (her guns stand along her whole side)
+	var start: Vector3 = from.global_position + side.normalized() * (maxf(float(from.hit_radius()) * 0.32, 2.0) if from.has_method("hit_radius") else 2.0) + Vector3.UP * 1.5 + along * (k - (count - 1) / 2.0) * wide
+	b.global_position = start
+	var aim_at: Vector3 = target.global_position + Vector3.UP * 0.8 + along * (k - (count - 1) / 2.0) * 1.2
+	if not by_player:  # (2026-12-17) their gunners miss more the further off you are: about 1 m in 20
+		var off := Vector2(aim_at.x - start.x, aim_at.z - start.z).length() * SCATTER * _hard_to_hit(target)
+		aim_at += Vector3(randf_range(-off, off), randf_range(-0.3, 0.6) * off, randf_range(-off, off))
+	if target.has_method("lead"):  # where it will be when the ball gets there (ships move)
+		aim_at += target.lead() * (Vector2(aim_at.x - start.x, aim_at.z - start.z).length() / BALL_SPEED)
+	b.velocity = Cannonball.aim(start, aim_at, BALL_SPEED)
+	Cannonball.puff(_world(), start, side.normalized() * 5.0, Color(0.85, 0.83, 0.8, 0.6), 2.6, 2.6, 0.7)  # powder smoke
 
 
+## Their gunners' trouble with you: a ship that moves is harder to hit than one that lies still, and whoever is new to this is shot
+## at by worse gunners (data/combat.json fighting.ease).
+func _hard_to_hit(target: Node3D) -> float:
+	var f := 1.0
+	if target.has_method("lead"):
+		f += target.lead().length() * 0.09
+	var p := _player()
+	if p and p.get("_boat") == target:
+		f *= Combat.ease_at(Progression.level_for(p.xp))
+	return f
+
+
+const Combat := preload("res://src/sim/combat.gd")
+const Progression := preload("res://src/sim/progression.gd")
 const GUN_ARC := 1.0  ## radians a gun swings either side of straight out over its rail
 const SEA := -0.4
 
@@ -141,10 +177,14 @@ func player_fire(p: Node3D, at: Variant = null) -> bool:
 	if float(_guns_left[side]) > 0.0:
 		return false
 	_guns_left[side] = RELOAD
+	p.guide.guns = true
 	var rail: Array = b.deck.guns.filter(func(g: Dictionary) -> bool: return (g.side > 0.0) == (side == 1))
 	var count := clampi(int(b.guns) / 2, 1, 8)  # ADR-005: your class and upgrades
+	var off := target - b.global_position  # (the ship sails on while her guns go off one by one)
 	for k in count:
-		_launch(b, rail[k % rail.size()], target + b.global_basis.z * (k - (count - 1) / 2.0) * 1.6)
+		_after(k * ROLL, func() -> void:
+			if is_instance_valid(b) and b.sinking < 0.0:
+				_launch(b, rail[k % rail.size()], b.global_position + off + b.global_basis.z * (k - (count - 1) / 2.0) * 1.6))
 	return true
 
 
@@ -154,6 +194,7 @@ func gun_fire(p: Node3D, gun: Dictionary, at: Variant = null) -> bool:
 	if b == null or float(gun.left) > 0.0:
 		return false
 	gun.left = RELOAD
+	p.guide.guns = true  # (the guide: you know your cannons)
 	_launch(b, gun, at if at != null else aim_point(b))
 	return true
 
@@ -170,7 +211,7 @@ func _launch(b: Node3D, gun: Dictionary, at: Vector3) -> void:
 	ball.velocity = arc.velocity
 	preload("res://src/view/sfx.gd").gun(b.global_position)
 	var out: Vector3 = b.global_basis.x * float(gun.side)
-	Cannonball.puff(_world(), arc.start, out * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)  # powder smoke
+	Cannonball.puff(_world(), arc.start, out * 5.0, Color(0.85, 0.83, 0.8, 0.6), 2.6, 2.6, 0.7)  # powder smoke
 
 # ---------------------------------------------------------------- boarding
 
@@ -466,6 +507,16 @@ func _process(delta: float) -> void:
 		return
 	_claim_adrift(delta)
 	_rerig()
+	_damage_smoke(delta)
+	if not _volley.is_empty():
+		var due: Array = []
+		for v: Array in _volley:
+			v[0] -= delta
+			if v[0] <= 0.0:
+				due.append(v)
+		for v: Array in due:
+			_volley.erase(v)
+			v[1].call()
 	if fight.is_empty():
 		_watch_rails(delta)
 		return
@@ -717,7 +768,7 @@ func pirates_tick(p: Node3D) -> void:
 			ship.home_radius = float(home.radius)
 			ship.home_name = home.name
 			_world().add_child(ship)
-			var start: Vector2 = c + (Vector2(p.global_position.x, p.global_position.z) - c).normalized() * (float(home.radius) + 120.0)
+			var start: Vector2 = c - (Vector2(p.global_position.x, p.global_position.z) - c).normalized() * (float(home.radius) + 160.0)  # (from behind her island: she stood there out of nothing)
 			ship.global_position = Vector3(start.x, ship.WATER_Y, start.y)
 		elif not near and out.has(fid):
 			out[fid].queue_free()
@@ -757,6 +808,51 @@ func _rerig() -> void:
 			h.remove_meta("dismasted_until")
 			if not boarding(h) and not (h.has_method("disabled") and h.disabled()) and not (h.has_method("surrendered") and h.surrendered()):
 				h.hold_still(false)
+
+
+var _smoke_left := 0.0
+
+
+## A ship that has taken a beating shows it: a thread of smoke, thicker the worse she is (the nearest few).
+func _damage_smoke(delta: float) -> void:
+	_smoke_left -= delta
+	if _smoke_left > 0.0 or DisplayServer.get_name() == "headless":
+		return
+	_smoke_left = 0.35
+	var p := _player()
+	if p == null:
+		return
+	var n := 0
+	for h: Node3D in get_tree().get_nodes_in_group("hull"):
+		var share: float = hull_share(h)
+		if share > 0.6 or n >= 5 or h == p.get("_boat") or h.global_position.distance_to(p.global_position) > 420.0:
+			continue
+		n += 1
+		var at: Vector3 = h.global_position + h.global_basis.z * randf_range(-0.25, 0.25) * h.hit_radius() + Vector3.UP * 3.0
+		Cannonball.puff(_world(), at, Vector3(randf_range(-0.8, 0.8), 4.0, randf_range(-0.8, 0.8)), Color(0.13, 0.12, 0.11, lerpf(0.5, 0.25, share / 0.6)), lerpf(4.0, 2.2, share / 0.6), 3.4, 0.12)
+
+
+func hull_share(h: Node) -> float:
+	if h.get("hull") == null:
+		return 1.0
+	var full: float = float(h.max_hull) if "max_hull" in h else (float(h.stats.hull) if h.get("stats") is Dictionary else float(h.get_script().get_script_constant_map().get("HULL", 100.0)))
+	return float(h.hull) / maxf(full, 1.0)
+
+
+## How fast a ship can still go with her rigging as it is (chain shot): 1 = whole.
+func rigging(h: Node) -> float:
+	return RIG_CUT if h.has_meta("rig_cut_until") and int(h.get_meta("rig_cut_until")) > Time.get_ticks_msec() else 1.0
+
+
+const RIG_CUT := 0.45
+
+
+## May this one come at you now? Whoever is new to the sea fights one ship at a time.
+func may_engage(ship: Node3D) -> bool:
+	var p := _player()
+	if p == null or Progression.level_for(p.xp) >= 5:
+		return true
+	return not get_tree().get_nodes_in_group("order_ship").any(func(o: Node3D) -> bool: return o != ship and not o.is_queued_for_deletion() and o.engaged() and not o.disabled())
 
 
 const ROOM := 0.62  ## two hulls keep at least this share of their two half lengths apart, middle to middle
@@ -814,7 +910,7 @@ func sail_at(ship: Node3D, target: Vector3, speed: float, fire_range: float, hit
 		head = ship._clear_way(head)
 	var rate := TURN / sqrt(maxf(hit_r / 8.0, 1.0))
 	fwd = fwd.rotated(Vector3.UP, clampf(fwd.signed_angle_to(head, Vector3.UP), -rate * delta, rate * delta))
-	var way := speed * (0.75 if dist < fire_range + hit_r else 1.0)
+	var way := speed * (0.75 if dist < fire_range + hit_r else 1.0) * rigging(ship)
 	ship.global_position += fwd * way * delta
 	ship.look_at(ship.global_position + fwd, Vector3.UP)
 	ship.set_meta("way", fwd * way)

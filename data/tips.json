@@ -17,6 +17,13 @@
 		"crew": "Ask somebody to sail with you (press {type_message} and say it). They name a price: answer yes, or haggle.",
 		"sheet": "Your sail is set wrong: {trim_in} pulls it in, {trim_out} lets it out. Put the gold line in the green part next to the wind circle.",
 		"map": "{map} opens the map: click an island to set a course or, once you know it, to travel there.",
-		"points": "You have points to spend: Esc > Character. Each one makes you a little better at something."
+		"points": "You have points to spend: Esc > Character. Each one makes you a little better at something.",
+		"lock": "More than one of them? {lock_on} keeps your eyes on one, and pressed again lets go.",
+		"swap": "The number keys or the mouse wheel change what is in your hand. A blade is fast, a club breaks guards, a gun reaches far.",
+		"swim": "Swimming tires you. {dive} dives, {jump} brings you up again. Make for land before your strength runs out.",
+		"cannon": "Red lights along her side: her broadside is coming. Turn your bow to her or sail out from beside her. Yours: aim and {attack}. Keys 1, 2, 3 load round shot (holes), chain shot (cuts sails) or grape (hits the crew). A shot through her bow or stern does half as much again.",
+		"boarding": "She is crippled. Sail close and press {interact} to board her: beat her crew and she is yours, with all she carries.",
+		"lure": "While you crouch, {ability_1} throws a stone and {ability_2} whistles: they go and look there, not where you are.",
+		"yard": "A shipyard paints and names your ship, fits better sails, rudder and guns, and builds bigger ships."
 	}
 }

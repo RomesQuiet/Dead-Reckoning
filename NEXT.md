@@ -1,6 +1,6 @@
 # Next (resume note)
 
-**0.16.0-alpha (2026-12-28), branch alpha/next:** ships can be given to you (src/view/ship_gifts.gd). Next: into the game folder and `main` when the developer says so.
+**0.17.0-alpha (2026-12-28), on `main` and alpha/1.6:** ships meet you on the open sea, readable sea fights, the guide covers every basic control. Before it 0.16.0: ships can be given to you. Next: his play-test. Open: some main docks stand in bad places (changes every world: ask).
 
 **0.15.0-alpha (2026-12-28), on `main` and alpha/1.6:** slower first fights, a first morning in the start town (14 steps, then sailing, then the next island, then the guide ends), autosave in the background. Next: into the game folder when the developer says so; his play-test: is the morning fun, is anything unclear? Open: not yet seen in a game window; snow does not settle on low ground.
 

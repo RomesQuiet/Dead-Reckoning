@@ -58,6 +58,7 @@ The number lives in one place: `config/version` in `project.godot` (the game sho
 | 0.14.0 | 1.14.0-alpha | 2026-12-27 | Weather that builds up, ship fixes, clearer sailing guide |
 | 0.15.0 | 1.15.0-alpha | 2026-12-28 | A first morning in the start town, background autosave |
 | 0.16.0 | - | 2026-12-28 | Ships can be given to you, any ship of yours can become your own |
+| 0.17.0 | - | 2026-12-28 | Ships meet you on the open sea, sea fights that can be read, the guide covers every basic control |
 
 ## Where old names still appear
 

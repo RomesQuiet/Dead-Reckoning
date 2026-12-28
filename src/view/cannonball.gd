@@ -43,6 +43,9 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(h) or h.is_queued_for_deletion() or h == shooter:
 			continue
 		if h.global_position.distance_to(global_position) < h.hit_radius() + 30.0 and _strikes(h, before):
+			var raked := rakes(h)
+			if raked:
+				damage = int(ceil(damage * RAKED))
 			h.hit(damage, by_player)
 			preload("res://src/view/sfx.gd").play(global_position, "crash")
 			_shot_effect(h)
@@ -116,11 +119,13 @@ static func aim(from: Vector3, target: Vector3, level_speed: float) -> Vector3:
 	return flat.normalized() * level_speed + Vector3.UP * vy
 
 
-## A short burst: powder smoke at a muzzle, splinters off a hull, water where a ball falls. Gone in two seconds.
-static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: float) -> void:
-	var p := CPUParticles3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
+static var _look: StandardMaterial3D
+
+
+## One look for all puffs (a new picture for each of them was work for nothing).
+static func _puff_look() -> StandardMaterial3D:
+	if _look != null:
+		return _look
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -134,7 +139,17 @@ static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: 
 	dot.fill_from = Vector2(0.5, 0.5)
 	dot.fill_to = Vector2(0.5, 0.0)
 	mat.albedo_texture = dot
-	quad.material = mat
+	mat.render_priority = 3  # (after the sea, which is see-through too and was painted over every puff with water behind it)
+	_look = mat
+	return mat
+
+
+## A short burst: powder smoke at a muzzle, splinters off a hull, water where a ball falls. Gone in two seconds.
+static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: float, life := 1.4, drag := 1.0) -> void:
+	var p := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	quad.material = _puff_look()
 	p.mesh = quad
 	p.color = color
 	var fade := Gradient.new()
@@ -142,15 +157,15 @@ static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: 
 	fade.set_color(1, Color(1, 1, 1, 0))
 	p.color_ramp = fade
 	p.amount = 12
-	p.lifetime = 1.4
+	p.lifetime = life
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.direction = drift.normalized()
 	p.spread = 25.0
 	p.initial_velocity_min = drift.length() * 0.4
 	p.initial_velocity_max = drift.length()
-	p.damping_min = 2.0
-	p.damping_max = 4.0
+	p.damping_min = 2.0 * drag
+	p.damping_max = 4.0 * drag
 	p.gravity = Vector3(0, -9.0 if color.b > color.r or size < 0.55 else 0.4, 0)  # water and wood fall, smoke hangs
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.6
@@ -158,16 +173,41 @@ static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: 
 	p.position = at
 	parent.add_child(p)
 	p.emitting = true
-	p.get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+	p.get_tree().create_timer(life + 0.6).timeout.connect(p.queue_free)
 
 const DISMAST_SECONDS := 25.0
 const GRAPE_RANGE := 90.0  ## metres: further than this grape shot has spread too thin to hurt anyone
 
 
+const RAKED := 1.5
+const RIG_CUT_SECONDS := 18.0
+
+
+## Down her whole length, through bow or stern: the worst shot a ship can take. Get across her bow, and keep your side to her guns.
+func rakes(h: Node3D) -> bool:
+	var flat := Vector3(velocity.x, 0.0, velocity.z).normalized()
+	return absf(flat.dot(h.global_basis.z.normalized())) > 0.86 and h.is_in_group("hull")
+
+
+## Chain shot the first time: sails and ropes cut, she goes on at half her speed. Hit again before it is mended, she lies still.
+func _cut(h: Node3D, say: String) -> void:
+	h.set_meta("rig_cut_until", Time.get_ticks_msec() + int(RIG_CUT_SECONDS * 1000.0))
+	get_tree().create_timer(RIG_CUT_SECONDS).timeout.connect(func() -> void:
+		if is_instance_valid(h) and h.has_meta("rig_cut_until") and int(h.get_meta("rig_cut_until")) <= Time.get_ticks_msec() + 50:
+			h.remove_meta("rig_cut_until"))
+	if by_player:
+		preload("res://src/view/float_text.gd").at(get_parent(), global_position + Vector3.UP * 3.0, say + "  " + tr("Sails cut: she is slower"), Color("#ffd34d"))
+	elif h.is_in_group("boat") and h.get("driver") != null:
+		get_node("/root/SaveGame").say(tr("Chain shot! Your sails are cut: half speed until your hands have mended them."))
+
+
 ## What a chain or grape shot does besides the hole (2026-12-16, developer: "enhance sea combat"), and the number you see.
 func _shot_effect(h: Node3D) -> void:
-	var say := "-%d" % damage
-	if kind == "chain" and h.has_method("hold_still"):
+	var say := "-%d" % damage + ("  " + tr("Raked!") if rakes(h) else "")
+	if kind == "chain" and (h.is_in_group("order_ship") or h.is_in_group("pirate_ship") or h.is_in_group("boat")) and not h.has_meta("rig_cut_until"):
+		_cut(h, say)
+		return
+	if kind == "chain" and h.has_method("hold_still") and not h.is_in_group("boat"):
 		h.hold_still(true)  # rigging cut: she loses way (catch her, board her)
 		h.set_meta("dismasted_until", Time.get_ticks_msec() + int(DISMAST_SECONDS * 1000.0))
 		say += "  " + tr("Rigging cut!")

@@ -228,6 +228,7 @@ func _physics_process(delta: float) -> void:
 		target = throttle * stats.reverse_speed
 	if sinking >= 0.0:  # water in her: the helm still answers, but she is slower every moment
 		target *= maxf(1.0 - sinking / _sink_time() * 1.6, 0.0)
+	target *= get_node("/root/Naval").rigging(self)  # (chain shot in her sails)
 	var weight := clampf(sqrt(7.0 / float(Order.ship(ship_class).length)), 0.35, 1.0)
 	if target > 0.0:  # a big sea slows her, most heading into it, and a small hull suffers far more than a big ship
 		var Waves := preload("res://src/sim/waves.gd")
@@ -429,6 +430,11 @@ func hold_free() -> int:
 	for g: String in cargo:
 		used += int(cargo[g])
 	return maxi(int(stats.get("hold", 40)) - used, 0)
+
+
+## Where she is going, for gunners who aim ahead of her.
+func lead() -> Vector3:
+	return Vector3(velocity.x, 0.0, velocity.z)
 
 
 func take_damage(amount: int) -> void:

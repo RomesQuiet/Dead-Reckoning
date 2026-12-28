@@ -105,6 +105,18 @@ func run() -> void:
 	player.marks = [[isl0.pos[0], isl0.pos[1]]]
 	player.waypoint = 0
 	check(guide.now().title == "The next island", "course set: sail there")
+	player.guide.erase("guns")
+	var aft: Vector3 = boat.global_position
+	boat.global_position = Vector3(0, aft.y, 3500)
+	boat.moored = false
+	player.global_position = boat.global_position + Vector3(1.5, 1, 0)
+	player._toggle_boat(boat)
+	check(guide.now().title == "Your cannons", "on the way out: how to fire a cannon")
+	root.get_node("Naval").gun_fire(player, boat.deck.guns[0], boat.global_position + Vector3(40, 0, 0))
+	check(guide.now().title != "Your cannons", "fired: on you go")
+	player._toggle_boat(boat)
+	boat.global_position = aft
+	player.global_position = m.global_position + Vector3(2, 0.5, 0)
 	var here: String = gen.island_near(player.global_position)
 	var kept: Dictionary = player.asks.duplicate(true)
 	player.asks.clear()

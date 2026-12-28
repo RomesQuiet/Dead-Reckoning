@@ -227,7 +227,7 @@ func _physics_process(delta: float) -> void:
 	if boat and hostile():
 		var d := boat.global_position.distance_to(global_position)
 		var keen := 2.2 if entry.kind == "marine" else 1.0  # (the Marines come from further off for a wanted captain, and hold on longer: no patrol ship out of nowhere any more)
-		if d < ENGAGE * keen and not _had_enough:
+		if d < ENGAGE * keen and not _had_enough and (_engaged or _you_shot or get_node("/root/Naval").may_engage(self)):
 			if not _engaged:
 				_warned = 0.0
 				_said_why = false
@@ -270,10 +270,21 @@ func _physics_process(delta: float) -> void:
 	var bears: bool = get_node("/root/Naval").sail_at(self, boat.global_position, CHASE_SPEED * float(_cls.speed), likes, _hit_r, delta)
 	global_position.y = WATER_Y
 	_fire_left -= delta
-	if bears and _fire_left <= 0.0 and int(_cls.guns) > 0 and fighting():
-		_fire_left = FIRE_EVERY * float(ShipTemper.get_(self, "every", 1.0))
+	_ready_left = maxf(_ready_left - delta, 0.0)
+	if not bears or int(_cls.guns) <= 0 or not fighting():
+		_primed = false  # (you got out of the way of her guns: they have to lay them anew)
+	elif not _primed and _fire_left <= WARNING:
+		_primed = true
+		_ready_left = WARNING
+		_run_out(boat)
 		ShipTemper.shout(self, "you_low" if beaten_you else "fire", 14.0)
-		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
+	elif _primed and _ready_left <= 0.0 and _fire_left <= 0.0:
+		_primed = false
+		_fire_left = FIRE_EVERY * float(ShipTemper.get_(self, "every", 1.0)) * Combat.ease_at(Progression.level_for(p.xp))
+		var guns := clampi(int(_cls.guns) / 4, 1, 6)
+		# whoever means to come over your rail cuts your sails first
+		var chain: bool = float(ShipTemper.get_(self, "boards", 4.0)) < 4.0 and get_node("/root/Naval").rigging(boat) == 1.0 and boat.global_position.distance_to(global_position) > 40.0 and randf() < 0.35
+		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, mini(guns, 2) if chain else guns, "chain" if chain else "round")
 
 
 ## Your own unit sailing with you shoots at whatever pirate is coming for you.
@@ -289,6 +300,23 @@ func _escort(p: Node3D, delta: float) -> void:
 			other._unit_shot = true
 			get_node("/root/Naval").fire(self, other, _gun_damage(), false, clampi(int(_cls.guns) / 4, 1, 6))
 			return
+
+
+const WARNING := 1.3  ## seconds between her guns being run out and the first shot: time to turn away or put your bow to her
+var _primed := false
+var _ready_left := 0.0
+
+
+## The gun ports open and the matches glow along the side that is turned to you: a broadside is coming.
+func _run_out(boat: Node3D) -> void:
+	var side := signf((boat.global_position - global_position).dot(global_basis.x))
+	var many := clampi(int(_cls.guns) / 4, 1, 6)
+	for k in many:
+		preload("res://src/view/glint.gd").at(self, preload("res://src/view/glint.gd").RED, Vector3(side * _hit_r * 0.32, 1.9, (k - (many - 1) / 2.0) * _hit_r * 1.2 / many), WARNING)
+	Sfx.play(self, "creak", 8.0)
+
+
+const Sfx := preload("res://src/view/sfx.gd")
 
 
 func engaged() -> bool:

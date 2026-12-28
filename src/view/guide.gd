@@ -18,6 +18,7 @@ var _base := {}  ## what had been counted when the practice began
 var _said := -1  ## the step whose words were spoken
 var _friends := -1  ## people you knew when you were sent to make a friend
 var _spent := -1
+var _gun_time := 0.0  ## seconds the cannons have been waiting for you
 var _alone := false  ## a lesson without the teacher: the tracker says it all
 var _sailed := 0.0
 
@@ -69,7 +70,7 @@ func now() -> Dictionary:
 	if p.guide.get("over", false):
 		return {}
 	if not m.met():
-		return {"title": tr("Find your feet"), "text": _keys(tr("Somebody saw you wash ashore. Walk over (the mark shows where) and press {type_message} to talk.")), "share": -1.0}
+		return {"title": tr("Find your feet"), "text": _keys(tr("{move_forward} {move_left} {move_back} {move_right} walk, hold {sprint} to run, {jump} jumps. Somebody saw you wash ashore: walk over (the mark shows where) and press {type_message} to talk.")), "share": -1.0}
 	if in_town(p):
 		var at := town_step(p)
 		var t: Dictionary = Day.STEPS[at]
@@ -85,6 +86,8 @@ func now() -> Dictionary:
 	var isl := next_island()
 	if isl.is_empty():
 		return {}
+	if at_sea(p) and not p.guide.get("guns", false):
+		return {"title": tr("Your cannons"), "text": _keys(tr("Let go of the wheel with {jump} and walk to a cannon. Aim with the mouse and press {attack}: the ball flies in an arc. With a crew aboard you order a whole broadside from the wheel.")), "share": -1.0}
 	if _far(p, isl):
 		return {"title": tr("Set a course"), "text": _keys(tr("Press {map} for the map. Click %s, then \"Set course\": the way there is drawn for you.")) % isl.name, "share": -1.0}
 	return {"title": tr("The next island"), "text": _keys(tr("Sail to %s: follow the mark. Slow down near the dock and press {interact} to tie up. After that you are on your own, captain.")) % isl.name, "share": -1.0}
@@ -272,6 +275,14 @@ func next_island() -> Dictionary:
 	return near[0] if not near.is_empty() else {}
 
 
+## Out of the harbour, with room to fire.
+func at_sea(p: Node3D) -> bool:
+	if p._boat == null or p._boat.moored:
+		return false
+	var d := _dock()
+	return d == null or p._boat.global_position.distance_to(d.get_meta("to")) > 60.0
+
+
 ## No course set to it yet (your waypoint is not on or near it)?
 func _far(p: Node3D, isl: Dictionary) -> bool:
 	if float(p.sailed) - _sailed > 600.0 and p._boat != null:
@@ -298,10 +309,21 @@ func _ground(p: Node3D) -> float:
 	return gen.terrain.terrain.height(p.global_position.x, p.global_position.z) if gen and gen.get("terrain") else 0.0
 
 
+## The shipyard on the island you are on (INF = none).
+func _yard(p: Node3D) -> Vector3:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var i: int = gen.island_index(gen.island_near(p.global_position)) if gen else -1
+	if i >= 0:
+		for s: Dictionary in gen.world.islands[i].get("sites", []):
+			if s.kind == "shipyard":
+				return Vector3(s.pos[0], float(s.get("y", 0.0)), s.pos[1])
+	return Vector3(INF, INF, INF)
+
+
 func _keys(text: String) -> String:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var frame: Variant = hud.get("frame") if hud else null
-	for a: String in ["interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save"]:
+	for a: String in ["interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save", "lock_on", "dive", "ability_1", "ability_2"]:
 		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
 	return text
 
@@ -415,6 +437,10 @@ func _watch(p: Node3D) -> void:
 		return
 	if not p.guide.get("sails", false) and float(p.sailed) > 2500.0:
 		p.guide.sails = true  # (you found out by yourself)
+	if p.guide.get("sails", false) and at_sea(p) and not p.guide.get("guns", false):
+		_gun_time += 0.5
+		if _gun_time > 75.0:
+			p.guide.guns = true  # (not now, then)
 	if in_town(p):
 		return  # (first the town; whoever sails off anyway is not held back)
 	if not p.guide.get("sails", false) and p.guide.get("lesson", "") == "" and p._boat != null and p._boat == _boat() and m.met() and int(p.guide.get("tries", 0)) < 2:

@@ -308,3 +308,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-28) "make combat a little slower in the beginning, and introduce to the player way more mechanics in the start town, and make it more interesting, and then only when the guide is finished, teach sailing, and teach to go to the next island and stop the guide": DONE in 1.15.0-alpha, waits for his play-test.
 - (2026-12-28) "enable auto saves everytime a fight is finished or a quest is completed, or the player arrives to another island or enters an important building or town": DONE in 1.15.0-alpha.
 - (2026-12-28) "make ships able to be given to the player": DONE in 0.16.0-alpha (traders, islands, the Marines; any ship you have can become your own).
+- (2026-12-28) "improve ship spawn on sea and combat on sea. Does the guide explain every mechanic? (Basic mechanics)": DONE in 0.17.0-alpha (meetings.gd, naval.gd; the missing basics are in the guide or in one-time hints).

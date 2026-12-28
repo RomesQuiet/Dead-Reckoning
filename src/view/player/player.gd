@@ -1918,7 +1918,7 @@ func load_state(data: Dictionary) -> void:
 					guide.tips[k] = true
 		guide.town = clampi(int(Save.number(data.guide.get("town"), 99 if data.guide.get("sails") == true else 0)), 0, 99)  # (a save from before the town part: whoever can sail is past it)
 		guide.tries = clampi(int(Save.number(data.guide.get("tries"), 0)), 0, 9)
-		for k: String in ["sails", "off", "over", "board", "job", "ate", "saved", "brute", "purse", "told", "quarrel"]:
+		for k: String in ["sails", "off", "over", "guns", "board", "job", "ate", "saved", "brute", "purse", "told", "quarrel"]:
 			if data.guide.get(k) == true:
 				guide[k] = true
 	elif data.has("ship_class"):

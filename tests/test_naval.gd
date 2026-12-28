@@ -48,6 +48,7 @@ func run() -> void:
 	naval._reload_left = 0.0
 	var bounty0: float = player.bounty.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0)
 	check(naval.player_fire(player, m.global_position + Vector3.UP * 0.8), "attack on your boat fires a broadside where you aim")
+	await wait(20)  # (they go off one after the other)
 	check(get_tree_balls() == 3, "...three cannonballs fly")
 	await wait(120)
 	check(m.hull < m.HULL, "they hit its hull (%d%%)" % int(m.hull / m.HULL * 100.0))

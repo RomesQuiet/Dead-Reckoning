@@ -16,6 +16,7 @@ const MARCH_RADIUS := 14.0
 const Raids := preload("res://src/view/raids.gd")
 var shore := preload("res://src/view/shore_life.gd").new()  ## porters, the Marines' beat, sentries
 var raids := Raids.new()  ## pirates ashore
+var meetings: Node = preload("res://src/view/meetings.gd").new()  ## whom you meet on the open sea
 const COVE_OUT := 70.0  ## a pirate crew at anchor lies this far off its cove's shore
 
 var _left := 0.0
@@ -34,6 +35,8 @@ func _ready() -> void:
 	add_child(raids)
 	shore.name = "Shore"
 	add_child(shore)
+	meetings.name = "Meetings"
+	add_child(meetings)
 
 
 func _physics_process(delta: float) -> void:
@@ -74,7 +77,7 @@ func refresh(at: Vector3) -> void:
 	var wanted: Array = []
 	var me := get_tree().get_first_node_in_group("player")
 	for e: Dictionary in gen.order.Drawable(at.x, at.z, float(view.sight), now, int(view.order_ships_max) * 6, me.pirate_crew if me else -1):
-		if float(_lost.get(_key(e), -INF)) > now:
+		if float(_lost.get(_key(e), -INF)) > now or meetings.on.has(_key(e)):
 			continue
 		var plan := course(e, now)
 		if plan.is_empty():
@@ -83,6 +86,11 @@ func refresh(at: Vector3) -> void:
 		var d := pos.distance_to(here)
 		if d < float(view.sight):
 			wanted.append([d, e, plan, pos])
+	for key: String in meetings.on:
+		var met: Dictionary = meetings.on[key]
+		var pos: Vector2 = place(met.plan, now).pos
+		if pos.distance_to(here) < float(view.sight) * 1.05:
+			wanted.append([pos.distance_to(here) - 500.0, met.e, met.plan, pos])
 	var shown := {}
 	for n: Node in get_tree().get_nodes_in_group("order_ship"):
 		shown[n.key] = true
@@ -102,7 +110,7 @@ func refresh(at: Vector3) -> void:
 	for n: Node in get_tree().get_nodes_in_group("order_ship"):
 		if not is_instance_valid(n) or n.is_queued_for_deletion():
 			continue
-		if not keep.has(n.key) and not n.busy():
+		if not keep.has(n.key) and not n.busy() and not _watched(n.global_position):  # (never gone before your eyes)
 			n.queue_free()
 		else:
 			drawn[n.key] = n
@@ -113,7 +121,7 @@ func refresh(at: Vector3) -> void:
 	_looked_from = at
 	for key: String in keep:
 		if not drawn.has(key):
-			if not came and keep[key][0] > -400.0 and here.distance_to(keep[key][3]) < NO_POP and keep[key][1].get("player", false) == false:
+			if not came and keep[key][0] > -400.0 and (here.distance_to(keep[key][3]) < NO_POP or _watched(Vector3(keep[key][3].x, 4.0, keep[key][3].y))) and keep[key][1].get("player", false) == false:
 				continue  # (nobody appears out of nothing before your eyes: when one berth was free, the next ship stood in it at once)
 			var s := OrderShip.new()
 			s.key = key
@@ -123,6 +131,15 @@ func refresh(at: Vector3) -> void:
 			add_child(s)
 	placed = get_tree().get_nodes_in_group("order_ship").size()
 	_squads_near(at, now)
+
+
+const HAZY := 1450.0  ## metres: beyond this a ship may come and go, she is a speck in the haze
+
+
+## Are you looking at that spot, near enough to see a ship appear or vanish there?
+func _watched(at: Vector3) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	return cam != null and cam.global_position.distance_to(at) < HAZY and cam.is_position_in_frustum(at)
 
 
 ## `wanted` = [distance, unit, course, pos], best first: the ones to draw.
