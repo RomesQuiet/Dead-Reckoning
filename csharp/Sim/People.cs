@@ -226,7 +226,8 @@ namespace Sim
         public Vector3[] Pos, Nrm; public Vector4[] Tan; public Vector2[] Uv; public uint[] Color, Custom; public int[] Bones; public float[] Weights; public int[] Tris;
         public List<(float size, int[] tris)> Lods = new List<(float, int[])>();
         public Vector3[][] Expr;              // per expression, how far each point moves (null = none)
-        public Vector3[][] ExprNrm;           // and which way its surface then points (skin only)
+        public Vector3[][] ExprNrm;           // and which way its surface then points (skin only). Both borrowed: go by Pos.Length, and Let go
+        public void LetGo() { foreach (var l in new[] { Expr, ExprNrm }) if (l != null) foreach (var a in l) Bench.Back(a); Expr = ExprNrm = null; }
     }
 
     public sealed class Made
@@ -234,6 +235,15 @@ namespace Sim
         public readonly List<Part> Head = new List<Part>(), Body = new List<Part>();
         public Vector3[] Joints;
         public float Lift, Height;
+    }
+
+    /// <summary>Arrays to work in, borrowed and given back: made anew for every person they were 40 MB each time, and .NET kept stopping
+    /// the game to clear them away (2026-12-29). They may be longer than asked for: go by the count, never by Length.</summary>
+    static class Bench
+    {
+        public static T[] Take<T>(int n) { var a = System.Buffers.ArrayPool<T>.Shared.Rent(n); Array.Clear(a, 0, n); return a; }
+        public static T[] Copy<T>(T[] of, int n) { var a = System.Buffers.ArrayPool<T>.Shared.Rent(n); Array.Copy(of, a, n); return a; }
+        public static void Back<T>(T[] a) { if (a != null) System.Buffers.ArrayPool<T>.Shared.Return(a); }
     }
 
     public static class Tailor
@@ -298,6 +308,7 @@ namespace Sim
                     int h = p.Host[i]; if (h < 0) continue; var o = p.Nrm[h]; var by = pos[h] - was[h]; foreach (int g in p.Beside[p.Weld[h]]) { int q = p.One[g]; var m = pos[q] - was[q]; if (Vector3.Dot(m, o) > Vector3.Dot(by, o)) by = m; }  // (it goes with the cloth round it, on top)
                     pos[i] = was[i] + by + o * 0.0022f;
                 }
+                Bench.Back(was);
             }
             foreach (var (p, w, pos, gone, loose) in cut)
             {
@@ -319,12 +330,14 @@ namespace Sim
                         var o = PeopleData.Unit(new Vector3(pos[i].X - neck.X, 0f, pos[i].Z - neck.Z)); pos[i] += (o + Vector3.UnitY * 0.25f) * (m * by[i]);
                     }
                 }
-                cloth.Add(p, pos, Smooth(p, pos), gone, (i) =>
+                var facing = Smooth(p, pos);
+                cloth.Add(p, pos, facing, gone, (i) =>
                 {
                     int slot = p.Slot != null ? p.Slot[i] : 0; if (slot == 5) slot = 0; uint dye = slot == 1 ? w.Dye1 : slot == 0 ? w.Dye0 : slot == 2 ? LEATHER : slot == 3 ? BRASS : BONE;
                     int fabric = slot == 1 ? w.Cloth1 : slot == 0 ? w.Cloth0 : slot == 2 ? 4 : slot == 3 ? 200 : 201;  // 200 metal, 201 bone or wood
                     return (dye & 0xFFFFFFu | (uint)(loose[i] * 255f) << 24, (uint)(p.Fold & 255) | (uint)(fabric & 255) << 8 | (uint)Math.Clamp((int)(p.Metres * 60f), 1, 255) << 16 | (uint)(slot | (slot == 0 ? w.Pattern << 3 : 0)) << 24);
                 });
+                Bench.Back(pos); Bench.Back(facing);
             }
 
             // 4. skin that still shows
@@ -346,8 +359,8 @@ namespace Sim
                 if (!d.Pieces.TryGetValue(s + name, out var p)) return;
                 var pos = Follow(p, move, changed); bool[] gone = null;
                 if (name.StartsWith("hair_") && hat != null) gone = UnderHat(p, pos, v, dir, hat, hatGap, joints[Array.IndexOf(d.Bones, "Head")]);
-                j.Add(p, pos, changed ? Smooth(p, pos) : p.Nrm, gone, p.Slot == null ? (i) => (0xFFFFFFFFu, custom) : (i) => (0x00FFFFFFu | (uint)p.Slot[i] << 24, custom));  // (alpha = how long the fur is there)
-                if (express) j.Express(d, sex, p, p.Expr);
+                var facing = changed ? Smooth(p, pos) : null; j.Add(p, pos, facing ?? p.Nrm, gone, p.Slot == null ? (i) => (0xFFFFFFFFu, custom) : (i) => (0x00FFFFFFu | (uint)p.Slot[i] << 24, custom));  // (alpha = how long the fur is there)
+                Bench.Back(pos); Bench.Back(facing); if (express) j.Express(d, sex, p, p.Expr);
             }
             Put(fringe, "lashes", 4u | (look.Female ? 1u : 0u) << 8, true);
             int brow = int.TryParse(look.Brow.Replace("brow_", ""), out int bi) ? Math.Clamp(bi, 0, 12) : 1; if (brow > 0) Put(fringe, "brow_" + brow, 4u | (uint)(brow + 3) << 8, true);
@@ -367,8 +380,8 @@ namespace Sim
         /// <summary>A piece's points, moved along with the three body points under each.</summary>
         static Vector3[] Follow(PeoplePiece p, Vector3[] move, bool changed)
         {
-            var q = (Vector3[])p.Pos.Clone(); if (!changed) return q;
-            for (int i = 0; i < q.Length; i++) q[i] += move[p.Ref[i * 3]] * p.W[i * 3] + move[p.Ref[i * 3 + 1]] * p.W[i * 3 + 1] + move[p.Ref[i * 3 + 2]] * p.W[i * 3 + 2];
+            var q = Bench.Copy(p.Pos, p.Count); if (!changed) return q;
+            for (int i = 0; i < p.Count; i++) q[i] += move[p.Ref[i * 3]] * p.W[i * 3] + move[p.Ref[i * 3 + 1]] * p.W[i * 3 + 1] + move[p.Ref[i * 3 + 2]] * p.W[i * 3 + 2];
             return q;
         }
 
@@ -377,8 +390,8 @@ namespace Sim
         /// each point hangs, 0 held .. 1 free: what the wind may move (people/cloth.gdshader).</summary>
         static float[] Layered(PeopleData d, PeoplePiece p, Vector3[] pos, Vector3[] v, Vector3[] dir, float[] thick, bool[] gone, float[] press)
         {
-            var loose = new float[p.Count]; var mine = new float[PeopleData.Body]; const float GAP = 0.0032f;
-            var push = new Vector3[p.Count]; bool any = false;
+            var loose = new float[p.Count]; const int Body = PeopleData.Body; var mine = Bench.Take<float>(Body); const float GAP = 0.0032f;
+            var push = Bench.Take<Vector3>(p.Count); bool any = false;
             for (int i = 0; i < p.Count; i++)
             {
                 if (p.Slot != null && p.Slot[i] == 5) continue;
@@ -388,7 +401,7 @@ namespace Sim
                 var up = PeopleData.Unit(dir[a] * wa + dir[b] * wb + dir[c] * wc); float off = Vector3.Dot(by, up); if (off < under + GAP) { push[i] = up * (under + GAP - off); any = true; }
             }
             if (any) Ease(p, pos, push);
-            var lay = new Vector3[p.Count]; bool low = false;
+            Bench.Back(push); var lay = Bench.Take<Vector3>(p.Count); bool low = false;
             for (int i = 0; i < p.Count; i++)
             {
                 int a = p.Ref[i * 3], b = p.Ref[i * 3 + 1], c = p.Ref[i * 3 + 2]; float wa = p.W[i * 3], wb = p.W[i * 3 + 1], wc = p.W[i * 3 + 2];
@@ -404,13 +417,15 @@ namespace Sim
                 if (wa > 0.15f) mine[a] = MathF.Max(mine[a], off); if (wb > 0.15f) mine[b] = MathF.Max(mine[b], off); if (wc > 0.15f) mine[c] = MathF.Max(mine[c], off);
             }
             if (low) Ease(p, pos, lay, false);
+            Bench.Back(lay);
             for (int n = 0; n < 3; n++)  // (the body has more points than the cloth: the ones between take their neighbours')
             {
-                var next = (float[])mine.Clone();
-                for (int i = 0; i < mine.Length; i++) { if (mine[i] > 0f) continue; float s = 0f; int k = 0; foreach (int j in d.Beside[i]) if (mine[j] > 0f) { s += mine[j]; k++; } if (k > (n == 0 ? 0 : 1)) next[i] = s / k; }
-                mine = next;
+                var next = Bench.Copy(mine, Body);
+                for (int i = 0; i < Body; i++) { if (mine[i] > 0f) continue; float s = 0f; int k = 0; foreach (int j in d.Beside[i]) if (mine[j] > 0f) { s += mine[j]; k++; } if (k > (n == 0 ? 0 : 1)) next[i] = s / k; }
+                Bench.Back(mine); mine = next;
             }
             for (int i = 0; i < thick.Length; i++) thick[i] = MathF.Max(thick[i], mine[i]);
+            Bench.Back(mine);
             return loose;
         }
 
@@ -418,16 +433,17 @@ namespace Sim
         /// (2026-12-26: every point went by itself, which tore collars and necklines into spikes.)</summary>
         static void Ease(PeoplePiece p, Vector3[] pos, Vector3[] push, bool must = true)
         {
-            var all = new Vector3[p.Welds]; for (int i = 0; i < p.Count; i++) { int w = p.Weld[i]; if (push[i].LengthSquared() > all[w].LengthSquared()) all[w] = push[i]; }
-            var least = must ? (Vector3[])all.Clone() : null;
+            var all = Bench.Take<Vector3>(p.Welds); for (int i = 0; i < p.Count; i++) { int w = p.Weld[i]; if (push[i].LengthSquared() > all[w].LengthSquared()) all[w] = push[i]; }
+            var least = must ? Bench.Copy(all, p.Welds) : null;
             // only where something moves, and round it: most of a garment stays as it is
-            int[] from = p.From, near = p.Near; var mark = new bool[p.Welds]; var on = new List<int>(p.Welds); for (int w = 0; w < p.Welds; w++) if (all[w] != Vector3.Zero) { mark[w] = true; on.Add(w); }
-            var next = new Vector3[p.Welds]; int rounds = must ? 5 : 9;
+            int[] from = p.From, near = p.Near; var mark = Bench.Take<bool>(p.Welds); var on = Bench.Take<int>(p.Welds); int many = 0; for (int w = 0; w < p.Welds; w++) if (all[w] != Vector3.Zero) { mark[w] = true; on[many++] = w; }
+            var next = Bench.Take<Vector3>(p.Welds); int rounds = must ? 5 : 9;
             for (int n = 0; n < rounds; n++)
             {
-                for (int k = 0, m0 = on.Count; k < m0; k++) for (int q = from[on[k]]; q < from[on[k] + 1]; q++) if (!mark[near[q]]) { mark[near[q]] = true; on.Add(near[q]); }
-                foreach (int w in on)
+                for (int k = 0, m0 = many; k < m0; k++) for (int q = from[on[k]]; q < from[on[k] + 1]; q++) if (!mark[near[q]]) { mark[near[q]] = true; on[many++] = near[q]; }
+                for (int k = 0; k < many; k++)
                 {
+                    int w = on[k];
                     int a = from[w], b = from[w + 1]; if (a == b) { next[w] = all[w]; continue; }
                     var m = Vector3.Zero; for (int q = a; q < b; q++) m += all[near[q]]; m = m * (0.6f / (b - a)) + all[w] * 0.4f;
                     if (must) { float need = least[w].LengthSquared(); if (need > 0f) { float has = m.LengthSquared(); if (need > has) m = has > 1e-12f ? m * MathF.Sqrt(need / has) : least[w]; } }
@@ -436,6 +452,7 @@ namespace Sim
                 (all, next) = (next, all);
             }
             for (int i = 0; i < p.Count; i++) pos[i] += all[p.Weld[i]];
+            Bench.Back(all); Bench.Back(next); Bench.Back(least); Bench.Back(mark); Bench.Back(on);
         }
 
         /// <summary>Cloth has weight: on shoulders, the upper side of the arms and the thighs it lies on what is under it, and what
@@ -444,7 +461,7 @@ namespace Sim
         {
             bool legs = p.Name.Contains("breeches") || p.Name.Contains("trousers"), boots = p.Name.Contains("boots") || p.Name.Contains("shoes") || p.Name.Contains("stockings"); if (boots) return;
             var lies = new float[d.Bones.Length]; for (int b = 0; b < lies.Length; b++) { string q = d.Bones[b]; lies[b] = legs ? (q.StartsWith("thigh") || q.StartsWith("calf") ? 1f : 0f) : q.StartsWith("upperarm") || q.StartsWith("clavicle") ? 1f : q.StartsWith("lowerarm") ? 0.45f : q.StartsWith("spine_0") ? 0.7f : 0f; }
-            var push = new Vector3[p.Count]; bool any = false; float least = legs ? 0.016f : 0.005f + 0.0035f * p.Layer;
+            var push = Bench.Take<Vector3>(p.Count); bool any = false; float least = legs ? 0.016f : 0.005f + 0.0035f * p.Layer;
             for (int i = 0; i < p.Count; i++)
             {
                 if (p.Slot != null && p.Slot[i] > 1) continue; float k = 0f; for (int j = 0; j < 4; j++) k += lies[p.Bones[i * 4 + j]] * p.Share[i * 4 + j] / 255f; if (k < 0.05f) continue;
@@ -454,6 +471,7 @@ namespace Sim
                 push[i] = up * ((least - off) * k); any = true;
             }
             if (any) Ease(p, pos, push, false);
+            Bench.Back(push);
         }
 
         const int ROUND = 48, DOWN = 64; const float STEP = 0.016f;
@@ -476,7 +494,7 @@ namespace Sim
                 float A(int x, int y) => field[At(a0 + x, r0 + y)]; float q = A(0, 0), w = A(1, 0), e = A(0, 1), t = A(1, 1); if (MathF.Min(MathF.Min(q, w), MathF.Min(e, t)) <= 0f) return MathF.Max(MathF.Max(q, w), MathF.Max(e, t));
                 return (q * (1f - a) + w * a) * (1f - r) + (e * (1f - a) + t * a) * r;
             }
-            var mine = new float[ROUND * DOWN]; var push = new Vector3[p.Count]; bool any = false; bool Arm(int b) { var q = d.Bones[b]; return q.StartsWith("upperarm") || q.StartsWith("lowerarm") || q.StartsWith("hand") || q.StartsWith("thumb") || q.StartsWith("index") || q.StartsWith("middle") || q.StartsWith("ring") || q.StartsWith("pinky") || q.StartsWith("clavicle"); }
+            var mine = new float[ROUND * DOWN]; var push = Bench.Take<Vector3>(p.Count); bool any = false; bool Arm(int b) { var q = d.Bones[b]; return q.StartsWith("upperarm") || q.StartsWith("lowerarm") || q.StartsWith("hand") || q.StartsWith("thumb") || q.StartsWith("index") || q.StartsWith("middle") || q.StartsWith("ring") || q.StartsWith("pinky") || q.StartsWith("clavicle"); }
             for (int i = 0; i < p.Count; i++)
             {
                 int r = Row(pos[i].Y); if (r < 0 || r >= DOWN) continue; float free = 0f; for (int k = 0; k < 4; k++) { int b = p.Bones[i * 4 + k]; if (b >= first && b < first + 16) free += p.Share[i * 4 + k] / 255f; }
@@ -488,6 +506,7 @@ namespace Sim
                 }
             }
             if (any) Ease(p, pos, push);
+            Bench.Back(push);
             for (int i = 0; i < p.Count; i++)
             {
                 int r = Row(pos[i].Y); if (r < 0 || r >= DOWN) continue; float free = 0f; for (int k = 0; k < 4; k++) { int b = p.Bones[i * 4 + k]; if (b >= first && b < first + 16) free += p.Share[i * 4 + k] / 255f; }
@@ -499,11 +518,11 @@ namespace Sim
 
         static Vector3[] Smooth(PeoplePiece p, Vector3[] pos)
         {
-            var acc = new Vector3[p.Welds]; var t = p.Tris;
+            var acc = Bench.Take<Vector3>(p.Welds); var t = p.Tris;
             for (int i = 0; i + 2 < t.Length; i += 3) { var q = Vector3.Cross(pos[t[i + 1]] - pos[t[i]], pos[t[i + 2]] - pos[t[i]]); acc[p.Weld[t[i]]] += q; acc[p.Weld[t[i + 1]]] += q; acc[p.Weld[t[i + 2]]] += q; }
-            var n = new Vector3[pos.Length];
-            for (int i = 0; i < n.Length; i++) { var q = acc[p.Weld[i]]; float l = q.Length(); n[i] = l > 1e-12f ? q / l : p.Nrm[i]; if (p.Kind == "strand" && Vector3.Dot(n[i], p.Nrm[i]) < 0.5f) n[i] = p.Nrm[i]; }
-            return n;
+            var n = Bench.Take<Vector3>(p.Count);
+            for (int i = 0; i < p.Count; i++) { var q = acc[p.Weld[i]]; float l = q.Length(); n[i] = l > 1e-12f ? q / l : p.Nrm[i]; if (p.Kind == "strand" && Vector3.Dot(n[i], p.Nrm[i]) < 0.5f) n[i] = p.Nrm[i]; }
+            Bench.Back(acc); return n;
         }
 
         /// <summary>Hair under a hat: gone where the crown is, tucked in just below the rim.</summary>
@@ -524,7 +543,11 @@ namespace Sim
         sealed class Joiner
         {
             readonly Part _p; int _n;
-            readonly List<Vector3> _pos = new(), _nrm = new(); readonly List<Vector4> _tan = new(); readonly List<Vector2> _uv = new(), _sewn = new(); readonly List<uint> _col = new(), _cus = new(); readonly List<int> _bones = new(), _tris = new(); readonly List<float> _w = new();
+            // (the lists grow to their size once and go round from one person to the next)
+            sealed class Lists { public readonly List<Vector3> Pos = new(), Nrm = new(); public readonly List<Vector4> Tan = new(); public readonly List<Vector2> Uv = new(), Sewn = new(); public readonly List<uint> Col = new(), Cus = new(); public readonly List<int> Bones = new(), Tris = new(), Lod = new(); public readonly List<float> W = new(); }
+            static readonly System.Collections.Concurrent.ConcurrentBag<Lists> _spare = new();
+            readonly Lists _l = _spare.TryTake(out var l) ? l : new Lists();
+            List<Vector3> _pos => _l.Pos; List<Vector3> _nrm => _l.Nrm; List<Vector4> _tan => _l.Tan; List<Vector2> _uv => _l.Uv; List<Vector2> _sewn => _l.Sewn; List<uint> _col => _l.Col; List<uint> _cus => _l.Cus; List<int> _bones => _l.Bones; List<int> _tris => _l.Tris; List<float> _w => _l.W;
             readonly List<(PeoplePiece p, int[] map)> _pieces = new(); readonly List<(int at, Vector3[] by)>[] _expr = new List<(int, Vector3[])>[16];
             public bool Any => _n > 0; public float Shift;
             public Joiner(string kind) { _p = new Part { Kind = kind }; }
@@ -557,12 +580,13 @@ namespace Sim
                 var map = _pieces[^1].map;
                 for (int e = 0; e < sex.Expressions.Length; e++)
                 {
-                    var by = new Vector3[p.Count];
+                    var by = Bench.Take<Vector3>(p.Count);
                     if (own != null) for (int i = 0; i < p.Count; i++) by[i] = new Vector3(own[(e * p.Count + i) * 3], own[(e * p.Count + i) * 3 + 1], own[(e * p.Count + i) * 3 + 2]) * 1e-5f;
                     else
                     {
-                        var skin = new Vector3[PeopleData.Body]; var (ix, b) = sex.Expressions[e]; for (int i = 0; i < ix.Length; i++) skin[ix[i]] = new Vector3(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]) * 1e-5f;
+                        var skin = Bench.Take<Vector3>(PeopleData.Body); var (ix, b) = sex.Expressions[e]; for (int i = 0; i < ix.Length; i++) skin[ix[i]] = new Vector3(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]) * 1e-5f;
                         if (!p.Name.EndsWith("eyes")) for (int i = 0; i < p.Count; i++) by[i] = skin[p.Ref[i * 3]] * p.W[i * 3] + skin[p.Ref[i * 3 + 1]] * p.W[i * 3 + 1] + skin[p.Ref[i * 3 + 2]] * p.W[i * 3 + 2];
+                        Bench.Back(skin);
                     }
                     (_expr[e] ??= new List<(int, Vector3[])>()).Add((_pieces.Count - 1, by));
                 }
@@ -571,10 +595,11 @@ namespace Sim
             public Part Done()
             {
                 var p = _p; p.Pos = _pos.ToArray(); p.Nrm = _nrm.ToArray(); p.Tan = _tan.ToArray(); p.Uv = _uv.ToArray(); p.Sewn = _n > 0 && _sewn.Count == _n ? _sewn.ToArray() : null; p.Color = _col.ToArray(); p.Custom = _cus.ToArray(); p.Bones = _bones.ToArray(); p.Weights = _w.ToArray(); p.Tris = _tris.ToArray();
+                _pos.Clear(); _nrm.Clear(); _tan.Clear(); _uv.Clear(); _sewn.Clear(); _col.Clear(); _cus.Clear(); _bones.Clear(); _tris.Clear(); _w.Clear();
                 int most = 0; foreach (var (q, _) in _pieces) most = Math.Max(most, q.Lods.Length);
                 for (int l = 0; l < Math.Min(most, 6); l++)
                 {
-                    var t = new List<int>(); float size = 0f;
+                    var t = _l.Lod; t.Clear(); float size = 0f;
                     foreach (var (q, map) in _pieces)
                     {
                         var src = q.Lods.Length == 0 ? q.Tris : q.Lods[Math.Min(l, q.Lods.Length - 1)].tris; if (q.Lods.Length > 0) size = MathF.Max(size, q.Lods[Math.Min(l, q.Lods.Length - 1)].size);
@@ -586,7 +611,7 @@ namespace Sim
                 {
                     int n = 0; while (n < _expr.Length && _expr[n] != null) n++;
                     p.Expr = new Vector3[n][];
-                    for (int e = 0; e < n; e++) { var o = p.Expr[e] = new Vector3[_n]; foreach (var (at, by) in _expr[e]) { var map = _pieces[at].map; for (int i = 0; i < by.Length; i++) if (map[i] >= 0) o[map[i]] = by[i]; } }
+                    for (int e = 0; e < n; e++) { var o = p.Expr[e] = Bench.Take<Vector3>(_n); foreach (var (at, by) in _expr[e]) { var (piece, map) = _pieces[at]; for (int i = 0; i < piece.Count; i++) if (map[i] >= 0) o[map[i]] = by[i]; Bench.Back(by); } }
                     if (p.Kind == "skin")
                     {
                         // which points are one point of the skin (cut apart along seams of the picture)
@@ -594,18 +619,20 @@ namespace Sim
                         p.ExprNrm = new Vector3[n][];
                         System.Threading.Tasks.Parallel.For(0, n, e =>
                         {
-                            var v = new Vector3[_n]; for (int i = 0; i < _n; i++) v[i] = p.Pos[i] + p.Expr[e][i];
-                            var a = new Vector3[PeopleData.Body]; var b = new Vector3[PeopleData.Body];
+                            var v = Bench.Take<Vector3>(_n); for (int i = 0; i < _n; i++) v[i] = p.Pos[i] + p.Expr[e][i];
+                            var a = Bench.Take<Vector3>(PeopleData.Body); var b = Bench.Take<Vector3>(PeopleData.Body);
                             for (int i = 0; i + 2 < p.Tris.Length; i += 3)
                             {
                                 int x = p.Tris[i], y = p.Tris[i + 1], z = p.Tris[i + 2]; var m0 = Vector3.Cross(p.Pos[y] - p.Pos[x], p.Pos[z] - p.Pos[x]); var m1 = Vector3.Cross(v[y] - v[x], v[z] - v[x]);
                                 a[one[x]] += m0; a[one[y]] += m0; a[one[z]] += m0; b[one[x]] += m1; b[one[y]] += m1; b[one[z]] += m1;
                             }
-                            var o = p.ExprNrm[e] = new Vector3[_n];
+                            var o = p.ExprNrm[e] = Bench.Take<Vector3>(_n);
                             for (int i = 0; i < _n; i++) o[i] = PeopleData.Unit(p.Nrm[i] + PeopleData.Unit(b[one[i]]) - PeopleData.Unit(a[one[i]]));
+                            Bench.Back(v); Bench.Back(a); Bench.Back(b);
                         });
                     }
                 }
+                _spare.Add(_l);  // (done with: this Joiner is not used again)
                 return p;
             }
         }

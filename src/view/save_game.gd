@@ -94,7 +94,6 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	auto.name = "Autosave"
 	add_child(auto)
-	add_child(preload("res://src/view/memory_room.gd").new())
 	data_problems = Validate.check_all()
 	for problem in data_problems:
 		push_error("DATA: " + problem)

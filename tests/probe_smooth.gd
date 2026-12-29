@@ -15,6 +15,8 @@ var mem: RefCounted = load("res://src/bridge/MemoryBridge.cs").new()
 var _hands := {}  ## LIST=1: which script hands how many things over to C# (its list doubles = a hitch)
 var _stops: Array = []  ## every time .NET stopped the game
 var _given := 0.0
+var _made := 0.0
+var _big: Array = []  ## frames in which .NET handed out over 1 MB (on any thread)
 var _work := {}  ## of each phase, the ms this thread really worked (the rest: waiting, or another program had the processor)
 var _per_ms := 1.0  ## cycles in a ms
 var _in := "rest"
@@ -138,6 +140,7 @@ func run() -> void:
 	var last := Time.get_ticks_usec()
 	var g0: Array = gc.Gc()
 	_given = gc.Allocated()
+	_made = _given
 	var given0 := _given
 	var list0: int = mem.Tracked()
 	_hands.clear()
@@ -149,6 +152,7 @@ func run() -> void:
 	var nodes := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 	var ashore := OS.has_environment("ASHORE")  # (sea: lies at the start dock, steps off and on again every 3 s, and names the frames after each)
 	var stepped := 0
+	var steps_: Array[String] = []  # (told at the end: writing the log can make the game wait)
 	var after := 99
 	while Time.get_ticks_msec() - t0 < length * 1000.0:
 		after += 1
@@ -159,7 +163,7 @@ func run() -> void:
 			if player._boat == null:
 				player.global_position = boat.global_position + Vector3(2.2, 1, 0)
 			player._toggle_boat()
-			print("STEP %s at %.1f s: %.1f ms" % ["on" if player._boat else "off", (Time.get_ticks_msec() - t0) / 1000.0, (Time.get_ticks_usec() - ta) / 1000.0])
+			steps_.append("STEP %s at %.1f s: %.1f ms" % ["on" if player._boat else "off", (Time.get_ticks_msec() - t0) / 1000.0, (Time.get_ticks_usec() - ta) / 1000.0])
 		var dt := (Time.get_ticks_usec() - last) / 1000000.0
 		if ashore:
 			pass
@@ -177,6 +181,10 @@ func run() -> void:
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
 		var gg: Array = gc.Gc()
 		var g: float = gg[3]
+		var made: float = gc.Allocated()
+		if made - _made > 1048576.0:
+			_big.append([(made - _made) / 1048576.0, "%.1f s: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, ", ".join(spans.frame)]])
+		_made = made
 		if g - g0[3] > 0.5:
 			_stops.append("%.1f ms gen %d after %.0f MB" % [g - g0[3], 2 if gg[2] > g0[2] else (1 if gg[1] > g0[1] else 0), (gc.Allocated() - _given) / 1048576.0])
 			_given = gc.Allocated()
@@ -213,11 +221,15 @@ func run() -> void:
 	print("SMOOTH %-6s %5.1f fps | median %.1f, 95%% %.1f, 99%% %.1f, worst %.0f ms | over 25 ms: %d, over 50: %d of %d | draw cpu %.1f gpu %.1f (95%% %.1f) | .NET stops %.0f ms | %dk triangles, %d draws, %s" % [where, 1000.0 * s.size() / total, s[s.size() / 2], s[int(s.size() * 0.95)], s[int(s.size() * 0.99)], s[-1],
 		s.filter(func(a: float) -> bool: return a > 25.0).size(), s.filter(func(a: float) -> bool: return a > 50.0).size(), s.size(), cpu[cpu.size() / 2], gpu[gpu.size() / 2], gpu[int(gpu.size() * 0.95)], float(gc.Gc()[3]) - gall,
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), root.size])
+	for l: String in steps_:
+		print(l)
 	print("STOPS %d: %s | .NET holds %.0f MB" % [_stops.size(), "; ".join(_stops), gc.Gc()[4]])
 	var held := [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT)]
 	var top := _hands.keys()
 	top.sort_custom(func(a: String, b: String) -> bool: return _hands[a] > _hands[b])
 	print("STOPS on the list: %d, at the start %d; from %s" % [mem.Tracked(), list0, ", ".join(top.slice(0, 9).map(func(k: String) -> String: return "%s %d" % [k, _hands[k]]))])
+	_big.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("STOPS %d frames made over 1 MB: " % _big.size(), "; ".join(_big.slice(0, 14).map(func(b: Array) -> String: return "%.0f MB at %s" % b)))
 	print("STOPS .NET made %.0f MB on the way" % ((gc.Allocated() - given0) / 1048576.0))
 	gen.population.Tidy()
 	await process_frame

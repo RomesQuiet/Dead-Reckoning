@@ -14,6 +14,7 @@ static class Program
     static int Main()
     {
         if (Environment.GetEnvironmentVariable("ONLY") == "new") { FlatBeach(); OddKeys(); return 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "people") { People(); return 0; }
         LedgerGolden();
         LedgerRules();
         RngIsStable();
@@ -36,6 +37,7 @@ static class Program
         Ripples();
         Beach(); FlatBeach(); OddKeys();
         Clothes();
+        People();
         Harbours();
         Leap(); Crouch();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
@@ -914,6 +916,37 @@ static class Program
         // saved and loaded
         var (a, _, _, _, _) = World(); a.Crews[3].Hold["iron"] = 12; a.Crews[3].Coins = 777; a.Havens[1].Fishers = 5; string text = a.Save(); var (b2, _, _, _, _) = World(); Check(b2.Load(text) && b2.Crews[3].Hold.GetValueOrDefault("iron") == 12 && b2.Crews[3].Coins == 777 && b2.Havens[1].Fishers == 5 && b2.Units.All(u => u.Hulls > 0), "harbours: purses, holds, fleets and yards are saved");
         Market.Spec = old;
+    }
+
+    /// <summary>Making a person leaves little for .NET to clear away (2026-12-29: 40 MB each, several a second in a town: most of what
+    /// stopped the game). LOUD prints what each is made of as one number, to compare two versions.</summary>
+    static void People()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        if (dir == null) { Check(false, "people: assets/people is there"); return; }
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin")));
+        var dice = new Random(5); double mb = 0; ulong all = 14695981039346656037; const int N = 24;
+        void Mix<T>(T[] a) where T : struct { if (a == null) return; foreach (byte b in System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan())) all = (all ^ b) * 1099511628211; }
+        for (int k = 0; k < N; k++)
+        {
+            bool female = k % 2 == 1; string s = female ? "f_" : "m_"; var look = new Look { Female = female, Brow = "brow_" + (k % 12 + 1), Queue = k % 5 == 0 };
+            foreach (var h in d.Sexes[female ? 1 : 0].Shapes) if (dice.Next(3) == 0) look.Sliders[h.Name] = (float)(dice.NextDouble() * 1.4 - 0.7);
+            foreach (var name in d.Pieces.Keys.Where(n => n.StartsWith(s)).OrderBy(n => n, StringComparer.Ordinal))
+            {
+                string q = name.Substring(2); if (q is "head" or "body" or "eyes" or "teeth" or "tongue" or "lashes" or "queue" || q.StartsWith("brow_")) continue;
+                if (q.StartsWith("hair_")) { if (dice.Next(3) == 0) look.Hair = q.Substring(5); } else if (q.Contains("beard") || q.Contains("moust") || q.Contains("stubble") || d.Pieces[name].Kind == "strand") { if (dice.Next(3) == 0) look.Beard = q; }
+                else if (dice.Next(3) == 0) look.Wears.Add(new Worn { Piece = q, Dye0 = (uint)dice.Next(1 << 24), Dye1 = (uint)dice.Next(1 << 24), Cloth0 = dice.Next(4), Pattern = dice.Next(4) });
+            }
+            long was = GC.GetTotalAllocatedBytes(true); var made = Tailor.Make(d, look); if (k > 3) mb += (GC.GetTotalAllocatedBytes(true) - was) / 1048576.0 / (N - 4);
+            foreach (var l in new[] { made.Head, made.Body }) foreach (var p in l)
+            {
+                Mix(p.Pos); Mix(p.Nrm); Mix(p.Tan); Mix(p.Uv); Mix(p.Sewn); Mix(p.Color); Mix(p.Custom); Mix(p.Bones); Mix(p.Weights); Mix(p.Tris); foreach (var (size, t) in p.Lods) { Mix(new[] { size }); Mix(t); }
+                if (p.Expr != null) foreach (var e in p.Expr) Mix(e[..p.Pos.Length]); if (p.ExprNrm != null) foreach (var e in p.ExprNrm) Mix(e[..p.Pos.Length]);
+                p.LetGo();
+            }
+        }
+        if (Environment.GetEnvironmentVariable("LOUD") != null) Console.WriteLine($"PEOPLE {mb:F1} MB each, all as one number {all:x}");
+        Check(mb < 17, $"people: one is made with {mb:F1} MB of memory");
     }
 
     /// <summary>Clothes hang and lie as cloth does (2026-12-26): plumb in still air, stirred by a breeze and no more, sleeves on

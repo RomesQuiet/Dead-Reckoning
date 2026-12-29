@@ -109,6 +109,7 @@ public partial class PersonBridge : Node3D
         var lite = made.Body.ConvertAll(p => Lite(p, 1f)); m.BodyLite = Mesh_(lite, false);
         foreach (var p in made.Head) if (p.Kind != "fringe") lite.Add(Lite(p, FACE_BIAS / BODY_BIAS));  // (lashes and brows have faded to nothing there)
         m.Far = Mesh_(lite, false); m.Used = Used(made);
+        foreach (var l in new[] { made.Head, made.Body }) foreach (var p in l) p.LetGo();
         made.Head.Clear(); made.Body.Clear(); return m;  // (the graphics card has it now: some 4 MB a person)
     };
 
@@ -142,7 +143,7 @@ public partial class PersonBridge : Node3D
 
     // Lists go over to the engine as they lie in memory (the same floats in the same order), and what is made on the way is
     // borrowed and given back: copies of everything were most of what .NET had to stop the game for to clear away.
-    static Variant Vec(N.Vector3[] a) => Variant.CreateFrom(MemoryMarshal.Cast<N.Vector3, Vector3>(a.AsSpan()));
+    static Variant Vec(N.Vector3[] a, int n = -1) => Variant.CreateFrom(MemoryMarshal.Cast<N.Vector3, Vector3>(n < 0 ? a.AsSpan() : a.AsSpan(0, n)));
     static Variant Vec(N.Vector2[] a) => Variant.CreateFrom(MemoryMarshal.Cast<N.Vector2, Vector2>(a.AsSpan()));
     static Variant Turned(int[] t)  // (Godot's front faces run clockwise)
     {
@@ -180,7 +181,7 @@ public partial class PersonBridge : Node3D
                 for (int e = 0; e < p.Expr.Length; e++)
                 {
                     using var b = new Godot.Collections.Array(); b.Resize((int)Mesh.ArrayType.Max); Put(b, Mesh.ArrayType.Vertex, Moved(p.Pos, p.Expr[e]));
-                    if (p.ExprNrm != null) Put(b, Mesh.ArrayType.Normal, Vec(p.ExprNrm[e])); else b[(int)Mesh.ArrayType.Normal] = nrm;
+                    if (p.ExprNrm != null) Put(b, Mesh.ArrayType.Normal, Vec(p.ExprNrm[e], n)); else b[(int)Mesh.ArrayType.Normal] = nrm;
                     b[(int)Mesh.ArrayType.Tangent] = tan; blend.Add(b);
                 }
             m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a, blend, lods);

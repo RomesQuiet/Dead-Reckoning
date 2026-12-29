@@ -156,14 +156,12 @@ public partial class PopulationBridge : RefCounted
     public void Tidy()
     {
         _pop.Finish();
-        MemoryBridge.Close();
         MemoryBridge.Grow();
         System.GC.Collect(2, System.GCCollectionMode.Forced, true, true);
         System.GC.WaitForPendingFinalizers();
         System.GC.Collect(2, System.GCCollectionMode.Forced, true, false);
         // (from here on it clears up beside the game wherever it can. Said here: the project's own settings don't reach .NET when the game runs from its folder)
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-        MemoryBridge.Open();
     }
 
     /// <summary>Shares() as bytes (Books.cs).</summary>
