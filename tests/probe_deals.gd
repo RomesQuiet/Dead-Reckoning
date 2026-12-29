@@ -54,6 +54,22 @@ func run() -> void:
 			break
 	await wait(20)
 	_shot(out + "_deal.png")
+	# A busy moment: chatter, someone speaking to you, a hint, big news, a line and coins, all at once.
+	box.close()
+	var save: Node = root.get_node("SaveGame")
+	save.popups.clear()
+	var n := 0
+	for who: Node in get_nodes_in_group("npc"):
+		if who != trader and who.global_position.distance_to(player.global_position) < 18.0 and n < 5:
+			who.say_line("Did you hear what they charge for rope now?", 30.0, false)
+			n += 1
+	trader.say_line("Captain! A word, when you have a moment.", 30.0)
+	save.hint("Hint", "A gold glint: press Q just as the blow lands. A red one: get out of its way.")
+	save.announce("Job done", "Claim the reward at the notices of Port Amery.")
+	save.say("Game saved.")
+	player.coins += 120
+	await wait(40)
+	_shot(out + "_busy.png")
 
 
 func _shot(path: String) -> void:

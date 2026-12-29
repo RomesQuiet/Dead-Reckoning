@@ -13,7 +13,6 @@ var frame: Control  ## the sketched HUD (src/view/hud_frame.gd): bars, banner, h
 var _under: ColorRect  ## blue-green tint when the camera is under the water
 var _prompt: Label
 var popup: Label
-var _popup_left := 0.0
 var _flash: ColorRect
 var _where := ""  ## the street you're on, read off its signs ("Tar Lane, Harbour Quarter")
 var _where_left := 0.0
@@ -21,8 +20,7 @@ var _menu_open := false
 
 
 func _ready() -> void:
-	var deals: Control = preload("res://src/view/coin_box.gd").new()
-	get_parent().add_child.call_deferred(deals)
+	var notices: Control = preload("res://src/view/notices.gd").new()  # (news, hints, coins: one place)
 	theme_type_variation = "HudPanel"  # (src/view/ui_theme.gd) this label is now just the info strip under the banner
 	for c in get_parent().get_children():  # a CanvasLayer doesn't pass the window's theme down: give it to each panel
 		if c is Control:
@@ -68,22 +66,25 @@ func _ready() -> void:
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.visible = false
 	get_parent().add_child.call_deferred(_prompt)
-	popup = Label.new()  # fame and great news: upper middle, a few seconds, never pauses
+	popup = Label.new()  # fame and great news: across the top, a few seconds, never pauses
 	popup.theme_type_variation = "HudPanel"
 	popup.theme = get_tree().root.theme
 	popup.add_theme_stylebox_override("normal", preload("res://src/view/ui_theme.gd").slim(0.95, Vector2(30, 18)))  # (a box, not a veil)
 	popup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	popup.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	popup.custom_minimum_size = Vector2(620, 0)
-	popup.add_theme_font_size_override("font_size", 28)
+	popup.add_theme_font_size_override("font_size", 25)
 	popup.anchor_left = 0.5
 	popup.anchor_right = 0.5
-	popup.anchor_top = 0.2
-	popup.anchor_bottom = 0.2
+	popup.offset_top = 70.0  # (above the people: at a fifth of the way down it covered their words)
+	popup.offset_bottom = 70.0
 	popup.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	popup.visible = false
+	popup.z_index = 2
 	get_parent().add_child.call_deferred(popup)
+	notices.banner = popup
+	get_parent().add_child.call_deferred(notices)
 
 
 ## The alpha tag ("Dead Reckoning · alpha 0.5.0") sits bottom-left: the bottom right belongs to the attack list.
@@ -115,21 +116,12 @@ func _flag_line(gen: Node, player: Node) -> String:
 var _ask_left := 0.0
 var _talkers: Array = []
 var _act := ""
-var _said := ""  ## the message the strip shows
 
 
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
 		return
-	_popup_left -= delta / maxf(Engine.time_scale, 1.0)
-	if _popup_left <= 0.0 and popup.is_inside_tree():
-		popup.visible = not SaveGame.popups.is_empty()
-		if popup.visible:
-			var next: Array = SaveGame.popups.pop_front()
-			popup.text = "%s\n%s" % [String(next[0]).to_upper(), next[1]]
-			popup.reset_size()
-			_popup_left = 6.0
 	_where_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _where_left <= 0.0:
 		_where_left = 0.5
@@ -143,9 +135,8 @@ func _process(delta: float) -> void:
 		_ask_left = 0.1
 		_talkers = player.talk_candidates()
 		_act = Errands.prompt(player)
-	elif SaveGame.message == _said:
-		return  # (the words below change with these; a new message is shown at once)
-	_said = SaveGame.message
+	else:
+		return  # (the words below change with these)
 	var talkers: Array = _talkers.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	var npc: Node = talkers[0] if not talkers.is_empty() else null
 	if npc and npc.has_method("notice"):
@@ -153,7 +144,7 @@ func _process(delta: float) -> void:
 	# The info strip (under the banner): only what the sketch has no place for. Empty = hidden.
 	var lines: Array[String] = []
 	var status := ""
-	if Llm.status != "ready" and Settings.values.ai_quality != "off":
+	if Llm.status.begins_with("failed") and Settings.values.ai_quality != "off":  # (only when something is wrong)
 		status += "%s: %s" % [tr("AI talk"), Llm.status + (" (%s)" % tr(Llm.tier) if Llm.tier else "")]
 	if Llm.download not in ["", "done"]:
 		status += ("    " if status != "" else "") + tr("Getting the better AI: %s") % Llm.download
@@ -161,14 +152,15 @@ func _process(delta: float) -> void:
 		status += ("    " if status != "" else "") + "[CHEATS]"
 	if status != "":
 		lines.append(status)
+	var deeds: PackedStringArray = []  # what you can do from the boat: with the other prompts, at the bottom
 	if player._boat:
-		var hold := _hold_text(player._boat).trim_prefix("  |  ").strip_edges()  # (wind, sail, speed and hull: the wind rose, hud_frame.gd _helm)
+		deeds = _hold_text(player._boat).split("\n")  # (wind, sail, speed and hull: the wind rose, hud_frame.gd _helm)
+		var hold := deeds[0].trim_prefix("  |  ").strip_edges()
+		deeds.remove_at(0)
 		if hold != "":
 			lines.append(hold)
-	if _flag_text != "":
-		lines.append(_flag_text)
-	if SaveGame.message:
-		lines.append(SaveGame.message)
+		if _flag_text != "":
+			lines.append(_flag_text)  # (ashore you just look: the flag flies there)
 	if SaveGame.data_problems:
 		lines.append(tr("DATA ERRORS: %d (see the log)") % SaveGame.data_problems.size())
 	var strip := "\n".join(lines) + (_debug_text() if World.debug_overlay else "")
@@ -179,6 +171,7 @@ func _process(delta: float) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	position = Vector2(16, 230) if World.debug_overlay else Vector2((vp.x - size.x) / 2.0, 104.0)
 	var rows: Array[String] = []
+	rows.assign(deeds)
 	var act := _act
 	if act != "":
 		rows.append("%s  %s" % [_key("interact"), act])

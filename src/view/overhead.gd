@@ -3,6 +3,8 @@ extends Control
 ## 2026-12-29: "letters on people's heads mix with others behind, or materials make them vanish"). The Label3D nodes
 ## stay as the holders of the text (layers = 0: no camera draws them); this draws each person's lot as one plate:
 ## the nearest over the farther ones, a plate moved up where two would cross, hidden only when a wall is in the way.
+## What matters is picked (pick): while you talk, only them; else what is said to you in full, and of the rest only a
+## few, small and faint.
 
 const Ui := preload("res://src/view/ui_theme.gd")
 const PAD := Vector2(8, 3)
@@ -11,6 +13,12 @@ const SPEECH := 20
 const WRAP := 380.0
 const BAR := Vector2(110, 8)
 const TAIL := 34.0  ## a balloon stands this far over its speaker, the tail between them
+const QUIET := 15  ## other people's chatter
+const CHATTER := 2  ## at most so many overheard at once,
+const SHIPS := 2  ## ship tags,
+const NAMES := 4  ## and people's name plates
+const TOP := 92.0  ## never over the place name and compass
+const SHIP_ASHORE := 90.0  ## on land only a ship this close is worth a tag
 
 var _blocks: Array = []
 var _seen := {}  ## owner id -> [ticks of the last look, in sight?]
@@ -70,6 +78,7 @@ func _gather(cam: Camera3D) -> void:
 		var speech := l.name == "Speech" or l.autowrap_mode != TextServer.AUTOWRAP_OFF
 		var b := _block(by, l.get_parent(), at, l.no_depth_test)
 		b.speech = b.get("speech", false) or speech
+		b.to_you = b.get("to_you", false) or (speech and l.get_meta("to_you", true))
 		b.lines.append({"text": l.text, "size": SPEECH if speech else NAME, "color": l.modulate, "at": at.y})
 	for n: Node in get_tree().get_nodes_in_group("overhead_tag"):
 		var tag := n as Node3D
@@ -82,12 +91,26 @@ func _gather(cam: Camera3D) -> void:
 		if tag.text != "":
 			b.lines.append({"text": tag.text, "size": NAME, "color": Color("#f3ead6"), "at": tag.global_position.y - 0.01})
 	var list: Array = []
+	var me := get_tree().get_first_node_in_group("player")
+	var ashore: bool = me != null and me.get("_boat") == null
+	var news: Control = get_tree().get_first_node_in_group("hud").popup if get_tree().get_first_node_in_group("hud") else null
+	var top := news.get_global_rect().end.y + 6.0 if news != null and news.visible else TOP
 	var talk := get_tree().get_first_node_in_group("dialogue_box") as Control
+	var focus: Object = talk.get("_speaker") if talk != null and talk.visible else null
+	if is_instance_valid(focus):
+		for key: String in by.keys():
+			if by[key].owner != focus:
+				by.erase(key)
 	var limit := talk.get_global_rect().position.y - 36.0 if talk != null and talk.visible and talk.modulate.a > 0.0 else INF
 	for b: Dictionary in by.values():
 		if cam.is_position_behind(b.at) or not _in_sight(cam, b):
 			continue
 		b.lines.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.at > y.at)  # words over the name
+		var ship: bool = b.owner.has_method("hit_radius")
+		b.kind = "you" if b.get("to_you", false) or b.owner == focus else "chatter" if b.get("speech", false) else "ship" if ship else "name"
+		if b.kind == "chatter":
+			for line: Dictionary in b.lines:
+				line.size = QUIET
 		var box := Vector2.ZERO
 		if b.share > 0.0 or b.level > 0:
 			box = Vector2(BAR.x + 34.0, 20.0)
@@ -95,21 +118,39 @@ func _gather(cam: Camera3D) -> void:
 			line.box = font.get_multiline_string_size(line.text, HORIZONTAL_ALIGNMENT_CENTER, WRAP, line.size)
 			box = Vector2(maxf(box.x, line.box.x), box.y + line.box.y)
 		var s := cam.unproject_position(b.at) * (size / get_viewport_rect().size)
-		b.tip = s
+		b.tip = Vector2(s.x, minf(s.y, limit))  # (the tail stops above the talk box and its name plate)
 		b.rect = Rect2(s - Vector2(box.x / 2.0, box.y) - PAD, box + PAD * 2.0)
-		if b.get("speech", false):
+		if b.kind == "you" and b.get("speech", false):
 			b.rect.position.y -= TAIL
 		if b.rect.end.y > limit:  # what is said is never under the talk box
 			b.rect.position.y = limit - b.rect.size.y
+		b.rect.position.y = maxf(b.rect.position.y, minf(top, limit - b.rect.size.y))
 		b.far = eye.distance_to(b.at)
+		if b.kind == "ship" and ashore and b.far > SHIP_ASHORE:
+			continue
 		if Rect2(Vector2.ZERO, size).intersects(b.rect):
 			list.append(b)
 	list.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.far < y.far)
+	list = pick(list)
 	var placed := place(list.map(func(b: Dictionary) -> Rect2: return b.rect))
 	for i in list.size():
 		list[i].rect = placed[i]
-	list.reverse()  # far first, so the near cover them
+	list.reverse()  # drawn last = on top: what is said to you, then the near
 	_blocks = list
+
+
+## From blocks, nearest first: all said to you, and only a few of each other kind; the ones said to you come first
+## (they stay put, the others move round them). Pure: tests/test_overhead.gd.
+static func pick(list: Array) -> Array:
+	var most := {"you": 4, "chatter": CHATTER, "ship": SHIPS, "name": NAMES}
+	var had := {}
+	var first: Array = []
+	var rest: Array = []
+	for b: Dictionary in list:
+		had[b.kind] = had.get(b.kind, 0) + 1
+		if had[b.kind] <= most[b.kind]:
+			(first if b.kind == "you" else rest).append(b)
+	return first + rest
 
 
 ## One block to a person or a ship (a shout from the deck stays apart from the tag at the masthead).
@@ -162,7 +203,9 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	for b: Dictionary in _blocks:
 		var r: Rect2 = b.rect
-		if b.get("speech", false):
+		var faint: float = {"you": 1.0, "chatter": 0.6, "ship": 0.8, "name": 0.85}[b.kind]
+		_plate.bg_color.a = 0.82 * faint if b.kind != "you" else 0.9
+		if b.kind == "you" and b.get("speech", false):
 			var foot := tail(r, b.tip)
 			if not foot.is_empty():
 				draw_colored_polygon(foot, _plate.bg_color)
@@ -171,7 +214,7 @@ func _draw() -> void:
 		var mid := r.get_center().x
 		for line: Dictionary in b.lines:
 			var color: Color = line.color
-			color.a = 1.0
+			color.a = faint
 			draw_multiline_string(font, Vector2(mid - line.box.x / 2.0, y + font.get_ascent(line.size)), line.text, HORIZONTAL_ALIGNMENT_CENTER, line.box.x, line.size, -1, color)
 			y += line.box.y
 		if b.share > 0.0 or b.level > 0:

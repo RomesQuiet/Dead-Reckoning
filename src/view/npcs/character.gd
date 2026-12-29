@@ -1116,6 +1116,7 @@ func face_towards(point: Vector3) -> void:
 ## to_you = false: said in passing, or to somebody else.
 func say_line(text: String, seconds: float = 4.0, to_you := true) -> void:
 	_bubble.text = text
+	_bubble.set_meta("to_you", to_you)  # (overhead.gd: said to you stands out, the rest is background)
 	_bubble_left = seconds
 	_bubble.visible = _heard_from_here()
 	if not is_physics_processing():  # (nobody else would take it down again: words of frozen people hung in the air for good)

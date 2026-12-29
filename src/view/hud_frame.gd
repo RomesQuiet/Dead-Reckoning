@@ -393,7 +393,9 @@ func _draw() -> void:
 		"top_left": _top_left(player)
 		"banner": _banner(player)
 		"top_right": _top_right(player)
-		"mission": _mission()
+		"mission":
+			if not paused:  # (the talk box has the screen: nothing peeks out behind it)
+				_mission()
 	if paused:
 		return
 	match part:

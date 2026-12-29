@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.25.1-alpha (2026-12-29), on `main` (local):** screen hierarchy (CLAUDE.md "Screen hierarchy"). Next: his play-test: still too much anywhere?
+
 **0.25.0-alpha (2026-12-29), on `main` (local):** the talk box is now the interaction panel (typing box always; buttons only for deals, story and history). Next: his play-test of it (is anything he misses as a button?). Also: click menus, trader's counter (tabs, spec box, returns: all back within 24 game hours, 75% within 72), a box for every money / recruit choice, coin box, words over heads drawn flat as balloons (CLAUDE.md "Boxes and balloons"). Next: his play-test.
 
 **0.24.2-alpha (2026-12-29), on `main` (local):** one fast speed, 25x (Shift on, Ctrl off). 1080p, 1M people, real weather, one run: 64 fps, worst frame 72 ms. Not solved, no longer reachable: at 50x with real weather a physics step of 0.8-1 s now and then (not the route planner, not the weather grid). His play-test is next.

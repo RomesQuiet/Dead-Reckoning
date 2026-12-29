@@ -14,7 +14,7 @@ const SaveList := preload("res://src/view/menu/save_list.gd")
 var slot_dir := "user://"  ## tests point this at their own folder so they never touch real saves
 
 var message: String = ""  ## shown by the HUD for a few seconds
-var popups: Array = []  ## [title, text] waiting to be shown big (fame, great news), one after another
+var popups: Array = []  ## [title, text] waiting to be shown big (fame, great news); [title, text, "tip"] = a hint (src/view/notices.gd)
 var continue_after_load := false  ## main menu "Continue" / "Load game": load `continue_path` (or the newest) once the game scene is up
 var continue_path := ""
 var _chooser: Node = null
@@ -382,6 +382,12 @@ func announce(title: String, text: String) -> void:
 	popups.append([title, text])
 	if popups.size() > 4:
 		popups.pop_front()
+
+
+## A hint: a small card at the side, not the banner.
+func hint(title: String, text: String) -> void:
+	announce(title, text)
+	popups[-1].append("tip")
 
 
 func say(text: String) -> void:

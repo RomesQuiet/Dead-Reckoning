@@ -22,6 +22,7 @@
 ## Every developer idea so far, with status (kept up to date; newest first)
 
 - **2026-12-29 (developer): "rework the in game menus and specially trades", "a box with the items and their specifications", "refund policies", "click instead of numbers".** Done in 0.25.0-alpha.
+- **2026-12-29 (developer): "give it another round, specially with the layers and balloons and notifications and tips, it is too confusing, hierarchy".** Done in 0.25.1-alpha.
 - **2026-12-29 (developer): "eliminate those speeches... taught in the guided part... recommendations based on the history with that person... always the typing box... answers appear after the box disappears, then the player can click again. That box is the interaction panel".** Done in 0.25.0-alpha.
 - **2026-12-29 (developer): "every trade like recruiting or giving or receive money, all of those need boxes".** Done in 0.25.0-alpha.
 - **2026-12-29 (developer): "letters on people's heads mix with other people behind or materials make them vanish" and "make them talk balloons, with a little extension pointing to the person".** Done in 0.25.0-alpha.

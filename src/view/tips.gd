@@ -31,7 +31,7 @@ func tick(p: Node3D, guide: Node, delta: float) -> String:
 	_wait = APART
 	had[id] = true
 	p.guide.tips = had
-	guide.get_node("/root/SaveGame").announce(guide.tr("Hint"), guide._keys(guide.tr(str(Data.shared("res://data/tips.json").tips[id]))))
+	guide.get_node("/root/SaveGame").hint(guide.tr("Hint"), guide._keys(guide.tr(str(Data.shared("res://data/tips.json").tips[id]))))
 	return id
 
 

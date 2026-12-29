@@ -85,3 +85,4 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.24.1 | - | 2026-12-29 | Fast-forward much smoother, wider loading at speed, no sailing up beaches |
 | 0.24.2 | - | 2026-12-29 | Fast-forward: one speed, 25x; two causes of stutter at speed removed |
 | 0.25.0 | - | 2026-12-29 | Click menus, trader counter with specification box and returns, a box for every deal, talk balloons, interaction panel (type what you like) |
+| 0.25.1 | - | 2026-12-29 | Screen hierarchy: one news column, hints apart, few balloons, faint background chatter |
