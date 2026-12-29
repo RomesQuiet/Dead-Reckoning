@@ -903,14 +903,30 @@ func crew_aboard(p: Node3D) -> void:
 	for id: String in p.crew:
 		var npc := _npc_by_id(id)
 		if npc and not npc.aboard and not npc.knocked_out and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
-			npc.join_crew()
+			_come_aboard(p, npc, 0)
 	crew_changed()
-	var left: Array = crew_mates().filter(func(n: Node) -> bool: return not n.aboard).map(func(n: Node) -> String: return n.real_name)
+	var left: Array = crew_mates().filter(func(n: Node) -> bool: return not n.aboard and not Transit.moving(n)).map(func(n: Node) -> String: return n.real_name)
 	if not left.is_empty():
 		SaveGame.say(tr("Not aboard: %s.") % ", ".join(left))
 	for npc: Node in get_tree().get_nodes_in_group("npc"):  # whoever goes with you for a while comes aboard too (2026-12-27)
 		if npc.following and not npc.aboard and not npc.id in p.crew and not npc.knocked_out and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
+			_come_aboard(p, npc, 1)
+
+
+const Transit := preload("res://src/view/transit.gd")
+
+
+## They leap aboard after you, one after the other (at once where nobody is looking).
+func _come_aboard(p: Node3D, npc: CharacterBody3D, k: int) -> void:
+	var boat: Node3D = p._boat
+	if boat == null or not Transit.shown():
+		npc.join_crew()
+		return
+	var to: Vector3 = boat.global_position + boat.global_basis.z * (1.0 - 0.7 * ((npc.get_index() + k) % 4)) + Vector3.UP * 0.9
+	Transit.go(npc, [Transit.leg(to, "jump", boat)], 0.25 + 0.3 * ((npc.get_index() + k) % 5), func() -> void:
+		if p._boat == boat:
 			npc.join_crew()
+			crew_changed())
 
 
 ## Your crew, those of them who are in the world.
@@ -952,15 +968,28 @@ func crew_ashore(p: Node3D) -> void:
 			npc._set_aboard(false)
 			npc.island = ""  # they live with you now, not on an island's Living sim
 			k += 1
-			npc.global_position = _beside(p, k)
+			var spot := _beside(p, k)
 			npc.following = true
+			_step_off(p, npc, spot, k)
 	var away: Array = p.voyages.map(func(v: Dictionary) -> String: return str(v.who))
 	for npc: Node in get_tree().get_nodes_in_group("npc"):  # ...and your guests go ashore with you
 		if npc.aboard and not npc.id in p.crew and not str(npc.name) in away:
 			npc._set_aboard(false)
 			npc.following = true
 			k += 1
-			npc.global_position = _beside(p, k)
+			_step_off(p, npc, _beside(p, k), k)
+
+
+## Over the side and onto the ground, one after the other.
+func _step_off(p: Node3D, npc: CharacterBody3D, to: Vector3, k: int) -> void:
+	npc.global_position = to
+	if not Transit.shown():
+		return
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if b.global_position.distance_to(to) < 30.0:
+			npc.global_position = b.global_position + Vector3.UP * 0.9
+			Transit.go(npc, [Transit.leg(to, "jump")], 0.35 * k)
+			return
 
 
 ## Open ground next to the player for the k-th crewmate (not in the water, not inside the boat or a house).

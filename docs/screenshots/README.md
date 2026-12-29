@@ -18,3 +18,4 @@ One folder per day (`tests/save_shots.ps1 <folder>` puts new ones there as JPG).
 - 2026-12-28, `ui2_`: the menus, chart, title and loading screen of 0.22.0.
 - 2026-12-28, `v0221_`: crew orders and the new menus together (0.22.1).
 - 2026-12-29, `hair_`: hair and clothes before and after (0.23.0), drawn by the processor.
+- 2026-12-29, `v0290_`: warning light, roll, slide, boarding, pirates rowing ashore (0.29.0).

@@ -233,6 +233,15 @@ func ship_alongside(p: Node3D) -> Node3D:
 	return best
 
 
+const Transit := preload("res://src/view/transit.gd")
+
+
+## A place on somebody's rail, on the side that faces `toward`, at `u` along her.
+func _rail(ship: Node3D, toward: Vector3, u: float) -> Vector3:
+	var side := 1.0 if ship.global_basis.x.dot(toward - ship.global_position) > 0.0 else -1.0
+	return ShipModel.on_deck(ship, side * 0.95, u) + Vector3.UP * 0.1
+
+
 ## Over her rail uninvited (a climb up her side, a leap from your deck): her crew defends her.
 func board_by_force(p: Node3D, s: Node3D) -> bool:
 	if not fight.is_empty() or boarding(s) or not is_instance_valid(s):
@@ -429,6 +438,8 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		var at: Vector3 = ShipModel.on_deck(field, 0.55 if k % 2 else -0.55, u) + Vector3.UP * 0.15
 		var t1 := Spans.start()
 		var npc: Node3D = aboard[k] if k < aboard.size() else null
+		var was_at: Vector3 = npc.global_position if npc else at + Vector3.DOWN * 1.7  # (else up from below)
+		var below := npc == null
 		if npc:
 			npc.global_position = at
 		elif not rows.is_empty():
@@ -447,12 +458,31 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		npc.memory.remember("boarded_my_ship", "player", -35.0)
 		npc._think_left = 0.0
 		crew.append(npc)
+		if Transit.shown():  # nobody pops up: they walk to their places, climb from below, or come over the rails
+			npc.global_position = was_at
+			if mine:  # one after the other: to their own rail, then across onto yours
+				var u_at := 0.35 + 0.3 * float(k % 3) / 2.0
+				Transit.go(npc, [Transit.leg(_rail(s, boat.global_position, u_at), "run", s), Transit.leg(at, "jump", field)], 0.3 + k * 0.4)
+			else:
+				Transit.go(npc, [Transit.leg(at, "climb" if below else "walk", s)], 0.12 * k)
 		Spans.add("boarding: person", t1)
+	var from_me: Vector3 = p.global_position
 	if p._boat:
 		p._toggle_boat()  # off your boat...
+	Transit.stop(p)
 	p.global_position = ShipModel.on_deck(field, 0.0, 0.66) + Vector3.UP * 0.25  # ...onto the deck, aft of them
 	t0 = Spans.start()
 	var mates := _crew_on_deck(p, deck, field)
+	if Transit.shown():
+		var aft: Vector3 = p.global_position
+		p.global_position = from_me
+		Transit.go(p, [Transit.leg(aft, "jump", field)])
+		for i in mates.size():
+			var spot: Vector3 = mates[i].global_position
+			mates[i].global_position = from_me + Vector3.UP * 0.2
+			Transit.go(mates[i], [Transit.leg(spot, "walk" if mine else "jump", field)], 0.35 + 0.3 * i)
+		if is_instance_valid(boat) and boat != s and boat.global_position.distance_to(s.global_position) < float(s.hit_radius()) + 30.0:
+			Transit.lash(deck, s, boat)  # grappling lines, rail to rail
 	if mine:
 		for m: Node3D in mates:
 			m.collision_mask = (m.collision_mask & ~4) | OWN_DECK
@@ -543,7 +573,10 @@ func _process(delta: float) -> void:
 	var standing: Array = fight.crew.filter(func(n: Node) -> bool: return is_instance_valid(n) and not n.knocked_out)
 	var fighting: Array = standing.filter(func(n: Node) -> bool: return n.action in ["attack_player", "block", "help_player", "fight_foe"])
 	fight.age += delta
-	fight.calm = 0.0 if not fighting.is_empty() else fight.calm + delta
+	var coming := standing.any(func(n: Node) -> bool: return Transit.moving(n)) or Transit.moving(p)  # (still on their way over: nothing has been decided)
+	fight.calm = 0.0 if coming or not fighting.is_empty() else fight.calm + delta
+	if coming:
+		fight.age = 0.0
 	if fight.get("mutiny", false):
 		if standing.is_empty() or (fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0):
 			mutiny_over(true)
@@ -555,7 +588,7 @@ func _process(delta: float) -> void:
 	elif fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0:
 		SaveGame.say(tr("The crew backs off and gives up: nobody wants to fight you."))  # traits: the timid don't die for cargo
 		_end_fight(true)
-	elif p._boat != null or p.global_position.distance_to(fight.deck.global_position) > maxf(16.0, float(fight.deck.get_meta("long", 24.0)) * 0.62):
+	elif p._boat != null or not Transit.moving(p) and p.global_position.distance_to(fight.deck.global_position) > maxf(16.0, float(fight.deck.get_meta("long", 24.0)) * 0.62):
 		_end_fight(false)
 
 

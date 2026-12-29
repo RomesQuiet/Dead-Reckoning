@@ -47,7 +47,7 @@ func _gen() -> Node:
 # ---------------------------------------------------------------- every physics step
 
 func tick(delta: float) -> void:
-	if Input.is_action_just_pressed("crouch") and me._boat == null and not me.swimming:
+	if Input.is_action_just_pressed("crouch") and me._boat == null and not me.swimming and me.evade.kind != "slide":
 		crouched = not crouched
 	if crouched and tricks.inside == null and (me.swimming or me._boat != null or Input.is_action_pressed("sprint") or not me.is_on_floor() and me._air > 0.3 or me.is_busy()):
 		crouched = false

@@ -74,9 +74,6 @@ const SHORT_HOP := 60.0
 
 @export_group("Combat")
 @export var max_health: int = 100
-@export var dodge_speed: float = 16.0
-@export var dodge_time: float = 0.25  ## seconds of dash (and invulnerability)
-@export var dodge_cooldown: float = 0.6
 
 @export_group("Camera")
 @export var mouse_sensitivity: float = 0.003
@@ -104,14 +101,12 @@ var _unblocked_for: float = 10.0  ## re-pressing guard too soon opens no parry w
 var _heavy_left: float = 0.0  ## winding up a heavy blow
 var _lunge_left: float = 0.0
 var _lunge: Dictionary = {}
-var _perfect := false  ## this dodge already counted as a perfect one
 var _shake_left: float = 0.0
 var stunned_left: float = 0.0  ## guard broken: can't act
 var _guard_regen_wait: float = 0.0
 var shockwave_cooldown_left: float = 0.0
-var _dodge_left: float = 0.0
-var _dodge_cooldown_left: float = 0.0
-var _dodge_direction: Vector3 = Vector3.ZERO
+const Evade := preload("res://src/view/player/evade.gd")
+var evade := Evade.new(self)
 var _rig: Rig  ## null if the model file is missing (then the capsule shows)
 var climb: RefCounted = preload("res://src/view/player/climbing.gd").new(self)  ## walls, cliffs, ship sides
 var stealth: RefCounted = preload("res://src/view/stealth.gd").new(self)  ## crouching, who sees you, purses, sleepers (ADR-012)
@@ -480,7 +475,12 @@ func _show_aim() -> void:
 
 
 ## Leaves the boat you are on, or boards the nearest (`her`: that one, when two lie side by side).
+const Transit := preload("res://src/view/transit.gd")
+
+
 func _toggle_boat(her: Node3D = null) -> void:
+	if Transit.moving(self):
+		return
 	if _boat == null and Naval.fight.get("mutiny", false):
 		return  # (the wheel is what you are fighting for)
 	if _boat:
@@ -495,20 +495,27 @@ func _toggle_boat(her: Node3D = null) -> void:
 		if dock:  # tie up alongside the dock and step onto it
 			exit_position = moor_at_dock(boat, dock)
 			SaveGame.autosave.call_deferred()  # docked = a safe moment
+		var from := global_position
 		reparent(boat.get_parent())
 		global_position = exit_position
 		_yaw += boat.global_rotation.y  # keep the camera looking the same way
 		rotation = Vector3.ZERO
 		$CollisionShape3D.disabled = false
 		Errands.crew_ashore(self)
+		if Transit.shown():  # over the side, not out of thin air
+			global_position = from
+			Transit.go(self, [Transit.leg(exit_position, "jump")])
 		if dock:
-			Happenings.tell("landing", global_position)
+			Happenings.tell("landing", exit_position)
 		return
 
 	var near: Array = get_tree().get_nodes_in_group("boat").filter(func(b: Node3D) -> bool:
 		return not b.is_queued_for_deletion() and (her == null or b == her) and global_position.distance_to(b.global_position) < b.reach())
 	near.sort_custom(func(a: Node3D, b: Node3D) -> bool: return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position))
 	for boat: Node3D in near:
+			if Transit.shown() and global_position.distance_to(boat.seat.global_position) > 1.8:  # a leap aboard, then the helm
+				Transit.go(self, [Transit.leg(boat.seat.global_position, "jump", boat)], 0.0, _toggle_boat.bind(boat))
+				return
 			boat.release_captor()  # the helm is yours now
 			boat.hand = null
 			_boat = boat
@@ -516,7 +523,7 @@ func _toggle_boat(her: Node3D = null) -> void:
 			boat.holding = false
 			boat.driver = self
 			boat.gift = false
-			_dodge_left = 0.0
+			evade.stop()
 			health.invulnerable = false
 			$CollisionShape3D.disabled = true  # don't shove our own boat
 			velocity = Vector3.ZERO
@@ -584,6 +591,10 @@ func _hold_lock(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_hold_lock(delta)
+	if Transit.moving(self):  # crossing to a boat or a deck: transit.gd carries you
+		_update_camera_from_sticks(delta)
+		velocity = Vector3.ZERO
+		return
 	collision_mask = 9 if _boat != null else (9 | Naval.OWN_DECK) if Naval.fight.get("mine", false) else 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
 	reload_left = maxf(reload_left - delta, 0.0)
 	_show_held()
@@ -650,7 +661,6 @@ func _physics_process(delta: float) -> void:
 	if swimming and not was_swimming and not DisplayServer.get_name() == "headless":  # into the water: droplets and a ring of ripple
 		load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, surface, global_position.z), clampf(_fall / 9.0 + 0.25, 0.25, 1.2))
 	_punch_cooldown_left = maxf(_punch_cooldown_left - delta, 0.0)
-	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
 	_combo_window_left = maxf(_combo_window_left - delta, 0.0)
 	_attack_recent_left = maxf(_attack_recent_left - delta, 0.0)
 	_stamina_pause_left = maxf(_stamina_pause_left - delta, 0.0)
@@ -661,6 +671,8 @@ func _physics_process(delta: float) -> void:
 	for wish: String in _wishes:
 		_wishes[wish] = maxf(_wishes[wish] - delta, 0.0)
 	fight.tick(delta)
+	if Input.is_action_pressed("sprint") and Input.is_action_just_pressed("crouch") and is_on_floor() and not swimming and not stealth.crouched and not evade.active() and Vector2(velocity.x, velocity.z).length() > walk_speed + 0.5:
+		evade.slide()
 	stealth.tick(delta)
 	_update_guard(delta)
 	if _heavy_left > 0.0:
@@ -703,15 +715,18 @@ func _physics_process(delta: float) -> void:
 		if (stealth.crouched or not is_on_floor()) and Input.is_action_just_pressed("attack") and stealth.takedown():
 			_wishes.attack = 0.0  # (never erase it: every step after broke off here, and you stood still for good, 2026-12-29)
 			_punch_cooldown_left = 0.8
-		elif _pressed("attack", (reload_left if held().get("kind") in ["gun", "thrown"] else _punch_cooldown_left) <= 0.0):
+		elif _pressed("attack", (reload_left if held().get("kind") in ["gun", "thrown"] else _punch_cooldown_left) <= 0.0 and not evade.committed()):
+			evade.stop()  # (late in a roll: out of it, into a blow)
 			if held().get("kind") == "gun":
 				_try_shoot(held())
 			elif held().get("kind") == "thrown":
 				gunplay.throw()
 			else:
 				_try_punch(direction)
-		if _pressed("dodge", _dodge_cooldown_left <= 0.0 and is_on_floor()) and not (held().get("kind") == "gun" and Input.is_action_pressed("aim")):
-			_try_dodge(direction)
+		if held().get("kind") == "gun" and Input.is_action_just_pressed("aim"):
+			_wishes.dodge = 0.0  # (the right button takes aim; Ctrl still dodges while you hold it)
+		elif _pressed("dodge", evade.can()):
+			evade.start(direction)
 		if Input.is_action_just_pressed("special"):
 			_try_shockwave()
 		if Input.is_action_just_pressed("heavy"):
@@ -725,12 +740,11 @@ func _physics_process(delta: float) -> void:
 				else:
 					fight.use_ability(i)
 
-	if _dodge_left > 0.0:
-		_dodge_left -= delta
-		velocity.x = _dodge_direction.x * dodge_speed
-		velocity.z = _dodge_direction.z * dodge_speed
-		if _dodge_left <= 0.0:
-			health.invulnerable = false
+	evade.tick(delta, direction)
+	if evade.active():
+		var moving := evade.velocity()
+		velocity.x = moving.x
+		velocity.z = moving.z
 	elif _blow_left > 0.0 and _blow_step != Vector3.ZERO and not swimming:  # stepping into a blow
 		velocity.x = _blow_step.x
 		velocity.z = _blow_step.z
@@ -774,9 +788,9 @@ func _physics_process(delta: float) -> void:
 		velocity.x = along.x
 		velocity.z = along.y
 
-	if lock != null and not swimming and not Input.is_action_pressed("sprint") and _dodge_left <= 0.0:
+	if lock != null and not swimming and not Input.is_action_pressed("sprint") and not evade.active():
 		_face(lock.global_position - global_position, turn_speed * delta)  # eyes on them: you step round and back
-	elif direction.length_squared() > 0.01 and not gunplay.aiming:
+	elif direction.length_squared() > 0.01 and not gunplay.aiming and not evade.active():
 		_face(direction, turn_speed * delta)
 	var carried := Vector2.ZERO
 	if swimming or in_water:  # rivers and currents carry a swimmer; wading in a river pushes you too (waist deep = most)
@@ -784,7 +798,7 @@ func _physics_process(delta: float) -> void:
 		if not swimming and is_on_floor():
 			var surf := surf_on(global_position, surface - global_position.y)
 			carried += Vector2(surf.x, surf.y)
-			if surf.z > 0.0 and _dodge_left <= 0.0:  # a breaker takes your legs away
+			if surf.z > 0.0 and not evade.active():  # a breaker takes your legs away
 				knock_down()
 				velocity += Vector3(surf.x, 1.0, surf.y) * 1.6
 				load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, surface, global_position.z), 0.5)
@@ -1131,6 +1145,10 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 	_attack_recent_left = 0.6
 	var forward := -_model.global_basis.z
 	var total := damage * Progression.damage_mult(stats) * fight.damage_mult(style)
+	var countering := evade.counter_left > 0.0  # out of a perfect dodge: harder, and through a guard
+	if countering:
+		total *= float(Evade.cfg().counter_damage)
+		guard_break = true
 	var landed := false
 	var how := Combat.family(held()) if style == "blades" else Combat.family({})
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can hit anyone; they'll remember
@@ -1151,6 +1169,8 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 				Happenings.tell("blow", npc.global_position, npc.real_name, false, [npc])
 				fight.landed(style, heavy)
 				landed = true
+				if countering:
+					evade.counter_left = 0.0
 	if anim != "":
 		if _rig:
 			_rig.once(anim, seconds)
@@ -1254,7 +1274,9 @@ func is_attacking() -> bool:
 ## Guard: holding block drains nothing by itself; blocked hits do. Refills after a pause.
 func _update_guard(delta: float) -> void:
 	var was := blocking
-	blocking = Input.is_action_pressed("block") and stunned_left == 0.0 and _boat == null and _dodge_left <= 0.0
+	blocking = Input.is_action_pressed("block") and stunned_left == 0.0 and _boat == null and not evade.committed()
+	if blocking and not was:
+		evade.stop()
 	if blocking and not was:
 		_block_time = 0.0 if _unblocked_for >= float(Combat.cfg().parry.rearm) else 10.0
 	_unblocked_for = 0.0 if blocking else _unblocked_for + delta
@@ -1270,32 +1292,6 @@ func _hit_stop(seconds: float = 0.06) -> void:
 	Engine.time_scale = 0.05
 	await get_tree().create_timer(seconds, true, false, true).timeout
 	Engine.time_scale = was if Errands.hurry.on else 1.0
-
-
-func _try_dodge(direction: Vector3) -> void:
-	if _dodge_cooldown_left > 0.0 or not is_on_floor():
-		return
-	_dodge_direction = direction.normalized() if direction.length_squared() > 0.01 else -_model.global_basis.z
-	_dodge_left = dodge_time
-	_dodge_cooldown_left = dodge_time + dodge_cooldown * Progression.dodge_mult(stats) * fight.dodge_mult()
-	_perfect = false
-	_heavy_left = 0.0
-	_blow_left = 0.0
-	health.invulnerable = true
-	# With somebody to watch you keep your eyes on them and spring to a side or back; else (or straight ahead) you roll.
-	var watch: Node3D = lock if lock != null else _lock_on(global_position)
-	var clip := "Dodge_Forward"
-	if watch != null and watch.global_position.distance_to(global_position) < 7.0:
-		var to := (watch.global_position - global_position) * Vector3(1, 0, 1)
-		var ahead := to.normalized().dot(_dodge_direction)
-		if ahead < 0.6:
-			_face(to, 1.0)
-			clip = "dodge_back" if ahead < -0.6 else ("dodge_right" if _model.global_basis.x.dot(_dodge_direction) > 0.0 else "dodge_left")
-	if clip == "Dodge_Forward":
-		_face(_dodge_direction, 1.0)
-	if _rig:
-		_rig.once(clip, dodge_time + (0.15 if clip == "Dodge_Forward" else 0.30))
-	Sfx.play(self, "swing", -4.0, 0.8)
 
 
 ## Called by enemies. Ignored while dodging (health is invulnerable). Blocking takes a fraction of the
@@ -1382,6 +1378,13 @@ func _held(delta: float) -> void:
 			g.grab_finished()
 		return
 	knocked_down_left -= delta
+	if Input.is_action_just_pressed("dodge"):
+		_wishes.dodge = WISH
+	var keys := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if evade.rise(delta, Basis(Vector3.UP, _yaw) * Vector3(keys.x, 0.0, keys.y), _wishes.dodge > 0.0):
+		_wishes.dodge = 0.0
+		return
+	_wishes.dodge = maxf(_wishes.dodge - delta, 0.0)
 	var deep := water_surface(global_position) - global_position.y
 	var surf := surf_on(global_position, deep) if deep > 0.08 else Vector3.ZERO  # lying in the surf it rolls you along
 	velocity.x = move_toward(velocity.x, surf.x * 1.5, 20.0 * delta)
@@ -1395,13 +1398,9 @@ func _held(delta: float) -> void:
 			_rig.once("Lie_StandUp", 0.8)
 
 
-## The blow arrived just as you moved: a perfect dodge (once per dodge).
+## The blow arrived just as you moved (evade.gd).
 func _near_miss() -> void:
-	if _dodge_left > 0.0 and not _perfect and dodge_time - _dodge_left <= float(Combat.cfg().perfect_dodge):
-		_perfect = true
-		fight.gain("perfect_dodge")
-		FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("Perfect dodge"), Color("#9fe870"))
-		_hit_stop(0.15)
+	evade.near_miss()
 
 
 ## A rough character grabbed you (dodging = they miss).
@@ -1422,9 +1421,9 @@ func grab(by: Node3D) -> void:
 func knock_down() -> void:
 	if _boat or SaveGame.dying or health.current == 0:
 		return
+	evade.stop()
 	knocked_down_left = KNOCKDOWN_TIME
 	health.invulnerable = true
-	_dodge_left = 0.0
 	if _rig:
 		_rig.once("Death_B")
 
@@ -1700,7 +1699,7 @@ func _respawn() -> void:
 	velocity = Vector3.ZERO
 	stamina = STAMINA_MAX
 	breath = 1.0
-	_dodge_left = 0.0
+	evade.stop()
 	grabbed_by = null
 	knocked_down_left = 0.0
 	health.invulnerable = false
@@ -1838,7 +1837,7 @@ func load_state(data: Dictionary) -> void:
 		_toggle_boat()
 	global_position = Save.vec_from(data.get("position"), respawn_point)
 	velocity = Vector3.ZERO
-	_dodge_left = 0.0
+	evade.stop()
 	grabbed_by = null
 	knocked_down_left = 0.0
 	health.invulnerable = false

@@ -181,6 +181,8 @@ func land(at: Vector3) -> void:
 				p.chest.queue_free()
 			if is_instance_valid(p.get("fire")):
 				p.fire.queue_free()
+			if is_instance_valid(p.get("launch")):
+				p.launch.queue_free()
 			parties.erase(key)
 	for key: String in want:
 		var where: Vector2 = want[key][2]
@@ -232,9 +234,60 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 	if task == "raid":
 		load("res://src/view/happenings.gd").tell("pirates", Vector3(spot.x, y, spot.y), str(e.name), false, bodies)
 	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature), "crew": int(e.id), "island": int(e.get("island", 0)), "name": str(e.name)}
+	if Transit.shown() and task != "hunt":
+		parties[key].launch = row_ashore(spot, bodies)
 	if task == "camp" and not bodies.is_empty():
 		parties[key].fire = get_parent().shore.fire(bodies[0], Vector3(spot.x, y, spot.y)) if get_parent().get("shore") else null
 	return parties[key]
+
+
+const Transit := preload("res://src/view/transit.gd")
+const Assets := preload("res://src/view/assets.gd")
+const ROW := 2.4  ## m/s: under her little sail
+
+
+## The nearest water off a spot ashore: [where the launch grounds, a way out to sea], or [] well inland.
+func shore_off(spot: Vector2) -> Array:
+	var ground: RefCounted = _gen().terrain.terrain if _gen().terrain else null
+	if ground == null:
+		return []
+	for r in range(12, 132, 6):
+		for k in 16:
+			var out := Vector2.from_angle(k * TAU / 16.0)
+			var p := spot + out * float(r)
+			var far := p + out * 18.0
+			if ground.height(p.x, p.y) < -0.55 and ground.water_at(p.x, p.y) < -0.2 and ground.height(far.x, far.y) < -0.9:  # (the sea, not a pond)
+				return [p, out]
+	return []
+
+
+## A party comes in from the sea in the ship's boat (developer, 2026-12-29: not out of thin air), steps out and walks up.
+## Returns the launch: it lies on the beach while they are ashore. null = too far inland, they were already there.
+func row_ashore(spot: Vector2, bodies: Array) -> Node3D:
+	var shore := shore_off(spot)
+	if shore.is_empty() or bodies.is_empty():
+		return null
+	var at: Vector2 = shore[0]
+	var out: Vector2 = shore[1]
+	var launch := Node3D.new()
+	launch.name = "Launch"
+	_gen().add_child(launch)
+	Assets.dress(launch, "boat_fishing", int(absf(spot.x)))
+	var beached := Vector3(at.x, -0.35, at.y)
+	var sea := Vector3(at.x + out.x * 28.0, -0.35, at.y + out.y * 28.0)
+	launch.global_position = sea
+	launch.look_at(beached, Vector3.UP)
+	var takes := sea.distance_to(beached) / ROW
+	launch.create_tween().tween_property(launch, "global_position", beached, takes)
+	var step := Vector3(at.x - out.x * 3.0, 0.0, at.y - out.y * 3.0)
+	step.y = maxf(_gen().terrain.terrain.height(step.x, step.z), -0.3) + 0.1
+	for k in bodies.size():
+		var npc: CharacterBody3D = bodies[k]
+		var seat := Vector3(0.5 if k % 2 else -0.5, 0.35, -1.0 + 0.9 * (k / 2))
+		npc.global_position = launch.to_global(seat)
+		Transit.go(npc, [{"on": launch, "at": seat, "how": "ride", "seconds": takes},
+			Transit.leg(step + Vector3((k - 1.5) * 1.1 * out.y, 0.0, (1.5 - k) * 1.1 * out.x), "jump")], 0.0)
+	return launch
 
 
 ## What they bury is their own: half of what the crew has, out of the books, into the ground (ADR-009).

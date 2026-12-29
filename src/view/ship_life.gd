@@ -6,6 +6,7 @@ extends Node
 ## crews fight on deck. Node "Generated/ShipLife".
 
 const ShipModel := preload("res://src/view/ship_model.gd")
+const Transit := preload("res://src/view/transit.gd")
 const NEAR := 130.0  ## ships this close have their people on deck
 const GONE := 170.0
 const SHIPS := 6  ## ships crewed at once (the nearest)
@@ -172,7 +173,7 @@ func _carry() -> void:
 			continue
 		for c: Dictionary in crews[ship]:
 			var npc: Node3D = c.npc if is_instance_valid(c.npc) else null
-			if npc == null:
+			if npc == null or Transit.moving(npc):
 				continue
 			var post: Array = POSTS[c.post]
 			var does: String = post[2]
@@ -258,6 +259,13 @@ func back_aboard(ship: Node3D, people: Array, yielded := false) -> void:
 		var c := {"npc": n, "post": post}
 		if n.knocked_out:
 			c.at = ship.global_transform.affine_inverse() * n.global_position
+		elif Transit.shown():  # back to their post on their own legs: over the rails if they were on another deck
+			var spot := _spot(ship, POSTS[post]).origin
+			var way: Array = [Transit.leg(spot, "walk", ship)]
+			if Vector2(n.global_position.x - spot.x, n.global_position.z - spot.z).length() > float(ship.hit_radius()) * 0.9:
+				var side := 1.0 if ship.global_basis.x.dot(n.global_position - ship.global_position) > 0.0 else -1.0
+				way.push_front(Transit.leg(ShipModel.on_deck(ship, side * 0.95, float(POSTS[post][0])), "jump", ship))
+			Transit.go(n, way, 0.25 * (list.size() % 6))
 		list.append(c)
 	if not list.is_empty():
 		crews[ship] = list
@@ -371,8 +379,13 @@ func start_raid(pirate: Node3D, prey: Node3D) -> void:
 		var raider := i < raiders.size()
 		var k := i if raider else i - raiders.size()
 		var n: Node3D = raiders[k] if raider else defenders[k]
-		n.global_position = deck.global_position + prey.global_basis.z * ((1.0 if raider else -1.0) * (2.0 + k / 2)) \
+		var to: Vector3 = deck.global_position + prey.global_basis.z * ((1.0 if raider else -1.0) * (2.0 + k / 2)) \
 			+ prey.global_basis.x * (0.8 if k % 2 else -0.8) + Vector3.UP * 0.6
+		if raider:
+			var side := 1.0 if pirate.global_basis.x.dot(prey.global_position - pirate.global_position) > 0.0 else -1.0
+			Transit.go(n, [Transit.leg(ShipModel.on_deck(pirate, side * 0.95, 0.35 + 0.1 * (k % 3)), "run", pirate), Transit.leg(to, "jump", prey)], 0.3 + 0.4 * k)
+		else:
+			Transit.go(n, [Transit.leg(to, "walk", prey)], 0.1 * k)
 		n.set_meta("on_ship", true)  # (the sea's, not the island's: streaming leaves them be)
 		n._think_left = 0.0
 	raid = {"was": prey.global_transform, "off": prey.global_transform.affine_inverse() * pirate.global_position, "pirate": pirate, "prey": prey, "deck": deck, "raiders": raiders, "defenders": defenders, "t": 0.0}
@@ -384,7 +397,18 @@ func _end_raid(taken: bool) -> void:
 	raid = {}
 	for n: Variant in r.raiders + r.defenders:
 		if is_instance_valid(n):
+			Transit.stop(n)
 			n.foe = null
+	var back := func(list: Array) -> Array: return list.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	if is_instance_valid(r.pirate):
+		back_aboard(r.pirate, back.call(r.raiders))
+	else:
+		for n: Node in back.call(r.raiders):
+			send(n)
+	if is_instance_valid(r.prey) and not taken:
+		back_aboard(r.prey, back.call(r.defenders))
+	else:
+		for n: Node in back.call(r.defenders):
 			send(n)
 	if is_instance_valid(r.deck):
 		r.deck.queue_free()

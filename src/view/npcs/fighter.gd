@@ -38,6 +38,7 @@ var _winded := false  ## had their second wind already
 var _dash := Vector3.ZERO
 var _dash_left := 0.0
 var _dash_hits := 0.0  ## what the lunge under way does to whoever it meets
+var dash_at: Node3D = null
 
 
 func _init(who: CharacterBody3D) -> void:
@@ -198,7 +199,7 @@ func act(target: Node3D, delta: float) -> Vector3:
 		free = true  # a stumble, a turned back: now
 	if drill() == "hit":
 		free = false
-	if free and (left_in_chain > 0 or claim(target)):
+	if free and claim(target):  # (also in the middle of a run: a turn that ran out is asked for again)
 		if d <= reach * 0.96 + (0.7 if me._rig else 0.0) and not friend_between(target):
 			strike(target, d, dir)
 			return Vector3.ZERO
@@ -469,6 +470,7 @@ func finish(id: String, target: Node3D, blow: float) -> bool:
 			_dash = to.normalized() * float(m.speed)
 			_dash_left = clampf((to.length() + 0.6) / float(m.speed), 0.15, 0.6)
 			_dash_hits = blow
+			dash_at = target
 			return false
 		"whirl", "quake":
 			var got := false

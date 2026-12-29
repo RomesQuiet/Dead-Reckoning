@@ -531,6 +531,7 @@ LIST = {
     "creak": [lambda: creak(rng.uniform(1.0, 2.0), rng.uniform(150, 260), rng.uniform(14, 30)), 6, False], "flap": [lambda: flap(0.4), 4, False], "sail": [lambda: flap(1.0), 3, False],
     "door_open": [lambda: door(True), 3, False], "door_close": [lambda: door(False), 3, False],
     "hammer_iron": [lambda: hammer(True), 4, False], "hammer_wood": [lambda: hammer(False), 4, False], "saw": [saw, 2, False], "bell": [bell, 1, False], "whistle": [fingers, 2, False],
+    "glint": [lambda: modes(0.3, [2350, 3520, 5180], [0.09, 0.06, 0.035], [1.0, 0.55, 0.3], 0.02), 2, False],  # (the warning light of a blow)
     "coins": [coins, 3, False], "thunder": [thunder, 3, False], "heart": [heart, 1, False],
     **{"bird%d" % k: [lambda k=k: chirp(k), 3, False] for k in range(4)}, "owl": [owl, 2, False],
     "wind_low": [lambda: wind(False), 1, True], "wind_high": [lambda: wind(True), 1, True], "surf": [surf, 1, True], "river": [lambda: river(False), 1, True],

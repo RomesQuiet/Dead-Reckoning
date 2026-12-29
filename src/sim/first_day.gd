@@ -8,8 +8,8 @@ extends RefCounted
 ## (0 = it waits), drill = the kind of practice.
 const STEPS := [
 	{"id": "hit", "title": "Show me your fists", "text": "Practise with {who}. Strike with {attack}, three times. Then one heavy blow with {heavy}: it breaks a guard. {lock_on} keeps your eyes on one opponent.", "say": "You can hardly stand. Let me see what you have left. Come on, hit me, I can take it.", "long": 75, "drill": "hit"},
-	{"id": "parry", "title": "Gold: parry", "text": "Watch {who}'s hands. When they glint GOLD, press {block} just before the blow lands. Do it twice.", "say": "Now I hit back. See the gold glint? Block right then, and I'm the one who stumbles.", "long": 75, "drill": "gold"},
-	{"id": "dodge", "title": "Red: get away", "text": "A RED glint can't be blocked. Press {dodge} to jump aside. Do it twice.", "say": "This one you can't block. Red means: be somewhere else.", "long": 75, "drill": "red"},
+	{"id": "parry", "title": "Gold: parry", "text": "Watch {who}'s hands. A GOLD light grows as they wind up; when it flashes, press {block}. Do it twice.", "say": "Now I hit back. See the gold light? Block when it flashes, and I'm the one who stumbles.", "long": 75, "drill": "gold"},
+	{"id": "dodge", "title": "Red: get away", "text": "A RED light can't be blocked. When it flashes, press {dodge}. Do it twice.", "say": "This one you can't block. Red means: be somewhere else.", "long": 75, "drill": "red"},
 	{"id": "buy", "title": "Something for the bruises", "text": "{who} gave you some coins. Find the trader (the mark), press {type_message}, click \"Let's trade\" (or type it), and buy food or bandages.", "say": "That will bruise. Here, a few coins. Buy yourself something at the trader's.", "long": 180},
 	{"id": "eat", "title": "Eat it", "text": "Press {inventory} to open your bag, and use what you bought. Food and bandages heal you.", "say": "", "long": 60},
 	{"id": "climb", "title": "A look from above", "text": "Find him first. Run at a house and press {jump} to climb it. {move_forward} goes up. Get onto the roof.", "say": "Get up on a roof. You'll see the whole island from there, and him on it.", "long": 150},

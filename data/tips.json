@@ -4,7 +4,7 @@
 		"save": "The game saves by itself after fights, finished jobs and arrivals. {quick_save} saves right now; Esc > System has as many saves as you like.",
 		"hurt": "You are badly hurt. {inventory} opens your bag: food and bandages heal. A bed heals you as well.",
 		"tired": "Every blow, dodge and sprint costs stamina (the rope at the bottom). Step back for a moment and it comes back.",
-		"gold": "A gold glint: press {block} just as the blow lands. A red one: get out of its way with {dodge}.",
+		"gold": "A light grows as they wind up. When a gold one FLASHES, press {block}. When a red one flashes, {dodge} out of the way.",
 		"crouch": "{crouch} crouches. Down low, in long grass, in the dark or in a hay heap you are hard to see.",
 		"noticed": "The shield over somebody's head fills as they grow surer. Gold: they wonder. Amber: they come to look. Red: they are after you.",
 		"hunted": "Get out of their sight and they search where they last saw you. Hay heaps, long grass and roofs are good places to wait.",

@@ -359,6 +359,8 @@ func _physics_process(delta: float) -> void:
 			move = attention.aside * float(_stats.move_speed) * 0.55
 		elif calm or action == "flee":
 			move = _around(move)
+		if (calm or action == "flee") and attention.aside == Vector3.ZERO and not on_a_deck():  # (a fight has its own footwork)
+			move = _flow(move, delta, calm)
 		var free_roam := action == "idle" or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search", "obey"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if _wants_ashore:
@@ -373,7 +375,8 @@ func _physics_process(delta: float) -> void:
 		var n := get_floor_normal()
 		_slope_up = -n.dot(move.normalized()) / maxf(n.y, 0.2)
 		move *= Slope.factor(n, move)  # steep ground slows a walker going up it
-	var grip := (7.0 if calm else 26.0) * delta  # nobody goes from standing to walking in a blink
+	var quick := fighter != null and (fighter.hop_left > 0.0 or fighter._dash_left > 0.0)  # a spring or a lunge is off at once
+	var grip := (7.0 if calm else (40.0 if quick else 16.0)) * delta  # nobody goes from standing to walking in a blink, or jitters in a fight
 	var along := Vector2(velocity.x, velocity.z).move_toward(Vector2(move.x, move.z), grip * 1.4)  # (not each axis by itself: the
 	velocity.x = along.x                                    # first step then points askew, into the wall they stand by, for ever)
 	velocity.z = along.y
@@ -665,6 +668,33 @@ func _around(move: Vector3) -> Vector3:
 	if push == 0.0:
 		return move
 	return (dir + right * clampf(push * 1.25, -1.1, 1.1)).normalized() * speed
+
+
+## How a body goes where it wants (developer, 2026-12-29: "retune NPC movement overall"): round a corner in a curve, not
+## on a point; slow into a sharp turn; easing up as they get there.
+const TURN_CALM := 4.2  ## radians a second about their day
+const TURN_URGENT := 8.0  ## fleeing, chasing
+var _goal_left := INF  ## how far what they are walking to still is (as of _walked_frame)
+
+
+func _flow(move: Vector3, delta: float, calm: bool) -> Vector3:
+	var speed := Vector2(move.x, move.z).length()
+	var going := Vector3(velocity.x, 0.0, velocity.z)
+	if speed < 0.05 or _aside_left > 0.0:
+		return move
+	var want := Vector3(move.x, 0.0, move.z) / speed
+	var out := want
+	if going.length_squared() > 0.16:
+		var now := going.normalized()
+		var off := now.signed_angle_to(want, Vector3.UP)
+		var turn := (TURN_CALM if calm else TURN_URGENT) * delta
+		out = now.rotated(Vector3.UP, clampf(off, -turn, turn))
+		speed *= clampf(0.45 + 0.55 * out.dot(want), 0.45, 1.0)
+	if calm and Engine.get_physics_frames() - _walked_frame <= 1 + _stride:
+		speed *= clampf(_goal_left / 1.3, 0.45, 1.0)
+	if calm and (-global_basis.z).dot(want) > 0.85:  # (they face where they walk: then along the curve)
+		_face(out)
+	return out * speed
 
 
 var _still_yaw := INF
@@ -1544,6 +1574,7 @@ func _toward_(target: Vector3) -> Vector3:
 		_progress_t = 0.0
 		_progress_at = here
 	_walked_frame = Engine.get_physics_frames()
+	_goal_left = here.distance_to(goal)
 	_progress_t += dt
 	if _progress_t > 1.0:  # stuck: barely moved in a second while trying to walk
 		if here.distance_to(_progress_at) < 0.3:
@@ -1919,7 +1950,7 @@ func _begin_blow(clip: String, wind: float, red: bool) -> void:
 		return
 	_rig.blow(clip, wind)
 	var hand: Node3D = _rig.body.HandNode(true)
-	Glint.at(hand, Glint.RED if red else Glint.GOLD, Vector3(0, 0.55 if _blade() != {} else 0.05, 0), 0.30 if red else 0.22)
+	Glint.warn(hand, Glint.RED if red else Glint.GOLD, Vector3(0, 0.55 if _blade() != {} else 0.05, 0), _till_hit, _swing_at == _player())
 	if red:
 		Sfx.play(self, "swing")
 	if _blade() != {}:
@@ -1931,6 +1962,25 @@ func _streak() -> void:
 		preload("res://src/view/swing_trail.gd").run(_model.find_child("Held", true, false), 0.30)
 
 
+## Seconds till what they have begun reaches the other (0 = nothing coming): the warning light goes by this. A lunge
+## lands when they arrive, not when the wind-up ends.
+func _till_hit() -> float:
+	if knocked_out:
+		return 0.0
+	var dash := fighter != null and fighter._dash_left > 0.0 and fighter._dash_hits > 0.0
+	if _windup_left <= 0.0 and not dash:
+		return 0.0
+	if (dash or _attack_kind == "lunge") and is_instance_valid(_swing_at if not dash else foe_of_dash()):
+		var to := _flat((_swing_at if not dash else foe_of_dash()).global_position - global_position).length()
+		var there := maxf(to - 1.5, 0.0) / float(Combat.cfg().npc.moves.lunge.speed)
+		return maxf(_windup_left, 0.0) + there + (0.02 if dash else 0.0)
+	return _windup_left
+
+
+func foe_of_dash() -> Node3D:
+	return fighter.dash_at
+
+
 ## Takes aim at somebody (a red one: a guard is no use against lead).
 func aim_at(target: Node3D) -> void:
 	_attack_kind = "shot"
@@ -1938,7 +1988,7 @@ func aim_at(target: Node3D) -> void:
 	_windup_left = float(Combat.npc_gun(weapon).aim)
 	if _rig:
 		_rig.once("rifle_idle" if _item().get("long", false) else "pistol_idle_aim", _windup_left)
-		Glint.at(_rig.body.HandNode(true), Glint.RED, Vector3(0, 0, 0.25), 0.4)
+		Glint.warn(_rig.body.HandNode(true), Glint.RED, Vector3(0, 0, 0.25), _till_hit, _swing_at == _player())
 	else:
 		_material.albedo_color = HEAVY_COLOR
 

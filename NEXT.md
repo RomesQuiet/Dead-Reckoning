@@ -1,5 +1,12 @@
 # Next (resume note)
 
+## 0.29.0-alpha (2026-12-29): try this
+- Dodge: tap facing an enemy (step), tap again (roll), sprint + C (slide), dodge while knocked down (roll up).
+- Parry when the gold light flashes, dodge when the red one does.
+- Board a ship / be boarded: people jump across. Step off your boat: a jump over the side. Pirates row ashore.
+- Known: test_traffic_ships "beaten: their catch and purse are yours" fails, as it did before this version.
+
+
 **0.28.0-alpha (2026-12-29), on `main` (local):** a takedown no longer freezes you (the attack key was erased from player._wishes: 9,955 errors in the developer's log); slopes that lean back can be climbed (robot: tests/probe_climbs.gd, 8 -> 28 of 30 cliffs, 3 of those still climbing at 40 m when it stopped; walls as before); fast-forward 3x / 8x / 25x; simulation depth gone (always everybody), crowds moved to Graphics, presets retuned (biggest town, 1080p, 1M people: Low 138, Medium 98, High 85, Ultra 65 fps); hard talk test with the island's money (tests/probe_talk_hard.gd, TALK_PART=new). Next: his play-test. Older single frames of 25-40 ms remain.
 
 **0.27.1-alpha (2026-12-29), on `main` (local):** review of 0.26 and 0.27: more leaks closed (now checked with the game running: tests/test_law_live.gd), calmer economy, the notice board on three pages, people who know how their island stands. Measured, 1080p, a million people, his settings, against 0.25.1: biggest town 91 -> 87 fps, start town 126 -> 122, sea 138 -> 140; frames over 25 ms in 35 s: 9 -> 8, 1 -> 0, 7 -> 4. Next: his play-test. Known, older: single frames of 25-37 ms (a person waking, one part of the mirror picture, .NET stops); the start island settles at a third of full wages.
