@@ -13,6 +13,7 @@ static class Program
 
     static int Main()
     {
+        if (Environment.GetEnvironmentVariable("ONLY") == "people") { Clothes(); Hair(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "new") { FlatBeach(); OddKeys(); return 0; }
         LedgerGolden();
         LedgerRules();
@@ -35,7 +36,7 @@ static class Program
         WorldOrder();
         Ripples();
         Beach(); FlatBeach(); OddKeys();
-        Clothes();
+        Clothes(); Hair();
         Harbours();
         Leap(); Crouch();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
@@ -944,6 +945,47 @@ static class Program
             for (int i = 0; i < cloth.Pos.Length; i++) { var (g, a, r, far) = At(i); if (g <= wears.Length && r >= 0 && r < 44 && far < 0.42f) outer[g, a, r] = MathF.Max(outer[g, a, r], far); }
             for (int i = 0; i < cloth.Pos.Length; i++) { var (g, a, r, far) = At(i); if (g != wears.Length || r < 0 || r >= 44 || far > 0.42f) continue; float under = 0f; for (int o = 2; o < g; o++) under = MathF.Max(under, outer[o, a, r]); if (under <= 0f) continue; all++; if (far < under - 0.012f) bad++; }
             Check(all > 200 && bad < all * 0.12, $"clothes: {who} lies over what is under it ({bad} of {all} points inside)");
+        }
+    }
+
+    /// <summary>Hair and cloth close up (2026-12-29): long hair falls over whatever is worn, hats keep it under, buttons wear no
+    /// hem, and every strip of hair knows how deep in the head it lies.</summary>
+    static void Hair()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        if (dir == null) { Check(false, "hair: assets/people is there"); return; }
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); int neck = Array.IndexOf(d.Bones, "neck_01"); Hats(d);
+        foreach (var (female, style, wears) in new[] { (false, "long01", new[] { "shirt", "waistcoat", "breeches", "coat" }), (true, "long01", new[] { "chemise", "bodice", "skirt" }), (false, "ponytail01", new[] { "shirt", "breeches", "jacket" }) })
+        {
+            var look = new Look { Female = female, Hair = style }; foreach (var w in wears) look.Wears.Add(new Worn { Piece = w });
+            var made = Tailor.Make(d, look); var cloth = made.Body.First(x => x.Kind == "cloth"); var hair = made.Body.First(x => x.Kind == "strand"); float top = made.Joints[neck].Y; int under = 0, all = 0;
+            for (int i = 0; i < hair.Pos.Length; i++)
+            {
+                var q = hair.Pos[i]; if (q.Y > top - 0.02f) continue; float near = 0.02f * 0.02f; int at = -1; bool outside = false;
+                for (int k = 0; k < cloth.Pos.Length; k++) { float u = System.Numerics.Vector3.DistanceSquared(cloth.Pos[k], q); if (u < near) { near = u; at = k; } }
+                if (at < 0) continue; all++; outside = System.Numerics.Vector3.Dot(q - cloth.Pos[at], cloth.Nrm[at]) > -0.003f; if (!outside) under++;
+            }
+            Check(all > 50 && under < all * 0.10, $"hair: {style} over {wears[^1]} lies on the clothes ({under} of {all} points in them)");
+            var deep = hair.Color.Select(c => (int)(c >> 24)).ToArray(); Check(deep.Min() < 110 && deep.Max() > 235 && deep.Average() > 45, $"hair: {style} shades itself ({deep.Min()} to {deep.Max()}, mean {deep.Average():F0} of 255)");
+            int brass = 0, hemmed = 0; for (int i = 0; i < cloth.Pos.Length; i++) if ((cloth.Custom[i] >> 8 & 255) == 200) { brass++; if (cloth.Sewn[i].X < 0.0005f) hemmed++; }
+            if (brass > 0) Check(hemmed < brass * 0.05, $"clothes: buttons have no hem of their own ({hemmed} of {brass} points)");
+        }
+    }
+
+    /// <summary>Under a hat no hair comes through: above its rim, every strip that is still drawn lies closer to the head than the hat.</summary>
+    static void Hats(PeopleData d)
+    {
+        foreach (var (female, style, hat) in new[] { (true, "ponytail01", "bandana"), (false, "short02", "cap"), (true, "long01", "mobcap") })
+        {
+            var look = new Look { Female = female, Hair = style }; foreach (var (k, a) in new[] { ("head_wide", 0.5f), ("head_long", -0.4f), ("forehead_high", 0.4f), ("african", hat == "cap" ? 0.8f : 0f) }) look.Sliders[k] = a; look.Wears.Add(new Worn { Piece = hat });
+            var made = Tailor.Make(d, look); var cloth = made.Body.First(x => x.Kind == "cloth"); var hair = made.Body.First(x => x.Kind == "strand"); var head = made.Joints[Array.IndexOf(d.Bones, "Head")]; float slope = hat == "bandana" ? 0.35f : hat == "tricorn" ? 0f : 0.31f; var mid = new System.Numerics.Vector3(0f, made.Height - 0.105f, head.Z - 0.012f); int through = 0, all = 0;
+            for (int t = 0; t + 2 < hair.Tris.Length; t += 3)  // (the middle of every strip's faces: that is what shows)
+            {
+                var q = (hair.Pos[hair.Tris[t]] + hair.Pos[hair.Tris[t + 1]] + hair.Pos[hair.Tris[t + 2]]) / 3f; if (q.Y - mid.Y - (q.Z - mid.Z) * slope < (hat == "tricorn" ? 0.030f : 0.016f)) continue; all++; var way = System.Numerics.Vector3.Normalize(q - mid); float far = System.Numerics.Vector3.Distance(q, mid), best = 0.93f, there = far;
+                for (int k = 0; k < cloth.Pos.Length; k++) { var o = cloth.Pos[k] - mid; float l = o.Length(), c = System.Numerics.Vector3.Dot(o / l, way); if (c > best && l < 0.17f) { best = c; there = l; } }
+                if (far > there + 0.0018f) through++;  // (the hat is measured at its points: a millimetre is the error of that)
+            }
+            Check(all > 100 && through <= all * 0.02, $"hair: {style} stays under a {hat} ({through} of {all} points come through)");
         }
     }
 

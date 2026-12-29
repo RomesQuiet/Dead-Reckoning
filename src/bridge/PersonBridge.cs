@@ -16,7 +16,7 @@ public partial class PersonBridge : Node3D
 {
     // ------------------------------------------------------------------ shared: the files and the materials
     static Sim.PeopleData _data; static Sim.MotionLibrary _motion; static Task _loading; static readonly object _lock = new object();
-    static Material _skinM, _clothM, _hairM, _wetM, _fringeM;
+    static Material _skinM, _clothM, _hairM, _hairNearM, _wetM, _fringeM;
     static string[] _names; static NodePath _none;
     static readonly bool Headless = DisplayServer.GetName() == "headless";
     static readonly Dictionary<string, Meshes> _cache = new Dictionary<string, Meshes>(); static readonly LinkedList<string> _recent = new LinkedList<string>();
@@ -50,12 +50,14 @@ public partial class PersonBridge : Node3D
         var metres = new float[16]; int i = 0; foreach (var x in info["fabric_metres"].AsGodotArray()) metres[i++] = x.AsSingle(); for (; i < 16; i++) metres[i] = 0.2f;
         _skinM = M("skin", ("heads", T("skin_head.webp")), ("bodies", T("skin_body.webp")), ("pores", T("pores.png")));
         _clothM = M("cloth", ("folds", T("folds.webp")), ("fabric", T("fabric.webp")), ("fabric_metres", metres));
-        _hairM = M("hair", ("strands", T("hair.webp"))); _fringeM = M("fringe", ("strands", T("hair.webp"))); _wetM = M("wet", ("picture", T("wet.png")));
+        _hairM = M("hair", ("strands", T("hair.webp")));
+        _hairNearM = M("hair", ("strands", T("hair.webp")), ("cut", 0.55f)); _hairNearM.NextPass = M("hair_soft", ("strands", T("hair.webp")), ("cut", 0.55f));  // (near you the thin edges of the hairs are drawn too, fading)
+        _fringeM = M("fringe", ("strands", T("hair.webp"))); _wetM = M("wet", ("picture", T("wet.png")));
     }
 
     /// <summary>Every piece there is ("m_coat", "f_braid01"...).</summary>
     public static string[] Pieces() { Ready_(); var l = new List<string>(_data.Pieces.Keys); return l.ToArray(); }
-    public static Material[] SharedMaterials() { Ready_(); return Headless ? Array.Empty<Material>() : new[] { _skinM, _clothM, _hairM, _wetM, _fringeM }; }
+    public static Material[] SharedMaterials() { Ready_(); return Headless ? Array.Empty<Material>() : new[] { _skinM, _clothM, _hairM, _hairNearM, _hairNearM.NextPass, _wetM, _fringeM }; }
 
     // ------------------------------------------------------------------ one person
     Skeleton3D _skel; MeshInstance3D _face, _body; Sim.Body _anim; Meshes _worn; string _key = "", _makingKey = ""; Sim.Look _look; Task<Meshes> _making; bool _queued;
@@ -106,9 +108,9 @@ public partial class PersonBridge : Node3D
     {
         var made = Sim.Tailor.Make(_data, look); var m = new Meshes { Made = made, Joints = Joints(made.Joints) };
         m.Face = Mesh_(made.Head, true); m.Body = Mesh_(made.Body, false);
-        var lite = made.Body.ConvertAll(p => Lite(p, 1f)); m.BodyLite = Mesh_(lite, false);
+        var lite = made.Body.ConvertAll(p => Lite(p, 1f)); m.BodyLite = Mesh_(lite, false, true);
         foreach (var p in made.Head) if (p.Kind != "fringe") lite.Add(Lite(p, FACE_BIAS / BODY_BIAS));  // (lashes and brows have faded to nothing there)
-        m.Far = Mesh_(lite, false); m.Used = Used(made);
+        m.Far = Mesh_(lite, false, true); m.Used = Used(made);
         made.Head.Clear(); made.Body.Clear(); return m;  // (the graphics card has it now: some 4 MB a person)
     };
 
@@ -161,7 +163,7 @@ public partial class PersonBridge : Node3D
     }
     static void Put(Godot.Collections.Array a, Mesh.ArrayType what, Variant v) { a[(int)what] = v; v.Dispose(); }  // (the array keeps its own hold on it)
 
-    static ArrayMesh Mesh_(List<Sim.Part> parts, bool face)
+    static ArrayMesh Mesh_(List<Sim.Part> parts, bool face, bool far = false)
     {
         var m = new ArrayMesh();
         if (face) { m.BlendShapeMode = Mesh.BlendShapeMode.Normalized; foreach (var e in _data.Expressions) m.AddBlendShape(e); }
@@ -184,7 +186,7 @@ public partial class PersonBridge : Node3D
                     b[(int)Mesh.ArrayType.Tangent] = tan; blend.Add(b);
                 }
             m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a, blend, lods);
-            m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, p.Kind == "skin" ? _skinM : p.Kind == "cloth" ? _clothM : p.Kind == "strand" ? _hairM : p.Kind == "fringe" ? _fringeM : _wetM);
+            m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, p.Kind == "skin" ? _skinM : p.Kind == "cloth" ? _clothM : p.Kind == "strand" ? (far ? _hairM : _hairNearM) : p.Kind == "fringe" ? _fringeM : _wetM);
         }
         return m;
     }

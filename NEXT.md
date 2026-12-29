@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.23.0-alpha (2026-12-29), on `main` (local):** hair and clothes remade close up (docs/reports/2026-12-29_hair_and_clothes.md). Drawn and checked on the processor only. **Next: measure the frame rate on the real card** (biggest town, against 0.22.4) when no game is open, and look at people in the real light of the game; his look at them. Then: folds that change as a joint bends, coat shoulders.
+
 **0.22.4-alpha (2026-12-28), on `main` (local):** hitches. Same walk through the biggest town (35 s): frames over 25 ms 37 (0.22.1) -> 14 -> 9 -> 5, worst 74 -> 38 ms, 109 fps. Sea 142 fps, 99% of frames under 11 ms; stepping off the boat is still one hitch of ~35 ms. Left: now and then a frame of 20-30 ms in "process" that no script answers for, .NET stops of 10-15 ms, a new person (3-6 ms), autosave (7-10 ms).
 
 **0.22.3-alpha (2026-12-28), on `main` (local):** speed pass + waterfalls. Real graphics, 1080p, 1M people, his settings, walking: biggest town 99 fps (71 in 0.22.1, 86 in 0.22.2), start town 140 (100, 131); standing in the big town 8 ms a frame (was 13). Left: single frames of 15-45 ms (a house or people being taken away in `world_gen`, .NET stops of 13 ms, picture for the mirrors); stalls, docks, boards and Marine buildings are not joined yet; sea not measured again; test_physics "boat stops at the shore" fails now and then by 4 cm.
