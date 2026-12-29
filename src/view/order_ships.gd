@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 		var t2 := Spans.start()
 		march()
 		Spans.add("march", t2)
-	_left -= delta
+	_left -= delta / maxf(Engine.time_scale, 1.0)
 	if not _coming.is_empty():
 		add_child(_coming.pop_front())
 		return

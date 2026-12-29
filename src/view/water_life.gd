@@ -29,7 +29,7 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null or delta <= 0.0:
 		return
-	_wet_wait -= delta
+	_wet_wait -= delta / maxf(Engine.time_scale, 1.0)
 	if _wet_wait <= 0.0:
 		_wet_wait = 0.25
 		_soak(0.25, player)

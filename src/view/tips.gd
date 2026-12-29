@@ -20,7 +20,7 @@ static func due(f: Dictionary, had: Dictionary) -> String:
 
 
 func tick(p: Node3D, guide: Node, delta: float) -> String:
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	_played += delta
 	if _wait > 0.0 or p.is_busy() or guide.get_node("/root/Settings").values.get("hints", "on") == "off":
 		return ""

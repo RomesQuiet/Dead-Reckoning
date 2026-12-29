@@ -1862,7 +1862,7 @@ func _process(delta: float) -> void:
 	if _player() == null or get_tree().paused:
 		return
 	_job_tick()
-	_tick -= delta
+	_tick -= delta / maxf(Engine.time_scale, 1.0)
 	if _tick > 0.0:
 		return
 	_tick = 1.0

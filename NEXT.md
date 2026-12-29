@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.24.2-alpha (2026-12-29), on `main` (local):** one fast speed, 25x (Shift on, Ctrl off). 1080p, 1M people, real weather, one run: 64 fps, worst frame 72 ms. Not solved, no longer reachable: at 50x with real weather a physics step of 0.8-1 s now and then (not the route planner, not the weather grid). His play-test is next.
+
 **0.23.1-alpha (2026-12-29), on `main` (local):** the rare hitches (CLAUDE.md "Memory and hand-overs"). Biggest town, one run each back to back, 1080p, 1M people, the developer's settings: 0.22.4 80 fps, 28 frames over 25 ms -> 0.23.1 (with 0.23.0's hair) 91 fps, 15 frames. Sea 134 fps, 4 frames over 25 ms, worst 37. Stepping off the boat: a frame of 10-19 ms (was ~35). Left: the crowd search now and then 17 ms, the mirror picture's third part 26 ms, .NET stops up to 12 ms, an unexplained 37 ms wait in which the game did no work.
 **0.24.1-alpha (2026-12-29), on `main` (local):** fast-forward tuned. 1080p, 1M people: 3x 198 fps, 10x 96, 20x 76, 50x 36, 100x 23 with a 1.5 s freeze (tests/probe_fast.gd). Next: find that freeze and what costs at 50-100x; his play-test.
 

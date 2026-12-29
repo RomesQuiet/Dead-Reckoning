@@ -39,7 +39,7 @@ func _process(delta: float) -> void:
 		of[_job[1].island] = _job[1].out
 		_past(_job[1].island)
 		_job = []
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	if _wait > 0.0 or gen == null or gen.world.is_empty() or gen.terrain == null or gen.terrain.terrain == null:
 		return
 	_wait = 1.5

@@ -26,7 +26,7 @@ func _gen() -> Node:
 
 
 func _process(delta: float) -> void:
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	if _wait > 0.0:
 		return
 	_wait = 0.5

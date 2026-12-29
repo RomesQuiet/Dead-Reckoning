@@ -8,6 +8,7 @@ extends Node
 ##   - pirate ships (src/view/pirate_ship.gd): each crew sails one near its hideout, attacks you unless you're one of
 ##     them, and robs merchant ships passing by (also when you're far away: rob_passing()).
 
+const Spans := preload("res://src/sim/spans.gd")
 const Data := preload("res://src/sim/data.gd")
 const Cannonball := preload("res://src/view/cannonball.gd")
 const PirateShip := preload("res://src/view/pirate_ship.gd")
@@ -368,6 +369,7 @@ func hand(k: int, at: Vector3) -> Node3D:
 
 ## `mine`: they are the ones coming over, onto your boat.
 func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
+	var t0 := Spans.start()
 	var boat: Node3D = p._boat
 	if boat == null:  # climbed or swam aboard: your own boat is the nearest one
 		boat = get_tree().get_first_node_in_group("boat")
@@ -396,6 +398,8 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 			deck.global_transform = own.global_transform
 			deck.set_meta("long", float(own.get_meta("length")))
 		boat.set_meta("calm", true)
+	Spans.add("boarding: deck", t0)
+	t0 = Spans.start()
 	# The crew are real people from the ship's home port (the population): names, traits, families, memories. They
 	# remember being boarded, and their traits decide whether they fight, back off or give up.
 	var gen := _gen()
@@ -403,6 +407,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 	if gen and gen.population:
 		gen.population.Finish()
 		rows = gen.population.Pick(s.crew_home(), s.crew_size() * 2, hash([s.name, "crew"])).filter(func(r: int) -> bool: return not gen._bg.has(r))
+	Spans.add("boarding: who", t0)
 	var crew: Array = []
 	var many := maxi(maxi(int(s.crew_size()) - lost, 1), aboard.size())
 	var long: float = deck.get_meta("long", 24.0)
@@ -416,6 +421,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		# the crew stands from the bow to the middle, two abreast, where her deck really is; you board aft of them
 		var u := 0.27 + minf(1.4 / long, 0.32 / maxf(ceilf(many / 2.0), 1.0)) * (k / 2)
 		var at: Vector3 = ShipModel.on_deck(field, 0.55 if k % 2 else -0.55, u) + Vector3.UP * 0.15
+		var t1 := Spans.start()
 		var npc: Node3D = aboard[k] if k < aboard.size() else null
 		if npc:
 			npc.global_position = at
@@ -435,15 +441,18 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		npc.memory.remember("boarded_my_ship", "player", -35.0)
 		npc._think_left = 0.0
 		crew.append(npc)
+		Spans.add("boarding: person", t1)
 	if p._boat:
 		p._toggle_boat()  # off your boat...
 	p.global_position = ShipModel.on_deck(field, 0.0, 0.66) + Vector3.UP * 0.25  # ...onto the deck, aft of them
+	t0 = Spans.start()
 	var mates := _crew_on_deck(p, deck, field)
 	if mine:
 		for m: Node3D in mates:
 			m.collision_mask = (m.collision_mask & ~4) | OWN_DECK
 	_was = s.global_transform
 	_walls(s, false)
+	Spans.add("boarding: walls", t0)
 	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat, "calm": 0.0, "age": 0.0, "mates": mates, "mine": mine, "field": field, "gone": false}
 	if mine:
 		SaveGame.say("They're boarding you! %d come over your rail." % crew.size())

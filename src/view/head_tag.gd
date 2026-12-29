@@ -101,7 +101,7 @@ func show_for(seconds: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_left -= delta
+	_left -= delta / maxf(Engine.time_scale, 1.0)
 	var who := get_parent()
 	if who.action == "attack_player" and not who.knocked_out:
 		_left = maxf(_left, 3.0)

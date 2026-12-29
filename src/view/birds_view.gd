@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 			_here[k] = move_toward(_here[k], want, delta * 0.5)
 			flocks[k].set_instance_shader_parameter("here", _here[k])
 			flocks[k].visible = _here[k] > 0.0
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	if _wait > 0.0 or gen == null or gen.world.is_empty():
 		return
 	_wait = 2.0

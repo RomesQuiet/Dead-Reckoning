@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## Fast-forward at the helm (src/view/hurry.gd), 3 to 100 times: the whole engine runs faster, nothing blows up, she never
+## Fast-forward at the helm (src/view/hurry.gd), 25 times: the whole engine runs faster, nothing blows up, she never
 ## goes through land or another body, fights and storms only bring advice.
 
 
@@ -37,12 +37,12 @@ func run() -> void:
 	await wait(30)
 
 	var seen: Array = []
-	for i in 6:
+	for i in 1:
 		hurry.faster()
 		seen.append(int(Engine.time_scale))
-	check(seen == [3, 5, 10, 20, 50, 100], "Shift: the engine runs 3, 5, 10, 20, 50, 100 times as fast (%s)" % str(seen))
+	check(seen == [25], "Shift: the engine runs 25 times as fast (%s)" % str(seen))
 	hurry.faster()
-	check(Engine.time_scale == 100.0, "and no further")
+	check(Engine.time_scale == 25.0, "and no further")
 
 	var m0: float = world.clock.minutes
 	var from := boat.global_position
@@ -62,7 +62,7 @@ func run() -> void:
 			beat = gen._living_minutes
 			beats += 1
 	var way := boat.global_position.distance_to(from)
-	check(seconds > 40.0 and way > seconds, "she sails %.0f m in %.0f game seconds" % [way, seconds])
+	check(seconds > 20.0 and way > seconds, "she sails %.0f m in %.0f game seconds" % [way, seconds])
 	check(world.clock.minutes - m0 > 30.0, "the clock runs with it (%.0f minutes)" % (world.clock.minutes - m0))
 	check(beats > 2 and gap < 60.0, "the world's own life keeps pace: %d beats, at most %.0f game minutes apart" % [beats, gap])
 	check(boat.global_position.is_finite() and player.global_position.is_finite() and absf(boat.global_position.y + 0.3) < 0.1 and turned < 1.0, "nothing flies apart (turned %.2f)" % turned)
@@ -76,9 +76,9 @@ func run() -> void:
 	naval.fight = {}
 	world.storm = 0.0
 	await process_frame
-	check(hurry.on and Engine.time_scale == 100.0, "and goes on as fast as you asked")
+	check(hurry.on and Engine.time_scale == 25.0, "and goes on as fast as you asked")
 
-	# straight at islands at a hundred times
+	# straight at islands at 25 times
 	var land: RefCounted = gen.terrain.terrain
 	var worst := -INF
 	var reached := -INF  # (how shallow she got: she must really get to a shore)
@@ -123,7 +123,7 @@ func run() -> void:
 	hulk.free()
 
 	hurry.slower()
-	check(Engine.time_scale == 50.0, "Ctrl: a step slower")
+	check(Engine.time_scale == 1.0, "Ctrl: usual speed")
 	Input.action_release("move_forward")
 	player.leave_helm()
 	for i in 3:

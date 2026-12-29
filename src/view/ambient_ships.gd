@@ -31,7 +31,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var now: float = get_node("/root/World").clock.minutes
 	var here := Vector2(player.global_position.x, player.global_position.z)
-	_check_left -= delta
+	_check_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _check_left <= 0.0:
 		_check_left = 0.5
 		var settings := get_node_or_null("/root/Settings")

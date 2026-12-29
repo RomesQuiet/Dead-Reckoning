@@ -102,7 +102,7 @@ func _step(delta: float) -> void:
 	_tell_place()
 	if not bridge.AnyWater():  # inland: nothing to work out, nothing to send to the graphics card
 		return
-	_look_left -= delta
+	_look_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _look_left <= 0.0:
 		_look_left = 0.05
 		_what_stands()

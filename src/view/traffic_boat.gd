@@ -51,7 +51,7 @@ func _dressed(shape: CollisionShape3D) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_tag_left -= delta
+	_tag_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _tag and _tag_left <= 0.0:  # (four times a second, like the other ships: order_ship.gd)
 		_tag_left = 0.25
 		_tag.say("", hull / MAX_HULL, 1)

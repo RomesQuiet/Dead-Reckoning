@@ -34,7 +34,7 @@ func _process(delta: float) -> void:
 	var p := _player()
 	if p == null or get_tree().paused:
 		return
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	var step: String = p.guide.get("lesson", "")
 	if step != "":
 		_teach(p, step, delta)

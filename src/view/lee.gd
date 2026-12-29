@@ -32,7 +32,7 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if Waves.lee_mix < 1.0:
 		Waves.lee_mix = minf(Waves.lee_mix + delta / FADE, 1.0)
-	_left -= delta
+	_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _left > 0.0:
 		_tell()
 		return

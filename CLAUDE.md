@@ -457,7 +457,7 @@ These .md files are the project's memory across sessions and devices. At the end
 - At sea T lists those aboard; `dialogue_box._extra_choices` gives them ship's business only. Orders typed in plain words: `ORDERS` in crew.gd (no AI needed). `note()` = what the AI is told.
 - Wages are paid by themselves each game day (else owed), food is eaten only at sea (`eat`, `sailed` for fast travel). Unpaid or hungry: opinion falls; half the crew (at least 2) below `mutiny.mood` with a reason that still stands = a warning, 4 minutes, then `Naval.mutiny`. Losing = `lost()`: ashore with the launch, never the death screen.
 - **People on a deck** have no map of ways: `character.on_a_deck()` makes them walk straight and look for planks (before 2026-12-28 fighters more than 2.5 m from you stood still on every deck). The game with meta `refused` = a TIME in ms, not true.
-- `src/view/hurry.gd` (`Errands.hurry`): P = quick pause without a menu; Shift at the helm = `Engine.time_scale` 3, back to 1 by itself (`_wanted`: hit, fight, storm, ship or land close, trouble). Something new that needs the player at sea must be named there. Tests: test_crew, test_mutiny. Pictures: `tests/probe_crew.gd` (TALK=1 with -Ai).
+- `src/view/hurry.gd` (`Errands.hurry`): P = quick pause without a menu; Shift at the helm = fast-forward (now 25x, see "Fast-forward at the helm"). Tests: test_crew, test_mutiny. Pictures: `tests/probe_crew.gd` (TALK=1 with -Ai).
 
 ## Convincing anybody of anything (0.20.0-alpha, 2026-12-28)
 - Developer: "you should be able to convince any NPC to doing anything". Nobody is out of reach: `Persuasion.judge` has no absolute no any more, only `never` = no COINS will do (family, conscience, hates you, their own purse). WORDS move them: `Persuasion.WAYS` (reason, flatter, friend, pity, frighten, lie), `sway()`, each once a game day per person; what you won is kept in meta `swayed` (saved with them, forgotten after 10 days).
@@ -518,9 +518,12 @@ These .md files are the project's memory across sessions and devices. At the end
 - `probe_smooth.gd`: WORKED = what the thread really did (waiting doesn't count), `WORK=ms` picks frames by that (right even beside other programs), `ASHORE=1 WHERE=sea` = stepping off and on the boat.
 - **Look for a running game (any game) before EVERY graphics run, and let the script refuse**, not just print it.
 
-## Fast-forward at the helm, 3 to 100 times (0.24.0-alpha, 2026-12-29)
+## Fast-forward at the helm, 25 times (0.24.0-alpha, 2026-12-29)
 - Developer: "everything normal but sped up like a YouTube video, even the controls, the game itself, but not the sound"; "not locked for battles and storms, only recommendation". So it is `Engine.time_scale` (never a separate clock or a hand-made extra movement). Physics ticks stay 60 (longer steps: extra ticks cost 11 -> 26 fps at 100x); the boat grounds by the depth under her bow; load radius grows with speed (`terrain_view.wide`). Measure: tests/probe_fast.gd.
-- Shift faster (3, 5, 10, 20, 50, 100), Ctrl slower (action `time_slower`, pad B), Shift held = normal. Nothing slows it by itself; `hurry.reasons()` is advice only.
+- One speed, 25x (developer: "keep only 25x"): Shift on, Ctrl off (action `time_slower`, pad B), Shift held = normal. Nothing slows it by itself; `hurry.reasons()` is advice only.
 - The world keeps pace: `world_gen` steps drain within `FAST_STEPS_USEC` a frame while fast. Words on screen time out in real seconds.
 - In tests, at high speed count game seconds, not frames. Test: test_hurry.
 - At speed only the books and the sea are simulated (ledger, factions, order, moves, markets); townspeople and crowd get the owed hours (`_folk_owed`) at the first beat at usual speed (developer).
+- **"How often to look" timers** count real time: `_wait -= delta / maxf(Engine.time_scale, 1.0)`; in game time they all fired every frame at speed. Timers that are part of play (reloads, blows) keep plain `delta`.
+- `population.FollowSoon` works through the last moves on the spot when no crowd tick took them: don't call it while the tick rests. Off-screen piracy (`rob_passing`) runs in `_live_market`, at any speed.
+- Measure with real weather: `World.wind_locked` makes ships plan routes at once (a freeze only tests have) and hides others. Pirates boarding you ends the fast-forward (you leave the helm): not a bug.

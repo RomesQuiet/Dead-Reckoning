@@ -107,7 +107,7 @@ func _process(delta: float) -> void:
 	dust.global_position = at + Vector3(0, 0.1, 0)
 	var air := get_parent().get_node_or_null("Sky")
 	dust.emitting = running and (air == null or air._wet < 0.2)  # (wet ground gives no dust)
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	if _wait > 0.0:
 		return
 	_wait = 0.7

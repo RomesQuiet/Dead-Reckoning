@@ -217,7 +217,7 @@ func _quarrel(delta: float) -> bool:
 func _physics_process(delta: float) -> void:
 	var p := _player()
 	var boat: Node3D = p._boat if p else null
-	_title_left -= delta
+	_title_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _title_left <= 0.0:  # (4 times a second: a pirate's name asks the world order who's known here)
 		_title_left = 0.25
 		_tag.say(_title(), hull / max_hull, captain_level())
@@ -237,7 +237,7 @@ func _physics_process(delta: float) -> void:
 	elif _engaged:
 		_engaged = false
 	if not _engaged:
-		_foe_left -= delta
+		_foe_left -= delta / maxf(Engine.time_scale, 1.0)
 		if _foe_left <= 0.0:
 			_foe_left = 2.0
 			if _foe == null:

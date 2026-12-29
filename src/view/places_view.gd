@@ -35,7 +35,7 @@ func _process(delta: float) -> void:
 			elif up.has(out.place.id):
 				_put(out)
 			return  # (one a frame)
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	if _wait > 0.0 or gen == null or gen.world.is_empty():
 		return
 	_wait = 0.25

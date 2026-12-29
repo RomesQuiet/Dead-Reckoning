@@ -126,7 +126,7 @@ func _process(delta: float) -> void:
 	if camera == null or terrain_view == null:
 		return
 	var here := Vector2(camera.global_position.x, camera.global_position.z)
-	_wait -= delta
+	_wait -= delta / maxf(Engine.time_scale, 1.0)
 	if _wait <= 0.0:
 		_wait = 0.4
 		var settings := get_node_or_null("/root/Settings")

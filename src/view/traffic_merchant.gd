@@ -30,7 +30,7 @@ func _physics_process(delta: float) -> void:
 	_alarm = maxf(_alarm - delta, 0.0)
 	var before := _flee
 	var here := Vector2(global_position.x, global_position.z)
-	_watch_left -= delta
+	_watch_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _watch_left <= 0.0:
 		_watch_left = 1.0 + randf() * 0.5
 		_look_out()

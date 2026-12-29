@@ -321,3 +321,4 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-29) "fix hair and clothes. I want them realist, look for them in detail, what do they differ from AAA games?": DONE in 0.23.0-alpha (docs/reports/2026-12-29_hair_and_clothes.md). Open from the comparison: folds that change as a joint bends.
 - (2026-12-29) "not just 3x velocity on sailing, up to a hundred... with scaling. Rapid velocity not locked for battles and storms, only recommendation": DONE in 0.24.0-alpha (hurry.gd; test_hurry).
 - (2026-12-29) while testing fast-forward: "make the diameter of loading wider according to the speed" and "only simulate the ledger when going too fast, but ships, captains and crews still": DONE in 0.24.1-alpha.
+- (2026-12-29) "eliminate the 100x speed up", then "keep only 25x": DONE in 0.24.2-alpha (one speed, 25x).

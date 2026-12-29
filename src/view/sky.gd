@@ -296,7 +296,7 @@ func _process(delta: float) -> void:
 		_left = 0.5
 		apply(false)
 		move_clouds(at)
-	_lamp_left -= delta
+	_lamp_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _lamp_left <= 0.0:
 		_lamp_left = 0.35
 		light_lamps(at)

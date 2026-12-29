@@ -83,3 +83,4 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.23.1 | - | 2026-12-29 | The rare town hitch and the one when stepping off the boat; people made with a third of the memory |
 | 0.24.0 | - | 2026-12-29 | Fast-forward at the helm, 3 to 100 times; fights and storms only advise |
 | 0.24.1 | - | 2026-12-29 | Fast-forward much smoother, wider loading at speed, no sailing up beaches |
+| 0.24.2 | - | 2026-12-29 | Fast-forward: one speed, 25x; two causes of stutter at speed removed |

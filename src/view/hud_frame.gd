@@ -114,7 +114,7 @@ func _process(delta: float) -> void:
 	breath_visible = player.breath < 0.999 and not get_tree().paused
 	var frac := float(player.health.current) / maxf(float(player.health.maximum), 1.0)
 	_trail = frac if frac >= _trail else maxf(frac, _trail - delta * 0.35)
-	_hostile_left -= delta
+	_hostile_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _hostile_left <= 0.0:
 		_hostile_left = 0.1
 		_hostile = 0
@@ -122,7 +122,7 @@ func _process(delta: float) -> void:
 			if not e.knocked_out and e.global_position.distance_to(player.global_position) < DANGER_SEE:
 				_hostile += 1
 	_danger = move_toward(_danger, clampf(_hostile / 4.0, 0.0, 1.0), delta * 0.5)
-	_words_left -= delta
+	_words_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _words_left <= 0.0:
 		_words_left = 1.0
 		_words.clear()

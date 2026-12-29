@@ -124,7 +124,7 @@ func _process(delta: float) -> void:
 			popup.text = "%s\n%s" % [String(next[0]).to_upper(), next[1]]
 			popup.reset_size()
 			_popup_left = 6.0
-	_where_left -= delta
+	_where_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _where_left <= 0.0:
 		_where_left = 0.5
 		var gen := get_tree().get_first_node_in_group("world_gen")
@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 		_flag_text = _flag_line(gen, player)
 	var cam := get_viewport().get_camera_3d()
 	_under.visible = cam != null and get_tree().get_first_node_in_group("post_fx") == null and cam.global_position.y < player.water_surface(cam.global_position) - 0.1  # (post_fx.gd draws the real underwater view)
-	_ask_left -= delta
+	_ask_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _ask_left <= 0.0:  # who you could talk to and what E does: ten times a second is as good as every frame (it was over 1 ms of each)
 		_ask_left = 0.1
 		_talkers = player.talk_candidates()

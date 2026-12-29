@@ -1209,7 +1209,7 @@ func _process(delta: float) -> void:
 	var eye := get_viewport().get_camera_3d()
 	if eye:
 		preload("res://src/view/hull_water.gd").tick(get_tree(), _sea_mat, eye.global_position)
-	_word_left -= delta
+	_word_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _word_left <= 0.0:
 		refresh_known()
 	if not _resting.is_empty():
@@ -1234,7 +1234,7 @@ func _process(delta: float) -> void:
 		if Time.get_ticks_usec() >= until:
 			break
 	# Twice a second, in four frames one after the other (all in one was a hitch of up to 14 ms in a big town).
-	_check_left -= delta
+	_check_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _check_left <= 0.0:
 		_check_left = 0.5
 		_check_step = 0
@@ -1352,6 +1352,7 @@ func _live_market(now: float, hours: float) -> void:
 			landed.append({"to": s.to, "good": s.good, "amount": s.amount, "minutes": now, "loads": clampi(int(s.amount) / 5, 2, 8), "from_name": _isle_name(s.from)})
 		landed = landed.slice(-40)
 		Market.step(ledger, bytes_to_var(population.SharesPacked()), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
+		Naval.rob_passing(self, now, _living_rng)  # pirates take ships passing their hideouts, near you or not, however fast time runs (ADR-002)
 
 
 ## The world order's day, and what of it reaches you.
@@ -1500,7 +1501,9 @@ func _live_moves(moves: Array, now: float) -> void:
 		var scale: float = _born.get("scale", 1.0)
 		for move: Dictionary in moves:
 			_row_moves.append([ledger[move.from].name, ledger[move.to].name, int(round(float(move.people) * scale))])
-		if not population.Busy:  # (never wait for the people's tick: what's owed is done next time, the counts catch up)
+		# (never wait for the people's tick: what is owed is done next time, the counts catch up. While time runs fast that tick rests, and
+		# FollowSoon would work through the last beat's moves right here, up to 0.1 s: they pile up until you slow down, 2026-12-29)
+		if not population.Busy and Engine.time_scale <= 1.0:
 			var targets := {}
 			for r: Dictionary in ledger.values():
 				targets[r.name] = int(float(r.population) * scale)
@@ -1560,7 +1563,6 @@ func _regions_by_name() -> Dictionary:
 ## Pirates off your screen, where you were seen, and the many: their day runs on its own thread from here.
 func _live_crowd(now: float, hours: float) -> void:
 	if population:
-		Naval.rob_passing(self, now, _living_rng)  # pirates take ships passing their hideouts, near you or not (ADR-002)
 		var player := get_tree().get_first_node_in_group("player") as Node3D
 		if player:  # notables (ADR-003): where you were seen; their news (from the last tick) goes up on the boards. Before the tick starts: it's busy after
 			var here := island_near(player.global_position)
@@ -1881,7 +1883,7 @@ var _open_sea := -1.0  ## the sea out there, before the land takes any of it awa
 
 
 func _sea(p: Vector3, delta: float) -> void:
-	_shelter_left -= delta
+	_shelter_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _shelter_left <= 0.0 and world.has("islands"):
 		_shelter_left = 0.5
 		var gap := INF

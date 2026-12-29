@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## 2026-12-28 (developer): a crew that has had enough takes the ship; quick pause; time x3 at the helm.
+## 2026-12-28 (developer): a crew that has had enough takes the ship; quick pause; time x25 at the helm.
 
 
 func _init() -> void:
@@ -49,7 +49,7 @@ func run() -> void:
 	var before: float = world.clock.minutes
 	await create_timer(1.0, true, false, true).timeout  # (real seconds)
 	var fast: float = world.clock.minutes - before
-	check(hurry.on and is_equal_approx(Engine.time_scale, 3.0), "Shift at the helm: time x3")
+	check(hurry.on and is_equal_approx(Engine.time_scale, 25.0), "Shift at the helm: time x25")
 	hurry.slower()
 	check(not hurry.on and Engine.time_scale == 1.0, "Ctrl: back to normal")
 	before = world.clock.minutes

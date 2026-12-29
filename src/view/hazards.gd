@@ -28,7 +28,7 @@ func current_skill() -> float:
 
 
 func _process(delta: float) -> void:
-	_check_left -= delta
+	_check_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _check_left > 0.0:
 		return
 	_check_left = 0.5
