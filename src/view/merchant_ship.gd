@@ -9,7 +9,6 @@ const HeadTag := preload("res://src/view/head_tag.gd")
 var _tag: Node3D
 const Market := preload("res://src/sim/market.gd")
 var ship: Dictionary = {}  ## the shipment: {id, from, to, good, amount, depart, arrive, fx, fz, tx, tz, robbed}
-var _label: Label3D
 const HULL := 60.0
 const STRIKE := 0.4  ## share of hull at which they strike their colours (surrender: board without a fight)
 var hull := HULL
@@ -49,8 +48,7 @@ func _ready() -> void:
 	solid.add_child(side)
 	add_child(solid)
 	ShipModel.fit(side, self)
-	_tag = HeadTag.on(self, 250.0, 32)
-	_label = _tag.label
+	_tag = HeadTag.on(self, 250.0)
 	_place()
 
 

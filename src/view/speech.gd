@@ -20,6 +20,7 @@ static func make(height: float) -> Label3D:
 	l.visible = false
 	l.visibility_range_end = REACH
 	l.visibility_range_end_margin = 2.0
+	preload("res://src/view/overhead.gd").hold(l)
 	return l
 
 

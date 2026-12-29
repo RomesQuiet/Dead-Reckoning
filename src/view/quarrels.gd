@@ -4,6 +4,7 @@ extends RefCounted
 ## In a fight T gives in. Neighbours with bad blood between them have it out too: fists, a crowd, till one has had enough or
 ## the law steps in. Static; what it keeps lies on the people (metas), nothing is saved: a new day, a new temper.
 
+const Deal := preload("res://src/view/deal.gd")
 const Quarrel := preload("res://src/sim/quarrel.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const LET_BE := 120.0  ## seconds they leave you alone once it is settled
@@ -129,9 +130,9 @@ static func choices(npc: Node3D) -> Array:
 		"purse", "bounty":
 			var n := int(q.n) if q.why == "purse" else int(q.n * 1.2)
 			if me.coins >= n:
-				out.append({"text": npc.tr("Here. (%d coins)") % n, "call": pay.bind(npc, n)})
+				out.append({"text": npc.tr("Here. (%d coins)") % n, "call": pay.bind(npc, n), "confirm": npc.tr("Hand it over"), "item": Deal.box(npc, npc.tr("What they want"), -n)})
 			elif q.why == "purse" and me.coins > 0:
-				out.append({"text": npc.tr("That's all I have. (%d coins)") % int(me.coins), "call": pay.bind(npc, int(me.coins))})
+				out.append({"text": npc.tr("That's all I have. (%d coins)") % int(me.coins), "call": pay.bind(npc, int(me.coins)), "confirm": npc.tr("Hand it over"), "item": Deal.box(npc, npc.tr("What they want"), -int(me.coins))})
 		"arrest":
 			out.append({"text": npc.tr("I'll come quietly."), "call": surrender.bind(npc)})
 		"digging":
@@ -140,7 +141,7 @@ static func choices(npc: Node3D) -> Array:
 			out.append({"text": npc.tr("I'm sorry."), "call": sorry.bind(npc)})
 			var n := 100 + int(-npc.memory.opinion_of("player")) * 20
 			if me.coins >= n:
-				out.append({"text": npc.tr("Take this for your trouble. (%d coins)") % n, "call": amends.bind(npc, n)})
+				out.append({"text": npc.tr("Take this for your trouble. (%d coins)") % n, "call": amends.bind(npc, n), "confirm": npc.tr("Hand it over"), "item": Deal.box(npc, npc.tr("Make amends"), -n)})
 	out.append({"text": npc.tr("Come on, then."), "call": func() -> void: _close(npc); refuse(npc)})
 	return out
 

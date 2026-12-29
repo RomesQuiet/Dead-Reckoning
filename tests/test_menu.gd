@@ -178,17 +178,16 @@ func run() -> void:
 	check(menu._settings.find_child("crowds", true, false) == null, "the main menu's settings are yours, not a world's")
 	menu._settings.queue_free()
 	menu._show_new_world()
-	check(menu._settings.find_child("crowds", true, false) != null and menu._settings.find_child("talk_choices", true, false) != null
+	check(menu._settings.find_child("crowds", true, false) != null and menu._settings.find_child("simulation_depth", true, false) != null
 		and menu._settings.find_child("crowds_warning", true, false) == null, "New game first asks for the new world's settings (no warning: it doesn't exist yet)")
 	menu.queue_free()
 	# A world keeps its own settings: a save brings them back.
 	var saves: Node = root.get_node("SaveGame")
-	settings.values.talk_choices = "off"
+	settings.values.crowds = "few"
 	saves.save_game(saves.quick_slot())
-	settings.values.talk_choices = "all"
+	settings.values.crowds = "normal"
 	saves.load_game(saves.quick_slot())
-	check(settings.values.talk_choices == "off", "a save brings back its world's own settings")
-	settings.values.talk_choices = "all"
+	check(settings.values.crowds == "few", "a save brings back its world's own settings")
 	root.get_node("World").clock.minutes = 99999.0
 	root.get_node("SaveGame").new_game()
 	check(root.get_node("World").clock.text() == "Day 1  09:00", "New game starts a fresh day 1")

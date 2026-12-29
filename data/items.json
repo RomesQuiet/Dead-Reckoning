@@ -1,6 +1,7 @@
 {
 	"_about": "Phase 1.6 D2: things you can carry (your bag: I) and buy from traders ('Let's trade.'). kind: food (eat: heal hp), weapon (hold it with its number key: hits are harder by damage, reach longer by reach m, swing = time between hits), gun (damage, range m, reload s, one 'shot' each; head = damage times that on a head shot, which kills anyone it drops whose power is under head_kills_below_power), ammo (bought pack at a time). 'look' = how it looks in your hand (src/view/weapons.gd); the hotbar order is the order here, medicine (heal hp). price: coins. Food's price follows the island's meal price (src/sim/ledger.gd price), x 'meals' (scarce food = dear). You sell back for 'sell_share' of the price. Rules: src/sim/trade.gd.",
 	"sell_share": 0.5,
+	"refunds": {"full_hours": 24, "part_hours": 72, "part_share": 0.75},
 	"items": {
 		"fish": {
 			"name": "Dried fish",

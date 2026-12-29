@@ -1,5 +1,8 @@
 extends PanelContainer
-## Shows a conversation; the player picks with keys 1-4, or presses T to type freely (AI talk), Esc leaves.
+## The interaction panel (2026-12-29, developer: "eliminate those speeches... there should be always the typing box. And the
+## answers appear after the box disappears, and then the player can click again"): you type what you like; only deals, business and
+## what your history with them suggests are buttons. When you say something the panel steps aside, they answer over their head, and
+## it comes back (a click or T brings it back at once). Esc leaves.
 ## The TALK BUTTON (T, or the right stick click) opens it from anywhere: first a list of the people who just said
 ## something to you and everyone you can talk to nearby; you pick who (no "walk up and press E").
 ## The world pauses while it's open. Logic: src/sim/dialogue.gd (scripted) and src/sim/npc_talk.gd (AI).
@@ -14,6 +17,7 @@ const Traits := preload("res://src/sim/traits.gd")
 const Speech := preload("res://src/view/speech.gd")
 const Talk := preload("res://src/view/talk.gd")
 const Deeds := preload("res://src/view/deeds.gd")
+const Deal := preload("res://src/view/deal.gd")
 const Bargain := preload("res://src/sim/bargain.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const SPOKEN_SECONDS := 20.0  ## a line said in conversation stays up this long (the world is paused meanwhile anyway)
@@ -37,7 +41,17 @@ var _menu_text := ""  ## a menu (shop, bag, chest...: menu()) instead of a dialo
 var last_line := ""  ## the last thing someone said to you (it floats over them, not in this box)
 var _speaker: Node3D  ## who is talking: a character, a ship or a yard
 
-@onready var _label: RichTextLabel = $Box/Label  ## (a RichTextLabel: long menus scroll, 2026-12-13)
+@onready var _label: RichTextLabel = $Box/Label  ## what stands over the choices
+var _tabs := HBoxContainer.new()
+var _scroll := ScrollContainer.new()
+var _page := VBoxContainer.new()
+var _list := VBoxContainer.new()
+var _detail := PanelContainer.new()  ## the box with the chosen thing and what it is like
+var _spec := VBoxContainer.new()
+var _wide := false  ## the box is open: the lines on the left, the deal on the right
+var _away := false  ## stepped aside while they answer (still open, still paused, not drawn)
+var _fade: Tween
+var _turn := 0  ## counts the times it stepped aside, so an old timer never brings it back
 @onready var _text_box: LineEdit = $Box/Input
 
 
@@ -58,24 +72,91 @@ func _ready() -> void:
 	visibility_changed.connect(func() -> void:  # (2026-12-16) the box rises into place instead of popping
 		if visible:
 			modulate.a = 0.0  # (only the light: sliding it as well fought with the box's growing, and pushed a long list off the screen)
-			create_tween().tween_property(self, "modulate:a", 1.0, 0.16))
+			if _fade:
+				_fade.kill()
+			_fade = create_tween()
+			_fade.tween_property(self, "modulate:a", 1.0, 0.16))
 	resized.connect(queue_redraw)
 	var look: StyleBox = preload("res://src/view/ui_theme.gd").slim(0.95, Vector2(38, 28))
 	look.fill = Color("#2c0f13")
 	look.silk = 0.12
 	add_theme_stylebox_override("panel", look)
-	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE  # (the wheel moves the highlight, and the list goes with it)
+	_build()
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
 
 
 const BOTTOM := -110.0
 
 
+## Tabs on top; under them the text and the clickable lines (they scroll together), and the box beside them.
+func _build() -> void:
+	var box: VBoxContainer = $Box
+	_tabs.add_theme_constant_override("separation", 6)
+	box.add_child(_tabs)
+	box.move_child(_tabs, 0)
+	var split := HBoxContainer.new()
+	split.add_theme_constant_override("separation", 18)
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(split)
+	box.move_child(split, 1)
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	split.add_child(_scroll)
+	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_page)
+	_label.reparent(_page)
+	_label.fit_content = true
+	_label.scroll_active = false
+	_label.size_flags_vertical = Control.SIZE_FILL
+	_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_list.add_theme_constant_override("separation", 4)
+	_page.add_child(_list)
+	_detail.theme_type_variation = "Card"
+	_detail.custom_minimum_size = Vector2(430, 0)
+	_detail.visible = false
+	split.add_child(_detail)
+	var pane := ScrollContainer.new()
+	pane.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_detail.add_child(pane)
+	_spec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_spec.add_theme_constant_override("separation", 6)
+	pane.add_child(_spec)
+
+
+static func _empty(node: Node) -> void:
+	for c: Node in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+
+func _button(to: Node, text: String, pressed: Callable, wrap := true) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = "Row"
+	b.focus_mode = Control.FOCUS_NONE  # (the keys are ours: _unhandled_input)
+	if wrap:
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD
+	b.pressed.connect(func() -> void:
+		preload("res://src/view/sfx.gd").ui(get_tree(), "click_001")
+		pressed.call())
+	to.add_child(b)
+	return b
+
+
+## The mouse is yours while the box is up.
+func _shown_now() -> void:
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
 ## (2026-12-16) The box is as tall as what it holds (it was 240 px for two choices), up to 420; past that it scrolls.
 func _process(_delta: float) -> void:
 	if not visible:
 		return
-	var want := clampf(_label.get_content_height() + (_text_box.size.y + 6.0 if _text_box.visible else 0.0) + 64.0, 110.0, maxf(get_viewport().get_visible_rect().size.y - 330.0, 300.0))  # (as tall as there is room for, under the banner)
+	var room := maxf(get_viewport().get_visible_rect().size.y - 330.0, 300.0)  # (as tall as there is room for, under the banner)
+	var extra := (_text_box.size.y + 6.0 if _text_box.visible else 0.0) + (_tabs.size.y + 6.0 if _tabs.get_child_count() > 0 else 0.0) + 64.0
+	var want := room if _wide else clampf(_page.get_combined_minimum_size().y + extra, 110.0, room)
 	if absf(offset_bottom - offset_top - want) > 1.0 or offset_bottom != BOTTOM:
 		offset_bottom = BOTTOM
 		offset_top = BOTTOM - want
@@ -102,7 +183,7 @@ func open_picker() -> void:
 	_text_box.visible = false
 	get_tree().paused = true
 	_redraw_picker()
-	visible = true
+	_shown_now()
 
 
 ## The candidate closest to the middle of the screen, within 6 m and 20 degrees of where the camera looks; or null.
@@ -124,19 +205,17 @@ func _aimed_at(candidates: Array) -> Node:
 
 func _redraw_picker() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
-	var text := tr("Who do you talk to?") + "\n"
-	_head_lines = text.count("\n") + 1
-	for i in _picker.size():
-		var npc: Node3D = _picker[i]
+	var rows: Array = []
+	for npc: Node3D in _picker:
 		var who: String = npc.display_name if npc.display_name != tr("Stranger") else tr("Someone")
 		if not npc.shown().is_empty() and npc.display_name == tr("Stranger"):
 			who += " (%s)" % ", ".join(npc.shown().map(func(f: String) -> String: return tr(f)))
 		var said := ""
 		if npc.last_spoke_msec >= 0 and Time.get_ticks_msec() - npc.last_spoke_msec < 30000:
 			said = "  \"%s\"" % npc._bubble.text
-		text += "\n %s %d)  %s%s  (%d m)" % ["▶" if i == _selected else "  ", i + 1, who, said, int(player.global_position.distance_to(npc.global_position))]
-	_label.text = text
-	_keep_in_view.call_deferred(_picker.size())
+		rows.append("%s%s  (%d m)" % [who, said, int(player.global_position.distance_to(npc.global_position))])
+	_fill_list(tr("Who do you talk to?"), rows, _pick, [])
+	_button(_list, tr("Never mind."), close)
 
 
 func _pick(index: int) -> void:
@@ -151,6 +230,7 @@ func open(npc: Node) -> void:
 	_picker = []
 	_npc = npc
 	_history = []
+	_restore()
 	npc.talked()
 	_attend(npc)
 	Errands.guide.met(npc)
@@ -221,15 +301,6 @@ func _draw() -> void:
 		_name_plate = Ui.plate(Color("#3a1216"))
 	draw_style_box(_name_plate, tab)
 	draw_string(font, Vector2(tab.position.x, tab.position.y + 31.0), who, HORIZONTAL_ALIGNMENT_CENTER, w, 23, Ui.BRASS_LIGHT)
-	var bar := _label.get_v_scroll_bar()  # more above, more below: a small gold arrow, and what turns the page
-	var over := _label.get_content_height() - _label.size.y
-	if over > 2.0:
-		var x := size.x / 2.0
-		if bar.value > 2.0:
-			draw_colored_polygon([Vector2(x - 11, 27), Vector2(x + 11, 27), Vector2(x, 17)], Ui.BRASS_LIGHT)
-		if bar.value < over - 2.0:
-			draw_colored_polygon([Vector2(x - 11, size.y - 27), Vector2(x + 11, size.y - 27), Vector2(x, size.y - 17)], Ui.BRASS_LIGHT)
-			draw_string(get_theme_default_font(), Vector2(size.x - 330.0, size.y - 14.0), tr("Mouse wheel or arrows: more"), HORIZONTAL_ALIGNMENT_RIGHT, 300.0, 16, Ui.BRASS_LIGHT)
 
 
 var _name_plate: StyleBox
@@ -294,6 +365,7 @@ func _reread(th: Thread_) -> void:
 ## the callable decides what's next (another menu, or close()). npc may be null (your bag).
 func menu(text: String, choices: Array, speaker: Node = null) -> void:
 	_picker = []
+	_restore()
 	_npc = speaker if speaker != null and speaker.has_method("say_line") else null
 	if speaker != null:  # the first line is what they SAY (over their head); the rest is for your eyes, here
 		if speaker != _speaker:
@@ -304,12 +376,78 @@ func menu(text: String, choices: Array, speaker: Node = null) -> void:
 		_speak(said.trim_prefix("\"").trim_suffix("\""))
 		text = text.substr(text.get_slice("\n", 0).length()).strip_edges()
 	_menu_text = text
+	var was: String = str(_choices[_selected].get("id", "")) if visible and _selected < _choices.size() else ""
 	_choices = choices
 	_selected = 0
-	_text_box.visible = false
+	for i in choices.size():  # the thing you were looking at stays chosen after you buy or sell it
+		if was != "" and str(choices[i].get("id", "")) == was:
+			_selected = i
+			break
+		if choices[i].has("item") and not choices[_selected].has("item"):
+			_selected = i
+	_text_box.release_focus()
+	_text_box.visible = _compact() and can_type()
 	get_tree().paused = true
 	_redraw()
-	visible = true
+	_shown_now()
+
+
+## The panel as it is in the game ("all" keeps the old full list: the tests pick lines by number).
+func _compact() -> bool:
+	return Settings.values.get("talk_choices", "few") != "all"
+
+
+func _restore() -> void:
+	_away = false
+	modulate.a = 1.0
+
+
+## Gone from sight while they answer; nothing left in it to click.
+func _step_aside() -> void:
+	_away = true
+	_turn += 1
+	if _fade:
+		_fade.kill()  # (still fading in: it would show itself again)
+	modulate.a = 0.0
+	_empty(_tabs)
+	_empty(_list)
+	_detail.visible = false
+	_wide = false
+	_text_box.release_focus()
+	_text_box.visible = false
+
+
+func _come_back() -> void:
+	if not _away:
+		return
+	_restore()
+	_redraw()
+	_offer_typing()
+
+
+func _reading_seconds() -> float:
+	return clampf(1.2 + last_line.length() * 0.045, 1.8, 7.0)
+
+
+func _come_back_soon() -> void:
+	var turn := _turn
+	await get_tree().create_timer(_reading_seconds(), true, false, true).timeout
+	if visible and _away and turn == _turn and not busy:
+		_come_back()
+
+
+func _offer_typing() -> void:
+	if _compact() and can_type():
+		_text_box.visible = true
+		_text_box.placeholder_text = tr("Type what you say, then Enter  (Esc leaves)")
+		_text_box.edit.call_deferred()
+
+
+## When they last said something (to tell whether a clicked line was answered).
+func _said_at() -> int:
+	if not is_instance_valid(_speaker) or _speaker.get("last_spoke_msec") == null:
+		return -1
+	return int(_speaker.get("last_spoke_msec"))
 
 
 func choose(index: int) -> void:
@@ -318,6 +456,16 @@ func choose(index: int) -> void:
 
 
 func _run(choice: Dictionary) -> void:
+	var before := _said_at()
+	_do(choice)
+	# They answered: the panel gets out of the way (not over a counter or a deal, you are still busy with those).
+	if _compact() and visible and not _away and not busy and _said_at() != before \
+			and not _choices.any(func(c: Dictionary) -> bool: return c.has("item") or c.has("tab")):
+		_step_aside()
+		_come_back_soon()
+
+
+func _do(choice: Dictionary) -> void:
 	if choice.has("call"):
 		choice.call.call()
 		return
@@ -413,18 +561,22 @@ func _extra_choices() -> Array:
 	if _npc.following:
 		extra.append({"text": "Wait here.", "action": "stay"})
 	elif Social.is_friend(_npc.memory.opinion_of("player")):
-		extra.append({"text": "Come with me.", "action": "follow", "generic": true})
+		extra.append({"text": "Come with me.", "action": "follow", "generic": true, "history": true})  # (a friend)
 	if not _npc.sparring:
-		extra.append({"text": "Fancy a friendly fight?", "action": "spar", "generic": true})
+		extra.append({"text": "Fancy a friendly fight?", "action": "spar", "generic": true, "history": Social.is_friend(_npc.memory.opinion_of("player"))})
 	if _npc.navigation > 0.0 and not _npc.aboard and not _npc.id in get_tree().get_first_node_in_group("player").crew:
-		extra.append({"text": tr("Join my crew as navigator. (%d coins)") % navigator_price(_npc), "action": "hire", "generic": true})
+		var fee := navigator_price(_npc)
+		extra.append({"text": tr("Join my crew as navigator. (%d coins)") % fee, "action": "hire", "generic": true, "history": true, "confirm": tr("Hire them"),
+			"item": Deal.box(self, tr("Hire a navigator"), -fee, Deal.person(_npc) + [[tr("Your crew"), "%d / %d" % [get_tree().get_first_node_in_group("player").crew.size(), Errands.crew_size]]], tr("Paid once. They share food and wages like the rest."))})
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if _npc.faction != "" and gen and gen.politics.factions.has(_npc.faction):
 		var secret: bool = _npc._stats.get("secret", false)
 		if not secret or Social.is_friend(_npc.memory.opinion_of("player")):  # a secret rebel only trusts a friend with it
 			if secret:
 				_npc.learn(_npc._stats.get("faction_label", _npc.faction))  # they just told you, quietly
-			extra.append({"text": tr("I want to join %s.") % gen.politics.factions[_npc.faction].name, "action": "join", "generic": true})
+			var joined: String = gen.politics.factions[_npc.faction].name
+			extra.append({"text": tr("I want to join %s.") % joined, "action": "join", "generic": true, "history": get_tree().get_first_node_in_group("player").reputation.get(_npc.faction, 0.0) > 0.0, "confirm": tr("Ask to join"),
+				"item": Deal.box(self, tr("Join %s") % joined, 0, [[tr("Asked of"), str(_npc.display_name)], [tr("Costs"), tr("nothing")]], tr("They take you only if your name means something to them. Your own flag comes down."))})
 	extra.append({"text": "Ask about something.", "generic": true, "opens": true, "call": Talk.ask_menu.bind(self, _npc)})
 	extra.append({"text": "Say something to them.", "generic": true, "opens": true, "call": Talk.say_menu.bind(self, _npc)})
 	return Errands.choices_for(_npc) + extra
@@ -435,9 +587,14 @@ func close() -> void:
 	_picker = []
 	_menu_text = ""
 	visible = false
+	_restore()
+	_text_box.release_focus()
 	_text_box.visible = false
 	_npc = null
+	_choices = []
 	get_tree().paused = false
+	if not Pause.is_open():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Engine.max_fps = get_node("/root/Settings").fps_cap()  # back to your own cap
 
 
@@ -446,7 +603,7 @@ func is_open() -> bool:
 
 
 func can_type() -> bool:
-	return _npc != null and not _npc.talk.is_empty() and Llm.status in ["starting", "ready"]
+	return _npc != null and not _npc.talk.is_empty() and (_compact() or Llm.status in ["starting", "ready"])  # (plain words need no AI)
 
 
 ## Free talk: the AI picks which allowed event (if any) happened, memory updates, then the character replies.
@@ -456,15 +613,13 @@ func say(text: String) -> void:
 		return
 	var npc := _npc
 	_text_box.clear()
-	if not Llm.is_ready():
-		_label.text = tr("%s doesn't seem to hear you.  (AI: %s, try again in a few seconds)") % [npc.display_name, Llm.status]
-		_speak("...")
-		return
 	Acts.hear(npc, text)
 	busy = true
 	first_words_msec = 0
 	_text_box.editable = false
 	_label.text = tr("You:  %s") % text
+	if _compact():
+		_step_aside()
 	_speak("...")
 	var read := Bargain.read(text)
 	var ways := Talk.ways(npc)
@@ -500,12 +655,17 @@ func say(text: String) -> void:
 		busy = false
 		_text_box.editable = true
 		last_label = "choice_%d" % pick.choice
+		_come_back()
 		_run(_all_choices[pick.choice])
 		return
 	if Acts.EVENTS.get(pick.get("label", ""), {}).get("bare", false):
 		Acts.feel(npc, pick.label)
 		_plainly(npc, text, Acts.act(npc, pick.label, text).merged({} if pick.label == "asks_way" else {"ok": false}, true))  # (only who walks off with you ends the talk)
 		last_label = pick.label
+		return
+	if not Llm.is_ready():  # nothing plain in it, and no AI to hear the rest
+		SaveGame.say(tr("(They did not catch that: the AI is %s.)") % Llm.status)
+		_plainly(npc, text, {"ok": false, "line": Talk.line(npc, "act_shrug"), "note": ""})
 		return
 	if pick.has("label"):
 		last_label = pick.label
@@ -542,6 +702,7 @@ func say(text: String) -> void:
 		_text_box.editable = true
 		th.close("")
 		th.note("The player asked: \"%s\"." % text)
+		_come_back()
 		_run(_thread_choices[NpcTalk.choice_index(label)])
 		return
 	var remembered := NpcTalk.apply(npc.talk, label, npc.memory)
@@ -587,7 +748,12 @@ func say(text: String) -> void:
 		note += tr("\n   (%s will remember that: %s %+d)") % [npc.display_name, event.replace("_", " "), remembered[event]]
 	_speak(reply)
 	_label.text = tr("You:  %s") % text + note
-	_text_box.edit()
+	if _away:
+		if note != "":
+			SaveGame.say(note.strip_edges())
+		_come_back_soon()
+	else:
+		_text_box.edit()
 	if th.shorten_early():
 		_reread(th)
 
@@ -606,11 +772,14 @@ func _plainly(npc: Node, text: String, said: Dictionary) -> void:
 		close()
 		npc.start_spar()
 	elif said.get("over", false) or said.ok:
-		_text_box.edit()
+		if not _away:
+			_text_box.edit()
 		var lines := _history.size()
-		await get_tree().create_timer(1.6, true, false, true).timeout
+		await get_tree().create_timer(_reading_seconds() if _away else 1.6, true, false, true).timeout
 		if _npc == npc and not busy and _history.size() == lines and _text_box.text == "":  # (unless you are already saying the next thing: it was swallowed)
 			close()  # it is agreed: on with it
+	elif _away:
+		_come_back_soon()
 	else:
 		_text_box.edit()
 
@@ -765,63 +934,138 @@ func _show(node_id: String) -> void:
 		_choices = [{"text": "Leave"}]
 	_all_choices = _choices + _extra_choices()  # after the story choices, so keys 1-4 keep their meaning
 	_choices = _all_choices
-	var mode: String = Settings.values.get("talk_choices", "few")
-	if can_type() and mode == "few":  # the always-there asks ("got any work?") you just say in your own words
-		_choices = _all_choices.filter(func(c: Dictionary) -> bool: return not c.get("generic", false))
-	elif can_type() and mode == "off":
-		_choices = []
+	if can_type() and _compact():  # the rest you say in your own words
+		_choices = _all_choices.filter(_recommended)
 	_menu_text = ""
 	_text_box.placeholder_text = tr("Type what you say, then Enter  (Esc leaves)")
 	_selected = 0
 	_node_id = node_id
 	_speak(_line_of(_npc, node_id))
 	_redraw()
-	visible = true
-	if _choices.is_empty() and can_type():
-		_type()
+	_shown_now()
+	_offer_typing()
+
+
+## A button for it: business and the story, and of the everyday lines only those your history with them suggests.
+func _recommended(c: Dictionary) -> bool:
+	if not c.get("generic", false):
+		return true
+	return c.get("history", false) or (c.get("work", false) and _knows_me())
+
+
+func _knows_me() -> bool:
+	return Social.is_friend(_npc.memory.opinion_of("player")) \
+		or ["helped_me", "worked_for_me", "brought_my_parcel"].any(func(e: String) -> bool: return _npc.memory.has(e))
 
 
 var _node_id := ""
 var _all_choices: Array = []  ## every choice, shown or not: what you type can match any of them
 
 
-## The box: only what YOU can say.
+## The box: only what YOU can say, each line a button (a choice with "item" opens its box beside the list; "tab" ones
+## sit on top; "acts" are the buttons under the box).
 func _redraw() -> void:
-	var lines: Array = []
-	if _menu_text != "":
-		lines.append(_menu_text)
 	var vars := {}
 	if _npc != null and _menu_text == "":
 		vars = Dialogue.template_vars(_npc.display_name, _npc.memory, World.clock.hour(), _npc.busy_with())
 		for key: String in ["player_feeling", "time_of_day", "doing"]:
 			vars[key] = tr(vars[key])
 		vars.merge(_npc._stats.get("vars", {}))
-	_head_lines = "\n".join(lines).count("\n") + 1 if not lines.is_empty() else 0
-	for i in _choices.size():
-		lines.append(" %s %d)  %s" % ["▶" if i == _selected else "  ", i + 1, Dialogue.fill(tr(_choices[i].text), vars)])
-	if _menu_text == "" and can_type() and not _text_box.visible:
-		lines.append("      " + tr("T)  Say anything (type)"))
-	_label.text = "\n".join(lines)
-	_keep_in_view.call_deferred(_choices.size())
+	var rows: Array = _choices.map(func(c: Dictionary) -> String: return Dialogue.fill(tr(c.text), vars))
+	_fill_list(_menu_text, rows, _clicked, _choices)
+	if _menu_text == "" and can_type() and not _compact() and not _text_box.visible:
+		_button(_list, tr("Say anything (type it)"), _type)
 
 
-var _head_lines := 0  ## lines of text over the choices
+func _fill_list(text: String, rows: Array, clicked: Callable, choices: Array) -> void:
+	_empty(_tabs)
+	_empty(_list)
+	_label.text = text
+	_label.visible = text != ""
+	for i in rows.size():
+		var c: Dictionary = choices[i] if i < choices.size() else {}
+		if c.get("tab", false):
+			var t := _button(_tabs, rows[i], clicked.bind(i), false)
+			t.theme_type_variation = "TabActive" if c.get("on", false) else "TabButton"
+			t.set_meta("choice", i)
+		else:
+			_button(_list, rows[i], clicked.bind(i)).set_meta("choice", i)
+	_highlight()
+	_keep_in_view.call_deferred(rows.size())
 
 
-## Long lists scroll: the highlighted choice stays in the middle of the box, whatever stands over the list. (2026-12-26:
-## it counted one line for the text on top; with four, the choice you were on lay below the edge.)
+## A click: a thing is chosen (its box shows what it is and what you can do with it), anything else is done at once.
+func _clicked(i: int) -> void:
+	if _choices[i].has("item"):
+		_selected = i
+		_highlight()
+		queue_redraw()
+	else:
+		choose(i)
+
+
+func _highlight() -> void:
+	for b: Button in _list.get_children():
+		if b.has_meta("choice"):
+			b.theme_type_variation = "RowOn" if b.get_meta("choice") == _selected else "Row"
+	_show_item()
+
+
+func _show_item() -> void:
+	_empty(_spec)
+	var c: Dictionary = _choices[_selected] if _picker.is_empty() and _selected < _choices.size() else {}
+	_detail.visible = c.has("item")
+	_wide = _detail.visible
+	if not c.has("item"):
+		return
+	var it: Dictionary = c.item
+	var title := Label.new()
+	title.text = it.title
+	title.theme_type_variation = "Heading"
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_spec.add_child(title)
+	_spec.add_child(HSeparator.new())
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	_spec.add_child(grid)
+	for row: Array in it.get("specs", []):
+		for k in 2:
+			var l := Label.new()
+			l.text = str(row[k])
+			l.theme_type_variation = "Tag" if k == 0 else ""
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(l)
+	if str(it.get("about", "")) != "":
+		var note := Label.new()
+		note.text = it.about
+		note.theme_type_variation = "Tag"
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD
+		_spec.add_child(note)
+	for act: Dictionary in c.get("acts", [{"text": c.get("confirm", tr("Agree")), "call": choose.bind(_selected)}]):
+		var b := _button(_spec, act.text, act.call)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## Long lists scroll: the highlighted choice stays in sight.
 func _keep_in_view(count: int) -> void:
-	await get_tree().process_frame  # (the text is laid out, the box has its height)
+	await get_tree().process_frame  # (the buttons are laid out)
+	await get_tree().process_frame
 	if not visible or count == 0:
 		return
-	var bar := _label.get_v_scroll_bar()
-	var line := _head_lines + _selected
-	var room := _label.size.y
-	if _label.get_content_height() <= room + 2.0:
-		bar.value = 0.0
-	else:
-		bar.value = _label.get_paragraph_offset(clampi(line, 0, _label.get_paragraph_count() - 1)) - room * 0.45 if _selected > 0 else 0.0
+	for b: Button in _list.get_children():
+		if b.has_meta("choice") and b.get_meta("choice") == _selected:
+			if _selected == _first_row():
+				_scroll.scroll_vertical = 0  # (the text on top stays in sight)
+			else:
+				_scroll.ensure_control_visible(b)
 	queue_redraw()
+
+
+func _first_row() -> int:
+	for b: Button in _list.get_children():
+		return int(b.get_meta("choice", 0))
+	return 0
 
 
 ## Moves the highlight by one (arrows, D-pad, mouse wheel).
@@ -831,18 +1075,28 @@ func _step(by: int) -> void:
 		_redraw_picker()
 	elif not _choices.is_empty():
 		_selected = posmod(_selected + by, _choices.size())
-		_redraw()
+		_highlight()
+		_keep_in_view.call_deferred(_choices.size())
 
 
 func _type() -> void:
 	_choices = []
+	_empty(_tabs)
+	_empty(_list)
+	_detail.visible = false
+	_wide = false
 	_text_box.visible = true
 	_text_box.edit()
 
 
 func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):  # before the text box sees it: one Esc always leaves
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):  # before the text box sees it: one Esc always leaves
 		close()
+		get_viewport().set_input_as_handled()
+	elif _away and not busy and (event is InputEventMouseButton and event.pressed or event.is_action_pressed("ui_accept") or event.is_action_pressed("type_message")):
+		_come_back()  # (read it already)
 		get_viewport().set_input_as_handled()
 
 
@@ -876,10 +1130,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pick(_selected)
 			get_viewport().set_input_as_handled()
 		return
-	if _text_box.visible:
+	if _away or (_text_box.has_focus() and event is InputEventKey):
 		return  # typing: number keys go into the text box
-	if event.is_action_pressed("type_message") and can_type() and _menu_text == "":
-		_type()
+	if event.is_action_pressed("type_message") and can_type() and (_compact() or _menu_text == ""):
+		if _compact():
+			_offer_typing()
+		else:
+			_type()
 		get_viewport().set_input_as_handled()
 		return
 	for i in 9:

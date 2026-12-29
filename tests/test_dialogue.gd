@@ -38,7 +38,7 @@ func run() -> void:
 	box.open(mira)
 	await _press("ui_down")
 	await _press("ui_down")
-	check(box._selected == 2 and box.get_node("Box/Label").text.contains("▶ 3)"), "arrows / D-pad move the highlight")
+	check(box._selected == 2 and box._list.get_child(2).theme_type_variation == "RowOn", "arrows / D-pad move the highlight")
 	await _press("ui_accept")
 	check(box._node_id == "bargain", "Enter / (A) picks the highlighted choice")
 	await _press("ui_up")

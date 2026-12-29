@@ -34,7 +34,7 @@ func run() -> void:
 	player.global_position = mira.global_position + Vector3(0, 0, 2.5)
 	box.open(mira)
 	check(mira._bubble.visible and mira._bubble.text != "" and box.last_line == mira._bubble.text, "what she says floats over her head: \"%s\"" % mira._bubble.text)
-	check(not box.get_node("Box/Label").text.contains(mira._bubble.text), "and is not in your box")
+	check(not box._label.text.contains(mira._bubble.text), "and is not in your box")
 	box.close()
 	mira._start_talk()
 	check(not box.is_open() and mira._bubble.visible, "someone walking up speaks; only you open the box")

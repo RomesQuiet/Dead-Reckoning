@@ -256,8 +256,6 @@ static func world_rows(parent: Node, translate: Callable, warn: bool) -> void:
 	_option(parent, translate.call("Simulation depth"), depth_names, Settings.DEPTHS, "simulation_depth", warn)
 	var crowd_keys: Array = Settings.CROWDS.keys()
 	_option(parent, translate.call("Crowds"), crowd_keys.map(func(v: String) -> String: return translate.call(v)), crowd_keys, "crowds", warn)
-	var talk_names: Array = Settings.TALK_CHOICES.map(func(v: String) -> String: return translate.call(v))
-	_option(parent, translate.call("Talk choices"), talk_names, Settings.TALK_CHOICES, "talk_choices", warn)
 
 
 const WORLD_WARNING := "This setting belongs to this world. Changing it changes how the world is simulated from now on: it will live differently than it would have, and your experience of it will change. Change it anyway?"

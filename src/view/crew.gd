@@ -5,6 +5,7 @@ extends Node
 
 const Data := preload("res://src/sim/data.gd")
 const Traits := preload("res://src/sim/traits.gd")
+const Deal := preload("res://src/view/deal.gd")
 const Trade := preload("res://src/sim/trade.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
 const POSE := {"": "Unarmed_Idle", "sails": "Unarmed_Idle", "guns": "Unarmed_Idle", "lookout": "idle_foldarms", "fish": "Unarmed_Idle", "repairs": "fixing_kneeling"}
@@ -290,7 +291,8 @@ func provisions(npc: Node) -> Array:
 	if lot <= 0:
 		return []
 	var cost: int = Trade.price(Errands.items, "fish", region, npc.traits) * lot
-	return [{"text": tr("Stores for my crew: food for %d days, %d coins. (aboard: %.0f days)") % [ceili(lot / float(p.crew.size())), cost, p.stores / p.crew.size()], "call": _buy_stores.bind(npc, lot, cost)}]
+	return [{"text": tr("Stores for my crew: food for %d days, %d coins. (aboard: %.0f days)") % [ceili(lot / float(p.crew.size())), cost, p.stores / p.crew.size()], "call": _buy_stores.bind(npc, lot, cost), "confirm": tr("Buy the stores"),
+		"item": Deal.box(self, tr("Stores for your crew"), -cost, [[tr("Food"), tr("%d days for one") % lot], [tr("Feeds your crew"), tr("%d days") % ceili(lot / float(p.crew.size()))], [tr("Aboard now"), tr("%.0f days") % (p.stores / p.crew.size())]], tr("Food is not taken back."))}]
 
 
 func _buy_stores(npc: Node, lot: int, cost: int) -> void:
@@ -371,8 +373,9 @@ func choices(npc: Node) -> Array:
 	if not trouble.is_empty() and npc.aboard:
 		out.append_array([{"text": "Give me a day. I'll put it right.", "call": _plead.bind(npc)}, {"text": "Back to work, or you swim home.", "call": _threaten.bind(npc)}])
 	if owed() > 0 and p.coins >= owed():
-		out.append({"text": tr("Here is what I owe you all. (%d coins)") % owed(), "call": pay_up.bind(npc)})
-	out.append({"text": "How are you holding up?", "call": func() -> void: Errands._say(npc, how(npc), 7.0)})
+		out.append({"text": tr("Here is what I owe you all. (%d coins)") % owed(), "call": pay_up.bind(npc), "confirm": tr("Pay them"),
+			"item": Deal.box(self, tr("Wages owed"), -owed(), [[tr("Hands paid"), str(Errands.crew_mates().filter(func(n: Node) -> bool: return int(book(n.id).owed) > 0).size())]], tr("Paid hands stop grumbling."))})
+	out.append({"text": "How are you holding up?", "generic": true, "call": func() -> void: Errands._say(npc, how(npc), 7.0)})
 	out.append({"text": "I have a job for you aboard.", "opens": true, "call": _post_menu.bind(npc)})
 	return out
 

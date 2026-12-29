@@ -5,6 +5,7 @@ extends RefCounted
 ## name you, and only then is there a price on it. You can own up (say so), and give it back. One per world, kept and saved
 ## by land.gd (`thefts`). Words: data/thefts.json.
 
+const Deal := preload("res://src/view/deal.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Data := preload("res://src/sim/data.gd")
 const MOST := 24
@@ -245,7 +246,7 @@ func choices(npc: Node) -> Array:
 	for t: Dictionary in of(npc):
 		if t.what == "counter" or _me().coins < int(t.coins):
 			continue
-		out.append({"text": npc.tr("I took your money. Here it is back. (%d coins)") % int(t.coins), "generic": t.state == "" and not str(npc.id) in t.seen, "call": give_back.bind(npc, t)})
+		out.append({"text": npc.tr("I took your money. Here it is back. (%d coins)") % int(t.coins), "generic": t.state == "" and not str(npc.id) in t.seen, "call": give_back.bind(npc, t), "confirm": npc.tr("Give it back"), "item": Deal.box(npc, npc.tr("Give back what you took"), -int(t.coins))})
 	return out.slice(0, 2)
 
 

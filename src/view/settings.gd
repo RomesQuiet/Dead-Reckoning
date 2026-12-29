@@ -9,7 +9,7 @@ const LANGUAGES := ["en", "pt_PT"]
 const AI_QUALITY := ["auto", "high", "best", "off"]  ## (an old settings file saying "low" falls back to auto)
 const DEPTHS := ["off", "light", "deep"]
 const CROWDS := {"few": 8, "normal": 16, "many": 28}  ## strangers with a body near you (~0.12 ms a frame each on the dev PC, 2026-12-25)
-const TALK_CHOICES := ["few", "all", "off"]  ## few: only what fits right now (the rest you just say); off: you only type
+const TALK_CHOICES := ["few", "all"]  ## few = the interaction panel; "all" (the old full list) is only for tests, never saved or loaded
 ## Graphics & performance (the player's own, not the world's). Each list's first value is the default; the numbers
 ## are what the game uses. CPU and memory: view_distance (distant ground tiles, sea traffic), people_distance
 ## (how far people are drawn and animated), effects (waterfall spray), fps_limit. Graphics card: resolution_3d, shadows.
@@ -55,7 +55,7 @@ const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDO
 
 ## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
 ## asks first (src/view/menu/menu_ui.gd world_rows). Each save brings its own back (save_game.gd).
-const WORLD_KEYS := ["simulation_depth", "crowds", "talk_choices"]
+const WORLD_KEYS := ["simulation_depth", "crowds"]
 var values: Dictionary = DEFAULTS.duplicate()
 
 
@@ -86,8 +86,6 @@ func load_file() -> void:
 			values.simulation_depth = d.simulation_depth
 		if d.get("crowds") in CROWDS:
 			values.crowds = d.crowds
-		if d.get("talk_choices") in TALK_CHOICES:
-			values.talk_choices = d.talk_choices
 		if d.get("map_off") is String:
 			values.map_off = d.map_off  # the map layers you switched off (comma-separated, ADR-006)
 		for key: String in GRAPHICS:
@@ -120,8 +118,6 @@ func load_world(d: Variant) -> void:
 		values.simulation_depth = d.simulation_depth
 	if d.get("crowds") in CROWDS:
 		values.crowds = d.crowds
-	if d.get("talk_choices") in TALK_CHOICES:
-		values.talk_choices = d.talk_choices
 
 
 ## Tests call this so a player's saved settings (e.g. Portuguese, AI off) can't change test results.

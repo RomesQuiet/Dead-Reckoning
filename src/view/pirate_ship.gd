@@ -17,7 +17,6 @@ var home_name := ""  ## the hideout island: its crew are people from there
 var hull := HULL
 var _fire_left := 2.0
 var _still := false
-var _label: Label3D
 const ShipModel := preload("res://src/view/ship_model.gd")
 const HeadTag := preload("res://src/view/head_tag.gd")
 const Progression := preload("res://src/sim/progression.gd")
@@ -43,8 +42,7 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	preload("res://src/view/assets.gd").dress(self, "ship_pirate", hash(name))  # a real ship model if a pack gives one
-	_tag = HeadTag.on(self, 300.0, 32)
-	_label = _tag.label
+	_tag = HeadTag.on(self, 300.0)
 
 
 func _physics_process(delta: float) -> void:

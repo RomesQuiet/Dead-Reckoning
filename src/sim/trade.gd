@@ -6,6 +6,50 @@ extends RefCounted
 const Ledger := preload("res://src/sim/ledger.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Market := preload("res://src/sim/market.gd")
+const Combat := preload("res://src/sim/combat.gd")
+
+
+## What a thing is like, as [[name, value], ...]: the box at a trader's and the Bag page.
+static func specs(items: Dictionary, item: String) -> Array:
+	var it: Dictionary = items.items.get(item, {})
+	match str(it.get("kind", "")):
+		"food", "medicine":
+			return [["Kind", "Food" if it.kind == "food" else "Medicine"], ["Heals", "%d HP" % int(it.heal)]]
+		"weapon":
+			return [["Kind", "Blade or club"], ["Damage", "+%d" % int(it.damage)], ["Extra reach", "%.2f m" % float(it.reach)],
+				["Time between blows", "%.2f s" % float(it.swing)], ["Way of fighting", str(Combat.family(it).text)]]
+		"gun":
+			var out := [["Kind", "Firearm"], ["Damage", ("%d x %d" % [int(it.pellets), int(it.damage)]) if it.has("pellets") else str(int(it.damage))],
+				["Range", "%d m" % int(it.range)], ["Time to load", "%.1f s" % float(it.reload)]]
+			if it.has("head"):
+				out.append(["Head shot", "x%.1f" % float(it.head)])
+			if int(it.get("barrels", 1)) > 1:
+				out.append(["Shots before loading", str(int(it.barrels))])
+			return out
+		"thrown":
+			var out := [["Kind", "Thrown"], ["Damage", str(int(it.damage))], ["Range", "%d m" % int(it.range)], ["In a bundle", str(int(it.get("pack", 1)))]]
+			if it.has("blast"):
+				out.append(["Blast", "%d m" % int(it.blast)])
+			return out
+		"ammo":
+			return [["Kind", "For guns"], ["Shots in a bundle", str(int(it.get("pack", 1)))]]
+	return []
+
+
+# ---------------------------------------------------------------- returns (data/items.json "refunds")
+
+## Coins back for something bought for `paid` at game minute `at`: all of it within full_hours, part_share of it within
+## part_hours, nothing after.
+static func refund(rules: Dictionary, paid: int, at: float, now: float) -> int:
+	var hours := (now - at) / 60.0
+	if hours <= float(rules.full_hours):
+		return paid
+	return int(float(paid) * float(rules.part_share)) if hours <= float(rules.part_hours) else 0
+
+
+static func refund_policy(rules: Dictionary) -> String:
+	return "Returns: unused goods, to the trader who sold them. All your money back within %d hours, %d%% within %d hours. Cargo and ships are not taken back." % [
+		int(rules.full_hours), int(float(rules.part_share) * 100.0), int(rules.part_hours)]
 
 
 ## The job `role` offers here: {"task", "thing", "color", "count", "pay", "done"} or {} if that role has none.

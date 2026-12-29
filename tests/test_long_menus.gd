@@ -1,12 +1,11 @@
 extends "res://tests/test_base.gd"
 ## 2026-12-26, developer: "fix menus with lots of options... they can't scroll and options continue to the bottom".
-## A long list in the talk box keeps the option you are on in sight, whatever stands over it; the wheel and keys 1-9 work;
+## A long list in the talk box keeps the option you are on in sight, whatever stands over it; arrows, clicks and keys work;
 ## no page of the game menu hangs out of the screen.
 
 
 func run() -> void:
 	var box: Node = get_first_node_in_group("dialogue_box")
-	var label: RichTextLabel = box.get_node("Box/Label")
 	var picked := [-1]
 	var many: Array = []
 	for k in 60:
@@ -14,20 +13,23 @@ func run() -> void:
 	box.menu("Line one of what stands on top\nline two\nline three\n\nNews:\n- something\n- something else", many)
 	await wait(20)
 	var screen: Vector2 = root.get_visible_rect().size
+	var view: ScrollContainer = box._scroll
 	check(box.get_global_rect().end.y <= screen.y and box.get_global_rect().position.y >= 0.0, "the box stays on the screen (%s of %s)" % [box.get_global_rect(), screen])
-	check(label.get_content_height() > label.size.y, "60 options don't fit (%d of %d)" % [label.get_content_height(), label.size.y])
+	check(box._page.size.y > view.size.y, "60 options don't fit (%d of %d)" % [box._page.size.y, view.size.y])
 	var hidden: Array = []
 	for k in 60:
 		await wait(4)
-		var y: float = label.get_paragraph_offset(box._head_lines + k) - label.get_v_scroll_bar().value
-		if box._selected != k or y < -2.0 or y > label.size.y - 20.0:
+		var row: Control = box._list.get_child(k)
+		if box._selected != k or not view.get_global_rect().grow(2.0).encloses(row.get_global_rect()):
 			hidden.append(k + 1)
 		if k < 59:
 			var e := InputEventAction.new()
-			e.action = "weapon_next" if k % 2 else "ui_down"  # (the mouse wheel, or an arrow)
+			e.action = "weapon_next" if k % 2 else "ui_down"
 			e.pressed = true
 			box._unhandled_input(e)
 	check(hidden.is_empty(), "every option you come to is in sight (not: %s)" % str(hidden))
+	(box._list.get_child(11) as Button).pressed.emit()
+	check(picked[0] == 11, "a click picks that one")
 	var seven := InputEventAction.new()
 	seven.action = "choice_7"
 	seven.pressed = true
@@ -37,7 +39,7 @@ func run() -> void:
 
 	var pause: Node = root.get_node("Pause")
 	pause.open()
-	for page: String in ["journal", "bag", "character", "fame", "prices", "combat", "system", "settings"]:
+	for page: String in ["journal", "bag", "character", "reputation", "prices", "combat", "system", "settings"]:
 		pause._page(page)
 		await wait(6)
 		var out: Array = []

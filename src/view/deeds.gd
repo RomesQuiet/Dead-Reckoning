@@ -4,6 +4,7 @@ extends RefCounted
 ## the person on the deed (src/view/npcs/character.gd _deed_tick() finishes it). By menu (Say something > Ask them to
 ## do something) or in your own words to the AI (dialogue_box.say: label "asks_deed").
 
+const Deal := preload("res://src/view/deal.gd")
 const Persuasion := preload("res://src/sim/persuasion.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Talk := preload("res://src/view/talk.gd")
@@ -582,12 +583,17 @@ static func _target_menu(box: Node, npc: Node, deed: String) -> void:
 static func _offer_menu(box: Node, npc: Node, deed: String, target: Node) -> void:
 	var player := npc.get_tree().get_first_node_in_group("player")
 	var have := int(player.coins)
+	var what := [[Talk._t("Asked of"), str(npc.display_name)], [Talk._t("To do"), str(NAMES[deed])]]
+	if target != null:
+		what.append([Talk._t("About"), str(target.display_name)])
 	var choices: Array = [{"text": "Nothing. Do it for me.", "call": _decide.bind(box, npc, deed, target, 0.0, {})}]
 	for amount: int in [100, 1000, 10000, 100000]:
 		if amount < have:
-			choices.append({"text": "%d coins." % amount, "call": _decide.bind(box, npc, deed, target, float(amount), {})})
+			choices.append({"text": "%d coins." % amount, "call": _decide.bind(box, npc, deed, target, float(amount), {}), "confirm": Talk._t("Offer it"),
+				"item": Deal.box(npc, Talk._t("Your offer"), -amount, what, Talk._t("Paid only if they agree."))})
 	if have > 0:
-		choices.append({"text": "Everything I have (%d coins)." % have, "call": _decide.bind(box, npc, deed, target, float(have), {})})
+		choices.append({"text": "Everything I have (%d coins)." % have, "call": _decide.bind(box, npc, deed, target, float(have), {}), "confirm": Talk._t("Offer it"),
+			"item": Deal.box(npc, Talk._t("Your offer"), -have, what, Talk._t("Paid only if they agree."))})
 	box.menu(Talk._t("What's in it for me?"), choices, npc)
 
 
@@ -604,7 +610,8 @@ static func _told(box: Node, npc: Node, r: Dictionary) -> void:
 	var player := npc.get_tree().get_first_node_in_group("player")
 	var choices: Array = []
 	if int(b.price) > 0 and player.coins >= int(b.price):
-		choices.append({"text": Talk._t("Pay %d coins.") % int(b.price), "call": _decide.bind(box, npc, b.deed, b.target, float(b.price), b.with)})
+		choices.append({"text": Talk._t("Pay %d coins.") % int(b.price), "call": _decide.bind(box, npc, b.deed, b.target, float(b.price), b.with), "confirm": Talk._t("Pay"),
+			"item": Deal.box(npc, Talk._t("Their price"), -int(b.price), [[Talk._t("Asked of"), str(npc.display_name)], [Talk._t("To do"), str(NAMES.get(b.deed, b.deed))]])})
 	for way: String in Persuasion.WAYS:
 		if int(swayed(npc).used.get(way, -99)) != _day(npc):
 			choices.append({"text": WAY_NAMES[way], "call": func() -> void: _told(box, npc, sway(npc, way))})

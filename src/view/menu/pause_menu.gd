@@ -324,13 +324,13 @@ func _bag(body: Control) -> void:
 		name_label.theme_type_variation = "Heading"
 		words.add_child(name_label)
 		_line(words, "x%d" % p.bag[id], true)
+		for row: Array in preload("res://src/sim/trade.gd").specs(Errands.items, id):
+			_line(c, "%s: %s" % [tr(row[0]), tr(row[1])], true)
 		if it.get("kind") in ["food", "medicine"]:
 			MenuUI.button(c, tr("Use  (+%d HP)") % int(it.heal), func() -> void:
 				Errands.use_item(id)
 				_page("bag")).name = "Use_" + id
 		elif it.get("kind") in ["weapon", "gun", "thrown"]:
-			if it.kind == "weapon":
-				_line(words, tr(str(Combat.family(it).text)), true)
 			MenuUI.button(c, tr("In your hand") if p.weapon == id else tr("Hold  (damage %d)") % int(it.damage), func() -> void:
 				p.select_weapon(id)
 				_page("bag")).name = "Hold_" + id

@@ -8,6 +8,7 @@ extends RefCounted
 ## Static: called from Errands (src/view/errands.gd) with the nodes it needs. Info rule: a board posts only what its
 ## island knows (posters = gen.board_posters); hunters come only where your bounty is known (gen.known_at).
 
+const Deal := preload("res://src/view/deal.gd")
 const Happenings := preload("res://src/view/happenings.gd")
 const Asks := preload("res://src/sim/asks.gd")
 const Sfx := preload("res://src/view/sfx.gd")
@@ -146,11 +147,14 @@ static func board_choices(errands: Node, island: String) -> Array:
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
 		if a.get("board") == island and a.state in ["done", "collected"]:
-			out.append({"text": errands.tr("Claim the reward: %s (%d coins)") % [a.target_name, int(a.pay)], "call": claim.bind(errands, g)})
+			out.append({"text": errands.tr("Claim the reward: %s (%d coins)") % [a.target_name, int(a.pay)], "call": claim.bind(errands, g), "confirm": errands.tr("Claim it"),
+				"item": Deal.box(errands, errands.tr("Reward"), int(a.pay), [[errands.tr("For"), str(a.target_name)]])})
 	for job: Dictionary in board_jobs(errands, island):
-		out.append({"text": "%s  [%s]" % [errands.tr(job.text), errands.terms_text(job)], "call": take_job.bind(errands, job)})
+		out.append({"text": "%s  [%s]" % [errands.tr(job.text), errands.terms_text(job)], "call": take_job.bind(errands, job), "confirm": errands.tr("Take the job"),
+			"item": Deal.box(errands, errands.tr("A job off the board"), 0, [[errands.tr("Task"), errands.tr(job.text)], [errands.tr("Pay when done"), errands.tr("%d coins") % int(job.get("pay", 0))], [errands.tr("Terms"), errands.terms_text(job.merged({"pay": 0}, true))]])})
 	if p.coins >= MAP_PRICE:
-		out.append({"text": errands.tr("Buy a treasure rumour (%d coins).") % MAP_PRICE, "call": buy_map.bind(errands, island)})
+		out.append({"text": errands.tr("Buy a treasure rumour (%d coins).") % MAP_PRICE, "call": buy_map.bind(errands, island), "confirm": errands.tr("Buy it"),
+			"item": Deal.box(errands, errands.tr("Treasure rumour"), -MAP_PRICE, [[errands.tr("You get"), errands.tr("a map with a clue")]], errands.tr("No returns on rumours."))})
 	return out
 
 
@@ -604,7 +608,7 @@ static func chain_for(errands: Node, npc: Node) -> Dictionary:
 
 static func offer_chain(errands: Node, npc: Node, chain: Dictionary) -> void:
 	errands._box().menu("%s:  %s" % [npc.display_name, _named(errands, chain.offer)] + "\n" + errands.tr("%s: a quest in %d parts. Reward: %d coins.") % [_named(errands, chain.title), chain.steps.size(), int(chain.reward)], [
-		{"text": "I'll do it.", "call": func() -> void:
+		{"text": "I'll do it.", "confirm": errands.tr("Take the quest"), "item": Deal.box(errands, _named(errands, chain.title), 0, [[errands.tr("Parts"), str(chain.steps.size())], [errands.tr("Reward when done"), errands.tr("%d coins") % int(chain.reward)]]), "call": func() -> void:
 			errands._box().close()
 			start_chain(errands, chain)},
 		{"text": "Not now.", "call": errands._box().close}], npc)

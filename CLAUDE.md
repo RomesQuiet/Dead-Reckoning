@@ -527,3 +527,11 @@ These .md files are the project's memory across sessions and devices. At the end
 - **"How often to look" timers** count real time: `_wait -= delta / maxf(Engine.time_scale, 1.0)`; in game time they all fired every frame at speed. Timers that are part of play (reloads, blows) keep plain `delta`.
 - `population.FollowSoon` works through the last moves on the spot when no crowd tick took them: don't call it while the tick rests. Off-screen piracy (`rob_passing`) runs in `_live_market`, at any speed.
 - Measure with real weather: `World.wind_locked` makes ships plan routes at once (a freeze only tests have) and hides others. Pirates boarding you ends the fast-forward (you leave the helm): not a bug.
+
+## Boxes and balloons (0.25.0-alpha, 2026-12-29)
+- **Words over heads** are drawn flat by `src/view/overhead.gd` (child of HUD): Label3D / head_tag stay as holders (`Overhead.hold(label)`, groups `overhead`, `overhead_tag`; no camera draws them). Near covers far, crossing plates move up, speech is a balloon with a tail, hidden only behind walls. A new floating text on a person or ship must call `hold`.
+- **Talk box** = clickable buttons (no numbers shown; keys 1-9 still work): `box._list`, `box._tabs`, spec box `box._detail`.
+- **Developer's rule: every deal (money given or got, recruiting) needs a box.** A new such choice carries `"item": Deal.box(...)` + `"confirm"` (`src/view/deal.gd`); click shows the box, its button does it. Coins that move by themselves are reported by `coin_box.gd`.
+- **Returns:** `data/items.json` "refunds", `Trade.refund`, `player.receipts`, `errands._returns_menu`. Cargo, ships, houses: none.
+- Tests: test_shop, test_overhead, test_long_menus. Pictures: `tests/probe_deals.gd`.
+- **The interaction panel (developer: "eliminate those speeches"):** no ready-made small talk as buttons. `dialogue_box`: typing box always (no AI needed for plain requests); buttons = deals, business, story, and `generic` choices only with `history` (or `work` + they know you). A new everyday choice: mark it `generic`. You speak -> the panel steps aside (`_step_aside`), they answer over their head, it comes back. `talk_choices` "all" exists only for old tests. The guide must teach what can be typed. Test: test_talk_choices.

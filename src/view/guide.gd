@@ -70,7 +70,7 @@ func now() -> Dictionary:
 	if p.guide.get("over", false):
 		return {}
 	if not m.met():
-		return {"title": tr("Find your feet"), "text": _keys(tr("{move_forward} {move_left} {move_back} {move_right} walk, hold {sprint} to run, {jump} jumps. Somebody saw you wash ashore: walk over (the mark shows where) and press {type_message} to talk.")), "share": -1.0}
+		return {"title": tr("Find your feet"), "text": _keys(tr("{move_forward} {move_left} {move_back} {move_right} walk, hold {sprint} to run, {jump} jumps. Somebody saw you wash ashore: walk over (the mark shows where) and press {type_message} to talk: type whatever you like.")), "share": -1.0}
 	if in_town(p):
 		var at := town_step(p)
 		var t: Dictionary = Day.STEPS[at]

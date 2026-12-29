@@ -21,6 +21,8 @@ var _menu_open := false
 
 
 func _ready() -> void:
+	var deals: Control = preload("res://src/view/coin_box.gd").new()
+	get_parent().add_child.call_deferred(deals)
 	theme_type_variation = "HudPanel"  # (src/view/ui_theme.gd) this label is now just the info strip under the banner
 	for c in get_parent().get_children():  # a CanvasLayer doesn't pass the window's theme down: give it to each panel
 		if c is Control:
@@ -41,6 +43,9 @@ func _ready() -> void:
 	frame.theme = get_tree().root.theme
 	get_parent().add_child.call_deferred(frame)
 	get_parent().move_child.call_deferred(frame, 1)  # above the water tint, under every panel
+	var overhead: Control = preload("res://src/view/overhead.gd").new()  # (names and words over heads)
+	get_parent().add_child.call_deferred(overhead)
+	get_parent().move_child.call_deferred(overhead, 2)  # over the marks and bars: nothing crosses the letters
 	add_to_group("hud")
 	_flash = ColorRect.new()  # screen-wide tint when you're hurt
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -66,6 +71,7 @@ func _ready() -> void:
 	popup = Label.new()  # fame and great news: upper middle, a few seconds, never pauses
 	popup.theme_type_variation = "HudPanel"
 	popup.theme = get_tree().root.theme
+	popup.add_theme_stylebox_override("normal", preload("res://src/view/ui_theme.gd").slim(0.95, Vector2(30, 18)))  # (a box, not a veil)
 	popup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	popup.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	popup.custom_minimum_size = Vector2(620, 0)

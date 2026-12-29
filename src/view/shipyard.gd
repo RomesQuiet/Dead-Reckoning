@@ -70,6 +70,7 @@ func _ready() -> void:
 	_label.position = Vector3(0, 3.0, 0)
 	_label.visibility_range_end = 60.0
 	sign.add_child(_label)
+	preload("res://src/view/overhead.gd").hold(_label)
 
 
 func _process(delta: float) -> void:

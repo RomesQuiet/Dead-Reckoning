@@ -130,6 +130,7 @@ var power := 1.0  ## ADR-005: one scale with you and every crew (an ordinary per
 const Order := preload("res://src/sim/order.gd")
 const Combat := preload("res://src/sim/combat.gd")
 const HeadTag := preload("res://src/view/head_tag.gd")
+const Overhead := preload("res://src/view/overhead.gd")
 const Progression := preload("res://src/sim/progression.gd")
 const Weapons := preload("res://src/view/weapons.gd")
 const Fighter := preload("res://src/view/npcs/fighter.gd")
@@ -197,6 +198,7 @@ func _ready() -> void:
 		ensure_model()
 	_label.fixed_size = true  # like the bubble: readable, never huge
 	_label.pixel_size = 0.0006
+	Overhead.hold(_label)
 	_refresh_name()
 	_update_label()
 
@@ -1179,7 +1181,7 @@ func notice(seconds: float = 6.0) -> void:
 		return
 	var tag := get_node_or_null("Tag")
 	if tag == null:
-		tag = HeadTag.on(self, 60.0, 32, 30.0)
+		tag = HeadTag.on(self, 60.0)
 		tag.position = _label.position
 	tag.show_for(seconds)
 

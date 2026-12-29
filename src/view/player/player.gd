@@ -132,6 +132,7 @@ var god := false  ## cheat: nothing hurts you
 var reputation: Dictionary = {}  ## {faction id: -inf..inf} what each faction knows of you (src/sim/factions.gd)
 var member_of: Array = []  ## factions you've joined
 var bag: Dictionary = {}  ## {item id: count} what you carry (data/items.json; I opens it)
+var receipts: Array = []  ## what you bought lately: {id, n, paid, at, from, xp} (returns: errands._returns_menu; "back" = returned)
 var weapon := ""  ## the item in your hand ("" = fists), picked with the number keys
 var reload_left := 0.0  ## a flintlock takes a while to load again
 var _held_look := ""
@@ -1779,7 +1780,7 @@ func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true), "stores": stores,
-		"weapon": weapon, "bag": bag.duplicate(), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
+		"weapon": weapon, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
@@ -1866,6 +1867,12 @@ func load_state(data: Dictionary) -> void:
 			if f is String:
 				reputation[f] = Save.number(saved_rep[f], 0.0)
 	bag = Save.counts(data.get("bag"))
+	receipts = []
+	if data.get("receipts") is Array:  # (trust boundary: a save file)
+		for r: Variant in data.receipts:
+			if r is Dictionary and r.get("id") is String and r.get("from") is String:
+				receipts.append({"id": r.id, "from": r.from, "n": maxi(int(Save.number(r.get("n"), 1.0)), 1),
+					"paid": maxi(int(Save.number(r.get("paid"), 0.0)), 0), "at": Save.number(r.get("at"), 0.0), "back": bool(r.get("back", false))})
 	var learned: Array = Combat.clean(data.get("mastery"), data.get("perks"))
 	fight.xp = learned[0]
 	fight.perks = learned[1]

@@ -31,7 +31,6 @@ var _cls: Dictionary = {}
 var _engaged := false
 var _still := false
 var _fire_left := 2.0
-var _label: Label3D
 var _hit_r := 8.0
 var _beaten := false
 var _you_shot := false
@@ -71,7 +70,6 @@ func _ready() -> void:
 	body.add_child(shape)
 	ShipModel.fit(shape, self)
 	_tag = HeadTag.on(self, 400.0)
-	_label = _tag.label
 	_place(true)
 
 

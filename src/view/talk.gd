@@ -2,6 +2,7 @@ extends RefCounted
 ## Gives the line pool (data/lines.json + src/sim/chatter.gd) what it needs from the world, and the things you can
 ## always ask or say to anyone ("Ask about something." / "Say something to them.").
 
+const Deal := preload("res://src/view/deal.gd")
 const Customs := preload("res://src/sim/customs.gd")
 const Chatter := preload("res://src/sim/chatter.gd")
 const Data := preload("res://src/sim/data.gd")
@@ -153,13 +154,15 @@ static func say_menu(box: Node, npc: Node) -> void:
 	var errands := _node(npc, "Errands")
 	var food: String = Trade.any_food(errands.items, npc.get_tree().get_first_node_in_group("player").bag)
 	if food != "":
-		choices.append({"text": "Give them food.", "call": _gift.bind(box, npc, food)})
+		choices.append({"text": "Give them food.", "call": _gift.bind(box, npc, food), "confirm": _t("Give it"),
+			"item": Deal.box(npc, _t("A present"), 0, [[_t("You give"), _t(str(errands.items.items[food].name))], [_t("To"), str(npc.display_name)]], _t("Gifts are not given back."))})
 	var w := ways(npc)
 	if not w.is_empty() and w.island in npc.get_tree().get_first_node_in_group("player").ways_known:
 		choices.push_front({"text": _t("Greet them their way: \"%s.\"") % w.greet, "call": func() -> void: _answer(box, npc, greeted(npc, 1))})
 	choices.append({"text": "Tell them a joke.", "call": _joke.bind(box, npc)})
 	if npc.get_tree().get_first_node_in_group("player").coins >= 50:
-		choices.append({"text": "Give them 50 coins.", "call": _act.bind(box, npc, "gives", "50")})
+		choices.append({"text": "Give them 50 coins.", "call": _act.bind(box, npc, "gives", "50"), "confirm": _t("Give it"),
+			"item": Deal.box(npc, _t("A present"), -50, [[_t("To"), str(npc.display_name)]], _t("Gifts are not given back."))})
 	choices.append({"text": "Ask them to do something.", "call": load("res://src/view/deeds.gd").menu.bind(box, npc)})  # (load: deeds.gd preloads this file)
 	choices.append({"text": "Never mind.", "call": box.close})
 	box.menu("", choices, npc)

@@ -198,6 +198,17 @@ static func make() -> Theme:
 	t.set_color("font_focus_color", "Button", BRASS_LIGHT)
 	t.set_color("font_pressed_color", "Button", Color.WHITE)
 	t.set_color("font_disabled_color", "Button", Color(DIM, 0.55))
+	# A line you click in the talk box and at a trader's (2026-12-29: no more numbers); "RowOn" = the one chosen.
+	for row: String in ["Row", "RowOn"]:
+		t.set_type_variation(row, "Button")
+		t.set_font_size("font_size", row, 22)
+		for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+			var lit: bool = row == "RowOn" or state in ["hover", "pressed"]
+			var face := _box(Color("#4a161c") if lit else Color(LEATHER, 0.55), BRASS_LIGHT if lit else Color(BRASS, 0.45), 1, 2, 5)
+			face.content_margin_left = 14
+			face.content_margin_right = 14
+			t.set_stylebox(state, row, face)
+		t.set_color("font_color", row, BRASS_LIGHT if row == "RowOn" else TEXT)
 	t.set_type_variation("Plate", "Button")
 	t.set_font("font", "Plate", title_font)
 	t.set_font_size("font_size", "Plate", 27)

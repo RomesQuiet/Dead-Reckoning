@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
-## The "Talk choices" setting: few (only what fits now; the rest you say in your own words), all, or off (you only type).
+## The interaction panel: always a typing box; buttons only for business and for what your history with them suggests.
+## ("all", the old full list, is kept for the other tests.)
 ## Whatever you type can match any choice, shown or hidden (src/sim/npc_talk.gd with_choices). The real AI part is
 ## in test_ai_talk.gd; here the AI is faked as "starting" so the box lets you type.
 
@@ -27,13 +28,26 @@ func run() -> void:
 		settings.values.talk_choices = mode
 		box.open(who)
 		counts[mode] = box._choices.size()
-		if mode == "off":
-			check(box._text_box.visible and box._choices.is_empty(), "off: no list, you type straight away")
+		if mode == "few":
+			check(box._text_box.visible, "the typing box is there from the start")
+			check(not box._choices.any(func(c: Dictionary) -> bool: return c.text == "Got any work for me?" or c.get("opens", false)), "a stranger: no ready-made asks")
 		check(box._all_choices.any(func(c: Dictionary) -> bool: return c.text == "Got any work for me?"), "%s: asking for work is still possible (typed)" % mode)
 		box.close()
 	check(counts.few < counts.all, "few shows fewer choices than all (%d vs %d): the always-there asks are left to your own words" % [counts.few, counts.all])
 	llm.status = "off"
-	settings.values.talk_choices = "off"
+	settings.values.talk_choices = "few"
+	who.memory.remember("helped_me", "player", 25.0)
 	box.open(who)
-	check(box._choices.size() == counts.all, "with the AI off you can't type, so every choice shows anyway")
+	check(box._choices.any(func(c: Dictionary) -> bool: return c.text == "Got any work for me?"), "after you helped them, work is suggested")
+	check(box._text_box.visible, "with the AI off you can still type (plain requests need none)")
+	box.say("any work for me?")
+	await wait(5)
+	check(box.is_open() and box.modulate.a == 0.0 or box.modulate.a == 1.0, "typed: they answer")
+	if not box.is_open():
+		box.open(who)
+	box.say("qwerty zzz")
+	await wait(2)
+	check(box.is_open() and box.modulate.a == 0.0, "you speak: the panel steps aside while they answer")
+	await create_timer(8.0, true, false, true).timeout
+	check(box.is_open() and box.modulate.a > 0.9 and box._text_box.visible, "and comes back, to click or type again")
 	box.close()
