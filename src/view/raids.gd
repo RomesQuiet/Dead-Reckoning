@@ -210,6 +210,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 			npc.position = Vector3(seat.x, (gen.terrain.terrain.height(seat.x, seat.y) if gen.terrain else y) + 0.3, seat.y)
 		gen.add_child(npc)
 		npc.faction = ""
+		gen.lend(npc, int(e.id), 120.0)
 		npc.task = task if task in ["raid", "dig", "hunt"] else ""
 		if npc.task == "":
 			npc.doing = "stroll"  # (nothing presses: pastime.gd)
@@ -225,6 +226,8 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		chest = _chest(Vector3(spot.x, y, spot.y + 1.6), key)
 	if task == "dig" and chest:
 		var hid := _hide_purse(e)
+		if hid <= 0:  # (nothing to hide: then it is an old hoard they have got wind of)
+			hid = int(gen.order.RaiseSunk(400.0 + posmod(hash([key, "gold"]), 20) * 100.0))
 		chest.set_meta("coins", hid)
 	if task == "raid":
 		load("res://src/view/happenings.gd").tell("pirates", Vector3(spot.x, y, spot.y), str(e.name), false, bodies)
@@ -339,7 +342,7 @@ func take(chest: Node3D) -> void:
 	if parties.has(key) and _up(parties[key].bodies).any(func(n: Node3D) -> bool: return n.global_position.distance_to(chest.global_position) < 20.0):
 		SaveGame.say("The diggers aren't going to let you have that.")
 		return
-	var coins := int(chest.get_meta("coins", 400 + posmod(hash([key, "gold"]), 40) * 100))
+	var coins := int(chest.get_meta("coins", 0))
 	player.coins += coins
 	player.dug.append(key)
 	SaveGame.say("The pirates' treasure: %d coins." % coins)

@@ -183,7 +183,7 @@ func _offer_job(npc: Node) -> void:
 	if npc.has_meta("job_minutes") and now - float(npc.get_meta("job_minutes")) < float(jobs.again_minutes):
 		_say(npc, jobs.again)
 		return
-	var j := Trade.job(jobs, npc.role, _region(npc), npc.traits)
+	var j := Trade.job(jobs, npc.role, _region(npc), npc.traits, npc.coins)
 	if j.is_empty():
 		_say(npc, jobs.no_work)
 		return
@@ -1085,40 +1085,41 @@ static func _money(x: float) -> String:
 	return s + out
 
 
-## E at a notice board: every wanted poster this island knows (you too, if they know your bounty) and the news.
-func notices(island_name: String) -> void:
+## E at a notice board, on three pages: the jobs (one line each, the rest in the box beside), who is wanted, what is new.
+func notices(island_name: String, page := "jobs") -> void:
 	_player().guide.board = true  # (the guide: you know the board now)
 	var gen := _gen()
 	var lines: Array = []
-	var f := law_of(island_name)
-	var mine := int(gen.known_at(island_name).bounty.get(f, 0.0)) if f != "" else 0
-	if mine > 0:
-		var face := tr(WANTED_FACE)
-		if "nickname" in gen.known_at(island_name).members:  # ADR-007: only once word of the name got here
-			face = "%s, %s" % [_player().title(), face]
-		lines.append("%s: %s — %s %s" % [tr("WANTED"), face, _money(mine), tr("coins")])
-	for c: Dictionary in gen.board_posters(island_name).slice(0, 3):  # (the first ones: the rest only filled the page)
-		lines.append("%s — %s, %s (%s): %s %s" % [c.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier)), _money(float(c.bounty)), tr("coins")])
-	var r := _region_named(island_name)
-	var news: Array = []
-	for n: Dictionary in r.get("news", []):
-		if n.get("kind", "") in ["battle", "order", "war"]:
-			news.append(n.text)
-	if not news.is_empty():
-		lines.append("")
-		lines.append(tr("News:"))
-		for t: String in news.slice(maxi(news.size() - 4, 0)):
-			lines.append("• " + t)
-	if lines.is_empty():
-		lines.append(tr("Nothing posted."))
-	var life: Node = gen.get_node_or_null("NoticeLife")
 	var choices: Array = QuestWorld.board_choices(self, island_name)  # (fills an empty board first)
-	if life:
-		var who: Array = life.status(island_name)
-		if not who.is_empty():
-			lines.append("")
-			lines.append_array(who)
-	_box().menu(tr("Notices of %s") % island_name + "\n" + "\n".join(lines), choices + [{"text": "Close", "call": _box().close}])
+	match page:
+		"jobs":
+			choices = choices.filter(func(c: Dictionary) -> bool: return c.get("kind", "") != "wanted")
+			var life: Node = gen.get_node_or_null("NoticeLife")
+			if life:
+				lines.append_array(life.status(island_name).slice(-3))
+			if not choices.any(func(c: Dictionary) -> bool: return c.has("kind") and c.kind != "map"):
+				lines.append(tr("Every job is taken. New ones go up all the time."))
+		"wanted":
+			choices = choices.filter(func(c: Dictionary) -> bool: return c.get("kind", "") == "wanted")
+			var f := law_of(island_name)
+			var mine := int(gen.known_at(island_name).bounty.get(f, 0.0)) if f != "" else 0
+			if mine > 0:
+				var face := tr(WANTED_FACE)
+				if "nickname" in gen.known_at(island_name).members:  # ADR-007: only once word of the name got here
+					face = "%s, %s" % [_player().title(), face]
+				lines.append("%s: %s — %s %s" % [tr("WANTED"), face, _money(mine), tr("coins")])
+			for c: Dictionary in gen.board_posters(island_name).slice(0, 6):
+				lines.append("%s — %s %s (%s): %s %s" % [c.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier)), _money(float(c.bounty)), tr("coins")])
+			if lines.is_empty():
+				lines.append(tr("Nobody is wanted here."))
+		"news":
+			choices = []
+			for n: Dictionary in _region_named(island_name).get("news", []).slice(-6):
+				lines.append("• " + str(n.text))
+			if lines.is_empty():
+				lines.append(tr("Nothing new."))
+	var tabs: Array = [["jobs", "Jobs"], ["wanted", "Wanted"], ["news", "News"]].map(func(t: Array) -> Dictionary: return {"text": t[1], "call": notices.bind(island_name, t[0]), "tab": true, "on": t[0] == page, "id": "tab_" + t[0]})
+	_box().menu("\n".join(lines), tabs + choices + [{"text": "Close", "call": _box().close}], null, tr("Notices of %s") % island_name)
 
 
 ## E at a shipyard's sign: what it is building and for whom, what it is short of, your boat, a new ship to order.
@@ -1332,6 +1333,7 @@ func ship_screen() -> void:
 	screen.cancelled.connect(close)
 	screen.done.connect(func(look: Dictionary) -> void:
 		p.coins -= screen.cost()
+		Books.give(_region_named(_gen().island_near(p.global_position)), float(screen.cost()))
 		p.ship_look = look
 		p.refit_boat()
 		p.gain_xp("trade")
@@ -1423,6 +1425,7 @@ func _sea_terms(ship: Node3D) -> Array:
 				if p.coins >= int(t[1]):
 					out.append({"text": tr("I'll pay what is on my head. (%d coins)") % int(t[1]), "confirm": tr("Pay it"), "item": Deal.box(self, tr("Pay your bounty"), -int(t[1])), "call": func() -> void:
 						p.coins -= int(t[1])
+						_gen().order.Bank(float(t[1]))
 						p.bounty["navy"] = maxf(float(p.bounty.get("navy", 0.0)) - float(t[1]), 0.0)
 						p.add_deed("navy", 0.0, -float(t[1]), "")
 						_sea_settled(ship, tr("\"Paid in full. Carry on, captain.\""))})

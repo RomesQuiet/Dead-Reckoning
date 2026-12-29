@@ -358,12 +358,18 @@ func make_deck(s: Node3D) -> Node3D:
 
 
 ## Someone with no home port: a sailor who signed on for the voyage.
-func hand(k: int, at: Vector3) -> Node3D:
+func hand(k: int, at: Vector3, ship: Node3D = null) -> Node3D:
 	var npc: Node3D = CHARACTER.instantiate()
 	npc.name = "Deckhand_%d" % k
 	npc.stats = _deckhand(k, at)
 	_world().add_child(npc, true)
 	npc.global_position = at
+	var gen := _gen()
+	if gen and gen.has_method("lend"):  # (their pay, out of the purse that ship lives from)
+		var whose: Variant = ship.crew_home() if ship and ship.has_method("crew_home") else ""
+		if ship and ship.is_in_group("order_ship"):
+			whose = "navy" if ship.entry.kind == "marine" else int(ship.entry.id)
+		gen.lend(npc, whose, 300.0 + k * 100.0)
 	return npc
 
 
@@ -428,7 +434,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		elif not rows.is_empty():
 			npc = gen._spawn(rows.pop_front(), at)
 		if npc == null:  # nobody left at home (or no population): an outsider signed on for the voyage
-			npc = hand(k, at)
+			npc = hand(k, at, s)
 		npc.set_meta("deckhand", true)
 		npc.remove_meta("yielded")
 		if mine:

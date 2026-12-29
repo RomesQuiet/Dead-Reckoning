@@ -149,7 +149,7 @@ func _join_one(ship: Node3D) -> void:
 		if not gen._bg.has(row):  # not someone already walking about ashore
 			npc = gen._spawn(row, _spot(ship, POSTS[k]).origin)
 	if npc == null:
-		npc = Naval.hand(k, ship.global_position)  # an outsider signed on for the voyage
+		npc = Naval.hand(k, ship.global_position, ship)  # an outsider signed on for the voyage
 	npc.set_meta("on_ship", true)
 	npc.set_physics_process(false)  # the ship carries them
 	if ship.is_in_group("order_ship"):

@@ -87,6 +87,7 @@ var wrongs := {}  ## {island name: [what was done there, by whom, when]} (src/vi
 const TradePosts := preload("res://src/view/trade_posts.gd")
 const Notices := preload("res://src/sim/notices.gd")
 const Books := preload("res://src/sim/books.gd")
+const Times := preload("res://src/sim/times.gd")
 var shops := {}  ## {trader id: what they have on them, on their bench and in their store} (src/sim/shop.gd; saved)
 var notices := {}  ## {island name: [notices on its boards]} (src/sim/notices.gd; saved)
 var _wounds := {}  ## {house name: what the guns have done to it so far}
@@ -1637,6 +1638,46 @@ func take_dues() -> void:
 				Books.give(r, dues[r.name])
 
 
+## Bodies that stand for a crew or a unit (a landing party, a squad, hands on a deck) are no people of the books: what is in their
+## pockets is lent out of the purse they live from, and goes back into it with them. whose: a crew's id, "navy", or an island's name.
+func lend(npc: Node3D, whose: Variant, coins: float) -> void:
+	npc.coins = 0.0
+	if order == null:
+		return
+	npc.set_meta("purse_of", whose)
+	if whose is int:
+		npc.coins = order.CrewPays(whose, coins)
+	elif whose == "navy":
+		npc.coins = order.Spend(coins)
+	else:
+		npc.coins = float(Books.take(_regions_by_name().get(whose, {}), coins))
+
+
+func hand_back(npc: Node3D) -> void:
+	if order == null or not npc.has_meta("purse_of"):
+		return
+	_give_to(npc.get_meta("purse_of"), npc.coins)
+	npc.coins = 0.0
+	npc.remove_meta("purse_of")
+
+
+func _give_to(whose: Variant, coins: float) -> void:
+	if coins <= 0.0:
+		return
+	if (whose is int or whose is float) and not order.CrewInfo(int(whose)).is_empty():
+		order.GivePurse(int(whose), coins, "", 0.0)
+	elif whose is String and whose == "navy":
+		order.Bank(coins)
+	elif whose is String and _regions_by_name().has(whose):
+		Books.give(_regions_by_name()[whose], coins)
+	else:
+		order.Sink(coins)  # (that crew is no more)
+
+
+func _lent() -> Array:
+	return get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.has_meta("purse_of") and not n in _people)
+
+
 ## Every coin there is, wherever it lies (tests: it never changes, ADR-021).
 func all_coins() -> float:
 	finish_live()
@@ -1654,6 +1695,21 @@ func all_coins() -> float:
 		for n: Dictionary in notices[isl]:
 			if n.state in ["open", "taken"] and n.kind != "wanted":
 				sum += float(n.sum) if n.kind == "lost" else float(n.pay)
+	for n: Node in _lent():
+		sum += n.coins
+	var chests := {}
+	for c: Node in get_tree().get_nodes_in_group("interactable"):
+		if c.get_meta("kind", "") == "treasure" and not c.is_queued_for_deletion():
+			chests[c.get_meta("party", "")] = float(c.get_meta("coins", 0))
+	var me_ := get_tree().get_first_node_in_group("player")
+	if me_:
+		for m: Dictionary in me_.maps:
+			chests[m.key] = float(m.get("coins", 0))
+		for a: Dictionary in me_.asks.values():
+			if a.kind == "debt":
+				sum += float(a.get("held", 0))
+	for k: String in chests:
+		sum += chests[k]
 	var me := get_tree().get_first_node_in_group("player")
 	return sum + (float(me.coins) if me else 0.0)
 
@@ -1788,6 +1844,21 @@ func region_of(npc: Node) -> Dictionary:
 	return {}
 
 
+var _times := {}  ## island name -> [when it was worked out (ms), words]
+
+
+## How things stand on an island, in its people's words (src/sim/times.gd): worked out anew every few seconds at most.
+func times_of(island: String) -> Array:
+	var ms := Time.get_ticks_msec()
+	if not _times.has(island) or ms - int(_times[island][0]) > 8000:
+		var r: Dictionary = _regions_by_name().get(island, {})
+		var prices := {}
+		for g: String in (Errands.goods if r.has("market") else {}):
+			prices[g] = Market.price(r, g)
+		_times[island] = [ms, Times.of(r, prices, Errands.goods, World.clock.minutes)]
+	return _times[island][1]
+
+
 ## What someone tells you: their own day first; otherwise their island's news; traders also pass on
 ## what they've heard from other islands.
 func news_for(npc: Node) -> String:
@@ -1821,7 +1892,8 @@ func _news_delays(here: String) -> Dictionary:
 
 ## What traders have and what hangs on the boards (ADR-020).
 func trade_state() -> Dictionary:
-	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true)}
+	var lent: Array = _lent().map(func(n: Node) -> Array: return [n.get_meta("purse_of"), n.coins])  # (those bodies are made anew: their coins go home)
+	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent}
 
 
 func load_trade(data: Variant) -> void:
@@ -1830,6 +1902,9 @@ func load_trade(data: Variant) -> void:
 		return  # (an older save: the counters as the world began)
 	shops.merge(TradePosts.Shop.clean(data.get("shops"), Errands.items), true)
 	notices = Notices.clean(data.get("notices"))
+	for l: Variant in data.get("lent", []) if data.get("lent") is Array else []:
+		if l is Array and l.size() == 2 and (l[1] is float or l[1] is int):
+			_give_to(l[0], minf(float(l[1]), 100000.0))
 	get_node("NoticeLife")._hour.clear()
 
 

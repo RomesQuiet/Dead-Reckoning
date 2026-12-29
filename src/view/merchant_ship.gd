@@ -203,6 +203,9 @@ func give_up(p: Node3D) -> String:
 	if p._boat:
 		p._boat.cargo[ship.good] = int(p._boat.cargo.get(ship.good, 0)) + take
 	ship.robbed = true
+	var gen_ := get_tree().get_first_node_in_group("world_gen")
+	if gen_:  # (what you have no room for goes over the side)
+		gen_.order.Overboard(0, ship.good, float(ship.amount) - take)
 	ship.amount = 0.0
 	_lost_to_owner()
 	_remembered("cargo")

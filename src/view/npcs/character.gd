@@ -543,7 +543,9 @@ func _think_() -> void:
 func _bear_themselves(hour: float, seen: bool) -> void:
 	if manner == null or _rig == null or knocked_out:
 		return
-	_pace = manner.pace(_rain_here, _slope_up, hour)
+	var gen_ := get_tree().get_first_node_in_group("world_gen")
+	var times: float = preload("res://src/sim/times.gd").weight(gen_.times_of(island)) if gen_ and gen_.has_method("times_of") else 0.0
+	_pace = manner.pace(_rain_here, _slope_up, hour, times)
 	if not seen:
 		return
 	var fighting := action in ["attack_player", "fight_foe", "block"]
@@ -553,7 +555,7 @@ func _bear_themselves(hour: float, seen: bool) -> void:
 	_breath = clampf(_breath + (0.10 if Vector2(velocity.x, velocity.z).length() > 3.0 or fighting else -0.06), 0.0, 1.0)
 	_rig.manner(manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if has_gun() else ("blade" if _blade() != {} else "fists")) if fighting else ""),
 		_breath, get_node("/root/World").wind * (0.0 if _under_roof() else 0.7))
-	var f := manner.face(memory.opinion_of("player") if attention.at == _player() and attention.left > 0.0 else 0.0, danger, fighting, pastime.kind == "chat", hurt)
+	var f := manner.face(memory.opinion_of("player") if attention.at == _player() and attention.left > 0.0 else 0.0, danger, fighting, pastime.kind == "chat", hurt, times)
 	_rig.mood(f[0], f[1], f[2], f[3])
 
 
@@ -2412,6 +2414,13 @@ func _drop_fetch() -> void:
 		fetching.global_position = global_position
 	fetching = null
 	_holding = false
+
+
+func _exit_tree() -> void:
+	if has_meta("purse_of") and is_queued_for_deletion():
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if gen and not gen.is_queued_for_deletion():
+			gen.hand_back(self)
 
 
 ## The body is taken care of: out of the world, and the island hears of the death.

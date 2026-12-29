@@ -245,13 +245,13 @@ namespace Sim
                 double defence = Garrison(byId, regionList, target) + byId["navy"].Strength * 0.05;
                 if (crew.Strength * rng.RandfRange(0.5f, 1.5f) > defence)
                 {
-                    double food = target.Food * 0.1;
-                    double coins = target.Pay(target.Purse * 0.05, 1.0);
+                    double food = Math.Min(target.Food * 0.1, crew.Strength * 100.0);
+                    double coins = target.Pay(Math.Min(target.Purse * 0.05, crew.Strength * Loot), 1.0);
                     target.Food -= food;
                     var lair = regionList.FirstOrDefault(r => r.Id == crew.Home) ?? target;  // where they carry it
                     lair.Food += food;
                     target.Mood = Math.Clamp(target.Mood - 0.1, 0.0, 1.0);
-                    Market.Plunder(target, 0.1, lair);  // C4: they take goods too (prices there jump)
+                    Market.Plunder(target, 0.1, lair, crew.Strength * 5.0);  // C4: they take goods too (prices there jump)
                     crew.Wealth += coins;
                     crew.Strength *= 0.97;
                     AddNews(target, minutes, "raid", $"{Capitalize(crew.Name)} raided {target.Name} and sailed off with food and coin.");
@@ -347,6 +347,7 @@ namespace Sim
             if (coins <= 0.0) return;
             var where = Holdings(all, f.Id).Where(r => r.Population > 0).ToList();
             if (where.Count == 0) where = all.Where(r => r.Id == f.Home && r.Population > 0).ToList();
+            if (where.Sum(r => r.Population) < 300) where = all.Where(r => r.Population >= 300).ToList();  // (a rock with five people on it sells no rum: they spend it in the towns)
             if (where.Count == 0) return;  // (nowhere to spend it: they keep it)
             double people = where.Sum(r => (double)r.Population);
             f.Wealth -= coins;
@@ -366,11 +367,11 @@ namespace Sim
             foreach (var r in all)  // an island the tax man can't reach spends abroad what it has too much of
                 if (folk > 0.0 && r.Population > 0 && r.Wealth > config.Rich && !under.Contains(r))
                 {
-                    double out_ = r.Pay(r.Population * (r.Wealth - config.Rich) * config.RichTax * days, 0.1);
+                    double out_ = r.Pay(r.Population * (r.Wealth - config.Rich) * config.RichTax * 4.0 * days, 0.2);
                     foreach (var o in under) o.Put(out_ * o.Population / folk);
                 }
             Relief(gov, under, gov.Wealth * config.ReliefShare * days, days, minutes, "The World Government");
-            double people = under.Sum(r => (double)r.Population), enough = people * config.Reserve, over = (gov.Wealth - enough) * 0.1 * days;
+            double people = under.Sum(r => (double)r.Population), enough = people * config.Reserve, over = (gov.Wealth - enough) * 0.25 * days;
             if (over <= 0.0 || people <= 0.0) return;
             gov.Wealth -= over;
             foreach (var r in under) r.Put(over * r.Population / people);
@@ -393,6 +394,8 @@ namespace Sim
                 if (r.Wealth < Line * 0.6) AddNews(r, minutes, "relief", $"{who} sent coins to {r.Name}: the island is on its knees.");
             }
         }
+
+        const double Loot = 2000.0;  // coins one raider can carry off (5% of a city's purse was 60 million, 2026-12-29)
 
         static Region RaidTarget(Dictionary<string, Faction> byId, IList<Region> all, List<Region> rIds, string crewId)
         {

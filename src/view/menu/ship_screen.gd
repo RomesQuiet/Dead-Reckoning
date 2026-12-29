@@ -199,6 +199,9 @@ func buy(kind: String) -> bool:
 	if price < 0 or you.coins < price:
 		return false
 	you.coins -= price
+	var errands := get_node("/root/Errands")  # (the yard's people earn it)
+	if errands._gen():
+		errands.Books.give(errands._region_named(errands._gen().island_near(you.global_position)), float(price))
 	you.upgrades[kind] = int(you.upgrades.get(kind, 0)) + 1
 	fitted.emit()
 	_changed()

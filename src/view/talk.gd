@@ -35,7 +35,8 @@ static func context(npc: Node) -> Dictionary:
 	var vars := Dialogue.template_vars("", npc.memory, _node(npc, "World").clock.hour(), "")
 	var sky := npc.get_tree().get_first_node_in_group("world_gen")
 	var node: Node = sky.get_node_or_null("Sky") if sky else null
-	return {"role": npc.role, "traits": npc.traits, "temper": preload("res://src/sim/temper.gd").of(npc.traits), "time": vars.time_of_day, "weather": {"drizzle": "rain", "storm": "rain"}.get(node.weather, node.weather) if node else "clear"}
+	return {"role": npc.role, "traits": npc.traits, "temper": preload("res://src/sim/temper.gd").of(npc.traits), "time": vars.time_of_day, "weather": {"drizzle": "rain", "storm": "rain"}.get(node.weather, node.weather) if node else "clear",
+		"times": sky.times_of(npc.island) if sky and sky.has_method("times_of") else []}
 
 
 ## What this person has HEARD about you (their island's news only, never your real totals): the pool that fits, or "".
@@ -205,11 +206,19 @@ static func _town(box: Node, npc: Node) -> void:
 	var gen := npc.get_tree().get_first_node_in_group("world_gen")
 	var region: Dictionary = gen.region_of(npc) if gen else {}
 	var kind := "town_good"
+	var times: Array = gen.times_of(npc.island) if gen else []
+	for t: String in ["starving", "ruined", "settled", "relief", "raided", "rich"]:
+		if t in times:
+			_town_says(box, npc, gen, line(npc, "town_" + t))
+			return
 	if not region.is_empty() and Ledger.price(region) > Ledger.BASE_PRICE * 1.5:
 		kind = "town_food_dear"
 	elif not region.is_empty() and float(region.get("wealth", 1000.0)) < 500.0:
 		kind = "town_poor"
-	var out := line(npc, kind)
+	_town_says(box, npc, gen, line(npc, kind))
+
+
+static func _town_says(box: Node, npc: Node, gen: Node, out: String) -> void:
 	var town: Dictionary = gen.town_at(npc.global_position) if gen else {}
 	if town.get("name", "") != "":
 		out = _t("This is %s. %s") % [town.name, out]

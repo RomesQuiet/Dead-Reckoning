@@ -138,10 +138,18 @@ func _choose(who: Node3D, hour: float) -> void:
 	var weights := {}
 	_ways = Talk.ways(who)
 	_feast = not _ways.is_empty() and Customs.feasting(_ways, who.get_node("/root/World").clock.minutes)
+	var gen: Node = who.get_tree().get_first_node_in_group("world_gen")
+	var times: float = preload("res://src/sim/times.gd").weight(gen.times_of(who.island)) if gen and gen.has_method("times_of") else 0.0
 	for k: String in all:
 		if who.doing == "eat" and not k in ["sit", "ground", "chat", "drink", "squat"]:
 			continue
 		var w := _weigh(who, all[k], hour, who._rain_here) * float(_ways.get("fond", {}).get(k, 1.0)) * (float(FEASTING.get(k, 1.0)) if _feast else 1.0)
+		if times < 0.0 and k in ["song", "dance", "drink"]:  # (nobody sings on an empty stomach; they sit about, and read the board for work)
+			w *= maxf(1.0 + times * 1.1, 0.0)
+		elif times < -0.25 and k in ["notices", "ground", "wait"]:
+			w *= 1.0 - times * 1.5
+		elif times > 0.2 and k in ["browse", "drink", "song"]:
+			w *= 1.0 + times
 		if w > 0.0:
 			weights[k] = w
 	for attempt in 4:
@@ -465,6 +473,10 @@ func _finish(who: Node3D) -> void:
 		_rising = true
 		_until = _time + who._rig.stand(_entry.get("leave", "stand_up"))
 		return
+	if kind == "browse" and is_instance_valid(place):  # they have seen something they like
+		var gen: Node = who.get_tree().get_first_node_in_group("world_gen")
+		if gen and gen.has_node("TradePosts"):
+			gen.get_node("TradePosts").shopper(who, place.get_parent())
 	stop(who)
 	_rest = 2.0 + _roll(who, "after%d" % _count, 60) / 10.0
 

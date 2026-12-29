@@ -265,11 +265,12 @@ static func board_choices(errands: Node, island: String) -> Array:
 		out.append({"text": errands.tr("Hand over %s (%d coins)") % [s[1].target_name, int(s[1].pay)], "call": hand_over.bind(errands, s[0]), "confirm": errands.tr("Hand it over"),
 			"item": Deal.box(errands, errands.tr("Goods they asked for"), int(s[1].pay), [[errands.tr("Out of your hold"), str(s[1].target_name)]])})
 	for job: Dictionary in board_jobs(errands, island):
-		out.append({"text": "%s  [%s]" % [errands.tr(job.text), errands.terms_text(job)], "call": take_job.bind(errands, job), "confirm": errands.tr("Take the job"),
+		var title: String = str(preload("res://src/view/notice_life.gd").TITLES.get(job.kind, "WANTED")).replace("\n", " ").capitalize()
+		out.append({"text": errands.tr("%s: %s  —  %d coins") % [errands.tr(title), str(job.target_name).trim_prefix("Mail for "), int(job.pay)], "kind": job.kind, "call": take_job.bind(errands, job), "confirm": errands.tr("Take the job"),
 			"item": Deal.box(errands, errands.tr("A job off the board"), 0, [[errands.tr("Task"), errands.tr(job.text)], [errands.tr("Pay when done"), errands.tr("%d coins") % int(job.get("pay", 0))], [errands.tr("Terms"), errands.terms_text(job.merged({"pay": 0}, true))]])})
 	if p.coins >= MAP_PRICE:
 		out.append({"text": errands.tr("Buy a treasure rumour (%d coins).") % MAP_PRICE, "call": buy_map.bind(errands, island), "confirm": errands.tr("Buy it"),
-			"item": Deal.box(errands, errands.tr("Treasure rumour"), -MAP_PRICE, [[errands.tr("You get"), errands.tr("a map with a clue")]], errands.tr("No returns on rumours."))})
+			"kind": "map", "item": Deal.box(errands, errands.tr("Treasure rumour"), -MAP_PRICE, [[errands.tr("You get"), errands.tr("a map with a clue")]], errands.tr("No returns on rumours."))})
 	return out
 
 

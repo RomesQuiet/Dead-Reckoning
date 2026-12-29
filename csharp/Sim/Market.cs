@@ -197,14 +197,15 @@ namespace Sim
         }
 
         /// <summary>A raid carries off part of every stock.</summary>
-        public static void Plunder(Region r, double share, Region to = null)
+        public static void Plunder(Region r, double share, Region to = null, double most = double.MaxValue)
         {
             if (r.Market == null)
                 return;
             foreach (var k in r.Market.Keys.ToList())
             {
-                if (to != null && to != r) { SetUp(to); to.Market[k] = to.Market.GetValueOrDefault(k) + r.Market[k] * share; }
-                r.Market[k] *= 1.0 - share;
+                double took = Math.Min(r.Market[k] * share, most);
+                if (to != null && to != r) { SetUp(to); to.Market[k] = to.Market.GetValueOrDefault(k) + took; }
+                r.Market[k] -= took;
             }
         }
 

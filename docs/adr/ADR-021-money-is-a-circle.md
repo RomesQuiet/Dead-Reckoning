@@ -17,3 +17,5 @@
 **Not matter, on purpose:** faction "strength" is a measure, not people. Food rots over 60 days' stock. Goods used up (cloth worn, wood burnt) are gone.
 
 **Tests.** SimTests `Economy` (ONLY=economy, LOUD=1 prints it: a year, one island ruined, a third of the world ruined, one emptied), tests/test_law.gd (every coin of the real game).
+
+**Review (0.27.1).** The first check only turned the books; with the game running more leaks showed: coins in the pockets of landing parties, squads and deckhands (now lent out of their crew's purse and handed back: `world_gen.lend / hand_back`), fines, fittings and a navigator's pay that went nowhere, stolen things out of thin air. A raid took 5% of a whole city's purse: now what its men can carry (2,000 coins each). People spend faster, so pockets don't swallow the purse.

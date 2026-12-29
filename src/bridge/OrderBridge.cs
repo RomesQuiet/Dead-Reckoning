@@ -203,6 +203,17 @@ public partial class OrderBridge : RefCounted
     public double RaiseSunk(double coins) => _o.RaiseSunk(coins);
     public void Sink(double coins) => _o.Sunk = System.Math.Max(_o.Sunk, 0.0) + System.Math.Max(coins, 0.0);
     public double Sunk => _o.Sunk;
+    /// <summary>Coins out of a crew's purse (what it can: never more than a tenth at once).</summary>
+    public double CrewPays(int crew, double coins)
+    {
+        var c = _o.CrewById(crew);
+        if (c == null) return 0;
+        double got = System.Math.Floor(System.Math.Clamp(coins, 0.0, System.Math.Max(c.Coins, 0.0) * 0.1));
+        c.Coins -= got;
+        return got;
+    }
+    /// <summary>Goods over the side near an island: some drift ashore, the rest is on the sea floor.</summary>
+    public void Overboard(int island, string good, double units) { if (_o.Regions != null && island >= 0 && island < _o.Regions.Count) _o.Drown(-1, good, units); }
     public void BoatGained(int island, bool fisher) => _o.BoatGained(island, fisher);
 
     /// <summary>Your ship goes on this island's slip next (paid already).</summary>

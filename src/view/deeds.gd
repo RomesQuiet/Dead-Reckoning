@@ -24,7 +24,17 @@ const SHOWS := {"dance": ["dance_simple", "dance_1"], "sing": ["singing"], "knee
 const WAY_NAMES := {"reason": "Give them a good reason.", "flatter": "Tell them nobody else could do it.", "friend": "Ask it as a friend.", "pity": "Plead with them.", "frighten": "Frighten them.", "lie": "Tell them a lie."}
 const BLAME := {"attack": 10.0, "rob": 15.0, "steal": 8.0, "threaten": 5.0, "kill": 30.0}  ## reputation lost with the law if they name you
 const ERRANDS := ["steal", "threaten", "apologise", "praise", "fetch", "distract", "tell"]  ## walked over to, no fight
-const LOOT := ["fish", "bandage", "knife", "club", "shot"]  ## what there is to lift off someone
+## Something they really have: off a trader's bench, else the weapon at their side, else their dinner out of the island's food ("" = nothing).
+static func _lift(target: Node) -> String:
+	var errands: Node = target.get_node("/root/Errands")
+	var gen: Node = errands._gen()
+	if target.role == "trader" and gen and gen.has_node("TradePosts"):
+		return gen.get_node("TradePosts").steal(str(target.id), int(target.get_node("/root/World").clock.minutes))
+	if target.weapon != "" and errands.items.items.has(target.weapon):
+		var w: String = target.weapon
+		target.weapon = ""
+		return w
+	return "fish" if errands.Books.draw(errands._region(target), "food", 0.7) >= 0.7 else ""
 const HOLD_RANGE := 120.0  ## your boat must be this near to hand over its cargo
 const SEA_SPEED := 14.0  ## m per game minute (as the map's travel times)
 
@@ -441,7 +451,10 @@ static func arrive(npc: Node, deed: String, target: Node) -> void:
 				target.fright = npc
 			caught(npc, deed, target, true)
 		"steal":
-			var item: String = LOOT[absi(hash([String(target.display_name), world.clock.day()])) % LOOT.size()]
+			var item := _lift(target)
+			if item == "":
+				npc.say_line(Talk.line(npc, "deed_nothing"), 5.0)
+				return
 			npc.set_meta("loot_item", item)
 			var felt := Persuasion.noticed(npc.traits, target.traits, hour < 5.5 or hour >= 20.5)
 			if felt:

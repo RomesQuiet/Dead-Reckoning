@@ -87,7 +87,7 @@ static func judge(traits: Dictionary, ask: Dictionary) -> Dictionary:
 	if dark and (bool(ask.get("night", false)) or bool(ask.get("storm", false))):
 		score -= 0.35 * Traits.of(traits, "superstition")
 	var appeal_k := 0.25 + 0.8 * Traits.of(traits, "greed") + 0.35 * Traits.of(traits, "ambition")
-	var scale := maxf(float(ask.get("purse", 0.0)), 600.0) if not d.get("small", false) else 120.0  # (nobody asks a week's pay for a song)
+	var scale := maxf(float(ask.get("purse", 0.0)), 300.0) if not d.get("small", false) else 120.0  # (nobody asks a week's pay for a song)
 	if hard != "":
 		return {"ok": score > 0.0, "never": score <= 0.0, "score": score, "price": 0 if score > 0.0 else -1, "why": "" if score > 0.0 else hard}
 	score += log(1.0 + float(ask.get("offer", 0.0)) / scale) * appeal_k

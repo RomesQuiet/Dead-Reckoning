@@ -145,7 +145,7 @@ namespace Sim
         /// else they live on what they fish.</summary>
         void Eaten(int i, double meals) { var g = Regions[i]; g.Food -= Math.Clamp(g.Food - g.Population * 8.0, 0.0, meals); }
         /// <summary>Goods in the water: a part drifts ashore, the rest lies on the sea floor (Drowned: so many units, by good).</summary>
-        void Drown(int i, string good, double units) { if (units <= 0.0) return; Stock(i, good, units * 0.3); Drowned[good] = Drowned.GetValueOrDefault(good) + units * 0.7; }
+        public void Drown(int i, string good, double units) { if (units <= 0.0) return; if (i < 0) { Drowned[good] = Drowned.GetValueOrDefault(good) + units; return; } Stock(i, good, units * 0.3); Drowned[good] = Drowned.GetValueOrDefault(good) + units * 0.7; }
         public readonly Dictionary<string, double> Drowned = new();
         /// <summary>Every coin of the order's own: the Marines' chest, the crews' purses, the sea floor.</summary>
         public double AllCoins => Treasury + Math.Max(Sunk, 0.0) + Crews.Sum(c => Math.Max(c.Coins, 0.0));
@@ -160,7 +160,7 @@ namespace Sim
         void Taxes()
         {
             var held = new HashSet<int>(); foreach (var c in Crews) if (!c.Gone && c.Tier == "ruler") foreach (int i in c.Region) if (Islands[i].Control == c.Faction) held.Add(i);
-            double enough = Units.Sum(u => u.Crew) * H.SoldierPay * H.TreasuryDays * 1.5, rate = H.Tax * Math.Clamp(2.0 - Treasury / Math.Max(enough, 1.0), 0.15, 1.0);  // (a full chest: lighter taxes)
+            double enough = Units.Sum(u => u.Crew) * H.SoldierPay * H.TreasuryDays * 1.5, rate = H.Tax * Math.Clamp(2.0 - Treasury / Math.Max(enough, 1.0), 0.03, 1.0);  // (a full chest: lighter taxes)
             for (int i = 0; i < Islands.Count; i++) if (!held.Contains(i)) Treasury += Take(i, Coins(i) * rate);
         }
 

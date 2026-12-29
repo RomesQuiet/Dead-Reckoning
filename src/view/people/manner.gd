@@ -44,8 +44,8 @@ func gait(hurt: float, hour: float, on_duty := false) -> String:
 
 
 ## How briskly they go about: x their walking speed. Rain hurries them, a slope slows them, age too.
-func pace(rain: float, uphill: float, hour: float) -> float:
-	var p := lerpf(0.80, 1.16, Traits.of(traits, "energy")) * (1.0 - 0.22 * old)
+func pace(rain: float, uphill: float, hour: float, times := 0.0) -> float:
+	var p := lerpf(0.80, 1.16, Traits.of(traits, "energy")) * (1.0 - 0.22 * old) * (1.0 + 0.14 * minf(times, 0.0))  # (the hungry drag their feet)
 	p *= lerpf(1.0, 1.55, clampf(rain * 1.4, 0.0, 1.0))
 	p *= clampf(1.0 - uphill * 0.7, 0.6, 1.1)
 	if hour >= 22.0 or hour < 5.0:
@@ -69,10 +69,11 @@ func rest(danger: bool, tired: float, on_duty: bool, fighting: String) -> String
 
 
 ## What shows on their face at rest or in company: [smile, frown, anger, fear].
-func face(opinion: float, danger: bool, fighting: bool, in_company: bool, hurt: float) -> Array:
+func face(opinion: float, danger: bool, fighting: bool, in_company: bool, hurt: float, times := 0.0) -> Array:
 	var smile := (0.10 if in_company else 0.0) + 0.42 * maxf(Traits.of(traits, "humor") - 0.35, 0.0) + 0.5 * clampf(opinion / 60.0, 0.0, 1.0)
 	var anger := 0.75 if fighting else 0.55 * clampf(-opinion / 50.0, 0.0, 1.0)
-	var frown := 0.30 * maxf(0.5 - Traits.of(traits, "humor"), 0.0) + 0.3 * clampf(-opinion / 60.0, 0.0, 1.0) + 0.4 * hurt
+	var frown := 0.30 * maxf(0.5 - Traits.of(traits, "humor"), 0.0) + 0.3 * clampf(-opinion / 60.0, 0.0, 1.0) + 0.4 * hurt + 0.45 * maxf(-times, 0.0)
+	smile = maxf(smile * (1.0 + minf(times, 0.0)) + 0.08 * maxf(times, 0.0), 0.0)  # (hard times show on every face)
 	var fear := (0.85 if danger else 0.0) * (1.15 - Traits.of(traits, "bravery"))
 	if anger > 0.3 or fear > 0.3:
 		smile = 0.0

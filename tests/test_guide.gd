@@ -123,7 +123,7 @@ func run() -> void:
 	errands.notices(here)
 	var box: Node = get_first_node_in_group("dialogue_box")
 	var offers: Array = box._choices.map(func(c: Dictionary) -> String: return str(c.text))
-	check(offers.any(func(t: String) -> bool: return t.begins_with("PARCEL")), "a board is never empty (%s)" % ", ".join(offers.map(func(t: String) -> String: return t.left(26))))
+	check(offers.any(func(t: String) -> bool: return t.begins_with("Parcel")), "a board is never empty (%s)" % ", ".join(offers.map(func(t: String) -> String: return t.left(26))))
 	box.close()
 	var parcel: Dictionary = QuestWorld.board_jobs(errands, here).filter(func(j: Dictionary) -> bool: return j.kind == "parcel")[0]
 	QuestWorld.take_job(errands, parcel)

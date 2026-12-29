@@ -183,6 +183,7 @@ static func surrender(npc: Node3D) -> void:
 	var owed := float(npc.get_node("/root/Errands")._known_bounty(npc))
 	var paid := minf(float(me.coins), owed)
 	me.coins -= int(paid)
+	npc.get_node("/root/Errands")._gen().order.Bank(float(int(paid)))
 	var off := paid + (owed - paid) * 0.25
 	me.bounty[f] = maxf(float(me.bounty.get(f, 0.0)) - off, 0.0)
 	var slate: float = maxf(-float(npc.get_node("/root/Errands")._gen().known_at(npc.island).rep.get(f, 0.0)), 0.0) * 0.5

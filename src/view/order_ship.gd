@@ -522,6 +522,7 @@ func give_up(p: Node3D) -> String:
 		loot = int(purse.coins)
 		for good: String in purse.hold:
 			var take := mini(int(purse.hold[good]), p._boat.hold_free() if p._boat else 0)
+			gen.order.Overboard(0, good, float(purse.hold[good]) - take)
 			if take > 0:
 				p._boat.cargo[good] = int(p._boat.cargo.get(good, 0)) + take
 				goods += ", %d %s" % [take, good]

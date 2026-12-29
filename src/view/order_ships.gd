@@ -405,6 +405,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 				npc.stats.move_speed = march_speed(npc.stats.move_speed, k)
 			npc.position = Vector3(stand.x, float(w[1]) + 0.4, stand.y)  # (before add_child: where they stand then is home)
 			gen.add_child(npc)
+			gen.lend(npc, "navy", 120.0)
 			npc.faction = "navy"
 			npc.following = key == "mine"
 			if not officer and not unit.is_empty():

@@ -21,6 +21,8 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-29 (developer): "Remember to adjust NPCs for the new simulation."** Done in 0.27.1-alpha (src/sim/times.gd).
+- **2026-12-29 (developer): "Review your work, measure the FPS... criticise your own work and fix".** Done in 0.27.1-alpha. Tolerance: 10% fps on simulations, no stutters.
 - **2026-12-29 (developer): "Fix what breaks the law, taking world government taxes and ledger and local economies for trading as a solution. Keep economies balanced but able to ruin and grow back again. Automatically."** Done in 0.27.0-alpha (ADR-021).
 - **2026-12-29 (developer): "remake noticeboards so they are dynamic... quests disappear, and come while the world is simulated, and go if someone completes them. someone is not just the player".** Done in 0.26.0-alpha.
 - **2026-12-29 (developer): "traders should have a bench... most items and the big items, and the biggest items or very big quantities should have their storage. The merchants sell few small items, tell the player where they should go, and go there with them. Adapt boxes and speeches".** Done in 0.26.0-alpha.

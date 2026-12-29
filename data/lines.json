@@ -1,6 +1,11 @@
 {
 	"_about": "Everything people say that isn't story: picked by src/sim/chatter.gd. A line is a string or {t, role?, trait? (high), low?, time?, weather?}. {time_of_day} is filled in. Add as many as you like. chat / chat_reply / whisper_*: two people talking, overheard; each says a line in turn, split by |. temper = one of data/tempers.json: said only by people of that temperament. ev_* = when something happens in front of them (src/view/happenings.gd), talk_* = what they say of it later ({who}).",
 	"hello": [
+		{"t": "Hello. If you're selling food, I'm your friend.", "times": "starving"},
+		{"t": "You picked a bad time to visit.", "times": "ruined"},
+		{"t": "Welcome! Business is good, as you see.", "times": "rich"},
+		{"t": "Welcome. We're all new here.", "times": "settled"},
+		{"t": "You're not one of them, are you? Good.", "times": "raided"},
 		"Don't think I've seen you around here.",
 		"A new face. We don't get many.",
 		"Hello there.",
@@ -148,6 +153,20 @@
 		{"t": "Fair winds. Take it slow.", "temper": "calm"}
 	],
 	"bark_stranger": [
+		{"t": "Food... you haven't got any food on you?", "times": "starving"},
+		{"t": "Two days on soup. Water, really.", "times": "starving"},
+		{"t": "If the ships don't come soon...", "times": "hungry"},
+		{"t": "Spare a coin? Anything?", "times": "ruined"},
+		{"t": "They used to pay us here.", "times": "ruined"},
+		{"t": "Any work going? No? Thought not.", "times": "poor"},
+		{"t": "Count twice, spend once.", "times": "poor"},
+		{"t": "Good year. Knock on wood.", "times": "rich"},
+		{"t": "Taxes, taxes. Still, can't complain.", "times": "rich"},
+		{"t": "Bar the door at night, stranger.", "times": "raided"},
+		{"t": "Government coins spend like any other.", "times": "relief"},
+		{"t": "New house, new street, new everything.", "times": "settled"},
+		{"t": "Forty coins for a nail. Forty!", "times": "short_iron"},
+		{"t": "I'd burn my chair if I had two.", "times": "short_timber"},
 		"Good {time_of_day}.",
 		"Hm. New face.",
 		"Morning's work won't do itself.",
@@ -479,6 +498,25 @@
 		{"t": "Please! I've got nothing!", "low": "bravery"}
 	],
 	"chat": [
+		{"t": "Have you eaten?|Yesterday. You?|Don't ask.", "times": "starving"},
+		{"t": "They say a food ship is coming.|They said that last week.|It has to come.", "times": "starving"},
+		{"t": "The bread gets smaller every day.|And the price gets bigger.", "times": "hungry"},
+		{"t": "I counted the sacks in the store.|And?|I stopped counting. It didn't take long.", "times": "hungry"},
+		{"t": "Did you get your wages?|Half. You?|A handshake.", "times": "ruined"},
+		{"t": "My cousin sailed off to find work.|Smart one, your cousin.|I might be next.", "times": "ruined"},
+		{"t": "Wages are down again.|So is everything but the prices.", "times": "poor"},
+		{"t": "Nobody buys. Everybody looks.|Looking is free.", "times": "poor"},
+		{"t": "The Government sent coins, did you hear?|About time somebody did.|Don't spend yours in one place.", "times": "relief"},
+		{"t": "Say what you like about taxes.|Oh, I will.|But this month they fed us.", "times": "relief"},
+		{"t": "Tax man's been again.|He only comes where there's something to take.|True enough.", "times": "rich"},
+		{"t": "My girl got a new coat.|From wages?|From wages! Times are good.", "times": "rich"},
+		{"t": "They took the lot from my neighbour.|And the Marines?|Came the day after. Like always.", "times": "raided"},
+		{"t": "Strange, sleeping in a house somebody left.|It's ours now. Paint the door.", "times": "settled"},
+		{"t": "Think it'll hold, this place?|It has to. I sold everything to come.", "times": "settled"},
+		{"t": "Not a plank to be had.|My roof knows.", "times": "short_timber"},
+		{"t": "The smith's sitting idle.|No iron?|Not a nail.", "times": "short_iron"},
+		{"t": "That coat has more patches than coat.|You find me cloth, I'll sew you one.", "times": "short_cloth"},
+		{"t": "Stores are full to the rafters.|Then why is my plate empty?|Because you ate it.", "times": "plenty"},
 		"Did you sleep?|With that wind? No.",
 		"How's the leg?|Tells me it'll rain.|It always says that.",
 		"You still owe me for the rope.|I said Friday.|You said that last Friday.",
@@ -1071,7 +1109,7 @@
 		{"t": "{where}. For a coin I'd have carried you.", "temper": "greedy"}
 	],
 	"shop_me": ["What I carry is small stuff. My bench is {bench}, my store {store}. That's where the real goods are.", "A few things from my pockets. For blades and more, my bench is {bench}.", "This is what I have on me. The rest: bench {bench}, store {store}."],
-	"shop_bench": ["Have a look. What lies here is what I have.", "All of it on the bench. The long arms and full loads are in my store, {store}.", "Take your time. If it's bigger than you, it's in the store."],
+	"shop_bench": [{"t": "Iron's scarce, so blades are dear. Don't blame me.", "times": "short_iron"}, {"t": "Food first, everybody asks. There's little left.", "times": "starving"}, {"t": "Everybody buys these days. Be quick.", "times": "rich"}, {"t": "Buy something. Please. Nobody has in days.", "times": "ruined"}, "Have a look. What lies here is what I have.", "All of it on the bench. The long arms and full loads are in my store, {store}.", "Take your time. If it's bigger than you, it's in the store."],
 	"shop_bench_far": ["That's on my bench, {bench}. Come with me and I'll show you.", "I don't drag that about. My bench is {bench}. Shall we?"],
 	"shop_store": ["Long arms at the back, goods by the load in front.", "Here's the heavy stuff. Sacks and crates too, if you need plenty.", "Mind your head. Everything big is in here."],
 	"shop_store_far": ["Too big to carry about. It's in my store, {store}. Come along.", "Whole loads? In my store, {store}. I'll take you."],
@@ -1091,6 +1129,55 @@
 	"notice_bully": ["{name}! You and me, now!", "That's enough out of you, {name}!"],
 	"notice_my_purse": ["My purse! All of it still in there! Here, that's yours.", "You brought it back? Bless you. Take your share."],
 	"notice_landed": ["So this is {name}. Thank you, captain.", "Solid ground! Here's your fare, captain."],
+	"deed_nothing": ["They had nothing on them. Not a crumb.", "Empty pockets. Waste of good sneaking."],
+	"town_starving": [
+		"There's no food. Folk who can, leave.",
+		"We're hungry. All of us. If you know a captain with grain, send him.",
+		"Look at the stalls. Empty. That's how it is."
+	],
+	"town_ruined": [
+		"Ruined, that's what we are. No coins, no wages, no buyers.",
+		"It was a good town. Then it all went, and fast.",
+		"We get by on what the Government sends, when it sends."
+	],
+	"town_settled": [
+		"We only just came. It was all empty houses.",
+		"New people in old houses. Give us a year."
+	],
+	"town_relief": [
+		"It was bad. Then the World Government sent coins. We're getting up again.",
+		"Slowly better. Relief came, ships are landing food again."
+	],
+	"town_raided": [
+		"Pirates came ashore some days ago. You can still see it in people's eyes.",
+		"They robbed us. We're still counting what's gone."
+	],
+	"town_rich": [
+		"Business is good and wages are paid. Even the tax man smiles.",
+		"We sell more than we buy. That's all the secret there is.",
+		"Rich? Don't say it loud. They tax loud."
+	],
+	"buy_food": [
+		"One {item}, please. Smells good.",
+		"I'll take the {item}.",
+		"{item} for me. Keep the change. No, don't."
+	],
+	"buy_blade": [
+		"That {item} there. Mine now.",
+		"I'll have the {item}. And you take my old one."
+	],
+	"buy_none": [
+		"Just looking.",
+		"Not at that price.",
+		"Maybe tomorrow.",
+		"Nothing for my purse here."
+	],
+	"buy_thanks": [
+		"Pleasure.",
+		"Coins on the counter, thank you.",
+		"Come again!",
+		"Good choice."
+	],
 	"act_there": [
 		"Here we are: {place}.",
 		"There. {place}, as promised.",

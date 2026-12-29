@@ -293,7 +293,7 @@ func _hush() -> void:
 ## Who you talk to, on a small gilded plate over the top edge.
 func _draw() -> void:
 	var Ui := preload("res://src/view/ui_theme.gd")
-	var who: String = (_npc.display_name if _npc != null else tr("Talk"))
+	var who: String = (_npc.display_name if _npc != null else (_title if _title != "" else tr("Talk")))
 	var font := get_theme_font("font", "Title")
 	var w := maxf(font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 130.0, 260.0)
 	var tab := Rect2((size.x - w) / 2.0, -30.0, w, 46.0)
@@ -363,7 +363,11 @@ func _reread(th: Thread_) -> void:
 
 ## A menu in the box (src/view/errands.gd: shop, bag, chest, favours): choices are {"text", "call": Callable};
 ## the callable decides what's next (another menu, or close()). npc may be null (your bag).
-func menu(text: String, choices: Array, speaker: Node = null) -> void:
+var _title := ""  ## what stands on the plate when nobody speaks
+
+
+func menu(text: String, choices: Array, speaker: Node = null, title := "") -> void:
+	_title = title
 	_picker = []
 	_restore()
 	_npc = speaker if speaker != null and speaker.has_method("say_line") else null
@@ -547,6 +551,7 @@ func hire(npc: Node) -> Dictionary:
 		return {"ok": false, "line": tr("I'll navigate for you, but it's %d coins. You have %d.%s") % [price, captain.coins, cheaper],
 			"note": "The player asked you to join their crew. You'd do it for %d coins, but they only have %d." % [price, captain.coins]}
 	captain.coins -= price
+	npc.coins += float(price)
 	Errands.sign_on(npc)  # (they walk with you to the ship: they used to vanish where they stood)
 	SaveGame.say(tr("%s joined your crew as navigator for %d coins (skill %d%%).") % [npc.real_name, price, int(npc.navigation * 100.0)])
 	return {"ok": true, "line": tr("Deal. I'll get my charts."), "note": "The player hired you as their navigator for %d coins. You agreed and are joining their crew now." % price}
@@ -895,6 +900,8 @@ func _world_note(npc: Node) -> String:
 		out += " No pirate's name has reached this island."
 	else:
 		out += " Pirates named on the notice board here: " + ", ".join(posters.slice(0, 2).map(func(p: Dictionary) -> String: return "%s of %s (bounty %d)" % [p.title, p.name, int(p.bounty)])) + "."
+	var there: Dictionary = gen.region_of(npc)
+	out += preload("res://src/sim/times.gd").note(gen.times_of(here_name), float(there.get("food", 0.0)) / maxf(float(there.get("population", 1)), 1.0), Errands.goods)
 	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns: whoever needs a bed rents a house (a sign hangs by its door)."
 	if npc.role == "trader":
 		out += " You ARE the trader here: you yourself sell food, bandages, swords, guns and goods; whoever wants to buy says so."

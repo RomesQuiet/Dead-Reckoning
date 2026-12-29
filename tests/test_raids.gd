@@ -54,6 +54,7 @@ func run() -> void:
 
 	raids.parties = {"d": {"task": "dig", "spot": Vector2(base.x, base.z), "bodies": [pirate], "chest": null, "nature": "greedy"}}
 	var chest: Node3D = raids._chest(pirate.global_position + Vector3(1, 0, 0), "d")
+	chest.set_meta("coins", 700)
 	var coins: int = player.coins
 	raids.take(chest)
 	check(player.coins == coins, "the chest can't be taken from under the diggers' noses")

@@ -144,7 +144,7 @@ func run() -> void:
 	errands.notices(board.get_meta("island", "") if board else "")
 	await wait(2)
 	var box: Node = get_first_node_in_group("dialogue_box")
-	check(box.visible and String(box._menu_text).contains(tr("Notices of %s") % board.get_meta("island", "")), "the board lists its posters and news (%d wanted pirates known here)" % wanted.size())
+	check(box.visible and box._title == tr("Notices of %s") % board.get_meta("island", "") and box._tabs.get_child_count() == 3, "the board lists its posters and news (%d wanted pirates known here)" % wanted.size())
 	box.close()
 	await wait(2)
 	# 7. Shipyards: order a bigger ship, wait, take it; buy an upgrade

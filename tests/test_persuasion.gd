@@ -184,6 +184,7 @@ func run() -> void:
 	tess.traits.merge({"cunning": 0.0, "energy": 0.0}, true)
 	tess.global_position = rook.global_position + Vector3(4.0, 0.3, 0)
 	player.global_position = rook.global_position + Vector3(0, 0.3, 9)
+	tess.weapon = "knife"  # (there must be something to take: ADR-020)
 	Deeds.start(rook, "steal", tess)
 	t = 0
 	while not rook.has_meta("loot_item") and t < 60 * 20:

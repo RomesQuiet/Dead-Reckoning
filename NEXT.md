@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.27.1-alpha (2026-12-29), on `main` (local):** review of 0.26 and 0.27: more leaks closed (now checked with the game running: tests/test_law_live.gd), calmer economy, the notice board on three pages, people who know how their island stands. Measured, 1080p, a million people, his settings, against 0.25.1: biggest town 91 -> 87 fps, start town 126 -> 122, sea 138 -> 140; frames over 25 ms in 35 s: 9 -> 8, 1 -> 0, 7 -> 4. Next: his play-test. Known, older: single frames of 25-37 ms (a person waking, one part of the mirror picture, .NET stops); the start island settles at a third of full wages.
+
 **0.27.0-alpha (2026-12-29), on `main` (local):** money is a closed circle (ADR-021): not a coin made or lost in the whole game, islands balance themselves, can be ruined and grow back. Next: his play-test: are prices, wages and people's purses still fair? Not measured: frame rate in a window (the heartbeat's steps cost the same as in 0.26.0).
 
 **0.26.0-alpha (2026-12-29), on `main` (local):** living notice boards, traders with a bench and a store, nothing from nothing (ADR-020). Next: his play-test: are there enough jobs, do people take them too fast, is the walk to the bench or store good or a bother? Not measured: frame rate in a window (the boards' own cost: 0.8 ms once in a while, 7 ms worst). Open against the law: see ADR-020 "Still open".

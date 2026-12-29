@@ -625,6 +625,12 @@ func lost(p: Node3D, rebels: Array) -> void:
 	p._respawn()
 	p.health.current = maxi(int(p.health.maximum * 0.4), 1)
 	if boat:
+		var gen_ := _gen()
+		if gen_:  # they sell her cargo on the nearest island, and she sails for it now
+			var isle: String = gen_.island_near(boat.global_position)
+			for g: String in boat.cargo:
+				gen_.Books.store(Errands._region_named(isle), g, float(boat.cargo[g]))
+			gen_.order.BoatGained(gen_.island_index(isle), false)
 		boat.cargo = {}
 		boat.bought = {}
 		boat.apply_class("boat", {}, p.ship_style())

@@ -249,6 +249,10 @@ func arrived(npc: Node3D, place: String) -> void:
 	npc.pastime.stop(npc)
 	npc.set_meta("outing", {"id": "told", "kind": "", "name": "", "x": npc.global_position.x, "z": npc.global_position.z, "look": spot(npc, place), "until": float(get_node("/root/World").clock.minutes) + 45.0, "there": true, "told": true, "stay": true})
 	npc._update_routine()
+	var me := get_tree().get_first_node_in_group("player") as Node3D
+	var box := get_tree().get_first_node_in_group("dialogue_box")
+	if me and box and not box.visible and not get_tree().paused and _flat(me.global_position, npc.global_position) < 5.0 and npc.can_talk() and me.get("_boat") == null:
+		get_node("/root/Errands").open_shop(npc, "", place)  # (you came for that)
 
 
 ## The trader a bench or a store belongs to, if they are about (null = nobody minds it).
@@ -257,6 +261,55 @@ func keeper(id: String) -> Node3D:
 		if n.id == id and not n.dead and not n.aboard:
 			return n
 	return null
+
+
+## Somebody of the island at a trader's bench: they buy, if they can and the trader is by. A real thing for real coins: food they eat,
+## a blade they wear from then on (the old one goes in part payment).
+func shopper(who: Node3D, stall: Node) -> void:
+	if stall == null or not stall.has_meta("trader") or who.id == stall.get_meta("trader"):
+		return
+	var npc := keeper(str(stall.get_meta("trader")))
+	if npc == null or npc.knocked_out or not npc.is_physics_processing() or _flat(npc.global_position, stall.global_position) > AT.bench + 1.5:
+		return
+	var shop := of(npc)
+	var region_ := region(shop.island)
+	var all := items()
+	var talk := preload("res://src/view/talk.gd")
+	var trade := preload("res://src/sim/trade.gd")
+	var brave := float(who.traits.get("bravery", 0.5)) + float(who.traits.get("aggression", 0.5)) > 1.0
+	var best := ""
+	var cost := 0
+	for id: String in shop.bench:
+		var it: Dictionary = all.items[id]
+		var price: int = trade.price(all, id, region_, npc.traits)
+		if it.kind == "food":
+			if best == "" and price * 2 < who.coins:
+				best = id
+				cost = price
+		elif it.kind == "weapon" and brave and who.role != "soldier" and price * 3 < who.coins and float(it.damage) > float(all.items.get(who.weapon, {}).get("damage", 0.0)) + 2.0:
+			best = id
+			cost = price
+	if best == "":
+		if who.can_talk() and who._bubble_left <= 0.0:
+			who.say_line(talk.line(who, "buy_none"), 3.0, false)
+		return
+	Shop.take(shop, "bench", best)
+	if all.items[best].kind == "weapon":
+		var old: String = who.weapon
+		who.weapon = best
+		if old != "" and all.items.has(old):
+			Shop.put(shop, all, old)
+			cost = maxi(cost - trade.sell_price(all, old, region_, npc.traits), 0)
+	else:
+		who.ate_day = get_node("/root/World").clock.day()
+	who.coins -= float(cost)
+	npc.coins += float(cost)
+	if who._bubble_left <= 0.0:
+		who.say_line(talk.line(who, "buy_blade" if all.items[best].kind == "weapon" else "buy_food").replace("{item}", tr(str(all.items[best].name)).to_lower()), 3.5, false)
+	if npc._bubble_left <= 0.0 and npc.can_talk():
+		get_tree().create_timer(1.6, false).timeout.connect(func() -> void:
+			if is_instance_valid(npc) and not npc.knocked_out:
+				npc.say_line(talk.line(npc, "buy_thanks"), 3.0, false))
 
 
 ## A hand slips over the counter (stealth.gd): something small off that very bench ("" = nothing small on it).

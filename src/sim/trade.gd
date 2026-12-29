@@ -53,11 +53,13 @@ static func refund_policy(rules: Dictionary) -> String:
 
 
 ## The job `role` offers here: {"task", "thing", "color", "count", "pay", "done"} or {} if that role has none.
-static func job(jobs: Dictionary, role: String, region: Dictionary, boss_traits: Dictionary = {}) -> Dictionary:
+## purse: what the boss has (they pay out of their own pocket: a full one pays decently on a poor island too).
+static func job(jobs: Dictionary, role: String, region: Dictionary, boss_traits: Dictionary = {}, purse := 0.0) -> Dictionary:
 	if not jobs.roles.has(role):
 		return {}
 	var j: Dictionary = jobs.roles[role].duplicate()
 	var wage: float = Ledger.wage_factor(region) if not region.is_empty() else 1.0
+	wage = maxf(wage, clampf(purse / 2500.0, 0.0, 1.0))
 	j.pay = maxi(int(round(float(j.pay) * wage * Traits.pay_factor(boss_traits))), 1)  # a greedy boss pays less
 	j.task = j.task % int(j.count)
 	return j

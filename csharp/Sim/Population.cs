@@ -588,7 +588,7 @@ namespace Sim
             if (region != null)
             {
                 double days = span / 24.0, use = isl.Strangers * Living.Need * days, over = isl.Purse - isl.Strangers * Living.FoodPrice * 4.0;
-                double back = Math.Min(use, Math.Max(isl.Purse - isl.Strangers * Living.FoodPrice, 0.0) * 0.5) + Math.Max(over, 0.0) * Math.Min(Living.Spends * days, 0.5);
+                double back = Math.Min(use, Math.Max(isl.Purse - isl.Strangers * Living.FoodPrice, 0.0) * 0.5) + Math.Max(over, 0.0) * Math.Min(0.25 * days, 0.5);
                 isl.Purse -= back;
                 region.Put(back);
             }

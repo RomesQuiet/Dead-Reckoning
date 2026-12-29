@@ -13,6 +13,7 @@ const SIGHT := 90.0  ## metres from the board within which people do it before y
 const BOARDS_A_STEP := 6
 
 var gen: Node
+var _folk := {}  ## island -> its people, as the last heartbeat found them
 var _near_of := {}
 var _queue: Array = []  ## islands whose boards are due
 var _hour := {}  ## island -> the minute its board was last gone over
@@ -61,6 +62,12 @@ func step(now: float) -> void:
 		if now - last >= 60.0:
 			due.append([last, isl.name])
 	due.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	_folk.clear()
+	for n: Variant in gen._people:  # (once for all the boards of this heartbeat)
+		if is_instance_valid(n) and n.is_inside_tree() and not n.dead and not n.aboard:
+			if not _folk.has(n.island):
+				_folk[n.island] = []
+			_folk[n.island].append(n)
 	for d: Array in due.slice(0, BOARDS_A_STEP):  # (gone over one a frame: _process)
 		if not d[1] in _queue:
 			_queue.append(d[1])
@@ -81,7 +88,7 @@ func over(island: String, now: float) -> void:
 			withdraw(n, now)
 	gen.notices[island] = list.filter(func(n: Dictionary) -> bool: return n.state in ["open", "taken"] or now - float(n.get("closed", now)) < Notices.SHOWN)
 	list = gen.notices[island]
-	var folk := folk_on(island)
+	var folk: Array = _folk[island].filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree() and not n.dead and not n.aboard and n.island == island) if _folk.has(island) and not _queue.is_empty() else folk_on(island)
 	for n: Dictionary in list:
 		if not n.has("coming") and Notices.may_take(n, now, hours, _rng.randf()) and not (n.kind == "parcel" and _first_day(island)):
 			_somebody(n, folk, now)
@@ -516,7 +523,20 @@ func _send(who: Node3D, at: Vector3, minutes: float) -> void:
 	who._update_routine()
 
 
+## The parcel under their arm, till it is handed over.
+func _carry(who: Node3D) -> void:
+	var it := Props.goods("letter case")
+	it.name = "Parcel"
+	who._model.add_child(it)
+	it.position = Vector3(0.12, 0.95, -0.34)
+	who.set_meta("carries", true)
+
+
 func _free(who: Node3D) -> void:
+	var it: Node = who._model.get_node_or_null("Parcel") if who.get("_model") else null
+	if it:
+		it.queue_free()
+		who.remove_meta("carries")
 	if who.has_meta("outing") and who.get_meta("outing").has("told"):
 		who.remove_meta("outing")
 		who._update_routine()
@@ -570,6 +590,8 @@ func _act(n: Dictionary) -> void:
 				who._rig.gesture("interact")
 			who.say_line(_line(who, "notice_take_" + n.kind).replace("{name}", str(n.target_name)), 4.0)
 			_next(n, who)
+			if n.kind == "parcel":
+				_carry(who)
 		return
 	match n.kind:
 		"parcel":
@@ -721,4 +743,4 @@ func status(island: String) -> Array:
 
 
 static func _short(n: Dictionary) -> String:
-	return "%s, %s" % [str(TITLES.get(n.kind, "WANTED")).replace("\n", " ").capitalize(), n.target_name]
+	return "%s, %s" % [str(TITLES.get(n.kind, "WANTED")).replace("\n", " ").capitalize(), str(n.target_name).trim_prefix("Mail for ")]

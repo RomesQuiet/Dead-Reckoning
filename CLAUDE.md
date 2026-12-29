@@ -554,3 +554,11 @@ These .md files are the project's memory across sessions and devices. At the end
 - Threads: the crowd's tick works on copies, what it paid is `population.TakeDues()` (`world_gen.take_dues`, also before saving); the order's day is written back as differences (`OrderBridge.EndDay`), so what happens meanwhile is kept.
 - Tuning the economy: `ONLY=economy LOUD=1 dotnet run --project csharp/SimTests` (half a minute), look at the columns, change one number at a time.
 - Timing heartbeats headless: wait for `population.Busy` to end before each `live(true)`, or it reads 500 ms that the game never has.
+
+## How things stand (0.27.1-alpha, 2026-12-29)
+- `world_gen.times_of(island)` -> words out of `src/sim/times.gd` (starving, hungry, plenty, ruined, poor, rich, relief, raided, settled, short_<good>). Lines take `"times": "poor"` in data/lines.json; faces, pace, pastimes, the town answer and the AI use them. **A new thing in the simulation that people would feel needs its word there and lines for it.**
+- People browsing at a trader's bench really buy (`TradePosts.shopper`).
+- Bodies that stand for a crew or a unit get coins with `gen.lend(npc, crew id | "navy" | island, n)`, never from their stats; leaving the tree hands them back.
+- **Test the law live too:** tests/test_law_live.gd counts every coin after each kind of event. A new way for coins to move belongs in it.
+- Performance tolerance (developer, 2026-12-29): simulations may cost 10% fps, never a stutter. Compare with the older version in turns: tests/probe_smooth.gd, both in their own worktree.
+- `box.menu(text, choices, speaker, title)`: title = the plate when nobody speaks.

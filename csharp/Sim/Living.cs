@@ -509,7 +509,7 @@ namespace Sim
         static double Paid(Region region, double want) => region == null ? want : region.Pay(want, 0.01);
 
         public const double Need = 30.0;  // coins a day for wood, cloth and iron things
-        public const double Saves = 1200.0, TraderSaves = 5000.0, Spends = 0.25;  // what lies over it is spent, so much of it a day
+        public const double Saves = 700.0, TraderSaves = 3000.0, Spends = 0.45;  // what lies over it is spent, so much of it a day
 
         /// <summary>All the time, so much a day: what they use, and part of what they have over, goes back to the island (rent, clothes, tools, drink).</summary>
         static void Household(Person p, Region region, double days)

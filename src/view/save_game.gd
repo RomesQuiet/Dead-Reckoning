@@ -369,6 +369,10 @@ func load_game(path: String = "") -> String:
 		var saved: Variant = data.get("characters", {}).get(npc.name)
 		if saved is Dictionary:
 			npc.load_state(saved)
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if npc.has_meta("purse_of"):  # (a crew's man still standing about from before: what he had is back in its purse already)
+			npc.coins = 0.0
+			npc.remove_meta("purse_of")
 	var player := get_tree().get_first_node_in_group("player")
 	if player and data.get("player") is Dictionary:
 		player.load_state(data.player)
