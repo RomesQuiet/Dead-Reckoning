@@ -213,6 +213,59 @@ static func leading(npc: Node3D) -> void:
 const SHOP_WORDS := {"sword": "cutlass", "gun": "pistol", "powder": "shot", "bullets": "shot", "ammo": "shot", "bread": "meal", "food": "fish", "bandage": "bandage", "medicine": "bandage"}
 
 
+static func ware_in(errands: Node, text: String) -> Array:
+	var said := text.to_lower()
+	var found := ""
+	var named := ""
+	for id: String in errands.items.items:
+		if id.contains("+"):
+			continue
+		var name := str(errands.items.items[id].name).to_lower()
+		if (said.contains(name) or said.contains(id.replace("_", " "))) and name.length() > named.length():
+			found = id
+			named = name
+	if found == "":
+		for w: String in SHOP_WORDS:
+			if Bargain.says(text, "\\b%ss?\\b" % w):
+				return [SHOP_WORDS[w], w]
+	return [found, named]
+
+
+## "How much is a cutlass?": the true price, never one the AI makes up (2026-12-29: "15 gold coins"). {} = that is not what they asked.
+static func price_of(npc: Node, text: String) -> Dictionary:
+	if not Bargain.says(text, "\\bhow much (is|are|for|does|do|would|costs?)\\b|\\bprices? (of|for)\\b|\\bwhat (does|do) .{2,24} cost\\b") or Bargain.says(text, "\\bleft\\b") or npc.role != "trader" and Bargain.says(text, "\\byours?\\b"):
+		return {}
+	var errands: Node = npc.get_node("/root/Errands")
+	var ware := ware_in(errands, text)
+	if ware[0] == "":
+		return {}
+	var id: String = ware[0]
+	var Trade := preload("res://src/sim/trade.gd")
+	if npc.role != "trader":
+		var about := maxi(int(round(Trade.price(errands.items, id, errands._region(npc)) / 10.0)) * 10, 5)
+		return {"ok": false, "line": Talk.line(npc, "act_price_about").replace("{item}", str(ware[1]).capitalize()).replace("{n}", str(about)), "note": "You told the player that costs about %d coins at the trader's." % about}
+	var posts: Node = _gen(npc).get_node_or_null("TradePosts")
+	var shop: Dictionary = posts.of(npc) if posts else {}
+	for k: String in [id, id + "+fine", id + "+rusty", id + "+master"]:
+		var at: String = preload("res://src/sim/shop.gd").where(shop, k) if not shop.is_empty() else ""
+		if at != "":
+			var n := Trade.price(errands.items, k, errands._region(npc), npc.traits, errands._charm())
+			return {"ok": false, "line": Talk.line(npc, "act_price").replace("{item}", str(errands.items.items[k].name)).replace("{n}", str(n)).replace("{place}", {"me": Talk._t("I have it on me"), "bench": Talk._t("It's on my bench")}.get(at, Talk._t("It's in my store"))), "note": "You told the player your price for it: %d coins." % n}
+	return {"ok": false, "line": Talk.line(npc, "shop_have_not").replace("{item}", str(ware[1]).capitalize()), "note": "You have none left of that."}
+
+
+## What really hangs on the notice board (they live here, they have read it).
+static func on_board(npc: Node) -> Dictionary:
+	var gen := _gen(npc)
+	var life: Node = gen.get_node_or_null("NoticeLife") if gen else null
+	var up: Array = life.on(gen.island_of(npc)).filter(func(n: Dictionary) -> bool: return n.state == "open") if life else []
+	if up.is_empty():
+		return {"ok": false, "line": Talk.line(npc, "act_board_empty"), "note": "Nothing hangs on the notice board just now."}
+	up.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.kind != "wanted" and b.kind == "wanted")
+	var said: Array = up.slice(0, 2).map(func(n: Dictionary) -> String: return "%s, %d coins" % [life._short(n), int(n.pay)])
+	return {"ok": false, "line": Talk.line(npc, "act_board").replace("{list}", ". ".join(said)), "note": "You told the player what hangs on the notice board."}
+
+
 static func wares(npc: Node, text: String) -> Dictionary:
 	var posts: Node = _gen(npc).get_node_or_null("TradePosts") if _gen(npc) else null
 	if posts == null or Bargain.says(text, Bargain.NOT_THAT):
@@ -221,27 +274,13 @@ static func wares(npc: Node, text: String) -> Dictionary:
 		if Bargain.says(text, "\\b(your|to the|the) (%s)\\b" % ("bench|stall|table|counter" if place == "bench" else "store|storeroom|storage|shed|warehouse")) and posts.spot(npc, place).is_finite():
 			posts.show_way(npc, place)
 			return {"ok": true, "line": Talk.line(npc, "shop_come").replace("{where}", posts.directions(npc, place)), "note": "You are taking the player to your %s." % place}
-	if not Bargain.says(text, "\\b(sell|buy|have|got|want|need|looking for|show me|any|give me)\\b"):
+	if not Bargain.says(text, "\\b(sell|buy|have|got|want|need|looking for|show me|any|give me|spare)\\b"):
 		return {}
 	var errands: Node = npc.get_node("/root/Errands")
 	var shop: Dictionary = posts.of(npc)
-	var said := text.to_lower()
-	var found := ""
-	var named := ""
-	for id: String in errands.items.items:
-		if id.contains("+"):
-			continue
-		var name := str(errands.items.items[id].name).to_lower()
-		if said.contains(name) or said.contains(id.replace("_", " ")):
-			if name.length() > named.length():
-				found = id
-				named = name
-	if found == "":
-		for w: String in SHOP_WORDS:
-			if Bargain.says(text, "\\b%ss?\\b" % w):
-				found = SHOP_WORDS[w]
-				named = w
-				break
+	var ware := ware_in(errands, text)
+	var found: String = ware[0]
+	var named: String = ware[1]
 	if found == "":
 		return {}
 	for id: String in [found, found + "+fine", found + "+rusty", found + "+master"]:
@@ -354,6 +393,23 @@ static func plain(npc: Node, text: String) -> Dictionary:
 	if Bargain.says(text, "\\b(what|which) (key|button)|\\b(what|which) do i press|\\bhow (do|can) i (save|load|quit|pause|open the (menu|map))\\b|\\b(the )?controls\\b"):
 		npc.get_node("/root/SaveGame").announce(Talk._t("Keys"), Talk._t("Esc > System > Settings > Controls lists them all. F5 saves, M is the map, P pauses."))
 		return {"ok": false, "line": Talk.line(npc, "act_keys"), "note": ""}
+	var price := price_of(npc, text)
+	if not price.is_empty():
+		return price
+	if Bargain.says(text, "\\b(what|what's|whats|anything|something|which|read|jobs?)\\b.{0,24}\\b(notice ?board|notices|on the board)\\b"):
+		return on_board(npc)
+	if Bargain.says(text, "\\bi('m| am) (so |completely |a bit )?lost\\b"):
+		var dock := place(npc, "dock")
+		if not dock.is_empty():
+			return {"ok": false, "line": Talk.line(npc, "act_lost").replace("{place}", _gen(npc).island_of(npc)).replace("{where}", Talk._t("right here") if Vector2(npc.global_position.x, npc.global_position.z).distance_to(dock.pos) < 25.0 else _gen(npc).directions(npc.global_position, Vector3(dock.pos.x, 0, dock.pos.y))), "note": "You told the player where they are."}
+	if Bargain.says(text, "\\bwhat (did )?i (first )?(said|say|asked?|told you|tell you)( you)?( to you)? ?first\\b|\\bfirst thing i (said|asked|told you)\\b"):  # (it made up a fight that never was)
+		var talk: Array = npc.get_tree().get_first_node_in_group("dialogue_box")._history
+		if not talk.is_empty():
+			return {"ok": false, "line": Talk._t("\"%s\" That's what you said.") % str(talk[0][0]), "note": ""}
+	if _deeds().bargain(npc).is_empty() and Bargain.says(text, "^\\W*(come on,? |let's |(do you )?(wanna |want to |want a )|come |i'll )?(fight|spar)( (with )?(me|you))?( then| now)?\\W*$"):
+		if preload("res://src/sim/social.gd").accepts_spar(npc.traits, npc.memory.opinion_of("player")):
+			return {"ok": false, "line": Talk.line(npc, "deed_spar"), "note": "", "spar": true}
+		return {"ok": false, "line": Talk.line(npc, "act_no_fight"), "note": "You refused to fight the player."}
 	if npc.role == "trader":
 		var ware := wares(npc, text)
 		if not ware.is_empty():
@@ -386,12 +442,12 @@ static func plain(npc: Node, text: String) -> Dictionary:
 		return lend(npc, n if n > 0 else 50)
 	if int(s.get("lent", 0)) > 0 and Bargain.says(text, "\\b(here('s| is) (your|the) (money|coins)|pay you back|what i owe)\\b"):
 		return give(npc, int(s.lent)) if _me(npc).coins > 0 else {"ok": false, "line": Talk._t("With what? Your purse is empty."), "note": ""}
-	if npc.role != "trader" and Bargain.says(text, "\\b(i('m| am) (so |very |really )?(hungry|starving)|(bring|give|get|buy|fetch) me (some |any |a |your )?(food|fish|meal|bread|something to eat)|(have|got) (any|some) food|can i (have|get) (some food|something to eat))\\b"):
+	if npc.role != "trader" and Bargain.says(text, "\\b(i('m| am) (so |very |really )?(hungry|starving)|(bring|give|get|buy|fetch) me (some |any |a |your )?(food|fish|meal|bread|something to eat)|spare (me )?(some |any |a |a bit of )?(food|fish|meal|bread)|(have|got) (any|some) food|can i (have|get) (some food|something to eat))\\b"):
 		var afraid := false
 		if Bargain.argues(text) == "frighten":
 			npc.memory.remember("threatened", "player", -6.0)
 			afraid = _deeds().Persuasion.sway(npc.traits, "frighten", {"strength": _me(npc).own_power() / maxf(float(npc.power), 0.1)}) > 0.05
-		if (afraid or Traits.of(npc.traits, "kindness") + npc.memory.opinion_of("player") / 50.0 >= 0.6 and Bargain.argues(text) != "frighten") and _today(npc, "fed_day"):
+		if (afraid or Traits.of(npc.traits, "kindness") + npc.memory.opinion_of("player") / 50.0 >= 0.6 and Bargain.argues(text) != "frighten") and not "starving" in _gen(npc).times_of(_gen(npc).island_of(npc)) and _today(npc, "fed_day"):
 			var me := _me(npc)
 			var errands: Node = npc.get_node("/root/Errands")
 			errands.Books.draw(errands._region(npc), "food", 0.7)

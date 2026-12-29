@@ -83,3 +83,34 @@ func run() -> void:
 	var offers: Array = box._choices.map(func(c: Dictionary) -> String: return str(c.text))
 	check("Show me the way..." in offers and "Heard any rumours?" in offers and "Teach me to fight." in offers, "all of it stands in the menus too")
 	box.close()
+	# (2026-12-29) what the AI made up is answered by the game now: prices, the notice board, being lost, "fight me", food in a famine
+	var errands: Node = root.get_node("Errands")
+	gen = main.get_node("Generated")
+	var isl: String = gen.world.islands[0].name
+	var t: Node3D = get_nodes_in_group("npc").filter(func(o: Node) -> bool: return o.role == "trader" and o.island == isl)[0]
+	var shop: Dictionary = gen.get_node("TradePosts").of(t)
+	shop.bench["cutlass"] = 1
+	var asks: int = errands.Trade.price(errands.items, "cutlass", errands._region(t), t.traits, errands._charm())
+	r = Acts.plain(t, "how much is a cutlass?")
+	check(r.line.contains("%d coins" % asks) and not t.has_meta("leads"), "a trader names the true price: \"%s\"" % r.line)
+	var f: Node3D = gen._people.filter(func(o: Node) -> bool: return o.island == isl and o.role != "trader")[0]
+	r = Acts.plain(f, "how much does a cutlass cost?")
+	check(r.get("line", "").contains("coins"), "others know it roughly: \"%s\"" % r.get("line", ""))
+	check(Acts.plain(f, "how much for your boat?").is_empty() and Acts.plain(f, "how much food is left?").is_empty(), "...but not of what no trader sells")
+	gen.notices[isl] = [{"id": "zz", "kind": "lost", "state": "open", "target_name": "Ann Test", "pay": 77, "text": "LOST: a purse.", "by": ""}]
+	r = Acts.plain(f, "what's on the notice board?")
+	check(r.line.contains("Ann Test") and r.line.contains("77 coins"), "what really hangs there: \"%s\"" % r.line)
+	gen.notices[isl] = []
+	check(not Acts.plain(f, "what's on the notice board?").line.contains("{"), "an empty board: \"%s\"" % Acts.plain(f, "anything on the notice board?").line)
+	check(Acts.plain(f, "I'm lost").line.contains(isl), "lost: \"%s\"" % Acts.plain(f, "I'm lost").line)
+	f.traits.merge({"bravery": 0.0, "aggression": 0.0, "pride": 0.0}, true)
+	check(not Acts.plain(f, "fight me").get("spar", false) and not Acts.plain(f, "fight me").is_empty(), "the timid won't fight")
+	f.traits.merge({"bravery": 0.9, "aggression": 0.5}, true)
+	check(Acts.plain(f, "wanna fight?").get("spar", false), "the bold will")
+	f.traits.merge({"kindness": 1.0}, true)
+	gen.ledger.start.food = 1.0
+	gen._times.clear()
+	var purse: float = f.coins
+	r = Acts.plain(f, "can you spare some food?")
+	check(f.coins == purse and not r.note.contains("gave"), "nobody gives food away in a famine: \"%s\"" % r.line)
+	check(errands.get_node("/root/Llm")._free_port(8089) >= 8089, "a free port for the AI")

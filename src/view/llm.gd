@@ -67,6 +67,7 @@ func start() -> void:
 	if status != "starting":
 		return  # (stopped meanwhile)
 	OS.set_environment("LLAMA_ARG_CACHE_RAM", str(int(config.cache_ram_mb)))  # (env, not a flag: an older server ignores it)
+	config.port = _free_port(int(config.port))
 	_pid = OS.create_process(server, ["-m", model, "--host", "127.0.0.1", "--port", str(config.port),
 		"-t", str(LlmSetup.threads(OS.get_processor_count())), "-c", str(config.context), "-np", "2",
 		"--fit-target", str(config.keep_vram_free_mb), "-ngl", str(gpu), "--log-disable", "--no-webui", "--slot-save-path", ProjectSettings.globalize_path(KEPT),
@@ -126,6 +127,16 @@ func _look_again() -> void:
 	if is_ready() and free_mb < 350 and fits < gpu and not (box and (box.busy or box.visible)):
 		stop()
 		start()
+
+
+## Two games at once (a test beside a real game) must not share a server: their words got mixed (2026-12-29).
+static func _free_port(from: int) -> int:
+	for p in range(from, from + 20):
+		var probe := TCPServer.new()
+		if probe.listen(p, "127.0.0.1") == OK:
+			probe.stop()
+			return p
+	return from
 
 
 ## A res:// or user:// path as the computer sees it. In an exported game llm/ lies next to the exe, not inside it.

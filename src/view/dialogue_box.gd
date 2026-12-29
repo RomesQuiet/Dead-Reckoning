@@ -902,6 +902,9 @@ func _world_note(npc: Node) -> String:
 		out += " Pirates named on the notice board here: " + ", ".join(posters.slice(0, 2).map(func(p: Dictionary) -> String: return "%s of %s (bounty %d)" % [p.title, p.name, int(p.bounty)])) + "."
 	var there: Dictionary = gen.region_of(npc)
 	out += preload("res://src/sim/times.gd").note(gen.times_of(here_name), float(there.get("food", 0.0)) / maxf(float(there.get("population", 1)), 1.0), Errands.goods)
+	var meal := maxi(int(round(Errands.Trade.price(Errands.items, "meal", there) / 10.0)) * 10, 10)
+	var usual := maxi(int(round(Errands.Trade.price(Errands.items, "meal", {}) / 10.0)) * 10, 10)
+	out += " A meal costs about %d coins at the trader's%s." % [meal, " (dear: the island is short of food)" if meal > usual * 1.4 else (" (cheap: there is plenty)" if meal < usual * 0.7 else "")]
 	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns: whoever needs a bed rents a house (a sign hangs by its door)."
 	if npc.role == "trader":
 		out += " You ARE the trader here: you yourself sell food, bandages, swords, guns and goods; whoever wants to buy says so."
