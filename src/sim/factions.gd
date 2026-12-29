@@ -38,7 +38,19 @@ static func holdings(regions: Dictionary, faction_id: String) -> Array:
 
 ## One `days` step of politics. Returns events [{kind, ...}] (also written as regional news). C#.
 static func step(state: Dictionary, regions: Dictionary, days: float, minutes: float, rng: RandomNumberGenerator, config: Dictionary) -> Array:
-	return _bridge().Step(state, regions, days, minutes, rng, config)
+	var b := _bridge()
+	if _rules_of != config.hash():
+		_rules_of = config.hash()
+		b.Rules(config)
+	var out: Array = bytes_to_var(b.Step(var_to_bytes(state.factions.values()), var_to_bytes(regions.values()), days, minutes, rng.state))
+	rng.state = out[0]
+	for k: Array in [[state.factions.values(), out[1]], [regions.values(), out[2]]]:
+		for i in k[0].size():
+			k[0][i].merge(k[1][i], true)
+	return out[3]
+
+
+static var _rules_of := 0  ## which rules (their hash) the C# side has
 
 
 ## Your title in a faction you've joined, from your reputation with it ("" below the first rank).

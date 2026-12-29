@@ -40,15 +40,23 @@ func _ready() -> void:
 	for loop in [crickets, rain]:
 		loop.stream.loop = true
 		loop.volume_db = -14.0
+	for k in range(1, 5):
+		for what: String in ["ambience/wave_%d.wav", "ambience/gull_%d.wav"]:
+			_kept[what % k] = load(DIR + what % k)
 	scape = preload("res://src/view/soundscape.gd").new()
 	scape.name = "Soundscape"
 	add_child(scape)
 
 
+var _kept := {}  ## waves and gulls: nobody else holds them, so each cry was read from disk again (up to 16 ms, 2026-12-29)
+
+
 func _player_of(file: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	if file != "":
-		p.stream = load(DIR + file)
+		if not _kept.has(file):
+			_kept[file] = load(DIR + file)
+		p.stream = _kept[file]
 	p.bus = "World"
 	add_child(p)
 	return p

@@ -39,55 +39,72 @@ public partial class MarketBridge : RefCounted
 
     /// <summary>`days` of making, using and shipping for every island; writes the stocks back. Returns the ships
     /// sent: [{from, to, good, amount}] (region ids).</summary>
-    public Array Step(Dictionary regions, Dictionary shares, double days, double minutes, Array transit = null, Dictionary ports = null)
+    /// <summary>In (var_to_bytes): [[region, ...], {island: {job: share}}, [ship at sea, ...] or null, {region id: [x, z, radius]}]. Out:
+    /// [[what changed in each region], [the ships at sea now], [the ships sent]] (Books.cs).</summary>
+    public byte[] Step(byte[] packed, double days, double minutes)
     {
-        var atSea = transit == null ? null : transit.Select(v => FromDict(v.AsGodotDictionary())).ToList();
-        System.Collections.Generic.Dictionary<string, Sim.Port> where = null;
-        if (ports != null)
-        {
-            where = new System.Collections.Generic.Dictionary<string, Sim.Port>();
-            foreach (var k in ports.Keys)
-            {
-                var p = ports[k].AsGodotArray();
-                where[k.AsString()] = new Sim.Port { X = p[0].AsDouble(), Z = p[1].AsDouble(), Radius = p[2].AsDouble() };
-            }
-        }
+        var p = new Sim.PackedReader(packed);
+        p.Array();
         var list = new List<Sim.Region>();
-        foreach (var k in regions.Keys)
-            list.Add(LedgerBridge.ToRegion(regions[k].AsGodotDictionary()));
+        for (int n = p.Array(); n > 0; n--) list.Add(Books.Region(p));
         var mix = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, double>>();
-        foreach (var k in shares.Keys)
+        for (int n = p.Dict(); n > 0; n--) { var k = p.Str(); mix[k] = Books.Numbers(p); }
+        var atSea = new List<Sim.Shipment>();
+        for (int n = p.Array(); n > 0; n--) atSea.Add(Ship(p));
+        var where = new System.Collections.Generic.Dictionary<string, Sim.Port>();
+        for (int n = p.Dict(); n > 0; n--)
         {
-            var m = shares[k].AsGodotDictionary();
-            mix[k.AsString()] = m.Keys.ToDictionary(x => x.AsString(), x => m[x].AsDouble());
+            var k = p.Str(); p.Array();
+            where[k] = new Sim.Port { X = p.Num(), Z = p.Num(), Radius = p.Num() };
         }
         var ships = Sim.Market.Step(list, mix, days, minutes, atSea, where);
-        if (transit != null)
-        {
-            transit.Clear();
-            foreach (var sh in atSea)
-                transit.Add(ToDict(sh));
-        }
+        var w = new Sim.PackedWriter(16384);
+        w.Array(3).Array(list.Count);
         foreach (var r in list)
         {
-            var d = regions[r.Id].AsGodotDictionary();
-            d["market"] = ToDict(r.Market);
-            d["wealth"] = r.Wealth;
-            var news = new Array();
-            foreach (var n in r.News)
-                news.Add(new Dictionary { { "minutes", n.Minutes }, { "kind", n.Kind }, { "text", n.Text } });
-            d["news"] = news;
+            w.Dict(3);
+            Books.Numbers(w.Str("market"), r.Market).Str("wealth").Num(r.Wealth);
+            Books.News(w, r);
         }
-        var out_ = new Array();
-        foreach (var sh in ships)
-            out_.Add(ToDict(sh));
-        return out_;
+        foreach (var fleet in new[] { atSea, ships })
+        {
+            w.Array(fleet.Count);
+            foreach (var s in fleet)
+                w.Dict(13).Str("id").Str(s.Id).Str("from").Str(s.From).Str("to").Str(s.To).Str("good").Str(s.Good).Str("amount").Num(s.Amount)
+                    .Str("depart").Num(s.Depart).Str("arrive").Num(s.Arrive).Str("fx").Num(s.FromX).Str("fz").Num(s.FromZ).Str("tx").Num(s.ToX)
+                    .Str("tz").Num(s.ToZ).Str("robbed").Bool(s.Robbed).Str("by").Str(s.By);
+        }
+        return w.Done();
+    }
+
+    static Sim.Shipment Ship(Sim.PackedReader p)
+    {
+        var s = new Sim.Shipment();
+        for (int n = p.Dict(); n > 0; n--)
+            switch (p.Str())
+            {
+                case "id": s.Id = p.Str(); break;
+                case "from": s.From = p.Str(); break;
+                case "to": s.To = p.Str(); break;
+                case "good": s.Good = p.Str(); break;
+                case "amount": s.Amount = p.Num(); break;
+                case "depart": s.Depart = p.Num(); break;
+                case "arrive": s.Arrive = p.Num(); break;
+                case "fx": s.FromX = p.Num(); break;
+                case "fz": s.FromZ = p.Num(); break;
+                case "tx": s.ToX = p.Num(); break;
+                case "tz": s.ToZ = p.Num(); break;
+                case "robbed": s.Robbed = p.Num() != 0.0; break;
+                case "by": s.By = p.Str(); break;
+                default: p.Skip(); break;
+            }
+        return s;
     }
 
     /// <summary>A unit of `good` on this island now (base price if it has no market yet).</summary>
-    public double Price(Dictionary region, string good)
+    public double Price(byte[] region, string good)
     {
-        var r = LedgerBridge.ToRegion(region);
+        var r = Books.Region(region);
         Sim.Market.SetUp(r);
         return Sim.Market.Price(good, r);
     }

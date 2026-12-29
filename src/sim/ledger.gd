@@ -25,27 +25,31 @@ static func create(islands: Array, config: Dictionary, seed: int) -> Dictionary:
 
 ## `days` of time for all regions. Returns the migrations: [{"from": id, "to": id, "people": n}].
 static func step(regions: Dictionary, days: float, minutes: float) -> Array:
-	return _bridge().Step(regions, days, minutes)
+	var out: Array = bytes_to_var(_bridge().Step(var_to_bytes(regions.values()), days, minutes))
+	var all := regions.values()
+	for i in all.size():
+		all[i].merge(out[0][i], true)
+	return out[1]
 
 
 ## Days of food left.
 static func stock(r: Dictionary) -> float:
-	return _bridge().Stock(r)
+	return _bridge().Stock(var_to_bytes(r))
 
 
 ## Coins a meal costs here: scarce food is dear (x4 at most), plenty is cheap (x0.7).
 static func price(r: Dictionary) -> float:
-	return _bridge().Price(r)
+	return _bridge().Price(var_to_bytes(r))
 
 
 ## How much a wage is worth here.
 static func wage_factor(r: Dictionary) -> float:
-	return _bridge().WageFactor(r)
+	return _bridge().WageFactor(var_to_bytes({"wealth": r.get("wealth", 0.0)}))
 
 
 ## One line someone from here would say about their island.
 static func talk_line(r: Dictionary, now: float) -> String:
-	return _bridge().TalkLine(r, now)
+	return _bridge().TalkLine(var_to_bytes(r), now)
 
 
 ## The news a trader hears from other islands: only what a ship could have brought by now (delays: {region id:

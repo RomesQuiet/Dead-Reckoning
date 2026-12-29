@@ -1339,7 +1339,7 @@ func _live_market(now: float, hours: float) -> void:
 		for s: Dictionary in due:  # (what is landed gets carried up to the market: shore_life.gd)
 			landed.append({"to": s.to, "good": s.good, "amount": s.amount, "minutes": now, "loads": clampi(int(s.amount) / 5, 2, 8), "from_name": _isle_name(s.from)})
 		landed = landed.slice(-40)
-		Market.step(ledger, population.Shares(), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
+		Market.step(ledger, bytes_to_var(population.SharesPacked()), hours / 24.0, now, shipments, _ports)  # the markets (C4), ships at sea (ADR-001)
 
 
 ## The world order's day, and what of it reaches you.
@@ -1558,7 +1558,7 @@ func _live_crowd(now: float, hours: float) -> void:
 				for r: Dictionary in ledger.values():
 					if r.name == n.island:
 						r.news.append({"minutes": n.minutes, "kind": "notable", "text": n.text})
-		population.Tick(now, hours, _living_rng.state, _regions_by_name())  # the many, on their own thread (no frame waits for them)
+		population.Tick(now, hours, _living_rng.state, var_to_bytes(ledger.values()))  # the many, on their own thread (no frame waits for them)
 
 
 ## When people leave an island (Ledger migration), sometimes one of them is someone the sim follows: they (and
@@ -1597,12 +1597,19 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 		Living.write(n, now, "left %s for %s, looking for a better life" % [from.name, to.name])
 
 
+var _heard := 0  ## what refresh_known() last worked with (a hash)
+
+
 ## What every island knows of the player now (word travels). Called every 2 s and right after a deed.
 func refresh_known() -> void:
 	_word_left = 2.0
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null or world.is_empty() or player.get("word") == null:
 		return
+	var heard := hash([player.word, World.world_seed, world.islands.size()])
+	if heard == _heard and player.word.deeds.is_empty() and not known.is_empty():
+		return  # (nothing on its way: every island knows what it knew)
+	_heard = heard
 	known = Word.update(player.word, world.islands, World.clock.minutes, float(World.config.get("word_km_per_day", 4.0)))
 
 
