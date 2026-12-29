@@ -7,7 +7,7 @@ func run() -> void:
 	var s: Node = root.get_node("Settings")
 	s.path = "user://test_settings.json"
 	s.set_value("preset", "low")
-	check(s.values.shadows == "off" and s.values.water == "low" and s.values.post_fx == "low" and s.values.resolution_3d == "70%", "Low sets shadows off, water low, effects low, 70% 3D resolution")
+	check(s.values.shadows == "low" and s.values.crowds == "few" and s.values.water == "low" and s.values.post_fx == "low" and s.values.resolution_3d == "70%", "Low sets short shadows, few people, water low, effects low, 70% 3D resolution")
 	s.set_value("preset", "ultra")
 	check(s.values.shadows == "ultra" and s.values.view_distance == "far" and s.values.resolution_3d == "100%", "Ultra sets far view, ultra shadows, full resolution")
 	s.set_value("shadows", "ultra")

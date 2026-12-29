@@ -524,7 +524,7 @@ These .md files are the project's memory across sessions and devices. At the end
 
 ## Fast-forward at the helm, 25 times (0.24.0-alpha, 2026-12-29)
 - Developer: "everything normal but sped up like a YouTube video, even the controls, the game itself, but not the sound"; "not locked for battles and storms, only recommendation". So it is `Engine.time_scale` (never a separate clock or a hand-made extra movement). Physics ticks stay 60 (longer steps: extra ticks cost 11 -> 26 fps at 100x); the boat grounds by the depth under her bow; load radius grows with speed (`terrain_view.wide`). Measure: tests/probe_fast.gd.
-- One speed, 25x (developer: "keep only 25x"): Shift on, Ctrl off (action `time_slower`, pad B), Shift held = normal. Nothing slows it by itself; `hurry.reasons()` is advice only.
+- (Since 0.28.0: 3x, 8x, 25x.) Shift = a step faster, Ctrl = slower (action `time_slower`, pad B), Shift held = normal. Nothing slows it by itself; `hurry.reasons()` is advice only.
 - The world keeps pace: `world_gen` steps drain within `FAST_STEPS_USEC` a frame while fast. Words on screen time out in real seconds.
 - In tests, at high speed count game seconds, not frames. Test: test_hurry.
 - At speed only the books and the sea are simulated (ledger, factions, order, moves, markets); townspeople and crowd get the owed hours (`_folk_owed`) at the first beat at usual speed (developer).
@@ -562,3 +562,11 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Test the law live too:** tests/test_law_live.gd counts every coin after each kind of event. A new way for coins to move belongs in it.
 - Performance tolerance (developer, 2026-12-29): simulations may cost 10% fps, never a stutter. Compare with the older version in turns: tests/probe_smooth.gd, both in their own worktree.
 - `box.menu(text, choices, speaker, title)`: title = the plate when nobody speaks.
+
+## Climbing on rock, speeds, settings (0.28.0-alpha, 2026-12-29)
+- **Read the developer's own log first when he says something is broken:** `%APPDATA%/Godot/app_userdata/Dead Reckoning/logs`. Never erase a key of `player._wishes`: every physics step breaks off there and he stands still for good.
+- **Climbing** (`player/climbing.gd`): `_n` = how the rock leans (only bodies named `Chunk_*`, the ground), `_up()` along it, `_stands(hit)` = could you stay there. After any change: `SMALL_WORLD=4 N=40 tests/probe_climbs.gd` with `--headless --fixed-fps 60` (a robot; a townsman's blow throws it off now and then, that is no bug). Pictures: `tests/probe_climb_look.gd` (CLIFF=1).
+- **Fast-forward** has three steps again: 3x, 8x, 25x (Shift up, Ctrl down). This replaces "one speed, 25x".
+- **Settings:** simulation depth is gone (everybody reflects), worlds have no settings of their own any more (`WORLD_KEYS`, `world_rows` removed); "People in the streets" (crowds) is a graphics row and part of the presets. Lists stand from least to most. What a row costs: `MenuUI.COSTS` (tooltip). Measure presets: `PRESET=low WHERE=city tests/probe_smooth.gd`.
+- **Talk:** prices, the notice board, "I'm lost", "fight me", "what did I say first" are answered by the game (`talk_acts.plain`). `probe_talk_hard.gd`: TALK_PART=new|all, TALK_SECONDS (it stops itself: killing it from outside leaves the AI running), ISLAND = how things stand while a part is asked, LIES.
+- **Before starting any AI run look whether the developer is playing** (a Godot with `--path C:/Dead-Reckoning`): two AI servers shared a port and mixed their words. `Llm._free_port` picks a free one now, but it still costs him speed: wait until he is done.

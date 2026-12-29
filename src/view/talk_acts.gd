@@ -233,9 +233,12 @@ static func ware_in(errands: Node, text: String) -> Array:
 
 ## "How much is a cutlass?": the true price, never one the AI makes up (2026-12-29: "15 gold coins"). {} = that is not what they asked.
 static func price_of(npc: Node, text: String) -> Dictionary:
-	if not Bargain.says(text, "\\bhow much (is|are|for|does|do|would|costs?)\\b|\\bprices? (of|for)\\b|\\bwhat (does|do) .{2,24} cost\\b") or Bargain.says(text, "\\bleft\\b") or npc.role != "trader" and Bargain.says(text, "\\byours?\\b"):
+	if not Bargain.says(text, "\\bhow much (is|are|for|does|do|would|costs?)\\b|\\bprices? (of|for)\\b|\\bwhat (does|do) .{2,24} cost\\b") or Bargain.says(text, "\\bleft\\b") or npc.role != "trader" and Bargain.says(text, "\\byours?\\b") and not Bargain.says(text, "\\b(boats?|ships?|sloops?)\\b"):
 		return {}
 	var errands: Node = npc.get_node("/root/Errands")
+	if Bargain.says(text, "\\b(boats?|ships?|sloops?)\\b"):  # (it said "200 coins each")
+		var least: int = errands.ready_price("boat")
+		return {"ok": false, "line": Talk.line(npc, "act_price_boat").replace("{n}", str(least)), "note": "You told the player that boats are sold at the dock, from %d coins." % least}
 	var ware := ware_in(errands, text)
 	if ware[0] == "":
 		return {}

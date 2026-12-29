@@ -1,11 +1,11 @@
 extends Node
-## Quick pause (P: the world stands still, no menu) and fast-forward at the helm, 25 times (Shift: on, Ctrl: off, Shift
-## held: normal). Developer, 2026-12-28 and 29: "everything normal but sped up, like a video": the whole engine runs faster
+## Quick pause (P: the world stands still, no menu) and fast-forward at the helm: 3, 8 or 25 times (Shift: a step faster, Ctrl:
+## a step slower, Shift held: normal). Developer, 2026-12-28 and 29: "everything normal but sped up, like a video": the whole engine runs faster
 ## (picture, physics, controls, the world), only the sound stays. Child "Hurry" of Errands.
 ## Each physics step covers more time (more steps a frame cost too much: measured); a machine that can't keep up simply
 ## goes less fast. Fights, storms and land ahead don't switch it off: a word of advice only.
 
-const STEPS := [25.0]
+const STEPS := [3.0, 8.0, 25.0]
 const NEAR_SHIP := 400.0
 const NEAR_LAND := 260.0
 

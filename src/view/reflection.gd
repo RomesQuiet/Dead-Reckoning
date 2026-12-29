@@ -1,20 +1,19 @@
 extends Node
 ## Autoload "Reflection": AI reflection v0. When a character goes to bed, they're queued; the local AI
 ## (src/view/llm.gd) picks tomorrow's goal (src/sim/npc_talk.gd reflect_request).
-## Settings "simulation_depth" (pause menu): "off" | "light" (characters on the player's
-## island) | "deep" (everyone with goals).
+## Everyone with goals does it, near or far (the setting "simulation depth" is gone, developer, 2026-12-29).
 ## When it may compute, so gameplay FPS stays safe on low-end PCs:
 ##   - "best" AI tier (strong PC, the 4B on the GPU): any time.
 ##   - "high" tier (every other PC, the 2B): only while the game is paused, and never while a
 ##     conversation is waiting for an answer.
 
 const NpcTalk := preload("res://src/sim/npc_talk.gd")
-const LIGHT_RANGE := 60.0  ## "light" = characters within this distance of the player (≈ same island)
 const SLOT := 0  ## AI server slot for reflections (0 = talk labels, 1 = replies)
 
 var queue: Array[Node] = []
 var _running := false
 var _check_left := 0.0
+var on := true  ## (tests switch it off)
 
 
 func _ready() -> void:
@@ -33,12 +32,8 @@ func _process(delta: float) -> void:
 			reflect(npc)
 
 
-func depth() -> String:
-	return Settings.values.simulation_depth
-
-
 func may_compute() -> bool:
-	if depth() == "off" or not Llm.is_ready():
+	if not on or not Llm.is_ready():
 		return false
 	var box := get_tree().get_first_node_in_group("dialogue_box")
 	if box and box.busy:
@@ -47,15 +42,12 @@ func may_compute() -> bool:
 
 
 func _queue_due() -> void:
-	if depth() == "off":
+	if not on:
 		return
-	var player := get_tree().get_first_node_in_group("player")
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if npc.talk.get("goals", {}).is_empty() or npc in queue:
 			continue
 		if npc.doing != "sleep" or npc.last_reflection_day >= World.clock.day():
-			continue
-		if depth() == "light" and player and npc.global_position.distance_to(player.global_position) > LIGHT_RANGE:
 			continue
 		queue.append(npc)
 

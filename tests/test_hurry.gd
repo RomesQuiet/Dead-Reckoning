@@ -37,10 +37,13 @@ func run() -> void:
 	await wait(30)
 
 	var seen: Array = []
-	for i in 1:
+	for i in 3:
 		hurry.faster()
 		seen.append(int(Engine.time_scale))
-	check(seen == [25], "Shift: the engine runs 25 times as fast (%s)" % str(seen))
+	check(seen == [3, 8, 25], "Shift: a step faster each time (%s)" % str(seen))
+	hurry.slower()
+	check(Engine.time_scale == 8.0, "Ctrl: a step slower")
+	hurry.faster()
 	hurry.faster()
 	check(Engine.time_scale == 25.0, "and no further")
 
@@ -122,8 +125,9 @@ func run() -> void:
 	check(not through and near < 30.0, "a body still stops her (she came to %.0f m from its middle)" % near)
 	hulk.free()
 
-	hurry.slower()
-	check(Engine.time_scale == 1.0, "Ctrl: usual speed")
+	for i in 3:
+		hurry.slower()
+	check(Engine.time_scale == 1.0, "Ctrl three times: usual speed")
 	Input.action_release("move_forward")
 	player.leave_helm()
 	for i in 3:

@@ -170,12 +170,6 @@ static func settings_screen(col: VBoxContainer, translate: Callable, group: Stri
 	settings_rows(v, translate, group)
 	if group == "controls":
 		_controls(v, translate.call("CONTROLS_TEXT"))
-	if group == "game":
-		var note := _tag(translate.call("This world's own settings") if in_world else translate.call("Each world's own settings (simulation depth, crowds, talk choices) are chosen when you make a new world."))
-		note.autowrap_mode = TextServer.AUTOWRAP_WORD
-		v.add_child(note)
-		if in_world:
-			world_rows(v, translate, true)  # a change asks first
 	plate(col, translate.call("Back"), back, 280.0).grab_focus.call_deferred()
 
 
@@ -233,8 +227,8 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
 		for part: Array in [["", [["preset", "Quality preset"]]],
 				["Screen", [["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"]]],
-				["Picture", [["anti_aliasing", "Smooth edges"], ["fov", "Field of view"], ["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["water", "Water"], ["effects", "Effects"]]],
-				["Distance", [["view_distance", "View distance"], ["people_distance", "People drawn within"]]]]:
+				["Picture", [["anti_aliasing", "Smooth edges"], ["fov", "Field of view"], ["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["water", "Water"], ["effects", "Grass and spray"]]],
+				["Distance", [["view_distance", "View distance"], ["people_distance", "People drawn within"], ["crowds", "People in the streets"]]]]:
 			if part[0] != "":
 				var head := Label.new()
 				head.text = translate.call(part[0])
@@ -247,18 +241,6 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 	if group in ["", "game"]:
 		var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
 		_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
-
-
-## The world's own settings (Settings.WORLD_KEYS). On the new-world screen they're simply chosen; in a running
-## world (warn = true) a change asks first, because it changes how this world lives from then on.
-static func world_rows(parent: Node, translate: Callable, warn: bool) -> void:
-	var depth_names: Array = Settings.DEPTHS.map(func(v: String) -> String: return translate.call(v))
-	_option(parent, translate.call("Simulation depth"), depth_names, Settings.DEPTHS, "simulation_depth", warn)
-	var crowd_keys: Array = Settings.CROWDS.keys()
-	_option(parent, translate.call("Crowds"), crowd_keys.map(func(v: String) -> String: return translate.call(v)), crowd_keys, "crowds", warn)
-
-
-const WORLD_WARNING := "This setting belongs to this world. Changing it changes how the world is simulated from now on: it will live differently than it would have, and your experience of it will change. Change it anyway?"
 
 
 static func _ruled(parent: Node) -> HBoxContainer:
@@ -284,36 +266,32 @@ static func _shown(n: String) -> String:
 	return n.substr(0, 1).to_upper() + n.substr(1)
 
 
-static func _option(parent: Node, label: String, names: Array, values: Array, key: String, warn: bool = false) -> void:
+## What a row costs, shown when the mouse rests on it.
+const COSTS := {
+	"preset": "Sets all the rows for picture and distance below at once.",
+	"resolution_3d": "Graphics card. The biggest gain on a weak one: the world is drawn smaller and sharpened, the text stays sharp.",
+	"shadows": "Graphics card and processor.", "post_fx": "Graphics card: reflections, soft shade in corners, light in the mist.",
+	"water": "Processor and graphics card: how finely the water round you moves.", "effects": "Graphics card: how far grass and waterfall spray reach.",
+	"anti_aliasing": "SMAA costs next to nothing. 4x and 8x are heavy.", "view_distance": "Processor and memory: how far the land is drawn finely.",
+	"people_distance": "Processor and graphics card.", "crowds": "Processor. How many strangers walk near you; everybody else lives on all the same.",
+	"vsync": "On: no torn picture. Off: more frames.",
+}
+
+
+static func _option(parent: Node, label: String, names: Array, values: Array, key: String) -> void:
 	var row := _ruled(parent)
 	var l := Label.new()
 	l.text = label
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(l)
+	row.get_parent().tooltip_text = parent.tr(COSTS[key]) if COSTS.has(key) else ""
 	var o := OptionButton.new()
 	o.name = key
 	o.custom_minimum_size = Vector2(280, 0)
 	for n: String in names:
 		o.add_item(_shown(n))
 	o.selected = values.find(Settings.values[key])
-	if not warn:
-		o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, values[i]))
-	else:
-		var ask := ConfirmationDialog.new()
-		ask.name = key + "_warning"
-		ask.title = parent.tr("Change this world?")
-		ask.dialog_text = parent.tr(WORLD_WARNING)
-		ask.dialog_autowrap = true
-		ask.min_size = Vector2i(520, 0)
-		ask.process_mode = Node.PROCESS_MODE_ALWAYS
-		row.add_child(ask)
-		o.item_selected.connect(func(i: int) -> void:
-			ask.set_meta("want", values[i])
-			o.selected = values.find(Settings.values[key])  # nothing changes until you say yes
-			ask.popup_centered())
-		ask.confirmed.connect(func() -> void:
-			Settings.set_value(key, ask.get_meta("want"))
-			o.selected = values.find(Settings.values[key]))
+	o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, values[i]))
 	row.add_child(o)
 
 

@@ -70,12 +70,12 @@ func run() -> void:
 	player.global_position = Vector3(110, 0, 10)  # on Harbor Isle
 	await wait(60)
 	reflection._queue_due()
-	check(rook in reflection.queue and tess in reflection.queue and not mira in reflection.queue,
-		"at bedtime Rook and Tess (near you) are queued to reflect, Mira (other island) isn't")
+	check(rook in reflection.queue and tess in reflection.queue and mira in reflection.queue,
+		"at bedtime Rook and Tess are queued to reflect, and Mira on another island too")
 	check(not reflection.may_compute(), "headless test, AI off -> nothing computes (low tier also waits for a pause)")
-	root.get_node("Settings").values.simulation_depth = "off"
+	root.get_node("Reflection").on = false
 	reflection.queue.clear()
 	reflection._queue_due()
-	check(reflection.queue.is_empty(), "simulation depth 'off' queues nobody")
-	root.get_node("Settings").values.simulation_depth = "light"
+	check(reflection.queue.is_empty(), "switched off (tests) nobody is queued")
+	root.get_node("Reflection").on = true
 	world.clock.minutes = 9.0 * 60.0

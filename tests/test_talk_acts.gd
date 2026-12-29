@@ -96,7 +96,7 @@ func run() -> void:
 	var f: Node3D = gen._people.filter(func(o: Node) -> bool: return o.island == isl and o.role != "trader")[0]
 	r = Acts.plain(f, "how much does a cutlass cost?")
 	check(r.get("line", "").contains("coins"), "others know it roughly: \"%s\"" % r.get("line", ""))
-	check(Acts.plain(f, "how much for your boat?").is_empty() and Acts.plain(f, "how much food is left?").is_empty(), "...but not of what no trader sells")
+	check(Acts.plain(f, "how much for your boat?").line.contains(str(errands.ready_price("boat"))) and Acts.plain(f, "how much food is left?").is_empty(), "boats at the dock's true price, and nothing on what nobody sells")
 	gen.notices[isl] = [{"id": "zz", "kind": "lost", "state": "open", "target_name": "Ann Test", "pay": 77, "text": "LOST: a purse.", "by": ""}]
 	r = Acts.plain(f, "what's on the notice board?")
 	check(r.line.contains("Ann Test") and r.line.contains("77 coins"), "what really hangs there: \"%s\"" % r.line)

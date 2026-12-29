@@ -89,3 +89,4 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.26.0 | - | 2026-12-29 | Notice boards that live (people take and finish the jobs too), four new kinds of job, every trader with a bench and a store of real stock, nothing made from nothing |
 | 0.27.0 | - | 2026-12-29 | Money is a closed circle: wages, cargo, food and taxes are paid out of real purses; the World Government taxes the rich islands and helps the poor; ruined islands grow back |
 | 0.27.1 | - | 2026-12-29 | People know and show how their island stands and shop at the benches; a clearer notice board; last money leaks closed |
+| 0.28.0 | - | 2026-12-29 | Climb any rock face; a takedown no longer freezes you; 3x, 8x, 25x; graphics settings retuned; people quote true prices and jobs |

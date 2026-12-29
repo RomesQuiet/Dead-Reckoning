@@ -117,7 +117,7 @@ const PirateName := preload("res://src/sim/pirate_name.gd")
 var _name_edit: LineEdit
 
 
-## Before a new world is made: its own settings, chosen now and kept with it (Settings.WORLD_KEYS).
+## Before a new world is made: who you are.
 func _show_new_world() -> void:
 	_main.visible = false
 	_settings = Control.new()
@@ -127,11 +127,6 @@ func _show_new_world() -> void:
 	var page := MenuUI.sheet(_settings, 300)  # (a page with a scroll area: it grows with every new world setting)
 	MenuUI.heading(page, tr("New world"))
 	var v := MenuUI.scroll_area(page)
-	var l := Label.new()
-	l.text = tr("These shape how your world lives. They stay with it: change them later only if you mean to.")
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.custom_minimum_size = Vector2(520, 0)
-	v.add_child(l)
 	var row := HBoxContainer.new()
 	v.add_child(row)
 	var name_label := Label.new()
@@ -155,7 +150,6 @@ func _show_new_world() -> void:
 	var change := MenuUI.button(looks, tr("Choose your body, face and clothes"), _show_looks)
 	change.name = "ChooseLooks"
 	change.custom_minimum_size = Vector2(220, 0)
-	MenuUI.world_rows(v, tr, false)
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 24)

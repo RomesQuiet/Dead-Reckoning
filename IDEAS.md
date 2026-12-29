@@ -21,6 +21,9 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-29 (developer): "remove the simulation depth options, and retune graphic options on the way".** Done in 0.28.0-alpha.
+- **2026-12-29 (developer): "fix climbing, and the only speed up I can get is 25x!"** Done in 0.28.0-alpha (3x, 8x, 25x; replaces "keep only 25x" of the same day).
+- **2026-12-29 (developer): "Adjust the big conversation test to these new realities and run it."** Done in 0.28.0-alpha.
 - **2026-12-29 (developer): "Remember to adjust NPCs for the new simulation."** Done in 0.27.1-alpha (src/sim/times.gd).
 - **2026-12-29 (developer): "Review your work, measure the FPS... criticise your own work and fix".** Done in 0.27.1-alpha. Tolerance: 10% fps on simulations, no stutters.
 - **2026-12-29 (developer): "Fix what breaks the law, taking world government taxes and ledger and local economies for trading as a solution. Keep economies balanced but able to ruin and grow back again. Automatically."** Done in 0.27.0-alpha (ADR-021).

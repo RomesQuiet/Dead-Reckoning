@@ -230,7 +230,7 @@ func _memberships(player: Node) -> String:
 
 ## F3: every character's decision, routine and needs (readability for reviews and tuning). English only.
 func _debug_text() -> String:
-	var t := "\n\n[F3 debug]  FPS %d  AI %s  seed %d  simulation depth %s  reflections queued %d" % [Engine.get_frames_per_second(), Llm.status, World.world_seed, Reflection.depth(), Reflection.queue.size()]
+	var t := "\n\n[F3 debug]  FPS %d  AI %s  seed %d  reflections queued %d" % [Engine.get_frames_per_second(), Llm.status, World.world_seed, Reflection.queue.size()]
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
 		for f: Dictionary in gen.politics.get("factions", {}).values():

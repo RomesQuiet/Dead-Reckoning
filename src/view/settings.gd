@@ -7,55 +7,52 @@ const Data := preload("res://src/sim/data.gd")
 var path := "user://settings.json"  ## tests point this elsewhere so they never touch your real settings
 const LANGUAGES := ["en", "pt_PT"]
 const AI_QUALITY := ["auto", "high", "best", "off"]  ## (an old settings file saying "low" falls back to auto)
-const DEPTHS := ["off", "light", "deep"]
+## strangers: how many have a body near you
 const CROWDS := {"few": 8, "normal": 16, "many": 28}  ## strangers with a body near you (~0.12 ms a frame each on the dev PC, 2026-12-25)
 const TALK_CHOICES := ["few", "all"]  ## few = the interaction panel; "all" (the old full list) is only for tests, never saved or loaded
-## Graphics & performance (the player's own, not the world's). Each list's first value is the default; the numbers
+## Graphics & performance (the player's own, not the world's). Listed from least to most, as you see them; the numbers
 ## are what the game uses. CPU and memory: view_distance (distant ground tiles, sea traffic), people_distance
 ## (how far people are drawn and animated), effects (waterfall spray), fps_limit. Graphics card: resolution_3d, shadows.
-const FPS_LIMITS := {"off": 0, "30": 30, "60": 60, "120": 120}
-const VSYNC := ["on", "off"]
+const FPS_LIMITS := {"30": 30, "60": 60, "90": 90, "120": 120, "144": 144, "240": 240, "off": 0}
+const VSYNC := ["off", "on"]
 const WINDOW := ["windowed", "fullscreen"]
-const RENDER_SCALES := {"auto": 0.0, "100%": 1.0, "85%": 0.85, "70%": 0.7, "50%": 0.5}
-const SHADOWS := {"high": 100.0, "low": 50.0, "off": 0.0, "ultra": 160.0}  ## how far the sun's shadows reach (metres; off = none)
-const VIEW_DISTANCES := {"normal": 1.0, "near": 0.5, "far": 1.5}  ## x the distant ground rings and sea traffic range
-const PEOPLE_DISTANCES := {"normal": 75.0, "near": 40.0, "far": 90.0}  ## metres people are drawn and animated (2026-12-25: 35 / 22 / 60 before the new bodies, whose far copies are cheap)
-const EFFECTS := {"normal": 400.0, "low": 150.0}  ## metres a waterfall's spray is drawn and simulated
+const RENDER_SCALES := {"auto": 0.0, "50%": 0.5, "60%": 0.6, "70%": 0.7, "85%": 0.85, "100%": 1.0}
+const SHADOWS := {"off": 0.0, "low": 45.0, "medium": 75.0, "high": 100.0, "ultra": 160.0}  ## how far the sun's shadows reach (metres; off = none)
+const VIEW_DISTANCES := {"near": 0.5, "normal": 1.0, "far": 1.5}  ## x the distant ground rings and sea traffic range
+const PEOPLE_DISTANCES := {"near": 40.0, "normal": 75.0, "far": 90.0}  ## metres people are drawn and animated (2026-12-25: 35 / 22 / 60 before the new bodies, whose far copies are cheap)
+const EFFECTS := {"low": 150.0, "normal": 400.0, "high": 600.0}  ## "Grass and spray": metres a waterfall's spray is drawn; the grass round you grows with it (/ 400)
 ## Screen and picture (2026-12-10, developer: "graphics settings like resolution"). "auto" keeps the window as it is.
 const RESOLUTIONS := {"auto": Vector2i.ZERO, "1280x720": Vector2i(1280, 720), "1600x900": Vector2i(1600, 900), "1920x1080": Vector2i(1920, 1080),
 	"2560x1440": Vector2i(2560, 1440), "3840x2160": Vector2i(3840, 2160)}
 ## (2026-12-16) smaa = a sharp post pass (default: also smooths leaves and grass, no trail); taa = smoother over frames,
 ## swaying grass may smear a little; 2x-8x = MSAA (geometry edges only).
 const ANTI_ALIASING := {"off": Viewport.MSAA_DISABLED, "smaa": Viewport.MSAA_DISABLED, "taa": Viewport.MSAA_DISABLED, "2x": Viewport.MSAA_2X, "4x": Viewport.MSAA_4X, "8x": Viewport.MSAA_8X}  ## smooths jagged edges
-const FOVS := {"75": 75.0, "60": 60.0, "70": 70.0, "85": 85.0, "95": 95.0}  ## how wide the camera sees (degrees)
-const UI_SIZES := {"100%": 1.0, "80%": 0.8, "90%": 0.9, "115%": 1.15, "130%": 1.3}
+const FOVS := {"60": 60.0, "70": 70.0, "75": 75.0, "85": 85.0, "95": 95.0, "105": 105.0}  ## how wide the camera sees (degrees)
+const UI_SIZES := {"80%": 0.8, "90%": 0.9, "100%": 1.0, "115%": 1.15, "130%": 1.3}
 const SHOW_FPS := ["off", "on"]
 ## The water (2026-12-12, developer: "real fluid physics, whatever it costs"): how big and fine the simulated water round
 ## you is (water_sim.gd) and how fine the near sea is drawn (sea_mesh.gd), waterfalls, spray. "off" = wave maths only.
-const WATER := ["high", "medium", "low", "ultra", "off"]
+const WATER := ["off", "low", "medium", "high", "ultra"]
 ## Light in the air (2026-12-14): high = shade in corners (SSAO), reflections (SSR), light shafts in fog, bloom;
 ## medium = shade + bloom; low = bloom only. Applied to the sky's Environment (apply_scene).
-const POST_FX := ["high", "medium", "low"]
+const POST_FX := ["low", "medium", "high"]
 ## One choice for all of the above (2026-12-14, developer: presets for weaker PCs). Changing any one of them by hand
 ## makes it "custom". High = the defaults.
 const PRESETS := {
-	"low": {"shadows": "off", "view_distance": "near", "people_distance": "near", "effects": "low", "water": "low", "post_fx": "low", "resolution_3d": "70%"},
-	"medium": {"shadows": "low", "view_distance": "normal", "people_distance": "normal", "effects": "low", "water": "medium", "post_fx": "medium", "resolution_3d": "auto"},
-	"high": {"shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high", "post_fx": "high", "resolution_3d": "auto"},
-	"ultra": {"shadows": "ultra", "view_distance": "far", "people_distance": "far", "effects": "normal", "water": "ultra", "post_fx": "high", "resolution_3d": "100%"},
+	"low": {"shadows": "low", "view_distance": "near", "people_distance": "near", "crowds": "few", "effects": "low", "water": "low", "post_fx": "low", "resolution_3d": "70%"},
+	"medium": {"shadows": "medium", "view_distance": "normal", "people_distance": "near", "crowds": "normal", "effects": "low", "water": "medium", "post_fx": "medium", "resolution_3d": "85%"},
+	"high": {"shadows": "high", "view_distance": "normal", "people_distance": "normal", "crowds": "normal", "effects": "normal", "water": "high", "post_fx": "high", "resolution_3d": "auto"},
+	"ultra": {"shadows": "ultra", "view_distance": "far", "people_distance": "far", "crowds": "many", "effects": "high", "water": "ultra", "post_fx": "high", "resolution_3d": "100%"},
 }
-const PRESET_NAMES := ["high", "low", "medium", "ultra", "custom"]
-const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "world_volume": 0.9, "ai_quality": "auto", "simulation_depth": "light", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
+const PRESET_NAMES := ["low", "medium", "high", "ultra", "custom"]
+const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "world_volume": 0.9, "ai_quality": "auto", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
 	"resolution": "auto", "anti_aliasing": "smaa", "fov": "75", "ui_size": "100%", "show_fps": "off", "hints": "on", "post_fx": "high", "preset": "high"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
-	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "effects": EFFECTS, "water": WATER,
+	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "crowds": CROWDS, "effects": EFFECTS, "water": WATER,
 	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS, "hints": SHOW_FPS, "post_fx": POST_FX, "preset": PRESET_NAMES}
 
-## Chosen when you make a new world, saved with it: they change how that world is simulated, so changing them later
-## asks first (src/view/menu/menu_ui.gd world_rows). Each save brings its own back (save_game.gd).
-const WORLD_KEYS := ["simulation_depth", "crowds"]
 var values: Dictionary = DEFAULTS.duplicate()
 
 
@@ -82,10 +79,6 @@ func load_file() -> void:
 			values.language = d.language
 		if d.get("ai_quality") in AI_QUALITY:
 			values.ai_quality = d.ai_quality
-		if d.get("simulation_depth") in DEPTHS:
-			values.simulation_depth = d.simulation_depth
-		if d.get("crowds") in CROWDS:
-			values.crowds = d.crowds
 		if d.get("map_off") is String:
 			values.map_off = d.map_off  # the map layers you switched off (comma-separated, ADR-006)
 		for key: String in GRAPHICS:
@@ -101,23 +94,6 @@ func load_file() -> void:
 			values.world_volume = clampf(d.world_volume, 0.0, 1.0)
 		if d.get("music_volume") is float:
 			values.music_volume = clampf(d.music_volume, 0.0, 1.0)
-
-
-func world_state() -> Dictionary:
-	var out := {}
-	for k: String in WORLD_KEYS:
-		out[k] = values[k]
-	return out
-
-
-## A save's world settings (an older save without them keeps the current ones). Unknown values are ignored.
-func load_world(d: Variant) -> void:
-	if not d is Dictionary:
-		return
-	if d.get("simulation_depth") in DEPTHS:
-		values.simulation_depth = d.simulation_depth
-	if d.get("crowds") in CROWDS:
-		values.crowds = d.crowds
 
 
 ## Tests call this so a player's saved settings (e.g. Portuguese, AI off) can't change test results.
@@ -260,7 +236,7 @@ func apply_scene(scene: Node = null) -> void:
 			sun.directional_shadow_blend_splits = true
 			sun.directional_shadow_fade_start = 0.85
 			# every split draws the shadowed world once more
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if values.shadows == "ultra" else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if values.shadows == "high" else DirectionalLight3D.SHADOW_ORTHOGONAL)
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if values.shadows == "ultra" else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if values.shadows in ["medium", "high"] else DirectionalLight3D.SHADOW_ORTHOGONAL)
 	var gen := get_tree().get_first_node_in_group("world_gen") if is_inside_tree() else null
 	var sky := gen.get_node_or_null("Sky") if gen else null
 	if sky and sky.get("_env"):

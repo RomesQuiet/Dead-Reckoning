@@ -115,7 +115,6 @@ func ready_world(path: String) -> void:
 	var data := Save.read(path if path != "" else latest_slot())
 	if data.get("world") is Dictionary:
 		World.load_state(data.world)
-		Settings.load_world(data.get("world_settings"))
 
 
 func _process(delta: float) -> void:
@@ -229,7 +228,7 @@ func open_load_list(parent: Node, then: Callable) -> void:
 ## Everything a save holds. later = without the people of the streets one by one (autosave.gd has them) and with the two big parts
 ## begun on worker threads (world_gen.save_done / save_take).
 func gather(later: bool) -> Dictionary:
-	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {}, "world_settings": Settings.world_state(),
+	var data := {"world": World.save_state(), "quests": Quests.save_state(), "player": {}, "boats": {}, "characters": {},
 		"world_builder": WorldGen.BUILDER}
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
@@ -338,7 +337,6 @@ func load_game(path: String = "") -> String:
 		return tr("Can't load: %s") % tr(data.error)
 	if data.get("world") is Dictionary:
 		World.load_state(data.world)
-	Settings.load_world(data.get("world_settings"))  # this world's own crowds, depth, talk choices
 	Loading.step(tr("Loading your game"), 0.15)
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.built_seed != World.world_seed:

@@ -54,6 +54,9 @@ func run() -> void:
 		for k: String in mine:
 			if settings.values.has(k):
 				settings.values[k] = mine[k]
+	if OS.get_environment("PRESET") != "":
+		settings.path = "user://probe_settings.json"
+		settings.set_value("preset", OS.get_environment("PRESET"))
 	settings.values.vsync = "off"
 	settings.apply()
 	settings.apply_scene()

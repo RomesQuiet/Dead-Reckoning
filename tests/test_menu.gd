@@ -112,16 +112,8 @@ func run() -> void:
 	pause._group = "graphics"
 	pause._page("settings")
 	check(pause._root.find_child("view_distance", true, false) != null and pause._root.find_child("fps_limit", true, false) != null, "Graphics page: view distance, frame rate limit...")
-	pause._group = "game"
-	pause._page("settings")
-	var crowds: OptionButton = pause._root.find_child("crowds", true, false)
-	var was: String = settings.values.crowds
-	crowds.item_selected.emit(settings.CROWDS.keys().find("many"))
-	var warning: ConfirmationDialog = pause._root.find_child("crowds_warning", true, false)
-	check(settings.values.crowds == was and warning.visible, "changing a world setting in a running world warns first (nothing changes yet)")
-	warning.confirmed.emit()
-	check(settings.values.crowds == "many", "...and changes it once you say yes")
-	settings.values.crowds = was
+	check(pause._root.find_child("crowds", true, false) != null and pause._root.find_child("simulation_depth", true, false) == null, "people in the streets is one of the graphics rows, simulation depth is gone")
+	check(settings.WATER[0] == "off" and settings.SHADOWS.keys()[-1] == "ultra", "choices stand from least to most")
 	# The game menu is a book of pages; Settings is its own screen (not a page of it).
 	check(pause._root.find_child("Tab_system", true, false) == null, "Settings is its own screen, not a page of the game menu")
 	var esc_s := InputEventAction.new()
@@ -175,19 +167,17 @@ func run() -> void:
 		texts.append(b.text)
 	check("New game" in texts and "Settings" in texts and "Quit" in texts, "main menu has New game / Settings / Quit %s" % str(texts))
 	menu._show_settings()
-	check(menu._settings.find_child("crowds", true, false) == null, "the main menu's settings are yours, not a world's")
 	menu._settings.queue_free()
 	menu._show_new_world()
-	check(menu._settings.find_child("crowds", true, false) != null and menu._settings.find_child("simulation_depth", true, false) != null
-		and menu._settings.find_child("crowds_warning", true, false) == null, "New game first asks for the new world's settings (no warning: it doesn't exist yet)")
+	check(menu._settings.find_child("PlayerName", true, false) != null and menu._settings.find_child("crowds", true, false) == null, "New game only asks who you are")
 	menu.queue_free()
-	# A world keeps its own settings: a save brings them back.
+	# An old save's own settings (depth, crowds) are ignored: they are yours now.
 	var saves: Node = root.get_node("SaveGame")
 	settings.values.crowds = "few"
 	saves.save_game(saves.quick_slot())
 	settings.values.crowds = "normal"
 	saves.load_game(saves.quick_slot())
-	check(settings.values.crowds == "few", "a save brings back its world's own settings")
+	check(settings.values.crowds == "normal", "loading a save leaves your settings alone")
 	root.get_node("World").clock.minutes = 99999.0
 	root.get_node("SaveGame").new_game()
 	check(root.get_node("World").clock.text() == "Day 1  09:00", "New game starts a fresh day 1")
