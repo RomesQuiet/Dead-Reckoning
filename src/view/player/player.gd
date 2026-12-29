@@ -701,7 +701,7 @@ func _physics_process(delta: float) -> void:
 				swimming = false
 	if stunned_left <= 0.0 and not blocking and not swimming and stealth.carrying == null:  # no fighting while you swim, or with somebody over your shoulder
 		if (stealth.crouched or not is_on_floor()) and Input.is_action_just_pressed("attack") and stealth.takedown():
-			_wishes.erase("attack")
+			_wishes.attack = 0.0  # (never erase it: every step after broke off here, and you stood still for good, 2026-12-29)
 			_punch_cooldown_left = 0.8
 		elif _pressed("attack", (reload_left if held().get("kind") in ["gun", "thrown"] else _punch_cooldown_left) <= 0.0):
 			if held().get("kind") == "gun":

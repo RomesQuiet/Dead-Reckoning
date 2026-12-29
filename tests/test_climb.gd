@@ -107,6 +107,32 @@ func run() -> void:
 	await wait(50)
 	check(absf(player.global_position.y - floor_y - 1.1) < 0.2, "something low: straight up onto it (%.2f)" % (player.global_position.y - floor_y))
 
+	# a mountainside that leans back (2026-12-29: only upright walls could be climbed): 60 degrees up, flat on top
+	var hill := StaticBody3D.new()
+	hill.name = "Chunk_test"
+	var hc := CollisionShape3D.new()
+	var hs := ConvexPolygonShape3D.new()
+	hs.points = PackedVector3Array([Vector3(-4, 0, 0), Vector3(4, 0, 0), Vector3(-4, 6, -3.464), Vector3(4, 6, -3.464), Vector3(-4, 0, -14), Vector3(4, 0, -14), Vector3(-4, 6, -14), Vector3(4, 6, -14)])
+	hc.shape = hs
+	hill.add_child(hc)
+	main.add_child(hill)
+	hill.global_position = Vector3(-14, floor_y, 198)
+	await wait(5)
+	await _stand(Vector3(-14, floor_y + 0.05, 198.6))
+	await _tap("jump")
+	Input.action_press("move_forward")
+	await wait(45)
+	check(player.climb.active and player._model.rotation.x < -0.35, "a slope of 60 degrees: you hang on it, leaning with the rock (%.0f deg)" % rad_to_deg(-player._model.rotation.x))
+	var gap: float = (player.global_position - Vector3(-14, floor_y, 198)).dot(Vector3(0, 0.5, 0.866))
+	check(gap > 0.3 and gap < 0.6, "feet off the rock, not in it (%.2f m)" % gap)
+	for i in 300:
+		await wait(1)
+		if not player.climb.active and player.is_on_floor():
+			break
+	Input.action_release("move_forward")
+	await wait(10)
+	check(absf(player.global_position.y - floor_y - 6.0) < 0.2 and player._model.rotation.x == 0.0, "and up onto its top, upright again (%.2f)" % (player.global_position.y - floor_y))
+
 	var roofs := 0
 	var tried := 0
 	for h: Node3D in get_nodes_in_group("building"):

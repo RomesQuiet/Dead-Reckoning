@@ -9,6 +9,13 @@ func _init() -> void:
 	scene_path = "res://src/view/main.tscn"
 
 
+func tap_attack() -> void:
+	Input.action_press("attack")
+	await wait(3)
+	Input.action_release("attack")
+	await wait(3)
+
+
 func run() -> void:
 	# --- pure
 	check(Stealth.sight(8.0, 1.0, 1.0, false, 0.0, 3.0) > 0.7 and Stealth.sight(8.0, -0.8, 1.0, false, 0.0, 3.0) == 0.0, "plain as day in front of them, nothing behind their back")
@@ -90,6 +97,10 @@ func run() -> void:
 	s.wrong = ""
 	s.hands_left = 0.0
 	check(s.takedown() and n.knocked_out, "from behind: asleep without a blow")
+	s.crouched = true  # (2026-12-29: a takedown by the attack key left you unable to walk for good)
+	player._wishes.attack = 0.0
+	await tap_attack()
+	check(player._wishes.has("attack"), "...and you can still move afterwards")
 	check(not n.memory.has("beat_me_up") and n.memory.opinion_of("player") >= 0.0, "and they never saw who")
 	s.pick_up(n)
 	await wait(20)

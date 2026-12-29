@@ -16,7 +16,7 @@ const MOVE_COST := 3.0
 const LEAP_COST := 9.0
 const CHEST := 1.0  ## the height of the grip above your feet
 const OUT := 0.45  ## how far from the wall your middle hangs
-const STEEP := 0.72  ## a surface whose normal points up less than this can't be walked: it can be climbed
+const STEEP := 0.743  ## a surface whose normal points up less than this can't be walked (42 degrees, data/slopes.json): it can be climbed
 
 var p: CharacterBody3D  ## the player
 var active := false  ## on a wall or pulling over its top
@@ -26,6 +26,7 @@ var _mast_foot := Vector3.ZERO
 var _mast_top := 0.0
 var _mast_height := 0.0
 var _out := Vector3.BACK  ## from the wall toward you (flat)
+var _n := Vector3.BACK  ## the same as the rock really leans (eased from hold to hold)
 var _anchor: Node3D = null  ## what you hold
 var _local := Vector3.ZERO
 var _set_at := Vector3.ZERO
@@ -133,6 +134,8 @@ func stop(cooldown := 0.4) -> void:
 	_leap_left = 0.0
 	_anchor = null
 	_cooldown = cooldown
+	if p._model:
+		p._model.rotation.x = 0.0
 	if _pose:
 		_pose.active = false
 
@@ -142,10 +145,25 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	return p.get_world_3d().direct_space_state.intersect_ray(q)
 
 
+## Can you stand on what was hit? Of a mountain not only that one spot counts: ground you would slide off again is still climbed.
+func _stands(hit: Dictionary) -> bool:
+	if hit.normal.y < STEEP:
+		return false
+	if not str(hit.collider.name).begins_with("Chunk_"):
+		return true
+	var gen := p.get_tree().get_first_node_in_group("world_gen")
+	return gen == null or p._rise(gen.terrain.terrain, Vector2(hit.position.x, hit.position.z)).length() < tan(p.floor_max_angle) * 0.97
+
+
 ## A climbable face straight ahead of `from` along `dir` ({} = none).
 func _face_at(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	var hit := _ray(from, from + dir * reach)
-	return hit if not hit.is_empty() and absf(hit.normal.y) < STEEP else {}
+	return hit if not hit.is_empty() and hit.normal.y > -STEEP and hit.normal.y < 0.97 and not _stands(hit) else {}
+
+
+## Up along the face you hang on (straight up on a wall, leaning back with a slope).
+func _up() -> Vector3:
+	return (Vector3.UP - _n * _n.y).normalized()
 
 
 func _try_start() -> bool:
@@ -170,18 +188,26 @@ func _try_start() -> bool:
 		return true
 	var reach := 0.9 if jump else 0.65
 	var hit := _face_at(feet + Vector3.UP * CHEST, dir, reach)
+	if hit.is_empty() and (jump or airborne):  # a slope that leans back is further from your hands than from your feet
+		hit = _face_at(feet + Vector3.UP * CHEST, dir, 1.35)
+		if not hit.is_empty() and (not str(hit.collider.name).begins_with("Chunk_") or hit.normal.y < 0.3):
+			hit = {}
 	if hit.is_empty():
 		hit = _face_at(feet + Vector3.UP * 0.55, dir, reach)
 		if hit.is_empty() or airborne:
 			return false
-		return _vault(hit)  # something low: over it
+		if _vault(hit):  # something low: over it
+			return true
+		if not str(hit.collider.name).begins_with("Chunk_"):
+			return false  # (a mountainside that starts gently is climbed all the same)
 	var n := Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
 	if dir.dot(-n) < 0.5:
 		return false  # brushing along it
-	if _face_at(feet + Vector3.UP * 1.9, -n, reach + 0.4).is_empty() and _vault(hit):
+	if hit.normal.y < 0.3 and _face_at(feet + Vector3.UP * 1.9, -n, reach + 0.4).is_empty() and _vault(hit):
 		return true
 	active = true
 	_out = n
+	_n = _lean(hit)
 	p.swimming = false
 	p.velocity = Vector3.ZERO
 	_hold(hit)
@@ -196,7 +222,7 @@ func _vault(hit: Dictionary) -> bool:
 	var n := Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
 	var over: Vector3 = hit.position - n * 0.35
 	var top := _ray(Vector3(over.x, p.global_position.y + 2.3, over.z), Vector3(over.x, p.global_position.y + 0.4, over.z))
-	if top.is_empty() or top.normal.y < STEEP or not _room(top.position):
+	if top.is_empty() or not _stands(top) or not _room(top.position):
 		return false
 	active = true
 	_out = n
@@ -209,15 +235,20 @@ func _room(at: Vector3) -> bool:
 	return _ray(at + Vector3.UP * 0.15, at + Vector3.UP * 1.75).is_empty()
 
 
-## Put the body against the face that was hit and remember what it hangs from.
+## How the face leans where it was hit (only mountains lean: a wall's bevelled edges threw you off it; an overhang counts as upright).
+func _lean(hit: Dictionary) -> Vector3:
+	return hit.normal if hit.normal.y > 0.0 and str(hit.collider.name).begins_with("Chunk_") else Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
+
+
+## Put the body against the face that was hit and remember what it hangs from. The body leans with the rock.
 func _hold(hit: Dictionary) -> void:
-	var n := Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
-	_out = n
+	var lean := _lean(hit)
+	_n = lean if absf(lean.y) < 0.02 or lean.dot(_n) < 0.5 else _n.lerp(lean, 0.25).normalized()  # (rock is all edges: eased)
+	_out = Vector3(_n.x, 0.0, _n.z).normalized()
 	_anchor = hit.collider as Node3D
-	var at: Vector3 = hit.position + n * OUT
-	at.y -= CHEST
-	_place(at)
-	p._face(-n, 1.0)
+	_place(hit.position + _n * OUT - _up() * CHEST)
+	p._face(-_out, 1.0)
+	p._model.rotation.x = -asin(clampf(_n.y, 0.0, 0.95))
 
 
 func _place(at: Vector3) -> void:
@@ -266,7 +297,8 @@ func _climb(delta: float) -> void:
 	if not moving:
 		return
 	var right := Vector3.UP.cross(_out).normalized()
-	var chest := p.global_position + Vector3.UP * CHEST
+	var up := _up()
+	var chest := p.global_position + up * CHEST
 	var step := speed * delta
 	var side := signf(move.x) if absf(move.x) > 0.2 else 0.0
 	if side != 0.0:  # an inside corner: the next wall is in your way
@@ -274,13 +306,15 @@ func _climb(delta: float) -> void:
 		if not corner.is_empty():
 			_hold(corner)
 			return
-	var next := chest + right * move.x * step + Vector3.UP * move.y * step
-	if move.y > 0.2 and _face_at(next + Vector3.UP * 0.9 + _out * 0.2, -_out, 1.5).is_empty():
+	var next := chest + right * move.x * step + up * move.y * step
+	if move.y > 0.2 and _face_at(next + up * 0.9 + _n * 0.2, -_n, 1.5).is_empty():
 		if _try_top(next):
 			return
-	var hit := _face_at(next + _out * 0.5, -_out, 1.9)
+	var hit := _face_at(next + _n * 0.5, -_n, 1.9)
 	if not hit.is_empty():
 		_hold(hit)
+	elif move.y > 0.2 and _step_onto(next):
+		return
 	elif side != 0.0:  # an outside corner: round it
 		var round_it := _face_at(next - _out * 0.45 + right * side * 0.3, -right * side, 1.2)
 		if not round_it.is_empty():
@@ -288,7 +322,7 @@ func _climb(delta: float) -> void:
 	if move.y < -0.2:
 		var floor_hit := _ray(p.global_position + Vector3.UP * 0.4, p.global_position + Vector3.DOWN * 0.15)
 		var water: float = p.water_surface(p.global_position)
-		if (not floor_hit.is_empty() and floor_hit.normal.y >= STEEP) or p.global_position.y < water - 1.3:
+		if (not floor_hit.is_empty() and _stands(floor_hit)) or p.global_position.y < water - 1.3:
 			stop()
 
 
@@ -297,10 +331,19 @@ func _try_top(next: Vector3) -> bool:
 	for deep: float in [0.45, 0.9]:
 		var over := next - _out * (OUT + deep)
 		var top := _ray(Vector3(over.x, next.y + 1.7, over.z), Vector3(over.x, next.y - 0.4, over.z))
-		if not top.is_empty() and top.normal.y >= STEEP and _room(top.position):
+		if not top.is_empty() and _stands(top) and _room(top.position):
 			_start_over(top.position, 0.55)
 			return true
 	return false
+
+
+## The rock ahead has flattened into ground you can walk on: up onto it.
+func _step_onto(next: Vector3) -> bool:
+	var hit := _ray(next + _n * 0.5, next - _n * 1.4)
+	if hit.is_empty() or not str(hit.collider.name).begins_with("Chunk_") or not _stands(hit) or not _room(hit.position):
+		return false
+	_start_over(hit.position, 0.45)
+	return true
 
 
 func _start_over(top: Vector3, seconds: float) -> void:
@@ -313,6 +356,7 @@ func _start_over(top: Vector3, seconds: float) -> void:
 	_set_at = _from
 	p.velocity = Vector3.ZERO
 	p._face(-_out, 1.0)
+	p._model.rotation.x = 0.0
 
 
 func _pull_over(delta: float) -> void:
@@ -347,7 +391,8 @@ func _animate(delta: float, moving: bool) -> void:
 		_pose = Pose.new()
 		p._rig.body.Bones.add_child(_pose)
 	_pose.active = true
-	_pose.into = -_out
+	_pose.into = -_n if _over <= 0.0 and not up_mast else -_out
+	_pose.up = _up() if _over <= 0.0 and not up_mast else Vector3.UP
 	_pose.leap = 1.0 if _leap_left > 0.0 else 0.0
 	_pose.over = _over
 	if moving and _leap_left <= 0.0 and _over <= 0.0:
