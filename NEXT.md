@@ -1,6 +1,6 @@
 # Next (resume note)
 
-**0.23.1-alpha (2026-12-29), on `main` (local):** the rare hitches (CLAUDE.md "Memory and hand-overs"). Biggest town, one run each back to back, 1080p, 1M people, the developer's settings: 0.23.0 80 fps, 28 frames over 25 ms -> 0.23.1 91 fps, 15 frames. Sea 134 fps, 4 frames over 25 ms, worst 37. Stepping off the boat: a frame of 10-19 ms (was ~35). Left: the crowd search now and then 17 ms, the mirror picture's third part 26 ms, .NET stops up to 12 ms, an unexplained 37 ms wait in which the game did no work.
+**0.23.1-alpha (2026-12-29), on `main` (local):** the rare hitches (CLAUDE.md "Memory and hand-overs"). Biggest town, one run each back to back, 1080p, 1M people, the developer's settings: 0.22.4 80 fps, 28 frames over 25 ms -> 0.23.1 (with 0.23.0's hair) 91 fps, 15 frames. Sea 134 fps, 4 frames over 25 ms, worst 37. Stepping off the boat: a frame of 10-19 ms (was ~35). Left: the crowd search now and then 17 ms, the mirror picture's third part 26 ms, .NET stops up to 12 ms, an unexplained 37 ms wait in which the game did no work.
 
 **0.23.0-alpha (2026-12-29), on `main` (local):** hair and clothes remade close up (docs/reports/2026-12-29_hair_and_clothes.md). Drawn and checked on the processor only. **Next: measure the frame rate on the real card** (biggest town, against 0.22.4) when no game is open, and look at people in the real light of the game; his look at them. Then: folds that change as a joint bends, coat shoulders.
 
