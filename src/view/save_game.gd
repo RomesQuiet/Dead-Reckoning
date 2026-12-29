@@ -129,7 +129,7 @@ func _process(delta: float) -> void:
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		if gen and DisplayServer.get_name() != "headless":
 			gen.warm_day()  # (held back while the world was built: world_gen.gd)
-	_message_left -= delta
+	_message_left -= delta / maxf(Engine.time_scale, 1.0)  # (read at your speed, however fast time runs)
 	if _message_left <= 0.0:
 		message = ""
 

@@ -91,6 +91,8 @@ func _enter_tree() -> void:
 	_add_key_action("map_search", KEY_G)  # type a place's name
 	_add_key_action("map_panel", KEY_H)  # hide or show the side page
 	_add_key_action("crew_order", KEY_B)  # tap: the sensible order; hold: the wheel (src/view/command.gd)
+	_add_key_action("time_slower", KEY_CTRL)  # at the helm: one step slower (Shift: faster)
+	_add_button_action("time_slower", JOY_BUTTON_B)
 	_add_key_action("quick_pause", KEY_P)  # the world stands still, no menu (src/view/hurry.gd)
 	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
 

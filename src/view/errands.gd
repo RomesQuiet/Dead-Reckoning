@@ -1847,7 +1847,7 @@ func log_text() -> String:
 
 var mates := preload("res://src/view/crew.gd").new()  ## your crew aboard: posts, food, wages, mutiny
 var command := preload("res://src/view/command.gd").new()  ## orders to the crew: the key, the wheel, your own words
-var hurry := preload("res://src/view/hurry.gd").new()  ## quick pause, and time x3 at the helm
+var hurry := preload("res://src/view/hurry.gd").new()  ## quick pause, and faster time at the helm
 
 
 func _ready() -> void:

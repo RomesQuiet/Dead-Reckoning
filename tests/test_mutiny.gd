@@ -47,14 +47,13 @@ func run() -> void:
 	# faster
 	_press("sprint")
 	var before: float = world.clock.minutes
-	await wait(60)
+	await create_timer(1.0, true, false, true).timeout  # (real seconds)
 	var fast: float = world.clock.minutes - before
 	check(hurry.on and is_equal_approx(Engine.time_scale, 3.0), "Shift at the helm: time x3")
-	boat.hull -= 5.0
-	await create_timer(1.5, true).timeout
-	check(not hurry.on and Engine.time_scale == 1.0, "she is hit: back to normal by itself")
+	hurry.slower()
+	check(not hurry.on and Engine.time_scale == 1.0, "Ctrl: back to normal")
 	before = world.clock.minutes
-	await wait(60)
+	await create_timer(1.0, true, false, true).timeout  # (real seconds)
 	var plain: float = world.clock.minutes - before
 	check(fast > plain * 2.0, "the clock really ran faster (%.2f against %.2f minutes)" % [fast, plain])
 

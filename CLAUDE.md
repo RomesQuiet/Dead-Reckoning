@@ -510,3 +510,9 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Folds of wearing** = `wardrobe.creases` (metres per kind, `folds=` in each recipe). Look at the fold pictures before packing. All garments: ~7 min, 8 Blenders at once.
 - **Pictures without the graphics card** (the developer's game may be open): Godot on Edge's `vk_swiftshader` (set `VK_ICD_FILENAMES`, `VK_DRIVER_FILES`; `override.cfg` with the `rendering_device/fallback_to_*` off, never commit it), `FRAMES=3 tests/probe_wear.gd -- /abs/prefix heads:m,bust:captain:m:0.4,row`. Check the log says SwiftShader. Never judge speed by it.
 - Checks: `ONLY=people dotnet run --project csharp/SimTests`. Edit scripts must fail loudly: some files have Windows line endings, and a `replace` that found nothing said nothing and cost a bake.
+
+## Fast-forward at the helm, 3 to 100 times (0.24.0-alpha, 2026-12-29)
+- Developer: "everything normal but sped up like a YouTube video, even the controls, the game itself, but not the sound"; "not locked for battles and storms, only recommendation". So it is `Engine.time_scale` (never a separate clock or a hand-made extra movement). Physics ticks up to x4, then longer steps (`hurry._run`).
+- Shift faster (3, 5, 10, 20, 50, 100), Ctrl slower (action `time_slower`, pad B), Shift held = normal. Nothing slows it by itself; `hurry.reasons()` is advice only.
+- The world keeps pace: `world_gen` steps drain within `FAST_STEPS_USEC` a frame while fast. Words on screen time out in real seconds.
+- In tests, at high speed count game seconds, not frames. Test: test_hurry.

@@ -28,7 +28,8 @@ const Order := preload("res://src/sim/order.gd")
 const Sites := preload("res://src/sim/sites.gd")
 const SeaRoute := preload("res://src/sim/sea_route.gd")
 const OrderShips := preload("res://src/view/order_ships.gd")
-const LIVING_EVERY := 10.0  ## real seconds between Living sim steps (= 10 game minutes)
+const LIVING_EVERY := 10.0  ## seconds at normal speed between Living sim steps (= 10 game minutes, at any speed)
+const FAST_STEPS_USEC := 6000  ## time a frame may give those steps while time runs fast (one a frame would fall behind)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const Waves := preload("res://src/sim/waves.gd")
 const Cloth := preload("res://src/view/cloth.gd")
@@ -1220,13 +1221,16 @@ func _process(delta: float) -> void:
 		_wake_next()
 		Spans.add("wake", t2)
 	_living_left -= delta
-	if _living_left <= 0.0:
+	if _living_left <= 0.0 and (_living_steps.is_empty() or Engine.time_scale <= 1.0):  # (fast: the last one first, forcing it through is a hitch)
 		_living_left = LIVING_EVERY
 		live(true)
-	if not _living_steps.is_empty() and (order == null or order.DayDone):  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
+	var until := Time.get_ticks_usec() + (FAST_STEPS_USEC if Engine.time_scale > 1.0 else 0)
+	while not _living_steps.is_empty() and (order == null or order.DayDone):  # (the world's day in small steps, one a frame: at once it was a hitch every 10 s)
 		var t3 := Spans.start()
 		_living_steps.pop_front().call()
 		Spans.add("life, %d left" % _living_steps.size() if Spans.on else "", t3)
+		if Time.get_ticks_usec() >= until:
+			break
 	# Twice a second, in four frames one after the other (all in one was a hitch of up to 14 ms in a big town).
 	_check_left -= delta
 	if _check_left <= 0.0:

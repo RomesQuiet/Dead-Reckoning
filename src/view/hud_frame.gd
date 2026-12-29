@@ -868,7 +868,7 @@ func _attack_rows(player: Node) -> Array:
 	elif player._boat:
 		var reload: float = 1.0 - Naval._reload_left / Naval.RELOAD
 		if player.at_helm:
-			rows = [["attack", "Order: fire!", reload if player.hands() > 0 else 0.3], ["slot_1", tr("Shot: %s (1, 2, 3)") % tr(Naval.shot), 1.0], ["jump", "Leave the helm", 1.0], ["sprint", tr("Time x3: on") if Errands.hurry.on else tr("Time x3"), 1.0], ["interact", tr("Leave the boat"), 1.0]]
+			rows = [["attack", "Order: fire!", reload if player.hands() > 0 else 0.3], ["slot_1", tr("Shot: %s (1, 2, 3)") % tr(Naval.shot), 1.0], ["jump", "Leave the helm", 1.0], ["sprint", Errands.hurry.words(), 1.0], ["interact", tr("Leave the boat"), 1.0]] + ([["time_slower", tr("Slower"), 1.0]] if Errands.hurry.on else [])
 		else:
 			var gun: Dictionary = player._boat.deck.gun_near(player.position)
 			rows = [["attack", "Fire the cannon", 0.3 if gun.is_empty() else 1.0 - float(gun.left) / Naval.RELOAD], ["interact", player.deck_prompt(), 1.0]]

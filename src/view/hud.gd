@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
 		return
-	_popup_left -= delta
+	_popup_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _popup_left <= 0.0 and popup.is_inside_tree():
 		popup.visible = not SaveGame.popups.is_empty()
 		if popup.visible:
