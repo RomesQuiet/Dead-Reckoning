@@ -65,7 +65,7 @@ func setup(view: Node3D, props: Array) -> void:
 	_far_mesh = _clump_mesh()
 	_flower = _cards(2, 0.21, 0.42)
 	for p: Dictionary in props:
-		if p.type in ["house", "stall"]:
+		if p.type in ["house", "stall", "store"]:
 			var size: Array = p.size
 			_block(Vector2(p.pos[0], p.pos[1]), Vector2(size[0], size[2]) / 2.0 + Vector2(0.35, 0.35), deg_to_rad(float(p.get("rot", 0.0))))
 			if p.has("wing"):  # (a house's wing: town_plan._wing)

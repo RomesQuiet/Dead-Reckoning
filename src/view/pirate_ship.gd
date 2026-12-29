@@ -130,7 +130,8 @@ func give_up(p: Node3D) -> String:
 	if gen and gen.politics.factions.has(crew_id):
 		var f: Dictionary = gen.politics.factions[crew_id]
 		loot = int(clampf(float(f.wealth) * 0.05, 2000.0, 200000.0))
-		f.wealth = maxf(float(f.wealth) - loot, 0.0)
+		loot = mini(loot, int(maxf(float(f.wealth), 0.0)))
+		f.wealth = float(f.wealth) - loot
 	p.coins += loot
 	get_node("/root/Naval").abandon(self)
 	return tr("You took the pirates' plunder: %d coins!") % loot

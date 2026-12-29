@@ -29,7 +29,7 @@
 			"units": 3
 		},
 		"knife": {
-			"name": "Knife",
+			"name": "Knife", "size": "small",
 			"kind": "weapon",
 			"look": "knife",
 			"family": "knife",
@@ -41,7 +41,7 @@
 			"common": true
 		},
 		"dirk": {
-			"name": "Dirk",
+			"name": "Dirk", "size": "small",
 			"kind": "weapon",
 			"look": "dirk",
 			"family": "knife",
@@ -64,7 +64,7 @@
 			"common": true
 		},
 		"pin": {
-			"name": "Belaying pin",
+			"name": "Belaying pin", "size": "small",
 			"kind": "weapon",
 			"look": "pin",
 			"family": "blunt",
@@ -153,7 +153,7 @@
 			"units": 18
 		},
 		"warhammer": {
-			"name": "War hammer",
+			"name": "War hammer", "size": "huge",
 			"kind": "weapon",
 			"look": "warhammer",
 			"family": "hammer",
@@ -164,7 +164,7 @@
 			"units": 48
 		},
 		"boathook": {
-			"name": "Boat hook",
+			"name": "Boat hook", "size": "huge",
 			"kind": "weapon",
 			"look": "boathook",
 			"family": "spear",
@@ -175,7 +175,7 @@
 			"units": 40
 		},
 		"pike": {
-			"name": "Boarding pike",
+			"name": "Boarding pike", "size": "huge",
 			"kind": "weapon",
 			"look": "pike",
 			"family": "spear",
@@ -186,7 +186,7 @@
 			"units": 28
 		},
 		"harpoon": {
-			"name": "Harpoon",
+			"name": "Harpoon", "size": "huge",
 			"kind": "weapon",
 			"look": "harpoon",
 			"family": "spear",
@@ -197,7 +197,7 @@
 			"units": 40
 		},
 		"halberd": {
-			"name": "Halberd",
+			"name": "Halberd", "size": "huge",
 			"kind": "weapon",
 			"look": "halberd",
 			"family": "pole",
@@ -208,7 +208,7 @@
 			"units": 60
 		},
 		"pistol": {
-			"name": "Flintlock pistol",
+			"name": "Flintlock pistol", "size": "big",
 			"kind": "gun",
 			"look": "pistol",
 			"damage": 45,
@@ -260,7 +260,7 @@
 			"pitch": 0.85
 		},
 		"blunderbuss": {
-			"name": "Blunderbuss",
+			"name": "Blunderbuss", "size": "huge",
 			"kind": "gun",
 			"look": "blunderbuss",
 			"damage": 13,
@@ -280,7 +280,7 @@
 			"pitch": 0.7
 		},
 		"carbine": {
-			"name": "Carbine",
+			"name": "Carbine", "size": "huge",
 			"kind": "gun",
 			"look": "carbine",
 			"damage": 62,
@@ -298,7 +298,7 @@
 			"pitch": 0.92
 		},
 		"musket": {
-			"name": "Musket",
+			"name": "Musket", "size": "huge",
 			"kind": "gun",
 			"look": "musket",
 			"damage": 88,
@@ -373,5 +373,6 @@
 			"quick": 0.88
 		}
 	},
+	"_size": "Where a trader keeps it (src/sim/shop.gd): small = may be on them, big = on their bench, huge = in their store. Not given: food, medicine, ammo and thrown things are small, the rest big.",
 	"_tiers": "Every weapon and gun also comes in these makes (src/sim/arsenal.gd): damage, price, aim (spread) and quick (swing / reload) x these. Guns: tight / loose = half the ring in degrees, steady and from the hip; zoom = the view while aiming; kick = how far a shot throws the ring open; pellets, barrels. thrown: fuse + blast = a grenade."
 }

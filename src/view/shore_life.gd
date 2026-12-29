@@ -59,7 +59,8 @@ func _market(isl: Dictionary) -> Vector3:
 	var best := Vector3.INF
 	for n: Node3D in get_tree().get_nodes_in_group("npc"):
 		if n.role == "trader" and n.island == isl.name and not n.dead and not n.aboard:
-			best = n._home if n._home != Vector3.ZERO else n.global_position
+			var store: Vector3 = _gen().get_node("TradePosts").spot(n, "store")
+			best = _gen().get_node("TradePosts").front(n, "store") if store.is_finite() else (n._home if n._home != Vector3.ZERO else n.global_position)
 			return best
 	return best
 

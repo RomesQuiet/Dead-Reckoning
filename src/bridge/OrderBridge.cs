@@ -180,6 +180,13 @@ public partial class OrderBridge : RefCounted
         return true;
     }
     public long Souls => _o.Souls;
+    // ADR-020 (nothing from nothing): the Marines' chest pays what it can and takes what it is owed; coins on the sea floor
+    public double Spend(double coins) => _o.Spend(coins);
+    public void Bank(double coins) => _o.Treasury += System.Math.Max(coins, 0.0);
+    public double RaiseSunk(double coins) => _o.RaiseSunk(coins);
+    public void Sink(double coins) => _o.Sunk = System.Math.Max(_o.Sunk, 0.0) + System.Math.Max(coins, 0.0);
+    public double Sunk => _o.Sunk;
+    public void BoatGained(int island, bool fisher) => _o.BoatGained(island, fisher);
 
     /// <summary>Your ship goes on this island's slip next (paid already).</summary>
     public bool OrderForPlayer(int island, string ship)

@@ -501,7 +501,7 @@ func _think_() -> void:
 	var hour: float = clock.clock.hour() if clock else 12.0
 	if d < 30.0:
 		attention.think(self, THINK_INTERVAL, me)
-	var spare: bool = action == "idle" and not knocked_out and fetching == null and doing != "sleep" and doing != "" and not following and task == "" and not has_meta("on_ship") and not has_meta("marching") and not has_meta("leads") and d < 70.0 and attention.aside == Vector3.ZERO
+	var spare: bool = action == "idle" and not knocked_out and fetching == null and doing != "sleep" and doing != "" and not following and task == "" and not has_meta("on_ship") and not has_meta("marching") and not has_meta("leads") and not (has_meta("outing") and get_meta("outing").get("stay", false)) and d < 70.0 and attention.aside == Vector3.ZERO
 	pastime.think(self, THINK_INTERVAL, spare, hour)
 	var chosen := Brain.choose(_actions, sense(), talk.get("goals", {}).get(goal, {}).get("boost", {}))
 	if chosen == "approach" and attention.company_enough(THINK_INTERVAL):
@@ -1872,7 +1872,8 @@ func _own_business(speed: float) -> Vector3:
 			rotation.y = pastime.yaw
 		return Vector3.ZERO
 	var goal := _home
-	if _stats.get("stroll", false) and doing != "sleep":
+	var stays: bool = has_meta("outing") and get_meta("outing").get("stay", false)  # (at a bench with you, or on an errand: no wandering off)
+	if _stats.get("stroll", false) and doing != "sleep" and not stays:
 		goal = _stroll_to  # people on the move: a few steps round their spot, then a rest, then somewhere else
 		if _stroll_to == Vector3.ZERO or _flat(_stroll_to - _home).length() > 11.0:
 			_stroll_to = _home
@@ -1882,7 +1883,7 @@ func _own_business(speed: float) -> Vector3:
 		var way := _toward(goal)
 		_face_softly(way if way != Vector3.ZERO else to_goal)
 		return way * speed * 0.5 * clampf(to_goal.length() / 1.1, 0.4, 1.0)
-	if _stats.get("stroll", false) and doing != "sleep":
+	if _stats.get("stroll", false) and doing != "sleep" and not stays:
 		_stroll_wait -= get_physics_process_delta_time() * _stride
 		if _stroll_wait <= 0.0:
 			_stroll_wait = randf_range(4.0, 14.0)
@@ -2460,7 +2461,7 @@ func save_state() -> Dictionary:
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
 		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
 		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home),
-		"aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {})}
+		"weapon": weapon, "aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {})}
 
 
 func load_state(data: Dictionary) -> void:
@@ -2510,6 +2511,8 @@ func load_state(data: Dictionary) -> void:
 				goods[g] = maxf(float(saved_goods[g]), 0.0)
 	if data.get("island") is String and not island.is_empty():  # they may have moved island (migration)
 		island = data.island
+	if data.get("weapon") is String and (data.weapon == "" or Errands.items.items.has(data.weapon)):
+		weapon = data.weapon  # (one you took from them stays taken)
 	home_island = data.home_island if data.get("home_island") is String and data.home_island != "" else island
 	if data.get("aboard") == true:
 		_set_aboard(true)

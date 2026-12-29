@@ -160,11 +160,13 @@ func _begin_step(p: Node3D, m: Node3D, step: Dictionary) -> void:
 	_spent = p.points
 	match str(step.id):
 		"buy":
-			p.coins += 400
-			get_node("/root/SaveGame").say(tr("%s gave you %d coins.") % [m.real_name, 400])
+			var gift := Errands.Books.pay(m, Errands._region(m), 400)  # (out of their own purse, and the island's)
+			p.coins += gift
+			get_node("/root/SaveGame").say(tr("%s gave you %d coins.") % [m.real_name, gift])
 		"trouble":
 			if int(p.bag.get("club", 0)) == 0:
 				p.bag.club = 1
+				Errands.Books.draw(Errands._region(m), "timber", float(Errands.items.items.club.units))
 				p.select_weapon("club")
 	if str(step.say) != "" and not m.knocked_out and m.global_position.distance_to(p.global_position) < 40.0:
 		m.say_line(tr(str(step.say)), 6.0)

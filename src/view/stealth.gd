@@ -572,9 +572,16 @@ func take_from(c: Node3D) -> String:
 	var gen := _gen()
 	var region: Dictionary = errands._region_named(gen.island_on(c.global_position)) if gen else {}
 	var what: String = ["fish", "meal", "bandage", "knife"][posmod(hash([str(c.name), _world().clock.day()]), 4)]
-	me.bag[what] = int(me.bag.get(what, 0)) + 1
+	if c.has_meta("trader"):  # a trader's bench: one of the very things on it
+		what = gen.get_node("TradePosts").steal(str(c.get_meta("trader")), hash([str(c.name), _world().clock.day()]))
+		if what == "":
+			me.get_node("/root/SaveGame").say(me.tr("Nothing small enough lies on it."))
+			return ""
+	me.bag[what] = int(me.bag.get(what, 0)) + (int(errands.items.items[what].get("pack", 1)) if c.has_meta("trader") else 1)
 	var it: Dictionary = errands.items.items[what]
-	if it.has("good") and not region.is_empty():
+	if c.has_meta("trader"):
+		pass
+	elif it.has("good") and not region.is_empty():
 		errands.Market.take(region, it.good, float(it.units))
 	elif region.has("food"):
 		region.food = maxf(float(region.food) - 1.0, 0.0)

@@ -92,6 +92,11 @@ func run() -> void:
 	check(int(boat.cargo.get("cloth", 0)) == 10 and int(boat.bought.get("cloth", 0)) == 10 and player.coins < 100000 and float(region.market.get("cloth", 0.0)) <= maxf(cloth_before - 9.9, 0.0),
 		"bought 10 cloth: in the hold as yours, paid for, taken from the island's stock")
 	check(errands.choices_for(trader).filter(func(c: Dictionary) -> bool: return c.text.begins_with("Buy what's in my boat")).is_empty(), "nothing stolen aboard: no fence offer")
+	var shed: Vector3 = gen.get_node("TradePosts").spot(trader, "store")
+	trader.global_position = shed + Vector3(0, 0.3, 2.6)
+	player.global_position = shed + Vector3(1.5, 0.5, 3.0)
+	boat.global_position = player.global_position + Vector3(3, 0, 0)
+	errands._cargo_menu(trader, boat, "")
 	check(player.prices_seen.has(gen.island_of(trader)) and player.prices_seen[gen.island_of(trader)].goods.has("cloth"), "you remember this island's prices")
 	var Trade: GDScript = load("res://src/sim/trade.gd")
 	check(Trade.cargo_price(100.0, true) > Trade.cargo_price(100.0, false) and Trade.best_seen({"A": {"day": 1, "goods": {"cloth": 90}}, "B": {"day": 2, "goods": {"cloth": 140}}}, "cloth", "C").island == "B",

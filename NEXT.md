@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.26.0-alpha (2026-12-29), on `main` (local):** living notice boards, traders with a bench and a store, nothing from nothing (ADR-020). Next: his play-test: are there enough jobs, do people take them too fast, is the walk to the bench or store good or a bother? Not measured: frame rate in a window (the boards' own cost: 0.8 ms once in a while, 7 ms worst). Open against the law: see ADR-020 "Still open".
+
 **0.25.1-alpha (2026-12-29), on `main` (local):** screen hierarchy (CLAUDE.md "Screen hierarchy"). Next: his play-test: still too much anywhere?
 
 **0.25.0-alpha (2026-12-29), on `main` (local):** the talk box is now the interaction panel (typing box always; buttons only for deals, story and history). Next: his play-test of it (is anything he misses as a button?). Also: click menus, trader's counter (tabs, spec box, returns: all back within 24 game hours, 75% within 72), a box for every money / recruit choice, coin box, words over heads drawn flat as balloons (CLAUDE.md "Boxes and balloons"). Next: his play-test.

@@ -82,28 +82,6 @@ static func sell_price(items: Dictionary, item: String, region: Dictionary, buye
 	return maxi(int(price(items, item, region) * float(items.sell_share) / float(items.items[item].get("pack", 1)) / Traits.price_factor(buyer)), 1)
 
 
-## Buys one: changes `bag` ({item: count}) and returns the coins left, or -1 if you can't afford it.
-static func buy(items: Dictionary, item: String, region: Dictionary, coins: int, bag: Dictionary, seller: Dictionary = {}, discount: float = 0.0) -> int:
-	var cost := price(items, item, region, seller, discount)
-	if cost > coins:
-		return -1
-	bag[item] = int(bag.get(item, 0)) + int(items.items[item].get("pack", 1))
-	if items.items[item].has("good"):
-		Market.take(region, items.items[item].good, float(items.items[item].units))  # a run on the market: the price rises
-	return coins - cost
-
-
-## Sells one: returns the coins you get, or 0 if you don't have it.
-static func sell(items: Dictionary, item: String, region: Dictionary, bag: Dictionary, buyer: Dictionary = {}) -> int:
-	if int(bag.get(item, 0)) <= 0:
-		return 0
-	var got := sell_price(items, item, region, buyer)
-	take(bag, item)
-	if items.items[item].has("good"):
-		Market.take(region, items.items[item].good, -float(items.items[item].units) / float(items.items[item].get("pack", 1)))  # back on the market
-	return got
-
-
 static func take(bag: Dictionary, item: String) -> void:
 	bag[item] = int(bag[item]) - 1
 	if bag[item] <= 0:

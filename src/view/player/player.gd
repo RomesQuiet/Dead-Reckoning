@@ -1554,7 +1554,8 @@ func marine_pay(now: float) -> void:
 		SaveGame.say(tr("Found out: you took pirates' money. You are thrown out of the Marines!"))
 		leave_service()
 		return
-	var pay := Order.salary(reputation.get("navy", 0.0), marine_post)
+	var order: RefCounted = get_tree().get_first_node_in_group("world_gen").order
+	var pay := int(order.Spend(float(Order.salary(reputation.get("navy", 0.0), marine_post))))  # out of the Marines' chest: empty = no pay
 	coins += pay
 	SaveGame.say(tr("Marine pay: %d coins.") % pay)
 	preload("res://src/view/ship_gifts.gd").navy(self)  # (a ship still owed: the treasury was empty)
@@ -1900,7 +1901,7 @@ func load_state(data: Dictionary) -> void:
 	if data.get("asks") is Dictionary:
 		for g: Variant in data.asks:
 			var a: Variant = data.asks[g]
-			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "delivery", "visit", "crew", "return", "place"] and (a.get("kind") != "place" or (a.get("x") is float or a.get("x") is int) and (a.get("z") is float or a.get("z") is int)) and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
+			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "parcel", "supply", "lost", "passage", "delivery", "visit", "crew", "return", "place"] and (a.get("kind") != "place" or (a.get("x") is float or a.get("x") is int) and (a.get("z") is float or a.get("z") is int)) and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
 				asks[g] = a
 	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
 	rent_until = Save.number(data.get("rent_until"), -1.0)

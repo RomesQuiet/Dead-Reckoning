@@ -31,7 +31,7 @@ static func _hang(body: Node3D, width: float, drop: float, top: Vector3, color: 
 
 
 ## A market stall: crates of goods in front, sacks and a barrel beside it, a lantern on a post.
-static func stall(b: Node3D, body: Node3D, size: Vector3, name: String) -> void:
+static func stall(b: Node3D, body: Node3D, size: Vector3, name: String, trader := "") -> void:
 	var front := size.z / 2.0 + 0.45
 	for k in 7:  # a valance of cloth flaps along the front
 		var tone: String = GOODS[_pick(name, "valance", GOODS.size())] if k % 2 == 0 else "#e4dcc4"
@@ -39,6 +39,15 @@ static func stall(b: Node3D, body: Node3D, size: Vector3, name: String) -> void:
 	# what is for sale today: boxes and baskets of real fruit and roots, before the counter and on it
 	var goods := ["apple", "onion", "potato", "lemon", "lime"]
 	var trade: String = ["fruit", "fruit", "cloth", "pots", "wood"][_pick(name, "trade", 5)]
+	if trader != "":  # a trader's own bench: what is on it is their real stock (trade_posts.gd), here only what it lies on
+		for k in 3:
+			Props.put(body, "crate_open", Vector3((k - 1) * 1.05, 0.0, front), PI / 2.0, true, 0.78)
+		for y: float in [2.06, 1.42]:
+			b._box(body, Vector3(size.x - 0.3, 0.07, 0.05), Vector3(0, y, -size.z / 2.0 + 0.2), WOOD, false, "Wood")
+		Props.put(body, "barrel_b", Vector3(size.x / 2.0 + 0.62, 0.0, -0.35), 0.8)
+		lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
+		_mark(body, "bench", trader, Vector3(0, 0, 1.5))
+		return
 	if trade != "fruit":
 		_wares(body, trade, size, front, name)
 		lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
@@ -56,6 +65,48 @@ static func stall(b: Node3D, body: Node3D, size: Vector3, name: String) -> void:
 	Props.put(body, "barrel_b", Vector3(size.x / 2.0 + 0.62, 0.0, -0.35), 0.8)
 	Props.put(body, "basket_b", Vector3(-size.x / 2.0 - 0.55, 0.0, 0.45), 0.5, true, 1.9)
 	lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
+
+
+## What E finds at a trader's bench or store.
+static func _mark(body: Node3D, kind: String, trader: String, at: Vector3) -> void:
+	var n := Node3D.new()
+	n.name = "Counter"
+	n.position = at
+	n.set_meta("kind", kind)
+	n.set_meta("trader", trader)
+	n.add_to_group("interactable")
+	body.add_child(n)
+	body.set_meta("trader", trader)
+
+
+## A trader's store: a shed open to one side, boards behind, a sloping canvas over it. What is in it: trade_posts.gd.
+static func store(b: Node3D, body: Node3D, size: Vector3, trader: String) -> void:
+	var half := size / 2.0
+	for x: float in [-half.x, half.x]:
+		for z: float in [-half.z, half.z]:
+			var high := size.y + (0.35 if z < 0.0 else 0.0)
+			b._box(body, Vector3(0.13, high + 0.8, 0.13), Vector3(x, high / 2.0 - 0.4, z), WOOD, true, "Wood")
+	b._box(body, Vector3(size.x, 1.9, 0.06), Vector3(0, 0.95, -half.z), "#7a5f43", true, "Planks037A")
+	for x: float in [-half.x, half.x]:
+		b._box(body, Vector3(0.06, 0.9, size.z), Vector3(x, 0.45, 0), "#7a5f43", true, "Planks037A")
+	b._box(body, Vector3(size.x, 0.07, 0.05), Vector3(0, 1.35, -half.z + 0.1), WOOD, false, "Wood")  # the long arms lean on it
+	var cover := MeshInstance3D.new()
+	var sheet := BoxMesh.new()
+	sheet.size = Vector3(size.x + 0.5, 0.05, size.z + 0.6)
+	cover.mesh = sheet
+	cover.name = "Cover"
+	cover.material_override = preload("res://src/view/prop_maker.gd").material("canvas")
+	cover.position = Vector3(0, size.y + 0.2, 0)
+	cover.rotation.x = 0.155
+	body.add_child(cover)
+	var top := CollisionShape3D.new()
+	var lid := BoxShape3D.new()
+	lid.size = sheet.size
+	top.shape = lid
+	top.position = cover.position
+	top.rotation = cover.rotation
+	body.add_child(top)
+	_mark(body, "store", trader, Vector3(0, 0, half.z + 0.5))
 
 
 ## A stall that sells something else than food: cloth, pots or things of wood.

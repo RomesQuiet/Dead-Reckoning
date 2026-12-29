@@ -239,6 +239,7 @@ func gather(later: bool) -> Dictionary:
 		data.population = gen.population_state(later)
 		data.shipments = gen.shipments.duplicate(true)
 		data.order = gen.order_state(later)
+		data.trade = gen.trade_state()
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -353,6 +354,7 @@ func load_game(path: String = "") -> String:
 		Loading.step(tr("Raising pirate crews and the Marines"), 0.7)
 		gen.load_shipments(data.get("shipments"))
 		gen.load_order(data.get("order"))
+		gen.load_trade(data.get("trade"))
 	Loading.step(tr("Waking the townsfolk"), 0.85)
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
 	_load_prizes(data.get("boats", {}))

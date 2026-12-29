@@ -525,6 +525,8 @@ func give_up(p: Node3D) -> String:
 			if take > 0:
 				p._boat.cargo[good] = int(p._boat.cargo.get(good, 0)) + take
 				goods += ", %d %s" % [take, good]
+	elif gen:
+		loot = int(gen.order.Spend(float(loot)))  # (the pay chest is the Marines' own money)
 	p.coins += loot
 	p.train(float(entry.power))
 	_beaten = true

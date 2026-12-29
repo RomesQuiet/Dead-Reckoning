@@ -164,6 +164,8 @@ func prize_value() -> float:
 ## Beaten: the catch and the purse aboard are yours; the boat limps home (gone from the sea this session).
 func give_up(p: Node3D) -> String:
 	var coins := int(prize_value())
+	var errands := get_node("/root/Errands")
+	coins = errands.Books.take(errands._region_named(crew_home()), float(coins))  # (what the island's fishers earned)
 	p.coins += coins
 	_robbed = true
 	get_node("/root/Naval").abandon(self)

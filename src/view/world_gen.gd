@@ -84,6 +84,11 @@ var order_view: Node3D  ## order_ships.gd: the crews' and units' ships you can s
 var router: RefCounted  ## sea_route.gd: wind-aware routes round the islands, for every ship
 const Wrongs := preload("res://src/view/wrongs.gd")
 var wrongs := {}  ## {island name: [what was done there, by whom, when]} (src/view/wrongs.gd; saved)
+const TradePosts := preload("res://src/view/trade_posts.gd")
+const Notices := preload("res://src/sim/notices.gd")
+const Books := preload("res://src/sim/books.gd")
+var shops := {}  ## {trader id: what they have on them, on their bench and in their store} (src/sim/shop.gd; saved)
+var notices := {}  ## {island name: [notices on its boards]} (src/sim/notices.gd; saved)
 var _wounds := {}  ## {house name: what the guns have done to it so far}
 var mail: Array = []  ## war news still at sea: {arrive, island (index), text}
 var boards: Dictionary = {}  ## {island name: {stamp, posters}}: what its notice board shows
@@ -156,6 +161,9 @@ func build_seed(seed: int) -> void:
 	Market.step(ledger, {}, 0.0, 0.0)  # every island's market opens with a normal stock
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
+	TradePosts.plan(world)  # every trader their bench and store (ADR-020)
+	shops = TradePosts.open(world, ledger, Errands.items)
+	notices = {}
 	_config = config
 	_loading("Naming everyone in the world", 0.2)
 	_build_population(seed)
@@ -200,7 +208,7 @@ func build_seed(seed: int) -> void:
 	add_child(masonry)
 	var air := preload("res://src/view/ambience_view.gd").new()
 	air.name = "Ambience"
-	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")], ["Hideouts", preload("res://src/view/hideouts.gd")], ["Land", preload("res://src/view/land.gd")], ["Feast", preload("res://src/view/feast.gd")]]:  # what makes one island unlike the next
+	for extra: Array in [["Places", preload("res://src/view/places_view.gd")], ["Birds", preload("res://src/view/birds_view.gd")], ["Hideouts", preload("res://src/view/hideouts.gd")], ["Land", preload("res://src/view/land.gd")], ["Feast", preload("res://src/view/feast.gd")], ["TradePosts", preload("res://src/view/trade_posts.gd")], ["NoticeLife", preload("res://src/view/notice_life.gd")]]:  # what makes one island unlike the next
 		var node: Node = extra[1].new()
 		node.name = extra[0]
 		node.gen = self
@@ -216,6 +224,10 @@ func build_seed(seed: int) -> void:
 	preload("res://src/view/rock_maker.gd").warm()
 	preload("res://src/view/tree_maker.gd").warm()
 	_loading("Building the towns", 0.4)
+	for p: Dictionary in world.props:
+		if p.type == "store" or p.get("own", false):  # (set down on the real ground)
+			p.y = terrain.terrain.height(p.pos[0], p.pos[1])
+			world.posts[p.trader]["store_at" if p.type == "store" else "bench_at"][1] = p.y
 	_build_props(_index_props(world.props))  # docks, shipyards, notice boards: everywhere, always (fast travel, yards)
 	_loading("Waking the townsfolk", 0.5)
 	_people = []
@@ -1310,7 +1322,9 @@ func live(sliced: bool = false) -> void:
 		func() -> void: Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config),
 		func() -> void: _live_order(now, sliced),
 		func() -> void: _live_moves(moves, now),
-		func() -> void: _live_market(now, hours)]
+		func() -> void: _live_market(now, hours),
+		func() -> void: get_node("TradePosts").day(World.clock.day()),
+		func() -> void: get_node("NoticeLife").step(now)]
 	# Fast-forward (developer, 2026-12-29): only the books and the sea (ledger, markets, ships, crews, captains); the townspeople
 	# live the hours they are owed at the first beat at usual speed.
 	_folk_owed += hours
@@ -1494,6 +1508,39 @@ func _mend() -> void:
 
 
 ## Those who left an island for a better one, those with a name and the many.
+## Somebody with a name moves to another island for good: a home and a place of work there; the head counts follow.
+func settle(n: Node, island: String, now: float) -> void:
+	var town: Dictionary = {}
+	for isl: Dictionary in world.islands:
+		if isl.name == island and not isl.get("towns", []).is_empty():
+			town = isl.towns[0]
+	if town.is_empty() or n.island == island:
+		return
+	var from: String = n.island
+	for r: Dictionary in ledger.values():
+		if r.name == from or r.name == island:  # (one head more or less; the island's purse stays what it was)
+			var purse := Books.purse(r)
+			r.population = maxi(int(r.population) + (1 if r.name == island else -1), 0)
+			if int(r.population) > 0:
+				r.wealth = purse / float(r.population)
+	_new_home(n, island, town, 0)
+	Living.write(n, now, "left %s for %s, looking for a better life" % [from, island])
+
+
+func _new_home(n: Node, island: String, town: Dictionary, k: int) -> void:
+	var spots: Array = town.get("spots", [])
+	var home := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.4 + Vector2(1.6 * k, 0)
+	var work := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.8
+	if not spots.is_empty():  # out on the streets, not inside someone's house
+		home = Vector2(spots[(n.get_instance_id() + k) % spots.size()][0], spots[(n.get_instance_id() + k) % spots.size()][1]) + Vector2(1.6 * k, 0)
+		work = Vector2(spots[(n.get_instance_id() * 7 + 3) % spots.size()][0], spots[(n.get_instance_id() * 7 + 3) % spots.size()][1])
+	for s: Dictionary in n._routine:
+		s.place = [home.x, home.y] if s.doing in ["sleep", "eat"] else [work.x, work.y]
+	n.island = island
+	n._home = Vector3(home.x, float(town.height), home.y)
+	n.global_position = n._home + Vector3.UP * 0.3
+
+
 func _live_moves(moves: Array, now: float) -> void:
 	for move: Dictionary in moves:
 		_migrate_someone(move, now)
@@ -1584,7 +1631,7 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 	if _living_rng.randf() > minf(0.15 * move.people, 0.6):
 		return
 	var movers := _people.filter(func(n: Node) -> bool:
-		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.has_meta("on_ship") and not n.id.begins_with("start_"))
+		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.has_meta("on_ship") and not n.id.begins_with("start_") and n.role != "trader")  # (a trader has a bench and a store here)
 	if movers.is_empty():
 		return
 	var who: Node = movers[_living_rng.randi() % movers.size()]
@@ -1595,19 +1642,9 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 			town = isl.towns[0]
 	if town.is_empty():
 		return
-	var spots: Array = town.get("spots", [])
 	for k in group.size():
 		var n: Node = group[k]
-		var home := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.4 + Vector2(1.6 * k, 0)
-		var work := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.8
-		if not spots.is_empty():  # out on the streets, not inside someone's house
-			home = Vector2(spots[(n.get_instance_id() + k) % spots.size()][0], spots[(n.get_instance_id() + k) % spots.size()][1]) + Vector2(1.6 * k, 0)
-			work = Vector2(spots[(n.get_instance_id() * 7 + 3) % spots.size()][0], spots[(n.get_instance_id() * 7 + 3) % spots.size()][1])
-		for s: Dictionary in n._routine:
-			s.place = [home.x, home.y] if s.doing in ["sleep", "eat"] else [work.x, work.y]
-		n.island = to.name
-		n._home = Vector3(home.x, float(town.height), home.y)
-		n.global_position = n._home + Vector3.UP * 0.3
+		_new_home(n, to.name, town, k)
 		Living.write(n, now, "left %s for %s, looking for a better life" % [from.name, to.name])
 
 
@@ -1744,6 +1781,20 @@ func _news_delays(here: String) -> Dictionary:
 		var isl: Dictionary = world.islands[i]
 		out[isl.get("id", "gen_%d" % i)] = at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0 / kmpd * 1440.0
 	return out
+
+
+## What traders have and what hangs on the boards (ADR-020).
+func trade_state() -> Dictionary:
+	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true)}
+
+
+func load_trade(data: Variant) -> void:
+	notices = {}
+	if not data is Dictionary:
+		return  # (an older save: the counters as the world began)
+	shops.merge(TradePosts.Shop.clean(data.get("shops"), Errands.items), true)
+	notices = Notices.clean(data.get("notices"))
+	get_node("NoticeLife")._hour.clear()
 
 
 func ledger_state() -> Dictionary:

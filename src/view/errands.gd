@@ -138,6 +138,11 @@ func choices_for(npc: Node) -> Array:
 	if step.get("kind") == "return":  # a quest chain's last step: tell them
 		out.append({"text": tr("%s: %s.") % [tr(step.title), step.text], "call": QuestWorld.chain_done.bind(self, npc), "confirm": tr("Tell them"),
 			"item": Deal.box(self, tr(step.title), int(p.chains.get(npc.id, {}).get("reward", 0)), [[tr("For"), str(npc.display_name)]])})
+	for g: String in p.asks:  # somebody who wants to be taken across (a notice)
+		var a: Dictionary = p.asks[g]
+		if a.kind == "passage" and a.target == npc.id and not a.get("aboard", false):
+			out.append({"text": tr("Get your things: we sail for %s.") % a.island, "call": QuestWorld.board_passenger.bind(self, npc, g), "confirm": tr("Take them aboard"),
+				"item": Deal.box(self, tr("A passenger"), 0, Deal.person(npc) + [[tr("To"), str(a.island)], [tr("Pays on landing"), tr("%d coins") % int(a.pay)]])})
 	var mine: Dictionary = p.asks.get(npc.id, {})
 	if mine.is_empty() and step.is_empty():
 		out.append({"text": "Anything I can help with?", "generic": true, "work": true, "call": _ask.bind(npc)})
@@ -183,6 +188,10 @@ func _offer_job(npc: Node) -> void:
 		_say(npc, jobs.no_work)
 		return
 	npc.set_meta("job_minutes", now)
+	var m: Array = MATTER.get(String(j.thing), [])  # the things are the island's own goods, on their way
+	if not m.is_empty() and Books.draw(_region(npc), m[0], m[1] * int(j.count)) < m[1] * int(j.count):
+		_say(npc, jobs.no_work)
+		return
 	j.boss = npc
 	j.left = int(j.count)
 	j.carrying = false
@@ -248,14 +257,19 @@ func _job_tick() -> void:
 	if not is_instance_valid(boss) or boss.knocked_out or boss.aboard:
 		drop_job(tr("The job's off: %s can't pay you now.") % (boss.display_name if is_instance_valid(boss) else "?"))
 		return
-	if j.carrying and p.global_position.distance_to(boss.global_position) < DELIVER:
+	var to: Vector3 = _posts().front(boss, "store") if j.get("to_store", false) and _posts().spot(boss, "store").is_finite() else boss.global_position
+	if j.carrying and p.global_position.distance_to(to) < DELIVER:
 		j.carrying = false
 		j.left -= 1
 		if j.left > 0:
 			SaveGame.say(tr("%d more to go.") % j.left)
 			return
+		if j.get("notice", "") != "":
+			j.pay = QuestWorld._paid(self, str(j.notice), {"pay": j.pay, "kind": "haul", "board": boss.island})
+		else:
+			j.pay = Books.pay(boss, _region(boss), int(j.pay))  # it's their money (what they haven't got, their island adds)
+			_put_back(j, int(j.count), boss)
 		p.coins += int(j.pay)
-		boss.coins = maxf(boss.coins - float(j.pay), 0.0)  # it's their money
 		boss.memory.remember("worked_for_me", "player", 6.0)
 		if boss.faction != "":
 			p.change_reputation(boss.faction, JOB_REP)  # you did their people a service: it gets around
@@ -275,6 +289,9 @@ func job_state() -> Dictionary:
 	var out := {}
 	for k: String in ["task", "thing", "color", "count", "pay", "done", "left", "carrying"]:
 		out[k] = j[k]
+	for k: String in ["notice", "good", "to_store"]:
+		if j.has(k):
+			out[k] = j[k]
 	out.boss = String(j.boss.name)
 	out.things = j.things.filter(func(t: Variant) -> bool: return is_instance_valid(t)).map(func(t: Node3D) -> Array: return Save.vec_to(t.global_position))
 	return out
@@ -298,13 +315,35 @@ func load_job(d: Variant) -> void:
 	var j := {"boss": boss, "task": d.task, "thing": d.thing, "color": str(d.get("color", "#8b5a2b")), "done": str(d.get("done", "")),
 		"count": int(Save.number(d.get("count"), 1)), "pay": maxi(int(Save.number(d.get("pay"), 0)), 0),
 		"left": clampi(int(Save.number(d.get("left"), 1)), 1, 20), "carrying": d.get("carrying") == true, "things": []}
+	if d.get("notice") is String and d.get("good") is String:
+		j.merge({"notice": d.notice, "good": d.good, "to_store": true})
 	for at: Variant in d.things.slice(0, 20):
 		j.things.append(_thing(p.get_parent(), Save.vec_from(at, boss.global_position), String(j.thing)))
 	p.job = j
 
 
+## What a job's things are made of: a load is so many units of the island's goods.
+const MATTER := {"basket": ["food", 5.0], "sack": ["food", 5.0], "barrel": ["food", 5.0], "crate": ["iron", 0.5], "log": ["timber", 5.0], "cloth bolt": ["cloth", 2.0]}
+
+
+func _put_back(j: Dictionary, n: int, boss: Variant) -> void:
+	var m: Array = MATTER.get(String(j.thing), [])
+	if not m.is_empty() and is_instance_valid(boss):
+		Books.store(_region(boss), m[0], m[1] * n)
+
+
 func drop_job(why: String) -> void:
 	var p := _player()
+	if p.job.get("notice", "") != "":  # the loads lie on the quay again, and the notice hangs there again
+		var life: Node = _gen().get_node_or_null("NoticeLife")
+		var n: Dictionary = life.find(str(p.job.notice)) if life else {}
+		if not n.is_empty():
+			var l: Dictionary = life._load_of(n)
+			if not l.is_empty():
+				l.loads = int(l.loads) + int(p.job.left)
+			life.yours_no_more(str(p.job.notice))
+	elif not p.job.is_empty():
+		_put_back(p.job, int(p.job.count), p.job.boss)
 	for t: Variant in p.job.get("things", []):
 		if is_instance_valid(t):
 			t.queue_free()
@@ -315,33 +354,92 @@ func drop_job(why: String) -> void:
 # ---------------------------------------------------------------- D2 shop + bag
 
 ## A trader's counter (2026-12-29): tabs on top, the things as lines to click, and beside them a box with what the
-## chosen one is like and its buttons. `arms` = the weapons tab.
-func open_shop(npc: Node, note: String = "", arms := false) -> void:
+## chosen one is like and its buttons. `place` = what they carry ("me"), their bench or their store ("" = wherever you
+## stand with them). What lies somewhere else can be looked up, but to buy it they take you there (trade_posts.gd).
+func open_shop(npc: Node, note: String = "", place := "") -> void:
 	var p := _player()
 	var region := _region(npc)
-	var text := tr("%s:  What'll it be? You have %d coins.") % [npc.display_name, p.coins]
+	var posts := _posts()
+	var shop: Dictionary = posts.of(npc)
+	if place == "":
+		place = posts.here(npc)
+	var there: bool = posts.at(npc, place)
 	npc.learn(Traits.deal_fact(npc.traits))  # their prices tell you: greedy, or generous
+	var text: String = "%s:  %s\n" % [npc.display_name, _shop_words(npc, place, there)] + tr("You have %d coins.") % p.coins
 	if not region.is_empty() and Ledger.price(region) > Ledger.BASE_PRICE * 1.5:
 		text += "\n" + tr("(Food is dear here: the island is short of it.)")
 	if note != "":
 		text += "\n" + tr(note)
-	var choices := _tabs(npc, "arms" if arms else "goods")
-	var table: Array = Arsenal.on_offer(items, str(npc.id), World.clock.day(), float(region.get("wealth", 2000.0))) if arms else []
+	var choices := _tabs(npc, place)
+	if not there:
+		choices.append(_way_row(npc, place))
 	for id: String in items.items:
-		var it: Dictionary = items.items[id]
-		if (it.kind in ["weapon", "gun", "ammo", "thrown"]) != arms or arms and not id in table:
+		var n := int(shop[place].get(id, 0))
+		if n <= 0:
 			continue
 		var price := Trade.price(items, id, region, npc.traits, _charm())
 		var row := _thing_row(id, price, int(p.bag.get(id, 0)))
-		row.call = _buy.bind(npc, id)
-		row.acts = [{"text": tr("Buy (%d coins)") % price, "call": row.call}]
+		row.item.specs.append([tr(PLACE_NAMES[place]), str(n)])
+		if there:
+			row.call = _buy.bind(npc, id, place)
+			row.acts = [{"text": tr("Buy (%d coins)") % price, "call": row.call}]
+			if place == "store" and n >= Shop.BULK and Shop.SMALL.has(id):  # a whole sack or crate of it
+				row.acts.append({"text": tr("Buy %d (%d coins)") % [Shop.BULK, price * Shop.BULK], "call": _buy.bind(npc, id, place, Shop.BULK)})
+		else:
+			row.call = _go_there.bind(npc, place)
+			row.acts = [{"text": tr("Take me there"), "call": row.call}]
 		choices.append(row)
+	if shop[place].is_empty():
+		text += "\n" + tr("(Nothing left. The island has to make more.)")
 	choices.append({"text": "Leave", "call": _box().close})
 	_box().menu(text, choices, npc)
 
 
+const Shop := preload("res://src/sim/shop.gd")
+const Books := preload("res://src/sim/books.gd")
+const PLACE_NAMES := {"me": "On them", "bench": "On the bench", "store": "In the store"}
+
+
+func _posts() -> Node:
+	return _gen().get_node("TradePosts")
+
+
+func _shop_words(npc: Node, place: String, there: bool) -> String:
+	var line: String = preload("res://src/view/talk.gd").line(npc, "shop_" + place + ("" if there else "_far"))
+	return line.replace("{bench}", _posts().directions(npc, "bench")).replace("{store}", _posts().directions(npc, "store"))
+
+
+func _way_row(npc: Node, place: String) -> Dictionary:
+	return {"text": tr("Take me to your bench.") if place == "bench" else tr("Take me to your store."), "id": "way", "call": _go_there.bind(npc, place)}
+
+
+## "Come with me": they walk to their bench or store and you follow; there you trade.
+func _go_there(npc: Node, place: String) -> void:
+	_box().close()
+	npc.say_line(preload("res://src/view/talk.gd").line(npc, "shop_come").replace("{where}", _posts().directions(npc, place)), 4.0)
+	_posts().show_way(npc, place)
+
+
+## E at a bench or a store: its trader, if they are by; else nobody serves you (they come if they can).
+func counter(at: Node3D) -> void:
+	var npc: Node3D = _posts().keeper(str(at.get_meta("trader")))
+	var place := str(at.get_meta("kind"))
+	if npc == null:
+		SaveGame.say(tr("Nobody minds this any more."))
+	elif npc.knocked_out or npc.doing == "sleep" or not npc.is_physics_processing():
+		SaveGame.say(tr("%s's. Nobody is here to sell.") % npc.real_name)
+	elif _posts().at(npc, place):
+		open_shop(npc, "", place)
+	elif npc.can_talk():
+		npc.say_line(preload("res://src/view/talk.gd").line(npc, "shop_wait"), 3.0)
+		_posts().show_way(npc, place)
+
+
 func _tabs(npc: Node, on: String) -> Array:
-	var out := [["goods", "Food & medicine", open_shop.bind(npc)], ["arms", "Weapons", open_shop.bind(npc, "", true)]]
+	var out := [["me", "On me", open_shop.bind(npc, "", "me")]]
+	for place: String in ["bench", "store"]:
+		if _posts().spot(npc, place).is_finite() or not _posts().of(npc)[place].is_empty():
+			out.append([place, "Bench" if place == "bench" else "Store", open_shop.bind(npc, "", place)])
 	if not _player().bag.is_empty():
 		out.append(["sell", "Sell", _sell_menu.bind(npc)])
 	var boat := _boat_near(_player())
@@ -373,23 +471,32 @@ func about(it: Dictionary) -> String:
 	return tr("+%d damage; %s") % [int(it.damage), tr(str(preload("res://src/sim/combat.gd").family(it).text))]
 
 
-func _buy(npc: Node, id: String) -> void:
+## Buys `n` of it off that very place ("" = wherever they have it): the thing changes hands, and so do the coins.
+func _buy(npc: Node, id: String, place := "", n := 1) -> void:
 	var p := _player()
-	var left := Trade.buy(items, id, _region(npc), p.coins, p.bag, npc.traits, _charm())
-	var arms: bool = items.items[id].kind in ["weapon", "gun", "ammo", "thrown"]
-	if left < 0:
-		open_shop(npc, "You can't afford that.", arms)
+	var shop: Dictionary = _posts().of(npc)
+	if place == "":
+		place = Shop.where(shop, id)
+	if place == "" or int(shop[place].get(id, 0)) < n:
+		open_shop(npc, "That's gone.", place)
 		return
+	var cost := Trade.price(items, id, _region(npc), npc.traits, _charm()) * n
+	if cost > p.coins:
+		open_shop(npc, "You can't afford that.", place)
+		return
+	Shop.take(shop, place, id, n)
+	var pack := int(items.items[id].get("pack", 1)) * n
+	p.bag[id] = int(p.bag.get(id, 0)) + pack
 	var now: float = World.clock.minutes
 	p.receipts = p.receipts.filter(func(r: Dictionary) -> bool: return Trade.refund(items.refunds, 1000, r.at, now) > 0)
 	if not p.receipts.any(func(r: Dictionary) -> bool: return r.back and r.from == npc.id and r.id == id):
 		p.gain_xp("trade")  # (buy, return, buy again must not teach you anything twice)
-	p.receipts.append({"id": id, "n": int(items.items[id].get("pack", 1)), "paid": p.coins - left, "at": now, "from": npc.id, "back": false})
-	npc.coins += float(p.coins - left)
-	p.coins = left
+	p.receipts.append({"id": id, "n": pack, "paid": cost, "at": now, "from": npc.id, "back": false})
+	npc.coins += float(cost)
+	p.coins -= cost
 	if items.items[id].kind in ["weapon", "gun", "thrown"]:
 		p.select_weapon(id)  # what you've just bought is in your hand
-	open_shop(npc, tr("Bought: %s.") % tr(items.items[id].name), arms)
+	open_shop(npc, tr("Bought: %s.") % tr(items.items[id].name) if n == 1 else tr("Bought: %d x %s.") % [n, tr(items.items[id].name)], place)
 
 
 ## Coins this receipt still gets back from this trader (0 = not here, too late, or the thing is no longer whole in your bag).
@@ -433,17 +540,18 @@ func _return(npc: Node, r: Dictionary) -> void:
 	if back <= 0:
 		_returns_menu(npc)
 		return
+	if Books.purse(_region(npc)) * Books.SHARE + npc.coins < back:
+		_returns_menu(npc, tr("(They've spent it. Come back when they have coins.)"))
+		return
 	for i in int(r.n):
 		Trade.take(p.bag, r.id)
-	if items.items[r.id].has("good"):
-		Market.take(_region(npc), items.items[r.id].good, -float(items.items[r.id].units))
-	p.coins += back
-	npc.coins = maxf(npc.coins - float(back), 0.0)
+	Shop.put(_posts().of(npc), items, r.id, maxi(int(r.n) / int(items.items[r.id].get("pack", 1)), 1))
+	p.coins += Books.pay(npc, _region(npc), back)
 	r.back = true
 	_returns_menu(npc, tr("Returned: %s, %d coins back.") % [tr(items.items[r.id].name), back])
 
 
-func _sell_menu(npc: Node) -> void:
+func _sell_menu(npc: Node, note := "") -> void:
 	var p := _player()
 	var region := _region(npc)
 	var choices := _tabs(npc, "sell")
@@ -452,24 +560,50 @@ func _sell_menu(npc: Node) -> void:
 			var each := Trade.sell_price(items, id, region, npc.traits)
 			var row := _thing_row(id, each, int(p.bag[id]))
 			row.text = tr("%s x%d  —  %d coins each") % [row.item.title, p.bag[id], each]
-			row.call = _sell.bind(npc, id)
-			row.acts = [{"text": tr("Sell one (%d coins)") % each, "call": row.call}]
+			var to: String = "store" if Shop.size(items, id) == "huge" else "bench"
+			if Shop.size(items, id) == "small" or _posts().at(npc, to):
+				row.call = _sell.bind(npc, id)
+				row.acts = [{"text": tr("Sell one (%d coins)") % each, "call": row.call}]
+			else:  # (a big thing goes where they keep such things)
+				row.call = _go_there.bind(npc, to)
+				row.acts = [{"text": tr("Take it to the bench") if to == "bench" else tr("Take it to the store"), "call": row.call}]
+				row.item.specs.append([tr("They buy it"), tr("at their bench") if to == "bench" else tr("at their store")])
 			choices.append(row)
 	choices.append({"text": "Back", "call": open_shop.bind(npc)})
-	_box().menu(tr("%s:  Show me what you've got.") % npc.display_name, choices, npc)
+	_box().menu(tr("%s:  Show me what you've got.") % npc.display_name + "\n" + note, choices, npc)
 
 
 func _sell(npc: Node, id: String) -> void:
 	var p := _player()
-	var got := Trade.sell(items, id, _region(npc), p.bag, npc.traits)
-	if got > 0:
-		p.gain_xp("trade")
-	p.coins += got
-	npc.coins = maxf(npc.coins - float(got), 0.0)
+	var region := _region(npc)
+	var got := Trade.sell_price(items, id, region, npc.traits)
+	if int(p.bag.get(id, 0)) <= 0:
+		return
+	if npc.coins + Books.purse(region) * Books.SHARE < got:
+		_sell_menu(npc, tr("(They haven't that many coins, and neither has the island.)"))
+		return
+	Trade.take(p.bag, id)
+	_posts().of(npc).loose = _loose(npc, id)
+	p.gain_xp("trade")
+	p.coins += Books.pay(npc, region, got)
 	if p.bag.is_empty():
 		open_shop(npc)
 	else:
 		_sell_menu(npc)
+
+
+## One piece came in: things sold by the bundle go on the counter once a bundle is full. Returns the loose pieces.
+func _loose(npc: Node, id: String) -> Dictionary:
+	var shop: Dictionary = _posts().of(npc)
+	var loose: Dictionary = shop.get("loose", {})
+	var pack := int(items.items[id].get("pack", 1))
+	loose[id] = int(loose.get(id, 0)) + 1
+	if loose[id] >= pack:
+		Shop.put(shop, items, id, loose[id] / pack)
+		loose[id] %= pack
+	if loose[id] == 0:
+		loose.erase(id)
+	return loose
 
 
 func open_bag(note: String = "") -> void:
@@ -652,6 +786,14 @@ func _fail(giver: String, why: String) -> void:
 	if a.is_empty():
 		return
 	p.asks.erase(giver)
+	if a.has("board"):
+		var life: Node = _gen().get_node_or_null("NoticeLife") if _gen() else null
+		if a.get("aboard", false):  # a passenger you never brought there: they get off where you are
+			var who: Node3D = life.person(str(a.target)) if life else null
+			if who:
+				QuestWorld._ashore(self, p, who, _gen().island_near(p.global_position))
+		if life and why != "gone" and int(a.get("held", 0)) == 0:
+			life.yours_no_more(giver)
 	if a.has("chain"):  # a quest chain's step failed: the chain is over
 		p.chains.erase(a.chain)
 	var npc := _npc_by_id(a.get("giver_id", giver))  # (a trader's contract is keyed "cargo_<id>")
@@ -664,7 +806,7 @@ func _fail(giver: String, why: String) -> void:
 func _asks_tick() -> void:
 	var p := _player()
 	for giver: String in p.asks.keys():
-		if Asks.broken(p.asks[giver], World.clock.minutes, false, false) == "too_late":
+		if int(p.asks[giver].get("held", 0)) == 0 and Asks.broken(p.asks[giver], World.clock.minutes, false, false) == "too_late":
 			_fail(giver, "too_late")
 
 
@@ -859,6 +1001,7 @@ func _pay_bounty(npc: Node) -> void:
 		_say(npc, tr("%d coins, and you've got %d. Come back with the money, or don't come back.") % [cost, p.coins])
 		return
 	p.coins -= cost
+	_gen().order.Bank(float(cost))
 	var cleared := _known_bounty(npc)  # only what they know of: a crime whose news hasn't arrived yet comes back later
 	p.bounty[f] = maxf(p.bounty.get(f, 0.0) - cleared, 0.0)
 	if p.bounty[f] < 1.0:
@@ -906,6 +1049,8 @@ func _paint_poster(board: Node3D) -> void:
 	var f := law_of(board.get_meta("island", ""))
 	var amount := int(gen.known_at(board.get_meta("island", "")).bounty.get(f, 0.0))  # what's known on THIS island
 	var label: Label3D = board.get_node("Poster")
+	if gen.has_node("NoticeLife"):
+		gen.get_node("NoticeLife").pin(board)
 	var top: Array = gen.board_posters(board.get_meta("island", ""))  # the board's own sheet: redrawn only after news
 	if amount > 0:
 		label.text = "%s\n%s\n%d %s\n- %s -" % [tr("WANTED"), tr(WANTED_FACE), amount, tr("coins"), gen.politics.factions[f].name.capitalize()]
@@ -952,7 +1097,7 @@ func notices(island_name: String) -> void:
 		if "nickname" in gen.known_at(island_name).members:  # ADR-007: only once word of the name got here
 			face = "%s, %s" % [_player().title(), face]
 		lines.append("%s: %s — %s %s" % [tr("WANTED"), face, _money(mine), tr("coins")])
-	for c: Dictionary in gen.board_posters(island_name):
+	for c: Dictionary in gen.board_posters(island_name).slice(0, 3):  # (the first ones: the rest only filled the page)
 		lines.append("%s — %s, %s (%s): %s %s" % [c.title, tr("captain of"), String(c.name).capitalize(), tr(String(c.tier)), _money(float(c.bounty)), tr("coins")])
 	var r := _region_named(island_name)
 	var news: Array = []
@@ -966,7 +1111,14 @@ func notices(island_name: String) -> void:
 			lines.append("• " + t)
 	if lines.is_empty():
 		lines.append(tr("Nothing posted."))
-	_box().menu(tr("Notices of %s") % island_name + "\n" + "\n".join(lines), QuestWorld.board_choices(self, island_name) + [{"text": "Close", "call": _box().close}])
+	var life: Node = gen.get_node_or_null("NoticeLife")
+	var choices: Array = QuestWorld.board_choices(self, island_name)  # (fills an empty board first)
+	if life:
+		var who: Array = life.status(island_name)
+		if not who.is_empty():
+			lines.append("")
+			lines.append_array(who)
+	_box().menu(tr("Notices of %s") % island_name + "\n" + "\n".join(lines), choices + [{"text": "Close", "call": _box().close}])
 
 
 ## E at a shipyard's sign: what it is building and for whom, what it is short of, your boat, a new ship to order.
@@ -1039,12 +1191,21 @@ func boatshop(sign: Node3D) -> void:
 	var Order := preload("res://src/sim/order.gd")
 	var text := "\"Ready to sail today, if you have the coin.\"\nYour boat: %s. You have %s coins." % [Order.ship(p.ship_class).label, _money(p.coins)]
 	var choices: Array = []
+	var h: Dictionary = _haven_at(sign)
 	for id: String in ready_boats(str(sign.get_meta("dock"))):
-		if id != p.ship_class:
+		if id != p.ship_class and float(h.get("fishers" if id in SMALL_BOATS else "traders", 0.0)) >= 2.0:  # (one of the island's own: ADR-020)
 			choices.append(_ship_row(id, ready_price(id), tr("Buy her now"), buy_ready.bind(sign, id)))
 	choices = _other_ships(sign) + choices
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, sign)
+
+
+const SMALL_BOATS := ["boat", "dinghy"]
+
+
+func _haven_at(at: Node3D) -> Dictionary:
+	var gen := _gen()
+	return gen.order.Haven(gen.island_index(gen.island_near(at.global_position))) if gen and gen.order else {}
 
 
 func buy_ready(sign: Node3D, id: String) -> void:
@@ -1055,6 +1216,11 @@ func buy_ready(sign: Node3D, id: String) -> void:
 		boatshop(sign)
 		return
 	p.coins -= price
+	var i: int = _gen().island_index(_gen().island_near(sign.global_position))
+	if i >= 0:  # she was one of the island's boats, your old one is now
+		_gen().order.BoatLost(i, id in SMALL_BOATS)
+		_gen().order.BoatGained(i, p.ship_class in SMALL_BOATS)
+		Books.give(_region_named(_gen().world.islands[i].name), float(price))
 	p.ship_class = id
 	p.upgrades = {}
 	var boat := _boat_of(p)
@@ -1113,6 +1279,7 @@ func _order_ship(yard_name: String, id: String) -> void:
 		shipyard(yard_name)
 		return
 	p.coins -= int(c.price)
+	Books.give(_region_named(gen.world.islands[node.island].name), float(c.price))
 	p.ship_order = {"yard": yard_name, "ship": id, "island": node.island}
 	SaveGame.say(tr("The keel of your %s is laid. She takes the island's own timber, iron and cloth: %d days, if it lasts.") % [tr(c.label), int(c.build_days)])
 	shipyard(yard_name)
@@ -1125,6 +1292,7 @@ func _take_ship(yard_name: String) -> void:
 	if node == null or not gen.order.TakePlayerShip(node.island):
 		_box().close()
 		return
+	gen.order.BoatGained(node.island, p.ship_class in SMALL_BOATS)  # (the old one stays with the island)
 	p.ship_class = p.ship_order.ship
 	p.upgrades = {}
 	p.ship_order = {}
@@ -1302,6 +1470,7 @@ func _bribe(ship: Node3D) -> void:
 	var price: int = preload("res://src/sim/order.gd").bribe(float(ship.entry.power))
 	if ship.entry.get("corrupt", false) and p.coins >= price:
 		p.coins -= price
+		Books.give(_region_named(_gen().island_near(ship.global_position)), float(price))  # (the officer spends it ashore)
 		ship.stand_down()
 		p.bribed[ship.key] = World.clock.minutes + 1440.0
 		_box().menu(tr("\"I saw nothing today.\""), [{"text": "Close", "call": _box().close}], ship)
@@ -1317,7 +1486,9 @@ func _take_bribe(ship: Node3D) -> void:
 		_box().menu(tr("\"Pay you? Come and take it.\""), [{"text": "Close", "call": _box().close}], ship)
 		return
 	if float(p.bribed.get(ship.key, 0.0)) <= World.clock.minutes:  # once a day
-		p.coins += preload("res://src/sim/order.gd").bribe(float(ship.entry.power)) / 2
+		var give := mini(preload("res://src/sim/order.gd").bribe(float(ship.entry.power)) / 2, int(maxf(float(_gen().order.CrewInfo(int(ship.entry.id)).get("coins", 0.0)), 0.0)))
+		_gen().order.GivePurse(int(ship.entry.id), -float(give), "", 0.0)
+		p.coins += give
 		p.bribes += 1
 		p.bribed[ship.key] = World.clock.minutes + 1440.0
 		ship.stand_down()
@@ -1405,6 +1576,9 @@ func _stolen(boat: Node3D) -> int:
 ## they're scarce. Prices are this island's market (stock vs use) with the trader's cut; you remember what you saw here
 ## (player.prices_seen) and the menu names the best price you know elsewhere (information rule: only your own eyes).
 func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
+	if not _posts().at(npc, "store"):  # (whole loads lie in the store, not in a trader's pockets)
+		_box().menu("%s:  %s" % [npc.display_name, _shop_words(npc, "store", false)], _tabs(npc, "cargo") + [_way_row(npc, "store"), {"text": "Leave", "call": _box().close}], npc)
+		return
 	var p := _player()
 	var region := _region(npc)
 	var here: String = _gen().island_of(npc) if _gen() else ""
@@ -1448,13 +1622,18 @@ func _cargo_trade(npc: Node, boat: Node3D, g: String, buying: bool) -> void:
 	var region := _region(npc)
 	var each := Trade.cargo_price(Market.price(region, g), buying, npc.traits)
 	var have := mini(int(boat.bought.get(g, 0)), int(boat.cargo.get(g, 0)))
-	var n := mini(mini(Trade.CARGO_LOT, boat.hold_free()), p.coins / each) if buying else mini(Trade.CARGO_LOT, have)
+	var n := mini(mini(Trade.CARGO_LOT, boat.hold_free()), mini(p.coins / each, int(Books.stock(region, g)))) if buying else mini(Trade.CARGO_LOT, have)
+	if not buying:
+		n = mini(n, int((npc.coins + Books.purse(region) * Books.SHARE) / each))
 	if n <= 0:
-		_cargo_menu(npc, boat, "You can't afford it, or your hold is full.")
+		_cargo_menu(npc, boat, "You can't: no coins for it on one side, or no goods or room.")
 		return
 	var dir := 1 if buying else -1
-	p.coins -= dir * n * each
-	npc.coins = maxf(npc.coins + dir * float(n * each), 0.0)
+	if buying:
+		p.coins -= n * each
+		npc.coins += float(n * each)
+	else:
+		p.coins += Books.pay(npc, region, n * each)
 	boat.cargo[g] = int(boat.cargo.get(g, 0)) + dir * n
 	boat.bought[g] = (have if not buying else int(boat.bought.get(g, 0))) + dir * n
 	for d: Dictionary in [boat.cargo, boat.bought]:
@@ -1565,7 +1744,7 @@ func _deliver(npc: Node, boat: Node3D, key: String) -> void:
 		if int(d.get(g, 0)) <= 0:
 			d.erase(g)
 	Market.take(_region(npc), g, -float(n))
-	p.coins += price + int(a.pay)
+	p.coins += Books.pay(npc, _region(npc), price + int(a.pay))
 	p.asks.erase(key)
 	p.gain_xp("trade")
 	p.gain_xp("trade")
@@ -1594,8 +1773,8 @@ func _fence(npc: Node, boat: Node3D) -> void:
 			boat.cargo[g] = clean
 		else:
 			boat.cargo.erase(g)
+	total = Books.pay(npc, region, total)
 	p.coins += total
-	npc.coins = maxf(npc.coins - float(total), 0.0)
 	_say(npc, tr("I won't ask where it came from. %d coins.") % total)
 	SaveGame.say(tr("Sold your hold for %d coins.") % total)
 
@@ -1629,6 +1808,7 @@ func _rent_house(sign: Node3D, rent: int) -> void:
 		SaveGame.say(tr("You need %d coins for a week's rent.") % rent)
 		return
 	p.coins -= rent
+	Books.give(_region_named(sign.get_meta("island", "")), float(rent))
 	var house: String = sign.get_meta("house")
 	var now: float = World.clock.minutes
 	p.rent_until = (maxf(p.rent_until, now) if p.home == house else now) + RENT_WEEK
@@ -1656,6 +1836,7 @@ func _buy_house(sign: Node3D, price: int) -> void:
 		SaveGame.say(tr("You need %d coins for this house.") % price)
 		return
 	p.coins -= price
+	Books.give(_region_named(sign.get_meta("island", "")), float(price))
 	p.home = sign.get_meta("house")
 	p.rent_until = -1.0
 	SaveGame.say(tr("You bought the house! Your bed (E) sleeps you to morning and saves; your chest keeps your things."))
@@ -1792,6 +1973,10 @@ func interact(p: Node3D) -> bool:
 		get_tree().get_first_node_in_group("world_gen").get_node("Places").look(place)
 		return true
 	match best.get_meta("kind"):
+		"bench", "store":
+			counter(best)
+		"purse":
+			QuestWorld.pick_purse(self, best)
 		"thing":
 			_pick(best)
 		"bed":
@@ -1891,6 +2076,12 @@ func prompt(p: Node3D) -> String:
 	var n := _nearest_interactable(p)
 	if n != null:
 		match n.get_meta("kind"):
+			"bench":
+				return "Look over the bench"
+			"store":
+				return "Look into the store"
+			"purse":
+				return "Pick up the purse"
 			"boatshop":
 				return "Boats for sale"
 			"cannon":
@@ -1946,6 +2137,12 @@ func log_text() -> String:
 				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
 			"mail":
 				what = tr("Sail the mail to %s, before it is late") % a.island
+			"supply":
+				what = tr("Bring %s to the notices of %s") % [a.target_name, a.board]
+			"lost":
+				what = (tr("Bring the purse to %s") if int(a.get("held", 0)) > 0 else tr("Find the purse of %s")) % a.target_name + (" (%s)" % a.text.get_slice(". ", 0).trim_prefix("LOST: a purse, ") if int(a.get("held", 0)) == 0 else _where_note(a.get("target_where", "")))
+			"passage":
+				what = tr("Take %s to %s") % [a.target_name, a.island] + ("" if a.get("aboard", false) else _where_note(a.get("target_where", "")))
 			"parcel":
 				what = tr("Bring the parcel to %s") % a.target_name + _where_note(a.get("target_where", ""))
 			"visit", "crew", "return", "place":  # quest chain steps: their own words

@@ -25,12 +25,10 @@ func run() -> void:
 	# Buy out the smithy: each cutlass takes iron off the island's stock, so the next one costs more.
 	var items: Dictionary = errands.items
 	var first: int = Trade.price(items, "cutlass", region)
-	var bag := {}
-	var coins := 10000000
 	for k in 8:
-		coins = Trade.buy(items, "cutlass", region, coins, bag)
+		Trade.Market.take(region, "iron", float(items.items.cutlass.units))
 	var after: int = Trade.price(items, "cutlass", region)
-	check(after > first * 1.3, "buy 8 cutlasses and the next one costs more: iron is scarce now (%d -> %d coins)" % [first, after])
+	check(after > first * 1.3, "eight cutlasses are made of its iron and the next one costs more (%d -> %d coins)" % [first, after])
 	# A famine: food runs out, its price soars, and people leave other trades to fish and farm (on the busiest island:
 	# small ones get only a handful of population rows under POPULATION_MAX, so one person changing job swings the share).
 	region = gen.ledger.values().filter(func(r: Dictionary) -> bool: return r.get("id", "") != "start") \

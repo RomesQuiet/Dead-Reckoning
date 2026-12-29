@@ -525,7 +525,7 @@ static func voyages_tick(player: Node) -> void:
 		for g: String in (v.cargo if not region.is_empty() else {}):
 			total += float(v.cargo[g]) * Market.price(region, g) * 0.6
 			Market.take(region, g, -float(v.cargo[g]))
-		var share := int(total * (1.0 - float(v.cut)))
+		var share: int = player.get_node("/root/Errands").Books.take(region, total * (1.0 - float(v.cut)))  # (the island pays what it can)
 		player.coins += share
 		for n: Node in player.get_tree().get_nodes_in_group("npc"):
 			if String(n.name) == v.who and n.aboard:

@@ -898,6 +898,16 @@ func _world_note(npc: Node) -> String:
 	out += " The Marines are the navy that hunts pirates. Nobody here sells sea charts. There are no inns: whoever needs a bed rents a house (a sign hangs by its door)."
 	if npc.role == "trader":
 		out += " You ARE the trader here: you yourself sell food, bandages, swords, guns and goods; whoever wants to buy says so."
+		var posts: Node = gen.get_node_or_null("TradePosts")
+		if posts and posts.spot(npc, "bench").is_finite():
+			var shop: Dictionary = posts.of(npc)
+			out += " On you: a few small things. Your own bench is %s, your store %s; whoever wants more has to come there with you." % [posts.directions(npc, "bench"), posts.directions(npc, "store")]
+			out += " On the bench now: " + ", ".join(shop.bench.keys().slice(0, 8).map(func(id: String) -> String: return str(Errands.items.items[id].name).to_lower())) + "."
+	var life: Node = gen.get_node_or_null("NoticeLife")
+	if life:
+		var up: Array = life.on(here_name).filter(func(n: Dictionary) -> bool: return n.state == "open" and n.kind != "wanted").slice(0, 3)
+		if not up.is_empty():
+			out += " Hanging on the notice board: " + " ".join(up.map(func(n: Dictionary) -> String: return str(n.text)))
 	var me := get_tree().get_first_node_in_group("player") as Node3D
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
 		if not b.prize and b.global_position.distance_to(me.global_position) < 400.0:  # (she lies there for all to see)

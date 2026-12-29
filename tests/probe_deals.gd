@@ -30,7 +30,7 @@ func run() -> void:
 	errands._buy(trader, "meal")
 	await wait(25)
 	_shot(out + "_bought.png")
-	errands.open_shop(trader, "", true)
+	errands.open_shop(trader, "", "bench")
 	await wait(25)
 	_shot(out + "_arms.png")
 	errands._returns_menu(trader)

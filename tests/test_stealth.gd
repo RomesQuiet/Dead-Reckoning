@@ -131,7 +131,7 @@ func run() -> void:
 	if not stall.is_empty():
 		var bag: int = player.bag.values().reduce(func(x: int, v: Variant) -> int: return x + int(v), 0)
 		var what: String = s.take_from(stall[0])
-		check(int(player.bag.get(what, 0)) >= 1 and player.bag.values().reduce(func(x: int, v: Variant) -> int: return x + int(v), 0) == bag + 1, "something off the counter (%s)" % what)
+		check(int(player.bag.get(what, 0)) >= 1 and player.bag.values().reduce(func(x: int, v: Variant) -> int: return x + int(v), 0) == bag + int(root.get_node("Errands").items.items[what].get("pack", 1)), "something off the counter (%s)" % what)
 	# crouching
 	s.crouched = false
 	Input.action_press("crouch")

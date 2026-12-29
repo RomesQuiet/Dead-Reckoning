@@ -1,5 +1,9 @@
 # Project memory for Claude (READ FIRST, UPDATE LAST)
 
+**ALWAYS, every message, progress updates too (developer, 2026-12-29, reminded once): caveman style. Short words, few words, nothing that isn't needed.**
+
+**THE LAW (developer, 2026-12-29, "extremely important"): nothing from nothing (Lavoisier).** Items, people and objects are only made from nothing, or gone for good, when the ledger opens into the close simulation as the player changes place, or closes again as they walk away or data is thrown out. Everywhere else a thing that appears came from somewhere and a thing that goes went somewhere; adjust the simulation, the jobs and everything else to it. Only prime materials are created (trees don't disappear). Holds unless the developer says otherwise. How: ADR-020.
+
 The game is called **Dead Reckoning** (developer, 2026-12-01). The currency name is still open.
 
 These .md files are the project's memory across sessions and devices. At the end of every work session update: this file (if rules/state changed), `NEXT.md`, `ROADMAP.md` statuses, `PROJECT_SPEC.md` Decision Log, `ASSETS.md`, `IDEAS.md`. Then commit. **Run only the tests a change touches** (full suite only when shared code changed: test_base, autoloads, main scenes, character/player core; say why). **Record every single idea the developer gives** (even mid-task, even "for later") in `IDEAS.md` → "Every developer idea so far, with status", plus ROADMAP if it gets a milestone.
@@ -536,3 +540,10 @@ These .md files are the project's memory across sessions and devices. At the end
 - Tests: test_shop, test_overhead, test_long_menus. Pictures: `tests/probe_deals.gd`.
 - **The interaction panel (developer: "eliminate those speeches"):** no ready-made small talk as buttons. `dialogue_box`: typing box always (no AI needed for plain requests); buttons = deals, business, story, and `generic` choices only with `history` (or `work` + they know you). A new everyday choice: mark it `generic`. You speak -> the panel steps aside (`_step_aside`), they answer over their head, it comes back. `talk_choices` "all" exists only for old tests. The guide must teach what can be typed. Test: test_talk_choices.
 - **Screen hierarchy (developer: "too confusing"):** all news goes through `src/view/notices.gd`: `SaveGame.announce` = centre banner (big events only), `SaveGame.hint` = side card (held during talk and fights), `SaveGame.say` + coins = small cards in the same column. Over heads (`overhead.pick`): while talking only the speaker; else said-to-you in full, chatter small/faint (2), ship tags 2, names 4. The HUD strip under the banner holds only trouble, the hold and the flag at sea; anything you can DO is a bottom prompt. New overlays must join one of these, never a new corner.
+
+## Boards, benches, the law (0.26.0-alpha, 2026-12-29; ADR-020)
+- **Never `coins += n` for the player without a payer:** `Books.pay(npc, region, n)`, `Books.take(region, n)`, `order.Spend(n)`, `order.RaiseSunk(n)`, and give what they RETURN. Coins you spend go to somebody (`Books.give`). Goods: `Books.draw / store`. Before adding anything that appears or vanishes: where from, where to?
+- **Notices** `gen.get_node("NoticeLife")`: `post / take / yours / yours_no_more / finish / done_by_you / withdraw`. A new kind: a function `_<kind>` that returns the notice, its place in `finish()`, `_moot()`, KINDS / TAKES / LASTS (src/sim/notices.gd), `terms` in errands `log_text`, the ask kind in `player.load_state`, lines `notice_take_<kind>`. Extend the world-sum check in test_notices.
+- **Shops** `gen.get_node("TradePosts")`: `of(npc)`, `at(npc, "bench"|"store")`, `show_way`, `spot`. A new item needs "size" (data/items.json: small / big / huge). `errands.open_shop(npc, note, place)`.
+- Somebody sent to stand somewhere: meta `outing` with `"told": true, "stay": true`, or they stroll off and sit down.
+- Run at most 4 headless tests at once: more, and those that wait for people to walk fail.

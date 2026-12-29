@@ -283,3 +283,6 @@ Later: a way into the wings of houses; other buildings where things are made (sm
 
 ## Readable menus and chart (developer, 2026-12-28; version 0.22.0-alpha)
 - 🔶 Built, waits for his look. Done when the developer says the chart and menus are easy to read, the art looks right and the loading bar behaves.
+
+## Living boards, real counters, nothing from nothing (developer, 2026-12-29; version 0.26.0-alpha)
+- 🔶 Built (ADR-020), waits for the play-test. Done when the developer has lost a job to somebody quicker, been walked to a trader's store, and says it feels right.

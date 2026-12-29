@@ -35,8 +35,13 @@ func check_now() -> void:
 			SaveGame.auto.ask("quest")
 		var player := get_tree().get_first_node_in_group("player")
 		if change.now == "done" and player and q.get("coins", 0) > 0:
-			player.coins += int(q.coins)
-			SaveGame.say(tr("Quest complete: %s") % tr(q.title) + "  +%d %s" % [int(q.coins), tr("coins")])
+			var giver: Node = null
+			for n: Node in get_tree().get_nodes_in_group("npc"):
+				if n.name == q.get("giver", ""):
+					giver = n
+			var paid: int = Errands.Books.pay(giver, Errands._region(giver), int(q.coins)) if giver else 0  # (their coins, and their island's)
+			player.coins += paid
+			SaveGame.say(tr("Quest complete: %s") % tr(q.title) + "  +%d %s" % [paid, tr("coins")])
 
 
 func by_id(id: String) -> Dictionary:

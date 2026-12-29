@@ -55,6 +55,10 @@ func build(props: Array) -> void:
 				_house(p)
 				if p.type == "house":
 					_lights(_last_built(), p)
+			"store":
+				var shed := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
+				shed.add_to_group("prop")
+				SiteStyle.store(self, shed, Vector3(p.size[0], p.size[1], p.size[2]), str(p.trader))
 			"tower":
 				_tower(p)
 			"board":
@@ -309,7 +313,7 @@ func _house(p: Dictionary) -> void:
 		var roof := PrismMesh.new()
 		roof.size = Vector3(size.x + 0.6, 0.6, size.z + 0.6)
 		_mesh(body, roof, Vector3(0, size.y + 0.3, 0), p.roof, "Planks037A")
-	SiteStyle.stall(self, body, size, String(p.get("name", "Stall")))
+	SiteStyle.stall(self, body, size, String(p.get("name", "Stall")), str(p.get("trader", "")))
 	_spot(body, "counter", Vector3(0, 0, -0.15), 0.0)  # whoever sells stands behind it
 	for x: float in [-1.0, 0.1]:
 		_spot(body, "stall", Vector3(x, 0, size.z / 2.0 + 1.25), PI)
