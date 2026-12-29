@@ -145,7 +145,7 @@ public partial class LivingBridge : RefCounted
         var w = new Sim.PackedWriter(16384);
         w.Array(4).Int((long)dice.State);
         w.Dict(regions.Count);
-        foreach (var g in regions) w.Str(g.Key).Num(g.Value.Food);  // fishers and traders fill the island's stores
+        foreach (var g in regions) w.Str(g.Key).Array(2).Num(g.Value.Food).Num(g.Value.Flow);  // fishers and traders fill the island's stores
         w.Array(people.Count);
         for (int k = 0; k < people.Count; k++)
         {

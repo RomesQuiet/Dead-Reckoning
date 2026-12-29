@@ -48,20 +48,26 @@ static func stall(b: Node3D, body: Node3D, size: Vector3, name: String, trader :
 		lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
 		_mark(body, "bench", trader, Vector3(0, 0, 1.5))
 		return
+	# (not a trader's: the island's own people sell here. What lies loose goes and comes with the island's stores: trade_posts.gd)
+	var loose := Node3D.new()
+	loose.name = "Loose"
+	loose.set_meta("good", {"cloth": "cloth", "wood": "timber", "pots": "timber"}.get(trade, "food"))
+	loose.add_to_group("loose_wares")
+	body.add_child(loose)
 	if trade != "fruit":
-		_wares(body, trade, size, front, name)
+		_wares(body, loose, trade, size, front, name)
 		lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
 		return
 	for k in 3:
 		var x := (k - 1) * size.x * 0.33
 		var box: String = ["crate_open", "basket_a", "crate_open"][_pick(name, "box%d" % k, 3)]
 		Props.put(body, box, Vector3(x, 0.0, front), PI / 2.0 if box == "crate_open" else 0.0, true, 0.78 if box == "crate_open" else 1.7)
-		Worksite._heap(body, goods[_pick(name, "good%d" % k, goods.size())], Vector3(x, 0.24 if box == "crate_open" else 0.13, front), Vector2(0.33, 0.10) if box == "crate_open" else Vector2(0.22, 0.16), 26, 1.1)
+		Worksite._heap(loose, goods[_pick(name, "good%d" % k, goods.size())], Vector3(x, 0.24 if box == "crate_open" else 0.13, front), Vector2(0.33, 0.10) if box == "crate_open" else Vector2(0.22, 0.16), 26, 1.1)
 	for k in 2:
 		Props.put(body, "basket_a", Vector3(-0.75 + 1.4 * k, 0.94, 0.62), 0.0, false, 1.0)
-		Worksite._heap(body, goods[_pick(name, "top%d" % k, goods.size())], Vector3(-0.75 + 1.4 * k, 1.0, 0.62), Vector2(0.13, 0.09), 14, 1.0)
-	Props.put(body, "bananas", Vector3(0.0, 0.94, 0.5), 0.7, false, 1.1)
-	Props.put(body, ["jug", "vase", "pot"][_pick(name, "pot", 3)].replace("jug", "vase"), Vector3(1.25, 0.94, 0.55), 0.4, false, 1.0)
+		Worksite._heap(loose, goods[_pick(name, "top%d" % k, goods.size())], Vector3(-0.75 + 1.4 * k, 1.0, 0.62), Vector2(0.13, 0.09), 14, 1.0)
+	Props.put(loose, "bananas", Vector3(0.0, 0.94, 0.5), 0.7, false, 1.1)
+	Props.put(loose, ["jug", "vase", "pot"][_pick(name, "pot", 3)].replace("jug", "vase"), Vector3(1.25, 0.94, 0.55), 0.4, false, 1.0)
 	Props.put(body, "barrel_b", Vector3(size.x / 2.0 + 0.62, 0.0, -0.35), 0.8)
 	Props.put(body, "basket_b", Vector3(-size.x / 2.0 - 0.55, 0.0, 0.45), 0.5, true, 1.9)
 	lamp_post(b, body, Vector3(size.x / 2.0 + 0.4, 0, front), Vector3(-0.42, 0, 0))
@@ -110,30 +116,30 @@ static func store(b: Node3D, body: Node3D, size: Vector3, trader: String) -> voi
 
 
 ## A stall that sells something else than food: cloth, pots or things of wood.
-static func _wares(body: Node3D, trade: String, size: Vector3, front: float, name: String) -> void:
+static func _wares(body: Node3D, loose: Node3D, trade: String, size: Vector3, front: float, name: String) -> void:
 	const TOP := 0.94
 	match trade:
 		"cloth":
 			for k in 4:  # lengths of cloth hung from the beam to show them, bolts on the counter
-				_hang(body, 0.5, 0.9 + 0.12 * _pick(name, "len%d" % k, 3), Vector3((k - 1.5) * 0.75, size.y - 0.35, -size.z / 2.0 + 0.2), Color(GOODS[_pick(name, "cloth%d" % k, GOODS.size())]), 0.0)
+				_hang(loose, 0.5, 0.9 + 0.12 * _pick(name, "len%d" % k, 3), Vector3((k - 1.5) * 0.75, size.y - 0.35, -size.z / 2.0 + 0.2), Color(GOODS[_pick(name, "cloth%d" % k, GOODS.size())]), 0.0)
 			for k in 2:
 				var bolt := MeshInstance3D.new()
 				bolt.name = "Bolt"
 				bolt.mesh = PropMaker.ware("bolt")
 				bolt.position = Vector3(-0.75 + 1.5 * k, TOP, 0.6)
 				bolt.rotation.y = 0.15 - 0.3 * k
-				body.add_child(bolt, true)
+				loose.add_child(bolt, true)
 			Props.put(body, "basket_b", Vector3(-0.9, 0.0, front), 0.4, true, 1.9)
 			Props.put(body, "chest", Vector3(0.7, 0.0, front), 0.1)
 		"pots":
 			for k in 7:
-				Props.put(body, ["pot", "vase", "bowl", "goblet"][_pick(name, "ware%d" % k, 4)], Vector3(-1.35 + 0.45 * k, TOP, 0.55 + 0.12 * (k % 2)), k * 1.3, false, 1.0 + 0.2 * _pick(name, "big%d" % k, 3))
+				Props.put(loose, ["pot", "vase", "bowl", "goblet"][_pick(name, "ware%d" % k, 4)], Vector3(-1.35 + 0.45 * k, TOP, 0.55 + 0.12 * (k % 2)), k * 1.3, false, 1.0 + 0.2 * _pick(name, "big%d" % k, 3))
 			for k in 4:
 				Props.put(body, ["vase", "pot"][k % 2], Vector3(-1.2 + 0.75 * k, 0.0, front + 0.12 * (k % 2)), k * 2.1, true, 1.9)
 			Props.put(body, "crate_open", Vector3(size.x / 2.0 + 0.62, 0.0, -0.35), 0.8)
 		"wood":
 			for k in 4:
-				Props.put(body, ["bowl", "board", "spoon", "plate"][k], Vector3(-1.1 + 0.7 * k, TOP, 0.6), k * 0.7, false, 1.2)
+				Props.put(loose, ["bowl", "board", "spoon", "plate"][k], Vector3(-1.1 + 0.7 * k, TOP, 0.6), k * 0.7, false, 1.2)
 			Props.put(body, "stool", Vector3(-1.1, 0.0, front), 0.3)
 			Props.put(body, "bucket_a", Vector3(-0.35, 0.0, front + 0.05), 1.0)
 			Props.put(body, "wheel", Vector3(0.75, 0.0, front), 0.2)

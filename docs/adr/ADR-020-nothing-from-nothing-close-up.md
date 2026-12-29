@@ -10,6 +10,6 @@
 3. **Counters** (`src/sim/shop.gd`, `src/view/trade_posts.gd`, `world_gen.shops`, saved). Every trader has a stall and a store of their own (`plan()` before the world is built; no new world needed). Stock is real for all traders all the time, so nothing pops in or out: sold is gone, sold back is there again, a thief takes a real thing, gaps are filled out of the island's stores (at most half of a good), ships swap arms between traders. Small things on them, most on the bench, long arms and loads in the store; cargo is traded at the store.
 4. **Boats at a dock** are the island's own (`Havens`), your old one stays there.
 
-**Still open against the law** (the big books, not touched here): island wealth grows and shrinks by a rule, wages are new coins, a buyer island does not pay for cargo or food it gets; births and deaths; market stalls that belong to no trader are still decoration.
+**What was still open** (island wealth, wages, unpaid cargo, stalls without a trader) is closed by ADR-021.
 
 **Tests.** test_notices (ten days of every board: not a coin or a unit more or less in the world), test_trade_posts, SimTests. Pictures: `tests/probe_market.gd`.

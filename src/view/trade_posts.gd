@@ -148,6 +148,11 @@ func day(day_: int) -> void:
 	var here: String = gen.island_near(me.global_position) if me else ""
 	var away: Array = []
 	var done := 0
+	var _named := func(who: String) -> Object:
+		for n: Variant in gen._people:
+			if is_instance_valid(n) and n.id == who:
+				return n
+		return null
 	for id: String in gen.shops:
 		var shop: Dictionary = gen.shops[id]
 		if int(shop.day) >= day_:
@@ -155,7 +160,7 @@ func day(day_: int) -> void:
 		if done >= A_STEP:
 			break  # (all of them at midnight would be a hitch: the rest with the next heartbeats)
 		done += 1
-		Shop.restock(shop, items(), region(shop.island), id, day_)
+		Shop.restock(shop, items(), region(shop.island), id, day_, _named.call(id))
 		if shop.island != here and posmod(hash([id, day_ / 2]), 3) == 0:
 			away.append(shop)
 	for k in range(0, away.size() - 1, 2):
@@ -276,6 +281,13 @@ func _process(delta: float) -> void:
 	var me := get_tree().get_first_node_in_group("player") as Node3D
 	if me == null:
 		return
+	for loose: Node3D in get_tree().get_nodes_in_group("loose_wares"):  # stalls of the island's own people: as much on them as the island has
+		if loose.global_position.distance_squared_to(me.global_position) < NEAR * NEAR:
+			var full := fullness(region(gen.island_near(loose.global_position)), str(loose.get_meta("good")))
+			if int(loose.get_meta("full", -1)) != full:
+				loose.set_meta("full", full)
+				for k in loose.get_child_count():
+					loose.get_child(k).visible = k < ceili(loose.get_child_count() * minf(full / 2.0, 1.0))
 	for id: String in gen.world.posts:  # (a hundred at most)
 		var post: Dictionary = gen.world.posts[id]
 		if absf(float(post.bench_at[0]) - me.global_position.x) > NEAR or absf(float(post.bench_at[2]) - me.global_position.z) > NEAR:

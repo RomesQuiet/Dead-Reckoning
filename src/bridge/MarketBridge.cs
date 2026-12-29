@@ -62,7 +62,7 @@ public partial class MarketBridge : RefCounted
         w.Array(3).Array(list.Count);
         foreach (var r in list)
         {
-            w.Dict(3);
+            w.Dict(4).Str("estate").Num(r.Estate);
             Books.Numbers(w.Str("market"), r.Market).Str("wealth").Num(r.Wealth);
             Books.News(w, r);
         }

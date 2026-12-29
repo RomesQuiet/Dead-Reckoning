@@ -47,6 +47,8 @@ namespace Sim
     {
         public const double ShipShare = 0.25;  // share of an island's spare stock its ships carry each day
         public const double ShipIfDearerBy = 1.5;  // only worth a voyage if the price there is this much higher
+        public const double Wholesale = 0.6;  // a shipload's price, of what the goods fetch on that island
+        public const double BuyShare = 0.08;  // an island spends at most this part of its purse on one cargo
         public const double RouteEvery = 360.0;  // game minutes between two ships on the same route (ADR-002)
         public const double ShipSpeed = 9.0;  // metres per game minute (= per real second: the ship you see sails this fast)
 
@@ -114,11 +116,16 @@ namespace Sim
                 foreach (var seller in sellers)
                 {
                     double spareBest = seller.Market[g.Id] - Use(g, seller) * g.KeepDays;
-                    Region buyer = null;
+                    Region buyer = null;  // whoever the load earns most from: what it fetches there x what they lack and can pay
+                    double most = 0.0;
                     foreach (var r in ids)
                     {
-                        if (r != seller && r.Population > 0 && (buyer == null || Price(g, r) > Price(g, buyer)))
-                            buyer = r;
+                        if (r == seller || r.Population <= 0)
+                            continue;
+                        double price = Price(g, r), lacks = Math.Max(Use(g, r) * g.KeepDays * 1.5 - r.Market[g.Id], 0.0);
+                        double earns = Math.Min(Math.Min(spareBest * ShipShare, lacks), Math.Max(r.Purse, 0.0) * BuyShare / (price * Wholesale)) * price;
+                        if (earns > most && price >= Price(g, seller) * ShipIfDearerBy)
+                            (most, buyer) = (earns, r);
                     }
                     if (buyer == null || Price(g, buyer) < Price(g, seller) * ShipIfDearerBy)
                         continue;
@@ -127,14 +134,14 @@ namespace Sim
                     if (voyages && transit.Any(t => t.From == seller.Id && t.To == buyer.Id && t.Good == g.Id && minutes - t.Depart < RouteEvery))
                         continue;  // a ship already left on this route not long ago
                     double amount = spareBest * (voyages ? ShipShare : Math.Clamp(ShipShare * days, 0.0, 1.0));
+                    amount = Math.Min(amount, Math.Max(buyer.Purse, 0.0) * BuyShare / (Price(g, buyer) * Wholesale));  // (nobody sails to an island that can't pay)
                     if (amount < 1.0)
                         continue;
-                    double paid = amount * Price(g, buyer);
                     seller.Market[g.Id] -= amount;
-                    seller.Wealth += paid / Math.Max((double)seller.Population, 1.0) * 0.1;
                     var ship = new Shipment { Id = $"{(long)minutes}_{seller.Id}_{g.Id}", From = seller.Id, To = buyer.Id, Good = g.Id, Amount = amount, Depart = minutes, Arrive = minutes };
                     if (!voyages || !ports.ContainsKey(seller.Id) || !ports.ContainsKey(buyer.Id))
                     {
+                        seller.Put(buyer.Pay(amount * Price(g, buyer) * Wholesale, 1.0));
                         buyer.Market[g.Id] += amount;  // no voyage to model (tests, old callers): it arrives at once
                         AddNews(buyer, minutes, "cargo_" + g.Id, $"Ships from {seller.Name} brought {g.Name.ToLowerInvariant()} to {buyer.Name}.");
                     }
@@ -175,6 +182,8 @@ namespace Sim
                     AddNews(buyer, minutes, "lost_" + ship.Good, $"The {what} ship from {seller?.Name ?? "abroad"} never came. {(ship.By != "" ? $"It was {ship.By}, they say." : "Pirates, they say.")}");
                     continue;
                 }
+                if (g != null && seller != null)  // paid for as it is landed, at what it is worth there now
+                    seller.Put(buyer.Pay(ship.Amount * Price(g, buyer) * Wholesale, BuyShare * 1.5));
                 buyer.Market[ship.Good] = (buyer.Market.TryGetValue(ship.Good, out var st) ? st : 0.0) + ship.Amount;
                 AddNews(buyer, minutes, "cargo_" + ship.Good, $"Ships from {seller?.Name ?? "abroad"} brought {what} to {buyer.Name}.");
             }
@@ -188,12 +197,15 @@ namespace Sim
         }
 
         /// <summary>A raid carries off part of every stock.</summary>
-        public static void Plunder(Region r, double share)
+        public static void Plunder(Region r, double share, Region to = null)
         {
             if (r.Market == null)
                 return;
             foreach (var k in r.Market.Keys.ToList())
+            {
+                if (to != null && to != r) { SetUp(to); to.Market[k] = to.Market.GetValueOrDefault(k) + r.Market[k] * share; }
                 r.Market[k] *= 1.0 - share;
+            }
         }
 
         static void AddNews(Region r, double minutes, string kind, string text)

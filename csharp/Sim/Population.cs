@@ -339,8 +339,15 @@ namespace Sim
             Notables(minutes);
             _first = false;
             Shares = ComputeShares();
+            foreach (var kv in regions)
+                if (kv.Value.Flow != 0.0) { Dues[kv.Key] = Dues.GetValueOrDefault(kv.Key) + kv.Value.Flow; kv.Value.Flow = 0.0; }
             return events;
         }
+
+        /// <summary>Coins the tick took out of (-) or put into (+) each island's purse, for the game's own books: take them once it is done.</summary>
+        public readonly Dictionary<string, double> Dues = new Dictionary<string, double>();
+        /// <summary>Every coin the rows hold: the crowds' purses and the known people's.</summary>
+        public double AllCoins() => Islands.Sum(i => i.Purse + i.Known.Where(p => p.Handle == null && !p.Out).Sum(p => p.Coins));
 
         /// <summary>{island: {job: share of its people}}: what the markets make (C4). Replaced whole after each tick.</summary>
         public Dictionary<string, Dictionary<string, double>> Shares = new Dictionary<string, Dictionary<string, double>>();
@@ -509,6 +516,8 @@ namespace Sim
             Market.Spec.SwitchChancePerDay * Math.Clamp(best / Math.Max(mine * Market.Spec.SwitchBetterBy, 1e-9), 1.0, 3.0);
 
         /// <summary>Share of the strangers at work at this hour (work starts 6-9, ten hours, not over the noon meal).</summary>
+        public const double Payroll = 0.12;  // of its purse, an island pays its people in a day
+
         static double WorkShare(double hour)
         {
             if (hour >= 21.0 || hour < 6.0 || (hour >= 12.0 && hour < 13.0))
@@ -528,8 +537,12 @@ namespace Sim
             double from = isl.LastCrowd < 0 ? minutes - hours * 60.0 : isl.LastCrowd;
             isl.LastCrowd = minutes;
             double span = (minutes - from) / 60.0;
+            if (isl.Strangers <= 0 && isl.Purse != 0.0 && region != null) { region.Put(isl.Purse); isl.Purse = 0.0; }  // (nobody left to own it)
             if (span <= 0 || isl.Strangers <= 0)
                 return;
+            // ADR-021: what the island pays its people for work and goods comes out of its purse, a share of it a day, and what they
+            // use and have over goes back into it. All wants are met alike: a poor island pays everybody less.
+            double wants = 0.0;
             var knownRoles = new Dictionary<string, int>();
             foreach (var p in isl.Known)
                 knownRoles[p.Role] = (knownRoles.TryGetValue(p.Role, out var k) ? k : 0) + 1;
@@ -542,14 +555,14 @@ namespace Sim
                 int m = Count(role);
                 if (m == 0)
                     continue;
-                isl.Purse += m * (RoleWage.TryGetValue(role, out var w) ? w : 0.0) * wageFactor * workHours;
+                wants += m * (RoleWage.TryGetValue(role, out var w) ? w : 0.0) * wageFactor * workHours;
                 if (!Producers.TryGetValue(role, out var made))
                     continue;
                 double units = m * Living.MakePerHour * workHours;
                 var good = Market.Spec.Good(made);
                 if (good != null)  // timber, iron, cloth: to the market at its price (like a person's sale)
                 {
-                    isl.Purse += units * (region != null ? Market.Price(good, region) : good.BasePrice) * 0.5;
+                    wants += units * (region != null ? Market.Price(good, region) : good.BasePrice) * 0.5;
                     continue;
                 }
                 // Fish and crops: the shops buy what they can pay for (money changes hands); the rest goes to the
@@ -557,18 +570,27 @@ namespace Sim
                 double earned = units * foodPrice * 0.5;
                 if (earned <= 0)
                     continue;
-                var buyers = isl.Traders.Where(t => t.Known && t.Coins > 0).ToList();
-                double cash = buyers.Sum(t => t.Coins);
-                double can = Math.Min(earned, cash * 0.5);
+                var buyers = isl.Traders.Where(t => t.Known && t.Coins > 300.0).ToList();
+                double cash = buyers.Sum(t => t.Coins - 300.0);  // (nobody buys till they are broke)
+                double can = Math.Min(Math.Min(earned, cash * 0.5), region == null ? earned : isl.Strangers * foodPrice * 0.5 * workHours / 10.0 / Producers.Count(kv => kv.Value is "fish" or "crops"));  // (a shop buys what it sells)
                 foreach (var t in buyers)
                 {
-                    double share = can * t.Coins / cash;
+                    double share = can * (t.Coins - 300.0) / cash;
                     t.Coins -= share;
                     t.Goods.Set("food", t.Goods.Get("food", 0.0) + units * share / earned);
                 }
-                isl.Purse += earned;
+                isl.Purse += can;
+                wants += earned - can;
                 if (region != null)
                     region.Food += units * (1.0 - can / earned);
+            }
+            isl.Purse += region == null ? wants : region.Pay(wants, Math.Min(Payroll * workHours / 10.0, 0.5));
+            if (region != null)
+            {
+                double days = span / 24.0, use = isl.Strangers * Living.Need * days, over = isl.Purse - isl.Strangers * Living.FoodPrice * 4.0;
+                double back = Math.Min(use, Math.Max(isl.Purse - isl.Strangers * Living.FoodPrice, 0.0) * 0.5) + Math.Max(over, 0.0) * Math.Min(Living.Spends * days, 0.5);
+                isl.Purse -= back;
+                region.Put(back);
             }
             long d0 = (long)Math.Floor((from - 720.0) / 1440.0), d1 = (long)Math.Floor((minutes - 720.0) / 1440.0);
             for (long d = d0 + 1; d <= d1; d++)  // every noon since the last step: the crowd's meal
@@ -935,8 +957,7 @@ namespace Sim
             if (isl == null)
                 return;
             if (p.Out) { p.Out = false; isl.OutCount--; }  // their money left with the body
-            else if (p.Known) { Forget(p); isl.Purse -= p.Coins; }
-            else isl.Purse -= isl.Average;
+            else if (p.Known) Forget(p);  // (what they had stays with those who live)
             Leaves(isl, p);
             isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
             p.Island = "";

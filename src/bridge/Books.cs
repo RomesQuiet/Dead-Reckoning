@@ -31,6 +31,9 @@ public static class Books
                 case "food": g.Food = r.Num(); break;
                 case "wealth": g.Wealth = r.Num(); break;
                 case "mood": g.Mood = r.Num(); break;
+                case "estate": g.Estate = r.Num(); break;
+                case "births": g.Births = r.Num(); break;
+                case "room": g.Room = r.Num(); break;
                 case "control": g.Control = r.Str(); break;
                 case "unrest": g.Unrest = r.Num() != 0.0; break;
                 case "leaving": g.Leaving = r.Num(); break;

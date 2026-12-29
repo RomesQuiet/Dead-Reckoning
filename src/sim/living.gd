@@ -9,6 +9,7 @@ extends RefCounted
 ## A "person" is anything with: id, real_name, island, role, traits, coins, doing, debts {creditor id: coins},
 ## life_log [{"minutes", "text", "with"}], ate_day, memory (Memory). Tests use the Person class below.
 
+const Books := preload("res://src/sim/books.gd")
 const FOOD_PRICE := 150.0  ## (same as Sim.Living.FoodPrice)
 const LEND_OPINION := 15.0  ## a lender must think at least this well of the borrower
 const REPAY_AT := 3.0  ## pay a debt back once you have this many meals' worth of coins
@@ -58,7 +59,8 @@ static func step(people: Array, minutes: float, hours: float, rng: RandomNumberG
 			lands[p.island] = regions[p.island]
 	var out: Array = bytes_to_var(_bridge().StepPacked(_pack(people, rng, lands, politics), minutes, hours))
 	for name: String in out[1]:
-		regions[name].food = out[1][name]
+		regions[name].food = out[1][name][0]
+		Books.give(regions[name], out[1][name][1])  # (what the people paid in, or were paid: ADR-021)
 	return _unpack(out, people, rng)
 
 

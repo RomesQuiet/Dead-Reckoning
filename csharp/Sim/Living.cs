@@ -358,7 +358,7 @@ namespace Sim
                 if (due != null)
                 {
                     foreach (var p in due)
-                        TakeTurn(p, minutes, hour, hours, wageFactor);
+                        TakeTurn(p, minutes, hour, hours, wageFactor, region);
                 }
                 else
                 {
@@ -367,7 +367,7 @@ namespace Sim
                 {
                     if (!p.Background || p.Handle != null)
                     {
-                        TakeTurn(p, minutes, hour, hours, wageFactor);  // bodies (and small test groups): every tick, like before
+                        TakeTurn(p, minutes, hour, hours, wageFactor, region);  // bodies (and small test groups): every tick, like before
                         due.Add(p);
                         continue;
                     }
@@ -378,7 +378,7 @@ namespace Sim
                     bool turn = p.LastUpdate < 0 || since >= 1.0 || (slot && since > 0.1);  // (> 1 h: a time jump)
                     if (!turn)
                         continue;
-                    TakeTurn(p, minutes, hour, hours, wageFactor);
+                    TakeTurn(p, minutes, hour, hours, wageFactor, region);
                     due.Add(p);
                 }
                 }
@@ -392,9 +392,10 @@ namespace Sim
                     }
                     if (p.Doing == "eat" && p.AteDay != day)
                     {
-                        events.Add(Meal(p, isl, day, minutes, foodPrice, rng));
+                        events.Add(Meal(p, isl, day, minutes, foodPrice, rng, region));
                         FamilyDinner(p, isl, minutes);
                     }
+                    Household(p, region, p.Elapsed / 24.0);
                     if (p.Role == "trader")
                         StockIsland(p, region, foodPrice, minutes);
                     Repay(p, isl, minutes, events);
@@ -434,7 +435,7 @@ namespace Sim
         }
 
         /// <summary>Starts someone's turn: bodies every tick; the many once an hour, covering the hours since their last.</summary>
-        static void TakeTurn(Person p, double minutes, double hour, double hours, double wageFactor)
+        static void TakeTurn(Person p, double minutes, double hour, double hours, double wageFactor, Region region)
         {
             if (!p.Background || p.Handle != null)
             {
@@ -447,7 +448,7 @@ namespace Sim
             p.Doing = Population.DoingAt(p, hour);  // no body: their routine and wages run here (bodies do their own)
             p.Memory.Now = minutes;
             if (p.Doing == "work")
-                p.Coins += p.Wage * wageFactor * since;
+                p.Coins += Paid(region, p.Wage * wageFactor * since);
         }
 
         const int SmallIsland = 24;  // up to this many people, everything works exactly as it always did
@@ -464,7 +465,7 @@ namespace Sim
         }
 
         // Buying food: from the island's trader if there is one. Broke: borrow from someone who likes you, or go hungry.
-        static LivingEvent Meal(Person p, Island isl, long day, double minutes, double foodPrice, GodotRng rng)
+        static LivingEvent Meal(Person p, Island isl, long day, double minutes, double foodPrice, GodotRng rng, Region region)
         {
             Person seller = isl.LastTraderBut(p);
             if (p.Coins < foodPrice)
@@ -499,8 +500,26 @@ namespace Sim
                 Write(p, minutes, $"bought a meal from {seller.RealName}", seller.Id);
                 return new LivingEvent().Add("kind", "meal").Add("who", p.Id).Add("from", seller.Id);
             }
+            region?.Put(foodPrice);  // (out of the island's stores: that is who they pay)
             Write(p, minutes, "cooked a meal at home");
             return new LivingEvent().Add("kind", "meal").Add("who", p.Id);
+        }
+
+        /// <summary>The island pays somebody (their work, their goods) out of its purse, which is all there is (ADR-021). No island given (tests): as before.</summary>
+        static double Paid(Region region, double want) => region == null ? want : region.Pay(want, 0.01);
+
+        public const double Need = 30.0;  // coins a day for wood, cloth and iron things
+        public const double Saves = 1200.0, TraderSaves = 5000.0, Spends = 0.25;  // what lies over it is spent, so much of it a day
+
+        /// <summary>All the time, so much a day: what they use, and part of what they have over, goes back to the island (rent, clothes, tools, drink).</summary>
+        static void Household(Person p, Region region, double days)
+        {
+            if (region == null || days <= 0.0) return;
+            double left = p.Coins - (p.Role == "trader" ? TraderSaves : Saves);
+            double pay = Math.Min(Need * days, Math.Max(p.Coins - 450.0, 0.0)) + Math.Max(left - Need * days, 0.0) * Math.Min(Spends * days, 0.5);
+            pay += Math.Max(left - 3.0 * Saves - pay, 0.0) * Math.Min(Spends * days, 0.5);  // (the rich spend twice as fast)
+            p.Coins -= pay;
+            region.Put(pay);
         }
 
         // Over dinner, family on the same island tells each other what happened to them (that's how a family learns
@@ -538,7 +557,7 @@ namespace Sim
             {
                 double paid = units * (region != null ? Market.Price(good, region) : good.BasePrice) * 0.5;
                 p.Goods.Set(p.Produces, 0.0);
-                p.Coins += paid;
+                p.Coins += Paid(region, paid);
                 Write(p, minutes, $"sold {(long)units} {p.Produces} at the market");
                 return new LivingEvent().Add("kind", "sold").Add("who", p.Id).Add("to", "market").Add("units", units);
             }
@@ -554,7 +573,7 @@ namespace Sim
                 }
             }
             p.Goods.Set(p.Produces, 0.0);
-            p.Coins += pay;
+            p.Coins += trader != null ? pay : Paid(region, pay);
             if (trader != null)
             {
                 trader.Coins -= pay;
@@ -578,7 +597,7 @@ namespace Sim
             trader.Goods.Set("food", trader.Goods.Get("food") - spare);
             if (!trader.Background)
                 region.Food += spare;
-            trader.Coins += spare * foodPrice * 0.6;
+            trader.Coins += Paid(region, spare * foodPrice * 0.6);
             Write(trader, minutes, $"sold {(long)spare} goods to the island's stores");
         }
 

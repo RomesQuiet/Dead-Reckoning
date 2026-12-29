@@ -87,3 +87,4 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.25.0 | - | 2026-12-29 | Click menus, trader counter with specification box and returns, a box for every deal, talk balloons, interaction panel (type what you like) |
 | 0.25.1 | - | 2026-12-29 | Screen hierarchy: one news column, hints apart, few balloons, faint background chatter |
 | 0.26.0 | - | 2026-12-29 | Notice boards that live (people take and finish the jobs too), four new kinds of job, every trader with a bench and a store of real stock, nothing made from nothing |
+| 0.27.0 | - | 2026-12-29 | Money is a closed circle: wages, cargo, food and taxes are paid out of real purses; the World Government taxes the rich islands and helps the poor; ruined islands grow back |

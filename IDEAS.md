@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-29 (developer): "Fix what breaks the law, taking world government taxes and ledger and local economies for trading as a solution. Keep economies balanced but able to ruin and grow back again. Automatically."** Done in 0.27.0-alpha (ADR-021).
 - **2026-12-29 (developer): "remake noticeboards so they are dynamic... quests disappear, and come while the world is simulated, and go if someone completes them. someone is not just the player".** Done in 0.26.0-alpha.
 - **2026-12-29 (developer): "traders should have a bench... most items and the big items, and the biggest items or very big quantities should have their storage. The merchants sell few small items, tell the player where they should go, and go there with them. Adapt boxes and speeches".** Done in 0.26.0-alpha.
 - **2026-12-29 (developer, "extremely important"): Lavoisier's law for items, people and objects; only prime materials are created.** THE LAW in CLAUDE.md; ADR-020. What still breaks it is listed there.

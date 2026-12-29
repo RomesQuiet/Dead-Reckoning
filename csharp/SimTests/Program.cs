@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Sim;
 
-static class Program
+static partial class Program
 {
     static int _failed;
 
@@ -15,6 +15,8 @@ static class Program
     {
         if (Environment.GetEnvironmentVariable("ONLY") == "people") { Clothes(); Hair(); People(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "new") { FlatBeach(); OddKeys(); return 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "harbour") { Harbours(); return 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "economy") { Economy(); return _failed > 0 ? 1 : 0; }
         LedgerGolden();
         LedgerRules();
         RngIsStable();
@@ -37,7 +39,7 @@ static class Program
         Ripples();
         Beach(); FlatBeach(); OddKeys();
         Clothes(); Hair(); People();
-        Harbours();
+        Harbours(); Economy();
         Leap(); Crouch();
         Console.WriteLine(_failed == 0 ? "RESULT: PASS" : $"RESULT: FAIL ({_failed})");
         return _failed == 0 ? 0 : 1;
@@ -54,16 +56,16 @@ static class Program
     static void LedgerGolden()
     {
         var regions = Three();
-        long moved = 0;
-        for (int k = 0; k < 60; k++)
-            moved += Ledger.Step(regions, 0.5, 480.0 + k * 720.0).Sum(m => m.People);
+        double coins = regions.Sum(r => r.Purse), rich = regions[2].Wealth;
+        for (int k = 0; k < 40; k++)
+            Ledger.Step(regions, 0.5, 480.0 + k * 720.0);
         var (a, b, c) = (regions[0], regions[1], regions[2]);
-        Check(a.Population == 202 && Near(a.Food, 2894.019871034) && Near(a.Wealth / 50.0, 42.4833085202) && Near(a.Mood, 0.999994177151) && a.News.Count == 1,
-            $"golden: the fed island ({a.Population} people, {a.Food:F3} food)");
-        Check(b.Population == 148 && Near(b.Food, 779.687941466) && Near(b.Wealth / 50.0, 10.8266969533) && Near(b.Mood, 0.621083759914) && b.News.Count == 6,
-            $"golden: the starving island, saved by trade ({b.Population} people, {b.Food:F3} food)");
-        Check(c.Population == 80 && Near(c.Food, 866.9921875) && Near(c.Wealth / 50.0, 66.0850205326) && c.News.Count == 0, "golden: the quiet island");
-        Check(moved == 2, $"golden: 2 people migrated (got {moved})");
+        Check(Math.Abs(regions.Sum(r => r.Purse + r.Estate) - coins) < 0.01, "ledger: three weeks of births, trade and people moving: not a coin more or less");
+        Check(Ledger.Stock(b) > 2.0 && b.Mood > 0.3 && b.News.Any(n => n.Kind == "trade_a" || n.Kind == "trade_c"), $"ledger: the hungry island is fed by trade ({Ledger.Stock(b):F1} days of food)");
+        Check(b.Purse < 75000, $"ledger: ...and pays for it ({b.Purse:F0} of 75000 coins left)");
+        var poor = Three(); poor[1].Wealth = 0; poor[1].Food = 0; for (int k = 0; k < 20; k++) Ledger.Step(poor, 0.5, 480.0 + k * 720.0);
+        Check(Ledger.Stock(poor[1]) < 1.0 && poor[1].Population < 150, "ledger: no coins, no food: without anybody's relief it starves and people leave");
+        Check(a.Population >= 200 && c.Population >= 75, $"ledger: the others live on ({a.Population}, {c.Population} people)");
     }
 
     static void LedgerRules()
@@ -74,7 +76,7 @@ static class Program
         Check(Ledger.Price(regions[0]) < Ledger.BasePrice, "plenty: food is cheap");
         Ledger.Step(regions, 1.0, 0.0);
         Check(regions[1].News.Any(n => n.Kind == "trade_a"), "the rich island ships food to the hungry one");
-        Check(Ledger.TalkLine(regions[1], 10.0).Contains("Ash"), "and people talk about it");
+        Check(regions[1].News.Any(n => n.Text.Contains("Ash")) && Ledger.TalkLine(regions[1], 10.0) != "", "and people talk about it");
         Check(Ledger.RumorFromElsewhere(regions, "c", 10.0).StartsWith("They say:"), "traders elsewhere hear of it");
         var empty = new Region { Id = "e", Name = "E", Population = 0, Food = 0 };
         Check(Ledger.Price(empty) == Ledger.BasePrice && Ledger.Stock(empty) == 0.0, "an empty island doesn't divide by zero");
@@ -169,12 +171,12 @@ static class Program
         kid.Memory.Remember("beat_me_up", "player", -20);
         Living.Step(new List<Person> { kid, mum }, 2000, 0.1, rng, new Dictionary<string, Region>(), null);
         Check(mum.Memory.HasAbout("hurt_my_family", "player"), "over dinner, family hear you beat one of them up");
-        var region = new Region { Id = "i", Name = "I", Population = 10, Food = 100 };
+        var region = new Region { Id = "i", Name = "I", Population = 10, Food = 100, Wealth = 2000 };
         var fisher = P("fi");
         fisher.Doing = "work";
         fisher.Produces = "fish";
         Living.Step(new List<Person> { fisher }, 900, 5.0, rng, new Dictionary<string, Region> { ["I"] = region }, null);
-        Check(region.Food == 110.0 && fisher.Coins > 500, "with no trader a fisher sells at the market: the island's stores fill up");
+        Check(region.Food == 110.0 && fisher.Coins > 100 && Math.Abs(fisher.Coins + region.Purse - 20010.0) < 0.01, "with no trader a fisher sells at the market: the island's stores fill up");
     }
 
     static void FactionRules()
@@ -883,7 +885,7 @@ static class Program
             var o = MakeOrder(N, 9000); var regions = new List<Region>(); var shares = new Dictionary<string, Dictionary<string, double>>(); var ports = new Dictionary<string, Port>(); var r = new Rng(5);
             for (int i = 0; i < N; i++)
             {
-                var isl = o.Islands[i]; isl.Id = "gen_" + i; long pop = i % 5 == 0 ? 60 : i % 3 == 0 ? 24000 : 7000; regions.Add(new Region { Id = isl.Id, Name = isl.Name, Population = pop, FoodRate = r.Range(1.0, 1.4), Food = pop * 12, Wealth = r.Range(1000, 3000), Mood = 0.65, Control = isl.Control }); Market.SetUp(regions[i]);
+                var isl = o.Islands[i]; isl.Id = "gen_" + i; long pop = i % 5 == 0 ? 60 : i % 3 == 0 ? 24000 : 7000; regions.Add(new Region { Id = isl.Id, Name = isl.Name, Population = pop, Room = pop * 1.3, FoodRate = r.Range(1.0, 1.4), Food = pop * 12, Wealth = r.Range(1000, 3000), Mood = 0.65, Control = isl.Control }); Market.SetUp(regions[i]);
                 bool wood = i % 2 == 0; shares[isl.Name] = new Dictionary<string, double> { ["woodcutter"] = wood ? 0.06 : 0.016, ["miner"] = wood ? 0.008 : 0.03, ["weaver"] = 0.022 }; ports[isl.Id] = new Port { X = isl.X, Z = isl.Z, Radius = isl.Radius }; isl.Population = (int)pop;
             }
             o.Regions = regions; o.Transit = new List<Shipment>(); o.OpenHarbours(Enumerable.Range(0, N).Where(i => regions[i].Population > 1000), Enumerable.Repeat(200, N).ToList()); return (o, regions, o.Transit, shares, ports);

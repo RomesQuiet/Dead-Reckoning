@@ -1,5 +1,7 @@
 # Next (resume note)
 
+**0.27.0-alpha (2026-12-29), on `main` (local):** money is a closed circle (ADR-021): not a coin made or lost in the whole game, islands balance themselves, can be ruined and grow back. Next: his play-test: are prices, wages and people's purses still fair? Not measured: frame rate in a window (the heartbeat's steps cost the same as in 0.26.0).
+
 **0.26.0-alpha (2026-12-29), on `main` (local):** living notice boards, traders with a bench and a store, nothing from nothing (ADR-020). Next: his play-test: are there enough jobs, do people take them too fast, is the walk to the bench or store good or a bother? Not measured: frame rate in a window (the boards' own cost: 0.8 ms once in a while, 7 ms worst). Open against the law: see ADR-020 "Still open".
 
 **0.25.1-alpha (2026-12-29), on `main` (local):** screen hierarchy (CLAUDE.md "Screen hierarchy"). Next: his play-test: still too much anywhere?

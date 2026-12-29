@@ -7,6 +7,8 @@ extends RefCounted
 
 const Arsenal := preload("res://src/sim/arsenal.gd")
 const Books := preload("res://src/sim/books.gd")
+const Ledger := preload("res://src/sim/ledger.gd")
+const Market := preload("res://src/sim/market.gd")
 const PLACES := ["me", "bench", "store"]
 const BULK := 10  ## a sack or a crate of a small thing, out of the store
 const ARMS := 16  ## blades and guns a trader has room for
@@ -51,7 +53,8 @@ static func start(items: Dictionary, island: String, key: String, wealth: float)
 
 ## A day's work: the food is made up again, a few other things too, out of the island's stores; what there is too much of
 ## goes back into them.
-static func restock(shop: Dictionary, items: Dictionary, region: Dictionary, key: String, day: int) -> void:
+## keeper: the trader, who pays the island for what goes into it (null: tests).
+static func restock(shop: Dictionary, items: Dictionary, region: Dictionary, key: String, day: int, keeper: Object = null) -> void:
 	if int(shop.day) >= day:
 		return
 	shop.day = day
@@ -60,7 +63,7 @@ static func restock(shop: Dictionary, items: Dictionary, region: Dictionary, key
 		for k in PLACES.size():
 			var gap := int(SMALL[id][k]) - int(shop[PLACES[k]].get(id, 0))
 			if gap > 0:
-				_make(shop, items, region, PLACES[k], id, gap)
+				_make(shop, items, region, PLACES[k], id, gap, keeper)
 			elif -gap > 2 * int(SMALL[id][k]) + BULK:
 				_unmake(shop, items, region, PLACES[k], id, -gap)
 	var arms := 0
@@ -69,14 +72,19 @@ static func restock(shop: Dictionary, items: Dictionary, region: Dictionary, key
 			arms += 0 if SMALL.has(id) else int(shop[at][id])
 	for id: String in Arsenal.on_offer(items, key, day, float(region.get("wealth", 2000.0))):
 		if room > 0 and arms < ARMS and not SMALL.has(id) and where(shop, id) == "":
-			var made := _make(shop, items, region, _keep(items, id), id, 1)
+			var made := _make(shop, items, region, _keep(items, id), id, 1, keeper)
 			room -= made
 			arms += made
 
 
-static func _make(shop: Dictionary, items: Dictionary, region: Dictionary, at: String, id: String, want: int) -> int:
+static func _make(shop: Dictionary, items: Dictionary, region: Dictionary, at: String, id: String, want: int, keeper: Object = null) -> int:
 	var m := matter(items, id)
 	var n := mini(want, int(Books.stock(region, m[0]) * (1.0 - LEAVE) / m[1]))
+	if keeper and n > 0:  # at the island's price, less the trader's third; never with their last coins
+		var each: float = m[1] * (Ledger.price(region) if m[0] == "food" else Market.price(region, m[0])) * 0.67
+		n = mini(n, int(maxf(keeper.coins - 300.0, 0.0) * 0.5 / maxf(each, 0.01)))
+		keeper.coins -= n * each
+		Books.give(region, n * each)
 	if n > 0:
 		Books.draw(region, m[0], n * m[1])
 		shop[at][id] = int(shop[at].get(id, 0)) + n

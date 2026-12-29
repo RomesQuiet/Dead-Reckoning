@@ -68,7 +68,7 @@ func away(day: int, here: Vector3) -> Array:
 		else:
 			var killed: bool = String(e.nature) == "cruel" and roll < 15
 			if killed:
-				region.population = maxi(int(region.population) - 1, 0)
+				gen.Books.people(region, int(region.population) - 1)
 			Wrongs.note(gen, str(isl.name), _wrong(int(e.id)))
 			text = "%s raided the town: purses were taken%s." % [str(e.name).capitalize(), " and someone was killed" if killed else ""]
 		region.news.append({"minutes": float(day) * 1440.0, "kind": "battle", "text": text})
@@ -303,7 +303,7 @@ func _buy(party: Dictionary) -> void:
 		var price: float = Market.price(region, good) * 6.0 if region.get("market", {}).has(good) else 0.0
 		if price > 0.0 and float(region.market[good]) > 12.0 and float(info.coins) > price * 2.0:
 			region.market[good] = float(region.market[good]) - 6.0
-			region.wealth = float(region.get("wealth", 0.0)) + price
+			gen.Books.give(region, price)
 			gen.order.GivePurse(int(party.crew), -price, good, 6.0)
 			party.bought = good
 			return

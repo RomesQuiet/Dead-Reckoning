@@ -1073,7 +1073,9 @@ func buried(npc: Node) -> void:
 	var r := region_of(npc)
 	if not r.is_empty():
 		r.news.append({"minutes": World.clock.minutes, "kind": "death", "text": "%s was found dead." % npc.real_name})
-		r.population = maxi(int(r.population) - 1, 0)
+		Books.people(r, int(r.population) - 1)
+		Books.give(r, maxf(npc.coins, 0.0))  # (what they had on them stays on the island)
+		npc.coins = 0.0
 	var row: int = npc.get_meta("row", -1)
 	if _bg.get(row) == npc:
 		_despawn(row)
@@ -1519,10 +1521,7 @@ func settle(n: Node, island: String, now: float) -> void:
 	var from: String = n.island
 	for r: Dictionary in ledger.values():
 		if r.name == from or r.name == island:  # (one head more or less; the island's purse stays what it was)
-			var purse := Books.purse(r)
-			r.population = maxi(int(r.population) + (1 if r.name == island else -1), 0)
-			if int(r.population) > 0:
-				r.wealth = purse / float(r.population)
+			Books.people(r, int(r.population) + (1 if r.name == island else -1))
 	_new_home(n, island, town, 0)
 	Living.write(n, now, "left %s for %s, looking for a better life" % [from, island])
 
@@ -1597,6 +1596,10 @@ func _live_hours(batch: Array, by_name: Dictionary) -> void:
 
 func _live_batch(batch: Array, now: float, hours: float, by_name: Dictionary) -> void:
 	batch = batch.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree())
+	for n: Node in batch:  # wages, out of their island's purse (ADR-021)
+		if n.wage_due > 0.0 and by_name.has(n.island):
+			n.coins += float(Books.take(by_name[n.island], n.wage_due))
+			n.wage_due = 0.0
 	Living.step(batch, now, hours, _living_rng, by_name, politics)
 
 
@@ -1610,6 +1613,7 @@ func _regions_by_name() -> Dictionary:
 ## Pirates off your screen, where you were seen, and the many: their day runs on its own thread from here.
 func _live_crowd(now: float, hours: float) -> void:
 	if population:
+		take_dues()
 		var player := get_tree().get_first_node_in_group("player") as Node3D
 		if player:  # notables (ADR-003): where you were seen; their news (from the last tick) goes up on the boards. Before the tick starts: it's busy after
 			var here := island_near(player.global_position)
@@ -1620,6 +1624,38 @@ func _live_crowd(now: float, hours: float) -> void:
 					if r.name == n.island:
 						r.news.append({"minutes": n.minutes, "kind": "notable", "text": n.text})
 		population.Tick(now, hours, _living_rng.state, var_to_bytes(ledger.values()))  # the many, on their own thread (no frame waits for them)
+
+
+## What the people's last tick, on its own thread, took out of the islands' purses or paid in.
+func take_dues() -> void:
+	if population == null or population.Busy:
+		return
+	var dues: Dictionary = population.TakeDues()
+	if not dues.is_empty():
+		for r: Dictionary in ledger.values():
+			if dues.has(r.name):
+				Books.give(r, dues[r.name])
+
+
+## Every coin there is, wherever it lies (tests: it never changes, ADR-021).
+func all_coins() -> float:
+	finish_live()
+	population.Finish()
+	take_dues()
+	var sum: float = population.AllCoins() + order.AllCoins
+	for r: Dictionary in ledger.values():
+		sum += Books.purse(r) + float(r.get("estate", 0.0))
+	for f: Dictionary in politics.factions.values():
+		sum += float(f.wealth)
+	for n: Variant in _people + _bg.values():
+		if is_instance_valid(n):
+			sum += n.coins
+	for isl: String in notices:
+		for n: Dictionary in notices[isl]:
+			if n.state in ["open", "taken"] and n.kind != "wanted":
+				sum += float(n.sum) if n.kind == "lost" else float(n.pay)
+	var me := get_tree().get_first_node_in_group("player")
+	return sum + (float(me.coins) if me else 0.0)
 
 
 ## When people leave an island (Ledger migration), sometimes one of them is someone the sim follows: they (and
@@ -1838,7 +1874,14 @@ func load_ledger(data: Variant) -> void:
 		var r: Dictionary = ledger[id]
 		r.population = maxi(int(Save.number(saved.get("population"), r.population)), 0)
 		r.food = maxf(Save.number(saved.get("food"), r.food), 0.0)
-		r.wealth = maxf(Save.number(saved.get("wealth"), r.wealth), 25.0)
+		r.wealth = Save.number(saved.get("wealth"), r.wealth)
+		r.estate = Save.number(saved.get("estate"), 0.0)
+		r.room = maxf(Save.number(saved.get("room"), r.get("room", float(r.population) * 1.3)), 10.0)
+		for k: String in ["births", "leaving"]:  # (parts of people still to come or go)
+			if saved.get(k) is float or saved.get(k) is int:
+				r[k] = float(saved[k])
+			else:
+				r.erase(k)
 		r.mood = clampf(Save.number(saved.get("mood"), r.mood), 0.0, 1.0)
 		r.unrest = saved.get("unrest") == true
 		r.control = saved.get("control") if saved.get("control") is String else r.control

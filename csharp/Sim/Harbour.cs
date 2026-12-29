@@ -131,22 +131,31 @@ namespace Sim
         /// <summary>Takes coins from an island (never its last tenth): what it could give.</summary>
         double Take(int i, double coins)
         {
-            var g = Regions[i]; if (g.Population <= 0) return 0.0; double got = Math.Min(coins, Coins(i) * 0.1); g.Wealth = Math.Max(g.Wealth - got / g.Population, 0.0); return got;
+            return Regions[i].Pay(coins, 0.1);
         }
         /// <summary>Coins spent on an island. A hamlet can't take a crew's whole purse: it is spent in the nearest town.</summary>
         void Give(int i, double coins)
         {
             if (coins <= 0.0) return; if (Regions[i].Population < 500) foreach (int j in Islands[i].Near) if (Regions[j].Population >= 500) { i = j; break; }
-            var g = Regions[i]; if (g.Population > 0) g.Wealth += coins / g.Population;
+            Regions[i].Put(coins);
         }
         void Stock(int i, string good, double units) { var m = Regions[i].Market; if (m != null) m[good] = (m.TryGetValue(good, out var s) ? s : 0.0) + units; }
+
+        /// <summary>Crews and soldiers eat out of the stores of the island they lie at, as long as it has more than a few days for its own;
+        /// else they live on what they fish.</summary>
+        void Eaten(int i, double meals) { var g = Regions[i]; g.Food -= Math.Clamp(g.Food - g.Population * 8.0, 0.0, meals); }
+        /// <summary>Goods in the water: a part drifts ashore, the rest lies on the sea floor (Drowned: so many units, by good).</summary>
+        void Drown(int i, string good, double units) { if (units <= 0.0) return; Stock(i, good, units * 0.3); Drowned[good] = Drowned.GetValueOrDefault(good) + units * 0.7; }
+        public readonly Dictionary<string, double> Drowned = new();
+        /// <summary>Every coin of the order's own: the Marines' chest, the crews' purses, the sea floor.</summary>
+        public double AllCoins => Treasury + Math.Max(Sunk, 0.0) + Crews.Sum(c => Math.Max(c.Coins, 0.0));
 
         /// <summary>People leave an island (to sea, to the Marines): how many there were to go.</summary>
         int Enlist(int i, int people)
         {
-            var g = Regions[i]; int n = (int)Math.Min(people, Math.Max(g.Population - 1, 0)); if (g.Population == 1 && people > 0) n = 1; g.Population -= n; Count(i); return n;
+            var g = Regions[i]; int n = (int)Math.Min(people, Math.Max(g.Population - 1, 0)); if (g.Population == 1 && people > 0) n = 1; g.People(g.Population - n); Count(i); return n;
         }
-        void Home(int i, int people) { Regions[i].Population += people; Count(i); }
+        void Home(int i, int people) { Regions[i].People(Regions[i].Population + people); Count(i); }
 
         void Taxes()
         {
@@ -175,7 +184,7 @@ namespace Sim
                     if (!off.TryGetValue(i, out var l) || l.Count == 0) continue;
                     double chance = H.RobChance * Math.Min(l.Count / 40.0, 1.0) * 1.6 / (1.0 + guard.GetValueOrDefault(i) * 0.4); if (r.Float() >= chance) continue;
                     var c = l[(int)(r.Float() * l.Count)]; double room = HoldRoom(c.Ship) - Held(c), got = Math.Min(s.Amount, room); if (got <= 0) continue;
-                    c.Hold[s.Good] = c.Hold.GetValueOrDefault(s.Good) + got; c.Captain.Honour *= 1.04; c.Doing = "robbing"; s.Robbed = true; s.By = c.Name; s.Amount = 0.0; Wronged(b, c, "cargo", Math.Max(s.Arrive, now), s.Good, Islands[a].Name);
+                    c.Hold[s.Good] = c.Hold.GetValueOrDefault(s.Good) + got; c.Captain.Honour *= 1.04; c.Doing = "robbing"; s.Robbed = true; s.By = c.Name; Drown(i, s.Good, s.Amount - got); s.Amount = 0.0; Wronged(b, c, "cargo", Math.Max(s.Arrive, now), s.Good, Islands[a].Name);
                     c.Captain.Write(now, $"took a {s.Good} ship off {Islands[i].Name}"); if (c.Tier != "small") Say(made, i, now, "battle", $"{c.Name} took a {s.Good} ship off {Islands[i].Name}.");
                     break;
                 }
@@ -187,7 +196,7 @@ namespace Sim
         void Purse(Rng r, Crew c, double now, List<OrderNews> made)
         {
             var n = C.Natures[c.Nature]; int at = c.Location; bool moored = c.To < 0; var land = Regions[at];
-            double eat = c.Members * H.Meal; Give(at, Math.Clamp(c.Coins, 0.0, eat)); c.Coins -= eat;  // (what they eat is paid for where they are)
+            c.Coins = Math.Max(c.Coins, 0.0); c.Owed += c.Members * H.Meal; double eat = Math.Min(c.Coins, c.Owed); c.Coins -= eat; c.Owed -= eat; Give(at, eat); Eaten(at, c.Members);  // (what they eat is paid for where they are, or owed there)
             if (c.Ship == "") { Stranded(r, c, now, made); if (c.Gone) return; }
             else if (moored)
             {
@@ -207,14 +216,14 @@ namespace Sim
                 else if (c.Corsair) { c.Doing = "hunting pirates"; double pay = Math.Min(c.Members * H.SoldierPay * 1.5, Math.Max(Treasury, 0.0)); Treasury -= pay; c.Coins += pay; }
                 else if (c.Nature == "adventurer" && r.Float() < 0.5) { c.Doing = "treasure"; if (r.Float() < 0.06) c.Coins += RaiseSunk(c.Members * H.Meal * (10 + 50 * r.Float())); }
                 else Trade(c, at);
-                if (c.Coins < 0 && !Robber(n) && r.Float() < 0.05 && Hash01((long)Seed, c.Id, 911) < 0.5) { c.Nature = "greedy"; c.Captain.Nature = "greedy"; c.Captain.Write(now, "hungry, turned to robbing"); }
+                if (c.Owed > 0 && !Robber(n) && r.Float() < 0.05 && Hash01((long)Seed, c.Id, 911) < 0.5) { c.Nature = "greedy"; c.Captain.Nature = "greedy"; c.Captain.Write(now, "hungry, turned to robbing"); }
             }
             else if (c.Doing == "" || c.Doing == "refitting") c.Doing = "sailing";
             double plenty = c.Members * H.Meal * 45.0; if (moored && c.Coins > plenty) { double spent = (c.Coins - plenty) * 0.12; c.Coins -= spent; Give(at, spent); }  // drink, clothes, the crew's shares
             // hungry men leave; what is left of a crew that can't go on goes home
-            if (c.Coins < -c.Members * H.Meal * 5.0 && moored && r.Float() < 0.2)
+            if (c.Owed > c.Members * H.Meal * 5.0 && moored && r.Float() < 0.2)
             {
-                int go = Math.Max(1, c.Members / 6); c.Members -= go; Home(at, go); c.Coins *= 0.7;
+                int go = Math.Max(1, c.Members / 6); c.Members -= go; Home(at, go); c.Owed *= 0.7;
                 if (c.Members < Math.Max(C.Tiers[c.Tier].CrewMin / 2, 2)) { c.Gone = true; Say(made, at, now, "order", $"{c.Name} are no more: broke and hungry, they broke up on {Islands[at].Name}."); return; }
             }
             // a bigger ship, ordered like anyone orders one
@@ -277,7 +286,7 @@ namespace Sim
 
         void Wreck(Crew c, double now, List<OrderNews> made, string how)
         {
-            if (c.Ship == "") return; c.Ship = ""; c.Hold.Clear(); c.Hull = 0; c.To = -1; c.Ashore = now; if (c.Coins > 0) { Sunk = Math.Max(Sunk, 0.0) + c.Coins * 0.6; c.Coins *= 0.4; } c.Doing = "stranded";
+            if (c.Ship == "") return; c.Ship = ""; foreach (var (good, units) in c.Hold) Drown(c.Location, good, units); c.Hold.Clear(); c.Hull = 0; c.To = -1; c.Ashore = now; if (c.Coins > 0) { Sunk = Math.Max(Sunk, 0.0) + c.Coins * 0.6; c.Coins *= 0.4; } c.Doing = "stranded";
             if (c.Tier != "small") Say(made, c.Location, now, "battle", $"The ship of {c.Name} went down off {Islands[c.Location].Name}{how}. The crew swam ashore.");
         }
 
@@ -354,7 +363,7 @@ namespace Sim
 
         void Navy(Rng r, double now, List<OrderNews> made)
         {
-            double pay = Units.Sum(u => u.Crew) * H.SoldierPay; bool broke = Treasury < pay; double share = pay > 0 ? Math.Min(Treasury / pay, 1.0) : 0.0; Treasury = Math.Max(Treasury - pay, 0.0); foreach (var u in Units) Give(WatersOf(u, Day), u.Crew * H.SoldierPay * share);
+            double pay = Units.Sum(u => u.Crew) * H.SoldierPay; bool broke = Treasury < pay; double share = pay > 0 ? Math.Min(Treasury / pay, 1.0) : 0.0; Treasury -= pay * share; foreach (var u in Units) { Give(WatersOf(u, Day), u.Crew * H.SoldierPay * share); Eaten(WatersOf(u, Day), u.Crew); }
             if (broke && Hash01((long)Seed, Day, 931) < 0.1) Say(made, Hq, now, "crisis", "The Marines' pay is late: the World Government's chest is empty.");
             foreach (var u in Units)
             {
@@ -389,7 +398,7 @@ namespace Sim
         public int HouseRuined(int island)
         {
             if (!Real || island < 0 || island >= Havens.Count) return 0; var h = Havens[island]; var g = Regions[island]; h.Ruins++; double share = g.Population / (double)Math.Max(h.Houses - h.Ruins + 1, 1);
-            int dead = (int)Math.Min(Math.Ceiling(share * H.HousePeople), g.Population); g.Population -= dead; Count(island); g.Homes = h.Houses <= 0 ? 1.0 : Math.Clamp(1.0 - h.Ruins / (double)h.Houses, 0.0, 1.0); g.Mood = Math.Max(g.Mood - 0.05, 0.0); return dead;
+            int dead = (int)Math.Min(Math.Ceiling(share * H.HousePeople), g.Population); g.People(g.Population - dead); Count(island); g.Homes = h.Houses <= 0 ? 1.0 : Math.Clamp(1.0 - h.Ruins / (double)h.Houses, 0.0, 1.0); g.Mood = Math.Max(g.Mood - 0.05, 0.0); return dead;
         }
 
         /// <summary>Everybody who is left in the world: on the islands, in the crews, in the Marines.</summary>

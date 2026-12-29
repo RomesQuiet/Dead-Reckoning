@@ -286,3 +286,6 @@ Later: a way into the wings of houses; other buildings where things are made (sm
 
 ## Living boards, real counters, nothing from nothing (developer, 2026-12-29; version 0.26.0-alpha)
 - 🔶 Built (ADR-020), waits for the play-test. Done when the developer has lost a job to somebody quicker, been walked to a trader's store, and says it feels right.
+
+## Island money (developer, 2026-12-29; version 0.27.0-alpha)
+- 🔶 Built (ADR-021), waits for the play-test. Done when the developer has seen an island ruined and back on its feet, and prices feel fair.

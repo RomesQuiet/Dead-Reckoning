@@ -54,9 +54,10 @@ public partial class LedgerBridge : RefCounted
         w.Array(2).Array(list.Count);
         foreach (var r in list)
         {
-            w.Dict(r.Leaving.HasValue ? 7 : 6).Str("population").Int(r.Population).Str("food").Num(r.Food).Str("wealth").Num(r.Wealth)
+            w.Dict((r.Leaving.HasValue ? 8 : 7) + (r.Births != 0.0 ? 1 : 0)).Str("estate").Num(r.Estate).Str("population").Int(r.Population).Str("food").Num(r.Food).Str("wealth").Num(r.Wealth)
                 .Str("mood").Num(r.Mood).Str("unrest").Bool(r.Unrest);
             if (r.Leaving.HasValue) w.Str("leaving").Num(r.Leaving.Value);
+            if (r.Births != 0.0) w.Str("births").Num(r.Births);
             Books.News(w, r);
         }
         w.Array(moves.Count);
@@ -96,6 +97,7 @@ public partial class LedgerBridge : RefCounted
             Food = Get(d, "food", 0.0).AsDouble(),
             Wealth = Get(d, "wealth", 0.0).AsDouble(),
             Mood = Get(d, "mood", 0.5).AsDouble(),
+            Estate = Get(d, "estate", 0.0).AsDouble(), Births = Get(d, "births", 0.0).AsDouble(), Room = d.ContainsKey("room") ? d["room"].AsDouble() : null,
             Control = Get(d, "control", "independent").AsString(),
             Unrest = Get(d, "unrest", false).AsBool(),
             Leaving = d.ContainsKey("leaving") ? d["leaving"].AsDouble() : null,
@@ -129,6 +131,9 @@ public partial class LedgerBridge : RefCounted
         d["food"] = r.Food;
         d["wealth"] = r.Wealth;
         d["mood"] = r.Mood;
+        d["estate"] = r.Estate;
+        if (r.Room.HasValue)
+            d["room"] = r.Room.Value;
         if (!d.ContainsKey("control"))
             d["control"] = r.Control;
         d["unrest"] = r.Unrest;

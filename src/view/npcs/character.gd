@@ -120,6 +120,7 @@ var traits: Dictionary = {}
 var debts: Dictionary = {}  ## {creditor id: coins}
 var life_log: Array = []  ## [{"minutes", "text", "with"}]
 var ate_day := -1
+var wage_due := 0.0  ## earned, not yet paid: their island pays with the next heartbeat (world_gen._live_batch)
 var wage_factor := 1.0  ## how much a wage is worth on their island (Ledger wealth), set by world_gen.gd
 var produces := ""  ## "fish" / "crops": what their work makes (Living sells it)
 var goods: Dictionary = {}
@@ -975,7 +976,7 @@ func _update_routine() -> void:
 	if _last_minutes >= 0.0 and now > _last_minutes:
 		needs = Routine.tick_needs(needs, doing, (now - _last_minutes) / 60.0)
 		if doing == "work":
-			coins += float(_stats.get("wage", 2)) * wage_factor * (now - _last_minutes) / 60.0
+			wage_due += float(_stats.get("wage", 2)) * wage_factor * (now - _last_minutes) / 60.0
 	_last_minutes = now
 	if _routine.is_empty():
 		return

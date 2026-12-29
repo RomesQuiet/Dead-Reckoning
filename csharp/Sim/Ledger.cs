@@ -29,6 +29,7 @@ namespace Sim
         public double Mood;
         public string Control = "independent";
         public bool Unrest;
+        public double Births;  // parts of a person still to come (or to go)
         public double? Leaving;  // fractions of people on their way out add up over steps (null = never set)
         public double? RebelSupport;  // factions: unrest turned into support for the rebels (null = never set)
         public string Biome = "";  // what the land is like (C4: what it's good for)
@@ -36,6 +37,33 @@ namespace Sim
         public double Ships = double.MaxValue;  // traders of its own (not set = as many as it likes)
         public Dictionary<string, double> Market;  // C4: stock of each trade good (null = not set up yet)
         public List<News> News = new List<News>();
+        public double Estate;  // coins nobody is left to own (everybody died): the World Government collects them
+        public double? Room;  // how many the land carries (null = as many as like)
+        public double Flow;  // coins that came in (+) or went out (-) since this copy was made (Population's own thread)
+
+        // ADR-021: coins are never made. The island's purse = Wealth x Population; these are the only ways in and out of it.
+        public double Purse => Population > 0 ? Wealth * Population : 0.0;
+        /// <summary>The island pays what it can of `want`: at most `share` of its purse. Returns what it paid.</summary>
+        public double Pay(double want, double share = 0.1)
+        {
+            if (Population <= 0 || want <= 0.0) return 0.0;
+            double got = Math.Min(want, Math.Max(Purse, 0.0) * share);
+            Wealth -= got / Population; Flow -= got; return got;
+        }
+        /// <summary>Coins come to the island.</summary>
+        public void Put(double coins)
+        {
+            if (Population > 0) Wealth += coins / Population; else Estate += coins;
+            Flow += coins;
+        }
+        /// <summary>More or fewer people; the purse stays what it was. Newcomers to an empty island find its estate.</summary>
+        public void People(long n)
+        {
+            n = Math.Max(n, 0); double purse = Purse; bool none = Population <= 0;
+            Population = n;
+            if (n == 0) { Estate += purse; Wealth = 0.0; }
+            else { if (none) { purse = Estate; Estate = 0.0; } Wealth = purse / n; }
+        }
     }
 
     public sealed class Move
@@ -69,7 +97,15 @@ namespace Sim
         public const double UnrestMood = 0.25;  // below this mood a region turns restless
         public const double LeaveShare = 0.03;  // share of a suffering region's people who leave per day
         public const double BetterBy = 0.2;
-        public const double WealthFloor = 25.0;  // coins per person an island never drops below  // people only move to a region this much happier (mood) that has food
+        // ADR-021: how the books keep themselves going, with not a coin more or less in the world
+        public const double Wholesale = 0.25;  // what a shipload of food costs, of the price of a meal where it comes from
+        public const double Growth = 0.012;  // births a day on empty land; none where the land is full (Region.Room)
+        public const double KeepsDays = 60.0;  // days of food a store can hold before it rots
+        public const double BirthFood = 20.0;  // food a new islander has eaten before they count
+        public const double RoomOver = 1.3;  // a new world's islands could carry this many times their people
+        public const double Pull = 3.0;  // times as many coins a head, and people sail there
+        public const int Settlers = 20;  // who sail out to an island where nobody is left
+        public const double SettleAfter = 30.0;  // ...once it has lain empty for so many days
 
         /// <summary>The starting numbers of every island. order = the islands' order (results keep it).</summary>
         public static List<Region> Create(IList<IslandInfo> islands, IDictionary<string, RegionTemplate> templates, long seed)
@@ -87,7 +123,7 @@ namespace Sim
                     FoodRate = rng.Range(t.FoodPerPerson[0], t.FoodPerPerson[1]),
                     Food = pop * rng.Range(5.0, 20.0),
                     Wealth = rng.Range(t.Wealth[0], t.Wealth[1]),
-                    Mood = rng.Range(0.5, 0.8),
+                    Mood = rng.Range(0.5, 0.8), Room = Math.Max(pop * RoomOver, 10.0),
                 });
             }
             return regions;
@@ -99,9 +135,10 @@ namespace Sim
             var ids = regions.OrderBy(r => r.Id, StringComparer.Ordinal).ToList();  // order must not change the result
             foreach (var r in ids)
             {
-                double made = r.Population * r.FoodRate * (0.7 + 0.3 * r.Boats) * (0.75 + 0.25 * r.Homes) * days;
+                double made = r.Population * r.FoodRate * (0.7 + 0.3 * r.Boats) * (0.75 + 0.25 * r.Homes) * Effort(r) * days;
                 double eaten = r.Population * FoodPerPerson * days;
                 r.Food = Math.Max(r.Food + made - eaten, 0.0);
+                if (r.Food > r.Population * KeepsDays) r.Food = r.Population * KeepsDays;  // (more than a store can keep rots)
             }
             Trade(ids, days, minutes);
             foreach (var r in ids)
@@ -115,12 +152,22 @@ namespace Sim
                     growth = -0.02 * days;
                     AddNews(r, minutes, "famine", $"Food has run out on {r.Name}.");
                 }
-                else if (stockDays > 10.0 && r.Mood > 0.5)
+                else if (stockDays > 3.0 && r.Mood > 0.4)
                 {
-                    growth = 0.002 * days;
+                    double room = r.Room ?? r.Population * RoomOver;
+                    growth = Growth * Math.Max(1.0 - r.Population / Math.Max(room, 1.0), 0.0) * Math.Min((stockDays - 3.0) / 5.0, 1.0) * days;
                 }
-                r.Population = r.Population > 0 ? Math.Max(RoundAway(r.Population * (1.0 + growth)), 0) : 0;
-                r.Wealth = Math.Max(r.Wealth * (1.0 + (stockDays > 5.0 ? 0.003 : -0.004) * days), WealthFloor);
+                if (r.Population > 0 && growth != 0.0)
+                {
+                    r.Births += r.Population * growth;  // (parts of a person add up: small islands grow too)
+                    long n = (long)Math.Truncate(r.Births);
+                    if (n != 0)
+                    {
+                        r.Births -= n;
+                        if (n > 0) r.Food = Math.Max(r.Food - n * BirthFood, 0.0);
+                        r.People(r.Population + n);
+                    }
+                }
                 // Mood drifts toward what life is like: food first, then money (which can't buy food that isn't there).
                 double target = Math.Clamp(0.15 + Math.Clamp(stockDays / 15.0, 0.0, 0.6) + Math.Clamp(r.Wealth / 5000.0, 0.0, 0.25)
                     - (stockDays < 1.0 ? 0.35 : 0.0), 0.0, 1.0);
@@ -153,14 +200,66 @@ namespace Sim
                 if (n <= 0)
                     continue;
                 r.Leaving -= n;
-                r.Population -= n;
-                best.Population += n;
-                best.Food += n * 3.0;  // they bring a little with them
+                Sail(r, best, n, 3.0);
                 moves.Add(new Move { From = r.Id, To = best.Id, People = n });
                 AddNews(r, minutes, "leaving", $"Families are leaving {r.Name} for {best.Name}.");
                 AddNews(best, minutes, "arriving", $"Newcomers from {r.Name} are arriving on {best.Name}.");
             }
+            // Coins draw people: from the poorest island there is to the one with most a head, while there is room and food for them.
+            Region rich = null, poor = null;
+            foreach (var o in ids)
+            {
+                if (o.Population <= 0) continue;
+                if (o.Population < (o.Room ?? double.MaxValue) && Stock(o) > 3.0 && (rich == null || o.Wealth > rich.Wealth)) rich = o;
+                if (o.Population > 200 && (poor == null || o.Wealth < poor.Wealth)) poor = o;
+            }
+            if (rich != null && poor != null && rich != poor && rich.Wealth > Math.Max(poor.Wealth, 300.0) * Pull)
+            {
+                poor.Leaving = (poor.Leaving ?? 0.0) + Math.Min(poor.Population * 0.002, rich.Room.HasValue ? (rich.Room.Value - rich.Population) * 0.1 : 1e9) * days;
+                long n = (long)poor.Leaving.Value;
+                if (n > 0)
+                {
+                    poor.Leaving -= n;
+                    Sail(poor, rich, n, 3.0);
+                    moves.Add(new Move { From = poor.Id, To = rich.Id, People = n });
+                    AddNews(poor, minutes, "fortune", $"People are off to {rich.Name}: they say there is money there.");
+                }
+            }
+            // An island where nobody is left: after a while people from the liveliest one that has plenty settle there.
+            foreach (var r in ids)
+            {
+                if (r.Population > 0 || r.Name == "")
+                    continue;
+                r.Leaving = Math.Max(r.Leaving ?? 0.0, 0.0) + days;  // (here: days it has lain empty)
+                if (r.Leaving < SettleAfter)
+                    continue;
+                Region from = null;
+                foreach (var o in ids)
+                    if (o.Population > Settlers * 10 && Stock(o) > 5.0 && o.Mood > 0.5 && (from == null || o.Population > from.Population))
+                        from = o;
+                if (from == null)
+                    continue;
+                r.Leaving = 0.0;
+                r.Mood = 0.6;
+                r.News.Clear();
+                Sail(from, r, Settlers, 20.0);
+                moves.Add(new Move { From = from.Id, To = r.Id, People = Settlers });
+                AddNews(r, minutes, "settled", $"People from {from.Name} have come to live on {r.Name}, where nobody was left.");
+                AddNews(from, minutes, "settlers", $"A shipload of people left {from.Name} to start again on {r.Name}.");
+            }
             return moves;
+        }
+
+        /// <summary>People go from one island to another, with their share of the coins and some days of food out of the stores.</summary>
+        static void Sail(Region from, Region to, long n, double foodEach)
+        {
+            double coins = Math.Max(from.Wealth, 0.0) * n, food = Math.Min(n * foodEach, from.Food);
+            from.Put(-coins);
+            from.People(from.Population - n);
+            to.People(to.Population + n);
+            to.Put(coins);
+            from.Food -= food;
+            to.Food += food;
         }
 
         // Traders ship part of each surplus to the hungriest region; the seller gets richer.
@@ -168,7 +267,7 @@ namespace Sim
         {
             foreach (var seller in ids)
             {
-                double spare = seller.Food - seller.Population * FoodPerPerson * 10.0;  // keep 10 days for yourself
+                double spare = seller.Food - seller.Population * FoodPerPerson * 6.0;  // keep six days for yourself
                 if (spare <= 0.0)
                     continue;
                 Region buyer = null;
@@ -179,14 +278,21 @@ namespace Sim
                 }
                 if (buyer == null)
                     continue;
-                double amount = spare * Math.Clamp(TradeShare * days, 0.0, 1.0);
+                double each = Price(seller) * Wholesale;
+                double amount = Math.Min(spare * Math.Clamp(TradeShare * days, 0.0, 1.0), Math.Max(buyer.Population * FoodPerPerson * 10.0 - buyer.Food, 0.0));
+                amount = Math.Min(amount, Math.Max(buyer.Purse, 0.0) * Math.Min(0.5 * days, 0.5) / each);  // (no coins, no food: the World Government's relief buys it)
+                if (amount <= 0.0)
+                    continue;
                 seller.Food -= amount;
                 buyer.Food += amount;
-                seller.Wealth += amount * Price(buyer) / Math.Max((double)seller.Population, 1.0) * 0.1;
+                seller.Put(buyer.Pay(amount * each, 1.0));
                 if (amount > buyer.Population * 0.5)
                     AddNews(buyer, minutes, "trade_" + seller.Id, $"Ships from {seller.Name} brought food to {buyer.Name}.");
             }
         }
+
+        /// <summary>Hungry islands fish and sow all they can, full ones let the nets hang: what keeps the stores from emptying and from bursting.</summary>
+        static double Effort(Region r) => Math.Clamp(1.5 - 0.05 * Stock(r), 0.6, 1.5);
 
         /// <summary>Days of food left.</summary>
         public static double Stock(Region r) => r.Food / Math.Max(r.Population * FoodPerPerson, 1.0);
@@ -196,7 +302,7 @@ namespace Sim
             r.Population > 0 ? BasePrice * Math.Clamp(10.0 / Math.Max(Stock(r), 0.1), 0.7, 4.0) : BasePrice;
 
         /// <summary>How much a wage is worth here (Living: wage per hour x this).</summary>
-        public static double WageFactor(Region r) => Math.Clamp(r.Wealth / 2000.0, 0.4, 2.5);
+        public static double WageFactor(Region r) => Math.Clamp(r.Wealth / 2000.0, 0.0, 2.5);
 
         /// <summary>One line someone from here would say about their island (news first, then how things are).</summary>
         public static string TalkLine(Region r, double now)
@@ -244,9 +350,6 @@ namespace Sim
             if (r.News.Count > 6)
                 r.News.RemoveAt(0);
         }
-
-        // GDScript's round(): halves go away from zero (C#'s default rounds them to even).
-        static long RoundAway(double x) => (long)Math.Round(x, MidpointRounding.AwayFromZero);
 
         static double Lerp(double from, double to, double weight) => from + (to - from) * weight;
     }

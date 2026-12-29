@@ -22,8 +22,25 @@ static func take(region: Dictionary, coins: float) -> int:
 
 static func give(region: Dictionary, coins: float) -> void:
 	var people := float(region.get("population", 0))
-	if people >= 1.0 and coins > 0.0:
+	if people >= 1.0:  # (coins < 0: they were paid out already)
 		region.wealth = float(region.get("wealth", 0.0)) + coins / people
+	elif not region.is_empty():
+		region.estate = float(region.get("estate", 0.0)) + coins  # nobody lives there: the World Government collects it
+
+
+## More or fewer people on an island; its purse stays what it was.
+static func people(region: Dictionary, n: int) -> void:
+	var was := purse(region)
+	var none := int(region.get("population", 0)) <= 0
+	region.population = maxi(n, 0)
+	if n <= 0:
+		region.estate = float(region.get("estate", 0.0)) + was
+		region.wealth = 0.0
+	else:
+		if none:
+			was = float(region.get("estate", 0.0))
+			region.estate = 0.0
+		region.wealth = was / float(n)
 
 
 ## A person pays `coins`; what they haven't got, their island's purse adds. Returns what was really paid.

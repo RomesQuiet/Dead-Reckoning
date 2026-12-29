@@ -13,6 +13,13 @@
 		3
 	],
 	"tax": 0.0005,
+	"world_tax": 0.004,
+	"tax_free": 600,
+	"relief_share": 0.25,
+	"reserve": 25,
+	"rich": 6000,
+	"rich_tax": 0.03,
+	"_world_tax": "ADR-021, the World Government: a day it takes world_tax of what an island has over tax_free coins a head (not from pirate or rebel islands), gives relief_share of its chest to islands below 900 coins a head, and spends what is over reserve coins a head on all its islands.",
 	"tax_mood": 0.01,
 	"recruit": 4e-05,
 	"upkeep": 1.0,

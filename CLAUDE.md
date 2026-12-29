@@ -547,3 +547,10 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Shops** `gen.get_node("TradePosts")`: `of(npc)`, `at(npc, "bench"|"store")`, `show_way`, `spot`. A new item needs "size" (data/items.json: small / big / huge). `errands.open_shop(npc, note, place)`.
 - Somebody sent to stand somewhere: meta `outing` with `"told": true, "stay": true`, or they stroll off and sit down.
 - Run at most 4 headless tests at once: more, and those that wait for people to walk fail.
+
+## Money is a circle (0.27.0-alpha, 2026-12-29; ADR-021)
+- **Never write `region.wealth +=` or `region.population -=`:** `Books.give / take / people` (GDScript), `Region.Put / Pay / People` (C#). wealth is coins A HEAD: adding a sum to it mints it once for every islander (two old bugs did).
+- `gen.all_coins()` = every coin there is. Anything new that holds coins must be added to it; test_law fails otherwise. In C#: `Little.Coins` in SimTests/Economy.cs.
+- Threads: the crowd's tick works on copies, what it paid is `population.TakeDues()` (`world_gen.take_dues`, also before saving); the order's day is written back as differences (`OrderBridge.EndDay`), so what happens meanwhile is kept.
+- Tuning the economy: `ONLY=economy LOUD=1 dotnet run --project csharp/SimTests` (half a minute), look at the columns, change one number at a time.
+- Timing heartbeats headless: wait for `population.Busy` to end before each `live(true)`, or it reads 500 ms that the game never has.

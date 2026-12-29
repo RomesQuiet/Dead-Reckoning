@@ -92,6 +92,8 @@ public partial class OrderBridge : RefCounted
         _list = _o.Islands.Select(i => LedgerBridge.ToRegion(regions[i.Id].AsGodotDictionary())).ToList();
         foreach (var r in _list)
             Sim.Market.SetUp(r);
+        _was = _list.Select(r => (r.Population, r.Purse, r.Estate, new System.Collections.Generic.Dictionary<string, double>(r.Market))).ToList();
+        _food = _list.Select(r => r.Food).ToList();
         _seaBooks = transit.Select(v => v.AsGodotDictionary()).ToList();
         _sea = _seaBooks.Select(MarketBridge.FromDict).ToList();
         (_o.Regions, _o.Transit, _o.PlayerNear) = (_list, _sea, near);
@@ -100,6 +102,12 @@ public partial class OrderBridge : RefCounted
         _day = System.Threading.Tasks.Task.Run(() => o.Advance(minutes, (ulong)rngState, playerHonour, playerMarine));
         return true;
     }
+
+    System.Collections.Generic.List<(long, double, double, System.Collections.Generic.Dictionary<string, double>)> _was;
+    System.Collections.Generic.List<double> _food;
+    public double AllCoins => _o.AllCoins;
+    /// <summary>[pirates, soldiers] at sea and in the posts.</summary>
+    public long[] Hands() => new[] { _o.Crews.Where(c => !c.Gone).Sum(c => (long)c.Members), _o.Units.Sum(u => (long)u.Crew) };
 
     public bool DayDone => _day == null || _day.IsCompleted;
 
@@ -115,7 +123,16 @@ public partial class OrderBridge : RefCounted
         {
             var d = regions[_o.Islands[i].Id].AsGodotDictionary();
             var r = _list[i];
-            d["population"] = r.Population; d["wealth"] = r.Wealth; d["mood"] = r.Mood; d["market"] = MarketBridge.ToDict(r.Market);
+            // what the day changed, on top of whatever happened meanwhile (it was worked out on another thread: fares, wages and sales went on)
+            var (people0, purse0, estate0, market0) = _was[i];
+            long people = System.Math.Max(d["population"].AsInt64() + r.Population - people0, 0);
+            double purse = d["wealth"].AsDouble() * d["population"].AsInt64() + r.Purse - purse0;
+            d["estate"] = LedgerBridge.Get(d, "estate", 0.0).AsDouble() + r.Estate - estate0 + (people == 0 ? purse : 0.0);
+            d["population"] = people; d["wealth"] = people > 0 ? purse / people : 0.0; d["mood"] = r.Mood;
+            var stocks = LedgerBridge.Get(d, "market", new Dictionary()).AsGodotDictionary();
+            foreach (var kv in r.Market)
+                stocks[kv.Key] = System.Math.Max(LedgerBridge.Get(stocks, kv.Key, 0.0).AsDouble() + kv.Value - market0.GetValueOrDefault(kv.Key), 0.0);
+            d["market"] = stocks; d["food"] = System.Math.Max(d["food"].AsDouble() + r.Food - _food[i], 0.0);
             d["boats"] = r.Boats; d["homes"] = r.Homes; d["ships"] = r.Ships;
         }
         for (int i = 0; i < _sea.Count; i++)
@@ -222,7 +239,7 @@ public partial class OrderBridge : RefCounted
         _o.Regions ??= _o.Islands.Select(i => new Sim.Region { Id = i.Id, Population = i.Population }).ToList();
         _o.Regions[island] = LedgerBridge.ToRegion(region);
         int dead = _o.HouseRuined(island);
-        region["population"] = _o.Regions[island].Population; region["mood"] = _o.Regions[island].Mood; region["homes"] = _o.Regions[island].Homes;
+        region["population"] = _o.Regions[island].Population; region["wealth"] = _o.Regions[island].Wealth; region["estate"] = _o.Regions[island].Estate; region["mood"] = _o.Regions[island].Mood; region["homes"] = _o.Regions[island].Homes;
         return dead;
     }
 

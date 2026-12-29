@@ -41,7 +41,7 @@ func run() -> void:
 		var coins: float = n.coins
 		n.global_position = h.to + Vector3(0, 0.5, 0)
 		shore.carry()
-		check(h.load == null and is_equal_approx(n.coins, coins + shore.FARE) and is_equal_approx(gen.region_of(n).wealth, wealth - shore.FARE), "puts it down at the market and is paid by the island")
+		check(h.load == null and is_equal_approx(n.coins, coins + shore.FARE) and absf(gen.region_of(n).wealth - (wealth - float(shore.FARE) / gen.region_of(n).population)) < 0.001, "puts it down at the market and is paid by the island")
 		shore.quit(n)
 		check(not n.has_meta("outing") and shore.hauls.is_empty(), "and goes back to their day")
 

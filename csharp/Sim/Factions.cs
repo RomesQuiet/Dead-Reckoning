@@ -49,6 +49,7 @@ namespace Sim
         public Dictionary<string, double[]> Relations = new Dictionary<string, double[]>();  // [v] fixed or [lo, hi]
         public double RecruitCost = 250.0;
         public double Tax, TaxMood, Recruit, Upkeep, RaidChance, HuntChance, AnnexChance, RebelRecruit;
+        public double WorldTax = 0.004, TaxFree = 600.0, ReliefShare = 0.25, Reserve = 25.0, Rich = 6000.0, RichTax = 0.03;  // ADR-021: a day; coins a head that go free; of its chest for relief; coins a head it keeps by; what lies over Rich coins a head pays RichTax (a few heirs of a dead town held millions)
     }
 
     public sealed class FactionEvent : List<KeyValuePair<string, object>>
@@ -210,9 +211,7 @@ namespace Sim
                 var f = byId[fid];
                 foreach (var r in Holdings(regionList, fid))
                 {
-                    double tax = r.Population * r.Wealth * config.Tax * days;
-                    f.Wealth += tax;
-                    r.Wealth = Math.Max(r.Wealth - tax / Math.Max((double)r.Population, 1.0), Ledger.WealthFloor);
+                    f.Wealth += r.Pay(r.Purse * config.Tax * days, 0.1);
                     r.Mood = Math.Clamp(r.Mood - config.TaxMood * days, 0.0, 1.0);
                 }
                 if (fid == "navy")  // the government pays for its navy
@@ -222,15 +221,18 @@ namespace Sim
                     f.Wealth += grant;
                 }
                 double recruits = f.Wealth * config.Recruit * days;
-                f.Wealth -= recruits * config.RecruitCost;
+                double upkeep = f.Strength * config.Upkeep * days, cost = recruits * config.RecruitCost + upkeep;
                 f.Strength += recruits;
-                f.Wealth -= f.Strength * config.Upkeep * days;
-                if (f.Wealth < 0.0)
-                {
+                if (cost > f.Wealth)
                     f.Strength = Math.Max(f.Strength * (1.0 - 0.05 * days), 0.0);  // unpaid fighters leave
-                    f.Wealth = 0.0;
-                }
+                Spend(f, Math.Min(cost, f.Wealth), regionList);
+                if (f.Kind == "pirates" || f.Kind == "rebels")
+                    Spend(f, f.Wealth * 0.05 * days, regionList);  // what they took, they drink
             }
+            Government(byId["government"], regionList, days, minutes, config);
+            foreach (var fid in fIds)  // a king looks after his own islands
+                if (byId[fid].Kind == "kingdom")
+                    Relief(byId[fid], Holdings(regionList, fid), byId[fid].Wealth * 0.05 * days, days, minutes, "The king's purse");
             // Pirates raid rich, badly defended islands; the navy may drive them off.
             foreach (var fid in fIds)
             {
@@ -244,11 +246,12 @@ namespace Sim
                 if (crew.Strength * rng.RandfRange(0.5f, 1.5f) > defence)
                 {
                     double food = target.Food * 0.1;
-                    double coins = target.Wealth * target.Population * 0.05;
+                    double coins = target.Pay(target.Purse * 0.05, 1.0);
                     target.Food -= food;
-                    target.Wealth *= 0.95;
+                    var lair = regionList.FirstOrDefault(r => r.Id == crew.Home) ?? target;  // where they carry it
+                    lair.Food += food;
                     target.Mood = Math.Clamp(target.Mood - 0.1, 0.0, 1.0);
-                    Market.Plunder(target, 0.1);  // C4: they take goods too (prices there jump)
+                    Market.Plunder(target, 0.1, lair);  // C4: they take goods too (prices there jump)
                     crew.Wealth += coins;
                     crew.Strength *= 0.97;
                     AddNews(target, minutes, "raid", $"{Capitalize(crew.Name)} raided {target.Name} and sailed off with food and coin.");
@@ -278,6 +281,7 @@ namespace Sim
                     if (won)
                     {
                         prey.Strength *= 0.6;
+                        navy.Wealth += prey.Wealth * 0.3;  // (prize money)
                         prey.Wealth *= 0.7;
                     }
                     else
@@ -294,6 +298,13 @@ namespace Sim
             var rebels = byId["rebels"];
             foreach (var r in rIds)
             {
+                if (r.Control == "rebels" && r.Mood > 0.5 && r.Population > 0 && rng.Randf() < 0.02 * days)
+                {   // fed and quiet: they lay down their arms, and are nobody's (a king or the Government will come)
+                    r.Control = "independent";
+                    rebels.Strength *= 0.7;
+                    AddNews(r, minutes, "peace", $"The rebels of {r.Name} have gone back to their work. The island rules itself.");
+                    events.Add(new FactionEvent().Add("kind", "peace").Add("on", r.Id));
+                }
                 if (r.Id == "start" || r.Control == "rebels")
                     continue;
                 double support = r.RebelSupport ?? 0.0;
@@ -328,6 +339,59 @@ namespace Sim
                 }
             }
             return events;
+        }
+
+        /// <summary>A faction's coins go into the hands of those who live where it does (its soldiers, its suppliers).</summary>
+        static void Spend(Faction f, double coins, IList<Region> all)
+        {
+            if (coins <= 0.0) return;
+            var where = Holdings(all, f.Id).Where(r => r.Population > 0).ToList();
+            if (where.Count == 0) where = all.Where(r => r.Id == f.Home && r.Population > 0).ToList();
+            if (where.Count == 0) return;  // (nowhere to spend it: they keep it)
+            double people = where.Sum(r => (double)r.Population);
+            f.Wealth -= coins;
+            foreach (var r in where) r.Put(coins * r.Population / people);
+        }
+
+        /// <summary>The World Government (ADR-021): a tax on every island that is not a pirate's or a rebel's, on what it has over the
+        /// first few hundred coins a head, so the rich carry it; relief for the poor and the hungry; and what it has too much of goes
+        /// into works on all its islands. It also takes in what the dead left where nobody lives.</summary>
+        static void Government(Faction gov, IList<Region> all, double days, double minutes, FactionConfig config)
+        {
+            var under = all.Where(r => r.Population > 0 && !r.Control.StartsWith("pirates") && r.Control != "rebels").OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
+            foreach (var r in all) { gov.Wealth += r.Estate; r.Flow -= r.Estate; r.Estate = 0.0; }
+            foreach (var r in under)
+                gov.Wealth += r.Pay(r.Population * (Math.Max(r.Wealth - config.TaxFree, 0.0) * config.WorldTax + Math.Max(r.Wealth - config.Rich, 0.0) * config.RichTax) * days, 0.1);
+            double folk = under.Sum(r => (double)r.Population);
+            foreach (var r in all)  // an island the tax man can't reach spends abroad what it has too much of
+                if (folk > 0.0 && r.Population > 0 && r.Wealth > config.Rich && !under.Contains(r))
+                {
+                    double out_ = r.Pay(r.Population * (r.Wealth - config.Rich) * config.RichTax * days, 0.1);
+                    foreach (var o in under) o.Put(out_ * o.Population / folk);
+                }
+            Relief(gov, under, gov.Wealth * config.ReliefShare * days, days, minutes, "The World Government");
+            double people = under.Sum(r => (double)r.Population), enough = people * config.Reserve, over = (gov.Wealth - enough) * 0.1 * days;
+            if (over <= 0.0 || people <= 0.0) return;
+            gov.Wealth -= over;
+            foreach (var r in under) r.Put(over * r.Population / people);
+        }
+
+        /// <summary>Coins for islands below the line, the neediest most; twice as much where there is hunger (it buys them food: Ledger.Trade).</summary>
+        static void Relief(Faction from, List<Region> islands, double budget, double days, double minutes, string who)
+        {
+            const double Line = 900.0;
+            double Lacks(Region r) => r.Population <= 0 ? 0.0 : r.Population * Math.Max(Line - r.Wealth, 0.0) * (Ledger.Stock(r) < 3.0 ? 2.0 : 1.0);
+            double all = islands.Sum(Lacks);
+            if (all <= 0.0 || budget <= 0.0) return;
+            foreach (var r in islands)
+            {
+                double need = Lacks(r);
+                if (need <= 0.0) continue;
+                double got = Math.Min(budget * need / all, need * Math.Min(0.2 * days, 1.0));
+                from.Wealth -= got;
+                r.Put(got);
+                if (r.Wealth < Line * 0.6) AddNews(r, minutes, "relief", $"{who} sent coins to {r.Name}: the island is on its knees.");
+            }
         }
 
         static Region RaidTarget(Dictionary<string, Faction> byId, IList<Region> all, List<Region> rIds, string crewId)

@@ -44,7 +44,7 @@ public partial class FactionsBridge : RefCounted
         w.Array(regs.Count);
         foreach (var r in regs)
         {
-            w.Dict(5 + (r.RebelSupport.HasValue ? 1 : 0) + (r.Market != null ? 1 : 0)).Str("food").Num(r.Food).Str("wealth").Num(r.Wealth)
+            w.Dict(6 + (r.RebelSupport.HasValue ? 1 : 0) + (r.Market != null ? 1 : 0)).Str("food").Num(r.Food).Str("estate").Num(r.Estate).Str("wealth").Num(r.Wealth)
                 .Str("mood").Num(r.Mood).Str("control").Str(r.Control);
             if (r.RebelSupport.HasValue) w.Str("rebel_support").Num(r.RebelSupport.Value);
             if (r.Market != null) Books.Numbers(w.Str("market"), r.Market);  // raids carry off goods
@@ -136,6 +136,7 @@ public partial class FactionsBridge : RefCounted
             Tax = c["tax"].AsDouble(), TaxMood = c["tax_mood"].AsDouble(), Recruit = c["recruit"].AsDouble(), Upkeep = c["upkeep"].AsDouble(),
             RaidChance = c["raid_chance"].AsDouble(), HuntChance = c["hunt_chance"].AsDouble(), AnnexChance = c["annex_chance"].AsDouble(),
             RebelRecruit = c["rebel_recruit"].AsDouble(),
+            WorldTax = c["world_tax"].AsDouble(), TaxFree = c["tax_free"].AsDouble(), ReliefShare = c["relief_share"].AsDouble(), Reserve = c["reserve"].AsDouble(), Rich = c["rich"].AsDouble(), RichTax = c["rich_tax"].AsDouble(),
             RecruitCost = c.ContainsKey("recruit_cost") ? c["recruit_cost"].AsDouble() : 250.0,
         };
         var kinds = c["kinds"].AsGodotDictionary();

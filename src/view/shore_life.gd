@@ -171,8 +171,7 @@ func carry() -> void:
 func _pay(n: Node3D) -> void:
 	var region: Dictionary = _gen().region_of(n)
 	if float(region.get("wealth", 0.0)) > 200.0:
-		region.wealth = float(region.wealth) - FARE
-		n.coins += FARE
+		n.coins += _gen().Books.take(region, float(FARE))
 
 
 func quit(n: Node3D) -> void:

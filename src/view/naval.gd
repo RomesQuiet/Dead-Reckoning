@@ -871,7 +871,9 @@ func rob_passing(gen: Node, minutes: float, rng: RandomNumberGenerator) -> void:
 				continue
 			if rng.randf() < PIRATE_ROB_CHANCE:
 				ship.robbed = true  # it never arrives ("pirates, they say")
-				f.wealth += float(ship.amount) * Market.price(gen.ledger.get(ship.from, {}), ship.good) * 0.5
+				var lair: Dictionary = gen.ledger.get(f.home, {})  # they sell it at home, for what home can pay
+				gen.Books.store(lair, ship.good, float(ship.amount))
+				f.wealth += gen.Books.take(lair, float(ship.amount) * Market.price(gen.ledger.get(ship.from, {}), ship.good) * 0.5)
 				ship.amount = 0.0
 
 

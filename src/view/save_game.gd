@@ -234,6 +234,9 @@ func gather(later: bool) -> Dictionary:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen:
 		gen.finish_live()  # (the world's last heartbeat, if it is still being worked through)
+		if not later:
+			gen.population.Finish()
+		gen.take_dues()
 		data.ledger = gen.ledger_state()
 		data.politics = gen.politics_state()
 		data.population = gen.population_state(later)

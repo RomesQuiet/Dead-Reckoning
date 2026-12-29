@@ -195,6 +195,7 @@ namespace Sim
         public Dictionary<int, double> Visited = new();  // island -> game minute last there (word of them)
         public double ShipReady = -1;  // game minute their new (bigger) ship is ready
         public int CapturedBy = -1;  // unit id
+        public double Owed;  // meals nobody was paid for: what makes men leave
         public double Coins = -1, Hull = 1.0, Ashore = -1;  // their purse, how sound the ship is (Ship "" = they have none, since Ashore): Harbour.cs
         public Dictionary<string, double> Hold = new();
         public string Doing = "";  // what they live off just now
@@ -603,6 +604,7 @@ namespace Sim
                 if (u.Crew > 1 && r.Float() < C.HomeReturn * u.Crew / 365.0 * 50.0)  // very, very rarely a soldier goes home
                 {
                     u.Crew--;
+                    if (Real) Home(u.Main, 1);
                     int home = (int)(Hash01((long)Seed, u.Id, Day, 41) * Islands.Count);
                     Say(made, home, now, "order", $"A Marine soldier came home to {Islands[home].Name} after years away.");
                 }
@@ -626,7 +628,7 @@ namespace Sim
             for (int k = 0; k < (Real ? 60 : 20) && have < small.Share * people * 0.97; k++)
             {
                 int from = WeightedIsland(r, people);
-                if (Real && (Havens[from].Traders < Math.Max(Havens[from].TradersFull * 0.4, 1) || Regions[from].Population < 50 || r.Float() > 1.5 - Regions[from].Mood))
+                if (Real && (Havens[from].Traders < Math.Max(Havens[from].TradersFull * 0.4, 1) || Regions[from].Population < 200 || r.Float() > 1.5 - Regions[from].Mood))
                     continue;  // (no ship to be had there, nobody to go, or life is good)
                 var c = NewCrew(r, "small", from, now);
                 have += c.Members;
@@ -634,7 +636,7 @@ namespace Sim
                 {
                     c.Members = Enlist(from, c.Members);
                     Havens[from].Traders--;
-                    c.Coins = c.Members * H.Meal * 5.0;
+                    c.Coins = Take(from, c.Members * H.Meal * 5.0);  // (their savings)
                 }
                 Say(made, c.Home, now, "order", Real ? $"{c.Captain.Name} and a few others took a sloop out of {Islands[c.Home].Name} and turned pirate: {c.Name}, they call themselves." : $"A new pirate crew, {c.Name}, put to sea from {Islands[c.Home].Name} under {c.Captain.Name}.");
             }
@@ -689,10 +691,11 @@ namespace Sim
             if (c.Mate == null && c.Tier != "small" && r.Float() < 0.02)
                 c.Mate = NewOfficer(r, 18, 50, c.Captain.Honour * 0.2, c.Captain.Honour * 0.4, false, c.Nature);
             if (c.Members < t.CrewMax && r.Float() < C.RecruitPerDay * 10 && (!Real || c.Coins > 0 && c.To < 0))
-                c.Members += Real ? Enlist(c.Location, 1) : 1;
+                c.Members += Real ? (Regions[c.Location].Population > 60 ? Enlist(c.Location, 1) : 0) : 1;
             if (r.Float() < C.HomeReturn * c.Members / 365.0 * 50.0 && c.Members > t.CrewMin)  // (x50: across the whole world a few a year)
             {
                 c.Members--;
+                if (Real) Home(c.Home, 1);
                 Say(made, c.Home, now, "order", $"A sailor of {c.Name} came home to {Islands[c.Home].Name} after years at sea.");
             }
             bool sea = AtSea(c, Day);
@@ -1368,7 +1371,7 @@ namespace Sim
                     ["id"] = c.Id, ["name"] = c.Name, ["tier"] = c.Tier, ["nature"] = c.Nature, ["ship"] = c.Ship, ["faction"] = c.Faction,
                     ["members"] = c.Members, ["home"] = c.Home, ["loc"] = c.Location, ["to"] = c.To, ["depart"] = c.Depart, ["arrive"] = c.Arrive,
                     ["gone"] = c.Gone, ["ready"] = c.ShipReady, ["by"] = c.CapturedBy, ["corsair"] = c.Corsair,
-                    ["coins"] = c.Coins, ["hull"] = c.Hull, ["ashore"] = c.Ashore, ["doing"] = c.Doing, ["hold"] = new JsonArray(c.Hold.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
+                    ["coins"] = c.Coins, ["owed"] = c.Owed, ["hull"] = c.Hull, ["ashore"] = c.Ashore, ["doing"] = c.Doing, ["hold"] = new JsonArray(c.Hold.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
                     ["region"] = new JsonArray(c.Region.Select(i => (JsonNode)i).ToArray()),
                     ["visited"] = new JsonArray(c.Visited.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
                     ["captain"] = OfficerJson(c.Captain), ["mate"] = c.Mate == null ? null : OfficerJson(c.Mate),
@@ -1438,7 +1441,7 @@ namespace Sim
                         Gone = n["gone"].GetValue<bool>(), ShipReady = n["ready"].GetValue<double>(), CapturedBy = Int(n["by"]), Corsair = n["corsair"]?.GetValue<bool>() ?? false,
                         Region = n["region"].AsArray().Select(Int).ToList(), Captain = OfficerFrom(n["captain"]), Mate = OfficerFrom(n["mate"]),
                     };
-                    c.Coins = n["coins"] == null ? -1 : n["coins"].GetValue<double>();
+                    c.Coins = n["coins"] == null ? -1 : n["coins"].GetValue<double>(); c.Owed = n["owed"] == null ? 0 : n["owed"].GetValue<double>();
                     c.Hull = n["hull"] == null ? 1 : n["hull"].GetValue<double>();
                     c.Ashore = n["ashore"] == null ? -1 : n["ashore"].GetValue<double>();
                     c.Doing = n["doing"]?.GetValue<string>() ?? "";

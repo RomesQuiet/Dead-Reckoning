@@ -149,6 +149,17 @@ public partial class PopulationBridge : RefCounted
     }
 
     public void Finish() => _pop.Finish();
+
+    /// <summary>{island: coins} the last ticks paid out of (-) or into (+) its purse (empty while one runs).</summary>
+    public Dictionary TakeDues()
+    {
+        var out_ = new Dictionary();
+        if (_pop.Busy) return out_;
+        foreach (var kv in _pop.Dues) out_[kv.Key] = kv.Value;
+        _pop.Dues.Clear();
+        return out_;
+    }
+    public double AllCoins() { _pop.Finish(); return _pop.AllCoins(); }
     Sim.Population Settled() { _pop.Finish(); return _pop; }
 
     /// <summary>One thorough clean-up of .NET's memory, for the end of a loading screen: what building a world leaves behind
