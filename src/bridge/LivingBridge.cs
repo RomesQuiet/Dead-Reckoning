@@ -186,6 +186,17 @@ public partial class LivingBridge : RefCounted
         foreach (var k in from.Keys) w.Str(k).Num(from.Get(k));
     }
 
+	[System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentThread();
+	[System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(System.IntPtr thread, out ulong cycles);
+
+	/// <summary>How much this thread has really worked, in processor cycles (for probes): time spent waiting, or pushed aside by another program, doesn't count.</summary>
+	public long Cycles()
+	{
+		if (!System.OperatingSystem.IsWindows()) return 0;
+		QueryThreadCycleTime(GetCurrentThread(), out ulong c);
+		return (long)c;
+	}
+
     /// <summary>For the speed probes: .NET's memory clean-ups so far (small, middle, full), all their pauses in ms, and its memory in MB.</summary>
     public double[] Gc() => new[] { System.GC.CollectionCount(0), System.GC.CollectionCount(1), System.GC.CollectionCount(2),
         System.GC.GetTotalPauseDuration().TotalMilliseconds, System.GC.GetTotalMemory(false) / 1048576.0 };

@@ -1,7 +1,8 @@
 extends "res://tests/test_base.gd"
 ## How smooth it is on the way (2026-12-28): 35 s of moving through the real game, every frame timed; prints fps, percentiles and what the
 ## slow frames were busy with. WHERE=start|city|sea, MINE=1 = the settings in user://settings.json, WHO=1 = also times every script's
-## calls (then the frame as a whole is slower), SECONDS=35, OVER=ms a call must take to be named (3).
+## calls (then the frame as a whole is slower), SECONDS=35, WORK=ms = name
+## the frames in which this thread WORKED longer than that (right even while other programs run), OVER=ms a call must take to be named (3).
 ## POPULATION_MAX=1000000 Godot --path . --script tests/probe_smooth.gd      (hidden.ps1; headless with WHO=1 for the scripts alone)
 
 var _list := {}
@@ -9,6 +10,15 @@ var _off_f: Array = []
 var _off_p: Array = []
 var _ph := {}
 var _ph_t := 0
+var _ph_c := 0
+var mem: RefCounted = load("res://src/bridge/MemoryBridge.cs").new()
+var _hands := {}  ## LIST=1: which script hands how many things over to C# (its list doubles = a hitch)
+var _stops: Array = []  ## every time .NET stopped the game
+var _given := 0.0
+var _made := 0.0
+var _big: Array = []  ## frames in which .NET handed out over 1 MB (on any thread)
+var _work := {}  ## of each phase, the ms this thread really worked (the rest: waiting, or another program had the processor)
+var _per_ms := 1.0  ## cycles in a ms
 var _in := "rest"
 var _tot := {}
 var _sum := {}
@@ -18,6 +28,7 @@ var _came: Array = []
 var _went: Array = []
 var _now: Array = []  ## slow calls of this frame
 var _over := 3000.0
+var _count := OS.has_environment("LIST")
 var gc: RefCounted = load("res://src/bridge/LivingBridge.cs").new()
 
 
@@ -60,6 +71,9 @@ func run() -> void:
 				if best.is_empty() or int(t.get("houses", 0)) > int(best.houses):
 					best = t
 		from = Vector2(best.pos[0], best.pos[1]) - Vector2(90.0, 0.0)
+	elif where == "sea" and OS.has_environment("ASHORE"):
+		player.global_position = boat.global_position + Vector3(2.2, 1, 0)
+		player._toggle_boat()
 	elif where == "sea":
 		var isl: Dictionary = gen.world.islands[1]
 		from = Vector2(isl.pos[0] - 250.0, isl.pos[1] + float(isl.radius) + 150.0)
@@ -70,6 +84,13 @@ func run() -> void:
 	if where != "sea":
 		gen.terrain.stream_around(from, 999)
 		player.global_position = Vector3(from.x, gen.terrain.terrain.height(from.x, from.y) + 1.0, from.y)
+	var c0: int = gc.Cycles()  # (the most cycles any 5 ms of plain counting gets: undisturbed)
+	for k in 20:
+		var a0 := Time.get_ticks_usec()
+		c0 = gc.Cycles()
+		while Time.get_ticks_usec() - a0 < 5000:
+			pass
+		_per_ms = maxf(_per_ms, (gc.Cycles() - c0) / 5.0)
 	var spans: GDScript = load("res://src/sim/spans.gd")
 	var mir: Node = null
 	for c: Node in gen.get_node("Sky").get_children():
@@ -118,15 +139,35 @@ func run() -> void:
 	t0 = Time.get_ticks_msec()
 	var last := Time.get_ticks_usec()
 	var g0: Array = gc.Gc()
+	_given = gc.Allocated()
+	_made = _given
+	var given0 := _given
+	var list0: int = mem.Tracked()
+	_hands.clear()
 	var gall: float = g0[3]
 	var ticks := Engine.get_physics_frames()
 	var tick0 := ticks
 	var pl := pipes()
 	_ph.clear()
 	var nodes := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	var ashore := OS.has_environment("ASHORE")  # (sea: lies at the start dock, steps off and on again every 3 s, and names the frames after each)
+	var stepped := 0
+	var steps_: Array[String] = []  # (told at the end: writing the log can make the game wait)
+	var after := 99
 	while Time.get_ticks_msec() - t0 < length * 1000.0:
+		after += 1
+		if ashore and Time.get_ticks_msec() - t0 > (stepped + 1) * 3000:
+			stepped += 1
+			after = 0
+			var ta := Time.get_ticks_usec()
+			if player._boat == null:
+				player.global_position = boat.global_position + Vector3(2.2, 1, 0)
+			player._toggle_boat()
+			steps_.append("STEP %s at %.1f s: %.1f ms" % ["on" if player._boat else "off", (Time.get_ticks_msec() - t0) / 1000.0, (Time.get_ticks_usec() - ta) / 1000.0])
 		var dt := (Time.get_ticks_usec() - last) / 1000000.0
-		if where == "sea":
+		if ashore:
+			pass
+		elif where == "sea":
 			boat.global_position += Vector3(way.x, 0.0, way.y) * minf(dt, 0.1)
 		else:
 			from += way * minf(dt, 0.1)
@@ -138,11 +179,21 @@ func run() -> void:
 		all.append(ms)
 		cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp))
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
-		var g: float = gc.Gc()[3]
+		var gg: Array = gc.Gc()
+		var g: float = gg[3]
+		var made: float = gc.Allocated()
+		if made - _made > 1048576.0:
+			_big.append([(made - _made) / 1048576.0, "%.1f s: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, ", ".join(spans.frame)]])
+		_made = made
+		if g - g0[3] > 0.5:
+			_stops.append("%.1f ms gen %d after %.0f MB" % [g - g0[3], 2 if gg[2] > g0[2] else (1 if gg[1] > g0[1] else 0), (gc.Allocated() - _given) / 1048576.0])
+			_given = gc.Allocated()
+		g0 = [gg[0], gg[1], gg[2], g0[3], gg[4]]
 		var n := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
-		if ms > 25.0:
-			lines.append([ms, "HITCH %5.1f s %5.0f ms | steps %.1f (%d) signal %.1f process %.1f after %.1f draw %.1f rest %.1f | gpu %.1f | .NET stop %.1f | nodes %+d | pipelines %+d | %s" % [(Time.get_ticks_msec() - t0) / 1000.0, ms, _ph.get("steps", 0.0), Engine.get_physics_frames() - ticks, _ph.get("signal", 0.0), _ph.get("process", 0.0), _ph.get("after", 0.0), _ph.get("draw", 0.0), _ph.get("rest", 0.0), gpu[-1],
-				g - g0[3], n - nodes, pipes() - pl, ", ".join(spans.frame + _now) + " | mirror %d | came %s | went %s" % [mir._since if mir else -9, ",".join(_came.slice(0, 5)), ",".join(_went.slice(0, 4))]]])
+		var work: float = _work.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0)
+		if (work if OS.has_environment("WORK") else ms) > (float(OS.get_environment("WORK")) if OS.has_environment("WORK") else 25.0) or after < 5:
+			lines.append([work if OS.has_environment("WORK") else ms, ("off+%d " % after if after < 5 else "") + "HITCH %5.1f s %5.0f ms | steps %.1f (%d) signal %.1f process %.1f after %.1f draw %.1f rest %.1f | gpu %.1f | .NET stop %.1f | nodes %+d | pipelines %+d | %s" % [(Time.get_ticks_msec() - t0) / 1000.0, ms, _ph.get("steps", 0.0), Engine.get_physics_frames() - ticks, _ph.get("signal", 0.0), _ph.get("process", 0.0), _ph.get("after", 0.0), _ph.get("draw", 0.0), _ph.get("rest", 0.0), gpu[-1],
+				g - g0[3], n - nodes, pipes() - pl, ", ".join(spans.frame + _now) + " | mirror %d | came %s | went %s | WORKED %s" % [mir._since if mir else -9, ",".join(_came.slice(0, 5)), ",".join(_went.slice(0, 4)), ", ".join(_work.keys().map(func(k: String) -> String: return "%s %.1f" % [k, _work[k]]))]]])
 		if mir:
 			var k := mini(mir._since, 9)
 			var b: Array = _mir.get_or_add(k, [0, 0.0, 0.0, 0.0])
@@ -153,6 +204,7 @@ func run() -> void:
 		for k: String in _ph:
 			_tot[k] = float(_tot.get(k, 0.0)) + _ph[k]
 		_ph.clear()
+		_work.clear()
 		pl = pipes()
 		_now.clear()
 		spans.frame.clear()
@@ -169,12 +221,26 @@ func run() -> void:
 	print("SMOOTH %-6s %5.1f fps | median %.1f, 95%% %.1f, 99%% %.1f, worst %.0f ms | over 25 ms: %d, over 50: %d of %d | draw cpu %.1f gpu %.1f (95%% %.1f) | .NET stops %.0f ms | %dk triangles, %d draws, %s" % [where, 1000.0 * s.size() / total, s[s.size() / 2], s[int(s.size() * 0.95)], s[int(s.size() * 0.99)], s[-1],
 		s.filter(func(a: float) -> bool: return a > 25.0).size(), s.filter(func(a: float) -> bool: return a > 50.0).size(), s.size(), cpu[cpu.size() / 2], gpu[gpu.size() / 2], gpu[int(gpu.size() * 0.95)], float(gc.Gc()[3]) - gall,
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), root.size])
+	for l: String in steps_:
+		print(l)
+	print("STOPS %d: %s | .NET holds %.0f MB" % [_stops.size(), "; ".join(_stops), gc.Gc()[4]])
+	var held := [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT)]
+	var top := _hands.keys()
+	top.sort_custom(func(a: String, b: String) -> bool: return _hands[a] > _hands[b])
+	print("STOPS on the list: %d, at the start %d; from %s" % [mem.Tracked(), list0, ", ".join(top.slice(0, 9).map(func(k: String) -> String: return "%s %d" % [k, _hands[k]]))])
+	_big.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	print("STOPS %d frames made over 1 MB: " % _big.size(), "; ".join(_big.slice(0, 14).map(func(b: Array) -> String: return "%.0f MB at %s" % b)))
+	print("STOPS .NET made %.0f MB on the way" % ((gc.Allocated() - given0) / 1048576.0))
+	gen.population.Tidy()
+	await process_frame
+	await process_frame
+	print("STOPS waiting to be cleared away: %.0f MB of memory, %.0f MB on the card, %d resources, %d objects" % [held[0] - Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, held[1] - Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, held[2] - Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), held[3] - Performance.get_monitor(Performance.OBJECT_COUNT)])
 	print("PHASES a frame: ", ", ".join(_tot.keys().map(func(k: String) -> String: return "%s %.2f" % [k, _tot[k] / all.size()])), " | steps a frame %.2f" % (float(Engine.get_physics_frames() - tick0) / all.size()))
 	for k in range(-1, 10):
 		if _mir.has(k):
 			print("PHASES mirror %d: %d frames, %.1f ms, draw %.1f, worst draw %.1f" % [k, _mir[k][0], _mir[k][1] / _mir[k][0], _mir[k][2] / _mir[k][0], _mir[k][3]])
 	lines.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	for l: Array in lines.slice(0, 25):
+	for l: Array in lines.slice(0, 60 if ashore else 25):
 		print(l[1])
 	if who:
 		var keys := _sum.keys()
@@ -201,12 +267,16 @@ func _tick(physics: bool) -> void:
 		var s: Script = n.get_script()
 		if s == null or not n.has_method("_physics_process" if physics else "_process") or not n.can_process():
 			continue
+		var n0: int = mem.Tracked() if _count else 0
 		var t := Time.get_ticks_usec()
 		if physics:
 			n._physics_process(1.0 / 60.0)
 		else:
 			n._process(root.get_process_delta_time())
 		var d := Time.get_ticks_usec() - t
+		if _count:
+			var hk: String = s.resource_path.get_file() + (" physics" if physics else "")
+			_hands[hk] = int(_hands.get(hk, 0)) + mem.Tracked() - n0
 		if is_instance_valid(n):
 			if physics and n.is_physics_processing():
 				n.set_physics_process(false)
@@ -253,6 +323,9 @@ func _walk(n: Node) -> void:
 func _phase(name: String) -> void:
 	var t := Time.get_ticks_usec()
 	_ph[_in] = float(_ph.get(_in, 0.0)) + (t - _ph_t) / 1000.0
+	var c: int = gc.Cycles()
+	_work[_in] = float(_work.get(_in, 0.0)) + (c - _ph_c) / _per_ms
+	_ph_c = c
 	_ph_t = t
 	_in = name
 

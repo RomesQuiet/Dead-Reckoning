@@ -45,22 +45,30 @@ public partial class LedgerBridge : RefCounted
         return regions;
     }
 
-    public Array Step(Dictionary regions, double days, double minutes)
+    /// <summary>[[what changed in each region, in their order], [the migrations]] (src/bridge/Books.cs: bytes in, bytes out).</summary>
+    public byte[] Step(byte[] regions, double days, double minutes)
     {
-        var list = Read(regions);
+        var list = Books.Regions(regions);
         var moves = Sim.Ledger.Step(list, days, minutes);
+        var w = new Sim.PackedWriter(16384);
+        w.Array(2).Array(list.Count);
         foreach (var r in list)
-            Write(r, regions[r.Id].AsGodotDictionary());
-        var out_ = new Array();
+        {
+            w.Dict(r.Leaving.HasValue ? 7 : 6).Str("population").Int(r.Population).Str("food").Num(r.Food).Str("wealth").Num(r.Wealth)
+                .Str("mood").Num(r.Mood).Str("unrest").Bool(r.Unrest);
+            if (r.Leaving.HasValue) w.Str("leaving").Num(r.Leaving.Value);
+            Books.News(w, r);
+        }
+        w.Array(moves.Count);
         foreach (var m in moves)
-            out_.Add(new Dictionary { { "from", m.From }, { "to", m.To }, { "people", m.People } });
-        return out_;
+            w.Dict(3).Str("from").Str(m.From).Str("to").Str(m.To).Str("people").Int(m.People);
+        return w.Done();
     }
 
-    public double Stock(Dictionary r) => Sim.Ledger.Stock(ToRegion(r));
-    public double Price(Dictionary r) => Sim.Ledger.Price(ToRegion(r));
-    public double WageFactor(Dictionary r) => Sim.Ledger.WageFactor(ToRegion(r));
-    public string TalkLine(Dictionary r, double now) => Sim.Ledger.TalkLine(ToRegion(r), now);
+    public double Stock(byte[] r) => Sim.Ledger.Stock(Books.Region(r));
+    public double Price(byte[] r) => Sim.Ledger.Price(Books.Region(r));
+    public double WageFactor(byte[] r) => Sim.Ledger.WageFactor(Books.Region(r));
+    public string TalkLine(byte[] r, double now) => Sim.Ledger.TalkLine(Books.Region(r), now);
     public string RumorFromElsewhere(Dictionary regions, string here, double now, Dictionary delays)
     {
         var d = new System.Collections.Generic.Dictionary<string, double>();

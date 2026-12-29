@@ -20,7 +20,12 @@ static func set_spec(goods: Dictionary) -> void:
 ## amount, depart, arrive, fx, fz, tx, tz, robbed}], updated in place (arrivals delivered or reported lost, new ones
 ## added); ports: {region id: [x, z, radius]}. Without them a shipment arrives at once (tests).
 static func step(regions: Dictionary, shares: Dictionary, days: float, minutes: float, transit: Array = [], ports: Dictionary = {}) -> Array:
-	return _bridge().Step(regions, shares, days, minutes, transit, ports)  # (GDScript can't use C#'s default arguments: always all six)
+	var all := regions.values()
+	var out: Array = bytes_to_var(_bridge().Step(var_to_bytes([all, shares, transit, ports]), days, minutes))
+	for i in all.size():
+		all[i].merge(out[0][i], true)
+	transit.assign(out[1])
+	return out[2]
 
 
 ## Where a ship at sea is now: Vector2(x, z) along its route.
@@ -31,7 +36,7 @@ static func where(ship: Dictionary, minutes: float) -> Vector2:
 
 ## A unit of `good` on this island now.
 static func price(region: Dictionary, good: String) -> float:
-	return _bridge().Price(region, good)
+	return _bridge().Price(var_to_bytes(region), good)
 
 
 ## Takes (or with a negative amount, puts back) units of a good from an island's stock: a run on the market.

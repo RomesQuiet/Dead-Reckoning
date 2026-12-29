@@ -29,45 +29,64 @@ public partial class FactionsBridge : RefCounted
         return new Dictionary { { "factions", factions } };
     }
 
-    public Array Step(Dictionary state, Dictionary regions, double days, double minutes, RandomNumberGenerator rng, Dictionary fconfig)
+    /// <summary>[dice, [strength, wealth of each faction], [what changed in each region], [events]] (Books.cs). The rules' numbers (data/factions.json)
+    /// come with Rules() once.</summary>
+    public byte[] Step(byte[] rawFactions, byte[] regions, double days, double minutes, ulong rngState)
     {
-        var raw = state["factions"].AsGodotDictionary();
-        var factions = ReadFactions(raw);
-        var regs = ReadRegions(regions);
-        var dice = Sim.GodotRng.FromState(rng.State);
-        var events = Sim.Factions.Step(factions.Values.ToList(), regs, days, minutes, dice, Config(fconfig));
-        rng.State = dice.State;
-        foreach (var f in factions.Values)
-        {
-            var d = raw[f.Id].AsGodotDictionary();
-            d["strength"] = f.Strength;
-            d["wealth"] = f.Wealth;
-        }
+        var factions = Packed(rawFactions);
+        var regs = Books.Regions(regions);
+        var dice = Sim.GodotRng.FromState(rngState);
+        var events = Sim.Factions.Step(factions, regs, days, minutes, dice, _rules);
+        var w = new Sim.PackedWriter(16384);
+        w.Array(4).Int((long)dice.State).Array(factions.Count);
+        foreach (var f in factions)
+            w.Dict(2).Str("strength").Num(f.Strength).Str("wealth").Num(f.Wealth);
+        w.Array(regs.Count);
         foreach (var r in regs)
         {
-            var d = regions[r.Id].AsGodotDictionary();
-            d["food"] = r.Food;
-            d["wealth"] = r.Wealth;
-            d["mood"] = r.Mood;
-            d["control"] = r.Control;
-            if (r.RebelSupport.HasValue)
-                d["rebel_support"] = r.RebelSupport.Value;
-            if (r.Market != null)
-                d["market"] = MarketBridge.ToDict(r.Market);  // raids carry off goods
-            var news = new Array();
-            foreach (var n in r.News)
-                news.Add(new Dictionary { { "minutes", n.Minutes }, { "kind", n.Kind }, { "text", n.Text } });
-            d["news"] = news;
+            w.Dict(5 + (r.RebelSupport.HasValue ? 1 : 0) + (r.Market != null ? 1 : 0)).Str("food").Num(r.Food).Str("wealth").Num(r.Wealth)
+                .Str("mood").Num(r.Mood).Str("control").Str(r.Control);
+            if (r.RebelSupport.HasValue) w.Str("rebel_support").Num(r.RebelSupport.Value);
+            if (r.Market != null) Books.Numbers(w.Str("market"), r.Market);  // raids carry off goods
+            Books.News(w, r);
         }
-        var out_ = new Array();
+        w.Array(events.Count);
         foreach (var e in events)
         {
-            var d = new Dictionary();
+            w.Dict(e.Count);
             foreach (var kv in e)
-                d[kv.Key] = kv.Value is bool b ? (Variant)b : (Variant)kv.Value.ToString();
-            out_.Add(d);
+                if (kv.Value is bool b) w.Str(kv.Key).Bool(b); else w.Str(kv.Key).Str(kv.Value.ToString());
         }
-        return out_;
+        return w.Done();
+    }
+
+    Sim.FactionConfig _rules;
+    public void Rules(Dictionary fconfig) => _rules = Config(fconfig);
+
+    static List<Sim.Faction> Packed(byte[] raw)
+    {
+        var p = new Sim.PackedReader(raw);
+        var list = new List<Sim.Faction>();
+        for (int n = p.Array(); n > 0; n--)
+        {
+            var f = new Sim.Faction();
+            for (int m = p.Dict(); m > 0; m--)
+                switch (p.Str())
+                {
+                    case "id": f.Id = p.Str(); break;
+                    case "kind": f.Kind = p.Str(); break;
+                    case "name": f.Name = p.Str(); break;
+                    case "color": f.Color = p.Str(); break;
+                    case "leader": f.Leader = p.Str(); break;
+                    case "strength": f.Strength = p.Num(); break;
+                    case "wealth": f.Wealth = p.Num(); break;
+                    case "home": f.Home = p.Str(); break;
+                    case "relations": for (int k = p.Dict(); k > 0; k--) { var other = p.Str(); f.SetRelation(other, p.Num()); } break;
+                    default: p.Skip(); break;
+                }
+            list.Add(f);
+        }
+        return list;
     }
 
     /// <summary>Factions in their stored order (the rules' tie-breaks depend on it).</summary>

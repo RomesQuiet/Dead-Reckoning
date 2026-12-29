@@ -138,13 +138,13 @@ public partial class PopulationBridge : RefCounted
     }
 
     /// <summary>Starts a background tick for everyone without a body. False if one is still running.</summary>
-    public bool Tick(double minutes, double hours, ulong rngState, Dictionary regionsByName)
+    public bool Tick(double minutes, double hours, ulong rngState, byte[] books)
     {
         if (_pop.Busy)
             return false;
         var regions = new System.Collections.Generic.Dictionary<string, Sim.Region>();
-        foreach (var k in regionsByName.Keys)
-            regions[k.AsString()] = LedgerBridge.ToRegion(regionsByName[k].AsGodotDictionary());
+        foreach (var r in Books.Regions(books))
+            regions[r.Name] = r;
         return _pop.StartStep(minutes, hours, Sim.GodotRng.FromState(rngState), regions);
     }
 
@@ -156,11 +156,25 @@ public partial class PopulationBridge : RefCounted
     public void Tidy()
     {
         _pop.Finish();
+        MemoryBridge.Grow();
         System.GC.Collect(2, System.GCCollectionMode.Forced, true, true);
         System.GC.WaitForPendingFinalizers();
         System.GC.Collect(2, System.GCCollectionMode.Forced, true, false);
         // (from here on it clears up beside the game wherever it can. Said here: the project's own settings don't reach .NET when the game runs from its folder)
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+    }
+
+    /// <summary>Shares() as bytes (Books.cs).</summary>
+    public byte[] SharesPacked()
+    {
+        var w = new Sim.PackedWriter();
+        w.Dict(_pop.Shares.Count);
+        foreach (var kv in _pop.Shares)
+        {
+            w.Str(kv.Key).Dict(kv.Value.Count);
+            foreach (var j in kv.Value) w.Str(j.Key).Num(j.Value);
+        }
+        return w.Done();
     }
 
     /// <summary>{island: {job: share}}: the job mix after the last tick (the markets make goods from it).</summary>
