@@ -9,6 +9,7 @@ uniform sampler2DArray albedo_tex : source_color, repeat_enable, filter_linear_m
 uniform sampler2DArray nrao_tex : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
 global uniform float wetness;
 const float MOSS = 8.0;
+#include "res://src/view/climate.gdshaderinc"
 #include "res://src/view/surf.gdshaderinc"
 #include "res://src/view/clouds.gdshaderinc"
 
@@ -81,6 +82,9 @@ void fragment() {
 	// earth at the foot, darker cracks
 	alb = mix(alb, alb * vec3(0.55, 0.48, 0.4), (1.0 - smoothstep(0.0, 0.35, foot)) * 0.7);
 	alb *= mix(0.45, 1.0, COLOR.r);
+	float lying = climate.x * smoothstep(0.45, 0.7, n.y + (patchy - 0.5) * 0.3) * smoothstep(1.6, 3.0, wpos.y);
+	alb = mix(alb, vec3(0.74, 0.77, 0.82), lying);
+	rough = mix(rough, 0.6, lying);
 	float wet = clamp(wetness * 0.8 + (1.0 - smoothstep(-0.6, -0.3, wpos.y)), 0.0, 1.0);  // rain, and below the sea
 	if (wpos.y < 2.8 && wpos.y > -0.6) {  // the surf washes over the foot of a rock and runs off it
 		Surf s = surf_at(wpos + vec3(0.0, -0.25, 0.0), TIME);

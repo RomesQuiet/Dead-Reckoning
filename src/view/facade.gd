@@ -71,6 +71,13 @@ static func style_of(p: Dictionary) -> String:
 	return f.style
 
 
+## Does the ground floor sell something (its front is taken)?
+static func is_shop(p: Dictionary) -> bool:
+	var f := new()
+	f._grammar(p)
+	return f.shop or f.arcade
+
+
 ## The house's own choices, from its name (the same name always builds the same house).
 func _grammar(p: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()

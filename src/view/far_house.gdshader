@@ -5,6 +5,7 @@ render_mode depth_draw_opaque;
 // The look of prop.gdshader without what you can't see out there (relief, streaks up close).
 
 global uniform float wetness;
+#include "res://src/view/climate.gdshaderinc"
 #include "res://src/view/clouds.gdshaderinc"
 uniform sampler2DArray albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float lit = 0.0;  // the windows at night (sky.gd)
@@ -12,6 +13,7 @@ uniform float lit = 0.0;  // the windows at night (sky.gd)
 varying flat vec4 made;
 varying vec3 wp;
 varying vec3 wn;
+varying float foot;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -29,6 +31,7 @@ void vertex() {
 	mat3 turn = mat3(MODEL_MATRIX);
 	wp = turn * VERTEX + vec3(mod(MODEL_MATRIX[3].x, 512.0), MODEL_MATRIX[3].y, mod(MODEL_MATRIX[3].z, 512.0));
 	wn = normalize(turn * NORMAL);
+	foot = VERTEX.y;
 	VERTEX = VERTEX * 1.0;  // (says that this shader places its own points: the depth pass then uses it too. With the engine's shared one the two
 	// differed by a hair on the Low preset, and whole walls lost against themselves: black, torn houses, 2026-12-27)
 }
@@ -50,6 +53,10 @@ void fragment() {
 	c *= 0.86 + 0.26 * macro;
 	float up = wn.y * 0.5 + 0.5;
 	c *= mix(0.8, 1.0, up);
+	if (made.x > -1.5) {
+		float roofed = step(0.25, wn.y) * (1.0 - step(0.97, wn.y));
+		c = weathered(c, wn, foot, macro, vnoise(wp.xz * 2.7 + wp.y * 1.9), roofed, 0.0, rough);
+	}
 	float wet = wetness * (0.55 + 0.45 * smoothstep(0.2, 1.0, wn.y));
 	ALBEDO = mix(c, c * vec3(0.58, 0.62, 0.68), wet * 0.7) * sunned;
 	METALLIC = made.z;

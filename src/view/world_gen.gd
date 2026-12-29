@@ -177,6 +177,9 @@ func build_seed(seed: int) -> void:
 	_loading("Raising the mountains and digging the rivers", 0.25)
 	TerrainCache.open(seed, WorldGen.BUILDER, world.islands)  # ground worked out before is not worked out again
 	preload("res://src/view/building_cache.gd").open(seed, WorldGen.BUILDER, world.islands)  # houses worked out before (facade.gd): from memory or disk
+	const Growth := preload("res://src/view/house_growth.gd")
+	Growth.lands = world.islands.map(func(i: Dictionary) -> Array: return [Vector2(i.pos[0], i.pos[1]), float(i.radius), TerrainView.kind_of(i)])
+	Growth.warm_houses()
 	terrain = TerrainView.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
@@ -1130,6 +1133,34 @@ func _sync_ships(p: Vector3) -> void:
 			add_child(s)
 
 
+## What the weather of each kind of land does to houses and stones (climate.gdshaderinc): [snow, moss, dust].
+const CLIMATES := {"tropical": [0.0, 0.45, 0.15], "temperate": [0.0, 0.45, 0.1], "autumn": [0.0, 0.5, 0.1], "snowy": [1.0, 0.2, 0.0], "desert": [0.0, 0.0, 0.9], "volcanic": [0.0, 0.15, 0.8],
+	"swamp": [0.0, 1.0, 0.2], "savanna": [0.0, 0.0, 0.7], "highland": [0.0, 0.65, 0.05], "blossom": [0.0, 0.4, 0.1], "badlands": [0.0, 0.0, 1.0], "jungle": [0.0, 1.0, 0.0]}
+var _climate_wait := 0.0
+
+
+func _tell_climate(at: Vector2, delta: float) -> void:
+	_climate_wait -= delta / maxf(Engine.time_scale, 1.0)
+	if _climate_wait > 0.0:
+		return
+	_climate_wait = 0.4
+	var best := INF
+	var isl := {}
+	for i: Dictionary in world.get("islands", []):
+		var d := at.distance_to(Vector2(i.pos[0], i.pos[1])) - float(i.radius)
+		if d < best:
+			best = d
+			isl = i
+	if isl.is_empty():
+		return
+	var w: Array = CLIMATES.get(TerrainView.kind_of(isl), [0.0, 0.3, 0.1])
+	var me := get_tree().get_first_node_in_group("player")
+	RenderingServer.global_shader_parameter_set("climate", Vector4(w[0], w[1], w[2], 0.0 if me and me.indoors else 1.0))
+	var c: Dictionary = _config.biomes.get(isl.get("biome", ""), {}).get("colors", {})
+	var soil := Color(str(c.get("wet", "#8a7658"))).lerp(Color(str(c.get("sand", "#a08a66"))), 0.35).srgb_to_linear() if isl.get("biome", "") != "badlands" else Color("#96604a").srgb_to_linear()
+	RenderingServer.global_shader_parameter_set("climate_soil", Vector4(soil.r, soil.g, soil.b, 1.0))
+
+
 ## The ships at sea from a save (checked: a file players can edit).
 func load_shipments(data: Variant) -> void:
 	shipments = []
@@ -2075,6 +2106,7 @@ func _sea(p: Vector3, delta: float) -> void:
 	# surf on the beaches (surf.gdshaderinc): there is always some, more in a wind, a lot in a storm
 	RenderingServer.global_shader_parameter_set("surf", clampf(0.35 + 0.55 * World.mean_wind.length() + World.storm * 1.2, 0.2, 2.0))
 	Cloth.blow(World.wind, delta, p)
+	_tell_climate(Vector2(p.x, p.z), delta)
 	var water := get_parent().get_node_or_null("Water") as MeshInstance3D
 	if water:
 		var mat := water.get_surface_override_material(0) as ShaderMaterial

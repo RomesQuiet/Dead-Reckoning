@@ -2,7 +2,7 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://clhw6d3eo8cvj"
+uid="uid://q1orv13gldmu"
 path.bptc="res://.godot/imported/ground_albedo.webp-c5ea2975e61ca402cfb59cb7af94a9c8.bptc.ctexarray"
 metadata={
 "imported_formats": ["s3tc_bptc"],
@@ -25,5 +25,5 @@ compress/hdr_compression=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-slices/horizontal=1
-slices/vertical=12
+slices/horizontal=4
+slices/vertical=8

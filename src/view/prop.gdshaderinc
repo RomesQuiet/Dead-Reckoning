@@ -2,9 +2,11 @@
 // house in one piece, 2026-12-28). Change it here and both change.
 
 global uniform float wetness;
+#include "res://src/view/climate.gdshaderinc"
 
 varying vec3 wp;  // where in the world, for slow patches and streaks (it starts again every 512 m: small numbers stay exact)
 varying vec3 rp;  // the same turn, measured from the piece's own middle (from the middle of the sea it goes in 8 mm steps far out)
+varying float foot;  // metres above the ground its house stands on
 varying vec3 own;  // ... and in the piece's own axes: boards run along a house, not along the compass
 varying vec3 wn;
 varying flat vec3 fn;  // the face's direction, where the mesh gives it exactly
@@ -29,10 +31,12 @@ void vertex() {
 	uv_unit = kinds[k + 2].xy;
 	tint = vec4(mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045))), 1.0);
 	vec3 at = VERTEX - CUSTOM0.xyz;
+	foot = VERTEX.y;
 	vec3 middle = (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
 	VERTEX = VERTEX * 1.0;  // (its own points in the depth pass too: see far_house.gdshader)
 #else
 	vec3 at = VERTEX;
+	foot = VERTEX.y * length(turn[1]);
 	vec3 middle = MODEL_MATRIX[3].xyz;
 #endif
 	rp = turn * at;
@@ -118,6 +122,10 @@ void fragment() {
 	float up = n.y * 0.5 + 0.5;
 	c *= mix(0.8, 1.0, up);
 	c = mix(c, c * vec3(1.06, 1.03, 0.96), smoothstep(0.7, 1.0, n.y) * 0.4);  // sun-bleached tops
+	if (gloss < 0.5 && layer != 17.0) {  // (not the floors in the rooms; and snow lies on roofs and on what is stone: wood may be a stair indoors)
+		float open = step(2.5, layer) * step(layer, 3.5) + step(12.5, layer) * step(layer, 15.5) + step(19.5, layer) * step(layer, 22.5);
+		c = weathered(c, n, foot, macro, vnoise(wp.xz * 2.7 + wp.y * 1.9), roofing > 0.5 ? 1.0 : 0.0, open, rough);
+	}
 	float wet = wetness * (0.55 + 0.45 * smoothstep(0.2, 1.0, n.y));
 	c = mix(c, c * vec3(0.58, 0.62, 0.68), wet * 0.7);
 	ALBEDO = c;

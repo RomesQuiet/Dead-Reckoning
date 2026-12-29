@@ -39,12 +39,16 @@ non-commercial use", nothing AI-generated of unknown origin, nothing that looks 
 ## The islands' cultures
 | Culture | Walls | Roofs |
 |---|---|---|
-| Harbour folk | limewash, brick, some rubble | clay tiles, slate, shingles |
-| Whitewashed coast | white limewash, old and peeling | flat, faded blue trim, clay |
-| Thatch villages | limewash over daub, boards | thatch a foot thick |
-| Northern timber | weatherboards, rubble | wooden shingles, slate |
-| Adobe towns | earth plaster | clay |
-| Blackstone folk | dark rubble, dressed blocks | dark red clay, slate |
+| Harbour folk | limewash in earth colours, red and yellow brick, plaster falling off brick, some rubble, painted boards | clay tiles, mossy pantiles, slate, shingles |
+| Whitewashed coast | white and pale blue limewash, coral slabs, warm blocks | flat with a balustrade, a dome, a curved front or a vine terrace; low clay roofs |
+| Thatch villages | limewash over daub, painted planks, earth plaster | thatch a foot thick |
+| Northern timber | boards in red, ochre and grey-blue, tarred or silver-grey boards, layered stone | wooden shingles, slate, turf; crossed bargeboards |
+| Adobe towns | earth plaster in reds and ochres, warm blocks | flat with stepped corners; some clay |
+| Blackstone folk | dark rubble, layered stone, dressed blocks, old brick | slate, dark red and mossy clay |
+
+## The kinds of land (what lies underfoot, what the weather does)
+Every kind has its own ground photos (`terrain.gdshader` LAND), small things (`litter_maker.gd` HERE), climbers and weeds
+(`house_growth.gd` GROWS) and weather on walls and roofs (`world_gen.CLIMATES`: snow, moss, dust). A new kind of land needs a row in each.
 
 ## Movement
 - Feet match the ground; nobody slides. A start, a stop and a turn take a moment.

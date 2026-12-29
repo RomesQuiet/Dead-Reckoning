@@ -28,13 +28,36 @@ const int MOSS = 8;
 const int MUD = 9;
 const int DARK = 10;
 const int PAVING = 11;
+const int SNOW = 12;
+// Those are parts to play (sand, turf, bare patches...). Which PHOTO plays them depends on the island (2026-12-29, developer: "way more
+// environmental diversity"): one row for each kind of land, in the order of terrain_view.LANDS. It costs nothing: still one photo a part.
+const int LAND[156] = int[156](
+//	sand gras mead bare grvl rock clif stra moss mud  dark pave
+	0,   1,   2,   3,   4,   5,   6,   7,   8,   9,   10,  11,   // (none)
+	15,  1,   2,   17,  4,   5,   6,   7,   8,   9,   10,  11,   // tropical: rippled sand, leaves on the ground
+	0,   1,   2,   3,   27,  5,   6,   7,   8,   9,   10,  11,   // temperate
+	0,   1,   25,  16,  27,  5,   6,   7,   8,   16,  10,  11,   // autumn: fallen leaves
+	27,  1,   25,  18,  27,  5,   6,   7,   8,   9,   10,  11,   // snowy: shingle, needles
+	0,   14,  14,  24,  4,   23,  23,  7,   5,   24,  10,  11,   // desert: gravelly sand, cracked clay, sandstone
+	28,  28,  28,  25,  28,  10,  10,  10,  8,   28,  10,  11,   // volcanic: cinders
+	26,  1,   17,  26,  26,  5,   6,   7,   8,   26,  10,  11,   // swamp: peat
+	14,  25,  25,  13,  4,   23,  6,   7,   5,   13,  10,  11,   // savanna: dry grass, red earth
+	27,  1,   25,  25,  27,  8,   6,   6,   8,   26,  10,  11,   // highland: heath, shingle
+	0,   1,   2,   19,  4,   5,   6,   7,   8,   9,   10,  11,   // blossom: petals
+	13,  13,  14,  24,  4,   23,  7,   7,   23,  13,  10,  11,   // badlands: red earth, cracked clay, layered cliffs
+	0,   1,   17,  17,  26,  8,   6,   7,   8,   17,  10,  11);  // jungle: leaves and roots
+const int PAVED[8] = int[8](11, 11, 21, 20, 22, 20, 22, 11);  // by who built the town: none, harbour, whitewash, thatch, northern, adobe, blackstone
 // metres one texture covers (ground sets are ~2 m photos; rock faces look right much bigger). Every one goes a whole number
 // of times into 64 m, the size of a ground chunk: so a chunk can count from its own corner. Counting from the middle of
 // the sea went in 8 mm steps out at the far islands, and the ground there looked woven.
-const float SPAN[12] = float[12](64.0 / 21.0, 64.0 / 28.0, 64.0 / 22.0, 64.0 / 25.0, 64.0 / 24.0, 64.0 / 13.0, 8.0, 64.0 / 6.0, 64.0 / 21.0, 64.0 / 24.0, 64.0 / 13.0, 64.0 / 26.0);
+const float SPAN[29] = float[29](64.0 / 21.0, 64.0 / 28.0, 64.0 / 22.0, 64.0 / 25.0, 64.0 / 24.0, 64.0 / 13.0, 8.0, 64.0 / 6.0, 64.0 / 21.0, 64.0 / 24.0, 64.0 / 13.0, 64.0 / 26.0,
+	4.0, 64.0 / 22.0, 64.0 / 24.0, 8.0, 64.0 / 30.0, 64.0 / 27.0, 64.0 / 30.0, 64.0 / 26.0, 64.0 / 24.0, 64.0 / 22.0, 64.0 / 25.0, 64.0 / 9.0, 4.0, 64.0 / 24.0, 64.0 / 18.0, 64.0 / 34.0, 64.0 / 30.0);
 
 // how bright each one lies next to the others (one place to tune it, instead of baking the pictures again)
-const float LIFT[12] = float[12](1.0, 0.40, 0.40, 1.15, 0.72, 0.95, 0.90, 1.1, 0.75, 1.0, 1.0, 0.95);  // (a green field reflects about a tenth of the light, dry soil a sixth, sand a quarter)
+const float LIFT[29] = float[29](1.0, 0.40, 0.40, 1.15, 0.72, 0.95, 0.90, 1.1, 0.75, 1.0, 1.0, 0.95,
+	1.0, 0.75, 0.80, 0.95, 0.80, 0.85, 0.85, 0.60, 0.85, 0.75, 0.58, 0.80, 0.75, 0.42, 0.90, 0.80, 0.9);  // (a green field reflects about a tenth of the light, dry soil a sixth, sand a quarter)
+// how much each photo lets the island's colour take it over (1 = turf, 0 = keeps its own)
+const float TAKES[29] = float[29](0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  0.0, 0.30, 0.45, 0.0, 0.10, 0.25, 0.10, 0.12, 0.0, 0.0, 0.0, 0.0, 0.30, 1.0, 0.0, 0.0, 0.1);
 const float SOIL_TINT = 0.6;  // how much the biome's colour takes over the grassland photos (grass.gdshader works with the same number)
 const float BLADE = 1.12;     // how much brighter a field of blades is than its soil: far off, where no blades are drawn, the ground takes it over
 
@@ -49,6 +72,8 @@ vec3 vcol(vec3 c) {
 varying vec3 wpos;
 varying vec2 lpos;  // the same place, counted from the corner of its 64 m square
 varying vec3 wnor;
+varying flat int land;   // which row of LAND (terrain_view: UV2.y)
+varying flat int folk;   // who built the towns here (PAVED)
 varying float broad_ny;  // (2026-12-16) how level the ground is over ±8 m (terrain_view._grid_arrays UV2.x; 0 = not given)
 
 void vertex() {
@@ -56,6 +81,9 @@ void vertex() {
 	lpos = VERTEX.xz + mod(MODEL_MATRIX[3].xz, 64.0);
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	broad_ny = UV2.x;
+	int kind = int(UV2.y + 0.5);
+	land = clamp(kind % 16, 0, 12);
+	folk = clamp(kind / 16, 0, 7);
 }
 
 struct Mat {
@@ -164,8 +192,8 @@ void fragment() {
 	float steep = 1.0 - smoothstep(0.62, 0.86, ny + (fine - 0.5) * 0.14);
 	float sheer = 1.0 - smoothstep(0.3, 0.55, ny + (mid - 0.5) * 0.2);
 
-	float w[12];
-	for (int i = 0; i < 12; i++) { w[i] = 0.0; }
+	float w[13];
+	for (int i = 0; i < 13; i++) { w[i] = 0.0; }
 	w[SAND] = ws * (1.0 - steep);
 	float g = wg * (1.0 - steep);
 	float earth = smoothstep(0.60, 0.80, patch + (fine - 0.5) * 0.42);  // (grass_view._earth: the same)
@@ -185,6 +213,14 @@ void fragment() {
 	w[DARK] = rocky * volcanic;
 	w[MOSS] = rocky * lush * smoothstep(0.55, 0.8, n.y) * smoothstep(0.5, 0.7, fine + patch * 0.3) * 0.8;
 	w[MUD] = g * smoothstep(0.7, 0.85, patch) * smoothstep(0.6, 0.8, wide) * 0.6;
+	// snow lies about on the low ground of a snowy island: drifts, thin at their edges (grass_view._snowed: the same)
+	float lies = 0.0;
+	if (land == 4 && wpos.y > 1.6) {
+		lies = smoothstep(0.44, 0.56, texture(noise_tex, wpos.xz * 0.023 + vec2(0.61, 0.23)).r * 0.72 + fine * 0.28) * smoothstep(0.55, 0.8, ny) * smoothstep(1.6, 3.0, wpos.y + (fine - 0.5) * 2.0);
+	}
+	lies = max(lies, snow);
+	for (int i = 0; i < 12; i++) { w[i] *= 1.0 - lies * 0.92; }
+	w[SNOW] = lies * 1.1;
 	// streets: worn earth with patches of cobbles
 	float road = 0.0;
 	if (UV.y < 3.5) {
@@ -195,7 +231,7 @@ void fragment() {
 		float laid = mix(0.30, 0.56, smoothstep(0.35, 0.65, wide));
 		float cobble = smoothstep(laid - 0.07, laid + 0.07, texture(noise_tex, wpos.xz * 0.037 + vec2(0.7, 0.2)).r + (fine - 0.5) * 0.22);
 		cobble *= 1.0 - smoothstep(-0.9, 0.1, UV.y + jit * 0.8);  // earth along the edges
-		for (int i = 0; i < 12; i++) { w[i] *= 1.0 - max(road, worn); }
+		for (int i = 0; i < 13; i++) { w[i] *= 1.0 - max(road, worn) * (i == SNOW ? 0.8 : 1.0); }
 		w[MUD] += worn + road * (1.0 - cobble) * 0.75;
 		w[GRAVEL] += road * (1.0 - cobble) * 0.35 * smoothstep(0.35, 0.65, mid);
 		w[PAVING] += road * cobble * 1.05;
@@ -205,12 +241,14 @@ void fragment() {
 	float detail = 1.0 - smoothstep(35.0, 150.0, dist);  // relief only where it can be seen (beyond: colour only, much cheaper)
 	float far_mix = smoothstep(25.0, 140.0, dist);        // far off, a 4x larger copy hides the repeat
 	float best = 0.0;
-	float hgt[12];
-	for (int i = 0; i < 12; i++) {
+	float hgt[13];
+	int pic[13];
+	for (int i = 0; i < 13; i++) {
 		hgt[i] = 0.0;
+		pic[i] = i == SNOW ? 12 : (i == PAVING ? PAVED[folk] : LAND[land * 12 + i]);
 		if (w[i] > 0.02) {
-			float s = 1.0 / SPAN[i];
-			hgt[i] = texture(albedo_tex, vec3(lpos * s, float(i))).a;
+			float s = 1.0 / SPAN[pic[i]];
+			hgt[i] = texture(albedo_tex, vec3(lpos * s, float(pic[i]))).a;
 			best = max(best, w[i] + hgt[i] * 0.6);
 		}
 	}
@@ -223,22 +261,22 @@ void fragment() {
 	float total = 0.0;
 	float soil = 0.0;  // how much of this spot is grassland (sand and stone beside it keep their own colours)
 	float beach = 0.0;
-	for (int i = 0; i < 12; i++) {
+	for (int i = 0; i < 13; i++) {
 		if (w[i] <= 0.02) continue;
 		float k = max(w[i] + hgt[i] * 0.6 - best + soft, 0.0);
 		if (k <= 0.0) continue;
-		Mat m = sample_layer(i, vec3(lpos.x, wpos.y, lpos.y), n, detail);
+		Mat m = sample_layer(pic[i], vec3(lpos.x, wpos.y, lpos.y), n, detail);
 		if (far_mix > 0.01) {
-			vec3 fa = texture(albedo_tex, vec3((wpos.xz * 0.25 + vec2(13.1, 7.7)) / SPAN[i], float(i))).rgb;  // (one look-up: only the colour, from above)
+			vec3 fa = texture(albedo_tex, vec3((wpos.xz * 0.25 + vec2(13.1, 7.7)) / SPAN[pic[i]], float(pic[i]))).rgb;  // (one look-up: only the colour, from above)
 			m.alb.rgb = mix(m.alb.rgb, fa, far_mix * 0.8);  // far off the larger copy takes over (the fine weave read as cloth)
 		}
-		alb += m.alb.rgb * LIFT[i] * k;
+		alb += m.alb.rgb * LIFT[pic[i]] * k;
 		nor += m.nrao.xyz * k;
 		rough += m.rough * k;
 		ao += m.ao * k;
 		total += k;
-		if (i == GRASS || i == MEADOW || i == FOREST) soil += k;
-		if (i == SAND) beach += k;
+		if (i == GRASS || i == MEADOW || i == FOREST) soil += k * TAKES[pic[i]];
+		if (i == SAND && pic[i] != 27) beach += k;
 	}
 	alb /= max(total, 1e-4);
 	field = soil / max(total, 1e-4) * (1.0 - road);
@@ -248,13 +286,13 @@ void fragment() {
 
 	// --- the biome's hue on top of the photo (dry savanna grass, red badlands rock), brightness kept from the photo
 	// (bare rock low down takes little of the colour given there: that is the grass's, and it drew a green line across cliffs)
-	float tint = mix(mix(mix(0.07, 0.3, wr), 0.42, beach / max(total, 1e-4)), SOIL_TINT, field) * (1.0 - road);
+	float tint = mix(mix(mix(0.07, 0.3, wr), 0.42, beach / max(total, 1e-4)), SOIL_TINT, field) * (1.0 - road) * (1.0 - min(w[SNOW], 1.0));
 	alb *= mix(1.0, clamp(blum * 3.6, 0.5, 2.2), field);  // dry lands are paler than green ones
 	vec3 hue = biome / max(lum(biome), 0.02) * lum(alb);
 	hue.b = min(hue.b, max(hue.r, hue.g));  // (2026-12-16) ground is never bluer than it is red or green: dividing a cool biome colour by its brightness made navy rock
 	alb = mix(alb, hue, tint);
-	alb = mix(alb, vec3(0.92, 0.94, 0.98) * (0.8 + 0.12 * fine + 0.1 * mid) * mix(0.9, 1.05, smoothstep(0.75, 0.95, n.y)), snow);  // drifts: darker where it lies thin
-	rough = mix(rough, 0.55, snow);
+	alb = mix(alb, vec3(0.92, 0.94, 0.98) * (0.8 + 0.12 * fine + 0.1 * mid) * mix(0.9, 1.05, smoothstep(0.75, 0.95, n.y)), max(snow, w[SNOW] * 0.55));  // drifts: darker where it lies thin
+	rough = mix(rough, 0.55, max(snow, w[SNOW] * 0.8));
 	alb *= (0.86 + 0.28 * wide) * (0.93 + 0.14 * fine);
 	alb *= mix(1.0, BLADE, field * (1.0 - earth) * smoothstep(30.0, 110.0, dist));
 	// steep faces: rain-streaked, darker down the gullies (vertical streaks), lighter on the ribs

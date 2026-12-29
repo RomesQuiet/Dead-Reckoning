@@ -10,7 +10,7 @@ const Terrain := preload("res://src/sim/terrain.gd")
 const Flora := preload("res://src/sim/flora.gd")
 const FloraView := preload("res://src/view/flora_view.gd")
 const Cache := preload("res://src/view/terrain_cache.gd")
-const DEFAULT_BIOME := {"colors": {"wet": "#b8a36f", "sand": "#d9c48f", "low": "#4e9e3a", "high": "#3f7f31", "patch": "#4e9e3a", "rock": "#8a8a80", "top": "#8a8a80"},
+const DEFAULT_BIOME := {"colors": {"wet": "#a39470", "sand": "#cbb98f", "low": "#6e8450", "high": "#586f40", "patch": "#848f58", "rock": "#8a8a80", "top": "#8a8a80"},
 	"rock_above": 0.55, "top_above": 2.0, "density": 0, "flora": {}}
 const CHUNK := 64.0
 const STEP := 0.8  ## metres between chunk vertices (2 until 2026-12-10, 4/3, then 1 on 2026-12-12: developer: "more triangles")
@@ -1283,6 +1283,23 @@ func _mesh_from(arrays: Array) -> ArrayMesh:
 
 
 ## _grid_mesh's vertices, normals, colours as plain arrays: pure CPU work, safe on a worker thread.
+## The rows of terrain.gdshader LAND and the towns of PAVED, in their order.
+const LANDS := ["", "tropical", "temperate", "autumn", "snowy", "desert", "volcanic", "swamp", "savanna", "highland", "blossom", "badlands", "jungle"]
+const FOLK := ["", "harbour", "whitewash", "thatch", "northern", "adobe", "blackstone"]
+
+
+## The kind of land an island is (the start island has none written down: green and mild).
+static func kind_of(isl: Dictionary) -> String:
+	return str(isl.biome) if str(isl.get("biome", "")) != "" else "temperate"
+
+
+func land_of(island: int) -> int:
+	if island < 0 or island >= terrain.islands.size():
+		return 0
+	var isl: Dictionary = terrain.islands[island]
+	return maxi(LANDS.find(kind_of(isl)), 0) + 16 * maxi(FOLK.find(str(isl.get("culture", "harbour"))), 0)
+
+
 func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float, island: int, origin: Vector2) -> Array:
 	# Each grid point is ONE vertex shared by its quads (an index list says which three make each triangle): six times
 	# fewer vertices for the graphics card and for this code than one per triangle corner, same picture (2026-12-12).
@@ -1296,6 +1313,7 @@ func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float,
 	var norms := PackedVector3Array()
 	var broad := PackedVector2Array()  ## (2026-12-16) UV2.x = how level the ground is over ±8 m (as the far tiles see it): rock or grass is picked from it far off, so near and far ground agree
 	broad.resize(m * m)
+	var kind := float(land_of(island))  ## UV2.y = which photos this land wears, and who paved its streets (terrain.gdshader LAND, PAVED)
 	var k := maxi(1, roundi(8.0 / step))
 	verts.resize(m * m)
 	cols.resize(m * m)
@@ -1335,7 +1353,7 @@ func _grid_arrays(heights: PackedFloat32Array, n: int, step: float, sink: float,
 			var x1 := mini(ix + k, n)
 			var z0 := maxi(iz - k, 0)
 			var z1 := mini(iz + k, n)
-			broad[i] = Vector2(Vector3(-(heights[iz * m + x1] - heights[iz * m + x0]) / maxf((x1 - x0) * step, 0.01), 1.0, -(heights[z1 * m + ix] - heights[z0 * m + ix]) / maxf((z1 - z0) * step, 0.01)).normalized().y, 0.0)
+			broad[i] = Vector2(Vector3(-(heights[iz * m + x1] - heights[iz * m + x0]) / maxf((x1 - x0) * step, 0.01), 1.0, -(heights[z1 * m + ix] - heights[z0 * m + ix]) / maxf((z1 - z0) * step, 0.01)).normalized().y, kind)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-29 (developer): "Add many more environmental diversity, specially on graphics and looks, think of the ground and buildings, enhance those graphics" and "Work on the detail diversity... the main missing thing".** Done in 0.30.0-alpha (ground by land, small things, weather on houses, doors, roofs, climbers). Next steps in NEXT.md.
 - **2026-12-29 (developer): "Retune dodging, making it way better and real, Horizon Zero Dawn depth. Have parrying and dodging attack's lights on time. Retune, adjust NPC movement overall. Rethink pirate boarding and NPCs coming off and on of boats."** Done in 0.29.0-alpha. Not judged by eye in motion yet: needs the developer's play.
 - **2026-12-29 (developer): "remove the simulation depth options, and retune graphic options on the way".** Done in 0.28.0-alpha.
 - **2026-12-29 (developer): "fix climbing, and the only speed up I can get is 25x!"** Done in 0.28.0-alpha (3x, 8x, 25x; replaces "keep only 25x" of the same day).

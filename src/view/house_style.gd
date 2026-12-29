@@ -29,18 +29,60 @@ static func wall_tex(p: Dictionary) -> String:
 
 ## What each island culture builds with (docs/STYLE.md): [wall, how many of 20].
 const WALLS_OF := {
-	"harbour": [["Plaster", 7], ["PaintedPlaster", 4], ["Brick", 5], ["Rubble", 3], ["Siding", 1]],
-	"whitewash": [["Plaster", 13], ["PaintedPlaster", 7]],
-	"thatch": [["Plaster", 9], ["PaintedPlaster", 6], ["Siding", 5]],
-	"northern": [["Siding", 12], ["Rubble", 5], ["Plaster", 3]],
-	"adobe": [["Plaster", 16], ["PaintedPlaster", 4]],
-	"blackstone": [["DarkRubble", 10], ["Ashlar", 4], ["Plaster", 6]],
+	"harbour": [["Plaster", 4], ["PaintedPlaster", 2], ["Brick", 3], ["OldBrick", 3], ["OffBrick", 3], ["Rubble", 2], ["YellowBrick", 1], ["PaintedBoards", 2]],
+	"whitewash": [["Plaster", 9], ["PaintedPlaster", 4], ["Coral", 4], ["WarmBlocks", 2], ["OffBrick", 1]],
+	"thatch": [["Plaster", 6], ["PaintedPlaster", 3], ["PaintedPlanks", 4], ["EarthPlaster", 3], ["GreyBoards", 2], ["Siding", 2]],
+	"northern": [["PaintedBoards", 7], ["GreyBoards", 4], ["TarredBoards", 3], ["Rubble", 3], ["Layered", 3]],
+	"adobe": [["EarthPlaster", 9], ["Plaster", 5], ["WarmBlocks", 3], ["PaintedPlaster", 3]],
+	"blackstone": [["DarkRubble", 7], ["Layered", 4], ["Ashlar", 3], ["OldBrick", 3], ["Plaster", 3]],
 }
+## ... and roofs with (pitched ones; the dry lands' flat roofs are _parapet's).
+const ROOFS_OF := {
+	"harbour": [["Tiles", 7], ["Slate", 4], ["Shingles", 4], ["MossyTiles", 5]], "whitewash": [["Tiles", 14], ["MossyTiles", 6]], "thatch": [["Thatch", 17], ["Shingles", 3]],
+	"northern": [["Shingles", 8], ["Slate", 4], ["Turf", 5], ["BoardRoof", 3]], "adobe": [["Tiles", 20]], "blackstone": [["Slate", 9], ["Tiles", 6], ["MossyTiles", 5]],
+}
+## The colours they wash and paint their walls with (natural pigments: docs/STYLE.md).
+const PAINTS_OF := {
+	"harbour": ["#cdbd9e", "#c2a878", "#b98a6a", "#9fa58c", "#a4aeb0", "#c9a79a", "#d6cbb4", "#b9a06a", "#8f9a9c", "#a8604a"],
+	"whitewash": ["#e6dfd0", "#eae4d6", "#ddd4c2", "#e2cfa8", "#d9b89a", "#bfcbd0", "#dccaa0", "#e6dfd0"],
+	"thatch": ["#b59a72", "#c4aa7c", "#a8855a", "#9a9468", "#b8794e", "#cbb68c", "#a68c68"],
+	"northern": ["#7c3a2c", "#8a7a4a", "#55606a", "#4f5a48", "#6a5644", "#8a8478", "#8f4a34", "#3f4a54"],
+	"adobe": ["#c4a07c", "#b5764e", "#cfae8a", "#a8583c", "#c99a5e", "#d8bd98", "#b98f7a"],
+	"blackstone": ["#504f54", "#5c5a58", "#6a5a50", "#46454a", "#7a6f66", "#5f5248"],
+}
+## ... and their doors and shutters.
+const SHUTTERS_OF := {
+	"harbour": ["#4d6075", "#556b5c", "#7a4a40", "#6b5038", "#857052", "#3f4a54", "#8a5a34"], "whitewash": ["#4a6a86", "#5c7c93", "#6f8f86", "#3f5f7a", "#8a6a42", "#a8683c"],
+	"thatch": ["#7a5a38", "#8a6a42", "#6d7a4c", "#a0643a", "#5f6f62"], "northern": ["#7a2f24", "#3f5548", "#b08a3a", "#46586a", "#5c4a3a"],
+	"adobe": ["#5f7a78", "#8a5a34", "#6b4a34", "#a06a3a", "#4f6a74"], "blackstone": ["#6b2f2a", "#4a4038", "#5a4a3a", "#7a5a34", "#3f4a48"],
+}
+
+
+## The house as its people finished it: culture, wall colour and paint chosen from its name (2026-12-29). What the world plan
+## says of it (its colour there tells who built it) stays as it was, so no seed's world changes.
+static func skin(p: Dictionary) -> Dictionary:
+	var c := culture(p)
+	if p.has("culture") or p.get("kind", "") == "marine" or not (_cultures.has(String(p.get("color", ""))) or str(p.get("name", "")).begins_with("GenHouse")):
+		return p
+	var out := p.duplicate()
+	out.culture = c
+	var paints: Array = PAINTS_OF[c]
+	out.color = paints[_roll(p, "paint", paints.size())]
+	return out
+
+
+static func shutter_of(p: Dictionary) -> String:
+	var l: Array = SHUTTERS_OF.get(p.get("culture", ""), SHUTTERS)
+	return l[_roll(p, "shutter", l.size())]
+
+
 static var _cultures := {}
 
 
 ## The culture that built this house: its wall colour says so (every culture has its own palette).
 static func culture(p: Dictionary) -> String:
+	if p.has("culture"):
+		return p.culture
 	if _cultures.is_empty():
 		var all: Dictionary = preload("res://src/sim/data.gd").load_json("res://data/worldgen.json").cultures
 		for c: String in all:
@@ -52,22 +94,19 @@ static func culture(p: Dictionary) -> String:
 
 ## Clay tiles or slate.
 static func roof_tex(p: Dictionary) -> String:
-	match culture(p):
-		"thatch":
-			return "Thatch"
-		"northern":
-			return "Shingles" if _roll(p, "rooftex", 5) < 4 else "Slate"
-		"blackstone":
-			return "Slate" if _roll(p, "rooftex", 5) < 2 else "Tiles"
-		"adobe", "whitewash":
-			return "Tiles"
-	return ["Tiles", "Tiles", "Slate", "Shingles", "Tiles"][_roll(p, "rooftex", 5)]
+	var r := _roll(p, "rooftex", 20)
+	for kind: Array in ROOFS_OF.get(culture(p), ROOFS_OF.harbour):
+		r -= int(kind[1])
+		if r < 0:
+			return kind[0]
+	return "Tiles"
 
 
 ## "flat" (the culture's own), "hip" (four slopes) or "gable", with the ridge along or across the street.
 static func roof_kind(p: Dictionary) -> String:
 	if p.get("roof_style", "pitched") == "flat":
-		return "flat"
+		if p.get("kind", "") == "marine" or _roll(p, "pitched", 10) >= {"whitewash": 4, "adobe": 2}.get(culture(p), 0):
+			return "flat"
 	return "hip" if _roll(p, "roof", 4) == 0 else "gable"
 
 
@@ -78,11 +117,11 @@ static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 	var floors := maxi(int(p.get("floors", 1)), 1)
 	var flat := roof_kind(p) == "flat"
 	var framed := not flat and _roll(p, "frame", 5) < 2
-	var shutter: String = SHUTTERS[_roll(p, "shutter", SHUTTERS.size())]
+	var shutter := shutter_of(p)
 
 	# (windows, timber framing, corner stones, sills, bands, cornices: the facade kit builds them, facade.gd, from the
 	# house's seed; here only the door, the roof and the bigger pieces)
-	_door(b, body, half, shutter)
+	_door(b, body, half, shutter, p)
 	if floors > 1 and _roll(p, "balcony", 3) == 0:
 		_balcony(b, body.get_node("Storey1"), half, b.FLOOR_H)
 
@@ -110,33 +149,186 @@ static func _stonework(b: Node3D, body: Node3D, half: Vector3) -> void:
 	b._box(body, Vector3(half.x * 2.0 + 0.16, 0.45, 0.12), Vector3(0, 0.22, -half.z - 0.02), STONE, false, "Rock058")
 
 
-## A frame, a hood on two brackets, a doorstep and the door itself, standing open against the wall.
-static func _door(b: Node3D, body: Node3D, half: Vector3, paint: String) -> void:
+## Which doors and which dress round them each people like (2026-12-29: every house of the world had the one same door).
+const DOORS_OF := {"harbour": ["plank", "panel", "panel", "stud", "brace", "dutch"], "whitewash": ["plank", "panel", "brace", "panel", "slat"], "thatch": ["plank", "brace", "slat", "dutch"],
+	"northern": ["plank", "brace", "panel", "dutch"], "adobe": ["stud", "plank", "slat", "panel"], "blackstone": ["stud", "panel", "stud", "plank"]}
+const FRAMES_OF := {"harbour": ["hood", "stone", "pediment", "awning", "tiles", "stone", "plain"], "whitewash": ["border", "arch", "vine", "awning", "stone", "tiles"], "thatch": ["porch", "hood", "vine", "plain"],
+	"northern": ["porch", "hood", "gable", "gable"], "adobe": ["beam", "arch", "awning", "border", "vine", "beam"], "blackstone": ["stone", "pediment", "arch", "stone", "hood"]}
+
+
+## The dress round a door, the doorstep, and the door itself, standing shut in its frame.
+static func _door(b: Node3D, body: Node3D, half: Vector3, paint: String, p: Dictionary) -> void:
 	var w: float = b.DOOR.x
 	var h: float = b.DOOR.y
 	var z := half.z + 0.06
-	for side in [-1.0, 1.0]:
-		b._box(body, Vector3(0.16, h, 0.16), Vector3(side * (w / 2.0 + 0.08), h / 2.0, z), TRIM, false)
-		b._box(body, Vector3(0.1, 0.4, 0.5), Vector3(side * (w / 2.0 - 0.05), h + 0.22, half.z + 0.25), TRIM, false)  # bracket
-	b._box(body, Vector3(w + 0.5, 0.2, 0.2), Vector3(0, h + 0.1, z), TRIM, false)
-	b._box(body, Vector3(w + 0.9, 0.12, 0.85), Vector3(0, h + 0.48, half.z + 0.4), TRIM, false)  # the hood
+	var folk: String = p.get("culture", "")
+	var kinds: Array = FRAMES_OF.get(folk, ["hood"])
+	var kind: String = kinds[_roll(p, "doorframe", kinds.size())]
+	var stone: String = {"adobe": "#b39a78", "whitewash": "#c9bfa8", "blackstone": "#5f5c5c"}.get(folk, "#9a9286")
 	b._box(body, Vector3(w + 0.4, 0.08, 0.55), Vector3(0, 0.04, half.z + 0.28), STONE, false, "Rock058")  # step
-	# The door itself (art pass, 2026-12-14): boards with two iron straps, a ring handle, hung on a hinge node that
-	# door_swing.gd turns: shut, it swings inward when someone walks up. No collider (the doorway never had one).
+	if kind in ["hood", "gable", "porch", "vine", "tiles", "awning", "plain"]:  # a wooden frame
+		for side in [-1.0, 1.0]:
+			b._box(body, Vector3(0.16, h, 0.16), Vector3(side * (w / 2.0 + 0.08), h / 2.0, z), TRIM, false)
+		b._box(body, Vector3(w + 0.5, 0.2, 0.2), Vector3(0, h + 0.1, z), TRIM, false)
+	else:  # dressed stone, or a painted band
+		var wide := 0.24 if kind != "border" else 0.3
+		var deep := 0.12 if kind != "border" else 0.05
+		var color := stone if kind != "border" else paint
+		var tex := "Stone" if kind != "border" else "PaintedPlaster"
+		for side in [-1.0, 1.0]:
+			b._box(body, Vector3(wide, h, deep), Vector3(side * (w + wide) / 2.0, h / 2.0, half.z + deep / 2.0), color, false, tex)
+			if kind in ["stone", "pediment"]:  # their feet and shoulders
+				b._box(body, Vector3(wide + 0.1, 0.3, deep + 0.06), Vector3(side * (w + wide) / 2.0, 0.15, half.z + deep / 2.0 + 0.02), color, false, tex)
+				b._box(body, Vector3(wide + 0.1, 0.12, deep + 0.06), Vector3(side * (w + wide) / 2.0, h - 0.06, half.z + deep / 2.0 + 0.02), color, false, tex)
+		if kind != "beam":
+			b._box(body, Vector3(w + wide * 2.0, 0.26, deep), Vector3(0, h + 0.13, half.z + deep / 2.0), color, false, tex)
+	match kind:
+		"hood":
+			_brackets(b, body, half, w, h, 0.5)
+			b._box(body, Vector3(w + 0.9, 0.12, 0.85), Vector3(0, h + 0.48, half.z + 0.4), TRIM, false)
+		"stone":
+			b._box(body, Vector3(0.26, 0.4, 0.2), Vector3(0, h + 0.16, half.z + 0.1), stone, false, "Stone")  # keystone
+			b._box(body, Vector3(w + 0.8, 0.1, 0.3), Vector3(0, h + 0.36, half.z + 0.15), stone, false, "Stone")
+		"pediment":
+			b._box(body, Vector3(w + 0.9, 0.1, 0.32), Vector3(0, h + 0.32, half.z + 0.16), stone, false, "Stone")
+			var prism := PrismMesh.new()
+			prism.size = Vector3(w + 0.9, 0.55, 0.24)
+			_slab(b, body, prism, Transform3D(Basis(), Vector3(0, h + 0.64, half.z + 0.12)), stone, "Stone")
+			prism = PrismMesh.new()
+			prism.size = Vector3(w + 0.4, 0.36, 0.05)
+			_slab(b, body, prism, Transform3D(Basis(), Vector3(0, h + 0.58, half.z + 0.255)), Color(stone).darkened(0.25).to_html(false).insert(0, "#"), "Stone")
+		"arch":  # wedge stones in a half ring over the lintel, the field in it painted
+			var r := w / 2.0 + 0.12
+			for k in 9:
+				var a := PI * (k + 0.5) / 9.0
+				var box := BoxMesh.new()
+				box.size = Vector3(0.28, r * PI / 9.0 * 1.02, 0.16 if k != 4 else 0.24)
+				_slab(b, body, box, Transform3D(Basis(Vector3.BACK, a), Vector3(cos(a) * r, h + 0.26 + sin(a) * r, half.z + 0.06)), stone, "Stone")
+		"beam":  # one heavy timber, its ends well past the opening
+			b._box(body, Vector3(w + 1.1, 0.3, 0.34), Vector3(0, h + 0.15, half.z + 0.08), TRIM, false)
+			for side in [-1.0, 1.0]:
+				b._box(body, Vector3(0.2, 0.2, 0.5), Vector3(side * (w / 2.0 + 0.3), h + 0.4, half.z + 0.14), TRIM, false)
+		"border":
+			b._box(body, Vector3(0.5, 0.16, 0.05), Vector3(0, h + 0.33, half.z + 0.025), paint, false, "PaintedPlaster")
+			b._box(body, Vector3(0.22, 0.14, 0.05), Vector3(0, h + 0.47, half.z + 0.025), paint, false, "PaintedPlaster")
+		"tiles", "gable", "porch":
+			var out := 1.15 if kind == "porch" else 0.95
+			_brackets(b, body, half, w, h, out * 0.8)
+			var tex := roof_tex(p)
+			if kind == "tiles":  # one slope down from the wall
+				var tilt := Basis(Vector3.RIGHT, 0.5)
+				var box := BoxMesh.new()
+				box.size = Vector3(w + 1.1, 0.07, out + 0.15)
+				_slab(b, body, box, Transform3D(tilt, Vector3(0, h + 0.62, half.z + out * 0.45)), p.roof, tex)
+				_tiles_over(b, body, tile_face(out + 0.15, w + 1.1, w + 1.1, tex in ["Tiles", "MossyTiles"]), Transform3D(tilt * Basis(Vector3.UP, PI / 2.0), Vector3(0, h + 0.62, half.z + out * 0.45) + tilt * Vector3(0, 0.04, (out + 0.15) / 2.0)), p)
+			else:  # a little gable
+				var span := w / 2.0 + 0.45
+				var rise := 0.62
+				for side: float in [-1.0, 1.0]:
+					var box := BoxMesh.new()
+					box.size = Vector3(sqrt(span * span + rise * rise) + 0.12, 0.09 if tex != "Thatch" else 0.2, out + 0.2)
+					_slab(b, body, box, Transform3D(Basis(Vector3.BACK, -side * atan2(rise, span)), Vector3(side * span / 2.0, h + 0.36 + rise / 2.0, half.z + out / 2.0)), p.roof, tex)
+				b._box(body, Vector3(span * 2.0, 0.12, 0.1), Vector3(0, h + 0.38, half.z + out - 0.05), TRIM, false)
+				b._box(body, Vector3(0.1, rise, 0.08), Vector3(0, h + 0.38 + rise / 2.0, half.z + out - 0.05), TRIM, false)
+				if folk == "northern":  # the bargeboards run on past the ridge and cross
+					for side: float in [-1.0, 1.0]:
+						var beam := BoxMesh.new()
+						beam.size = Vector3(0.12, sqrt(span * span + rise * rise) + 0.75, 0.05)
+						_slab(b, body, beam, Transform3D(Basis(Vector3.BACK, side * atan2(span, rise)), Vector3(side * (span / 2.0 - 0.16), h + 0.46 + rise / 2.0 + 0.12, half.z + out + 0.11)), TRIM, "Wood")
+		"awning":  # striped canvas on iron arms
+			var n := 6
+			var tilt := Basis(Vector3.RIGHT, 0.42)
+			for k in n:
+				var box := BoxMesh.new()
+				box.size = Vector3((w + 0.8) / n, 0.025, 1.25)
+				var mi := MeshInstance3D.new()
+				mi.mesh = b._share(box)
+				mi.transform = Transform3D(tilt, Vector3(-(w + 0.8) / 2.0 + (k + 0.5) * (w + 0.8) / n, h + 0.42, half.z + 0.6))
+				mi.material_override = b.PropMaker.material("canvas") if k % 2 == 0 else b._material(paint, "Canvas")
+				body.add_child(mi)
+			for side: float in [-1.0, 1.0]:
+				b._box(body, Vector3(0.03, 0.03, 1.15), Vector3(side * (w / 2.0 + 0.36), h + 0.15, half.z + 0.58), "#2e2a26", false)
+		"vine":  # beams out from the wall, a vine lying over them
+			_brackets(b, body, half, w, h, 1.0)
+			for side: float in [-1.0, 1.0]:
+				b._box(body, Vector3(0.1, 0.12, 1.4), Vector3(side * (w / 2.0 + 0.2), h + 0.5, half.z + 0.7), TRIM, false)
+			for k in 5:
+				b._box(body, Vector3(w + 0.9, 0.07, 0.07), Vector3(0, h + 0.59, half.z + 0.2 + k * 0.28), TRIM, false)
+			Growth._put(body, "Vine", Growth.mesh("vine:", 0), [Transform3D(Basis(), Vector3(0, h + 0.66, half.z + 0.05))])
+	_door_leaf(b, body, half, paint, p)
+
+
+static func _brackets(b: Node3D, body: Node3D, half: Vector3, w: float, h: float, out: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		_brace(b, body, Vector3(side * (w / 2.0 + 0.2), h - 0.35, half.z + 0.08), Vector3(side * (w / 2.0 + 0.2), h + 0.4, half.z + out))
+
+
+const Growth := preload("res://src/view/house_growth.gd")
+
+
+## The door itself (art pass, 2026-12-14), on a hinge node that door_swing.gd turns: shut, it swings inward when someone
+## walks up. No collider (the doorway never had one). plank: boards and iron straps; panel: a frame and four fields; brace:
+## boards and a Z of timber; stud: oak with rows of nails; dutch: cut in two at the waist; slat: laths, air between them.
+static func _door_leaf(b: Node3D, body: Node3D, half: Vector3, paint: String, p: Dictionary) -> void:
+	var w: float = b.DOOR.x
 	var hinge := Node3D.new()
 	hinge.name = "DoorHinge"
 	hinge.position = Vector3(-w / 2.0, 0.0, half.z - b.WALL * 0.5)
 	hinge.add_to_group("door_hinge")
 	hinge.set_meta("width", w)
 	body.add_child(hinge)
-	var leaf_h := h - 0.06
-	b._box(hinge, Vector3(w - 0.04, leaf_h, 0.07), Vector3(w / 2.0, leaf_h / 2.0, 0), paint, false, "Planks037A")
-	for y: float in [0.35, leaf_h - 0.45]:
-		b._box(hinge, Vector3(w * 0.8, 0.07, 0.03), Vector3(w * 0.42, y, 0.05), "#2e2a26", false)  # iron straps
-		b._box(hinge, Vector3(w * 0.8, 0.07, 0.03), Vector3(w * 0.42, y, -0.05), "#2e2a26", false)
-	b._box(hinge, Vector3(0.05, 0.5, 0.05), Vector3(w * 0.5, leaf_h * 0.5, 0.0), "#5c3a1e", false)  # a brace across the boards (seen in the gap)
-	b._box(hinge, Vector3(0.1, 0.1, 0.1), Vector3(w - 0.2, 1.05, 0.09), "#2e2a26", false)  # ring handle, both sides
-	b._box(hinge, Vector3(0.1, 0.1, 0.1), Vector3(w - 0.2, 1.05, -0.09), "#2e2a26", false)
+	var lh: float = b.DOOR.y - 0.06
+	var mid := w / 2.0
+	var kinds: Array = DOORS_OF.get(p.get("culture", ""), ["plank"])
+	var kind: String = kinds[_roll(p, "doorleaf", kinds.size())]
+	var painted := kind != "stud" and _roll(p, "bare", 5) > 0  # (one in five is left as wood)
+	var tex := "PaintedWood" if painted else "Planks037A"
+	var color := paint if painted else "#7a5a3a"
+	var dark := Color(color).darkened(0.22).to_html(false).insert(0, "#")
+	const IRON := "#2e2a26"
+	match kind:
+		"stud":
+			b._box(hinge, Vector3(w - 0.04, lh, 0.08), Vector3(mid, lh / 2.0, 0), "#7a5a3a", false, "Studded")
+			for y: float in [0.3, lh / 2.0, lh - 0.3]:
+				b._box(hinge, Vector3(w * 0.9, 0.09, 0.03), Vector3(w * 0.47, y, 0.055), IRON, false)
+		"panel":
+			b._box(hinge, Vector3(w - 0.04, lh, 0.045), Vector3(mid, lh / 2.0, 0), dark, false, tex)
+			for face: float in [-1.0, 1.0]:
+				for x: float in [0.09, mid, w - 0.09]:
+					b._box(hinge, Vector3(0.14, lh, 0.03), Vector3(x, lh / 2.0, face * 0.035), color, false, tex)
+				for y: float in [0.11, lh * 0.42, lh - 0.09]:
+					b._box(hinge, Vector3(w - 0.04, 0.17, 0.028), Vector3(mid, y, face * 0.035), color, false, tex)
+				for x: float in [w * 0.27, w * 0.73]:  # raised fields
+					b._box(hinge, Vector3(w * 0.26, lh * 0.18, 0.022), Vector3(x, lh * 0.235, face * 0.028), color, false, tex)
+					b._box(hinge, Vector3(w * 0.26, lh * 0.36, 0.022), Vector3(x, lh * 0.69, face * 0.028), color, false, tex)
+		"slat":
+			for x: float in [0.07, w - 0.07]:
+				b._box(hinge, Vector3(0.11, lh, 0.07), Vector3(x, lh / 2.0, 0), color, false, tex)
+			for y: float in [0.1, lh * 0.5, lh - 0.08]:
+				b._box(hinge, Vector3(w - 0.04, 0.13, 0.06), Vector3(mid, y, 0), color, false, tex)
+			var n := 17
+			for k in n:
+				var y := 0.2 + (lh - 0.36) * k / (n - 1)
+				b._box(hinge, Vector3(w - 0.2, 0.075, 0.03), Vector3(mid, y, 0.012), color, false, tex)
+			b._box(hinge, Vector3(w - 0.2, lh - 0.2, 0.012), Vector3(mid, lh / 2.0, -0.015), "#1f1a15", false)
+		_:
+			b._box(hinge, Vector3(w - 0.04, lh, 0.06), Vector3(mid, lh / 2.0, 0), color, false, tex)
+			if kind == "brace" or kind == "dutch":
+				for face: float in [-1.0, 1.0]:
+					for y: float in [0.28, lh * 0.5 - (0.12 if kind == "dutch" else 0.0), lh - 0.26] + ([lh * 0.5 + 0.12] if kind == "dutch" else []):
+						b._box(hinge, Vector3(w - 0.12, 0.15, 0.035), Vector3(mid, y, face * 0.045), dark, false, tex)
+				for part: Array in ([[0.28, lh * 0.5]] if kind == "dutch" else [[0.28, lh * 0.5], [lh * 0.5, lh - 0.26]]):
+					var along := Vector2(w - 0.3, float(part[1]) - float(part[0]) - 0.1)
+					var beam := BoxMesh.new()
+					beam.size = Vector3(along.length(), 0.13, 0.034)
+					_slab(b, hinge, beam, Transform3D(Basis(Vector3.BACK, atan2(along.y, along.x)), Vector3(mid, (float(part[0]) + float(part[1])) / 2.0, 0.045)), dark, tex)
+				if kind == "dutch":
+					b._box(hinge, Vector3(w - 0.03, 0.02, 0.075), Vector3(mid, lh * 0.5, 0), "#1f1a15", false)
+			for y: float in [0.35, lh - 0.45]:
+				b._box(hinge, Vector3(w * 0.8, 0.07, 0.03), Vector3(w * 0.42, y, 0.075 if kind != "plank" else 0.045), IRON, false)  # iron straps
+				b._box(hinge, Vector3(w * 0.8, 0.07, 0.03), Vector3(w * 0.42, y, -0.075 if kind != "plank" else -0.045), IRON, false)
+	b._box(hinge, Vector3(0.1, 0.1, 0.1), Vector3(w - 0.2, 1.05, 0.09), IRON, false)  # ring handle, both sides
+	b._box(hinge, Vector3(0.1, 0.1, 0.1), Vector3(w - 0.2, 1.05, -0.09), IRON, false)
 
 
 ## Frame, sill, a cross of glazing bars and two shutters thrown back. `at` is on the wall face; yaw turns +Z outward.
@@ -231,7 +423,7 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 		if side > 0.0:
 			bas = bas * Basis(Vector3.UP, PI)
 		var w := long * 2.0 + over * 1.6
-		_tiles_over(b, roof, tile_face(run.length(), w, w, roof_tex(p) == "Tiles"), Transform3D(bas, mid + bas * Vector3(-run.length() / 2.0, 0.08, 0.0)), p)
+		_tiles_over(b, roof, tile_face(run.length(), w, w, roof_tex(p) in ["Tiles", "MossyTiles"]), Transform3D(bas, mid + bas * Vector3(-run.length() / 2.0, 0.08, 0.0)), p)
 		for z in [-1.0, 1.0]:  # bargeboards
 			b_slab(b, roof, Vector3(run.length(), 0.24, 0.1), mid + Vector3(0, -0.04, z * (long + over * 0.8)), tilt, TRIM, "Planks037A")
 	b._box(roof, Vector3(0.26, 0.2, long * 2.0 + over * 1.8), Vector3(0, rise + 0.17, 0), TRIM, false)
@@ -283,7 +475,7 @@ static func _hip(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
 		var high := d * td + Vector3(0, y0 + rise, 0)
 		var x := (high - low).normalized()
 		var bas := Basis(x, c.cross(x), c)
-		_tiles_over(b, top, tile_face(low.distance_to(high), ec * 2.0, tc * 2.0, roof_tex(p) == "Tiles"), Transform3D(bas, low + bas.y * 0.03), p)
+		_tiles_over(b, top, tile_face(low.distance_to(high), ec * 2.0, tc * 2.0, roof_tex(p) in ["Tiles", "MossyTiles"]), Transform3D(bas, low + bas.y * 0.03), p)
 	b._box(top, Vector3(half.x * 2.0 + 1.0, 0.18, half.z * 2.0 + 1.0), Vector3(0, half.y * 2.0 - 0.02, 0), TRIM, false)  # eaves board
 
 
@@ -322,19 +514,126 @@ static func _roof_solid(top: Node3D, p: Dictionary, half: Vector3) -> void:
 	top.add_child(body)
 
 
-## A flat roof with a walled edge and teeth on it.
+## A flat roof and what stands round its edge (2026-12-29: every one of them had the same teeth): a low wall, teeth, stepped
+## corners, a stone balustrade, a curved front, a dome, or a terrace with beams and a vine.
+const TOPS_OF := {"whitewash": ["low", "dome", "rail", "terrace", "mission", "low", "terrace"], "adobe": ["steps", "low", "steps", "teeth", "terrace", "mission"]}
+
+
 static func _parapet(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
 	var y := half.y * 2.0
+	var c := String(p.color)
+	var tex := wall_tex(p) if wall_tex(p) in ["Plaster", "PaintedPlaster", "EarthPlaster"] else "Plaster007"
 	# (2026-12-17) the deck is plastered earth, a shade darker than the walls (it was the culture's paint colour: flat plates)
-	b._box(top, Vector3(half.x * 2.0 + 0.3, 0.25, half.z * 2.0 + 0.3), Vector3(0, y + 0.12, 0), (Color(p.color) * 0.82).to_html(false), false, "Plaster007")
+	b._box(top, Vector3(half.x * 2.0 + 0.3, 0.25, half.z * 2.0 + 0.3), Vector3(0, y + 0.12, 0), (Color(c) * 0.82).to_html(false), false, "Plaster007")
 	for k in 3:  # rain spouts through the parapet
 		b._box(top, Vector3(0.14, 0.12, 0.55), Vector3(-half.x * 0.6 + half.x * 0.6 * k, y + 0.3, half.z + 0.3), "#8a6a4a", false)
+	var kinds: Array = TOPS_OF.get(p.get("culture", ""), ["teeth"])
+	var kind: String = kinds[_roll(p, "top", kinds.size())]
+	var tall := {"rail": 0.18, "dome": 0.3}.get(kind, 0.45) as float
 	for side in [-1.0, 1.0]:
-		b._box(top, Vector3(half.x * 2.0 + 0.3, 0.45, 0.22), Vector3(0, y + 0.45, side * half.z), p.color, false, "Plaster007")
-		b._box(top, Vector3(0.22, 0.45, half.z * 2.0), Vector3(side * half.x, y + 0.45, 0), p.color, false, "Plaster007")
-		var teeth := int(half.x * 2.0 / 1.2)
-		for i in teeth + 1:
-			b._box(top, Vector3(0.45, 0.35, 0.26), Vector3(-half.x + half.x * 2.0 * i / maxi(teeth, 1), y + 0.85, side * half.z), p.color, false, "Plaster007")
+		b._box(top, Vector3(half.x * 2.0 + 0.3, tall, 0.22), Vector3(0, y + 0.22 + tall / 2.0, side * half.z), c, false, tex)
+		b._box(top, Vector3(0.22, tall, half.z * 2.0), Vector3(side * half.x, y + 0.22 + tall / 2.0, 0), c, false, tex)
+		if kind in ["low", "terrace", "mission"]:  # a coping of flat stones or squares of baked clay
+			b._box(top, Vector3(half.x * 2.0 + 0.42, 0.07, 0.36), Vector3(0, y + 0.25 + tall, side * half.z), "#a8694a", false, "Terracotta")
+			b._box(top, Vector3(0.36, 0.07, half.z * 2.0), Vector3(side * half.x, y + 0.25 + tall, 0), "#a8694a", false, "Terracotta")
+	match kind:
+		"teeth":
+			var teeth := int(half.x * 2.0 / 1.2)
+			for side in [-1.0, 1.0]:
+				for i in teeth + 1:
+					b._box(top, Vector3(0.45, 0.35, 0.26), Vector3(-half.x + half.x * 2.0 * i / maxi(teeth, 1), y + 0.85, side * half.z), c, false, tex)
+		"steps":
+			for x: float in [-1.0, 1.0]:
+				for z: float in [-1.0, 1.0]:
+					for k in 3:
+						b._box(top, Vector3(1.5 - k * 0.45, 0.24, 0.24), Vector3(x * (half.x - (1.5 - k * 0.45) / 2.0 + 0.12), y + 0.67 + 0.12 + k * 0.24, z * half.z), c, false, tex)
+						b._box(top, Vector3(0.24, 0.24, 1.5 - k * 0.45), Vector3(x * half.x, y + 0.67 + 0.12 + k * 0.24, z * (half.z - (1.5 - k * 0.45) / 2.0 + 0.12)), c, false, tex)
+		"rail":
+			var post := CylinderMesh.new()
+			post.top_radius = 0.055
+			post.bottom_radius = 0.085
+			post.height = 0.55
+			post.radial_segments = 7
+			post.rings = 1
+			for w: Array in [[Vector3(0, 0, half.z), Vector3.RIGHT, half.x], [Vector3(0, 0, -half.z), Vector3.RIGHT, half.x], [Vector3(half.x, 0, 0), Vector3.BACK, half.z], [Vector3(-half.x, 0, 0), Vector3.BACK, half.z]]:
+				var n := int(float(w[2]) * 2.0 / 0.42)
+				for i in range(1, n):
+					b._mesh(top, post, w[0] + w[1] * (-float(w[2]) + float(w[2]) * 2.0 * i / n) + Vector3(0, y + 0.67, 0), "#c9bfa8", "Stone")
+				b._box(top, (w[1] as Vector3).abs() * (float(w[2]) * 2.0 + 0.2) + Vector3(0.24, 0.12, 0.24) * (Vector3.ONE - (w[1] as Vector3).abs()), w[0] + Vector3(0, y + 1.0, 0), "#c9bfa8", false, "Stone")
+			for x: float in [-1.0, 1.0]:
+				for z: float in [-1.0, 1.0]:
+					b._box(top, Vector3(0.34, 0.95, 0.34), Vector3(x * half.x, y + 0.7, z * half.z), "#c9bfa8", false, "Stone")
+					b._box(top, Vector3(0.44, 0.1, 0.44), Vector3(x * half.x, y + 1.2, z * half.z), "#c9bfa8", false, "Stone")
+		"mission":  # the front wall rises in a curve, a small window in it
+			var pts: Array = []
+			var wide := half.x + 0.12
+			for k in 25:
+				var u := -1.0 + k / 12.0
+				var a := absf(u)
+				pts.append(Vector2(u * wide, 0.05 + (1.75 * sqrt(maxf(1.0 - pow(a / 0.42, 2.0), 0.0)) if a < 0.42 else 0.0) + 0.75 * (1.0 - smoothstep(0.38, 0.86, a))))
+			_slab(b, top, _profile(pts, 0.3), Transform3D(Basis(), Vector3(0, y + 0.6, half.z)), c, tex)
+			little_window(b, top, Transform3D(Basis(), Vector3(0, y + 1.6, half.z + 0.16)), 0.45, 0.6)
+			_solid(top, Vector3(half.x * 0.8, 2.4, 0.3), Vector3(0, y + 1.7, half.z))
+		"dome":
+			var r := minf(half.x, half.z) * 0.62
+			var drum := CylinderMesh.new()
+			drum.top_radius = r
+			drum.bottom_radius = r
+			drum.height = 0.7
+			drum.radial_segments = 20
+			b._mesh(top, drum, Vector3(0, y + 0.55, 0), c, tex)
+			var dome := SphereMesh.new()
+			dome.radius = r
+			dome.height = r * 0.95
+			dome.is_hemisphere = true
+			dome.radial_segments = 24
+			dome.rings = 9
+			b._mesh(top, dome, Vector3(0, y + 0.9, 0), (["#e6dfd0", "#5c7c93", "#a8694a"] as Array)[_roll(p, "domecolor", 3)], "Plaster")
+			b._box(top, Vector3(0.1, 0.6, 0.1), Vector3(0, y + 0.9 + r * 0.95 + 0.25, 0), "#2e2a26", false)
+			var solid := PackedVector3Array()
+			for ring: Array in [[1.0, 0.2], [1.0, 0.9], [0.75, 0.9 + r * 0.63], [0.3, 0.9 + r * 0.9]]:
+				for k in 10:
+					solid.append(Vector3(cos(k * TAU / 10.0) * r * float(ring[0]), y + float(ring[1]), sin(k * TAU / 10.0) * r * float(ring[0])))
+			_solid_points(top, solid)
+		"terrace":  # somewhere to sit in the evening
+			var at := Vector3(-half.x * 0.35, y + 0.25, half.z * 0.25)
+			for x: float in [-1.0, 1.0]:
+				for z: float in [-0.7, 0.7]:
+					b._box(top, Vector3(0.12, 2.2, 0.12), at + Vector3(x, 1.1, z), TRIM, false)
+				b._box(top, Vector3(0.1, 0.12, 2.0), at + Vector3(x, 2.25, 0), TRIM, false)
+			for k in 6:
+				b._box(top, Vector3(2.6, 0.07, 0.07), at + Vector3(0, 2.34, -0.75 + k * 0.3), TRIM, false)
+			Growth._put(top, "TerraceVine", Growth.mesh("vine:", 0), [Transform3D(Basis(), at + Vector3(0, 2.42, -0.7))])
+			for k in 4:  # pots with something in them
+				var spot := Vector3([half.x - 0.5, half.x - 0.5, -half.x + 0.5, 0.4][k], y + 0.25, [half.z - 0.5, -half.z * 0.2, half.z - 0.5, half.z - 0.45][k])
+				var pot := CylinderMesh.new()
+				pot.top_radius = 0.2
+				pot.bottom_radius = 0.13
+				pot.height = 0.36
+				pot.radial_segments = 10
+				b._mesh(top, pot, spot + Vector3(0, 0.18, 0), "#a5583a", "EarthPlaster")
+				Growth._put(top, "Pot%d" % k, Growth.mesh("weeds:tropical", k % 3), [Transform3D(Basis(Vector3.UP, k * 1.3), spot + Vector3(0, 0.34, 0))])
+
+
+## A flat shape (its upper edge given, from left to right, down to 0) as thick as a wall, standing up.
+static func _profile(edge: Array, thick_: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_uv(Vector2.ZERO)
+	var quad := func(a: Vector3, b2: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
+		st.set_normal(n)
+		for v: Vector3 in ([a, c, b2, a, d, c] if (b2 - a).cross(c - a).dot(n) > 0.0 else [a, b2, c, a, c, d]):
+			st.add_vertex(v)
+	for k in edge.size() - 1:
+		var p0: Vector2 = edge[k]
+		var p1: Vector2 = edge[k + 1]
+		for s: float in [-1.0, 1.0]:
+			var z := s * thick_ / 2.0
+			quad.call(Vector3(p0.x, 0, z), Vector3(p1.x, 0, z), Vector3(p1.x, p1.y, z), Vector3(p0.x, p0.y, z), Vector3(0, 0, s))
+		var d2 := (p1 - p0).normalized()
+		quad.call(Vector3(p0.x, p0.y, -thick_ / 2.0), Vector3(p1.x, p1.y, -thick_ / 2.0), Vector3(p1.x, p1.y, thick_ / 2.0), Vector3(p0.x, p0.y, thick_ / 2.0), Vector3(-d2.y, d2.x, 0))
+	st.index()
+	return st.commit()
 
 
 static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int, style := "plain", p: Dictionary = {}) -> void:
@@ -454,9 +753,9 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 		prism.size = Vector3(w + 0.6, rise, half.z + 0.6)
 		b._mesh(top, prism, Vector3(0, size.y + rise / 2.0, half.z / 2.0 + 0.3), p.roof, rtex)
 		var face := PrismMesh.new()  # its wall-coloured end
-		face.size = Vector3(w, rise * 0.92, 0.12)
-		b._mesh(top, face, Vector3(0, size.y + rise * 0.46, half.z + 0.02), p.color, wall)
-		little_window(b, top, Transform3D(Basis(), Vector3(0, size.y + rise * 0.32, half.z + 0.08)), 0.7, 0.85)
+		face.size = Vector3(w + 0.2, rise * 0.9, 0.08)  # (in front of the roof's own end: that showed tiles standing upright)
+		b._mesh(top, face, Vector3(0, size.y + rise * 0.45, half.z + 0.62), p.color, wall)
+		little_window(b, top, Transform3D(Basis(), Vector3(0, size.y + rise * 0.32, half.z + 0.68)), 0.7, 0.85)
 		_solid_prism(top, Vector3(0, size.y + rise / 2.0, half.z / 2.0 + 0.3), Basis(), Vector3(w + 0.6, rise, half.z + 0.6))
 	# dormers: little windowed gables poking out of a gable roof's slopes
 	elif roof_kind(p) == "gable" and _roll(p, "dormer", 3) == 0:
@@ -533,7 +832,7 @@ const COURSE := 0.34
 const BARREL := 0.26
 static var _tile_faces := {}
 ## How much of the picture one course covers (its columns, its rows): tools/surfaces.json.
-const TILE_UV := {"Tiles": Vector2(0.34 / (0.26 * 23.0), 1.0 / 14.0), "Slate": Vector2(1.0 / 11.0, 1.0 / 11.0), "Shingles": Vector2(1.0 / 13.0, 1.0 / 13.0)}
+const TILE_UV := {"MossyTiles": Vector2(0.34 / (0.26 * 15.0), 1.0 / 10.0), "Tiles": Vector2(0.34 / (0.26 * 23.0), 1.0 / 14.0), "Slate": Vector2(1.0 / 11.0, 1.0 / 11.0), "Shingles": Vector2(1.0 / 13.0, 1.0 / 13.0)}
 
 
 static func tile_face(run: float, w0: float, w1: float, barrel: bool) -> ArrayMesh:
@@ -597,12 +896,12 @@ static func _tq(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3)
 
 ## Thatch lies a foot thick and has no tiles.
 static func thick(p: Dictionary) -> float:
-	return 0.36 if roof_tex(p) == "Thatch" else 0.16
+	return {"Thatch": 0.36, "Turf": 0.30}.get(roof_tex(p), 0.16)
 
 
 ## Puts a tiled face on a roof slope (named, so the house's box merging leaves it alone); the slab stays under it.
 static func _tiles_over(b: Node3D, parent: Node3D, mesh: ArrayMesh, xf: Transform3D, p: Dictionary) -> void:
-	if roof_tex(p) == "Thatch":
+	if roof_tex(p) in ["Thatch", "Turf", "BoardRoof"]:
 		return
 	var mi := MeshInstance3D.new()
 	mi.name = "Tiles%d" % parent.get_child_count()  # (unique: a repeated name becomes an "@" name, and those get merged)

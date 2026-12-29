@@ -197,6 +197,8 @@ func _house(p: Dictionary) -> void:
 	if p.type == "house" and ruins.has(p.get("name", "")):
 		_ruin(p)
 		return
+	if p.type == "house":
+		p = HouseStyle.skin(p)
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
@@ -259,9 +261,9 @@ func _house(p: Dictionary) -> void:
 			if f == 0:
 				ground_panes = arr.get("panes", [])
 			var fm := ArrayMesh.new()
-			var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
+			var paint := HouseStyle.shutter_of(p)
 			var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
-				"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
+				"paint": _material(paint, "PaintedWood" if p.has("culture") else "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
 				"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe"), "room": _material(ROOMS[posmod(hash(String(p.get("name", ""))), ROOMS.size())], "Plaster")}
 			var kept: Array = []  # what the house in one piece is made of (far_house.gd)
 			for s: String in mats:
@@ -285,6 +287,8 @@ func _house(p: Dictionary) -> void:
 		body.add_child(top)
 		_box(top, Vector3(size.x - 0.12, 0.2, size.z - 0.12), Vector3(0, size.y - 0.1, 0), "#7a5a3a", false, "Floor")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
 		body.set_meta("half", half)
+		if p.type == "house":
+			body.set_meta("panes", ground_panes)
 		_furniture(body, half)
 		var room_name := String(p.get("name", "House"))
 		var room_kind := String(p.get("kind", ""))
@@ -304,6 +308,9 @@ func _house(p: Dictionary) -> void:
 			sign.add_child(label)
 	if p.type == "house":
 		HouseStyle.dress(self, body, body.get_node("Top"), p)
+		if p.has("culture") and body.has_meta("panes"):
+			HouseStyle.Growth.dress(body, p, body.get_meta("half"), body.get_meta("panes"), p.culture, p.get("for_sale", false) or Facade.is_shop(p))
+			body.remove_meta("panes")
 		if p.has("wing"):
 			_wing(body, p)
 		if p.get("kind", "") == "marine":
@@ -874,6 +881,10 @@ const TEX := {
 	"Rock058": [13, 2.6, 0.35, 0], "Stone": [3, 2.4, 0.5, 0], "Tiles": [4, 5.98, 0.45, 1, 1.256], "Slate": [5, 3.74, 0.4, 1], "Siding": [6, 1.95, 0.35, 0],
 	"Planks037A": [7, 1.35, 0.3, 1], "Wood": [8, 1.5, 0.3, 0], "Ground054": [11, 2.5, 0.3, 0], "Cobbles": [11, 2.5, 0.3, 0],
 	"Thatch": [12, 1.7, 0.4, 1], "Rubble": [13, 2.6, 0.35, 0], "Ashlar": [14, 2.3, 0.35, 0], "DarkRubble": [15, 2.4, 0.45, 0], "Shingles": [16, 2.6, 0.45, 1], "Floor": [17, 2.0, 0.15, 0], "Canvas": [18, 0.6, 0.85, 0],
+	# (2026-12-29) more to build with
+	"OldBrick": [19, 2.2, 0.2, 0], "WarmBlocks": [20, 2.6, 0.3, 0], "OffBrick": [21, 3.0, 0.45, 0], "Layered": [22, 2.4, 0.3, 0], "GreyBoards": [23, 1.7, 0.3, 0], "PaintedPlanks": [24, 1.9, 0.35, 0],
+	"MossyTiles": [25, 3.0, 0.3, 1], "YellowBrick": [26, 2.2, 0.2, 0], "TarredBoards": [27, 1.7, 0.25, 0], "BoardRoof": [27, 1.7, 0.25, 1], "Coral": [28, 2.6, 0.45, 0], "Terracotta": [29, 1.6, 0.25, 0],
+	"Studded": [30, 1.3, 0.2, 0], "Turf": [31, 2.4, 0.0, 1], "EarthPlaster": [32, 3.0, 0.6, 0], "PaintedBoards": [6, 1.95, 0.85, 0], "PaintedWood": [7, 1.35, 0.85, 1],
 }
 ## Limewash inside the houses.
 const ROOMS := ["#c9bfab", "#c4b596", "#bdb6a6", "#c2ad8e", "#b9b9a6"]
@@ -891,7 +902,10 @@ func _material(color: String, tex := "", lying := false, uv_unit := Vector2.ZERO
 	if not _materials.has(key):
 		var m := ShaderMaterial.new()  # prop.gdshader: matte, two-scale triplanar, ambient, wet in rain
 		m.shader = PROP_SHADER
-		m.set_shader_parameter("tint", Color(color))
+		var washed := Color(color)
+		if tex in ["PaintedWood", "PaintedBoards"]:  # (paint covers the dark wood under it)
+			washed = Color(minf(washed.r * 1.5, 1.0), minf(washed.g * 1.5, 1.0), minf(washed.b * 1.5, 1.0))
+		m.set_shader_parameter("tint", washed)
 		if tex != "" and TEX.has(tex):
 			if _surface_albedo == null:
 				_surface_albedo = load("res://assets/textures/baked/surface_albedo.webp")
@@ -957,9 +971,9 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 	body.add_child(holder)
 	var wall := HouseStyle.wall_tex(p)
 	var wp := _wing_walls(p)
-	var paint: String = HouseStyle.SHUTTERS[HouseStyle._roll(p, "shutter", HouseStyle.SHUTTERS.size())]
+	var paint := HouseStyle.shutter_of(p)
 	var mats := {"wall": _material(p.color, wall), "stone": _material("#9a9286", "Stone"), "wood": _material("#5c3a1e", "Wood"),
-		"paint": _material(paint, "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
+		"paint": _material(paint, "PaintedWood" if p.has("culture") else "Planks037A"), "glass": _real_glass(), "iron": _material("#2e2a26"),
 		"canvas": PropMaker.material("canvas"), "stripe": PropMaker.material("stripe"), "room": _material(ROOMS[0], "Plaster")}
 	for f in fl:
 		var arr: Dictionary = Facade.arrays(wp, WALL, FLOOR_H, DOOR, f)
@@ -1021,7 +1035,7 @@ func _wing(body: Node3D, p: Dictionary) -> void:
 
 ## Every wall gets its real surface near you (masonry_view.gd builds it from what this leaves on the facade): bricks,
 ## stones, lapped boards, or a plaster skin broken here and there down to the rubble.
-const RELIEF_OF := {"Brick": "brick", "Siding": "boards", "Plaster": "plaster", "PaintedPlaster": "plaster"}
+const RELIEF_OF := {"Brick": "brick", "Siding": "boards", "PaintedBoards": "boards", "Plaster": "plaster", "PaintedPlaster": "plaster", "EarthPlaster": "plaster"}
 
 
 func _masonry_tag(fi: MeshInstance3D, p: Dictionary, f: int, wall: String, mat: Material) -> void:

@@ -55,6 +55,9 @@ func setup(view: Node3D, props: Array) -> void:
 	_flower_mat = _material.duplicate()
 	_flower_mat.set_shader_parameter("blade_tex", load("res://assets/textures/baked/wildflowers.png"))
 	_flower_mat.set_shader_parameter("own_colour", 1.0)
+	_litter_mat = ShaderMaterial.new()
+	_litter_mat.shader = preload("res://src/view/litter.gdshader")
+	LitterMaker.warm()  # (here, not on two threads at once)
 	_blade_mat = ShaderMaterial.new()
 	_blade_mat.shader = BLADES
 	_blade_mat.set_shader_parameter("fade_from", FULL_TUFTS - 6.0)
@@ -194,6 +197,17 @@ func _plant(cells: Dictionary, title: String, key: Vector2i, cell: float, made: 
 			_add(holder, _blades, made.tufts[i], at, _blade_mat, FINE + cell * 0.35, _full + cell * 0.35)
 		_add(holder, _tuft_lite, made.lite, origin, _near_mat)
 		_add(holder, _flower, made.flowers, origin, _flower_mat)
+	if not made.get("litter", []).is_empty():
+		var lm := ArrayMesh.new()
+		lm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made.litter)
+		var li := MeshInstance3D.new()
+		li.name = "Litter"
+		li.mesh = lm
+		li.material_override = _litter_mat
+		li.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		li.visibility_range_end = LITTER + cell
+		li.position = Vector3(origin.x, 0.0, origin.y)
+		holder.add_child(li)
 	if made.has("far"):
 		_add(holder, _far_mesh, made.far, origin, _far_mat)
 	return int(made.get("count", 0))
@@ -291,6 +305,7 @@ func _work(key: Vector2i) -> Dictionary:
 	var wet: bool = terrain.islands[island].has("rivers")
 	var lush: bool = str(terrain.islands[island].get("biome", "")) in ["jungle", "tropical", "swamp"]
 	var tall: bool = str(terrain.islands[island].get("biome", "")) in ["savanna", "desert", "badlands", "autumn", "highland"]
+	var snowy: bool = terrain.islands[island].get("biome", "") == "snowy"
 	var ground := PackedFloat32Array()  # the ground every STEP metres: asking the terrain per tuft cost 14 ms a cell
 	var side := int(CELL / STEP) + 1
 	ground.resize(side * side)
@@ -320,6 +335,8 @@ func _work(key: Vector2i) -> Dictionary:
 				continue
 			if absf(h10 - h00) > 0.9 * STEP or absf(h01 - h00) > 0.9 * STEP:
 				continue  # cliffs stay bare
+			if snowy and _snowed(p, h) > 0.35:
+				continue
 			var color := low.lerp(high, clampf((h / peak) / rock_from, 0.0, 1.0))
 			var at := Vector3(p.x - origin.x, h - 0.05, p.y - origin.y)
 			var pic := _which(p, tall, rng.randi() % 100)
@@ -333,7 +350,8 @@ func _work(key: Vector2i) -> Dictionary:
 			if rng.randf() < 0.016 * green:
 				var kinds: Array = [6, 7, 4, 5] if lush else [0, 1, 2, 3, 4, 5]  # big leaves in the wet lands
 				flowers.put(yaw, size, size, at, color.r, color.g, color.b, float(kinds[rng.randi() % kinds.size()]) / 8.0 + 0.02)
-	return {"tufts": tufts.map(func(b: Beds) -> PackedFloat32Array: return b.done()), "lite": lite.done(), "flowers": flowers.done(), "count": count}
+	var litter := _strew(island, biome, origin, ground, side, rock_line, wet, snowy)
+	return {"litter": litter, "tufts": tufts.map(func(b: Beds) -> PackedFloat32Array: return b.done()), "lite": lite.done(), "flowers": flowers.done(), "count": count}
 
 
 func _add(holder: Node3D, mesh: ArrayMesh, list: PackedFloat32Array, origin: Vector2, material: ShaderMaterial, begin := 0.0, end := 0.0) -> void:
@@ -459,6 +477,65 @@ func _earth(p: Vector2) -> float:
 	return smoothstep(0.60, 0.80, patch + (fine - 0.5) * 0.42)
 
 
+const LitterMaker := preload("res://src/view/litter_maker.gd")
+const LITTER := 34.0  ## metres: how far the small things on the ground are drawn (litter.gdshader "gone")
+var _litter_mat: ShaderMaterial = null
+
+
+## The small things that lie in this cell (litter_maker.gd), all in one piece. On a worker thread.
+func _strew(island: int, biome: Dictionary, origin: Vector2, ground: PackedFloat32Array, side: int, rock_line: float, wet: bool, snowy: bool) -> Array:
+	var terrain: RefCounted = terrain_view.terrain
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([int(terrain.islands[island].seed), "litter", int(origin.x), int(origin.y)])
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colours := PackedColorArray()
+	for t: Array in LitterMaker.table(terrain_view.kind_of(terrain.islands[island])):
+		var many: float = float(t[1]) * LitterMaker.THICK * lerpf(0.45, 1.7, _sample(origin * 0.0137 + Vector2(hash(t[0]) % 97, 0) * 0.01))  # (more here, fewer there, each kind in its own way)
+		for k in int(many) + int(rng.randf() < many - int(many)):
+			var p := origin + Vector2(rng.randf(), rng.randf()) * CELL
+			var yaw := rng.randf() * TAU
+			var size := rng.randf_range(0.75, 1.3)
+			var v := rng.randi() % LitterMaker.VARIANTS
+			var l := (p - origin) / STEP
+			var gx := mini(int(l.x), side - 2)
+			var gz := mini(int(l.y), side - 2)
+			var h00 := ground[gz * side + gx]
+			var h10 := ground[gz * side + gx + 1]
+			var h01 := ground[(gz + 1) * side + gx]
+			var h11 := ground[(gz + 1) * side + gx + 1]
+			var f := l - Vector2(gx, gz)
+			var h := h00 + (h10 - h00) * f.x + (h01 - h00) * f.y if f.x + f.y <= 1.0 else h11 + (h01 - h11) * (1.0 - f.x) + (h10 - h11) * (1.0 - f.y)
+			if (h < 0.25 or h > 2.2) if t[2] == "shore" else (h < 2.2 or h > rock_line * ALPINE):
+				continue
+			if absf(h10 - h00) > 0.7 * STEP or absf(h01 - h00) > 0.7 * STEP or is_blocked(p) or (t[2] == "bare" and _earth(p) < 0.4) or (wet and terrain.water_at(p.x, p.y) > h - 0.1):
+				continue
+			if t[2] == "shore" and rng.randf() > exp(-pow((h - 0.95 - 0.35 * (_sample(p * 0.05) - 0.5)) / 0.32, 2.0)) + 0.12:
+				continue  # (the tide line)
+			if snowy and _snowed(p, h) > 0.5 and not t[0] in ["stick", "cone"]:
+				continue
+			var up := Vector3(-(h10 - h00) / STEP, 1.0, -(h01 - h00) / STEP).normalized()
+			var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
+			var piece: Array = LitterMaker.piece(t[0], v)
+			points.append_array(Transform3D(turn.scaled(Vector3.ONE * size), Vector3(p.x - origin.x, h, p.y - origin.y)) * (piece[0] as PackedVector3Array))
+			normals.append_array(Transform3D(turn, Vector3.ZERO) * (piece[1] as PackedVector3Array))
+			colours.append_array(piece[2])
+	if points.is_empty():
+		return []
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = points
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_COLOR] = colours
+	return out
+
+
+## Where snow lies on the low ground of a snowy island (terrain.gdshader "lies": the same).
+func _snowed(p: Vector2, h: float) -> float:
+	var fine := _sample(p * 0.11)
+	return smoothstep(0.44, 0.56, _sample(p * 0.023 + Vector2(0.61, 0.23)) * 0.72 + fine * 0.28) * smoothstep(1.6, 3.0, h + (fine - 0.5) * 2.0)
+
+
 var _nbytes: PackedByteArray  ## the noise as plain bytes (get_pixel was most of the grass's cost)
 var _nw := 1
 var _nh := 1
@@ -526,6 +603,7 @@ func _far_work(key: Vector2i) -> Dictionary:
 	var rock_line: float = float(biome.rock_above) * peak
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(terrain.islands[island].seed), key.x, key.y, "far"])
+	var snowy: bool = terrain.islands[island].get("biome", "") == "snowy"
 	var n := int(FAR_CELL / FAR_SPACING)
 	var list := Beds.new(n * n)
 	# the ground every 2 m (17 x 17 asks instead of three per clump: this ring cost 16 ms a frame)
@@ -542,7 +620,7 @@ func _far_work(key: Vector2i) -> Dictionary:
 			var yaw := rng.randf() * TAU
 			var size := rng.randf_range(0.7, 1.3)
 			var shade := rng.randf_range(0.92, 1.08)
-			if is_blocked(p) or _earth(p) > 0.5 or (sparse and rng.randf() > 0.4):
+			if is_blocked(p) or _earth(p) > 0.5 or (sparse and rng.randf() > 0.4) or (snowy and _snowed(p, 5.0) > 0.35):
 				continue
 			var l := (p - origin) / G
 			var cx := mini(int(l.x), side - 2)

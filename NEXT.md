@@ -1,5 +1,12 @@
 # Next (resume note)
 
+## 0.30.0-alpha (2026-12-29): try this
+- Sail to islands of different kinds: snow, leaves, cinders, red earth, rippled sand; look at the ground at your feet and at the houses close up.
+- Beaches: the tide line (seaweed, shells, starfish, driftwood).
+- Measured against 0.28/0.29 (1080p, 1M people, his settings, two runs each): biggest town 87 -> 85 fps, start town 118 -> 118.
+- Not seen in a picture yet: a jungle and a swamp island in the world (the test seed has none with a town); their pieces were looked at one by one.
+- Later: big wild things (fallen trees, reeds in water, vines between trees) with hitboxes; more tree kinds; insides of houses by culture.
+
 ## 0.29.0-alpha (2026-12-29): try this
 - Dodge: tap facing an enemy (step), tap again (roll), sprint + C (slide), dodge while knocked down (roll up).
 - Parry when the gold light flashes, dodge when the red one does.

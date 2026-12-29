@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Dead Reckoning"
-config/version="0.29.0-alpha"
+config/version="0.30.0-alpha"
 run/main_scene="res://src/view/menu/main_menu.tscn"
 config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 
@@ -71,6 +71,14 @@ mesh_lod/lod_change/threshold_pixels=6.0
 
 [shader_globals]
 
+climate={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+climate_soil={
+"type": "vec4",
+"value": Vector4(0.12, 0.1, 0.07, 0)
+}
 surf={
 "type": "float",
 "value": 0.5

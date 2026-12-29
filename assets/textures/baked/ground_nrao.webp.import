@@ -2,7 +2,7 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://q806jwwek0b8"
+uid="uid://xoonm0pu67vp"
 path.bptc="res://.godot/imported/ground_nrao.webp-68d4fe4915b1f59a3a93cfcf13391161.bptc.ctexarray"
 metadata={
 "imported_formats": ["s3tc_bptc"],
@@ -25,5 +25,5 @@ compress/hdr_compression=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-slices/horizontal=1
-slices/vertical=12
+slices/horizontal=4
+slices/vertical=8

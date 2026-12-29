@@ -91,3 +91,4 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.27.1 | - | 2026-12-29 | People know and show how their island stands and shop at the benches; a clearer notice board; last money leaks closed |
 | 0.28.0 | - | 2026-12-29 | Climb any rock face; a takedown no longer freezes you; 3x, 8x, 25x; graphics settings retuned; people quote true prices and jobs |
 | 0.29.0 | - | 2026-12-29 | Dodging rebuilt (step, roll, slide, roll up, last-moment counter); warning lights flash on time; people turn and stop like people; boarding, stepping ashore and pirate landings are seen, not popped |
+| 0.30.0 | - | 2026-12-29 | Every kind of island has its own ground, small things and weather; houses by culture with many doors, roof tops, colours, climbing plants, flower boxes |
