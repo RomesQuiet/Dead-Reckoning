@@ -29,7 +29,7 @@ const Sites := preload("res://src/sim/sites.gd")
 const SeaRoute := preload("res://src/sim/sea_route.gd")
 const OrderShips := preload("res://src/view/order_ships.gd")
 const LIVING_EVERY := 10.0  ## seconds at normal speed between Living sim steps (= 10 game minutes, at any speed)
-const FAST_STEPS_USEC := 6000  ## time a frame may give those steps while time runs fast (one a frame would fall behind)
+const FAST_STEPS_USEC := 3000  ## time a frame may give those steps while time runs fast (one a frame would fall behind)
 const TerrainView := preload("res://src/view/terrain_view.gd")
 const Waves := preload("res://src/sim/waves.gd")
 const Cloth := preload("res://src/view/cloth.gd")
@@ -94,6 +94,7 @@ var _far_sea: MeshInstance3D
 var _living_left := LIVING_EVERY
 var _living_minutes := -1.0
 var _living_rng := RandomNumberGenerator.new()
+var _folk_owed := 0.0  ## game hours the townspeople have still to live: not stepped while time runs fast
 var _streets: Dictionary = {}  ## {town tag: [street path props]}: what street_at() looks through
 
 
@@ -161,6 +162,7 @@ func build_seed(seed: int) -> void:
 	_loading("Raising pirate crews and the Marines", 0.2)
 	_make_order(seed)
 	_living_minutes = -1.0
+	_folk_owed = 0.0
 	built_seed = seed
 	Waves.swell = float(posmod(seed, 628)) / 100.0
 	_loading("Raising the mountains and digging the rivers", 0.25)
@@ -495,21 +497,21 @@ func _stream_cell(center: Vector2, at_once: bool, until: int) -> bool:
 		return false
 	if _building.is_empty():
 		for key: Vector2i in _built_cells.keys():
-			if _cell_center(key).distance_to(center) > PROPS_UNLOAD:
+			if _cell_center(key).distance_to(center) > PROPS_UNLOAD * TerrainView.wide():
 				for n: Variant in _built_cells[key]:
 					if is_instance_valid(n):
 						_leaving.append(n)
 				_built_cells.erase(key)
 		var best := INF
 		var best_key := Vector2i.ZERO
-		var r := int(ceil(PROPS_LOAD / PROP_CELL))
+		var r := int(ceil(PROPS_LOAD * TerrainView.wide() / PROP_CELL))
 		for dx in range(-r, r + 1):
 			for dz in range(-r, r + 1):
 				var key := mine + Vector2i(dx, dz)
 				if not _prop_cells.has(key) or _built_cells.has(key):
 					continue
 				var d := _cell_center(key).distance_to(center)
-				if d <= PROPS_LOAD and d < best:
+				if d <= PROPS_LOAD * TerrainView.wide() and d < best:
 					best = d
 					best_key = key
 		if best == INF:
@@ -1308,9 +1310,15 @@ func live(sliced: bool = false) -> void:
 		func() -> void: Factions.step(politics, ledger, hours / 24.0, now, _living_rng, faction_config),
 		func() -> void: _live_order(now, sliced),
 		func() -> void: _live_moves(moves, now),
-		func() -> void: _live_people(now, hours),
-		func() -> void: _live_market(now, hours),
-		func() -> void: _live_crowd(now, hours)]
+		func() -> void: _live_market(now, hours)]
+	# Fast-forward (developer, 2026-12-29): only the books and the sea (ledger, markets, ships, crews, captains); the townspeople
+	# live the hours they are owed at the first beat at usual speed.
+	_folk_owed += hours
+	if Engine.time_scale <= 1.0:
+		var folk := _folk_owed
+		_folk_owed = 0.0
+		_living_steps.insert(4, func() -> void: _live_people(now, folk))
+		_living_steps.append(func() -> void: _live_crowd(now, folk))
 	if not sliced:
 		finish_live()
 

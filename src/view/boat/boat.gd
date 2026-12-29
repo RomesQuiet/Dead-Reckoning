@@ -265,6 +265,18 @@ func _physics_process(delta: float) -> void:
 		if fwd.dot(_fend) < 0.0 and along.length() > 0.05:
 			rotate_y(clampf(fwd.signed_angle_to(along, Vector3.UP), -1.0, 1.0) * 0.6 * delta)
 	velocity += carried  # the current carries the hull (and everyone aboard) along
+	# Fast-forward: one step is metres long, so she slipped up gentle beaches the engine stops her on at usual speed (and outran the
+	# ground being built). She grounds where it gets too shallow under her bow.
+	if driver and Engine.time_scale > 1.0 and Vector2(velocity.x, velocity.z).length() > 0.1:
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if gen and gen.terrain:
+			var way := Vector3(velocity.x, 0.0, velocity.z)
+			var tip := global_position + way.normalized() * hit_radius()
+			var next := tip + way * delta
+			gen.terrain.stand_on(Vector2(next.x, next.z))
+			var there: float = gen.terrain.terrain.height(next.x, next.z)
+			if there > _float_height - 0.7 and there > gen.terrain.terrain.height(tip.x, tip.z):
+				velocity = Vector3.ZERO
 	var was_at := global_position
 	move_and_slide()
 	global_position.y = _float_height  # collisions must never lift or sink the boat

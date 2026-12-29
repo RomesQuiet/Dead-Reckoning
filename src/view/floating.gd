@@ -35,7 +35,7 @@ func _process(delta: float) -> void:
 		return
 	if coarse and camera and camera.global_position.distance_squared_to(here) < 210.0 * 210.0:
 		coarse = not load("res://src/view/ship_model.gd").refine(self)
-	delta = minf(delta, 0.05)
+	delta = minf(delta, 0.05 * maxf(Engine.time_scale, 1.0))  # (fast-forward: she rocks as fast as everything else)
 	var basis := ship.global_basis.orthonormalized()
 	var forward := Vector3(-basis.z.x, 0.0, -basis.z.z).normalized()
 	var right := Vector3(basis.x.x, 0.0, basis.x.z).normalized()
@@ -62,8 +62,10 @@ func _process(delta: float) -> void:
 	if ship.has_meta("calm") or (ship.get_parent() and ship.get_parent().has_meta("calm")):
 		want *= 0.15  # grappled: the fighting deck is level
 	var rate := TAU / (1.0 + length * 0.045)  # how fast this hull answers
-	_v += ((want - _x) * rate * rate - _v * 0.9 * rate) * delta
-	_x += _v * delta
+	var parts := clampi(ceili(delta / 0.05), 1, 40)  # (a spring needs short steps)
+	for i in parts:
+		_v += ((want - _x) * rate * rate - _v * 0.9 * rate) * delta / parts
+		_x += _v * delta / parts
 	motion = Transform3D(Basis.from_euler(Vector3(_x.y, 0.0, _x.z)), Vector3(0.0, _x.x, 0.0))
 	transform = motion * _home
 	if solid and is_instance_valid(solid) and camera and camera.global_position.distance_squared_to(here) < 22500.0:

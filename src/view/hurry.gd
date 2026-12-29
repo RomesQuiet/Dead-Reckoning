@@ -2,7 +2,7 @@ extends Node
 ## Quick pause (P: the world stands still, no menu) and fast-forward at the helm, 3 to 100 times (Shift faster, Ctrl slower, Shift
 ## held: normal). Developer, 2026-12-28 and 29: "everything normal but sped up, like a video": the whole engine runs faster
 ## (picture, physics, controls, the world), only the sound stays. Child "Hurry" of Errands.
-## Physics steps come more often up to 4 times as many, then each one covers more time; a machine that can't keep up simply
+## Each physics step covers more time (more steps a frame cost too much: 11 fps at 100x, measured); a machine that can't keep up simply
 ## goes less fast. Fights, storms and land ahead don't switch it off: a word of advice only.
 
 const STEPS := [3.0, 5.0, 10.0, 20.0, 50.0, 100.0]
@@ -18,14 +18,10 @@ var _look := 0.0
 var _held_since := 0
 var _told := {}  ## when each kind of advice was last given
 var _met := {}  ## ships already close when you began, or already announced
-var _ticks := 60
-var _most_steps := 4
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_ticks = Engine.physics_ticks_per_second
-	_most_steps = Engine.max_physics_steps_per_frame
 
 
 func _player() -> Node3D:
@@ -121,16 +117,12 @@ func stop() -> void:
 func _run() -> void:
 	var fast: float = STEPS[step]
 	Engine.time_scale = fast
-	Engine.physics_ticks_per_second = int(_ticks * minf(fast, 4.0))
-	Engine.max_physics_steps_per_frame = _most_steps * 3
 
 
 func _normal() -> void:
 	on = false
 	step = -1
 	Engine.time_scale = 1.0
-	Engine.physics_ticks_per_second = _ticks
-	Engine.max_physics_steps_per_frame = _most_steps
 
 
 ## What it would be wise to slow down for: {what: words}. Only advice: how fast you go is your business (developer, 2026-12-29).

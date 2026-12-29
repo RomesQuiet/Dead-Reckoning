@@ -874,14 +874,20 @@ func _chunk_finish() -> void:
 	_chunk_tasks.clear()
 
 
+## How much wider the ground and towns are loaded while time runs fast (developer, 2026-12-29: "according to the speed"):
+## 1 at usual speed and 3x, about 2 at 10x, 3 from 25x on.
+static func wide() -> float:
+	return clampf(sqrt(Engine.time_scale) * 0.6, 1.0, 3.0)
+
+
 ## Frees far chunks; returns [distance, key] of the missing ones, nearest first.
 func _missing(center: Vector2) -> Array:
 	for key: Vector2i in _chunks.keys():
-		if _center(key).distance_to(center) > UNLOAD_RADIUS:
+		if _center(key).distance_to(center) > UNLOAD_RADIUS * wide():
 			_chunks[key].queue_free()
 			_chunks.erase(key)
 	var wanted: Array = []
-	var r := int(ceil(LOAD_RADIUS / CHUNK))
+	var r := int(ceil(LOAD_RADIUS * wide() / CHUNK))
 	var c := Vector2i(floori(center.x / CHUNK), floori(center.y / CHUNK))
 	for dx in range(-r, r + 1):
 		for dz in range(-r, r + 1):
@@ -889,7 +895,7 @@ func _missing(center: Vector2) -> Array:
 			if _chunks.has(key) or _empty.has(key):
 				continue
 			var d := _center(key).distance_to(center)
-			if d <= LOAD_RADIUS:
+			if d <= LOAD_RADIUS * wide():
 				wanted.append([d, key])
 	wanted.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	return wanted

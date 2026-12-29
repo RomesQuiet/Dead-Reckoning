@@ -519,7 +519,8 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Look for a running game (any game) before EVERY graphics run, and let the script refuse**, not just print it.
 
 ## Fast-forward at the helm, 3 to 100 times (0.24.0-alpha, 2026-12-29)
-- Developer: "everything normal but sped up like a YouTube video, even the controls, the game itself, but not the sound"; "not locked for battles and storms, only recommendation". So it is `Engine.time_scale` (never a separate clock or a hand-made extra movement). Physics ticks up to x4, then longer steps (`hurry._run`).
+- Developer: "everything normal but sped up like a YouTube video, even the controls, the game itself, but not the sound"; "not locked for battles and storms, only recommendation". So it is `Engine.time_scale` (never a separate clock or a hand-made extra movement). Physics ticks stay 60 (longer steps: extra ticks cost 11 -> 26 fps at 100x); the boat grounds by the depth under her bow; load radius grows with speed (`terrain_view.wide`). Measure: tests/probe_fast.gd.
 - Shift faster (3, 5, 10, 20, 50, 100), Ctrl slower (action `time_slower`, pad B), Shift held = normal. Nothing slows it by itself; `hurry.reasons()` is advice only.
 - The world keeps pace: `world_gen` steps drain within `FAST_STEPS_USEC` a frame while fast. Words on screen time out in real seconds.
 - In tests, at high speed count game seconds, not frames. Test: test_hurry.
+- At speed only the books and the sea are simulated (ledger, factions, order, moves, markets); townspeople and crowd get the owed hours (`_folk_owed`) at the first beat at usual speed (developer).

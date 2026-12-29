@@ -81,14 +81,20 @@ func run() -> void:
 	# straight at islands at a hundred times
 	var land: RefCounted = gen.terrain.terrain
 	var worst := -INF
+	var reached := -INF  # (how shallow she got: she must really get to a shore)
 	for n in [3, 7, 11]:
 		var isl: Dictionary = gen.world.islands[n % gen.world.islands.size()]
 		var mid := Vector3(isl.pos[0], 0, isl.pos[1])
 		_put(mid + Vector3(0.6, 0, 0.8) * (float(isl.radius) + 1500.0), mid)
 		world.wind = Vector2(-0.6, -0.8)
-		for i in 600:
+		for i in 1500:
 			await physics_frame
+			if errands.mates.coast(boat.global_position) > 300.0:  # (a helmsman)
+				boat.look_at(Vector3(mid.x, boat.global_position.y, mid.z), Vector3.UP)
 			worst = maxf(worst, land.height(boat.global_position.x, boat.global_position.z))
+			var tip: Vector3 = boat.global_position - boat.global_basis.z * boat.hit_radius()
+			reached = maxf(reached, land.height(tip.x, tip.z))
+	check(reached > -3.0, "she gets to a shore (ground at her bow %.1f m)" % reached)
 	check(worst < 0.5, "she never goes up on land (highest ground under her %.1f m)" % worst)
 
 	# a body in the way
@@ -123,3 +129,8 @@ func run() -> void:
 	for i in 3:
 		await process_frame
 	check(not hurry.on and Engine.time_scale == 1.0 and Engine.physics_ticks_per_second == ticks and Engine.max_physics_steps_per_frame == steps, "leaving the helm: everything as usual")
+
+	# the townspeople waited while it was fast, and live those hours now
+	check(gen._folk_owed > 1.0, "at speed only the books and the sea ran (the townspeople are owed %.0f hours)" % gen._folk_owed)
+	gen.live()
+	check(gen._folk_owed == 0.0, "and they live them at usual speed")
