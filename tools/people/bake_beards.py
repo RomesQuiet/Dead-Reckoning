@@ -56,21 +56,21 @@ for sex in "mf":
                         off = np.array(at[0]) + np.array(at[1]) * least - x; off[0] *= 1 - hangs; x = x + off
                     q.append(x); up.append(unit(n[i] * (.8 - .5 * hangs * f) + unit((x - J["Head"]) * [1, .2, 1]) * .4))
                 L.append(q); U.append(np.array(up)); W.append(wide * rng.uniform(.7, 1.2) * (.55 + .45 * s[i])); K.append(locks[rng.integers(len(locks))] if s[i] > .75 else [4, 5, 6][rng.integers(3)] if s[i] > .4 else [6, 7][rng.integers(2)]); R.append(t[k[i]]); B.append(b[i])
-        v, f, uv = H.cards(L, U, W, K, 2, cup=-.04); per = [len(l) * 3 for l in L]; own = np.repeat(np.arange(len(L)), per)
+        v, f, uv = H.cards(L, U, W, K, 2, cup=-.04, across=(-1, 1)); per = [len(l) * 2 for l in L]; own = np.repeat(np.arange(len(L)), per)
         ref, w = np.array(R)[own], np.array(B)[own]; bn = np.zeros((len(v), 4), int); bn[:, 0] = rig.INDEX["Head"]; sh = np.zeros((len(v), 4)); sh[:, 0] = 1
-        p = parts.piece(name, "strand", v, f, f, uv, ref, w, bn, sh); up = np.concatenate([np.repeat(u, 3, 0) for u in U])[p["weld"]]
-        p["nrm"] = unit(up * .7 + p["nrm"] * np.sign((p["nrm"] * up).sum(1, keepdims=True) + 1e-9) * .3); p["tan"] = parts.tangents(p["pos"], p["uv"], p["tris"], p["nrm"]); p["card"] = own[p["weld"]][p["tris"][:, 0]]
+        p = parts.piece(name, "strand", v, f, f, uv, ref, w, bn, sh); up = np.concatenate([np.repeat(u, 2, 0) for u in U])[p["weld"]]
+        p["nrm"] = unit(up * .7 + p["nrm"] * np.sign((p["nrm"] * up).sum(1, keepdims=True) + 1e-9) * .3); p["tan"] = parts.tangents(p["pos"], p["uv"], p["tris"], p["nrm"]); p["card"] = own[p["weld"]][p["tris"][:, 0]]; p["slot"] = np.clip(H.shaded(p["pos"], p["tris"], up) * 255, 8, 255).astype(int)
         parts.save(OUT + "/m_%s.npz" % name, p); print(name, len(L), "locks", len(p["tris"]), "triangles", flush=True)
     down = lambda p, n: (np.array([p[0] * 1.2, -1.0, .10 - .8 * float(S01(abs(p[0]), .040, .068))]), 1.0)
     side = lambda p, n: (np.array([np.sign(p[0]) * (.35 + .9 * float(S01(abs(p[0]), .002, .012))), -.85, .0]), .75 + .5 * float(S01(abs(p[0]), .004, .020)))
     chinny = lambda p, n: (np.array([-p[0] * 2.0, -1.0, .25]), .50 + 1.0 * float(S01(.050 - abs(p[0]), 0, .045)) * float(S01(ym - .008 - p[1], 0, .02)))
-    front = jaw & (x < .036); under = jaw & (y < ym - .004); F, M_, B_ = (0, 1), (1, 2, 3), (3, 4, 5)
-    grow("beard_short", [(jaw, 950, .0082, .0082, F, down, .30), (jaw, 380, .0110, .0072, M_, down, .45), (tache, 330, .0095, .0058, F, side, .30)])
-    grow("beard_full", [(jaw, 780, .0118, .0090, F, down, .30), (under, 480, .0290, .0103, M_, chinny, .40), (under, 200, .0350, .0075, B_, chinny, .5), (tache, 360, .0150, .0062, F, side, .30)])
-    grow("beard_long", [(jaw, 680, .0138, .0098, F, down, .30), (under, 440, .0480, .0100, M_, chinny, .40), (front & (y < ym - .008), 350, .0880, .0128, M_, chinny, .35), (front & (y < ym - .008), 130, .0950, .0095, B_, chinny, .45), (tache, 360, .0220, .0070, F, side, .4)])
-    grow("goatee", [(front & (y < ym - .006), 360, .0110, .0085, F, chinny, .3), (front & (y < ym - .010), 260, .0280, .0095, M_, chinny, .5), (tache, 230, .0130, .0075, F, side, .3)])
-    grow("moustache", [(tache, 260, .0140, .0080, F, side, .3), (tache, 130, .0220, .0075, M_, side, .5)])
-    grow("sideburns", [(jaw & (x > .044) & (y > yc - .002), 420, .0100, .0085, F, down, .3), (jaw & (x > .044) & (y > yc - .002), 200, .0145, .0075, M_, down, .55)])
+    front = jaw & (x < .036); under = jaw & (y < ym - .004); F, M_, B_ = (2, 3, 4), (1, 2, 3), (3, 4, 5)
+    grow("beard_short", [(jaw, 1500, .0080, .0062, F, down, .34), (jaw, 520, .0108, .0058, M_, down, .50), (tache, 460, .0095, .0048, F, side, .32)])
+    grow("beard_full", [(jaw, 1300, .0112, .0066, F, down, .36), (under, 560, .0290, .0090, M_, chinny, .40), (under, 200, .0350, .0075, B_, chinny, .5), (tache, 480, .0150, .0052, F, side, .32)])
+    grow("beard_long", [(jaw, 1100, .0130, .0070, F, down, .36), (under, 520, .0480, .0092, M_, chinny, .40), (front & (y < ym - .008), 350, .0880, .0128, M_, chinny, .35), (front & (y < ym - .008), 130, .0950, .0095, B_, chinny, .45), (tache, 460, .0220, .0056, F, side, .4)])
+    grow("goatee", [(front & (y < ym - .006), 560, .0110, .0064, F, chinny, .3), (front & (y < ym - .010), 260, .0280, .0095, M_, chinny, .5), (tache, 340, .0130, .0056, F, side, .3)])
+    grow("moustache", [(tache, 400, .0140, .0058, F, side, .3), (tache, 130, .0220, .0075, M_, side, .5)])
+    grow("sideburns", [(jaw & (x > .044) & (y > yc - .002), 680, .0100, .0062, F, down, .3), (jaw & (x > .044) & (y > yc - .002), 200, .0145, .0075, M_, down, .55)])
 # the ribbon of a tied queue (the hair itself: bake_hair.py)
 for sex in "mf":
     d = Dummy(sex); sk = Skull(d); 

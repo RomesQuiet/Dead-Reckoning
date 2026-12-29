@@ -70,13 +70,87 @@ def eased(d, c, how):
     return c
 
 
-def bake(d, name, c, out, sim=None, under=(), trim=None, gap=.003, layer=1, hide=.03, open_=False, chart=None, soft=1, ao_with=(), slots=None, calm=None, stiff_weights=None, weld_trunk=False, size=SIZE, extra=None):
+_grid = np.random.default_rng(8).uniform(-1, 1, (64, 64))
+def _noise(x, y):
+    """Smooth noise over the plane, about -1..1."""
+    i, j = np.floor(x).astype(int), np.floor(y).astype(int); u, v = x - i, y - j; u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v); g = lambda a, b: _grid[(i + a) % 64, (j + b) % 64]
+    return (g(0, 0) * (1 - u) + g(1, 0) * u) * (1 - v) + (g(0, 1) * (1 - u) + g(1, 1) * u) * v
+
+def _ridge(x, y, seed=0.0):
+    """Folds that run along y: sharp crests, wide soft valleys, forking and dying out here and there. 0..1"""
+    wx = x + .38 * _noise(x * .45 + seed, y * .8 + 7.1 + seed) + .16 * _noise(x * 1.3 + 3, y * 2.1 + seed); a = 1 - np.abs(_noise(wx + seed * 3.7, y * .33 + seed)) * 2.1; b = 1 - np.abs(_noise(wx * 1.9 + 11, y * .6 + seed * 1.3)) * 2.1
+    return np.clip(a, 0, 1) ** 1.7 * .7 + np.clip(b, 0, 1) ** 1.7 * .3
+
+
+def creases(d, v, n, part, a, how):
+    """How far cloth stands out in the folds that wearing makes, which no draping over a still dummy gives: rings inside the
+    elbow and behind the knee, pulls from the armpit, gathers over the waist, long folds down sleeves and legs, creases that
+    spread from the crotch. how = metres for each: {limb, joint, pit, waist, crotch, body}. (2026-12-29: coats were balloons.)"""
+    out = np.zeros(len(v)); j = d.j; g = lambda k: how.get(k, 0.0)
+    for k, (s, chain) in enumerate((("l", ("upperarm_", "lowerarm_", "hand_")), ("r", ("upperarm_", "lowerarm_", "hand_")), ("l", ("thigh_", "calf_", "foot_")), ("r", ("thigh_", "calf_", "foot_")))):
+        P, Q, R = (j[c + s] for c in chain); on = S01(np.where(part == k + 1, 1.0, 0.0), 0, 1); m = part == k + 1
+        if not m.any(): continue
+        up, lo = unit(Q - P), unit(R - Q); leg = k > 1; w = v[m]; low = ((w - Q) @ lo) > 0; ax = np.where(low[:, None], lo, up); along = np.where(low, (w - Q) @ lo, (w - Q) @ up); c = Q + ax * along[:, None]; q = unit(w - c)
+        front = np.array([0, 0, 1.0]); side = np.array([1.0 if s == "l" else -1.0, 0, 0]); inner = -front if leg else unit(front * .85 - side * .5); f1 = unit(inner - up * (inner @ up)); f2 = np.cross(up, f1); th = np.arctan2(q @ f2, q @ f1); sd = 3.1 * k + (1 if leg else 0)
+        # rings at the joint: close together inside the bend, running together to nothing outside it
+        near = np.exp(-(along / (.105 if leg else .080)) ** 2); inside = S01(np.cos(th), -.75, .55); fan = along * (1 + .55 * (1 - np.cos(th))) + .012 * np.sin(th * 1.5 + sd)
+        r1 = _ridge(fan * 46 if leg else fan * 60, th * 1.1, sd) * near * inside
+        # long folds: they wind slowly round the limb
+        r2 = _ridge(th * 1.5 + along * (4.5 if leg else 9) * (1 if s == "l" else -1), along * 5, sd + 5) * (.35 + .65 * S01(np.abs(along), .02, .12))
+        # cloth pushed together above the cuff or the foot
+        end = np.linalg.norm(R - Q); r3 = _ridge((along + .010 * np.sin(th * 2 + sd)) * 42, th * .9, sd + 9) * S01(along, end * .52, end * .80) * (1 - S01(along, end * .92, end * 1.02))
+        top = np.linalg.norm(Q - P); start = S01(along, -top * .98, -top * .72)
+        out[m] = (r1 * g("joint") + r2 * g("limb") + r3 * g("joint") * .75) * (start if not leg else 1)
+    trunk = part == 0; w = v[trunk]
+    if trunk.any():
+        o = np.zeros(len(w))
+        for s, x in (("l", 1), ("r", -1)):  # pulls that fan out from the armpit, over chest and back
+            pit = j["upperarm_" + s] + [.012 * x, -.070, 0]; q = w - pit; r = np.hypot(q[:, 0], q[:, 1]);  # (as seen from in front: the point they come from lies under the arm, never on the back)
+            ang = np.arctan2(q[:, 1], -q[:, 0] * x); o += _ridge(ang * 3.4 + r * 3, r * 6 + (w[:, 2] > 0) * 9, 2.2 + x) * S01(r, .035, .085) * (1 - S01(r, .09, .20)) * .7 * g("pit")
+        turn = np.arctan2(w[:, 0], w[:, 2] - j["spine_02"][2]); up = w[:, 1] - d.waist
+        o += _ridge(turn * 7.5 + .6 * _noise(up * 9, turn), up * 7, 6.4) * S01(up, -.05, .07) * (1 - S01(up, .10, .28)) * g("waist") + _ridge(turn * 3.2, up * 3, 1.7) * g("body")
+        if g("crotch"):
+            q = w - np.array([0, d.crotch, 0]); r = np.hypot(q[:, 0], q[:, 1]); ang = np.arctan2(q[:, 1], np.abs(q[:, 0])); o += _ridge(ang * 5, r * 7 + np.sign(w[:, 0]) * 3, 8.8) * S01(r, .02, .07) * (1 - S01(r, .13, .24)) * g("crotch")
+        out[trunk] = o
+    return out
+
+
+def lined(v, f1, pos, uv, tris, slot, weld, src, slots):
+    """Cloth has an edge you can see: every open rim is turned in, 2.6 mm thick and a finger wide. -> what bake() adds: (points,
+    picture places, triangles, slots, the welded number of the rim point each belongs to)."""
+    c = Cut(v, f1); V, UV, T_, S_, H = [], [], [], [], []; nn = parts.normals(v, parts.triangles(f1, v)); nb = {}
+    for x in f1:
+        for i in range(len(x)):
+            nb.setdefault(x[i], set()).update(x)
+    at = {}  # a drawn point for each welded one
+    for i, w in enumerate(src): at.setdefault(int(w), i)
+    there = {(x[i], x[(i + 1) % len(x)]) for x in f1 for i in range(len(x))}
+    for ring in c.loops():
+        if len(ring) < 6: continue
+        m = len(ring); rim = set(ring); k = len(V); k0 = len(pos)
+        closed = (ring[-1], ring[0]) in there or (ring[0], ring[-1]) in there; inn = []
+        for i in ring:
+            o = [a for a in nb[i] if a not in rim]; t = np.mean([v[a] for a in o], 0) - v[i] if o else np.zeros(3); t = t - nn[i] * (t @ nn[i]); inn.append((unit(t), (np.mean([uv[at[a]] for a in o], 0) if o else uv[at[i]]), max(np.linalg.norm(t), .004)))
+        inn2 = [unit(inn[a - 1][0] + 2 * inn[a][0] + inn[(a + 1) % m][0]) for a in range(m)]
+        for i, (t, u, l), t2 in zip(ring, inn, inn2):
+            for off, deep in ((.0026, .0004), (.0030, .012)):
+                V.append(v[i] - nn[i] * off + t2 * deep); UV.append(uv[at[i]] + (u - uv[at[i]]) * min(deep / l, .9)); H.append(i)
+        for a in range(m if closed else m - 1):
+            b = (a + 1) % m; ra, rb = at[ring[a]], at[ring[b]]; pa, pb = k0 + k + a * 2, k0 + k + b * 2; sl = 7 if slots.get(ring[a], 0) == 1 else 6
+            q = [[rb, ra, pa, pb], [pb, pa, pa + 1, pb + 1]] if (ring[a], ring[b]) in there else [[ra, rb, pb, pa], [pa, pb, pb + 1, pa + 1]]
+            for x in q: T_ += [[x[0], x[1], x[2]], [x[0], x[2], x[3]]]; S_ += [sl, sl]
+    return np.array(V).reshape(-1, 3), np.array(UV).reshape(-1, 2), np.array(T_, int).reshape(-1, 3), np.array(S_, int), np.array(H, int)
+
+
+def bake(d, name, c, out, sim=None, under=(), trim=None, gap=.003, layer=1, hide=.03, open_=False, chart=None, soft=1, ao_with=(), slots=None, calm=None, stiff_weights=None, weld_trunk=False, size=SIZE, extra=None, folds=None):
     """Pattern -> two finer meshes -> drape -> piece with its fold picture."""
     t0 = time.time()
     lab = T.charts(c.v, c.f, getattr(c, "part", None)) if chart is None else chart
     uv0, metres = T.flatten(c.v, c.f, lab)
     v1, f1, uv1, (pin1,) = T.subdivide(c.v, c.f, uv0, [c.pin])
     v2, f2, uv2, (pin2,) = T.subdivide(v1, f1, uv1, [pin1])
+    if folds is not None:  # which limb, how far down it: carried to the fine meshes
+        lim = [(c.part == k).astype(float) for k in range(5)]; _, _, _, l1 = T.subdivide(c.v, c.f, None, lim); _, _, _, l2 = T.subdivide(v1, f1, None, l1); part2 = np.argmax(l2, 0); body2 = np.array(l2)
     n1 = len(v1)
     slot1 = np.repeat(c.slot, 4); slot2 = np.repeat(slot1, 4)
     body = [(d.body, d.tris)] + [(u[0], u[1]) for u in under]
@@ -93,26 +167,31 @@ def bake(d, name, c, out, sim=None, under=(), trim=None, gap=.003, layer=1, hide
         k = calm(w2); hold = 1 - k
         w2 = T.smooth(w2, f2, 40, .5, hold=hold)
     w2 = T.clear_of(w2, trees, gap)
-    low = w2[:n1].copy()
+    n1_ = n1; low = w2[:n1].copy(); f3, uv3, w3 = f2, uv2, w2
+    if folds is not None:  # one step finer still, for the picture only: folds a few millimetres wide
+        v3, f3, uv3, l3 = T.subdivide(w2, f2, uv2, [*l2, pin2]); pin3 = l3[5]; part3 = np.argmax(l3[:5], 0); n3 = parts.normals(v3, parts.triangles(f3, v3)); h3 = creases(d, v3, n3, part3, None, folds) * (1 - .85 * S01(pin3, .3, .9))
+        seam = np.max(l3[:5], 0); h3 = h3 * (.25 + .75 * S01(seam, .5, .95)); w3 = v3 + n3 * h3[:, None]; low = w3[:n1].copy(); w2 = w3[:len(w2)].copy()
     # ---- fold picture: the fine mesh's surface seen from the light one
-    tri1, k1 = corner_tris(f1, low); tri2, k2 = corner_tris(f2, w2)
-    U1 = np.concatenate([np.asarray(u) for u in uv1]); U2 = np.concatenate([np.asarray(u) for u in uv2])
+    tri1, k1 = corner_tris(f1, low); tri2, k2 = corner_tris(f3, w3)
+    U1 = np.concatenate([np.asarray(u) for u in uv1]); U2 = np.concatenate([np.asarray(u) for u in uv3])
     f1s, src, _ = parts.split(f1, [[a + 100000000 * int(q) for a in x] for x, q in zip(corner_ids(f1, U1), slot1)]); uvr = np.zeros((len(src), 2))
     flat1 = np.concatenate([np.array(x) for x in f1s]); uvr[flat1] = U1
     tr = parts.triangles(f1s, low[src])
     nl = parts.normals(low[src], tr, src); down = uvr.copy(); down[:, 1] = 1 - down[:, 1]
     tl = parts.tangents(low[src], down, tr, nl)
-    nh = parts.normals(w2, parts.triangles(f2, w2))
+    nh = parts.normals(w3, parts.triangles(f3, w3))
     tree2 = BVHTree.FromPolygons(w2.tolist(), parts.triangles(f2, w2).tolist())
     # shade is worked out on the light mesh and spread over the fine one: four times quicker, folds come from the normals
     ao1 = T.shade(low, nh[:n1], [tree2] + trees + list(ao_with), rays=20)
-    ao = np.zeros(len(w2)); cnt = np.zeros(len(w2)); ao[:n1] = ao1; cnt[:n1] = 1
-    for _ in range(2):  # (new points take the mean of the known ones round them)
-        s = np.zeros(len(w2)); k = np.zeros(len(w2))
+    ao = np.zeros(len(w3)); cnt = np.zeros(len(w3)); ao[:n1] = ao1; cnt[:n1] = 1
+    while (cnt == 0).any():  # (new points take the mean of the known ones round them)
+        s = np.zeros(len(w3)); k = np.zeros(len(w3))
         for a in range(4):
-            i = np.array([x[a] for x in f2]); j = np.array([x[(a + 1) % 4] for x in f2])
+            i = np.array([x[a] for x in f3]); j = np.array([x[(a + 1) % 4] for x in f3])
             np.add.at(s, i, ao[j] * (cnt[j] > 0)); np.add.at(k, i, cnt[j] > 0); np.add.at(s, j, ao[i] * (cnt[i] > 0)); np.add.at(k, j, cnt[i] > 0)
         new = (cnt == 0) & (k > 0); ao[new] = s[new] / k[new]; cnt[new] = 1
+        if not new.any(): ao[cnt == 0] = 1; break
+    if folds is not None: ao = ao * (.80 + .20 * S01(h3, .0, .0012))  # (the bottom of a fold is dark)
     hv = np.concatenate([nh, ao[:, None]], 1)
     img, hit = T.raster(U2[k2], tri2, hv[tri2], size)
     lv = np.concatenate([nl, tl], 1)
@@ -137,6 +216,9 @@ def bake(d, name, c, out, sim=None, under=(), trim=None, gap=.003, layer=1, hide
         bones_full = stiff_weights(d, low, bones_full)
     if callable(trim):
         trim = trim(BVHTree.FromPolygons(low.tolist(), parts.triangles(f1, low).tolist()))
+    turned = {}; [turned.__setitem__(int(a), int(q)) for x, q in zip(f1, slot1) for a in x]
+    ev, eu, et, es, eh = lined(low, f1, pos, uv, tris, slot, weld, src, turned) if gap > .0025 else (np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), int), np.zeros(0, int), np.zeros(0, int)); nr = len(pos)
+    pos = np.vstack([pos, ev]); uv = np.vstack([uv, eu]); tris = np.vstack([tris, et]); slot = np.append(slot, es); weld = np.append(weld, n1 + np.arange(len(ev))); src = np.append(src, eh)
     if trim is not None and trim.v:
         tv = np.array(trim.v); tf = trim.f
         base_n = len(pos)
@@ -149,13 +231,13 @@ def bake(d, name, c, out, sim=None, under=(), trim=None, gap=.003, layer=1, hide
             tr_ref.append(ref[i]); tr_w.append(w[i]); tb.append(bones_full[i])
         # hard edges: every trim face group keeps smooth normals within itself
         pos = np.vstack([pos, tv]); uv = np.vstack([uv, np.tile([.5, .004], (len(tv), 1))]); tris = np.vstack([tris, ttri + base_n]); slot = np.append(slot, ts_)
-        weld = np.append(weld, np.arange(len(tv)) + n1)
+        weld = np.append(weld, np.arange(len(tv)) + n1 + len(ev))
         ref_all = np.vstack([ref[src], tr_ref]); w_all = np.vstack([w[src], tr_w]); bw = np.vstack([bones_full[src], tb])
     else:
         ref_all, w_all, bw = ref[src], w[src], bones_full[src]
     nrm = parts.normals(pos, tris, weld); tan = parts.tangents(pos, uv, tris, nrm)
     bn, sh = parts.top4(bw)
-    vs = np.zeros(len(pos), int); vs[tris.ravel()] = np.repeat(slot, 3)
+    vs = np.zeros(len(pos), int); vs[tris[:len(tr)].ravel()] = np.repeat(slot[:len(tr)], 3); vs[tris[len(tr) + len(et):].ravel()] = np.repeat(slot[len(tr) + len(et):], 3); vs[nr:nr + len(ev)] = np.where(np.isin(np.arange(nr, nr + len(ev)), et[es == 7]), 7, 6)
     covers, press = covered(d, w2, f2, hide, open_)
     p = dict(name=name, kind="cloth", layer=layer, pos=pos, uv=uv, nrm=nrm, tan=tan, tris=tris, weld=weld, ref=ref_all, w=w_all, bones=bn, share=sh, slot=vs, metres=metres, covers=covers, press=(press * 255).astype(np.uint8), pic=(np.clip(pic, 0, 1) * 255).astype(np.uint8), **(extra or {}))
     parts.save(os.path.join(out, "%s_%s.npz" % (d.s, name)), p)
@@ -311,13 +393,13 @@ def shirt(d, out, rolled=False, chemise=False):
         ax = unit(d.j["hand_" + s] - d.j["lowerarm_" + s]); mid = c.v[r].mean(0); c.pin[r] = 1
         at = lambda k, along: [mid + (c.v[i] - mid) * k + ax * along for i in r]
         if rolled:
-            r2 = c.grow(r, at(1.06, .012), pin=1); c.turn(r2, [at(1.17, .006), at(1.20, -.014), at(1.13, -.036)])
+            r2 = c.grow(r, at(.99, .012), pin=1); c.turn(r2, [at(1.07, .007), at(1.10, -.014), at(1.05, -.036)])
         elif chemise:  # a gathered frill
             r2 = c.grow(r, at(1.12, .030), pin=.0); c.grow(r2, at(1.45, .075), pin=.0)
         else:
             r2 = c.grow(r, at(.97, .022), pin=1); c.grow(r2, at(.98, .044), pin=1)
     if chemise:
-        c.pin[neck] = 1
+        c.even(neck, 14); c.pin[neck] = 1
         c.grow(neck, [c.v[i] + unit(c.n[i]) * .004 + [0, .014, 0] for i in neck], pin=1)
     else:  # collar: up the neck, then falling open over it
         mid = np.array([0, 0, d.j["neck_01"][2]]); flat = lambda p: unit((p - mid) * [1, 0, 1])
@@ -331,7 +413,7 @@ def shirt(d, out, rolled=False, chemise=False):
         u2 = c.grow(u1, [p + [0, .020 - .009 * k, 0] + flat(p) * .002 for p, k in zip(base, front)], closed=False, pin=1)
         c.turn(u2, [[p + [0, .008 - .012 * k, 0] + flat(p) * (.010 + .005 * k) for p, k in zip(base, front)], [p + [0, -.016 - .022 * k, 0] + flat(p) * (.021 + .012 * k) for p, k in zip(base, front)]], closed=False, slot=5)  # (5 = main cloth that lies over whatever is worn on top)
     band = [worn(d, out, "breeches")] if os.path.exists(os.path.join(out, "%s_breeches.npz" % d.s)) else []
-    return bake(d, "chemise" if chemise else ("shirt_rolled" if rolled else "shirt"), c, out, sim=dict(frames=42, full=.11 if chemise else .085, stiff=12, bend=.25, mass=.18), under=band, layer=1, hide=.055 if chemise else .038)
+    return bake(d, "chemise" if chemise else ("shirt_rolled" if rolled else "shirt"), c, out, folds={k: x * (.55 if chemise else 1) for k, x in dict(limb=.0050, joint=.0070, pit=.0042, waist=.0052, body=.0022).items()}, sim=dict(frames=42, full=.11 if chemise else .085, stiff=12, bend=.25, mass=.18), under=band, layer=1, hide=.055 if chemise else .038)
 
 
 # ------------------------------------------------ legs
@@ -357,7 +439,7 @@ def breeches(d, out, long=False):
                 tr.disc(c.v[side] + [s * .003, .042 - k * .03, .004], np.array([s, 0, .15]), .0075, slot=3)
     for x in (-.085, -.055, .055, .085):  # the fall front's buttons
         i = min([i for i in waist if c.v[i, 2] > 0], key=lambda i: abs(c.v[i, 0] - x)); tr.disc(c.v[i] + [0, .012, .001], np.array([c.v[i, 0], 0, .1]), .0085, slot=4)
-    return bake(d, "trousers" if long else "breeches", c, out, sim=dict(frames=42, full=.055 if long else .075, stiff=16, bend=.6, mass=.3), trim=tr, layer=1, hide=.025, calm=lambda v: S01(.085 - np.abs(v[:, 0]), 0, .05) * S01(v[:, 1] - d.crotch + .085, 0, .04) * S01(d.crotch + .10 - v[:, 1], 0, .05))
+    return bake(d, "trousers" if long else "breeches", c, out, folds=dict(limb=.0060, joint=.0075, crotch=.0055, body=.0015), sim=dict(frames=42, full=.055 if long else .075, stiff=16, bend=.6, mass=.3), trim=tr, layer=1, hide=.025, calm=lambda v: S01(.085 - np.abs(v[:, 0]), 0, .05) * S01(v[:, 1] - d.crotch + .085, 0, .04) * S01(d.crotch + .10 - v[:, 1], 0, .05))
 
 
 def stockings(d, out):
@@ -422,7 +504,7 @@ def waistcoat(d, out):
         for x in (.115, -.115):
             flap(tr, tree, x, d.waist - .055)
         return tr
-    return bake(d, "waistcoat", c, out, sim=dict(frames=34, full=.012, stiff=40, bend=6, mass=.4), under=[over_body(d, .010)], trim=sew, gap=.014, layer=2, hide=.030)
+    return bake(d, "waistcoat", c, out, folds=dict(pit=.0030, waist=.0022, body=.0010), sim=dict(frames=34, full=.012, stiff=40, bend=6, mass=.4), under=[over_body(d, .010)], trim=sew, gap=.014, layer=2, hide=.030)
 
 
 def coat(d, out, long=True):
@@ -431,7 +513,7 @@ def coat(d, out, long=True):
     c.scissors(np.where((c.part == 0) & (c.v[:, 1] > d.shoulder - .02) & (np.abs(c.v[:, 0]) < .13), d.neck + .006 - c.v[:, 1], .1))
     c.even(max(c.loops(), key=lambda q: c.v[q][:, 1].mean()), 10)
     c.hem(ring_of(c, lambda v: v[:, 1].mean() < d.waist and abs(v[:, 0].mean()) < .05), low)
-    eased(d, c, lambda p, a, y, v: np.where(p == 0, .032 + .012 * S01(-y, -d.waist, -low), .024 + .008 * S01(a, .2, 1.0)))
+    eased(d, c, lambda p, a, y, v: np.where(p == 0, .028 + .012 * S01(-y, -d.waist, -low), .017 + .012 * S01(a, .2, 1.0)))
     line = [i for i in range(len(c.v)) if abs(c.v[i, 0]) < .004 and c.v[i, 2] > 0]
     r, l = c.slit(line, through=True)
     half = lambda y: .050 + .025 * S01(y, d.shoulder - .20, d.neck - .02) + .030 * S01(-y, -d.waist, -low)
@@ -479,7 +561,7 @@ def coat(d, out, long=True):
                 if h[0] is not None:
                     tr.disc(np.array(h[0]) + out_ * .002, out_, .0095, slot=3)
         return tr
-    return bake(d, "coat" if long else "jacket", c, out, sim=dict(frames=40, full=.014, stiff=32, bend=4.5, mass=.45), under=[over_body(d, .018)], trim=sew, gap=.021, layer=3, hide=.035, stiff_weights=swung if long else None)
+    return bake(d, "coat" if long else "jacket", c, out, folds=dict(limb=.0040, joint=.0068, pit=.0050, waist=.0026, body=.0014), sim=dict(frames=40, full=.020, stiff=30, bend=2.5, mass=.45), under=[over_body(d, .014)], trim=sew, gap=.018, layer=3, hide=.035, stiff_weights=swung if long else None)
 
 
 # ------------------------------------------------ women's clothes
@@ -641,10 +723,10 @@ def belt(d, out):
 def sash(d, out):
     tr = Trim(); n = 64; rows = 13; r = np.random.default_rng(5); g = []; uv = []
     for k in range(rows):
-        t = k / (rows - 1); y = d.waist + .050 - .115 * t; body = outline(d, y, .024 + .010 * math.sin(math.pi * t), n)
-        an = np.arange(n) * 2 * np.pi / n; wob = .0045 * np.sin(t * 19 + 1.7 * np.sin(an * 2 + 1) + an) + .003 * np.sin(t * 33 + 2.5 * np.sin(an * 3))
-        o = unit((body - [0, 0, d.j["pelvis"][2]]) * [1, 0, 1]); body = body + o * (wob - .010 * (k in (0, rows - 1)))[:, None]; g.append(body); uv += [[a * .16, t * .115] for a in an]
-    c = ringed(g); tr.add(c.v, c.f, 0)
+        t = k / (rows - 1); y = d.waist + .050 - .115 * t; body = outline(d, y, .024 + .010 * math.sin(math.pi * t), n, lo=1.15, hi=1.15 + 2 * math.pi); body = np.vstack([body, body[:1]])  # (it closes under the knot)
+        an = 1.15 + np.arange(n + 1) * 2 * np.pi / n; wob = .0045 * np.sin(t * 19 + 1.7 * np.sin(an * 2 + 1) + an) + .003 * np.sin(t * 33 + 2.5 * np.sin(an * 3))
+        o = unit((body - [0, 0, d.j["pelvis"][2]]) * [1, 0, 1]); body = body + o * (wob - .010 * (k in (0, rows - 1)))[:, None]; g.append(body); uv += [[t * .115, a * .16] for a in an]  # (stripes run the long way of a sash)
+    c = ringed(g, closed=False); tr.add(c.v, c.f, 0)
     kn = outline(d, d.waist - .004, .040, 1, lo=1.15)[0]; o = unit(kn * [1, 0, 1])
     ball = [kn + o * .012 + np.array([0, .030 * math.cos(t), 0]) for t in np.linspace(0, math.pi, 6)]; tr.tube(ball, [.010, .022, .027, .027, .022, .010], 8, flat=.7)
     for s, l in ((-1, .30), (1, .24)):

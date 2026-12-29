@@ -47,7 +47,7 @@ void fragment() {
 	float beard = COLOR.r * skin.z;
 	float crop = COLOR.g * skin.w;
 	a = mix(a, hair_tone.rgb * 0.45 + a * 0.22, clamp(beard * 0.62 * hairs, 0.0, 0.85));
-	a = mix(a, hair_tone.rgb * 0.50 + a * 0.10, clamp(crop * 0.95 * mix(0.9, hairs, 0.6), 0.0, 0.96));
+	a = mix(a, hair_tone.rgb * 0.55 + a * 0.13, clamp(crop * 0.98 * mix(0.92, hairs, 0.30), 0.0, 0.96));  // (roots: too thick to see skin as a speckle between them)
 	a = mix(a, a * vec3(1.04, 0.80, 0.78), COLOR.b * 0.55);
 	// dirt sits where a wash misses: neck, jaw, knuckles
 	float grime = clamp((0.62 - t.a) * 3.0, 0.0, 1.0) * marks.x + marks.x * 0.18;

@@ -17,3 +17,4 @@ One folder per day (`tests/save_shots.ps1 <folder>` puts new ones there as JPG).
 - 2026-12-27, `v1130_`: the new sea (surf by day and evening, splash, a bow, from above, a storm) and the old one before it.
 - 2026-12-28, `ui2_`: the menus, chart, title and loading screen of 0.22.0.
 - 2026-12-28, `v0221_`: crew orders and the new menus together (0.22.1).
+- 2026-12-29, `hair_`: hair and clothes before and after (0.23.0), drawn by the processor.
