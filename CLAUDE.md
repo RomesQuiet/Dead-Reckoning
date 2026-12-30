@@ -616,3 +616,9 @@ These .md files are the project's memory across sessions and devices. At the end
 ## Feet, bag (0.34.0-alpha, 2026-12-30)
 - **Foot lock** = `Planted()` in Motion.cs (only people drawn finely; off in the air, in whole-body acts, `Strafe`, crouching). It works in the body's own space from `Velocity`, never from world places (8 mm steps far out). Measure: `ONLY=feet dotnet run --project csharp/SimTests` (`FootSlip`, + `OddKeys` for popping knees): run it after any change to the legs.
 - `player.hotbar()` = fists + `bar_order` (the order you got them, saved); `bar_from()` = which one slot 1 shows. Test: test_bag.
+
+## Depth, boarding, drops (0.35, 2026-12-30)
+- **Against flatness:** ground parallax on PAVING only (terrain.gdshader; choosing the layer per pixel cost 2 ms: never index pic[] / w[] with a changing number), shade maps reach sunlight (`AO_LIGHT_AFFECT` 0.7), relief 1.45x, SSAO in the sun, local contrast in post.gdshader (darkens only: brightening made white edges against the sky). Walls have no parallax yet.
+- Compare shader costs only old against new BACK TO BACK (this PC swings; "biggest town, settled" gave 49 to 105 fps for the same code): trust "start, walking".
+- **Transit:** over `LEAP` (4.2 m) between ships people swing on a rope (`rope_swing`), nearer they gather and jump; moved in `_process`. After a fight on YOUR deck `naval._clear_my_deck` sends the standing home and the fallen overboard: never hand people lying on one ship to `back_aboard` of another.
+- **Drops:** `src/view/drops.gd`, truth = `player.dropped` (saved). Not at sea, not swimming.

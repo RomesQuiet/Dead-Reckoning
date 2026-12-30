@@ -19,6 +19,7 @@ var _i := -1
 var _from := {}
 var _t := 0.0
 var _takes := 0.0
+var _smooth := Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 var _rope: MeshInstance3D  ## what they swing on
 var _thinks := true
 var _shapes: Array = []  ## those switched off for the way
@@ -38,7 +39,7 @@ static func place(l: Dictionary) -> Vector3:
 	if typeof(on) == TYPE_OBJECT:  # (a freed one still counts: "!= null" calls it nothing)
 		if not is_instance_valid(on):
 			return l.get("last", Vector3.INF)
-		l["last"] = (on as Node3D).to_global(l.at)
+		l["last"] = (on as Node3D).get_global_transform_interpolated() * (l.at as Vector3)  # (the ship as she is drawn now)
 		return l.last
 	return l.at
 
@@ -81,6 +82,8 @@ static func lash(under: Node3D, a: Node3D, b: Node3D) -> void:
 
 func _ready() -> void:
 	_thinks = body.is_physics_processing()
+	_smooth = body.physics_interpolation_mode
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # (moved with every drawn picture: 60 steps a second stuttered against the ship)
 	if not body.is_in_group("player"):
 		body.set_physics_process(false)
 	for c: Node in body.get_children():
@@ -89,7 +92,7 @@ func _ready() -> void:
 			_shapes.append(c)
 
 
-func _physics_process(delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(body) or not body.is_inside_tree() or body.get("knocked_out") == true:
 		_over(false)
 		return
@@ -222,6 +225,8 @@ func _over(arrived: bool) -> void:
 	_let_go()
 	if is_instance_valid(body):
 		body.remove_meta("transit")
+		body.physics_interpolation_mode = _smooth
+		body.reset_physics_interpolation()
 		for c: CollisionShape3D in _shapes:
 			if is_instance_valid(c):
 				c.set_deferred("disabled", false)
@@ -231,7 +236,7 @@ func _over(arrived: bool) -> void:
 			var rig: Variant = body.get("_rig")
 			if rig:
 				rig.move(Vector3.ZERO, body.global_rotation.y)
-	set_physics_process(false)
+	set_process(false)
 	queue_free()
 	if arrived and done.is_valid():
 		done.call()

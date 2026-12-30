@@ -115,31 +115,12 @@ Mat sample_layer(int layer, vec3 p, vec3 n, float detail) {
 	}
 	if (n.y > 0.8) {
 		vec2 uv = p.xz * s;
-		// near you the ground has real depth: the look goes on down into it until it meets a stone (2026-12-30: "so flat")
-		float close = 1.0 - smoothstep(9.0, 20.0, length(eye_way));
-		vec2 gx = dFdx(uv);
-		vec2 gy = dFdy(uv);
-		if (close > 0.01) {
-			vec3 v = normalize(eye_way);
-			vec2 run = v.xz / max(-v.y, 0.28) * 0.075 * s * close;
-			float level = 1.0;
-			for (int i = 0; i < 12; i++) {
-				if (textureGrad(albedo_tex, vec3(uv, float(layer)), gx, gy).a >= level) {
-					break;
-				}
-				level -= 1.0 / 12.0;
-				uv += run / 12.0;
-			}
-		}
 		m.alb = texture(albedo_tex, vec3(uv, float(layer)));
 		vec4 t = texture(nrao_tex, vec3(uv, float(layer)));
 		vec2 tn = (t.rg * 2.0 - 1.0) * detail * 1.45;
 		m.nrao = vec4(normalize(vec3(tn.x + n.x, n.y, -tn.y + n.z)), 0.0);
 		m.rough = t.b;
 		m.ao = t.a;
-		// every stone and clod throws its little shadow away from the sun (2026-12-30: good pictures, but flat)
-		float over = texture(albedo_tex, vec3(uv + normalize(sun_dir.xz + vec2(1e-4)) * 0.011, float(layer))).a - m.alb.a;
-		m.ao *= 1.0 - clamp(over * 2.6, 0.0, 0.6) * detail * smoothstep(0.02, 0.2, sun_dir.y) * smoothstep(1.0, 0.45, sun_dir.y);
 	} else {
 		vec3 b = pow(abs(n), vec3(6.0));
 		b /= b.x + b.y + b.z;
@@ -283,11 +264,37 @@ void fragment() {
 	float total = 0.0;
 	float soil = 0.0;  // how much of this spot is grassland (sand and stone beside it keep their own colours)
 	float beach = 0.0;
+	// near you the ground has real depth: the look goes on down into it until it meets a stone, and every stone throws its little
+	// shadow (2026-12-30: "so flat"). Once a pixel, for the ground that lies on top: once a layer cost 2.7 ms.
+	vec2 lp = lpos;
+	float shade = 1.0;
+	float close = 1.0 - smoothstep(6.0, 14.0, length(eye_way));
+	if (close > 0.02 && n.y > 0.8 && w[PAVING] > 0.25) {
+		int top = PAVED[folk];  // (only streets and squares: choosing the layer for every pixel cost 2 ms)
+		float s = 1.0 / SPAN[top];
+		float layer = float(top);
+		vec2 uv = lpos * s;
+		vec3 v = normalize(eye_way);
+		vec2 run = v.xz / max(-v.y, 0.28) * 0.075 * s * close / 6.0;
+		float level = 1.0;
+		float h = 0.0;
+		for (int i = 0; i < 6; i++) {
+			h = textureLod(albedo_tex, vec3(uv, layer), 1.0).a;
+			if (h >= level) {
+				break;
+			}
+			level -= 0.1667;
+			uv += run;
+		}
+		lp = uv / s;
+		float over = textureLod(albedo_tex, vec3(uv + normalize(sun_dir.xz + vec2(1e-4)) * 0.011, layer), 1.0).a - h;
+		shade = 1.0 - clamp(over * 2.6, 0.0, 0.6) * close * smoothstep(0.02, 0.2, sun_dir.y) * smoothstep(1.0, 0.45, sun_dir.y);
+	}
 	for (int i = 0; i < 13; i++) {
 		if (w[i] <= 0.02) continue;
 		float k = max(w[i] + hgt[i] * 0.6 - best + soft, 0.0);
 		if (k <= 0.0) continue;
-		Mat m = sample_layer(pic[i], vec3(lpos.x, wpos.y, lpos.y), n, detail);
+		Mat m = sample_layer(pic[i], vec3(lp.x, wpos.y, lp.y), n, detail);
 		if (far_mix > 0.01) {
 			vec3 fa = texture(albedo_tex, vec3((wpos.xz * 0.25 + vec2(13.1, 7.7)) / SPAN[pic[i]], float(pic[i]))).rgb;  // (one look-up: only the colour, from above)
 			m.alb.rgb = mix(m.alb.rgb, fa, far_mix * 0.8);  // far off the larger copy takes over (the fine weave read as cloth)
@@ -361,6 +368,7 @@ void fragment() {
 		float caust = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 5.0);
 		alb *= 1.0 + caust * 0.9 * smoothstep(0.15, 1.2, d) * exp(-d * 0.11);
 	}
+	ao *= shade;
 	ALBEDO = alb * cloud_shade(wpos.xz, dist) * mix(1.0, ao, 0.3);
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(mix(0.18, 0.4, wetness), 0.5, pool) * smoothstep(-0.9, -0.5, wpos.y);

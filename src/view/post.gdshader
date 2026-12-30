@@ -1,7 +1,7 @@
 shader_type canvas_item;
 // The light of the picture (src/view/post_fx.gd): sun shafts streaming from the sun through gaps (trees, towers, sails),
 // a soft vignette, and a gentle colour grade. Sees only the 3D picture; the HUD draws over it.
-uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
 uniform vec2 sun_uv = vec2(0.5, 0.2);
 uniform float shafts = 0.0;
 uniform vec3 shaft_color : source_color = vec3(1.0, 0.9, 0.7);
@@ -16,11 +16,16 @@ void fragment() {
 	}
 	vec3 col = textureLod(screen, uv, 0.0).rgb;
 	{  // what lies in front stands out from what lies behind it: contrast with the picture round it, not with a fixed grey
-		vec2 px = 9.0 / vec2(textureSize(screen, 0));
-		vec3 around = (textureLod(screen, uv + px, 4.0).rgb + textureLod(screen, uv - px, 4.0).rgb + textureLod(screen, uv + vec2(px.x, -px.y), 4.0).rgb + textureLod(screen, uv + vec2(-px.x, px.y), 4.0).rgb) * 0.25;
+		vec2 px = 1.0 / vec2(textureSize(screen, 0));
+		vec3 around = vec3(0.0);
+		for (int i = 0; i < 6; i++) {  // (six looks on a ring; no chain of smaller pictures: that cost 3 ms)
+			float a = float(i) * 1.0472 + 0.4;
+			around += textureLod(screen, uv + vec2(cos(a), sin(a)) * px * (i % 2 == 0 ? 11.0 : 24.0), 0.0).rgb;
+		}
+		around /= 6.0;
 		float here = dot(col, vec3(0.3, 0.59, 0.11));
 		float there = dot(around, vec3(0.3, 0.59, 0.11));
-		col *= 1.0 + clamp((here - there) / (there + 0.2), -0.45, 0.45) * 0.42;
+		col *= 1.0 + clamp((here - there) / (there + 0.2), -0.45, 0.0) * 0.4;
 	}
 	if (under > 0.001) {  // ...is soft (light scattered in the water) and blue-green, darker the further down you look
 		vec3 soft = vec3(0.0);
