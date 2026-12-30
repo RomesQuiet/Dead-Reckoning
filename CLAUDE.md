@@ -626,3 +626,7 @@ These .md files are the project's memory across sessions and devices. At the end
 - Wall / roof depth = 6 steps in prop.gdshaderinc, within 12 m, not where `uv_unit` is set. A fixed layer per material: cheap.
 - Hills: `Grade` in Motion.cs (from how fast `At.Y` rises) leans the back and lifts the foot in the air; check `Hills` in SimTests (`ONLY=feet`).
 - NEXT, in this order (developer): the big tour (all mechanics, graphics, menus, real videos, version history), item holding everywhere, NPCs that climb.
+
+## Holding things (0.36.0, 2026-12-30)
+- `Holding()` in Motion.cs: `Carried` kinds 1 blade, 2 pole, 3 long gun, 4 over the shoulder, 5 pistol, 6 hangs. A new item: a line in `Weapons.CARRY` (kind, thickness). In fights, gestures and work clips the clip leads; the left hand takes a shaft that is near it.
+- The palm is `-(fingers x thumb)` for the right hand, `+` for the left (it was the other way round: things lay on the back of the hand). PersonBridge `Grip` and Motion `Palms` must agree. Check: `Holds` in SimTests; pictures: `tests/probe_weapons.gd -- /abs/prefix holds`.

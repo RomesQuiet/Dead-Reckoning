@@ -192,7 +192,7 @@ namespace Sim
             _skirt = I("skirt_0_a"); _tailB = I("tail_a"); _twistUL = I("upperarm_twist_l"); _twistUR = I("upperarm_twist_r"); _twistLL = I("lowerarm_twist_l"); _twistLR = I("lowerarm_twist_r");
             _upL = I("upperarm_l"); _upR = I("upperarm_r"); _loL = I("lowerarm_l"); _loR = I("lowerarm_r"); _haL = I("hand_l"); _haR = I("hand_r"); _clL = I("clavicle_l"); _clR = I("clavicle_r");
             _thL = I("thigh_l"); _thR = I("thigh_r"); _caL = I("calf_l"); _caR = I("calf_r"); _foL = I("foot_l"); _foR = I("foot_r");
-            _refHip = refHip; Refit(joints);
+            _refHip = refHip; _bones = bones; Refit(joints);
             _upper = new bool[all]; _small = new bool[all];
             for (int i = 0; i < all; i++)
             {
@@ -211,7 +211,7 @@ namespace Sim
         public void Refit(Vector3[] joints)
         {
             for (int i = 0; i < _off.Length; i++) _off[i] = _parent[i] < 0 ? joints[i] : joints[i] - joints[_parent[i]];
-            _legs = (joints[_thL].Y - joints[_foL].Y) / _refHip; _hipsKnown = false;
+            _legs = (joints[_thL].Y - joints[_foL].Y) / _refHip; _hipsKnown = false; Palms(joints);
         }
 
         /// <summary>The game has just put the body somewhere else by this much (model space): what you see stays where it was and eases over.</summary>
@@ -374,6 +374,7 @@ namespace Sim
             Weight(dt, flat);
             for (int i = 0; i < _n; i++) Local[i] = _now.R[i];
             Hands(dt);
+            Holding(dt);
             Twists();
             Feet(dt);
             Hips = _off[_pelvis] + _now.P * _legs + new Vector3(0f, Lift - _drop - _sink, 0f);
@@ -816,11 +817,106 @@ namespace Sim
         {
             _grip += (Grip - _grip) * (1f - MathF.Exp(-dt * 8f)); if (_grip < 0.02f) return;
             var hips = _off[_pelvis] + _now.P * _legs + new Vector3(0f, Lift - _drop - _sink, 0f);
-            Arm(_clL, _upL, _loL, _haL, HandL - hips, 1f); Arm(_clR, _upR, _loR, _haR, HandR - hips, -1f);
+            Arm(_clL, _upL, _loL, _haL, HandL - hips, 1f, _grip); Arm(_clR, _upR, _loR, _haR, HandR - hips, -1f, _grip);
+        }
+
+        // ---- what they hold (2026-12-30): every kind of thing has its own way to be carried, and the fingers close round it
+        /// <summary>0 nothing, 1 blade or short tool, 2 pole (upright), 3 long gun (across the body, both hands), 4 over the shoulder, 5 pistol, 6 hangs from the fist.</summary>
+        public int Carried; /// <summary>How thick the thing is where they hold it (radius, metres).</summary>
+        public float Thick = 0.018f;
+        readonly string[] _bones; int _was; float _fist, _carry, _left; float _shaftAt = 0.38f;
+        readonly Vector3[] _fing = new Vector3[2], _thumb = new Vector3[2], _palm = new Vector3[2], _fistAt = new Vector3[2];
+        int[][] _digits;  // hand 0 right, 1 left: thumb 1..3, index 1..3, middle, ring, pinky
+        readonly Vector3[] _digitAx = new Vector3[30];
+
+        void Palms(Vector3[] j)
+        {
+            string[] names = { "thumb", "index", "middle", "ring", "pinky" };
+            if (_digits == null) { _digits = new[] { new int[15], new int[15] }; for (int s = 0; s < 2; s++) for (int d = 0; d < 15; d++) _digits[s][d] = Array.IndexOf(_bones, $"{names[d / 3]}_0{d % 3 + 1}{(s == 0 ? "_r" : "_l")}"); }
+            for (int s = 0; s < 2; s++)
+            {
+                var h = j[s == 0 ? _haR : _haL]; var ix = j[_digits[s][3]]; var mid = (j[_digits[s][6]] + ix) * 0.5f;
+                var f = Vector3.Normalize(mid - h); var t = ix - j[_digits[s][12]]; t = Vector3.Normalize(t - f * Vector3.Dot(t, f)); var p = Vector3.Cross(f, t) * (s == 0 ? -1f : 1f);
+                _fing[s] = f; _thumb[s] = t; _palm[s] = p; _fistAt[s] = mid - h - f * 0.010f + p * 0.030f;
+                for (int d = 0; d < 15; d++)
+                {
+                    int a = _digits[s][d], b = d % 3 < 2 ? _digits[s][d + 1] : a, from = d % 3 < 2 ? a : _digits[s][d - 1]; var way = Vector3.Normalize(j[b] - j[from]);
+                    _digitAx[s * 15 + d] = Vector3.Normalize(Vector3.Cross(way, d < 3 ? p + f * 0.35f : p));
+                }
+            }
+        }
+
+        /// <summary>How a bone is turned and where it is, counted from the hips.</summary>
+        (Quaternion q, Vector3 at) From(int bone)
+        {
+            Span<int> chain = stackalloc int[14]; int n = 0; for (int i = bone; i >= 0 && i != _pelvis; i = _parent[i]) chain[n++] = i;
+            var q = Local[_pelvis]; var at = Vector3.Zero; for (int k = n - 1; k >= 0; k--) { at += Vector3.Transform(_off[chain[k]], q); q *= Local[chain[k]]; }
+            return (q, at);
+        }
+
+        /// <summary>The thing in the right hand: where the fist is (from the hips) and which way it runs (a barrel along the fingers, all else up out of the fist).</summary>
+        public (Vector3 at, Vector3 way) Held { get { var (q, at) = From(_haR); return (at + Vector3.Transform(_fistAt[0], q), Vector3.Transform(Carried is 3 or 5 ? _fing[0] : _thumb[0], q)); } }
+
+        void Holding(float dt)
+        {
+            float Ease(float v, float to, float rate) => v + (to - v) * (1f - MathF.Exp(-dt * rate));
+            if (Carried != 0 && Carried != _was) { if (_carry > 0.3f) _carry = 0.3f; _was = Carried; }
+            _fist = Ease(_fist, Carried != 0 ? 1f : 0f, 14f); if (_fist < 0.01f) { _carry = _left = 0f; return; }
+            bool free = Carried != 0 && _act == null && _mode != Mode.Hold && _stanceName == "" && !Afloat && _grip < 0.02f && !(_rest is "fists" or "blade" or "gun");
+            _carry = Ease(_carry, free && _was != 6 ? 1f : 0f, free ? 6f : 16f);
+            if (_carry > 0.01f)
+            {
+                // where the hand goes from the shoulder, which way the thing points, and which way the rest of the hand looks (x: their left)
+                bool move = _was is 2 or 3 or 4; Vector3 to, way, other; float run = Math.Clamp((_speed - 2.5f) / 2.5f, 0f, 1f);
+                switch (_was)
+                {
+                    case 2: to = new Vector3(-0.07f, -0.33f, 0.27f); way = new Vector3(0.02f, 1f, 0.10f + 0.35f * run); other = new Vector3(0.55f, 0f, 0.83f); break;
+                    case 3: to = new Vector3(0.05f, -0.43f, 0.19f); way = new Vector3(0.62f, 0.72f, 0.20f); other = new Vector3(-0.3f, 0.1f, 0.9f); break;
+                    case 4: to = new Vector3(0.02f, -0.27f, 0.22f); way = new Vector3(-0.10f, 0.40f, -0.24f); other = new Vector3(0.6f, 0.3f, 0.7f); break;
+                    case 5: to = default; way = new Vector3(0.03f, -0.86f, 0.5f); other = new Vector3(0f, 0.5f, 0.86f); break;
+                    default: to = default; way = new Vector3(0.10f, -0.42f - 0.2f * run, 0.90f); other = new Vector3(0.25f, -0.9f, -0.35f); break;
+                }
+                if (move) Arm(_clR, _upR, _loR, _haR, From(_upR).at + to * _legs - Vector3.Transform(_fistAt[0], From(_haR).q) * 0.4f, -1f, _carry);
+                way = Vector3.Normalize(way); other = Vector3.Normalize(other - way * Vector3.Dot(other, way)); bool gun = _was is 3 or 5;
+                var want = Frame(gun ? other : way, gun ? way : other) * Quaternion.Inverse(Frame(_thumb[0], _fing[0])); var above = From(_loR).q; var own = above * Local[_haR];
+                float w = _carry; if (!move) { float turn = 2f * MathF.Acos(MathF.Min(MathF.Abs(Quaternion.Dot(own, want)), 1f)); w *= MathF.Min(1f, 0.9f / MathF.Max(turn, 0.01f)); }  // (a wrist only bends so far)
+                Local[_haR] = Quaternion.Normalize(Quaternion.Inverse(above) * MotionLibrary.Blend(own, want, w));
+            }
+            // the other hand takes hold too, where it belongs on a long gun, else wherever it is near the shaft
+            float pull = 0f;
+            if (_was is 2 or 3 or 4 && Carried != 0 && !Afloat)
+            {
+                var (at, way) = Held; var (lq, la) = From(_haL); var palm = la + Vector3.Transform(_fistAt[1], lq); float along = Vector3.Dot(palm - at, way);
+                if (_was == 3) { along = 0.36f; pull = 1f; }
+                else if (_carry < 0.5f) { along = along < 0f ? Math.Clamp(along, -0.55f, -0.16f) : Math.Clamp(along, 0.16f, 0.8f); pull = 1f - Math.Clamp(((at + way * along - palm).Length() - 0.28f) / 0.2f, 0f, 1f); }
+                var spot = at + way * (_shaftAt = Ease(_shaftAt, along, 10f)); var sh = From(_upL).at; float reach = _off[_loL].Length() + _off[_haL].Length();
+                pull *= 1f - Math.Clamp(((spot - sh).Length() - reach) / 0.12f, 0f, 1f);
+                _left = Ease(_left, pull, 9f);
+                if (_left > 0.02f)
+                {
+                    // the palm lies under the shaft, the thumb along it
+                    var thumb = Vector3.Normalize(way); var reachTo = Vector3.Normalize(spot - sh); var f = reachTo - thumb * Vector3.Dot(reachTo, thumb); f = f.LengthSquared() > 1e-4f ? Vector3.Normalize(f) : Vector3.UnitZ;
+                    var want = Frame(thumb, f) * Quaternion.Inverse(Frame(_thumb[1], _fing[1]));
+                    Arm(_clL, _upL, _loL, _haL, spot - Vector3.Transform(_fistAt[1], want), 1f, _left);
+                    var above = From(_loL).q; Local[_haL] = Quaternion.Normalize(Quaternion.Inverse(above) * MotionLibrary.Blend(above * Local[_haL], want, _left));
+                }
+            }
+            else _left = Ease(_left, 0f, 9f);
+            if (!Fine) return;
+            Close(0, _fist, Thick); if (_left > 0.02f) Close(1, _left, Thick);
+        }
+
+        static Quaternion Frame(Vector3 up, Vector3 fwd) { var x = Vector3.Cross(up, fwd); return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0f, up.X, up.Y, up.Z, 0f, fwd.X, fwd.Y, fwd.Z, 0f, 0f, 0f, 0f, 1f))); }
+
+        static readonly float[] CURL = { 0.35f, 0.55f, 0.55f, 1.05f, 1.50f, 0.85f };  // thumb, then fingers: root, middle, tip (radians, round something thin)
+        void Close(int hand, float w, float thick)
+        {
+            float k = Math.Clamp(1.12f - thick * 9f, 0.55f, 1.05f);
+            for (int d = 0; d < 15; d++) { int b = _digits[hand][d]; if (b < 0 || b >= _n) continue; float a = CURL[d < 3 ? d : 3 + d % 3] * k; Local[b] = MotionLibrary.Blend(Local[b], Quaternion.CreateFromAxisAngle(_digitAx[hand * 15 + d], a), w); }
         }
 
         /// <summary>One arm to a point: shoulder and elbow worked out, the elbow hanging down and a little out.</summary>
-        void Arm(int cl, int up, int lo, int ha, Vector3 to, float side)
+        void Arm(int cl, int up, int lo, int ha, Vector3 to, float side, float weight)
         {
             var q = Quaternion.Identity; var at = Vector3.Zero; Span<int> chain = stackalloc int[12]; int n = 0;
             for (int i = up; i >= 0 && i != _pelvis; i = _parent[i]) chain[n++] = i;
@@ -830,7 +926,7 @@ namespace Sim
             var hint = new Vector3(side * 0.45f, -1f, -0.35f); var bend = Vector3.Normalize(hint - ax * Vector3.Dot(hint, ax));
             float x = (dist * dist + l1 * l1 - l2 * l2) / (2f * dist), y = MathF.Sqrt(MathF.Max(l1 * l1 - x * x, 0f)); var elbow = ax * x + bend * y; var hand = ax * dist;
             var u2 = Between(Vector3.Transform(_off[lo], u), elbow) * u; var l2q = Between(Vector3.Transform(_off[ha], u2 * Local[lo]), hand - elbow) * (u2 * Local[lo]);
-            Local[up] = MotionLibrary.Blend(Local[up], Quaternion.Normalize(Quaternion.Inverse(above) * u2), _grip); Local[lo] = MotionLibrary.Blend(Local[lo], Quaternion.Normalize(Quaternion.Inverse(u2) * l2q), _grip);
+            Local[up] = MotionLibrary.Blend(Local[up], Quaternion.Normalize(Quaternion.Inverse(above) * u2), weight); Local[lo] = MotionLibrary.Blend(Local[lo], Quaternion.Normalize(Quaternion.Inverse(u2) * l2q), weight);
         }
 
         void Raise(int th, int ca, int fo, float up, Vector3 aside = default)

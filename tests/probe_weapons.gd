@@ -16,8 +16,9 @@ func run() -> void:
 	var game_cam := root.get_viewport().get_camera_3d()
 	var cam := Camera3D.new()
 	main.add_child(cam)
-	for id: String in ["knife", "cutlass", "sabre", "pistol"]:
-		player.select_weapon(id)
+	for id: String in ["cutlass", "pistol", "pike", "musket", "axe", "hoe"]:
+		player._show_held()
+		load("res://src/view/weapons.gd").hold(player._rig, id)
 		await wait(50)
 		var model: Node3D = player.get_node("Model")
 		cam.global_position = player.global_position + model.global_basis * Vector3(1.4, 1.5, -1.8)
@@ -25,6 +26,8 @@ func run() -> void:
 		cam.current = true
 		await wait(3)
 		_shot(id)
+	if "holds" in OS.get_cmdline_user_args():
+		return
 	game_cam.current = true
 	player._pitch = 0.0
 	player._apply_camera_rotation()

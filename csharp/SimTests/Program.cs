@@ -15,7 +15,7 @@ static partial class Program
     {
         if (Environment.GetEnvironmentVariable("ONLY") == "people") { Clothes(); Hair(); People(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "new") { FlatBeach(); OddKeys(); return 0; }
-        if (Environment.GetEnvironmentVariable("ONLY") == "feet") { Hills(); FootSlip(); OddKeys(); return _failed > 0 ? 1 : 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "feet") { Holds(); Hills(); FootSlip(); OddKeys(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "harbour") { Harbours(); return 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "economy") { Economy(); return _failed > 0 ? 1 : 0; }
         LedgerGolden();
@@ -38,7 +38,7 @@ static partial class Program
         SeaRoutes();
         WorldOrder();
         Ripples();
-        Beach(); FlatBeach(); OddKeys(); FootSlip(); Hills();
+        Beach(); FlatBeach(); OddKeys(); FootSlip(); Hills(); Holds();
         Clothes(); Hair(); People();
         Harbours(); Economy();
         Leap(); Crouch();
@@ -1099,6 +1099,29 @@ static partial class Program
     /// <summary>Keys pressed as people press them (2026-12-28, developer: "so they don't look weird in strange positions and in strange key pressing"): sideways,
     /// back and forth in a hurry, round and round, blows and guards in every one of them. No joint may jump, the chest looks where they face, the
     /// feet go the way the body goes.</summary>
+    /// <summary>What they hold: a pole stands up, a long gun has both hands on it, and nothing jerks when they set off or stop.</summary>
+    static void Holds()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); var lib = new MotionLibrary(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/motion.bin")));
+        int B(string n) => Array.IndexOf(d.Bones, n); string[] kinds = { "", "blade", "pole", "long gun", "shoulder", "pistol", "hanging" };
+        float bare = 0f; for (int sex = 0; sex < 2; sex++) for (int kind = 0; kind <= 6; kind++)
+        {
+            var joints = d.Sexes[sex].Joints; var b = new Body(lib, sex == 1, d.Bones, d.Parents, joints, joints[B("thigh_l")].Y - joints[B("foot_l")].Y, 3) { Fine = true, Carried = kind };
+            float up = 0f, gap = 0f, pop = 0f; int n = 0; var was = System.Numerics.Quaternion.Identity; var wasL = was;
+            for (int f = 0; f < 480; f++)
+            {
+                b.Velocity = new System.Numerics.Vector3(0f, 0f, f < 150 ? 0f : f < 300 ? 1.6f : f < 400 ? 5f : 0f); b.Step(1f / 60f); var h = b.Held; up += h.way.Y; n++;
+                var left = b.Where(B("middle_01_l")) - b.Where(B("pelvis")) - h.at; if (f > 90) gap = MathF.Max(gap, (left - h.way * System.Numerics.Vector3.Dot(left, h.way)).Length());
+                var q = b.Local[B("lowerarm_r")]; var l = b.Local[B("lowerarm_l")];
+                if (f > 90) pop = MathF.Max(pop, 114.6f * MathF.Max(MathF.Acos(MathF.Min(MathF.Abs(System.Numerics.Quaternion.Dot(q, was)), 1f)), MathF.Acos(MathF.Min(MathF.Abs(System.Numerics.Quaternion.Dot(l, wasL)), 1f)))); was = q; wasL = l;
+            }
+            up /= n; if (kind == 0) { bare = pop; continue; }
+            bool ok = pop < bare + 4f && (kind != 2 || up > 0.85f) && (kind != 3 || gap < 0.12f && up > 0.4f) && (kind != 4 || up > 0.5f) && (kind != 5 || up < -0.1f);
+            Check(ok, $"holding, {(sex == 0 ? "man" : "woman")}, {kinds[kind]}: points up {up:F2}, left hand {gap * 100:F0} cm off it, arms at most {pop:F0} deg a frame (empty hands {bare:F0})");
+        }
+    }
+
     /// <summary>Up and down a hill: they lean into it, sit back from it, and never jerk.</summary>
     static void Hills()
     {

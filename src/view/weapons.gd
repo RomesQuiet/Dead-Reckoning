@@ -22,6 +22,10 @@ const LOOKS := {
 ## look -> [model, turn about the grip, slide along it, scale]: the scanned ones (src/view/props.gd).
 const REAL := {"sabre": ["held_sabre", PI, 0.0, 1.0], "cutlass": ["held_cutlass", PI, 0.0, 1.0], "knife": ["held_knife", PI / 2.0, 0.0, 1.0], "axe": ["held_axe", PI, 0.0, 1.0], "hammer": ["held_hammer", PI / 2.0, 0.0, 1.0],
 	"hoe": ["held_spade", 0.0, 0.0, 1.0], "pick": ["held_pick", PI / 2.0, 0.0, 1.0], "estoc": ["held_estoc", PI / 2.0, 0.0, 1.0], "goblet": ["goblet", 0.0, -0.02, 1.0], "basket": ["basket_open", 0.0, -0.36, 1.25], "lantern": ["lantern", 0.0, -0.50, 0.8]}
+## look -> [how it is carried (csharp/Sim/Motion.cs "Carried"), how thick it is in the fist]: what isn't here is a blade or a short tool.
+const CARRY := {"hoe": [2, 0.018], "pick": [4, 0.02], "axe": [4, 0.018], "warhammer": [4, 0.018], "rod": [2, 0.014], "pike": [2, 0.018], "harpoon": [2, 0.018], "boathook": [2, 0.018],
+	"halberd": [2, 0.018], "musket": [3, 0.024], "carbine": [3, 0.024], "blunderbuss": [3, 0.026], "pistol": [5, 0.02], "double_pistol": [5, 0.022], "dragon": [5, 0.022],
+	"lantern": [6, 0.006], "basket": [6, 0.012], "goblet": [6, 0.03], "grenade": [6, 0.04], "club": [1, 0.024], "throwing_knife": [1, 0.01]}
 const Arms := preload("res://src/view/arms_maker.gd")
 const HANGS := ["lantern", "basket"]  ## these hang straight down whatever the hand does
 const Props := preload("res://src/view/props.gd")
@@ -37,6 +41,9 @@ static func hold(rig: RefCounted, look: String, right := true) -> void:
 	if old:
 		hand.remove_child(old)
 		old.queue_free()
+	if right:
+		var how: Array = CARRY.get(look, [1, 0.018]) if look != "" else [0, 0.018]
+		rig.body.Carry(how[0], how[1])
 	if look == "":
 		return
 	var held := Node3D.new()

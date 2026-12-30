@@ -288,6 +288,8 @@ public partial class PersonBridge : Node3D
     }
     /// <summary>They keep facing something while they go any way at all (locked on, aiming, fighting).</summary>
     public void Strafe(bool on) { if (_anim != null) _anim.Strafe = on; }
+    /// <summary>What sort of thing is in the right hand (Motion.cs Carried) and how thick it is there.</summary>
+    public void Carry(int kind, float thick) { if (_anim != null) { _anim.Carried = kind; _anim.Thick = thick; } }
     /// <summary>Hands on something: two places in the world (a wheel's rim); grip 0 lets go.</summary>
     public void HoldOn(Vector3 left, Vector3 right, float grip)
     {
@@ -341,8 +343,8 @@ public partial class PersonBridge : Node3D
     Transform3D Grip(bool right)
     {
         string s = right ? "_r" : "_l"; var j = _worn?.Joints ?? Joints(_data.Sexes[_female ? 1 : 0].Joints); Vector3 A(string b) => j[Array.IndexOf(_names, b + s)];
-        var hand = A("hand"); var fingers = ((A("middle_01") + A("index_01")) * 0.5f - hand).Normalized(); var thumb = (A("index_01") - A("pinky_01")).Normalized(); thumb = (thumb - fingers * thumb.Dot(fingers)).Normalized(); var palm = fingers.Cross(thumb) * (right ? 1f : -1f);
-        return new Transform3D(new Basis(thumb.Cross(fingers), thumb, fingers), (A("middle_01") + A("index_01")) * 0.5f - hand + fingers * 0.012f + palm * 0.030f);
+        var hand = A("hand"); var fingers = ((A("middle_01") + A("index_01")) * 0.5f - hand).Normalized(); var thumb = (A("index_01") - A("pinky_01")).Normalized(); thumb = (thumb - fingers * thumb.Dot(fingers)).Normalized(); var palm = fingers.Cross(thumb) * (right ? -1f : 1f);
+        return new Transform3D(new Basis(thumb.Cross(fingers), thumb, fingers), (A("middle_01") + A("index_01")) * 0.5f - hand - fingers * 0.010f + palm * 0.030f);
     }
 
     // ------------------------------------------------------------------ each frame (PeopleStage)
