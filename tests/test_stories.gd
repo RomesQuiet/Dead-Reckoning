@@ -12,6 +12,8 @@ var world: Node
 var errands: Node
 var box: Node
 var rng := RandomNumberGenerator.new()
+var guarded := 0
+var used := {}
 var loud := OS.get_environment("LOUD") != ""
 
 
@@ -38,8 +40,9 @@ func pick(n: int) -> void:
 func play(s: Dictionary) -> bool:
 	var sc: Dictionary = s.scene
 	var before := [sc.id, int(s.n)]
+	used[sc.do] = int(used.get(sc.do, 0)) + 1
 	var who: Node3D = S._who(str(s.cast.get(sc.who, {}).get("id", ""))) if sc.who != "" else null
-	if sc.night:
+	if sc.night or sc.do == "sting":
 		world.clock.minutes = floorf(world.clock.minutes / 1440.0) * 1440.0 + 22.0 * 60.0 + (1440.0 if world.clock.hour() > 22.0 else 0.0)
 	match str(sc.do):
 		"talk":
@@ -48,7 +51,53 @@ func play(s: Dictionary) -> bool:
 				return false
 			mine[0].call.call()
 			pick(rng.randi())
-		"search":
+		"loot", "burn", "free":
+			to_place(float(sc.x) + 60.0, float(sc.z))
+			S.tick()
+			await wait(2)
+			S.tick()
+			var guards: Array = S._guards.get(s.key, [])
+			guarded += 1 if not guards.is_empty() else 0
+			for n: Node3D in guards:
+				n._knock_out()
+			to_place(float(sc.x) + 2.0, float(sc.z))
+			if who:
+				who.global_position = player.global_position + Vector3(0, 0, 2)
+				who._set_active(true) if who.has_method("_set_active") else who.set_physics_process(true)
+			for i in 3:
+				S.tick()
+				await wait(2)
+			if sc.do == "burn":
+				for n: Node3D in S._piles.get(s.key, []).duplicate():
+					S.look(n)
+				S.tick()
+			elif is_instance_valid(S._clues.get(s.key)):
+				S.look(S._clues[s.key])
+			pick(0)
+		"walk":
+			var at: Array = gen.world.islands[gen.island_index(s.v.home)].towns[0].pos
+			to_place(at[0], at[1])
+			who.global_position = player.global_position + Vector3(2, 0, 0)
+			S.tick()
+			S.tick()
+			pick(0)
+		"chase":
+			to_place(who.global_position.x + 5.0, who.global_position.z)
+			who.set_physics_process(true)
+			S._run[s.key] = {"t": 0.0 if rng.randf() < 0.6 else 60.0}
+			who.global_position = player.global_position + (Vector3(1.5, 0, 0) if S._run[s.key].t == 0.0 else Vector3(30, 0, 0))
+			S.tick()
+			S.tick()
+			pick(0)
+		"sting":
+			for pl: Dictionary in sc.places:
+				to_place(float(pl.x) + 60.0, float(pl.z))
+				S.tick()
+				to_place(float(pl.x) + 4.0, float(pl.z))
+				S.tick()
+			S.tick()
+			pick(0)
+		"search", "break", "dive":
 			to_place(sc.x, sc.z)
 			for i in 3:
 				S.tick()
@@ -243,7 +292,15 @@ func run() -> void:
 				Story_().done(b)
 				check(str(Story_().next(a).id) == str(Story_().next(b).id) and a.scene.goal == b.scene.goal, "...and goes on the same way")
 				saved = true
-			if not await play(s):
+			var c0: float = gen.all_coins()
+			var p0 := purses()
+			var doing := "%s %s" % [s.scene.id, s.scene.do]
+			var went := await play(s)
+			if absf(gen.all_coins() - c0) > 1.0:
+				print("   COINS %+.0f in %s, day %d" % [gen.all_coins() - c0, doing, world.clock.day()])
+				var p1 := purses()
+				print("      ", p1.keys().map(func(k: String) -> String: return "%s %+.0f" % [k, p1[k] - p0[k]]))
+			if not went:
 				var out: Array = S.gone(s)
 				stuck.append("%s in %s (%s), out: %s" % [s.scene.get("id"), kind, s.truth, out])
 				player.stories.erase(key)
@@ -261,10 +318,34 @@ func run() -> void:
 		for n: Node in get_nodes_in_group("npc"):
 			if n.knocked_out and not n.dead:
 				n._get_up(n.global_position)
+	print("did: ", used, "  watched places: ", guarded)
 	print("ends: ", ends, "  steps: ", lens)
+	check(guarded > 0 and used.get("free", 0) + used.get("loot", 0) + used.get("burn", 0) >= guarded, "guarded places are guarded (%d)" % guarded)
 	check(made >= 6, "stories were played (%d)" % made)
 	check(stuck.is_empty(), "none got stuck (%s)" % str(stuck))
 	check(ends.size() == made - stuck.size(), "each came to an end (%d of %d)" % [ends.size(), made])
 	check(absf(gen.all_coins() - coins0) < 1.0, "not a coin made or lost (%.1f)" % (gen.all_coins() - coins0))
+	# three sawn coins: the story behind the stories
+	player.stories.clear()
+	player.stories_told.clear()
+	player.story_halves = 3
+	S.forget()
+	var last: Array = []
+	for i: Dictionary in isles:
+		last.append_array(S.sparks(i.name).filter(func(e: Dictionary) -> bool: return e.spark == "payer" and not S.story_of(e).is_empty()))
+	check(last.size() > 0 and str(S.story_of(last[0]).cast.culprit.id).begins_with("crew:"), "three sawn coins lead to the one who pays (%s)" % (str(S.story_of(last[0]).v.captain) if last.size() > 0 else "nobody"))
 	# a tampered save
 	check(S.clean({"x": 4, "y": {"spark": "raid", "scene": {"id": "nonsense"}}, 3: {}}).is_empty(), "a tampered save can't break them")
+
+
+## Where the world's coins lie (to find a leak).
+func purses() -> Dictionary:
+	var out := {"crowd": gen.population.AllCoins(), "order": gen.order.AllCoins, "islands": 0.0, "people": 0.0, "lent": 0.0, "you": float(player.coins)}
+	for r: Dictionary in gen.ledger.values():
+		out.islands += gen.Books.purse(r) + float(r.get("estate", 0.0))
+	for n: Variant in gen._people:
+		if is_instance_valid(n):
+			out.people += n.coins
+	for n: Node in gen._lent():
+		out.lent += n.coins
+	return out

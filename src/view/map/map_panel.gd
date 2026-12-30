@@ -39,7 +39,7 @@ func _ready() -> void:
 	search_box.text_changed.connect(func(_t: String) -> void: rebuild())
 	search_box.text_submitted.connect(func(_t: String) -> void:
 		if tab == "places" and not _rows.is_empty():
-			map.select(_rows[0], true)
+			map.select(_rows[0] if _rows[0] is int else _rows[0].place, true)
 		search_box.release_focus())
 	search_box.gui_input.connect(func(e: InputEvent) -> void:
 		if e.is_action_pressed("ui_cancel"):
@@ -183,6 +183,11 @@ func rebuild() -> void:
 				_row(i, "%s  ·  %s" % [p.name if known else tr("Unknown island"), MapView.length_text(at.distance_to(p.center))])
 				if not known:
 					list.set_item_custom_fg_color(list.item_count - 1, Color("#a58f66"))
+				var towns: Array = map.island_of(i).get("towns", []) if known else []
+				for k in towns.size():  # (each settlement you set foot in: a click picks it, Enter goes there)
+					if range(1, towns.size()).any(func(o: int) -> bool: return map.town_known(p.id, o)) and map.town_known(p.id, k) and str(towns[k].get("name", "")) != "":
+						_row({"place": i, "town": k}, "      %s" % towns[k].name)
+						list.set_item_custom_fg_color(list.item_count - 1, Color("#cdb68c"))
 		"people":
 			for who: Array in met():
 				if q == "" or str(who[0]).to_lower().contains(q):
@@ -207,7 +212,14 @@ func _clicked(index: int, _at: Vector2, button: int) -> void:
 	search_box.release_focus()
 	var what: Variant = _rows[index]
 	match tab:
-		"places": map.select(what, true)
+		"places":
+			if what is Dictionary:
+				map.select(what.place, false)
+				map._town = what.town
+				_link("town:%d" % what.town)
+				picked()
+			else:
+				map.select(what, true)
 		"people": map.fly_to_spot(Vector2(what[2], what[3]), 2.0)
 		"flags":
 			map.go_to_flag(what)
@@ -224,6 +236,8 @@ func picked() -> void:
 		var m: Array = player.marks[player.waypoint]
 		_flag_name.text = m[2] if m.size() > 2 else ""
 	var row := _rows.find(map._selected) if tab == "places" else -1
+	if tab == "places" and map._town > 0:
+		row = _rows.find({"place": map._selected, "town": map._town})
 	if flags and player:
 		row = player.waypoint
 	if row >= 0 and row < list.item_count:
@@ -234,6 +248,8 @@ func picked() -> void:
 		return
 	var known: bool = map.known(map._selected)
 	travel_button.disabled = not known
+	var towns: Array = map.island_of(map._selected).get("towns", [])
+	travel_button.text = tr("Travel to %s (Enter)") % towns[map._town].name if known and map._town < towns.size() and str(towns[map._town].get("name", "")) != "" else tr("Travel there (Enter)")
 	info.text = describe(map._selected)
 	info.scroll_to_line(0)
 
@@ -270,7 +286,7 @@ func describe(i: int) -> String:
 		out.append("\n[color=#f3cf85]%s[/color]" % tr("Settlements"))
 		for k in towns.size():
 			if towns[k].get("name", "") != "":
-				out.append("[url=town:%d]%s[/url]  [color=#cdb68c]%s[/color]" % [k, towns[k].name, tr(String(towns[k].get("rank", "")))])
+				out.append("[url=town:%d]%s[/url]  [color=#cdb68c]%s[/color]%s" % [k, towns[k].name, tr(String(towns[k].get("rank", ""))), "  [url=go:%d][%s][/url]" % [k, tr("travel here")] if map.town_known(p.id, k) else ""])
 	var has: Array[String] = []
 	if isl.has("dock"):
 		has.append(tr("Docks: %d") % (1 + isl.get("wharves", []).size()))
@@ -284,7 +300,10 @@ func describe(i: int) -> String:
 ## A settlement or a place named on the page: the chart flies to it.
 func _link(meta: Variant) -> void:
 	var what := str(meta)
-	if what.begins_with("town:"):
+	if what.begins_with("go:"):
+		map._town = int(what.substr(3))
+		map.travel_to_selected()
+	elif what.begins_with("town:"):
 		var town: Dictionary = map.island_of(map._selected).towns[int(what.substr(5))]
 		map.fly_to_spot(Vector2(town.pos[0], town.pos[1]), maxf(float(town.radius) * 2.4 / maxf(map.view.size.y, 1.0), 0.5))
 	elif what.begins_with("site:"):

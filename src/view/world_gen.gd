@@ -1719,7 +1719,7 @@ func all_coins() -> float:
 		sum += Books.purse(r) + float(r.get("estate", 0.0))
 	for f: Dictionary in politics.factions.values():
 		sum += float(f.wealth)
-	for n: Variant in _people + _bg.values():
+	for n: Variant in _people:  # (the street crowd is among them: counted twice until 2026-12-30)
 		if is_instance_valid(n):
 			sum += n.coins
 	for isl: String in notices:

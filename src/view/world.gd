@@ -21,6 +21,7 @@ var cheated := false  ## the cheat console was used in this game (shown on the H
 var emptied := false  ## everyone is dead but you (ADR-009): you were told
 var met_people: Dictionary = {}  ## {id: {name, x, z, minutes}}: islanders you met whose body has gone (the map remembers them)
 var seen: Dictionary = {}  ## {place id: what you saw there last time (population, stock, mood, unrest, ruler, color, minutes)}
+var towns_seen: Array[String] = []  ## settlements you set foot in, "<place id>#<number>": you can travel straight there
 var visited: Array[String] = ["start"]  ## places you've been (map + fast travel, src/sim/atlas.gd ids)
 
 
@@ -34,6 +35,7 @@ func reset() -> void:
 	seen = {}
 	met_people = {}
 	visited = ["start"]
+	towns_seen = []
 	cheated = false
 
 
@@ -86,7 +88,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate(), "cheated": cheated, "seen": seen.duplicate(true), "met_people": met_people.duplicate(true), "emptied": emptied}
+	return {"minutes": clock.minutes, "seed": world_seed, "visited": visited.duplicate(), "towns_seen": towns_seen.duplicate(), "cheated": cheated, "seen": seen.duplicate(true), "met_people": met_people.duplicate(true), "emptied": emptied}
 
 
 func load_state(data: Dictionary) -> void:
@@ -117,6 +119,10 @@ func load_state(data: Dictionary) -> void:
 			var v: Variant = saved_met[id]
 			if id is String and v is Dictionary and v.get("name") is String and ["x", "z", "minutes"].all(func(k: String) -> bool: return v.get(k) is float or v.get(k) is int):
 				met_people[id] = {"name": v.name, "x": float(v.x), "z": float(v.z), "minutes": float(v.minutes)}
+	towns_seen = []
+	for id: Variant in data.towns_seen if data.get("towns_seen") is Array else []:
+		if id is String and not id in towns_seen:
+			towns_seen.append(id)
 	visited = ["start"]
 	for id: Variant in data.get("visited", []) if data.get("visited") is Array else []:
 		if id is String and not id in visited:

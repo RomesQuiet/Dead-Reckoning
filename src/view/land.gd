@@ -279,7 +279,9 @@ func pass_on(says: Node, circle: Array) -> String:
 
 
 func words(e: Dictionary, pool: String, npc: Node) -> String:
-	var list: Array = Land.cfg()[pool][e.event]
+	var list: Array = Land.cfg()[pool].get(e.event, [])
+	if list.is_empty():  # (a theft: thefts.gd has the details)
+		return tr("Things go missing here. Somebody helps themself.")
 	var days := int((float(get_node("/root/World").clock.minutes) - float(e.minutes)) / 1440.0)
 	var ago: Dictionary = Land.cfg().ago
 	var when: String = ago.today if days <= 0 else (ago.yesterday if days == 1 else (str(ago.days).replace("{n}", str(days)) if days < 8 else ago.weeks))

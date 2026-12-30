@@ -54,6 +54,7 @@ var _pointer := Vector2(-1.0, -1.0)  ## in the chart's pixels
 var _spots: Array = []  ## what is on the chart now that can be pointed at: {at, r, title, sub, world, island}
 var _built_seed := -2
 var _check_left := 0.0
+var _town := 0  ## the settlement of the picked island you would travel to
 var _note := ""  ## why travel failed
 var _drawn := Vector3.ZERO  ## the camera last drawn (x, y = centre, z = m/px)
 var _again := 0.0
@@ -198,6 +199,11 @@ func _process(delta: float) -> void:
 	if at != "" and not at in World.visited:
 		World.visited.append(at)
 		SaveGame.say(tr("Discovered: %s") % Atlas.by_id(places, at).name)
+	if at != "" and player._boat == null:
+		var town := town_under(at, here())
+		if town >= 0 and not town_known(at, town):
+			World.towns_seen.append("%s#%d" % [at, town])
+			SaveGame.say(tr("%s is on your chart: you can travel here.") % _isle_of(at).towns[town].name)
 	var gen := _gen()
 	if at != "" and gen and gen.ledger.has(at):  # you're there: you see how it is (the map keeps it when you leave)
 		var r: Dictionary = gen.ledger[at]
@@ -301,8 +307,40 @@ func _click(at: Vector2) -> void:
 	var spot := _spot_at(at)
 	if not spot.is_empty() and spot.island >= 0:
 		select(spot.island, false)
+		_pick_town(view.to_world(at))
 	elif island_at(at) >= 0:
 		select(island_at(at), false)
+		_pick_town(view.to_world(at))
+
+
+## Clicked on a settlement of the picked island that you know: that is where you want to go.
+func _pick_town(at: Vector2) -> void:
+	var towns: Array = island_of(_selected).get("towns", [])
+	for k in towns.size():
+		if town_known(places[_selected].id, k) and at.distance_to(Vector2(towns[k].pos[0], towns[k].pos[1])) < maxf(float(towns[k].radius), 12.0 * view.mpp):
+			_town = k
+	panel.picked()
+
+
+func _isle_of(id: String) -> Dictionary:
+	for i in places.size():
+		if places[i].id == id:
+			return island_of(i)
+	return {}
+
+
+## The settlement of this place you stand in (-1 = none).
+func town_under(id: String, at: Vector2) -> int:
+	var towns: Array = _isle_of(id).get("towns", [])
+	for k in towns.size():
+		if at.distance_to(Vector2(towns[k].pos[0], towns[k].pos[1])) < float(towns[k].radius) + 10.0:
+			return k
+	return -1
+
+
+## Have you set foot in it? (The one by the dock comes with the island.)
+func town_known(id: String, town: int) -> bool:
+	return id in World.visited and (town == 0 or "%s#%d" % [id, town] in World.towns_seen)
 
 
 ## The marker under a point of the chart ({} = none), the nearest of them.
@@ -341,6 +379,7 @@ func island_at(at: Vector2) -> int:
 ## Picks a place (from the list, the keys or a click on the chart); `fly` takes the chart there.
 func select(i: int, fly: bool) -> void:
 	_selected = i
+	_town = 0
 	_note = ""
 	if fly:
 		_fly_to(places[i])
@@ -361,7 +400,7 @@ func set_course() -> void:
 
 func travel_to_selected() -> void:
 	if _selected < places.size():
-		_note = travel(places[_selected].id)
+		_note = travel(places[_selected].id, _town)
 		if visible:
 			panel.picked()
 
@@ -548,10 +587,13 @@ func is_open() -> bool:
 	return visible
 
 
+const WALK := 5.0  ## metres a game minute on foot, at an easy run
+
+
 ## Fast travel. Returns "" on success, or the reason it can't (shown on the map).
 ## Your boat comes with you and is tied up at the nearest dock; friends following you come too.
 ## Time passes as if you'd sailed there at full speed.
-func travel(id: String) -> String:
+func travel(id: String, town := 0) -> String:
 	var player := _player()
 	var place := Atlas.by_id(places, id)
 	if player == null or place.is_empty():
@@ -559,11 +601,44 @@ func travel(id: String) -> String:
 	var enemy_near := false
 	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
 		enemy_near = enemy_near or e.global_position.distance_to(player.global_position) < ENEMY_RANGE
-	var why := Atlas.travel_blocked(id in World.visited, enemy_near, player.is_busy() or SaveGame.dying)
+	var why := Atlas.travel_blocked(town_known(id, town), enemy_near, player.is_busy() or SaveGame.dying)
 	if why != "":
 		return tr(why)
+	if town > 0 or Atlas.place_at(places, here()) == id and player._boat == null and not _isle_of(id).is_empty():
+		return _arrive_in_town(place, town)
 	return arrive_at(place, true)
 
+
+## Straight into a settlement: by sea to its island's dock and the rest on foot, or only on foot if you are ashore there already
+## (your boat stays where she lies). Time passes for both.
+func _arrive_in_town(place: Dictionary, town: int) -> String:
+	var player := _player()
+	var t: Dictionary = _isle_of(place.id).towns[town]
+	if player._boat != null or Atlas.place_at(places, here()) != place.id:
+		arrive_at(place, true)
+	var from := here()
+	var c := Vector2(t.pos[0], t.pos[1])
+	var to := c
+	var best := INF
+	for s: Array in t.get("spots", []):  # (a street corner near the middle, not a well or a stall)
+		var d := absf(Vector2(s[0], s[1]).distance_to(c) - 8.0)
+		if d < best:
+			best = d
+			to = Vector2(s[0], s[1])
+	var minutes := from.distance_to(to) / WALK
+	var followers: Array = get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.following)
+	player.global_position = Vector3(to.x, _ground_y(to) + 0.6, to.y)
+	player.velocity = Vector3.ZERO
+	for i in followers.size():
+		followers[i].global_position = player.global_position + Vector3(1.5 + i, 0.5, 1.5)
+		followers[i].velocity = Vector3.ZERO
+	World.clock.minutes += minutes
+	if visible:
+		close()
+	if _gen() and _gen().terrain:
+		_gen().terrain.cover_arrival()
+	SaveGame.say(tr("You walk to %s (%d min).") % [t.name, int(minutes)])
+	return ""
 
 ## Puts you (and your boat, and followers) at a place. Fast travel checks first; the cheat console doesn't.
 func arrive_at(place: Dictionary, pass_time: bool) -> String:

@@ -599,3 +599,10 @@ These .md files are the project's memory across sessions and devices. At the end
 - Replaces "three steps" and "nothing slows it by itself": `hurry.STEPS` = 3, 8, 25, 50, 75. From `CAREFUL` (25) up time drops to usual by itself: `ahead()` = a danger that is there now (fight, crew trouble, a ship that wants something, land / reef / squall on her course; it also refuses to go that fast), `_new()` = something that just turned up (a hit, a storm, any hull): once each, then you may speed up again. At 3x and 8x still advice only.
 - A new danger at sea belongs in one of the two. How far off = `_reach` (grows with speed). Only what the player could see (information rule).
 - Above 25x the helm turns as at 25x (boat.gd). Tests: test_hurry, test_hurry_stops (side by side); long frames: `probe_fast_steps` (headless).
+
+## Stories that lead on, town travel (0.32.0-alpha, 2026-12-30)
+- **Chains:** a scene with `then` leads straight to the next; only its first link has a weight and `"arc": true`; later links `"w": 0` and `"same_place": true` if they stay where they are. Every scene needs a `why`. Developer: scenes must connect, and talk must stay under half (test_story checks both).
+- **Verbs** in stories.gd `_play`: talk search tail fight ambush sea sail escort wait moment + break (chest indoors) loot / free / burn (guarded places: `_guarded`, the crew's own men or real toughs of the island) walk (bring somebody home) chase dive sting. A new verb: `_play`, `markers`, `_drop`, the `at` list in `_next`, `play()` in tests/test_stories.gd.
+- What ends a scene goes through `_told()` (once a scene, waits for calm), never straight into `_queue`.
+- `all_coins()` counts `_people` only: the street crowd is in there too.
+- **Town travel:** `World.towns_seen` ("<place id>#<n>"), `map.town_known`, `map.travel(id, town)`; town 0 (by the dock) comes with the island. Tests: test_town_travel, test_story_deeds (live).

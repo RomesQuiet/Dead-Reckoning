@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-30 (developer): "stories don't connect and there isn't much the player can do apart from talking and travelling. Also, add fast travel to every town the player has stepped in."** Done in 0.32.0-alpha. Waits for his play-test.
 - **2026-12-30 (developer): "enable 50x sailing and 75x sailing, 25x sailing up stops automatically on dangers and boats".** Done in 0.31.1-alpha.
 - **2026-12-30 (developer): "quest chains are a mess now, every quest looks like a sidequest. Like the building generator, there should be a quest generator, with quests that have many possibilities and are long, and many things happen throughout the story, and are dynamic, and are created just because it happened in the world... they should really have interesting stories."** Done in 0.31.0-alpha (ADR-022). Waits for his play-test.
 - **2026-12-29 (developer): "Add many more environmental diversity, specially on graphics and looks, think of the ground and buildings, enhance those graphics" and "Work on the detail diversity... the main missing thing".** Done in 0.30.0-alpha (ground by land, small things, weather on houses, doors, roofs, climbers). Next steps in NEXT.md.

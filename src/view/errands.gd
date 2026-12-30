@@ -2007,7 +2007,7 @@ func interact(p: Node3D) -> bool:
 	match best.get_meta("kind"):
 		"bench", "store":
 			counter(best)
-		"clue":
+		"clue", "captive", "stack":
 			stories.look(best)
 		"purse":
 			QuestWorld.pick_purse(self, best)
@@ -2116,6 +2116,10 @@ func prompt(p: Node3D) -> String:
 				return "Look into the store"
 			"clue":
 				return "Look closer"
+			"captive":
+				return "Cut the ropes"
+			"stack":
+				return "Set it alight"
 			"purse":
 				return "Pick up the purse"
 			"boatshop":

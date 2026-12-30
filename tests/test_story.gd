@@ -38,7 +38,7 @@ func facts(k: int, spark: String) -> Dictionary:
 	if spark == "buttons":
 		f.debtor = all[2]
 		f.words.merge({"debtor": all[2].name, "owed": "140"})
-	if spark in ["raid", "stolen", "cargo", "ruin", "sunk", "wreckage", "drift", "turned"] or spark == "kill" and k % 2 == 0:
+	if spark in ["raid", "stolen", "cargo", "ruin", "sunk", "wreckage", "drift", "turned", "payer"] or spark == "kill" and k % 2 == 0:
 		f.crew = {"id": 7, "name": "the Bone Pirates", "captain": "Sel Varga"}
 	if spark == "kin":
 		f.kin = there[3]
@@ -56,6 +56,8 @@ func play(k: int, spark: String, deaths := false) -> Dictionary:
 	var said: Array = ["== %s  [%s / %s / %s]" % [s.title, s.spark, s.truth, s.motive], s.open]
 	var gone: Array = []
 	var kinds: Array = []
+	var acts := 0
+	var rounds := 0
 	for step in 40:
 		if deaths and rng.randf() < 0.06:
 			var who: String = ["witness", "herring", "culprit", "giver", "crew", "ally", "contact"][rng.randi() % 7]
@@ -69,7 +71,11 @@ func play(k: int, spark: String, deaths := false) -> Dictionary:
 		if sc.is_empty():
 			break
 		kinds.append(sc.id)
-		said.append("-- %d.%d %s: %s" % [s.act, s.n, sc.id, sc.goal])
+		said.append("-- %d.%d %s [%s] %s\n   = %s" % [s.act, s.n, sc.id, sc.do, sc.why, sc.goal])
+		if sc.do in ["search", "break", "loot", "dive", "free", "walk", "chase", "burn", "sting", "fight", "ambush", "tail", "sea", "escort"]:
+			acts += 1
+		elif sc.id in ["accuse", "any_clue", "wrong_day"]:  # (a robot that guesses goes round and round here)
+			rounds += 1
 		var how := ""
 		if sc.has("seen") and rng.randf() < 0.3:
 			how = "seen"
@@ -77,8 +83,16 @@ func play(k: int, spark: String, deaths := false) -> Dictionary:
 			how = "fled"
 		elif sc.has("killed") and rng.randf() < 0.3:
 			how = "killed"
+		if sc.do == "sea" and rng.randf() < 0.4:
+			how = "beat"
+		if sc.has("lost") and rng.randf() < 0.3:
+			how = "lost"
+		elif sc.do == "break" and rng.randf() < 0.4:
+			how = "seen"
+		elif sc.do == "sting" and s.truth != "hand":
+			how = "nobody"
 		said.append("   " + str(sc.get(how, sc.say)))
-		var list: Array = Story.choices(s)
+		var list: Array = Story.choices(s) if how != "beat" else []
 		var c := {}
 		if not list.is_empty():
 			c = list[rng.randi() % list.size()]
@@ -93,7 +107,7 @@ func play(k: int, spark: String, deaths := false) -> Dictionary:
 		Story.done(s, c, how)
 	var e := Story.ending(s)
 	said.append("== THE END: %s. %s" % [e.title, e.text])
-	return {"story": s, "scenes": kinds, "text": "\n".join(said), "end": e.id}
+	return {"story": s, "scenes": kinds, "acts": acts, "rounds": rounds, "text": "\n".join(said), "end": e.id}
 
 
 func run() -> void:
@@ -109,6 +123,8 @@ func run() -> void:
 	var none := 0
 	var made := 0
 	var one_mark := 0
+	var talk_only: Array = []
+	var share := 0.0
 	for spark: String in Story.book().sparks:
 		for k in (400 if spark == "kin" else 100):
 			var r := play(k, spark, k % 3 == 2)
@@ -116,6 +132,7 @@ func run() -> void:
 				none += 1
 				continue
 			made += 1
+			share += float(r.acts) / maxf(r.scenes.size() - r.rounds, 1.0)
 			var s: Dictionary = r.story
 			if not s.over:
 				bad.append("never ends: " + str(r.scenes))
@@ -145,6 +162,7 @@ func run() -> void:
 	print("truths %s\nmotives %s\nends %s\nscenes %s" % [truths, motives, ends, used])
 	check(bad.is_empty(), "every story ends, every blank is filled (%d bad) %s" % [bad.size(), str(bad.slice(0, 4))])
 	check(lengths[lengths.size() / 2] >= 9 and lengths[0] >= 5, "they are long (median %d scenes)" % lengths[lengths.size() / 2])
+	check(share / made > 0.5, "more than half of what you do is not talk (%.0f%%)" % (100.0 * share / made))
 	check(one_mark == 0, "the clues always leave one name")
 	check(routes.size() > made * 8 / 10, "hardly two run the same way (%d ways in %d stories)" % [routes.size(), made])
 	var never: Array = Story.book().scenes.keys().filter(func(i: String) -> bool: return not used.has(i) and i != "runaway")

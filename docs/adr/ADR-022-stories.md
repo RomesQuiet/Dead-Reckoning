@@ -16,3 +16,5 @@
 **Options left out.** Letting the AI write the plot: a small model forgets who did it. It does know each person's secret in free talk (`ai_note`).
 
 **Consequences.** Chains (`chain_gen.gd`, `data/chains.json`, wrongs.json "shapes") are gone; only the guide's letter still uses the step machinery. Small favours and boards stay as "small jobs", shown under the story.
+
+**Changed the same day (0.32.0; developer: "stories don't connect and there isn't much the player can do apart from talking and travelling").** Scenes were drawn nearly by dice. Now the middle of a story is made of CHAINS (a scene's `then`): each link hands over the next (a planted paper -> the box it names; an empty house -> the camp -> the walk home; a runner -> what he sank; a false lamp -> the men it calls -> their stores; three lies -> who digs). A new chain starts with a `why`, spoken by whoever or whatever the last scene ended with (`from`). More than half of the scenes are deeds (test_story measures it). Stories are tied together too: people remember you (`story_people`), and three sawn coins (`story_halves`) lead to the captain who paid for all of it.

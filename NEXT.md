@@ -1,5 +1,11 @@
 # Next (resume note)
 
+## 0.32.0-alpha (2026-12-30): try this
+- Stories: does it feel like one thing leads to the next? Cheat `story raid`, `story beaten`, `story cargo`. New deeds: get into a house's chest, run somebody down, free a captive from guards and walk them home, dive for a box, light the lamp, burn stores, set a trap for three suspects.
+- After three stories with a crew in them: three sawn coins, then the story behind the stories.
+- Map: every town you stepped in stands under its island; click it, Enter. On the same island you go on foot and the boat stays.
+- Not seen in a picture (his game was open): the captive, the stacks, the fires, the crowd. Not judged: how hard the guards are, whether a runner is too fast or too slow (tests/test_story_deeds.gd shows they really run).
+
 ## 0.31.1-alpha (2026-12-30): try this
 - At the helm: Shift up to 50x and 75x. Sail at a ship, a coast, a reef: time drops to usual by itself. Too often? Too late?
 - Measured without a window (1M people, 75x, his game open beside it): the second-long freezes of 0.24 did not come back; one frame of 0.3 s at the first midnight. **Frame rate in a window not measured yet** (tests/probe_fast.gd; 50x was 36 fps in 0.24.1).

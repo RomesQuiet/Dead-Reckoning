@@ -254,7 +254,7 @@ func _story(body: Control, s: Dictionary) -> void:
 	_line(c, "â—† " + tale.goal(s))
 	if not s.known.is_empty():
 		_line(c, tr("What you know: %s.") % ". ".join(s.known))
-	if s.truth != "you":
+	if not s.truth in ["you", "payer"]:
 		_line(c, tr("Who it could be:"), true)
 		for who: Array in tale.suspects(s):
 			_line(c, "%s: %s" % who)

@@ -15,6 +15,7 @@ const Data := preload("res://src/sim/data.gd")
 const FEW := 6  ## fewer neighbours than this: everybody would know
 const FAR := 2  ## voyages asked of you before the end
 const CLUES := 4
+const PAYER := ["payer_first", "night_note", "wild_find", "bolt", "sunk_box", "lamp", "landing", "cache", "abroad_contact", "ambush_paid", "empty_house", "free_witness", "walk_home", "any_clue", "confront_payer"]  ## what the story behind the stories is told with
 
 static var _book := {}
 
@@ -58,12 +59,14 @@ static func begin(spark: String, facts: Dictionary, seed: int) -> Dictionary:
 	var crew: Dictionary = facts.get("crew", {})
 	var truths: Array = []
 	for t: String in sp.truths:
-		if t == "captain" and crew.is_empty() or t == "kin" and not facts.has("kin"):
+		if t in ["captain", "payer"] and crew.is_empty() or t == "kin" and not facts.has("kin"):
 			continue
 		var w := float(sp.truths[t])
 		if t == "giver":
 			w *= 0.6 if _t(giver, "honesty") > 0.6 else 1.6
 		truths.append([t, w])
+	if truths.is_empty():
+		return {}
 	var truth: String = draw(seed, "truth", truths)
 	var may: Array = free.filter(func(p: Dictionary) -> bool: return not p.get("keep", false) and p.id != facts.get("debtor", {}).get("id", ""))
 	if may.size() < 3:
@@ -83,7 +86,7 @@ static func begin(spark: String, facts: Dictionary, seed: int) -> Dictionary:
 			return {}
 		cast.culprit = draw(seed, "culprit", able)
 		motive = draw(seed, "motive", motives_of(cast.culprit, spark, not crew.is_empty()))
-	elif truth == "captain":
+	elif truth in ["captain", "payer"]:
 		cast.culprit = {"id": "crew:%d" % int(crew.id), "name": str(crew.captain), "role": "captain", "island": ""}
 	elif truth == "kin":
 		cast.culprit = facts.kin
@@ -114,9 +117,9 @@ static func begin(spark: String, facts: Dictionary, seed: int) -> Dictionary:
 	var there: Array = facts.abroad[1].filter(func(p: Dictionary) -> bool: return p.id != cast.get("kin", {}).get("id", ""))
 	if there.is_empty():
 		return {}
-	cast.contact = there[roll(seed, "contact", there.size())]
+	cast.contact = draw(seed, "contact", there.map(func(p: Dictionary) -> Array: return [p, 8.0 if p.get("knew", "") != "" else 1.0]))  # (somebody you know from before, if there is one)
 	var s := {"seed": seed, "spark": spark, "truth": truth, "motive": motive, "cast": cast, "suspects": suspects, "crew": crew, "flags": [], "used": [], "log": [], "known": [], "got": 0,
-		"act": 1, "n": 0, "far": 0, "then": "", "scene": {}, "over": false, "middle": 4 + roll(seed, "length", 3),
+		"act": 1, "n": 0, "far": 0, "then": "", "scene": {}, "over": false, "middle": 5 + roll(seed, "length", 3),
 		"v": {"home": str(giver.island), "abroad": str(facts.abroad[0])}}
 	s.v.merge(facts.get("words", {}), true)
 	s.v.theirs = str(s.v.get("thing", "")).replace("my ", "their ")
@@ -143,7 +146,13 @@ static func begin(spark: String, facts: Dictionary, seed: int) -> Dictionary:
 	s.title = fill(str(pick(seed, "title", sp.title)), s.v)
 	s.hail = fill(str(pick(seed, "hail", sp.hail)), s.v)
 	s.open = fill(str(pick(seed, "open", sp.open)), s.v)
-	s.reward = 2400 if not crew.is_empty() else 1700
+	s.met = {}  # role -> how you know them from an earlier story
+	for role: String in ["witness", "ally", "stranger", "contact", "herring"]:
+		if cast[role].get("knew", "") != "":
+			s.met[role] = cast[role].knew
+	s.v.guards = ("the men of %s" % s.v.crew) if not crew.is_empty() else "hired fists"
+	s.v.from = _put(str(b["from"]["start"]), s.v)
+	s.reward = 6000 if spark == "payer" else 2400 if not crew.is_empty() else 1700
 	return s
 
 
@@ -167,6 +176,8 @@ static func _somebody(folk: Array, taken: Array, seed: int, role: String, cast: 
 				w += _t(p, "kindness") * 3.0 + maxf(float(p.get("likes", 0.0)), 0.0) * 0.1
 			"stranger":
 				w += (1.0 - _t(p, "bravery")) * 2.0
+		if p.get("knew", "") != "":
+			w *= 4.0  # (you meet people again)
 		list.append([p, w])
 	return draw(seed, role, list) if not list.is_empty() else {}
 
@@ -239,7 +250,7 @@ static func marks(p: Dictionary) -> Array:
 
 ## Up to four clues to the one who did it, the weakest first. Together they leave nobody else you could suspect.
 static func clues_for(s: Dictionary) -> Array:
-	if s.truth in ["captain", "you"]:
+	if s.truth in ["captain", "you", "payer"]:
 		return [[s.truth + "1", ""], [s.truth + "2", ""], [s.truth + "3", ""]]
 	var who: Dictionary = s.cast.culprit
 	var others: Array = []
@@ -302,7 +313,7 @@ static func _holds(s: Dictionary, wants: Array) -> bool:
 ## Could this scene be told now? gone = roles that are dead or out of reach ("crew" too).
 static func fits(s: Dictionary, id: String, gone: Array) -> bool:
 	var d: Dictionary = book().scenes[id]
-	if id in s.used and not d.get("again", false):
+	if id in s.used and not d.get("again", false) or s.spark == "payer" and not id in PAYER:
 		return false
 	if d.has("spark") and not s.spark in d.spark or s.spark in d.get("not_spark", []) or d.has("truth") and not s.truth in d.truth or s.truth in d.get("not_truth", []):
 		return false
@@ -323,6 +334,7 @@ static func fits(s: Dictionary, id: String, gone: Array) -> bool:
 
 ## The next scene, filled in, or {} when it is over (s.over). It is kept in s.scene.
 static func next(s: Dictionary, gone: Array = []) -> Dictionary:
+	var chained: bool = not s.then in ["", "more"]  # (the last scene led here by itself)
 	var id := _choose_scene(s, gone)
 	s.then = ""
 	if id == "END":
@@ -336,7 +348,7 @@ static func next(s: Dictionary, gone: Array = []) -> Dictionary:
 		s.used.append(id)
 	if d.get("far", false):
 		s.far = int(s.far) + 1
-	var told: bool = d.do in ["talk", "fight"]
+	var told: bool = d.do in ["talk", "fight", "walk"]
 	var v: Dictionary = s.v.duplicate()
 	v.clue = clue_text(s, int(s.got), told)
 	v.hint = _put(str(book().clues[s.clues[mini(int(s.got), s.clues.size() - 1)][0]].hint).replace("{x}", str(s.clues[mini(int(s.got), s.clues.size() - 1)][1])), s.v)
@@ -352,6 +364,17 @@ static func next(s: Dictionary, gone: Array = []) -> Dictionary:
 	if d.has("lead"):
 		sc.lead = fill(str(d.lead), v)
 	sc.note = fill(str(d.get("note", "")), v)
+	if s.get("met", {}).has(sc.who) and sc.do in ["talk", "walk"]:  # (you have met before)
+		sc.say = str(pick(s.seed, [id, "again"], book().again[s.met[sc.who]])) + " " + sc.say
+		s.met.erase(sc.who)
+	sc.flame = d.get("flame", false)
+	sc.soon = d.get("soon", false)
+	for k: String in ["lost", "nobody"]:
+		if d.has(k):
+			sc[k] = fill(str(pick(s.seed, [id, k], d[k])), v)
+	sc.why = fill("%s: %s." % [s.v.get("from", s.v.giver), d.why] if not chained else "%s." % d.why, v) if d.has("why") else ""
+	if sc.why != "":
+		s.log.append(sc.why)  # (the journal: how one thing led to the next)
 	s.scene = sc
 	return sc
 
@@ -361,10 +384,21 @@ static func _choose_scene(s: Dictionary, gone: Array) -> String:
 	if s.then != "" and s.then != "more":
 		var to: String = s.then
 		if to == "confront":
-			to = {"hand": "confront", "captain": "confront_captain", "giver": "confront_giver", "kin": "confront_kin"}.get(s.truth, "tell")
+			to = {"hand": "confront", "captain": "confront_captain", "giver": "confront_giver", "kin": "confront_kin", "payer": "confront_payer"}.get(s.truth, "tell")
+		if to == "END":
+			return to
+		if to == "ASK":
+			to = _end_game(s, gone)
 		if to == "END":
 			return to
 		var d: Dictionary = scenes[to]
+		if int(d.act) == 2:  # (the next link of a chain; broken = something else turns up)
+			if not (d.get("need_crew", false) and "crew" in gone) and not (d.has("who") and d.who in gone):
+				return to
+			s.then = ""
+			return _choose_scene(s, gone)
+		if to == "confront" and not "corner" in s.used and roll(s.seed, "runs", 2) == 0 and not "culprit" in gone:
+			return "corner"
 		if d.get("need_crew", false) or to == "confront_captain":
 			if "crew" in gone or s.crew.is_empty():
 				to = "tell"
@@ -381,11 +415,13 @@ static func _choose_scene(s: Dictionary, gone: Array) -> String:
 	var more: bool = s.then == "more"
 	if act == 2 and not more:
 		var last: bool = told >= int(s.middle)
-		if last and int(s.got) >= 3 or told >= 9:
+		if last and int(s.got) >= 3 or told >= 11:
 			return _end_game(s, gone)
 	var short: bool = 3 - int(s.got) >= int(s.middle) - told  # (clues still missing: no more asides)
 	var mid: bool = told == int(s.middle) / 2
 	var was: String = scenes[s.used[-1]].do if not s.used.is_empty() else ""
+	if act == 1 and not scenes.keys().any(func(id: String) -> bool: return int(scenes[id].act) == 1 and float(scenes[id].w) > 0.0 and fits(s, id, gone) and (str(scenes[id].get("first", false)) == "any" or bool(scenes[id].get("first", false)) == (int(s.n) == 0))):
+		act = 2
 	var can: Array = []
 	for id: String in scenes:
 		var d: Dictionary = scenes[id]
@@ -393,15 +429,17 @@ static func _choose_scene(s: Dictionary, gone: Array) -> String:
 			continue
 		if act == 1 and str(d.get("first", false)) != "any" and bool(d.get("first", false)) != (int(s.n) == 0):
 			continue
-		if d.get("late", false) and int(s.got) < 2 or d.get("early", false) and int(s.got) > 2 or act == 2 and short and not d.get("clue", false):
+		if d.get("late", false) and int(s.got) < 2 or d.get("early", false) and int(s.got) > 2 or act == 2 and short and not d.get("clue", false) and not d.get("arc", false):
 			continue
-		if d.get("clue", false) and int(s.got) >= s.clues.size() or more and not d.get("clue", false):
+		if d.get("clue", false) and int(s.got) >= s.clues.size() or more and not d.get("clue", false) and not d.get("arc", false) or more and d.get("arc", false) and d.get("late", false):
 			continue  # (nothing left to find out; or you were sent off to find out more)
 		var w := float(d.w)
 		if d.get("mid", false):
 			w *= 6.0 if mid else 0.15
 		if d.do == was:
-			w *= 0.35
+			w *= 0.1
+		if act == 2 and d.do == "talk" and not d.get("arc", false):
+			w *= 0.35  # (you did not come here to talk only)
 		if d.has("spark") or d.has("if"):
 			w *= 1.6  # (what only this story can have, before what any could)
 		can.append([id, w])
@@ -414,7 +452,12 @@ static func _choose_scene(s: Dictionary, gone: Array) -> String:
 static func _end_game(s: Dictionary, gone: Array) -> String:
 	if "giver" in gone:
 		return "END"
-	return "accuse_yours" if s.truth == "you" else "accuse"
+	return ask(s)
+
+
+## The scene in which it has to be said who it was.
+static func ask(s: Dictionary) -> String:
+	return "accuse_yours" if s.truth == "you" else "confront_payer" if s.truth == "payer" else "accuse"
 
 
 ## What you can answer in the scene that is on: [{t, say, note, need, i, ...}], filled in. The "special" scenes make theirs from the cast.
@@ -520,13 +563,22 @@ static func done(s: Dictionary, c: Dictionary = {}, how := "") -> Array:
 	for line: String in [str(sc.note), fill(str(c.get("note", "")), sc.words)]:
 		if line != "":
 			s.log.append(line)
+	var from: String = book()["from"].get(sc.do, "")
+	if how == "lost":
+		from = "What was dropped says"
+	elif sc.do == "talk" and c.get("fx", []).any(func(f: Array) -> bool: return f[0] == "like" and f[1] == sc.who and float(f[2]) < 0.0):
+		from = "People say"  # (that one tells you nothing more)
+	if from != "":
+		s.v.from = _put(from.replace("{who}", str(s.v.get(sc.who, s.v.giver))), s.v)
 	var to: String = str(c.get("then", d.get("then", "")))
 	if to == "" and int(d.act) == 3:
-		to = {"confront_giver": "END", "tell": "END", "trap": "last_sea" if how != "fled" and roll(s.seed, "last", 2) == 0 else "tell"}.get(sc.id, "tell") if not sc.id.begins_with("accuse") else "accuse"
+		to = {"confront_giver": "END", "confront_payer": "END", "tell": "END", "trap": "last_sea" if how != "fled" and roll(s.seed, "last", 2) == 0 else "tell"}.get(sc.id, "tell") if not sc.id.begins_with("accuse") else "accuse"
+	if to == "tell" and sc.id in ["confront", "runaway", "to_law", "to_away", "blood"] and not s.crew.is_empty() and not "last_sea" in s.used and not has(s, "beat") and roll(s.seed, "last", 3) != 0 and s.truth == "hand":
+		to = "last_sea"  # (one of them is dealt with; those who paid still sail)
 	s.then = to
 	if to == "" and has(s, "asked_twice"):  # (you were sent off to find out more: back with it to whoever asked)
 		s.flags.erase("asked_twice")
-		s.then = "accuse_yours" if s.truth == "you" else "accuse"
+		s.then = ask(s)
 	if to == "more":
 		s.flags.append("asked_twice")
 	return fx
