@@ -377,6 +377,7 @@ namespace Sim
             Twists();
             Feet(dt);
             Hips = _off[_pelvis] + _now.P * _legs + new Vector3(0f, Lift - _drop - _sink, 0f);
+            Planted(dt);
             if (Fine) Cloth(dt, flat);
             _first = false;
         }
@@ -819,18 +820,60 @@ namespace Sim
             Local[up] = MotionLibrary.Blend(Local[up], Quaternion.Normalize(Quaternion.Inverse(above) * u2), _grip); Local[lo] = MotionLibrary.Blend(Local[lo], Quaternion.Normalize(Quaternion.Inverse(u2) * l2q), _grip);
         }
 
-        void Raise(int th, int ca, int fo, float up)
+        void Raise(int th, int ca, int fo, float up, Vector3 aside = default)
         {
             var g0 = Local[_pelvis]; var t = g0 * Local[th]; var c = t * Local[ca]; var f = c * Local[fo];
             var d1 = Vector3.Transform(_off[ca], t); var d2 = Vector3.Transform(_off[fo], c);
-            var to = d1 + d2 + new Vector3(0f, up, 0f); float l1 = _off[ca].Length(), l2 = _off[fo].Length(), dist = Math.Clamp(to.Length(), 0.15f, (l1 + l2) * 0.999f);
+            var to = d1 + d2 + new Vector3(0f, up, 0f) + aside; float l1 = _off[ca].Length(), l2 = _off[fo].Length(), dist = Math.Clamp(to.Length(), 0.15f, (l1 + l2) * 0.999f);
+            if (aside != default) { float own = (d1 + d2).Length(), full = l1 + l2; dist = MathF.Min(dist, MathF.Max(own, full * 0.975f)); dist = MathF.Min(dist, own + (full - own) * 0.5f + 0.001f); }  // (a leg pulled straight snaps at the knee)
             var ax = Vector3.Normalize(to); var bend = d1 - ax * Vector3.Dot(d1, ax);
+            if (aside != default) bend += Vector3.Transform(Vector3.UnitZ, g0) * 0.015f;  // (a leg nearly straight: the knee knows which way is forward)
             if (bend.LengthSquared() < 1e-6f) bend = Vector3.Transform(Vector3.UnitZ, g0);
             bend = Vector3.Normalize(bend);
             float x = (dist * dist + l1 * l1 - l2 * l2) / (2f * dist), y = MathF.Sqrt(MathF.Max(l1 * l1 - x * x, 0f));
             var knee = ax * x + bend * y; var foot = ax * dist;
             var t2 = Between(d1, knee) * t; var c2 = Between(Vector3.Transform(_off[fo], c), foot - knee) * c;
             Local[th] = Quaternion.Normalize(Quaternion.Inverse(g0) * t2); Local[ca] = Quaternion.Normalize(Quaternion.Inverse(t2) * c2); Local[fo] = Quaternion.Normalize(Quaternion.Inverse(c2) * f);
+        }
+
+        // ---- a foot that stands, stands (2026-12-30: nothing held it, so every sole slid a little on every step, most in starts, stops and turns)
+        /// <summary>Off = as it was (only to measure).</summary>
+        public static bool FootLock = true;
+        readonly Vector3[] _foot = new Vector3[2], _spot = new Vector3[2], _hold2 = new Vector3[2]; readonly bool[] _stands = new bool[2]; bool _feetKnown; float _yawWas, _sole = -1f, _rise;
+
+        Vector3 FootAt(int th, int ca, int fo)
+        {
+            var g = Local[_pelvis]; var p = Hips + Vector3.Transform(_off[th], g); g *= Local[th]; p += Vector3.Transform(_off[ca], g); g *= Local[ca]; return p + Vector3.Transform(_off[fo], g);
+        }
+
+        void Planted(float dt)
+        {
+            if (!FootLock || !Fine) { _feetKnown = false; _hold2[0] = _hold2[1] = Vector3.Zero; return; }
+            _rise = Low ? 0.4f : _rise - dt; bool may = !Afloat && !Strafe && _rise <= 0f && !_wasUp && (_act == null || _actUpper || _turning) && (_mode != Mode.Hold);
+            // the ground runs away under the body: where a spot on it has gone in the body's own space since the last step
+            var back = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -ModelYaw); var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, _yawWas - ModelYaw);
+            var run = Vector3.Transform(new Vector3(Velocity.X, 0f, Velocity.Z), back) * dt;
+            for (int k = 0; k < 2; k++)
+            {
+                int th = k == 0 ? _thL : _thR, ca = k == 0 ? _caL : _caR, fo = k == 0 ? _foL : _foR;
+                var at = FootAt(th, ca, fo); float leg = _off[ca].Length() + _off[fo].Length();
+                if (_sole < 0f) _sole = leg * 0.10f;
+                if (_feetKnown)
+                {
+                    var spot = Vector3.Transform(_foot[k], turned) - run; float slides = MathF.Sqrt((at.X - spot.X) * (at.X - spot.X) + (at.Z - spot.Z) * (at.Z - spot.Z)) / dt;
+                    float up = at.Y - (k == 0 ? _legL : _legR) - Lift;
+                    _spot[k] = Vector3.Transform(_spot[k], turned) - run;
+                    var off = _spot[k] - at; off.Y = 0f; float far = off.Length(), most = leg * (0.16f + 0.03f * MathF.Min(_speed, 4f));
+                    if (_stands[k]) { if (!may || up > _sole + leg * 0.11f || far > most || slides > 1.1f + _speed * 0.55f) _stands[k] = false; }
+                    else if (may && up < _sole + leg * 0.055f && slides < 0.55f + _speed * 0.28f) { _stands[k] = true; _spot[k] = at + _hold2[k]; off = _hold2[k]; }
+                    var goal = _stands[k] ? new Vector3(off.X, 0f, off.Z) : _hold2[k] * MathF.Exp(-dt * 11f);
+                    var by = goal - _hold2[k]; float step = by.Length(), fast = (0.9f + _speed * 1.25f) * dt; if (step > fast) by *= fast / step;  // (never a jerk of the knee)
+                    _hold2[k] += by;
+                }
+                _foot[k] = at;
+                if (_hold2[k].LengthSquared() > 1e-6f) Raise(th, ca, fo, 0f, _hold2[k]);
+            }
+            _feetKnown = true; _yawWas = ModelYaw;
         }
 
         static Quaternion Between(Vector3 a, Vector3 b)

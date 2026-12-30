@@ -765,6 +765,12 @@ func _hotbar(player: Node) -> void:
 	var items: Dictionary = Errands.items.items
 	var w := 62.0
 	var x: float = size.x / 2.0 - (w + 6.0) * player.SLOTS / 2.0 + 3.0
+	var first: int = player.bar_from(bar)
+	if first > 0:
+		_text(_body(), Vector2(x - 26.0, size.y - 36.0), "+%d" % first, 15, GOLD)
+	if bar.size() > first + player.SLOTS:
+		_text(_body(), Vector2(x + player.SLOTS * (w + 6.0) + 2.0, size.y - 36.0), "+%d" % (bar.size() - first - player.SLOTS), 15, GOLD)
+	bar = bar.slice(first)
 	for i in player.SLOTS:
 		var used: bool = i < bar.size()
 		var id: String = bar[i] if used else ""

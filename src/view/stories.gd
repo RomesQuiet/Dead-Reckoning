@@ -1186,6 +1186,8 @@ func _ambush(p: Node3D, s: Dictionary, who: Node3D) -> void:
 		return
 	if spawn_men(p, int(s.crew.id), s.key, 38.0):
 		_say(str(s.title), tr("They were waiting for you."))
+	elif _now() - float(sc.since) > 180.0:  # (too few of them left, or no way ashore here: the story must not wait for ever)
+		_told(s, sc.fled, "fled")
 
 
 func spawn_men(p: Node3D, crew: int, key: String, far: float, there := Vector2.INF, task := "hunt") -> bool:

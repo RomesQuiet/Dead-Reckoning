@@ -15,6 +15,7 @@ static partial class Program
     {
         if (Environment.GetEnvironmentVariable("ONLY") == "people") { Clothes(); Hair(); People(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "new") { FlatBeach(); OddKeys(); return 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "feet") { FootSlip(); OddKeys(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "harbour") { Harbours(); return 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "economy") { Economy(); return _failed > 0 ? 1 : 0; }
         LedgerGolden();
@@ -37,7 +38,7 @@ static partial class Program
         SeaRoutes();
         WorldOrder();
         Ripples();
-        Beach(); FlatBeach(); OddKeys();
+        Beach(); FlatBeach(); OddKeys(); FootSlip();
         Clothes(); Hair(); People();
         Harbours(); Economy();
         Leap(); Crouch();
@@ -1098,6 +1099,37 @@ static partial class Program
     /// <summary>Keys pressed as people press them (2026-12-28, developer: "so they don't look weird in strange positions and in strange key pressing"): sideways,
     /// back and forth in a hurry, round and round, blows and guards in every one of them. No joint may jump, the chest looks where they face, the
     /// feet go the way the body goes.</summary>
+    /// <summary>How fast a sole that is on the ground slides over it (cm/s), with the feet held and without.</summary>
+    static void FootSlip()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); var lib = new MotionLibrary(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/motion.bin")));
+        int B(string n) => Array.IndexOf(d.Bones, n); var joints = d.Sexes[0].Joints; float hip = joints[B("thigh_l")].Y - joints[B("foot_l")].Y;
+        (float mean, float worst) Slip(bool held, Func<int, (float speed, float yaw)> way)
+        {
+            Body.FootLock = held; var b = new Body(lib, false, d.Bones, d.Parents, joints, hip, 3) { Fine = true }; double sum = 0; int n = 0; var all = new List<float>();
+            var pos = System.Numerics.Vector3.Zero; var was = new System.Numerics.Vector3[2]; float v = 0f, yaw = 0f, low = 9f; var worldWas = new float[2];
+            for (int f = 0; f < 1200; f++)
+            {
+                var (speed, to) = way(f); v += Math.Clamp(speed - v, -0.25f, 0.25f); float gap = (to - yaw) % (2 * MathF.PI); if (gap > MathF.PI) gap -= 2 * MathF.PI; if (gap < -MathF.PI) gap += 2 * MathF.PI; yaw += Math.Clamp(gap, -0.12f, 0.12f);
+                var vel = new System.Numerics.Vector3(MathF.Sin(yaw), 0f, MathF.Cos(yaw)) * v; pos += vel / 60f; b.Velocity = vel; b.Facing = yaw; b.At = pos; b.Step(1f / 60f);
+                for (int k = 0; k < 2; k++)
+                {
+                    var p = pos + System.Numerics.Vector3.Transform(b.Where(B(k == 0 ? "foot_l" : "foot_r")), System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, b.ModelYaw));
+                    if (f > 60) { low = MathF.Min(low, p.Y); if (p.Y < low + 0.035f && worldWas[k] < low + 0.035f) { float s = new System.Numerics.Vector2(p.X - was[k].X, p.Z - was[k].Z).Length() * 6000f; sum += s; n++; all.Add(s); } }
+                    was[k] = p; worldWas[k] = p.Y;
+                }
+            }
+            Body.FootLock = true; all.Sort(); return ((float)(sum / Math.Max(n, 1)), all.Count > 0 ? all[(int)(all.Count * 0.95f)] : 0f);
+        }
+        foreach (var (name, way) in new (string, Func<int, (float, float)>)[] {
+            ("a stroll", f => (1.3f, 0f)), ("a walk", f => (2.0f, 0f)), ("a run", f => (5.0f, 0f)), ("starts and stops", f => (f / 70 % 2 == 0 ? 2.2f : 0f, 0f)), ("round corners", f => (1.8f, (f / 80) * 1.57f)), ("standing", f => (0f, 0f)), ("turning on the spot", f => (0f, (f / 120) * 1.57f)) })
+        {
+            var a = Slip(false, way); var b = Slip(true, way);
+            Check(b.mean < MathF.Max(a.mean * 0.75f, 6f), $"soles on the ground, {name}: slide {a.mean:F0} -> {b.mean:F0} cm/s (worst 5%: {a.worst:F0} -> {b.worst:F0})");
+        }
+    }
+
     static void OddKeys()
     {
         string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);

@@ -91,6 +91,7 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.27.1 | - | 2026-12-29 | People know and show how their island stands and shop at the benches; a clearer notice board; last money leaks closed |
 | 0.28.0 | - | 2026-12-29 | Climb any rock face; a takedown no longer freezes you; 3x, 8x, 25x; graphics settings retuned; people quote true prices and jobs |
 | 0.29.0 | - | 2026-12-29 | Dodging rebuilt (step, roll, slide, roll up, last-moment counter); warning lights flash on time; people turn and stop like people; boarding, stepping ashore and pirate landings are seen, not popped |
+| 0.34.0 | - | 2026-12-30 | Feet that stand still when they stand (soles slide 7 cm/s in a walk instead of 20); weapon slots that stay put, more weapons than slots, no food wasted, whole stacks into the chest |
 | 0.33.1 | - | 2026-12-30 | Air that fits each island: chimney smoke in the wind, petals, ash, sand, butterflies, moths round lamps, morning mist; fountain no longer glows at night |
 | 0.33.0 | - | 2026-12-30 | 15% more islands, settlements 25-100% bigger, run on steep land, legs that match the deck, Ultra light (bounced light, full reflections), FSR choice |
 | 0.32.0 | - | 2026-12-30 | Stories where one scene leads to the next, with real deeds (break in, chase, free a captive, dive, burn, trap), people who know you again, one hand behind it all; fast travel to every town you stepped in |

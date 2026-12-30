@@ -1,5 +1,10 @@
 # Next (resume note)
 
+## 0.34.0-alpha (2026-12-30): try this
+- Walk, stop, turn round, go round corners: do soles still slide? (ONLY=feet dotnet run --project csharp/SimTests: a walk 20 -> 7 cm/s, a stroll 33 -> 21, a run 62 -> 23, starts and stops 40 -> 29.)
+- NEXT: starts and stops and the stroll are the weakest; the lock is off in fights, sideways steps and crouching (knees popped); no slope or stair clips. Not seen in a film yet.
+- His list of inventory and movement bugs is not known: ask.
+
 ## 0.33.1-alpha (2026-12-30): try this
 - Air per kind of island (`ambience_view.gd` AIR), smoke that leans with the wind, mist 4:30-8:24 (still faint in pictures: judge it), butterflies, moths.
 - Movement measured (tests/probe_wrong_moves.gd): 0.3% of steps in the street don't match the legs, 0.07% on deck. Sailors on OTHER ships and fights were not measured: do that next.

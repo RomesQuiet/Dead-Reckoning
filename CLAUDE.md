@@ -612,3 +612,7 @@ These .md files are the project's memory across sessions and devices. At the end
 - Running is allowed on any walkable slope (`data/slopes.json` sprint_max_deg 90).
 - `post_fx` has "ultra" (test `in ["high", "ultra"]`, never `== "high"`); `upscaler` auto / fsr 1 / fsr 2 / off.
 - On a deck `rig.move` takes the way REALLY walked, turned into world directions, with the global yaw (looks and hands reckon in world). Whoever changes post walks there (crew.gd meta `deck_at`).- The node's own turn may snap (`rotation.y = yaw`): what you SEE is `ModelYaw` in Motion.cs, which turns with steps. Measure that before calling a snap a bug. `tests/probe_wrong_moves.gd` (WHERE=town|deck|sea) lists legs that don't match the way really gone.
+
+## Feet, bag (0.34.0-alpha, 2026-12-30)
+- **Foot lock** = `Planted()` in Motion.cs (only people drawn finely; off in the air, in whole-body acts, `Strafe`, crouching). It works in the body's own space from `Velocity`, never from world places (8 mm steps far out). Measure: `ONLY=feet dotnet run --project csharp/SimTests` (`FootSlip`, + `OddKeys` for popping knees): run it after any change to the legs.
+- `player.hotbar()` = fists + `bar_order` (the order you got them, saved); `bar_from()` = which one slot 1 shows. Test: test_bag.

@@ -332,7 +332,11 @@ func _bag(body: Control) -> void:
 	if p.bag.is_empty():
 		_line(MenuUI.card(body), tr("Empty. Traders sell food, bandages and weapons."), true)
 	var grid := MenuUI.columns(body, 3)
-	for id: String in p.bag:
+	var ids: Array = p.bag.keys()  # (weapons first, in the order of your slots; then what they fire; then what heals)
+	var bar: Array = p.hotbar()
+	var rank := func(id: String) -> int: return bar.find(id) if id in bar else 100 + ["ammo", "medicine", "food"].find(str(Errands.items.items.get(id, {}).get("kind", "")))
+	ids.sort_custom(func(a: String, b: String) -> bool: return rank.call(a) < rank.call(b) or rank.call(a) == rank.call(b) and a < b)
+	for id: String in ids:
 		var it: Dictionary = Errands.items.items.get(id, {})
 		var shown_name: String = tr(it.get("name", id))
 		var c := MenuUI.card(grid)

@@ -637,14 +637,20 @@ func open_bag(note: String = "") -> void:
 func use_item(id: String) -> void:
 	var p := _player()
 	var it: Dictionary = items.items[id]
-	Trade.take(p.bag, id)
 	p.guide.ate = true  # (the guide: you know your bag)
+	if int(p.bag.get(id, 0)) <= 0:
+		return
+	if p.health.current >= p.health.maximum:  # (it was eaten for nothing until 2026-12-30)
+		SaveGame.say(tr("You are in full health. Keep it for later."))
+		return
+	Trade.take(p.bag, id)
 	p.health.current = mini(p.health.current + int(it.heal), p.health.maximum)
 
 
 func _use(id: String) -> void:
+	var full: bool = _player().health.current >= _player().health.maximum
 	use_item(id)
-	open_bag(tr("You use the %s.") % tr(items.items[id].name))
+	open_bag(tr("You are in full health. Keep it for later.") if full else tr("You use the %s.") % tr(items.items[id].name))
 
 
 # ---------------------------------------------------------------- D3 favours
@@ -1895,15 +1901,22 @@ func open_chest(note: String = "") -> void:
 	var choices: Array = []
 	for id: String in p.bag:
 		choices.append({"text": tr("Put in: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.bag[id]], "call": _move.bind(p.bag, p.stash, id)})
+		if int(p.bag[id]) > 1:
+			choices.append({"text": tr("   all %d of them") % p.bag[id], "call": _move.bind(p.bag, p.stash, id, int(p.bag[id]))})
 	for id: String in p.stash:
 		choices.append({"text": tr("Take out: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.stash[id]], "call": _move.bind(p.stash, p.bag, id)})
+		if int(p.stash[id]) > 1:
+			choices.append({"text": tr("   all %d of them") % p.stash[id], "call": _move.bind(p.stash, p.bag, id, int(p.stash[id]))})
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(tr("Your chest") + ("\n" + tr(note) if note != "" else ""), choices)
 
 
-func _move(from: Dictionary, to: Dictionary, id: String) -> void:
-	Trade.take(from, id)
-	to[id] = int(to.get(id, 0)) + 1
+func _move(from: Dictionary, to: Dictionary, id: String, n := 1) -> void:
+	n = mini(n, int(from.get(id, 0)))
+	for k in n:
+		Trade.take(from, id)
+	if n > 0:
+		to[id] = int(to.get(id, 0)) + n
 	open_chest()
 
 
