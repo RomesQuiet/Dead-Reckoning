@@ -24,6 +24,7 @@ const NpcTalk := preload("res://src/sim/npc_talk.gd")
 const QuestWorld := preload("res://src/view/quest_world.gd")
 const ShipGifts := preload("res://src/view/ship_gifts.gd")
 const Guide := preload("res://src/view/guide.gd")
+var stories := preload("res://src/view/stories.gd").new()  ## the stories people live through with you
 var guide := Guide.new()  ## the guided start: what a newcomer should do next, the sailing lesson
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
@@ -115,6 +116,7 @@ func weapon_bonus() -> int:
 func choices_for(npc: Node) -> Array:
 	var p := _player()
 	var out: Array = Quarrels.choices(npc)  # (somebody who has something against you wants an answer to that first)
+	out.append_array(stories.choices(npc))
 	var gen := _gen()
 	if gen and gen.has_node("Land"):
 		out.append_array(gen.get_node("Land").thefts.choices(npc))
@@ -658,14 +660,11 @@ func _folk(npc: Node) -> Array:
 
 func _ask(npc: Node) -> void:
 	var problem := Asks.problem(npc, _folk(npc), _region(npc), World.clock.day())
-	if _gen() and not preload("res://src/view/wrongs.gd").of(_gen(), npc).is_empty():  # (what was done to them weighs more than a debt)
-		if not QuestWorld.chain_for(self, npc).is_empty():
-			problem = {}
+	var story := stories.offer(npc)  # (what happened to them weighs more than a debt)
+	if not story.is_empty():
+		stories._open(story, npc)
+		return
 	if problem.is_empty():
-		var chain := QuestWorld.chain_for(self, npc)  # (2026-12-16) no small problem today: maybe a longer story
-		if not chain.is_empty():
-			QuestWorld.offer_chain(self, npc, chain)
-			return
 		_say(npc, "Help? No, I'm fine. Kind of you to ask, though.")
 		return
 	problem.giver_name = npc.real_name
@@ -1414,6 +1413,7 @@ func hail(ship: Node3D) -> void:
 				"item": Deal.box(self, tr("Join the Marines"), 0, [[tr("Costs"), tr("nothing")]], tr("Your own flag comes down. Pay comes with your post."))})
 			if p.flag_up and not p.corsair and e.post != "lieutenant":
 				choices.append({"text": tr("Give me a letter of marque."), "call": _ask_letter})
+	choices = stories.hail_choices(ship) + choices
 	choices.append({"text": tr("Nothing. Fair winds."), "call": _box().close})
 	_box().menu(text, choices, ship)
 
@@ -2007,6 +2007,8 @@ func interact(p: Node3D) -> bool:
 	match best.get_meta("kind"):
 		"bench", "store":
 			counter(best)
+		"clue":
+			stories.look(best)
 		"purse":
 			QuestWorld.pick_purse(self, best)
 		"thing":
@@ -2112,6 +2114,8 @@ func prompt(p: Node3D) -> String:
 				return "Look over the bench"
 			"store":
 				return "Look into the store"
+			"clue":
+				return "Look closer"
 			"purse":
 				return "Pick up the purse"
 			"boatshop":
@@ -2209,6 +2213,8 @@ func _ready() -> void:
 	add_child(mates)
 	add_child(hurry)
 	add_child(command)
+	stories.name = "Stories"
+	add_child(stories)
 	guide.name = "Guide"
 	add_child(guide)
 
@@ -2224,6 +2230,7 @@ func _process(delta: float) -> void:
 	_crew_tick()
 	_asks_tick()
 	preload("res://src/view/happenings.gd").watch(_player())  # rain, night, you running past
+	stories.tick()
 	QuestWorld.tick(self, _player())  # boards, treasure maps, bounty hunters, Marine posts
 	_posters()
 	_rent_tick()
@@ -2235,4 +2242,5 @@ func _process(delta: float) -> void:
 
 ## A pirate crew beaten by you (sunk, boarded, all down): wanted jobs, a captain's chart (src/view/quest_world.gd).
 func on_crew_beaten(crew: int) -> void:
+	stories.on_crew_beaten(crew)  # (before the wrong is struck off the books)
 	QuestWorld.on_crew_beaten(self, crew)

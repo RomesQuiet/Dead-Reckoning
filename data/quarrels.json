@@ -3,6 +3,7 @@
 	"land": {
 		"arrest": {"grace": 6.0, "leave": 0, "lines": ["You're wanted: {n} coins. Come quietly.", "In the name of the Marines! Stand where you are. {n} coins on that head.", "I know that face from the board. {n} coins. Don't make me earn them."]},
 		"bounty": {"grace": 6.0, "leave": 0, "lines": ["{n} coins on your head. Pay us more, or come along.", "Nothing personal. {n} coins is {n} coins.", "Dead or alive, the paper says. You could also just buy it off me."]},
+		"hired": {"grace": 5.0, "leave": 0, "lines": ["You ask too many questions. Somebody paid us to help you stop.", "That's the one. Just like on the paper.", "We were told: only the legs. But you never know, do you."]},
 		"purse": {"grace": 6.0, "leave": 14, "lines": ["{n} coins, and you walk on. That's the price of this street today.", "Your purse. {n} will do. Slowly.", "We're collecting. {n} coins, or teeth."]},
 		"digging": {"grace": 6.0, "leave": 14, "lines": ["This hole is ours. Turn round and forget it.", "You saw nothing here. Now go on seeing nothing.", "Nice evening for a walk. That way."]},
 		"beat": {"grace": 4.0, "leave": 9, "lines": ["You! My jaw still hurts from last time.", "You put me on the ground once. Now it's my turn.", "I've been waiting for you to come down this street again."]},

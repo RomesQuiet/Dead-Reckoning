@@ -1767,6 +1767,11 @@ var dug: Array = []  ## pirate treasures you have already taken (src/view/raids.
 var maps: Array = []  ## Q4 treasure maps you hold: {key, island, x, z, y, wreck, clue} (src/view/quest_world.gd)
 var chains: Dictionary = {}  ## quest chains under way: {giver id: {id, giver, giver_name, step, vars}} (src/view/quest_world.gd)
 var ships_given := {}  ## who has given you a ship already: "island:<name>", "navy:<post>" -> true (src/view/ship_gifts.gd)
+var stories := {}  ## the stories you are in: {key: story} (src/view/stories.gd)
+var stories_told := {}  ## those that ended: {key: {title, end, log, day, home}}
+var story_echoes: Array = []  ## who will remember you, and when
+var story_moves: Array = []  ## [person id, island]: who has to leave for where, once you don't stand beside them
+var truces := {}  ## crew id (text) -> the island they swore to leave alone
 var chains_done: Array = []  ## giver ids whose chain you finished (each person has one at most)
 var prices_seen: Dictionary = {}  ## cargo prices you saw yourself: {island: {"day", "goods": {good: sell price}}} (Trade.best_seen)
 var places: Array = []  ## landmarks you have found (src/view/places_view.gd): ids
@@ -1783,7 +1788,7 @@ func save_state() -> Dictionary:
 		"weapon": weapon, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
 		"ship_class": ship_class, "ships_given": ships_given.keys(), "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true),
@@ -1928,6 +1933,19 @@ func load_state(data: Dictionary) -> void:
 				chains[g] = {"giver": g, "giver_name": str(c.get("giver_name", "?")), "title": c.title, "offer": c.offer, "steps": c.steps, "reward": clampi(int(Save.number(c.get("reward"), 0.0)), 0, 100000),
 					"motive": str(c.get("motive", "")), "step": clampi(int(Save.number(c.get("step"), 0.0)), 0, c.steps.size() - 1)}
 	chains_done = data.chains_done.filter(func(k: Variant) -> bool: return k is String) if data.get("chains_done") is Array else []
+	stories = Errands.stories.clean(data.get("stories"))
+	Errands.stories.forget()
+	stories_told = {}
+	for k: Variant in data.stories_told if data.get("stories_told") is Dictionary else {}:
+		var told: Variant = data.stories_told[k]
+		if k is String and told is Dictionary and told.get("title") is String and told.get("end") is String and told.get("log") is Array:
+			stories_told[k] = told
+	story_echoes = data.story_echoes.filter(func(e: Variant) -> bool: return e is Dictionary and e.get("kind") in ["gift", "thanks", "knife", "bitter"] and ["id", "who", "home", "name"].all(func(f: String) -> bool: return e.get(f) is String) and e.get("at") is float) if data.get("story_echoes") is Array else []
+	story_moves = data.story_moves.filter(func(m: Variant) -> bool: return m is Array and m.size() == 2 and m[0] is String and m[1] is String) if data.get("story_moves") is Array else []
+	truces = {}
+	for k: Variant in data.truces if data.get("truces") is Dictionary else {}:
+		if k is String and data.truces[k] is String:
+			truces[k] = data.truces[k]
 	prices_seen = {}
 	if data.get("prices_seen") is Dictionary:  # (trust boundary: a save file) only {island: {day, goods: {good: number}}}
 		for isl: Variant in data.prices_seen:

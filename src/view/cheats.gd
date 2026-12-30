@@ -20,6 +20,7 @@ time <hour>   day <n>       set the clock  skip <days>   let the world live on f
 weather <name>  clear cloudy haze mist overcast rain (no name = the world's own)
 wind <deg> <strength 0-1>   lock the wind  wind off
 factions                    list factions  rep <faction> <n>   join <faction>   (faction = id, kind or name)
+story [kind]                a story begins here (raid stolen cargo ruin sunk kill hunger wreckage...; none = what really happened)
 famine <place>   revolt <place>   shake an island's numbers
 navskill <0-1>   sailed <metres>   hazards <0-1|off>   your navigation skill / experience / force the danger level
 seed <n>                    brand-new world from this seed
@@ -299,6 +300,23 @@ func _exec(cmd: String, args: Array) -> String:
 				return "No house for sale in this world."
 			player.home = best.get_meta("house")
 			return "You own %s (%.0f m away). Its bed and chest are yours." % [player.home, best.global_position.distance_to(player.global_position)]
+		"story":
+			var tale: Node = Errands.stories
+			var isl: String = gen.island_on(player.global_position)
+			var list: Array = tale.sparks(isl).duplicate()
+			if args.size() > 0:
+				var folk: Array = tale._folk(isl).filter(func(n: Node) -> bool: return not n.role in ["mentor", "brute"])
+				var posters: Array = gen.board_posters(isl).filter(func(c: Dictionary) -> bool: return c.has("id"))
+				if folk.is_empty() or not load("res://src/sim/story.gd").book().sparks.has(args[0]):
+					return "No such story, or nobody lives here."
+				list = []
+				tale._add(list, isl, args[0], "cheat%d" % int(World.clock.minutes), folk[randi() % folk.size()], {"thing": "my father's compass", "good": "timber", "dead": "Tom Marlow", "power": "the Crown", "rel": "sister"}, int(posters[0].id) if not posters.is_empty() else -1)
+			for sp: Dictionary in list:
+				var s: Dictionary = tale.story_of(sp)
+				if not s.is_empty() and not player.stories.has(s.key):
+					tale.begin(s)
+					return "%s: asked by %s. (Truth: %s / %s)" % [s.title, s.v.giver, s.v.get("culprit", "you"), s.motive]
+			return "Nothing happened here that makes a story (%d events)." % list.size()
 		"favour":
 			var near := _near(player, 30.0)
 			if near.is_empty():

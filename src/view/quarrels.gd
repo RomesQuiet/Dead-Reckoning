@@ -127,7 +127,7 @@ static func choices(npc: Node3D) -> Array:
 	var me: Node3D = npc._player()
 	var out: Array = []
 	match str(q.why):
-		"purse", "bounty":
+		"purse", "bounty", "hired":
 			var n := int(q.n) if q.why == "purse" else int(q.n * 1.2)
 			if me.coins >= n:
 				out.append({"text": npc.tr("Here. (%d coins)") % n, "call": pay.bind(npc, n), "confirm": npc.tr("Hand it over"), "item": Deal.box(npc, npc.tr("What they want"), -n)})

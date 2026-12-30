@@ -233,6 +233,7 @@ an Odyssey mercenary ladder), O5 full and deeper, O8 deeper (a pirate game), O10
 | Step | Done when | Status |
 |---|---|---|
 | Q1 Quests from people | someone's real grudge/debt/hunger/bully becomes a request with conditions (time limit, don't kill, don't be seen) the AI picks; breaking one or running out of time fails it, and the giver remembers; reward grows with the conditions | 🔶 built 2026-12-14 (grudge kind, terms, failing, AI-made request), needs play-test |
+| Q8 Stories (ADR-022) | a real event grows into a long mystery with real suspects, choices that change what comes next, many ends | ðŸ”¶ built 2026-12-30 (0.31.0), needs play-test |
 | Q2 Notice-board quests | boards post work the island knows of (wanted pirates, missing cargo, escorts, deliveries) with a reward and a deadline | 🔶 built 2026-12-16 (lean), needs play-test |
 | Q3 Quest card + sparkle | accept card, tracker with time left, a reward pop-up and sound on success/failure, map marker for the target | 🔶 built 2026-12-16 (lean), needs play-test |
 | Q4 Treasure and wrecks (O8) | treasure maps from beaten captains, boards and rumours; riddles read from the seed; dig sites, sunken wrecks to dive for, rivals racing you | 🔶 built 2026-12-16 (lean), needs play-test |

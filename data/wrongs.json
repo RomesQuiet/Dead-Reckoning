@@ -1,5 +1,5 @@
 {
-	"_about": "What was done to people and what they want done about it (src/view/wrongs.gd, 2026-12-26). Every wrong is real: a crew of the world order (or you) did it on a day, on that island. kinds: odds = one in how many of the island is a victim of it (roles: other odds for a trade), log = their diary, tell = what they say as you pass, note = what the AI is told. shapes: what they ask of you. {thing} {kin} {rel} {crew} {captain} {good} {from} {island} {home} {giver} {to} are filled in.",
+	"_about": "What was done to people and what they want done about it (src/view/wrongs.gd, 2026-12-26). Every wrong is real: a crew of the world order (or you) did it on a day, on that island. kinds: odds = one in how many of the island is a victim of it (roles: other odds for a trade), log = their diary, tell = what they say as you pass, note = what the AI is told. What they ask of you: data/stories.json. {thing} {kin} {rel} {crew} {captain} {good} {from} {island} {home} {giver} {to} are filled in.",
 	"things": ["my father's compass", "the ring my wife was buried without", "my grandmother's silver comb", "the deed to our house", "my son's christening spoon", "the ship's bell off my brother's boat", "a letter I never answered", "my mother's prayer book", "the medal they gave my father", "the last bottle my brother made", "a carved gull my daughter slept with", "the watch my master left me", "forty years of tide notes", "my wedding shoes", "the key to a chest nobody can open now", "a miniature of my sister"],
 	"kin": [["brother", "Tomas"], ["sister", "Ilsa"], ["son", "Perrin"], ["daughter", "Maren"], ["nephew", "Coll"], ["cousin", "Dagny"], ["apprentice", "Wick"]],
 	"kinds": {
@@ -23,48 +23,6 @@
 			"log": "our boat was shot to pieces off {home}",
 			"tell": ["That was our boat out there.", "Eleven years I patched that boat.", "No boat, no fish. You tell my children."],
 			"note": "Your fishing boat was sunk by gunfire off {home} {ago}. You know who did it."}
-	},
-	"shapes": {
-		"keepsake": {
-			"title": ["What {crew} Took", "Out of My Hands", "Not for Sale"],
-			"offer": ["{crew} have {thing}. It's worth nothing to anybody but me. Get it back, please.", "They took {thing}. I don't care about the coins. I want that.", "I'd know it blind. {thing}. {captain} wears it now, I heard. Bring it home."],
-			"crew": ["Beat {crew} and look for {thing}"],
-			"found": ["In the captain's chest, under other people's lives: {thing}.", "{captain} had it in a coat pocket all along. {thing}.", "It lies in a crate with a dozen more like it, each with a name scratched off: {thing}."],
-			"return": ["Bring {giver} what was taken", "Take it home to {giver} on {home}"]
-		},
-		"captive": {
-			"title": ["{kin}", "Below Their Deck", "One Fewer at the Table"],
-			"offer": ["It wasn't only things. They took my {rel}. {kin}. They needed hands, they said. Bring {kin} home.", "{kin} went aboard with a pistol at the back. My {rel}. I've told everyone. Nobody sails. Will you?"],
-			"crew": ["Beat {crew} and find {kin}"],
-			"found": ["Below, in irons, thinner than you were told: {kin}. \"Is {giver} well? Then let's go.\"", "{kin} is at the pumps, hands raw, and doesn't believe you at first. Then does.", "\"You took your time,\" says {kin}, and sits down on the deck, and laughs, and then doesn't."],
-			"return": ["Take {kin} home to {giver}"]
-		},
-		"reckoning": {
-			"title": ["A Reckoning", "Let Them Drown", "What They're Owed"],
-			"offer": ["I don't want it back. I want {crew} to know what it's like. Take everything they have.", "{captain} looked me in the eye. I want somebody to look back. Finish {crew}."],
-			"crew": ["Break {crew}, for {giver}"],
-			"found": ["{captain} asks who sent you. You say the name. It takes a while to be remembered, and that is the worst of it.", "When it's over you say \"{giver}, of {home}\". {captain} nods, slowly."],
-			"return": ["Tell {giver} it's done"]
-		},
-		"who": {
-			"title": ["Who Took Her", "The {good} Ship", "Nobody Saw a Thing"],
-			"offer": ["Pirates, they say, and shrug. WHICH pirates? The {good} ship sailed from {from}. Start there. I want a name, and then I want my money's worth."],
-			"visit": ["Ask on {from} who followed the {good} ship out"],
-			"named": ["On {from}: \"{crew}. Left an hour after her, lamps out.\"", "The harbour boy on {from} saw it all and nobody had asked him: {crew}."],
-			"crew": ["Find {crew} and beat them"],
-			"found": ["Bales with {home}'s mark on them, half sold. {captain} keeps accounts: every ship, neatly.", "In the ledger of {captain}: \"{good}, from {from}, no trouble.\""],
-			"return": ["Tell {giver} who it was"]
-		},
-		"twist": {
-			"found": ["{captain} laughs till it hurts. \"{giver}? {giver} told us when the watch changes. Ask what we PAID.\"", "Among the papers, a note in a neat hand: the tide, the hour, which door. Signed {giver}."],
-			"return": ["Go back to {giver}, and ask about that"]
-		},
-		"amends": {
-			"title": ["What You Did", "Somebody Has to Build It Again"],
-			"offer": ["You've a nerve, asking ME that. It was you. ...Timber. Bring timber. Then we'll see if I can look at you."],
-			"delivery": ["Bring 10 timber to the trader of {home}, for what you did"],
-			"return": ["Go and stand in front of {giver}"]
-		}
 	},
 	"settled": ["{crew} are finished, they say. And that it was you. I don't have words. Thank you.", "I heard about {crew}. I slept last night. First time since.", "You did for {crew}? Then what they took from me they won't take from another."],
 	"gone": ["{crew} got what was coming, I hear. It doesn't bring anything back.", "They're gone, {crew}. I thought I'd feel more."],

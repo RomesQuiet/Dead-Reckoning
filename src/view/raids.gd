@@ -112,6 +112,9 @@ func moored(at: Vector3, reach: float) -> Array:
 		if e.kind != "pirate" or int(e.to) >= 0 or e.at_sea or seen.has(i) or i < 0 or i >= gen.world.islands.size() or gen.world.islands[i].get("towns", []).is_empty() \
 				or gen.world.islands[i].get("id") == "start":  # (the island you learn on is left alone)
 			continue
+		var me := get_tree().get_first_node_in_group("player")
+		if me and str(me.truces.get("%d" % int(e.id), "")) == str(gen.world.islands[i].name):
+			continue  # (they gave you their word about this island: stories.gd)
 		seen[i] = true
 		out.append(e)
 	return out

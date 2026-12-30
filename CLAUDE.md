@@ -585,3 +585,12 @@ These .md files are the project's memory across sessions and devices. At the end
 - **Weather on things:** `climate.gdshaderinc` (`weathered()`), global uniforms `climate`, `climate_soil`, set by `world_gen._tell_climate` for the island you are at. Snow only on roofs and on stone layers (wood may be a stair indoors).
 - Pictures of every kind of island: `tests/probe_diversity.gd` (BIOMES=start,snowy SHOTS=street,house,roofs,wild,feet,shore). Test: test_diversity. Grass and small things take ~5 s to appear after a jump: wait before judging a picture.
 - **Two sessions on one PC:** wait until no other windowed Godot runs before a graphics run; work in your own worktree and merge main first.
+
+## Stories (0.31.0-alpha, 2026-12-30; ADR-022)
+- **Replaces every older note on quest chains** (chain_gen.gd, chain_facts, chain_for, `Wrongs.chain`, data/chains.json: all gone; `player.chains` is only the guide's letter now).
+- `data/stories.json` = every word; `src/sim/story.gd` (pure) = casting, clues, which scene comes next, endings; `src/view/stories.gd` (`Errands.stories`) = finds real events (`sparks`), plays the scenes, HUD (`tracker`), journal, marks, saves (`player.stories / stories_told / story_echoes / story_moves / truces`).
+- **A new scene is only data** if it uses the verbs there are (talk search tail fight ambush sea sail escort wait moment): act, who/at, `clue: true` if it gives one, `if` / `spark` / `truth` / `motive` to say when it fits. In what somebody SAYS use `{clue}`, in a paper or letter `{hint}`. The culprit must never be given away by a scene that comes before the clues.
+- **A new cause of stories** = an entry in "sparks" + a `_from_...` in stories.gd that finds the real event (never invent one) + the motives' "fits".
+- What a story does to people is real: move them through `player.story_moves` (they leave once you are 90 m off), pay out of real purses.
+- Tests: `test_story` (pure, 1,500 stories by a robot; LOUD=1 prints one of each kind: READ them after any change of words), `test_stories` (real small world; PART=0 and PART=1 side by side). `probe_stories` = which stories a full world holds by itself. Tests in a small world: `OS.set_environment("SMALL_WORLD", "7")` in `_init`, loads in seconds.
+- Developer: a quest must never look like a side quest again: small jobs stand below the story, never beside it.

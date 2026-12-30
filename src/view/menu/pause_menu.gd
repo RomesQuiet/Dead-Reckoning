@@ -245,13 +245,40 @@ func _line(body: Control, text: String, muted: bool = false) -> Label:
 	return l
 
 
+## A story as you would tell it: what happened so far, what you know, whom you could suspect, what comes next.
+func _story(body: Control, s: Dictionary) -> void:
+	var tale: Node = Errands.stories
+	var c := MenuUI.card(body, str(s.title))
+	_line(c, tr(tale.PARTS[int(s.act)]), true)
+	_line(c, "\n".join(s.log))
+	_line(c, "â—† " + tale.goal(s))
+	if not s.known.is_empty():
+		_line(c, tr("What you know: %s.") % ". ".join(s.known))
+	if s.truth != "you":
+		_line(c, tr("Who it could be:"), true)
+		for who: Array in tale.suspects(s):
+			_line(c, "%s: %s" % who)
+		if not s.crew.is_empty():
+			_line(c, tr("%s alone, with nobody's help") % str(s.crew.captain))
+
 func _journal(body: Control) -> void:
-	var now := MenuUI.card(body, tr("Missions"))
+	var me := get_tree().get_first_node_in_group("player")
+	for key: String in me.stories if me else {}:
+		_story(body, me.stories[key])
+	var now := MenuUI.card(body, tr("Small jobs") if me and not me.stories.is_empty() else tr("Missions"))
 	var lines := (Quests.log_text() + Errands.log_text()).strip_edges().split("\n", false)
-	if lines.is_empty():
+	if lines.is_empty() and me and not me.stories.is_empty():
+		_line(now, tr("None just now."), true)
+	elif lines.is_empty():
 		_line(now, tr("Nothing to do yet. Talk to people: they know what needs doing."), true)
 	for l in lines:
 		_line(now, l.replace("•", "◆"))
+	if me and not me.stories_told.is_empty():
+		var told := MenuUI.card(body, tr("Stories you were in"))
+		for key: String in me.stories_told:
+			_line(told, "âœ“ %s: %s" % [me.stories_told[key].title, me.stories_told[key].end])
+			if not me.stories_told[key].log.is_empty():
+				_line(told, str(me.stories_told[key].log[-1]), true)
 	var done: Array = Quests.quests.filter(func(q: Dictionary) -> bool: return Quests.state.get(q.id) == "done")
 	if not done.is_empty():
 		var past := MenuUI.card(body, tr("Finished"))

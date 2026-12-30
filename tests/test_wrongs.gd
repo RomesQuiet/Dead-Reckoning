@@ -58,20 +58,13 @@ func run() -> void:
 	check(line != "" and not line.contains("{"), "and say so: \"%s\"" % line)
 	check(Wrongs.ai_note(gen, v).contains(home) and not Wrongs.ai_note(gen, v).contains("{"), "the AI is told")
 
-	# the quest
-	var chain: Dictionary = QuestWorld.chain_for(errands, v)
-	var fight: Array = chain.get("steps", []).filter(func(s: Dictionary) -> bool: return s.kind == "crew")
-	check(fight.size() == 1 and int(fight[0].crew_id) == int(crew.id), "they ask you to go after that crew: \"%s\"" % chain.get("offer", ""))
-	var text := " ".join([str(chain.title), str(chain.offer)] + chain.steps.map(func(s: Dictionary) -> String: return str(s.text) + str(s.get("after", ""))))
-	check(not text.contains("{") and not text.contains("}"), "every blank is filled in (%s)" % chain.steps[0].text)
-	var titles := {}
-	for n: Node in victims:
-		titles[str(QuestWorld.chain_for(errands, n).get("offer", ""))] = true
-	check(titles.size() >= mini(victims.size(), 2), "each in their own words (%d stories from %d people)" % [titles.size(), victims.size()])
-	QuestWorld.start_chain(errands, chain)
+	# the quest: a story about it (src/view/stories.gd)
+	var S: Node = errands.stories
+	S.forget()
+	var about: Array = S.sparks(home).filter(func(sp: Dictionary) -> bool: return int(sp.crew) == int(crew.id))
+	check(about.size() == 1 and S._who(about[0].giver) in victims, "one of its victims has a story to tell of it (%d events)" % S.sparks(home).size())
 	errands.on_crew_beaten(int(crew.id))
 	QuestWorld.tick(errands, player)
-	check(player.asks.get("chain_" + v.id, {}).get("kind", "") == "return", "the crew beaten, you go back to tell them")
 	check(Wrongs.of(gen, v).get("settled", false) and Wrongs.says(gen, v) != line and v.memory.has("avenged_me"), "the others hear of it too: \"%s\"" % Wrongs.says(gen, v))
 
 	# saved
@@ -95,5 +88,5 @@ func run() -> void:
 	check(hurt.size() > 0, "and when it was you, somebody carries that (%d)" % hurt.size())
 	if hurt.size() > 0:
 		Wrongs.carry(hurt[0], Wrongs.of(gen, hurt[0]))
-		var amends: Dictionary = QuestWorld.chain_for(errands, hurt[0])
-		check(hurt[0].memory.opinion_of("player") < -20.0 and amends.motive == "amends" and amends.steps[0].kind == "delivery", "they hate you for it, and there is a way to make it right: \"%s\"" % amends.offer)
+		S.forget()
+		check(hurt[0].memory.opinion_of("player") < -20.0 and S.sparks(home).any(func(sp: Dictionary) -> bool: return sp.spark == "yours"), "they hate you for it, and somebody hires you to find out who it was")

@@ -1,5 +1,12 @@
 # Next (resume note)
 
+## 0.31.0-alpha (2026-12-30): try this
+- Walk through a town once the guide is over: somebody calls out to you. Or ask anybody "Anything I can help with?". Cheat for a quick look: `story`, or `story raid` (kill, beaten, ruin, drift, turned, wreckage, hunger...).
+- Journal (Esc): the tale so far, what you know, who it could be. Try to work it out before you accuse. Try being wrong once.
+- **Not seen in a picture yet** (his game was open on the graphics card): the HUD with a story on it, the journal page, the things you find lying about, the crowd round the accused.
+- To judge: is it too long, too much sailing (two voyages at most before the end), are the clues too easy or too hard, are the texts too long over a head.
+- Known: the story generator looks at an island in about 3 ms and casts a story in 5-12 ms, once each. Same words come back after some stories: more scenes and openings are the cheap way to grow it (data/stories.json only).
+
 ## 0.30.0-alpha (2026-12-29): try this
 - Sail to islands of different kinds: snow, leaves, cinders, red earth, rippled sand; look at the ground at your feet and at the houses close up.
 - Beaches: the tide line (seaweed, shells, starfish, driftwood).

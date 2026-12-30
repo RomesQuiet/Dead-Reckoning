@@ -146,34 +146,6 @@ static func settle(gen: Node, crew: int) -> void:
 				w.settled = true
 
 
-## The story they ask you into (a chain, src/view/quest_world.gd), or {}: about the crew that did it, where it is now.
-static func chain(gen: Node, npc: Node) -> Dictionary:
-	var w := of(gen, npc)
-	if w.is_empty() or w.get("settled", false):
-		return {}
-	var c: Dictionary = cfg().shapes
-	var v := words(npc, w)
-	var seed := _key(w)
-	var steps: Array = []
-	var t := func(what: String, part: String) -> String:
-		return fill(_one(npc, w, c[what][part], what + part), v)
-	if int(w.crew) < 0:  # it was you
-		return {"motive": "amends", "title": t.call("amends", "title"), "offer": t.call("amends", "offer"), "reward": 0,
-			"steps": [{"kind": "delivery", "text": t.call("amends", "delivery"), "good": "timber", "to": v.home, "days": 12}, {"kind": "return", "text": t.call("amends", "return")}]}
-	var info: Dictionary = gen.order.CrewInfo(int(w.crew)) if gen.order else {}
-	if info.is_empty() or info.ship == "" or info.corsair:
-		return {}
-	v.captain = str(info.captain.name)
-	var bold := (float(npc.traits.get("aggression", 0.5)) + float(npc.traits.get("bravery", 0.5))) / 2.0
-	var shape := "who" if w.kind == "cargo" else "reckoning" if bold > 0.62 or w.kind in ["ruin", "sunk"] else "captive" if w.kind == "raid" and posmod(hash([npc.id, seed, "shape"]), 5) < 2 else "keepsake"
-	if shape == "who":
-		steps.append({"kind": "visit", "text": t.call("who", "visit"), "island": v.from, "days": 8, "after": t.call("who", "named")})
-	var lied := shape in ["keepsake", "who"] and float(npc.traits.get("honesty", 0.5)) < 0.32 and float(npc.traits.get("greed", 0.5)) > 0.5
-	steps.append({"kind": "crew", "text": t.call(shape, "crew") + " (" + _where(gen, info) + ")", "crew_id": int(w.crew), "crew": v.crew, "days": 20, "after": t.call("twist" if lied else shape, "found")})
-	steps.append({"kind": "return", "text": t.call("twist" if lied else shape, "return")})
-	return {"motive": "wrong_" + shape, "title": t.call(shape, "title"), "offer": t.call(shape, "offer"), "steps": steps, "reward": 900 + int(minf(float(info.power) * 22.0, 7000.0))}
-
-
 ## Where they were last heard of: the island whose waters they are in, or are bound for.
 static func _where(gen: Node, info: Dictionary) -> String:
 	var isl: Array = gen.world.islands

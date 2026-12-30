@@ -334,7 +334,7 @@ func _start_thread(npc: Node) -> void:
 	_thread_choices = _all_choices
 	_thread_near = Deeds.people_near(npc)
 	var talk := Acts.with_acts(NpcTalk.with_deeds(NpcTalk.with_choices(npc.talk, _all_choices)))  # anything you could pick, you can just say
-	var known := Errands.mates.note(npc) + _goal_note(npc) + _between_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc) + Acts.company(npc, _thread_near) + preload("res://src/view/wrongs.gd").ai_note(get_tree().get_first_node_in_group("world_gen"), npc)
+	var known := Errands.mates.note(npc) + _goal_note(npc) + _between_note(npc) + _home_note(npc) + _traits_note(npc) + _world_note(npc) + Acts.company(npc, _thread_near) + preload("res://src/view/wrongs.gd").ai_note(get_tree().get_first_node_in_group("world_gen"), npc) + Errands.stories.ai_note(npc)
 	var day := Living.day_text(npc, World.clock.minutes)
 	if day != "":
 		known += " Your own day (it happened to YOU, not said by the player): %s" % day.trim_prefix("Earlier today you: ")

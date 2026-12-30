@@ -144,7 +144,7 @@ func note(event: String, at: Vector3, who: String, by_you: bool, seers: Array) -
 			return  # (the same brawl)
 	var me := get_tree().get_first_node_in_group("player")
 	var yours: bool = by_you or me != null and me.global_position.distance_to(at) < 60.0 or gen_met(who)
-	all.append({"event": event, "who": who, "x": at.x, "z": at.z, "minutes": now, "you": yours, "knows": seers.map(func(n: Node) -> String: return str(n.id)), "word": 0.0})
+	all.append({"event": event, "who": who, "x": at.x, "z": at.z, "minutes": now, "you": yours, "mine": by_you, "knows": seers.map(func(n: Node) -> String: return str(n.id)), "word": 0.0})
 	if all.size() > MOST:  # the least of it goes first
 		all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _left(a, now) > _left(b, now))
 		all.resize(MOST)
@@ -467,7 +467,7 @@ func load_state(d: Variant) -> void:
 		var list: Array = []
 		for e: Variant in (d[isl] as Array).slice(0, MOST):
 			if e is Dictionary and e.get("event") in KINDS and ["x", "z", "minutes"].all(func(k: String) -> bool: return e.get(k) is float or e.get(k) is int):
-				var kept := {"by": str(e.get("by", "")).left(60), "looked": e.get("looked") == true}
+				var kept := {"by": str(e.get("by", "")).left(60), "looked": e.get("looked") == true, "mine": e.get("mine") == true}
 				if e.get("crew") is float or e.get("crew") is int:
 					kept.crew = int(e.crew)
 				list.append({"event": e.event, "who": str(e.get("who", "")).left(40), "x": float(e.x), "z": float(e.z), "minutes": float(e.minutes), "you": e.get("you") == true, "word": clampf(float(e.word) if e.get("word") is float else 0.0, 0.0, 1.0),

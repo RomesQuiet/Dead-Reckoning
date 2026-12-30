@@ -600,6 +600,15 @@ public partial class OrderBridge : RefCounted
         return d;
     }
 
+    /// <summary>The crew a piece of news names ({} = none that still sails).</summary>
+    public Dictionary CrewNamed(string text)
+    {
+        foreach (var c in _o.Crews)
+            if (!c.Gone && c.Ship != "" && c.Name.Length > 3 && text.Contains(c.Name, System.StringComparison.OrdinalIgnoreCase))
+                return CrewDict(c, _o.Day);
+        return new Dictionary();
+    }
+
     public Dictionary UnitInfo(int id)
     {
         var u = _o.UnitById(id);

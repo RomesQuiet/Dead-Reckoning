@@ -562,15 +562,22 @@ func _flag(cc: Vector2) -> void:
 
 
 ## The mission tracker, under the menu hint: what you were told to do (quests + favours + your job).
+var _guided := false
+var _tale := {}  ## the story you are in (stories.gd tracker): it stands above every small job
+
+
 func _ask_mission() -> void:
 	if _slow > 0 and _share < 0.0:
 		return  # (four times a second; every time while a bar is filling)
 	var step: Dictionary = Errands.guide.now()  # the guided start: one thing at a time
 	var guided := not step.is_empty()
-	if _slow <= 0 or guided != (_head != tr("Mission")):
+	if _slow <= 0 or guided != _guided:
+		_guided = guided
 		_other = Errands.guide.other_work() if guided else (Quests.log_text() + Errands.log_text()).strip_edges()  # (a job you took meanwhile is not hidden by it)
-	_raw = str(step.text) + _other if guided else _other
-	_head = str(step.title) if guided else tr("Mission")
+	if _slow <= 0 or _tale.is_empty() != Errands._player().stories.is_empty():
+		_tale = Errands.stories.tracker()
+	_raw = str(step.text) + _other if guided else (_tale.text + ("\n\n%s\n%s" % [tr("SMALL JOBS"), _other] if _other != "" else "") if not _tale.is_empty() else _other)
+	_head = str(step.title) if guided else (str(_tale.title) if not _tale.is_empty() else tr("Mission"))
 	_share = float(step.get("share", -1.0))
 
 
@@ -661,13 +668,13 @@ func _look_for_work(player: Node3D) -> void:
 		var n: Node3D = one
 		if n.knocked_out or not n.is_visible_in_tree() or n.global_position.distance_squared_to(player.global_position) > GIVER_RANGE * GIVER_RANGE:
 			continue
-		var work: bool = n.role == "trader"
+		var work: bool = n.role == "trader" or n.has_meta("story_hail")  # (they called out to you)
 		if not work and n.has_method("met") and n.met() and not player.asks.has(n.id) and n.can_talk():  # (information rule: only people you have met)
 			var c: Array = _has_work.get(n.id, [-1, false])
 			if int(c[0]) != day and not asked:  # (one new person a time: each answer reads the island's folk)
 				asked = true
 				var region: Dictionary = get_tree().get_first_node_in_group("world_gen").region_of(n) if get_tree().get_first_node_in_group("world_gen") else {}
-				c = [day, not Asks.problem(n, Errands._folk(n), region, day).is_empty() or not load("res://src/view/quest_world.gd").chain_for(Errands, n).is_empty()]
+				c = [day, not Asks.problem(n, Errands._folk(n), region, day).is_empty() or Errands.stories.calls(n)]
 				_has_work[n.id] = c
 			work = bool(c[1])
 		if work:

@@ -480,6 +480,7 @@ Otherwise, **do not switch engines mid-project** — it's one of the most common
 - 2026-12-26 (developer): parry is Q, dodge is Ctrl. Water and light must answer to the world as much as the world answers to them ("there must be a balance"). Stealth is the next big step after this version.
 - 2026-12-27 (developer): what people are like is for the player to find out, never a label over their head. The sailing lesson is part of the guided start. What is stolen is missed, and the law hears of it.
 - 2026-12-27 (developer): the map is to be rebuilt: high resolution and fidelity, easy to use, more in it, and no performance lost in the game.
+- 2026-12-30 (developer): quests must be long stories with many possible ways, grown only from what really happened in the world; a quest must not look like a side quest (ADR-022).
 
 ---
 

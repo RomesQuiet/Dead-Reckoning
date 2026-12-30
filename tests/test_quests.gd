@@ -126,7 +126,7 @@ func run() -> void:
 	check(b.following, "someone fetched comes to you")
 
 
-	# --- quest chains (2026-12-16): grown from the sim (src/sim/chain_gen.gd), each step a normal quest piece
+	# --- errands in steps (the guide's letter): each step a normal quest piece
 	var isl1: Dictionary = gen.world.islands[1]
 	var chain := {"giver": a.id, "giver_name": a.real_name, "step": 0, "title": "Sea Wolves", "offer": "...", "reward": 2000, "motive": "wolves",
 		"steps": [{"kind": "visit", "text": "Find out where they lie", "island": isl1.name, "days": 6, "after": "They water here."},
@@ -160,11 +160,3 @@ func run() -> void:
 	player.asks["chain_" + b.id].deadline = world.clock.minutes - 1.0
 	errands._asks_tick()
 	check(not player.chains.has(b.id) and not player.asks.has("chain_" + b.id), "a step out of time ends the chain")
-	# grown from the real world: how many people have one, and what they're about
-	var motives := {}
-	for n: Node in get_nodes_in_group("npc"):
-		var made: Dictionary = QW.chain_for(errands, n)
-		if not made.is_empty():
-			motives[made.motive] = int(motives.get(made.motive, 0)) + 1
-	print("chains on offer in this world, by motive: %s" % str(motives))
-	check(not motives.is_empty(), "people in a real world have chains to give (%s)" % str(motives))

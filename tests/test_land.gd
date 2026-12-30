@@ -3,7 +3,6 @@ extends "res://tests/test_base.gd"
 ## the past told on arrival, forgetting, directions, chains to places, saving.
 
 const Land := preload("res://src/sim/land.gd")
-const ChainGen := preload("res://src/sim/chain_gen.gd")
 const Memory := preload("res://src/sim/memory.gd")
 
 
@@ -67,16 +66,11 @@ func run() -> void:
 	check(land.pass_on(folk[1], [folk[1], folk[2]]) == "", "nobody tells it twice")
 	check(land.shuns(folk[1], at) and not land.shuns(folk[0], at + Vector3(30, 0, 0)), "they keep off the spot")
 	check(land.ai_note(folk[2]).contains("Tom Marlow"), "and can speak of it")
-	var chain := {}
 	e.kin = [folk[2].id]
-	var facts: Dictionary = root.get_node("Errands").QuestWorld.chain_facts(root.get_node("Errands"), folk[2])
-	check(facts.has("dead") and facts.has("spot"), "their quests can be about it (%s)" % str(facts.get("dead", {})))
-	for s in 60:
-		var words: Dictionary = root.get_node("Errands").QuestWorld.grammar()
-		chain = ChainGen.make({"giver": "A", "home": isl, "near": [], "crews": {}, "dead": facts.get("dead", {})}, s, words)
-		if chain.motive == "mourn":
-			break
-	check(chain.get("motive") == "mourn" and chain.steps[0].kind == "place" and [chain.offer, chain.title, chain.steps[0].text, chain.steps[0].after].all(func(t: String) -> bool: return not t.contains("{")), "\"%s\"" % chain.get("offer", ""))
+	var S: Node = root.get_node("Errands").stories
+	S.forget()
+	check(S.sparks(folk[2].island).any(func(sp: Dictionary) -> bool: return sp.spark == "kill" and sp.giver == folk[2].id) or S._folk(folk[2].island).size() <= 6, "their kin can ask you to find out who did it (%d live there)" % S._folk(folk[2].island).size())
+	var chain := {"motive": "mourn", "title": "For Tom", "offer": "Go", "reward": 0, "steps": [{"kind": "place", "text": "Go there", "x": at.x, "z": at.z, "place": "there", "days": 3}, {"kind": "return", "text": "Tell them"}]}
 	# walking a place step
 	var errands: Node = root.get_node("Errands")
 	chain.merge({"giver": folk[2].id, "giver_name": folk[2].real_name, "step": 0})
