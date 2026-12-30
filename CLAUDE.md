@@ -634,3 +634,7 @@ These .md files are the project's memory across sessions and devices. At the end
 ## NPCs climb (0.37.0, 2026-12-30)
 - OPEN: test_orders ("two against you", "defend") fails about half the time, in 0.36.0 too: somebody often stays out of the fight. Not looked into.
 - `src/view/npcs/scaling.gd` (`character.scaling`): `plan(foot, dir, reach, highest)` works out the whole climb by rays (holds + top, [] = no), `steer()` decides (only `EAGER` actions go up, 1.7 to 14 m; anybody climbs down if their way leads down and no route is found), `tick()` climbs. A blow makes them fall off. Test: test_scaling. Real houses + pictures: `tests/probe_scaling.gd` (SMALL_WORLD=7).
+
+## Depth on all bare ground (0.38.0, 2026-12-30)
+- terrain.gdshader: the photo, span and depth of five parts (paving, sand, gravel, rock, mud) are looked up in the VERTEX shader into flat varyings (one `varying` per line: a comma list does not compile), the pixel only picks the strongest. Turf has none (blades hide it). Within 10 m.
+- Check the log for SHADER ERROR before believing any frame rate: a broken shader draws everything white, and fast.

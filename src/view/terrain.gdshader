@@ -78,6 +78,14 @@ varying flat int folk;   // who built the towns here (PAVED)
 varying float broad_ny;  // (2026-12-16) how level the ground is over ±8 m (terrain_view._grid_arrays UV2.x; 0 = not given)
 
 varying vec3 eye_way;  // from the eye to here (world directions, counted from the eye: no far-out rounding)
+varying flat vec3 deep_pave;  // for the depth near you: photo, metres it covers, how deep (looked up here: in the pixels a lookup by a changing number is slow)
+varying flat vec3 deep_sand;
+varying flat vec3 deep_grit;
+varying flat vec3 deep_rock;
+varying flat vec3 deep_mud;
+vec3 deep_of(int photo, float d) {
+	return vec3(float(photo), SPAN[photo], d);
+}
 void vertex() {
 	eye_way = mat3(INV_VIEW_MATRIX) * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -87,6 +95,11 @@ void vertex() {
 	int kind = int(UV2.y + 0.5);
 	land = clamp(kind % 16, 0, 12);
 	folk = clamp(kind / 16, 0, 7);
+	deep_pave = deep_of(PAVED[folk], 0.075);
+	deep_sand = deep_of(LAND[land * 12 + SAND], 0.05);
+	deep_grit = deep_of(LAND[land * 12 + GRAVEL], 0.08);
+	deep_rock = deep_of(LAND[land * 12 + ROCK], 0.10);
+	deep_mud = deep_of(LAND[land * 12 + MUD], 0.06);
 }
 
 struct Mat {
@@ -268,22 +281,28 @@ void fragment() {
 	// shadow (2026-12-30: "so flat"). Once a pixel, for the ground that lies on top: once a layer cost 2.7 ms.
 	vec2 lp = lpos;
 	float shade = 1.0;
-	float close = 1.0 - smoothstep(6.0, 14.0, length(eye_way));
-	if (close > 0.02 && n.y > 0.8 && w[PAVING] > 0.25) {
-		int top = PAVED[folk];  // (only streets and squares: choosing the layer for every pixel cost 2 ms)
-		float s = 1.0 / SPAN[top];
-		float layer = float(top);
+	float close = 1.0 - smoothstep(4.5, 10.0, length(eye_way));
+	if (close > 0.02 && n.y > 0.8) {
+		// (whichever of these five lies on top; only turf is left out, the blades hide it)
+		vec4 top = vec4(deep_pave, w[PAVING]);
+		top = w[SAND] > top.w ? vec4(deep_sand, w[SAND]) : top;
+		top = w[GRAVEL] > top.w ? vec4(deep_grit, w[GRAVEL]) : top;
+		top = w[ROCK] > top.w ? vec4(deep_rock, w[ROCK]) : top;
+		top = w[MUD] > top.w ? vec4(deep_mud, w[MUD]) : top;
+		close *= smoothstep(0.2, 0.45, top.w);
+		float s = 1.0 / top.y;
+		float layer = top.x;
 		vec2 uv = lpos * s;
 		vec3 v = normalize(eye_way);
-		vec2 run = v.xz / max(-v.y, 0.28) * 0.075 * s * close / 6.0;
+		vec2 run = v.xz / max(-v.y, 0.28) * top.z * s * close / 5.0;
 		float level = 1.0;
 		float h = 0.0;
-		for (int i = 0; i < 6; i++) {
+		for (int i = 0; i < 5; i++) {
 			h = textureLod(albedo_tex, vec3(uv, layer), 1.0).a;
 			if (h >= level) {
 				break;
 			}
-			level -= 0.1667;
+			level -= 0.2;
 			uv += run;
 		}
 		lp = uv / s;

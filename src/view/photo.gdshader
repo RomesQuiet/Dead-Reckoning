@@ -22,7 +22,7 @@ void fragment() {
 	vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float wet = wetness * (0.45 + 0.55 * clamp(up.y, 0.0, 1.0));
 	vec3 a = c.rgb * tint * (0.86 + 0.22 * own);
-	ALBEDO = a * mix(1.0, 0.6, wet * (1.0 - s.b));
+	ALBEDO = a * mix(1.0, 0.6, wet * (1.0 - s.b)) * mix(1.0, s.r, 0.45);  // (hollows and joints stay dark in the sun too)
 	ROUGHNESS = mix(clamp(s.g, 0.05, 1.0), 0.22, wet * 0.75);
 	METALLIC = s.b;
 	SPECULAR = 0.45;
