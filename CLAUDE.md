@@ -630,3 +630,7 @@ These .md files are the project's memory across sessions and devices. At the end
 ## Holding things (0.36.0, 2026-12-30)
 - `Holding()` in Motion.cs: `Carried` kinds 1 blade, 2 pole, 3 long gun, 4 over the shoulder, 5 pistol, 6 hangs. A new item: a line in `Weapons.CARRY` (kind, thickness). In fights, gestures and work clips the clip leads; the left hand takes a shaft that is near it.
 - The palm is `-(fingers x thumb)` for the right hand, `+` for the left (it was the other way round: things lay on the back of the hand). PersonBridge `Grip` and Motion `Palms` must agree. Check: `Holds` in SimTests; pictures: `tests/probe_weapons.gd -- /abs/prefix holds`.
+
+## NPCs climb (0.37.0, 2026-12-30)
+- OPEN: test_orders ("two against you", "defend") fails about half the time, in 0.36.0 too: somebody often stays out of the fight. Not looked into.
+- `src/view/npcs/scaling.gd` (`character.scaling`): `plan(foot, dir, reach, highest)` works out the whole climb by rays (holds + top, [] = no), `steer()` decides (only `EAGER` actions go up, 1.7 to 14 m; anybody climbs down if their way leads down and no route is found), `tick()` climbs. A blow makes them fall off. Test: test_scaling. Real houses + pictures: `tests/probe_scaling.gd` (SMALL_WORLD=7).

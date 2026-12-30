@@ -316,6 +316,8 @@ func _physics_process(delta: float) -> void:
 	if _vault.tick(self, delta):
 		_animate()
 		return
+	if scaling.tick(delta):
+		return
 	var deep := surface - global_position.y if surface > -INF else 0.0
 	var surf := Vector3.ZERO  # the surf round their legs: it shoves them, and a breaker throws them over (as it does you)
 	if deep > 0.08 and not swimming and is_on_floor():
@@ -367,6 +369,11 @@ func _physics_process(delta: float) -> void:
 			free_roam = true
 		if move.length_squared() > 9.0 and action in ["flee", "attack_player", "fight_foe", "run_errand", "search", "follow", "obey"] and is_on_floor():
 			_leap_over(move)
+		if is_on_floor() and not swimming and not on_a_deck() and not has_meta("transit"):
+			var climb: Vector3 = scaling.steer(delta, move)
+			if climb.is_finite():
+				move = climb
+				free_roam = true
 		if not free_roam and _flat(global_position - _home).length() > leash and move.dot(global_position - _home) > 0.0:
 			move = Vector3.ZERO  # leash: don't wander further from home
 
@@ -399,6 +406,7 @@ func _physics_process(delta: float) -> void:
 const Vault := preload("res://src/view/vault.gd")
 var _vault := Vault.new()
 var _vault_wait := 0
+var scaling: RefCounted = preload("res://src/view/npcs/scaling.gd").new(self)  ## up walls and cliffs, and down again
 var _wants_ashore := false
 var _ashore := Vector3.ZERO  ## the way to the nearest land, for somebody in the water
 var _ashore_left := 0.0
@@ -1566,6 +1574,8 @@ func _toward(target: Vector3) -> Vector3:
 
 
 func _toward_(target: Vector3) -> Vector3:
+	scaling.goal = target
+	scaling.goal_at = memory_clock()
 	var here := Vector2(global_position.x, global_position.z)
 	var goal := Vector2(target.x, target.z)
 	var direct := Vector3(goal.x - here.x, 0.0, goal.y - here.y).normalized()
