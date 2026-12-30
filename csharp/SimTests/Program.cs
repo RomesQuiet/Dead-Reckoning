@@ -15,7 +15,7 @@ static partial class Program
     {
         if (Environment.GetEnvironmentVariable("ONLY") == "people") { Clothes(); Hair(); People(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "new") { FlatBeach(); OddKeys(); return 0; }
-        if (Environment.GetEnvironmentVariable("ONLY") == "feet") { FootSlip(); OddKeys(); return _failed > 0 ? 1 : 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "feet") { Hills(); FootSlip(); OddKeys(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "harbour") { Harbours(); return 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "economy") { Economy(); return _failed > 0 ? 1 : 0; }
         LedgerGolden();
@@ -38,7 +38,7 @@ static partial class Program
         SeaRoutes();
         WorldOrder();
         Ripples();
-        Beach(); FlatBeach(); OddKeys(); FootSlip();
+        Beach(); FlatBeach(); OddKeys(); FootSlip(); Hills();
         Clothes(); Hair(); People();
         Harbours(); Economy();
         Leap(); Crouch();
@@ -1099,6 +1099,30 @@ static partial class Program
     /// <summary>Keys pressed as people press them (2026-12-28, developer: "so they don't look weird in strange positions and in strange key pressing"): sideways,
     /// back and forth in a hurry, round and round, blows and guards in every one of them. No joint may jump, the chest looks where they face, the
     /// feet go the way the body goes.</summary>
+    /// <summary>Up and down a hill: they lean into it, sit back from it, and never jerk.</summary>
+    static void Hills()
+    {
+        string dir = AppContext.BaseDirectory; while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "assets/people/people.bin"))) dir = System.IO.Path.GetDirectoryName(dir);
+        var d = new PeopleData(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/people.bin"))); var lib = new MotionLibrary(System.IO.File.ReadAllBytes(System.IO.Path.Combine(dir, "assets/people/motion.bin")));
+        int B(string n) => Array.IndexOf(d.Bones, n); var joints = d.Sexes[0].Joints; float hip = joints[B("thigh_l")].Y - joints[B("foot_l")].Y;
+        (float lean, float pop) Go(float grade, float speed)
+        {
+            var b = new Body(lib, false, d.Bones, d.Parents, joints, hip, 3) { Fine = true }; float y = 0f, sum = 0f, pop = 0f; int n = 0; var was = System.Numerics.Quaternion.Identity;
+            for (int f = 0; f < 420; f++)
+            {
+                float g = f > 120 ? grade : 0f; y += g * speed / 60f; b.Velocity = new System.Numerics.Vector3(0f, 0f, speed); b.At = new System.Numerics.Vector3(0f, y, 0f); b.Step(1f / 60f);
+                var q = b.Local[B("calf_l")]; if (f > 60) pop = MathF.Max(pop, 2f * MathF.Acos(MathF.Min(MathF.Abs(System.Numerics.Quaternion.Dot(q, was)), 1f)) * 57.3f); was = q;
+                if (f > 240) { sum += b.Where(B("Head")).Z - b.Where(B("pelvis")).Z; n++; }
+            }
+            return (sum / n, pop);
+        }
+        foreach (var (name, v) in new[] { ("walking", 1.8f), ("running", 5f) })
+        {
+            var flat = Go(0f, v); var up = Go(0.5f, v); var down = Go(-0.5f, v);
+            Check(up.lean > flat.lean + 0.04f && down.lean < flat.lean - 0.015f && up.pop < flat.pop + 9f, $"hills, {name}: head before the hips {down.lean * 100:F0} cm down, {flat.lean * 100:F0} level, {up.lean * 100:F0} up; knee at most {up.pop:F0} deg a frame ({flat.pop:F0} level)");
+        }
+    }
+
     /// <summary>How fast a sole that is on the ground slides over it (cm/s), with the feet held and without.</summary>
     static void FootSlip()
     {

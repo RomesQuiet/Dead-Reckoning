@@ -788,6 +788,19 @@ namespace Sim
         /// <summary>Uneven ground: the hips sink to the lower foot, the other knee bends.</summary>
         void Feet(float dt)
         {
+            // up a hill they lean into it and lift their knees, down it they sit back (2026-12-30); how steep: how fast the ground under them rises
+            float rise = _first || Afloat || _wasUp ? 0f : Math.Clamp((At.Y - _groundY) / dt, -4f, 4f); _groundY = At.Y;
+            float want = _mode == Mode.Move && _speed > 0.6f ? Math.Clamp(rise / MathF.Max(_speed, 1f), -0.7f, 0.7f) : 0f; _grade += (want - _grade) * (1f - MathF.Exp(-dt * 5f));
+            if (MathF.Abs(_grade) > 0.03f && (_act == null || _actUpper))
+            {
+                float tip = _grade > 0f ? _grade * 0.42f : _grade * 0.22f; var lean = Quaternion.CreateFromAxisAngle(Vector3.UnitX, tip * 0.5f);
+                Local[_s1] = Quaternion.Normalize(lean * Local[_s1]); Local[_s2] = Quaternion.Normalize(lean * Local[_s2]); Local[_neck] = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -tip * 0.6f) * Local[_neck]);
+                if (_grade > 0.05f)
+                {
+                    float hl = FootAt(_thL, _caL, _foL).Y, hr = FootAt(_thR, _caR, _foR).Y, apart = MathF.Abs(hl - hr); // the foot in the air goes higher
+                    if (apart > 0.02f) { if (hl > hr) Raise(_thL, _caL, _foL, apart * _grade * 1.1f); else Raise(_thR, _caR, _foR, apart * _grade * 1.1f); }
+                }
+            }
             float l = Uneven ? Math.Clamp(GroundL, -0.45f, 0.45f) : 0f, r = Uneven ? Math.Clamp(GroundR, -0.45f, 0.45f) : 0f, k = 1f - MathF.Exp(-dt * 11f);
             _legL += (l - _legL) * k; _legR += (r - _legR) * k;
             float low = MathF.Min(MathF.Min(_legL, _legR), 0f); _drop += (-low - _drop) * k;
@@ -839,6 +852,9 @@ namespace Sim
         // ---- a foot that stands, stands (2026-12-30: nothing held it, so every sole slid a little on every step, most in starts, stops and turns)
         /// <summary>Off = as it was (only to measure).</summary>
         public static bool FootLock = true;
+        float _grade, _groundY;
+        /// <summary>How steep it goes for them now: 0.5 = half a metre up for each metre on.</summary>
+        public float Grade => _grade;
         readonly Vector3[] _foot = new Vector3[2], _spot = new Vector3[2], _hold2 = new Vector3[2]; readonly bool[] _stands = new bool[2]; bool _feetKnown; float _yawWas, _sole = -1f, _rise;
 
         Vector3 FootAt(int th, int ca, int fo)

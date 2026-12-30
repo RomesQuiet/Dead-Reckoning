@@ -97,6 +97,20 @@ void fragment() {
 				B = -swap;
 			}
 		}
+		// near you a wall has real depth: joints between stones and boards lie further in (2026-12-30)
+		float close = 1.0 - smoothstep(5.0, 12.0, length(VERTEX));
+		if (close > 0.02 && uv_unit.x <= 0.0) {
+			vec3 look = mat3(INV_VIEW_MATRIX) * normalize(VERTEX);
+			vec2 run = vec2(dot(look, T), -dot(look, B)) / max(-dot(look, g), 0.3) * 0.04 * close / 6.0 / span;
+			float level = 1.0;
+			for (int i = 0; i < 6; i++) {
+				if (textureLod(albedo_tex, vec3(uv, layer), 1.0).a >= level) {
+					break;
+				}
+				level -= 0.1667;
+				uv += run;
+			}
+		}
 		vec4 a = texture(albedo_tex, vec3(uv, layer));
 		vec4 t = texture(nrao_tex, vec3(uv, layer));
 		vec3 pic = a.rgb;

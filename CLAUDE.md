@@ -622,3 +622,7 @@ These .md files are the project's memory across sessions and devices. At the end
 - Compare shader costs only old against new BACK TO BACK (this PC swings; "biggest town, settled" gave 49 to 105 fps for the same code): trust "start, walking".
 - **Transit:** over `LEAP` (4.2 m) between ships people swing on a rope (`rope_swing`), nearer they gather and jump; moved in `_process`. After a fight on YOUR deck `naval._clear_my_deck` sends the standing home and the fallen overboard: never hand people lying on one ship to `back_aboard` of another.
 - **Drops:** `src/view/drops.gd`, truth = `player.dropped` (saved). Not at sea, not swimming.
+## Walls, hills (0.35.2, 2026-12-30)
+- Wall / roof depth = 6 steps in prop.gdshaderinc, within 12 m, not where `uv_unit` is set. A fixed layer per material: cheap.
+- Hills: `Grade` in Motion.cs (from how fast `At.Y` rises) leans the back and lifts the foot in the air; check `Hills` in SimTests (`ONLY=feet`).
+- NEXT, in this order (developer): the big tour (all mechanics, graphics, menus, real videos, version history), item holding everywhere, NPCs that climb.
