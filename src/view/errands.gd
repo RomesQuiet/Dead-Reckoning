@@ -2020,6 +2020,8 @@ func interact(p: Node3D) -> bool:
 	match best.get_meta("kind"):
 		"bench", "store":
 			counter(best)
+		"dropped":
+			preload("res://src/view/drops.gd").pick(p, best)
 		"clue", "captive", "stack":
 			stories.look(best)
 		"purse":
@@ -2127,6 +2129,8 @@ func prompt(p: Node3D) -> String:
 				return "Look over the bench"
 			"store":
 				return "Look into the store"
+			"dropped":
+				return tr("Pick up: %s") % tr(str(n.get_meta("title")))
 			"clue":
 				return "Look closer"
 			"captive":
@@ -2248,6 +2252,7 @@ func _process(delta: float) -> void:
 	_asks_tick()
 	preload("res://src/view/happenings.gd").watch(_player())  # rain, night, you running past
 	stories.tick()
+	preload("res://src/view/drops.gd").tick(_player())
 	QuestWorld.tick(self, _player())  # boards, treasure maps, bounty hunters, Marine posts
 	_posters()
 	_rent_tick()

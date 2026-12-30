@@ -31,7 +31,7 @@ func run() -> void:
 		biggest = maxf(biggest, npc.global_position.distance_to(last))
 		last = npc.global_position
 	check(there[0] and npc.global_position.distance_to(ship.global_position + Vector3(0, 1, 0)) < 0.3, "they land on the ship where she is now (%.2f m off)" % npc.global_position.distance_to(ship.global_position + Vector3(0, 1, 0)))
-	check(top > 1.8 and biggest < 0.5 and steps > 30, "over in an arc, not a pop: %.1f m high, %.2f m a step at most, %d steps" % [top, biggest, steps])
+	check(top > 0.9 and biggest < 0.5 and steps > 30, "over on a rope, not a pop and not a flight: %.1f m high, %.2f m a step at most, %d steps" % [top, biggest, steps])
 	await wait(2)
 	check(npc.is_physics_processing(), "and think again after")
 

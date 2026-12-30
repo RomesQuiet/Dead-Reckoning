@@ -102,7 +102,7 @@ void fragment() {
 		vec3 pic = a.rgb;
 		c = mix(pic, pic * tint.rgb * 1.65, tint_amount);
 		vec2 tn = t.rg * 2.0 - 1.0;
-		nor = normalize(n + T * tn.x * 1.2 + B * tn.y * 1.2);
+		nor = normalize(n + T * tn.x * 1.75 + B * tn.y * 1.75);
 		rough = mix(0.6, 1.0, t.b);
 		ao = t.a;
 		// a dirtier, older patch here and there (breaks the repeat), and a second look from further off
@@ -128,11 +128,11 @@ void fragment() {
 	}
 	float wet = wetness * (0.55 + 0.45 * smoothstep(0.2, 1.0, n.y));
 	c = mix(c, c * vec3(0.58, 0.62, 0.68), wet * 0.7);
-	ALBEDO = c;
+	ALBEDO = c * mix(1.0, ao, 0.32);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);
 	METALLIC = metal;
 	ROUGHNESS = mix(mix(mix(rough, 0.42, metal), 0.2, wet), 0.04, gloss);
 	SPECULAR = mix(0.4, 0.9, gloss);
 	AO = ao;
-	AO_LIGHT_AFFECT = 0.3;
+	AO_LIGHT_AFFECT = 0.7;
 }

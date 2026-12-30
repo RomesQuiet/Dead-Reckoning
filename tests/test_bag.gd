@@ -38,3 +38,20 @@ func run() -> void:
 	errands._move(player.bag, player.stash, "shot", 40)
 	check(not player.bag.has("shot") and player.stash.shot == 40, "a whole stack goes into the chest at once")
 	errands._box().close()
+	# put down, picked up
+	var Drops: GDScript = load("res://src/view/drops.gd")
+	await wait(30)
+	player.bag = {kinds[0]: 1, food: 5}
+	check(Drops.drop(player, food, 5) == "" and not player.bag.has(food) and player.dropped.size() == 1, "five of them dropped at once")
+	Drops.drop(player, kinds[0], 1)
+	var lying: Array = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return n.get_meta("kind", "") == "dropped" and not n.is_queued_for_deletion())
+	check(lying.size() == 2 and player.held().is_empty(), "they lie there, and the weapon is out of your hand")
+	var d2: Dictionary = JSON.parse_string(JSON.stringify(player.save_state()))
+	player.dropped = []
+	player.load_state(d2)
+	check(player.dropped.size() == 2, "a save keeps them where they lie")
+	Drops.tick(player)
+	lying = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return n.get_meta("kind", "") == "dropped" and not n.is_queued_for_deletion())
+	for n: Node3D in lying:
+		Drops.pick(player, n)
+	check(player.bag.get(food, 0) == 5 and player.bag.get(kinds[0], 0) == 1 and player.dropped.is_empty(), "and back into the bag, nothing lost")

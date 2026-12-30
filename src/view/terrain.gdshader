@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode depth_draw_opaque;
+global uniform vec4 sun_dir;
 // Ground (art pass, 2026-12-14; photos of 2026-12-25): real CC0 materials (assets/textures/baked/ground_*, layer order =
 // tools/surfaces.json "ground") blended by their own height maps, so grass grows between stones and sand fills the cracks instead of
 // a soft cross-fade. Zones from UV.x (0 sand, 1 grass, 2 rock), the biome's hue from the vertex colour, slope picks rock,
@@ -76,7 +77,9 @@ varying flat int land;   // which row of LAND (terrain_view: UV2.y)
 varying flat int folk;   // who built the towns here (PAVED)
 varying float broad_ny;  // (2026-12-16) how level the ground is over ±8 m (terrain_view._grid_arrays UV2.x; 0 = not given)
 
+varying vec3 eye_way;  // from the eye to here (world directions, counted from the eye: no far-out rounding)
 void vertex() {
+	eye_way = mat3(INV_VIEW_MATRIX) * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	lpos = VERTEX.xz + mod(MODEL_MATRIX[3].xz, 64.0);
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -112,12 +115,31 @@ Mat sample_layer(int layer, vec3 p, vec3 n, float detail) {
 	}
 	if (n.y > 0.8) {
 		vec2 uv = p.xz * s;
+		// near you the ground has real depth: the look goes on down into it until it meets a stone (2026-12-30: "so flat")
+		float close = 1.0 - smoothstep(9.0, 20.0, length(eye_way));
+		vec2 gx = dFdx(uv);
+		vec2 gy = dFdy(uv);
+		if (close > 0.01) {
+			vec3 v = normalize(eye_way);
+			vec2 run = v.xz / max(-v.y, 0.28) * 0.075 * s * close;
+			float level = 1.0;
+			for (int i = 0; i < 12; i++) {
+				if (textureGrad(albedo_tex, vec3(uv, float(layer)), gx, gy).a >= level) {
+					break;
+				}
+				level -= 1.0 / 12.0;
+				uv += run / 12.0;
+			}
+		}
 		m.alb = texture(albedo_tex, vec3(uv, float(layer)));
 		vec4 t = texture(nrao_tex, vec3(uv, float(layer)));
-		vec2 tn = (t.rg * 2.0 - 1.0) * detail;
+		vec2 tn = (t.rg * 2.0 - 1.0) * detail * 1.45;
 		m.nrao = vec4(normalize(vec3(tn.x + n.x, n.y, -tn.y + n.z)), 0.0);
 		m.rough = t.b;
 		m.ao = t.a;
+		// every stone and clod throws its little shadow away from the sun (2026-12-30: good pictures, but flat)
+		float over = texture(albedo_tex, vec3(uv + normalize(sun_dir.xz + vec2(1e-4)) * 0.011, float(layer))).a - m.alb.a;
+		m.ao *= 1.0 - clamp(over * 2.6, 0.0, 0.6) * detail * smoothstep(0.02, 0.2, sun_dir.y) * smoothstep(1.0, 0.45, sun_dir.y);
 	} else {
 		vec3 b = pow(abs(n), vec3(6.0));
 		b /= b.x + b.y + b.z;
@@ -339,10 +361,10 @@ void fragment() {
 		float caust = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 5.0);
 		alb *= 1.0 + caust * 0.9 * smoothstep(0.15, 1.2, d) * exp(-d * 0.11);
 	}
-	ALBEDO = alb * cloud_shade(wpos.xz, dist);
+	ALBEDO = alb * cloud_shade(wpos.xz, dist) * mix(1.0, ao, 0.3);
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(mix(0.18, 0.4, wetness), 0.5, pool) * smoothstep(-0.9, -0.5, wpos.y);
 	AO = mix(1.0, ao, 0.8);
-	AO_LIGHT_AFFECT = 0.3;
+	AO_LIGHT_AFFECT = 0.7;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);
 }

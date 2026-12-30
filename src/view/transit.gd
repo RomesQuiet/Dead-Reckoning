@@ -8,6 +8,7 @@ const SELF := "res://src/view/transit.gd"
 const WALK := 3.2  ## m/s
 const RUN := 5.2
 const CLIMB := 1.5
+const LEAP := 4.2  ## metres: further than this nobody jumps
 static var animate := false  ## (tests)
 
 var body: CharacterBody3D
@@ -18,6 +19,7 @@ var _i := -1
 var _from := {}
 var _t := 0.0
 var _takes := 0.0
+var _rope: MeshInstance3D  ## what they swing on
 var _thinks := true
 var _shapes: Array = []  ## those switched off for the way
 
@@ -107,8 +109,15 @@ func _physics_process(delta: float) -> void:
 		_over(true)
 		return
 	var at := a.lerp(b, _t)
-	if legs[_i].how == "jump":
-		at.y += (0.7 + 0.1 * Vector2(b.x - a.x, b.z - a.z).length()) * 4.0 * _t * (1.0 - _t)
+	if legs[_i].how == "jump":  # they gather themselves first, then a leap as far as a person can leap
+		var up := clampf((_t - 0.2) / 0.8, 0.0, 1.0)
+		at = a.lerp(b, up)
+		at.y += (0.45 + 0.09 * Vector2(b.x - a.x, b.z - a.z).length()) * 4.0 * up * (1.0 - up)
+	elif legs[_i].how == "swing":  # too far for any legs: on a rope from the yards (2026-12-30: they flew)
+		var way := smoothstep(0.0, 1.0, _t)
+		at = a.lerp(b, way)
+		at.y -= minf(0.5 + 0.05 * a.distance_to(b), 1.3) * 4.0 * way * (1.0 - way) * 0.6 - 0.35 * sin(PI * way)
+		_hang(at, (a + b) * 0.5 + Vector3.UP * maxf(9.0, a.distance_to(b) * 0.9))
 	body.global_position = at
 	body.velocity = Vector3.ZERO
 	var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
@@ -127,7 +136,8 @@ func _physics_process(delta: float) -> void:
 			if runner:
 				runner.move(flat.normalized() * RUN, yaw)
 	if _t >= 1.0:
-		if legs[_i].how == "jump":
+		if legs[_i].how in ["jump", "swing"]:
+			_let_go()
 			_anim("jump_land", 0.35)
 			preload("res://src/view/sfx.gd").play(body, "step_wood", 4.0, 0.8)
 		if _i + 1 >= legs.size():
@@ -146,8 +156,12 @@ func _next(from: Dictionary) -> void:
 			_takes = maxf(float(legs[_i].seconds), 0.05)
 			_from = legs[_i]
 			_loop("sit_ground_idle")
+		"jump" when far > LEAP and legs[_i].get("on") != null:
+			legs[_i].how = "swing"
+			_takes = clampf(1.25 + far * 0.055, 1.4, 2.4)
+			_loop("rope_swing")
 		"jump":
-			_takes = clampf(far / 7.0, 0.55, 1.1)
+			_takes = clampf(0.62 + far * 0.075, 0.65, 1.15)
 			_anim("jump_running", _takes)
 		"climb":
 			_takes = maxf(far / CLIMB, 0.4)
@@ -155,6 +169,41 @@ func _next(from: Dictionary) -> void:
 		_:
 			_takes = maxf(far / (RUN if legs[_i].how == "run" else WALK), 0.05)
 			_loop("move")
+
+
+## The rope: from up in the rigging to their hands.
+func _hang(at: Vector3, top: Vector3) -> void:
+	if _rope == null:
+		_rope = MeshInstance3D.new()
+		var line := CylinderMesh.new()
+		line.top_radius = 0.018
+		line.bottom_radius = 0.018
+		line.height = 1.0
+		line.radial_segments = 5
+		line.rings = 1
+		var hemp := StandardMaterial3D.new()
+		hemp.albedo_color = Color("#8d7650")
+		hemp.roughness = 0.95
+		line.material = hemp
+		_rope.mesh = line
+		add_child(_rope)
+	var grip := at + Vector3.UP * 1.95
+	var up := top - grip
+	var y := up.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	_rope.global_transform = Transform3D(Basis(x, y * up.length(), x.cross(y)), grip + up * 0.5)
+	var rig: Variant = body.get("_rig")
+	if rig:
+		rig.hands([grip + Vector3.UP * 0.12, grip - Vector3.UP * 0.1])
+
+
+func _let_go() -> void:
+	if _rope:
+		_rope.queue_free()
+		_rope = null
+		var rig: Variant = body.get("_rig") if is_instance_valid(body) else null
+		if rig:
+			rig.hands()
 
 
 func _anim(clip: String, seconds: float) -> void:
@@ -170,6 +219,7 @@ func _loop(clip: String) -> void:
 
 
 func _over(arrived: bool) -> void:
+	_let_go()
 	if is_instance_valid(body):
 		body.remove_meta("transit")
 		for c: CollisionShape3D in _shapes:

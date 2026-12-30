@@ -1,5 +1,10 @@
 # Next (resume note)
 
+## 0.35.0-alpha (2026-12-30): try this
+- Board a ship, be boarded, win: who swings, who goes over the side. NOT seen in a film; the lag he feels is NOT measured yet (probe_smooth ASHORE=1, boarding: spans).
+- Bag page: Drop, Drop all, One slot forward. Drops lie there (player.dropped, src/view/drops.gd); nobody else picks them up yet.
+- Ground parallax within 20 m (terrain.gdshader), local contrast (post.gdshader). Walls still have none.
+
 ## 0.34.0-alpha (2026-12-30): try this
 - Walk, stop, turn round, go round corners: do soles still slide? (ONLY=feet dotnet run --project csharp/SimTests: a walk 20 -> 7 cm/s, a stroll 33 -> 21, a run 62 -> 23, starts and stops 40 -> 29.)
 - NEXT: starts and stops and the stroll are the weakest; the lock is off in fights, sideways steps and crouching (knees popped); no slope or stair clips. Not seen in a film yet.

@@ -26,8 +26,8 @@ var _sun: DirectionalLight3D
 var _env: Environment
 var _cloud_mat: StandardMaterial3D
 static var FORWARD: bool = RenderingServer.get_current_rendering_method() == "forward_plus"  ## (the look was tuned on Compatibility first)
-const AMBIENT_BOOST := 1.75  ## (2026-12-16: 2.0 was from the toon days; with sky light on top it washed every shadow out)
-const SUN_BOOST := 2.4
+const AMBIENT_BOOST := 1.4  ## (2026-12-16: 2.0 was from the toon days; with sky light on top it washed every shadow out)
+const SUN_BOOST := 2.75
 const EYE_DAY := 0.32  ## how bright an open sunny place is on average: from here up the eye does nothing
 const EYE_OPENS := 2.1
 const CLOUD_DARK := 0.30  ## what is left of the sun behind a thick cloud (clouds.gdshaderinc: the same number)
@@ -117,10 +117,11 @@ func _ready() -> void:
 		_env.glow_hdr_threshold = 0.9
 		if FORWARD:  # Forward+ only: real ambient occlusion, real light shafts in the air, tone mapping, HDR bloom
 			_env.ssao_enabled = true
-			_env.ssao_radius = 1.6
-			_env.ssao_intensity = 1.3
-			_env.ssao_power = 1.2
-			_env.ssao_detail = 0.6
+			_env.ssao_light_affect = 0.4  # (corners stay darker in the sun too: without it everything sat flat on everything)
+			_env.ssao_radius = 2.2
+			_env.ssao_intensity = 2.4
+			_env.ssao_power = 1.5
+			_env.ssao_detail = 0.9
 			_env.ssil_enabled = false  # (bounced light: ~9 fps on the dev PC for a subtle look; off, as before the art pass)
 			_env.ssil_radius = 4.0
 			_env.ssil_intensity = 0.8

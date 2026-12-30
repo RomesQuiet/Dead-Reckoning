@@ -92,11 +92,11 @@ void fragment() {
 		alb = mix(alb, vec3(0.9, 0.93, 0.94), s.foam * 0.85);
 	}
 	alb *= mix(1.0, 0.55, wet);
-	ALBEDO = alb * cloud_shade(wpos.xz, length(VERTEX));
+	ALBEDO = alb * cloud_shade(wpos.xz, length(VERTEX)) * mix(1.0, ao, 0.35);
 	float dived = 1.0 - smoothstep(-0.75, -0.45, wpos.y);  // under the water a wet stone has no shine: only stone in air has
 	ROUGHNESS = mix(mix(mix(0.7, 1.0, rough), 0.22, wet), 0.9, dived);
 	SPECULAR = 0.35 * (1.0 - dived);  // (= the ground's: the same stone takes the light the same way)
 	AO = mix(1.0, ao * COLOR.r, 0.85);
-	AO_LIGHT_AFFECT = 0.35;
+	AO_LIGHT_AFFECT = 0.7;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);
 }

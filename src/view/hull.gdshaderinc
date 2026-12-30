@@ -155,6 +155,6 @@ void fragment() {
 	SPECULAR = spec;
 	METALLIC = metal;
 	AO = ao;
-	AO_LIGHT_AFFECT = 0.4;
+	AO_LIGHT_AFFECT = 0.7;
 	EMISSION = glow;
 }

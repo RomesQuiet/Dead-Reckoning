@@ -27,7 +27,7 @@ void fragment() {
 	METALLIC = s.b;
 	SPECULAR = 0.45;
 	AO = s.r;
-	AO_LIGHT_AFFECT = 0.25;
+	AO_LIGHT_AFFECT = 0.65;
 	NORMAL_MAP = texture(bumps, UV).rgb;
-	NORMAL_MAP_DEPTH = depth;
+	NORMAL_MAP_DEPTH = depth * 1.35;
 }

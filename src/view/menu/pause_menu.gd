@@ -363,8 +363,25 @@ func _bag(body: Control) -> void:
 				_page("bag")).name = "Use_" + id
 		elif it.get("kind") in ["weapon", "gun", "thrown"]:
 			MenuUI.button(c, tr("In your hand") if p.weapon == id else tr("Hold  (damage %d)") % int(it.damage), func() -> void:
-				p.select_weapon(id)
+				p.select_weapon("" if p.weapon == id else id)
 				_page("bag")).name = "Hold_" + id
+			var at: int = p.bar_order.find(id)
+			if at > 0:  # (your slots, your order)
+				MenuUI.button(c, tr("One slot forward  (now %d)") % (at + 2), func() -> void:
+					p.bar_order.erase(id)
+					p.bar_order.insert(at - 1, id)
+					_page("bag")).name = "Slot_" + id
+		var many := int(p.bag[id])
+		var put := HBoxContainer.new()
+		c.add_child(put)
+		for how: Array in [[tr("Drop"), 1]] + ([[tr("Drop all"), many]] if many > 1 else []):
+			MenuUI.button(put, how[0], func() -> void:
+				var why: String = preload("res://src/view/drops.gd").drop(p, id, how[1])
+				if why != "":
+					SaveGame.say(tr(why))
+				_page("bag")
+				if why != "":
+					_line(_root, tr(why))).name = "Drop%d_%s" % [how[1], id]
 
 
 const Frame := preload("res://src/view/hud_frame.gd")

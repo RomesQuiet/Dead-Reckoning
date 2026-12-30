@@ -238,6 +238,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
 
 
+var dropped: Array = []  ## what you put down and where it lies (src/view/drops.gd)
+var drops_made := 0
 var bar_order: Array = []  ## your weapons in the order you got them: a new one never shuffles the slots (2026-12-30)
 
 
@@ -1806,7 +1808,7 @@ func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true), "stores": stores,
-		"weapon": weapon, "bar": bar_order.duplicate(), "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
+		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
@@ -1922,6 +1924,8 @@ func load_state(data: Dictionary) -> void:
 		if v is Dictionary and v.get("who") is String and v.get("name") is String and v.get("port") is String and v.get("region") is String and v.get("cargo") is Dictionary and (v.get("due") is float or v.get("due") is int):
 			voyages.append({"who": v.who, "name": v.name, "port": v.port, "region": v.region, "due": float(v.due),
 				"cargo": Save.counts(v.cargo), "cut": clampf(Save.number(v.get("cut"), 0.2), 0.0, 1.0)})
+	dropped = preload("res://src/view/drops.gd").clean(data.get("dropped"))
+	drops_made = int(Save.number(data.get("drops_made"), 0.0))
 	bar_order = data.bar.filter(func(k: Variant) -> bool: return k is String) if data.get("bar") is Array else []
 	asks = {}
 	if data.get("asks") is Dictionary:

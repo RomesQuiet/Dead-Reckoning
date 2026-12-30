@@ -671,6 +671,8 @@ func _end_fight(won: bool) -> void:
 	for n: Node3D in hers:
 		if fight.mine:
 			n.collision_mask = (n.collision_mask & ~OWN_DECK) | 4
+	if fight.mine and is_instance_valid(s):  # those who fell on YOUR deck are not aboard HER: they hung in the air beside her and flew along (2026-12-30)
+		hers = _clear_my_deck(s, hers)
 	if life and is_instance_valid(s):  # they are still aboard, on their feet or not (2026-12-27: a crew was gone the moment you stepped off)
 		life.back_aboard(s, hers, won)
 		hers = []
@@ -702,6 +704,54 @@ func _end_fight(won: bool) -> void:
 
 
 ## The prize: a merchant's cargo into your hold (what fits), or a pirate ship's plunder in coins. Your crew reacts.
+## Your deck after the fight: who can stand goes back over the rail, who lies there goes over the side and drifts. Returns those
+## who are aboard their own ship again.
+func _clear_my_deck(s: Node3D, theirs: Array) -> Array:
+	var home: Array = []
+	var k := 0
+	for n: Node3D in theirs:
+		k += 1
+		if not n.knocked_out and not n.dead:
+			var spot: Vector3 = ShipModel.on_deck(s, 0.4 if k % 2 else -0.4, 0.3 + 0.05 * float(k % 8)) + Vector3.UP * 0.1
+			Transit.go(n, [Transit.leg(spot, "jump", s)], 0.25 * k)
+			home.append(n)
+			continue
+		n.remove_meta("deckhand")
+		n.remove_meta("on_ship")
+		var out: Vector3 = n.global_position - s.global_position  # (the side that isn't hers)
+		out.y = 0.0
+		out = out.normalized()
+		var sea := Vector3(n.global_position.x, -0.75, n.global_position.z) + out * (6.0 + 0.8 * float(k % 4))
+		var from := n.global_position
+		n.set_physics_process(false)
+		var fall := n.create_tween()
+		fall.tween_interval(0.6 + 0.45 * k if Transit.shown() else 0.01)
+		fall.tween_method(func(t: float) -> void:
+			n.global_position = from.lerp(sea, t) + Vector3.UP * (1.5 * 4.0 * t * (1.0 - t)), 0.0, 1.0, 0.95 if Transit.shown() else 0.01)
+		fall.tween_callback(func() -> void:
+			n._home = sea
+			if Transit.shown():
+				preload("res://src/view/spray.gd").strike(sea, out, 1.2)
+			_adrift_body(n))
+	return home
+
+
+## Somebody drifting: gone from sight once you have sailed on (the sea's, or picked up by their own).
+func _adrift_body(n: Node3D) -> void:
+	get_tree().create_timer(6.0, false).timeout.connect(func() -> void:
+		if not is_instance_valid(n):
+			return
+		if n.global_position.distance_to(_player().global_position) < 160.0:
+			_adrift_body(n)
+			return
+		var row: int = n.get_meta("row", -1)
+		var gen := _gen()
+		if row >= 0 and gen and gen._bg.has(row):
+			gen._despawn(row)
+		elif not n in gen._people:
+			n.queue_free())
+
+
 func _prize(p: Node3D, s: Node3D) -> void:
 	var value: float = s.prize_value()
 	var lawful: bool = s.is_in_group("merchant_ship") or s.is_in_group("traffic_ship") or s.is_in_group("navy_patrol") or (s.is_in_group("order_ship") and s.entry.kind == "marine")
