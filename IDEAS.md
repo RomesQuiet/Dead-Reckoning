@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-30 (developer): "enable 50x sailing and 75x sailing, 25x sailing up stops automatically on dangers and boats".** Done in 0.31.1-alpha.
 - **2026-12-30 (developer): "quest chains are a mess now, every quest looks like a sidequest. Like the building generator, there should be a quest generator, with quests that have many possibilities and are long, and many things happen throughout the story, and are dynamic, and are created just because it happened in the world... they should really have interesting stories."** Done in 0.31.0-alpha (ADR-022). Waits for his play-test.
 - **2026-12-29 (developer): "Add many more environmental diversity, specially on graphics and looks, think of the ground and buildings, enhance those graphics" and "Work on the detail diversity... the main missing thing".** Done in 0.30.0-alpha (ground by land, small things, weather on houses, doors, roofs, climbers). Next steps in NEXT.md.
 - **2026-12-29 (developer): "Retune dodging, making it way better and real, Horizon Zero Dawn depth. Have parrying and dodging attack's lights on time. Retune, adjust NPC movement overall. Rethink pirate boarding and NPCs coming off and on of boats."** Done in 0.29.0-alpha. Not judged by eye in motion yet: needs the developer's play.

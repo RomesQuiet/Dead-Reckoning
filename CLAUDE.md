@@ -594,3 +594,8 @@ These .md files are the project's memory across sessions and devices. At the end
 - What a story does to people is real: move them through `player.story_moves` (they leave once you are 90 m off), pay out of real purses.
 - Tests: `test_story` (pure, 1,500 stories by a robot; LOUD=1 prints one of each kind: READ them after any change of words), `test_stories` (real small world; PART=0 and PART=1 side by side). `probe_stories` = which stories a full world holds by itself. Tests in a small world: `OS.set_environment("SMALL_WORLD", "7")` in `_init`, loads in seconds.
 - Developer: a quest must never look like a side quest again: small jobs stand below the story, never beside it.
+
+## Fast-forward 50x, 75x, stops by itself (0.31.1-alpha, 2026-12-30)
+- Replaces "three steps" and "nothing slows it by itself": `hurry.STEPS` = 3, 8, 25, 50, 75. From `CAREFUL` (25) up time drops to usual by itself: `ahead()` = a danger that is there now (fight, crew trouble, a ship that wants something, land / reef / squall on her course; it also refuses to go that fast), `_new()` = something that just turned up (a hit, a storm, any hull): once each, then you may speed up again. At 3x and 8x still advice only.
+- A new danger at sea belongs in one of the two. How far off = `_reach` (grows with speed). Only what the player could see (information rule).
+- Above 25x the helm turns as at 25x (boat.gd). Tests: test_hurry, test_hurry_stops (side by side); long frames: `probe_fast_steps` (headless).

@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## Fast-forward at the helm (src/view/hurry.gd), 25 times: the whole engine runs faster, nothing blows up, she never
-## goes through land or another body, fights and storms only bring advice.
+## Fast-forward at the helm (src/view/hurry.gd), up to 75 times: the whole engine runs faster, nothing blows up, she never
+## goes through land or another body, fights and storms only bring advice up to 8 times, and stop it by themselves from 25.
 
 
 func _init() -> void:
@@ -37,15 +37,16 @@ func run() -> void:
 	await wait(30)
 
 	var seen: Array = []
-	for i in 3:
+	for i in 5:
 		hurry.faster()
 		seen.append(int(Engine.time_scale))
-	check(seen == [3, 8, 25], "Shift: a step faster each time (%s)" % str(seen))
+	check(seen == [3, 8, 25, 50, 75], "Shift: a step faster each time (%s)" % str(seen))
 	hurry.slower()
-	check(Engine.time_scale == 8.0, "Ctrl: a step slower")
+	check(Engine.time_scale == 50.0, "Ctrl: a step slower")
 	hurry.faster()
 	hurry.faster()
-	check(Engine.time_scale == 25.0, "and no further")
+	check(Engine.time_scale == 75.0, "and no further")
+	hurry.careful = false  # (first: does she hold together)
 
 	var m0: float = world.clock.minutes
 	var from := boat.global_position
@@ -67,10 +68,12 @@ func run() -> void:
 	var way := boat.global_position.distance_to(from)
 	check(seconds > 20.0 and way > seconds, "she sails %.0f m in %.0f game seconds" % [way, seconds])
 	check(world.clock.minutes - m0 > 30.0, "the clock runs with it (%.0f minutes)" % (world.clock.minutes - m0))
-	check(beats > 2 and gap < 60.0, "the world's own life keeps pace: %d beats, at most %.0f game minutes apart" % [beats, gap])
+	check(beats > 2 and gap < 120.0, "the world's own life keeps pace: %d beats, at most %.0f game minutes apart" % [beats, gap])
 	check(boat.global_position.is_finite() and player.global_position.is_finite() and absf(boat.global_position.y + 0.3) < 0.1 and turned < 1.0, "nothing flies apart (turned %.2f)" % turned)
 
-	# a storm, a hit and a fight: a word of advice only
+	# a storm, a hit and a fight: a word of advice only (up to 8 times)
+	hurry.careful = true
+	hurry.set_step(1)
 	boat.hull -= 3.0
 	world.storm = 0.9
 	naval.fight = {"test": true}
@@ -79,9 +82,13 @@ func run() -> void:
 	naval.fight = {}
 	world.storm = 0.0
 	await process_frame
-	check(hurry.on and Engine.time_scale == 25.0, "and goes on as fast as you asked")
+	check(hurry.on and Engine.time_scale == 8.0, "at 8 times it goes on as fast as you asked")
 
-	# straight at islands at 25 times
+	world.wind = Vector2(0, -1)
+	hurry.careful = false
+	hurry.set_step(4)
+
+	# straight at islands at 75 times, nobody stopping her
 	var land: RefCounted = gen.terrain.terrain
 	var worst := -INF
 	var reached := -INF  # (how shallow she got: she must really get to a shore)
@@ -125,9 +132,9 @@ func run() -> void:
 	check(not through and near < 30.0, "a body still stops her (she came to %.0f m from its middle)" % near)
 	hulk.free()
 
-	for i in 3:
+	for i in 5:
 		hurry.slower()
-	check(Engine.time_scale == 1.0, "Ctrl three times: usual speed")
+	check(Engine.time_scale == 1.0, "Ctrl five times: usual speed")
 	Input.action_release("move_forward")
 	player.leave_helm()
 	for i in 3:

@@ -201,7 +201,7 @@ func _physics_process(delta: float) -> void:
 	if driver:
 		moored = false
 		throttle = Input.get_axis("move_back", "move_forward")
-		steer = Input.get_axis("move_right", "move_left")
+		steer = Input.get_axis("move_right", "move_left") * minf(25.0 / maxf(Engine.time_scale, 0.01), 1.0)  # (50 and 75 times: the helm answers as at 25, or a tap turns her about)
 		var haul := Input.get_axis("trim_out", "trim_in")
 		_hands_off = 0.0 if haul != 0.0 else _hands_off + delta
 		trim = clampf(trim + haul * 0.6 * delta, 0.0, 1.0)

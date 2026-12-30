@@ -1,22 +1,30 @@
 extends Node
-## Quick pause (P: the world stands still, no menu) and fast-forward at the helm: 3, 8 or 25 times (Shift: a step faster, Ctrl:
+## Quick pause (P: the world stands still, no menu) and fast-forward at the helm: 3, 8, 25, 50 or 75 times (Shift: a step faster, Ctrl:
 ## a step slower, Shift held: normal). Developer, 2026-12-28 and 29: "everything normal but sped up, like a video": the whole engine runs faster
 ## (picture, physics, controls, the world), only the sound stays. Child "Hurry" of Errands.
 ## Each physics step covers more time (more steps a frame cost too much: measured); a machine that can't keep up simply
-## goes less fast. Fights, storms and land ahead don't switch it off: a word of advice only.
+## goes less fast. At 3 and 8 times danger only brings a word of advice; from CAREFUL times up time drops to usual by itself for
+## dangers and ships (developer, 2026-12-30), and goes no faster than below that while one is right there.
 
-const STEPS := [3.0, 8.0, 25.0]
+const STEPS := [3.0, 8.0, 25.0, 50.0, 75.0]
+const CAREFUL := 25.0  ## from this speed on it stops by itself
+const REACT := 0.6  ## real seconds you should still have when it stops
+const THEIRS := 8.0  ## m/s: a ship may come at you as fast as this
 const NEAR_SHIP := 400.0
 const NEAR_LAND := 260.0
+const SHALLOW := -1.6  ## ground higher than this is no water for a hull (sandbars out at sea stay below it)
 
 var on := false
 var step := -1  ## which of STEPS you asked for
 var _still: CanvasLayer
 var _hull := 0.0
 var _land := 0.0
+var _storm := false
 var _look := 0.0
 var _held_since := 0
 var _told := {}  ## when each kind of advice was last given
+var last_why := ""  ## what stopped it by itself the last time
+var careful := true  ## (off: only for measuring, tests/probe_fast_steps.gd)
 var _met := {}  ## ships already close when you began, or already announced
 
 
@@ -98,15 +106,86 @@ func set_step(n: int) -> void:
 		var p := _player()
 		_hull = p._boat.hull
 		_land = Errands.mates.coast(p.global_position)
+		_storm = World.storm > 0.6
 		_met = {}
-		for s: Node3D in get_tree().get_nodes_in_group("order_ship"):
-			if s.global_position.distance_to(p.global_position) < NEAR_SHIP:
-				_met[s] = true
 		_told = {}
+	if STEPS[n] >= CAREFUL and careful:
+		var why := ahead(_player(), STEPS[n])
+		if why != "":
+			SaveGame.say(tr("Not that fast now: %s.") % why)
+			return
+	for s: Node3D in _ships(_player(), _reach(_player(), STEPS[n], THEIRS)):  # (those you can see already: you know of them)
+		_met[s] = true
 	step = n
 	on = true
 	_run()
 	SaveGame.say(tr("Time runs %d times as fast.") % int(STEPS[step]))
+
+
+## How far off something has to be noticed at this speed, so that there is time left to act.
+func _reach(p: Node3D, fast: float, theirs: float) -> float:
+	return (250.0 if theirs > 0.0 else 120.0) + p._boat.hit_radius() + (maxf(absf(p._boat._speed), 5.0) + theirs) * fast * REACT
+
+
+## Every ship and boat afloat within reach, but your own.
+func _ships(p: Node3D, reach: float) -> Array:
+	return get_tree().get_nodes_in_group("hull").filter(func(s: Node3D) -> bool:
+		return s != p._boat and not s.is_queued_for_deletion() and s.is_visible_in_tree() and s.global_position.distance_to(p.global_position) < maxf(reach, NEAR_SHIP))
+
+
+## A danger that is there right now or lies on your course ("" = none): time does not run at 25 and more while it does.
+func ahead(p: Node3D, fast: float) -> String:
+	var b: Node3D = p._boat
+	if not Naval.fight.is_empty() or b.sinking >= 0.0:
+		return tr("there is a fight on")
+	if not Errands.mates.trouble.is_empty():
+		return tr("trouble with the crew")
+	for s: Node3D in get_tree().get_nodes_in_group("order_ship"):
+		if s.fighting() or s.waiting():
+			return tr("a ship wants something from you")
+	var here := Vector2(b.global_position.x, b.global_position.z)
+	var bow := Vector2(-b.global_basis.z.x, -b.global_basis.z.z).normalized()
+	var reach := _reach(p, fast, 0.0)
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.terrain:
+		var ground: RefCounted = gen.terrain.terrain
+		for turn: float in [0.0, 0.12, -0.12]:
+			var way := bow.rotated(turn)
+			var d: float = b.hit_radius()
+			while d < reach:
+				var at := here + way * d
+				if ground.height(at.x, at.y) > SHALLOW:
+					return tr("land ahead")
+				d += 30.0
+	var dangers := get_tree().get_first_node_in_group("hazards")
+	for h: Dictionary in dangers._data.values() if dangers else []:  # (those you could see yourself: hazards.gd)
+		if h.kind == "squall" and not preload("res://src/sim/navigation.gd").active(h, World.clock.minutes):
+			continue
+		var to: Vector2 = h.pos - here
+		var along := to.dot(bow)
+		if along > -float(h.radius) and along < reach + float(h.radius) and absf(to.cross(bow)) < float(h.radius) + b.hit_radius() + 25.0:
+			return tr("a squall ahead") if h.kind == "squall" else tr("a reef ahead")
+	return ""
+
+
+## What has just turned up ("" = nothing new): each is told once, then you may speed up again.
+func _new(p: Node3D, fast: float) -> String:
+	var out := ""
+	if p._boat.hull < _hull - 0.5:
+		out = tr("she was hit")
+	_hull = p._boat.hull
+	var stormy: bool = World.storm > 0.6
+	if stormy and not _storm:
+		out = tr("a storm")
+	_storm = stormy
+	for s: Variant in _met.keys():  # (long gone: worth a word if they come again)
+		if not is_instance_valid(s) or s.global_position.distance_to(p.global_position) > 1700.0:
+			_met.erase(s)
+	for s: Node3D in _ships(p, _reach(p, fast, THEIRS)):
+		if not _met.has(s):
+			_met[s] = true
+			out = tr("a ship close by")
+	return out
 
 
 func stop() -> void:
@@ -171,7 +250,18 @@ func _process(_delta: float) -> void:
 			return
 	else:
 		_held_since = 0
-	if now > _look:
+	if STEPS[step] >= CAREFUL and careful:
+		if now > _look:
+			_look = now + 50
+			var why := ahead(p, STEPS[step])
+			if why == "":
+				why = _new(p, STEPS[step])
+			if why != "":
+				_normal()
+				last_why = why
+				SaveGame.hint(tr("Time runs as usual"), why.left(1).to_upper() + why.substr(1) + ".")
+				return
+	elif now > _look:
 		_look = now + 250
 		var r := reasons(p)
 		for k: String in r:

@@ -31,7 +31,7 @@ func _process(delta: float) -> void:
 	_check_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _check_left > 0.0:
 		return
-	_check_left = 0.5
+	_check_left = 0.5 if Engine.time_scale <= 25.0 else 0.15
 	var focus := _focus()
 	var skill := current_skill()
 	if focus.distance_to(_built_at) > REBUILD_AFTER or not is_equal_approx(skill, _built_skill):
@@ -55,7 +55,7 @@ func rebuild(focus: Vector2) -> void:
 	_built_at = focus
 	_built_skill = current_skill()
 	var wanted := {}
-	for h: Dictionary in Navigation.near(World.world_seed, focus, SHOW_RADIUS, _built_skill, islands):
+	for h: Dictionary in Navigation.near(World.world_seed, focus, SHOW_RADIUS * clampf(Engine.time_scale / 25.0, 1.0, 2.0), _built_skill, islands):
 		wanted[h.cell] = h
 	for cell: Vector2i in _nodes.keys():
 		if not wanted.has(cell):

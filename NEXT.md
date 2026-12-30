@@ -1,5 +1,9 @@
 # Next (resume note)
 
+## 0.31.1-alpha (2026-12-30): try this
+- At the helm: Shift up to 50x and 75x. Sail at a ship, a coast, a reef: time drops to usual by itself. Too often? Too late?
+- Measured without a window (1M people, 75x, his game open beside it): the second-long freezes of 0.24 did not come back; one frame of 0.3 s at the first midnight. **Frame rate in a window not measured yet** (tests/probe_fast.gd; 50x was 36 fps in 0.24.1).
+
 ## 0.31.0-alpha (2026-12-30): try this
 - Walk through a town once the guide is over: somebody calls out to you. Or ask anybody "Anything I can help with?". Cheat for a quick look: `story`, or `story raid` (kill, beaten, ruin, drift, turned, wreckage, hunger...).
 - Journal (Esc): the tale so far, what you know, who it could be. Try to work it out before you accuse. Try being wrong once.
