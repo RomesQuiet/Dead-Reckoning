@@ -49,7 +49,11 @@ func wet(w: float) -> void:
 
 
 ## Where they are going (world, m/s) and which way they face (the game's yaw). afloat = no ground under them.
+var told := Vector3.ZERO  ## the way the legs were last told to go (tests/probe_wrong_moves.gd compares it with the way really gone)
+
+
 func move(velocity: Vector3, facing: float, afloat := false) -> void:
+	told = velocity
 	body.OnGround = not afloat
 	body.Drive(velocity, facing, afloat)
 

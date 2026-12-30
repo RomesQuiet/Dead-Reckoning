@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, blend_mix;
+global uniform vec4 sea_sky : source_color;
 // The sheet of water spilling over a fountain bowl's lip (2026-12-17): thin streaks running down it, clearer at the
 // lip, breaking into white at the bottom where it falls into the basin. UV.x round the lip, UV.y down the fall.
 
@@ -22,5 +23,5 @@ void fragment() {
 	ALPHA = gaps * mix(0.55, 0.85, white) * smoothstep(1.0, 0.92, UV.y);
 	ROUGHNESS = 0.08;
 	SPECULAR = 0.6;
-	EMISSION = ALBEDO * 0.12;
+	EMISSION = ALBEDO * 0.16 * dot(sea_sky.rgb, vec3(0.333));  // (only as bright as the sky: it glowed at night)
 }

@@ -1,5 +1,11 @@
 # Next (resume note)
 
+## 0.33.1-alpha (2026-12-30): try this
+- Air per kind of island (`ambience_view.gd` AIR), smoke that leans with the wind, mist 4:30-8:24 (still faint in pictures: judge it), butterflies, moths.
+- Movement measured (tests/probe_wrong_moves.gd): 0.3% of steps in the street don't match the legs, 0.07% on deck. Sailors on OTHER ships and fights were not measured: do that next.
+- Correction: the biggest town runs at 92-96 fps on High once it has loaded (54-60 while it still loads); the "59 settled" below was a noisy run.
+- NEXT: new animation clips are what AAA movement needs (starts, stops, turns on slopes, stairs); then the loading phase of big towns.
+
 ## 0.33.0-alpha (2026-12-30): try this
 - The world is made anew (BUILDER 16): an older save brings only YOU, back at the start.
 - Settings > Graphics: preset Ultra (post_fx ultra: SSIL, SSR full size, finer fog), "Upscaling (AMD FSR)".

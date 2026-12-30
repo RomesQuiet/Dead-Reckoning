@@ -611,4 +611,4 @@ These .md files are the project's memory across sessions and devices. At the end
 - `WorldGen.bigger()` scales every settlement but the start town (hamlet x2 .. city x1.25); 30-39 islands; BUILDER 16.
 - Running is allowed on any walkable slope (`data/slopes.json` sprint_max_deg 90).
 - `post_fx` has "ultra" (test `in ["high", "ultra"]`, never `== "high"`); `upscaler` auto / fsr 1 / fsr 2 / off.
-- On a deck `rig.move` takes the way REALLY walked, in the same frame as the yaw (both local, or both world). Whoever changes post walks there (crew.gd meta `deck_at`).
+- On a deck `rig.move` takes the way REALLY walked, turned into world directions, with the global yaw (looks and hands reckon in world). Whoever changes post walks there (crew.gd meta `deck_at`).- The node's own turn may snap (`rotation.y = yaw`): what you SEE is `ModelYaw` in Motion.cs, which turns with steps. Measure that before calling a snap a bug. `tests/probe_wrong_moves.gd` (WHERE=town|deck|sea) lists legs that don't match the way really gone.

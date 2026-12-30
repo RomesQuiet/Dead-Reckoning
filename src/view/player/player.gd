@@ -459,7 +459,7 @@ func _on_deck(delta: float) -> void:
 		_rig.strafe(false)
 		_rig.manner("", "", 1.0 - stamina / STAMINA_MAX, World.wind * 0.7)
 		_rig.stance("")
-		_rig.move(went, _model.rotation.y)
+		_rig.move(get_parent_node_3d().global_basis * went, _model.global_rotation.y)  # (both in world directions: eyes and hands reckon by them too)
 		_rig.loop("Unarmed_Idle")
 	_show_aim()
 	if Input.is_action_just_pressed("attack") and not _boat.deck.gun_near(position).is_empty():
