@@ -14,7 +14,7 @@ func run() -> void:
 	var top := Vector3(sin(deg_to_rad(42)), cos(deg_to_rad(42)), 0)
 	check(absf(Slope.factor(top, Vector3.LEFT) - float(Slope.cfg().uphill_min)) < 0.01, "steepest walkable slope uphill = uphill_min")
 	check(not Slope.steep(top) and Slope.steep(Vector3(sin(deg_to_rad(50)), cos(deg_to_rad(50)), 0)), "42 walkable, 50 not")
-	check(not Slope.can_sprint(a30, Vector3.LEFT) and Slope.can_sprint(a30, Vector3.RIGHT), "no sprinting up 30 deg, fine down")
+	check(Slope.can_sprint(a30, Vector3.LEFT) and Slope.can_sprint(a30, Vector3.RIGHT), "you can run up 30 deg too (developer, 2026-12-30)")
 	# real terrain: how much of each island's land is steeper than the walk limit
 	var gen: Node = main.get_node("Generated")
 	var t = gen.terrain.terrain

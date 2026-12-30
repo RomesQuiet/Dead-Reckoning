@@ -35,23 +35,25 @@ const SHOW_FPS := ["off", "on"]
 const WATER := ["off", "low", "medium", "high", "ultra"]
 ## Light in the air (2026-12-14): high = shade in corners (SSAO), reflections (SSR), light shafts in fog, bloom;
 ## medium = shade + bloom; low = bloom only. Applied to the sky's Environment (apply_scene).
-const POST_FX := ["low", "medium", "high"]
+const POST_FX := ["low", "medium", "high", "ultra"]  ## ultra (2026-12-30) = bounced light, reflections at full size and twice as far, finer fog and shade
+## How the picture is rebuilt when the 3D is drawn smaller. "fsr 2" at 100% also smooths edges over time.
+const UPSCALERS := ["auto", "fsr 1", "fsr 2", "off"]
 ## One choice for all of the above (2026-12-14, developer: presets for weaker PCs). Changing any one of them by hand
 ## makes it "custom". High = the defaults.
 const PRESETS := {
 	"low": {"shadows": "low", "view_distance": "near", "people_distance": "near", "crowds": "few", "effects": "low", "water": "low", "post_fx": "low", "resolution_3d": "70%"},
 	"medium": {"shadows": "medium", "view_distance": "normal", "people_distance": "near", "crowds": "normal", "effects": "low", "water": "medium", "post_fx": "medium", "resolution_3d": "85%"},
 	"high": {"shadows": "high", "view_distance": "normal", "people_distance": "normal", "crowds": "normal", "effects": "normal", "water": "high", "post_fx": "high", "resolution_3d": "auto"},
-	"ultra": {"shadows": "ultra", "view_distance": "far", "people_distance": "far", "crowds": "many", "effects": "high", "water": "ultra", "post_fx": "high", "resolution_3d": "100%"},
+	"ultra": {"shadows": "ultra", "view_distance": "far", "people_distance": "far", "crowds": "many", "effects": "high", "water": "ultra", "post_fx": "ultra", "resolution_3d": "100%"},
 }
 const PRESET_NAMES := ["low", "medium", "high", "ultra", "custom"]
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "world_volume": 0.9, "ai_quality": "auto", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
-	"resolution": "auto", "anti_aliasing": "smaa", "fov": "75", "ui_size": "100%", "show_fps": "off", "hints": "on", "post_fx": "high", "preset": "high"}
+	"resolution": "auto", "anti_aliasing": "smaa", "fov": "75", "ui_size": "100%", "show_fps": "off", "hints": "on", "upscaler": "auto", "post_fx": "high", "preset": "high"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
 	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "crowds": CROWDS, "effects": EFFECTS, "water": WATER,
-	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS, "hints": SHOW_FPS, "post_fx": POST_FX, "preset": PRESET_NAMES}
+	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS, "hints": SHOW_FPS, "upscaler": UPSCALERS, "post_fx": POST_FX, "preset": PRESET_NAMES}
 
 var values: Dictionary = DEFAULTS.duplicate()
 
@@ -154,7 +156,9 @@ func apply() -> void:
 		var forward: bool = ProjectSettings.get_setting("rendering/renderer/rendering_method", "") == "forward_plus"
 		var mode := Viewport.SCALING_3D_MODE_BILINEAR
 		if scale < 0.99 and forward:
-			mode = Viewport.SCALING_3D_MODE_FSR2 if values.post_fx == "high" else Viewport.SCALING_3D_MODE_FSR
+			mode = Viewport.SCALING_3D_MODE_FSR2 if values.post_fx in ["high", "ultra"] else Viewport.SCALING_3D_MODE_FSR
+		if forward and values.upscaler != "auto":
+			mode = {"fsr 1": Viewport.SCALING_3D_MODE_FSR if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR, "fsr 2": Viewport.SCALING_3D_MODE_FSR2, "off": Viewport.SCALING_3D_MODE_BILINEAR}[values.upscaler]
 		var root := get_tree().root
 		if root.scaling_3d_mode != mode:
 			root.scaling_3d_mode = mode
@@ -249,8 +253,18 @@ func apply_post(env: Environment) -> void:
 		return
 	var q: String = values.get("post_fx", "high")
 	env.ssao_enabled = q != "low"
-	env.ssr_enabled = q == "high"
-	env.volumetric_fog_enabled = q == "high"
+	var full: bool = q == "ultra"
+	env.ssr_enabled = q in ["high", "ultra"]
+	env.ssr_max_steps = 128 if full else 72
+	env.ssil_enabled = full  # (light that bounces: a red wall warms the street before it)
+	env.ssil_radius = 6.0
+	env.ssil_intensity = 1.0
+	env.volumetric_fog_enabled = q in ["high", "ultra"]
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if full else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, not full, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
+	RenderingServer.environment_set_volumetric_fog_volume_size(96 if full else 64, 96 if full else 64)
+	if RenderingServer.has_method("environment_set_ssr_half_size"):
+		RenderingServer.call("environment_set_ssr_half_size", not full)
 
 
 ## The frame-rate cap you chose (0 = none). The conversation box lowers it while you talk, then puts this back.

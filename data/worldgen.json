@@ -3,8 +3,8 @@
 	"named_per_island": 24,
 	"_named_per_island": "At most this many named people (full characters, Living rules, a body from the start) per island; everyone else is a population row (src/bridge/PopulationBridge.cs) that gets a body near you.",
 	"island_count": [
-		26,
-		34
+		30,
+		39
 	],
 	"peak_share": [
 		0.05,

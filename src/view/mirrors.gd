@@ -41,7 +41,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var on: bool = get_node("/root/Settings").values.get("post_fx", "high") == "high"
+	var on: bool = get_node("/root/Settings").values.get("post_fx", "high") in ["high", "ultra"]
 	var cam := get_viewport().get_camera_3d()
 	if not on or cam == null:
 		for p in _probes:

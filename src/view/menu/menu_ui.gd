@@ -226,7 +226,7 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 		_slider(parent, translate.call("Music volume"), 0.0, 1.0, "music_volume")
 	if group in ["", "graphics"]:  # (CPU, memory and graphics card: see Settings.GRAPHICS)
 		for part: Array in [["", [["preset", "Quality preset"]]],
-				["Screen", [["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"]]],
+				["Screen", [["window_mode", "Window"], ["resolution", "Window size"], ["resolution_3d", "3D resolution"], ["upscaler", "Upscaling (AMD FSR)"], ["fps_limit", "Frame rate limit"], ["vsync", "Vertical sync"]]],
 				["Picture", [["anti_aliasing", "Smooth edges"], ["fov", "Field of view"], ["shadows", "Shadows"], ["post_fx", "Light and reflections"], ["water", "Water"], ["effects", "Grass and spray"]]],
 				["Distance", [["view_distance", "View distance"], ["people_distance", "People drawn within"], ["crowds", "People in the streets"]]]]:
 			if part[0] != "":

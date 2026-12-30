@@ -341,6 +341,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 	var gen := _gen()
 	var view: Dictionary = Order.cfg().view
 	var want := {}
+	var stands: Array = []  # (each squad its own corner: they all stood in the town's fountain, 2026-12-30)
 	var here := Vector2(at.x, at.z)
 	for e: Dictionary in gen.order.LandUnits(at.x, at.z, float(view.squad_range) + 400.0, now):
 		var isl: Dictionary = gen.world.islands[int(e.island)]
@@ -349,6 +350,14 @@ func _squads_near(at: Vector3, now: float) -> void:
 		var t: Dictionary = isl.towns[0]
 		var spot := Vector2(t.pos[0], t.pos[1])
 		if spot.distance_to(here) < float(view.squad_range):
+			var corners: Array = t.get("spots", [])
+			for k in corners.size():
+				var c: Array = corners[posmod(hash([int(e.id), "corner"]) + k, corners.size())]
+				var corner := Vector2(c[0], c[1])
+				if corner.distance_to(Vector2(t.pos[0], t.pos[1])) > 13.0 and not stands.any(func(o: Vector2) -> bool: return o.distance_to(corner) < 15.0):
+					spot = corner
+					break
+			stands.append(spot)
 			want["squad_%d" % e.id] = [spot, float(t.height), team_size(e) + (0 if e.player else 1), e]
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null:  # your soldiers come ashore with you

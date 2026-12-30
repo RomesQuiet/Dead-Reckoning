@@ -606,3 +606,9 @@ These .md files are the project's memory across sessions and devices. At the end
 - What ends a scene goes through `_told()` (once a scene, waits for calm), never straight into `_queue`.
 - `all_coins()` counts `_people` only: the street crowd is in there too.
 - **Town travel:** `World.towns_seen` ("<place id>#<n>"), `map.town_known`, `map.travel(id, town)`; town 0 (by the dock) comes with the island. Tests: test_town_travel, test_story_deeds (live).
+
+## Bigger world, Ultra light, decks (0.33.0-alpha, 2026-12-30)
+- `WorldGen.bigger()` scales every settlement but the start town (hamlet x2 .. city x1.25); 30-39 islands; BUILDER 16.
+- Running is allowed on any walkable slope (`data/slopes.json` sprint_max_deg 90).
+- `post_fx` has "ultra" (test `in ["high", "ultra"]`, never `== "high"`); `upscaler` auto / fsr 1 / fsr 2 / off.
+- On a deck `rig.move` takes the way REALLY walked, in the same frame as the yaw (both local, or both world). Whoever changes post walks there (crew.gd meta `deck_at`).

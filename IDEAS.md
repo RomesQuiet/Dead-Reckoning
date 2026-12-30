@@ -21,6 +21,7 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+- **2026-12-30 (developer): 15% more islands; settlements 25-100% bigger; animation bugs and incoherent movement, specially on boats; no "no run on steep land"; better reflections and light; AAA animations, ambience and light; FSR, frame generation, DLSS.** Islands, settlements, steep land, FSR: done in 0.33.0. Light and boat animation: a first step. AAA animations and ambience: OPEN. DLSS and frame generation: OPEN, Godot 4.6 has neither (DLSS needs an NVIDIA card and their library; ask first).
 - **2026-12-30 (developer): "stories don't connect and there isn't much the player can do apart from talking and travelling. Also, add fast travel to every town the player has stepped in."** Done in 0.32.0-alpha. Waits for his play-test.
 - **2026-12-30 (developer): "enable 50x sailing and 75x sailing, 25x sailing up stops automatically on dangers and boats".** Done in 0.31.1-alpha.
 - **2026-12-30 (developer): "quest chains are a mess now, every quest looks like a sidequest. Like the building generator, there should be a quest generator, with quests that have many possibilities and are long, and many things happen throughout the story, and are dynamic, and are created just because it happened in the world... they should really have interesting stories."** Done in 0.31.0-alpha (ADR-022). Waits for his play-test.

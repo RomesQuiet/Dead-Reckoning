@@ -9,7 +9,7 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 ## Bump whenever the same seed makes a different world (islands, towns, people's rows): saves remember it, and a save
 ## from another builder keeps only you (save_game.gd), since its places and people no longer line up.
 ## 2 = water + rivers through towns + people made per island (2026-12-04).
-const BUILDER := 15  ## 15: houses with wings, L and T footprints (2026-12-14); 14: softer crags (2026-12-14); 13: crags and gullies on high ground (2026-12-14); 12: lower, less sheer tablelands (2026-12-13); 11: two river channels side by side keep the higher one's banks (2026-12-12); 10: rivers follow the ground down mountainsides (no hanging rivers, falls only at cliffs; 2026-12-12); 9: more docks, benches in squares (2026-12-10); 7: islands twice as far apart in a 100 km sea (2026-12-10); 6: every island's captain keeps one island, so some gain a Marine base (2026-12-08); 5: finer terrain (fine bumps, more ridge octaves; 2026-12-06); 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
+const BUILDER := 16  ## 16: more islands, bigger settlements (2026-12-30); 15: houses with wings, L and T footprints (2026-12-14); 14: softer crags (2026-12-14); 13: crags and gullies on high ground (2026-12-14); 12: lower, less sheer tablelands (2026-12-13); 11: two river channels side by side keep the higher one's banks (2026-12-12); 10: rivers follow the ground down mountainsides (no hanging rivers, falls only at cliffs; 2026-12-12); 9: more docks, benches in squares (2026-12-10); 7: islands twice as far apart in a 100 km sea (2026-12-10); 6: every island's captain keeps one island, so some gain a Marine base (2026-12-08); 5: finer terrain (fine bumps, more ridge octaves; 2026-12-06); 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
 
 
 ## with_start: also make the small start island at the origin (the real game). Without it (the test world)
@@ -58,7 +58,7 @@ static func generate(seed: int, config: Dictionary, with_start: bool = false, pr
 		var water := Terrain.new([island]).plan_water(0)  # rivers + lakes first: towns are placed round them
 		island.rivers = water.rivers
 		island.lakes = water.lakes
-		var town_houses := rng.randi_range(t.town.houses[0], t.town.houses[1])
+		var town_houses := bigger(rng.randi_range(t.town.houses[0], t.town.houses[1]))
 		var town_r := _town_radius(town_houses)
 		var town_pos: Vector2 = coast - to_center * (town_r + 30.0)
 		var bare := Terrain.new([island])  # the ground before any town flattens it
@@ -567,9 +567,14 @@ static func _town_name(rng: RandomNumberGenerator, config: Dictionary, rank: Str
 
 
 ## An inland spot for a hamlet: on dry, not too high ground, away from the island's other settlements.
+## Settlements grew by 25 to 100% (developer, 2026-12-30): a hamlet doubles, the biggest city gains a quarter.
+static func bigger(houses: int) -> int:
+	return int(round(houses * lerpf(2.0, 1.25, clampf((houses - 6) / 150.0, 0.0, 1.0))))
+
+
 static func _hamlet_spot(rng: RandomNumberGenerator, ground: RefCounted, island: Dictionary, size: Dictionary) -> Dictionary:
 	var center := Vector2(island.pos[0], island.pos[1])
-	var houses := rng.randi_range(size.houses[0], size.houses[1])
+	var houses := bigger(rng.randi_range(size.houses[0], size.houses[1]))
 	var r := _town_radius(houses)
 	for attempt in 40:
 		var p: Vector2 = center + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, float(island.radius) * 0.7)

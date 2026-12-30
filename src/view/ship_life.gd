@@ -192,7 +192,12 @@ func _carry() -> void:
 			npc.global_rotation.y = atan2(-face.x, -face.z)
 			var rig: Variant = npc.get("_rig")
 			if rig:
-				rig.move((-spot.basis.z * 1.1) if does == "walk" and absf(cos(_age * 0.12)) > 0.3 else Vector3.ZERO, npc.global_rotation.y)
+				var on_her: Vector3 = ship.global_transform.affine_inverse() * spot.origin  # (what they really do on her deck, not a guess)
+				var was: Vector3 = c.get("was", on_her)
+				c.was = on_her
+				var real: Vector3 = ship.global_basis * ((on_her - was) / maxf(get_process_delta_time(), 0.001))
+				real.y = 0.0
+				rig.move(real.limit_length(3.0) if does == "walk" and real.length() > 0.25 else Vector3.ZERO, npc.global_rotation.y)
 				rig.loop(POSE[does])
 
 

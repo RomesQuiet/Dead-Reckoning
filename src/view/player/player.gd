@@ -85,6 +85,8 @@ var _yaw: float = 0.0
 var _pitch: float = -0.35
 var _boat: Node3D = null  ## the boat we are aboard, or null when on foot
 var at_helm := true  ## aboard: steering, or walking the deck
+const DECK_RUN := 5.4
+var _deck_way := Vector3.ZERO
 const DECK_SPEED := 3.0
 var health: Health
 var _combo: Array = Data.load_json("res://data/abilities/combo.json").hits
@@ -444,7 +446,11 @@ func _on_deck(delta: float) -> void:
 	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := Vector3(move.x, 0, move.y).rotated(Vector3.UP, _yaw)
 	var foot := position.y
-	position = _boat.deck.walk(position, position + dir * DECK_SPEED * delta)
+	_deck_way = _deck_way.move_toward(dir * (DECK_RUN if Input.is_action_pressed("sprint") else DECK_SPEED), 14.0 * delta)
+	var stood := position
+	position = _boat.deck.walk(position, position + _deck_way * delta)
+	var went := (position - stood) / maxf(delta, 0.001)  # (on her deck, whatever way she points: the legs do what you really do)
+	went.y = 0.0
 	position.y = move_toward(foot, position.y, delta * (4.0 if position.y > foot else 6.0))  # (up a ladder, or a drop to the lower deck)
 	if dir.length() > 0.1:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-turn_speed * delta))
@@ -453,7 +459,7 @@ func _on_deck(delta: float) -> void:
 		_rig.strafe(false)
 		_rig.manner("", "", 1.0 - stamina / STAMINA_MAX, World.wind * 0.7)
 		_rig.stance("")
-		_rig.move(dir * DECK_SPEED, _model.global_rotation.y)
+		_rig.move(went, _model.rotation.y)
 		_rig.loop("Unarmed_Idle")
 	_show_aim()
 	if Input.is_action_just_pressed("attack") and not _boat.deck.gun_near(position).is_empty():

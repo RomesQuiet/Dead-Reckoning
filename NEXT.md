@@ -1,5 +1,11 @@
 # Next (resume note)
 
+## 0.33.0-alpha (2026-12-30): try this
+- The world is made anew (BUILDER 16): an older save brings only YOU, back at the start.
+- Settings > Graphics: preset Ultra (post_fx ultra: SSIL, SSR full size, finer fog), "Upscaling (AMD FSR)".
+- Measured 1080p, 1M people, his card: High start 118-130 fps, biggest town 59; Ultra 57-85 and 43. The biggest town was ~85 before it grew.
+- NEXT: that town's cost (process 22 ms); the rest of the animation hunt (only deck walking, crew posts, sailors on other ships and squads in the fountain were done); ambience.
+
 ## 0.32.0-alpha (2026-12-30): try this
 - Stories: does it feel like one thing leads to the next? Cheat `story raid`, `story beaten`, `story cargo`. New deeds: get into a house's chest, run somebody down, free a captive from guards and walk them home, dive for a box, light the lamp, burn stores, set a trap for three suspects.
 - After three stories with a crew in them: three sawn coins, then the story behind the stories.

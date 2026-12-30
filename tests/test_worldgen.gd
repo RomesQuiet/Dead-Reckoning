@@ -73,7 +73,7 @@ func run() -> void:
 	await wait(120)
 	var at := Vector2(town.pos[0], town.pos[1])
 	var locals := people.filter(func(n: Node) -> bool: return n.stats.island == isl.name and Vector2(n._home.x, n._home.z).distance_to(at) < float(town.radius) * 1.5)  # the town's own (hamlets have their own height)
-	var floating := locals.filter(func(n: Node) -> bool: return not n.is_physics_processing() or not n.is_on_floor() or absf(n.global_position.y - float(town.height)) > 1.5)
+	var floating := locals.filter(func(n: Node) -> bool: return not n.is_physics_processing() or not n.is_on_floor() or absf(n.global_position.y - gen.terrain.terrain.height(n.global_position.x, n.global_position.z)) > 1.5)
 	var others := people.filter(func(n: Node) -> bool: return n.stats.island == isl.name and not n in locals and n.is_physics_processing())
 	for _k in 20:  # (someone may be mid-step down a kerb right now: give them a moment to land)
 		if others.all(func(n: Node) -> bool: return n.is_on_floor()):

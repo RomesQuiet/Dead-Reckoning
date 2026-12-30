@@ -160,14 +160,28 @@ func _carry(p: Node3D) -> void:
 	for n: Variant in _posts:
 		if not is_instance_valid(n) or not n.aboard:
 			continue
-		n.global_position = deck.global_transform * (_posts[n][0] as Vector3)
+		var to_post: Vector3 = _posts[n][0]
+		var at: Vector3 = n.get_meta("deck_at", to_post)
+		var way := to_post - at
+		var pace := Vector3.ZERO  # (a new post: they walk there; they used to jump)
+		if way.length() > 6.0 * maxf(p._boat.hit_radius(), 4.0) or way.length() < 0.06:
+			at = to_post
+		else:
+			var step := minf(1.7 * get_process_delta_time(), way.length())
+			pace = deck.global_basis * (way.normalized() * 1.7)
+			pace.y = 0.0
+			at += way.normalized() * step
+		n.set_meta("deck_at", at)
+		n.global_position = deck.global_transform * at
 		var yaw: float = deck.global_rotation.y + float(_posts[n][1])
+		if pace.length() > 0.5:
+			yaw = atan2(-pace.x, -pace.z)
 		var to: Vector3 = p.global_position - n.global_position
 		if n._bubble.visible and to.length() < 7.0 and Time.get_ticks_msec() - n.last_spoke_msec < 9000:  # speaking: to you
 			yaw = atan2(-to.x, -to.z)
 		n.global_rotation.y = lerp_angle(n.global_rotation.y, yaw, 0.12)
 		if n._rig:
-			n._rig.move(Vector3.ZERO, n.global_rotation.y)
+			n._rig.move(pace, n.global_rotation.y)
 
 
 func tick(p: Node3D) -> void:
