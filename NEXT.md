@@ -1,5 +1,12 @@
 # Next (resume note)
 
+## 2026-12-30, 0.36 to 0.38 + the tour: try this
+- Hold a sabre, a musket, a pike, an axe: each has its own grip. Look at soldiers too.
+- Get on a roof while somebody is after you: they climb up. Go down: they climb down.
+- Look at sand, gravel and rock at your feet, low sun.
+- Open `docs/tour_0.38.0/index.html`.
+- OPEN: new clips (starts, stops, stairs), giving things away, depth on grass, `test_orders` fails half the time (0.36 too), speed while a big town loads.
+
 ## 0.35.0-alpha (2026-12-30): try this
 - Board a ship, be boarded, win: who swings, who goes over the side. NOT seen in a film; the lag he feels is NOT measured yet (probe_smooth ASHORE=1, boarding: spans).
 - Bag page: Drop, Drop all, One slot forward. Drops lie there (player.dropped, src/view/drops.gd); nobody else picks them up yet.

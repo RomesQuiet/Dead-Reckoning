@@ -638,3 +638,7 @@ These .md files are the project's memory across sessions and devices. At the end
 ## Depth on all bare ground (0.38.0, 2026-12-30)
 - terrain.gdshader: the photo, span and depth of five parts (paving, sand, gravel, rock, mud) are looked up in the VERTEX shader into flat varyings (one `varying` per line: a comma list does not compile), the pixel only picks the strongest. Turf has none (blades hide it). Within 10 m.
 - Check the log for SHADER ERROR before believing any frame rate: a broken shader draws everything white, and fast.
+
+## The tour (docs/tour_0.38.0, 2026-12-30)
+- Films: `tests/probe_player.gd` scenes (now also hold, climb, menus), run by `tools/tour_film.ps1 <scene>...`, cut by `tools/tour_encode.py` (Blender, between ROLL and CUT; 1080p is encoded at 720p60, CRF LOW), page written by `tools/tour_page.py` (version table comes from docs/VERSIONS.md). The three tools hold paths of the session they were made in: change those first. About 2 minutes a scene.
+- The AI in a film: its model must lie in the test user folder, and the probe waits for it in real time.

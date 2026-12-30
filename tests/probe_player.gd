@@ -297,6 +297,12 @@ func put(p: Vector2, towards: Vector2) -> void:
 func _town() -> void:
 	var m := middle()
 	await secs(4.0)
+	if OS.get_environment("DR_NO_AI") == "":  # (the film's clock runs slower than the helper's: wait in real time)
+		var from := Time.get_ticks_msec()
+		while not root.get_node("Llm").is_ready() and Time.get_ticks_msec() - from < 240000:
+			OS.delay_msec(100)
+			await process_frame
+		print("AI ", root.get_node("Llm").status, " ", root.get_node("Llm").tier)
 	roll("town")
 	await look(-55, 4, 1.3)
 	await secs(0.3)
@@ -324,7 +330,10 @@ func _town() -> void:
 				await write("good morning! which way is the dock?")
 				await secs(0.3)
 				await tap("Enter")
-				await secs(5.0)
+				for k in 200:  # (their answer comes in real seconds)
+					OS.delay_msec(40)
+					await process_frame
+				await secs(3.0)
 			else:
 				await tap("2")
 				await secs(3.0)
@@ -777,4 +786,113 @@ func _wsnow() -> void:
 	await look(-60, 0, 1.8)
 	await go(at, false, 5.0, 10.0)
 	await look(160, 4, 2.5)
+	await secs(1.0)
+
+
+## the things in your hands, one after the other, seen from the front (2026-12-30)
+func _hold() -> void:
+	var m := middle()
+	var at := m
+	for k in 24:
+		var p := m + Vector2.from_angle(TAU * k / 24.0) * 60.0
+		if gen.terrain.terrain.height(p.x, p.y) > 1.5 and not player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ground(p) + Vector3.UP * 20, ground(p) + Vector3.UP * 0.4, 1)):
+			at = p
+			break
+	put(at, m)
+	player.bag = {"cutlass": 1, "sabre": 1, "pistol": 1, "musket": 1, "pike": 1, "axe": 1, "shot": 12}
+	player.weapon = ""
+	await secs(2.0)
+	await look(165.0, 0.0, 0.5)
+	roll("hold")
+	press("S")
+	await secs(1.2)
+	press("S", false)
+	for k in ["2", "3", "4", "5", "6"]:
+		await tap(k)
+		await secs(1.3)
+		press("S")
+		await secs(1.6)
+		press("S", false)
+		await secs(0.5)
+
+
+## a townsman goes up a house, and you after him
+func _climb() -> void:
+	var who: CharacterBody3D = null
+	for n: Node in get_nodes_in_group("npc"):
+		if n is CharacterBody3D and n.is_physics_processing() and not n.pastime.seated and n.global_position.distance_to(player.global_position) < 70.0:
+			who = n
+			break
+	var best: Array = []
+	for b: Node3D in get_nodes_in_group("building"):
+		if who == null or b.global_position.distance_to(player.global_position) > 90.0:
+			continue
+		for k in 4:
+			var d := Vector3.FORWARD.rotated(Vector3.UP, k * PI / 2.0 + b.global_rotation.y)
+			var from := b.global_position - d * 14.0
+			var hit: Dictionary = who.scaling._ray(ground(flat(from)) + Vector3.UP, ground(flat(from)) + Vector3.UP + d * 14.0)
+			if hit.is_empty():
+				continue
+			var foot := ground(flat(hit.position - d * 0.7))
+			var way: Array = who.scaling.plan(foot, d, 1.2, 9.0)
+			if way.size() > (best[0].size() if best else 6):
+				best = [way, foot, d]
+	if best.is_empty():
+		print("nothing to climb")
+		return
+	var foot: Vector3 = best[1]
+	var d: Vector3 = best[2]
+	put(flat(foot - d * 8.0 + d.cross(Vector3.UP) * 3.0), flat(foot + d.cross(Vector3.UP) * 4.0))
+	who.global_position = foot - d * 0.3
+	who.set_physics_process(true)
+	await secs(1.5)
+	roll("climb")
+	who.scaling._begin(best[0], false)
+	await secs(1.5)
+	await look(0.0, 12.0, 0.8)
+	for k in int(7.0 * FPS):
+		if not who.scaling.active:
+			break
+		await process_frame
+	await secs(0.5)
+	await look(0.0, -12.0, 0.6)
+	await go(flat(foot - d * 0.6), false, 0.8, 6.0)
+	press("W")
+	await tap("Space")
+	for k in int(9.0 * FPS):
+		if player.global_position.y > (best[0][-1][0] as Vector3).y - 0.4 and player.is_on_floor():
+			break
+		aim(foot + d * 4.0, 0.0)
+		await process_frame
+	press("W", false)
+	await look(160.0, -8.0, 2.0)
+	await secs(1.0)
+
+
+## every page of the game menu
+func _menus() -> void:
+	player.bag = {"sabre": 1, "pistol": 1, "shot": 12, "bread": 3, "knife": 1}
+	player.coins = 640
+	roll("menus")
+	await secs(0.8)
+	await tap("Esc")
+	await secs(2.2)
+	var names: Array = []
+	for b: Node in root.find_children("Tab_*", "Button", true, false):
+		if b.is_visible_in_tree() and not str(b.name).to_lower().ends_with("map"):
+			names.append(str(b.name))
+	print("PAGES ", names)
+	for n: String in names:
+		for b: Node in root.find_children(n, "Button", true, false):
+			if b.is_visible_in_tree():
+				await point(b.get_global_transform_with_canvas() * (b.size / 2.0) * 1920.0 / root.get_visible_rect().size.x, 0.5)
+				await tap("L")
+				break
+		await secs(1.8)
+		hands.visible = false
+		await process_frame
+		await process_frame
+		root.get_texture().get_image().save_jpg("%s_%s.jpg" % [OS.get_environment("SHOTS"), n], 0.9)
+		hands.visible = true
+	await tap("Esc")
 	await secs(1.0)
