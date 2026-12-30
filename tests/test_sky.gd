@@ -47,7 +47,10 @@ func run() -> void:
 	check(sky.thunder == 1.0 and sky.rain_now > 0.95, "a thunderstorm")
 	var before: int = sky.strikes
 	sky._next_strike = 0.01
-	await wait(4)
+	for k in 60:  # (on a busy PC four steps can pass without a drawn frame)
+		await wait(1)
+		if sky.strikes > before:
+			break
 	check(sky.strikes == before + 1 and (sky._bangs.is_empty() or sky._bangs[0][0] > 0.0), "lightning, and the thunder is still on its way (%.1f s)" % (sky._bangs[0][0] if not sky._bangs.is_empty() else 0.0))
 	# One weather grows out of the other: clouds first, then rain; and it never jumps
 	var mixed := Daylight.mix(data, "clear", "storm", 0.45)
