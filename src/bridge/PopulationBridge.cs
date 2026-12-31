@@ -37,6 +37,96 @@ public partial class PopulationBridge : RefCounted
     public void SetGoal(int i, string goal) { _pop.Finish(); _pop.People[i].Goal = goal; }
     public void MakeNotable(int i, string goal) { _pop.Finish(); _pop.Know(_pop.People[i], _pop.People[i].Out); _pop.People[i].Notable = true; _pop.People[i].Goal = goal; }
     public void MoveTo(int i, string island) { _pop.Finish(); _pop.MoveTo(_pop.People[i], island); }
+
+    // ---- the people you met (ADR-023; csharp/Sim/Met.cs) ----
+
+    /// <summary>The row of an id ("bg_12", "bg_12_1"), -1 = nobody has it (any more).</summary>
+    public int RowOf(string id) { _pop.Wait(); return _pop.RowOf(id); }
+    /// <summary>Nobody forgets, moves or loses these rows.</summary>
+    public void Pin(int[] rows) { _pop.Wait(); _pop.Pinned = new HashSet<int>(rows); }
+    /// <summary>They have a door of their own now.</summary>
+    public void SetHome(int i, double x, double z, double y) { _pop.Finish(); _pop.SetHome(_pop.People[i], x, z, y); }
+    /// <summary>Today's business in town: [from hour, x, z]* (world_gen.gd _errands has the dice).</summary>
+    public void SetOuts(int i, double[] outs, long day) { _pop.Wait(); if (_pop.People[i].Kept is Sim.Kept k) { k.Outs = outs; k.OutsDay = day; } }
+    /// <summary>Those you met who still want a door or today's business: [[row, role, home, work, housed]], at most n.</summary>
+    public Array Wanting(long day, int n)
+    {
+        var out_ = new Array();
+        if (_pop.Busy) return out_;
+        foreach (var p in _pop.Keeps)
+        {
+            if (p.Kept.OutsDay == day || !p.Kept.Met || p.Island == "") continue;
+            out_.Add(new Array { p.Row, p.Role, new Vector2((float)p.HomeX, (float)p.HomeZ), new Vector2((float)p.WorkX, (float)p.WorkZ), p.Kept.Housed });
+            if (out_.Count >= n) break;
+        }
+        return out_;
+    }
+    /// <summary>[row, at home now?] of everybody who lives within r of a point.</summary>
+    public Array HomesNear(double x, double z, double r)
+    {
+        var out_ = new Array();
+        foreach (var (p, home) in Settled().HomesNear(x, z, r)) out_.Add(new Array { p.Row, home });
+        return out_;
+    }
+    /// <summary>They take ship for another island (heads = the Ledger doesn't know it yet: TakeHeads tells it).</summary>
+    public void SailTo(int i, string island, double minutes, bool heads) { _pop.Finish(); _pop.Sail(_pop.People[i], island, minutes, heads); }
+    /// <summary>You met them (an older save says so).</summary>
+    public void Meet(int i, double minutes, double x, double z)
+    {
+        _pop.Finish();
+        var p = _pop.People[i];
+        if (p.Island == "") return;
+        _pop.Know(p);
+        var k = _pop.Keeping(p);
+        if (k.LastTalk < 0) k.LastTalk = minutes;
+        k.LastSeen = minutes; k.SeenX = x; k.SeenZ = z;
+    }
+    /// <summary>You have forgotten each other.</summary>
+    public void LetGo(int i) { _pop.Finish(); _pop.Unmeet(_pop.People[i]); }
+    public int MetCount { get { _pop.Wait(); return _pop.Keeps.Count(p => p.Kept.Met); } }
+
+    /// <summary>What became of those you met since the last call: [{row, id, name, island, kind, to, minutes}] ("died", "left", "landed", "forgotten").</summary>
+    public Array TakeFates()
+    {
+        var out_ = new Array();
+        if (_pop.Busy) return out_;
+        foreach (var f in _pop.Fates)
+            out_.Add(new Dictionary { { "row", f.Row }, { "id", f.Id }, { "name", f.Name }, { "island", f.Island }, { "kind", f.Kind }, { "to", f.To }, { "minutes", f.Minutes } });
+        _pop.Fates.Clear();
+        return out_;
+    }
+    /// <summary>{island: +- rows} that sailed by themselves: the Ledger's head counts follow.</summary>
+    public Dictionary TakeHeads()
+    {
+        var out_ = new Dictionary();
+        if (_pop.Busy) return out_;
+        foreach (var kv in _pop.Heads) if (kv.Value != 0) out_[kv.Key] = kv.Value;
+        _pop.Heads.Clear();
+        return out_;
+    }
+
+    /// <summary>Where row i is at a game minute, and what they are at (call it while no tick runs, or it waits for it).</summary>
+    public Dictionary Whereabouts(int i, double minutes)
+    {
+        _pop.Wait();
+        var p = _pop.People[i];
+        var (x, z) = _pop.Spot(p, minutes);
+        string doing = p.Island == "" ? "" : p.Kept != null && p.Kept.Met ? _pop.WhereAt(p, minutes).Doing : Sim.Population.DoingAt(p, minutes % 1440.0 / 60.0);
+        return new Dictionary
+        {
+            { "row", i }, { "id", p.Id }, { "name", p.RealName }, { "island", p.Island }, { "role", p.Role }, { "x", x }, { "z", z }, { "home", new Array { p.HomeX, p.HomeZ, p.HomeY } },
+            { "doing", doing }, { "alive", p.Island != "" }, { "to", p.TravelTo }, { "from", p.SailedFrom }, { "arrive", p.ArriveAt }, { "health", p.Kept?.Health ?? -1.0 },
+        };
+    }
+
+    /// <summary>A tick for those you met only: time runs fast and the crowd's hours wait.</summary>
+    public bool TickMet(double minutes, ulong rngState, byte[] books)
+    {
+        if (_pop.Busy) return false;
+        var regions = new System.Collections.Generic.Dictionary<string, Sim.Region>();
+        foreach (var r in Books.Regions(books)) regions[r.Name] = r;
+        return _pop.StartMet(minutes, Sim.GodotRng.FromState(rngState), regions);
+    }
     public Array Notables()
     {
         _pop.Finish();
@@ -220,8 +310,8 @@ public partial class PopulationBridge : RefCounted
             return out_;
         foreach (var p in _pop.Nearby(x, z, radius, max, apart, taken.Select(t => ((double)t.X, (double)t.Y)).ToList()))
         {
-            var (px, pz) = Sim.Population.Where(p);
-            out_.Add(new Array { p.Row, new Vector2((float)px, (float)pz) });
+            var (px, pz) = _pop.Spot(p, _pop.Minutes);
+            out_.Add(new Array { p.Row, new Vector2((float)px, (float)pz), p.Kept != null && p.Kept.Met });
         }
         return out_;
     }
@@ -231,7 +321,7 @@ public partial class PopulationBridge : RefCounted
     {
         var p = _pop.People[i];
         _pop.Preview(p);  // a stranger: the crowd's average, right now
-        var (x, z) = Sim.Population.Where(p);
+        var (x, z) = _pop.Spot(p, _pop.Minutes);
         var traits = new Dictionary();
         foreach (var kv in p.Traits) traits[kv.Key] = kv.Value;
         var family = new Array();
@@ -262,6 +352,7 @@ public partial class PopulationBridge : RefCounted
         Apply(p, saved);
         p.Handle = null;
         p.LastUpdate = -1;  // catch up from now on their next turn
+        Keep(p, saved);
         _bodies.Remove(i);
         _pop.Release(p);  // remembers you: known from now on; else back into the crowd
     }
@@ -282,10 +373,12 @@ public partial class PopulationBridge : RefCounted
         foreach (int row in bodies.Keys.Select(k => k.AsInt32()).OrderBy(k => k))  // (the ones without a body are in SaveBlob: fast and compact)
         {
             var p = _pop.People[row]; var st = bodies[row].AsGodotDictionary();
-            if (!p.Known && !Remembers(st))  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
+            if (!p.Known && !Remembers(st) && LedgerBridge.Get(st, "last_talk_minutes", -1.0).AsDouble() < 0)  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
                 continue;
             var d = st.Duplicate(true);
             d["row"] = p.Row;
+            d["notable"] = p.Notable; d["notable_goal"] = p.Goal;
+            if (p.Kept != null && p.Kept.Housed) d["housed"] = new Array { p.HomeX, p.HomeZ, p.HomeY };
             out_.Add(d);
         }
         return out_;
@@ -339,6 +432,7 @@ public partial class PopulationBridge : RefCounted
                     foreach (var e in p.LifeLog) { w.Write(e.Minutes); w.Write(e.Text ?? ""); w.Write(e.With ?? ""); }
                     w.Write(p.Memory.Entries.Count);
                     foreach (var e in p.Memory.Entries) { w.Write(e.Event ?? ""); w.Write(e.About ?? ""); w.Write(e.Weight); w.Write(e.Minutes.HasValue); w.Write(e.Minutes ?? 0.0); }
+                    WriteKept(w, p);
                 }
             }
             chunks[k] = ms.ToArray();
@@ -346,11 +440,38 @@ public partial class PopulationBridge : RefCounted
         using var all = new System.IO.MemoryStream();
         using (var w = new System.IO.BinaryWriter(all))
         {
-            w.Write(1);  // format
+            w.Write(2);  // format (1 = without what they keep of their own)
             w.Write(parts);
             foreach (var c in chunks) { w.Write(c.Length); w.Write(c); }
         }
         return all.ToArray();
+    }
+
+    static void WriteKept(System.IO.BinaryWriter w, Sim.Person p)
+    {
+        var k = p.Kept;
+        w.Write(k != null);
+        if (k == null) return;
+        foreach (double v in new[] { k.LastTalk, k.LastSeen, k.SeenX, k.SeenY, k.SeenZ, k.Health, k.HealthMax, k.WeaponAt, k.Hunger, k.Rest, k.At }) w.Write(v);
+        w.Write(k.Weapon != null); w.Write(k.Weapon ?? "");
+        w.Write(k.Housed); w.Write(p.HomeX); w.Write(p.HomeZ); w.Write(p.HomeY);
+        w.Write(p.SailedFrom ?? "");
+        w.Write(k.Extra?.Length ?? 0); w.Write(k.Extra ?? System.Array.Empty<byte>());
+    }
+
+    static (Sim.Kept, double[], string) ReadKept(System.IO.BinaryReader r)
+    {
+        if (!r.ReadBoolean()) return (null, null, "");
+        var k = new Sim.Kept { LastTalk = r.ReadDouble(), LastSeen = r.ReadDouble(), SeenX = r.ReadDouble(), SeenY = r.ReadDouble(), SeenZ = r.ReadDouble(), Health = r.ReadDouble(), HealthMax = r.ReadDouble(),
+            WeaponAt = r.ReadDouble(), Hunger = r.ReadDouble(), Rest = r.ReadDouble(), At = r.ReadDouble() };
+        bool other = r.ReadBoolean(); string weapon = r.ReadString();
+        k.Weapon = other ? weapon : null;
+        k.Housed = r.ReadBoolean();
+        var home = new[] { r.ReadDouble(), r.ReadDouble(), r.ReadDouble() };
+        string from = r.ReadString();
+        int n = r.ReadInt32();
+        if (n > 0) k.Extra = r.ReadBytes(n);
+        return (k, home, from);
     }
 
     static void WriteMap(System.IO.BinaryWriter w, Sim.OrderedMap m)
@@ -365,6 +486,7 @@ public partial class PopulationBridge : RefCounted
         public List<(string, double)> Debts = new(), Goods = new();
         public List<Sim.LogEntry> Log = new();
         public List<Sim.MemEntry> Mem = new();
+        public (Sim.Kept K, double[] Home, string From) Kept;
     }
 
     /// <summary>Reads what SaveBlob wrote (decoded in parallel, then applied one by one). False if the data is broken.</summary>
@@ -375,7 +497,8 @@ public partial class PopulationBridge : RefCounted
         try
         {
             using var all = new System.IO.BinaryReader(new System.IO.MemoryStream(data));
-            if (all.ReadInt32() != 1)
+            int format = all.ReadInt32();
+            if (format != 1 && format != 2)
                 return false;
             int parts = all.ReadInt32();
             var raw = new byte[parts][];
@@ -401,6 +524,7 @@ public partial class PopulationBridge : RefCounted
                         e.Minutes = has ? mins : null;
                         d.Mem.Add(e);
                     }
+                    if (format == 2) d.Kept = ReadKept(r);
                     list[i] = d;
                 }
                 decoded[k] = list;
@@ -423,6 +547,12 @@ public partial class PopulationBridge : RefCounted
                 p.Memory.Entries.Clear(); p.Memory.Entries.AddRange(d.Mem);
                 if (d.Role != "") _pop.ChangeRole(p, d.Role);
                 _pop.Know(p, true, false);
+                if (d.Kept.K != null)
+                {
+                    p.Kept = d.Kept.K; _pop.Keeps.Add(p); p.SailedFrom = d.Kept.From;
+                    if (p.Kept.Housed) _pop.SetHome(p, d.Kept.Home[0], d.Kept.Home[1], d.Kept.Home[2]);
+                }
+                if (p.TravelTo != "" && p.TravelTo == p.Island) _pop.PutToSea(p.Row, p.ArriveAt);
             }
         return true;
     }
@@ -453,7 +583,13 @@ public partial class PopulationBridge : RefCounted
         foreach (var d in _pop.Dead.OrderBy(x => x)) dead.Add(d);
         var moved = new Dictionary();
         foreach (var kv in _pop.Moved) moved[kv.Key] = kv.Value;
-        return new Dictionary { { "islands", islands }, { "roles", roles }, { "born", born }, { "dead", dead }, { "moved", moved },
+        var again = new Dictionary();
+        foreach (var kv in _pop.Reborn) again[kv.Key] = new Array { kv.Value.Gen, kv.Value.Island };
+        var sea = new Dictionary();
+        foreach (var p in _pop.Sailing) if (!p.Known) sea[p.Row] = p.ArriveAt;
+        var hurt = new Array();  // strangers you hurt or disarmed (the known ones are in the blob)
+        foreach (var p in _pop.Keeps) if (!p.Known && p.Handle == null) hurt.Add(new Array { p.Row, p.Kept.Health, p.Kept.HealthMax, p.Kept.Weapon ?? "?", p.Kept.WeaponAt });
+        return new Dictionary { { "islands", islands }, { "roles", roles }, { "born", born }, { "dead", dead }, { "moved", moved }, { "again", again }, { "sea", sea }, { "hurt", hurt },
             { "seen", new Dictionary { { "island", _pop.SeenIsland }, { "at", _pop.SeenAt }, { "day", _pop.NotableDay } } } };
     }
 
@@ -470,8 +606,21 @@ public partial class PopulationBridge : RefCounted
             var dead = new List<int>();
             if (d.ContainsKey("dead") && d["dead"].VariantType == Variant.Type.Array)
                 foreach (var x in d["dead"].AsGodotArray()) dead.Add(x.AsInt32());
-            _pop.Replay(born, moved, dead);
+            var again = new System.Collections.Generic.Dictionary<int, (int, string)>();
+            if (d.ContainsKey("again") && d["again"].VariantType == Variant.Type.Dictionary)
+                foreach (var kv in d["again"].AsGodotDictionary())
+                    if (kv.Value.VariantType == Variant.Type.Array && kv.Value.AsGodotArray() is Array g && g.Count == 2) again[kv.Key.AsInt32()] = (g[0].AsInt32(), g[1].AsString());
+            _pop.Replay(born, moved, dead, again);
         }
+        if (d.ContainsKey("sea") && d["sea"].VariantType == Variant.Type.Dictionary)
+            foreach (var kv in d["sea"].AsGodotDictionary()) _pop.PutToSea(kv.Key.AsInt32(), kv.Value.AsDouble());
+        if (d.ContainsKey("hurt") && d["hurt"].VariantType == Variant.Type.Array)
+            foreach (var v in d["hurt"].AsGodotArray())
+                if (v.VariantType == Variant.Type.Array && v.AsGodotArray() is Array h && h.Count == 5 && h[0].AsInt32() is var row && row >= 0 && row < _pop.People.Count && _pop.People[row].Island != "")
+                {
+                    var k = _pop.Keeping(_pop.People[row]);
+                    k.Health = h[1].AsDouble(); k.HealthMax = h[2].AsDouble(); k.Weapon = h[3].AsString() == "?" ? null : h[3].AsString(); k.WeaponAt = h[4].AsDouble();
+                }
         if (d.ContainsKey("islands") && d["islands"].VariantType == Variant.Type.Dictionary)
         {
             var islands = d["islands"].AsGodotDictionary();
@@ -530,6 +679,9 @@ public partial class PopulationBridge : RefCounted
                 Apply(_pop.People[i], d);
                 if (d.ContainsKey("role")) _pop.ChangeRole(_pop.People[i], d["role"].AsString());
                 _pop.Know(_pop.People[i], true, false);  // whoever a save kept is known (their household is saved too)
+                Keep(_pop.People[i], d);
+                if (d.ContainsKey("housed") && d["housed"].VariantType == Variant.Type.Array && d["housed"].AsGodotArray() is Array at && at.Count == 3)
+                    _pop.SetHome(_pop.People[i], at[0].AsDouble(), at[1].AsDouble(), at[2].AsDouble());
             }
         }
     }
@@ -545,20 +697,66 @@ public partial class PopulationBridge : RefCounted
             mem.Add(d);
         }
         var debts = new Dictionary();
-        foreach (var k in p.Debts.Keys) debts[k] = p.Debts.Get(k);
+        foreach (var i in p.Debts.Keys) debts[i] = p.Debts.Get(i);
         var goods = new Dictionary();
-        foreach (var k in p.Goods.Keys) goods[k] = p.Goods.Get(k);
+        foreach (var i in p.Goods.Keys) goods[i] = p.Goods.Get(i);
         var log = new Array();
         foreach (var e in p.LifeLog)
             log.Add(new Dictionary { { "minutes", e.Minutes }, { "text", e.Text }, { "with", e.With } });
-        return new Dictionary { { "role", p.Role }, { "notable", p.Notable }, { "goal", p.Goal }, { "travel_to", p.TravelTo }, { "arrive_at", p.ArriveAt }, { "coins", p.Coins }, { "debts", debts }, { "goods", goods }, { "life_log", log }, { "ate_day", p.AteDay }, { "memory", mem } };
+        var o = p.Kept?.Extra != null && GD.BytesToVar(p.Kept.Extra) is Variant { VariantType: Variant.Type.Dictionary } x ? x.AsGodotDictionary() : new Dictionary();
+        foreach (var (key, value) in new (string, Variant)[] { ("role", p.Role), ("notable", p.Notable), ("notable_goal", p.Goal), ("travel_to", p.TravelTo), ("arrive_at", p.ArriveAt), ("coins", p.Coins), ("debts", debts), ("goods", goods), ("life_log", log), ("ate_day", p.AteDay), ("memory", mem) })
+            o[key] = value;
+        if (p.Kept is Sim.Kept k)
+        {
+            o["last_talk_minutes"] = k.LastTalk; o["last_seen_minutes"] = k.LastSeen; o["last_seen_pos"] = new Array { k.SeenX, k.SeenY, k.SeenZ };
+            o["needs"] = new Dictionary { { "hunger", k.Hunger }, { "rest", k.Rest } };
+            if (k.Health >= 0) o["health"] = System.Math.Round(k.Health);
+            if (k.Weapon != null) o["weapon"] = k.Weapon;
+        }
+        return o;
+    }
+
+    /// <summary>What a row holds itself, or what only means something while there is a body: the rest of a character's state goes along as it is.</summary>
+    static readonly HashSet<string> Own = new HashSet<string> { "row", "role", "position", "island", "routine", "home", "housed", "home_island", "aboard", "following", "coins", "debts", "goods", "life_log", "ate_day", "memory",
+        "health", "health_max", "needs", "last_talk_minutes", "last_seen_minutes", "last_seen_pos", "weapon", "disarmed", "notable", "notable_goal", "travel_to", "arrive_at", "lived_at", "dead", "gone", "died", "down_until", "voyage", "lives" };
+
+    /// <summary>A body's own: kept for whoever met you, and for the hurt and the disarmed (one you took a blade from has none next time either).</summary>
+    void Keep(Sim.Person p, Dictionary d)
+    {
+        double talk = LedgerBridge.Get(d, "last_talk_minutes", -1.0).AsDouble(), max = LedgerBridge.Get(d, "health_max", 0.0).AsDouble(), health = LedgerBridge.Get(d, "health", max).AsDouble();
+        bool disarmed = LedgerBridge.Get(d, "disarmed", false).AsBool(), hurt = max > 0.0 && health < max;
+        if (talk < 0 && !hurt && !disarmed)
+        {
+            if (p.Kept != null && !p.Kept.Met) { p.Kept.Health = -1; if (d.ContainsKey("disarmed")) p.Kept.Weapon = null; }
+            return;
+        }
+        var k = _pop.Keeping(p);
+        k.LastTalk = talk;
+        k.LastSeen = LedgerBridge.Get(d, "last_seen_minutes", -1.0).AsDouble();
+        if (d.ContainsKey("last_seen_pos") && d["last_seen_pos"].VariantType == Variant.Type.Array && d["last_seen_pos"].AsGodotArray() is Array s && s.Count == 3)
+            (k.SeenX, k.SeenY, k.SeenZ) = (s[0].AsDouble(), s[1].AsDouble(), s[2].AsDouble());
+        if (max > 0.0) k.HealthMax = max;
+        k.Health = hurt ? health : -1;
+        k.At = LedgerBridge.Get(d, "lived_at", _pop.Minutes).AsDouble();
+        if (disarmed && k.Weapon == null) k.WeaponAt = k.At;
+        k.Weapon = disarmed ? LedgerBridge.Get(d, "weapon", "").AsString() : null;
+        if (!disarmed) k.WeaponAt = -1;
+        if (d.ContainsKey("needs") && d["needs"].VariantType == Variant.Type.Dictionary)
+        {
+            var needs = d["needs"].AsGodotDictionary();
+            k.Hunger = LedgerBridge.Get(needs, "hunger", 0.2).AsDouble(); k.Rest = LedgerBridge.Get(needs, "rest", 0.2).AsDouble();
+        }
+        if (talk < 0) return;
+        var rest = new Dictionary();
+        foreach (var key in d.Keys) if (!Own.Contains(key.AsString())) rest[key] = d[key];
+        k.Extra = GD.VarToBytes(rest);
     }
 
     static void Apply(Sim.Person p, Dictionary d)
     {
         if (d.ContainsKey("coins")) p.Coins = d["coins"].AsDouble();
         if (d.ContainsKey("notable")) p.Notable = d["notable"].AsBool();
-        if (d.ContainsKey("goal")) p.Goal = d["goal"].AsString();
+        if (d.ContainsKey("notable_goal")) p.Goal = d["notable_goal"].AsString();  // ("goal" is what the AI had them think over: their own)
         if (d.ContainsKey("travel_to")) p.TravelTo = d["travel_to"].AsString();
         if (d.ContainsKey("arrive_at")) p.ArriveAt = d["arrive_at"].AsDouble();
         if (d.ContainsKey("ate_day")) p.AteDay = d["ate_day"].AsInt64();
