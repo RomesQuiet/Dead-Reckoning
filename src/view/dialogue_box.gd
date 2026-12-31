@@ -1131,9 +1131,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("type_message") and not get_tree().paused:
 			open_picker()
 			get_viewport().set_input_as_handled()
-		elif event.is_action_pressed("inventory") and not get_tree().paused:
-			Errands.open_bag()
-			get_viewport().set_input_as_handled()
 		return
 	if not _picker.is_empty():
 		for i in 9:

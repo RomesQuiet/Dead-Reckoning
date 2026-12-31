@@ -15,7 +15,7 @@ const STEPS := [
 	{"id": "climb", "title": "A look from above", "text": "Find him first. Run at a house and press {jump} to climb it. {move_forward} goes up. Get onto the roof.", "say": "Get up on a roof. You'll see the whole island from there, and him on it.", "long": 150},
 	{"id": "trouble", "title": "Get the purse back", "text": "He has {who}'s purse. Two ways:\n• Quietly: crouch with {crouch}, come up from BEHIND him and press {interact} to lift the purse.\n• Loudly: beat him. Your new club is in your hand (the number keys or the mouse wheel change what you hold).", "say": "That's him, down on the beach. He sleeps with one eye on my purse. Take this club. Or be clever: go round behind him.", "long": 0},
 	{"id": "tell", "title": "Back to {who}", "text": "Go back to {who}, press {type_message} and type what happened.", "say": "", "long": 0},
-	{"id": "points", "title": "You are getting better", "text": "What you do makes you better. Press Esc, open Character and spend a point.", "say": "", "long": 60},
+	{"id": "points", "title": "You are getting better", "text": "What you do makes you better. Press Tab, open Character, then Skills, and spend a point.", "say": "", "long": 60},
 	{"id": "board", "title": "Paid work", "text": "Work is posted on the notice board. Stand in front of it and press {interact}.", "say": "People here need hands. Have a look at the notice board.", "long": 0},
 	{"id": "job", "title": "Take the parcel", "text": "Pick the PARCEL on the notice board: it goes to somebody here in town.", "say": "", "long": 120},
 	{"id": "carry", "title": "Bring the parcel", "text": "Follow the mark to {to} and walk up close: you hand it over by yourself, and get paid.", "say": "", "long": 0},

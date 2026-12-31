@@ -172,6 +172,7 @@ func _medal(n: Dictionary, font: Font) -> void:
 
 
 func _words(font: Font, at: Vector2, s: String, px: int, color: Color) -> void:
+	draw_string_outline(font, at - Vector2(90, 0), s, HORIZONTAL_ALIGNMENT_CENTER, 180, px, 8, Color(Ui.LEATHER, 0.85))
 	draw_string(font, at - Vector2(90, 0), s, HORIZONTAL_ALIGNMENT_CENTER, 180, px, color)
 
 

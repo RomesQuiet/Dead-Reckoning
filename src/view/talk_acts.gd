@@ -394,7 +394,7 @@ static func plain(npc: Node, text: String) -> Dictionary:
 		var back: Dictionary = _deeds().undo(npc)
 		return back if not back.is_empty() or not Bargain.says(text, "\\bback\\b") else {"ok": false, "line": Talk._t("I've nothing of yours."), "note": ""}
 	if Bargain.says(text, "\\b(what|which) (key|button)|\\b(what|which) do i press|\\bhow (do|can) i (save|load|quit|pause|open the (menu|map))\\b|\\b(the )?controls\\b"):
-		npc.get_node("/root/SaveGame").announce(Talk._t("Keys"), Talk._t("Esc > System > Settings > Controls lists them all. F5 saves, M is the map, P pauses."))
+		npc.get_node("/root/SaveGame").announce(Talk._t("Keys"), Talk._t("Esc > Controls lists them all. Tab is the menu, M the map, F5 saves, P pauses."))
 		return {"ok": false, "line": Talk.line(npc, "act_keys"), "note": ""}
 	var price := price_of(npc, text)
 	if not price.is_empty():

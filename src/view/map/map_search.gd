@@ -28,7 +28,7 @@ func _ready() -> void:
 	theme = get_tree().root.theme
 	box = LineEdit.new()
 	box.name = "Search"
-	box.placeholder_text = tr("Search: a place, a person, a trade, a ware   (G)")
+	box.placeholder_text = tr("G   Find a place, a person, a trade")
 	box.clear_button_enabled = true
 	box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.text_changed.connect(func(_t: String) -> void: ask())

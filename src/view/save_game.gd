@@ -1,5 +1,5 @@
 extends Node
-## Autoload "SaveGame": F5 = quick save, F9 = quick load, saves you make yourself (Esc > System > Save makes a new one),
+## Autoload "SaveGame": F5 = quick save, F9 = quick load, saves you make yourself (Esc > Save makes a new one),
 ## death (you choose one of your saves), and the startup data check. It also saves by itself: src/view/autosave.gd (developer, 2026-12-28).
 ## Collects each node's save_state() (player, boats, characters by node name); format: src/sim/save.gd.
 
@@ -213,7 +213,7 @@ func _close_death() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Load from a list: Esc > System > Load, and the title screen. `then` gets the chosen path.
+## Load from a list: Esc > Load, and the title screen. `then` gets the chosen path.
 func open_load_list(parent: Node, then: Callable) -> void:
 	var saves := list_saves()
 	var list := SaveList.new()

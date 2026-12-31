@@ -123,10 +123,10 @@ func _opened(of: String, before: int) -> String:
 	var fresh: Array = Combat.open_bases(of, now).filter(func(b: Dictionary) -> bool: return int(b.from) > before)
 	made = Combat.clean_made(made, xp)
 	if not fresh.is_empty():
-		return tr("A new move: %s. Put your techniques together: Esc > Combat.") % tr(str(fresh[0].name))
+		return tr("A new move: %s. Put your techniques together: Tab > Character > Skills.") % tr(str(fresh[0].name))
 	if Combat.twist_room(now) > Combat.twist_room(before):
-		return tr("Your techniques can take one more twist (Esc > Combat).")
-	return tr("One more point to spend (Esc > Combat).")
+		return tr("Your techniques can take one more twist (Tab > Character > Skills).")
+	return tr("One more point to spend (Tab > Character > Skills).")
 
 
 ## A blow of yours landed.

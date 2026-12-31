@@ -15,6 +15,7 @@ static func control(look: String, size: Vector2, hot := false) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = size
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	c.draw.connect(func() -> void:
 		var t: Texture2D = _made.get(look)
 		if t:
@@ -43,10 +44,10 @@ static func _photograph(look: String, on: Control) -> void:
 		var tree := on.get_tree()
 		var s: Control = load("res://src/view/menu/stage.gd").thing(look)
 		s.spin = 0.0
-		s.turn = PI / 2.0 if Arms.is_gun(look) else 0.0
-		s._now = s.turn
+		s.turn = 0.0
+		s._now = 0.0
 		s.stretch = false
-		s.view.size = Vector2i(384, 192)
+		s.view.size = Vector2i(512, 512)
 		s.view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		s.on.rotation = Vector3(0, s.turn, -PI / 2.0 + 0.32)
 		s.set_process(false)
@@ -55,7 +56,12 @@ static func _photograph(look: String, on: Control) -> void:
 		for i in 3:
 			await RenderingServer.frame_post_draw
 		if not _made.has(look):
-			_made[look] = ImageTexture.create_from_image(s.view.get_texture().get_image())
+			var im: Image = s.view.get_texture().get_image()
+			var used := im.get_used_rect()
+			if used.size.x > 4 and used.size.y > 4:
+				im = im.get_region(used)
+			im.generate_mipmaps()
+			_made[look] = ImageTexture.create_from_image(im)
 		s.queue_free()
 		if is_instance_valid(on):
 			on.queue_redraw(), CONNECT_ONE_SHOT)

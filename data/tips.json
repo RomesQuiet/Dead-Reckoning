@@ -1,7 +1,7 @@
 {
 	"_about": "Hints the game gives by itself, once each, when the moment comes (src/view/tips.gd decides when; Settings > Interface > Hints). {action} = its key.",
 	"tips": {
-		"save": "The game saves by itself after fights, finished jobs and arrivals. {quick_save} saves right now; Esc > System has as many saves as you like.",
+		"save": "The game saves by itself after fights, finished jobs and arrivals. {quick_save} saves right now; Esc has as many saves as you like.",
 		"hurt": "You are badly hurt. {inventory} opens your bag: food and bandages heal. A bed heals you as well.",
 		"tired": "Every blow, dodge and sprint costs stamina (the rope at the bottom). Step back for a moment and it comes back.",
 		"gold": "A light grows as they wind up. When a gold one FLASHES, press {block}. When a red one flashes, {dodge} out of the way.",
@@ -12,12 +12,12 @@
 		"wanted": "There is a price on you here. The Marines know your face: pay it off, lie low, or go where the word has not come yet.",
 		"gun": "Hold the right mouse button ({aim}) to take aim: the ring closes as your hand steadies. Shooting on the run is a gamble.",
 		"climb": "Run at a wall and press {jump}: you can climb houses, cliffs and masts.",
-		"trade": "Prices differ from island to island. Esc > Prices keeps every price you have seen.",
+		"trade": "Prices differ from island to island. Tab > Prices keeps every price you have seen.",
 		"night": "Most people sleep at night, and fewer eyes see you. The Marines keep their watch.",
 		"crew": "Ask somebody to sail with you (press {type_message} and say it). They name a price: answer yes, or haggle.",
 		"sheet": "Your sail is set wrong: {trim_in} pulls it in, {trim_out} lets it out. Put the gold line in the green part next to the wind circle.",
 		"map": "{map} opens the map: click an island to set a course or, once you know it, to travel there.",
-		"points": "You have points to spend: Esc > Character. Each one makes you a little better at something.",
+		"points": "You have points to spend: Tab > Character > Skills. Each one makes you a little better at something.",
 		"lock": "More than one of them? {lock_on} keeps your eyes on one, and pressed again lets go.",
 		"swap": "The number keys or the mouse wheel change what is in your hand. A blade is fast, a club breaks guards, a gun reaches far.",
 		"orders": "Your crew fights beside you. Tap {crew_order} for the order that fits what you look at; hold it for all of them: charge, defend me, stand by, fall back... On that wheel {type_message} lets you say it in your own words.",

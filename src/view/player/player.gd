@@ -574,7 +574,7 @@ func _pressed(action: String, can: bool) -> bool:
 	return false
 
 
-## Eyes on one opponent (Tab, middle mouse, or pressing the right stick): the camera keeps them in view, you circle them,
+## Eyes on one opponent (X, middle mouse, or pressing the right stick): the camera keeps them in view, you circle them,
 ## and every blow goes their way. When they are down it goes over to the next one near; running lets you turn your back.
 const LOCK_RANGE := 16.0
 var lock: Node3D = null
@@ -1739,7 +1739,7 @@ func gain_xp(kind: String, times: float = 1.0) -> void:
 	var now := Progression.level_for(xp)
 	if now > before:
 		points += (now - before) * int(Progression.cfg().points_per_level)
-		get_node("/root/SaveGame").say(tr("Level %d! You have %d stat points (Esc > Character).") % [now, points])
+		get_node("/root/SaveGame").say(tr("Level %d! You have %d stat points (Tab > Character > Skills).") % [now, points])
 
 
 ## Spend a point on a stat (Character page). False if none left or it's maxed.

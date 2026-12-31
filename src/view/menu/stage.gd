@@ -62,6 +62,9 @@ func show_thing(look: String) -> void:
 		box = b if box.size == Vector3.ZERO else box.merge(b)
 	it.position = -box.get_center()
 	_reach = maxf(box.size.length() / 2.0, 0.05)
+	if box.size.z > box.size.x:  # its broad side to us (blades are thin seen from the front)
+		it.position = -(Basis(Vector3.UP, PI / 2.0) * box.get_center())
+		it.rotation.y = PI / 2.0
 	on.rotation = Vector3(0, 0, -0.9)
 	_place()
 

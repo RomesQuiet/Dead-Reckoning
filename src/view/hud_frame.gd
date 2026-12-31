@@ -397,7 +397,7 @@ func _draw() -> void:
 
 func _top_left(player: Node) -> void:
 	var cc := Vector2(52, 54)
-	_veil(Rect2(0, 0, 430, 96), -1, 0.42)
+	_veil(Rect2(0, -90, 450, 210), -1, 0.4)
 	var prog := Progression.progress(player.xp)
 	_disc(cc, 27.0, float(prog.x) / maxf(float(prog.y), 1.0))  # (the ring is your way to the next level)
 	_ctext(_title(), cc + Vector2(0, 9), str(Progression.level_for(player.xp)), 26, GOLD)
@@ -512,7 +512,7 @@ func _place(player: Node) -> String:
 
 func _top_right(player: Node) -> void:
 	var cc := Vector2(size.x - 52.0, 54.0)
-	_veil(Rect2(size.x - 330.0, 0, 330, 96), 1, 0.42)
+	_veil(Rect2(size.x - 340.0, -90, 340, 210), 1, 0.4)
 	_disc(cc, 27.0)
 	_flag(cc)
 	var x := cc.x - 44.0  # right edge of the text column
@@ -803,6 +803,12 @@ static func picture(on: CanvasItem, c: Vector2, look: String, color: Color) -> v
 				on.draw_colored_polygon(PackedVector2Array([c + Vector2(3, -3), c + Vector2(0, -13), c + Vector2(8, -8)]), color)
 			elif look != "pike":
 				on.draw_arc(c + Vector2(4, -10), 5.0, 0.6, 3.4, 8, color, 2.0)
+		"axe", "hammer":
+			on.draw_line(c + Vector2(-11, 12), c + Vector2(6, -8), color, 3.0)
+			if look == "axe":
+				on.draw_colored_polygon(PackedVector2Array([c + Vector2(3, -8), c + Vector2(9, -14), c + Vector2(16, -7), c + Vector2(13, 3), c + Vector2(7, -3)]), color)
+			else:
+				on.draw_line(c + Vector2(-1, -13), c + Vector2(12, -3), color, 7.0)
 		"warhammer", "pin":
 			on.draw_line(c + Vector2(-12, 12), c + Vector2(6, -6), color, 3.0 if look == "warhammer" else 6.0)
 			if look == "warhammer":
