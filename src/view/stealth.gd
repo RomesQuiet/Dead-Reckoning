@@ -7,6 +7,7 @@ extends RefCounted
 const Stealth := preload("res://src/sim/stealth.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Traits := preload("res://src/sim/traits.gd")
+const Reach := preload("res://src/view/reach.gd")
 const NEAR := 30.0
 const HAND := 1.55  ## metres from which you reach a purse or a neck
 const SEARCH_SECONDS := 13.0
@@ -141,8 +142,7 @@ func seen_by(n: Node3D) -> float:
 	s *= tricks.veil(n, d)
 	if s <= 0.03:
 		return 0.0
-	var ray := PhysicsRayQueryParameters3D.create(n.global_position + Vector3.UP * 1.6, me.global_position + Vector3.UP * (0.75 if crouched else 1.3), 1)
-	return s if n.get_world_3d().direct_space_state.intersect_ray(ray).is_empty() else 0.0
+	return s if Reach.clear(n, n.global_position + Vector3.UP * 1.6, me.global_position + Vector3.UP * (0.75 if crouched else 1.3)) else 0.0
 
 
 func _people(delta: float) -> void:
@@ -372,6 +372,8 @@ func mark() -> Node3D:
 			continue
 		if tricks.inside == null and (-me._model.global_basis.z).dot(me.global_position.direction_to(n.global_position)) < 0.3 or float(minds.get(n, {}).get("a", 0.0)) > 0.6 or seen_by(n) > 0.0:
 			continue
+		if tricks.inside == null and not Reach.hand(me, me.global_position, n.global_position):
+			continue  # (a wall that hides you from them also keeps your hand from them)
 		best = n
 	return best
 
@@ -441,7 +443,7 @@ func takedown() -> bool:
 		var other: Node3D = null  # a second one right beside, as unaware: both, once you have the knack
 		if practice >= 12:
 			for o: Node3D in me.get_tree().get_nodes_in_group("npc"):
-				if o != n and o.global_position.distance_to(n.global_position) < 1.7 and not o.knocked_out and o.is_physics_processing() and not o.aboard and not o.id in me.crew and seen_by(o) <= 0.0:
+				if o != n and o.global_position.distance_to(n.global_position) < 1.7 and Reach.hand(me, me.global_position, o.global_position) and not o.knocked_out and o.is_physics_processing() and not o.aboard and not o.id in me.crew and seen_by(o) <= 0.0:
 					other = o
 		down(n, false)
 		if other and other.is_physics_processing():

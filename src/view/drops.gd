@@ -27,10 +27,10 @@ static func drop(p: Node3D, id: String, n: int) -> String:
 		p.bag.erase(id)
 	var ahead: Vector3 = -p.get_node("Model").global_basis.z * 0.9 + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
 	var at: Vector3 = p.global_position + ahead
-	var ray := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP * 1.2, at + Vector3.UP * 0.6, 1)
+	var ray := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP * 1.2, at + Vector3.UP * 0.6, 1 | 4 | 128)
 	if not p.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 		at = p.global_position  # (a wall in the way: at your feet)
-	var down := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.0, at + Vector3.DOWN * 3.0, 1)
+	var down := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.0, at + Vector3.DOWN * 3.0, 1 | 4)
 	var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(down)
 	if not hit.is_empty():
 		at = hit.position

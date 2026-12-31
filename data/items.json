@@ -347,6 +347,25 @@
 			"pack": 6,
 			"good": "iron",
 			"units": 2
+		},
+		"wood": {
+			"name": "Timber",
+			"size": "big",
+			"kind": "material",
+			"good": "timber",
+			"units": 1
+		},
+		"scrap": {
+			"name": "Scrap iron",
+			"kind": "material",
+			"good": "iron",
+			"units": 1
+		},
+		"canvas": {
+			"name": "Canvas",
+			"kind": "material",
+			"good": "cloth",
+			"units": 1
 		}
 	},
 	"_goods": "Non-food items are made of a trade good (data/goods.json): price = units x the island's market price for it (x the trader's greed). Buying takes those units out of the island's stock (the price rises); selling puts them back.",

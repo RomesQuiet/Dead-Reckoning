@@ -616,7 +616,8 @@ func _physics_process(delta: float) -> void:
 		_update_camera_from_sticks(delta)
 		velocity = Vector3.ZERO
 		return
-	collision_mask = 9 if _boat != null else (9 | Naval.OWN_DECK) if Naval.fight.get("mine", false) else 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
+	_spring_arm.collision_mask = Reach.WORLD if _boat != null else Reach.SOLID  # (at the helm the long arm would lie on your own rail and masts)
+	collision_mask = Reach.DOOR | 9 if _boat != null else (Reach.DOOR | 9 | Naval.OWN_DECK) if Naval.fight.get("mine", false) else Reach.DOOR | 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
 	reload_left = maxf(reload_left - delta, 0.0)
 	_show_held()
 	_update_camera_from_sticks(delta)
@@ -775,8 +776,10 @@ func _physics_process(delta: float) -> void:
 		velocity.x = ahead.x * float(_lunge.speed)
 		velocity.z = ahead.z * float(_lunge.speed)
 		technique = _lunge
+		_things_too = _lunge_left <= 0.0  # (the point goes into what stops you, once)
 		var struck := swing(blade_damage() * float(_lunge.damage), 1.9 + float(_lunge.get("reach", 0.0)), 0.5, float(_lunge.knockback), true, "blades", "")
 		technique = {}
+		_things_too = true
 		if struck:
 			_lunge_left = 0.0
 		if _lunge_left <= 0.0:  # (a dash ends where it ends: no sliding on)
@@ -1158,6 +1161,11 @@ func blade_damage() -> float:
 	return float(_combo[0].damage) + Errands.weapon_bonus()
 
 
+const Reach := preload("res://src/view/reach.gd")
+const Force := preload("res://src/view/force.gd")
+var _things_too := true  ## this blow also strikes barrels, doors, trees (not each moment of a lunge)
+
+
 ## One blow at everyone within `reach` in front of you (arc_dot -1 = all round). `style` is the mastery it
 ## trains and is paid by. True if it landed on anyone (a parry is not a landing).
 func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_break: bool, style: String, anim: String, seconds: float = 0.5, heavy: bool = false) -> bool:
@@ -1171,11 +1179,15 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 		total *= float(Evade.cfg().counter_damage)
 		guard_break = true
 	var landed := false
+	var walled := false  # somebody was within reach, with something solid between
 	var how := Combat.family(held()) if style == "blades" else Combat.family({})
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can hit anyone; they'll remember
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
 		if to_npc.length() <= reach and (arc_dot <= -1.0 or forward.dot(to_npc.normalized()) >= arc_dot) and not npc.knocked_out:
+			if not Reach.hand(self, global_position, npc.global_position, [self] + ([_boat] if _boat else [])):
+				walled = true
+				continue
 			fight.last_style = style  # (set before the blow: a knockout teaches this style)
 			var hurts := total
 			if float(how.back) > 1.0 and -npc.global_basis.z.dot(to_npc.normalized()) > 0.45:  # from behind
@@ -1192,6 +1204,10 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 				landed = true
 				if countering:
 					evade.counter_left = 0.0
+	if not landed and _boat == null and arc_dot > -1.0 and (walled or _things_too):  # the blow goes into whatever stands there (ADR-023, law 5)
+		var j: Array = Force.Strength.blow(str(held().get("family", "fists")) if style == "blades" else "fists", power(), heavy)
+		if Force.strike(self, reach + 0.35, forward, float(j[0]) * Progression.damage_mult(stats), str(j[1]), "player"):
+			_shake_left = maxf(_shake_left, 0.05)
 	if anim != "":
 		if _rig:
 			_rig.once(anim, seconds)
@@ -1252,9 +1268,19 @@ func thrown_off(seconds: float) -> void:
 		_rig.once("Hit_B", seconds)
 
 
+const MASTER := 4  ## data/combat.json ranks
+var _told_master := 0
+
+
 ## Special power (data/abilities/shockwave.json): hits everyone around you, breaks guards.
 func _try_shockwave() -> void:
 	if shockwave_cooldown_left > 0.0:
+		return
+	if Combat.rank_index(power()) < MASTER:  # (ADR-023: only the strength of masters and legends goes beyond nature)
+		tired_left = 0.4
+		if Time.get_ticks_msec() > _told_master:
+			_told_master = Time.get_ticks_msec() + 60000
+			SaveGame.say(tr("Only a Master's strength can do that."))
 		return
 	shockwave_cooldown_left = _shockwave.cooldown
 	fight.last_style = ""
@@ -1263,9 +1289,10 @@ func _try_shockwave() -> void:
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
-		if to_npc.length() <= _shockwave.radius and not npc.knocked_out:
+		if to_npc.length() <= _shockwave.radius and not npc.knocked_out and Reach.hand(self, global_position, npc.global_position, [self]):
 			npc.take_hit(int(_shockwave.damage), global_position, _shockwave.knockback, "player", true)
 			landed = true
+	Force.blast(global_position + Vector3.UP * 0.9, float(_shockwave.radius), 60000.0, 0.0, "player", self, Callable(), "ram", [self])
 	var ring := MeshInstance3D.new()  # shortcut: placeholder effect until VFX art
 	var sphere := SphereMesh.new()
 	var mat := StandardMaterial3D.new()

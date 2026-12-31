@@ -151,6 +151,18 @@ func drop_at(at: Vector3) -> bool:
 	return float(me.Player.water_surface(at)) > float(hit.position.y) + 0.6
 
 
+var _walled := false
+var _walled_at := 0
+
+
+## Something solid between them (asked five times a second).
+func _wall_between(target: Node3D) -> bool:
+	if Time.get_ticks_msec() > _walled_at:
+		_walled_at = Time.get_ticks_msec() + 200
+		_walled = not me.Reach.hand(me, me.global_position, target.global_position)
+	return _walled
+
+
 ## Somebody else stands in the way of a blow or a shot.
 func friend_between(target: Node3D) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 1.1, target.global_position + Vector3.UP * 1.1, 8, [me.get_rid(), target.get_rid()])
@@ -201,6 +213,8 @@ func act(target: Node3D, delta: float) -> Vector3:
 		free = false
 	if free and claim(target):  # (also in the middle of a run: a turn that ran out is asked for again)
 		if d <= reach * 0.96 + (0.7 if me._rig else 0.0) and not friend_between(target):
+			if _wall_between(target):
+				return me._toward(target.global_position) * speed  # (round it, not through it)
 			strike(target, d, dir)
 			return Vector3.ZERO
 		return _tread(dir * speed * (0.95 if d < keep else 1.1), dir)  # in
@@ -477,18 +491,22 @@ func finish(id: String, target: Node3D, blow: float) -> bool:
 			for o: Node3D in _foes(target):
 				if me._flat(o.global_position - me.global_position).length() > float(m.radius) or absf(o.global_position.y - me.global_position.y) > 1.1:
 					continue  # (in the air, a jump clears it)
+				if id == "whirl" and not me.Reach.hand(me, me.global_position, o.global_position):
+					continue
 				if id == "quake" and o.has_method("is_on_floor") and not o.is_on_floor():
 					continue
 				if _hurt(o, blow, 9.0):
 					got = true
 					if m.get("floors", false) and o.has_method("knock_down"):
 						o.knock_down()
+			if id == "quake" and Combat.rank_index(me.power) >= 4:  # (a master's: things feel it too)
+				me.Force.blast(me.global_position + Vector3.UP * 0.5, float(m.radius), 60000.0, 0.0, str(me.name), me, Callable(), "ram", [me])
 			if id == "quake":
 				preload("res://src/view/cannonball.gd").puff(me.get_parent(), me.global_position + Vector3.UP * 0.2, Vector3.UP * 3.0, Color(0.55, 0.48, 0.38, 0.8), 1.0)
 				preload("res://src/view/sfx.gd").play(me, "splinter", 2.0, 0.6)
 			return got
 		"dust":
-			if me._flat(target.global_position - me.global_position).length() > float(m.to) + 0.5 or target.get("blocking") == true:
+			if me._flat(target.global_position - me.global_position).length() > float(m.to) + 0.5 or target.get("blocking") == true or not me.Reach.hand(me, me.global_position, target.global_position):
 				return false  # (a raised guard covers your eyes)
 			preload("res://src/view/cannonball.gd").puff(me.get_parent(), target.global_position + Vector3.UP * 1.5, Vector3.UP, Color(0.6, 0.52, 0.4, 0.8), 0.6)
 			if target.has_method("thrown_off"):
@@ -517,7 +535,7 @@ func _hurt(o: Node3D, blow: float, push: float) -> bool:
 
 func _dashing(target: Node3D, delta: float) -> Vector3:
 	_dash_left -= delta
-	if _dash_hits > 0.0 and me._flat(target.global_position - me.global_position).length() < 1.5:
+	if _dash_hits > 0.0 and me._flat(target.global_position - me.global_position).length() < 1.5 and me.Reach.hand(me, me.global_position, target.global_position):
 		_hurt(target, _dash_hits, 7.0)
 		_dash_hits = 0.0
 		_dash_left = minf(_dash_left, 0.05)

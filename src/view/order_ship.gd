@@ -49,8 +49,9 @@ func _ready() -> void:
 	_hit_r = maxf(length * 0.45, 4.0)
 	var slot := ("pirate_" if entry.kind == "pirate" else "marine_") + cls_id
 	var ships := int(entry.get("ships", 1))
-	for k in ships:  # an admiral's fleet: the flagship in front, the others in a V behind (looks only: one hull)
-		var holder := Node3D.new()
+	hull = max_hull * maxf(float(entry.get("hull", 1.0)), 0.35)  # (as she is in the books; not a wreck you could board for nothing)
+	for k in ships:  # an admiral's fleet: the flagship in front, the others in a V behind, each a ship of her own (escort.gd)
+		var holder: Node3D = Node3D.new() if k == 0 else load("res://src/view/escort.gd").new()
 		holder.name = "Hull%d" % k
 		add_child(holder)
 		if k > 0:
@@ -59,6 +60,9 @@ func _ready() -> void:
 		var model := preload("res://src/view/assets.gd").dress(holder, slot if k == 0 else (("marine_" + String(entry.get("escort", "warship"))) if entry.kind == "marine" else slot), hash([key, k]))
 		if model == null:
 			_box(holder, Vector3(length * 0.28, 2.0, length), Vector3(0, 0.6, 0), "#2a2a2a" if entry.kind == "pirate" else "#e8e8f0")
+		if k > 0:
+			holder.flagship = self
+			holder.rig_up(Order.ship(String(entry.get("escort", "warship"))) if entry.kind == "marine" and String(entry.get("escort", "")) != "" else _cls)
 	var body := StaticBody3D.new()  # solid: your boat crashes into it
 	body.collision_layer = 1
 	add_child(body)
@@ -401,6 +405,27 @@ func hit(damage: int, by_player: bool) -> void:
 		_sunk(by_player)
 	elif disabled() and by_player:
 		get_node("/root/SaveGame").say(tr("The ship is crippled. Board it (E)!"))
+
+
+## One of her escorts was fired on: the whole fleet is.
+func escort_hit(by_player: bool) -> void:
+	hit(0, by_player)
+
+
+func escort_lost(by_player: bool) -> void:
+	entry.ships = maxi(int(entry.get("ships", 1)) - 1, 1)
+	var gen := _gen()
+	if gen and entry.kind == "marine":
+		gen.order.UnitShipLost(int(entry.id))
+	if by_player:
+		get_node("/root/SaveGame").say(tr("You sank one of the fleet!"))
+
+
+## Out of sight: how she is goes into the books (a real crew mends her with real timber).
+func _exit_tree() -> void:
+	var gen := _gen()
+	if gen and gen.get("order") != null and not _beaten and hull > 0.0 and hull < max_hull * 0.98 and is_queued_for_deletion():
+		gen.order.ShipHurt(entry.kind == "marine", int(entry.id), hull / max_hull)
 
 
 func _sunk(by_player: bool) -> void:

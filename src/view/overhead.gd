@@ -180,7 +180,7 @@ func _in_sight(cam: Camera3D, b: Dictionary) -> bool:
 	var space := cam.get_world_3d().direct_space_state
 	var ok := false
 	for drop: float in [0.0, 0.7]:  # (the name, or failing that the head under it)
-		if space.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, b.at - Vector3(0, drop, 0), 1)).is_empty():
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, b.at - Vector3(0, drop, 0), 1 | 4 | 128)).is_empty():
 			ok = true
 			break
 	if _seen.size() > 400:

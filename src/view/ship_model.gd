@@ -41,8 +41,11 @@ static var _canvas: ShaderMaterial
 
 
 ## What the shipwright is told: the class, its size, the paint, what has been fitted.
-static func plan(kind: String, length: float, livery: String, gun_decks: int, style: Dictionary) -> Dictionary:
+static func plan(kind: String, length: float, livery: String, gun_decks: int, style: Dictionary, lost: Array = []) -> Dictionary:
 	var c: Dictionary = CLASSES[kind].duplicate(true)
+	for i: int in lost:  # (masts that went over the side: ship_wounds.gd)
+		if i < c.masts.size():
+			c.masts[i][2] = "stub"
 	var paint: Dictionary = LIVERIES.get(livery, LIVERIES.pirate)
 	c.merge({"kind": kind, "length": length, "gun_decks": gun_decks, "figure": "scroll" if length >= 17.0 else ""})
 	for part: String in ["hull", "low", "wale", "strake", "trim"]:
@@ -55,10 +58,10 @@ static func plan(kind: String, length: float, livery: String, gun_decks: int, st
 
 
 ## A new "Model" node for one ship. Its meta "helm" is where the helmsman stands (ship space).
-static func make(kind: String, length: float, livery: String, gun_decks: int = 0, style: Dictionary = {}) -> Node3D:
+static func make(kind: String, length: float, livery: String, gun_decks: int = 0, style: Dictionary = {}, lost: Array = []) -> Node3D:
 	if not CLASSES.has(kind):
 		kind = "sloop"
-	var p := plan(kind, length, livery, gun_decks, style)
+	var p := plan(kind, length, livery, gun_decks, style, lost)
 	var key := JSON.stringify(p)
 	if not _made.has(key):
 		_made[key] = {"far": Bridge.Build(p, false), "plan": p}
@@ -73,6 +76,7 @@ static func make(kind: String, length: float, livery: String, gun_decks: int = 0
 	root.beam = length * float(CLASSES[kind].beam)
 	root.position.y = -0.1  # the ship node sits at -0.3; the sea at -0.4
 	root.set_meta("plan", key)
+	root.set_meta("made_of", [kind, length, livery, gun_decks, style])  # (to make her again without a mast)
 	var hull := Node3D.new()
 	hull.name = "HullMesh"
 	root.add_child(hull)
@@ -121,9 +125,11 @@ static func make(kind: String, length: float, livery: String, gun_decks: int = 0
 	root.set_meta("length", length)
 	var masts: Array = []  # [foot of the mast (model space), how high you can climb it]
 	var high := Vector3.ZERO
-	for m: Array in CLASSES[kind].masts:
-		masts.append([Vector3(0, float(CLASSES[kind].deck), (float(m[0]) - 0.5) * length), length * float(m[1]) * 0.8])
-		var tip := Vector3(0, float(CLASSES[kind].deck) + length * float(m[1]) * 1.01, (float(m[0]) - 0.5) * length)
+	for m: Array in p.masts:
+		masts.append([Vector3(0, float(CLASSES[kind].deck), (float(m[0]) - 0.5) * length), length * float(m[1]) * (0.8 if m[2] != "stub" else 0.2)])
+		if m[2] == "stub" and p.masts.size() > lost.size():
+			continue
+		var tip := Vector3(0, float(CLASSES[kind].deck) + length * float(m[1]) * (1.01 if m[2] != "stub" else 0.2), (float(m[0]) - 0.5) * length)
 		high = tip if tip.y > high.y else high
 	root.set_meta("masts", masts)
 	root.set_meta("top", high)  # (where the flag flies)

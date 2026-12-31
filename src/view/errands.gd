@@ -2011,6 +2011,8 @@ func interact(p: Node3D) -> bool:
 		_downed_menu(down)
 		return true
 	var best := _nearest_interactable(p)
+	if best == null and p._boat == null and _pieces() and _pieces().pick(p):
+		return true
 	if best == null:
 		var place := _place_at(p)
 		if place.is_empty():
@@ -2061,6 +2063,14 @@ func _place_at(p: Node3D) -> Dictionary:
 	return view.near(p.global_position)
 
 
+const Reach := preload("res://src/view/reach.gd")
+
+
+## What broke and lies there (src/view/breakage.gd), or null.
+func _pieces() -> Node:
+	return get_tree().get_first_node_in_group("breakage")
+
+
 func _nearest_interactable(p: Node3D) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
@@ -2071,7 +2081,7 @@ func _nearest_interactable(p: Node3D) -> Node3D:
 		var d := flat.length()
 		# (2026-12-16) what you face wins over what is a step closer: bed vs chest, a sign behind you
 		var score := d * (1.5 - 0.5 * look.dot(flat.normalized())) if d > 0.01 else 0.0
-		if d < REACH and score < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
+		if d < REACH and score < best_d and absf(n.global_position.y - p.global_position.y) < 2.0 and Reach.thing(p, p.global_position, n):
 			best = n
 			best_d = score
 	return best
@@ -2161,6 +2171,10 @@ func prompt(p: Node3D) -> String:
 				return "Read the notice board"
 			"shipyard":
 				return "Shipyard: buy or upgrade a ship"
+	elif _pieces():
+		var bit: RigidBody3D = _pieces().near_piece(p.global_position)
+		if bit:
+			return tr("Pick up: %s") % tr(str(items.items[_pieces().ITEM_OF[bit.good]].name))
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
 		if p.global_position.distance_to(b.global_position) < 6.0:
 			return tr("Board your boat")

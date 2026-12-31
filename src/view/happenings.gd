@@ -13,7 +13,7 @@ const Talk := preload("res://src/view/talk.gd")
 const EVENTS := {"fight": [22.0, true, 9.0, 3], "blow": [14.0, true, 5.0, 1], "down": [22.0, true, 6.0, 2], "kill": [24.0, true, 4.0, 3], "brute_down": [30.0, true, 30.0, 3],
 	"draw": [9.0, true, 25.0, 1], "cannon": [90.0, false, 14.0, 3], "sunk": [220.0, false, 20.0, 3], "landing": [45.0, true, 60.0, 2], "pirates": [60.0, false, 40.0, 3],
 	"rain": [18.0, false, 300.0, 2], "storm": [25.0, false, 300.0, 2], "night": [18.0, false, 600.0, 1], "wet": [8.0, true, 45.0, 1], "run": [4.0, true, 40.0, 1], "fall": [12.0, true, 20.0, 2],
-	"job": [12.0, true, 5.0, 2], "job_done": [16.0, true, 5.0, 3], "mail": [18.0, true, 5.0, 3], "launch": [90.0, false, 60.0, 3], "ruin": [70.0, false, 12.0, 3], "theft": [16.0, false, 20.0, 2]}
+	"break": [14.0, true, 12.0, 1], "job": [12.0, true, 5.0, 2], "job_done": [16.0, true, 5.0, 3], "mail": [18.0, true, 5.0, 3], "launch": [90.0, false, 60.0, 3], "ruin": [70.0, false, 12.0, 3], "theft": [16.0, false, 20.0, 2]}
 const WORD_MINUTES := 25.0  ## game minutes before those who weren't there have heard
 const TALK_HOURS := 36.0
 
