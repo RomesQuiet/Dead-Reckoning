@@ -78,9 +78,17 @@ func run() -> void:
 	root.add_child(grape)
 	var boat_was: Vector3 = boat.global_position
 	boat.global_position = m.global_position + Vector3(40, 0, 0)
+	var life: Node = gen.get_node("ShipLife")
+	if not life.crews.has(m):
+		life._crew(m)
+	await wait(5)
+	var hands: Array = life.aboard(m)
+	grape.global_position = hands[0].global_position + Vector3.UP
 	grape._shot_effect(m)
 	boat.global_position = boat_was
-	check(int(m.get_meta("grape_lost", 0)) == mini(1, maxi(m.crew_size() - 1, 0)), "grape shot at close range: one of her crew fewer to fight (crew %d)" % m.crew_size())
+	check(hands.any(func(n: Node) -> bool: return n.health.current < n.health.maximum), "grape shot at close range hurts the very people on her deck (%s)" % [hands.map(func(n: Node) -> int: return n.health.current)])
+	for n: Node in hands:
+		n.health.heal_full()
 	chain.queue_free()
 	grape.queue_free()
 	naval.shot = "chain"
@@ -91,7 +99,7 @@ func run() -> void:
 	naval.shot = "round"
 	await wait(120)
 	m.remove_meta("dismasted_until")  # (leave her as the checks below expect: sailing, whole, her full crew)
-	m.remove_meta("grape_lost")
+
 	m.hold_still(false)
 	m.hull = m.HULL
 	# Beaten, it strikes its colours and stops.
@@ -145,14 +153,13 @@ func run() -> void:
 		n.take_hit(9999, player.global_position, 0.0, "player")
 	await wait(20)
 	gen.population.Finish()
-	check(naval.fight.is_empty() and real.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.knocked_out and n.has_meta("on_ship")), "beaten, they lie on the deck of the prize: nobody has vanished")
+	check(naval.fight.is_empty() and real.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.dead and n.has_meta("on_ship")), "dead, they lie on the deck of the prize: nobody has vanished")
 	for n: Variant in real:
 		if is_instance_valid(n) and gen._bg.has(int(n.get_meta("row", -1))):
 			gen._despawn(int(n.get_meta("row")))
-	check(rows.all(func(r: int) -> bool: return gen.population.Person(r).state.memory.any(func(e: Dictionary) -> bool: return e.about == "player" and e.event == "boarded_my_ship")),
-		"back home, the crew remember being boarded (and who beat them): they'll talk about it")
+	check(rows.all(func(r: int) -> bool: return gen.population.Person(r).island == ""), "and the world has that many fewer: the dead don't go home")
 	check(mate.coins > mate_coins and mate.memory.has_about("got_my_share", "player"), "your crewmate got a share of the prize (%d coins)" % (mate.coins - mate_coins))
-	check(naval.fight.is_empty() and player._boat == boat and int(boat.cargo.get("iron", 0)) > 0 and ship2.robbed, "knock out the crew: back on your boat with the cargo; the ship never arrives")
+	check(naval.fight.is_empty() and player._boat == boat and int(boat.cargo.get("iron", 0)) > 0 and ship2.robbed, "the crew dead: back on your boat with the cargo; the ship never arrives")
 	# A timid crew doesn't die for cargo: they give up.
 	var ship3 := ship.duplicate()
 	ship3.id = "naval_ship3"

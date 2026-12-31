@@ -519,7 +519,7 @@ func save_state() -> Dictionary:
 	var gen := _gen()
 	var out: Array = graves.duplicate(true)
 	for n: Variant in lying:
-		if is_instance_valid(n) and n.dead and not n.gone and gen and not n in gen._people and not _wet.has(n) and not n.has_meta("on_ship"):
+		if is_instance_valid(n) and n.dead and not n.gone and gen and gen.stands_in(n) and not _wet.has(n) and not n.has_meta("on_ship"):
 			out.append({"no": -1, "name": str(n.real_name), "x": n.global_position.x, "y": n.global_position.y, "z": n.global_position.z, "yaw": 0.0, "island": gen.island_near(n.global_position), "day": int(n._died_minutes / 1440.0)})
 	return {"graves": out}
 

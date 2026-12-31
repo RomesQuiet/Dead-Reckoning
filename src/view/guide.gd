@@ -182,11 +182,8 @@ func _practise(p: Node3D, m: Node3D, what: String) -> void:
 		m.start_spar()
 		var step: Dictionary = Day.STEPS[town_step(p)]
 		m.say_line(tr(str(step.say)), 6.0)
-	if m.sparring:
-		if m.health.current < m.health.maximum * 0.6:
-			m.health.heal_full()
-		if p.health.current < p.health.maximum * 0.6:
-			p.health.heal_full()
+	if m.sparring and p.health.current < p.health.maximum * 0.45:  # (a pause: the blows were pulled, the breath comes back; then on)
+		m.end_spar("drill")
 
 
 func _count(p: Node3D, what: String) -> int:
@@ -214,10 +211,10 @@ func _known(p: Node3D) -> int:
 	return n
 
 
-## How it went with the brute: true once he is beaten, or the purse is out of his pocket.
+## How it went with the brute: true once he has given in (or is dead), or the purse is out of his pocket.
 func _settled(p: Node3D, m: Node3D) -> bool:
 	var brute := _brute()
-	if brute and brute.knocked_out and str(brute._last_attacker) == "player" or m.memory.has("defeated_start_brute"):
+	if brute and brute.out_of_it() and str(brute._last_attacker) == "player" or m.memory.has("defeated_start_brute"):
 		p.guide.brute = true
 	if brute and p.stealth.practice > 0 and p.stealth._names.has(brute.id):
 		if not p.guide.get("purse", false):

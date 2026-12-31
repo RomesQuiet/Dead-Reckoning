@@ -1480,6 +1480,7 @@
 			"node": "StartBrute",
 			"id": "start_brute",
 			"role": "brute",
+			"yields": 0.35,
 			"actions": "res://data/ai/brute.json",
 			"model": "res://assets/models/quaternius/outfits/Male_Peasant.gltf",
 			"traits": {

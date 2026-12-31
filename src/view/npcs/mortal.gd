@@ -196,8 +196,10 @@ static func kneeling(n: Node3D, delta: float) -> void:
 	if is_instance_valid(to) and to.get("role") == "soldier" and (n.role == "pirate" or n.has_meta("outlaw") or n.has_meta("pirate_of")) and n._gave_for > 3.0 and not is_instance_valid(to.foe) and not to.out_of_it():
 		arrest(n, to)
 		return
-	var near: float = n.global_position.distance_to(to.global_position) if is_instance_valid(to) and (to as Node).is_inside_tree() else INF
-	var player: bool = is_instance_valid(to) and is_same(to, _me(n))
+	if not is_instance_valid(to) or not (to as Node).is_inside_tree():
+		to = _me(n)
+	var near: float = n.global_position.distance_to(to.global_position)
+	var player: bool = is_same(to, _me(n))
 	if near > float(c.walks_free) or n._gave_for > float(c.kneels_seconds) * (3.0 if player else 1.0) and near > (4.0 if player else 0.0):
 		stand(n)
 

@@ -65,8 +65,7 @@ func run() -> void:
 	check(absf(boat.global_position.y + 0.3) < 0.01, "loaded boat stays at water height (y=%.2f)" % boat.global_position.y)
 	check(rook.is_on_floor() and absf(rook.global_position.y) < 0.1, "loaded Rook stands on the ground (y=%.2f)" % rook.global_position.y)
 
-	# 4b. Loading while someone is knocked out: they stand up where the save says, and their old
-	#     "get back up at home" timer doesn't teleport them later.
+	# 4b. Loading an older save after somebody died: there they still live, where the save says.
 	var brawler: Node = main.get_node("Brawler")
 	brawler.set_physics_process(false)
 	brawler.global_position = brawler._home + Vector3(4, 0, 0)  # NOT home, or a stray get-up would look the same
@@ -74,12 +73,12 @@ func run() -> void:
 	saves.save_game(PATH)
 	var brawler_saved: Vector3 = Save.vec_from(Save.read(PATH).characters.Brawler.position, Vector3.ZERO)
 	brawler.take_hit(999, brawler.global_position + Vector3.FORWARD, 0.0)
-	check(brawler.knocked_out, "Brawler knocked out before loading")
+	check(brawler.dead, "Brawler dead before loading")
 	saves.load_game(PATH)
-	check(not brawler.knocked_out, "loading stands him back up")
+	check(not brawler.dead and not brawler.knocked_out and brawler.health.current == brawler.health.maximum, "in the older save he lives")
 	brawler.set_physics_process(false)  # hold still so only a stray timer could move him
-	await create_timer(5.0).timeout  # longer than his respawn_time (4 s)
-	check(brawler.global_position.distance_to(brawler_saved) < 0.1, "the old get-up timer was cancelled (stayed at the loaded spot)")
+	await create_timer(1.0).timeout
+	check(brawler.global_position.distance_to(brawler_saved) < 0.1, "and stands where he stood")
 	brawler.set_physics_process(true)
 
 	# 5. Saved while sailing -> loads back aboard, even after walking away.

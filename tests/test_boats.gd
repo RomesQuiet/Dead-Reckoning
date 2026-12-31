@@ -91,10 +91,9 @@ func run() -> void:
 	var sailor: Node3D = Naval.hand(1, prize.global_position + Vector3.UP)
 	var sleeper: Node3D = Naval.hand(2, prize.global_position + Vector3.UP)
 	await wait(5)
-	sleeper._knock_out()
-	prize.souls = [[sleeper, Vector3(0, 2.0, 0)]]
 	sleeper.set_meta("on_ship", true)
-	sleeper.set_physics_process(false)
+	prize.souls = [[sleeper, Vector3(0, 2.0, 0)]]
+	sleeper.Mortal.bind(sleeper)
 	sailor.global_position = prize.global_position + Vector3(1.0, 1.0, 0)
 	prize.moored = false
 	for i in 5:
@@ -111,7 +110,7 @@ func run() -> void:
 	prize.load_state(JSON.parse_string(JSON.stringify(saved)))
 	await wait(3)
 	check(prize.souls.size() == saved.souls.size() and prize.souls.all(func(r: Array) -> bool: return is_instance_valid(r[0]) and r[0].global_position.distance_to(prize.global_position) < 20.0), "and they are back on her deck (%d)" % prize.souls.size())
-	check(prize.souls.any(func(r: Array) -> bool: return r[0].knocked_out), "the senseless one still senseless")
+	check(prize.souls.any(func(r: Array) -> bool: return r[0].bound), "the bound one still bound")
 	player.global_position = prize.global_position + Vector3(2.0, 1.0, 0)
 	player._toggle_boat()
 	check(player._boat == prize and prize.hand == null, "you can still take the helm from them")

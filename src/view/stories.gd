@@ -715,6 +715,8 @@ func _turned(s: Dictionary) -> bool:
 	for role: String in out:
 		if role == "culprit" and s.truth != "hand" or role in ["third", "blamed"]:
 			continue
+		if sc.do == "fight" and sc.who == role:  # (they died in the very fight: _play tells it)
+			continue
 		var line := Story.turn(s, role)
 		if line == "":
 			continue
@@ -771,12 +773,14 @@ func _play(p: Node3D, s: Dictionary) -> void:
 		"tail":
 			_tail(p, s, who)
 		"fight":
-			if who and not who.hunts and not who.knocked_out and p.get("_boat") == null and who.is_physics_processing() and who.global_position.distance_to(p.global_position) < 13.0 and who.sees(p.global_position):
+			if who and not who.hunts and not who.out_of_it() and p.get("_boat") == null and who.is_physics_processing() and who.global_position.distance_to(p.global_position) < 13.0 and who.sees(p.global_position):
 				who.say_line(Story.pick(int(s.seed), "draw", ["You! Yes, you. Come here.", "I've been waiting for you.", "No more words. Not one."]), 3.5)
 				who.hunts = true
-			elif who and who.knocked_out and _now() - float(sc.since) > 1.0:
+			elif who and who.out_of_it() and _now() - float(sc.since) > 1.0:  # (they give in and talk; or they are dead, and only their pockets do)
 				who.hunts = false
-				_told(s, sc.say, "down")
+				_told(s, sc.get("killed", sc.say) if who.dead else sc.say, "killed" if who.dead else "down")
+			elif who == null and s.scene.has("killed") and _now() - float(sc.since) > 1.0:
+				_told(s, sc.killed, "killed")
 		"ambush":
 			_ambush(p, s, who)
 		"sail":
@@ -859,7 +863,7 @@ func _guarded(p: Node3D, s: Dictionary) -> bool:
 		else:
 			had = _toughs(s, at)
 		_guards[s.key] = had
-	var up: Array = had.filter(func(n: Node3D) -> bool: return not n.knocked_out and not n.dead)
+	var up: Array = had.filter(func(n: Node3D) -> bool: return not n.out_of_it())
 	if up.is_empty() and not had.is_empty():
 		sc.beaten = true
 	for n: Node3D in up:
@@ -893,7 +897,7 @@ func _put_at(n: Node3D, at: Vector2, minutes: float) -> void:
 
 
 func _watched(s: Dictionary, node: Node3D) -> bool:
-	return _guards.get(s.key, []).any(func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out and n.global_position.distance_to(node.global_position) < 20.0 and (n.sees_you() or n.hunts))
+	return _guards.get(s.key, []).any(func(n: Variant) -> bool: return is_instance_valid(n) and not n.out_of_it() and n.global_position.distance_to(node.global_position) < 20.0 and (n.sees_you() or n.hunts))
 
 
 ## Somebody held at a guarded place: E cuts them loose.
@@ -992,7 +996,7 @@ func _chase(p: Node3D, s: Dictionary, who: Node3D) -> void:
 	var r: Dictionary = _run[s.key]
 	r.t += 1.0
 	who._home = who.global_position  # (no leash while they run)
-	if r.get("caught", false) or d < 2.8 or who.knocked_out:
+	if r.get("caught", false) or d < 2.8 or who.out_of_it():
 		who.fright = null
 		who._scared_left = 0.0
 		who._update_routine()

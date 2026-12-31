@@ -96,7 +96,8 @@ func run() -> void:
 	s.crouched = true
 	s.wrong = ""
 	s.hands_left = 0.0
-	check(s.takedown() and n.knocked_out, "from behind: asleep without a blow")
+	var whole: int = n.health.current
+	check(s.takedown() and n.bound and not n.dead and n.health.current == whole, "from behind: tied and gagged without a blow, and not a scratch on them")
 	s.crouched = true  # (2026-12-29: a takedown by the attack key left you unable to walk for good)
 	player._wishes.attack = 0.0
 	await tap_attack()

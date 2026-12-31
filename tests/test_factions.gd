@@ -69,9 +69,9 @@ func run() -> void:
 	victim.set_physics_process(false)
 	player.global_position = victim.global_position + Vector3(2, 0, 0)
 	player.reputation.clear()
-	victim.take_hit(9999, player.global_position, 0.0, "player")
+	victim.give_up(player)
 	await wait(2)
-	check(player.reputation.get(victim.faction, 0.0) < 0.0, "beat up a %s: their faction hears it from them (%+d)" % [victim._stats.faction_label, int(player.reputation.get(victim.faction, 0.0))])
+	check(player.reputation.get(victim.faction, 0.0) < 0.0, "beat a %s: their faction hears it from them (%+d)" % [victim._stats.faction_label, int(player.reputation.get(victim.faction, 0.0))])
 	var foe_saw: bool = get_nodes_in_group("npc").any(func(n: Node) -> bool: return n.faction == foe_faction and n != victim and not n.knocked_out and n.sees(victim.global_position))
 	check((player.reputation.get(foe_faction, 0.0) > 0.0) == foe_saw, "their enemies credit you only if one of theirs SAW it (saw: %s, %+d)" % [foe_saw, int(player.reputation.get(foe_faction, 0.0))])
 	# A witness from the enemy side gives credit.
@@ -79,18 +79,18 @@ func run() -> void:
 	for n: Node in members:
 		if n != victim and Factions.relation(gen.politics, n.faction, victim.faction) < -50.0:
 			witness = n
-	victim._get_up(victim._home)
+	revive(victim, victim._home)
 	if witness:
 		witness.set_physics_process(false)
 		for side: Vector3 in [Vector3(5, 0, 0), Vector3(-5, 0, 0), Vector3(0, 0, 5), Vector3(0, 0, -5)]:  # (not behind the wall of a house)
 			witness.global_position = victim.global_position + side
 			if witness.sees(victim.global_position):
 				break
-		victim.take_hit(9999, player.global_position, 0.0, "player")
+		victim.give_up(player)
 		await wait(2)
 		check(player.reputation.get(witness.faction, 0.0) > 0.0, "when one of their enemies SEES it, that faction respects you (%+d)" % int(player.reputation.get(witness.faction, 0.0)))
 	# Joining in a conversation: refused without a name, accepted with one.
-	victim._get_up(victim._home)
+	revive(victim, victim._home)
 	var box: Node = get_first_node_in_group("dialogue_box")
 	player.reputation[victim.faction] = 0.0
 	player.word.settled.rep[victim.faction] = 0.0  # what THEY know of you is what counts (word travels)

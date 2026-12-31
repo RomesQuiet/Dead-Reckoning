@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## Knocked out = down for hours where they fell. Killed = the body lies until someone sees it, who carries it off.
-## Only those who see a killing know who did it. All of it survives a reload.
+## The dead lie where they fell until somebody sees them, who carries the body all the way to a real grave by the town (kept in the
+## save) and buries it. Only those who see a killing know who did it. Head counts: one fewer, once. All of it survives a reload.
 
 
 func run() -> void:
@@ -8,6 +8,7 @@ func run() -> void:
 	var errands: Node = root.get_node("Errands")
 	var saves: Node = root.get_node("SaveGame")
 	var gen: Node = main.get_node("Generated")
+	var bodies: Node = errands.bodies
 	await remove_npcs(["Brawler", "Mira"])
 	await wait(10)
 	var victim: Node = main.find_child("Brawler", true, false)
@@ -15,39 +16,28 @@ func run() -> void:
 	var mira_spot: Vector3 = mira.global_position
 	mira.set_physics_process(false)
 	mira.global_position = mira_spot + Vector3(0, 0, 400)  # nobody around
-	# 1. Out for hours
-	world.config.knockout_hours = 4.0
+	# 1. A killing nobody sees puts nothing on you
 	var spot: Vector3 = victim.global_position + Vector3(6, 0, 0)
 	victim.global_position = spot
-	victim.take_hit(100000, spot + Vector3.RIGHT, 0.0)
-	world.clock.minutes += 3.0 * 60.0
-	await wait(60)
-	check(victim.knocked_out and not victim.dead, "three hours later they are still down")
-	check(saves.save_game(saves.slot_dir + "down.json") == "Saved", "saved while they're down")
-	world.clock.minutes += 61.0
-	await wait(36)  # (woken within half a second; then they set off home, 6 m away)
-	check(not victim.knocked_out and victim.global_position.distance_to(spot) < 3.0, "after four they come round where they fell")
-	saves.load_game(saves.slot_dir + "down.json")
-	await wait(5)
-	check(victim.knocked_out and victim.global_position.distance_to(spot) < 0.5, "a reload keeps them down")
-	# 2. Killing is asked, and a killing nobody sees puts nothing on you
-	mira.global_position = mira_spot + Vector3(0, 0, 400)
-	mira.set_physics_process(false)
 	player.global_position = spot + Vector3(1.2, 0.2, 0)
 	var rep: Dictionary = player.reputation.duplicate()
-	check(errands.interact(player), "E next to someone out cold asks what to do")
+	victim.give_up(player)
+	rep = player.reputation.duplicate()
+	check(errands.interact(player), "E next to somebody on their knees asks what to do")
 	var box: Node = get_first_node_in_group("dialogue_box")
 	check(box.is_open() and not victim.dead, "...and does nothing until you choose")
-	box.choose(1)
+	var kill: int = box._choices.map(func(c: Dictionary) -> String: return c.text).find("Kill them.")
+	box.choose(kill)
 	await wait(5)
-	check(victim.dead and not box.is_open(), "\"Kill them\" kills them")
+	check(kill >= 0 and victim.dead and not box.is_open(), "\"Kill them\" kills them")
 	check(player.reputation == rep and not mira.memory.has("saw_me_kill"), "nobody saw: nobody knows it was you")
+	check(errands.prompt(player).contains("dead"), "\"%s\"" % errands.prompt(player))
 	player.global_position = spot + Vector3(30, 0.2, 0)
 	world.clock.minutes += 3.0 * 1440.0
 	await wait(150)
-	check(victim.dead and not victim.gone and victim.visible, "days later the body is still there: nobody found it")
+	check(victim.dead and not victim.gone and victim.visible, "days later the body is still there: you are about, and nobody found it")
 	saves.save_game(saves.slot_dir + "dead.json")
-	# 3. Somebody finds it, comes, and carries it off
+	# 2. Somebody finds it, comes, lifts it and buries it
 	mira.global_position = spot + Vector3(-8, 0.3, 0)
 	mira.set("_home", mira.global_position)
 	mira.set("_routine", [])
@@ -58,22 +48,24 @@ func run() -> void:
 		await physics_frame
 		if box.is_open():
 			box.close()
-		if mira.fetching == victim and mira.get("_holding"):
+		if mira.fetching == victim and mira.get("_holding") and mira.get("_dig_left") <= 0.0:
 			carried = true
 			high = victim.global_position.y - mira.global_position.y
 		if victim.gone:
 			break
-	check(carried and absf(high - 1.1) < 0.2, "who sees it walks up and lifts it (%.2f m up)" % high)
-	check(victim.gone and not victim.visible and mira.fetching == null, "...and takes it away")
-	check(victim.global_position.distance_to(spot) > 10.0, "away from where it lay (%.0f m)" % victim.global_position.distance_to(spot))
+	check(victim.gone and not victim.visible and mira.fetching == null, "who sees it walks up and buries it")
+	check(bodies.graves.size() == 1 and bodies.graves[0].name == victim.real_name, "in a grave with their name (%s)" % str(bodies.graves))
+	await wait(70)
+	var stone: Array = get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return n.get_meta("kind", "") == "grave")
+	check(stone.size() == 1 and bodies.reads(stone[0]).contains(victim.real_name), "it stands there: \"%s\"" % (bodies.reads(stone[0]) if not stone.is_empty() else ""))
 	saves.save_game(saves.slot_dir + "gone.json")
 	saves.load_game(saves.slot_dir + "dead.json")
 	await wait(2)
-	check(victim.dead and not victim.gone and victim.visible, "an older save has the body back where it was")
+	check(victim.dead and not victim.gone and victim.visible and bodies.graves.is_empty(), "an older save has the body back where it was")
 	saves.load_game(saves.slot_dir + "gone.json")
 	await wait(2)
-	check(victim.dead and victim.gone and not victim.visible, "a reload doesn't bring the dead back")
-	# 4. One of the crowd, killed in front of a witness
+	check(victim.dead and victim.gone and not victim.visible and bodies.graves.size() == 1, "a reload doesn't bring the dead back, and keeps the grave")
+	# 3. One of the crowd, killed in front of a witness
 	gen.population.Finish()
 	var row := 0
 	while gen.population.Person(row).island == "" or gen._bg.has(row):
@@ -84,16 +76,65 @@ func run() -> void:
 	var other: Node = gen._spawn(row, spot + Vector3(0, 0.3, 0))
 	await wait(5)
 	var heads: int = gen.population.CountOn(isle)
+	var folk: int = gen._regions_by_name()[isle].population
 	player.global_position = spot + Vector3(1.2, 0.2, 0)
-	other.take_hit(100000, spot + Vector3.RIGHT, 0.0)
+	mira.set_physics_process(true)
 	await wait(2)
 	mira.look_at(Vector3(player.global_position.x, mira.global_position.y, player.global_position.z))  # (eyes are in front: ADR-012)
 	other.kill()
 	check(mira.memory.has("saw_me_kill"), "who sees you do it remembers")
-	other.take_away()
+	bodies.bury(other, spot)
 	await wait(2)
-	check(gen.population.CountOn(isle) == heads - 1 and not gen._bg.has(row), "one of the crowd is gone from the island (%d -> %d)" % [heads, gen.population.CountOn(isle)])
+	check(gen.population.CountOn(isle) == heads - 1 and not gen._bg.has(row) and int(gen._regions_by_name()[isle].population) == folk - 1, "one of the crowd is gone from the island, once (%d -> %d, %d -> %d)" % [heads, gen.population.CountOn(isle), folk, int(gen._regions_by_name()[isle].population)])
 	saves.save_game(saves.slot_dir + "crowd.json")
 	saves.load_game(saves.slot_dir + "crowd.json")
 	gen.population.Finish()
 	check(gen.population.Person(row).island == "", "...and stays gone after a reload")
+	# 4. In a town: from the street to the graves outside it, on somebody's shoulder
+	await _town(gen, bodies, box)
+
+
+func _town(gen: Node, bodies: Node, box: Node) -> void:
+	var isl: Dictionary = {}
+	for i: Dictionary in gen.world.islands:
+		if not i.get("towns", []).is_empty() and (isl.is_empty() or float(i.towns[0].radius) < float(isl.towns[0].radius)):
+			isl = i
+	var town: Dictionary = isl.towns[0]
+	var mid := Vector3(town.pos[0], float(town.height) + 0.6, town.pos[1])
+	player.global_position = mid
+	player.set_physics_process(false)
+	gen.terrain.stream_around(Vector2(mid.x, mid.z), 999)
+	gen.stream_props(mid, 100000)
+	await wait(5)
+	var graves: Vector3 = bodies.yard(mid)
+	check(graves != mid and gen.town_at(graves).is_empty() and gen.terrain.terrain.height(graves.x, graves.z) > 0.8, "the graves of %s lie outside it, on dry ground (%.0f m from the square)" % [town.get("name", "?"), graves.distance_to(mid)])
+	var way := Vector3(graves.x - mid.x, 0, graves.z - mid.z).normalized()
+	var two: Array = gen._people.filter(func(n: Node3D) -> bool: return n.island == isl.name and int(n.get_meta("row", -1)) < 0 and not n.role in ["trader", "soldier"]).slice(0, 2)
+	if two.size() < 2:
+		check(false, "two people to be had there")
+		return
+	var from := Vector3(graves.x, 0, graves.z) - way * 40.0
+	for k in 2:
+		var at := from + way.cross(Vector3.UP) * 4.0 * k
+		at.y = gen.terrain.terrain.height(at.x, at.z) + 0.3
+		two[k].set_physics_process(true)
+		two[k].global_position = at
+		two[k]._home = at
+		two[k]._routine = []
+	player.global_position = two[0].global_position + Vector3(0, 6, 0) - way * 15.0
+	await wait(5)
+	var kept: int = bodies.graves.size()
+	two[0].kill("pirates")
+	two[1].fetch(two[0])
+	var on_shoulder := 0.0
+	for i in 60 * 150:
+		await physics_frame
+		if box.is_open():
+			box.close()
+		if two[1].get("_holding") and two[1].get("_dig_left") <= 0.0:
+			on_shoulder = maxf(on_shoulder, two[0].global_position.distance_to(from))
+		if two[0].gone:
+			break
+	check(two[0].gone and bodies.graves.size() == kept + 1 and Vector2(bodies.graves[-1].x - graves.x, bodies.graves[-1].z - graves.z).length() < 1.0, "carried all the way (%.0f m) and buried among the others" % on_shoulder)
+	check(on_shoulder > 25.0, "on somebody's own feet, not out of thin air")
+	player.set_physics_process(true)

@@ -76,11 +76,11 @@ func run() -> void:
 	check(player.global_position.distance_to(h.global_position) < 0.5, "and you stay in")
 	_put(n, h.global_position + (spot - h.global_position).normalized() * 1.6, n.rotation.y)
 	_calm()
-	check(s.takedown() and n.knocked_out and not n.visible and n.has_meta("stowed"), "whoever stands by it is pulled in, and lies hidden")
+	check(s.takedown() and n.bound and not n.visible and n.has_meta("stowed"), "whoever stands by it is pulled in, and lies hidden")
 	T.come_out()
 	check(player._model.visible and T.inside == null and player.global_position.distance_to(h.global_position) > 1.3, "out again")
-	n._get_up(spot)
-	check(n.visible and not n.has_meta("stowed"), "they come to and climb out")
+	revive(n, spot)
+	check(n.visible and not n.has_meta("stowed"), "loose, they climb out")
 
 	# --- a stone and a whistle
 	_calm()
@@ -114,9 +114,9 @@ func run() -> void:
 	check(T.below() == n, "somebody under you")
 	check(s.takedown() and T.leaping == n, "you leap")
 	await wait(75)
-	check(n.knocked_out, "and land on them")
+	check(n.bound and n.health.current < n.health.maximum, "and land on them, with all your weight")
 	check(player.global_position.distance_to(spot) < 3.0, "(%.1f m off)" % player.global_position.distance_to(spot))
-	n._get_up(spot)
+	revive(n, spot)
 
 	# --- a blade
 	_calm()

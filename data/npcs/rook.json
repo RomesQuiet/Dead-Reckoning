@@ -4,6 +4,7 @@
 	"model": "res://assets/models/quaternius/outfits/Male_Ranger.gltf",
 	"coins": 4000,
 	"wage": 250,
+	"yields": 0.3,
 	"grab_chance": 0.2,
 	"knockdown_chance": 0.3,
 	"barks": {

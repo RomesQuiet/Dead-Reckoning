@@ -1086,8 +1086,13 @@ func buried(npc: Node) -> void:
 	var row: int = npc.get_meta("row", -1)
 	if _bg.get(row) == npc:
 		_despawn(row)
-	elif not npc in _people and (npc.has_meta("purse_of") or npc.has_meta("deckhand") or npc.has_meta("crew_counted") or str(npc.name).begins_with("Marine_") or str(npc.name).begins_with("Shore_") or str(npc.name).begins_with("Deckhand")):
-		npc.queue_free()  # (nobody's neighbour: a landing party, a squad, a hired hand. People with a name of their own keep their node, unseen)
+	elif stands_in(npc):
+		npc.queue_free()  # (People with a name of their own keep their node, unseen)
+
+
+## A body that stands for a crew or a unit: a landing party, a squad, a hired hand. Nobody's neighbour, and never saved as a person.
+func stands_in(npc: Node) -> bool:
+	return not npc in _people and (npc.has_meta("purse_of") or npc.has_meta("deckhand") or npc.has_meta("crew_counted") or str(npc.name).begins_with("Marine_") or str(npc.name).begins_with("Shore_") or str(npc.name).begins_with("Deckhand"))
 
 
 const Heirs := preload("res://src/view/heirs.gd")
@@ -1532,7 +1537,20 @@ func struck(body: Node, damage: float, by_player: bool) -> void:
 	var rid: String = world.islands[i].get("id", "gen_%d" % i)
 	var dead := 0
 	if not nm.begins_with("Marine") and ledger.has(rid):
+		var real := 0  # (whoever really was in it: they lie under the beams, and are counted when they are buried)
+		for n: Node3D in get_tree().get_nodes_in_group("npc"):
+			if n.dead or n.aboard or n.global_position.distance_squared_to(body.global_position) > 400.0 or Errands.house_at(n.global_position) != body:
+				continue
+			if randf() < 0.6:
+				n.kill("player" if by_player else "cannon")
+				real += 1
+			else:
+				n.take_hit(int(n.health.maximum * 0.5), body.global_position, 2.0, "player" if by_player else "cannon", true)
+				real += int(n.dead)
 		dead = order.HouseRuined(i, ledger[rid])
+		if real > 0:
+			Books.people(ledger[rid], int(ledger[rid].population) + mini(real, dead))
+			dead = maxi(dead, real)
 		ledger[rid].news.append({"minutes": World.clock.minutes, "kind": "battle", "text": "Cannon brought down a house on %s; %d were killed in it." % [world.islands[i].name, dead] if dead > 0 else "Cannon brought down a house on %s." % world.islands[i].name})
 	var at: Vector3 = body.global_position
 	for k in 5:

@@ -1035,10 +1035,27 @@ func _animate(delta: float) -> void:
 		if not _grounded and _fall > 11.0 and speed < 1.5:  # (a jump's landing is in the knees: Motion.cs Weight; this is a real drop)
 			_rig.once("Jump_Land", 0.7)
 		_rig.loop("Crouch_Idle" if stealth.crouched and speed < 0.25 else "Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
+	if not _grounded and is_on_floor() and _fall > 12.0 and _boat == null:
+		_landed(_fall)
 	_grounded = is_on_floor() or swimming
 	_leapt = _leapt and not (_grounded and velocity.y <= 0.0)
 	_air = 0.0 if _grounded else _air + delta
 	_fall = 0.0 if _grounded else maxf(-velocity.y, 0.0)
+
+## A real drop hurts, and a great one kills (law 11, 12: as it does everybody else, mortal.gd). Rolling out of it takes half.
+func _landed(speed: float) -> void:
+	var g := 9.8 * gravity_scale * FALL_PULL
+	var metres := minf(speed * speed / (2.0 * g), 0.5 * g * _air * _air + 1.0)
+	var harm: float = preload("res://src/sim/mercy.gd").fall(metres, evade.kind == "roll")
+	if harm <= 0.0 or god or SaveGame.dying or metres > 60.0:
+		return
+	health.current = maxi(health.current - maxi(int(ceil(harm * health.maximum)), 1), 0)
+	_shake_left = 0.3
+	get_tree().call_group("hud", "flash", Color(0.8, 0.05, 0.05, 0.35))
+	if health.current == 0:
+		SaveGame.say(tr("You fell to your death."))
+		_die()
+
 
 ## Turn the visible model toward a direction (model faces -Z). weight 1.0 = snap.
 func _face(direction: Vector3, weight: float) -> void:

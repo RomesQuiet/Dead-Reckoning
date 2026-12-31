@@ -83,7 +83,7 @@ func run() -> void:
 	purse -= dug.bodies.reduce(func(a: float, n: Node) -> float: return a + n.coins, 0.0)  # (what the four have on them is lent out of it too)
 	check(hid > 0 and absf(purse - hid - float(gen.order.CrewInfo(int(crew.id)).coins)) < 2.0, "what they bury (%d) is out of their own purse" % hid)
 	for b: Node3D in dug.bodies:
-		b.knocked_out = true
+		b.give_up(null)
 	var mine: int = player.coins
 	raids.take(dug.chest)
 	check(player.coins == mine + hid, "and that is what you dig up")

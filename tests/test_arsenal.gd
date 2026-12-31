@@ -67,7 +67,7 @@ func run() -> void:
 	# thrown: a knife and a grenade
 	for id: String in ["throwing_knife", "grenade"]:
 		foe = _foe(player.global_position + Vector3(0, 0, -7))
-		foe._get_up(foe.global_position)
+		revive(foe, foe.global_position)
 		foe.set_physics_process(false)
 		foe.health.heal_full()
 		player.select_weapon(id)
@@ -89,7 +89,7 @@ func run() -> void:
 	check(Arsenal.make_for(5, "k1").length() + Arsenal.make_for(5, "k2").length() + Arsenal.make_for(5, "k3").length() > 0, "and better steel")
 	# ...and use them: each one begins with a warning, and does what it says
 	foe = _foe(player.global_position + Vector3(0, 0, -2.0))
-	foe._get_up(foe.global_position)
+	revive(foe, foe.global_position)
 	foe.set_physics_process(false)
 	foe.global_position = player.global_position + Vector3(0, 0.05, -2.0)
 	foe.weapon = "sabre"

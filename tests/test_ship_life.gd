@@ -58,10 +58,11 @@ func run() -> void:
 	check(naval.board_by_force(player, ship), "over the rail")
 	await wait(10)
 	check(not naval.fight.is_empty() and naval.fight.crew.size() >= 2 and naval.fight.crew.all(func(n: Node) -> bool: return n.real_name in names or n.is_in_group("npc")), "her people defend her (%d)" % naval.fight.get("crew", []).size())
+	var struck: Array = naval.fight.crew.duplicate()
 	for n: Node in naval.fight.crew:
-		n.knocked_out = true
+		n.kill("player")
 	await wait(30)
-	check(naval.fight.is_empty(), "beaten, the fight is over")
+	check(naval.fight.is_empty() and struck.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.dead), "all of them dead, the fight is over")
 
 	var prey := _trader(gen, sea + Vector3(0, 0, 60))
 	var pirates := _trader(gen, sea + Vector3(25, 0, 60))
@@ -75,7 +76,7 @@ func run() -> void:
 	check(not life.raid.is_empty() and life.raid.raiders.size() >= 2 and life.raid.defenders.size() >= 2, "pirates board a trader: two crews on one deck")
 	check(life.raid.raiders.any(func(n: Node) -> bool: return is_instance_valid(n.foe) and n.foe in life.raid.defenders), "and they go for each other")
 	for n: Variant in life.raid.get("defenders", []).filter(func(x: Variant) -> bool: return is_instance_valid(x)):
-		n.knocked_out = true
+		n.kill("pirates")
 	await wait(60)
 	check(life.raid.is_empty() and not is_instance_valid(prey), "the pirates win: she is theirs")
 	var taken: Array = main.get_tree().get_nodes_in_group("boat").filter(func(b: Node) -> bool: return b.prize and b.captor == pirates)
@@ -92,10 +93,16 @@ func run() -> void:
 	await wait(40)
 	check(not naval.fight.is_empty() and player._boat == null and player.global_position.distance_to(boat.global_position) < 8.0, "you fight them on your own deck")
 	check(naval.fight.crew.all(func(n: Node) -> bool: return n.global_position.distance_to(boat.global_position) < 10.0 and n.global_position.y > -0.5), "and they are on it, not in the sea")
+	var one: Node3D = naval.fight.crew[0]
+	one.kill("player")
 	for n: Node in naval.fight.crew:
-		n.knocked_out = true
+		n.give_up(player)
 	await wait(30)
 	check(naval.fight.is_empty() and player._boat != null, "beaten off, you're back at your boat")
+	check(one.dead and one.global_position.distance_to(boat.global_position) < 12.0 and boat.souls.any(func(r: Array) -> bool: return r[0] == one), "the dead one lies on your deck, and goes where you go")
+	root.get_node("Errands").bodies.over_the_side(one, boat, player)
+	await wait(120)
+	check(not boat.souls.any(func(r: Array) -> bool: return is_same(r[0], one)) and (not is_instance_valid(one) or one.global_position.y < 0.5), "you give them to the sea")
 
 	# up a ship's side from the water
 	player._toggle_boat()

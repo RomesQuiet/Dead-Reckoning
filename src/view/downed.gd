@@ -134,7 +134,7 @@ static func rob(p: Node3D, npc: Node3D) -> void:
 static func _wrong(p: Node3D, npc: Node3D, coins: int) -> void:
 	p.stealth.hands_left = 1.5
 	p.stealth.wrong = "hands"
-	if npc.role == "pirate" or npc.has_meta("deckhand") or coins <= 0 or not Naval.fight.is_empty():
+	if npc.role == "pirate" or npc.has_meta("deckhand") or coins <= 0 or not p.get_node("/root/Naval").fight.is_empty():
 		return
 	var seen: Array = p.stealth.watchers().filter(func(n: Node3D) -> bool: return n != npc)
 	for n: Node3D in seen:

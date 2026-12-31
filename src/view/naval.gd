@@ -542,7 +542,7 @@ func _deckhand(k: int, at: Vector3) -> Dictionary:
 	var t: Dictionary = _config.start.brute
 	var stats: Dictionary = _config.person.duplicate(true)
 	for key: String in t:
-		if not key in ["node", "id", "traits", "coins", "barks"]:
+		if not key in ["node", "id", "traits", "coins", "barks", "yields"]:
 			stats[key] = t[key]
 	stats.erase("dialogue")
 	stats.merge({"id": "deckhand_%d" % k, "name": "Sailor", "hidden_name": true, "island": "", "role": "sailor",

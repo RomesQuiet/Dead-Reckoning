@@ -82,9 +82,9 @@ func run() -> void:
 		player.global_position = sea_spot
 		Waves.locked_state = 0.0
 		npc.global_position = sea_spot + Vector3(3, 0, 0)
-		npc.knocked_out = true
+		npc.kill("sea")
 		await wait(150)
 		var s: float = player.water_surface(npc.global_position)
-		check(npc.swimming and npc.global_position.y > s - 0.7, "someone out cold floats at the top (%.2f m under), not at the bottom" % (s - npc.global_position.y))
+		check(npc.dead and npc.global_position.y > s - 0.7, "a body floats at the top (%.2f m under), not at the bottom" % (s - npc.global_position.y))
 	Waves.locked_state = -1.0
 	world.wind_locked = false

@@ -115,7 +115,7 @@ func run() -> void:
 		S.look(node)
 	check(s.scene.id == "free_witness" and not box.is_open(), "nobody lets you cut ropes while they are at you")
 	for n: Node3D in guards:
-		n._knock_out()
+		n.give_up(player)
 	player.global_position = who.global_position + Vector3(1.2, 0.2, 0)
 	await ticks(1.0)
 	S.look(S._clues[s.key])

@@ -20,7 +20,6 @@ func run() -> void:
 	var before: int = gen.order.CrewMembers(int(crew.id))
 	var hand: Node3D = main.get_tree().get_nodes_in_group("npc")[0]
 	hand.set_meta("pirate_of", int(crew.id))
-	hand.knocked_out = true
 	hand.kill("pirates")
 	check(gen.order.CrewMembers(int(crew.id)) == before - 1, "the crew is one short (%d -> %d)" % [before, before - 1])
 	var happened: Array = []

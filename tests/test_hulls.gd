@@ -63,7 +63,7 @@ func run() -> void:
 	await wait(20)
 	check(naval.fight.is_empty() and is_instance_valid(s), "you left the fight, she sails on")
 	check(crew.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.visible) and life.aboard(s).size() == crew.size(), "her %d people are still aboard" % crew.size())
-	check(crew[0].knocked_out, "whoever you knocked down still lies there")
+	check(crew[0].dead, "whoever you killed still lies there")
 	# she gives up; you take her helm; then your old boat is in the way
 	for n: Node3D in crew:
 		if not n.knocked_out:

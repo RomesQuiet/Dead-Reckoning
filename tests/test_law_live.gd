@@ -56,11 +56,19 @@ func run() -> void:
 	_count("a landing party of %s" % e.name)
 	var man: Node3D = party.bodies[0]
 	man.global_position = player.global_position + Vector3(1.2, 0.2, 0)
-	man._last_attacker = "player"
 	var had: int = player.coins
-	man._knock_out()
-	check(player.coins > had, "you go through a pirate's pockets (%d coins)" % (player.coins - had))
-	_count("a pirate robbed")
+	var members: int = gen.order.CrewMembers(int(e.id))
+	man.kill("player")
+	check(player.coins == had and gen.order.CrewMembers(int(e.id)) == members - 1, "you kill a pirate: his crew has one fewer (%d), and his coins are still on him" % (members - 1))
+	_count("a pirate dead")
+	var Downed: GDScript = load("res://src/view/downed.gd")
+	Downed.search(player, man)
+	check(player.coins > had, "you go through his pockets (%d coins)" % (player.coins - had))
+	_count("a pirate searched")
+	root.get_node("Errands").bodies.bury(man, man.global_position)
+	await wait(3)
+	check(not is_instance_valid(man), "buried, he is gone from the world")
+	_count("a pirate buried")
 	var dig: Dictionary = raids.spawn("law_2", e, "dig", spot + Vector2(10, 0))
 	_count("a chest being buried")
 	for n: Variant in dig.bodies:

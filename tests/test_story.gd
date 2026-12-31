@@ -164,6 +164,8 @@ func run() -> void:
 	check(lengths[lengths.size() / 2] >= 9 and lengths[0] >= 5, "they are long (median %d scenes)" % lengths[lengths.size() / 2])
 	check(share / made > 0.5, "more than half of what you do is not talk (%.0f%%)" % (100.0 * share / made))
 	check(one_mark == 0, "the clues always leave one name")
+	var silent: Array = Story.book().scenes.keys().filter(func(k: String) -> bool: return Story.book().scenes[k].do == "fight" and not Story.book().scenes[k].has("killed"))
+	check(silent.is_empty(), "every fight has words for when they die of it (law 11) %s" % str(silent))
 	check(routes.size() > made * 8 / 10, "hardly two run the same way (%d ways in %d stories)" % [routes.size(), made])
 	var never: Array = Story.book().scenes.keys().filter(func(i: String) -> bool: return not used.has(i) and i != "runaway")
 	check(never.is_empty(), "every scene is used (%s never)" % str(never))

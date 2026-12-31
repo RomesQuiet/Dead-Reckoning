@@ -68,7 +68,7 @@ func run() -> void:
 	check(over and far > 5.0, "they come across from %.0f m off and then fight on your deck" % far)
 	if not naval.fight.is_empty():
 		for n: Node in naval.fight.crew:
-			n.knocked_out = true
+			n.give_up(player)
 		await wait(90)
 	Transit.animate = true
 	var doomed := Node3D.new()

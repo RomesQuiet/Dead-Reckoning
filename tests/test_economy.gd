@@ -72,11 +72,11 @@ func run() -> void:
 	var y: Node = gen._people.filter(func(n: Node) -> bool: return n.id == x.family[0])[0]
 	check(x.memory.opinion_of(y.id) >= 40.0, "family members love each other (opinion %+d), so they lend each other money" % int(x.memory.opinion_of(y.id)))
 	y.global_position = x.global_position + Vector3(500, 0, 0)  # far apart: y can't see it
-	x.take_hit(9999, x.global_position, 0.0, "player")
+	x.give_up(player)
 	await wait(5)
-	check(x.memory.has_about("beat_me_up", "player"), "the one you beat up knows it was you")
+	check(x.memory.has_about("beat_me_up", "player"), "the one who gave in to you knows it was you")
 	check(not y.memory.has_about("hurt_my_family", "player"), "their family doesn't know yet: nobody has told them")
-	x._get_up(x._home)
+	revive(x, x._home)
 	for n: Node in [x, y]:
 		n.doing = "eat"
 		n.ate_day = -1

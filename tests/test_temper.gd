@@ -51,13 +51,13 @@ func run() -> void:
 		n.doing = "stroll"
 	await wait(10)
 	Happenings.forget()
-	var said := Happenings.tell("down", player.global_position + Vector3(0, 0, 1), "Bram Hale", true)
+	var said := Happenings.tell("gave_in", player.global_position + Vector3(0, 0, 1), "Bram Hale", true)
 	check(said >= 2, "%d of them have something to say" % said)
 	var heard := {}
 	for f in 240:
 		await wait(1)
 		for k in 5:
-			if near[k]._bubble_left > 0.0 and near[k]._bubble.text in Talk.lines().ev_down.map(func(l: Variant) -> String: return l.t if l is Dictionary else l):
+			if near[k]._bubble_left > 0.0 and near[k]._bubble.text in Talk.lines().ev_gave_in.map(func(l: Variant) -> String: return l.t if l is Dictionary else l):
 				heard[tempers[k]] = near[k]._bubble.text
 	check(heard.size() >= 2, "said: %s" % str(heard))
 	check(heard.keys().all(func(t: String) -> bool: return Temper.word(t) in near[tempers.find(t)].known), "and now you can tell what they are like")
