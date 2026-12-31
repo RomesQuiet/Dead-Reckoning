@@ -78,8 +78,6 @@ func _ready() -> void:
 			_fade.tween_property(self, "modulate:a", 1.0, 0.16))
 	resized.connect(queue_redraw)
 	var look: StyleBox = preload("res://src/view/ui_theme.gd").slim(0.95, Vector2(38, 28))
-	look.fill = Color("#2c0f13")
-	look.silk = 0.12
 	add_theme_stylebox_override("panel", look)
 	_build()
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
@@ -290,7 +288,7 @@ func _hush() -> void:
 	_speaker = null
 
 
-## Who you talk to, on a small gilded plate over the top edge.
+## Who you talk to, on a small plate over the top edge.
 func _draw() -> void:
 	var Ui := preload("res://src/view/ui_theme.gd")
 	var who: String = (_npc.display_name if _npc != null else (_title if _title != "" else tr("Talk")))
@@ -298,7 +296,7 @@ func _draw() -> void:
 	var w := maxf(font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 130.0, 260.0)
 	var tab := Rect2((size.x - w) / 2.0, -30.0, w, 46.0)
 	if _name_plate == null:
-		_name_plate = Ui.plate(Color("#3a1216"))
+		_name_plate = Ui.Gilt.make({"fill": Color(Ui.LEATHER, 0.95), "fade": 0.95, "line": Color(Ui.BRASS_LIGHT, 0.5), "frame": false}, 0.0)
 	draw_style_box(_name_plate, tab)
 	draw_string(font, Vector2(tab.position.x, tab.position.y + 31.0), who, HORIZONTAL_ALIGNMENT_CENTER, w, 23, Ui.BRASS_LIGHT)
 

@@ -1,6 +1,6 @@
 extends Control
-## The HUD the developer sketched (2026-12-04), drawn in code: minimalist baroque pirate = leather strips, brass edges, scroll ends.
-##   top left   level circle + health bar (glows when low) + thin XP bar, settings hint, mission tracker under it
+## The HUD the developer sketched (2026-12-04; quieter since 2026-12-31): soft shadows, thin gold lines, no carving.
+##   top left   level in a ring that fills with experience, health bar (glows when low); the ONE quest you follow under it
 ##   top centre where you are + day / year / hour
 ##   top right  flag circle (faction / marine post), coins, bounty, danger of what you can see
 ##   centre     aim dot; floating markers for mission points and things you can use
@@ -162,7 +162,7 @@ func _look_at(player: Node) -> Array:
 			var low: bool = hp > 0 and float(hp) / maxf(float(player.health.maximum), 1.0) < 0.3
 			var guards: bool = player.guard < 99.0 or player.stunned_left > 0.0 or player.blocking
 			return [player.xp, player.points, hp, player.health.maximum, main._trail, main._t if low else 0.0, player.guard if guards else -1.0,
-				player.stunned_left > 0.0, key("pause"), key("map"), key("inventory")]
+				player.stunned_left > 0.0, key("game_menu")]
 		"banner":
 			if _slow <= 0:
 				_spot = _place(player)
@@ -178,7 +178,7 @@ func _look_at(player: Node) -> Array:
 			return [player.coins, _bounty, _ranks, _under_flag, main._danger]
 		"mission":
 			_ask_mission()
-			return [_head, _raw, _share]
+			return [_head, _raw, _share, _other]
 	if paused:
 		return [false]
 	match part:
@@ -296,33 +296,19 @@ func _shade_x(x0: float, x1: float, y0: float, y1: float, left: Color, right: Co
 	draw_primitive(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([left, right, right, left]), PackedVector2Array())
 
 
-static var _bar_frame: StyleBox
-
-
-## `carved` = in the gilded frame with leaves at its ends (health, stamina); else a plain trough with a hairline.
-func _bar(r: Rect2, frac: float, fill: Color, carved: bool = false, stripes: bool = false) -> void:
-	draw_rect(r, Color(LEATHER, 0.88))
-	draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(r.size.x - 4.0, (r.size.y - 4.0) * 0.45)), Color(0, 0, 0, 0.35))  # the trough is sunk
-	var f := Rect2(r.position + Vector2(2, 2), Vector2((r.size.x - 4.0) * clampf(frac, 0.0, 1.0), r.size.y - 4.0))
-	if f.size.x >= 1.0:  # rounded like a filled tube: light above, dark below (two quads, no textures)
-		var mid := f.position.y + f.size.y * 0.4
-		_shade(f.position.x, f.end.x, f.position.y, mid, fill.lightened(0.3), fill)
-		_shade(f.position.x, f.end.x, mid, f.end.y, fill, fill.darkened(0.45))
-		if f.size.y > 6.0:
-			draw_line(f.position + Vector2(0, 2), Vector2(f.end.x, f.position.y + 2), Color(1, 1, 1, 0.28), 1.0)
-		draw_line(Vector2(f.end.x, f.position.y), f.end, Color(1, 0.95, 0.8, 0.55), 1.5)
-	if stripes:  # the stamina rope: slanted ticks across the fill
-		var x := f.position.x
-		while x + r.size.y - 4.0 < f.end.x:
-			draw_line(Vector2(x, f.end.y), Vector2(x + f.size.y, f.position.y), Color(0, 0, 0, 0.22), 1.0)
-			x += 9.0
-	if not carved:
-		draw_rect(r, Color(BRASS, 0.9), false, 1.0)
-		return
-	if _bar_frame == null:
-		_bar_frame = UiTheme.Gilt.make({"frame": "bar", "fill": Color(0, 0, 0, 0)}, 0.0)
-	var k := (r.size.y + 4.0) / 48.0  # the opening of the frame (48 of its 112 px high) fits the bar
-	_bar_frame.paint(get_canvas_item(), Rect2(r.position.x - 82.0 * k, r.get_center().y - 56.0 * k, r.size.x + 164.0 * k, 112.0 * k))
+## A thin bar: a pale trough that thins out, the fill brighter toward its end. `main_one` = with a stud at the end of the fill.
+func _bar(r: Rect2, frac: float, fill: Color, main_one: bool = false, stripes: bool = false) -> void:
+	_shade_x(r.position.x, r.end.x, r.position.y, r.end.y, Color(LEATHER, 0.75), Color(LEATHER, 0.45))
+	var f := Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y))
+	if f.size.x >= 1.0:
+		_shade_x(f.position.x, f.end.x, f.position.y, f.end.y, fill.darkened(0.35), fill)
+		if main_one and frac < 0.995:
+			draw_rect(Rect2(f.end.x - 1.5, f.position.y - 2.0, 3.0, f.size.y + 4.0), fill.lightened(0.55))
+	if stripes:  # stamina: a tick at every tenth
+		for k in range(1, 10):
+			var x := r.position.x + r.size.x * k / 10.0
+			draw_rect(Rect2(x, r.position.y, 1.0, r.size.y), Color(LEATHER, 0.7))
+	draw_rect(Rect2(r.position.x, r.end.y, r.size.x, 1.0), Color(GOLD, 0.35))
 
 
 ## A rectangle shaded from `top` to `bottom`.
@@ -330,12 +316,12 @@ func _shade(x0: float, x1: float, y0: float, y1: float, top: Color, bottom: Colo
 	draw_primitive(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([top, top, bottom, bottom]), PackedVector2Array())
 
 
-## A carved medallion with a dark field.
-func _disc(c: Vector2, r: float) -> void:
-	_dot(c, r * 1.02, Color(LEATHER, 0.9))
-	var t: Texture2D = UiTheme.Gilt.tex("medal")
-	var w := r * 400.0 / 118.0
-	draw_texture_rect(t, Rect2(c - Vector2(w / 2.0, w * 208.0 / 400.0), Vector2(w, w)), false)
+## A dark round field in a thin ring; `share` >= 0 = the ring fills that far.
+func _disc(c: Vector2, r: float, share := -1.0) -> void:
+	_dot(c, r, Color(LEATHER, 0.62))
+	draw_arc(c, r, 0.0, TAU, 48, Color(GOLD, 0.3 if share >= 0.0 else 0.55), 1.5, true)
+	if share > 0.0:
+		draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * clampf(share, 0.0, 1.0), 48, GOLD, 3.0, true)
 
 
 func _n(i: int) -> String:  # 12345 -> "12,345"
@@ -410,34 +396,30 @@ func _draw() -> void:
 
 
 func _top_left(player: Node) -> void:
-	var cc := Vector2(64, 66)
-	_veil(Rect2(0, 6, 470, 118), -1, 0.5)
-	_disc(cc, 33.0)
-	_ctext(_title(), cc + Vector2(0, 11), str(Progression.level_for(player.xp)), 32, GOLD)
+	var cc := Vector2(52, 54)
+	_veil(Rect2(0, 0, 430, 96), -1, 0.42)
+	var prog := Progression.progress(player.xp)
+	_disc(cc, 27.0, float(prog.x) / maxf(float(prog.y), 1.0))  # (the ring is your way to the next level)
+	_ctext(_title(), cc + Vector2(0, 9), str(Progression.level_for(player.xp)), 26, GOLD)
 	var maxhp := maxf(float(player.health.maximum), 1.0)
 	var frac := float(player.health.current) / maxhp
-	var hp := Rect2(158, 34, 270, 20)
+	var hp := Rect2(96, 42, 270, 9)
 	var low: bool = frac < 0.3 and player.health.current > 0
 	if low:  # shines when low
 		var pulse := 0.5 + 0.5 * sin(main._t * 6.0)
-		draw_rect(hp.grow(4.0), Color(1.0, 0.25, 0.2, 0.18 + 0.4 * pulse), false, 5.0)
-	draw_rect(Rect2(hp.position + Vector2(2, 2), Vector2((hp.size.x - 4.0) * main._trail, hp.size.y - 4.0)), Color(1.0, 0.85, 0.7, 0.55))
-	_bar(hp, frac, Color(1.0, 0.42, 0.32) if low else Color(0.70, 0.12, 0.12), true)
-	_ctext(_body(), Vector2(hp.get_center().x, hp.position.y + 16), "%d / %d" % [player.health.current, player.health.maximum], 16, Color.WHITE)
-	var prog := Progression.progress(player.xp)
-	_bar(Rect2(162, 72, 256, 5), float(prog.x) / maxf(float(prog.y), 1.0), Color("#d9b24a"))
+		draw_rect(hp.grow(3.0), Color(1.0, 0.25, 0.2, 0.18 + 0.4 * pulse), false, 3.0)
+	_bar(hp, main._trail, Color(1.0, 0.85, 0.7, 0.55))
+	_bar(hp, frac, Color(1.0, 0.42, 0.32) if low else Color(0.78, 0.22, 0.18), true)
+	_text(_body(), Vector2(96, 35), "%d / %d" % [player.health.current, player.health.maximum], 17, TEXT)
 	if player.guard < 99.0 or player.stunned_left > 0.0 or player.blocking:
-		_bar(Rect2(162, 82, 200, 6), player.guard / 100.0, Color(0.9, 0.5, 0.5) if player.stunned_left > 0.0 else Color(0.35, 0.5, 0.78))
-	var row := "%s  %s   ·   %s  %s   ·   %s  %s" % [key("pause"), tr("Menu"), key("map"), tr("Map"), key("inventory"), tr("Bag")]
-	_text(_body(), Vector2(162, 106), row, 16, DIM)
-	if player.points > 0:
-		_text(_body(), Vector2(24, 146), "+%d  %s" % [player.points, tr("points to spend (Menu > Character)")], 16, GOLD)
+		_bar(Rect2(96, 58, 200, 5), player.guard / 100.0, Color(0.9, 0.5, 0.5) if player.stunned_left > 0.0 else Color(0.45, 0.6, 0.85))
+	_text(_body(), Vector2(96, 82), "%s  %s" % [key("game_menu"), tr("Map, quests, bag")] + ("     +%d  %s" % [player.points, tr("points to spend")] if player.points > 0 else ""), 16, GOLD if player.points > 0 else DIM)
 
 
 ## Where you are and when, over the compass.
 func _banner(_player: Node) -> void:
 	var cx := size.x / 2.0
-	_ctext(_title(), Vector2(cx, 30), _spot.to_upper(), 24, GOLD, 600.0)
+	_ctext(_title(), Vector2(cx, 28), _spot.to_upper(), 20, GOLD, 600.0)
 	var day: int = World.clock.day()
 	var h: float = World.clock.hour()
 	_ctext(_body(), Vector2(cx, 51), "%s %d  ·  %s %d  ·  %02d:%02d" % [tr("Day"), (day - 1) % 365 + 1, tr("Year"), (day - 1) / 365 + 1, int(h), int(fmod(h, 1.0) * 60.0)], 17, TEXT)
@@ -492,7 +474,7 @@ func _bearing(player: Node3D, at: Vector3, look: float, cx: float, y: float, px:
 	UiTheme.diamond(self, Vector2(cx + off, y + 9.0), 6.0, color, LEATHER)
 
 
-## The one you have your eyes on: four gold leaves round them, closing in.
+## The one you have your eyes on: four gold strokes round them, closing in.
 func _lock_mark(player: Node3D) -> void:
 	if not is_instance_valid(player.get("lock")) or player.lock == null:
 		return
@@ -502,11 +484,10 @@ func _lock_mark(player: Node3D) -> void:
 		return
 	var p := cam.unproject_position(at)
 	var far := clampf(260.0 / maxf(cam.global_position.distance_to(at), 1.0), 26.0, 70.0) + sin(Time.get_ticks_msec() * 0.006) * 2.0
-	var t: Texture2D = UiTheme.Gilt.tex("pointer")
 	for k in 4:
-		draw_set_transform(p, PI / 4.0 + k * PI / 2.0 + PI, Vector2.ONE)
-		draw_texture_rect(t, Rect2(-far - 26.0, -8.0, 26.0, 16.0), false)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var a := PI / 4.0 + k * PI / 2.0
+		draw_arc(p, far, a - 0.24, a + 0.24, 8, Color(0, 0, 0, 0.5), 4.5, true)
+		draw_arc(p, far, a - 0.24, a + 0.24, 8, GOLD, 2.5, true)
 
 
 ## Where you are: the street you stand on, else an island you've been to, else the sea.
@@ -530,20 +511,21 @@ func _place(player: Node) -> String:
 
 
 func _top_right(player: Node) -> void:
-	var cc := Vector2(size.x - 64.0, 66.0)
-	_veil(Rect2(size.x - 380.0, 6, 380, 118), 1, 0.5)
-	_disc(cc, 33.0)
+	var cc := Vector2(size.x - 52.0, 54.0)
+	_veil(Rect2(size.x - 330.0, 0, 330, 96), 1, 0.42)
+	_disc(cc, 27.0)
 	_flag(cc)
-	var x := cc.x - 66.0  # right edge of the text column
-	var w := 240.0
-	_text(_body(), Vector2(x - w, 28), "%s %s" % [_n(player.coins), tr("coins")], 20, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var x := cc.x - 44.0  # right edge of the text column
+	var w := 260.0
+	_text(_title(), Vector2(x - w, 42), _n(player.coins), 23, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var y := 64.0
 	if _bounty > 0:
-		_text(_body(), Vector2(x - w, 50), "%s %s" % [tr("Bounty"), _n(_bounty)], 20, Color(1.0, 0.5, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, w)
+		_text(_body(), Vector2(x - w, y), "%s %s" % [tr("Bounty"), _n(_bounty)], 17, Color(1.0, 0.55, 0.45), HORIZONTAL_ALIGNMENT_RIGHT, w)
+		y += 20.0
 	if _ranks != "":
-		_text(_body(), Vector2(x - w, 70), _ranks, 16, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
-	var db := Rect2(x - 170.0, 84.0, 170.0, 5.0)  # danger: how aggressive what you can see is
-	_bar(db, main._danger, Color(0.35, 0.7, 0.35).lerp(Color(0.85, 0.15, 0.1), main._danger))
-	_text(_body(), Vector2(x - w, 108), tr("Danger"), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
+		_text(_body(), Vector2(x - w, y), _ranks, 16, DIM, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	if main._danger > 0.02:  # how many who mean you harm are in sight: only when somebody does
+		draw_arc(cc, 32.0, -PI / 2.0, -PI / 2.0 + TAU * main._danger, 40, Color(0.92, 0.3, 0.22), 3.0, true)
 
 
 ## The flag you sail under (yours, your crew's, your faction's), else a plain white pennant.
@@ -561,41 +543,39 @@ func _flag(cc: Vector2) -> void:
 	draw_polyline(pts, Color(GOLD, 0.8), 1.5)
 
 
-## The mission tracker, under the menu hint: what you were told to do (quests + favours + your job).
-var _guided := false
-var _tale := {}  ## the story you are in (stories.gd tracker): it stands above every small job
+## The ONE quest you follow (Errands.log, chosen in the menu): its name and the next step. Nothing followed = nothing here.
+var _since := 0.0  ## when it last changed: it lights up for a moment
 
 
 func _ask_mission() -> void:
 	if _slow > 0 and _share < 0.0:
 		return  # (four times a second; every time while a bar is filling)
-	var step: Dictionary = Errands.guide.now()  # the guided start: one thing at a time
-	var guided := not step.is_empty()
-	if _slow <= 0 or guided != _guided:
-		_guided = guided
-		_other = Errands.guide.other_work() if guided else (Quests.log_text() + Errands.log_text()).strip_edges()  # (a job you took meanwhile is not hidden by it)
-	if _slow <= 0 or _tale.is_empty() != Errands._player().stories.is_empty():
-		_tale = Errands.stories.tracker()
-	_raw = str(step.text) + _other if guided else (_tale.text + ("\n\n%s\n%s" % [tr("SMALL JOBS"), _other] if _other != "" else "") if not _tale.is_empty() else _other)
-	_head = str(step.title) if guided else (str(_tale.title) if not _tale.is_empty() else tr("Mission"))
-	_share = float(step.get("share", -1.0))
+	var q: Dictionary = Errands.log.tracked()
+	var before := _head + _raw
+	_head = str(q.get("title", ""))
+	_raw = str(q.get("goal", ""))
+	_other = str(q.get("left", ""))
+	_share = float(q.get("share", -1.0))
+	if _head + _raw != before:
+		_since = main._t
 
 
 func _mission() -> void:
-	if _raw == "":
-		return  # (the guide is over and you have no mission: the sea is yours)
+	if _head == "" and _raw == "":
+		return
 	var font := _body()
-	var width := 300.0
-	var body := _raw.replace("•", "◆")
-	var h: float = font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 17).y
-	var r := Rect2(14, 170, width + 24.0, h + 46.0)
-	_veil(Rect2(0, r.position.y, r.end.x + 110.0, r.size.y), -1, 0.62)
-	_text(_title(), Vector2(r.position.x + 12, r.position.y + 25), _head.to_upper(), 18, GOLD)
-	_shade_x(r.position.x + 12, r.end.x, r.position.y + 33, r.position.y + 34.5, Color(BRASS, 1.0), Color(BRASS, 0.0))
-	draw_multiline_string_outline(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, 4, Color(0, 0, 0, 0.8))
-	draw_multiline_string(font, r.position + Vector2(12, 55), body, HORIZONTAL_ALIGNMENT_LEFT, width, 17, -1, TEXT)
+	var width := 330.0
+	var h: float = font.get_multiline_string_size(_raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18).y
+	var r := Rect2(0, 118, width + 40.0, h + 44.0)
+	_veil(Rect2(0, r.position.y, r.end.x + 90.0, r.size.y), -1, 0.42)
+	draw_rect(Rect2(24, r.position.y + 8.0, 2.0, h + 34.0), GOLD)
+	_text(_title(), Vector2(38, r.position.y + 24), _head, 20, GOLD, HORIZONTAL_ALIGNMENT_LEFT, width)
+	draw_multiline_string_outline(font, Vector2(38, r.position.y + 47), _raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18, -1, 4, Color(0, 0, 0, 0.75))
+	draw_multiline_string(font, Vector2(38, r.position.y + 47), _raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18, -1, TEXT)
+	if _other != "":
+		_text(font, Vector2(38, r.position.y + 47 + h + 2.0), tr("%s left") % _other, 16, DIM)
 	if _share >= 0.0:  # how long you have kept it up
-		_bar(Rect2(r.position.x + 12, r.end.y + 2.0, width, 7), _share, GOLD)
+		_bar(Rect2(38, r.end.y + 6.0, width, 5), _share, GOLD)
 
 
 ## Floating marks in the world: where a mission points, and things you can use close by (bed, chest, sign...).
@@ -737,9 +717,10 @@ func _stamina(player: Node) -> void:
 	# Stamina (attacks cost it): a rope of slanted ticks.
 	var tired: bool = player.tired_left > 0.0
 	var frac: float = player.stamina / player.STAMINA_MAX
-	var sr := Rect2(cx - 170.0, by - 100.0, 340.0, 10.0)
+	var sr := Rect2(cx - 150.0, by - 96.0, 300.0, 5.0)
 	_bar(sr, frac, Color(0.95, 0.35, 0.25) if tired and int(main._t * 12.0) % 2 == 0 else Color("#c9943f"), true, true)
-	_text(_body(), Vector2(sr.position.x + 6.0, sr.position.y - 9.0), tr("Stamina") + (" (" + tr("worn out!") + ")" if player.stamina <= 0.0 else ""), 14, DIM)
+	if player.stamina <= 0.0:
+		_ctext(_body(), Vector2(cx, sr.position.y - 9.0), tr("worn out!"), 16, DIM)
 	# Breath: only under water.
 	if main.breath_visible:
 		var br := Rect2(cx - 110.0, by - 124.0, 220.0, 9.0)
@@ -754,9 +735,6 @@ func _fight_pips(player: Node, sr: Rect2) -> void:
 	var y := sr.position.y - 17.0
 	for i in player.fight.parry_max():
 		UiTheme.diamond(self, Vector2(sr.end.x - 8.0 - i * 18.0, y + 3.0), 7.0, Color("#7fc4ff") if i < player.fight.parries() else Color(LEATHER, 0.9), BRASS)
-
-
-static var _slot_frame: StyleBox
 
 
 ## The weapon slots, like Fortnite: number key, picture, name; the one in your hand is raised and gold.
@@ -777,14 +755,11 @@ func _hotbar(player: Node) -> void:
 		var on: bool = used and id == player.weapon
 		var r := Rect2(x + i * (w + 6.0), size.y - (80.0 if on else 72.0), w, 68.0 if on else 60.0)
 		if used:
-			if _slot_frame == null:
-				_slot_frame = UiTheme.Gilt.make({"frame": "slim", "scale": 0.24, "inset": 3.0, "shade": 0.5}, 0.0)
-			_slot_frame.fill = Color("#5e1c23") if on else Color(LEATHER, 0.86)
-			_slot_frame.light = Color(1.2, 1.15, 1.05) if on else Color(0.8, 0.78, 0.74)
-			_slot_frame.paint(get_canvas_item(), r)
+			var body := r.grow(-2.0)
+			_shade(body.position.x, body.end.x, body.position.y, body.end.y, Color(LEATHER, 0.35), Color(GOLD, 0.30) if on else Color(LEATHER, 0.72))
+			draw_rect(Rect2(body.position.x, body.end.y - (2.0 if on else 1.0), body.size.x, 2.0 if on else 1.0), GOLD if on else Color(GOLD, 0.35))
 		else:
-			draw_rect(r.grow(-3.0), Color(LEATHER, 0.34))
-			draw_rect(r.grow(-3.0), Color(BRASS, 0.3), false, 1.0)
+			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 3.0, r.size.x - 4.0, 1.0), Color(GOLD, 0.16))
 		_text(_body(), r.position + Vector2(8, 19), str(i + 1), 14, GOLD if used else Color(DIM, 0.5))
 		if not used:
 			continue
@@ -915,7 +890,7 @@ func _attack_list() -> void:
 	var rows := _rows
 	var right := size.x - 26.0
 	var y0 := size.y - 22.0 - rows.size() * 27.0
-	_veil(Rect2(right - 330.0, y0 - 10.0, 356.0, rows.size() * 27.0 + 32.0), 1, 0.55)
+	_veil(Rect2(right - 330.0, y0 - 10.0, 356.0, rows.size() * 27.0 + 32.0), 1, 0.4)
 	var font := _body()
 	var wide: Array[float] = []
 	for k: Array in _keys:
@@ -932,8 +907,8 @@ func _attack_list() -> void:
 			var at := kr.get_center() + Vector2(-150.0, 6.0)
 			match turn:
 				0:
-					draw_rect(kr, Color("#5e1c23") if _keys[i][1] else Color(LEATHER, 0.9))
-					draw_rect(kr, Color(BRASS, 0.4 if dim else 1.0), false, 1.0)
+					draw_rect(kr, Color(GOLD, 0.35) if _keys[i][1] else Color(LEATHER, 0.55))
+					draw_rect(kr, Color(GOLD, 0.2 if dim else 0.5), false, 1.0)
 				1:
 					_halo(font, at, word, 17, 0.5 if dim else GOLD.a, HORIZONTAL_ALIGNMENT_CENTER, 300.0)
 				2:
@@ -950,7 +925,7 @@ func _attack_list() -> void:
 const Sailing := preload("res://src/sim/sailing.gd")
 
 
-## At the helm: a carved wind rose. The needle is the wind (it blows along the needle), your bow is up; the arc on the right
+## At the helm: a wind rose. The needle is the wind (it blows along the needle), your bow is up; the arc on the right
 ## is your sail: the gold mark is where it is, the light field where it pulls best. Speed in the middle, her hull below.
 func _helm(boat: Node3D) -> void:
 	var c := Vector2(132.0, size.y - 190.0)

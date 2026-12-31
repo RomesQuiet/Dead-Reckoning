@@ -11,7 +11,7 @@ void fragment() {
 			c += textureLod(screen, SCREEN_UV + vec2(float(x), float(y)) * px, 3.0).rgb;
 		}
 	}
-	c = c / 9.0 * vec3(0.42, 0.33, 0.30);
+	c = c / 9.0 * vec3(0.36, 0.34, 0.32);
 	float edge = smoothstep(0.3, 0.75, distance(UV, vec2(0.5)));
-	COLOR = vec4(mix(c, vec3(0.028, 0.008, 0.006), edge * 0.85), 1.0);
+	COLOR = vec4(mix(c, vec3(0.016, 0.013, 0.010), edge * 0.85), 1.0);
 }

@@ -46,8 +46,9 @@ func run() -> void:
 	var pause: Node = root.get_node("Pause")
 	if true:
 		pause.open()
-		pause._page("character")
+		pause._page("skills")
 		var b: Button = pause._root.find_child("Raise_charisma", true, false)
 		b.pressed.emit()
+		pause._root.find_child("Learn", true, false).pressed.emit()
 		check(player.stats.charisma == 1 and player.points == 0, "the Character page spends a point (Charisma %d)" % player.stats.charisma)
 		pause.close()

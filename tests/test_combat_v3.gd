@@ -307,18 +307,19 @@ func run() -> void:
 	check(npc.power >= 3.2 and npc.power <= 6.0 and npc.weapon in ["cutlass", "sabre", "pistol"] and npc.parries_left() == 1, "a soldier: power %.1f, one parry, a %s" % [npc.power, npc.weapon])
 	npc.free()
 
-	# 14. The Combat page and the save
+	# 14. The skill tree and the save
 	pause.open()
-	pause._page("combat")
+	pause._page("skills")
 	await wait(2)
-	var perk: Button = pause._root.find_child("Perk_footwork", true, false)
-	check(perk != null and perk.disabled, "the Combat page lists the skills; no points left in fists")
-	check(pause._root.find_child("Move_blades_0", true, false) != null and pause._root.find_child("Twist_blades_0_heavy", true, false) != null, "and lets you put your techniques together")
+	pause._root.find_child("Perk_footwork", true, false).pressed.emit()
+	check(pause._root.find_child("Learn", true, false).disabled, "the tree shows a skill; no points left in fists")
+	pause._root.find_child("Move_lunge", true, false).pressed.emit()
+	check(pause._root.find_child("Key_blades_1", true, false) != null and pause._root.find_child("Twist_blades_0_heavy", true, false) != null, "and lets you put your techniques together")
 	player.fight.learn("fists", 30)
-	pause._page("combat")
+	pause._page("skills")
 	await wait(2)
-	perk = pause._root.find_child("Perk_footwork", true, false)
-	perk.pressed.emit()
+	pause._root.find_child("Perk_footwork", true, false).pressed.emit()
+	pause._root.find_child("Learn", true, false).pressed.emit()
 	await wait(2)
 	player.fight.set_technique("fists", 1, "", [])
 	player.fight.made.fists[1] = {"base": "second_wind", "twists": []}

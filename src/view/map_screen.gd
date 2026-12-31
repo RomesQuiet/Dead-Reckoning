@@ -1,9 +1,10 @@
 extends Control
-signal closed  ## the game menu's Map tab comes back to the menu when this fires
-## The chart and fast travel (rebuilt 2026-12-27). M / controller Back opens it (the world pauses and is not drawn
-## behind it). Parts: map/chart_world.gd (ground tiles, water, towns, in world metres), this file (marks, names,
-## input, travel), map/map_panel.gd (the side page: search, lists, the picked place) and map/chart_tools.gd (the
-## buttons on the chart, layers, legend). Camera: sim/map_view.gd (ADR-006). Places: sim/atlas.gd.
+signal closed
+## The chart: the Map page of the game menu (src/view/menu/pause_menu.gd; rebuilt 2026-12-27, one with the menu since
+## 2026-12-31: no side page). Parts: map/chart_world.gd (ground tiles, water, towns, in world metres), this file (input,
+## travel), map/chart_marks.gd (icons, names, the card under the pointer), map/map_search.gd (the search bar) and
+## map/chart_tools.gd (the line of keys). Camera: sim/map_view.gd (ADR-006). Places: sim/atlas.gd, Errands.known.
+## The right button HELD on a place you know travels there (HOLD seconds, a ring fills); a tap plants a flag.
 ## Only what reached the player is drawn: islands you have not set foot on are mist, and prices are those you saw.
 
 const Atlas := preload("res://src/sim/atlas.gd")
@@ -11,19 +12,22 @@ const Ledger := preload("res://src/sim/ledger.gd")
 const Market := preload("res://src/sim/market.gd")
 const MapView := preload("res://src/sim/map_view.gd")
 const ChartWorld := preload("res://src/view/map/chart_world.gd")
-const Panel_ := preload("res://src/view/map/map_panel.gd")
+const Search := preload("res://src/view/map/map_search.gd")
 const Tools := preload("res://src/view/map/chart_tools.gd")
 const Marks := preload("res://src/view/map/chart_marks.gd")
 const Sea := preload("res://src/view/map/chart_sea.gdshader")
 const UiTheme := preload("res://src/view/ui_theme.gd")
+const Sfx := preload("res://src/view/sfx.gd")
 const WHEEL_STEP := 0.8  ## one wheel notch = this much closer (or 1 / this farther)
 const ZOOM_RATE := 1.8  ## octaves per second with a key or the stick held
 const OPEN_MPP := 5.0  ## the chart opens on you at this zoom
-const PANEL_W := 480.0
-const EDGE := 16.0
+const TOP := 74.0  ## under the menu's row of pages (pause_menu.gd TOP)
+const HOLD := 1.5  ## seconds the right button is held on a place to travel there
+const TAP := 0.25  ## shorter than this is a tap: a flag
+const GO := 0.55  ## the chart rushes at the place before you are there
 const ENEMY_RANGE := 30.0
 const CRUISE := 14.0  ## m/s a ship makes at full speed (atlas.gd): sailing time = route cost / this
-const LAYER_LIST := [["sites", "Marine places"], ["towns", "Streets and houses"], ["quests", "Quests"], ["people", "People you met"],
+const LAYER_LIST := [["sites", "Landmarks"], ["shops", "Shops and trades"], ["towns", "Streets and houses"], ["quests", "Quests"], ["people", "People you met"],
 	["marks", "Your flags"], ["ships", "Ships in sight"], ["route", "Route"], ["relief", "Relief"], ["contours", "Height lines"],
 	["rulers", "Who rules"], ["names", "Names"], ["wind", "Wind"], ["grid", "Grid"]]
 
@@ -33,14 +37,20 @@ var view := MapView.new()  ## the chart's camera
 var _c: Control  ## the chart itself (clips what spills past its frame)
 var chart: Node2D  ## map/chart_world.gd
 var marks_layer: Control  ## map/chart_marks.gd: everything drawn in screen pixels
-var panel: PanelContainer
+var search: Control  ## map/map_search.gd
 var tools: Control
 var _sea_mat := ShaderMaterial.new()
-var panel_shown := true
+var held := {}  ## the place under the held right button (an entry of known.gd)
+var held_for := 0.0
+var going := {}  ## the place you are on your way to: the chart rushes at it
+var going_for := 0.0
+var shown := {}  ## what the search bar points at: it is ringed
+var _press := Vector2(-1, -1)  ## where the right button went down
+var _press_for := 0.0
+var _pressed := false
+var _known: Array = []  ## Errands.known.all(), asked when the chart opens and when it changes
 var _dragging := false
 var _moved := 0.0  ## how far the pointer went while held: a click if next to nothing
-var layers_open := false  ## the layers menu (L)
-var _layer_sel := 0
 var measuring := false
 var measure: PackedVector2Array = []  ## the ruler's points (world x/z)
 var _pad := false  ## steering with a gamepad: a crosshair in the middle picks
@@ -59,7 +69,6 @@ var _note := ""  ## why travel failed
 var _drawn := Vector3.ZERO  ## the camera last drawn (x, y = centre, z = m/px)
 var _again := 0.0
 var _dirty := true
-var _backdrop: StyleBox
 var _was_3d := false
 
 
@@ -92,9 +101,10 @@ func _ready() -> void:
 	tools = Tools.new()
 	tools.map = self
 	add_child(tools)
-	panel = Panel_.new()
-	panel.map = self
-	add_child(panel)
+	search = Search.new()
+	search.map = self
+	search.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(search)
 	add_to_group("map_screen")
 
 
@@ -170,6 +180,7 @@ func _process(delta: float) -> void:
 			if zoom != 0.0:
 				view.zoom_at(view.size / 2.0, pow(0.5, zoom * ZOOM_RATE * delta))
 		view.step(delta)
+		_holding(delta)
 		if _pad:
 			_pick_under(view.size / 2.0)
 		chart.step(known_islands(), view, options())
@@ -214,54 +225,49 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
-		if event.is_action_pressed("map") and not get_tree().paused:
-			open()
-			get_viewport().set_input_as_handled()
-		return
+	if not visible or not going.is_empty():
+		return  # (the menu opens it: pause_menu.gd)
+	if event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next") or event.is_action_pressed("game_menu"):
+		return  # (the menu's own keys)
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion and absf(event.axis_value) > 0.4:
 		_pad = true
 	elif event is InputEventMouseMotion or event is InputEventMouseButton:
 		_pad = false
-	if layers_open:
-		if event.is_action_pressed("map_layers") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("map"):
-			show_layers(false)
-		elif not event is InputEventJoypadMotion and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):
-			_layer_sel = posmod(_layer_sel + (1 if event.is_action_pressed("ui_down") else -1), LAYER_LIST.size())
-			tools.refresh()
-		elif event.is_action_pressed("ui_accept"):
-			toggle_layer(LAYER_LIST[_layer_sel][0])
-		elif not event is InputEventMouse:
-			return
-		if not event is InputEventMouse:
-			get_viewport().set_input_as_handled()
-			return
-	if event.is_action_pressed("map") or event.is_action_pressed("ui_cancel"):
-		if measuring and event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("map"):
+		_leave()
+	elif event.is_action_pressed("ui_cancel"):
+		if measuring:
 			set_measuring(false)
+		elif not held.is_empty():
+			hold_off()
 		else:
-			close()
+			return  # (Esc closes the menu)
 	elif event.is_action_pressed("map_layers"):
-		show_layers(true)
+		search.focus()
 	elif event.is_action_pressed("map_measure") and not event.is_echo():
 		set_measuring(not measuring)
 	elif event.is_action_pressed("map_search") and not event.is_echo():
-		panel.search()
-	elif event.is_action_pressed("map_panel") and not event.is_echo():
-		show_panel(not panel_shown)
-	elif event.is_action_pressed("map_mark") and not event.is_echo():
+		search.focus()
+	elif event.is_action("map_mark") and not event.is_echo():
 		if measuring and event is InputEventMouseButton:
-			if not measure.is_empty():
+			if event.is_pressed() and not measure.is_empty():
 				measure.remove_at(measure.size() - 1)
+		elif event.is_pressed():
+			_press = _chart_point(event.position) if event is InputEventMouseButton else (view.size / 2.0 if _pad else _chart_point(get_viewport().get_mouse_position()))
+			_press_for = 0.0
+			_pressed = true
+			var spot := _spot_at(_press)
+			if not spot.is_empty() and not spot.get("known", {}).is_empty():
+				hold_on(spot.known)
 		else:
-			_flag(event)
+			if _pressed and _press_for < TAP and held_for < TAP:
+				_flag(event)
+			hold_off()
 	elif event.is_action_pressed("map_next_mark") and not event.is_echo():
 		_next_flag()
 	elif not event is InputEventJoypadMotion and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):  # (the left stick pans: only keys and the D-pad pick)
 		var row := posmod(_order.find(_selected) + (1 if event.is_action_pressed("ui_down") else -1), _order.size())
 		select(_order[row], true)
-	elif event.is_action_pressed("ui_accept") and not event.is_action_pressed("map_center"):
-		travel_to_selected()
 	elif event.is_action_pressed("map_center"):
 		_center_on_player(-1.0)
 	elif event is InputEventMouseButton and (event.is_action_pressed("map_wheel_in") or event.is_action_pressed("map_wheel_out")):
@@ -274,7 +280,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_pressed():
 			_moved = 0.0
 			_dragging = _over_chart(at)
-			get_viewport().gui_release_focus()
+			search.shut()
+			shown = {}
 			if _dragging and button.double_click and not measuring:
 				var spot := _spot_at(at)
 				if island_at(at) >= 0 and spot.is_empty():
@@ -319,7 +326,6 @@ func _pick_town(at: Vector2) -> void:
 	for k in towns.size():
 		if town_known(places[_selected].id, k) and at.distance_to(Vector2(towns[k].pos[0], towns[k].pos[1])) < maxf(float(towns[k].radius), 12.0 * view.mpp):
 			_town = k
-	panel.picked()
 
 
 func _isle_of(id: String) -> Dictionary:
@@ -386,7 +392,6 @@ func select(i: int, fly: bool) -> void:
 	_pick_target = places[i].arrive if places[i].id in World.visited else null
 	_route_dirty = true
 	_dirty = true
-	panel.picked()
 
 
 ## A flag on the picked place, as your waypoint (the route is drawn to it).
@@ -401,14 +406,11 @@ func set_course() -> void:
 func travel_to_selected() -> void:
 	if _selected < places.size():
 		_note = travel(places[_selected].id, _town)
-		if visible:
-			panel.picked()
 
 
 func flags_changed() -> void:
 	_route_dirty = true
 	_dirty = true
-	panel.rebuild()
 
 
 ## Places you know first, then the rest, each nearest first.
@@ -439,15 +441,75 @@ func toggle_layer(id: String) -> void:
 	_dirty = true
 
 
-func show_layers(on: bool) -> void:
-	layers_open = on
-	tools.refresh()
+## Everything the player knows of, for the icons and the search bar (src/view/known.gd).
+func known_places() -> Array:
+	return _known
 
 
-func show_panel(on: bool) -> void:
-	panel_shown = on
-	_fit_chart()
+func _ask_known() -> void:
+	_known = Errands.known.all()
 	_dirty = true
+
+
+## The chart flies to an answer of the search bar and rings it.
+func point_at(e: Dictionary) -> void:
+	shown = e
+	_dirty = true
+	view.focus(e.pos, {"island": 12.0, "town": 1.6, "fortress": 1.2, "hq": 1.6, "base": 1.2, "ship": 3.0}.get(str(e.kind), 0.7))
+
+
+## The right button is down on a place you know.
+func hold_on(e: Dictionary) -> void:
+	held = e
+	held_for = 0.0
+	_note = ""
+	_dirty = true
+
+
+func hold_off() -> void:
+	held = {}
+	held_for = 0.0
+	_pressed = false
+	_dirty = true
+
+
+func _holding(delta: float) -> void:
+	if _pressed:
+		_press_for += delta
+	if not held.is_empty():
+		held_for += delta
+		_dirty = true
+		if held_for >= HOLD:
+			going = held
+			going_for = 0.0
+			hold_off()
+			Sfx.ui(get_tree(), "confirmation_001")
+	if not going.is_empty():
+		going_for += delta
+		_dirty = true
+		view.focus(going.pos, maxf(view.goal_mpp * pow(0.02, delta), 0.25))
+		if going_for >= GO:
+			var to := going
+			going = {}
+			_note = Errands.known.travel(str(to.id))
+			if _note == "":
+				_leave()
+			else:
+				view.focus(to.pos, 1.5)
+				Sfx.ui(get_tree(), "error_001")
+
+
+## Out of the menu, back into the world.
+func _leave() -> void:
+	if Pause.is_open():
+		Pause.close()
+	elif visible:
+		close()
+
+
+func flag_name(i: int) -> String:
+	var m: Array = _player().marks[i]
+	return String(m[2]) if m.size() > 2 else tr("Flag %d") % (i + 1)
 
 
 func set_measuring(on: bool) -> void:
@@ -503,20 +565,16 @@ func _over_chart(local: Vector2) -> bool:
 
 
 func _fit_chart() -> void:
-	var wide := size.x - EDGE * 2.0
-	var side := PANEL_W if panel_shown and size.x > PANEL_W + 500.0 else 0.0
-	var r := Rect2(EDGE, EDGE, wide - (side + EDGE if side > 0.0 else 0.0), size.y - EDGE * 2.0)
+	var r := Rect2(0.0, TOP, size.x, size.y - TOP)
 	if _c.position != r.position or _c.size != r.size:
 		_dirty = true
-		queue_redraw()
 	_c.position = r.position
 	_c.size = r.size
 	view.size = r.size
-	panel.visible = side > 0.0
-	panel.position = Vector2(r.end.x + EDGE, EDGE - 2.0)
-	panel.size = Vector2(PANEL_W, r.size.y + 4.0)
 	tools.position = r.position
 	tools.size = r.size
+	search.position = r.position
+	search.size = r.size
 
 
 ## The camera on you (at `m` metres per pixel; -1 keeps the zoom).
@@ -552,16 +610,18 @@ func open() -> void:
 	_make_order()
 	_hover = -1
 	_dragging = false
-	layers_open = false
+	held = {}
+	going = {}
+	shown = {}
+	_pressed = false
+	_ask_known()
 	measuring = false
 	measure = PackedVector2Array()
 	_route_dirty = true
 	_dirty = true
 	if not _order.is_empty():
 		_selected = _order[0]  # where you are, or the nearest place you know
-	panel.rebuild()
 	tools.refresh()
-	queue_redraw()
 	get_tree().paused = true
 	get_viewport().disable_3d = true  # (the chart covers the world: don't draw it)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -571,6 +631,7 @@ func close() -> void:
 	visible = false
 	get_tree().call_group("version_tag", "show")
 	chart.stop()
+	search.shut()
 	get_viewport().disable_3d = _was_3d
 	get_viewport().gui_release_focus()
 	get_tree().paused = false
@@ -689,14 +750,6 @@ func _nearest_dock(point: Vector2) -> Node3D:
 			best = dock
 			best_d = d
 	return best
-
-
-## The dark behind the chart and its carved frame. The chart's own contents are its children.
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#0d0806"))
-	if _backdrop == null:
-		_backdrop = UiTheme.Gilt.make({"frame": "slim", "scale": 0.42, "fill": Color("#120a08"), "inset": 6.0})
-	_backdrop.paint(get_canvas_item(), Rect2(_c.position, _c.size).grow(13))
 
 
 func _refresh_route() -> void:

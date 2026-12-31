@@ -115,11 +115,10 @@ func run() -> void:
 
 	# the list
 	var pause: Node = root.get_node("Pause")
-	pause.toggle() if pause.has_method("toggle") else null
-	pause._page("character")
+	pause.open("crew")
 	await process_frame
 	var words := ""
 	for l: Node in pause.find_children("*", "Label", true, false):
 		words += l.text + "\n"
-	check(words.contains("2 / 4") and folk[0].real_name in words and folk[1].real_name in words, "the Character page lists them")
-	paused = false
+	check(words.contains("2 / 4") and folk[0].real_name in words and folk[1].real_name in words, "the Crew page lists them")
+	pause.close()

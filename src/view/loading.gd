@@ -26,7 +26,7 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	var back := ColorRect.new()
-	back.color = Color("#140809")
+	back.color = Color("#0f0c0a")
 	_fill(back)
 	if ResourceLoader.exists(ART):  # the game's own evening sea, darkened toward the bar
 		var art := TextureRect.new()
@@ -36,7 +36,7 @@ func _ready() -> void:
 		_fill(art)
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	g.colors = PackedColorArray([Color(0.02, 0.005, 0.0, 0.55), Color(0.02, 0.005, 0.0, 0.3), Color(0.02, 0.005, 0.0, 0.94)])
+	g.colors = PackedColorArray([Color(0.035, 0.028, 0.022, 0.55), Color(0.035, 0.028, 0.022, 0.3), Color(0.035, 0.028, 0.022, 0.94)])
 	var shade := GradientTexture2D.new()
 	shade.gradient = g
 	shade.fill_to = Vector2(0, 1)
@@ -57,13 +57,6 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 14)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(box)
-	var crest := TextureRect.new()
-	crest.texture = UiTheme.Gilt.tex("crest")
-	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	crest.custom_minimum_size = Vector2(0, 140)
-	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(crest)
 	var title := Label.new()
 	title.text = "Dead Reckoning"
 	title.uppercase = true
@@ -93,25 +86,20 @@ func _fill(c: Control) -> void:
 	_root.add_child(c)
 
 
-## The gold filling in a sunk trough, inside the carved bar, a notch at every tenth.
+## A thin line that fills with light, a brighter point where it is.
 func _draw_bar() -> void:
-	var r := Rect2(70.0, 9.0, _bar.size.x - 140.0, _bar.size.y - 18.0)
-	_bar.draw_rect(r, Color(0.04, 0.015, 0.01, 0.95))
-	var f := Rect2(r.position, Vector2(r.size.x * _at, r.size.y))
-	if f.size.x >= 1.0:
-		var mid := f.position.y + f.size.y * 0.38
-		_band(f.position.x, f.end.x, f.position.y, mid, Color("#f9e2a4"), Color("#dfa94a"))
-		_band(f.position.x, f.end.x, mid, f.end.y, Color("#dfa94a"), Color("#7d4f1c"))
-		_bar.draw_rect(Rect2(f.end.x - 3.0, f.position.y, 3.0, f.size.y), Color("#fff6d8"))  # the bright edge that moves
-	for k in range(1, 10):
-		var x := r.position.x + r.size.x * k / 10.0
-		_bar.draw_line(Vector2(x, r.position.y + 2), Vector2(x, r.end.y - 2), Color(0, 0, 0, 0.35), 1.0)
-	var k2 := (r.size.y + 4.0) / 48.0  # (the carved frame's opening is 48 of its 112 px high)
-	UiTheme.Gilt.make({"frame": "bar", "fill": Color(0, 0, 0, 0)}, 0.0).paint(_bar.get_canvas_item(), Rect2(r.position.x - 82.0 * k2, r.get_center().y - 56.0 * k2, r.size.x + 164.0 * k2, 112.0 * k2))
+	var y := _bar.size.y / 2.0
+	var r := Rect2(40.0, y - 2.0, _bar.size.x - 80.0, 4.0)
+	_bar.draw_rect(r, Color(1, 1, 1, 0.13))
+	var x := r.position.x + r.size.x * _at
+	if x > r.position.x + 1.0:
+		_band(r.position.x, x, r.position.y, r.end.y, UiTheme.BRASS, UiTheme.BRASS_LIGHT)
+		UiTheme.diamond(_bar, Vector2(x, y), 7.0, UiTheme.BRASS_LIGHT, UiTheme.LEATHER)
 
 
+## From `top` on the left to `bottom` on the right.
 func _band(x0: float, x1: float, y0: float, y1: float, top: Color, bottom: Color) -> void:
-	_bar.draw_primitive(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([top, top, bottom, bottom]), PackedVector2Array())
+	_bar.draw_primitive(PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)]), PackedColorArray([top, bottom, bottom, top]), PackedVector2Array())
 
 
 ## The stretch of the bar the next job's own 0..1 fills.

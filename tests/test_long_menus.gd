@@ -39,7 +39,7 @@ func run() -> void:
 
 	var pause: Node = root.get_node("Pause")
 	pause.open()
-	for page: String in ["journal", "bag", "character", "reputation", "prices", "combat", "system", "settings"]:
+	for page: String in ["quests", "bag", "loadout", "skills", "you", "crew", "prices", "fame", "settings"]:
 		pause._page(page)
 		await wait(6)
 		var out: Array = []

@@ -178,7 +178,7 @@ func run() -> void:
 	var pause: Node = root.get_node("Pause")
 	pause.open()
 	await wait(2)
-	pause._page("character")
+	pause._page("you")
 	var char_text := _texts(pause._root)
 	pause._page("reputation")
 	var fame_text := _texts(pause._root)

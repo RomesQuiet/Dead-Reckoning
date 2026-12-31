@@ -43,13 +43,11 @@ func run() -> void:
 	# on the same island: on foot, the boat stays
 	check(map.travel(place.id, 0) == "" and boat.global_position.distance_to(b0) < 1.0, "back to the dock town on foot, the boat stays")
 	# the page
-	map._unhandled_input(_press("map"))
+	root.get_node("Pause")._unhandled_input(_press("map"))
 	await wait(2)
 	map.select(i, false)
-	var row: int = map.panel._rows.find({"place": i, "town": 1})
-	check(row >= 0, "the list shows it under its island")
-	map.panel._clicked(row, Vector2.ZERO, MOUSE_BUTTON_LEFT)
-	check(map._town == 1 and map.panel.travel_button.text.contains(str(towns[1].name)) and map.panel.info.text.contains("go:1"), "picked: \"%s\"" % map.panel.travel_button.text)
+	map._pick_town(mid)
+	check(map._town == 1, "a click on the town picks it")
 	map.travel_to_selected()
 	check(not map.is_open() and Vector2(player.global_position.x, player.global_position.z).distance_to(mid) < float(towns[1].radius) + 5.0, "and there you are")
 	var d: Dictionary = JSON.parse_string(JSON.stringify(world.save_state()))

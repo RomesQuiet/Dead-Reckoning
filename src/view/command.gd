@@ -795,21 +795,21 @@ class Wheel extends Control:
 		var c := size / 2.0
 		var list: Array = RING if command._page == 0 else RING2
 		var at: String = command._choice()
-		draw_circle(c, 236.0, Color(0.07, 0.05, 0.05, 0.62))
-		draw_arc(c, 236.0, 0.0, TAU, 96, Color("#c9a24a"), 2.0, true)
-		draw_arc(c, 92.0, 0.0, TAU, 64, Color("#c9a24a", 0.6), 1.5, true)
+		draw_circle(c, 236.0, Color(0.07, 0.055, 0.043, 0.62))
+		draw_arc(c, 236.0, 0.0, TAU, 96, Color("#e6c88c"), 2.0, true)
+		draw_arc(c, 92.0, 0.0, TAU, 64, Color("#e6c88c", 0.35), 1.5, true)
 		for i in list.size():
 			var a := -PI / 2.0 + TAU * i / list.size()
 			var on: bool = list[i] == at
 			if on:
-				draw_arc(c, 164.0, a - PI / list.size() * 0.94, a + PI / list.size() * 0.94, 24, Color("#5e1c23", 0.9), 138.0)
+				draw_arc(c, 164.0, a - PI / list.size() * 0.94, a + PI / list.size() * 0.94, 24, Color("#e6c88c", 0.2), 138.0)
 			var word: String = tr({"signal": "On my signal...", "say": "Say it..."}.get(list[i], Orders.NAMES.get(list[i], "")))
 			var p := c + Vector2.from_angle(a) * 164.0
 			var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 			draw_string(font, p + Vector2(-w / 2.0, 4), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("#ffe9b0") if on else Color("#efe6d2"))
-			draw_string(font, p + Vector2(-5, 26), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c9a24a"))
+			draw_string(font, p + Vector2(-5, 26), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#e6c88c"))
 		var hands_: Array = command.hands()
 		var who: String = tr("Everybody") if command._whom == 0 or command._whom > hands_.size() else hands_[command._whom - 1].real_name
-		for row: Array in [[who, 24, -4.0, Color("#ffe9b0")], [tr("wheel: who"), 15, 20.0, Color("#b9ab8e")], [tr("Tab: more"), 15, 40.0, Color("#b9ab8e")], [tr("T: say it"), 15, 60.0, Color("#b9ab8e")]]:
+		for row: Array in [[who, 24, -4.0, Color("#ffe9b0")], [tr("wheel: who"), 15, 20.0, Color("#b9ab8e")], [tr("X: more"), 15, 40.0, Color("#b9ab8e")], [tr("T: say it"), 15, 60.0, Color("#b9ab8e")]]:
 			var w := font.get_string_size(row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, row[1]).x
 			draw_string(font, c + Vector2(-w / 2.0, row[2]), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, row[1], row[3])
