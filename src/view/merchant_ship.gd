@@ -199,9 +199,10 @@ func crew_size() -> int:
 
 ## The prize: the cargo into your hold (what fits; the rest goes overboard). The ship never arrives.
 func give_up(p: Node3D) -> String:
-	var take := mini(int(ship.amount), p._boat.hold_free() if p._boat else 0)
-	if p._boat:
-		p._boat.cargo[ship.good] = int(p._boat.cargo.get(ship.good, 0)) + take
+	var hold: Node3D = get_node("/root/Naval").hold_of(p)  # (your own ship lies alongside: you stand on this one)
+	var take := mini(int(ship.amount), hold.hold_free() if hold else 0)
+	if hold:
+		hold.cargo[ship.good] = int(hold.cargo.get(ship.good, 0)) + take
 	ship.robbed = true
 	var gen_ := get_tree().get_first_node_in_group("world_gen")
 	if gen_:  # (what you have no room for goes over the side)
@@ -214,4 +215,4 @@ func give_up(p: Node3D) -> String:
 	for f: String in p.member_of:
 		if gen and gen.politics.factions.has(f) and gen.politics.factions[f].kind == "pirates":
 			p.change_reputation(f, get_node("/root/Errands").CREW_REP)  # your crew likes a good haul
-	return tr("You took %d %s! (hold: %d free)") % [take, ship.good, p._boat.hold_free() if p._boat else 0]
+	return tr("You took %d %s! (hold: %d free)") % [take, ship.good, hold.hold_free() if hold else 0]

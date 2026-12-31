@@ -1302,7 +1302,9 @@ func _set_aboard(on: bool) -> void:
 	if not on and has_meta("on_deck"):  # (crew.gd had them standing on your deck)
 		remove_meta("on_deck")
 		remove_meta("on_ship")
-	visible = not on
+	if not on:
+		remove_meta("deck_at")
+	visible = not on or has_meta("deck_at")  # (whoever has just come over the rail stands there: crew.gd has them from here)
 	set_physics_process(not on)
 	$CollisionShape3D.set_deferred("disabled", on)
 

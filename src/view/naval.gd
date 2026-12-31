@@ -382,12 +382,32 @@ func hand(k: int, at: Vector3, ship: Node3D = null) -> Node3D:
 	return npc
 
 
+const Fleet := preload("res://src/view/fleet.gd")
+
+
+## The nearest of your ships within `reach` metres of you (null = none).
+func _your_ship_near(p: Node3D, reach: float) -> Node3D:
+	var best: Node3D = null
+	for b: Node3D in Fleet.yours(get_tree()):
+		if b.global_position.distance_to(p.global_position) < reach and (best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position)):
+			best = b
+	return best
+
+
+## Whose hold a prize's goods go into: the ship you came with, also when you stand on the prize's deck.
+func hold_of(p: Node3D) -> Node3D:
+	return p._boat if p._boat else (_came_with if is_instance_valid(_came_with) and _came_with.sinking < 0.0 and _came_with.global_position.distance_to(p.global_position) < 120.0 else _your_ship_near(p, 90.0))
+
+
+var _came_with: Variant = null
+
+
 ## `mine`: they are the ones coming over, onto your boat.
 func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 	var t0 := Spans.start()
 	var boat: Node3D = p._boat
-	if boat == null:  # climbed or swam aboard: your own boat is the nearest one
-		boat = get_tree().get_first_node_in_group("boat")
+	if boat == null:  # climbed or swam aboard: the nearest of your ships, if any lies about
+		boat = _your_ship_near(p, 150.0)
 	var g := _gen()
 	var life: Node = g.get_node_or_null("ShipLife") if g else null
 	var lost := int(s.get_meta("grape_lost", 0))  # (2026-12-16) grape shot thinned them before you came over the rail
@@ -467,8 +487,8 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 				Transit.go(npc, [Transit.leg(at, "climb" if below else "walk", s)], 0.12 * k)
 		Spans.add("boarding: person", t1)
 	var from_me: Vector3 = p.global_position
-	if p._boat:
-		p._toggle_boat()  # off your boat...
+	var off_her: Node3D = p.let_go_of_boat()  # off your boat...
+	_came_with = boat
 	Transit.stop(p)
 	p.global_position = ShipModel.on_deck(field, 0.0, 0.66) + Vector3.UP * 0.25  # ...onto the deck, aft of them
 	t0 = Spans.start()
@@ -476,11 +496,11 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 	if Transit.shown():
 		var aft: Vector3 = p.global_position
 		p.global_position = from_me
-		Transit.go(p, [Transit.leg(aft, "jump", field)])
+		Transit.go(p, _over(from_me, aft, off_her, field))
 		for i in mates.size():
 			var spot: Vector3 = mates[i].global_position
-			mates[i].global_position = from_me + Vector3.UP * 0.2
-			Transit.go(mates[i], [Transit.leg(spot, "walk" if mine else "jump", field)], 0.35 + 0.3 * i)
+			mates[i].global_position = mates[i].get_meta("stood", from_me)
+			Transit.go(mates[i], _over(mates[i].global_position, spot, off_her, field), 0.35 + 0.3 * i)
 		if is_instance_valid(boat) and boat != s and boat.global_position.distance_to(s.global_position) < float(s.hit_radius()) + 30.0:
 			Transit.lash(deck, s, boat)  # grappling lines, rail to rail
 	if mine:
@@ -494,6 +514,15 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		SaveGame.say("They're boarding you! %d come over your rail." % crew.size())
 		return
 	SaveGame.say(tr("You board the ship! Its crew of %d against you%s. Back to your boat to give up.") % [crew.size(), (tr(" and your %d crewmates") % mates.size()) if not mates.is_empty() else ""])
+
+
+## The way over: to the rail of the ship they stand on, and across. On the same ship already: over her deck.
+func _over(from: Vector3, to: Vector3, ship: Variant, field: Node3D) -> Array:
+	if not is_instance_valid(ship) or ship == field:
+		return [Transit.leg(to, "walk" if from.distance_to(field.global_position) < float(field.hit_radius()) + 1.0 and from.y > -0.2 else "climb", field)]
+	var her: Node3D = ship
+	var u := clampf(her.to_local(from).z / maxf(float(her.hit_radius()) / 0.45, 5.0) + 0.5, 0.2, 0.8)
+	return [Transit.leg(_rail(her, field.global_position, u), "walk", her), Transit.leg(to, "jump", field)]
 
 
 var _alongside := 0.0  ## seconds a hostile ship has lain against your boat
@@ -517,15 +546,21 @@ func _watch_rails(delta: float) -> void:
 
 
 ## Your crew comes up on deck with you (they help in a fight like any friend) and goes back aboard after.
-func _crew_on_deck(p: Node3D, deck: Node3D, s: Node3D) -> Array:
+## stay = they fight where they stand (a mutiny); else they have a spot aft of her crew.
+func _crew_on_deck(p: Node3D, deck: Node3D, s: Node3D, stay := false) -> Array:
 	var mates: Array = []
 	for id: String in p.crew:
 		for npc: Node in get_tree().get_nodes_in_group("npc"):
 			# aboard, or already beside you (leaving your boat brings your crew ashore with you)
 			if npc.id == id and not npc.knocked_out and (npc.aboard or (npc.following and npc.global_position.distance_to(p.global_position) < 40.0)):
+				var stood: Vector3 = npc.global_position
+				npc.set_meta("stood", stood)
 				if npc.aboard:
 					npc._set_aboard(false)
-				npc.global_position = ShipModel.on_deck(s, 0.6 if mates.size() % 2 else -0.6, 0.68 - 0.05 * (mates.size() / 2)) + Vector3.UP * 0.15
+				if stay:
+					npc.global_position = stood + Vector3.UP * 0.1
+				else:
+					npc.global_position = ShipModel.on_deck(s, 0.6 if mates.size() % 2 else -0.6, 0.68 - 0.05 * (mates.size() / 2)) + Vector3.UP * 0.15
 				npc.following = true
 				mates.append(npc)
 	return mates
@@ -609,15 +644,16 @@ func mutiny(p: Node3D, rebels: Array) -> void:
 	deck.global_transform = own.global_transform
 	deck.set_meta("long", float(own.get_meta("length")))
 	her.set_meta("calm", true)
+	p.let_go_of_boat()  # (everybody starts from where they stand: you from the helm, they from their posts)
+	p.global_position += Vector3.UP * 0.2
+	her.moored = false
 	for n: Node3D in rebels:
+		var stood: Vector3 = n.global_position
+		if stood.distance_to(her.global_position) > her.reach() + 4.0:  # (nobody has drawn them yet)
+			stood = ShipModel.on_deck(her, 0.5, 0.4)
 		n._set_aboard(false)
 		n.set_meta("on_ship", true)
-	p._toggle_boat()
-	her.moored = false
-	p.global_position = ShipModel.on_deck(her, 0.0, 0.66) + Vector3.UP * 0.25
-	for k in rebels.size():
-		var n: Node3D = rebels[k]
-		n.global_position = ShipModel.on_deck(her, 0.55 if k % 2 else -0.55, 0.27 + 0.05 * (k / 2)) + Vector3.UP * 0.15
+		n.global_position = stood + Vector3.UP * 0.15
 		n._home = n.global_position
 		n.collision_mask = (n.collision_mask & ~4) | OWN_DECK
 		n.following = false
@@ -625,8 +661,8 @@ func mutiny(p: Node3D, rebels: Array) -> void:
 		n.hunts = true
 		n.remove_meta("let_be")
 		n.set_meta("refused", Time.get_ticks_msec() + 3600000)  # (no talking now: quarrels.gd)
-		n._think_left = 0.0
-	var mates := _crew_on_deck(p, deck, her)
+		n._think_left = 1.0 + 0.3 * rebels.find(n)  # (a moment to see what is coming: they may stand right beside you)
+	var mates := _crew_on_deck(p, deck, her, true)
 	for m: Node3D in mates:
 		m.collision_mask = (m.collision_mask & ~4) | OWN_DECK
 	_was = her.global_transform
@@ -645,22 +681,25 @@ func mutiny_over(won: bool) -> void:
 			n.hunts = false
 			n.remove_meta("refused")
 	for n: Variant in f.crew:
-		if is_instance_valid(n) and won and not n.knocked_out and not n.dead:  # nobody left who wants to fight: they kneel
-			n.knocked_out = true
+		if is_instance_valid(n) and won and not n.knocked_out and not n.dead:  # nobody left who wants to fight: they give up
+			if n.has_method("give_up"):
+				n.give_up()
+			else:
+				n.knocked_out = true
 	f.deck.queue_free()
 	f.ship.remove_meta("calm")
 	if not won:
 		errands.mates.lost(p, f.crew)
 		return
 	errands.crew_carried(f.mates)
-	p.global_position = f.ship.global_position + Vector3.UP
-	p._toggle_boat(f.ship)
+	p._toggle_boat(f.ship)  # (back to the wheel, on your own legs)
 	errands.mates.put_down(f.crew)
 
 
 func _end_fight(won: bool) -> void:
 	var p := _player()
 	var s: Variant = fight.ship  # (untyped: she may be gone)
+	var at_her: Vector3 = s.global_position if is_instance_valid(s) else Vector3.INF
 	var gen := _gen()
 	for n: Variant in fight.mates:
 		if is_instance_valid(n) and fight.mine:
@@ -693,11 +732,13 @@ func _end_fight(won: bool) -> void:
 	fight = {}
 	if not is_instance_valid(s):
 		return
-	if won:
-		if p._boat == null and is_instance_valid(boat) and boat.global_position.distance_to(p.global_position) < 80.0:
-			p.global_position = boat.global_position + Vector3.UP
-			p._toggle_boat(boat)  # back aboard your own boat with the prize
+	if won:  # you stand on her deck, she is yours to search, sail or leave: back to your own ship you go yourself (E), while the lines hold
 		_prize(p, s)
+		if is_instance_valid(boat) and boat != s:
+			for b: Node3D in get_tree().get_nodes_in_group("boat"):
+				if b != boat and b.prize and b.global_position.distance_to(at_her) < 3.0:
+					Transit.lash(boat, b, boat)
+			SaveGame.say(tr("She is yours. E takes you back over to your own ship; at her wheel, E takes her."))
 	else:
 		s.hold_still(false)
 		SaveGame.say(tr("You fall back. The ship sails on."))
@@ -798,8 +839,7 @@ var _adrift := 0.0
 ## sea's data leaves; in her place is a boat like yours, with her class, looks and damage.
 func abandon(ship: Node3D) -> Node3D:
 	var model: Node3D = ShipModel.model_of(ship)
-	var first := get_tree().get_first_node_in_group("boat") as Node3D
-	if model == null or first == null:
+	if model == null:
 		ship.queue_free()
 		return null
 	var kind: String = model.get_meta("kind")
@@ -811,7 +851,7 @@ func abandon(ship: Node3D) -> Node3D:
 	boat.prize = true
 	var marine: bool = ship.is_in_group("navy_patrol") or (ship.is_in_group("order_ship") and ship.entry.kind == "marine")
 	boat.slot = ("marine_" if marine else "pirate_") + cls
-	first.get_parent().add_child(boat, true)
+	Fleet._world(get_tree()).add_child(boat, true)
 	var at := ship.global_position
 	boat.global_transform = Transform3D(ship.global_basis.orthonormalized(), Vector3(at.x, -0.3, at.z))
 	boat.apply_class(cls, {})
@@ -873,11 +913,15 @@ func take_over(p: Node3D) -> bool:
 	if p._boat == null or not fight.is_empty():
 		return false
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if b != p._boat and b.sinking < 0.0 and b.global_position.distance_to(p._boat.global_position) < b.reach() + p._boat.reach():
-			p._toggle_boat()
-			p.global_position = b.global_position + Vector3.UP
-			p._toggle_boat(b)
-			return p._boat == b
+		if b != p._boat and b.sinking < 0.0 and b.ferry == "" and b.global_position.distance_to(p._boat.global_position) < b.reach() + p._boat.reach():
+			var from: Vector3 = p.global_position
+			var old: Node3D = p.let_go_of_boat()
+			if not Transit.shown():
+				p.global_position = b.global_position + Vector3.UP
+				p._toggle_boat(b)
+				return p._boat == b
+			Transit.go(p, _over(from, b.deck.to_global(b.deck.clamp_to_deck(b.deck.to_local(from))), old, b), 0.0, p._toggle_boat.bind(b))  # to the rail, over, and to her wheel
+			return true
 	return false
 
 
@@ -893,7 +937,7 @@ func _claim_adrift(delta: float) -> void:
 		if not b.prize or b.driver or b.captor or b.hand or b.moored or b.sinking >= 0.0 or (p and p.global_position.distance_to(b.global_position) < 40.0):
 			continue
 		for s: Node3D in get_tree().get_nodes_in_group("order_ship"):
-			if not s.disabled() and not boarding(s) and s.global_position.distance_to(b.global_position) < 120.0:
+			if not s.disabled() and not boarding(s) and s.global_position.distance_to(b.global_position) < s.hit_radius() + b.hit_radius() + 22.0:  # (alongside: one of them goes over to her helm)
 				b.captured_by(s)
 				break
 

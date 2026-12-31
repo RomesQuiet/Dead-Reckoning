@@ -1214,9 +1214,16 @@ func spawn_men(p: Node3D, crew: int, key: String, far: float, there := Vector2.I
 
 func _aboard(key: String, npc: Node) -> void:
 	_box().close()
-	_me().stories[key].scene.aboard = true
-	npc.join_crew()
-	_say(tr("%s is aboard") % npc.real_name, tr("Sail to %s.") % _me().stories[key].v[_me().stories[key].scene.to])
+	var errands := get_node("/root/Errands")
+	var boat: Node3D = errands.boat_here(npc)
+	if boat == null:
+		npc.say_line(tr("Where is your ship? Bring her to the dock here first."), 5.0)
+		return
+	npc.say_line(tr("I'll be at your ship."), 4.0)
+	errands.gangway.aboard(npc, boat, func() -> void:  # (on their own legs)
+		if _me().stories.has(key):
+			_me().stories[key].scene.aboard = true
+			_say(tr("%s is aboard") % npc.real_name, tr("Sail to %s.") % _me().stories[key].v[_me().stories[key].scene.to]))
 
 
 ## Somebody this happened to calls out to you as you pass; once a day each.

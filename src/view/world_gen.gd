@@ -128,12 +128,15 @@ func _ready() -> void:
 	var ship_life: Node = load("res://src/view/ship_life.gd").new()  # who is on each boat
 	ship_life.name = "ShipLife"
 	add_child(ship_life)
+	var wrecks: Node = load("res://src/view/wrecks.gd").new()  # what has gone down, on the sea floor
+	wrecks.name = "Wrecks"
+	add_child(wrecks)
 	build_seed(World.world_seed)
 
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife", "Spray"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife", "Spray", "Wrecks"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -805,7 +808,6 @@ func _place_at_start() -> void:
 	if player and boat and dock:
 		boat.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.85)  # the dock's outer end: halfway out the sea floor still shelves up to the beach (the hull sat in the sand)
 		player.moor_at_dock(boat, dock)
-		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
 
 var people_builds := 0  ## times the people were made (tests: Continue makes them once)
@@ -1568,8 +1570,7 @@ func _new_home(n: Node, island: String, town: Dictionary, k: int) -> void:
 	for s: Dictionary in n._routine:
 		s.place = [home.x, home.y] if s.doing in ["sleep", "eat"] else [work.x, work.y]
 	n.island = island
-	n._home = Vector3(home.x, float(town.height), home.y)
-	n.global_position = n._home + Vector3.UP * 0.3
+	n._home = Vector3(home.x, float(town.height), home.y)  # (whoever is awake walks there; the sleeping are put there: _migrate_someone)
 
 
 func _live_moves(moves: Array, now: float) -> void:
@@ -1768,6 +1769,7 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 	for k in group.size():
 		var n: Node = group[k]
 		_new_home(n, to.name, town, k)
+		n.global_position = n._home + Vector3.UP * 0.3  # (asleep and far off: they went by the clock)
 		Living.write(n, now, "left %s for %s, looking for a better life" % [from.name, to.name])
 
 

@@ -1,13 +1,17 @@
 extends Node3D
 ## Getting from here to there on their own legs (developer, 2026-12-29: "rethink pirate boarding and NPCs coming off and
 ## on boats": nobody pops up any more). A way is a list of legs: {"on": a ship or null, "at": a place (the ship's own, so it
-## holds while she sails and rolls), "how": "walk" | "jump" | "climb"}. While on the way the body doesn't think or bump.
+## holds while she sails and rolls), "how": "walk" | "run" | "jump" | "climb" | "swim"}. Over a deck they go round what stands on it;
+## nobody jumps further than LEAP: between two ships they swing on a rope from a yard that is really there, or cross hand over hand along
+## a line; from a ship to a shore too far off they jump into the water and swim (ADR-023). While on the way the body doesn't think or bump.
 ## Headless it is over at once unless a test sets `animate`.
 
 const SELF := "res://src/view/transit.gd"
 const WALK := 3.2  ## m/s
 const RUN := 5.2
 const CLIMB := 1.5
+const SWIM := 2.0
+const LINE := 1.9  ## hand over hand along a rope
 const LEAP := 4.2  ## metres: further than this nobody jumps
 static var animate := false  ## (tests)
 
@@ -21,6 +25,7 @@ var _t := 0.0
 var _takes := 0.0
 var _smooth := Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 var _rope: MeshInstance3D  ## what they swing on
+var _yard := {}  ## the yard end the rope hangs from: a leg-like place on one of the two ships
 var _thinks := true
 var _shapes: Array = []  ## those switched off for the way
 
@@ -120,7 +125,10 @@ func _process(delta: float) -> void:
 		var way := smoothstep(0.0, 1.0, _t)
 		at = a.lerp(b, way)
 		at.y -= minf(0.5 + 0.05 * a.distance_to(b), 1.3) * 4.0 * way * (1.0 - way) * 0.6 - 0.35 * sin(PI * way)
-		_hang(at, (a + b) * 0.5 + Vector3.UP * maxf(9.0, a.distance_to(b) * 0.9))
+		_hang(at, place(_yard))
+	elif legs[_i].how == "line":  # along a line from rail to rail: it hangs through under their weight
+		at.y -= minf(0.05 * a.distance_to(b), 0.9) * 4.0 * _t * (1.0 - _t)
+		_stretch_line(at, a, b)
 	body.global_position = at
 	body.velocity = Vector3.ZERO
 	var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
@@ -139,7 +147,7 @@ func _process(delta: float) -> void:
 			if runner:
 				runner.move(flat.normalized() * RUN, yaw)
 	if _t >= 1.0:
-		if legs[_i].how in ["jump", "swing"]:
+		if legs[_i].how in ["jump", "swing", "line"]:
 			_let_go()
 			_anim("jump_land", 0.35)
 			preload("res://src/view/sfx.gd").play(body, "step_wood", 4.0, 0.8)
@@ -153,16 +161,32 @@ func _next(from: Dictionary) -> void:
 	_from = from
 	_i = 0 if _i < 0 else _i + 1
 	_t = 0.0
-	var far := place(_from).distance_to(place(legs[_i]))
-	match str(legs[_i].how):
+	var l: Dictionary = legs[_i]
+	if l.how in ["walk", "run"] and not l.has("round"):
+		_round(l)
+	elif l.how == "jump" and typeof(l.get("on")) != TYPE_OBJECT:
+		_no_flight(l)
+	elif l.how == "jump":
+		_clear(l)
+	l = legs[_i]
+	var far := place(_from).distance_to(place(l))
+	if l.how == "jump" and far > LEAP and typeof(l.get("on")) == TYPE_OBJECT:
+		_yard = _yard_between(place(_from), place(l), [from.get("on"), l.get("on")])
+		l.how = "swing" if not _yard.is_empty() else "line"
+	match str(l.how):
 		"ride":  # sitting in a boat that moves: held at their seat
 			_takes = maxf(float(legs[_i].seconds), 0.05)
 			_from = legs[_i]
 			_loop("sit_ground_idle")
-		"jump" when far > LEAP and legs[_i].get("on") != null:
-			legs[_i].how = "swing"
+		"swing":
 			_takes = clampf(1.25 + far * 0.055, 1.4, 2.4)
 			_loop("rope_swing")
+		"line":
+			_takes = maxf(far / LINE, 0.6)
+			_loop("rope_swing")
+		"swim":
+			_takes = maxf(far / SWIM, 0.05)
+			_loop("Swim_Fwd")
 		"jump":
 			_takes = clampf(0.62 + far * 0.075, 0.65, 1.15)
 			_anim("jump_running", _takes)
@@ -172,6 +196,112 @@ func _next(from: Dictionary) -> void:
 		_:
 			_takes = maxf(far / (RUN if legs[_i].how == "run" else WALK), 0.05)
 			_loop("move")
+
+
+## Round what stands on her deck (masts, hatches, guns, the wheel): the places in between become legs of their own.
+func _round(l: Dictionary) -> void:
+	l["round"] = true
+	var on: Variant = l.get("on")
+	if typeof(on) != TYPE_OBJECT or not is_instance_valid(on):
+		return
+	var a: Vector3 = (on as Node3D).to_local(place(_from))
+	var b: Vector3 = l.at
+	var things: Array = []
+	if on.get("deck") is Node3D and "_things" in on.deck:
+		things = on.deck._things.duplicate()
+	else:
+		var m := ShipModel.model_of(on)
+		if m == null:
+			return
+		var off := (on as Node3D).to_local(m.global_position)
+		for s: Vector4 in ShipModel.things_on_deck(m):
+			things.append([s.x + off.x, s.z + off.z, s.w])
+		for mast: Array in m.get_meta("masts", []):
+			things.append([mast[0].x + off.x, mast[0].z + off.z, ShipModel.mast_radius(m)])
+	var way := Vector2(b.x - a.x, b.z - a.z)
+	if way.length() < 0.6:
+		return
+	var dir := way.normalized()
+	var hits: Array = []
+	for t: Array in things:
+		var c := Vector2(t[0] - a.x, t[1] - a.z)
+		var along := c.dot(dir)
+		var beside := c.cross(dir)  # (+ = it lies on the left of the way)
+		var room: float = float(t[2]) + 0.38
+		if along > 0.3 and along < way.length() - 0.3 and absf(beside) < room:
+			var by := dir.orthogonal() * (-room if beside > 0.0 else room)
+			var p := Vector2(t[0], t[1]) + by
+			if absf(t[0]) > 0.9 and absf(p.x) > absf(t[0]):  # (what stands by the rail is passed on the inside)
+				p = Vector2(t[0], t[1]) - by
+			hits.append([along, p])
+	hits.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	for k in mini(hits.size(), 4):
+		legs.insert(_i + k, {"on": on, "at": Vector3(hits[k][1].x, lerpf(a.y, b.y, hits[k][0] / way.length()), hits[k][1].y), "how": l.how, "round": true})
+
+
+## Ashore from a hull: only as far as legs carry. Further off = into the water beside her; they swim the rest.
+func _no_flight(l: Dictionary) -> void:
+	var a := place(_from)
+	var far := Vector3(l.at.x - a.x, 0.0, l.at.z - a.z)
+	if far.length() <= LEAP:
+		return
+	var at := a + far.normalized() * 3.0
+	l.at = Vector3(at.x, minf(-1.2, a.y), at.z)
+	legs.resize(_i + 1)
+
+
+const ShipModel := preload("res://src/view/ship_model.gd")
+
+
+## Something solid between here and there (a house, a pier, a mast of the world): another place along her rail.
+func _clear(l: Dictionary) -> void:
+	var on: Node3D = l.on if is_instance_valid(l.on) else null
+	if on == null or not body.is_inside_tree():
+		return
+	var space := body.get_world_3d().direct_space_state
+	var a := place(_from) + Vector3.UP * 1.1
+	for shift: float in [0.0, 1.5, -1.5, 3.0, -3.0]:
+		var at: Vector3 = l.at + Vector3(0.0, 0.0, shift)
+		var b := on.to_global(at) + Vector3.UP * 1.1
+		var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+		q.exclude = [body.get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or on.is_ancestor_of(hit.collider) or hit.collider == on or _of_from(hit.collider):
+			l.at = at
+			return
+
+
+func _of_from(c: Object) -> bool:
+	var on: Variant = _from.get("on")
+	return typeof(on) == TYPE_OBJECT and is_instance_valid(on) and (c == on or (on as Node).is_ancestor_of(c))
+
+
+## The end of a yard, on one of the two ships, high over the gap: {} = none, nobody swings.
+func _yard_between(a: Vector3, b: Vector3, ships: Array) -> Dictionary:
+	var best := {}
+	var near := INF
+	var middle := (a + b) * 0.5
+	for on: Variant in ships:
+		if typeof(on) != TYPE_OBJECT or not is_instance_valid(on):
+			continue
+		var m := ShipModel.model_of(on)
+		if m == null:
+			continue
+		var long := float(m.get_meta("length"))
+		for mast: Array in m.get_meta("masts", []):
+			var foot: Vector3 = m.global_transform * (mast[0] as Vector3)
+			var side := signf((on as Node3D).to_local(middle).x)
+			var top := foot + Vector3.UP * float(mast[1]) * 0.72 + (on as Node3D).global_basis.x.normalized() * side * long * 0.15
+			var off := Vector2(top.x - middle.x, top.z - middle.z).length()
+			if top.y - maxf(a.y, b.y) > 4.0 and off < near:
+				near = off
+				best = leg(top, "yard", on)
+	return best if near < 14.0 else {}
+
+
+## The line they go along, from rail to rail through their hands.
+func _stretch_line(at: Vector3, a: Vector3, b: Vector3) -> void:
+	_hang(at, b + Vector3.UP * 1.9 if _t < 0.5 else a + Vector3.UP * 1.9)
 
 
 ## The rope: from up in the rigging to their hands.

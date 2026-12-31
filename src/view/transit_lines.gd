@@ -29,6 +29,9 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(a) or not is_instance_valid(b):
 		queue_free()
 		return
+	if a.global_position.distance_to(b.global_position) > float(a.hit_radius() + b.hit_radius()) + 22.0:  # (parted: somebody has cut them)
+		queue_free()
+		return
 	var side := 1.0 if a.global_basis.x.dot(b.global_position - a.global_position) > 0.0 else -1.0
 	var back := 1.0 if b.global_basis.x.dot(a.global_position - b.global_position) > 0.0 else -1.0
 	for i in 3:
