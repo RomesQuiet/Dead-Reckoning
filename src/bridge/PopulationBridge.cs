@@ -81,6 +81,16 @@ public partial class PopulationBridge : RefCounted
         if (k.LastTalk < 0) k.LastTalk = minutes;
         k.LastSeen = minutes; k.SeenX = x; k.SeenZ = z;
     }
+    /// <summary>Something they will remember, though they have no body near you.</summary>
+    public void Remember(int i, string ev, string about, double weight)
+    {
+        _pop.Finish();
+        var p = _pop.People[i];
+        if (p.Island == "") return;
+        _pop.Know(p);
+        p.Memory.Now = _pop.Minutes;
+        p.Memory.Remember(ev, about, weight);
+    }
     /// <summary>You have forgotten each other.</summary>
     public void LetGo(int i) { _pop.Finish(); _pop.Unmeet(_pop.People[i]); }
     /// <summary>Game minutes from one island to another by ship.</summary>
@@ -452,6 +462,7 @@ public partial class PopulationBridge : RefCounted
     static void WriteKept(System.IO.BinaryWriter w, Sim.Person p)
     {
         var k = p.Kept;
+        w.Write(p.Sworn);
         w.Write(k != null);
         if (k == null) return;
         foreach (double v in new[] { k.LastTalk, k.LastSeen, k.SeenX, k.SeenY, k.SeenZ, k.Health, k.HealthMax, k.WeaponAt, k.Hunger, k.Rest, k.At }) w.Write(v);
@@ -461,8 +472,9 @@ public partial class PopulationBridge : RefCounted
         w.Write(k.Extra?.Length ?? 0); w.Write(k.Extra ?? System.Array.Empty<byte>());
     }
 
-    static (Sim.Kept, double[], string) ReadKept(System.IO.BinaryReader r)
+    static (Sim.Kept, double[], string) ReadKept(System.IO.BinaryReader r, out bool sworn)
     {
+        sworn = r.ReadBoolean();
         if (!r.ReadBoolean()) return (null, null, "");
         var k = new Sim.Kept { LastTalk = r.ReadDouble(), LastSeen = r.ReadDouble(), SeenX = r.ReadDouble(), SeenY = r.ReadDouble(), SeenZ = r.ReadDouble(), Health = r.ReadDouble(), HealthMax = r.ReadDouble(),
             WeaponAt = r.ReadDouble(), Hunger = r.ReadDouble(), Rest = r.ReadDouble(), At = r.ReadDouble() };
@@ -484,7 +496,7 @@ public partial class PopulationBridge : RefCounted
 
     sealed class Row
     {
-        public int Id; public string Role = "", Goal = "", TravelTo = ""; public bool Notable; public double ArriveAt, Coins; public long AteDay;
+        public int Id; public string Role = "", Goal = "", TravelTo = ""; public bool Notable, Sworn; public double ArriveAt, Coins; public long AteDay;
         public List<(string, double)> Debts = new(), Goods = new();
         public List<Sim.LogEntry> Log = new();
         public List<Sim.MemEntry> Mem = new();
@@ -526,7 +538,7 @@ public partial class PopulationBridge : RefCounted
                         e.Minutes = has ? mins : null;
                         d.Mem.Add(e);
                     }
-                    if (format == 2) d.Kept = ReadKept(r);
+                    if (format == 2) d.Kept = ReadKept(r, out d.Sworn);
                     list[i] = d;
                 }
                 decoded[k] = list;
@@ -542,7 +554,7 @@ public partial class PopulationBridge : RefCounted
                 if (d.Id < 0 || d.Id >= _pop.People.Count)
                     continue;
                 var p = _pop.People[d.Id];
-                p.Coins = d.Coins; p.Notable = d.Notable; p.Goal = d.Goal; p.TravelTo = d.TravelTo; p.ArriveAt = d.ArriveAt; p.AteDay = d.AteDay;
+                p.Coins = d.Coins; p.Notable = d.Notable; p.Sworn = d.Sworn; p.Goal = d.Goal; p.TravelTo = d.TravelTo; p.ArriveAt = d.ArriveAt; p.AteDay = d.AteDay;
                 p.Debts = new Sim.OrderedMap(); foreach (var (k, v) in d.Debts) p.Debts.Set(k, v);
                 p.Goods = new Sim.OrderedMap(); foreach (var (k, v) in d.Goods) p.Goods.Set(k, v);
                 p.LifeLog.Clear(); p.LifeLog.AddRange(d.Log);

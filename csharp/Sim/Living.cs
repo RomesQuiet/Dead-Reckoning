@@ -205,6 +205,7 @@ namespace Sim
         public double Worked = -1;  // after a jump of time: hours of it they worked, and the meals that lay in it (LiveMet and Jump; -1 = by what they do now)
         public Kept Kept;  // you met them, hurt or disarmed them (Met.cs); null = nothing of their own
         public string SailedFrom = "";
+        public bool Sworn;  // notable because of what they remember of you: over when that has worn off (a story's notable stays one)
 
         public double Trait(string name, double fallback) => Traits.TryGetValue(name, out var v) ? v : fallback;
     }

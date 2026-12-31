@@ -183,9 +183,14 @@ func _walk_in(gen: Node, p: Node3D, here: Vector2, isl: String) -> void:
 		for f: Dictionary in land.of.get(_near.i, []):
 			if not f.get("place", false) and here.distance_to(Vector2(f.pos.x, f.pos.z)) < 12.0:
 				note("feature:" + str(f.id), "feature", str(f.name), f.pos, isl, tr(str(f.kind).replace("_", " ")))
-	for g: Node3D in get_tree().get_nodes_in_group("grave"):  # (whoever lies there: the name on it)
-		if g.is_inside_tree() and g.global_position.distance_to(p.global_position) < 5.0:
-			note("grave:" + str(g.get_meta("id", g.name)), "grave", tr("Grave of %s") % str(g.get_meta("name")) if g.has_meta("name") else tr("A grave"), g.global_position, isl)
+	for g: Node3D in get_parent().interactables_near(p.global_position, 5.0):
+		if g.get_meta("kind", "") == "grave":  # (whoever lies there: the name on the stone, src/view/bodies.gd)
+			var called := str(g.get_meta("name", ""))
+			var yard: Variant = get_parent().get("bodies")
+			for one: Dictionary in yard.graves if yard != null and yard.get("graves") is Array else []:
+				if int(one.no) == int(g.get_meta("no", -1)):
+					called = str(one.name)
+			note("grave:%d" % int(g.get_meta("no", int(g.global_position.x))), "grave", tr("Grave of %s") % called if called != "" else tr("A grave"), g.global_position, isl)
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
 		if b.global_position.distance_to(p.global_position) < 60.0:
 			_ship(gen, b, false)
@@ -327,6 +332,35 @@ func whereabouts(id: String, minutes := -1.0, bodies := {}) -> Dictionary:
 		"to": w.to, "doing": w.doing, "node": null, "with_you": false, "row": row}
 
 
+var _homes := {}  ## id -> [asked at (ms), where they live or null]
+
+
+## Where somebody lives (INF = nobody knows, or they are dead or at sea): cheap enough to ask every frame, waits for nothing.
+func home_of(id: String) -> Vector3:
+	var had: Array = _homes.get(id, [])
+	var now := Time.get_ticks_msec()
+	if not had.is_empty() and (now - int(had[0]) < 2000 or _gen() == null or _gen().population == null or _gen().population.Busy and body(id) == null):
+		return had[1]
+	if _homes.size() > 200:
+		_homes.clear()
+	var w := whereabouts(id)
+	var at := Vector3.INF if w.is_empty() or not w.alive or w.at_sea else w.home as Vector3
+	_homes[id] = [now, at]
+	return at
+
+
+## Something between you and them that they will not forget, wherever they are.
+func remember(id: String, event: String, weight: float) -> void:
+	var n := body(id)
+	var gen := _gen()
+	if n:
+		n.memory.remember(event, "player", weight)
+	elif gen and gen.population and id.begins_with("bg_"):
+		var row: int = gen.population.RowOf(id)
+		if row >= 0:
+			gen.population.Remember(row, event, "player", weight)
+
+
 ## Everybody nothing may take from you: your crew, the people of your quests, jobs and stories, whom you robbed and who saw it. {id: true}
 func pins() -> Dictionary:
 	var out := {}
@@ -381,7 +415,7 @@ func beat(gen: Node) -> void:
 	if gen.population.Busy:
 		return
 	var day: int = World.clock.day()
-	for w: Array in gen.population.Wanting(day, 40):  # (dice of world_gen.gd: the same person at the same thing if you come back)
+	for w: Array in gen.population.Wanting(day, 6):  # (dice of world_gen.gd: the same person at the same thing if you come back)
 		if not w[4]:
 			var door: Dictionary = gen.door_near(w[2])
 			if not door.is_empty():

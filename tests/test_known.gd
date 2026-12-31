@@ -307,6 +307,34 @@ func _folk() -> void:
 		await wait(30)
 		paused = false
 	check(gen._bg.has(row) and gen._bg[row]._abed, "and there they lie, in their bed")
+	# However fast time runs, those you know live on; the crowd's hours wait (law 9).
+	gen._despawn(row)
+	gen.live()
+	pop.Finish()
+	var asleep_at: String = pop.Whereabouts(row, world.clock.minutes).doing
+	var life0: int = pop.Person(row).state.life_log.size() + int(pop.Person(row).state.ate_day)
+	Engine.time_scale = 25.0
+	for k in 16:
+		world.clock.minutes += 60.0
+		gen.live()
+		pop.Finish()
+	Engine.time_scale = 1.0
+	check(asleep_at == "sleep" and gen._folk_owed > 10.0 and int(pop.Person(row).state.ate_day) == world.clock.day(), "at 25 times the speed they had their noon meal, while the townspeople are owed %.0f hours" % gen._folk_owed)
+	gen.live()
+	pop.Finish()
+	# A house comes down on whoever lives in it, not on somebody at the other end of the island (law 7).
+	world.clock.minutes = ceilf(world.clock.minutes / 1440.0) * 1440.0 + 23.0 * 60.0
+	gen.live()
+	pop.Finish()
+	w = known.whereabouts(id)
+	door = gen.house_near(Vector2(w.home.x, w.home.z), 7.0)
+	var ruin := Node3D.new()
+	ruin.name = "Fallen"
+	main.add_child(ruin)
+	ruin.global_position = Vector3(door.pos[0], float(door.y), door.pos[1])
+	gen._under_it(ruin, 500, false)
+	check(not known.whereabouts(id).get("alive", false) and known.people[id].dead and _has("person:" + id).is_empty() and known.travel("person:" + id) != "", "a house falls on those asleep in it, and you know they are dead")
+	ruin.free()
 	# People go to another island by ship.
 	var there: Dictionary = gen.world.islands[2]
 	var mover: Node3D = gen._people.filter(func(n: Node3D) -> bool: return n.get_meta("row", -1) < 0 and not n.is_physics_processing() and n.island != "" and n.island != there.name and not n.id.begins_with("start_"))[0]

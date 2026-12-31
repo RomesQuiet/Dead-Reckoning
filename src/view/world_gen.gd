@@ -1672,6 +1672,11 @@ func house_near(at: Vector2, r: float) -> Dictionary:
 	return best
 
 
+## Where a person is now, body or no body (src/view/known.gd whereabouts).
+func whereabouts(id: String) -> Dictionary:
+	return Errands.known.whereabouts(id)
+
+
 ## A door for one of the crowd you have met (their home was a street corner): that of the house nearest to it. {at, y, house}
 func door_near(at: Vector2) -> Dictionary:
 	var h := house_near(at, 70.0)
@@ -1705,7 +1710,7 @@ func _under_it(house: Node3D, dead: int, by_player: bool) -> void:
 	for n: Variant in _people.duplicate():
 		if not is_instance_valid(n) or n.dead or n.aboard or n.has_meta("voyage") or not n._stats.get("home") is Array or Vector2(n._stats.home[0], n._stats.home[1]).distance_to(at) > 9.0 or str(n.id).begins_with("start_"):
 			continue
-		var there: bool = n.doing in ["sleep", "eat"] and (not n.is_physics_processing() or Vector2(n.global_position.x, n.global_position.z).distance_to(at) < 9.0)
+		var there: bool = n.doing in ["sleep", "eat"] and (not n.is_physics_processing() or get("breakage") == null and Vector2(n.global_position.x, n.global_position.z).distance_to(at) < 9.0)  # (whoever is awake there falls under the beams: breakage.gd)
 		if there and gone < dead:
 			gone += 1
 			n.set_meta("counted", true)
@@ -1813,9 +1818,14 @@ func _live_batch(batch: Array, now: float, hours: float, by_name: Dictionary) ->
 		if n.wage_due > 0.0 and by_name.has(n.island):
 			n.coins += float(Books.take(by_name[n.island], n.wage_due))
 			n.wage_due = 0.0
-	Living.step(batch, now, hours, _living_rng, by_name, politics)
+	var told: Array = Living.step(batch, now, hours, _living_rng, by_name, politics)
 	for n: Node in batch:
 		n.worked_hours = -1.0
+	for e: Dictionary in told:
+		if e.get("kind", "") == "fight":
+			for n: Node in batch:
+				if n.id in [e.winner, e.loser] and n.met() and not n.is_physics_processing():
+					n.bruise(0.4 if n.id == e.loser else 0.15)
 
 
 func _regions_by_name() -> Dictionary:

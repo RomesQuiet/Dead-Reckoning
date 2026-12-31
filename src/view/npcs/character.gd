@@ -1064,6 +1064,11 @@ func _heal(hours: float) -> void:
 		_healing = 0.0
 
 
+## A brawl out of your sight left its marks (as Sim.Kept.Hurt).
+func bruise(share: float) -> void:
+	health.current = maxi(health.current - int(health.maximum * share), 1)
+
+
 ## You have forgotten them (src/view/known.gd tidy): a face in the street again, who has to tell you their name.
 func forget_you() -> void:
 	_last_talk_minutes = -1.0

@@ -271,7 +271,7 @@ namespace Sim
                 foreach (var p in isl.Known.ToList())
                 {
                     if (p.Kept == null) Fading.Tidy(p.Memory, minutes);  // (those you met went through theirs by the hour)
-                    if (p.Notable && !Remembers(p) && Importance(p, minutes) < 1.0) { p.Notable = false; p.Goal = ""; }
+                    if (p.Notable && p.Sworn && !Remembers(p)) { p.Notable = p.Sworn = false; p.Goal = ""; }
                     if (p.Handle != null || p.Kept != null || p.Notable || AtSea(p) || Pinned.Contains(p.Row) || Remembers(p) || Anchor(p)) continue;
                     if (p.Family.Any(f => RowOf(f) is var r && r >= 0 && (People[r].Kept != null || Pinned.Contains(r) || Remembers(People[r])))) continue;  // (their family is somebody to you)
                     Forget(p);
@@ -337,7 +337,7 @@ namespace Sim
 
         // ---------------------------------------------------------------- whose lot it is
 
-        bool Free(Person p) => p.Handle == null && !p.Out && !AtSea(p) && p.Role != "trader" && !Pinned.Contains(p.Row);
+        bool Free(Person p) => p.Handle == null && !p.Out && !AtSea(p) && p.Role != "trader" && !p.Notable && !Pinned.Contains(p.Row);
 
         /// <summary>Up to n people of an island without a body, from all of them alike: strangers and those with a name (law 7). Never the pinned.</summary>
         List<Person> AnyOf(IslandPeople isl, int n, GodotRng rng)

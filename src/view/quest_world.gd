@@ -506,8 +506,12 @@ static func markers(p: Node) -> Array:
 				out.append({"name": p.tr("Hand over: %s") % a.target_name, "pos": at})
 		if a.get("state") == "open" and a.has("target") and not a.get("aboard", false) and not (a.kind == "lost" and int(a.get("held", 0)) == 0):
 			var n := _person(p.get_tree(), str(a.target))
-			if n != null and not n.dead:
+			if n != null and not n.dead and not n.has_meta("voyage"):
 				out.append({"name": a.get("target_name", "?"), "pos": n._home})
+			elif n == null:  # (one of the crowd has a home without a body too)
+				var home: Vector3 = p.get_node("/root/Errands").known.home_of(str(a.target))
+				if home.is_finite():
+					out.append({"name": a.get("target_name", "?"), "pos": home})
 	return out + p.get_node("/root/Errands").stories.markers()
 
 

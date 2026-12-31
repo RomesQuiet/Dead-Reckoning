@@ -802,9 +802,8 @@ func _fail(giver: String, why: String) -> void:
 			life.yours_no_more(giver)
 	if a.has("chain"):  # a quest chain's step failed: the chain is over
 		p.chains.erase(a.chain)
-	var npc := _npc_by_id(a.get("giver_id", giver))  # (a trader's contract is keyed "cargo_<id>")
-	if npc and why != "gone":
-		npc.memory.remember("let_me_down", "player", -10.0)
+	if why != "gone":
+		known.remember(str(a.get("giver_id", giver)), "let_me_down", -10.0)  # (a trader's contract is keyed "cargo_<id>"; whoever has no body near you hears of it too)
 	var reason: String = {"too_late": "too late", "killed": "someone died", "seen": "you were seen", "gone": "somebody else got there first"}.get(why, why)
 	SaveGame.announce(tr("Favour failed"), tr("%s: %s.") % [a.get("giver_name", "?"), tr(reason)])
 

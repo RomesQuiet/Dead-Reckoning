@@ -472,7 +472,7 @@ namespace Sim
             {
                 if (count >= NotableCap || Importance(p, minutes) < NotableAt)
                     break;
-                p.Notable = true;
+                p.Notable = p.Sworn = true;
                 p.Goal = GoalFor(p);
                 count++;
                 Living.Write(p, minutes, p.Goal == "revenge" ? "swore to pay the newcomer back for what they did" : p.Goal == "repay" ? "promised myself to repay the newcomer one day"
