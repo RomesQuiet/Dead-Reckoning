@@ -1,0 +1,205 @@
+where can i find anna reed|where|anna reed
+yo wheres kai hook at|where|kai hook
+Good morning. I have a parcel here for Kai Hook, where would he be at this time of day?|where|kai hook
+Could you tell me where Kai Hook lives, please?|home|kai hook
+do u know where tom lives|home|tom
+where's old Tom Barker's house|home|tom barker
+Which house is Anna Reed's?|home|anna reed
+do you happen to know a Kai Hook?|who|kai hook
+ever heard of a guy called Kai Hook|who|kai hook
+I was told to find a woman named Anna, can you help me?|where|anna
+im lookin for a man called tom|where|tom
+looking for kai|where|kai
+I need to find Kai Hook, it's urgent|where|kai hook
+any idea where i might find mr barker|where|barker
+Kai Hook, where is he?|where|kai hook
+is kai hook around here|where|kai hook
+is Anna home?|where|anna
+Did Anna Reed come by here?|seen|anna reed
+have u seen kai|seen|kai
+have you seen a man named Tom Barker around|seen|tom barker
+when did you last see anna|seen|anna
+has anyone seen Kai Hook today?|seen|kai hook
+did you see where Kai went|seen|kai
+what does anna reed look like?|looks|anna reed
+how do i recognize kai hook|looks|kai hook
+can you describe him|looks|him
+describe Tom Barker to me|looks|tom barker
+whats kai hook look like|looks|kai hook
+is he tall? what does he look like|looks|he
+what is anna wearing today|looks|anna
+who is Anna Reed|who|anna reed
+who's Tom Barker?|who|tom barker
+what can you tell me about kai hook|who|kai hook
+what do you know about Anna|who|anna
+Do you know Tom?|who|tom
+you know kai?|who|kai
+who's that guy over there|who_that|
+who is that man next to the well|who_that|
+who's she|who_that|
+do you know who that is?|who_that|
+who is this person|who_that|
+what's that man's name|who_that|
+who are you?|who_you|
+sorry, what was your name again?|who_you|
+what's your name friend|who_you|
+who am I talking to|who_you|
+and you are?|who_you|
+I'm the captain. And who are you?|who_you|
+tell me your name|who_you|
+what should I call you|who_you|
+what do you do|job_you|
+whats your job|job_you|
+what do you do around here|job_you|
+so what's your trade|job_you|
+do you work here?|job_you|
+how do you make a living|job_you|
+what kind of work do you do|job_you|
+where do you live|live_you|
+do you live nearby|live_you|
+which house is yours?|live_you|
+where am i|here|
+What's this place called?|here|
+what island is this|here|
+What is the name of this town?|here|
+where are we|here|
+what street is this|here|
+is this Zankelmoton?|is_that|zankelmoton
+Where is the dock?|where|@dock
+how do i get to the dock from here|where|@dock
+where do the ships land|where|@dock
+i want to buy a boat|where|@dock
+where can i get a ship|where|@dock
+where do they sell boats|where|@dock
+is there a harbor on this island|where|@dock
+Where's the shipyard?|where|@shipyard
+my ship is damaged, where can I repair it|where|@shipyard
+who can fix my boat|where|@shipyard
+where's a good place to sleep|where|@sleep
+I need a bed for the night|where|@sleep
+is there somewhere I can rest|where|@sleep
+any inn nearby?|where|@sleep
+where can i rent a room|where|@sleep
+im tired. where can i sleep?|where|@sleep
+where can i buy stuff|where|@trader
+where's the nearest shop|where|@trader
+is there a store in this town|where|@trader
+where is the trader|where|@trader
+where do i sell my loot|where|@trader
+who trades here|where|@trader
+I want to sell some things|where|@trader
+where is the market|where|@market
+is there a market in this village?|where|@market
+which way to the marketplace|where|@market
+where can i get something to eat|where|@eat
+im hungry where can i get food|where|@eat
+where can i find a blacksmith|where|=smith
+is there a smith around|where|=smith
+who makes swords here?|where|=smith
+where's the forge|where|=smith
+where can i buy a pistol|buy|pistol
+who sells bandages|buy|bandages
+where could I get a cutlass|buy|cutlass
+i need a new sword|buy|sword
+do you know who sells gunpowder|buy|gunpowder
+where are the marines|where|@law
+I need to speak to the Marines|where|@law
+where's the fort|where|@law
+who's in charge here?|who|=official
+who rules this island|who|=official
+where is the mayor|where|=official
+where's the notice board|where|@board
+where can i find work|where|@board
+where do i find jobs around here|where|@board
+how can i earn some money here|where|@board
+where's the graveyard|where|@graves
+where do you bury your dead|where|@graves
+Where is Hill Road?|where|hill road
+how do i get to hill road|where|hill road
+can you point me to Tanners' Row|where|tanners' row
+which way is Rope Road|where|rope road
+i'm trying to get to rum street|where|rum street
+where does Cooper's Walk start?|where|cooper's walk
+is Rum Street far from here|where|rum street
+where's the square|where|@square
+how do i get back to the town centre|where|@square
+where's the well|where|@square
+where's the nearest town|where|@town
+is there another village on this island|where|@town
+where's the beach|where|@beach
+where is my ship|where|@boat
+i forgot where i left my boat|where|@boat
+where can i find a navigator|where|=navigator
+do any fishermen live here|where|=fisher
+where are the farms|where|=farmer
+where's the doctor|where|@healer
+i'm bleeding, is there a doctor|where|@healer
+can someone patch me up here|where|@healer
+is there a church here|where|@chapel
+where can i get water|where|@water
+take me to Anna Reed|lead|anna reed
+can you take me to him|lead|him
+bring me to kai hook please|lead|kai hook
+Show me where Kai Hook lives|lead|kai hook
+could you walk me to the harbour|lead|@dock
+lead me to the market|lead|@market
+lead the way to the shipyard|lead|@shipyard
+show me the trader|lead|@trader
+guide me to Hill Road|lead|hill road
+could you show me around to the notice board|lead|@board
+take me to the smith|lead|=smith
+do you know somebody called Anna?|who|anna
+somebody said a man named Barker lives here|home|barker
+does Kai Hook live here?|home|kai hook
+Does anyone here go by the name of Kai?|who|kai
+wehre is kai hook|where|kai hook
+where is teh harbr|where|@dock
+whre can i find the noticeboard|where|@board
+wheres the tradr|where|@trader
+do you knwo anna red|who|anna red
+hav you seen Kia Hook|seen|kia hook
+Is it far to the dock?|where|@dock
+how far is the shipyard|where|@shipyard
+I seek Kai Hook|where|kai hook
+Kai Hook. Do you know him?|who|kai hook
+I've got a letter for Anna Reed|where|anna reed
+this parcel is for Tom Barker. where is he|where|tom barker
+what do people do here at night|-|
+where did you grow up|-|
+where are you from|-|
+who taught you to fight|-|
+do you know any good songs|-|
+do you know what happened here|-|
+what do you think about pirates|-|
+who is the best fighter you ever met|-|
+where did all the fish go|-|
+have you seen any pirates lately|seen|=pirate
+nice weather today|-|
+I will find you|-|
+do you want to sail with me|-|
+tell me a story|-|
+what are you looking at|-|
+how are you|-|
+what's wrong|-|
+can you teach me to fight|-|
+kill Tom Barker|-|
+give me your money|-|
+do you know how to swim|-|
+have you seen the sea at night?|-|
+who cares|-|
+I love you|-|
+where were you yesterday|-|
+ahoy! which house does Kai Hook live in|home|kai hook
+in which street does anna live|home|anna
+can you tell me who Kai Hook is|who|kai hook
+where do u work|work_you|
+what islands are near here|islands|
+is that true|-|
+is it safe here|-|
+are you Kai Hook?|are_you|kai hook
+Is that Kai Hook over there?|is_that|kai hook
+where did kai hook go|where|kai hook
+where do you think Anna is right now|where|anna
+let me know where the board is|where|@board
+do you know the way to the graveyard|where|@graves
+i cant find tom anywhere|where|tom
