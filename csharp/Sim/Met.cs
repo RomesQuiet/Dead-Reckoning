@@ -233,7 +233,7 @@ namespace Sim
         {
             var k = p.Kept;
             const double price = 300.0;
-            if (k.Weapon == null || k.WeaponAt < 0 || minutes - k.WeaponAt < 10.0 * 1440.0 || region == null || p.Coins < price + 150.0 || !region.Market.TryGetValue("iron", out double iron) || iron < 1.0) return;
+            if (k.Weapon != "" || k.WeaponAt < 0 || minutes - k.WeaponAt < 10.0 * 1440.0 || region == null || p.Coins < price + 150.0 || !region.Market.TryGetValue("iron", out double iron) || iron < 1.0) return;
             region.Market["iron"] = iron - 1.0;
             p.Coins -= price;
             region.Put(price);
@@ -253,7 +253,12 @@ namespace Sim
             {
                 if (p.Handle != null || p.Kept.Met) continue;
                 p.Kept.Heal(days * 24.0, false);
-                if (p.Kept.WeaponAt >= 0 && minutes - p.Kept.WeaponAt > 30.0 * 1440.0 && IslandOf(p) is IslandPeople isl && regions.TryGetValue(p.Island, out var r) && !p.Known && isl.Purse > 300.0 && r.Market.TryGetValue("iron", out double iron) && iron >= 1.0)
+                if (!string.IsNullOrEmpty(p.Kept.Weapon) && minutes - p.Kept.WeaponAt > 30.0 * 1440.0 && !p.Known && regions.TryGetValue(p.Island, out var here) && here.Market.ContainsKey("iron"))
+                {
+                    here.Market["iron"] += 1.0;  // (a stranger's odd blade goes back to the island's iron)
+                    p.Kept.Weapon = null;
+                }
+                if (p.Kept.Weapon == "" && minutes - p.Kept.WeaponAt > 30.0 * 1440.0 && IslandOf(p) is IslandPeople isl && regions.TryGetValue(p.Island, out var r) && !p.Known && isl.Purse > 300.0 && r.Market.TryGetValue("iron", out double iron) && iron >= 1.0)
                 {
                     r.Market["iron"] = iron - 1.0;  // (a stranger's comes out of the crowd's purse)
                     isl.Purse -= 300.0;

@@ -83,6 +83,8 @@ public partial class PopulationBridge : RefCounted
     }
     /// <summary>You have forgotten each other.</summary>
     public void LetGo(int i) { _pop.Finish(); _pop.Unmeet(_pop.People[i]); }
+    /// <summary>Game minutes from one island to another by ship.</summary>
+    public double SailTime(string from, string to) => _pop.Sail(from, to);
     public int MetCount { get { _pop.Wait(); return _pop.Keeps.Count(p => p.Kept.Met); } }
 
     /// <summary>What became of those you met since the last call: [{row, id, name, island, kind, to, minutes}] ("died", "left", "landed", "forgotten").</summary>

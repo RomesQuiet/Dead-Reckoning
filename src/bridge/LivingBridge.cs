@@ -12,7 +12,7 @@ public partial class LivingBridge : RefCounted
 {
     /// <summary>One step for `people`. In (var_to_bytes): [dice, {island: region}, {faction: {other: relation}} or null, [person, ...]],
     /// a person = [id, real_name, island, role, doing, produces, faction, coins, ate_day, traits, debts, goods, family, diary,
-    /// now, half_life_days, insult_scale, memories]. Out (bytes_to_var): [dice, {island: food}, [[index, coins, ate_day,
+    /// now, half_life_days, insult_scale, memories, hours worked in a jump of time or -1]. Out (bytes_to_var): [dice, {island: food}, [[index, coins, ate_day,
     /// debts or null, goods or null, diary or null, memories or null], ...], [event, ...]]; null = as it was.</summary>
     public byte[] StepPacked(byte[] packed, double minutes, double hours)
     {
@@ -121,6 +121,7 @@ public partial class LivingBridge : RefCounted
                     }
                 p.Memory.Entries.Add(e);
             }
+            p.Worked = r.Num();  // (>= 0: time jumped, and so many hours of it they were at work)
             people.Add(p);
         }
         return people;

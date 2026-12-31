@@ -1329,7 +1329,7 @@ func _end(s: Dictionary) -> void:
 		e.text += "\n" + str(Story.book().coins[p.story_halves])
 		p.story_halves += 1
 	s.log.append(e.text)
-	p.stories_told[s.key] = {"title": s.title, "end": e.title, "log": s.log.duplicate(), "day": get_node("/root/World").clock.day(), "home": s.v.home}
+	p.stories_told[s.key] = {"title": s.title, "end": e.title, "log": s.log.slice(-1), "day": get_node("/root/World").clock.day(), "home": s.v.home}
 	p.stories.erase(s.key)
 	_found.erase(s.v.home)
 	var region: Dictionary = _E()._region_named(s.v.home)

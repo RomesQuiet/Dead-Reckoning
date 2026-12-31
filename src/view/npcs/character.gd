@@ -37,6 +37,7 @@ const Talk := preload("res://src/view/talk.gd")
 const Deeds := preload("res://src/view/deeds.gd")
 const Slope := preload("res://src/sim/slope.gd")
 const Living := preload("res://src/sim/living.gd")
+const Voyages := preload("res://src/view/voyages.gd")
 const Factions := preload("res://src/sim/factions.gd")
 const Dialogue := preload("res://src/sim/dialogue.gd")
 const HEAVY_COLOR := Color(1.0, 0.25, 0.1, 0.7)  ## windup warning for a grab / knockdown (rough characters)
@@ -121,6 +122,9 @@ var debts: Dictionary = {}  ## {creditor id: coins}
 var life_log: Array = []  ## [{"minutes", "text", "with"}]
 var ate_day := -1
 var wage_due := 0.0  ## earned, not yet paid: their island pays with the next heartbeat (world_gen._live_batch)
+var worked_hours := -1.0  ## hours they were at work in a jump of time, for the next heartbeat (-1 = time didn't jump)
+var born_weapon := ""  ## what their trade gave them: with something else in hand they keep that (csharp/Sim/Met.cs)
+var _healing := 0.0
 var wage_factor := 1.0  ## how much a wage is worth on their island (Ledger wealth), set by world_gen.gd
 var produces := ""  ## "fish" / "crops": what their work makes (Living sells it)
 var goods: Dictionary = {}
@@ -179,6 +183,7 @@ func _ready() -> void:
 	traits = Traits.complete(_stats.traits, real_name, role)  # + the extra traits from data/traits.json
 	power = float(_stats.get("power", Combat.person_power(role, traits, str(id) + real_name)))
 	weapon = made_well(str(_stats.get("weapon", Combat.npc_weapon(role, str(id) + str(_stats.name)))))
+	born_weapon = weapon
 	memory.insult_scale = Traits.insult_scale(traits)  # proud people feel insults more (src/sim/traits.gd)
 	produces = _stats.get("produces", "")
 	faction = _stats.get("faction", "")
@@ -1014,9 +1019,17 @@ func _update_routine() -> void:
 		_tidied = world.clock.day()
 		memory.tidy()
 	if _last_minutes >= 0.0 and now > _last_minutes:
-		needs = Routine.tick_needs(needs, doing, (now - _last_minutes) / 60.0)
-		if doing == "work":
-			wage_due += float(_stats.get("wage", 2)) * wage_factor * (now - _last_minutes) / 60.0
+		var hours := (now - _last_minutes) / 60.0
+		if hours > 1.5 and not _routine.is_empty():  # time jumped: what they did in it hour by hour, not what they do now for all of it
+			var life := Routine.through(_routine, needs, _last_minutes, now)
+			needs = life.needs
+			worked_hours = maxf(worked_hours, 0.0) + float(life.worked)
+			wage_due += float(_stats.get("wage", 2)) * wage_factor * float(life.worked)
+		else:
+			needs = Routine.tick_needs(needs, doing, hours)
+			if doing == "work":
+				wage_due += float(_stats.get("wage", 2)) * wage_factor * hours
+		_heal(hours)
 	_last_minutes = now
 	if _routine.is_empty():
 		return
@@ -1039,6 +1052,41 @@ func _update_routine() -> void:
 		s = {"place": [get_meta("outing").x, get_meta("outing").z]}
 	if s.has("place"):
 		_home = Vector3(s.place[0], _home.y, s.place[1])
+
+
+## Wounds close by themselves, in two days or so (Sim.Kept.Heal has the same for people without a body).
+func _heal(hours: float) -> void:
+	if knocked_out or health.current >= health.maximum or action in ["attack_player", "fight_foe", "block", "warn"]:
+		return
+	_healing += health.maximum * (0.04 if doing == "sleep" else 0.01) * hours
+	if _healing >= 1.0:
+		health.current = mini(health.current + int(_healing), health.maximum)
+		_healing = 0.0
+
+
+## You have forgotten them (src/view/known.gd tidy): a face in the street again, who has to tell you their name.
+func forget_you() -> void:
+	_last_talk_minutes = -1.0
+	last_seen_minutes = -1.0
+	known.clear()
+	memory.entries.assign(memory.entries.filter(func(e: Dictionary) -> bool: return e.about != "player"))
+	remove_meta("told_me")
+	remove_meta("swayed")
+	_refresh_name()
+	_update_label()
+
+
+## They have been asleep for hours when you come: in their bed at once, not at the door. False = no house of theirs stands here (yet).
+func put_to_bed() -> bool:
+	if _abed or doing != "sleep":
+		return _abed
+	_night = _way_to_bed()
+	if _night.is_empty():
+		return false
+	global_position = _night.steps[-1]
+	_night.at = _night.steps.size()
+	_lie_abed()
+	return true
 
 
 ## What they'd say they are at.
@@ -1232,6 +1280,7 @@ func talked() -> void:
 	notice()
 	memory.now = maxf(memory.now, get_node("/root/World").clock.minutes)  # (they may not have thought yet)
 	_last_talk_minutes = memory.now
+	Errands.known.meet(self)
 	if _stats.has("role"):
 		learn(_stats.role)  # developer 2026-12-03: jobs show only once they've told you
 		learn(Temper.word(temper))  # ...and what kind of person that was
@@ -2531,7 +2580,9 @@ func save_state() -> Dictionary:
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
 		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
 		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home),
-		"weapon": weapon, "aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {})}
+		"weapon": weapon, "aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {}),
+		"health_max": health.maximum, "disarmed": weapon != born_weapon, "lived_at": get_node("/root/World").clock.minutes, "voyage": Voyages.save_of(self),
+		"lives": [_stats.home[0], _stats.home[1], float(_stats.get("home_y", 0.0))] if _stats.get("home") is Array else []}
 
 
 func load_state(data: Dictionary) -> void:
@@ -2591,6 +2642,11 @@ func load_state(data: Dictionary) -> void:
 	if Routine.valid(data.get("routine")):
 		_routine = data.routine
 	_home = Save.vec_from(data.get("home"), _home)
+	var lives: Variant = data.get("lives")
+	if lives is Array and lives.size() == 3 and lives.all(func(v: Variant) -> bool: return v is float or v is int) and _stats.has("home"):
+		_stats.home = [float(lives[0]), float(lives[1])]  # (they may have moved house)
+		_stats.home_y = float(lives[2])
+	Voyages.load_into(self, data.get("voyage"))
 	known.clear()
 	for f: Variant in data.get("known", []) if data.get("known") is Array else []:
 		if f is String:

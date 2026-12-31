@@ -1799,7 +1799,7 @@ var chains_done: Array = []  ## giver ids whose chain you finished (each person 
 var prices_seen: Dictionary = {}  ## cargo prices you saw yourself: {island: {"day", "goods": {good: sell price}}} (Trade.best_seen)
 var places: Array = []  ## landmarks you have found (src/view/places_view.gd): ids
 var ways_known: Array = []  ## islands whose ways somebody told you (src/sim/customs.gd)
-var found_places: Array = []  ## [name, x, z] of each, for the map
+var found_places: Array = []  ## [name, x, z, id, were you there?] of each, for the map (three in older saves: you were)
 var hunted_at := -INF  ## Q5 game minute bounty hunters last came
 var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, stores}}
 
@@ -1814,7 +1814,7 @@ func save_state() -> Dictionary:
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
 		"ship_class": ship_class, "ships_given": ships_given.keys(), "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
-		"voyages": voyages.duplicate(true),
+		"voyages": voyages.duplicate(true), "known": Errands.known.save_state(),
 		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate(), "techniques": fight.made.duplicate(true)}
 
 
@@ -1992,7 +1992,7 @@ func load_state(data: Dictionary) -> void:
 	stealth.load_state(data.get("stealth"))
 	places = data.places.filter(func(k: Variant) -> bool: return k is String) if data.get("places") is Array else []
 	ways_known = data.ways_known.filter(func(k: Variant) -> bool: return k is String) if data.get("ways_known") is Array else []
-	found_places = data.found_places.filter(func(k: Variant) -> bool: return k is Array and k.size() == 3 and k[0] is String and k[1] is float and k[2] is float) if data.get("found_places") is Array else []
+	found_places = data.found_places.filter(func(k: Variant) -> bool: return k is Array and k.size() in [3, 5] and k[0] is String and k[1] is float and k[2] is float) if data.get("found_places") is Array else []
 	if data.get("bribed") is Dictionary:
 		for k: Variant in data.bribed:
 			bribed[str(k)] = Save.number(data.bribed[k], 0.0)
@@ -2051,6 +2051,7 @@ func load_state(data: Dictionary) -> void:
 	for b: Node in get_tree().get_nodes_in_group("boat"):  # your boat's class and upgrades (ADR-005)
 		if b.has_method("apply_class") and not b.prize:
 			b.apply_class(ship_class, upgrades, ship_style())
+	Errands.known.load_state(data.get("known"))  # (after your crew, quests and landmarks: it asks for them)
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
 	stamina = STAMINA_MAX  # (a load starts you rested, lungs full)
 	breath = 1.0

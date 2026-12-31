@@ -150,7 +150,11 @@ func _lay(body: Node3D, p: Dictionary, wide: float) -> void:
 
 func _find(player: Node3D, p: Dictionary) -> void:
 	player.places.append(p.id)
-	player.found_places.append([p.name, p.pos.x, p.pos.z])
+	for f: Array in player.found_places.duplicate():  # (somebody had told you of it)
+		if f.size() > 3 and str(f[3]) == str(p.id) or f[0] == p.name and Vector2(f[1] - p.pos.x, f[2] - p.pos.z).length() < 30.0:
+			player.found_places.erase(f)
+	player.found_places.append([p.name, p.pos.x, p.pos.z, str(p.id), true])
+	get_node("/root/Errands").known._touch()
 	player.gain_xp("place")
 	get_node("/root/SaveGame").announce(tr(p.name), tr("You have found a place. (E: look at it)"))
 

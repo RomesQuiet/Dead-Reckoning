@@ -72,7 +72,7 @@ static func _pack(people: Array, rng: RandomNumberGenerator, lands: Dictionary, 
 		var m: Object = p.memory
 		var scale: Variant = m.get("insult_scale")
 		rows.append([p.id, p.real_name, p.island, p.role, p.doing, p.produces, p.faction, p.coins, p.ate_day, p.traits, p.debts,
-			p.goods, p.family, p.life_log, m.now, m.half_life_days, 1.0 if scale == null else scale, m.entries])
+			p.goods, p.family, p.life_log, m.now, m.half_life_days, 1.0 if scale == null else scale, m.entries, p.get("worked_hours") if p.get("worked_hours") != null else -1.0])
 		if ties != null and p.faction != "" and not ties.has(p.faction) and politics.factions.has(p.faction):
 			ties[p.faction] = politics.factions[p.faction].relations
 	return var_to_bytes([rng.state, lands, ties, rows])

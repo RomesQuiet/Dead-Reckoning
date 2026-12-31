@@ -192,25 +192,7 @@ func _process(delta: float) -> void:
 	if _check_left > 0.0 or get_tree().paused:
 		return
 	_check_left = 0.5
-	var player := _player()
-	if player == null:
-		return
-	var at := Atlas.place_at(places, here())
-	if at != "" and not at in World.visited:
-		World.visited.append(at)
-		SaveGame.say(tr("Discovered: %s") % Atlas.by_id(places, at).name)
-	if at != "" and player._boat == null:
-		var town := town_under(at, here())
-		if town >= 0 and not town_known(at, town):
-			World.towns_seen.append("%s#%d" % [at, town])
-			SaveGame.say(tr("%s is on your chart: you can travel here.") % _isle_of(at).towns[town].name)
-	var gen := _gen()
-	if at != "" and gen and gen.ledger.has(at):  # you're there: you see how it is (the map keeps it when you leave)
-		var r: Dictionary = gen.ledger[at]
-		var ruler: Dictionary = gen.ruler_of(r)
-		World.seen[at] = {"population": r.population, "stock": Ledger.stock(r), "mood": r.mood, "unrest": r.unrest,
-			"ruler": ruler.get("name", ""), "color": ruler.get("color", ""), "minutes": World.clock.minutes,
-			"prices": {"food": Ledger.price(r), "timber": Market.price(r, "timber"), "iron": Market.price(r, "iron"), "cloth": Market.price(r, "cloth")}}
+	Errands.known.look(self)  # (what you step into: src/view/known.gd)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -587,108 +569,29 @@ func is_open() -> bool:
 	return visible
 
 
-const WALK := 5.0  ## metres a game minute on foot, at an easy run
+# Fast travel lives in src/view/travel.gd (to anything you know: Errands.known.travel(id)); these are the ways in for the chart and the cheats.
 
-
-## Fast travel. Returns "" on success, or the reason it can't (shown on the map).
-## Your boat comes with you and is tied up at the nearest dock; friends following you come too.
-## Time passes as if you'd sailed there at full speed.
+## To a place on the chart, or one of its settlements. Returns "" on success, or the reason it can't (shown on the map).
 func travel(id: String, town := 0) -> String:
-	var player := _player()
-	var place := Atlas.by_id(places, id)
-	if player == null or place.is_empty():
-		return tr("Unknown place.")
-	var enemy_near := false
-	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
-		enemy_near = enemy_near or e.global_position.distance_to(player.global_position) < ENEMY_RANGE
-	var why := Atlas.travel_blocked(town_known(id, town), enemy_near, player.is_busy() or SaveGame.dying)
-	if why != "":
-		return tr(why)
-	if town > 0 or Atlas.place_at(places, here()) == id and player._boat == null and not _isle_of(id).is_empty():
-		return _arrive_in_town(place, town)
-	return arrive_at(place, true)
+	return Errands.known.go.place(id, town)
 
 
-## Straight into a settlement: by sea to its island's dock and the rest on foot, or only on foot if you are ashore there already
-## (your boat stays where she lies). Time passes for both.
+## Straight into a settlement you know.
 func _arrive_in_town(place: Dictionary, town: int) -> String:
-	var player := _player()
-	var t: Dictionary = _isle_of(place.id).towns[town]
-	if player._boat != null or Atlas.place_at(places, here()) != place.id:
-		arrive_at(place, true)
-	var from := here()
-	var c := Vector2(t.pos[0], t.pos[1])
-	var to := c
-	var best := INF
-	for s: Array in t.get("spots", []):  # (a street corner near the middle, not a well or a stall)
-		var d := absf(Vector2(s[0], s[1]).distance_to(c) - 8.0)
-		if d < best:
-			best = d
-			to = Vector2(s[0], s[1])
-	var minutes := from.distance_to(to) / WALK
-	var followers: Array = get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.following)
-	player.global_position = Vector3(to.x, _ground_y(to) + 0.6, to.y)
-	player.velocity = Vector3.ZERO
-	for i in followers.size():
-		followers[i].global_position = player.global_position + Vector3(1.5 + i, 0.5, 1.5)
-		followers[i].velocity = Vector3.ZERO
-	World.clock.minutes += minutes
-	if visible:
-		close()
-	if _gen() and _gen().terrain:
-		_gen().terrain.cover_arrival()
-	SaveGame.say(tr("You walk to %s (%d min).") % [t.name, int(minutes)])
-	return ""
+	return Errands.known.go.into_town(place, town)
 
-## Puts you (and your boat, and followers) at a place. Fast travel checks first; the cheat console doesn't.
+
+## Puts you, your ship and whoever follows you at a place. Fast travel checks first; the cheat console doesn't.
 func arrive_at(place: Dictionary, pass_time: bool) -> String:
-	var player := _player()
-	var from := here()
-	var arrive: Vector2 = place.arrive
-	if player._boat:
-		player._toggle_boat()  # step off; the boat is moved below
-	var y := _ground_y(arrive)
-	var followers: Array = get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.following)
-	player.global_position = Vector3(arrive.x, y + 1.0, arrive.y)
-	player.velocity = Vector3.ZERO
-	var boat := get_tree().get_first_node_in_group("boat") as Node3D
-	var dock := _nearest_dock(arrive)
-	if boat and dock:
-		player.global_position = player.moor_at_dock(boat, dock) + Vector3.UP * 0.2
-	for i in followers.size():
-		followers[i].global_position = player.global_position + Vector3(1.5 + i, 0.5, 1.5)
-		followers[i].velocity = Vector3.ZERO
-	var minutes := Atlas.travel_minutes(from, here()) if pass_time else 0.0
-	if minutes > 0.0:
-		Errands.mates.sailed(minutes)
-	World.clock.minutes += minutes
-	if visible:
-		close()
-	if _gen() and _gen().terrain:
-		_gen().terrain.cover_arrival()
-	player.gain_xp("voyage")
-	SaveGame.say(tr("Travelled to %s (%d h %02d min at sea).") % [place.name, int(minutes / 60.0), int(minutes) % 60])
-	return ""
+	return Errands.known.go.sail(place, pass_time)
 
 
-## Ground height where you arrive: generated islands from the terrain (and make sure it's built), starter islands are flat at 0.
 func _ground_y(point: Vector2) -> float:
-	var gen := _gen()
-	if gen and gen.terrain and gen.terrain.terrain.island_at(point.x, point.y) != -1:
-		gen.terrain.stand_on(point)  # solid ground before you land on it
-		return maxf(gen.terrain.terrain.height(point.x, point.y), 0.0)
-	return 0.0
+	return Errands.known.go.ground_y(point)
 
 
 func _nearest_dock(point: Vector2) -> Node3D:
-	var best: Node3D = null
-	var best_d := 150.0  # only a dock that belongs to this place (generated docks sit ~85 m from the town)
-	for dock: Node3D in get_tree().get_nodes_in_group("dock"):
-		var d := Vector2(dock.global_position.x, dock.global_position.z).distance_to(point)
-		if d < best_d:
-			best = dock
-			best_d = d
-	return best
+	return Errands.known.go.nearest_dock(point)
 
 
 ## The dark behind the chart and its carved frame. The chart's own contents are its children.
