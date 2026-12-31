@@ -27,7 +27,7 @@ const LEAVES := {"dry": ["#6e5230", "#80633a", "#57422a", "#8f7546"], "green": [
 static var _made := {}  ## "kind#variant" -> [points, normals, colours]
 
 
-const THICK := 4.0  ## how many times the numbers above really lie there
+const THICK := 6.5  ## how many times the numbers above really lie there
 
 
 static func table(biome: String) -> Array:

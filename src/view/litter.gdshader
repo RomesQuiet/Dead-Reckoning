@@ -5,7 +5,7 @@ render_mode cull_disabled;
 #include "res://src/view/air.gdshaderinc"
 #include "res://src/view/clouds.gdshaderinc"
 global uniform float wetness;
-uniform float gone = 34.0;  // metres
+uniform float gone = 40.0;  // metres
 varying flat float sunned;
 
 void vertex() {
@@ -20,8 +20,8 @@ void vertex() {
 void fragment() {
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 	ALBEDO = c * mix(1.0, 0.62, wetness * 0.7) * sunned;
-	ROUGHNESS = mix(0.86, 0.3, wetness * 0.7);
-	SPECULAR = 0.25;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.08;
 	BACKLIGHT = c * 0.35 * step(0.01, COLOR.a);
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;

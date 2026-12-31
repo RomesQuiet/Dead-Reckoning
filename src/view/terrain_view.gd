@@ -50,6 +50,9 @@ func setup(islands: Array, biomes: Dictionary = {}, progress: Callable = Callabl
 		var b: Dictionary = biomes.get(isl.get("biome", ""), DEFAULT_BIOME).duplicate(true)
 		for c: String in b.colors:
 			b.colors[c] = Color(b.colors[c])
+		if isl.get("template") == "start":  # (it was bare: the first land you ever see, 2026-12-31)
+			b.density = 8
+			b.flora = {"round": 5, "pine": 1, "bush": 3, "flowers": 1, "rock": 1}
 		_biomes.append(b)
 	_material = ShaderMaterial.new()
 	_material.shader = load("res://src/view/terrain.gdshader")
