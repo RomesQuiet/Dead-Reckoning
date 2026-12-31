@@ -470,7 +470,7 @@ static func caught(npc: Node, deed: String, target: Node, target_knows := false)
 	for n: Node in npc.get_tree().get_nodes_in_group("npc"):
 		if n != npc and n != target and not n.knocked_out and n.is_physics_processing() and n.sees(npc.global_position):
 			seen.append(n)
-	if target_knows and not target.knocked_out:
+	if target_knows and not target.dead:
 		seen.append(target)
 	if seen.is_empty():
 		return

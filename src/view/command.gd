@@ -171,7 +171,7 @@ func needed(k: int) -> String:
 ## Everybody who means you harm, near you.
 func hostile() -> Array:
 	var me := _me()
-	return foes.keys().filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.knocked_out and f.global_position.distance_to(me.global_position) < 40.0)
+	return foes.keys().filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.out_of_it() and f.global_position.distance_to(me.global_position) < 40.0)
 
 
 ## "Those": whom you look at, and whoever stands with them against you. A word may say which ("strongest", "nearest", "marines").
@@ -179,7 +179,7 @@ func those(which: String) -> Array:
 	var me := _me()
 	var all := hostile()
 	if which in ["marines", "pirates"]:
-		return get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return not n.knocked_out and not n.aboard and not n.id in me.crew and n.role in (["soldier", "officer"] if which == "marines" else ["pirate"]) and n.global_position.distance_to(me.global_position) < 40.0)
+		return get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return not n.out_of_it() and not n.aboard and not n.id in me.crew and n.role in (["soldier", "officer"] if which == "marines" else ["pirate"]) and n.global_position.distance_to(me.global_position) < 40.0)
 	if which in ["strongest", "weakest"] and not all.is_empty():
 		all.sort_custom(func(a: Node, b: Node) -> bool: return a.power > b.power if which == "strongest" else a.power < b.power)
 		return [all[0]]
@@ -192,7 +192,7 @@ func those(which: String) -> Array:
 	if which == "one":
 		return [one]
 	return [one] + get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool:
-		return n != one and not n.knocked_out and not n.id in me.crew and n.global_position.distance_to(one.global_position) < 8.0 and (foes.has(n) and foes.has(one) or one.faction != "" and n.faction == one.faction))
+		return n != one and not n.out_of_it() and not n.id in me.crew and n.global_position.distance_to(one.global_position) < 8.0 and (foes.has(n) and foes.has(one) or one.faction != "" and n.faction == one.faction))
 
 
 ## The person in the middle of your view (not one of yours), or null.
@@ -256,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	var me := _me()
 	if me._boat != null:
 		return
-	var all: Array = Errands.crew_mates().filter(func(n: Node3D) -> bool: return not n.aboard and not n.knocked_out and n.is_physics_processing())
+	var all: Array = Errands.crew_mates().filter(func(n: Node3D) -> bool: return not n.aboard and not n.out_of_it() and n.is_physics_processing())
 	for k in all.size():
 		_obey(all[k], k, all)
 	_signal = false
@@ -271,7 +271,7 @@ func _know_foes() -> void:
 	for f: Variant in foes.keys():
 		if not is_instance_valid(f):
 			foes.erase(f)
-		elif f.knocked_out:
+		elif f.out_of_it():
 			if not f in fallen and not f.id in me.crew:
 				fallen.append(f)
 			foes.erase(f)
@@ -279,7 +279,7 @@ func _know_foes() -> void:
 			foes[f] = now
 		elif now - int(foes[f]) > 12000 or f.id in me.crew:
 			foes.erase(f)
-	fallen = fallen.filter(func(f: Variant) -> bool: return is_instance_valid(f) and f.knocked_out)
+	fallen = fallen.filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.gone and f.out_of_it())
 
 
 ## One person, one third of a second.
@@ -306,7 +306,7 @@ func _obey(n: Node3D, k: int, all: Array) -> void:
 	n.following = s.do in ["come", "defend", "back"]
 	match s.do:
 		"charge", "attack":
-			var list: Array = hostile() if s.do == "charge" else s.at_whom.filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.knocked_out)
+			var list: Array = hostile() if s.do == "charge" else s.at_whom.filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.out_of_it())
 			if list.is_empty():
 				p.did = true
 				if p.i + 1 >= p.steps.size():
@@ -314,7 +314,7 @@ func _obey(n: Node3D, k: int, all: Array) -> void:
 				return
 			_set_on(n, list, all)
 		"surround":
-			var list: Array = s.at_whom.filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.knocked_out)
+			var list: Array = s.at_whom.filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.out_of_it())
 			if list.is_empty():
 				p.did = true
 				_plan(n, [{"do": "come", "what": "", "when": "", "name": "", "boat": false}] if p.i + 1 >= p.steps.size() else p.steps.slice(p.i + 1))
@@ -409,7 +409,7 @@ func _named(first: String) -> Node3D:
 ## Each takes one: near them, and not the one three others are already on.
 func _set_on(n: Node3D, list: Array, all: Array) -> void:
 	n.remove_meta("order_at")
-	if is_instance_valid(n.foe) and not n.foe.knocked_out and n.foe in list:
+	if is_instance_valid(n.foe) and not n.foe.out_of_it() and n.foe in list:
 		return
 	var best: Node3D = null
 	var best_score := INF
@@ -438,7 +438,7 @@ func _fend(n: Node3D, all: Array, over_you := false) -> void:
 	var close := hostile().filter(func(f: Node3D) -> bool:
 		return f.foe == n or f.global_position.distance_to(n.global_position) < 3.5 or over_you and f.global_position.distance_to(me.global_position) < 7.0)
 	if close.is_empty():
-		if n.foe != null and (not is_instance_valid(n.foe) or n.foe.knocked_out or n.foe.global_position.distance_to(n.global_position) > 9.0):
+		if n.foe != null and (not is_instance_valid(n.foe) or n.foe.out_of_it() or n.foe.global_position.distance_to(n.global_position) > 9.0):
 			n.foe = null
 		return
 	if over_you and n.foe == null and not Orders.dares(n.traits, n.memory.opinion_of("player"), close.reduce(func(a: float, b: Node) -> float: return a + float(b.power), 0.0), me.own_power() + float(n.power) * all.size()):
@@ -512,9 +512,10 @@ func all_taken(body: Node3D, but: Node3D) -> bool:
 	return false
 
 
-## A fallen shipmate is helped to their feet: four seconds over them, and nobody left standing beside them who would mind.
+## One of yours who is badly hurt or has given in: up on their feet, and their wounds bound with a real bandage out of your bag (none
+## left: then only the arm to lean on). Four seconds over them.
 func _help(n: Node3D, p: Dictionary, _all: Array) -> void:
-	var down: Array = Errands.crew_mates().filter(func(m: Node3D) -> bool: return m.knocked_out and m.global_position.distance_to(n.global_position) < 60.0)
+	var down: Array = Errands.crew_mates().filter(func(m: Node3D) -> bool: return m != n and _needs_help(m) and m.global_position.distance_to(n.global_position) < 60.0)
 	if down.is_empty():
 		p.did = true
 		if p.i + 1 >= p.steps.size():
@@ -529,12 +530,33 @@ func _help(n: Node3D, p: Dictionary, _all: Array) -> void:
 	if n._rig and not n._rig.busy():
 		n._rig.once("fixing_kneeling", 2.0)
 	if Time.get_ticks_msec() - int(p.get("over", 0)) > 4000:
-		m._get_up(m.global_position)
-		m.health.current = maxi(int(m.health.maximum * 0.3), 1)
+		if m.given_up:
+			m.Mortal.stand(m)
+		if m.bound:
+			m.Mortal.loosen(m, n)
+		if m.health.current < m.health.maximum * 0.6:
+			var heal: int = _bandage()
+			m.Mortal.bandage(m, heal)  # (0 = nothing to bind them with: rest will do it, slowly)
+			m.set_meta("tended", Time.get_ticks_msec())
 		m.memory.remember("helped_me_up", n.id, 10.0)
 		plans.erase(m.id)
 		m.following = true
 		m.say_line(tr("I'm up. I'm up."), 3.0)
+
+
+func _needs_help(m: Node3D) -> bool:
+	return m.given_up or m.bound or not m.aboard and m.health.current < m.health.maximum * 0.45 and Time.get_ticks_msec() - int(m.get_meta("tended", -600000)) > 300000
+
+
+## A bandage (or other medicine) out of your bag: what it heals. 0 = you have none.
+func _bandage() -> int:
+	var bag: Dictionary = _me().bag
+	for id: String in bag:
+		var it: Dictionary = Errands.items.items.get(id, {})
+		if it.get("kind", "") == "medicine" and int(bag[id]) > 0:
+			Errands.Trade.take(bag, id)
+			return int(it.get("heal", 0))
+	return 0
 
 
 ## "Do something": each looks round and does what is most needed. A fight first, then the fallen, then your wounds, then a watch is kept.
@@ -550,7 +572,7 @@ func _judge(n: Node3D, p: Dictionary, k: int, all: Array) -> void:
 			_hold(n, me.global_position + me._pivot.global_basis.z * 2.5, true)
 			_fend(n, all)
 		return
-	if Errands.crew_mates().any(func(m: Node3D) -> bool: return m.knocked_out and m.global_position.distance_to(n.global_position) < 40.0) and k % 2 == 0:
+	if Errands.crew_mates().any(func(m: Node3D) -> bool: return m != n and _needs_help(m) and m.global_position.distance_to(n.global_position) < 40.0) and k % 2 == 0:
 		var was: Array = p.steps
 		p.steps = was + [{}]
 		_help(n, p, all)
@@ -560,8 +582,9 @@ func _judge(n: Node3D, p: Dictionary, k: int, all: Array) -> void:
 		_hold(n, me.global_position, true)
 		if n.global_position.distance_to(me.global_position) < 2.5:
 			p.fed = true
-			me.health.current = mini(me.health.current + int(me.health.maximum * 0.25), me.health.maximum)
-			n.say_line(tr("Hold still. There. That'll do."), 4.0)
+			var heal := _bandage()  # (with a real one, out of your bag)
+			me.health.current = mini(me.health.current + heal, me.health.maximum)
+			n.say_line(tr("Hold still. There. That'll do.") if heal > 0 else tr("That wants a bandage, captain, and we have none."), 4.0)
 		return
 	if fallen.any(func(f: Node3D) -> bool: return f.coins >= 1.0 and f.global_position.distance_to(me.global_position) < 25.0) and (Traits.of(n.traits, "greed") >= 0.45 or int(p.get("bag", 0)) > 0) or int(p.get("bag", 0)) > 0:
 		var steps: Array = p.steps

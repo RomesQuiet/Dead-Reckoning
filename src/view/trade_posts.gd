@@ -257,6 +257,7 @@ func arrived(npc: Node3D, place: String) -> void:
 
 ## The trader a bench or a store belongs to, if they are about (null = nobody minds it).
 func keeper(id: String) -> Node3D:
+	id = str(gen.heirs.get(id, id)) if gen else id  # (the one it belonged to is dead: heirs.gd)
 	for n: Node3D in get_tree().get_nodes_in_group("npc"):
 		if n.id == id and not n.dead and not n.aboard:
 			return n

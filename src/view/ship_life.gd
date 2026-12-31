@@ -88,7 +88,7 @@ func _muster() -> void:
 		if not crews.has(ship) and not Naval.boarding(ship):
 			_crew(ship, false)
 	for ship: Variant in crews.keys():  # nobody left standing: she is anyone's
-		if is_instance_valid(ship) and not _joining.has(ship) and not Naval.boarding(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.knocked_out):
+		if is_instance_valid(ship) and not _joining.has(ship) and not Naval.boarding(ship) and not crews[ship].is_empty() and crews[ship].all(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.dead):
 			Naval.crewless(ship)
 
 
@@ -176,8 +176,15 @@ func _carry() -> void:
 			if npc == null or Transit.moving(npc):
 				continue
 			var post: Array = POSTS[c.post]
+			if npc.dead:  # they lie where they fell
+				if not c.has("at"):
+					c.at = ship.global_transform.affine_inverse() * npc.global_position
+				npc.global_position = ship.global_transform * (c.at as Vector3)
+				continue
 			var does: String = post[2]
-			if npc.knocked_out or (night and c.post % 2 == 1):
+			if npc.given_up:
+				does = "talk"
+			elif night and c.post % 2 == 1:
 				does = "sleep"
 			var spot := _spot(ship, post)
 			if does == "walk":  # fore and aft along the deck
@@ -185,7 +192,7 @@ func _carry() -> void:
 				var way: Vector3 = there.origin - spot.origin
 				spot.origin = there.origin
 				spot.basis = Basis.looking_at((-ship.global_basis.z) * signf(cos(_age * 0.12)), Vector3.UP) if way.length() > 0.0 else spot.basis
-			npc.global_position = spot.origin if not c.has("at") or not npc.knocked_out else ship.global_transform * (c.at as Vector3)
+			npc.global_position = spot.origin
 			var face := -spot.basis.z
 			if does == "talk" or does == "mend":
 				face = ship.global_basis.x * (-signf(float(post[1])))
@@ -215,6 +222,35 @@ func _spot(ship: Node3D, post: Array) -> Transform3D:
 		return Transform3D(forward, model.global_transform * Vector3(x, ShipModel._deck(c, length, u) + 0.05, (u - 0.5) * length))
 	var r: float = ship.hit_radius()
 	return Transform3D(forward, ship.global_transform * Vector3(float(post[1]) * r * 0.2, 0.4, (u - 0.5) * r))
+
+
+## How many lie dead on her deck.
+func fallen(ship: Node3D) -> int:
+	return crews.get(ship, []).filter(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and c.npc.dead).size()
+
+
+## Somebody dead lies on her where they fell.
+func lay(ship: Node3D, n: Node3D) -> void:
+	if not crews.has(ship):
+		crews[ship] = []
+	crews[ship].append({"npc": n, "post": 0, "at": ship.global_transform.affine_inverse() * n.global_position})
+
+
+## Grape shot over her deck: whoever stands within three metres of where it swept is hurt, at most two of them. How many it hit.
+func grape(ship: Node3D, at: Vector3, by_player: bool) -> int:
+	if not crews.has(ship):
+		return 0
+	var here: Array = crews[ship].filter(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and not c.npc.knocked_out)
+	here.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.npc.global_position.distance_squared_to(at) < b.npc.global_position.distance_squared_to(at))
+	var got := 0
+	for c: Dictionary in here.slice(0, 2):
+		if c.npc.global_position.distance_to(at) > 3.0 + ship.hit_radius() * 0.35:
+			break
+		if ship.has_method("arm_fighter") and not c.npc.has_meta("crew_counted") and not c.npc.has_meta("captain_of") and not c.npc.has_meta("officer_of"):
+			c.npc.set_meta("pirate_of" if ship.entry.kind == "pirate" else "soldier_of", int(ship.entry.id))
+		c.npc.take_hit(int(c.npc.health.maximum * randf_range(0.35, 1.1)), at, 2.0, "player" if by_player else "cannon", true)
+		got += 1
+	return got
 
 
 ## Her people, handed over to whoever is boarding her (they fight on their own legs from here).
@@ -259,8 +295,9 @@ func back_aboard(ship: Node3D, people: Array, yielded := false) -> void:
 		n.set_meta("on_ship", true)
 		if n.action in ["attack_player", "fight_foe", "block", "warn"]:
 			n._set_action("idle")
-		if yielded and not n.knocked_out:
-			n.set_meta("yielded", true)
+		if not n.knocked_out:
+			n.given_up = yielded
+			n._model.position.y = 0.0
 		var c := {"npc": n, "post": post}
 		if n.knocked_out:
 			c.at = ship.global_transform.affine_inverse() * n.global_position
@@ -274,6 +311,9 @@ func back_aboard(ship: Node3D, people: Array, yielded := false) -> void:
 		list.append(c)
 	if not list.is_empty():
 		crews[ship] = list
+
+
+const Mercy := preload("res://src/sim/mercy.gd")
 
 
 ## Everybody on her, standing or not, for whoever takes her over.
@@ -301,8 +341,13 @@ func _send_home(ship: Variant) -> void:
 func send(npc: Node) -> void:
 	var gen := _gen()
 	var row: int = npc.get_meta("row", -1)
+	if npc.dead:  # (she is gone, or sails home with them: buried at sea)
+		get_node("/root/Errands").bodies.the_sea_has(npc)
+		return
 	npc.remove_meta("on_ship")
-	npc.remove_meta("yielded")
+	npc.given_up = false
+	for m: String in ["captain_of", "mate_of", "pirate_of", "soldier_of", "officer_of", "captain", "deckhand"]:
+		npc.remove_meta(m)
 	if row >= 0 and gen._bg.get(row) == npc and not gen.population.Busy:
 		npc.faction = ""
 		gen._despawn(row)
@@ -323,7 +368,7 @@ func _chatter() -> void:
 	for ship: Variant in crews:
 		if not is_instance_valid(ship) or ship.global_position.distance_to(player.global_position) > 60.0:
 			continue
-		var people: Array = crews[ship].filter(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and not c.npc.knocked_out)
+		var people: Array = crews[ship].filter(func(c: Dictionary) -> bool: return is_instance_valid(c.npc) and not c.npc.out_of_it())
 		if people.is_empty():
 			continue
 		var c: Dictionary = people[int(_age) % people.size()]
@@ -348,7 +393,13 @@ func _raid_tick() -> void:
 	var pirate: Variant = raid.pirate
 	var prey: Variant = raid.prey
 	raid.t += 0.5
-	var up := func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out
+	var up := func(n: Variant) -> bool: return is_instance_valid(n) and not n.out_of_it()
+	for them: Array in [[raid.raiders, "crew"], [raid.defenders, "crew"]]:  # too many of them down: the rest strike
+		var still: Array = them[0].filter(up)
+		if Mercy.strikes(still.size(), them[0].size(), false, "crew"):
+			still[0].Mortal._say(still[0], "strike")
+			for n: Node3D in still:
+				n.Mortal.give_up(n, null, true)
 	if is_instance_valid(pirate) and is_instance_valid(prey):
 		pirate.global_position = prey.global_transform * raid.off
 	var raiders: Array = raid.raiders.filter(up)
@@ -358,7 +409,7 @@ func _raid_tick() -> void:
 		return
 	for side: Array in [[raiders, defenders], [defenders, raiders]]:  # each picks the nearest of the other crew
 		for n: Node3D in side[0]:
-			if not is_instance_valid(n.foe) or n.foe.knocked_out:
+			if not is_instance_valid(n.foe) or n.foe.out_of_it():
 				var best: Node3D = side[1][0]
 				for other: Node3D in side[1]:
 					if n.global_position.distance_to(other.global_position) < n.global_position.distance_to(best.global_position):

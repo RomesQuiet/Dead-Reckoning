@@ -586,7 +586,7 @@ func _lock_on(from: Vector3) -> Node3D:
 	var ahead := -_pivot.global_basis.z
 	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
 		var to := e.global_position - from
-		if e.knocked_out or to.length() > LOCK_RANGE:
+		if e.out_of_it() or to.length() > LOCK_RANGE:
 			continue
 		var score := to.length() * (1.6 - ahead.dot(to.normalized()))  # near, and near the middle of your view
 		if score < best_score:
@@ -602,8 +602,8 @@ func _hold_lock(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("lock_on"):
 		lock = _lock_on(global_position) if lock == null else null
-	if not is_instance_valid(lock) or lock.knocked_out or not lock.is_inside_tree() or lock.global_position.distance_to(global_position) > LOCK_RANGE * 1.4 or _boat != null:
-		lock = _lock_on(global_position) if is_instance_valid(lock) and lock.knocked_out and _boat == null else null
+	if not is_instance_valid(lock) or lock.out_of_it() or not lock.is_inside_tree() or lock.global_position.distance_to(global_position) > LOCK_RANGE * 1.4 or _boat != null:
+		lock = _lock_on(global_position) if is_instance_valid(lock) and lock.out_of_it() and _boat == null else null
 	if lock != null:
 		var to := lock.global_position - global_position
 		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-7.0 * delta))
@@ -1114,7 +1114,7 @@ func _step_in(reach: float, seconds: float) -> void:
 		var to := e.global_position - global_position
 		to.y = 0.0
 		var d := to.length()
-		if e.knocked_out or d > reach + STEP_IN or d < 1.25 or forward.dot(to / maxf(d, 0.01)) < 0.55:
+		if e.out_of_it() or d > reach + STEP_IN or d < 1.25 or forward.dot(to / maxf(d, 0.01)) < 0.55:
 			continue
 		var need := maxf(d - minf(reach * 0.85, 1.5), 0.0)
 		if need > 0.05:
@@ -1137,7 +1137,7 @@ func _aim(direction: Vector3, reach: float) -> void:
 		for e: Node3D in get_tree().get_nodes_in_group("enemy"):
 			var to := e.global_position - global_position
 			to.y = 0.0
-			if not e.knocked_out and to.length() < reach + STEP_IN and direction.normalized().dot(to.normalized()) > best:
+			if not e.out_of_it() and to.length() < reach + STEP_IN and direction.normalized().dot(to.normalized()) > best:
 				best = direction.normalized().dot(to.normalized())
 				direction = to
 		_face(direction, 1.0)
@@ -1146,7 +1146,7 @@ func _aim(direction: Vector3, reach: float) -> void:
 	var near_d := reach * 1.6
 	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
 		var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
-		if d < near_d and not e.knocked_out:
+		if d < near_d and not e.out_of_it():
 			near = e
 			near_d = d
 	if near:
@@ -1176,7 +1176,7 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
 		if to_npc.length() <= reach and (arc_dot <= -1.0 or forward.dot(to_npc.normalized()) >= arc_dot) and not npc.knocked_out:
-			fight.last_style = style  # (set before the blow: a knockout teaches this style)
+			fight.last_style = style  # (set before the blow: a fight won teaches this style)
 			var hurts := total
 			if float(how.back) > 1.0 and -npc.global_basis.z.dot(to_npc.normalized()) > 0.45:  # from behind
 				hurts *= float(how.back)
@@ -1185,8 +1185,10 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 			if npc.take_hit(int(round(hurts)), global_position, knockback, "player", guard_break):
 				if technique.has("reel"):
 					npc._stagger_left = maxf(npc._stagger_left, float(technique.reel))
-				if technique.has("leech"):
-					health.current = mini(health.current + int(technique.leech), health.maximum)
+				if technique.has("leech"):  # (a master's; nobody else closes a wound by striking somebody: it gives them breath)
+					if Combat.master(power()):
+						health.current = mini(health.current + int(technique.leech), health.maximum)
+					stamina = minf(stamina + float(technique.leech) * 1.5, STAMINA_MAX)
 				Happenings.tell("blow", npc.global_position, npc.real_name, false, [npc])
 				fight.landed(style, heavy)
 				landed = true
@@ -1378,7 +1380,7 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 ## Grabbed or on the ground: no normal control.
 func _held(delta: float) -> void:
 	if grabbed_by:
-		if not is_instance_valid(grabbed_by) or grabbed_by.knocked_out:
+		if not is_instance_valid(grabbed_by) or grabbed_by.out_of_it():
 			grabbed_by = null
 			return
 		var front := grabbed_by.global_position - grabbed_by.global_basis.z * 0.9
@@ -1707,10 +1709,7 @@ func _die() -> void:
 	if _rig:
 		_rig.once("Death_A")
 	velocity = Vector3.ZERO
-	if Naval.fight.get("mutiny", false):  # they don't kill you: they put you ashore
-		Naval.mutiny_over(false)
-		return
-	SaveGame.player_died()
+	SaveGame.player_died()  # (whoever did it, mutineers too: law 11. To live, give in in time)
 
 
 func _respawn() -> void:

@@ -4,7 +4,7 @@ extends RefCounted
 
 const FRIEND_OPINION := 30.0  ## opinion of the player at which someone counts as a friend
 const NEWS_WEIGHT := 10.0  ## a memory this strong, newer than the last talk, is worth walking over for
-const SPAR_STOP := 0.3  ## a spar ends when someone drops to 30% health: nobody gets knocked out
+const SPAR_STOP := 0.3  ## a spar ends when someone drops to 30% health: nobody gets hurt for good
 const ROUGH := 0.6  ## aggression from which a character may grab you or knock you down
 const TALK_RADIUS := 10.0  ## the talk button lists everyone you can talk to this close...
 const SPOKE_RADIUS := 25.0  ## ...plus whoever said something to you recently from this far
@@ -75,7 +75,3 @@ static func attack_kind(traits: Dictionary, stats: Dictionary, roll: float) -> S
 		return "knockdown"
 	return "punch"
 
-
-## Coins you take when you knock someone out: half of what they carry.
-static func loot(coins: float) -> int:
-	return int(coins / 2.0)

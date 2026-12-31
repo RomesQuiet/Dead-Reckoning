@@ -202,9 +202,9 @@ static func surrender(npc: Node3D) -> void:
 static func give_in(me: Node3D) -> bool:
 	var best: Node3D = null
 	for n: Node3D in me.get_tree().get_nodes_in_group("enemy"):
-		if not n.knocked_out and n.action == "attack_player" and not n.sparring and n.global_position.distance_to(me.global_position) < 14.0 and (best == null or n.global_position.distance_to(me.global_position) < best.global_position.distance_to(me.global_position)):
+		if not n.out_of_it() and n.action in ["attack_player", "block"] and not n.sparring and n.global_position.distance_to(me.global_position) < 14.0 and (best == null or n.global_position.distance_to(me.global_position) < best.global_position.distance_to(me.global_position)):
 			best = n
-	if best == null or not (best.has_meta("wants") or best.has_meta("quarrel") or best.has_meta("refused")):
+	if best == null:
 		return false
 	var box: Node = me.get_tree().get_first_node_in_group("dialogue_box")
 	box.menu(best.tr("They are at your throat."), [{"text": best.tr("Enough! I give in."), "call": yielded.bind(best)}, {"text": best.tr("Never."), "call": box.close}], best)
@@ -213,6 +213,10 @@ static func give_in(me: Node3D) -> bool:
 
 static func yielded(npc: Node3D) -> void:
 	_close(npc)
+	var naval: Node = npc.get_node("/root/Naval")
+	if not naval.fight.is_empty():  # on a deck it is the whole fight you give up, and that is a defeat (they used to lose it with you: you won by kneeling)
+		naval.you_yield(npc)
+		return
 	var why := str(npc.get_meta("quarrel", {}).get("why", npc.get_meta("wants", {}).get("why", "trouble")))
 	if why == "arrest":
 		surrender(npc)
@@ -230,10 +234,34 @@ static func yielded(npc: Node3D) -> void:
 		npc.get_node("/root/SaveGame").say(npc.tr("They took %d coins off you.") % take)
 
 
+static var _offered := -100000
+
+
+## Badly hurt, and they are still at you: you are told that giving in is a way out of it, before it is too late (law 11: at 0 you are
+## dead). A Marine who came to arrest you stops his hand once and asks.
+static func _last_chance(me: Node3D) -> void:
+	if me.health.current <= 0 or float(me.health.current) > 0.3 * float(me.health.maximum) or me.get("_boat") != null:
+		return
+	var near: Array = me.get_tree().get_nodes_in_group("enemy").filter(func(n: Node3D) -> bool:
+		return not n.out_of_it() and not n.sparring and n.global_position.distance_to(me.global_position) < 14.0)
+	if near.is_empty():
+		return
+	for n: Node3D in near:
+		if n.role == "soldier" and not n.has_meta("offered") and n._windup_left <= 0.0:
+			n.set_meta("offered", true)
+			n.remove_meta("refused")
+			n.set_meta("quarrel", {"why": "arrest", "n": maxi(int(n.get_node("/root/Errands")._known_bounty(n)), 1), "said": false, "at": 0, "left": 5.0})
+			n._think_left = 0.0
+	if _now() - _offered > 20000:
+		_offered = _now()
+		me.get_node("/root/SaveGame").say(me.tr("You are badly hurt. T: give in, before they kill you."))
+
+
 # ---------------------------------------------------------------- bad blood between neighbours
 
 ## Once a second. Two people near you who cannot stand each other, close together, and one of them hot enough: it comes out.
 static func tick(me: Node3D, delta: float) -> void:
+	_last_chance(me)
 	_feud_wait -= delta
 	for k in range(feuds.size() - 1, -1, -1):
 		var f: Array = feuds[k]
@@ -248,18 +276,21 @@ static func tick(me: Node3D, delta: float) -> void:
 			continue
 		var law: Node3D = null
 		for s: Node3D in a.get_tree().get_nodes_in_group("npc"):
-			if s.role == "soldier" and not s.knocked_out and s.is_physics_processing() and s.global_position.distance_to(a.global_position) < 11.0:
+			if s.role == "soldier" and not s.out_of_it() and s.is_physics_processing() and s.global_position.distance_to(a.global_position) < 11.0:
 				law = s
-		var beaten: Variant = a if float(a.health.current) < 0.45 * a.health.maximum else (b if float(b.health.current) < 0.45 * b.health.maximum else null)
-		if beaten != null or (law and f[2] > 3.0) or f[2] > 40.0 or a.knocked_out or b.knocked_out:
+		var beaten: Variant = a if a.out_of_it() or float(a.health.current) < 0.45 * a.health.maximum else (b if b.out_of_it() or float(b.health.current) < 0.45 * b.health.maximum else null)
+		if beaten != null or (law and f[2] > 3.0) or f[2] > 40.0:
 			feuds.remove_at(k)
 			a.foe = null
 			b.foe = null
 			if law and beaten == null:
 				say(law, "law")
 			elif beaten != null and not beaten.knocked_out:
-				say(beaten, "feud_over")
 				var won: Node3D = b if beaten == a else a
+				if not beaten.given_up:
+					beaten.Mortal.give_up(beaten, won, true)
+				say(beaten, "feud_over")
+				won.set_meta("let_go", true)
 				beaten.memory.remember("lost_to", won.id, -6.0)
 				won.memory.remember("settled_it", beaten.id, 10.0)  # (they have had it out)
 	if _feud_wait > 0.0 or not feuds.is_empty() or me.get("_boat") != null:

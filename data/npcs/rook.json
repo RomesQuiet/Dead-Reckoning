@@ -66,7 +66,7 @@
 				"boost": {
 					"approach": 0.4
 				},
-				"example": "You saw the player knock out Captain Rook. You like the player.",
+				"example": "You saw the player beat Captain Rook. You like the player.",
 				"feeling": "good"
 			},
 			"get_revenge": {

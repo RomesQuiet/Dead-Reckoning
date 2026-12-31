@@ -1,0 +1,28 @@
+{
+	"_about": "Law 11 (ADR-023): nobody is knocked out. Whoever is badly hurt gives in (kneels, puts the weapon down) or fights on till they die. src/sim/mercy.gd reads this. point = the share of their health at which they give in: base - bravery/pride/aggression x their share + who they are + how the fight stands; under `never` they don't at all.",
+	"point": {"base": 0.46, "bravery": 0.34, "pride": 0.10, "aggression": 0.06, "spread": 0.05, "friend": 0.05, "strength": 0.06, "never": 0.05, "most": 0.7},
+	"_kinds": "who they are, added to the point: ordinary people soon, those who live by it later, captains hardly ever",
+	"kinds": {"civil": 0.12, "thug": 0.05, "pirate": 0.02, "soldier": 0.0, "mate": 0.08, "hunter": -0.05, "captain": -0.10, "raided": 0.27},
+	"strike": {"_about": "a crew lays its weapons down when no more than this share of it still stands (captain = added once the captain is out of it)", "crew": 0.34, "marine": 0.25, "cruel": 0.15, "captain": 0.2},
+	"cruel_spares": 0.45,
+	"kneels_seconds": 40.0,
+	"walks_free": 25.0,
+	"bound_hours": [3.0, 7.0],
+	"heal": {"_about": "share of all their health an hour: awake, asleep, with a bandage on; nothing while starving", "awake": 0.03, "asleep": 0.09, "bandaged": 2.0, "starving": 0.9},
+	"sea": {"_about": "seconds afloat: bound or senseless / before a swimmer tires, and how many it then takes", "bound": 30.0, "tires": 300.0, "sinks": 40.0, "floats": 90.0},
+	"fall": {"_about": "metres somebody drops unhurt, and how many more kill", "safe": 7.0, "deadly": 14.0, "rolled": 0.45},
+	"body": {"_about": "a body out in the wild and out of your sight: hours before somebody has buried it where it lies; seconds a grave takes; yard = how far from the last houses the graves lie", "wild_hours": 24.0, "dig_seconds": 9.0, "yard": 16.0, "walk": 1.1},
+	"lines": {
+		"yield": ["Enough! Enough. I give in.", "Stop! Please. I'm done.", "All right! You win! Don't kill me!", "I yield! Look, it's down, it's on the ground!", "No more. I have people waiting for me."],
+		"yield_soldier": ["I yield! You have my weapon.", "Quarter! I ask for quarter!", "That's enough. I surrender."],
+		"yield_pirate": ["All right, all right! You got me!", "Quarter! Quarter, damn you!", "Down it goes. See? Nothing in my hands."],
+		"strike": ["We strike! Put them down, all of you!", "That's it. It's over. Down with them!", "Nobody else has to die here! We give in!"],
+		"let_go": ["You... mean that? I'm going. I'm gone.", "I won't forget this.", "Thank you. Thank you."],
+		"freed": ["Get this rag out of my mouth! Who did this?", "My wrists... Somebody tied me up like a pig!", "Untie me! They came from behind!"],
+		"slipped": ["Hah. Whoever tied that was no sailor.", "...There. Loose at last."],
+		"unties": ["Hold still. I'll cut you loose.", "Who tied you up? Wait. There."],
+		"no_quarter": ["No quarter!", "Too late for that!"],
+		"led": ["I'm walking. I'm walking.", "Where are you taking me?"],
+		"grave": ["Rest now.", "They'll lie here, by the others.", "Help me with the earth."]
+	}
+}

@@ -171,12 +171,11 @@ func _strike(n: Node3D, damage: float, head: bool, g: Dictionary) -> void:
 		me.fight.deadeye_left = 0.0
 		damage *= float(g.head)
 	damage *= Progression.damage_mult(me.stats) * me.fight.damage_mult("guns")
-	me.fight.landed("guns")  # (before the blow: a knockout teaches guns)
+	me.fight.landed("guns")  # (before the blow: a fight won teaches guns)
 	if head:
 		FloatText.at(me.get_parent(), n.global_position + Vector3.UP * 2.5, me.tr("Head shot!"), Color("#ff5040"))
 	n.take_hit(int(round(damage)), me.global_position, float(g.get("knockback", 4.0)), "player", true)
-	if head and n.knocked_out and n.power < float(g.head_kills_below_power):
-		n.kill()  # (the strong only go down)
+
 	me._hit_stop(0.05)
 
 

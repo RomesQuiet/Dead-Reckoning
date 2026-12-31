@@ -558,6 +558,7 @@ func take_helm_by(who: Node3D) -> void:
 	for r: Array in souls:
 		if r[0] == who:
 			r[1] = Vector3(deck.helm.x, deck.helm.y, deck.helm.z)
+	who.given_up = false
 	who.set_meta("on_ship", true)
 	who.set_physics_process(false)
 	var rig: Variant = who.get("_rig")
@@ -637,7 +638,7 @@ func _put_ashore() -> void:
 			continue
 		souls.erase(r)
 		n.remove_meta("on_ship")
-		n.remove_meta("yielded")
+		n.given_up = false
 		n.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.2 + 0.1 * k) + Vector3.UP * 0.2
 		n.set_physics_process(true)
 		k = mini(k + 1, 6)
@@ -655,7 +656,7 @@ func look_for_hand(seconds: float) -> void:
 	var near: Array = on_her + get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool:
 		return not n in on_her and not n.has_meta("on_ship") and Vector2(n.global_position.x - global_position.x, n.global_position.z - global_position.z).length() < reach() + 2.0 and absf(n.global_position.y - global_position.y) < 8.0)
 	for n: Variant in near:
-		if is_instance_valid(n) and n.has_meta("yielded") and _adrift < 45.0:
+		if is_instance_valid(n) and n.given_up and _adrift < 45.0:
 			continue  # (they gave her up to you: only once you have clearly left her to them)
 		if is_instance_valid(n) and not n.knocked_out and not n.dead and not n.following and not n.aboard and not n.has_meta("deckhand") and not str(n.id).begins_with("start_"):
 			take_helm_by(n)
@@ -676,9 +677,10 @@ func _carry_souls(motion: Transform3D) -> void:
 		if sinking >= 0.0 and at.y < SEA - 1.0:
 			souls.erase(r)
 			n.remove_meta("on_ship")
+			n.given_up = false
 			n.set_physics_process(not n.knocked_out)
 			if n.knocked_out:
-				n.global_position.y = SEA
+				get_node("/root/Errands").bodies.let_fall(n)
 
 
 ## Tie up alongside a dock (called when the driver gets off near one).

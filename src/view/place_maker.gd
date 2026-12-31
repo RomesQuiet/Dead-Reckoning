@@ -455,6 +455,21 @@ func graves() -> void:
 		boulder("cloth_c9b04a" if k % 2 else "cloth_a8485a", Vector3(-0.9 + r(-0.16, 0.16), 0.24, 0.35 + r(-0.12, 0.12)), Vector3.ONE * 0.075, Basis(), 0.1)
 
 
+## One of them by itself, fresh: who lies there is kept in the save (src/view/bodies.gd).
+func grave() -> void:
+	boulder("dirt", Vector3(0, 0.02, 0.35), Vector3(0.85, 0.5, 1.95), Basis(Vector3.UP, r(-0.05, 0.05)), 0.08)
+	var b := Basis(Vector3.UP, r(-0.1, 0.1)) * Basis(Vector3.BACK, r(-0.07, 0.07))
+	var at := Vector3(0, 0, -0.75)
+	if rng.randi() % 3 == 0:
+		block("stone", at + Vector3(0, 0.3, 0), Vector3(0.58, 0.95, 0.13), b, 0.05)
+		lathe("stone", at + b * Vector3(0, 0.76, -0.065), [[0.29, 0.0], [0.29, 0.13]], 14, true, b * Basis(Vector3.RIGHT, PI / 2.0))
+	else:
+		box("dark", at + b * Vector3(0, 0.42, 0), Vector3(0.11, 1.25, 0.06), b)
+		box("dark", at + b * Vector3(0, 0.72, 0.03), Vector3(0.6, 0.11, 0.05), b * Basis(Vector3.BACK, r(-0.1, 0.1)))
+	for k in 7:
+		boulder("granite", Vector3(r(-0.5, 0.5), 0.05, r(-0.7, 1.3)), Vector3.ONE * r(0.1, 0.2), Basis(), 0.2)
+
+
 func arch() -> void:
 	var wide := r(1.9, 2.5)
 	var high := r(3.2, 4.0)

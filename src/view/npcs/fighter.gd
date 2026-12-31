@@ -216,7 +216,7 @@ func _wait(target: Node3D, d: float, dir: Vector3, keep: float, speed: float) ->
 		var across := Vector3(-dir.z, 0.0, dir.x)
 		var push := 0.0
 		for n: Node3D in me.neighbours(5.0):  # room between them: nobody stands in another's lap
-			if n == me or n.knocked_out or not n.action in ["attack_player", "fight_foe"]:
+			if n == me or n.out_of_it() or not n.action in ["attack_player", "fight_foe"]:
 				continue
 			var o: Vector3 = me._flat(n.global_position - me.global_position)
 			var side := across.dot(o)
@@ -336,7 +336,6 @@ func strike(target: Node3D, d: float, dir: Vector3) -> void:
 	left_in_chain -= 1
 	if drill() != "":
 		left_in_chain = 0
-		me.health.heal_full()
 	elif left_in_chain < 0:  # the first of a run: how many more?
 		left_in_chain = 0
 		while left_in_chain < int(how.get("most", 2)) and _roll.randf() < float(how.chain) * (0.7 + 0.6 * t("aggression")):
@@ -390,21 +389,7 @@ func hurt(by: Node3D) -> void:
 		_side = -_side
 		if me.is_on_floor() and _roll.randf() < float(how.get("dodge", 0.0)) * 0.6 and me.health.current > 0:
 			me._cooldown_left = maxf(me._cooldown_left, 0.3)
-	var life := float(me.health.current) / float(me.health.maximum)
-	if life < 0.3 and life > 0.0 and me._scared_left <= 0.0 and not me.sparring and style != "drilled" and str(me.role) != "captain" and by != null:
-		var nerve := t("bravery") + 0.25 * t("pride") + 0.12 * float(friends_near())
-		if nerve < 0.48:
-			me.shout("fight_flee")
-			me.scare(by, 9.0)
-			let_go(by)
-
-
-func friends_near() -> int:
-	var n := 0
-	for o: Node3D in me.neighbours(10.0):
-		if o != me and not o.knocked_out and o.action in ["attack_player", "fight_foe"]:
-			n += 1
-	return n
+	# (whether they have had enough: src/view/npcs/mortal.gd after_blow)
 
 
 func turn(dir: Vector3, delta: float) -> void:
@@ -427,14 +412,20 @@ func _technique(target: Node3D, d: float, dir: Vector3) -> bool:
 				if _winded or life > float(m.below):
 					continue
 				_winded = true
-				me.health.current = mini(me.health.current + int(me.health.maximum * float(m.heal)), me.health.maximum)
+				me._parries_used = 0  # (a breath and their feet under them again; wounds don't close in a fight, but for the masters)
+				me._guard_used = 0.0
+				me._cooldown_left = 0.0
+				if Combat.master(me.power):
+					me.health.current = mini(me.health.current + int(me.health.maximum * float(m.heal)), me.health.maximum)
 			"rally":
-				var mates: Array = me.neighbours(10.0).filter(func(o: Node3D) -> bool: return o != me and not o.knocked_out and o.action in ["attack_player", "fight_foe"])
+				var mates: Array = me.neighbours(10.0).filter(func(o: Node3D) -> bool: return o != me and not o.out_of_it() and o.action in ["attack_player", "fight_foe"])
 				if mates.size() < int(m.friends):
 					continue
 				for o: Node3D in mates:
 					o._cooldown_left = 0.0
-					o.health.current = mini(o.health.current + int(o.health.maximum * 0.15), o.health.maximum)
+					o._guard_used = 0.0
+					if Combat.master(me.power):
+						o.health.current = mini(o.health.current + int(o.health.maximum * 0.15), o.health.maximum)
 					if o.fighter:
 						o.fighter.left_in_chain = maxi(o.fighter.left_in_chain, 1)
 			"snap":
@@ -464,6 +455,8 @@ func _named(what: String) -> void:
 ## The wind-up is over (character._finish_attack): what the technique does. blow = its damage. True if it hit.
 func finish(id: String, target: Node3D, blow: float) -> bool:
 	var m: Dictionary = Combat.cfg().npc.moves[id]
+	if _spared(target):
+		return false
 	match id:
 		"lunge":
 			var to: Vector3 = me._flat(target.global_position - me.global_position)
@@ -504,12 +497,19 @@ func finish(id: String, target: Node3D, blow: float) -> bool:
 func _foes(target: Node3D) -> Array:
 	var out: Array = [target]
 	for o: Node3D in me.neighbours(5.0):
-		if o != me and o != target and not o.knocked_out and (o.foe == me or o.following and target == me._player()):
+		if o != me and o != target and not o.out_of_it() and (o.foe == me or o.following and target == me._player()):
 			out.append(o)
 	return out
 
 
+## They have given in, and this one doesn't strike people on their knees.
+func _spared(o: Node3D) -> bool:
+	return o.has_method("out_of_it") and o.out_of_it() and not (o.given_up and me._no_quarter(o))
+
+
 func _hurt(o: Node3D, blow: float, push: float) -> bool:
+	if _spared(o):
+		return false
 	if o == me._player():
 		return o.take_hit(int(round(blow)), me.global_position, push, me, true)
 	return o.take_hit(maxi(1, int(round(blow * me.Order.fight_factor(me.power, o.power)))), me.global_position, push, str(me.name), true)

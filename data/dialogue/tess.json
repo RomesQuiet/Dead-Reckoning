@@ -15,6 +15,6 @@
 		"polite": {"text": "Polite! That's rare around here."},
 		"bold": {"text": "That's what the last one said."},
 		"friendly": {"text": "Back again? Stay out of Rook's way and you'll do fine."},
-		"rook_beaten": {"text": "You knocked out Rook?! Nobody's done that in years."}
+		"rook_beaten": {"text": "You beat Rook?! Nobody's done that in years."}
 	}
 }

@@ -37,6 +37,11 @@ static func rank(power: float) -> Dictionary:
 	return cfg().ranks[rank_index(power)]
 
 
+## Masters and legends: the only ones whose techniques may do what nature doesn't (ADR-023: "extreme power").
+static func master(power: float) -> bool:
+	return rank_index(power) >= int(cfg().master_rank)
+
+
 # ---------------------------------------------------------------- mastery
 
 static func level(xp: int) -> int:

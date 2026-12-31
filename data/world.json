@@ -8,9 +8,8 @@
 	"memory_half_life_days": 3.0,
 	"rumor_range": 4.0,
 	"rumor_min_weight": 10,
-	"knockout_hours": 4.0,
 	"body_found_hours": 6.0,
-	"_bodies": "Someone knocked out stays down knockout_hours (game time; 1 hour = 1 real minute). A dead body waits to be seen or told of; far from you, one in a town is found after body_found_hours.",
+	"_bodies": "Nobody is knocked out (law 11, data/mercy.json). A body waits to be seen or told of; far from you, one in a town is found and buried after body_found_hours (game time; 1 hour = 1 real minute).",
 	"word_km_per_day": 4.0,
 	"_word": "The information rule: news of the player's deeds (crimes seen, favours, joining a faction, bounties) spreads from the island where it happened at this many km per game day (ships). The island itself knows at once.",
 	"_money": "Money scale (2026-11-30, x50): a meal ~150 coins, a day's job ~600-2,500, a cutlass 6,000, a house ~7,500, a crime the law sees ~75,000 on your head, a pirate captain's bounty 80,000,000. Rates (wage factor, mood, recruiting) are scaled to match, so the world moves exactly as before."

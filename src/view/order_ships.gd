@@ -452,7 +452,7 @@ func march() -> void:
 	for key: String in _squads:
 		if not _legs.has(key):
 			continue
-		var bodies: Array = _squads[key].filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out)
+		var bodies: Array = _squads[key].filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.out_of_it())
 		if bodies.is_empty():
 			continue
 		var leg: Array = _legs[key]  # [town middle, corner, the leader's trail (newest first), calls spent not moving]

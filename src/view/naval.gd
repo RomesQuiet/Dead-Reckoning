@@ -390,7 +390,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		boat = get_tree().get_first_node_in_group("boat")
 	var g := _gen()
 	var life: Node = g.get_node_or_null("ShipLife") if g else null
-	var lost := int(s.get_meta("grape_lost", 0))  # (2026-12-16) grape shot thinned them before you came over the rail
+	var lost: int = life.fallen(s) if life else 0  # (those who lie dead on her deck already: nobody comes up in their place)
 	var aboard: Array = life.release(s, maxi(int(s.crew_size()) - lost, 1)) if life else []  # the people you saw on her deck
 	# She keeps sailing while you fight (and everyone aboard goes with her); only a crippled ship lies dead.
 	s.hold_still((s.has_method("disabled") and s.disabled()) or (s.has_method("surrendered") and s.surrendered()))
@@ -424,7 +424,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		rows = gen.population.Pick(s.crew_home(), s.crew_size() * 2, hash([s.name, "crew"])).filter(func(r: int) -> bool: return not gen._bg.has(r))
 	Spans.add("boarding: who", t0)
 	var crew: Array = []
-	var many := maxi(maxi(int(s.crew_size()) - lost, 1), aboard.size())
+	var many := maxi(int(s.crew_size()) - lost, aboard.size())
 	var long: float = deck.get_meta("long", 24.0)
 	if mine:  # only as many come over as there is room for on your deck
 		var room := maxi(int(long * 0.55), 2)
@@ -447,7 +447,11 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 		if npc == null:  # nobody left at home (or no population): an outsider signed on for the voyage
 			npc = hand(k, at, s)
 		npc.set_meta("deckhand", true)
-		npc.remove_meta("yielded")
+		npc.given_up = false
+		npc.remove_meta("struck_you")
+		npc.remove_meta("struck_first")
+		if mine:
+			npc.set_meta("struck_first", true)  # (it is they who come over your rail)
 		if mine:
 			npc.collision_mask = (npc.collision_mask & ~4) | OWN_DECK
 		npc._home = at
@@ -489,7 +493,9 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 	_was = s.global_transform
 	_walls(s, false)
 	Spans.add("boarding: walls", t0)
-	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat, "calm": 0.0, "age": 0.0, "mates": mates, "mine": mine, "field": field, "gone": false}
+	fight = {"ship": s, "deck": deck, "crew": crew, "boat": boat, "calm": 0.0, "age": 0.0, "mates": mates, "mine": mine, "field": field, "gone": false, "up": crew.size()}
+	if crew.is_empty():  # (everybody on her was dead before you came over the rail)
+		return
 	if mine:
 		SaveGame.say("They're boarding you! %d come over your rail." % crew.size())
 		return
@@ -570,7 +576,11 @@ func _process(delta: float) -> void:
 		_end_fight(false)
 		return
 	var s: Node3D = fight.ship
-	var standing: Array = fight.crew.filter(func(n: Node) -> bool: return is_instance_valid(n) and not n.knocked_out)
+	var standing: Array = fight.crew.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.out_of_it())
+	if standing.size() < int(fight.up) and not standing.is_empty():  # one more is out of it: do the others go on?
+		fight.up = standing.size()
+		_strike(p, standing)
+		standing = standing.filter(func(n: Node) -> bool: return not n.out_of_it())
 	var fighting: Array = standing.filter(func(n: Node) -> bool: return n.action in ["attack_player", "block", "help_player", "fight_foe"])
 	fight.age += delta
 	var coming := standing.any(func(n: Node) -> bool: return Transit.moving(n)) or Transit.moving(p)  # (still on their way over: nothing has been decided)
@@ -587,9 +597,75 @@ func _process(delta: float) -> void:
 		_end_fight(true)
 	elif fight.calm > YIELD_AFTER and fight.age > YIELD_AFTER + 1.0:
 		SaveGame.say(tr("The crew backs off and gives up: nobody wants to fight you."))  # traits: the timid don't die for cargo
+		for n: Node3D in standing:
+			n.Mortal.give_up(n, p, true)
 		_end_fight(true)
 	elif p._boat != null or not Transit.moving(p) and p.global_position.distance_to(fight.deck.global_position) > maxf(16.0, float(fight.deck.get_meta("long", 24.0)) * 0.62):
 		_end_fight(false)
+
+
+const Mercy := preload("res://src/sim/mercy.gd")
+
+
+## Too many of them are dead or on their knees: the rest lay their weapons down together (Mercy.strikes).
+func _strike(p: Node3D, standing: Array) -> void:
+	var s: Node3D = fight.ship
+	var kind := "crew"
+	if s.is_in_group("navy_patrol") or s.is_in_group("order_ship") and s.entry.kind == "marine":
+		kind = "marine"
+	elif s.is_in_group("order_ship") and str(s.entry.get("nature", "")) == "cruel":
+		kind = "cruel"
+	var first: Variant = fight.crew[0]
+	if not Mercy.strikes(standing.size(), fight.crew.size(), not is_instance_valid(first) or first.out_of_it(), kind):
+		return
+	standing[0].Mortal._say(standing[0], "strike")
+	for n: Node3D in standing:
+		n.Mortal.give_up(n, p, true)
+
+
+## You give in on a deck: it is lost (quarrels.gd). Mutineers put you off your own ship; a boarding crew takes your purse and what is in
+## your hold; the Marines take you up on the price on your head. Then they let you go.
+func you_yield(npc: Node3D) -> void:
+	var p := _player()
+	for n: Variant in fight.crew + fight.mates:
+		if is_instance_valid(n) and not n.knocked_out:
+			n.hunts = false
+			n.foe = null
+			n._windup_left = 0.0
+			n.remove_meta("refused")
+			n.set_meta("let_be", Time.get_ticks_msec() + 120000)
+			n._set_action("idle")
+	if fight.get("mutiny", false):
+		mutiny_over(false)
+		return
+	var s: Node3D = fight.ship
+	var boat: Variant = fight.boat
+	var gen := _gen()
+	var marine: bool = s.is_in_group("navy_patrol") or s.is_in_group("order_ship") and s.entry.kind == "marine"
+	var took := 0
+	if marine:
+		load("res://src/view/quarrels.gd").surrender(npc)
+	else:
+		took = int(p.coins * 0.6)
+		p.coins -= took
+		var pirate: bool = s.is_in_group("order_ship") and gen != null and gen.order != null
+		if pirate:
+			gen.order.GivePurse(int(s.entry.id), float(took), "", 0.0)
+		else:
+			npc.coins += float(took)
+		if pirate and is_instance_valid(boat) and boat.get("cargo") != null:
+			for g: String in boat.cargo:
+				gen.order.GivePurse(int(s.entry.id), 0.0, g, float(boat.cargo[g]))
+			boat.cargo = {}
+			boat.bought = {}
+	if s.has_method("had_enough"):
+		s.had_enough()
+	_end_fight(false)
+	if is_instance_valid(boat) and p._boat == null and boat.global_position.distance_to(p.global_position) < 120.0:
+		p.global_position = boat.global_position + Vector3.UP
+		p._toggle_boat(boat)
+	if not marine:
+		SaveGame.announce(tr("You gave in"), tr("They took %d coins and everything in your hold, and let you go.") % took)
 
 
 ## Your own crew against you, on your own deck (src/view/crew.gd decides when).
@@ -624,13 +700,15 @@ func mutiny(p: Node3D, rebels: Array) -> void:
 		n.island = ""
 		n.hunts = true
 		n.remove_meta("let_be")
+		n.set_meta("mutineer", true)
+		n.set_meta("struck_first", true)
 		n.set_meta("refused", Time.get_ticks_msec() + 3600000)  # (no talking now: quarrels.gd)
 		n._think_left = 0.0
 	var mates := _crew_on_deck(p, deck, her)
 	for m: Node3D in mates:
 		m.collision_mask = (m.collision_mask & ~4) | OWN_DECK
 	_was = her.global_transform
-	fight = {"ship": her, "deck": deck, "crew": rebels, "boat": her, "calm": 0.0, "age": 0.0, "mates": mates, "mine": true, "field": her, "gone": false, "mutiny": true}
+	fight = {"ship": her, "deck": deck, "crew": rebels, "boat": her, "calm": 0.0, "age": 0.0, "mates": mates, "mine": true, "field": her, "gone": false, "mutiny": true, "up": rebels.size()}
 	SaveGame.announce(tr("Mutiny!"), tr("%d of your crew are taking the ship. %d stand with you.") % [rebels.size(), mates.size()])
 
 
@@ -645,9 +723,10 @@ func mutiny_over(won: bool) -> void:
 			n.hunts = false
 			n.remove_meta("refused")
 	for n: Variant in f.crew:
-		if is_instance_valid(n) and won and not n.knocked_out and not n.dead:  # nobody left who wants to fight: they kneel
-			n.knocked_out = true
+		if is_instance_valid(n) and won and not n.out_of_it():  # nobody left who wants to fight: they kneel
+			n.Mortal.give_up(n, p, true)
 	f.deck.queue_free()
+	_dead_on_my_deck(f.ship, f.crew + f.mates)
 	f.ship.remove_meta("calm")
 	if not won:
 		errands.mates.lost(p, f.crew)
@@ -666,6 +745,8 @@ func _end_fight(won: bool) -> void:
 		if is_instance_valid(n) and fight.mine:
 			n.collision_mask = (n.collision_mask & ~OWN_DECK) | 4
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
+	if is_instance_valid(fight.boat):  # those of yours who died: with you if it was on your deck, else hers carry them over the side
+		_dead_on_my_deck(fight.boat if fight.mine else (s if is_instance_valid(s) else null), fight.mates)
 	get_node("/root/Errands").crew_carried(fight.mates)
 	var hers: Array = fight.crew.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	for n: Node3D in hers:
@@ -678,7 +759,10 @@ func _end_fight(won: bool) -> void:
 		hers = []
 	for n: Node3D in hers:
 		var row: int = n.get_meta("row", -1)
-		if row >= 0 and gen and gen._bg.has(row):
+		if n.dead:  # (she is gone from under them: the sea's)
+			n.remove_meta("deckhand")
+			get_node("/root/Errands").bodies.let_fall(n)
+		elif row >= 0 and gen and gen._bg.has(row):
 			n.faction = ""  # (they serve only aboard)
 			gen._despawn(row)  # home with what happened in their memory: they'll talk about it
 		else:
@@ -704,52 +788,39 @@ func _end_fight(won: bool) -> void:
 
 
 ## The prize: a merchant's cargo into your hold (what fits), or a pirate ship's plunder in coins. Your crew reacts.
-## Your deck after the fight: who can stand goes back over the rail, who lies there goes over the side and drifts. Returns those
-## who are aboard their own ship again.
+## Your deck after the fight: who lives goes back over the rail, the dead lie there till your people carry them to the side. Returns
+## those who are aboard their own ship again.
 func _clear_my_deck(s: Node3D, theirs: Array) -> Array:
 	var home: Array = []
 	var k := 0
 	for n: Node3D in theirs:
 		k += 1
-		if not n.knocked_out and not n.dead:
+		if not n.dead:
 			var spot: Vector3 = ShipModel.on_deck(s, 0.4 if k % 2 else -0.4, 0.3 + 0.05 * float(k % 8)) + Vector3.UP * 0.1
 			Transit.go(n, [Transit.leg(spot, "jump", s)], 0.25 * k)
 			home.append(n)
 			continue
-		n.remove_meta("deckhand")
-		n.remove_meta("on_ship")
-		var out: Vector3 = n.global_position - s.global_position  # (the side that isn't hers)
-		out.y = 0.0
-		out = out.normalized()
-		var sea := Vector3(n.global_position.x, -0.75, n.global_position.z) + out * (6.0 + 0.8 * float(k % 4))
-		var from := n.global_position
-		n.set_physics_process(false)
-		var fall := n.create_tween()
-		fall.tween_interval(0.6 + 0.45 * k if Transit.shown() else 0.01)
-		fall.tween_method(func(t: float) -> void:
-			n.global_position = from.lerp(sea, t) + Vector3.UP * (1.5 * 4.0 * t * (1.0 - t)), 0.0, 1.0, 0.95 if Transit.shown() else 0.01)
-		fall.tween_callback(func() -> void:
-			n._home = sea
-			if Transit.shown():
-				preload("res://src/view/spray.gd").strike(sea, out, 1.2)
-			_adrift_body(n))
+	_dead_on_my_deck(fight.boat, theirs)
 	return home
 
 
-## Somebody drifting: gone from sight once you have sailed on (the sea's, or picked up by their own).
-func _adrift_body(n: Node3D) -> void:
-	get_tree().create_timer(6.0, false).timeout.connect(func() -> void:
-		if not is_instance_valid(n):
-			return
-		if n.global_position.distance_to(_player().global_position) < 160.0:
-			_adrift_body(n)
-			return
-		var row: int = n.get_meta("row", -1)
-		var gen := _gen()
-		if row >= 0 and gen and gen._bg.has(row):
-			gen._despawn(row)
-		elif not n in gen._people:
-			n.queue_free())
+## The dead lie where they fell, on that ship, and go where she goes, till somebody carries them to the rail (bodies.gd).
+func _dead_on_my_deck(ship: Variant, people: Array) -> void:
+	for n: Variant in people:
+		if not is_instance_valid(n) or not n.dead or n.gone:
+			continue
+		n.remove_meta("deckhand")
+		if not is_instance_valid(ship):
+			get_node("/root/Errands").bodies.let_fall(n)
+			continue
+		get_node("/root/Errands").bodies.lift(n)
+		n.set_meta("on_ship", true)
+		if ship.get("souls") != null:
+			ship.souls.append([n, ship.global_transform.affine_inverse() * n.global_position])
+		else:
+			var life: Node = _gen().get_node_or_null("ShipLife") if _gen() else null
+			if life:
+				life.lay(ship, n)
 
 
 func _prize(p: Node3D, s: Node3D) -> void:
@@ -838,7 +909,12 @@ func abandon(ship: Node3D) -> Node3D:
 		for n: Node3D in life.everybody(ship):
 			n.set_physics_process(false)
 			n.set_meta("on_ship", true)
-			n.set_meta("yielded", true)
+			if not n.knocked_out:
+				n.given_up = true  # (she is yours: they are your prisoners till you put them ashore)
+				for m: String in ["captain_of", "mate_of", "pirate_of", "soldier_of", "officer_of", "deckhand"]:  # (their crew is no more: nobody's books but their island's)
+					n.remove_meta(m)
+				if n.has_meta("purse_of") and not str(n.get_meta("purse_of")) == "navy":
+					n.set_meta("purse_of", str(n.home_island if n.home_island != "" else (gen.island_near(n.global_position) if gen else "")))
 			if n.get("_rig") and not n.knocked_out:
 				n._rig.stance("")
 				n._rig.move(Vector3.ZERO, n.global_rotation.y)
@@ -852,13 +928,13 @@ func abandon(ship: Node3D) -> Node3D:
 	return boat
 
 
-## Everyone on her is dead or out cold: the world's books hear she is lost to her owners, and she drifts.
+## Everyone on her is dead: the world's books hear she is lost to her owners, and she drifts.
 func crewless(ship: Node3D) -> Node3D:
 	var gen := _gen()
 	if ship.is_in_group("order_ship") and gen:
 		var now: float = get_node("/root/World").clock.minutes
 		if ship.entry.kind == "pirate":
-			gen.order.CrewBeaten(int(ship.entry.id), now, " at sea", false)
+			gen.crew_beaten(int(ship.entry.id), " at sea")
 			get_node("/root/Errands").on_crew_beaten(int(ship.entry.id))
 		else:
 			gen.order.UnitBeaten(int(ship.entry.id), now)

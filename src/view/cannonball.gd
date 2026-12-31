@@ -212,7 +212,9 @@ func _shot_effect(h: Node3D) -> void:
 		h.set_meta("dismasted_until", Time.get_ticks_msec() + int(DISMAST_SECONDS * 1000.0))
 		say += "  " + tr("Rigging cut!")
 	elif kind == "grape" and h.has_method("crew_size") and is_instance_valid(shooter) and shooter.global_position.distance_to(h.global_position) < GRAPE_RANGE:
-		h.set_meta("grape_lost", mini(int(h.get_meta("grape_lost", 0)) + 1, maxi(int(h.crew_size()) - 1, 0)))  # never the last man
-		say += "  " + tr("Crew hit!")
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		var life: Node = gen.get_node_or_null("ShipLife") if gen else null
+		if life and life.grape(h, global_position, by_player) > 0:  # (the people who really stand there: law 11)
+			say += "  " + tr("Crew hit!")
 	if by_player:
 		preload("res://src/view/float_text.gd").at(get_parent(), global_position + Vector3.UP * 3.0, say, Color("#ffd34d"))

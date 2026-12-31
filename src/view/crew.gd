@@ -564,7 +564,7 @@ func put_down(rebels: Array) -> void:
 	rebels = rebels.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.dead)
 	if rebels.is_empty():
 		return
-	Errands._box().menu(tr("The mutiny is over. %d of them lie on your deck.") % rebels.size(), [
+	Errands._box().menu(tr("The mutiny is over. %d of them kneel on your deck.") % rebels.size(), [
 		{"text": "Put them off in the launch.", "call": _put_off.bind(rebels)},
 		{"text": "Let them up. They sail with me, or not at all.", "call": _forgive.bind(rebels)}])
 
@@ -582,8 +582,7 @@ func _forgive(rebels: Array) -> void:
 	Errands._box().close()
 	var stay := 0
 	for n: Node3D in rebels:
-		n._get_up(n.global_position)
-		n.health.current = maxi(int(n.health.maximum * 0.3), 1)
+		n.Mortal.stand(n)
 		n.memory.remember("spared_me", "player", 30.0)
 		if mood(n) < float(rules.mutiny.mood) and Traits.of(n.traits, "pride") >= 0.65:  # too proud to serve you again
 			_home(n)
@@ -602,6 +601,7 @@ func _home(n: Node3D) -> void:
 	p.crew_book.erase(n.id)
 	n.hunts = false
 	n.remove_meta("refused")
+	n.remove_meta("mutineer")
 	if n.aboard:
 		n._set_aboard(false)
 	n.following = false
@@ -609,7 +609,8 @@ func _home(n: Node3D) -> void:
 	var gen := _gen()
 	var row: int = n.get_meta("row", -1)
 	var at := Vector3(n._stats.home[0], float(n._stats.get("home_y", 0.0)) + 0.3, n._stats.home[1]) if n._stats.has("home") else n.global_position
-	n._get_up(at)
+	n.given_up = false
+	n._rise(at)
 	n._home = at
 	if row >= 0 and gen and gen._bg.has(row) and not gen.population.Busy:
 		gen._despawn(row)
@@ -630,14 +631,15 @@ func lost(p: Node3D, rebels: Array) -> void:
 			took += share
 			_home(n)
 	for n: Node in Errands.crew_mates():  # those who stood by you go over the side with you
-		if n.knocked_out:
-			n._get_up(n.global_position)
+		if n.given_up:
+			n.Mortal.stand(n)
 	var what: String = tr(Order.ship(p.ship_class).label)
 	p.ship_class = "boat"
 	p.upgrades = {}
 	p.stores = 0.0
+	var hurt: int = maxi(p.health.current, 1)  # (put ashore as you are: nobody heals you for it)
 	p._respawn()
-	p.health.current = maxi(int(p.health.maximum * 0.4), 1)
+	p.health.current = hurt
 	if boat:
 		var gen_ := _gen()
 		if gen_:  # they sell her cargo on the nearest island, and she sails for it now
