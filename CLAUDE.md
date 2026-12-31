@@ -2,7 +2,18 @@
 
 **ALWAYS, every message, progress updates too (developer, 2026-12-29, reminded once): caveman style. Short words, few words, nothing that isn't needed.**
 
-**THE LAW (developer, 2026-12-29, "extremely important"): nothing from nothing (Lavoisier).** Items, people and objects are only made from nothing, or gone for good, when the ledger opens into the close simulation as the player changes place, or closes again as they walk away or data is thrown out. Everywhere else a thing that appears came from somewhere and a thing that goes went somewhere; adjust the simulation, the jobs and everything else to it. Only prime materials are created (trees don't disappear). Holds unless the developer says otherwise. How: ADR-020.
+**THE LAWS (developer, 2026-12-31: "every single feature you implement should follow strictly these laws"). They win over every older note. Full text, and what they mean in the code: ADR-023. Check every change against each one.**
+0. Nothing exists unless it really exists in space and time in the world. Nothing made up (extreme power aside).
+1. Lavoisier: nothing from nothing, nothing gone for good; only the ledger opens into / closes from the close-up world as the player changes place; only prime materials are created (ADR-020, ADR-021).
+2. Nothing and nobody goes through a solid thing.
+3. Nothing changes place unless somebody or something carries it. At once only in fast travel; else always normal movements, never a special one.
+4. The player may visit any building, person, town, landmark they have been in, and knows exactly where it is.
+5. Every force strong enough changes or breaks what it touches, by physics.
+6. NPCs can do every single thing the player can.
+7. The ledger follows the laws too, without the detail. 8. The close-up world follows them in full detail and is made by adding detail to the ledger where the player is.
+9. People the player has met are always simulated close up. 10. They wear out of the player's memory with time (no data overflow).
+11. No knockouts: health 0 = dead.
+12. Movement and animation follow real physics and their surroundings (extreme power aside).
 
 The game is called **Dead Reckoning** (developer, 2026-12-01). The currency name is still open.
 

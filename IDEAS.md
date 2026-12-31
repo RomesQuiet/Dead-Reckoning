@@ -21,6 +21,14 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+### 2026-12-31: the laws, quests, menus (0.39)
+- The 13 laws of the world (ADR-023), "every single feature should follow strictly these": being built.
+- Quests: parcels must give an area to search, in real time; ask people who and where they are; most people get confused about locations, people and orders, and that must get better. Being built.
+- Activating and deactivating quests is a mess: only the activated quest shows on the left. Being built.
+- Tab opens the game menu, Esc the settings menu. The map is part of the menu: no side page, one very dynamic search bar, an icon for every landmark, hold the right mouse button on it 1.5 s to travel there, with a little animation. Being built.
+- No combat page. A crew page. Character page = loadout, skill tree, character. Well organised, animated, with pictures, like the big games. Being built.
+- The baroque art was way too baroque, too full: same style, some transparency and gradients, almost everything the same colour, a few decorations. Being built.
+
 - **2026-12-30 (developer): depth on walls and more things; NPC animations for climbing and running, all adaptive to the terrain; better item holding everywhere; THEN a new complete tour that explains all mechanics, graphics and menus, with real high-quality videos and pictures, the improvements and the version history.** DONE: 0.35.2 walls, hills; 0.36 holding; 0.37 climbing; 0.38 ground; tour docs/tour_0.38.0. Was planned as: the TOUR (probe_tour.gd + --write-movie, encode with Blender), item holding (grip per item), NPCs that climb.
 - **2026-12-30 (developer): boarding and landing look like flying and lag; beaten pirates fly over the ocean with him; the inventory needs many options and dropping; everything has good textures "but looks so flat".** 0.35.0: rope swings, deck cleared, drop / pick up / slot order, parallax ground, relief shade. OPEN: the lag itself (not measured), more options (give, compare, favourites), depth on walls.
 - **2026-12-30 (developer): "AAA animations, and many bugs in inventory and movement of player and NPCs! That is the main hole. Review your work on stories in the way."** 0.34.0: foot lock, five inventory faults, a story that could wait for ever. OPEN: run and strafe feet, new clips (starts, stops, slopes, stairs), fights; ask him WHICH inventory and movement bugs he sees.
