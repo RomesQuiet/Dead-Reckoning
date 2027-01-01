@@ -25,6 +25,7 @@ func run() -> void:
 	var steps := Engine.max_physics_steps_per_frame
 	world.wind_locked = true
 	boat.moored = false
+	gen.get_node("OrderShips").process_mode = Node.PROCESS_MODE_DISABLED  # (pirates who board you take you from the helm: another test's business)
 	player.god = true
 	player.global_position = boat.global_position + Vector3(0, 1, 0)
 	player._toggle_boat(boat)
