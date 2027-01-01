@@ -27,7 +27,7 @@ func _start() -> void:
 	for f in DirAccess.get_files_at(saves.slot_dir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(saves.slot_dir + f))
 	load("res://src/view/world_gen.gd").population_max = int(OS.get_environment("POPULATION_MAX")) if OS.get_environment("POPULATION_MAX") != "" else 20000  # the real game: 1,000,000
-	root.get_node("World").config.knockout_hours = 4.0 / 60.0  # 4 s, not 4 game hours: tests wait for people to get up
+
 	main = load(scene_path).instantiate()
 	root.add_child(main)
 	player = main.get_node("Player")
@@ -46,10 +46,29 @@ func wait(physics_frames: int) -> void:
 		await physics_frame
 
 
+## Until the place where you stand is built and its people are up. Houses go up by time, not by frames (world_gen.gd PROPS_MS): on a busy
+## PC a fixed number of frames finds a sleeping town. (In the game a loading screen covers it.)
+func settled(most := 1800) -> void:
+	var gen: Node = main.get_node("Generated")
+	for i in most:
+		await physics_frame
+		if i > 30 and gen._waking.is_empty() and gen.ground_ready(player.global_position.x, player.global_position.z) \
+				and gen._people.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_physics_processing()):
+			break
+
+
 func check(ok: bool, message: String) -> void:
 	print(("PASS  " if ok else "FAIL  ") + message)
 	if not ok:
 		_failed = true
+
+
+## Somebody a test needs again, whole and on their feet, whatever was done to them (in the game nobody comes back: law 11).
+func revive(npc: Node, at := Vector3.INF) -> void:
+	npc._rise(at if at.is_finite() else npc.global_position)
+	npc.health.heal_full()
+	for m in ["beaten_day", "ran", "let_be", "struck_you", "struck_first", "counted", "crew_counted", "weighted"]:
+		npc.remove_meta(m)
 
 
 ## Remove characters so they can't wander in and change the result. Keep the named ones.

@@ -25,6 +25,7 @@ const QuestWorld := preload("res://src/view/quest_world.gd")
 const ShipGifts := preload("res://src/view/ship_gifts.gd")
 const Guide := preload("res://src/view/guide.gd")
 var stories := preload("res://src/view/stories.gd").new()  ## the stories people live through with you
+var known := preload("res://src/view/known.gd").new()  ## what you have been in and whom you have met (laws 4, 9, 10)
 var guide := Guide.new()  ## the guided start: what a newcomer should do next, the sailing lesson
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
@@ -40,6 +41,8 @@ var items: Dictionary = Arsenal.expand(Data.load_json("res://data/items.json"))
 var goods: Dictionary = Data.load_json("res://data/goods.json").get("goods", {})  ## trade goods (cargo menu)
 ## How many can sail with you: your ship decides (2026-12-28: a frigate had room for four, like your first boat). Not a real ship's hundreds: these
 ## are people with names who follow you ashore.
+var log := preload("res://src/view/quest_log.gd").new()  ## everything you have on hand, and the one you follow (ADR-023)
+const Hand := preload("res://src/view/hand_over.gd")
 const ROOM := {"dinghy": 2, "boat": 4, "sloop": 6, "cutter": 6, "brig": 8, "frigate": 12}
 var crew_size: int:
 	get:
@@ -81,14 +84,31 @@ func _region_named(island: String) -> Dictionary:
 	return {}
 
 
-## Where `who` lives, as `teller` would say it ("on Hill Road, Tanners' Row"): neighbours know each other's
-## streets (same island = word gets round). "" if there's no street to name.
-func _where_lives(who: Node, teller: Node) -> String:
+## Where `who` lives, in words that stay true wherever you read them: "on Hill Road, Tanners' Row, in Oess", or the side and distance from
+## the nearest town. `teller` = who says it (another island: they don't know); from = where it is read (its own town isn't named there).
+func _where_lives(who: Node, teller: Node, from := Vector3.INF) -> String:
 	var gen := _gen()
 	if gen == null or who == null or not who._stats.has("home") or who.island != teller.island:
 		return ""
-	var home := Vector3(who._stats.home[0], float(who._stats.get("home_y", 0.0)), who._stats.home[1])
-	return gen.directions(teller.global_position, home) if gen.street_at(home) != "" else ""
+	var h: Vector2 = preload("res://src/view/asking.gd")._home(who)
+	var home := Vector3(h.x, float(who._stats.get("home_y", 0.0)), h.y)
+	var town: Dictionary = gen.town_at(home)
+	var here: Dictionary = gen.town_at(from if from.is_finite() else teller.global_position)
+	var street: String = gen.street_at(home)
+	var name := str(town.get("name", ""))
+	if street != "":
+		return tr("on %s") % street + ((" " + tr("in %s") % name) if name != "" and name != here.get("name", "") else "")
+	if name != "":
+		return tr("in %s") % name
+	var best := {}
+	var i: int = gen.island_index(who.island)
+	for t: Dictionary in gen.world.islands[i].get("towns", []) if i >= 0 else []:
+		if best.is_empty() or Vector2(t.pos[0], t.pos[1]).distance_to(h) < Vector2(best.pos[0], best.pos[1]).distance_to(h):
+			best = t
+	if best.is_empty():
+		return tr("on %s") % who.island
+	var d := h - Vector2(best.pos[0], best.pos[1])
+	return tr("about %d metres %s of %s") % [int(round(d.length() / 10.0)) * 10, gen.WorldGen.compass(d), best.get("name", tr("the town"))]
 
 
 func _npc_by_id(id: String) -> Node:
@@ -117,6 +137,12 @@ func choices_for(npc: Node) -> Array:
 	var p := _player()
 	var out: Array = Quarrels.choices(npc)  # (somebody who has something against you wants an answer to that first)
 	out.append_array(stories.choices(npc))
+	out.append_array(Hand.choices(self, npc))
+	if npc.has_meta("offers"):
+		out.append({"text": tr("Take me there."), "call": func() -> void:
+			var r: Dictionary = preload("res://src/view/asking.gd").go(npc)
+			_box().close()
+			npc.say_line(str(r.get("line", "")), 5.0)})
 	var gen := _gen()
 	if gen and gen.has_node("Land"):
 		out.append_array(gen.get_node("Land").thefts.choices(npc))
@@ -142,7 +168,7 @@ func choices_for(npc: Node) -> Array:
 			"item": Deal.box(self, tr(step.title), int(p.chains.get(npc.id, {}).get("reward", 0)), [[tr("For"), str(npc.display_name)]])})
 	for g: String in p.asks:  # somebody who wants to be taken across (a notice)
 		var a: Dictionary = p.asks[g]
-		if a.kind == "passage" and a.target == npc.id and not a.get("aboard", false):
+		if a.kind == "passage" and a.target == npc.id and not a.get("aboard", false) and not a.get("fetched", false):
 			out.append({"text": tr("Get your things: we sail for %s.") % a.island, "call": QuestWorld.board_passenger.bind(self, npc, g), "confirm": tr("Take them aboard"),
 				"item": Deal.box(self, tr("A passenger"), 0, Deal.person(npc) + [[tr("To"), str(a.island)], [tr("Pays on landing"), tr("%d coins") % int(a.pay)]])})
 	var mine: Dictionary = p.asks.get(npc.id, {})
@@ -189,11 +215,11 @@ func _offer_job(npc: Node) -> void:
 	if j.is_empty():
 		_say(npc, jobs.no_work)
 		return
-	npc.set_meta("job_minutes", now)
 	var m: Array = MATTER.get(String(j.thing), [])  # the things are the island's own goods, on their way
-	if not m.is_empty() and Books.draw(_region(npc), m[0], m[1] * int(j.count)) < m[1] * int(j.count):
+	if not m.is_empty() and not Books.draw_all(_region(npc), m[0], m[1] * int(j.count)):
 		_say(npc, jobs.no_work)
 		return
+	npc.set_meta("job_minutes", now)
 	j.boss = npc
 	j.left = int(j.count)
 	j.carrying = false
@@ -246,8 +272,43 @@ func _pick(thing: Node3D) -> void:
 		return
 	p.job.carrying = true
 	p.job.things.erase(thing)
-	thing.queue_free()
+	thing.remove_from_group("interactable")
+	p.load_ = thing  # (in your arms, for all to see: src/view/load.gd)
+	Load.take(p, thing)
 	SaveGame.say(tr("You pick up the %s. Bring it to %s.") % [tr(p.job.thing), p.job.boss.display_name])
+
+
+const Load := preload("res://src/view/load.gd")
+var _left_things: Array = []  ## what you set down somewhere for somebody: it lies there until nobody looks
+
+
+## You let go of it (the water, a blow, or because you want your hands free): it lies there, to be picked up again.
+func load_dropped() -> void:
+	var p := _player()
+	var thing: Variant = p.load_
+	p.load_ = null
+	if not is_instance_valid(thing):
+		return
+	var at: Vector3 = p.global_position - p._model.global_basis.z * 0.8
+	var g := _ground(at)
+	Load.put(p, thing, p.get_parent(), g if g != Vector3.INF and absf(g.y - p.global_position.y) < 2.0 else p.global_position)
+	if not p.job.is_empty() and p.job.carrying:
+		p.job.carrying = false
+		p.job.things.append(thing)
+		thing.add_to_group("interactable")
+	else:
+		_left_things.append(thing)
+
+
+## What was set down is the other one's business now: it is carried in when you aren't looking.
+func _tidy_things() -> void:
+	var p := _player()
+	for t: Variant in _left_things.duplicate():
+		if not is_instance_valid(t):
+			_left_things.erase(t)
+		elif t.global_position.distance_to(p.global_position) > 30.0 and (_gen() == null or _gen()._out_of_sight(Vector2(t.global_position.x, t.global_position.z), get_viewport().get_camera_3d())):
+			_left_things.erase(t)
+			t.queue_free()
 
 
 func _job_tick() -> void:
@@ -262,6 +323,14 @@ func _job_tick() -> void:
 	var to: Vector3 = _posts().front(boss, "store") if j.get("to_store", false) and _posts().spot(boss, "store").is_finite() else boss.global_position
 	if j.carrying and p.global_position.distance_to(to) < DELIVER:
 		j.carrying = false
+		if is_instance_valid(p.load_):  # set down where the others stand
+			var side: Vector3 = (p.global_position - to) * Vector3(1, 0, 1)
+			var pile: Vector3 = j.get_or_add("pile", to + (side.normalized() if side.length() > 0.2 else Vector3.RIGHT) * 1.3)
+			var spot := _ground(pile)
+			var lies: Node3D = p.load_
+			p.load_ = null
+			Load.put(p, lies, p.get_parent(), Load.slot(spot if spot != Vector3.INF else pile, int(j.count) - int(j.left)))
+			_left_things.append(lies)
 		j.left -= 1
 		if j.left > 0:
 			SaveGame.say(tr("%d more to go.") % j.left)
@@ -302,9 +371,12 @@ func job_state() -> Dictionary:
 ## Back from a save (checked: it's a file players can edit). Anything wrong = no job.
 func load_job(d: Variant) -> void:
 	var p := _player()
-	for t: Variant in p.job.get("things", []):
+	for t: Variant in p.job.get("things", []) + [p.load_] + _left_things:
 		if is_instance_valid(t):
 			t.queue_free()
+	_left_things = []
+	p.load_ = null
+	p.remove_meta("carries")
 	p.job = {}
 	if not d is Dictionary or not d.get("boss") is String or not d.get("things") is Array:
 		return
@@ -322,6 +394,11 @@ func load_job(d: Variant) -> void:
 	for at: Variant in d.things.slice(0, 20):
 		j.things.append(_thing(p.get_parent(), Save.vec_from(at, boss.global_position), String(j.thing)))
 	p.job = j
+	if j.carrying:  # (you had it in your arms)
+		var mine := _thing(p.get_parent(), p.global_position, String(j.thing))
+		mine.remove_from_group("interactable")
+		p.load_ = mine
+		Load.take(p, mine)
 
 
 ## What a job's things are made of: a load is so many units of the island's goods.
@@ -346,10 +423,13 @@ func drop_job(why: String) -> void:
 			life.yours_no_more(str(p.job.notice))
 	elif not p.job.is_empty():
 		_put_back(p.job, int(p.job.count), p.job.boss)
-	for t: Variant in p.job.get("things", []):
+	for t: Variant in p.job.get("things", []):  # (they lie there; whoever owns them fetches them)
 		if is_instance_valid(t):
-			t.queue_free()
+			t.remove_from_group("interactable")
+			_left_things.append(t)
 	p.job = {}
+	if p.load_ != null:
+		load_dropped()
 	SaveGame.say(why)
 
 
@@ -558,7 +638,7 @@ func _sell_menu(npc: Node, note := "") -> void:
 	var region := _region(npc)
 	var choices := _tabs(npc, "sell")
 	for id: String in p.bag:
-		if items.items.has(id):
+		if items.items.has(id) and items.items[id].kind != "parcel":  # (what was given into your care is not yours to sell)
 			var each := Trade.sell_price(items, id, region, npc.traits)
 			var row := _thing_row(id, each, int(p.bag[id]))
 			row.text = tr("%s x%d  —  %d coins each") % [row.item.title, p.bag[id], each]
@@ -692,7 +772,7 @@ func _ask(npc: Node) -> void:
 	var where := (" " + tr("(%s lives %s.)") % [problem.target_name, problem.target_where]) if problem.get("target_where", "") != "" else ""
 	_box().menu("%s:  %s\n%s\n%s" % [npc.display_name, line, terms_text(problem), where.strip_edges()], [
 		{"text": "I'll do it.", "call": _accept.bind(npc, problem), "confirm": tr("Take the job"),
-			"item": Deal.box(self, tr("A job for %s") % npc.display_name, 0, [[tr("Pay when done"), tr("%d coins") % int(problem.pay)], [tr("Terms"), terms_text(problem.merged({"pay": 0}, true))]])},
+			"item": Deal.box(self, tr("A job for %s") % npc.display_name, 0, (QuestWorld.about_them(self, problem.merged({"kind": "bully"}, true)) if problem.has("target") else []) + [[tr("Pay when done"), tr("%d coins") % int(problem.pay)], [tr("Terms"), terms_text(problem.merged({"pay": 0}, true))]])},
 		{"text": "Not now.", "call": _box().close}], npc)
 
 
@@ -713,7 +793,9 @@ func _accept(npc: Node, problem: Dictionary) -> void:
 		problem.merge(Asks.default_terms(problem, npc.traits))
 	problem.deadline = World.clock.minutes + float(problem.hours) * 60.0
 	problem.state = "open"
+	problem.giver_id = npc.id
 	_player().asks[npc.id] = problem
+	log.stale()
 	_say(npc, "Thank you. Really.")
 	SaveGame.say(tr("New favour for %s.") % npc.real_name)
 
@@ -733,9 +815,16 @@ func _collect(debtor: Node, a: Dictionary) -> void:
 		_say(debtor, "I don't have it! Leave me alone.")
 
 
-## Called by character.gd when you knock someone out: bullies are taught their lesson, debtors pay up.
+## Somebody has given in to you (mortal.gd): bullies are taught their lesson, debtors pay up.
+## The bully on your first beach: whoever put him down, it counts (guide.gd _settled).
+func _brute_down(npc: Node) -> void:
+	if npc.name == "StartBrute":
+		_player().guide.brute = true
+
+
 func on_beaten(npc: Node) -> void:
 	var p := _player()
+	_brute_down(npc)
 	var seen := _seen_doing(npc)
 	for giver: String in p.asks.keys():
 		var a: Dictionary = p.asks[giver]
@@ -746,18 +835,23 @@ func on_beaten(npc: Node) -> void:
 		elif a.kind == "bully" or a.get("wish") == "beat":
 			a.state = "done"
 			if a.has("board"):
-				SaveGame.announce(tr("Job done"), tr("%s is down. Claim the reward at the notices of %s.") % [a.target_name, a.board])
+				SaveGame.announce(tr("Job done"), tr("%s has given in. Claim the reward at the notices of %s.") % [a.target_name, a.board])
 		elif a.kind == "debt":
 			var take := mini(int(npc.coins), int(a.amount))
 			npc.coins -= float(take)
 			npc.debts.erase(giver)
 			a.held = take
 			a.state = "collected"
+	_boss_beaten(npc)
+
+
+func _boss_beaten(npc: Node) -> void:
+	var p := _player()
 	if not p.job.is_empty() and p.job.boss == npc:
-		drop_job(tr("You beat up your own boss. The job's off."))
+		drop_job(tr("Your own boss is dead. The job's off.") if npc.dead else tr("You beat up your own boss. The job's off."))
 
 
-## Someone besides `npc` (out cold or not) saw you just now (Deeds.caught's rule: awake, active, a clear sight).
+## Someone besides `npc` (lying there or not) saw you just now (Deeds.caught's rule: awake, active, a clear sight).
 func _seen_doing(npc: Node) -> bool:
 	for n: Node in get_tree().get_nodes_in_group("npc"):
 		if n != npc and not n.knocked_out and n.sees_you():
@@ -765,22 +859,45 @@ func _seen_doing(npc: Node) -> bool:
 	return false
 
 
-## Called by character.kill: a killing wanted is done; one forbidden fails the ask.
+## Somebody is dead, by anybody or anything (mortal.gd): a killing wanted is done; one forbidden fails the ask; a job that only wanted
+## them beaten, and said nothing about it, is done too, if it was you. And what the dead one had asked of you is off.
 func on_killed(npc: Node, by: String) -> void:
 	var p := _player()
 	if p == null:
 		return
 	var seen := by == "player" and _seen_doing(npc)
+	_boss_beaten(npc)
+	_brute_down(npc)
+	var gen := _gen()
+	if gen and gen.has_node("Land"):
+		gen.get_node("Land").thefts.died(npc.id)
+	if gen and gen.has_node("NoticeLife"):
+		gen.get_node("NoticeLife").died(npc.id)
 	for giver: String in p.asks.keys():
 		var a: Dictionary = p.asks[giver]
+		if (giver == npc.id or a.get("giver_id", "") == npc.id) and not a.has("board"):
+			_fail(giver, "gone")  # (nobody left to do it for, and nobody to pay for it)
+			continue
 		if a.get("target") != npc.id or a.state != "open":
 			continue
+		if Hand.ITEM.has(a.kind) or a.kind == "passage":
+			Hand.gone(self, giver, npc)
+			continue
 		var why := Asks.broken(a, World.clock.minutes, true, seen)
-		if why != "":
+		if why == "killed" and by != "player" and not by in p.crew:  # (not your doing: nobody blames you)
+			_fail(giver, "gone")
+		elif why != "":
 			_fail(giver, why)
-		elif a.get("wish") == "kill" and by == "player":
+		elif by == "player" and (a.kind == "bully" or a.has("wish")):
 			a.state = "done"
-		elif a.get("wish") == "kill":
+			if a.has("board"):
+				SaveGame.announce(tr("Job done"), tr("%s is dead. Claim the reward at the notices of %s.") % [a.target_name, a.board])
+		elif by == "player" and a.kind == "debt" and npc.coins >= 1.0:
+			var take := mini(int(npc.coins), int(a.amount))
+			npc.coins -= float(take)
+			a.held = take
+			a.state = "collected"
+		elif a.has("wish") or a.kind in ["bully", "debt", "parcel", "passage"]:
 			_fail(giver, "gone")
 
 
@@ -791,20 +908,36 @@ func _fail(giver: String, why: String) -> void:
 	if a.is_empty():
 		return
 	p.asks.erase(giver)
+	if a.kind == "debt" and int(a.get("held", 0)) > 0:  # (what you collected for them is their family's now)
+		var them: Node3D = log.seek.body(giver)
+		Hand.inherit(self, them.family if them else [], _region(them) if them else _region_named(_gen().island_near(p.global_position)), float(a.held))
+		SaveGame.say(tr("The money you collected goes to their family."))
 	if a.has("board"):
 		var life: Node = _gen().get_node_or_null("NoticeLife") if _gen() else null
-		if a.get("aboard", false):  # a passenger you never brought there: they get off where you are
+		if a.kind == "passage":  # a passenger you never brought there: they leave you at the next shore, or go home
 			var who: Node3D = life.person(str(a.target)) if life else null
-			if who:
-				QuestWorld._ashore(self, p, who, _gen().island_near(p.global_position))
-		if life and why != "gone" and int(a.get("held", 0)) == 0:
+			if who and who.aboard:
+				who.set_meta("leaves", true)
+			elif who and who.following:
+				who.following = false
+				who._update_routine()
+		if a.kind in ["parcel", "mail"] and Hand.out_of_bag(p, a.kind) and life:  # (too late: whoever sent it comes for it)
+			SaveGame.say(tr("Somebody comes to fetch %s back.") % tr(Hand.WORDS[a.kind]))
+		if life and why == "gone":  # nobody's fault: what was laid aside goes back to whoever laid it
+			var n: Dictionary = life.find(giver)
+			if not n.is_empty() and n.state == "taken":
+				life.withdraw(n, life._now())
+		elif life and int(a.get("held", 0)) == 0:
 			life.yours_no_more(giver)
+		elif life and why == "gone" and not life.find(giver).is_empty():
+			life.withdraw(life.find(giver), World.clock.minutes)  # (what was laid aside for it goes back)
 	if a.has("chain"):  # a quest chain's step failed: the chain is over
 		p.chains.erase(a.chain)
-	var npc := _npc_by_id(a.get("giver_id", giver))  # (a trader's contract is keyed "cargo_<id>")
-	if npc and why != "gone":
-		npc.memory.remember("let_me_down", "player", -10.0)
-	var reason: String = {"too_late": "too late", "killed": "someone died", "seen": "you were seen", "gone": "somebody else got there first"}.get(why, why)
+	if why != "gone":
+		known.remember(str(a.get("giver_id", giver)), "let_me_down", -10.0 if why != "gave_up" else -5.0)  # (a trader's contract is keyed "cargo_<id>"; whoever has no body near you hears of it too)
+	if why == "gave_up":  # (you know it: you said so)
+		return
+	var reason: String = {"too_late": "too late", "killed": "someone died", "seen": "you were seen", "gone": "somebody else got there first, or they are dead"}.get(why, why)
 	SaveGame.announce(tr("Favour failed"), tr("%s: %s.") % [a.get("giver_name", "?"), tr(reason)])
 
 
@@ -819,6 +952,7 @@ func _finish(npc: Node) -> void:
 	var p := _player()
 	var a: Dictionary = p.asks[npc.id]
 	var r := Asks.reward(a, npc.coins)
+	var coins := mini(int(r.coins), int(a.get("held", npc.coins)))
 	var now: float = World.clock.minutes
 	match a.kind:
 		"food":
@@ -827,13 +961,12 @@ func _finish(npc: Node) -> void:
 			npc.ate_day = World.clock.day()
 			Living.write(npc, now, "was given food by the newcomer when I was hungry")
 		"debt":
-			npc.coins += float(int(a.get("held", 0)) - int(r.coins))
+			npc.coins += float(int(a.get("held", 0)) - coins)
 			Living.write(npc, now, "got my money back from %s, thanks to the newcomer" % a.target_name)
 		"bully":
 			Living.write(npc, now, "saw the newcomer teach %s a lesson" % a.target_name)
 		"grudge":
 			Living.write(npc, now, ("had the newcomer settle things with %s for good" if a.wish == "kill" else "had the newcomer give %s a beating") % a.target_name)
-	var coins := mini(int(r.coins), int(a.get("held", npc.coins)))
 	if a.kind != "debt":
 		npc.coins = maxf(npc.coins - float(coins), 0.0)
 	p.coins += coins
@@ -862,8 +995,9 @@ func _invite(npc: Node) -> void:
 ## They are of your crew from now on (asked as a friend, or for coins: deeds.gd).
 func sign_on(npc: Node) -> void:
 	var p := _player()
-	if p.crew.is_empty():
-		p.stores = maxf(p.stores, float(mates.rules.bundle))  # (the first brings a bundle of their own food)
+	if p.crew.is_empty() and p.larder() != null:
+		p.stores += Books.draw(_region(npc), "food", float(mates.rules.bundle), 0.1)  # (the first brings a bundle of food from home)
+	load("res://src/view/deeds.gd")._up(npc)
 	p.crew.append(npc.id)
 	mates.book(npc.id)
 	SaveGame.announce(tr("Signed on"), tr("%s is of your crew. (%d aboard of %d)") % [npc.real_name, p.crew.size(), crew_size])
@@ -895,10 +1029,10 @@ func _leave_crew(npc: Node, line: String, diary: String) -> void:
 	command.plans.erase(npc.id)
 	crew_changed()
 	if npc.aboard:
-		npc._set_aboard(false)
-		npc.global_position = p.global_position + Vector3(2, 0.5, 0)
-	npc.following = false
-	npc.island = npc.home_island
+		npc.set_meta("leaves", true)  # (at sea: they stay aboard until the next land, crew_ashore lets them go there)
+	else:
+		npc.following = false
+		preload("res://src/view/voyages.gd").leave_you(_gen(), npc)  # (by the next ship, if home isn't here: law 3)
 	Living.write(npc, World.clock.minutes, diary)
 	npc.say_line(tr(line), 6.0)
 	_box().close()
@@ -907,31 +1041,29 @@ func _leave_crew(npc: Node, line: String, diary: String) -> void:
 func crew_aboard(p: Node3D) -> void:
 	for id: String in p.crew:
 		var npc := _npc_by_id(id)
-		if npc and not npc.aboard and not npc.knocked_out and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
-			_come_aboard(p, npc, 0)
+		if npc and not npc.aboard and not npc.out_of_it() and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
+			_come_aboard(p, npc)
 	crew_changed()
-	var left: Array = crew_mates().filter(func(n: Node) -> bool: return not n.aboard and not Transit.moving(n)).map(func(n: Node) -> String: return n.real_name)
+	var left: Array = crew_mates().filter(func(n: Node) -> bool: return not n.aboard and not gangway.is_coming(n)).map(func(n: Node) -> String: return n.real_name)
 	if not left.is_empty():
 		SaveGame.say(tr("Not aboard: %s.") % ", ".join(left))
 	for npc: Node in get_tree().get_nodes_in_group("npc"):  # whoever goes with you for a while comes aboard too (2026-12-27)
-		if npc.following and not npc.aboard and not npc.id in p.crew and not npc.knocked_out and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
-			_come_aboard(p, npc, 1)
+		if npc.following and not npc.aboard and not npc.id in p.crew and not npc.out_of_it() and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
+			_come_aboard(p, npc)
 
 
 const Transit := preload("res://src/view/transit.gd")
 
 
-## They leap aboard after you, one after the other (at once where nobody is looking).
-func _come_aboard(p: Node3D, npc: CharacterBody3D, k: int) -> void:
-	var boat: Node3D = p._boat
-	if boat == null or not Transit.shown():
+## They walk to where she lies and come over the rail after you (src/view/gangway.gd).
+func _come_aboard(p: Node3D, npc: CharacterBody3D) -> void:
+	if p._boat == null:
 		npc.join_crew()
 		return
-	var to: Vector3 = boat.global_position + boat.global_basis.z * (1.0 - 0.7 * ((npc.get_index() + k) % 4)) + Vector3.UP * 0.9
-	Transit.go(npc, [Transit.leg(to, "jump", boat)], 0.25 + 0.3 * ((npc.get_index() + k) % 5), func() -> void:
-		if p._boat == boat:
-			npc.join_crew()
-			crew_changed())
+	gangway.aboard(npc, p._boat, crew_changed, func() -> void:
+		if is_instance_valid(npc) and not npc.knocked_out:
+			npc.following = npc.id in p.crew
+			SaveGame.say(tr("%s was left behind.") % npc.real_name))
 
 
 ## Your crew, those of them who are in the world.
@@ -946,55 +1078,51 @@ func crew_changed() -> void:
 	var p := _player()
 	p.navigator_skill = 0.0
 	for n: Node in crew_mates():
-		if not n.knocked_out and (n.aboard or n.following):
+		if not n.out_of_it() and (n.aboard or n.following):
 			p.navigator_skill = maxf(p.navigator_skill, n.navigation)
 	p.hands_at = -1
 
 
-## After a fight on another ship: whoever of yours was struck down there is carried back (2026-12-28: they lay on her deck and were gone with her).
+## After a fight on a deck: whoever of yours had given in gets up and comes back with you, with the wounds they have. The dead are dead
+## (their bodies: naval.gd _dead_on_my_deck).
 func crew_carried(mates: Array) -> void:
 	var names: Array = []
 	for n: Variant in mates:
-		if is_instance_valid(n) and n.knocked_out and not n.dead:
-			n._get_up(n.global_position)
-			n.health.current = maxi(int(n.health.maximum * 0.3), 1)
-			n.join_crew()
+		if is_instance_valid(n) and not n.dead and n.out_of_it():
+			if n.bound:
+				Downed.Mortal.loosen(n, _player())
+			Downed.Mortal.stand(n)
+			if preload("res://src/view/transit.gd").shown():
+				n.following = true  # (they come aboard with the others, on their own legs)
+			else:
+				n.join_crew()
 			names.append(n.real_name)
 	if not names.is_empty():
-		SaveGame.say(tr("Your people carry %s back aboard.") % ", ".join(names))
+		SaveGame.say(tr("Your people help %s back aboard.") % ", ".join(names))
 	crew_changed()
 
 
+## Everybody who sails with you goes ashore with you: from where they stand on her deck, over the rail, one after the other.
 func crew_ashore(p: Node3D) -> void:
 	var k := 0
-	for id: String in p.crew:
-		var npc := _npc_by_id(id)
-		if npc and npc.aboard:
-			npc._set_aboard(false)
-			npc.island = ""  # they live with you now, not on an island's Living sim
-			k += 1
-			var spot := _beside(p, k)
-			npc.following = true
-			_step_off(p, npc, spot, k)
+	var ship: Node3D = mates.ship()
 	var away: Array = p.voyages.map(func(v: Dictionary) -> String: return str(v.who))
-	for npc: Node in get_tree().get_nodes_in_group("npc"):  # ...and your guests go ashore with you
-		if npc.aboard and not npc.id in p.crew and not str(npc.name) in away:
+	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
+		if not npc.aboard or npc.dead or str(npc.name) in away or npc.has_meta("sails"):
+			continue
+		k += 1
+		if Transit.shown() and ship != null and npc.global_position.distance_to(ship.global_position) < ship.reach() + 6.0:
+			gangway.ashore(npc, ship, k)
+		else:
 			npc._set_aboard(false)
-			npc.following = true
-			k += 1
-			_step_off(p, npc, _beside(p, k), k)
-
-
-## Over the side and onto the ground, one after the other.
-func _step_off(p: Node3D, npc: CharacterBody3D, to: Vector3, k: int) -> void:
-	npc.global_position = to
-	if not Transit.shown():
-		return
-	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if b.global_position.distance_to(to) < 30.0:
-			npc.global_position = b.global_position + Vector3.UP * 0.9
-			Transit.go(npc, [Transit.leg(to, "jump")], 0.35 * k)
-			return
+			npc.global_position = _beside(p, k)
+		npc.following = true
+		if npc.id in p.crew:
+			npc.island = ""  # they live with you now, not on an island's Living sim
+		elif npc.has_meta("leaves"):  # (you let them go at sea: here they go their own way)
+			npc.remove_meta("leaves")
+			preload("res://src/view/voyages.gd").leave_you(_gen(), npc)
+	mates.stood_down()
 
 
 ## Open ground next to the player for the k-th crewmate (not in the water, not inside the boat or a house).
@@ -1193,18 +1321,20 @@ func shipyard(yard_name: String) -> void:
 	var choices: Array = []
 	if not p.ship_order.is_empty() and p.ship_order.get("yard") == yard_name:
 		if y["for"] == "player" and float(y.share) >= 1.0:
-			choices.append({"text": tr("Take my new %s.") % tr(Order.ship(p.ship_order.ship).label), "call": _take_ship.bind(yard_name)})
+			choices.append({"text": tr("Take my new %s.") % tr(Order.ship(p.ship_order.ship).label), "call": _with("yard", node, _take_ship.bind(yard_name))})
 		elif y["for"] == "player":
 			text += "\n" + tr("Your %s: %d more days of work.") % [tr(Order.ship(p.ship_order.ship).label), ceili(float(y.days))]
 	elif p.ship_order.is_empty() and y.short != "hands":
 		for id: String in Order.player_ships():
-			if id == p.ship_class:
+			if id == p.ship_class and _boat_of(p) != null:
 				continue
 			var c := Order.ship(id)
-			choices.append(_ship_row(id, int(c.price), tr("Order her"), _order_ship.bind(yard_name, id),
+			choices.append(_ship_row(id, int(c.price), tr("Order her"), _with("yard", node, _order_ship.bind(yard_name, id)),
 				[[tr("Days to build"), str(int(c.build_days))], [tr("Timber needed"), str(int(gen.order.Need(id, "timber")))]]))
-	choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": ship_screen})
+	if _boat_of(p) != null:
+		choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": _with("yard", node, ship_screen)})
 	choices.append_array(_other_ships(node))
+	choices = (_mend_row(node) + _shot_row(node) if node else []) + choices
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, node)
 
@@ -1221,18 +1351,150 @@ func ready_price(id: String) -> int:
 	return int(float(preload("res://src/sim/order.gd").ship(id).price) * READY_PRICE)
 
 
+## What it takes to put your boat right here: {boat, points, timber, masts, price, short (true = the island has too little timber)}, {} = nothing to do.
+func mending(at: Node3D) -> Dictionary:
+	var p := _player()
+	var b := _boat_of(p)
+	if b == null or b.sinking >= 0.0 or b.global_position.distance_to(at.global_position) > 160.0:
+		return {}
+	var lost: int = b.get_meta("wounds", {}).get("lost", []).size()
+	var points: float = float(b.stats.hull) - b.hull
+	if points < 1.0 and lost == 0 and not b.get_meta("wounds", {}).get("torn", false):
+		return {}
+	var timber := int(ceil(points * b.timber_a_point() + lost * maxf(b.timber_a_point() * float(b.stats.hull) * 0.2, 2.0)))
+	var gen := _gen()
+	var r: Dictionary = _region_named(gen.island_near(at.global_position))
+	var wood: float = preload("res://src/sim/market.gd").price(r, "timber") * 1.12
+	return {"boat": b, "points": points, "timber": timber, "masts": lost, "price": int(ceil(timber * wood * 1.4)), "short": Books.stock(r, "timber") < timber, "region": r}
+
+
+func _mend_row(at: Node3D) -> Array:
+	var m := mending(at)
+	if m.is_empty():
+		return []
+	var rows: Array = [[tr("Hull"), "%d%%  →  100%%" % int(100.0 * m.boat.hull / m.boat.stats.hull)], [tr("Timber"), str(m.timber)]]
+	if m.masts > 0:
+		rows.append([tr("New masts"), str(m.masts)])
+	var about := tr("There is not enough timber left on this island.") if m.short else tr("Or bring timber yourself: in her hold, tied up at a dock, your own hands mend her.")
+	return [{"text": tr("Mend my ship."), "confirm": tr("Mend her"), "item": Deal.box(self, tr("Mend my ship"), -int(m.price), rows, about), "call": _with("yard" if at.is_in_group("shipyard") else "dock", at, _mend_her.bind(at))}]
+
+
+## Shot and powder for your guns, cast out of this island's iron: {boat, balls, iron, price, region}, {} = the locker is full, or no boat of yours here.
+func shot_deal(at: Node3D) -> Dictionary:
+	var b := _boat_of(_player())
+	if b == null or b.sinking >= 0.0 or b.global_position.distance_to(at.global_position) > 160.0:
+		return {}
+	var r := _region_named(_gen().island_near(at.global_position))
+	var balls := mini(b.shot_room() - b.shot, int(Books.stock(r, "iron") * 0.5 * b.BALLS))
+	if b.shot_room() - b.shot < 1:
+		return {}
+	return {"boat": b, "balls": balls, "iron": balls / b.BALLS, "price": int(ceil(balls / b.BALLS * preload("res://src/sim/market.gd").price(r, "iron") * 1.12 * 1.4)), "region": r}
+
+
+func _shot_row(at: Node3D) -> Array:
+	var d := shot_deal(at)
+	if d.is_empty():
+		return []
+	if d.balls < 1:
+		return [{"text": tr("Shot for my guns. (no iron left on this island)"), "call": func() -> void: pass}]
+	return [{"text": tr("Shot for my guns."), "confirm": tr("Fill the locker"), "item": Deal.box(self, tr("Shot and powder"), -int(d.price), [[tr("Shot"), str(d.balls)], [tr("Aboard after that"), "%d / %d" % [d.boat.shot + d.balls, d.boat.shot_room()]], [tr("Iron"), "%.1f" % d.iron]], tr("Cast from this island's iron.")), "call": buy_shot.bind(at)}]
+
+
+func buy_shot(at: Node3D) -> void:
+	var d := shot_deal(at)
+	var p := _player()
+	_box().close()
+	if d.is_empty() or d.balls < 1:
+		return
+	if p.coins < d.price:
+		SaveGame.say(tr("You can't pay for that."))
+		return
+	p.coins -= d.price
+	Books.give(d.region, float(d.price))
+	d.boat.lay_in_shot(d.region, d.balls)
+	SaveGame.say(tr("Her shot locker holds %d now.") % d.boat.shot)
+
+
+func _mend_her(at: Node3D) -> void:
+	var m := mending(at)
+	var p := _player()
+	_box().close()
+	if m.is_empty():
+		return
+	if m.short:
+		SaveGame.say(tr("There is not enough timber left on this island."))
+		return
+	if p.coins < m.price:
+		SaveGame.say(tr("You can't pay for that."))
+		return
+	p.coins -= m.price
+	Books.give(m.region, float(m.price))
+	Books.draw(m.region, "timber", float(m.timber))
+	m.boat.hull = float(m.boat.stats.hull)
+	m.boat.ShipWounds.refit(m.boat)
+	preload("res://src/view/sfx.gd").play(at, "hammer_wood", 2.0)
+	SaveGame.say(tr("Her planks are sound again."))
+
+
 func boatshop(sign: Node3D) -> void:
 	var p := _player()
 	var Order := preload("res://src/sim/order.gd")
-	var text := "\"Ready to sail today, if you have the coin.\"\nYour boat: %s. You have %s coins." % [Order.ship(p.ship_class).label, _money(p.coins)]
+	var mine := ShipGifts.Fleet.own(get_tree())
+	var text := "\"Ready to sail today, if you have the coin.\"\nYour boat: %s. You have %s coins." % [Order.ship(p.ship_class).label if mine else "none", _money(p.coins)]
 	var choices: Array = []
 	var h: Dictionary = _haven_at(sign)
 	for id: String in ready_boats(str(sign.get_meta("dock"))):
-		if id != p.ship_class and float(h.get("fishers" if id in SMALL_BOATS else "traders", 0.0)) >= 2.0:  # (one of the island's own: ADR-020)
-			choices.append(_ship_row(id, ready_price(id), tr("Buy her now"), buy_ready.bind(sign, id)))
-	choices = _other_ships(sign) + choices
+		if (id != p.ship_class or mine == null) and float(h.get("fishers" if id in SMALL_BOATS else "traders", 0.0)) >= 2.0:  # (one of the island's own: ADR-020)
+			choices.append(_ship_row(id, ready_price(id), tr("Buy her now"), _with("dock", sign, buy_ready.bind(sign, id))))
+	choices = _mend_row(sign) + _shot_row(sign) + _loan_choices(sign) + _other_ships(sign) + choices
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, sign)
+
+
+## Nobody is ever stuck on an island (ADR-023): whoever has no ship is lent a small one of the island's own boats, and pays when they can.
+func _loan_choices(sign: Node3D) -> Array:
+	var p := _player()
+	var out: Array = []
+	var price := ready_price("boat")
+	if ShipGifts.Fleet.yours(get_tree()).is_empty() and ShipGifts.Fleet.lender(p, sign.global_position) >= 0:
+		out.append({"text": "I have no boat, and no money for one.", "call": borrow_boat.bind(sign), "confirm": tr("Borrow a boat"),
+			"item": Deal.box(self, tr("A boat on loan"), 0, [[tr("Boat"), tr(preload("res://src/sim/order.gd").ship("boat").label)], [tr("To pay later"), tr("%s coins") % _money(price)], [tr("Where"), tr("at any dock")]], tr("One of the island's own fishing boats. She is yours when you have paid for her."))})
+	for b: Node3D in ShipGifts.Fleet.yours(get_tree()):
+		if b.lent != "":
+			out.append({"text": tr("Here is the money for the boat I borrowed. (%s coins)") % _money(price), "call": _with("dock", sign, _pay_loan.bind(sign, b)), "confirm": tr("Pay for her"),
+				"item": Deal.box(self, tr("The boat I borrowed"), -price, [[tr("Whose"), str(b.lent)]], tr("She is yours after that."))})
+	return out
+
+
+func borrow_boat(sign: Node3D) -> void:
+	_box().close()
+	var p := _player()
+	var i := ShipGifts.Fleet.lender(p, sign.global_position)
+	if i < 0 or not ShipGifts.Fleet.yours(get_tree()).is_empty():
+		return
+	var isle: String = _gen().world.islands[i].name
+	var boat := ShipGifts.lay(p, "boat", sign.get_parent(), "boat_player", isle)
+	if boat == null:
+		return
+	_gen().order.BoatLost(i, true)
+	boat.gift = false
+	boat.lent = isle
+	ShipGifts.Fleet.make_own(p, boat)
+	SaveGame.announce(tr("A boat on loan"), tr("The people of %s lend you one of their boats. Pay for her at any dock when you can.") % isle if boat.moored else tr("The people of %s lend you one of their boats. Somebody is bringing her in.") % isle)
+
+
+func _pay_loan(sign: Node3D, b: Node3D) -> void:
+	var p := _player()
+	var price := ready_price("boat")
+	if p.coins < price:
+		SaveGame.say(tr("You can't pay for that."))
+		boatshop(sign)
+		return
+	p.coins -= price
+	Books.give(_region_named(b.lent), float(price))
+	b.lent = ""
+	SaveGame.say(tr("Paid. She is yours now."))
+	_box().close()
 
 
 const SMALL_BOATS := ["boat", "dinghy"]
@@ -1252,19 +1514,13 @@ func buy_ready(sign: Node3D, id: String) -> void:
 		return
 	p.coins -= price
 	var i: int = _gen().island_index(_gen().island_near(sign.global_position))
-	if i >= 0:  # she was one of the island's boats, your old one is now
+	if i >= 0:  # she was one of the island's boats (your old one stays yours, where she lies: ADR-023)
 		_gen().order.BoatLost(i, id in SMALL_BOATS)
-		_gen().order.BoatGained(i, p.ship_class in SMALL_BOATS)
 		Books.give(_region_named(_gen().world.islands[i].name), float(price))
-	p.ship_class = id
-	p.upgrades = {}
-	var boat := _boat_of(p)
-	var dock: Node3D = sign.get_parent()
-	if boat and boat.has_method("apply_class"):
-		boat.apply_class(id, p.upgrades, p.ship_style())
-		boat.global_position = Vector3(dock.get_meta("to").x, boat.global_position.y, dock.get_meta("to").z)
-		p.moor_at_dock(boat, dock)  # (it waits for you here)
-	SaveGame.say("The %s is yours, moored at this dock." % preload("res://src/sim/order.gd").ship(id).label)
+	var boat := ShipGifts.lay(p, id, sign.get_parent(), "", str(_gen().world.islands[i].name) if i >= 0 else "")
+	if boat:
+		ShipGifts.Fleet.make_own(p, boat)
+		SaveGame.say((tr("The %s is yours, moored at this dock.") if boat.moored else tr("The %s is yours. They are bringing her in to this dock.")) % tr(preload("res://src/sim/order.gd").ship(id).label))
 	_box().close()
 
 
@@ -1295,7 +1551,7 @@ func _boat_of(p: Node3D) -> Node3D:
 		return p._boat
 	var best: Node3D = null
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if not b.prize and (best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position)):
+		if not b.prize and not b.is_queued_for_deletion() and (best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position)):
 			best = b
 	return best
 
@@ -1327,14 +1583,26 @@ func _take_ship(yard_name: String) -> void:
 	if node == null or not gen.order.TakePlayerShip(node.island):
 		_box().close()
 		return
-	gen.order.BoatGained(node.island, p.ship_class in SMALL_BOATS)  # (the old one stays with the island)
-	p.ship_class = p.ship_order.ship
-	p.upgrades = {}
+	var cls := String(p.ship_order.ship)
 	p.ship_order = {}
-	var boat := _boat_of(p)
-	if boat and boat.has_method("apply_class"):
-		boat.apply_class(p.ship_class, p.upgrades, p.ship_style())
-	SaveGame.say(tr("Your %s is yours. Fair winds!") % tr(preload("res://src/sim/order.gd").ship(p.ship_class).label))
+	var length := float(preload("res://src/sim/order.gd").ship(cls).length)
+	var dock := ShipGifts.dock_by(p, node.global_position, length)
+	var isle: String = gen.world.islands[node.island].name
+	var boat: Node3D = null
+	if Transit.shown() and dock and ShipGifts.Fleet.Sight.watched(p, node.global_position, 6.0, 400.0):  # you see her go down the slip; the yard's people sail her round to the dock
+		boat = ShipGifts.Fleet.make(get_tree(), cls, "", "New")
+		boat.lay_in_shot(_region_named(isle), boat.shot_room(), 0.1)
+		node.launch_her(boat, func() -> void:
+			if is_instance_valid(boat):
+				boat.put_at_helm(ShipGifts.Fleet.sailor(get_tree(), isle, boat.global_position), dock))
+	else:
+		boat = ShipGifts.lay(p, cls, dock, "", isle)
+	if boat:
+		boat.gift = true  # (marked until you have been aboard)
+		var mark: bool = boat.gift
+		ShipGifts.Fleet.make_own(p, boat)
+		boat.gift = mark
+	SaveGame.say(tr("Your %s is yours. She will lie at the dock. Fair winds!") % tr(preload("res://src/sim/order.gd").ship(cls).label))
 	_box().close()
 
 
@@ -1594,12 +1862,28 @@ func board_ship(p: Node3D) -> bool:
 	return Naval.board(p)
 
 
-## Your boat, if it's close (moored at this island's dock): its hold can be sold here.
+## The ship of yours whose hold you can trade from: your own if she lies near, else the nearest you took (never somebody's ferry).
 func _boat_near(p: Node3D) -> Node3D:
-	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if b.global_position.distance_to(p.global_position) < 120.0:
+	var near: Array = ShipGifts.Fleet.yours(get_tree()).filter(func(b: Node3D) -> bool: return b.global_position.distance_to(p.global_position) < 120.0)
+	var best: Node3D = null
+	for b: Node3D in near:
+		if not b.prize:
 			return b
-	return null
+		if best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position):
+			best = b
+	return best
+
+
+## The ship of yours somebody here can walk to and board: the one you are on or came with, or the nearest that lies at this island.
+func boat_here(npc: Node3D) -> Node3D:
+	var p := _player()
+	if p._boat:
+		return p._boat
+	var best: Node3D = null
+	for b: Node3D in ShipGifts.Fleet.yours(get_tree()):
+		if b.global_position.distance_to(npc.global_position) < 900.0 and (best == null or b.global_position.distance_to(npc.global_position) < best.global_position.distance_to(npc.global_position)):
+			best = b
+	return best if best != null or Transit.shown() else ShipGifts.Fleet.own(get_tree())
 
 
 ## Units in the hold you didn't pay for (taken from ships): only a fence takes them.
@@ -1622,7 +1906,8 @@ func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
 	var here: String = _gen().island_of(npc) if _gen() else ""
 	var day := int(World.clock.minutes / 1440.0)
 	var text := tr("%s:  Goods by the load, %d at a time.") % [npc.display_name, Trade.CARGO_LOT]
-	text += "\n" + tr("You have %d coins; room in your hold for %d.") % [p.coins, boat.hold_free()] + ("\n" + tr(note) if note != "" else "")
+	var room: int = boat.hold_free() - quay.coming(boat)
+	text += "\n" + tr("You have %d coins; room in your hold for %d.") % [p.coins, room] + ("\n" + tr("Being carried: %s.") % quay.words() if not quay.loads.is_empty() else "") + ("\n" + tr(note) if note != "" else "")
 	var seen := {}
 	var choices := _tabs(npc, "cargo")
 	for g: String in goods:
@@ -1630,7 +1915,7 @@ func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
 		var buy := Trade.cargo_price(mp, true, npc.traits)
 		var sell := Trade.cargo_price(mp, false, npc.traits)
 		seen[g] = sell
-		var clean := mini(int(boat.bought.get(g, 0)), int(boat.cargo.get(g, 0)))
+		var clean := mini(int(boat.bought.get(g, 0)), int(boat.cargo.get(g, 0))) - quay.spoken_for(boat, g)
 		var have := int(boat.cargo.get(g, 0))
 		var name := tr(goods[g].name)
 		var specs := [[tr("Buy, each"), tr("%d coins") % buy], [tr("Sell, each"), tr("%d coins") % sell], [tr("In your hold"), str(have)], [tr("Paid for by you"), str(clean)]]
@@ -1638,8 +1923,8 @@ func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
 		if not best.is_empty():
 			specs.append([tr("Best you've seen"), tr("%d at %s, %d days ago") % [best.price, best.island, maxi(day - int(best.day), 0)]])
 		var acts: Array = []
-		if boat.hold_free() > 0 and p.coins >= buy:
-			acts.append({"text": tr("Buy %d  (%d coins)") % [mini(Trade.CARGO_LOT, boat.hold_free()), buy * mini(Trade.CARGO_LOT, boat.hold_free())], "call": _cargo_trade.bind(npc, boat, g, true)})
+		if room > 0 and p.coins >= buy:
+			acts.append({"text": tr("Buy %d  (%d coins)") % [mini(Trade.CARGO_LOT, room), buy * mini(Trade.CARGO_LOT, room)], "call": _cargo_trade.bind(npc, boat, g, true)})
 		if clean > 0:
 			acts.append({"text": tr("Sell %d  (%d coins)") % [mini(Trade.CARGO_LOT, clean), sell * mini(Trade.CARGO_LOT, clean)], "call": _cargo_trade.bind(npc, boat, g, false)})
 		var row := {"text": tr("%s: buy %d, sell %d. In your hold: %d.") % [name, buy, sell, have], "id": "good_" + g,
@@ -1648,7 +1933,7 @@ func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
 		choices.append(row)
 	var heard := _short_elsewhere(npc)  # (2026-12-16) what the ships tell this trader
 	if not heard.is_empty():
-		text += "\n" + tr("Word from the ships: %s pays %d for %s.") % [heard.island, int(heard.there), tr(goods[heard.good].name).to_lower()]
+		text += "\n" + tr("Word from the ships, %d days old: %s pays %d for %s.") % [int(heard.days), heard.island, int(heard.there), tr(goods[heard.good].name).to_lower()]
 	if here != "":
 		p.prices_seen[here] = {"day": day, "goods": seen}
 	choices.append({"text": "Back", "call": open_shop.bind(npc)})
@@ -1659,33 +1944,28 @@ func _cargo_trade(npc: Node, boat: Node3D, g: String, buying: bool) -> void:
 	var p := _player()
 	var region := _region(npc)
 	var each := Trade.cargo_price(Market.price(region, g), buying, npc.traits)
-	var have := mini(int(boat.bought.get(g, 0)), int(boat.cargo.get(g, 0)))
-	var n := mini(mini(Trade.CARGO_LOT, boat.hold_free()), mini(p.coins / each, int(Books.stock(region, g)))) if buying else mini(Trade.CARGO_LOT, have)
+	var have: int = mini(int(boat.bought.get(g, 0)), int(boat.cargo.get(g, 0))) - quay.spoken_for(boat, g)
+	var n := mini(mini(Trade.CARGO_LOT, boat.hold_free() - quay.coming(boat)), mini(p.coins / each, int(Books.stock(region, g)))) if buying else mini(Trade.CARGO_LOT, have)
 	if not buying:
 		n = mini(n, int((npc.coins + Books.purse(region) * Books.SHARE) / each))
 	if n <= 0:
 		_cargo_menu(npc, boat, "You can't: no coins for it on one side, or no goods or room.")
 		return
-	var dir := 1 if buying else -1
-	if buying:
+	if buying:  # a run on the market: buying raises the price here, selling lowers it
 		p.coins -= n * each
 		npc.coins += float(n * each)
+		Books.draw(region, g, float(n))
+		quay.to_ship(npc, boat, g, n, each)
 	else:
-		p.coins += Books.pay(npc, region, n * each)
-	boat.cargo[g] = int(boat.cargo.get(g, 0)) + dir * n
-	boat.bought[g] = (have if not buying else int(boat.bought.get(g, 0))) + dir * n
-	for d: Dictionary in [boat.cargo, boat.bought]:
-		if int(d.get(g, 0)) <= 0:
-			d.erase(g)
-	Market.take(region, g, float(dir * n))  # a run on the market: buying raises the price here, selling lowers it
+		quay.to_shore(npc, boat, g, n, each, true)
 	p.gain_xp("trade")
-	_cargo_menu(npc, boat, tr("%s %d %s for %d coins.") % [tr("Loaded") if buying else tr("Sold"), n, tr(goods[g].name), n * each])
+	_cargo_menu(npc, boat, tr("%s %d %s for %d coins.") % [tr("Bought") if buying else tr("Sold"), n, tr(goods[g].name), n * each] + ("" if quay.loads.is_empty() else " " + (tr("They carry it down to your ship.") if buying else tr("You are paid as it comes in."))))
 
 
 ## (2026-12-16) What a trader hears from the ships: the good that sells dearest, against here, on one of the islands its
 ## ships sail to (the 2 nearest, like the trade lanes, src/sim/traffic.gd). {good, island, here, there, km} or {}.
 ## any = whatever pays best, even if they are not short of it (there is always something to carry).
-## shortcut: the price there is today's, not the one the last ship carried (prices drift slowly); store news if it shows.
+## The price there is the one the last ship told (src/sim/price_news.gd): `days` old.
 func _short_elsewhere(npc: Node, any := false) -> Dictionary:
 	var gen := _gen()
 	if gen == null:
@@ -1694,14 +1974,14 @@ func _short_elsewhere(npc: Node, any := false) -> Dictionary:
 	var at := _island_at(npc.island)
 	var best := {}
 	for isl: Dictionary in _near_islands(npc, 2):
-		var there := _region_named(isl.name)
+		var there: Dictionary = gen.heard_prices(npc.island, isl.name)
 		if there.is_empty():
 			continue
 		for g: String in goods:
 			var ph := Market.price(region, g)
-			var pt := Market.price(there, g)
+			var pt := float(there.prices.get(g, 0.0))
 			if (any or pt > ph * 1.25) and (best.is_empty() or pt / ph > float(best.there) / float(best.here)):
-				best = {"good": g, "island": isl.name, "here": ph, "there": pt, "km": at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0}
+				best = {"good": g, "island": isl.name, "here": ph, "there": pt, "days": int(there.days), "km": at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0}
 	return best
 
 
@@ -1748,7 +2028,7 @@ func _contract_offer(npc: Node) -> void:
 		npc.display_name, s.island, name, int(s.there), int(s.here), CONTRACT_UNITS, days, fee] if not short else tr("%s:  %s is short on %s: a ship says they pay %d there, %d here. Bring their trader %d within %d days and they add %d coins.") % [
 		npc.display_name, s.island, name, int(s.there), int(s.here), CONTRACT_UNITS, days, fee]
 	_box().menu(text, [{"text": "I'll do it.", "confirm": tr("Sign the contract"),
-		"item": Deal.box(self, tr("Cargo contract"), 0, [[tr("Carry"), "%d %s" % [CONTRACT_UNITS, name]], [tr("To"), s.island], [tr("Within"), tr("%d days") % days], [tr("Fee, on top"), tr("%d coins") % fee], [tr("Price there, each"), tr("%d coins") % int(s.there)], [tr("Price here, each"), tr("%d coins") % int(s.here)]], tr("You buy the goods yourself.")), "call": func() -> void:
+		"item": Deal.box(self, tr("Cargo contract"), 0, [[tr("Carry"), "%d %s" % [CONTRACT_UNITS, name]], [tr("To"), s.island], [tr("Within"), tr("%d days") % days], [tr("Fee, on top"), tr("%d coins") % fee], [tr("Price there, each"), tr("%d coins, %d days ago") % [int(s.there), int(s.days)]], [tr("Price here, each"), tr("%d coins") % int(s.here)]], tr("You buy the goods yourself.")), "call": func() -> void:
 			p.asks["cargo_" + npc.id] = ask
 			SaveGame.announce(tr("Contract taken"), tr("Carry %d %s to %s within %d days.") % [CONTRACT_UNITS, name, s.island, days])
 			if _boat_near(p):
@@ -1765,7 +2045,7 @@ func _deliveries(npc: Node) -> Array:
 	var out: Array = []
 	for key: String in p.asks:
 		var a: Dictionary = p.asks[key]
-		if a.kind == "delivery" and a.state == "open" and a.to == npc.island and boat and int(boat.cargo.get(a.good, 0)) >= int(a.units):
+		if a.kind == "delivery" and a.state == "open" and a.to == npc.island and not quay.brings(key) and boat and int(boat.cargo.get(a.good, 0)) - quay.spoken_for(boat, a.good) >= int(a.units):
 			out.append({"text": tr("Deliver %d %s (%s's contract).") % [a.units, tr(goods[a.good].name).to_lower(), a.giver_name], "call": _deliver.bind(npc, boat, key)})
 	return out
 
@@ -1775,19 +2055,28 @@ func _deliver(npc: Node, boat: Node3D, key: String) -> void:
 	var a: Dictionary = p.asks[key]
 	var g: String = a.good
 	var n := int(a.units)
-	var price := Trade.cargo_price(Market.price(_region(npc), g), false, npc.traits) * n
-	boat.cargo[g] = int(boat.cargo[g]) - n
-	boat.bought[g] = mini(int(boat.bought.get(g, 0)), int(boat.cargo[g]))
-	for d: Dictionary in [boat.cargo, boat.bought]:
-		if int(d.get(g, 0)) <= 0:
-			d.erase(g)
-	Market.take(_region(npc), g, -float(n))
-	p.coins += Books.pay(npc, _region(npc), price + int(a.pay))
-	p.asks.erase(key)
-	p.gain_xp("trade")
-	p.gain_xp("trade")
-	QuestWorld.success(self, tr("Contract done"), tr("%d %s delivered to %s: %d coins + %d for the contract.") % [n, tr(goods[g].name).to_lower(), npc.island, price, int(a.pay)])
+	# (up from her hold, crate by crate: src/view/quay.gd; then cargo_is_in)
+	quay.to_shore(npc, boat, g, n, Trade.cargo_price(Market.price(_region(npc), g), false, npc.traits), true, "deliver", key)
+	if p.asks.has(key):
+		SaveGame.say(tr("They are bringing it up from your ship."))
 	open_shop(npc)
+
+
+## The last crate of it is in: what was promised for it (src/view/quay.gd).
+func cargo_is_in(l: Dictionary) -> void:
+	var p := _player()
+	var a: Dictionary = p.asks.get(l.key, {})
+	if a.is_empty():
+		return
+	if l.then == "supply":
+		QuestWorld.handed_over(self, l.key)
+		return
+	var npc := _npc_by_id(str(l.who))
+	p.coins += Books.pay(npc, _region_named(l.isle), int(a.pay)) if npc else Books.take(_region_named(l.isle), float(a.pay))
+	p.asks.erase(l.key)
+	p.gain_xp("trade")
+	p.gain_xp("trade")
+	QuestWorld.success(self, tr("Contract done"), tr("%d %s delivered to %s, paid by the piece: and %d coins for the contract.") % [int(a.units), tr(goods[a.good].name).to_lower(), l.isle, int(a.pay)])
 
 
 ## A trader buys your hold, no questions asked: stolen goods go for FENCE_SHARE of this island's price (into its market).
@@ -1799,25 +2088,41 @@ func _fence_price(npc: Node, boat: Node3D) -> int:
 
 
 func _fence(npc: Node, boat: Node3D) -> void:
-	var p := _player()
 	var region := _region(npc)
+	var before: int = _player().coins
 	var total := 0
 	for g: String in boat.cargo.keys():
 		var clean := mini(int(boat.bought.get(g, 0)), int(boat.cargo[g]))  # what you paid for stays (Trade cargo sells it)
-		var units: int = int(boat.cargo[g]) - clean
-		total += int(units * Market.price(region, g) * FENCE_SHARE)
-		Market.take(region, g, -float(units))  # it's on this island's market now: prices here drop
-		if clean > 0:
-			boat.cargo[g] = clean
-		else:
-			boat.cargo.erase(g)
-	total = Books.pay(npc, region, total)
-	p.coins += total
-	_say(npc, tr("I won't ask where it came from. %d coins.") % total)
-	SaveGame.say(tr("Sold your hold for %d coins.") % total)
+		var units: int = int(boat.cargo[g]) - clean - _stolen_going(boat, g)
+		if units <= 0:
+			continue
+		var each := int(Market.price(region, g) * FENCE_SHARE)
+		total += units * each
+		quay.to_shore(npc, boat, g, units, each, false)  # it's on this island's market once it is in: prices here drop
+	if total <= 0:
+		_say(npc, "It's on its way already. Patience.")
+	elif quay.loads.is_empty():
+		total = _player().coins - before
+		_say(npc, tr("I won't ask where it came from. %d coins.") % total)
+		SaveGame.say(tr("Sold your hold for %d coins.") % total)
+	else:
+		_say(npc, tr("I won't ask where it came from. %d coins, paid as it comes in.") % total)
+
+
+## Stolen units already promised to somebody here.
+func _stolen_going(boat: Node3D, g: String) -> int:
+	return quay.loads.reduce(func(n: int, l: Dictionary) -> int: return n + (int(l.wait) if not l.out and not l.clean and l.boat == str(boat.name) and l.good == g else 0), 0)
 
 
 # ---------------------------------------------------------------- D6 homes
+
+const Clerk := preload("res://src/view/clerk.gd")
+
+
+## A deal that somebody of the place has to make with you (src/view/clerk.gd).
+func _with(kind: String, at: Node3D, call: Callable) -> Callable:
+	return Clerk.deal.bind(self, kind, at.global_position if at else Vector3(INF, INF, INF), call)
+
 
 func _sign(sign: Node3D) -> void:
 	var p := _player()
@@ -1832,9 +2137,9 @@ func _sign(sign: Node3D) -> void:
 	if p.home == house:
 		text = tr("You rent this house until day %d. Buy it for %d coins, or pay another week (%d)? You have %d.") % [int(p.rent_until / 1440.0) + 1, price, rent, p.coins]
 	_box().menu(text, [
-		{"text": tr("Buy it (%d coins).") % price, "call": _buy_house.bind(sign, price), "confirm": tr("Buy the house"),
+		{"text": tr("Buy it (%d coins).") % price, "call": _with("house", sign, _buy_house.bind(sign, price)), "confirm": tr("Buy the house"),
 			"item": Deal.box(self, tr("Buy this house"), -price, [[tr("Yours"), tr("for good")], [tr("Comes with"), tr("a bed and a chest")]], tr("No returns on houses."))},
-		{"text": tr("Rent it for a week (%d coins).") % rent if p.home != house else tr("Pay another week (%d coins).") % rent, "call": _rent_house.bind(sign, rent), "confirm": tr("Pay the rent"),
+		{"text": tr("Rent it for a week (%d coins).") % rent if p.home != house else tr("Pay another week (%d coins).") % rent, "call": _with("house", sign, _rent_house.bind(sign, rent)), "confirm": tr("Pay the rent"),
 			"item": Deal.box(self, tr("Rent this house"), -rent, [[tr("For"), tr("7 days")]], tr("Rent is not given back."))},
 		{"text": "Leave", "call": _box().close}])
 
@@ -1851,20 +2156,24 @@ func _rent_house(sign: Node3D, rent: int) -> void:
 	var now: float = World.clock.minutes
 	p.rent_until = (maxf(p.rent_until, now) if p.home == house else now) + RENT_WEEK
 	p.home = house
+	Chests.moved_in(p, house)
 	SaveGame.say(tr("Rented until day %d. Pay again at the sign before then.") % (int(p.rent_until / 1440.0) + 1))
 	_light_home()
 
 
-## A week's rent ran out: the house goes back on the market (your chest's things wait for your next home).
+## A week's rent ran out: the house goes back on the market (your things wait a week in its chest).
 func _rent_tick() -> void:
 	var p := _player()
 	if p.rent_until >= 0.0 and World.clock.minutes > p.rent_until:
-		var house := get_tree().current_scene.find_child(p.home, true, false) if get_tree().current_scene else null
+		var house: Node = _gen().get_node_or_null(p.home) if _gen() else null
 		if house and house.has_node("HomeLight"):
 			house.get_node("HomeLight").queue_free()
+		var left: bool = Chests.rent_over(p, p.home, World.clock.minutes)
 		p.home = ""
 		p.rent_until = -1.0
-		SaveGame.say(tr("Your rent ran out: the house isn't yours any more. Rent or buy one again to get to your chest."))
+		SaveGame.say(tr("Your rent ran out. Your things wait in its chest for a week.") if left else tr("Your rent ran out: the house isn't yours any more."))
+	if not p.stash_until.is_empty():
+		Chests.tick(p, World.clock.minutes)
 
 
 func _buy_house(sign: Node3D, price: int) -> void:
@@ -1876,6 +2185,7 @@ func _buy_house(sign: Node3D, price: int) -> void:
 	p.coins -= price
 	Books.give(_region_named(sign.get_meta("island", "")), float(price))
 	p.home = sign.get_meta("house")
+	Chests.moved_in(p, p.home)
 	p.rent_until = -1.0
 	SaveGame.say(tr("You bought the house! Your bed (E) sleeps you to morning and saves; your chest keeps your things."))
 	_light_home()
@@ -1890,23 +2200,43 @@ func _sleep(bed: Node3D) -> void:
 	var morning: float = floor(m / 1440.0) * 1440.0 + 420.0  # 07:00
 	if morning <= m + 60.0:
 		morning += 1440.0
+	if Transit.shown() and DisplayServer.get_name() != "headless":
+		Sleep.go(p, bed, morning)
+		return
+	_slept(morning)
+
+
+const Sleep := preload("res://src/view/sleep.gd")
+
+
+## It is morning: for you, and for everybody else, who are where their day has brought them.
+func _slept(morning: float) -> void:
 	World.clock.minutes = morning
-	p.health.heal_full()
+	var gen := _gen()
+	if gen and gen.has_method("morning_has_come"):
+		gen.morning_has_come()
+	_player().health.heal_full()
 	SaveGame.say(tr("You slept until morning."))
 	SaveGame.autosave.call_deferred()
 
 
-func open_chest(note: String = "") -> void:
+const Chests := preload("res://src/view/chests.gd")
+var _chest_at := ""  ## the house whose chest is open
+
+
+func open_chest(note: String = "", house := "") -> void:
 	var p := _player()
+	_chest_at = house if house != "" else p.home
+	var stash: Dictionary = Chests.of(p, _chest_at)
 	var choices: Array = []
-	for id: String in p.bag:
-		choices.append({"text": tr("Put in: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.bag[id]], "call": _move.bind(p.bag, p.stash, id)})
+	for id: String in p.bag if _chest_at == p.home else {}:  # (out of a house that is no longer yours you only take)
+		choices.append({"text": tr("Put in: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.bag[id]], "call": _move.bind(p.bag, stash, id)})
 		if int(p.bag[id]) > 1:
-			choices.append({"text": tr("   all %d of them") % p.bag[id], "call": _move.bind(p.bag, p.stash, id, int(p.bag[id]))})
-	for id: String in p.stash:
-		choices.append({"text": tr("Take out: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.stash[id]], "call": _move.bind(p.stash, p.bag, id)})
-		if int(p.stash[id]) > 1:
-			choices.append({"text": tr("   all %d of them") % p.stash[id], "call": _move.bind(p.stash, p.bag, id, int(p.stash[id]))})
+			choices.append({"text": tr("   all %d of them") % p.bag[id], "call": _move.bind(p.bag, stash, id, int(p.bag[id]))})
+	for id: String in stash:
+		choices.append({"text": tr("Take out: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), stash[id]], "call": _move.bind(stash, p.bag, id)})
+		if int(stash[id]) > 1:
+			choices.append({"text": tr("   all %d of them") % stash[id], "call": _move.bind(stash, p.bag, id, int(stash[id]))})
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(tr("Your chest") + ("\n" + tr(note) if note != "" else ""), choices)
 
@@ -1917,16 +2247,22 @@ func _move(from: Dictionary, to: Dictionary, id: String, n := 1) -> void:
 		Trade.take(from, id)
 	if n > 0:
 		to[id] = int(to.get(id, 0)) + n
-	open_chest()
+	open_chest("", _chest_at)
 
 
 func _light_home() -> void:
 	var p := _player()
-	_lit_home = p.home
 	if p.home == "":
+		_lit_home = ""
 		return
-	var house := get_tree().current_scene.find_child(p.home, true, false) if get_tree().current_scene else null
-	if house == null or house.has_node("HomeLight"):
+	var place: Dictionary = known.home_place()  # (out of the world's plan: the house itself stands only while you are near)
+	if place.is_empty() or place.pos.distance_to(p.global_position) > 600.0:
+		return
+	var house: Node = _gen().get_node_or_null(p.home) if _gen() else null
+	if house == null:
+		return
+	_lit_home = p.home
+	if house.has_node("HomeLight"):
 		return
 	var light := OmniLight3D.new()
 	light.name = "HomeLight"
@@ -1971,47 +2307,41 @@ var _houses_ms := 0
 # ---------------------------------------------------------------- E and the quest log
 
 ## E: the nearest crate, bed, chest or sign within reach. False if nothing is (then E is the boat key).
-## Someone lying out cold at your feet (alive).
+const Downed := preload("res://src/view/downed.gd")  ## the dead, the bound, and those who have given in, at your feet
+
+
+## The nearest of them, unless something else you could use is nearer (a body must not lock a door or a chest away).
 func _downed_near(p: Node3D) -> Node3D:
-	for n: Node3D in get_tree().get_nodes_in_group("npc"):
-		if n.knocked_out and not n.dead and not n.aboard and n.global_position.distance_to(p.global_position) < REACH:
-			return n
-	return null
+	var n: Node3D = Downed.near(p)
+	var other := _nearest_interactable(p) if n else null
+	if other and other.get_meta("kind") != "grave" and other.global_position.distance_to(p.global_position) + 0.25 < n.global_position.distance_to(p.global_position):
+		return null
+	return n
 
 
-## Killing is always asked, never a stray punch.
-func _downed_menu(npc: Node) -> void:
-	var tricks: RefCounted = _player().stealth.tricks
-	var choices: Array = [
-		{"text": tr("Leave them."), "call": func() -> void: _box().close()},
-		{"text": tr("Kill them."), "call": func() -> void:
-			_box().close()
-			npc.kill()},
-		{"text": tr("Carry them off."), "call": func() -> void:
-			_box().close()
-			_player().stealth.pick_up(npc)}]
-	if items.items.has(npc.weapon):
-		choices.append({"text": tr("Take their weapon (%s).") % tr(items.items[npc.weapon].name).to_lower(), "confirm": tr("Take it"),
-			"item": Deal.box(self, tr(items.items[npc.weapon].name), 0, Trade.specs(items, npc.weapon).map(func(r: Array) -> Array: return [tr(r[0]), tr(r[1])])), "call": func() -> void:
-			_box().close()
-			_player().bag[npc.weapon] = int(_player().bag.get(npc.weapon, 0)) + 1
-			npc.weapon = ""})
-	if npc.role == "soldier" and npc.faction == "navy" and not tricks.uniform:
-		choices.append({"text": tr("Put on their uniform."), "call": func() -> void:
-			_box().close()
-			tricks.take_uniform(npc)})
-	_box().menu(tr("%s is out cold.") % npc.display_name, choices)
+const Flotsam := preload("res://src/view/flotsam.gd")
 
 
 func interact(p: Node3D) -> bool:
+	if p._boat == null and p.swimming and Flotsam.haul(p):
+		return true
+	if Hand.use(self, p):  # a parcel, a letter: into their hands
+		return true
+	if p._boat == null and _doors() and _doors().locked_before(p):  # (crouched at a locked door: the lock comes before the lamp beside it)
+		return _doors().use(p)
 	if p._boat == null and p.stealth.use():  # a purse, a counter, somebody over your shoulder
 		return true
-	var down: Node3D = null if p._boat else _downed_near(p)
+	var down: Node3D = _downed_near(p)
 	if down:
-		_downed_menu(down)
+		Downed.menu(p, down)
 		return true
 	var best := _nearest_interactable(p)
+	if best == null and p._boat == null and (_pieces() and _pieces().pick(p) or _doors() and _doors().use(p)):
+		return true
 	if best == null:
+		if p.load_ != null:
+			load_dropped()  # (down with it)
+			return true
 		var place := _place_at(p)
 		if place.is_empty():
 			return false
@@ -2022,17 +2352,21 @@ func interact(p: Node3D) -> bool:
 			counter(best)
 		"dropped":
 			preload("res://src/view/drops.gd").pick(p, best)
+		"grave":
+			SaveGame.say(bodies.reads(best))
 		"clue", "captive", "stack":
 			stories.look(best)
 		"purse":
 			QuestWorld.pick_purse(self, best)
+		"chart":
+			QuestWorld.take_chart(self, best)
 		"thing":
 			_pick(best)
 		"bed":
 			_sleep(best)
 		"chest":
-			if best.get_meta("house") == p.home:
-				open_chest()
+			if Chests.yours(p, best.get_meta("house")):
+				open_chest("", best.get_meta("house"))
 			else:
 				p.stealth.chest(best)
 		"sign":
@@ -2061,6 +2395,20 @@ func _place_at(p: Node3D) -> Dictionary:
 	return view.near(p.global_position)
 
 
+const Reach := preload("res://src/view/reach.gd")
+
+
+## The doors near you (src/view/door_swing.gd), or null.
+func _doors() -> Node:
+	var gen := _gen()
+	return gen.get_node_or_null("Doors") if gen else null
+
+
+## What broke and lies there (src/view/breakage.gd), or null.
+func _pieces() -> Node:
+	return get_tree().get_first_node_in_group("breakage")
+
+
 func _nearest_interactable(p: Node3D) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
@@ -2071,7 +2419,7 @@ func _nearest_interactable(p: Node3D) -> Node3D:
 		var d := flat.length()
 		# (2026-12-16) what you face wins over what is a step closer: bed vs chest, a sign behind you
 		var score := d * (1.5 - 0.5 * look.dot(flat.normalized())) if d > 0.01 else 0.0
-		if d < REACH and score < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
+		if d < REACH and score < best_d and absf(n.global_position.y - p.global_position.y) < 2.0 and Reach.thing(p, p.global_position, n):
 			best = n
 			best_d = score
 	return best
@@ -2114,14 +2462,28 @@ func interactables_near(pos: Vector3, radius: float) -> Array:
 ## What the interact key would do right now, for the on-screen prompt ("" = nothing in reach). Mirrors player.gd's E.
 func prompt(p: Node3D) -> String:
 	if p._boat:
+		var lies: Node3D = _downed_near(p)
+		if lies:
+			return Downed.how(lies)
+		var crate := Flotsam.prompt(p)
+		if crate != "":
+			return crate
 		var does: String = p.deck_prompt()
 		return "" if does == "Leave the boat" and Naval.ship_alongside(p) != null else does  # a ship alongside has its own lines in the HUD
+	var hand := Hand.prompt(p)
+	if hand != "":
+		return hand
+	var adrift := Flotsam.prompt(p)
+	if adrift != "":
+		return adrift
+	if _doors() and _doors().locked_before(p):
+		return _doors().prompt(p)
 	var sly: String = p.stealth.prompt()
 	if sly != "":
 		return sly
 	var down := _downed_near(p)
 	if down:
-		return tr("%s is out cold.") % down.display_name
+		return Downed.how(down)
 	var n := _nearest_interactable(p)
 	if n != null:
 		match n.get_meta("kind"):
@@ -2131,6 +2493,8 @@ func prompt(p: Node3D) -> String:
 				return "Look into the store"
 			"dropped":
 				return tr("Pick up: %s") % tr(str(n.get_meta("title")))
+			"grave":
+				return "Read the name"
 			"clue":
 				return "Look closer"
 			"captive":
@@ -2139,6 +2503,8 @@ func prompt(p: Node3D) -> String:
 				return "Set it alight"
 			"purse":
 				return "Pick up the purse"
+			"chart":
+				return "Take the captain's chart"
 			"boatshop":
 				return "Boats for sale"
 			"cannon":
@@ -2154,16 +2520,25 @@ func prompt(p: Node3D) -> String:
 			"bed":
 				return tr("Sleep until morning") if n.get_meta("house") == p.home else tr("Not your bed")
 			"chest":
-				return tr("Open your chest") if n.get_meta("house") == p.home else tr("Open the chest (not yours)")
+				return tr("Open your chest") if Chests.yours(p, n.get_meta("house")) else tr("Open the chest (not yours)")
 			"sign":
 				return tr("Read the sign")
 			"notice":
 				return "Read the notice board"
 			"shipyard":
 				return "Shipyard: buy or upgrade a ship"
+	elif _pieces():
+		var bit: RigidBody3D = _pieces().near_piece(p.global_position)
+		if bit:
+			return tr("Pick up: %s") % tr(str(items.items[_pieces().ITEM_OF[bit.good]].name))
+		var door: String = _doors().prompt(p) if _doors() else ""
+		if door != "":
+			return door
+	if p.load_ != null:
+		return tr("Put it down")
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if p.global_position.distance_to(b.global_position) < 6.0:
-			return tr("Board your boat")
+		if p.global_position.distance_to(b.global_position) < 6.0 or p._off_her_side(b) < 3.5:
+			return tr("Climb aboard") if b.ferry != "" else (tr("Board your boat") if not b.prize else tr("Board the ship"))
 	var place := _place_at(p)
 	return "" if place.is_empty() else tr("Look: %s") % place.name
 
@@ -2189,7 +2564,7 @@ func log_text() -> String:
 			"debt":
 				what = (tr("Collect %d coins from %s for %s") % [a.amount, a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Take the money to %s") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"bully":
-				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
+				what = (tr("Make %s give in, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"wanted":
 				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
 			"mail":
@@ -2202,12 +2577,12 @@ func log_text() -> String:
 				what = tr("Take %s to %s") % [a.target_name, a.island] + ("" if a.get("aboard", false) else _where_note(a.get("target_where", "")))
 			"parcel":
 				what = tr("Bring the parcel to %s") % a.target_name + _where_note(a.get("target_where", ""))
-			"visit", "crew", "return", "place":  # quest chain steps: their own words
+			"visit", "crew", "return", "place", "letter":  # quest chain steps: their own words
 				what = "%s: %s" % [tr(a.title), a.text]
 			"delivery":
 				what = tr("Carry %d %s to %s's trader, for %s") % [a.units, tr(goods.get(a.good, {}).get("name", a.good)).to_lower(), a.to, a.giver_name]
 			"grudge":
-				what = (tr("Kill %s, for %s") if a.wish == "kill" else tr("Beat up %s, for %s")) % [a.target_name, a.giver_name] + _where_note(a.get("target_where", "")) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
+				what = (tr("Kill %s, for %s") if a.wish == "kill" else tr("Beat %s till they give in, for %s")) % [a.target_name, a.giver_name] + _where_note(a.get("target_where", "")) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 		if a.state == "open" and a.has("deadline"):  # Q1: the giver's terms and the time left
 			what += "  [%dh%s%s]" % [maxi(0, ceili((float(a.deadline) - World.clock.minutes) / 60.0)), ", " + tr("nobody dies") if a.get("no_kill", false) else "", ", " + tr("unseen") if a.get("unseen", false) else ""]
 		if int(a.get("pay", 0)) > 0:  # (2026-12-16) what it's worth, like any quest log
@@ -2215,29 +2590,35 @@ func log_text() -> String:
 		t += "\n• " + what
 	for m: Dictionary in p.maps:  # Q4
 		t += "\n• " + tr("Treasure map: %s") % m.clue
-	var wanted: Array = []
-	for f: String in p.bounty:
-		var gen := _gen()
-		if gen and gen.politics.factions.has(f) and p.bounty[f] >= 1.0:
-			wanted.append("%s %d" % [gen.politics.factions[f].name.capitalize(), int(p.bounty[f])])
-	if not wanted.is_empty():
-		t += "\n• " + tr("WANTED by") + " " + ", ".join(wanted)
+	if not quay.loads.is_empty():
+		t += "\n• " + quay.words()
 	return t
 
 
+var quay := preload("res://src/view/quay.gd").new()  ## what is being carried between your ship and the shore
 var mates := preload("res://src/view/crew.gd").new()  ## your crew aboard: posts, food, wages, mutiny
 var command := preload("res://src/view/command.gd").new()  ## orders to the crew: the key, the wheel, your own words
+var bodies := preload("res://src/view/bodies.gd").new()  ## the dead and the bound: who finds them, who carries them, their graves
+var gangway := preload("res://src/view/gangway.gd").new()  ## going aboard and ashore on their own legs
+var ferries := preload("res://src/view/ferries.gd").new()  ## other people's boats that go somewhere because of you
 var hurry := preload("res://src/view/hurry.gd").new()  ## quick pause, and faster time at the helm
 
 
 func _ready() -> void:
+	add_child(log)
 	add_child(mates)
+	bodies.name = "Bodies"
+	add_child(bodies)
 	add_child(hurry)
 	add_child(command)
+	add_child(gangway)
+	add_child(quay)
+	add_child(ferries)
 	stories.name = "Stories"
 	add_child(stories)
 	guide.name = "Guide"
 	add_child(guide)
+	add_child(known)
 
 
 func _process(delta: float) -> void:
@@ -2249,16 +2630,20 @@ func _process(delta: float) -> void:
 		return
 	_tick = 1.0
 	_crew_tick()
+	_tidy_things()
 	_asks_tick()
 	preload("res://src/view/happenings.gd").watch(_player())  # rain, night, you running past
 	stories.tick()
 	preload("res://src/view/drops.gd").tick(_player())
+	log.tick()
 	QuestWorld.tick(self, _player())  # boards, treasure maps, bounty hunters, Marine posts
 	_posters()
 	_rent_tick()
 	Quarrels.tick(_player(), 1.0)
 	load("res://src/view/deeds.gd").voyages_tick(_player())
-	if _lit_home != _player().home:
+	load("res://src/view/deeds.gd").far_tick(_player())
+	load("res://src/view/deeds.gd").come_tick(_player())
+	if _lit_home != _player().home or _lit_home != "" and (_gen() == null or not _gen().has_node(NodePath(_lit_home + "/HomeLight"))):  # (the house was taken away behind you and built again)
 		_light_home()
 
 

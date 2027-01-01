@@ -29,7 +29,7 @@ func run() -> void:
 		if foe == null and not n.knocked_out and not n.sparring:
 			foe = n
 	foe.take_hit(9999, player.global_position, 0.0, "player")
-	check(player.xp > xp0 and player.xp - xp0 == int(round(int(Progression.cfg().xp.knockout) * Progression.worth(foe.level(), Progression.level_for(xp0)))), "beat someone in a fight: +%d XP" % (player.xp - xp0))
+	check(player.xp > xp0 and player.xp - xp0 == int(round(int(Progression.cfg().xp.defeat) * Progression.worth(foe.level(), Progression.level_for(xp0)))), "beat someone in a fight: +%d XP" % (player.xp - xp0))
 	check(Progression.level_of_power(1.0) == 1 and Progression.level_of_power(4.0) == 2 and Progression.level_of_power(1450.0 * 0.6) > Progression.level_of_power(400.0 * 0.6), "a citizen is level 1, a soldier 2, an admiral above a vice-admiral")
 	# Charisma: better prices.
 	var items: Dictionary = root.get_node("Errands").items
@@ -46,8 +46,9 @@ func run() -> void:
 	var pause: Node = root.get_node("Pause")
 	if true:
 		pause.open()
-		pause._page("character")
+		pause._page("skills")
 		var b: Button = pause._root.find_child("Raise_charisma", true, false)
 		b.pressed.emit()
+		pause._root.find_child("Learn", true, false).pressed.emit()
 		check(player.stats.charisma == 1 and player.points == 0, "the Character page spends a point (Charisma %d)" % player.stats.charisma)
 		pause.close()

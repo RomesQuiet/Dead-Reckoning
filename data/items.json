@@ -1,8 +1,12 @@
 {
-	"_about": "Phase 1.6 D2: things you can carry (your bag: I) and buy from traders ('Let's trade.'). kind: food (eat: heal hp), weapon (hold it with its number key: hits are harder by damage, reach longer by reach m, swing = time between hits), gun (damage, range m, reload s, one 'shot' each; head = damage times that on a head shot, which kills anyone it drops whose power is under head_kills_below_power), ammo (bought pack at a time). 'look' = how it looks in your hand (src/view/weapons.gd); the hotbar order is the order here, medicine (heal hp). price: coins. Food's price follows the island's meal price (src/sim/ledger.gd price), x 'meals' (scarce food = dear). You sell back for 'sell_share' of the price. Rules: src/sim/trade.gd.",
+	"_about": "Phase 1.6 D2: things you can carry (your bag: I) and buy from traders ('Let's trade.'). kind: food (eat: heal hp), weapon (hold it with its number key: hits are harder by damage, reach longer by reach m, swing = time between hits), gun (damage, range m, reload s, one 'shot' each; head = damage times that on a head shot), ammo (bought pack at a time). 'look' = how it looks in your hand (src/view/weapons.gd); the hotbar order is the order here, medicine (heal hp). price: coins. Food's price follows the island's meal price (src/sim/ledger.gd price), x 'meals' (scarce food = dear). You sell back for 'sell_share' of the price. Rules: src/sim/trade.gd.",
 	"sell_share": 0.5,
 	"refunds": {"full_hours": 24, "part_hours": 72, "part_share": 0.75},
 	"items": {
+		"parcel": {"name": "Somebody's parcel", "kind": "parcel", "size": "small", "price": 0, "about": "Tied with string, a name on it. To be put into that person's own hands."},
+		"letter": {"name": "Sealed letter", "kind": "parcel", "size": "small", "price": 0, "about": "Folded twice and sealed with wax. The name on it is not yours."},
+		"mail_bag": {"name": "Mail bag", "kind": "parcel", "size": "small", "price": 0, "about": "Letters for a whole island, and the carrier's purse sealed in with them."},
+		"lost_purse": {"name": "Somebody's purse", "kind": "parcel", "size": "small", "price": 0, "about": "It is heavy, and there is a name stitched into it."},
 		"fish": {
 			"name": "Dried fish",
 			"kind": "food",
@@ -213,7 +217,6 @@
 			"look": "pistol",
 			"damage": 45,
 			"head": 3.0,
-			"head_kills_below_power": 10,
 			"range": 30,
 			"reload": 2.5,
 			"good": "iron",
@@ -229,7 +232,6 @@
 			"look": "double_pistol",
 			"damage": 38,
 			"head": 3.0,
-			"head_kills_below_power": 10,
 			"range": 26,
 			"reload": 4.2,
 			"tight": 0.7,
@@ -246,7 +248,6 @@
 			"look": "dragon",
 			"damage": 11,
 			"head": 1.6,
-			"head_kills_below_power": 10,
 			"range": 13,
 			"reload": 3.6,
 			"tight": 3.6,
@@ -265,7 +266,6 @@
 			"look": "blunderbuss",
 			"damage": 13,
 			"head": 1.6,
-			"head_kills_below_power": 10,
 			"range": 17,
 			"reload": 4.6,
 			"tight": 3.0,
@@ -285,7 +285,6 @@
 			"look": "carbine",
 			"damage": 62,
 			"head": 3.0,
-			"head_kills_below_power": 10,
 			"range": 55,
 			"reload": 4.2,
 			"tight": 0.24,
@@ -303,7 +302,6 @@
 			"look": "musket",
 			"damage": 88,
 			"head": 3.0,
-			"head_kills_below_power": 10,
 			"range": 80,
 			"reload": 6.0,
 			"tight": 0.16,
@@ -347,6 +345,31 @@
 			"pack": 6,
 			"good": "iron",
 			"units": 2
+		},
+		"navy_uniform": {
+			"name": "Marine uniform",
+			"kind": "material",
+			"good": "cloth",
+			"units": 4
+		},
+		"wood": {
+			"name": "Timber",
+			"size": "big",
+			"kind": "material",
+			"good": "timber",
+			"units": 1
+		},
+		"scrap": {
+			"name": "Scrap iron",
+			"kind": "material",
+			"good": "iron",
+			"units": 1
+		},
+		"canvas": {
+			"name": "Canvas",
+			"kind": "material",
+			"good": "cloth",
+			"units": 1
 		}
 	},
 	"_goods": "Non-food items are made of a trade good (data/goods.json): price = units x the island's market price for it (x the trader's greed). Buying takes those units out of the island's stock (the price rises); selling puts them back.",

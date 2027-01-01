@@ -73,9 +73,7 @@ func stop(who: Node3D = null) -> void:
 	at_work = false
 	spot = Vector3.INF
 	_entry = {}
-	if _site and is_instance_valid(_site):
-		_site.queue_free()
-	_site = null
+	_site = null  # (it stays where it is: worksite.gd)
 
 
 ## Call each time they think (twice a second). `free` = idle, and somewhere near you.
@@ -229,6 +227,9 @@ func start(who: Node3D, k: String, e: Dictionary, where: Node3D, seconds: float)
 	_entry = e
 	left = seconds
 	held = e.get("held", "")
+	if held == "goblet" and not _pays(who):  # (an empty purse or an empty store: they only sit with the others)
+		held = ""
+		_entry = e.merged({"clips": e.clips.filter(func(c: String) -> bool: return not c in ["drink", "cup", "drunk_talk"]) + ["idle_foldarms"]}, true)
 	_step = _roll(who, "step%d" % _count, 97)
 	_next = 0.0
 	clip = ""
@@ -248,6 +249,23 @@ func start(who: Node3D, k: String, e: Dictionary, where: Node3D, seconds: float)
 			out = maxf(who._rig.body.Travel(e.enter, false).z, 0.3)
 		spot = _seat + _ahead() * out
 	_gate = spot + _ahead() * (0.75 if e.has("enter") else -0.75)
+
+
+## A drink costs them a few coins, and the island what is in it.
+static func _pays(who: Node3D) -> bool:
+	if not who.is_inside_tree() or who.coins < CUP:
+		return false
+	var r: Dictionary = preload("res://src/view/matter.gd").region(who.get_tree(), who.global_position)
+	if r.is_empty():
+		return true  # (no books there: a test, a deck)
+	if not preload("res://src/sim/books.gd").draw_all(r, "food", 0.1):
+		return false
+	who.coins -= CUP
+	preload("res://src/sim/books.gd").give(r, CUP)
+	return true
+
+
+const CUP := 4.0  ## coins
 
 
 func start_sit(who: Node3D, s: Node3D, seconds: float) -> void:
@@ -282,7 +300,14 @@ func _work(who: Node3D) -> void:
 				var front := spot + _ahead() * 1.0
 				if not who._is_blocked_shared(Vector2(front.x, front.z)):
 					break
-			_site = Worksite.build(who, e.site, spot, yaw)
+			_site = Worksite.at_work(who, e.site, spot, yaw)
+			if _site == null and DisplayServer.get_name() != "headless":  # (nothing to work with yet: they wait about till it can be set up)
+				stop(who)
+				_rest = 5.0
+				return
+			if _site:
+				spot = Vector3(_site.global_position.x, spot.y, _site.global_position.z)
+				yaw = _site.global_rotation.y
 			if _site and e.get("seated", false):
 				_seat = spot
 

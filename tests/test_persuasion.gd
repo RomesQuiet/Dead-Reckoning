@@ -107,10 +107,10 @@ func run() -> void:
 	var res: Dictionary = Deeds.ask(rook, "rob", tess, 2000.0)
 	check(res.ok and rook.foe == tess and tess.fright == rook and player.coins == 3000, "paid 2000, Rook goes after Tess (she is timid: she runs)")
 	var t := 0
-	while not tess.knocked_out and t < 60 * 40:
+	while not tess.out_of_it() and t < 60 * 40:
 		await wait(30)
 		t += 30
-	check(tess.knocked_out, "he catches her and knocks her out (%.1f s)" % (t / 60.0))
+	check(tess.out_of_it(), "he catches her, and she gives in (%.1f s, dead: %s)" % [t / 60.0, tess.dead])
 	await wait(120)
 	check(not rook.has_meta("deed") and rook.has_meta("loot") and tess.coins < 400.0, "he takes her purse")
 	var before: int = player.coins
@@ -120,7 +120,7 @@ func run() -> void:
 
 	# --- anything at all: words instead of coins, and the new things to ask ---
 	var World_: Node = root.get_node("World")
-	rook._get_up(rook.global_position)
+	revive(rook, rook.global_position)
 	rook.memory.entries.clear()
 	rook.remove_meta("swayed") if rook.has_meta("swayed") else null
 	rook.remove_meta("bargain") if rook.has_meta("bargain") else null
@@ -176,7 +176,7 @@ func run() -> void:
 
 	# --- quiet errands: walk over, do it, come back ---
 	await wait(30)
-	tess._get_up(tess.global_position)
+	revive(tess, tess.global_position)
 	tess.fright = null
 	tess.foe = null
 	rook.foe = null
@@ -200,9 +200,21 @@ func run() -> void:
 	var boat: Node3D = main.get_tree().get_first_node_in_group("boat")
 	boat.cargo = {}
 	check(Deeds.boat_with_cargo(player) == null, "an empty hold is nothing to sail with")
-	player.voyages = [{"who": String(rook.name), "name": "Rook", "port": "Nowhere", "region": "none", "due": 0.0, "cargo": {"iron": 5}, "cut": 0.2}]
+	var gen: Node = main.get_tree().get_first_node_in_group("world_gen")
+	var region_id: String = gen.ledger.keys()[1]
+	var region: Dictionary = gen.ledger[region_id]
+	player.voyages = [{"who": String(rook.name), "name": "Rook", "port": region.name, "region": region_id, "due": 0.0, "cargo": {"iron": 5}, "cut": 0.2}]
 	rook.join_crew()
 	var saved: Dictionary = player.save_state()
 	check(saved.voyages.size() == 1, "a voyage is saved")
+	var Books: GDScript = load("res://src/sim/books.gd")
+	var purse: float = Books.purse(region)
+	var iron: float = Books.stock(region, "iron")
+	var his: float = rook.coins
+	var mine: int = player.coins
 	Deeds.voyages_tick(player)
-	check(player.voyages.is_empty() or main.get_tree().get_first_node_in_group("world_gen") == null, "when due they come back (in a generated world)")
+	var share: int = int(player.voyages[0].get("share", 0)) if not player.voyages.is_empty() else 0
+	check(share > 0 and not rook.aboard and is_equal_approx(rook.coins, his + share) and player.coins == mine and absf(purse - Books.purse(region) - share) < 0.5 and is_equal_approx(Books.stock(region, "iron"), iron + 5.0),
+		"when due they come home with the money on them: it came out of the port's purse, the iron lies in its store (%d coins)" % share)
+	Deeds.voyages_tick(player)
+	check(player.voyages.is_empty() and player.coins == mine + share and is_equal_approx(rook.coins, his), "and it goes from their hand into yours")

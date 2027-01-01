@@ -130,6 +130,23 @@ static func upgrade_price(kind: String, level: int) -> int:
 	return int(levels[level]) if level < levels.size() else -1
 
 
+## The goods the next level takes: {good: units}.
+static func upgrade_needs(kind: String, level: int) -> Dictionary:
+	var out := {}
+	var needs: Dictionary = cfg().upgrades[kind].get("needs", {})
+	for g: String in needs:
+		out[g] = float(needs[g]) * (level + 1)
+	return out
+
+
+## The first good of `needs` an island hasn't enough of ("" = it has them all).
+static func short_of(needs: Dictionary, region: Dictionary) -> String:
+	for g: String in needs:
+		if preload("res://src/sim/books.gd").stock(region, g) < float(needs[g]):
+			return g
+	return ""
+
+
 ## A ship class's numbers with your upgrades on: {hull, speed, guns, damage, hold, turn, gather}.
 static func with_upgrades(ship_id: String, levels: Dictionary, base_hold: int) -> Dictionary:
 	var s := ship(ship_id)

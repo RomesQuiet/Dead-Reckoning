@@ -1,13 +1,14 @@
 extends Node
 ## Life aboard (developer, 2026-12-28: "build all of them, start with talking to the crew at sea"): your crew stand on deck as themselves, you talk to
 ## them there, each can be given a post, they want wages and food, and a crew that has had enough of you takes the ship.
-## Child "Crew" of Errands (`Errands.mates`). Rules in numbers and words: data/crew.json. What is kept: player.crew_book, player.stores.
+## Child "Crew" of Errands (`Errands.mates`). Rules in numbers and words: data/crew.json. What is kept: player.crew_book; the food is the ship's (boat.gd stores).
 
 const Data := preload("res://src/sim/data.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Deal := preload("res://src/view/deal.gd")
 const Trade := preload("res://src/sim/trade.gd")
 const WorldGen := preload("res://src/sim/worldgen.gd")
+const Transit := preload("res://src/view/transit.gd")
 const POSE := {"": "Unarmed_Idle", "sails": "Unarmed_Idle", "guns": "Unarmed_Idle", "lookout": "idle_foldarms", "fish": "Unarmed_Idle", "repairs": "fixing_kneeling"}
 ## What you can shout at them while you type: words -> post.
 const ORDERS := [["guns", "\\b(man|to|on|load|stand (to|by)) (the |a )?(guns?|cannons?)\\b"], ["sails", "\\b(trim|mind|take|to|work|man|on) the (sails?|sheets?|rigging)\\b"],
@@ -70,11 +71,58 @@ func book(id: String) -> Dictionary:
 	return p.crew_book[id]
 
 
+## The ship they are aboard: the one you are on, or the one you have just left them on (they don't go below because you turn your back).
+func ship() -> Node3D:
+	var p := _player()
+	if p and p._boat and p._boat.ferry == "":
+		if is_instance_valid(_ship) and _ship != p._boat:  # you have changed ships: those still on the other one come over (errands.crew_aboard)
+			for n: Node3D in _on_her():
+				if n.global_position.distance_to(p.global_position) < 150.0:
+					var stood: Vector3 = n.global_position
+					n._set_aboard(false)
+					n.global_position = stood
+					n.following = true
+			_posts = {}
+		_ship = p._boat
+	if not is_instance_valid(_ship) or _ship.is_queued_for_deletion():
+		_ship = null
+	return _ship
+
+
+var _ship: Variant = null
+
+
+## Is she the one your people are on?
+func at(boat: Node3D) -> bool:
+	if boat.ferry != "":
+		return false
+	if ship() == null:
+		_ship = boat
+	return _ship == boat
+
+
+func muster_now() -> void:
+	if ship():
+		_muster()
+
+
+## They have all gone ashore.
+func stood_down() -> void:
+	_posts = {}
+
+
+## Everybody on her deck, whether you are on it or not.
+func _on_her() -> Array:
+	var p := _player()
+	var away: Array = p.voyages.map(func(v: Dictionary) -> String: return str(v.who))
+	return get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.aboard and not n.dead and not str(n.name) in away and not n.has_meta("sails"))
+
+
 ## Everybody to their place (when somebody comes, goes or is sent elsewhere).
 func _muster() -> void:
 	var p := _player()
-	var all := aboard()
-	var deck: Node3D = p._boat.deck
+	var all := _on_her()
+	var deck: Node3D = _ship.deck
 	var want := {}
 	for n: Node3D in all:
 		want[n] = str(book(n.id).post) if n.id in p.crew else ""
@@ -141,10 +189,11 @@ func _process(delta: float) -> void:
 	if p == null:
 		_posts = {}
 		return
-	if p._boat == null:
+	var s := ship()
+	if s == null or s.global_position.distance_to(p.global_position) > FAR:
 		if not _posts.is_empty():
 			for n: Variant in _posts:
-				if is_instance_valid(n) and n.aboard:  # (she lies there without you: they are below)
+				if is_instance_valid(n) and n.aboard:  # (too far off to be seen)
 					n.visible = false
 			_posts = {}
 	else:
@@ -155,24 +204,52 @@ func _process(delta: float) -> void:
 		tick(p)
 
 
+const FAR := 160.0  ## metres from you beyond which nobody is drawn on her deck
+
+
+var _aloft := {}  ## the lookout on the mast: person -> how he stands there (ship_life.gd aloft)
+var _hot := false  ## a fight near: nobody stays up there
+
+
 func _carry(p: Node3D) -> void:
-	var deck: Node3D = p._boat.deck
-	for n: Variant in _posts:
-		if not is_instance_valid(n) or not n.aboard:
+	var deck: Node3D = _ship.deck
+	var life: Node = _gen().get_node_or_null("ShipLife") if _gen() else null
+	for n: Variant in _posts.keys():
+		if not is_instance_valid(n) or not n.aboard or Transit.moving(n):
 			continue
+		if life and (_posts[n][2] == "lookout" or _aloft.has(n)):  # (the first of them goes up, the others watch from the bow)
+			if _aloft.is_empty():
+				_aloft[n] = {"on": Vector3.ZERO}
+			if _aloft.has(n):
+				if life.aloft(_ship, _aloft[n], n, _posts[n][2] != "lookout" or _hot or World.clock.is_night() or _ship.sinking >= 0.0 or n._bubble.visible and p.global_position.distance_to(n.global_position) < 4.0):
+					n.set_meta("deck_at", deck.clamp_to_deck(deck.to_local(n.global_position)))
+					continue
+				if _posts[n][2] != "lookout":
+					_aloft.erase(n)
 		var to_post: Vector3 = _posts[n][0]
 		var at: Vector3 = n.get_meta("deck_at", to_post)
 		var way := to_post - at
+		way.y = 0.0
 		var pace := Vector3.ZERO  # (a new post: they walk there; they used to jump)
-		if way.length() > 6.0 * maxf(p._boat.hit_radius(), 4.0) or way.length() < 0.06:
+		if way.length() < 0.06:
 			at = to_post
-		else:
+		else:  # over the planks and round what stands on them (deck.gd walk)
 			var step := minf(1.7 * get_process_delta_time(), way.length())
-			pace = deck.global_basis * (way.normalized() * 1.7)
+			var on: Vector3 = deck.toward(at, to_post)
+			way = Vector3(on.x - at.x, 0.0, on.z - at.z)
+			var next: Vector3 = deck.walk(at, at + way.normalized() * step)
+			if Vector2(next.x - at.x, next.z - at.z).length() < step * 0.4:
+				next = deck.walk(at, at + way.normalized().rotated(Vector3.UP, 1.25 if hash(str(n.name)) % 2 else -1.25) * step * 1.4)
+			pace = deck.global_basis * (Vector3(next.x - at.x, 0.0, next.z - at.z).normalized() * 1.7)
 			pace.y = 0.0
-			at += way.normalized() * step
+			at = next
 		n.set_meta("deck_at", at)
 		n.global_position = deck.global_transform * at
+		if _ship.sinking >= 0.0 and n.global_position.y < -1.3:  # the water has them: they swim, and come with you
+			n._set_aboard(false)
+			n.following = true
+			_posts.erase(n)
+			continue
 		var yaw: float = deck.global_rotation.y + float(_posts[n][1])
 		if pace.length() > 0.5:
 			yaw = atan2(-pace.x, -pace.z)
@@ -185,7 +262,11 @@ func _carry(p: Node3D) -> void:
 
 
 func tick(p: Node3D) -> void:
-	if p._boat:
+	for n: Variant in _aloft.keys():
+		if not is_instance_valid(n) or not n.aboard:
+			_aloft.erase(n)
+	_hot = (get_tree().get_nodes_in_group("order_ship") + get_tree().get_nodes_in_group("pirate_ship")).any(func(s: Node3D) -> bool: return s.global_position.distance_to(p.global_position) < 170.0 and (s.is_in_group("pirate_ship") or s.engaged()))
+	if ship() and (p._boat or _ship.global_position.distance_to(p.global_position) < FAR):
 		_muster()
 		for n: Variant in _posts:
 			if is_instance_valid(n) and n._label:
@@ -223,7 +304,7 @@ func _mend(p: Node3D, minutes: float) -> void:
 	var n := posted("repairs")
 	var b: Node3D = p._boat
 	if n > 0 and b.sinking < 0.0 and b.hull < b.stats.hull * 0.7:
-		b.hull = minf(b.hull + b.stats.hull * 0.0006 * n * minutes, b.stats.hull * 0.7)  # (the rest is a shipyard's work, or a night at a dock)
+		b.mend(minf(b.stats.hull * 0.0006 * n * minutes, b.stats.hull * 0.7 - b.hull))  # (out of the timber aboard; the rest is a shipyard's work, or a night at a dock)
 
 
 ## Whoever keeps the lookout sings out what comes over the horizon: the kind of ship and where, not whose she is (information rule).
@@ -266,7 +347,7 @@ func eat(minutes: float) -> void:
 	var snack: String = Trade.any_food(Errands.items, p.bag)
 	if snack != "":  # they go through your bag before they go hungry
 		Trade.take(p.bag, snack)
-		p.stores = float(Errands.items.items[snack].meals)
+		p.stores += float(Errands.items.items[snack].meals)
 		SaveGame.say(tr("The stores are empty. The crew eats from your bag: %s.") % tr(Errands.items.items[snack].name))
 		return
 	p.stores = 0.0
@@ -299,9 +380,10 @@ func _hard(n: Node) -> float:
 func provisions(npc: Node) -> Array:
 	var p := _player()
 	var region: Dictionary = Errands._region(npc)
-	if p.crew.is_empty() or region.is_empty():
+	if p.crew.is_empty() or region.is_empty() or p.larder() == null or p.larder().global_position.distance_to(npc.global_position) > Errands.quay.FAR:
 		return []
-	var lot := mini(10, int(room() - p.stores))
+	var on_the_way: int = Errands.quay.loads.reduce(func(n: int, l: Dictionary) -> int: return n + (int(l.wait) + int(l.arms) if l.food else 0), 0)
+	var lot := mini(10, int(room() - p.stores) - on_the_way)
 	if lot <= 0:
 		return []
 	var cost: int = Trade.price(Errands.items, "fish", region, npc.traits) * lot
@@ -319,8 +401,9 @@ func _buy_stores(npc: Node, lot: int, cost: int) -> void:
 	else:
 		p.coins -= cost
 		npc.coins += float(cost)
-		region.food = float(region.food) - lot
-		p.stores += lot
+		var b: Node3D = p.larder()
+		Errands.Books.draw(region, "food", float(lot))
+		Errands.quay.to_ship(npc, b, "food", lot, int(cost / float(lot)), true)
 		Errands._say(npc, "I'll have it brought down to your ship.")
 
 
@@ -564,7 +647,7 @@ func put_down(rebels: Array) -> void:
 	rebels = rebels.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.dead)
 	if rebels.is_empty():
 		return
-	Errands._box().menu(tr("The mutiny is over. %d of them lie on your deck.") % rebels.size(), [
+	Errands._box().menu(tr("The mutiny is over. %d of them kneel on your deck.") % rebels.size(), [
 		{"text": "Put them off in the launch.", "call": _put_off.bind(rebels)},
 		{"text": "Let them up. They sail with me, or not at all.", "call": _forgive.bind(rebels)}])
 
@@ -573,8 +656,81 @@ func _put_off(rebels: Array) -> void:
 	Errands._box().close()
 	for n: Node3D in rebels:
 		n.memory.remember("set_me_adrift", "player", -20.0)
-		_home(n)
-	SaveGame.say(tr("They row off without a word."))
+		_out_of_the_crew(n)
+	if not Transit.shown():
+		for n: Node3D in rebels:
+			_home(n)
+		SaveGame.say(tr("They row off without a word."))
+		return
+	var her: Node3D = ship() if ship() else _player()._boat
+	var launch := lower_launch(her) if her else null
+	for k in rebels.size():
+		var n: Node3D = rebels[k]
+		_on_their_feet(n)
+		n.set_physics_process(true)
+		if launch == null:  # (no launch aboard: over the side, and swim)
+			var out: Vector3 = her.global_basis.x * (1.0 if k % 2 else -1.0)
+			Transit.go(n, [Transit.leg(ShipModel.on_deck(her, 0.95 if k % 2 else -0.95, 0.4 + 0.08 * k), "walk", her), Transit.leg(n.global_position + out * 9.0, "jump")], 0.5 * k, func() -> void:
+				if is_instance_valid(n):
+					n.remove_meta("on_ship")
+					n.remove_meta("mutineer")
+					n.set_physics_process(true)
+					n.island = n.home_island
+					preload("res://src/view/voyages.gd").leave_you(_gen(), n))
+		else:
+			_into_launch(n, her, launch, k, rebels)
+	SaveGame.say(tr("The launch goes over the side. They climb down without a word.") if launch else tr("Over the side with them. They can swim."))
+
+
+const ShipModel := preload("res://src/view/ship_model.gd")
+const Fleet := preload("res://src/view/fleet.gd")
+
+
+## A ship of some size carries a launch: it is lowered over her side and is a boat of its own from then on. null = she has none (left).
+func lower_launch(her: Node3D) -> Node3D:
+	if float(preload("res://src/sim/order.gd").ship(her.ship_class).length) < 12.0 or not her.launch:
+		return null
+	her.launch = false
+	var b := Fleet.make(get_tree(), "boat", "boat_player", "Launch")
+	b.moored = false
+	var side: Vector3 = her.global_basis.x * (her._half_beam() + 2.2)
+	b.global_transform = Transform3D(her.global_basis.orthonormalized(), Vector3(her.global_position.x + side.x, b.global_position.y, her.global_position.z + side.z))
+	b.reset_physics_interpolation()
+	b.add_collision_exception_with(her)  # (until they are apart: they lie side by side)
+	her.add_collision_exception_with(b)
+	if DisplayServer.get_name() != "headless":
+		b.lower_from(1.0 + 0.05 * float(preload("res://src/sim/order.gd").ship(her.ship_class).length))
+	return b
+
+
+## Down into the launch one after the other; the last one in pushes off, and the first takes her tiller.
+func _into_launch(n: Node3D, her: Node3D, launch: Node3D, k: int, all: Array) -> void:
+	var rail := ShipModel.on_deck(her, 0.95, 0.5 + 0.05 * k)
+	var seat: Vector3 = launch.deck.to_global(launch.deck.clamp_to_deck(Vector3(0.5 if k % 2 else -0.5, 0.0, 1.2 - 0.9 * (k / 2))))
+	Transit.go(n, [Transit.leg(rail, "walk", her), Transit.leg(seat, "climb", launch)], 2.2 + 0.7 * k, func() -> void:
+		if not is_instance_valid(n) or not is_instance_valid(launch):
+			return
+		n.set_meta("on_ship", true)
+		n.set_physics_process(false)
+		launch.souls.append([n, launch.to_deck(n.global_position)])
+		if k == all.size() - 1 or launch.souls.size() == all.size():
+			launch.take_helm_by(launch.souls[0][0]))
+
+
+func _on_their_feet(n: Node3D) -> void:
+	n.Mortal.loosen(n, _player())
+	n.Mortal.stand(n)
+
+
+## Not of your crew any more, wherever they stand.
+func _out_of_the_crew(n: Node3D) -> void:
+	var p := _player()
+	p.crew.erase(n.id)
+	p.crew_book.erase(n.id)
+	n.hunts = false
+	n.remove_meta("refused")
+	n.following = false
+	n.island = n.home_island
 
 
 func _forgive(rebels: Array) -> void:
@@ -582,8 +738,7 @@ func _forgive(rebels: Array) -> void:
 	Errands._box().close()
 	var stay := 0
 	for n: Node3D in rebels:
-		n._get_up(n.global_position)
-		n.health.current = maxi(int(n.health.maximum * 0.3), 1)
+		_on_their_feet(n)
 		n.memory.remember("spared_me", "player", 30.0)
 		if mood(n) < float(rules.mutiny.mood) and Traits.of(n.traits, "pride") >= 0.65:  # too proud to serve you again
 			_home(n)
@@ -602,65 +757,65 @@ func _home(n: Node3D) -> void:
 	p.crew_book.erase(n.id)
 	n.hunts = false
 	n.remove_meta("refused")
+	n.remove_meta("mutineer")
 	if n.aboard:
 		n._set_aboard(false)
-	n.following = false
-	n.island = n.home_island
+	_on_their_feet(n)
 	var gen := _gen()
-	var row: int = n.get_meta("row", -1)
-	var at := Vector3(n._stats.home[0], float(n._stats.get("home_y", 0.0)) + 0.3, n._stats.home[1]) if n._stats.has("home") else n.global_position
-	n._get_up(at)
-	n._home = at
-	if row >= 0 and gen and gen._bg.has(row) and not gen.population.Busy:
-		gen._despawn(row)
+	if gen == null:
+		return
+	n.island = n.home_island
+	if p._boat != null or n.has_meta("on_deck"):  # off a ship at sea: in her launch, and it takes them as long as it takes
+		preload("res://src/view/voyages.gd").start(gen, n, str(n.home_island), World.clock.minutes, "rowed off from the newcomer's ship")
+	else:
+		preload("res://src/view/voyages.gd").leave_you(gen, n)
 
 
 ## They won: they put you ashore, and the ship is theirs. What is left to you is the launch.
+## They have the ship: you are over the side, and whoever stood by you with you. A ship with a launch leaves you that; they sail her off, the
+## very ship, with all that is in her (she is somewhere: a dock, sooner or later).
 func lost(p: Node3D, rebels: Array) -> void:
-	var boat: Node3D = null
-	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if not b.prize:
-			boat = b
-	var took := 0
-	for n: Variant in rebels:
-		if is_instance_valid(n) and not n.dead:
-			var share := mini(int(p.coins * 0.5 / rebels.size()), p.coins)
-			p.coins -= share
-			n.coins += float(share)
-			took += share
-			_home(n)
-	for n: Node in Errands.crew_mates():  # those who stood by you go over the side with you
-		if n.knocked_out:
-			n._get_up(n.global_position)
-	var what: String = tr(Order.ship(p.ship_class).label)
-	p.ship_class = "boat"
-	p.upgrades = {}
-	p.stores = 0.0
-	p._respawn()
-	p.health.current = maxi(int(p.health.maximum * 0.4), 1)
-	if boat:
-		var gen_ := _gen()
-		if gen_:  # they sell her cargo on the nearest island, and she sails for it now
-			var isle: String = gen_.island_near(boat.global_position)
-			for g: String in boat.cargo:
-				gen_.Books.store(Errands._region_named(isle), g, float(boat.cargo[g]))
-			gen_.order.BoatGained(gen_.island_index(isle), false)
-		boat.cargo = {}
-		boat.bought = {}
-		boat.apply_class("boat", {}, p.ship_style())
-		boat.hull = boat.stats.hull
-		var dock: Node3D = load("res://src/view/ship_gifts.gd").dock_by(p, boat.global_position)
-		if dock:
-			p.global_position = p.moor_at_dock(boat, dock) + Vector3.UP * 0.2
-	var k := 0
-	for n: Node3D in Errands.crew_mates():
-		k += 1
+	var her: Node3D = _ship if is_instance_valid(_ship) else Fleet.own(get_tree())
+	rebels = rebels.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.dead)
+	for n: Node3D in rebels:
+		_out_of_the_crew(n)
+	if her == null:
+		return
+	var what: String = tr(Order.ship(her.ship_class).label)
+	var launch := lower_launch(her)
+	if launch:
+		launch.global_position += her.global_basis.z * 6.0
+	her.prize = true  # (theirs: her papers mean nothing out here)
+	her.kept = {"upgrades": p.upgrades.duplicate(), "look": p.ship_look.duplicate(true)}
+	if her.slot == "":
+		her.slot = Fleet.slot_of(her.ship_class)
+	her.name = "Mutineer%d" % (randi() % 100000)
+	Fleet.lost(p)
+	if launch:
+		Fleet.make_own(p, launch)
+	for k in rebels.size():
+		var n: Node3D = rebels[k]
+		if n.given_up:
+			n.Mortal.stand(n)
+		var share := mini(int(p.coins * 0.5 / (rebels.size() - k)), p.coins)
+		p.coins -= share
+		n.coins += float(share)
+		n.set_meta("on_ship", true)
+		n.set_physics_process(false)
+		her.souls.append([n, her.to_deck(n.global_position)])
+	if not rebels.is_empty():
+		her.take_helm_by(rebels[0])
+	_ship = null
+	_posts = {}
+	for n: Node3D in Errands.crew_mates():  # those who stood by you go over the side after you
+		if n.given_up:
+			n.Mortal.stand(n)
 		n.following = true
-		n.global_position = p.global_position + Vector3(1.2 * k, 0.4, 1.0)
-	var gen := _gen()
-	if gen and gen.terrain:
-		gen.terrain.cover_arrival()
-	SaveGame.announce(tr("They took your ship"), tr("The mutineers set you ashore with the launch. They have your %s, her cargo and %d coins.") % [what.to_lower(), took])
+		if launch and Transit.shown():
+			Errands.gangway.aboard(n, launch)
+		elif n.global_position.distance_to(her.global_position) < her.reach() + 2.0 and Transit.shown():
+			Transit.go(n, [Transit.leg(ShipModel.on_deck(her, 0.95, 0.6), "walk", her), Transit.leg(n.global_position + her.global_basis.x * 12.0, "jump")])
+	SaveGame.announce(tr("They took your ship"), (tr("The mutineers have your %s and all that is in her. They cut the launch loose for you: swim to it.") if launch else tr("The mutineers have your %s and all that is in her. Swim, or wait for somebody to pick you up.")) % what.to_lower())
 
 
 const Order := preload("res://src/sim/order.gd")

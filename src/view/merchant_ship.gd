@@ -19,7 +19,25 @@ var _helm := Helm.new()
 var _held_at := -1.0  ## game minute it stopped (grappled or struck): the voyage resumes later
 
 
+var port := {}  ## in harbour, her voyage done: {at, dir, island, since} ({} = at sea)
+
+
+## Arrived: to her berth, and there she lies, empty.
+func tie_up(at: Vector2, dir: Vector2, island: String) -> void:
+	port = {"at": at, "dir": dir, "island": island, "since": get_node("/root/World").clock.minutes}
+	ship = ship.duplicate()
+	ship.amount = 0.0
+
+
+## The next cargo is aboard: out she goes.
+func cast_off(next: Dictionary) -> void:
+	port = {}
+	ship = next
+	_attacked = false
+
+
 func _ready() -> void:
+	hull = max_hull * clampf(float(ship.get("hull", 1.0)), 0.05, 1.0)  # (as she was when you saw her last)
 	add_to_group("hull")
 	add_to_group("boardable")
 	for part: Array in [[Vector3(2.6, 1.2, 7.5), Vector3(0, 0.3, 0), "#7a5230"], [Vector3(0.2, 6.5, 0.2), Vector3(0, 3.8, 0), "#5c3a1e"],
@@ -54,12 +72,46 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_place(delta)
+	_guard_left -= delta
+	if _guard_left <= 0.0:
+		_guard_left = 1.0
+		_defend()
+
+
+const GUNS := 2  ## a trader's small guns, for those who come too near
+const KEEPS_OFF := 75.0
+var _guard_left := 1.0
+var _loaded_at := 0
+var _shot_by_you := false
+
+
+## Pirates bearing down on her, or you with your guns: a bold captain shoots back, as long as she has not struck.
+func _defend() -> void:
+	if surrendered() or not port.is_empty() or ship.robbed or Time.get_ticks_msec() < _loaded_at or posmod(hash([str(ship.get("id", name)), "bold"]), 100) >= 55:
+		return
+	var at: Node3D = null
+	for s: Node3D in get_tree().get_nodes_in_group("pirate_ship") + get_tree().get_nodes_in_group("order_ship"):
+		if s.global_position.distance_to(global_position) < KEEPS_OFF and not (s.has_method("disabled") and s.disabled()) and not s.is_queued_for_deletion() and (s.is_in_group("pirate_ship") or s.entry.kind == "pirate" and not s.entry.get("corsair", false)):
+			at = s
+	var p := get_node("/root/Errands")._player() as Node3D
+	if at == null and _shot_by_you and p and p._boat and p._boat.global_position.distance_to(global_position) < KEEPS_OFF:
+		at = p._boat
+	if at == null:
+		return
+	_loaded_at = Time.get_ticks_msec() + 7000
+	get_node("/root/Naval").fire(self, at, 7, false, GUNS)
 
 
 ## Where the voyage is now. Over land (a straight route can cross an island)? Pushed out to that island's shore.
 func _place(delta := 0.0) -> void:
 	if _held_at >= 0.0 and _helm.speed >= 0.0:
 		_helm.resume(0.0)  # held: she stays where she stopped
+		_say_tag()
+		return
+	if not port.is_empty():
+		_helm.follow(self, port.at, port.dir, hit_radius(), delta)
+		global_position.y = WATER_Y
+		get_node("/root/Naval").give_way(self, delta)
 		_say_tag()
 		return
 	var now: float = get_node("/root/World").clock.minutes
@@ -80,6 +132,12 @@ func _place(delta := 0.0) -> void:
 
 
 func _say_tag() -> void:
+	if not port.is_empty():
+		_tag.say("", hull / max_hull, 1)
+		return
+	if float(ship.amount) < 1.0:
+		_tag.say(tr("STRUCK") if surrendered() else tr("In ballast"), hull / max_hull, 1)
+		return
 	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull, 1)
 
 
@@ -96,26 +154,29 @@ func lead() -> Vector3:
 
 func hit(damage: int, by_player: bool) -> void:
 	if by_player:
+		_shot_by_you = true
 		on_boarded()  # firing on a lawful ship is the same crime as boarding it
 	hull -= damage
+	ship.hull = maxf(hull, 0.0) / max_hull
 	if by_player:
 		preload("res://src/view/ship_temper.gd").shout(self, "crippled" if surrendered() else "hurt", 6.0)
 	if hull <= 0.0:
 		ship.robbed = true  # down with its cargo: it never arrives
 		_lost_to_owner()
+		var had := float(ship.amount)
 		ship.amount = 0.0
 		if by_player:
 			var law: String = get_node("/root/Errands").law_of(_from_name())
 			if law != "":
 				get_node("/root/Errands")._player().change_reputation(law, get_node("/root/Naval").SINK_MERCHANT_REP)
-		get_node("/root/SaveGame").say(tr("The %s ship sinks with its cargo.") % ship.good)
+		get_node("/root/SaveGame").say(tr("The %s ship sinks with its cargo.") % ship.good if had >= 1.0 else tr("The trader sinks."))
 		if by_player:
 			get_node("/root/Errands")._player().deed_of_note("sink")
-		load("res://src/view/wreck.gd").sink(self)
+		load("res://src/view/wreck.gd").sink(self, 0.0, {str(ship.good): had} if had > 0.0 else {})
 		queue_free()
 	elif surrendered() and _held_at < 0.0:
 		hold_still(true)
-		get_node("/root/SaveGame").say(tr("The %s ship strikes its colours! Board it (E): no fight.") % ship.good)
+		get_node("/root/SaveGame").say(tr("The %s ship strikes its colours! Board it (E): no fight.") % (ship.good if float(ship.amount) >= 1.0 else tr("trading")))
 
 
 ## What you did to her is known at home once her crew are back there, and by the shore that saw it.
@@ -140,7 +201,7 @@ func surrendered() -> bool:
 
 
 func can_board() -> bool:
-	return not ship.robbed
+	return not ship.robbed and port.is_empty()
 
 
 ## Boarding or firing on it: a crime against the law of its home island (once per ship).
@@ -199,9 +260,10 @@ func crew_size() -> int:
 
 ## The prize: the cargo into your hold (what fits; the rest goes overboard). The ship never arrives.
 func give_up(p: Node3D) -> String:
-	var take := mini(int(ship.amount), p._boat.hold_free() if p._boat else 0)
-	if p._boat:
-		p._boat.cargo[ship.good] = int(p._boat.cargo.get(ship.good, 0)) + take
+	var hold: Node3D = get_node("/root/Naval").hold_of(p)  # (your own ship lies alongside: you stand on this one)
+	var take := mini(int(ship.amount), hold.hold_free() if hold else 0)
+	if hold:
+		hold.cargo[ship.good] = int(hold.cargo.get(ship.good, 0)) + take
 	ship.robbed = true
 	var gen_ := get_tree().get_first_node_in_group("world_gen")
 	if gen_:  # (what you have no room for goes over the side)
@@ -214,4 +276,4 @@ func give_up(p: Node3D) -> String:
 	for f: String in p.member_of:
 		if gen and gen.politics.factions.has(f) and gen.politics.factions[f].kind == "pirates":
 			p.change_reputation(f, get_node("/root/Errands").CREW_REP)  # your crew likes a good haul
-	return tr("You took %d %s! (hold: %d free)") % [take, ship.good, p._boat.hold_free() if p._boat else 0]
+	return tr("You took %d %s! (hold: %d free)") % [take, ship.good, hold.hold_free() if hold else 0]

@@ -9,7 +9,6 @@ func _shot(shot: String) -> void:
 
 
 func run() -> void:
-	root.get_node("World").config.knockout_hours = 4.0
 	await remove_npcs(["Brawler", "Mira"])
 	await wait(120)
 	root.get_node("Pause").close()  # (losing focus can open it)

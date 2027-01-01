@@ -16,7 +16,7 @@ const Props := preload("res://src/view/props.gd")
 const REAL := {"barrel": ["barrel_a", "barrel_b", "barrel_c"], "crate": ["crate_a", "crate_b", "crate_open"], "bucket": ["bucket_a", "tub", "basket_b"], "bench": ["bench"], "cannon": ["cannon"], "chest": ["chest"], "basket": ["basket_a", "basket_open", "basket_b"], "stump": ["stump"], "log": ["log", "log_big"], "ladder": ["ladder"]}
 
 
-const TRADE_KINDS := ["fish_rack", "net_rack", "firewood", "laundry", "flower_pots", "pot_stack", "hive", "herb_rack", "coal_heap", "anchor", "trough", "bolt_rack", "hay_heap", "alarm_bell"]  ## built by place_maker.gd
+const TRADE_KINDS := ["fish_rack", "net_rack", "firewood", "laundry", "flower_pots", "pot_stack", "hive", "herb_rack", "coal_heap", "anchor", "trough", "bolt_rack", "hay_heap", "alarm_bell", "grave"]  ## built by place_maker.gd
 
 
 static func make(kind: String, seed: int) -> Node3D:
@@ -150,6 +150,11 @@ static func material(what: String) -> ShaderMaterial:
 				m.set_shader_parameter("layer", 13.0)
 				m.set_shader_parameter("span", 1.6)
 				m.set_shader_parameter("tint", Color("#2b2723"))
+				m.set_shader_parameter("tint_amount", 0.85)
+			"dirt":  # dug earth
+				m.set_shader_parameter("layer", 13.0)
+				m.set_shader_parameter("span", 1.4)
+				m.set_shader_parameter("tint", Color("#5a4632"))
 				m.set_shader_parameter("tint_amount", 0.85)
 			"turf":
 				m.set_shader_parameter("layer", 12.0)

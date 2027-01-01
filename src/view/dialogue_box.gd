@@ -78,8 +78,6 @@ func _ready() -> void:
 			_fade.tween_property(self, "modulate:a", 1.0, 0.16))
 	resized.connect(queue_redraw)
 	var look: StyleBox = preload("res://src/view/ui_theme.gd").slim(0.95, Vector2(38, 28))
-	look.fill = Color("#2c0f13")
-	look.silk = 0.12
 	add_theme_stylebox_override("panel", look)
 	_build()
 	_text_box.text_submitted.connect(func(text: String) -> void: say(text))
@@ -290,7 +288,7 @@ func _hush() -> void:
 	_speaker = null
 
 
-## Who you talk to, on a small gilded plate over the top edge.
+## Who you talk to, on a small plate over the top edge.
 func _draw() -> void:
 	var Ui := preload("res://src/view/ui_theme.gd")
 	var who: String = (_npc.display_name if _npc != null else (_title if _title != "" else tr("Talk")))
@@ -298,7 +296,7 @@ func _draw() -> void:
 	var w := maxf(font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 130.0, 260.0)
 	var tab := Rect2((size.x - w) / 2.0, -30.0, w, 46.0)
 	if _name_plate == null:
-		_name_plate = Ui.plate(Color("#3a1216"))
+		_name_plate = Ui.Gilt.make({"fill": Color(Ui.LEATHER, 0.95), "fade": 0.95, "line": Color(Ui.BRASS_LIGHT, 0.5), "frame": false}, 0.0)
 	draw_style_box(_name_plate, tab)
 	draw_string(font, Vector2(tab.position.x, tab.position.y + 31.0), who, HORIZONTAL_ALIGNMENT_CENTER, w, 23, Ui.BRASS_LIGHT)
 
@@ -631,7 +629,11 @@ func say(text: String) -> void:
 	if not ways.is_empty() and text.length() < 40 and Customs.greets(text, ways) != 0:  # greeted their way (or another island's)
 		_plainly(npc, text, {"ok": false, "line": Talk.greeted(npc, Customs.greets(text, ways)), "note": "The player greeted you the way people do on your island." if Customs.greets(text, ways) > 0 else ""})
 		return
-	var ordered: Dictionary = Errands.command.heard(npc, text)  # the captain speaks to one of the crew
+	var given: Dictionary = Errands.Hand.said(Errands, npc, text)  # "this is for you"
+	if not given.is_empty():
+		_plainly(npc, text, given)
+		return
+	var ordered: Dictionary = Errands.command.heard(npc, text) if Acts.W.ask(text).is_empty() else {}  # the captain speaks to one of the crew (a question is no order)
 	if not ordered.is_empty():
 		_plainly(npc, text, ordered)
 		return
@@ -846,7 +848,21 @@ func _home_note(npc: Node) -> String:
 			if work != "":
 				out += " You work on %s." % work
 			break
-	return out
+	return out + _folk_note(npc)
+
+
+## The people this person knows best, by name, trade and street, for the AI (the game itself answers "where is X?": asking.gd).
+func _folk_note(npc: Node) -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var Asking: GDScript = Acts.Asking
+	var out: Array = []
+	for n: Variant in gen._people:
+		if out.size() < 6 and is_instance_valid(n) and n != npc and n.island == npc.island and not n.dead and not n.aboard and n.get_meta("row", -1) < 0:
+			if n.id in npc.family or Asking._acquainted(npc, Asking.ref(n)) in ["family", "close"]:
+				var home: Vector2 = Asking._home(n)
+				var street: String = gen.street_at(Vector3(home.x, 0, home.y)).get_slice(",", 0)
+				out.append("%s (%s%s)" % [n.real_name, n.role, ", " + street if street != "" else ""])
+	return "" if out.is_empty() else " People you know well: %s." % ", ".join(out)
 
 
 ## What this person knows of the world, for the AI (2026-12-13: with nothing to go on, every model invented
@@ -1132,9 +1148,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		if event.is_action_pressed("type_message") and not get_tree().paused:
 			open_picker()
-			get_viewport().set_input_as_handled()
-		elif event.is_action_pressed("inventory") and not get_tree().paused:
-			Errands.open_bag()
 			get_viewport().set_input_as_handled()
 		return
 	if not _picker.is_empty():

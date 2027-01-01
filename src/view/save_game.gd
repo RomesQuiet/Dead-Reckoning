@@ -1,5 +1,5 @@
 extends Node
-## Autoload "SaveGame": F5 = quick save, F9 = quick load, saves you make yourself (Esc > System > Save makes a new one),
+## Autoload "SaveGame": F5 = quick save, F9 = quick load, saves you make yourself (Esc > Save makes a new one),
 ## death (you choose one of your saves), and the startup data check. It also saves by itself: src/view/autosave.gd (developer, 2026-12-28).
 ## Collects each node's save_state() (player, boats, characters by node name); format: src/sim/save.gd.
 
@@ -107,6 +107,7 @@ func new_game() -> void:
 	World.world_seed = randi_range(1, 999999999)  # every new game is a new world (tests use data/world.json's seed)
 	Quests.state.clear()
 	Reflection.queue.clear()
+	get_node("/root/Errands").bodies.clear()
 
 
 ## Before the game scene is made (title screen): the save's own world, clock and settings, so that world_gen builds
@@ -191,14 +192,32 @@ func choose_after_death() -> void:
 ## You picked a save (or "start again"): the death screen goes and the game goes on.
 func after_death(path: String, again: bool) -> void:
 	_close_death()
-	var player := get_tree().get_first_node_in_group("player")
-	if again:
-		if player:
-			player._respawn()
-		say(tr("You died. No save yet: back to the start."))
+	if again:  # (law 11: the dead don't come back. Somebody else begins, in a world of their own)
+		_begin_anew()
 		return
 	var result := load_game(path)
 	say(tr("You died. Back to your save.") if result == tr("Loaded") else result)
+
+
+## A new game, straight from the death screen (as the title screen's "New world" makes it).
+func _begin_anew() -> void:
+	var was := [pending_name, pending_look]
+	var player := get_tree().get_first_node_in_group("player")
+	if player:
+		was = [String(player.get("player_name")), load("res://src/view/people/looks.gd").to_save(player.appearance) if player.get("appearance") is Dictionary and not player.appearance.is_empty() else {}]
+	new_game()
+	pending_name = was[0]
+	pending_look = was[1]
+	get_tree().paused = false
+	Loading.step(tr("A new world"), 0.0)
+	var scene := get_tree().current_scene
+	if scene:
+		get_tree().change_scene_to_file(scene.scene_file_path)
+	else:  # (a test's world, put in by hand: this world again, at its first morning)
+		started_anew.emit()
+
+
+signal started_anew
 
 
 func _close_death() -> void:
@@ -213,16 +232,20 @@ func _close_death() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Load from a list: Esc > System > Load, and the title screen. `then` gets the chosen path.
+## Load from a list: Esc > Load, and the title screen. `then` gets the chosen path.
 func open_load_list(parent: Node, then: Callable) -> void:
 	var saves := list_saves()
 	var list := SaveList.new()
+	var had: Variant = get_viewport().gui_get_focus_owner()
 	parent.add_child(list)
 	list.setup(tr("Load game"), tr("You have no saves yet.") if saves.is_empty() else "", saves, [], true, Color(0, 0, 0, 0.55))
 	list.chosen.connect(func(path: String) -> void:
 		list.queue_free()
 		then.call(path))
-	list.cancelled.connect(list.queue_free)
+	list.cancelled.connect(func() -> void:
+		list.queue_free()
+		if is_instance_valid(had) and had.is_inside_tree():
+			had.grab_focus())
 
 
 ## Everything a save holds. later = without the people of the streets one by one (autosave.gd has them) and with the two big parts
@@ -240,8 +263,11 @@ func gather(later: bool) -> Dictionary:
 		data.politics = gen.politics_state()
 		data.population = gen.population_state(later)
 		data.shipments = gen.shipments.duplicate(true)
+		if gen.has_node("Wrecks"):
+			data.wrecks = gen.get_node("Wrecks").save_state()
 		data.order = gen.order_state(later)
 		data.trade = gen.trade_state()
+		data.bodies = get_node("/root/Errands").bodies.save_state()
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -291,9 +317,20 @@ func save_game(path: String = "") -> String:
 
 ## Ships taken at sea are not in the world until a save puts them back.
 func _load_prizes(boats: Variant) -> void:
-	var first := get_tree().get_first_node_in_group("boat")
-	if first == null or not boats is Dictionary:
+	if not boats is Dictionary:
 		return
+	var Fleet := load("res://src/view/fleet.gd")
+	var world_: Node = Fleet._world(get_tree())
+	var mine: Node3D = Fleet.own(get_tree())
+	if not boats.has("Boat") and mine != null:  # (saved without a ship of your own: she was lost)
+		mine.remove_from_group("boat")
+		mine.name = "Gone"
+		mine.queue_free()
+	elif boats.has("Boat") and mine == null:
+		mine = load("res://src/view/boat/boat.tscn").instantiate()
+		mine.name = "Boat"
+		mine.position.y = -0.3
+		world_.add_child(mine)
 	for old: Node in get_tree().get_nodes_in_group("boat"):
 		if old.prize:
 			for r: Array in old.souls:  # (the save brings its own)
@@ -314,7 +351,7 @@ func _load_prizes(boats: Variant) -> void:
 		boat.prize = true
 		boat.gift = p.get("gift") == true
 		boat.slot = p.slot
-		first.get_parent().add_child(boat)
+		world_.add_child(boat)
 		var kept: Dictionary = p.kept if p.get("kept") is Dictionary else {}
 		if not kept.is_empty():  # (your own ship once)
 			var fit := {}
@@ -354,11 +391,15 @@ func load_game(path: String = "") -> String:
 		gen.load_population(data.get("population"), FileAccess.get_file_as_bytes(pop_file) if FileAccess.file_exists(pop_file) else PackedByteArray())  # before the characters: bodies that must exist are made here
 		Loading.step(tr("Raising pirate crews and the Marines"), 0.7)
 		gen.load_shipments(data.get("shipments"))
+		if gen.has_node("Wrecks"):
+			gen.get_node("Wrecks").load_state(data.get("wrecks"))
 		gen.load_order(data.get("order"))
 		gen.load_trade(data.get("trade"))
+	get_node("/root/Errands").bodies.load_state(data.get("bodies") if same_world else null)
 	Loading.step(tr("Waking the townsfolk"), 0.85)
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
-	_load_prizes(data.get("boats", {}))
+	if data.has("boats"):
+		_load_prizes(data.boats)
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)
 		if saved is Dictionary:
@@ -371,6 +412,8 @@ func load_game(path: String = "") -> String:
 		if npc.has_meta("purse_of"):  # (a crew's man still standing about from before: what he had is back in its purse already)
 			npc.coins = 0.0
 			npc.remove_meta("purse_of")
+	if gen:
+		gen.Arms.again(gen)
 	var player := get_tree().get_first_node_in_group("player")
 	if player and data.get("player") is Dictionary:
 		player.load_state(data.player)

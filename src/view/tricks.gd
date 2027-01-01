@@ -16,7 +16,11 @@ var s: RefCounted  ## stealth.gd
 var me: CharacterBody3D
 var inside: Node3D  ## the hay pile you are in
 var marks := {}  ## person -> {at: where last seen, ms: when}
-var uniform := false  ## you own one (saved)
+const UNIFORM := "navy_uniform"
+const OUTER := ["coat", "waistcoat", "baldric_coat", "tricorn"]
+var uniform: bool:  ## you have one in your bag (data/items.json)
+	get:
+		return int(me.bag.get(UNIFORM, 0)) > 0
 var disguise := ""  ## "navy" while you wear it (saved)
 var hunted := 0.0
 var last_seen := Vector3.INF  ## where they last made you out
@@ -27,6 +31,8 @@ var _bell: Node3D
 var _leap_left := 0.0
 var _ear := 0.0
 var _throw := 0.0
+const PEBBLES := 5
+var pebbles := 0  ## in your pocket: picked up where there are some (saved)
 var _out := {}  ## lamps you put out -> day
 
 
@@ -39,6 +45,17 @@ func _init(stealth: RefCounted) -> void:
 
 func tick(delta: float) -> void:
 	_throw = maxf(_throw - delta, 0.0)
+	if _hop_left > 0.0:  # in over the edge of the heap, or out of it
+		_hop_left -= delta
+		var k := clampf(1.0 - _hop_left / HOP, 0.0, 1.0)
+		me.velocity = Vector3.ZERO
+		me.global_position = _hop_from.lerp(_hop_to, k) + Vector3.UP * 4.0 * 0.55 * k * (1.0 - k)
+		if _hop_left <= 0.0:
+			me.global_position = _hop_to
+			me._model.visible = inside == null  # (the hay closes over you)
+			if inside == null and is_instance_valid(_hop_heap):
+				me.remove_collision_exception_with(_hop_heap)
+		return
 	if inside:
 		if not is_instance_valid(inside) or not s.crouched:
 			come_out()
@@ -79,13 +96,13 @@ func slow(delta: float) -> void:
 	_listen(delta)
 	if ringer:
 		_ringing()
-	if disguise != "" and (me.swimming or s.wrong in ["hands", "body"] and s.seen_best > 0.3):
+	if disguise != "" and (not uniform or me.swimming or s.wrong in ["hands", "body"] and s.seen_best > 0.3):
 		drop_disguise()
 
 
 func _clear(n: Node3D) -> bool:
 	var from := me.global_position + Vector3.UP * (0.9 if s.crouched else 1.5)
-	return me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, n.global_position + Vector3.UP * 1.2, 1)).is_empty()
+	return s.Reach.clear(me, from, n.global_position + Vector3.UP * 1.2)
 
 
 ## How much of what they could see they take for you.
@@ -128,12 +145,34 @@ func hideout(reach := 2.1) -> Node3D:
 func go_in(h: Node3D) -> void:
 	s.crouched = true
 	inside = h
-	me._model.visible = false
 	me.add_collision_exception_with(h)  # (the ground still holds you)
+	_hop(h, Vector3(h.global_position.x, h.global_position.y + 0.15, h.global_position.z))
 	Sfx.play(h, "step_grass", 4.0, 0.8)
 	for n: Variant in s.minds:  # (whoever watches you climb in knows where you are)
 		if is_instance_valid(n) and s.minds[n].sees > 0.25:
 			s.minds[n].saw_in = h
+
+
+const HOP := 0.45
+var _hop_left := 0.0
+var _hop_from := Vector3.ZERO
+var _hop_to := Vector3.ZERO
+var _hop_heap: Node3D
+
+
+func _hop(h: Node3D, to: Vector3) -> void:
+	_hop_heap = h
+	_hop_from = me.global_position
+	_hop_to = to
+	_hop_left = HOP
+	if DisplayServer.get_name() == "headless":
+		_hop_left = 0.0
+		me.global_position = to
+		me._model.visible = inside == null
+		if inside == null:
+			me.remove_collision_exception_with(h)
+	elif me._rig:
+		me._rig.once("jump_running", HOP)
 
 
 func come_out() -> void:
@@ -141,7 +180,6 @@ func come_out() -> void:
 	inside = null
 	me._model.visible = true
 	if is_instance_valid(h):
-		me.remove_collision_exception_with(h)
 		var side: Vector3 = -me._model.global_basis.z
 		for k in 8:
 			var p: Vector3 = h.global_position + side.rotated(Vector3.UP, k * PI / 4.0) * 1.75
@@ -151,9 +189,9 @@ func come_out() -> void:
 			q.transform.origin = p + Vector3.UP * 1.0
 			q.collision_mask = 1
 			if me.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-				me.global_position = p + Vector3.UP * 0.25
+				_hop(h, p + Vector3.UP * 0.25)
 				return
-		me.global_position = h.global_position + Vector3.UP * 1.7
+		_hop(h, h.global_position + Vector3.UP * 1.7)
 
 
 ## How well the ground covers you while you crouch: long grass and bushes well, short grass hardly.
@@ -204,30 +242,34 @@ func aim() -> Vector3:
 func stone(at := Vector3.INF) -> void:
 	if _throw > 0.0:
 		return
+	if pebbles <= 0 and not gather():
+		me.get_node("/root/SaveGame").say(me.tr("No stone to throw here. There are some on any bare ground."))
+		_throw = 0.5
+		return
 	_throw = 1.0
+	pebbles -= 1
 	if not at.is_finite():
 		at = aim()
 	if me._rig and inside == null:
 		me._rig.upper("overhandthrow", 0.6)
 	var from: Vector3 = me.global_position + Vector3.UP * 1.5
-	var bit := MeshInstance3D.new()
-	bit.mesh = SphereMesh.new()
-	bit.mesh.radius = 0.045
-	bit.mesh.height = 0.08
-	bit.mesh.radial_segments = 8
-	bit.mesh.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#6d675e")
-	bit.material_override = mat
+	var bit: Node3D = load("res://src/view/player/thrown.gd").new()  # (it flies for real, and is heard where it really comes down)
 	me.get_parent().add_child(bit)
-	bit.global_position = from
-	var secs := 0.35 + from.distance_to(at) / 30.0
-	var t := me.create_tween()
-	t.tween_method(func(u: float) -> void: bit.global_position = from.lerp(at, u) + Vector3.UP * sin(PI * u) * from.distance_to(at) * 0.14, 0.0, 1.0, secs)
-	t.tween_callback(func() -> void:
-		Sfx.play(at, "step_stone", 9.0, 1.4)
-		lure(at, 13.0, 2)
-		bit.queue_free())
+	bit.landed = func(there: Vector3) -> void:
+		bit.landed = Callable()
+		Sfx.play(there, "step_stone", 9.0, 1.4)
+		lure(there, 13.0, 2)
+	bit.fly(me, "stone", {"kind": "stone", "look": "stone", "damage": 1, "speed": 15.0}, from, at)
+
+
+## A handful of stones off the ground at your feet (they are part of it). Boards and water have none.
+func gather() -> bool:
+	if inside != null or me.swimming or me._boat != null or s._ground in ["wood", "water"]:
+		return false
+	pebbles = PEBBLES
+	if me._rig:
+		me._rig.gesture("pick_up")
+	return true
 
 
 func whistle() -> void:
@@ -301,7 +343,7 @@ func below() -> Node3D:
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
 		var to: Vector3 = n.global_position - me.global_position
 		var flat := Vector2(to.x, to.z).length()
-		if to.y > -1.7 or to.y < -11.0 or flat > near or n.knocked_out or not n.is_physics_processing() or n.aboard or n.id in me.crew or float(s.minds.get(n, {}).get("a", 0.0)) > 0.95:
+		if to.y > -1.7 or to.y < -11.0 or flat > near or n.out_of_it() or not n.is_physics_processing() or n.aboard or n.id in me.crew or float(s.minds.get(n, {}).get("a", 0.0)) > 0.95:
 			continue
 		if not _clear(n) and me.is_on_floor() and flat > 3.0:
 			continue
@@ -324,9 +366,22 @@ func drop_on(n: Node3D) -> void:
 # ---------------------------------------------------------------- a stolen uniform
 
 func take_uniform(n: Node3D) -> void:
-	uniform = true
+	var gen: Node = s._gen()
+	if n.has_meta("stripped") or gen and gen.get("arms") != null and not gen.Arms.uniform(gen, n):
+		me.get_node("/root/SaveGame").say(me.tr("There is nothing left of it to wear."))
+		return
+	me.bag[UNIFORM] = int(me.bag.get(UNIFORM, 0)) + 1
 	n.set_meta("stripped", true)
+	if n._rig:
+		n._rig.dress(n.own_look())
 	wear_uniform()
+
+
+## Without the coat and what goes over it.
+static func stripped(look: Dictionary) -> Dictionary:
+	look = look.duplicate(true)
+	look.wear = look.get("wear", []).filter(func(w: Dictionary) -> bool: return not str(w.get("piece", "")) in OUTER)
+	return look
 
 
 func wear_uniform() -> void:

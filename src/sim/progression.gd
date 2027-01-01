@@ -47,7 +47,7 @@ static func level_of_power(power: float) -> int:
 	return int(rows[rows.size() - 1][1])
 
 
-## What beating somebody of `theirs` level is worth to one of `yours`: times the knockout experience.
+## What beating somebody of `theirs` level is worth to one of `yours`: times the "defeat" experience.
 static func worth(theirs: int, yours: int) -> float:
 	return theirs * clampf(float(theirs) / maxf(yours, 1.0), 0.2, 2.0)
 

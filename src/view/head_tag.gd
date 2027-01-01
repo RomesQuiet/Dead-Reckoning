@@ -58,10 +58,10 @@ func show_for(seconds: float) -> void:
 func _process(delta: float) -> void:
 	_left -= delta / maxf(Engine.time_scale, 1.0)
 	var who := get_parent()
-	if who.action == "attack_player" and not who.knocked_out:
+	if who.action == "attack_player" and not who.out_of_it():
 		_left = maxf(_left, 3.0)
 	visible = _left > 0.0 and not who.dead
 	if not visible:
 		set_process(false)
 		return
-	say("", float(who.health.current) / float(who.health.maximum) if not who.knocked_out else 0.0, who.level())
+	say("", float(who.health.current) / float(who.health.maximum), who.level())

@@ -43,17 +43,11 @@ func _build() -> void:
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)
 	_main.add_child(_night())
-	var v := VBoxContainer.new()  # no box: the name under a carved cartouche, the choices below it, over the evening sea
+	var v := VBoxContainer.new()  # no box: the name, the choices below it, over the evening sea
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 12)
 	_main.add_child(v)
-	var crest := TextureRect.new()
-	crest.texture = MenuUI.Ui.Gilt.tex("crest")
-	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	crest.custom_minimum_size = Vector2(0, 170)
-	v.add_child(crest)
 	var name_label := Label.new()  # the title: a name, never translated
 	name_label.text = "Dead Reckoning"
 	name_label.uppercase = true
@@ -67,7 +61,7 @@ func _build() -> void:
 	sub.add_theme_font_size_override("font_size", 25)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
-	MenuUI.flourish(v, 620.0)
+	MenuUI.flourish(v, 380.0)
 	MenuUI.Ui.tag(_main)
 	if SaveGame.latest_slot() != "":
 		MenuUI.plate(v, tr("Continue"), continue_game).grab_focus.call_deferred()

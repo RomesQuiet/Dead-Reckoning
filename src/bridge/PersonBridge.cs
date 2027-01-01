@@ -340,6 +340,13 @@ public partial class PersonBridge : Node3D
         if (right) { _handR = n; _holdR = b; } else { _handL = n; _holdL = b; }
         return n;
     }
+    /// <summary>A place on the body where something hangs (a belt, the back): a node that goes with `bone`, at `at` (body space standing at rest: x = their left, z = ahead).</summary>
+    public Node3D Socket(string bone, string name, Vector3 at, Basis turn)
+    {
+        var old = _skel.GetNodeOrNull<BoneAttachment3D>(name); if (old != null) return old.GetChild<Node3D>(0);
+        var j = _worn?.Joints ?? Joints(_data.Sexes[_female ? 1 : 0].Joints); int i = Array.IndexOf(_names, bone); if (i < 0) return null;
+        var b = new BoneAttachment3D { Name = name }; _skel.AddChild(b); b.BoneName = bone; var n = new Node3D { Name = "On", Transform = new Transform3D(turn, at - j[i]) }; b.AddChild(n); return n;
+    }
     Transform3D Grip(bool right)
     {
         string s = right ? "_r" : "_l"; var j = _worn?.Joints ?? Joints(_data.Sexes[_female ? 1 : 0].Joints); Vector3 A(string b) => j[Array.IndexOf(_names, b + s)];

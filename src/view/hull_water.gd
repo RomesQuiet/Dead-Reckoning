@@ -27,7 +27,7 @@ static func tick(tree: SceneTree, mat: ShaderMaterial, eye: Vector3) -> void:
 				var more := s.get_node_or_null("Hull%d/Model" % k)
 				if more == null:
 					break
-				if more.has_meta("kind"):
+				if more.has_meta("kind") and not more.get_parent().is_in_group("hull"):
 					_near.append([s, more])
 		_near.sort_custom(func(a: Array, b: Array) -> bool: return a[1].global_position.distance_squared_to(eye) < b[1].global_position.distance_squared_to(eye))
 		_near = _near.slice(0, MOST)

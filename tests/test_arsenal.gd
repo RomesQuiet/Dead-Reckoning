@@ -67,7 +67,7 @@ func run() -> void:
 	# thrown: a knife and a grenade
 	for id: String in ["throwing_knife", "grenade"]:
 		foe = _foe(player.global_position + Vector3(0, 0, -7))
-		foe._get_up(foe.global_position)
+		revive(foe, foe.global_position)
 		foe.set_physics_process(false)
 		foe.health.heal_full()
 		player.select_weapon(id)
@@ -89,7 +89,7 @@ func run() -> void:
 	check(Arsenal.make_for(5, "k1").length() + Arsenal.make_for(5, "k2").length() + Arsenal.make_for(5, "k3").length() > 0, "and better steel")
 	# ...and use them: each one begins with a warning, and does what it says
 	foe = _foe(player.global_position + Vector3(0, 0, -2.0))
-	foe._get_up(foe.global_position)
+	revive(foe, foe.global_position)
 	foe.set_physics_process(false)
 	foe.global_position = player.global_position + Vector3(0, 0.05, -2.0)
 	foe.weapon = "sabre"
@@ -129,8 +129,16 @@ func run() -> void:
 	foe.health.current = int(foe.health.maximum * 0.3)
 	foe._cooldown_left = 0.0
 	var low: int = foe.health.current
+	foe._parries_used = 1
+	foe._guard_used = 20.0
 	fi._technique(player, 2.0, Vector3.FORWARD)
-	check(foe.health.current > low, "second wind: up to %d again" % foe.health.current)
+	check(foe.health.current == low and foe._parries_used == 0 and foe._guard_used == 0.0, "second wind: a breath, parries and guard back, but no wound closes in a fight (law 11)")
+	foe.power = 200.0  # a master: "extreme power"
+	fi._winded = false
+	fi.move_wait = 0.0
+	foe._cooldown_left = 0.0
+	fi._technique(player, 2.0, Vector3.FORWARD)
+	check(foe.health.current > low, "a master's second wind: up to %d again" % foe.health.current)
 	fi.move_wait = 0.0
 	foe.health.current = low
 	fi._technique(player, 2.0, Vector3.FORWARD)

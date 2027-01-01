@@ -34,22 +34,30 @@ func run() -> void:
 	check(saves.save_new() == "Saved" and saves.list_saves().size() == before + 1, "Save makes a new save of its own")
 	check(saves.latest_slot() == saves.list_saves()[0].path, "the newest save is the one just made")
 
-	# --- S2 coins: knock someone out = take half their purse; quests pay; coins survive save/load.
+	# --- S2 coins: what somebody has stays on them till you search them; quests pay; coins survive save/load.
 	player.coins = 0
 	brawler.coins = 30.0
 	brawler.global_position = Vector3(0, 0, -2)  # you can only take coins from someone beside you
 	brawler.take_hit(9999, player.global_position, 0.0, "player")
-	check(player.coins == 15 and is_equal_approx(brawler.coins, 15.0), "knocking out the Brawler takes half his 30 coins (%d)" % player.coins)
+	check(brawler.dead and player.coins == 0 and is_equal_approx(brawler.coins, 30.0), "nothing jumps into your purse")
+	load("res://src/view/downed.gd").search(player, brawler)
+	check(player.coins == 30 and brawler.coins == 0.0, "searched by hand: his 30 coins (%d)" % player.coins)
+	player.coins = 15
+	var Books: GDScript = load("res://src/sim/books.gd")
+	var region: Dictionary = root.get_node("Errands")._region(mira)
+	mira.coins = 1200.0
+	var island_had: float = Books.purse(region)
 	mira.memory.remember("promised_help", "player", 10)
 	quests.check_now()
 	mira.memory.remember("defeated_brawler", "player", 20)
 	quests.check_now()
-	check(player.coins == 2015, "finishing Mira's quest pays 2000 coins (%d)" % player.coins)
+	var pay: int = player.coins - 15
+	check(pay >= 1200 and pay == mini(2000, 1200 + int(island_had * Books.SHARE)) and mira.coins == 0.0 and absf(island_had - Books.purse(region) - (pay - 1200)) < 1.0, "finishing Mira's quest pays what she and her island really have of her 2000 (%d)" % pay)
 	saves.save_game()
 	player.coins = 0
 	saves.load_game()
-	check(player.coins == 2015, "coins survive save/load")
-	brawler._get_up(Vector3(0, 0, -60))
+	check(player.coins == 15 + pay, "coins survive save/load")
+	revive(brawler, Vector3(0, 0, -60))
 	brawler.set_physics_process(false)  # getting up turns his physics back on: keep him frozen for these checks
 
 	# --- S3 they talk first: a passing line, and walking over to start a conversation.
@@ -133,8 +141,8 @@ func run() -> void:
 		rook.take_hit(15, player.global_position, 0.0, "player")
 	check(not rook.sparring and not rook.knocked_out and rook.health.current == rook.health.maximum, "the spar ends at 30% health: no knockout, healed")
 	check(not rook.memory.has("hit_me") and rook.memory.opinion_of("player") > opinion_before, "no grudge, and he respects you more")
-	rook.start_spar()
 	player.health.heal_full()
+	rook.start_spar()
 	for i in 30:
 		if not rook.sparring:
 			break

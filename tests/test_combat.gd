@@ -54,14 +54,14 @@ func run() -> void:
 			break
 	check(player.health.current < player.health.maximum, "enemy chases and hits the player (%d hp)" % player.health.current)
 
-	# Enemy dies at 0 and respawns at full health.
+	# Enemy dies at 0, and stays dead (law 11).
 	brawler.take_hit(9999, player.global_position, 0.0)
 	await wait(2)
-	check(brawler.knocked_out and not brawler.is_in_group("enemy"), "enemy is knocked out at 0 health")
-	await wait(270)  # respawn_time 4 s
-	check(not brawler.knocked_out and brawler.health.current == brawler.health.maximum, "enemy gets back up at full health")
+	check(brawler.dead and not brawler.is_in_group("enemy"), "enemy is dead at 0 health")
+	await wait(270)
+	check(brawler.dead and brawler.health.current == 0, "and does not get up")
 
-	# Death: "You died", then the newest save loads; with no save yet, back to the start, healed.
+	# Death: "You died", then YOU choose a save; with none yet, a new world begins (the dead don't come back).
 	brawler.set_physics_process(false)
 	player.global_position = Vector3(5, 0, 5)
 	player.take_hit(9999, Vector3.ZERO, 0.0)
@@ -70,8 +70,13 @@ func run() -> void:
 	await wait(170)
 	var sg: Node = root.get_node("SaveGame")
 	check(sg._chooser != null and sg.list_saves().is_empty(), "you died: no saves, so the screen offers to start again (nothing is chosen for you)")
+	var anew := [false]
+	sg.started_anew.connect(func() -> void: anew[0] = true)
+	var was: int = root.get_node("World").world_seed
 	sg.after_death("", true)
-	check(not sg.dying and not root.get_tree().paused and player.global_position.length() < 0.5 and player.health.current == player.health.maximum, "start again: you are at the start, healed")
+	check(not sg.dying and not root.get_tree().paused and anew[0] and root.get_node("World").world_seed != was, "start again: a new world, not the old one over again")
+	root.get_node("World").world_seed = was
+	player._respawn()
 	player.global_position = Vector3(3, 0, 3)
 	await wait(5)
 	sg.save_game()

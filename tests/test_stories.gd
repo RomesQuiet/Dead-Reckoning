@@ -59,7 +59,7 @@ func play(s: Dictionary) -> bool:
 			var guards: Array = S._guards.get(s.key, [])
 			guarded += 1 if not guards.is_empty() else 0
 			for n: Node3D in guards:
-				n._knock_out()
+				n.give_up(player)
 			to_place(float(sc.x) + 2.0, float(sc.z))
 			if who:
 				who.global_position = player.global_position + Vector3(0, 0, 2)
@@ -93,6 +93,10 @@ func play(s: Dictionary) -> bool:
 			for pl: Dictionary in sc.places:
 				to_place(float(pl.x) + 60.0, float(pl.z))
 				S.tick()
+				world.clock.minutes += 400.0 if world.clock.hour() < 21.0 and world.clock.hour() > 5.0 else 0.0
+				for w: Dictionary in S._way.values():  # (whoever sets out for it has the time to get there)
+					w.due = 0.0
+				S.tick()
 				to_place(float(pl.x) + 4.0, float(pl.z))
 				S.tick()
 			S.tick()
@@ -119,7 +123,7 @@ func play(s: Dictionary) -> bool:
 		"fight":
 			to_place(who.global_position.x + 3.0, who.global_position.z)
 			S.tick()
-			who._knock_out()
+			who.give_up(player)
 			world.clock.minutes += 2.0
 			S.tick()
 			S.tick()
@@ -138,7 +142,7 @@ func play(s: Dictionary) -> bool:
 			if not S._party.has(s.key):
 				return false
 			for n: Node in gen.get_node("OrderShips/Raids").parties[S._party[s.key]].bodies:
-				n._knock_out()
+				n.give_up(player)
 			S.tick()
 			S.tick()
 			pick(0)
@@ -161,6 +165,11 @@ func play(s: Dictionary) -> bool:
 			if mine.is_empty():
 				return false
 			mine[0].call.call()
+			if not who.following:
+				return false
+			who.join_crew()  # (you go aboard, they after you)
+			S.tick()
+			errands.crew_ashore(player)
 			var at: Array = gen.world.islands[gen.island_index(s.v[sc.to])].towns[0].pos
 			to_place(at[0], at[1])
 			S.tick()
@@ -174,6 +183,8 @@ func play(s: Dictionary) -> bool:
 			S.tick()
 			pick(rng.randi())
 	await wait(1)
+	for w: Dictionary in S._way.values():
+		w.due = 0.0
 	return s.over or not player.stories.has(s.key) or [s.scene.id, int(s.n)] != before
 
 
@@ -264,13 +275,16 @@ func run() -> void:
 			if steps == 2 and made == 1:  # it reads as a story: journal, HUD; a ship you hail knows of it only if it is theirs
 				var pause: Node = root.get_node("Pause")
 				pause.open()
-				pause._page("journal")
+				load("res://src/view/menu/pages/quests.gd").picked = "story:" + str(s.key)  # (the page tells the one you pick)
+				pause._page("quests")
 				var words: String = "\n".join(pause._root.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
-				check(words.contains(str(s.log[0]).left(40)) and words.contains(tr("Who it could be:")), "the journal tells it, with everybody it could be")
+				check(words.contains(str(s.log[0]).left(40)) and words.contains(tr("Who it could be")) and S.suspects(s).all(func(w: Array) -> bool: return words.contains(str(w[0]))), "the journal tells it, with everybody it could be")
 				if loud:
 					print(words)
 				pause.close()
-				check(S.tracker().title == s.title and S.tracker().text.contains("Part"), "it stands above the small jobs: \"%s\"" % S.tracker().text.replace("\n", " / "))
+				check(S.tracker().title == s.title and S.tracker().text.contains("Part"), "the tracker tells one story: \"%s\"" % S.tracker().text.replace("\n", " / "))
+				var q: Dictionary = errands.log.entry("story:" + key)
+				check(q.kind == "story" and q.title == s.title and q.can_drop and q.text.contains(str(s.log[0]).left(30)), "and it is one entry of the quest log")
 				var real: Dictionary = s.scene
 				s.scene = {"do": "sea", "say": "x", "id": "parley", "who": ""}
 				var ship := Ship.new()
@@ -316,8 +330,8 @@ func run() -> void:
 			to_place(0.0, 0.0)
 			S._move_on()
 		for n: Node in get_nodes_in_group("npc"):
-			if n.knocked_out and not n.dead:
-				n._get_up(n.global_position)
+			if n.out_of_it() and not n.dead:
+				revive(n, n.global_position)
 	print("did: ", used, "  watched places: ", guarded)
 	print("ends: ", ends, "  steps: ", lens)
 	check(guarded > 0 and used.get("free", 0) + used.get("loot", 0) + used.get("burn", 0) >= guarded, "guarded places are guarded (%d)" % guarded)

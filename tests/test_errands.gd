@@ -201,8 +201,8 @@ func run() -> void:
 	check(errands.prompt(player) == tr("Sleep until morning"), "the prompt names what E does at your bed")
 	check(errands.interact(player) and world.clock.hour() == 7.0 and world.clock.day() == 3 and player.health.current == player.health.maximum, "your bed sleeps you to morning and heals you")
 	player.bag = {"fish": 2}
-	errands._move(player.bag, player.stash, "fish")
-	check(player.stash.get("fish") == 1 and player.bag.get("fish") == 1, "your chest keeps your things")
+	errands._move(player.bag, errands.Chests.of(player, player.home), "fish")
+	check(player.stash[player.home].get("fish") == 1 and player.bag.get("fish") == 1, "your chest keeps your things")
 	var other_bed: Node3D = null
 	for n: Node in get_nodes_in_group("interactable"):
 		if n.get_meta("kind") == "bed" and n.get_meta("house") != player.home:
@@ -221,7 +221,7 @@ func run() -> void:
 	player.bag = {}
 	player.home = ""
 	player.load_state(saved)
-	check(player.bag.get("fish") == 1 and player.stash.get("fish") == 1 and player.home == sign.get_meta("house"), "bag, chest and home survive a save + load")
+	check(player.bag.get("fish") == 1 and player.stash[player.home].get("fish") == 1 and player.home == sign.get_meta("house"), "bag, chest and home survive a save + load")
 	await run_limits(gen, errands, world, worker, sign)
 	run_traits(errands, folk)
 

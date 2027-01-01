@@ -104,8 +104,9 @@ func run() -> void:
 	llm.status = "off"
 
 	# 5. Pause menu: Esc pauses and frees the mouse; not while talking.
-	pause.open()
-	check(paused and pause.is_open(), "pause menu pauses the world")
+	_press(pause, "pause")
+	check(paused and pause.is_open() and pause._screen == "settings" and pause._root.find_child("Resume", true, false) != null, "Esc opens the settings menu and pauses the world")
+	pause._group = "interface"
 	pause._page("settings")
 	check(pause._root.find_child("language", true, false) != null, "settings are reachable from the pause menu (Interface)")
 	check(pause._root.find_child("volume", true, false) == null, "...and split in categories (Audio is another page)")
@@ -114,27 +115,34 @@ func run() -> void:
 	check(pause._root.find_child("view_distance", true, false) != null and pause._root.find_child("fps_limit", true, false) != null, "Graphics page: view distance, frame rate limit...")
 	check(pause._root.find_child("crowds", true, false) != null and pause._root.find_child("simulation_depth", true, false) == null, "people in the streets is one of the graphics rows, simulation depth is gone")
 	check(settings.WATER[0] == "off" and settings.SHADOWS.keys()[-1] == "ultra", "choices stand from least to most")
-	# The game menu is a book of pages; Settings is its own screen (not a page of it).
-	check(pause._root.find_child("Tab_system", true, false) == null, "Settings is its own screen, not a page of the game menu")
-	var esc_s := InputEventAction.new()
-	esc_s.action = "pause"
-	esc_s.pressed = true
-	pause._unhandled_input(esc_s)
-	check(pause.is_open() and pause._root.find_child("Tab_system", true, false) != null, "Esc in Settings goes back to the game menu (System page)")
-	for id: String in ["journal", "bag", "combat", "character", "reputation", "system"]:
+	# Tab opens the game menu; the settings are not a page of it.
+	check(pause._root.find_child("Tab_quests", true, false) == null, "the settings menu has no game pages")
+	_press(pause, "pause")
+	check(not pause.is_open() and not paused, "Esc again closes it")
+	_press(pause, "game_menu")
+	check(pause.is_open() and paused and pause._screen == "" and pause._tab == "map" and get_first_node_in_group("map_screen").visible, "Tab opens the game menu, on the map the first time")
+	for id: String in ["map", "quests", "bag", "character", "crew", "prices", "fame"]:
 		pause._page(id)
 		var tab: Button = pause._root.find_child("Tab_" + id, true, false)
 		check(tab != null and tab.theme_type_variation == "TabActive", "game menu page %s opens with its tab lit" % id)
-	var step := InputEventAction.new()
-	step.action = "tab_next"
-	step.pressed = true
+	check(not get_first_node_in_group("map_screen").visible, "the map goes when another page comes")
+	check(pause._root.find_child("Tab_combat", true, false) == null and pause._root.find_child("Tab_system", true, false) == null, "no combat page, no system page")
 	pause._page("bag")
-	pause._unhandled_input(step)
-	check(pause._tab == "prices", "E turns to the next page (Bag -> Prices)")
-	step.action = "tab_prev"
-	pause._page("journal")
-	pause._unhandled_input(step)
-	check(pause._tab == "system", "Q turns back, and the book wraps round (Journal -> System)")
+	_press(pause, "tab_next")
+	check(pause._tab == "character", "E turns to the next page (Bag -> Character)")
+	for part: Array in [["choice_1", "Part_loadout"], ["choice_2", "Part_skills"], ["choice_3", "Part_you"]]:
+		_press(pause, part[0])
+		check(pause._root.find_child(part[1], true, false).theme_type_variation == "TabActive", "%s: %s" % part)
+	pause._page("map")
+	_press(pause, "tab_prev")
+	check(pause._tab == "fame", "Q turns back, and it goes round (Map -> Fame)")
+	_press(pause, "game_menu")
+	check(not pause.is_open(), "Tab closes it")
+	_press(pause, "map")
+	check(pause.is_open() and pause._tab == "map", "M opens it on the map")
+	pause.close()
+	_press(pause, "inventory")
+	check(pause.is_open() and pause._tab == "bag", "I opens it on the bag")
 	var food_id := ""
 	for id: String in root.get_node("Errands").items.items:
 		if root.get_node("Errands").items.items[id].get("kind") == "food":
@@ -150,11 +158,9 @@ func run() -> void:
 	pause.close()
 	check(not paused and not pause.is_open(), "resume unpauses")
 	box.open(mira)
-	var esc := InputEventAction.new()
-	esc.action = "pause"
-	esc.pressed = true
-	pause._unhandled_input(esc)
-	check(not pause.is_open(), "Esc during a conversation doesn't open the pause menu")
+	_press(pause, "pause")
+	_press(pause, "game_menu")
+	check(not pause.is_open(), "Esc or Tab during a conversation doesn't open the pause menu")
 	box.close()
 
 	# 6. Main menu builds, and New game resets the world.
@@ -188,3 +194,10 @@ func run() -> void:
 	var hud: Node = get_first_node_in_group("hud")
 	await process_frame
 	check(hud.frame.hp_value == 40 and not hud.frame.breath_visible, "HUD health bar shows 40 (breath bar hidden on land)")
+
+
+func _press(to: Node, action: String) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	to._unhandled_input(e)

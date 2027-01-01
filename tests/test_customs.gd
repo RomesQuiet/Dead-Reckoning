@@ -51,7 +51,11 @@ func run() -> void:
 	check(Customs.days_to(here, day) == 0 and Customs.days_to(here, day + int(here.feast.every)) == 0 and Customs.days_to(here, day + 1) > 0, "%s comes every %d days" % [here.feast.name, here.feast.every])
 	world.clock.minutes = day * 1440.0 + 17.0 * 60.0
 	var feast: Node = gen.get_node("Feast")
-	feast.look(player.global_position)
+	for k in 600:  # (the square's ground has to be there first)
+		feast.look(player.global_position)
+		if feast._up != null:
+			break
+		await wait(1)
 	check(Customs.feasting(here, world.clock.minutes) and feast._up != null and feast._up.get_child_count() >= feast.POLES, "poles and pennants on the square")
 	var called := 0
 	var asked := 0
@@ -77,7 +81,13 @@ func run() -> void:
 	feast.look(player.global_position)
 	check(feast._up == null, "taken down the day after")
 	# words: they greet their way, you learn it, and it pleases them once a day
-	var folk: Array = get_nodes_in_group("npc").filter(func(x: Node3D) -> bool: return x.is_physics_processing() and not Talk.ways(x).is_empty() and x.can_talk())
+	var folk: Array = []
+	for k in 600:  # (people wake one a frame, once their ground is there)
+		folk = get_nodes_in_group("npc").filter(func(x: Node3D) -> bool: return x.is_physics_processing() and not Talk.ways(x).is_empty() and x.can_talk())
+		if not folk.is_empty():
+			break
+		await wait(1)
+	check(not folk.is_empty(), "there is somebody to talk to")
 	var who: Node3D = folk[0]
 	var w: Dictionary = Talk.ways(who)
 	var said := {}

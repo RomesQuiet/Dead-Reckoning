@@ -36,10 +36,12 @@ func run() -> void:
 	check(ms < 12000, "the whole square is filled %.1f s after the jump (%d cells)" % [ms / 1000.0, int(sim.bridge.Size()) ** 2])
 	var land := shore - dir * 25.0
 	var sea := shore + dir * 25.0
-	var img: Image = sim.bridge.DepthPicture()
-	if img == null:  # (nothing changed since the last picture: force one by asking again after a step)
-		await wait(2)
-		img = sim.bridge.DepthPicture()
+	var img: Image = null  # (the newest picture there is, as the game itself takes it: the first one lying ready can still be of the place before the jump)
+	for k in 90:
+		var pic: Image = sim.bridge.DepthPicture()
+		if pic:
+			img = pic
+		await wait(1)
 	if img:
 		var n: int = sim.bridge.Size()
 		var cell: float = sim.bridge.Cell()

@@ -76,6 +76,9 @@ func tick(delta: float) -> bool:
 
 ## Jump beside a mast: up you go. True while you're on one. `deck` = the mast of your own ship (you can't leap off
 ## her from the helm side of things: you come down to the deck).
+var _mast_in := 1.0
+
+
 func mast(delta: float, own: bool) -> bool:
 	if not up_mast:
 		if not Input.is_action_just_pressed("jump") or _cooldown > 0.0 or p.stamina <= 5.0:
@@ -96,6 +99,7 @@ func mast(delta: float, own: bool) -> bool:
 					_mast_foot = m[0]
 					_mast_top = m[1]
 					_mast_height = 0.3
+					_mast_in = 0.0
 					return true
 		return false
 	if not is_instance_valid(_mast_model):
@@ -114,15 +118,16 @@ func mast(delta: float, own: bool) -> bool:
 	_mast_height = clampf(_mast_height + climb * SPEED * delta, 0.0, _mast_top)
 	p.spend_stamina((MOVE_COST if absf(climb) > 0.2 else 0.0) * delta)  # (the rigging lets you rest)
 	var foot := _mast_foot + Vector3(0, _mast_height, 0.4)
-	p.global_position = _mast_model.global_transform * foot
+	_mast_in = move_toward(_mast_in, 1.0, delta / 0.35)
+	p.global_position = p.global_position.lerp(_mast_model.global_transform * foot, _mast_in * _mast_in)  # (a step and a pull, then you are on it)
 	p.velocity = Vector3.ZERO
 	var toward: Vector3 = -_mast_model.global_basis.z
 	_out = -Vector3(toward.x, 0.0, toward.z).normalized()
 	p._face(-_out, 1.0)
 	_animate(delta, absf(climb) > 0.2)
 	if (_mast_height <= 0.0 and climb < 0.0) or p.stamina <= 0.0:
-		p.global_position = _mast_model.global_transform * (_mast_foot + Vector3(0, 0.05, 1.0))
 		stop(0.5)
+		p.velocity = _out * 1.5  # (off it, and a step back)
 	return true
 
 
@@ -307,6 +312,8 @@ func _climb(delta: float) -> void:
 			_hold(corner)
 			return
 	var next := chest + right * move.x * step + up * move.y * step
+	if move.y > 0.2 and not _ray(chest, chest + up * 0.75).is_empty() and _try_top(next + _out * 1.1):  # something juts out above (a balcony, an eave): out round its edge and up
+		return
 	if move.y > 0.2 and _face_at(next + up * 0.9 + _n * 0.2, -_n, 1.5).is_empty():
 		if _try_top(next):
 			return

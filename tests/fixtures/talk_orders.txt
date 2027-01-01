@@ -1,0 +1,52 @@
+bring Kai Hook here|fetch
+fetch Kai Hook|fetch
+go get Anna Reed for me|fetch
+can you call Tom over here|fetch
+ask Anna to come to me|fetch
+go and find Tom Barker and bring him here|fetch
+could you get the trader for me|fetch
+tell Kai Hook to meet me at the dock|fetch
+take this parcel to Kai Hook|carry
+bring this letter to Anna|carry
+give this to Tom Barker|carry
+deliver the package to Kai for me|carry
+could you carry this parcel to Anna Reed please|carry
+hand this to the trader|carry
+tell Anna I'm sorry|apologise
+tell Kai Hook that his boat is on fire|tell
+go tell Tom the marines are coming|tell
+please tell Anna and Kai that dinner is ready|tell
+let Anna know that I'll be late|tell
+wait here|wait
+stay here till I come back|wait
+wait for me|wait
+don't move, stay put|wait
+wait by the door|wait
+stop right there|wait
+go home|go
+go to the notice board|go
+go wait at the dock|go
+meet me at the dock|go
+walk to the shipyard and wait there|go
+come with me|follow
+follow me please|follow
+keep Tom busy for me|distract
+beat up Kai Hook|attack
+go scare Tom Barker|threaten
+steal something from Anna|steal
+follow Kai Hook and tell me where he goes|trail
+keep an eye on Tom|trail
+dance|show
+kneel before me|show
+tell everybody I'm a hero|praise
+put in a good word for me with Anna|praise
+make peace with Tom|reconcile
+stop talking to Anna|shun
+give me your money|give
+where is Kai Hook|
+tell me about Kai|
+bring me some food|
+get out of here|go
+I waited for hours|
+she told me a story|
+do you stay here often|

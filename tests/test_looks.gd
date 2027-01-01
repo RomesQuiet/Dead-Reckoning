@@ -66,7 +66,7 @@ func run() -> void:
 	# --- on you, through the game menu, and through a save
 	var pause := root.get_node("Pause")
 	pause.open()
-	pause._page("character")
+	pause._page("you")
 	_find(pause, "ChangeLooks").pressed.emit()
 	var s2: Control = _find(pause, "Screen")
 	check(s2 != null and s2.look.shape == player.appearance.shape, "the game menu opens it on you as you are")

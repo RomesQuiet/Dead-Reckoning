@@ -130,6 +130,8 @@ func run() -> void:
 	for k in 20:
 		f.hop_left = 0.0
 		f._seen_blow = false
+		one.breath = 100.0  # (nobody hops twenty times running: law 6, they tire too)
+		one.winded = false
 		player._heavy_left = 0.3
 		player._attack_recent_left = 0.5
 		f.pick()

@@ -1,7 +1,7 @@
 extends "res://src/view/merchant_ship.gd"
 ## A trading ship of the sea's traffic (src/sim/traffic.gd). It IS a merchant ship in every way that matters: you can
 ## shoot it, board it, rob it (the law of its home island hears), sink it; the only difference is that its route is the lane
-## (not a market shipment) and its small cargo is made up. Solid: your boat crashes into it.
+## (not a market shipment): her cargo is the island's she left (ambient_ships.gd cargo_of). Solid: your boat crashes into it.
 
 var track: Dictionary = {}
 var islands: Array = []

@@ -18,6 +18,7 @@ static var _lines: Dictionary = {}
 static func lines() -> Dictionary:
 	if _lines.is_empty():
 		_lines = Data.load_json("res://data/lines.json")
+		_lines.merge(Data.load_json("res://data/lines_ways.json"))  # (people and places asked about: asking.gd)
 	return _lines
 
 
@@ -132,18 +133,26 @@ static func news(npc: Node) -> String:
 # ---------------------------------------------------------------- Ask / say (menus in the talk box)
 
 static func ask_menu(box: Node, npc: Node) -> void:
-	box.menu("", [
+	var first: Array = []  # whom you are looking for comes first
+	var log: Node = _node(npc, "Errands").log
+	for id: String in log.seek.sought():
+		var n: Node3D = log.seek.body(id)
+		if n != null and n != npc and n.island == npc.island and not log.seek.exact(id) and first.size() < 3:
+			first.append({"text": _t("Where is %s?") % n.real_name, "call": _asked.bind(box, npc, "Where is %s?" % n.real_name)})
+			if first.size() == 1:
+				first.append({"text": _t("What does %s look like?") % n.real_name.get_slice(" ", 0), "call": _asked.bind(box, npc, "What does %s look like?" % n.real_name)})
+	box.menu("", first + [
+		{"text": "Where is...", "call": _wheres.bind(box, npc)},
+		{"text": "Who is that over there?", "call": _asked.bind(box, npc, "Who is that over there?")},
 		{"text": "What do you do?", "call": _job.bind(box, npc)},
 		{"text": "What's this place like?", "call": _town.bind(box, npc)},
 		{"text": "What are your ways here?", "call": _customs.bind(box, npc)},
 		{"text": "Heard any news?", "call": _news.bind(box, npc)},
-		{"text": "Where can I trade?", "call": _where.bind(box, npc, "trader")},
 		{"text": "Anything worth seeing round here?", "call": _sights.bind(box, npc)},
 		{"text": "What happened here lately?", "call": _happened.bind(box, npc)},
 		{"text": "Show me the way...", "call": _ways.bind(box, npc)},
 		{"text": "Heard any rumours?", "call": _act.bind(box, npc, "asks_rumour", "")},
 		{"text": "Teach me to fight.", "call": _act.bind(box, npc, "asks_lesson", "")},
-		{"text": "Where's the dock?", "call": _where.bind(box, npc, "dock")},
 		{"text": "What do they say about me?", "call": _about_me.bind(box, npc)},
 		{"text": "Never mind.", "call": box.close}], npc)
 
@@ -178,6 +187,19 @@ static func _ways(box: Node, npc: Node) -> void:
 		return {"text": w[0], "call": _act.bind(box, npc, "asks_way", w[1])})
 	choices.append({"text": "Never mind.", "call": box.close})
 	box.menu(_t("Where to?"), choices, npc)
+
+
+## Something asked in so many words: the same answer as when you type it (asking.gd).
+static func _asked(box: Node, npc: Node, text: String) -> void:
+	var r: Dictionary = load("res://src/view/asking.gd").answer(npc, text)
+	_answer(box, npc, str(r.get("line", line(npc, "act_shrug"))))
+
+
+static func _wheres(box: Node, npc: Node) -> void:
+	var choices: Array = [["The dock?", "the dock"], ["A trader?", "a trader"], ["The notice board?", "the notice board"], ["The shipyard?", "the shipyard"], ["A place to sleep?", "a place to sleep"], ["The Marines?", "the Marines"], ["The next town?", "the next town"]].map(func(w: Array) -> Dictionary:
+		return {"text": w[0], "call": _asked.bind(box, npc, "Where is %s?" % w[1])})
+	choices.append({"text": "Never mind.", "call": box.close})
+	box.menu(_t("Where is...? (You can type any name or place too.)"), choices, npc)
 
 
 static func _joke(box: Node, npc: Node) -> void:
@@ -282,24 +304,6 @@ static func _happened(box: Node, npc: Node) -> void:
 static func _news(box: Node, npc: Node) -> void:
 	var out := news(npc)
 	_answer(box, npc, out if out != "" else _t("Nothing worth the breath, today."))
-
-
-## Directions: people know their own island.
-static func _where(box: Node, npc: Node, what: String) -> void:
-	var gen := npc.get_tree().get_first_node_in_group("world_gen")
-	var best: Node3D = null
-	for n: Node3D in npc.get_tree().get_nodes_in_group("dock" if what == "dock" else "npc"):
-		if what == "trader" and (n.role != "trader" or n.dead or n.island != npc.island):
-			continue
-		if best == null or n.global_position.distance_to(npc.global_position) < best.global_position.distance_to(npc.global_position):
-			best = n
-	if best == npc:
-		_answer(box, npc, _t("You're looking at the trader. Ask me to trade."))
-	elif best == null or gen == null or best.global_position.distance_to(npc.global_position) > 3000.0:
-		_answer(box, npc, _t("Not round here, as far as I know."))
-	else:
-		var name := _t("The dock" if what == "dock" else "The trader")
-		_answer(box, npc, "%s? %s." % [name, _upper_first(gen.directions(npc.global_position, best.global_position))])
 
 
 static func _upper_first(s: String) -> String:

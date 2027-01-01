@@ -163,7 +163,8 @@ func _posters(island: String, list: Array, now: float, here: bool) -> void:
 			if not n.has("beaten"):
 				n.beaten = now
 			elif now - float(n.beaten) > 720.0:  # (the word has to get here)
-				_close(n, "done", now, "the Marines")
+				var by: String = gen.order.TakenBy(int(n.crew))  # (a real officer with a real unit, or nobody: then there is nobody to pay)
+				_close(n, "done" if by != "" else "gone", now, by)
 				if n.get("taker", "") == "player" and _me().asks.get(n.id, {}).get("state") == "open":
 					_E()._fail(n.id, "gone")
 	if not here:
@@ -189,7 +190,7 @@ func _put(n: Dictionary, island: String, now: float, minutes: float) -> Dictiona
 ## Tries to put up one of a kind; true if there was reason and money for it.
 func post(kind: String, island: String, folk: Array, now: float) -> bool:
 	var list := on(island)
-	if kind in ["mail", "parcel", "bully", "haul", "passage"] and list.any(func(n: Dictionary) -> bool: return n.kind == kind and n.state in ["open", "taken"]):
+	if kind in ["mail", "parcel", "bully", "haul", "passage"] and list.any(func(n: Dictionary) -> bool: return n.kind == kind and (n.state == "open" or n.state == "taken" and (kind != "parcel" or n.taker == "player"))):
 		return false
 	if kind == "lost" and (list.any(func(n: Dictionary) -> bool: return n.kind == kind) or _rng.randf() < 0.6):  # (people do hold on to their purses)
 		return false
@@ -197,20 +198,28 @@ func post(kind: String, island: String, folk: Array, now: float) -> bool:
 	var n: Dictionary = call("_" + kind, island, region, folk)
 	if n.is_empty():
 		return false
+	n.board = island
 	var payer: Node3D = person(n.by) if n.get("by", "") != "" else null
 	if payer:
 		if payer.coins < n.pay:
+			_unmade(n)
 			return false
 		payer.coins -= float(n.pay)
 	elif kind != "lost":
 		var laid := Books.take(region, float(n.pay))
 		if laid < int(n.pay) * 0.7:
 			Books.give(region, laid)
+			_unmade(n)
 			return false
 		n.pay = laid
 	n.id = "board:%s:%s%d" % [island, kind, int(now)]
 	_put(n, island, now, float(Notices.LASTS[kind]) * 60.0)
 	return true
+
+
+func _unmade(n: Dictionary) -> void:
+	if n.has("stuff"):
+		Books.store(_E()._region_named(str(n.board)), str(n.stuff[0]), float(n.stuff[1]))
 
 
 func _mail(island: String, _region: Dictionary, _folk: Array) -> Dictionary:
@@ -221,34 +230,57 @@ func _mail(island: String, _region: Dictionary, _folk: Array) -> Dictionary:
 		return {}
 	var to: String = near[_rng.randi() % near.size()]
 	var far := _far(island, to)
-	return {"kind": "mail", "island": to, "target_name": "Mail for %s" % to, "pay": int(round((500.0 + far * 0.22) / 50.0) * 50.0), "hours": maxf(far / 7.0 * 1.25 / 60.0, 1.0), "far": far,
-		"text": "MAIL: the boat for %s is late. A purse for whoever sails it there in time." % to}
+	var takes: Node3D = preload("res://src/view/hand_over.gd").receiver(_E(), to, "")
+	if takes == null:
+		return {}
+	return {"kind": "mail", "target": takes.id, "to_name": takes.real_name, "stuff": _stuff(_region, 0.4), "island": to, "target_name": "Mail for %s" % to, "pay": int(round((500.0 + far * 0.22) / 50.0) * 50.0), "hours": maxf(far / 7.0 * 1.25 / 60.0, 1.0), "far": far,
+		"text": "MAIL: the boat for %s is late. Sail the bag there in time and give it to %s%s. The carrier's purse is sealed inside." % [to, takes.real_name, " the trader" if takes.role == "trader" else ""]}
+
+
+## What a parcel or a mail bag is made of: cloth out of the island's stores (ADR-023, law 1). It goes into the stores where it ends.
+func _stuff(region: Dictionary, units: float) -> Array:
+	return ["cloth", Books.draw(region, "cloth", units)]
 
 
 func _calm(folk: Array) -> Array:
 	return folk.filter(func(n: Node3D) -> bool: return not n.knocked_out and not n.role in ["thug", "pirate"] and float(n.traits.get("aggression", 0.0)) < 0.7)
 
 
-func _parcel(_island: String, _region: Dictionary, folk: Array) -> Dictionary:
+func _parcel(_island: String, region: Dictionary, folk: Array) -> Dictionary:
 	var board: Vector3 = _E().QuestWorld.board_of(_me(), _island) if _me() else Vector3(INF, INF, INF)
-	var town: Array = _calm(folk).filter(func(n: Node3D) -> bool: return not board.is_finite() or n._home.distance_to(board) < 900.0 and n._home.distance_to(board) > 20.0)
+	var town: Array = _theirs(_calm(folk))
+	if board.is_finite():  # those who live about the board; where all with a name live further off, the nearest of them
+		town = town.filter(func(n: Node3D) -> bool: return _from_door(n, board) > 9.0)
+		town.sort_custom(func(a: Node3D, b: Node3D) -> bool: return _from_door(a, board) < _from_door(b, board))
+		var close := town.filter(func(n: Node3D) -> bool: return _from_door(n, board) < 900.0)
+		town = close if close.size() >= 2 and close.any(func(n: Node3D) -> bool: return n.coins >= 260.0) else town.slice(0, 12)
 	var rich: Array = town.filter(func(n: Node3D) -> bool: return n.coins >= 260.0)
 	if town.size() < 2 or rich.is_empty():
 		return {}
 	var from: Node3D = rich[_rng.randi() % rich.size()]
 	town.erase(from)
 	var to: Node3D = town[_rng.randi() % town.size()]
-	var d: float = to._home.distance_to(board) if board.is_finite() else 100.0
-	return {"kind": "parcel", "by": str(from.id), "by_name": from.real_name, "target": to.id, "target_name": to.real_name, "target_where": _E()._where_lives(to, to), "pay": int(minf(round((120.0 + d * 0.6) / 10.0) * 10.0, from.coins * 0.5)), "hours": 24.0,
-		"text": "PARCEL: from %s, for %s. To be put in their own hands." % [from.real_name, to.real_name]}
+	var d: float = _from_door(to, board) if board.is_finite() else 100.0
+	return {"kind": "parcel", "by": str(from.id), "by_name": from.real_name, "target": to.id, "target_name": to.real_name, "target_where": _E()._where_lives(to, to, board), "stuff": _stuff(region, 0.6), "pay": int(minf(round((120.0 + minf(d, 900.0) * 0.6 + maxf(d - 900.0, 0.0) * 0.2) / 10.0) * 10.0, from.coins * 0.5)), "hours": 24.0 if d < 900.0 else 48.0,
+		"text": "PARCEL: from %s, for %s%s. To be put in their own hands. The carrier's pay is tied to it." % [from.real_name, to.real_name, (", who lives %s" % _E()._where_lives(to, to, board))]}
+
+
+## People with a door here who will still be about tomorrow (not one of the crowd, not one of yours).
+func _from_door(n: Node3D, board: Vector3) -> float:  # (their house, not where the hour has them)
+	return (preload("res://src/view/asking.gd")._home(n) as Vector2).distance_to(Vector2(board.x, board.z))
+
+
+func _theirs(folk: Array) -> Array:
+	return folk.filter(func(n: Node3D) -> bool: return n.get_meta("row", -1) < 0 and not n.following and not n.id in _me().crew and not n.has_meta("pirate_of") and n._stats.has("home"))
 
 
 func _bully(_island: String, _region: Dictionary, folk: Array) -> Dictionary:
-	var rough: Array = folk.filter(func(n: Node3D) -> bool: return not n.knocked_out and n.faction == "" and not n.id in _me().crew and (n.role in ["thug", "pirate"] or float(n.traits.get("aggression", 0.0)) >= 0.7))
+	var board: Vector3 = _E().QuestWorld.board_of(_me(), _island) if _me() else Vector3(INF, INF, INF)
+	var rough: Array = _theirs(folk).filter(func(n: Node3D) -> bool: return not n.knocked_out and n.faction == "" and not n.id in _me().crew and (n.role in ["thug", "pirate"] or float(n.traits.get("aggression", 0.0)) >= 0.7))
 	if rough.is_empty():
 		return {}
 	var who: Node3D = rough[_rng.randi() % rough.size()]
-	return {"kind": "bully", "target": who.id, "target_name": who.real_name, "pay": 300, "hours": 48.0, "no_kill": true, "text": "Trouble-maker %s. Bring them down, alive." % who.real_name, "target_where": _E()._where_lives(who, who)}
+	return {"kind": "bully", "target": who.id, "target_name": who.real_name, "pay": 300, "hours": 48.0, "no_kill": true, "text": "TROUBLE: %s, who lives %s. Make them give up. Alive." % [who.real_name, _E()._where_lives(who, who, board)], "target_where": _E()._where_lives(who, who, board)}
 
 
 func _supply(island: String, region: Dictionary, _folk: Array) -> Dictionary:
@@ -283,7 +315,7 @@ func _haul(island: String, _region: Dictionary, _folk: Array) -> Dictionary:
 
 func _lost(island: String, _region: Dictionary, folk: Array) -> Dictionary:
 	var isl := _isle(island)
-	var owners: Array = _calm(folk).filter(func(n: Node3D) -> bool: return n.coins >= 300.0 and n.role != "soldier" and not n.id in _me().crew)
+	var owners: Array = _theirs(_calm(folk)).filter(func(n: Node3D) -> bool: return n.coins >= 300.0 and n.role != "soldier" and not n.id in _me().crew)
 	if owners.is_empty() or isl.get("towns", []).is_empty():
 		return {}
 	var who: Node3D = owners[_rng.randi() % owners.size()]
@@ -300,8 +332,8 @@ func _lost(island: String, _region: Dictionary, folk: Array) -> Dictionary:
 	var sum := int(clampf(who.coins * 0.4, 120.0, 1500.0))
 	who.coins -= float(sum)  # (it is lost: it lies there)
 	var street: String = gen.street_at(Vector3(at.x, y, at.y))
-	return {"kind": "lost", "by": "", "owner": who.id, "target": who.id, "target_name": who.real_name, "target_where": _E()._where_lives(who, who), "x": at.x, "y": y, "z": at.y, "sum": sum, "pay": sum / 4, "hours": 96.0,
-		"text": "LOST: a purse, %s. A quarter of it to whoever brings it back to %s." % [("on " + street) if street != "" else "somewhere in %s" % town.get("name", "town"), who.real_name]}
+	return {"kind": "lost", "by": "", "owner": who.id, "target": who.id, "target_name": who.real_name, "target_where": _E()._where_lives(who, who, Vector3(at.x, y, at.y)), "x": at.x, "y": y, "z": at.y, "sum": sum, "pay": sum / 4, "hours": 96.0,
+		"text": "LOST: a purse, %s. A quarter of it to whoever brings it back to %s, who lives %s." % [("on " + street) if street != "" else "somewhere in %s" % town.get("name", "town"), who.real_name, _E()._where_lives(who, who, Vector3(at.x, y, at.y))]}
 
 
 func _passage(island: String, _region: Dictionary, folk: Array) -> Dictionary:
@@ -312,7 +344,7 @@ func _passage(island: String, _region: Dictionary, folk: Array) -> Dictionary:
 	var who: Node3D = going[_rng.randi() % going.size()]
 	var to: String = near[_rng.randi() % near.size()]
 	var far := _far(island, to)
-	return {"kind": "passage", "by": str(who.id), "by_name": who.real_name, "target": who.id, "target_name": who.real_name, "target_where": _E()._where_lives(who, who), "island": to, "far": far, "pay": int(minf(200.0 + far * 0.1, who.coins * 0.7)), "hours": 24.0 + far / 7.0 * 2.0 / 60.0,
+	return {"kind": "passage", "by": str(who.id), "by_name": who.real_name, "target": who.id, "target_name": who.real_name, "target_where": _E()._where_lives(who, who, _E().QuestWorld.board_of(_me(), island) if _me() else Vector3(INF, INF, INF)), "island": to, "far": far, "pay": int(minf(200.0 + far * 0.1, who.coins * 0.7)), "hours": 24.0 + far / 7.0 * 2.0 / 60.0,
 		"text": "PASSAGE: %s wants to start again on %s and pays whoever takes them." % [who.real_name, to]}
 
 
@@ -321,7 +353,7 @@ func _moot(n: Dictionary) -> bool:
 	match n.kind:
 		"bully", "parcel", "lost", "passage":
 			var who := person(str(n.target))
-			return who == null or who.dead or n.kind == "bully" and who.knocked_out or n.kind == "passage" and who.island != n.board
+			return who == null or who.dead or n.kind == "bully" and who.out_of_it() or n.kind == "passage" and who.island != n.board
 		"supply":
 			var r: Dictionary = _E()._region_named(n.board)
 			var g: Dictionary = _E().goods[n.good]
@@ -414,6 +446,9 @@ func yours_no_more(id: String) -> void:
 # ---------------------------------------------------------------- done, or not
 
 func _close(n: Dictionary, how: String, now: float, by := "") -> void:
+	if n.get("stuff") is Array and n.stuff.size() == 2:  # (what it was made of is in somebody's house now)
+		Books.store(_E()._region_named(str(n.island) if n.kind == "mail" and how == "done" else str(n.board)), str(n.stuff[0]), float(n.stuff[1]))
+		n.erase("stuff")
 	n.state = how
 	n.closed = now
 	if by != "":
@@ -430,7 +465,23 @@ func _close(n: Dictionary, how: String, now: float, by := "") -> void:
 
 
 ## Nobody did it: what was laid aside goes back to whoever laid it.
-func withdraw(n: Dictionary, now: float) -> void:
+## Whoever had taken it is dead: the sheet hangs there again for somebody else.
+func died(id: String) -> void:
+	_busy.erase(id)
+	for board: String in gen.notices:
+		for n: Dictionary in gen.notices[board].duplicate():
+			if n.get("coming", "") == id:
+				n.erase("coming")
+			if n.state == "taken" and n.get("taker", "") == id:
+				if _now() > float(n.until):
+					withdraw(n, _now())
+				else:
+					n.merge({"state": "open", "taker": "", "taker_name": "", "posted": _now()}, true)
+
+
+func withdraw(n: Dictionary, now: float, thing_back := true) -> void:
+	if not thing_back:
+		n.erase("stuff")  # (it lies somewhere, or went over the side)
 	if n.kind == "lost":
 		var region: Dictionary = _E()._region_named(n.board)
 		Books.give(region, float(n.sum))  # (whoever stumbled over it said nothing)
@@ -477,7 +528,12 @@ func finish(n: Dictionary, now: float) -> void:
 				return
 		"bully":
 			var foe := person(str(n.target))
-			if foe and who and not foe.dead:
+			if foe == null or foe.dead:  # (alive, it said: nobody is paid for a corpse)
+				if who and n.get("fought", false):
+					Living.write(who, now, "went too far with %s, and got nothing for it" % n.target_name)
+				withdraw(n, now)
+				return
+			if foe and who:
 				if not n.get("fought", false) and float(who.power) * (0.6 + 0.8 * _rng.randf()) < float(foe.power):  # they came off worst: it hangs there again
 					who.memory.remember("beat_me_up", foe.id, -20.0)
 					Living.write(who, now, "went after %s and got a beating" % foe.real_name)
@@ -611,7 +667,12 @@ func _act(n: Dictionary) -> void:
 				finish(n, now)
 		"bully":
 			var foe := person(str(n.target))
-			if foe and foe.knocked_out:
+			if who.given_up:  # they came off worst
+				n.fought = true
+				n.merge({"state": "open", "taker": "", "taker_name": "", "posted": now}, true)
+				_busy.erase(id)
+				_free(who)
+			elif foe and foe.out_of_it():
 				n.fought = true
 				finish(n, now)
 			elif foe and _gap(foe.global_position, who.global_position) < 5.0:
@@ -686,6 +747,15 @@ func pin(board: Node3D) -> void:
 	var on_ := Node3D.new()
 	on_.name = "Sheets"
 	board.add_child(on_)
+	var lie := 0
+	for n: Dictionary in list:  # what is to be carried stands at the foot of the board until somebody takes it
+		if n.state == "open" and n.kind in ["parcel", "mail"] and lie < 3:
+			var it: Node3D = Props.goods("letter case" if n.kind == "parcel" else "sack")
+			if n.kind == "mail":
+				it.scale *= 0.45
+			it.position = Vector3(-0.7 + 0.7 * lie, 0.0, 0.42)
+			on_.add_child(it)
+			lie += 1
 	for k in list.size():
 		var n: Dictionary = list[k]
 		var at := Vector3(0.09 + 0.275 * (k % 3), 1.78 - 0.53 * (k / 3), 0.062)

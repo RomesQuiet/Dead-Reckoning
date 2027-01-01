@@ -17,6 +17,11 @@ var home_name := ""  ## the hideout island: its crew are people from there
 var hull := HULL
 var _fire_left := 2.0
 var _still := false
+const SEES := 700.0
+var _prey: Node3D = null  ## the trader they are after (ship_life.gd: alongside, they board her)
+var _prey_left := 0.0
+const Helm := preload("res://src/sim/helm.gd")
+var _helm := Helm.new()
 const ShipModel := preload("res://src/view/ship_model.gd")
 const HeadTag := preload("res://src/view/head_tag.gd")
 const Progression := preload("res://src/sim/progression.gd")
@@ -42,6 +47,17 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	preload("res://src/view/assets.gd").dress(self, "ship_pirate", hash(name))  # a real ship model if a pack gives one
+	var body := StaticBody3D.new()  # (ADR-023: she was looks only, you sailed through her and boarders had no deck)
+	body.name = "Solid"
+	body.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var block := BoxShape3D.new()
+	block.size = Vector3(4.0, 4.0, 17.0)
+	shape.shape = block
+	shape.position = Vector3(0, 0.5, 0)
+	body.add_child(shape)
+	add_child(body)
+	ShipModel.fit(shape, self)
 	_tag = HeadTag.on(self, 300.0)
 
 
@@ -52,6 +68,18 @@ func _physics_process(delta: float) -> void:
 	_tag.say("%s%s" % [crew_name.capitalize(), "  DISABLED" if disabled() else ""], hull / HULL, Progression.level_of_power(float(Combat.cfg().role_power.pirate)))
 	if _still or disabled():
 		return
+	if boat == null or friendly:  # nobody of yours to go for: a trader passing by will do
+		_prey_left -= delta
+		if _prey_left <= 0.0:
+			_prey_left = 2.0
+			_prey = null
+			for m: Node3D in get_tree().get_nodes_in_group("merchant_ship"):
+				if m.port.is_empty() and not m.ship.robbed and not m.is_queued_for_deletion() and m.global_position.distance_to(global_position) < SEES and (_prey == null or m.global_position.distance_to(global_position) < _prey.global_position.distance_to(global_position)):
+					_prey = m
+		if is_instance_valid(_prey) and not _prey.is_queued_for_deletion() and global_position.distance_to(_prey.global_position) > 30.0:
+			get_node("/root/Naval").sail_at(self, _prey.global_position, SPEED, 14.0, hit_radius(), delta)
+			global_position.y = WATER_Y
+			return
 	var want: Vector3
 	if boat and not friendly:
 		want = boat.global_position - global_position
@@ -65,9 +93,17 @@ func _physics_process(delta: float) -> void:
 	if boat and not friendly:  # (2026-12-17) a fight: she sails at you like a ship and fires when her side bears
 		bears = get_node("/root/Naval").sail_at(self, boat.global_position, SPEED, FIRE_RANGE, hit_radius(), delta)
 	elif want.length() > 14.0:
+		if has_meta("way"):  # (back from a chase)
+			_helm.resume((get_meta("way") as Vector3).length())
+			remove_meta("way")
 		var dir := _clear_way(want.normalized())
-		global_position += dir * SPEED * delta
-		look_at(global_position + dir, Vector3.UP)
+		var to := global_position + dir * 60.0
+		_helm.speed = maxf(_helm.speed, 0.0)
+		var at := Helm.step(Vector2(global_position.x, global_position.z), Vector2(-global_basis.z.x, -global_basis.z.z).normalized(), _helm.speed,
+			Vector2(to.x, to.z), Vector2(dir.x, dir.z) * SPEED * 0.7, Vector2.ZERO, hit_radius(), delta)
+		_helm.speed = minf(at[2], SPEED)
+		Helm._put(self, at[0], at[1])
+		get_node("/root/Naval").give_way(self, delta)
 	global_position.y = WATER_Y
 	_fire_left -= delta
 	if bears and _fire_left <= 0.0:

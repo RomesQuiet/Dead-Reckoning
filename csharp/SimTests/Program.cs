@@ -18,6 +18,8 @@ static partial class Program
         if (Environment.GetEnvironmentVariable("ONLY") == "feet") { Holds(); Hills(); FootSlip(); OddKeys(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "harbour") { Harbours(); return 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "economy") { Economy(); return _failed > 0 ? 1 : 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "met") { MetPeople(); PopulationAtScale(); Tiers(); StreetSpots(); LedgerRows(); Notables(); LivingRules(); return _failed > 0 ? 1 : 0; }
+        MetPeople();
         LedgerGolden();
         LedgerRules();
         RngIsStable();
@@ -177,6 +179,21 @@ static partial class Program
         fisher.Doing = "work";
         fisher.Produces = "fish";
         Living.Step(new List<Person> { fisher }, 900, 5.0, rng, new Dictionary<string, Region> { ["I"] = region }, null);
+        var thief = P("tom", coins: 50);
+        thief.Traits["honesty"] = 0.1; thief.Traits["greed"] = 0.9;
+        var rich = P("lou", coins: 1000);
+        int stolen = 0, caught = 0;
+        for (int day = 0; day < 120; day++)
+        {
+            double had = rich.Coins, sum = rich.Coins + thief.Coins;
+            var met = Living.Meet(thief, rich, day * 1440.0 + 600.0, rng, null);
+            if (met.Any(e => e.Key == "kind" && (string)e.Value == "theft")) { if (rich.Coins < had) stolen++; else caught++; }
+            if (Math.Abs(rich.Coins + thief.Coins - sum) > 0.001) { stolen = -1000; break; }
+        }
+        Check(stolen > 0 && caught > 0 && rich.Memory.HasAbout("robbed_me", "tom"), $"law 6: a thief has a hand in a purse now and then ({stolen} times, felt {caught} times), and not a coin is lost");
+        int honest = 0;
+        for (int day = 0; day < 120; day++) if (Living.Meet(rich, thief, day * 1440.0 + 600.0, rng, null).Any(e => (string)e.Value == "theft")) honest++;
+        Check(honest == 0, "an honest person never does");
         Check(region.Food == 110.0 && fisher.Coins > 100 && Math.Abs(fisher.Coins + region.Purse - 20010.0) < 0.01, "with no trader a fisher sells at the market: the island's stores fill up");
     }
 
@@ -314,8 +331,7 @@ static partial class Program
         var b = Population.Generate(9, Spec());
         Check(a.People.Select(p => p.RealName + p.Role + p.HomeX + p.Trait("greed", -1)).SequenceEqual(b.People.Select(p => p.RealName + p.Role + p.HomeX + p.Trait("greed", -1))),
             "islands made side by side on all cores: the same seed still gives the same people");
-        int strangers = a.Islands[0].All.Count(p => !p.Known);
-        double purse = a.Islands.Sum(i => i.Purse);
+        double purse = a.Islands.Sum(i => i.Purse), all = a.AllCoins();
         var (moved, born, died) = a.Follow(new List<(string, string, int)> { ("Ash", "Elm", 50) }, new Dictionary<string, int> { ["Ash"] = 900, ["Elm"] = 1120 }, 600);
         var ash = a.Islands.First(i => i.Name == "Ash");
         var elm = a.Islands.First(i => i.Name == "Elm");
@@ -323,8 +339,8 @@ static partial class Program
             $"the rows follow the Ledger: 50 families' rows move island, then births and deaths match its counts (moved {moved}, born {born}, died {died}; Ash {ash.All.Count}, Elm {elm.All.Count})");
         Check(a.Moved.Keys.All(r => a.People[r].Island == "Elm" || a.Dead.Contains(r)) && a.Moved.Keys.All(r => Math.Abs(a.People[r].HomeX - 5000) < 100 || a.Dead.Contains(r)),
             "...the movers live on Elm now (home in its town)");
-        Check(a.Dead.All(r => a.People[r].Island == "" && !a.People[r].Known) && a.People.Skip(a.StartCount).All(p => p.Coins == 0 && !p.Known) && Math.Abs(a.Islands.Sum(i => i.Purse) - purse) < purse * 0.06,
-            "...only strangers die (their rows empty), newcomers start with nothing, and the crowds' money is kept (less the dead's share)");
+        Check(a.Dead.All(r => a.People[r].Island == "" && !a.People[r].Known) && a.People.Skip(a.StartCount).All(p => p.Coins == 0 && !p.Known) && Math.Abs(a.AllCoins() - all) < 0.01,
+            "...the dead's rows are empty, newcomers start with nothing, and not a coin is lost over it");
         b.Replay(a.BornOn, a.Moved, a.Dead);
         Check(b.People.Count == a.People.Count && b.People.Select(p => p.Island + p.RealName + p.HomeX).SequenceEqual(a.People.Select(p => p.Island + p.RealName + p.HomeX)),
             "a save replays the births, moves and deaths on the seed's people: the same rows, the same places");
@@ -915,6 +931,15 @@ static partial class Program
         // everybody dead: nobody comes back
         foreach (var g in reg) g.Population = 0; foreach (var i in w.Islands) i.Population = 0; foreach (var c in w.Crews) c.Gone = c.Settled = true; foreach (var u in w.Units) { u.Crew = 0; u.Officer.Status = "dead"; } Days(30);
         Check(w.Souls == 0 && w.Crews.Count == 0 && reg.All(g => g.Population == 0) && w.Units.All(u => u.Officer.Status != "alive"), $"harbours: a world where everyone is dead stays empty ({w.Souls} souls, {w.Crews.Count} crews, {w.Units.Count(u => u.Officer.Status == "alive")} officers)");
+        {   // matter at sea (ADR-023): battles, wrecks, shot and settling keep every unit of goods somewhere
+            var (m, mr, _, _, _) = World(); double All() => m.AllGoods().Values.Sum() + mr.Sum(g => g.Market.Values.Sum() + g.Food); var dice = new Rng(3); var said = new List<OrderNews>(); m.Crews[0].Hold["timber"] = 30; m.Crews[1].Hold["cloth"] = 12;
+            double all = All(), coins = m.AllCoins; Check(m.Crews.All(c => c.Ship == "" || c.Shot > 0) && m.Units.All(u => u.Shot > 0), "harbours: every ship has shot in her locker");
+            for (int k = 0; k < 20; k++) m.Fight(dice, m.Crews[k % 4], m.Crews[4 + k % 5], 100, said); for (int k = 0; k < 10; k++) m.Fight(dice, m.Units[k], m.Crews[k % 9], 100, said, new List<Unit>()); m.Shipwreck(m.Crews[12].Id, 100); m.UnitShipLost(m.Units[2].Id);
+            Check(Math.Abs(All() - all) < 1e-6 && m.Drowned.GetValueOrDefault("iron") > 0, $"harbours: thirty battles and a wreck: not a unit of goods made or lost ({All() - all:F6})"); Check(Math.Abs(m.AllCoins - coins) < 1e-6, "harbours: ...nor a coin");
+            int id = m.Crews[20].Id; double before = m.Crews[20].Shot; int got = m.TakeShot(false, id, 7); Check(got == 7 && Math.Abs(before - m.Crews[20].Shot - 0.7) < 1e-9 && m.TakeShot(false, id, 100000) < 100000 && m.TakeShot(false, id, 5) == 0, "harbours: a ship fires what she has, then nothing");
+            double chest = m.Treasury; var (how, _, cost) = m.OfficerShip("cutter", -1); Check(how == "hull" && cost == 0 && m.Treasury == chest, "harbours: an officer's cutter is one of the Marines' own"); var (how2, y, cost2) = m.OfficerShip("frigate", -1); Check(how2 == "laid" && y >= 0 && Math.Abs(chest - m.Treasury - cost2) < 1e-6 && m.OfficerShipReady() == "", "harbours: a frigate they have none of is laid down, and the yard is paid");
+            string wet = m.Save(); var (m2, _, _, _, _) = World(); Check(m2.Load(wet) && Math.Abs(m2.AllGoods().Values.Sum() - m.AllGoods().Values.Sum()) < 1e-6, "harbours: what lies on the sea floor and in the lockers is saved");
+        }
         // saved and loaded
         var (a, _, _, _, _) = World(); a.Crews[3].Hold["iron"] = 12; a.Crews[3].Coins = 777; a.Havens[1].Fishers = 5; string text = a.Save(); var (b2, _, _, _, _) = World(); Check(b2.Load(text) && b2.Crews[3].Hold.GetValueOrDefault("iron") == 12 && b2.Crews[3].Coins == 777 && b2.Havens[1].Fishers == 5 && b2.Units.All(u => u.Hulls > 0), "harbours: purses, holds, fleets and yards are saved");
         Market.Spec = old;

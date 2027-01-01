@@ -36,6 +36,10 @@ var _seed := 0
 ## house was worked out before.
 static func arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, floor: int) -> Dictionary:
 	var key := "%s|%s|%s|%d|%d" % [p.get("name", ""), str(p.size), p.get("roof_style", ""), int(p.get("floors", 1)), floor]
+	if p.has("holes"):  # (shot through: its own walls, kept only while the hole is there)
+		key += str(p.holes)
+		if _shot_walls.has(key):
+			return _shot_walls[key]
 	var kept: Variant = Cache.fetch(key)
 	if kept is Dictionary:
 		return kept
@@ -46,7 +50,33 @@ static func arrays(p: Dictionary, wall_t: float, floor_h: float, door: Vector2, 
 	var out := {"panes": f.panes}
 	for s: String in SURFACES:
 		out[s] = f._commit(s)
-	Cache.keep(key, out)
+	if p.has("holes"):
+		if _shot_walls.size() > 40:
+			_shot_walls = {}
+		_shot_walls[key] = out
+	else:
+		Cache.keep(key, out)
+	return out
+
+
+static var _shot_walls := {}  ## (worker threads fill it too: a dictionary is only ever added to, or replaced)
+
+
+## What a ball tears out of a wall: a few stones' breadth, never a neat circle. holes = [[face, u, v, r]] (breakage.gd).
+static func torn(p: Dictionary, face: int, low := -INF, high := INF) -> Array:
+	var out: Array = []
+	for h: Array in p.get("holes", []):
+		if int(h[0]) != face:
+			continue
+		var r := float(h[3])
+		var c := Vector2(h[1], h[2])
+		var k := float(posmod(hash([h[1], h[2]]), 100)) / 100.0
+		for b: Rect2 in [Rect2(c.x - r * 0.8, c.y - r * 0.62, r * 1.6, r * 1.24), Rect2(c.x - r * (0.6 - 0.3 * k), c.y + r * 0.5, r * 0.9, r * 0.45),
+				Rect2(c.x - r * 1.1, c.y - r * (0.1 + 0.3 * k), r * 0.5, r * 0.6), Rect2(c.x - r * 0.3 * k, c.y - r * 0.95, r * 0.8, r * 0.5), Rect2(c.x + r * 0.6, c.y - r * 0.4 * k, r * 0.45, r * 0.55)]:
+			var low_ := maxf(b.position.y, low)
+			var high_ := minf(b.end.y, high)
+			if high_ - low_ > 0.03:
+				out.append(Rect2(b.position.x, low_, b.size.x, high_ - low_))
 	return out
 
 
@@ -159,10 +189,16 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 				continue  # (no room: a blank bay)
 			parts.append([kind, hole])
 		var holes: Array = parts.map(func(x: Array) -> Rect2: return x[1])
+		var shot := torn(p, faces.find(face), base, base + high) if p.has("holes") else []
+		if not shot.is_empty():  # (a window in the way of a ball is gone, its place stays open)
+			parts = parts.filter(func(x: Array) -> bool: return x[0] == "door" or not shot.any(func(s: Rect2) -> bool: return s.intersects(x[1])))
+			holes = holes + shot
 		if relief != "":
 			_masonry(fr, base, high, holes, faces.find(face))
 			continue
 		_panels(fr, base, high, holes, t)
+		if not shot.is_empty():
+			_torn_edge(fr, shot, holes, t)
 		for x: Array in parts:
 			_reveal(fr, x[1], t)
 			if x[0] != "door":
@@ -226,6 +262,36 @@ func _panels(fr: Frame, base: float, high: float, holes: Array, t: float) -> voi
 				continue
 			_quad("wall", fr.p(x0, y0, 0), fr.p(x1, y0, 0), fr.p(x1, y1, 0), fr.p(x0, y1, 0), fr.n)
 			_quad("room", fr.p(x1, y0, -t), fr.p(x0, y0, -t), fr.p(x0, y1, -t), fr.p(x1, y1, -t), -fr.n)  # (rooms are plastered, whatever the outside is)
+
+
+## The broken thickness of the wall round what was shot out of it.
+func _torn_edge(fr: Frame, shot: Array, holes: Array, t: float) -> void:
+	var w := fr.width / 2.0
+	var xs: Array = [-w, w]
+	var ys: Array = []
+	for r: Rect2 in holes:
+		xs.append_array([clampf(r.position.x, -w, w), clampf(r.end.x, -w, w)])
+		ys.append_array([r.position.y, r.end.y])
+	xs.sort()
+	ys.sort()
+	var open := func(x: float, y: float) -> bool: return holes.any(func(r: Rect2) -> bool: return r.has_point(Vector2(x, y)))
+	for i in xs.size() - 1:
+		for j in ys.size() - 1:
+			var x0: float = xs[i]
+			var x1: float = xs[i + 1]
+			var y0: float = ys[j]
+			var y1: float = ys[j + 1]
+			var mid := Vector2((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+			if x1 - x0 < 0.001 or y1 - y0 < 0.001 or not shot.any(func(r: Rect2) -> bool: return r.has_point(mid)):
+				continue
+			if not open.call(mid.x, y0 - 0.004):
+				_quad("stone", fr.p(x0, y0, 0), fr.p(x0, y0, -t), fr.p(x1, y0, -t), fr.p(x1, y0, 0), Vector3.UP)
+			if not open.call(mid.x, y1 + 0.004):
+				_quad("stone", fr.p(x1, y1, 0), fr.p(x1, y1, -t), fr.p(x0, y1, -t), fr.p(x0, y1, 0), Vector3.DOWN)
+			if x0 > -w and not open.call(x0 - 0.004, mid.y):
+				_quad("stone", fr.p(x0, y1, 0), fr.p(x0, y1, -t), fr.p(x0, y0, -t), fr.p(x0, y0, 0), fr.a)
+			if x1 < w and not open.call(x1 + 0.004, mid.y):
+				_quad("stone", fr.p(x1, y0, 0), fr.p(x1, y0, -t), fr.p(x1, y1, -t), fr.p(x1, y1, 0), -fr.a)
 
 
 const BRICK_COURSE := 2.25 / 30.0  ## island_builder TEX "Brick": span 2.25 m, 30 courses in the photo

@@ -62,12 +62,13 @@ Every kind has its own ground photos (`terrain.gdshader` LAND), small things (`l
 - **Water answers.** It lies calm behind an island, breaks white on what stands in it, darkens where a gust lies on it, clears over sand and takes red away first.
 - **Light answers.** A cloud over the sun dims the place under it. Sand lights a chin from below, the sea does it blue. In a room the day comes in at the windows. With a low sun the warm colour lies on the sun's side only.
 
-## The interface: baroque
-- **Carved and gilded wood round dark silk.** Shells, acanthus leaves, scrolls, a crest on top. The gold is warm and old, never yellow plastic; the silk is wine red (damask) or ebony. Text is ivory, titles are gold, one typeface (Crimson Pro).
-- **The frame is rich, the page is calm.** Ornament belongs on edges, headings and corners. Behind words there is quiet, dark cloth.
-- **While you play, no boxes.** Words lie on a soft shadow; only what you read at a glance (level, health, stamina, your flag, the wind rose) is carved.
-- Every ornament is made by `tools/ui/baroque.py`: add new ones there, so they share the same gold and light.
-
+## The interface: quiet, with a trace of the baroque (developer, 2026-12-31: "way too baroque, everything too full")
+- **One dark colour, see-through.** Fields thin out across themselves (gradients), the world shows softly behind. No boxes in boxes: space and a heading part things, not frames.
+- **One gold, for what matters:** titles, what is chosen, hairlines that fade toward their ends. Text is ivory, small words a duller ivory. Red only for harm.
+- **Few decorations:** the small leaf divider under a big title, corner strokes on a page, a diamond as the sign for quests and marks, the wind rose. Nothing else is carved.
+- **Things are shown, not only named:** weapons photographed from their own model, people standing on a small stage, flags, meters, one icon family (a dark coin, a pale sign: `chart_marks.gd icon`).
+- **Everything answers:** rows light up under the pointer, pages slide in from the side they lie on, parts come in one after another (`MenuUI.arrive`), open branches carry light. Short (0.1 to 0.3 s), never in the way.
+- Parts: `src/view/gilt.gd` (the one StyleBox), `src/view/ui_theme.gd` (page, slim, strip), `src/view/menu/`.
 ## Checking a change
 Photograph it in the game's own light before and after (`tests/hidden.ps1` runs the probes without a window):
 `probe_look` (people), `probe_life` (what they do), `probe_art` (streets, houses, land), `probe_gallery` (single things).

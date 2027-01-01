@@ -31,13 +31,13 @@ func run() -> void:
 	var press := InputEventAction.new()
 	press.action = "map"
 	press.pressed = true
-	map._unhandled_input(press)  # the M key, delivered at once
+	root.get_node("Pause")._unhandled_input(press)  # the M key, delivered at once: the game menu on its Map page
 	await wait(2)
 	check(map.is_open() and paused, "M opens the map and pauses the world")
 	var target: Dictionary = map.places[3]  # a generated island
 	check(map.travel(target.id) != "" and map.is_open(), "can't travel to an island you haven't been to")
-	map.close()
-	check(not paused, "closing the map resumes the world")
+	root.get_node("Pause").close()
+	check(not paused and not map.is_open(), "closing the menu resumes the world")
 
 	# Discover it by going there.
 	var center: Vector2 = target.center
@@ -157,19 +157,19 @@ func run() -> void:
 	click.button_index = MOUSE_BUTTON_RIGHT
 	click.pressed = true
 	click.position = chart.get_global_transform() * (chart.size * 0.5 + Vector2(120, -60))
-	map._unhandled_input(click)
+	_tap(map, click)
 	check(player.marks.size() == 1 and player.waypoint == 0 and Vector2(player.marks[0][0], player.marks[0][1]).distance_to(map.view.to_world(chart.size * 0.5 + Vector2(120, -60))) < 0.01, "a right click plants a flag at the pointer and makes it your waypoint")
 	check(player.waypoint_pos() != null and (player.waypoint_pos() as Vector3).x == player.marks[0][0], "the HUD gets the waypoint's place")
-	map._unhandled_input(click)
+	_tap(map, click)
 	check(player.marks.is_empty() and player.waypoint == -1 and player.waypoint_pos() == null, "clicking on a flag takes it away")
 	for k in 3:
 		click.position = chart.get_global_transform() * (chart.size * 0.5 + Vector2(40 * k, 100))
-		map._unhandled_input(click)
+		_tap(map, click)
 	var tab := InputEventAction.new()
 	tab.action = "map_next_mark"
 	tab.pressed = true
 	map._unhandled_input(tab)
-	check(player.marks.size() == 3 and player.waypoint == 0 and map.view.goal_center.distance_to(Vector2(player.marks[0][0], player.marks[0][1])) < 0.01, "Tab makes the next flag the waypoint and flies there")
+	check(player.marks.size() == 3 and player.waypoint == 0 and map.view.goal_center.distance_to(Vector2(player.marks[0][0], player.marks[0][1])) < 0.01, "N makes the next flag the waypoint and flies there")
 	for k in 45:
 		player.add_mark(Vector2(k * 10.0, 0.0))
 	check(player.marks.size() == player.MAX_MARKS and player.waypoint == player.MAX_MARKS - 1, "at most %d flags: the oldest goes" % player.MAX_MARKS)
@@ -209,24 +209,15 @@ func run() -> void:
 	settings.values.map_off = "wind,grid"
 	check(map.layer("route") and not map.layer("grid"), "wind and grid are off by default, the rest on")
 	map.open()
-	var key_l := InputEventAction.new()
-	key_l.action = "map_layers"
-	key_l.pressed = true
-	map._unhandled_input(key_l)
-	check(map.layers_open and map.is_open(), "L opens the layers menu")
-	var accept := InputEventAction.new()
-	accept.action = "ui_accept"
-	accept.pressed = true
-	var first: String = map.LAYER_LIST[map._layer_sel][0]
+	map.search.ask()
+	check(map.search.rows.size() > 0 or map.known_places().is_empty(), "the search bar offers something before you type")
+	var first: String = map.LAYER_LIST[0][0]
 	var was: bool = map.layer(first)
-	map._unhandled_input(accept)
-	check(map.layer(first) != was and (first in String(settings.values.map_off).split(",")) == was, "Enter switches the picked layer and the setting remembers it")
-	map._unhandled_input(accept)
-	var esc := InputEventAction.new()
-	esc.action = "ui_cancel"
-	esc.pressed = true
-	map._unhandled_input(esc)
-	check(not map.layers_open and map.is_open(), "Esc closes the layers menu, not the map")
+	var chip: Button = map.search.find_child("Layer_" + first, true, false)
+	chip.pressed.emit()
+	check(map.layer(first) != was and (first in String(settings.values.map_off).split(",")) == was, "a word under it switches a layer and the setting remembers it")
+	chip.pressed.emit()
+	map.search.shut()
 	# the ground: an island you have been to is charted while the map is open, coarse first and finer as you come close
 	var isl_place: Dictionary = map.places[3]
 	world.visited.append(isl_place.id)
@@ -234,7 +225,7 @@ func run() -> void:
 	map.view.snap(isl_place.arrive, 2.0)
 	for k in 6000:
 		await process_frame
-		if map.chart.has_island(isl_i) and map.chart.pending() == 0:
+		if k > 3 and map.chart.has_island(isl_i) and map.chart.pending() == 0:  # (the first frames only ask for them: the island itself may be charted already)
 			break
 		OS.delay_msec(2)
 	var fine: int = map.chart._tex.keys().filter(func(key: Vector4i) -> bool: return key.x == isl_i and key.y >= 1).size()
@@ -259,36 +250,18 @@ func run() -> void:
 	press_at.pressed = false
 	map._unhandled_input(press_at)
 	check(map._selected == map.island_at(map.view.to_screen(map.places[target_i].center)), "clicking an island on the chart picks it")
-	var panel: Control = map.panel
-	check(panel.visible and panel.list.item_count == map.places.size(), "the page lists every island (%d)" % panel.list.item_count)
-	panel.list.item_clicked.emit(1, Vector2.ZERO, MOUSE_BUTTON_LEFT)
-	check(map._selected == map._order[1] and map.view.goal_center.distance_to(map.places[map._selected].center) < 0.01, "clicking a name picks it and flies there")
-	panel.search_box.text = isl_place.name.to_lower()
-	panel.rebuild()
-	check(panel.list.item_count >= 1 and panel.matching().has(3), "typing a name finds it (%d)" % panel.list.item_count)
-	panel.search_box.text = "zzzz"
-	panel.rebuild()
-	check(panel.list.item_count == 0, "...and nothing for a name there isn't")
-	panel.search_box.clear()
-	panel.rebuild()
-	var unseen: int = map._order.filter(func(i: int) -> bool: return not map.known(i))[0]
-	map.select(unseen, false)
-	check(panel.travel_button.disabled and not map.places[unseen].name in panel.info.text, "an island you haven't seen keeps its name, and you can't travel there")
+	# (the search bar and holding the button on a place: tests/test_map_menu.gd)
 	map.select(3, false)
-	check(not panel.travel_button.disabled and isl_place.name in panel.info.text, "a known one is described")
 	player.marks = []
 	map.set_course()
 	check(player.marks.size() == 1, "set course puts a flag on the picked place")
-	panel.show_tab("flags")
-	panel.rename_flag("Buried rum")
-	check(panel.list.item_count == 1 and panel.list.get_item_text(0).contains("Buried rum"), "a flag can be named")
+	player.marks[0] = [player.marks[0][0], player.marks[0][1], "Buried rum"]
 	saves.save_game()
 	player.marks = []
 	saves.load_game()
-	check(player.marks.size() == 1 and player.marks[0].size() == 3 and player.marks[0][2] == "Buried rum", "and keeps its name through a save")
-	panel.remove_flag()
-	check(player.marks.is_empty(), "the page's Remove takes it away")
-	panel.show_tab("places")
+	check(player.marks.size() == 1 and map.flag_name(0) == "Buried rum", "a named flag keeps its name through a save")
+	player.marks = []
+	player.waypoint = -1
 	# the ruler
 	map.set_measuring(true)
 	map.show_zoom(50.0)
@@ -322,3 +295,11 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(beams.filter(func(b: Node3D) -> bool: return b.visible).size() == 1, "a flag taken away takes its beam with it")
+
+
+## A short press of the right button.
+func _tap(map: Node, click: InputEventMouseButton) -> void:
+	click.pressed = true
+	map._unhandled_input(click)
+	click.pressed = false
+	map._unhandled_input(click)

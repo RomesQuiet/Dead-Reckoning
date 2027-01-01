@@ -11,6 +11,7 @@ const Combat := preload("res://src/sim/combat.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Glint := preload("res://src/view/glint.gd")
 const Progression := preload("res://src/sim/progression.gd")
+const Bag := preload("res://src/view/npcs/bag.gd")
 
 static var _on := {}  ## who is fought (instance id) -> {who presses them (instance id): until when (ms)}
 
@@ -151,6 +152,18 @@ func drop_at(at: Vector3) -> bool:
 	return float(me.Player.water_surface(at)) > float(hit.position.y) + 0.6
 
 
+var _walled := false
+var _walled_at := 0
+
+
+## Something solid between them (asked five times a second).
+func _wall_between(target: Node3D) -> bool:
+	if Time.get_ticks_msec() > _walled_at:
+		_walled_at = Time.get_ticks_msec() + 200
+		_walled = not me.Reach.hand(me, me.global_position, target.global_position)
+	return _walled
+
+
 ## Somebody else stands in the way of a blow or a shot.
 func friend_between(target: Node3D) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 1.1, target.global_position + Vector3.UP * 1.1, 8, [me.get_rid(), target.get_rid()])
@@ -180,7 +193,10 @@ func act(target: Node3D, delta: float) -> Vector3:
 	move_wait -= delta
 	if _dash_left > 0.0:
 		return _dashing(target, delta)
-	if move_wait <= 0.0 and drill() == "" and _technique(target, d, dir):
+	if move_wait <= 0.0 and drill() == "" and not me.winded and _technique(target, d, dir):
+		return Vector3.ZERO
+	_throw_wait -= delta
+	if _throw_wait <= 0.0 and drill() == "" and _throws(target, d, dir):
 		return Vector3.ZERO
 	var keep := maxf(float(how.keep) + (0.5 - t("bravery")) * 0.7, reach + 0.25) if style != "gunner" else float(how.keep)
 	_watch(target, d, dir, delta)
@@ -191,6 +207,11 @@ func act(target: Node3D, delta: float) -> Vector3:
 		if walk.is_finite():
 			return walk
 		keep = reach + 0.6  # (out of powder and nowhere to load it: with the butt)
+	if me.hunts and me._unseen and d > 4.0 and d < 18.0 and ease_for(target) <= 1.0 and not target.get("_attack_recent_left") and target == me._player():  # you look the other way: down low, and quietly (they can hide too)
+		me.creeps(true)
+		return me._toward(target.global_position) * speed * 0.55
+	elif me.crouched:
+		me.creeps(false)
 	if d > keep + 2.8:
 		return me._toward(target.global_position) * speed * (1.25 if d > 7.0 else 1.0)
 	var free: bool = me._cooldown_left == 0.0 and guard_left == 0.0
@@ -201,6 +222,8 @@ func act(target: Node3D, delta: float) -> Vector3:
 		free = false
 	if free and claim(target):  # (also in the middle of a run: a turn that ran out is asked for again)
 		if d <= reach * 0.96 + (0.7 if me._rig else 0.0) and not friend_between(target):
+			if _wall_between(target):
+				return me._toward(target.global_position) * speed  # (round it, not through it)
 			strike(target, d, dir)
 			return Vector3.ZERO
 		return _tread(dir * speed * (0.95 if d < keep else 1.1), dir)  # in
@@ -216,7 +239,7 @@ func _wait(target: Node3D, d: float, dir: Vector3, keep: float, speed: float) ->
 		var across := Vector3(-dir.z, 0.0, dir.x)
 		var push := 0.0
 		for n: Node3D in me.neighbours(5.0):  # room between them: nobody stands in another's lap
-			if n == me or n.knocked_out or not n.action in ["attack_player", "fight_foe"]:
+			if n == me or n.out_of_it() or not n.action in ["attack_player", "fight_foe"]:
 				continue
 			var o: Vector3 = me._flat(n.global_position - me.global_position)
 			var side := across.dot(o)
@@ -271,9 +294,20 @@ func _watch(target: Node3D, d: float, dir: Vector3, delta: float) -> void:
 	if _seen_blow or d > 3.6 or me._windup_left > 0.0 or drill() != "":
 		return
 	_seen_blow = true
+	if str(target.get("_attack_kind")) == "quake" and not me.winded and _roll.randf() < 0.35 + 0.5 * t("cunning"):  # the ground will shake: off it, just in time (as you would)
+		var wait := maxf(float(target.get("_windup_left")) - 0.22, 0.01)
+		me.get_tree().create_timer(wait, false, true).timeout.connect(func() -> void:
+			if is_instance_valid(me) and not me.out_of_it():
+				me.leap(me.global_position + Vector3(dir.x, 0.0, dir.z) * -0.4))
+		return
 	var heavy: bool = float(target.get("_heavy_left") if target.get("_heavy_left") != null else 0.0) > 0.0 or str(target.get("_attack_kind")) in ["heavy", "knockdown"]
 	var quick := (0.55 + 0.7 * t("cunning")) * (1.0 - 0.35 * (1.0 - float(me.health.current) / float(me.health.maximum)))
-	if _roll.randf() < float(how.dodge) * quick * (1.8 if heavy else 1.0):
+	if me.winded:
+		quick *= 0.3  # (out of breath: they see it coming, and that is all)
+	var r: Dictionary = Bag.cfg().roll
+	if heavy and not me.winded and Combat.rank_index(me.power) >= int(r.from_rank) and _roll.randf() < float(r.chance) * quick * (0.4 + float(how.dodge) * 2.0):
+		roll(dir)
+	elif _roll.randf() < float(how.dodge) * quick * (1.8 if heavy else 1.0):
 		hop(dir, _roll.randf() < 0.5)
 	elif not heavy and me.sparring == false and _roll.randf() < float(how.guard) * quick * 1.4 and me._guard_used < float(Combat.rank(me.power).guard) * 0.7:
 		guard_left = _roll.randf_range(0.5, 1.1)
@@ -287,11 +321,35 @@ func hop(dir: Vector3, back: bool) -> void:
 			_hop = way * 6.2
 			hop_left = 0.30
 			guard_left = 0.0
+			me.tire(float(Bag.cfg().wind.hop))
 			if me._rig:
 				var right: float = me.global_basis.x.dot(way)
 				me._rig.once("dodge_back" if way == -dir else ("dodge_right" if right > 0.0 else "dodge_left"), 0.62)
 			me._cooldown_left = minf(me._cooldown_left, 0.25)  # and comes back at once
 			return
+
+
+## Over the shoulder, past the blow: nothing touches them in the middle of it (the same rule as yours: data/combat.json dodge).
+func roll(dir: Vector3) -> void:
+	var r: Dictionary = Bag.cfg().roll
+	var across := Vector3(-dir.z, 0.0, dir.x) * _side
+	for way: Vector3 in [across, -across, -dir]:
+		if bad(me.global_position + way * 2.2) or bad(me.global_position + way * 1.1):
+			continue
+		_hop = way * float(r.speed)
+		hop_left = float(r.seconds)
+		guard_left = 0.0
+		me.tire(float(Bag.cfg().wind.roll))
+		me._face(way)
+		if me._rig:
+			me._rig.once("Dodge_Forward", float(r.seconds) + 0.1)
+		me.get_tree().create_timer(float(r.safe[0]), false, true).timeout.connect(func() -> void:
+			if is_instance_valid(me) and not me.out_of_it():
+				me.health.invulnerable = true)
+		me.get_tree().create_timer(float(r.safe[1]), false, true).timeout.connect(func() -> void:
+			if is_instance_valid(me) and me._down_left <= 0.0:
+				me.health.invulnerable = false)
+		return
 
 
 ## Is this the moment? They reel, lie down, load, climb, or look the other way.
@@ -325,8 +383,6 @@ func strike(target: Node3D, d: float, dir: Vector3) -> void:
 					want *= 5.0  # a guard that never comes down is kicked in
 				if b[1] == "shove":
 					want *= 9.0 if edge else 0.5
-				if b[1] == "grab" and target != me._player():
-					continue
 				if b[1] in ["grab", "knockdown"] and t("aggression") < 0.6:
 					continue
 		if want > best:
@@ -336,10 +392,9 @@ func strike(target: Node3D, d: float, dir: Vector3) -> void:
 	left_in_chain -= 1
 	if drill() != "":
 		left_in_chain = 0
-		me.health.heal_full()
 	elif left_in_chain < 0:  # the first of a run: how many more?
 		left_in_chain = 0
-		while left_in_chain < int(how.get("most", 2)) and _roll.randf() < float(how.chain) * (0.7 + 0.6 * t("aggression")):
+		while not me.winded and left_in_chain < int(how.get("most", 2)) and _roll.randf() < float(how.chain) * (0.7 + 0.6 * t("aggression")):
 			left_in_chain += 1
 	var red: bool = str(choice[1]) in ["heavy", "shove", "knockdown", "grab"]
 	var wind: float = maxf(float(me._stats.attack_windup) * float(choice[2]), float(cfg().see_red if red else cfg().see_gold)) * ease_for(target)  # (never quicker than an eye can follow)
@@ -390,21 +445,7 @@ func hurt(by: Node3D) -> void:
 		_side = -_side
 		if me.is_on_floor() and _roll.randf() < float(how.get("dodge", 0.0)) * 0.6 and me.health.current > 0:
 			me._cooldown_left = maxf(me._cooldown_left, 0.3)
-	var life := float(me.health.current) / float(me.health.maximum)
-	if life < 0.3 and life > 0.0 and me._scared_left <= 0.0 and not me.sparring and style != "drilled" and str(me.role) != "captain" and by != null:
-		var nerve := t("bravery") + 0.25 * t("pride") + 0.12 * float(friends_near())
-		if nerve < 0.48:
-			me.shout("fight_flee")
-			me.scare(by, 9.0)
-			let_go(by)
-
-
-func friends_near() -> int:
-	var n := 0
-	for o: Node3D in me.neighbours(10.0):
-		if o != me and not o.knocked_out and o.action in ["attack_player", "fight_foe"]:
-			n += 1
-	return n
+	# (whether they have had enough: src/view/npcs/mortal.gd after_blow)
 
 
 func turn(dir: Vector3, delta: float) -> void:
@@ -427,14 +468,20 @@ func _technique(target: Node3D, d: float, dir: Vector3) -> bool:
 				if _winded or life > float(m.below):
 					continue
 				_winded = true
-				me.health.current = mini(me.health.current + int(me.health.maximum * float(m.heal)), me.health.maximum)
+				me._parries_used = 0  # (a breath and their feet under them again; wounds don't close in a fight, but for the masters)
+				me._guard_used = 0.0
+				me._cooldown_left = 0.0
+				if Combat.master(me.power):
+					me.health.current = mini(me.health.current + int(me.health.maximum * float(m.heal)), me.health.maximum)
 			"rally":
-				var mates: Array = me.neighbours(10.0).filter(func(o: Node3D) -> bool: return o != me and not o.knocked_out and o.action in ["attack_player", "fight_foe"])
+				var mates: Array = me.neighbours(10.0).filter(func(o: Node3D) -> bool: return o != me and not o.out_of_it() and o.action in ["attack_player", "fight_foe"])
 				if mates.size() < int(m.friends):
 					continue
 				for o: Node3D in mates:
 					o._cooldown_left = 0.0
-					o.health.current = mini(o.health.current + int(o.health.maximum * 0.15), o.health.maximum)
+					o._guard_used = 0.0
+					if Combat.master(me.power):
+						o.health.current = mini(o.health.current + int(o.health.maximum * 0.15), o.health.maximum)
 					if o.fighter:
 						o.fighter.left_in_chain = maxi(o.fighter.left_in_chain, 1)
 			"snap":
@@ -464,6 +511,8 @@ func _named(what: String) -> void:
 ## The wind-up is over (character._finish_attack): what the technique does. blow = its damage. True if it hit.
 func finish(id: String, target: Node3D, blow: float) -> bool:
 	var m: Dictionary = Combat.cfg().npc.moves[id]
+	if _spared(target):
+		return false
 	match id:
 		"lunge":
 			var to: Vector3 = me._flat(target.global_position - me.global_position)
@@ -477,18 +526,22 @@ func finish(id: String, target: Node3D, blow: float) -> bool:
 			for o: Node3D in _foes(target):
 				if me._flat(o.global_position - me.global_position).length() > float(m.radius) or absf(o.global_position.y - me.global_position.y) > 1.1:
 					continue  # (in the air, a jump clears it)
+				if id == "whirl" and not me.Reach.hand(me, me.global_position, o.global_position):
+					continue
 				if id == "quake" and o.has_method("is_on_floor") and not o.is_on_floor():
 					continue
 				if _hurt(o, blow, 9.0):
 					got = true
 					if m.get("floors", false) and o.has_method("knock_down"):
 						o.knock_down()
+			if id == "quake" and Combat.rank_index(me.power) >= 4:  # (a master's: things feel it too)
+				me.Force.blast(me.global_position + Vector3.UP * 0.5, float(m.radius), 60000.0, 0.0, str(me.name), me, Callable(), "ram", [me])
 			if id == "quake":
 				preload("res://src/view/cannonball.gd").puff(me.get_parent(), me.global_position + Vector3.UP * 0.2, Vector3.UP * 3.0, Color(0.55, 0.48, 0.38, 0.8), 1.0)
 				preload("res://src/view/sfx.gd").play(me, "splinter", 2.0, 0.6)
 			return got
 		"dust":
-			if me._flat(target.global_position - me.global_position).length() > float(m.to) + 0.5 or target.get("blocking") == true:
+			if me._flat(target.global_position - me.global_position).length() > float(m.to) + 0.5 or target.get("blocking") == true or not me.Reach.hand(me, me.global_position, target.global_position):
 				return false  # (a raised guard covers your eyes)
 			preload("res://src/view/cannonball.gd").puff(me.get_parent(), target.global_position + Vector3.UP * 1.5, Vector3.UP, Color(0.6, 0.52, 0.4, 0.8), 0.6)
 			if target.has_method("thrown_off"):
@@ -504,12 +557,19 @@ func finish(id: String, target: Node3D, blow: float) -> bool:
 func _foes(target: Node3D) -> Array:
 	var out: Array = [target]
 	for o: Node3D in me.neighbours(5.0):
-		if o != me and o != target and not o.knocked_out and (o.foe == me or o.following and target == me._player()):
+		if o != me and o != target and not o.out_of_it() and (o.foe == me or o.following and target == me._player()):
 			out.append(o)
 	return out
 
 
+## They have given in, and this one doesn't strike people on their knees.
+func _spared(o: Node3D) -> bool:
+	return o.has_method("out_of_it") and o.out_of_it() and not (o.given_up and me._no_quarter(o))
+
+
 func _hurt(o: Node3D, blow: float, push: float) -> bool:
+	if _spared(o):
+		return false
 	if o == me._player():
 		return o.take_hit(int(round(blow)), me.global_position, push, me, true)
 	return o.take_hit(maxi(1, int(round(blow * me.Order.fight_factor(me.power, o.power)))), me.global_position, push, str(me.name), true)
@@ -517,11 +577,56 @@ func _hurt(o: Node3D, blow: float, push: float) -> bool:
 
 func _dashing(target: Node3D, delta: float) -> Vector3:
 	_dash_left -= delta
-	if _dash_hits > 0.0 and me._flat(target.global_position - me.global_position).length() < 1.5:
+	if _dash_hits > 0.0 and me._flat(target.global_position - me.global_position).length() < 1.5 and me.Reach.hand(me, me.global_position, target.global_position):
 		_hurt(target, _dash_hits, 7.0)
 		_dash_hits = 0.0
 		_dash_left = minf(_dash_left, 0.05)
 	return Vector3.ZERO if bad(me.global_position + _dash.normalized() * 0.8) else _dash
+
+
+# ---------------------------------------------------------------- knives and grenades out of the bag
+
+var _throw_wait := 3.0
+var _throwing := ""
+
+
+## Something to throw, room to throw it, nobody of theirs in the way or too near where it goes off. Somebody new to this is spared.
+func _throws(target: Node3D, d: float, dir: Vector3) -> bool:
+	var c: Dictionary = Bag.cfg().throw
+	_throw_wait = 1.0
+	if d < float(c.from) or d > float(c.to) or me.sparring or me._cooldown_left > 0.4 or guard_left > 0.0 or me.swimming or me.on_a_deck() or ease_for(target) > 1.0:
+		return false
+	Bag.open(me)
+	var id := ""
+	if Bag.count(me, "grenade") > 0 and d > float(c.apart) and not me.neighbours(4.0).any(func(o: Node3D) -> bool: return o.global_position.distance_to(target.global_position) < float(c.apart) and o.faction == me.faction) and me.get_tree().get_nodes_in_group("npc").all(func(o: Node3D) -> bool: return o == target or o == me or o.foe != target or o.global_position.distance_to(target.global_position) > float(c.apart)):
+		id = "grenade"
+	elif Bag.count(me, "throwing_knife") > 0:
+		id = "throwing_knife"
+	if id == "" or _roll.randf() > float(c.chance) or friend_between(target) or not me._clear_shot(target) or not claim(target):
+		return false
+	_throw_wait = float(c.wait) * _roll.randf_range(0.8, 1.4)
+	_throwing = id
+	me._swing_at = target
+	me._attack_kind = "throw"
+	me._windup_left = float(c.tell)
+	left_in_chain = 0
+	turn(dir, 1.0)
+	me._begin_blow("overhandthrow" if id == "grenade" else "knife_throw", float(c.tell), true)
+	return true
+
+
+func throw_now(target: Node3D) -> void:
+	if not Bag.use(me, _throwing):
+		return
+	var c: Dictionary = Bag.cfg().throw
+	var it: Dictionary = Bag.items(me).items[_throwing].duplicate()
+	it.damage = float(it.damage) * float(c.blast_damage if it.has("blast") else c.knife_damage)
+	var from: Vector3 = me.global_position + Vector3.UP * 1.55
+	var to: Vector3 = target.global_position + Vector3.UP * (0.2 if it.has("blast") else 1.1)
+	to += me._flat(target.velocity) * (from.distance_to(to) / float(it.speed)) * 0.7 if "velocity" in target else Vector3.ZERO
+	var thing: Node3D = load("res://src/view/player/thrown.gd").new()
+	me.get_parent().add_child(thing)
+	thing.fly(me, _throwing, it, from, to)
 
 
 # ---------------------------------------------------------------- pistols
@@ -529,6 +634,9 @@ func _dashing(target: Node3D, delta: float) -> Vector3:
 ## Keeps their range, looks for a clear line (not through a friend), loads behind something. INF = nothing left but fists.
 func _gunplay(target: Node3D, d: float, dir: Vector3, speed: float) -> Vector3:
 	var gun: Dictionary = Combat.npc_gun(me.weapon)
+	Bag.open(me)
+	if Bag.count(me, "shot") <= 0:  # (nothing left to load: steel out of the bag, else the butt)
+		return Vector3.ZERO if Bag.rearm(me) else Vector3.INF
 	if me._gun_wait > 0.0:
 		if d < 2.2 and me._gun_wait > 1.0:
 			return Vector3.INF

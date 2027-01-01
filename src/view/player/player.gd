@@ -139,9 +139,13 @@ const Combat := preload("res://src/sim/combat.gd")
 const Fighting := preload("res://src/view/player/fighting.gd")
 var fight := Fighting.new(self)  ## ADR-008: parries, mastery, abilities
 const SLOTS := 6
-var stash: Dictionary = {}  ## {item id: count} in the chest at home
+var stash: Dictionary = {}  ## {house: {item id: count}}: your things in its chest (src/view/chests.gd)
+var stash_until: Dictionary = {}  ## {house: game minute}: your rent ran out, and till then they wait for you
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
 var home := ""  ## node name of the house you own ("" = none)
+var tracked := ""  ## the one thing you follow (src/view/quest_log.gd): only that is on the HUD, the compass and in the world. Saved
+var seeks := {}  ## people you look for: id -> the area you were told of (src/view/seek.gd), saved
+var told_marks: Array = []  ## those of `marks` somebody told you of (their names): they go once you are there
 var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/sim/asks.gd), + "state"
 var voyages: Array = []  ## people away selling your cargo (src/view/deeds.gd), saved
 var word: Dictionary = Word.empty()  ## your deeds as they spread from island to island (src/sim/word.gd), saved
@@ -202,6 +206,7 @@ func _ready() -> void:
 	add_child(MarkBeams.new())
 
 
+const Flotsam := preload("res://src/view/flotsam.gd")
 const MarkBeams := preload("res://src/view/mark_beams.gd")
 
 
@@ -232,8 +237,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				take_helm()
 			elif not at_helm and not _boat.deck.gun_near(position).is_empty():
 				Naval.gun_fire(self, _boat.deck.gun_near(position))
+			elif Flotsam.haul(self):  # (cargo in the water beside her)
+				pass
 			elif not Errands.board_ship(self):  # a merchant ship alongside: board it (ADR-001); else E leaves the boat
-				_toggle_boat()
+				go_ashore()
 		elif not Errands.interact(self):  # a crate, a bed, a chest, a sign right here comes first
 			_toggle_boat()  # talking is the talk button (T), never "walk up and press E" (dialogue_box.gd)
 
@@ -285,10 +292,18 @@ func _slot_pressed(event: InputEvent) -> int:
 
 ## What's in your hand shows on your body.
 func _show_held() -> void:
-	var now: String = str(held().get("look", "")) if _boat == null and not swimming else ""
-	if now != _held_look:
-		_held_look = now
-		Weapons.hold(_rig, now)
+	var now: String = str(held().get("look", "")) if (_boat == null or not at_helm) and not swimming and load_ == null else ""
+	var key := now + "|" + ",".join(bar_order)
+	if key != _held_look:
+		var worn: Array = []
+		for id: String in bar_order:  # what isn't in your hand hangs on you (the first ones you got have the good places)
+			if int(bag.get(id, 0)) > (1 if id == weapon and now != "" else 0):
+				worn.append(str(Errands.items.items.get(id, {}).get("look", "")))
+		Weapons.draw(_rig, now, worn, _held_look in ["", "?"])
+		_held_look = key
+
+
+var load_: Node3D  ## what you carry in your arms (a job's barrel): src/view/load.gd
 
 
 ## The ball goes where the ring in the middle of the screen is (gunplay.gd). On the head = a head shot (it kills all but the strong).
@@ -335,30 +350,62 @@ func shot_effect(from: Vector3, to: Vector3) -> void:
 	puff.tween_callback(smoke.queue_free)
 
 
-## A dock within mooring distance of this point, or null.
-func _dock_near(point: Vector3) -> Node3D:
+const Fleet := preload("res://src/view/fleet.gd")
+
+
+## A dock within mooring distance of a ship there (a bigger one can throw her lines further), or null.
+func _dock_near(point: Vector3, length := 7.0) -> Node3D:
 	for dock: Node3D in get_tree().get_nodes_in_group("dock"):
 		var p := Geometry3D.get_closest_point_to_segment(Vector3(point.x, 0, point.z), dock.get_meta("from"), dock.get_meta("to"))
-		if p.distance_to(Vector3(point.x, 0, point.z)) < MOOR_RANGE:
+		if p.distance_to(Vector3(point.x, 0, point.z)) < MOOR_RANGE + maxf(length - 7.0, 0.0) * 0.4:
 			return dock
 	return null
 
 
-## Ties `boat` alongside `dock` (bow roughly the way it faced). Returns where to step onto the dock.
+## Ties `boat` alongside `dock` AT ONCE (a new game, fast travel: in play she is hauled there, boat.berth). Returns where to step onto the dock.
 func moor_at_dock(boat: Node3D, dock: Node3D) -> Vector3:
-	var a: Vector3 = dock.get_meta("from")
-	var b: Vector3 = dock.get_meta("to")
-	var on_line := Geometry3D.get_closest_point_to_segment(Vector3(boat.global_position.x, 0, boat.global_position.z), a, b)
-	var side := (Vector3(boat.global_position.x, 0, boat.global_position.z) - on_line).normalized()
-	if side.length() < 0.5:
-		side = (b - a).cross(Vector3.UP).normalized()
-	var along := (b - a).normalized()
-	var yaw := atan2(-along.x, -along.z)
-	if boat.get("prize") == true and (-boat.global_basis.z).dot(along) < 0.0:
-		yaw += PI  # (a prize is left as she lay; your own boat is turned bow to the open sea, ready to go: 2026-12-27)
-	var hull := maxf(2.8, float(Order.ship(boat.ship_class).length) * 0.25)  # (boat.apply_class's box)
-	boat.moor_at(on_line + side * (float(dock.get_meta("width")) / 2.0 + hull / 2.0 + 0.4), yaw)
-	return on_line + Vector3.UP
+	var at := Fleet.berth_at(boat, dock)
+	boat.moor_at(at.pos, at.yaw if boat.get("prize") == true else at.to_sea)  # (a prize is left as she lay; your own lies bow to the open sea, ready to go: 2026-12-27)
+	return at.step
+
+
+## E aboard, nobody alongside: by a dock she is hauled in and made fast first, then you step off; else over the side.
+func go_ashore() -> void:
+	var boat := _boat
+	if boat == null or not boat.berthing.is_empty() or Transit.moving(self):
+		return
+	if boat.ferry != "" and not boat.moored:
+		SaveGame.say(tr("They will land you. Wait until she is tied up."))
+		return
+	var dock: Node3D = _dock_near(boat.global_position, float(Order.ship(boat.ship_class).length)) if boat.sinking < 0.0 and not boat.moored else null
+	if dock == null or not Transit.shown():
+		_toggle_boat()
+		return
+	SaveGame.say(tr("Making fast..."))
+	boat.holding = false
+	boat.driver = null  # (the lines have her now; you may walk the deck)
+	boat.berth(dock, func() -> void:
+		if _boat == boat:
+			_toggle_boat())
+
+
+## Off the boat you are on, and nothing else: she isn't tied up, nobody goes ashore with you. You stand where you stood.
+func let_go_of_boat() -> Node3D:
+	var boat := _boat
+	if boat == null:
+		return null
+	var at := global_position
+	boat.deck.show_arc({})
+	_boat = null
+	at_helm = true
+	boat.holding = false
+	boat.driver = null
+	reparent(boat.get_parent())
+	_yaw += boat.global_rotation.y  # keep the camera looking the same way
+	rotation = Vector3.ZERO
+	global_position = at
+	$CollisionShape3D.disabled = false
+	return boat
 
 
 ## Who the talk button would offer right now (people who just spoke to you first, then the nearest).
@@ -373,10 +420,25 @@ func talk_candidates() -> Array:
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
 		if global_position.distance_squared_to(npc.global_position) > reach * reach:
 			continue  # (out of reach either way: skip the costlier checks; hundreds of people are loaded)
-		if npc.can_talk() and npc.is_visible_in_tree():
+		if npc.can_talk() and npc.is_visible_in_tree() and (npc.last_spoke_msec >= 0 and now - npc.last_spoke_msec < 8000 or _no_wall_to(npc)):
 			entries.append({"npc": npc, "distance": global_position.distance_to(npc.global_position),
 				"spoke_ago": (now - npc.last_spoke_msec) / 1000.0 if npc.last_spoke_msec >= 0 else INF})
 	return Social.talk_candidates(entries)
+
+
+var _walls := {}  ## person -> [ms until it is asked again, nothing solid between]
+
+## Nothing solid between your face and theirs (the HUD asks every frame: a ray three times a second).
+func _no_wall_to(npc: Node3D) -> bool:
+	var now := Time.get_ticks_msec()
+	var had: Array = _walls.get(npc, [0, true])
+	if now < int(had[0]):
+		return had[1]
+	if _walls.size() > 60:
+		_walls.clear()
+	var open: bool = preload("res://src/view/reach.gd").clear(self, global_position + Vector3.UP * 1.45, npc.global_position + Vector3.UP * 1.45, [_boat]) or preload("res://src/view/reach.gd").hand(self, global_position, npc.global_position, [_boat])
+	_walls[npc] = [now + 300, open]
+	return open
 
 
 ## The first person the talk button would offer, or null.
@@ -400,6 +462,9 @@ func leave_helm() -> void:
 func take_helm() -> void:
 	if _boat == null or at_helm:
 		return
+	if _boat.ferry != "":
+		SaveGame.say(tr("Her helm isn't yours. They will land you."))
+		return
 	at_helm = true
 	_boat.holding = false
 	_boat.driver = self
@@ -410,11 +475,7 @@ func take_helm() -> void:
 
 ## The sea takes you off a sinking deck: you stay where you are, and swim.
 func leave_sinking() -> void:
-	if _boat == null:
-		return
-	var at := global_position
-	_toggle_boat()
-	global_position = at
+	let_go_of_boat()
 
 
 ## What E would do aboard, for the prompt.
@@ -429,7 +490,24 @@ func deck_prompt() -> String:
 
 
 var crew_book := {}  ## {id: {post, owed (coins), at (paid up to: game minutes)}} (src/view/crew.gd)
-var stores := 0.0  ## food for the crew, in days for one person
+## Food for the crew, in days for one person: it lies in your ship (boat.gd stores), the one your people are on. No ship, no stores.
+var stores: float:
+	get:
+		var b := larder()
+		return b.stores if b else 0.0
+	set(v):
+		var b := larder()
+		if b:
+			b.stores = v
+
+
+func larder() -> Node3D:
+	if _boat and _boat.ferry == "":
+		return _boat
+	var s: Node3D = Errands.mates.ship() if Errands.mates else null
+	return s if s else Fleet.own(get_tree())
+
+
 var hands_at := -1  ## when they were counted (physics frame), -1 = count again
 var _hands := 0
 var _hands_of := -1
@@ -505,41 +583,51 @@ func _toggle_boat(her: Node3D = null) -> void:
 	if _boat == null and Naval.fight.get("mutiny", false):
 		return  # (the wheel is what you are fighting for)
 	if _boat:
-		var boat := _boat
-		boat.deck.show_arc({})
-		_boat = null
-		at_helm = true
-		boat.holding = false
-		boat.driver = null
-		var exit_position := boat.global_position + boat.global_basis.x * 2.3 + Vector3.UP
-		var dock: Node3D = _dock_near(boat.global_position) if boat.sinking < 0.0 else null
-		if dock:  # tie up alongside the dock and step onto it
-			exit_position = moor_at_dock(boat, dock)
+		var boat := let_go_of_boat()
+		var length := float(Order.ship(boat.ship_class).length)
+		var exit_position := boat.global_position + boat.global_basis.x * maxf(2.3, length * 0.125 + 1.0) + Vector3.UP
+		var dock: Node3D = _dock_near(boat.global_position, length) if boat.sinking < 0.0 else null
+		if dock:  # she lies there made fast (go_ashore hauled her in): step onto the planks
+			if Transit.shown():
+				exit_position = boat.foot(boat.to_local(global_position).z, dock) + Vector3.UP * 0.1
+			else:
+				exit_position = moor_at_dock(boat, dock)
 			SaveGame.autosave.call_deferred()  # docked = a safe moment
-		var from := global_position
-		reparent(boat.get_parent())
-		global_position = exit_position
-		_yaw += boat.global_rotation.y  # keep the camera looking the same way
-		rotation = Vector3.ZERO
-		$CollisionShape3D.disabled = false
-		Errands.crew_ashore(self)
 		if Transit.shown():  # over the side, not out of thin air
-			global_position = from
-			Transit.go(self, [Transit.leg(exit_position, "jump")])
+			Errands.crew_ashore(self)
+			Transit.go(self, boat.way_off(global_position, dock), 0.0, func() -> void:
+				if dock and not boat.prize and is_instance_valid(boat) and boat.moored:
+					boat.swing_to_sea(dock))
+		else:
+			global_position = exit_position
+			Errands.crew_ashore(self)
 		if dock:
 			Happenings.tell("landing", exit_position)
 		return
 
 	var near: Array = get_tree().get_nodes_in_group("boat").filter(func(b: Node3D) -> bool:
-		return not b.is_queued_for_deletion() and (her == null or b == her) and global_position.distance_to(b.global_position) < b.reach())
+		return not b.is_queued_for_deletion() and (her == null or b == her) and (global_position.distance_to(b.global_position) < b.reach() or _off_her_side(b) < (9.0 if _aboard_of(b) == null and _on_some_deck() else 3.5)))
 	near.sort_custom(func(a: Node3D, b: Node3D) -> bool: return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position))
+	if her == null and near.size() > 1 and _aboard_of(near[0]) != null and global_position.distance_to(near[0].seat.global_position) > 2.6:
+		near.push_back(near.pop_front())  # (standing on a prize's deck, away from her wheel: E takes you over to the other one)
 	for boat: Node3D in near:
-			if Transit.shown() and global_position.distance_to(boat.seat.global_position) > 1.8:  # a leap aboard, then the helm
-				Transit.go(self, [Transit.leg(boat.seat.global_position, "jump", boat)], 0.0, _toggle_boat.bind(boat))
+			if Transit.shown() and boat.deck.to_local(global_position).distance_to(boat.deck.clamp_to_deck(boat.deck.to_local(global_position))) > 0.7 or Transit.shown() and boat.ferry == "" and global_position.distance_to(boat.seat.global_position) > 1.8:  # over the rail, then to the wheel
+				Transit.go(self, _way_aboard(boat), 0.0, _toggle_boat.bind(boat))
+				return
+			if boat.ferry != "":  # you are only carried: her helm is theirs
+				_as_guest(boat)
 				return
 			boat.release_captor()  # the helm is yours now
+			if not boat.moored:  # (made fast she stays so till your people are aboard: boat.gd _waits)
+				boat._cast_off()
+			if boat.ferry == "" and Fleet.own(get_tree()) == null:  # (you have no ship: this one is yours now)
+				Fleet.make_own(self, boat)
 			boat.hand = null
 			_boat = boat
+			if boat.chest > 0:  # (what a dead crew left in her strongbox)
+				coins += boat.chest
+				SaveGame.say(tr("In her strongbox: %d coins.") % boat.chest)
+				boat.chest = 0
 			at_helm = true
 			boat.holding = false
 			boat.driver = self
@@ -555,6 +643,59 @@ func _toggle_boat(her: Node3D = null) -> void:
 			_apply_camera_rotation()
 			Errands.crew_aboard(self)
 			return
+
+
+## Metres from her rail to you (0 = on her deck).
+func _off_her_side(b: Node3D) -> float:
+	var on_her: Vector3 = b.deck.global_transform.affine_inverse() * global_position
+	var planks: Vector3 = b.deck.clamp_to_deck(on_her)
+	return Vector2(on_her.x - planks.x, on_her.z - planks.z).length() if on_her.y > planks.y - 3.5 and on_her.y < planks.y + 4.0 else INF
+
+
+func _aboard_of(b: Node3D) -> Node3D:
+	return b if _off_her_side(b) < 0.45 and is_on_floor() else null
+
+
+func _on_some_deck() -> bool:
+	return get_tree().get_nodes_in_group("boat").any(func(b: Node3D) -> bool: return _aboard_of(b) != null)
+
+
+## Aboard somebody else's boat: you stand on her deck.
+func _as_guest(boat: Node3D) -> void:
+	_boat = boat
+	at_helm = false
+	evade.stop()
+	health.invulnerable = false
+	$CollisionShape3D.disabled = true
+	velocity = Vector3.ZERO
+	_yaw -= boat.global_rotation.y
+	var at: Vector3 = boat.to_deck(global_position)
+	reparent(boat.deck, false)
+	transform = Transform3D.IDENTITY
+	position = at
+	_apply_camera_rotation()
+	for npc: Node3D in Errands.crew_mates():  # your people out of the water after you
+		if not npc.aboard and npc.following and npc.global_position.distance_to(boat.global_position) < 80.0:
+			Errands.gangway.aboard(npc, boat)
+
+
+## The way from where you are to her wheel: in over the nearest rail (or up her side from the water), and over the deck.
+func _way_aboard(boat: Node3D) -> Array:
+	var on_her: Vector3 = boat.deck.global_transform.affine_inverse() * global_position
+	var planks: Vector3 = boat.deck.clamp_to_deck(on_her)
+	var out: Array = []
+	var off := Vector2(on_her.x - planks.x, on_her.z - planks.z).length()
+	if swimming:  # to her side, and up it
+		if off > 1.6:
+			var side: Vector3 = boat.deck.to_global(planks + Vector3(signf(on_her.x) * 0.9, 0.0, 0.0))
+			out.append(Transit.leg(Vector3(side.x, global_position.y, side.z), "swim", boat))
+		out.append(Transit.leg(boat.deck.to_global(planks), "climb", boat))
+	elif off > 0.5 or on_her.y < planks.y - 0.8:
+		if off > Transit.LEAP - 0.6:  # along the planks first
+			out.append(Transit.leg(boat.foot(on_her.z), "walk"))
+		out.append(Transit.leg(boat.deck.to_global(planks), "jump", boat))
+	out.append(Transit.leg(boat.seat.global_position if boat.ferry == "" else boat.deck.to_global(boat.deck.clamp_to_deck(Vector3(0.6, 0.0, 0.6))), "walk", boat))
+	return out
 
 
 ## Pressed a blink too early (mid-swing, just before the ground) counts as soon as it can (2026-12-26); a blink too late
@@ -574,7 +715,7 @@ func _pressed(action: String, can: bool) -> bool:
 	return false
 
 
-## Eyes on one opponent (Tab, middle mouse, or pressing the right stick): the camera keeps them in view, you circle them,
+## Eyes on one opponent (X, middle mouse, or pressing the right stick): the camera keeps them in view, you circle them,
 ## and every blow goes their way. When they are down it goes over to the next one near; running lets you turn your back.
 const LOCK_RANGE := 16.0
 var lock: Node3D = null
@@ -586,7 +727,7 @@ func _lock_on(from: Vector3) -> Node3D:
 	var ahead := -_pivot.global_basis.z
 	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
 		var to := e.global_position - from
-		if e.knocked_out or to.length() > LOCK_RANGE:
+		if e.out_of_it() or to.length() > LOCK_RANGE:
 			continue
 		var score := to.length() * (1.6 - ahead.dot(to.normalized()))  # near, and near the middle of your view
 		if score < best_score:
@@ -602,8 +743,8 @@ func _hold_lock(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("lock_on"):
 		lock = _lock_on(global_position) if lock == null else null
-	if not is_instance_valid(lock) or lock.knocked_out or not lock.is_inside_tree() or lock.global_position.distance_to(global_position) > LOCK_RANGE * 1.4 or _boat != null:
-		lock = _lock_on(global_position) if is_instance_valid(lock) and lock.knocked_out and _boat == null else null
+	if not is_instance_valid(lock) or lock.out_of_it() or not lock.is_inside_tree() or lock.global_position.distance_to(global_position) > LOCK_RANGE * 1.4 or _boat != null:
+		lock = _lock_on(global_position) if is_instance_valid(lock) and lock.out_of_it() and _boat == null else null
 	if lock != null:
 		var to := lock.global_position - global_position
 		_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 1.0 - exp(-7.0 * delta))
@@ -616,7 +757,8 @@ func _physics_process(delta: float) -> void:
 		_update_camera_from_sticks(delta)
 		velocity = Vector3.ZERO
 		return
-	collision_mask = 9 if _boat != null else (9 | Naval.OWN_DECK) if Naval.fight.get("mine", false) else 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
+	_spring_arm.collision_mask = Reach.WORLD if _boat != null else Reach.SOLID  # (at the helm the long arm would lie on your own rail and masts)
+	collision_mask = Reach.DOOR | 9 if _boat != null else (Reach.DOOR | 9 | Naval.OWN_DECK) if Naval.fight.get("mine", false) else Reach.DOOR | 13  # (2026-12-17) aboard your boat, other ships' hulls (layer 3, value 4) never shove you: your boat sails through a merchant and everything went out of place
 	reload_left = maxf(reload_left - delta, 0.0)
 	_show_held()
 	_update_camera_from_sticks(delta)
@@ -661,8 +803,13 @@ func _physics_process(delta: float) -> void:
 		climb.stop()
 		_held(delta)
 		return
-	if global_position.y < -65.0:
-		_respawn()  # fell off the world edge (the sea floor's backstop is at -60)
+	if global_position.y < -65.0:  # a hole in the ground: back up through it, right there
+		push_warning("the player fell through the world at %s" % global_position)
+		global_position.y = maxf(_ground_above(), WATER_LEVEL - 1.0) + 0.5
+		velocity = Vector3.ZERO
+		return
+	if _scramble != Vector3.INF:
+		_scrambling(delta)
 		return
 	if land_gun.tick():
 		cam.h_offset += 1.6
@@ -732,7 +879,9 @@ func _physics_process(delta: float) -> void:
 			elif swimming:
 				_kick_left = 0.45  # a kick up out of the water (onto a shore or a ledge)
 				swimming = false
-	if stunned_left <= 0.0 and not blocking and not swimming and stealth.carrying == null:  # no fighting while you swim, or with somebody over your shoulder
+	if load_ != null and (not is_instance_valid(load_) or swimming or stunned_left > 0.0 or knocked_down_left > 0.0):
+		Errands.load_dropped()
+	if stunned_left <= 0.0 and not blocking and not swimming and stealth.carrying == null and load_ == null:  # no fighting while you swim, or with somebody over your shoulder
 		if (stealth.crouched or not is_on_floor()) and Input.is_action_just_pressed("attack") and stealth.takedown():
 			_wishes.attack = 0.0  # (never erase it: every step after broke off here, and you stood still for good, 2026-12-29)
 			_punch_cooldown_left = 0.8
@@ -775,8 +924,10 @@ func _physics_process(delta: float) -> void:
 		velocity.x = ahead.x * float(_lunge.speed)
 		velocity.z = ahead.z * float(_lunge.speed)
 		technique = _lunge
+		_things_too = _lunge_left <= 0.0  # (the point goes into what stops you, once)
 		var struck := swing(blade_damage() * float(_lunge.damage), 1.9 + float(_lunge.get("reach", 0.0)), 0.5, float(_lunge.knockback), true, "blades", "")
 		technique = {}
+		_things_too = true
 		if struck:
 			_lunge_left = 0.0
 		if _lunge_left <= 0.0:  # (a dash ends where it ends: no sliding on)
@@ -789,7 +940,7 @@ func _physics_process(delta: float) -> void:
 			var n := get_floor_normal()
 			slope_factor = Slope.factor(n, direction)
 			sprint = sprint and Slope.can_sprint(n, direction)
-		var speed: float = (sprint_speed if sprint and stealth.carrying == null else walk_speed) * slope_factor * stealth.speed_mult()
+		var speed: float = (sprint_speed if sprint and stealth.carrying == null and load_ == null else walk_speed * (0.72 if load_ != null else 1.0)) * slope_factor * stealth.speed_mult()
 		if swimming:
 			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:
@@ -907,10 +1058,44 @@ func _find_footing(ground: RefCounted, from: Vector2) -> void:
 				break
 		if lowest == -INF:
 			break
-	global_position = Vector3(best.x, ground.height(best.x, best.y) + 0.2, best.y)
+	_scramble = Vector3(best.x, 0.0, best.y)
 	velocity = Vector3.ZERO
 	_hang_time = 0.0
 	_hang_from = global_position
+
+
+var _scramble := Vector3.INF  ## hands and feet, over the ground itself, to the next place you can stand on (ADR-023: you were put there)
+const SCRAMBLE := 3.2
+
+
+func _scrambling(delta: float) -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var way := Vector3(_scramble.x - global_position.x, 0.0, _scramble.z - global_position.z)
+	if gen == null or way.length() < 0.15 or swimming:
+		_scramble = Vector3.INF
+		return
+	var step := way.normalized() * minf(SCRAMBLE * delta, way.length())
+	var at := global_position + step
+	var h: float = gen.terrain.terrain.height(at.x, at.z)
+	var rise := h + 0.12 - global_position.y
+	if absf(rise) > step.length() * 2.0:  # (steep: slower along, hand over hand)
+		at = global_position + step * 0.35
+		h = gen.terrain.terrain.height(at.x, at.z)
+	global_position = Vector3(at.x, move_toward(global_position.y, h + 0.12, maxf(SCRAMBLE * 1.6 * delta, absf(h + 0.12 - global_position.y) * 0.35)), at.z)
+	velocity = Vector3.ZERO
+	_face(way, 1.0 - exp(-8.0 * delta))
+	if _rig:
+		_rig.move(step / maxf(delta, 0.001), _model.global_rotation.y)
+		_rig.stance("")
+		_rig.loop("climb_wall" if absf(rise) > step.length() * 1.2 else "Crouch_Idle")
+	if way.length() < 0.2:
+		_scramble = Vector3.INF
+		_hang_from = global_position
+
+
+func _ground_above() -> float:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return gen.terrain.terrain.height(global_position.x, global_position.z) if gen and gen.get("terrain") and gen.terrain.terrain else respawn_point.y
 
 
 ## Stamina goes while you swim (faster on a crawl or a dive) and comes back on your feet; breath goes while your
@@ -1024,7 +1209,7 @@ func _animate(delta: float) -> void:
 	var tense := _attack_recent_left > 0.0 or blocking or not get_tree().get_nodes_in_group("enemy").is_empty()
 	_breathless = clampf(_breathless + ((0.22 if speed > walk_speed + 1.0 else -0.12) + (0.5 if _attack_recent_left > 0.0 else 0.0)) * delta, 0.0, 1.0)
 	_rig.manner("crouch_walk" if stealth.crouched else "", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind * (0.0 if indoors else 0.7))
-	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else ("walk_carry" if stealth.carrying else ("rifle_idle" if held().get("long", false) and not swimming else ("pistol_idle_aim" if gunplay.aiming else ""))))
+	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else ("walk_carry" if stealth.carrying or load_ != null else ("rifle_idle" if held().get("long", false) and not swimming else ("pistol_idle_aim" if gunplay.aiming else ""))))
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
 	elif not is_on_floor() and (_leapt or _air > 0.18):  # (a blow that lifts you a hand's breadth is no jump)
@@ -1035,10 +1220,27 @@ func _animate(delta: float) -> void:
 		if not _grounded and _fall > 11.0 and speed < 1.5:  # (a jump's landing is in the knees: Motion.cs Weight; this is a real drop)
 			_rig.once("Jump_Land", 0.7)
 		_rig.loop("Crouch_Idle" if stealth.crouched and speed < 0.25 else "Unarmed_Idle")  # (standing, walking, running: the body does it from how you really move)
+	if not _grounded and is_on_floor() and _fall > 12.0 and _boat == null:
+		_landed(_fall)
 	_grounded = is_on_floor() or swimming
 	_leapt = _leapt and not (_grounded and velocity.y <= 0.0)
 	_air = 0.0 if _grounded else _air + delta
 	_fall = 0.0 if _grounded else maxf(-velocity.y, 0.0)
+
+## A real drop hurts, and a great one kills (law 11, 12: as it does everybody else, mortal.gd). Rolling out of it takes half.
+func _landed(speed: float) -> void:
+	var g := 9.8 * gravity_scale * FALL_PULL
+	var metres := minf(speed * speed / (2.0 * g), 0.5 * g * _air * _air + 1.0)
+	var harm: float = preload("res://src/sim/mercy.gd").fall(metres, evade.kind == "roll")
+	if harm <= 0.0 or god or SaveGame.dying or metres > 60.0:
+		return
+	health.current = maxi(health.current - maxi(int(ceil(harm * health.maximum)), 1), 0)
+	_shake_left = 0.3
+	get_tree().call_group("hud", "flash", Color(0.8, 0.05, 0.05, 0.35))
+	if health.current == 0:
+		SaveGame.say(tr("You fell to your death."))
+		_die()
+
 
 ## Turn the visible model toward a direction (model faces -Z). weight 1.0 = snap.
 func _face(direction: Vector3, weight: float) -> void:
@@ -1114,7 +1316,7 @@ func _step_in(reach: float, seconds: float) -> void:
 		var to := e.global_position - global_position
 		to.y = 0.0
 		var d := to.length()
-		if e.knocked_out or d > reach + STEP_IN or d < 1.25 or forward.dot(to / maxf(d, 0.01)) < 0.55:
+		if e.out_of_it() or d > reach + STEP_IN or d < 1.25 or forward.dot(to / maxf(d, 0.01)) < 0.55:
 			continue
 		var need := maxf(d - minf(reach * 0.85, 1.5), 0.0)
 		if need > 0.05:
@@ -1137,7 +1339,7 @@ func _aim(direction: Vector3, reach: float) -> void:
 		for e: Node3D in get_tree().get_nodes_in_group("enemy"):
 			var to := e.global_position - global_position
 			to.y = 0.0
-			if not e.knocked_out and to.length() < reach + STEP_IN and direction.normalized().dot(to.normalized()) > best:
+			if not e.out_of_it() and to.length() < reach + STEP_IN and direction.normalized().dot(to.normalized()) > best:
 				best = direction.normalized().dot(to.normalized())
 				direction = to
 		_face(direction, 1.0)
@@ -1146,7 +1348,7 @@ func _aim(direction: Vector3, reach: float) -> void:
 	var near_d := reach * 1.6
 	for e: Node3D in get_tree().get_nodes_in_group("enemy"):
 		var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
-		if d < near_d and not e.knocked_out:
+		if d < near_d and not e.out_of_it():
 			near = e
 			near_d = d
 	if near:
@@ -1156,6 +1358,11 @@ func _aim(direction: Vector3, reach: float) -> void:
 ## Your blade's own cut: the first hit of the combo plus the weapon (the abilities scale from it).
 func blade_damage() -> float:
 	return float(_combo[0].damage) + Errands.weapon_bonus()
+
+
+const Reach := preload("res://src/view/reach.gd")
+const Force := preload("res://src/view/force.gd")
+var _things_too := true  ## this blow also strikes barrels, doors, trees (not each moment of a lunge)
 
 
 ## One blow at everyone within `reach` in front of you (arc_dot -1 = all round). `style` is the mastery it
@@ -1171,12 +1378,16 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 		total *= float(Evade.cfg().counter_damage)
 		guard_break = true
 	var landed := false
+	var walled := false  # somebody was within reach, with something solid between
 	var how := Combat.family(held()) if style == "blades" else Combat.family({})
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):  # you can hit anyone; they'll remember
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
 		if to_npc.length() <= reach and (arc_dot <= -1.0 or forward.dot(to_npc.normalized()) >= arc_dot) and not npc.knocked_out:
-			fight.last_style = style  # (set before the blow: a knockout teaches this style)
+			if not Reach.hand(self, global_position, npc.global_position, [self] + ([_boat] if _boat else [])):
+				walled = true
+				continue
+			fight.last_style = style  # (set before the blow: a fight won teaches this style)
 			var hurts := total
 			if float(how.back) > 1.0 and -npc.global_basis.z.dot(to_npc.normalized()) > 0.45:  # from behind
 				hurts *= float(how.back)
@@ -1185,13 +1396,19 @@ func swing(damage: float, reach: float, arc_dot: float, knockback: float, guard_
 			if npc.take_hit(int(round(hurts)), global_position, knockback, "player", guard_break):
 				if technique.has("reel"):
 					npc._stagger_left = maxf(npc._stagger_left, float(technique.reel))
-				if technique.has("leech"):
-					health.current = mini(health.current + int(technique.leech), health.maximum)
+				if technique.has("leech"):  # (a master's; nobody else closes a wound by striking somebody: it gives them breath)
+					if Combat.master(power()):
+						health.current = mini(health.current + int(technique.leech), health.maximum)
+					stamina = minf(stamina + float(technique.leech) * 1.5, STAMINA_MAX)
 				Happenings.tell("blow", npc.global_position, npc.real_name, false, [npc])
 				fight.landed(style, heavy)
 				landed = true
 				if countering:
 					evade.counter_left = 0.0
+	if not landed and _boat == null and arc_dot > -1.0 and (walled or _things_too):  # the blow goes into whatever stands there (ADR-023, law 5)
+		var j: Array = Force.Strength.blow(str(held().get("family", "fists")) if style == "blades" else "fists", power(), heavy)
+		if Force.strike(self, reach + 0.35, forward, float(j[0]) * Progression.damage_mult(stats), str(j[1]), "player"):
+			_shake_left = maxf(_shake_left, 0.05)
 	if anim != "":
 		if _rig:
 			_rig.once(anim, seconds)
@@ -1252,9 +1469,19 @@ func thrown_off(seconds: float) -> void:
 		_rig.once("Hit_B", seconds)
 
 
+const MASTER := 4  ## data/combat.json ranks
+var _told_master := 0
+
+
 ## Special power (data/abilities/shockwave.json): hits everyone around you, breaks guards.
 func _try_shockwave() -> void:
 	if shockwave_cooldown_left > 0.0:
+		return
+	if Combat.rank_index(own_power()) < MASTER:  # (ADR-023: only the strength of masters and legends goes beyond nature)
+		tired_left = 0.4
+		if Time.get_ticks_msec() > _told_master:
+			_told_master = Time.get_ticks_msec() + 60000
+			SaveGame.say(tr("Only a Master's strength can do that."))
 		return
 	shockwave_cooldown_left = _shockwave.cooldown
 	fight.last_style = ""
@@ -1263,9 +1490,10 @@ func _try_shockwave() -> void:
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
 		var to_npc := npc.global_position - global_position
 		to_npc.y = 0.0
-		if to_npc.length() <= _shockwave.radius and not npc.knocked_out:
+		if to_npc.length() <= _shockwave.radius and not npc.knocked_out and Reach.hand(self, global_position, npc.global_position, [self]):
 			npc.take_hit(int(_shockwave.damage), global_position, _shockwave.knockback, "player", true)
 			landed = true
+	Force.blast(global_position + Vector3.UP * 0.9, float(_shockwave.radius), 60000.0, 0.0, "player", self, Callable(), "ram", [self])
 	var ring := MeshInstance3D.new()  # shortcut: placeholder effect until VFX art
 	var sphere := SphereMesh.new()
 	var mat := StandardMaterial3D.new()
@@ -1325,7 +1553,10 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 	_near_miss()
 	if attacker != null and attacker.get("power") != null:  # ADR-005: a strong foe hits harder, a weak one barely scratches you
 		amount = maxi(1, int(round(amount * Order.fight_factor(float(attacker.power), power()))))
-	if attacker and attacker.get("sparring") and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
+	var drill: bool = attacker != null and attacker.get("sparring") == true and attacker.has_meta("drill")
+	if drill:
+		amount = mini(1, health.current - 1)  # (practice with the teacher: a tap)
+	if attacker and attacker.get("sparring") and not drill and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
 		attacker.end_spar("player_lost")
 		return false
 	if not unblockable and blocking and not health.invulnerable and _block_time <= float(_block.parry_window) and attacker != null and attacker.has_method("parried") and fight.use_parry():
@@ -1378,11 +1609,13 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 ## Grabbed or on the ground: no normal control.
 func _held(delta: float) -> void:
 	if grabbed_by:
-		if not is_instance_valid(grabbed_by) or grabbed_by.knocked_out:
+		if not is_instance_valid(grabbed_by) or grabbed_by.out_of_it():
 			grabbed_by = null
 			return
 		var front := grabbed_by.global_position - grabbed_by.global_basis.z * 0.9
-		global_position = Vector3(front.x, global_position.y, front.z)
+		var drag := Vector3(front.x - global_position.x, 0.0, front.z - global_position.z)  # (pulled there by the arm, not put there)
+		velocity = drag.normalized() * minf(drag.length() / maxf(delta, 0.001), 4.5) + Vector3.UP * (0.0 if is_on_floor() else -3.0)
+		move_and_slide()
 		velocity = Vector3.ZERO
 		_face(grabbed_by.global_position - global_position, 1.0)
 		if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("jump"):
@@ -1707,15 +1940,11 @@ func _die() -> void:
 	if _rig:
 		_rig.once("Death_A")
 	velocity = Vector3.ZERO
-	if Naval.fight.get("mutiny", false):  # they don't kill you: they put you ashore
-		Naval.mutiny_over(false)
-		return
-	SaveGame.player_died()
+	SaveGame.player_died()  # (whoever did it, mutineers too: law 11. To live, give in in time)
 
 
 func _respawn() -> void:
-	if _boat:
-		_toggle_boat()
+	let_go_of_boat()
 	global_position = respawn_point
 	velocity = Vector3.ZERO
 	stamina = STAMINA_MAX
@@ -1739,7 +1968,7 @@ func gain_xp(kind: String, times: float = 1.0) -> void:
 	var now := Progression.level_for(xp)
 	if now > before:
 		points += (now - before) * int(Progression.cfg().points_per_level)
-		get_node("/root/SaveGame").say(tr("Level %d! You have %d stat points (Esc > Character).") % [now, points])
+		get_node("/root/SaveGame").say(tr("Level %d! You have %d stat points (Tab > Character > Skills).") % [now, points])
 
 
 ## Spend a point on a stat (Character page). False if none left or it's maxed.
@@ -1799,22 +2028,34 @@ var chains_done: Array = []  ## giver ids whose chain you finished (each person 
 var prices_seen: Dictionary = {}  ## cargo prices you saw yourself: {island: {"day", "goods": {good: sell price}}} (Trade.best_seen)
 var places: Array = []  ## landmarks you have found (src/view/places_view.gd): ids
 var ways_known: Array = []  ## islands whose ways somebody told you (src/sim/customs.gd)
-var found_places: Array = []  ## [name, x, z] of each, for the map
+var found_places: Array = []  ## [name, x, z, id, were you there?] of each, for the map (three in older saves: you were)
+var hunt: Dictionary = {}  ## the crew on its way for the price on your head (src/view/hunt.gd)
 var hunted_at := -INF  ## Q5 game minute bounty hunters last came
 var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, stores}}
+
+
+## Your bag as a save holds it: with what somebody is just carrying off for you (after a load you have it again, and can send it again).
+func _bag_saved() -> Dictionary:
+	var out := bag.duplicate()
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if n.has_meta("carries_for") and asks.has(str(n.get_meta("carries_for"))):
+			var id: String = load("res://src/view/hand_over.gd").ITEM.get(asks[str(n.get_meta("carries_for"))].kind, "")
+			if id != "":
+				out[id] = int(out.get(id, 0)) + 1
+	return out
 
 
 func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
-		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true), "stores": stores,
-		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
+		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true),
+		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": _bag_saved(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(true), "stash_until": stash_until.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "tracked": tracked, "seeks": seeks.duplicate(true), "told_marks": told_marks.duplicate(), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunt": hunt.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
 		"ship_class": ship_class, "ships_given": ships_given.keys(), "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
-		"voyages": voyages.duplicate(true),
+		"voyages": voyages.duplicate(true), "known": Errands.known.save_state(),
 		"mastery": fight.xp.duplicate(), "perks": fight.perks.duplicate(), "techniques": fight.made.duplicate(true)}
 
 
@@ -1861,8 +2102,8 @@ func waypoint_pos() -> Variant:
 
 ## Load the boats first: if the save says "on the boat", we board the nearest one.
 func load_state(data: Dictionary) -> void:
-	if _boat:
-		_toggle_boat()
+	Transit.stop(self)
+	let_go_of_boat()
 	global_position = Save.vec_from(data.get("position"), respawn_point)
 	velocity = Vector3.ZERO
 	evade.stop()
@@ -1878,7 +2119,8 @@ func load_state(data: Dictionary) -> void:
 	_apply_stats()
 	sailed = maxf(Save.number(data.get("sailed"), 0.0), 0.0)
 	navigator_skill = clampf(Save.number(data.get("navigator_skill"), 0.0), 0.0, 1.0)
-	stores = Save.number(data.get("stores"), 0.0)
+	if data.has("stores"):  # (an older save: they were yours, not the ship's)
+		stores = Save.number(data.stores, 0.0)
 	crew_book = {}
 	for id: Variant in data.get("crew_book", {}) if data.get("crew_book") is Dictionary else {}:
 		var b: Variant = data.crew_book[id]
@@ -1912,7 +2154,11 @@ func load_state(data: Dictionary) -> void:
 	if not weapon in hotbar():
 		weapon = ""
 	reload_left = 0.0
-	stash = Save.counts(data.get("stash"))
+	stash = preload("res://src/view/chests.gd").clean(data.get("stash"), data.home if data.get("home") is String else "")
+	stash_until = {}
+	for h: Variant in data.stash_until if data.get("stash_until") is Dictionary else {}:
+		if h is String:
+			stash_until[h] = Save.number(data.stash_until[h], 0.0)
 	bounty = {}
 	if data.get("bounty") is Dictionary:
 		for f: Variant in data.bounty:
@@ -1924,6 +2170,8 @@ func load_state(data: Dictionary) -> void:
 		if v is Dictionary and v.get("who") is String and v.get("name") is String and v.get("port") is String and v.get("region") is String and v.get("cargo") is Dictionary and (v.get("due") is float or v.get("due") is int):
 			voyages.append({"who": v.who, "name": v.name, "port": v.port, "region": v.region, "due": float(v.due),
 				"cargo": Save.counts(v.cargo), "cut": clampf(Save.number(v.get("cut"), 0.2), 0.0, 1.0)})
+			if v.get("share") is float or v.get("share") is int:
+				voyages[-1].share = clampi(int(v.share), 0, 10000000)
 	dropped = preload("res://src/view/drops.gd").clean(data.get("dropped"))
 	drops_made = int(Save.number(data.get("drops_made"), 0.0))
 	bar_order = data.bar.filter(func(k: Variant) -> bool: return k is String) if data.get("bar") is Array else []
@@ -1931,8 +2179,11 @@ func load_state(data: Dictionary) -> void:
 	if data.get("asks") is Dictionary:
 		for g: Variant in data.asks:
 			var a: Variant = data.asks[g]
-			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "parcel", "supply", "lost", "passage", "delivery", "visit", "crew", "return", "place"] and (a.get("kind") != "place" or (a.get("x") is float or a.get("x") is int) and (a.get("z") is float or a.get("z") is int)) and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
+			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "parcel", "supply", "lost", "passage", "delivery", "visit", "crew", "return", "place", "letter"] and (a.get("kind") != "place" or (a.get("x") is float or a.get("x") is int) and (a.get("z") is float or a.get("z") is int)) and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
 				asks[g] = a
+	tracked = str(data.get("tracked", "")) if data.get("tracked") is String else ""
+	seeks = preload("res://src/view/seek.gd").clean(data.get("seeks"))
+	Errands.log.reset()
 	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
 	rent_until = Save.number(data.get("rent_until"), -1.0)
 	word = Word.from_save(data.get("word"))
@@ -1955,7 +2206,7 @@ func load_state(data: Dictionary) -> void:
 		for g: Variant in data.chains:
 			var c: Variant = data.chains[g]
 			if g is String and c is Dictionary and c.get("steps") is Array and not c.steps.is_empty() and c.get("title") is String and c.get("offer") is String \
-					and c.steps.all(func(s: Variant) -> bool: return s is Dictionary and s.get("kind") in ["visit", "crew", "delivery", "return", "place"] and s.get("text") is String and (s.kind != "place" or (s.get("x") is float or s.get("x") is int) and (s.get("z") is float or s.get("z") is int))):
+					and c.steps.all(func(s: Variant) -> bool: return s is Dictionary and s.get("kind") in ["visit", "crew", "delivery", "return", "place", "letter"] and s.get("text") is String and (s.kind != "place" or (s.get("x") is float or s.get("x") is int) and (s.get("z") is float or s.get("z") is int))):
 				chains[g] = {"giver": g, "giver_name": str(c.get("giver_name", "?")), "title": c.title, "offer": c.offer, "steps": c.steps, "reward": clampi(int(Save.number(c.get("reward"), 0.0)), 0, 100000),
 					"motive": str(c.get("motive", "")), "step": clampi(int(Save.number(c.get("step"), 0.0)), 0, c.steps.size() - 1)}
 	chains_done = data.chains_done.filter(func(k: Variant) -> bool: return k is String) if data.get("chains_done") is Array else []
@@ -1987,12 +2238,13 @@ func load_state(data: Dictionary) -> void:
 					if k is String and (e.goods[k] is int or e.goods[k] is float):
 						g[k] = clampi(int(e.goods[k]), 1, 99999)  # (Save.counts caps at 999: iron can cost more)
 				prices_seen[isl] = {"day": int(Save.number(e.get("day"), 0.0)), "goods": g}
+	hunt = preload("res://src/view/hunt.gd").clean(data.get("hunt"))
 	hunted_at = Save.number(data.get("hunted_at"), -1.0)
 	forts = data.forts.duplicate(true) if data.get("forts") is Dictionary else {}
 	stealth.load_state(data.get("stealth"))
 	places = data.places.filter(func(k: Variant) -> bool: return k is String) if data.get("places") is Array else []
 	ways_known = data.ways_known.filter(func(k: Variant) -> bool: return k is String) if data.get("ways_known") is Array else []
-	found_places = data.found_places.filter(func(k: Variant) -> bool: return k is Array and k.size() == 3 and k[0] is String and k[1] is float and k[2] is float) if data.get("found_places") is Array else []
+	found_places = data.found_places.filter(func(k: Variant) -> bool: return k is Array and k.size() in [3, 5] and k[0] is String and k[1] is float and k[2] is float) if data.get("found_places") is Array else []
 	if data.get("bribed") is Dictionary:
 		for k: Variant in data.bribed:
 			bribed[str(k)] = Save.number(data.bribed[k], 0.0)
@@ -2017,8 +2269,10 @@ func load_state(data: Dictionary) -> void:
 		for k: String in ["sails", "off", "over", "guns", "board", "job", "ate", "saved", "brute", "purse", "told", "quarrel"]:
 			if data.guide.get(k) == true:
 				guide[k] = true
+		if guide.get("off", false):
+			guide.over = true
 	elif data.has("ship_class"):
-		guide = {"off": true}  # (a game begun before there was a guide: they know their way)
+		guide = {"off": true, "over": true}  # (a game begun before there was a guide: they know their way)
 	Errands.guide.reset()
 	upgrades = {}
 	if data.get("upgrades") is Dictionary:
@@ -2040,6 +2294,7 @@ func load_state(data: Dictionary) -> void:
 					mark.append((m[2] as String).left(24))
 				marks.append(mark)
 	waypoint = clampi(int(Save.number(data.get("waypoint"), -1.0)), -1, marks.size() - 1)
+	told_marks = data.told_marks.filter(func(k: Variant) -> bool: return k is String) if data.get("told_marks") is Array else []
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:
@@ -2051,6 +2306,7 @@ func load_state(data: Dictionary) -> void:
 	for b: Node in get_tree().get_nodes_in_group("boat"):  # your boat's class and upgrades (ADR-005)
 		if b.has_method("apply_class") and not b.prize:
 			b.apply_class(ship_class, upgrades, ship_style())
+	Errands.known.load_state(data.get("known"))  # (after your crew, quests and landmarks: it asks for them)
 	health.current = clampi(int(Save.number(data.get("health"), max_health)), 1, health.maximum)
 	stamina = STAMINA_MAX  # (a load starts you rested, lungs full)
 	breath = 1.0

@@ -12,7 +12,7 @@ var _wind_wait := 0.0  ## Second Wind needs a rest between uses
 var parries_used := 0
 var _parry_clock := 0.0
 var deadeye_left := 0.0  ## > 0: the next shot that hits is a head shot
-var last_style := ""  ## the style of your last blow (a knockout teaches that one)
+var last_style := ""  ## the style of your last blow (a fight won teaches that one)
 
 
 var did := {"hit": 0, "heavy": 0, "parry": 0, "dodge": 0}  ## counted for the guide's practice (never saved)
@@ -123,10 +123,10 @@ func _opened(of: String, before: int) -> String:
 	var fresh: Array = Combat.open_bases(of, now).filter(func(b: Dictionary) -> bool: return int(b.from) > before)
 	made = Combat.clean_made(made, xp)
 	if not fresh.is_empty():
-		return tr("A new move: %s. Put your techniques together: Esc > Combat.") % tr(str(fresh[0].name))
+		return tr("A new move: %s. Put your techniques together: Tab > Character > Skills.") % tr(str(fresh[0].name))
 	if Combat.twist_room(now) > Combat.twist_room(before):
-		return tr("Your techniques can take one more twist (Esc > Combat).")
-	return tr("One more point to spend (Esc > Combat).")
+		return tr("Your techniques can take one more twist (Tab > Character > Skills).")
+	return tr("One more point to spend (Tab > Character > Skills).")
 
 
 ## A blow of yours landed.
@@ -138,9 +138,10 @@ func landed(of: String, heavy: bool = false) -> void:
 	learn(of, int(Combat.cfg().mastery.heavy if heavy else Combat.cfg().mastery.hit))
 
 
-func knocked_someone_out() -> void:
+## Somebody gave in to you, or fell.
+func won_fight() -> void:
 	if last_style != "":
-		learn(last_style, int(Combat.cfg().mastery.knockout))
+		learn(last_style, int(Combat.cfg().mastery.defeat))
 
 
 func buy(id: String) -> bool:
@@ -178,7 +179,7 @@ func ready_to_use(slot: int) -> bool:
 		"volley":
 			return int(me.bag.get("shot", 0)) >= 2 and me.reload_left <= 0.0
 		"second_wind":
-			return _wind_wait == 0.0 and me.health.current < me.health.maximum
+			return _wind_wait == 0.0
 	return true
 
 
@@ -195,7 +196,11 @@ func use_ability(slot: int) -> bool:
 		"kick", "palm":
 			_blow(p, float(p.damage), float(p.reach), 0.4, "fists", "Unarmed_Melee_Attack_Kick" if p.id == "kick" else "punch_cross")
 		"second_wind":
-			me.health.current = mini(me.health.current + int(p.heal), me.health.maximum)
+			if Combat.master(me.power()):  # (extreme power: wounds close; for everybody else it is what it says, a second wind)
+				me.health.current = mini(me.health.current + int(p.heal), me.health.maximum)
+			me.stamina = minf(me.stamina + float(p.cost) + float(p.heal), me.STAMINA_MAX)
+			me.guard = me._block.guard_max
+			me.stunned_left = 0.0
 			_wind_wait = float(p.cooldown)
 		"whirlwind":
 			_blow(p, me.blade_damage() * float(p.damage), float(p.radius), -1.0, "blades", "Sword_Attack")

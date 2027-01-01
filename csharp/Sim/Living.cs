@@ -202,6 +202,10 @@ namespace Sim
         public int Row = -1;  // their index in the population
         public double LastUpdate = -1;  // game minute of their last turn (background people without a body)
         public double Elapsed;  // hours this turn covers
+        public double Worked = -1;  // after a jump of time: hours of it they worked, and the meals that lay in it (LiveMet and Jump; -1 = by what they do now)
+        public Kept Kept;  // you met them, hurt or disarmed them (Met.cs); null = nothing of their own
+        public string SailedFrom = "";
+        public bool Sworn;  // notable because of what they remember of you: over when that has worn off (a story's notable stays one)
 
         public double Trait(string name, double fallback) => Traits.TryGetValue(name, out var v) ? v : fallback;
     }
@@ -383,23 +387,7 @@ namespace Sim
                 }
                 }
                 foreach (var p in due)
-                {
-                    if (p.Doing == "work" && p.Produces != "")
-                    {
-                        p.Goods.Set(p.Produces, p.Goods.Get(p.Produces, 0.0) + MakePerHour * p.Elapsed);
-                        if (p.Goods.Get(p.Produces) >= SellAt)
-                            events.Add(Sell(p, isl, region, foodPrice, minutes));
-                    }
-                    if (p.Doing == "eat" && p.AteDay != day)
-                    {
-                        events.Add(Meal(p, isl, day, minutes, foodPrice, rng, region));
-                        FamilyDinner(p, isl, minutes);
-                    }
-                    Household(p, region, p.Elapsed / 24.0);
-                    if (p.Role == "trader")
-                        StockIsland(p, region, foodPrice, minutes);
-                    Repay(p, isl, minutes, events);
-                }
+                    Turn(p, isl, region, foodPrice, minutes, rng, events);
                 if (folk.Count <= SmallIsland)
                 {
                     var awake = folk.Where(p => p.Doing != "sleep").ToList();
@@ -434,6 +422,49 @@ namespace Sim
             return events.Where(e => e.Count > 0).ToList();
         }
 
+        /// <summary>One person's share of a step: their work, their meal, what they spend and owe.</summary>
+        internal static void Turn(Person p, Island isl, Region region, double foodPrice, double minutes, GodotRng rng, List<LivingEvent> events)
+        {
+            long day = (long)(minutes / 1440.0) + 1;
+            double worked = p.Worked >= 0 ? p.Worked : p.Doing == "work" ? p.Elapsed : 0.0;
+            if (worked > 0.0 && p.Produces != "")
+            {
+                p.Goods.Set(p.Produces, p.Goods.Get(p.Produces, 0.0) + MakePerHour * worked);
+                if (p.Goods.Get(p.Produces) >= SellAt)
+                    events.Add(Sell(p, isl, region, foodPrice, minutes));
+            }
+            if (p.Worked >= 0)  // a jump of time: every noon in it
+            {
+                long last = (long)Math.Floor((minutes - 720.0) / 1440.0) + 1;
+                for (long d = Math.Max((long)Math.Floor((minutes - p.Elapsed * 60.0 - 720.0) / 1440.0) + 2, last - 60); d <= last; d++)
+                    if (p.AteDay < d)
+                    {
+                        events.Add(Meal(p, isl, d, (d - 1) * 1440.0 + 720.0, foodPrice, rng, region));
+                        FamilyDinner(p, isl, minutes);
+                    }
+            }
+            else if (p.Doing == "eat" && p.AteDay != day)
+            {
+                events.Add(Meal(p, isl, day, minutes, foodPrice, rng, region));
+                FamilyDinner(p, isl, minutes);
+            }
+            Household(p, region, p.Elapsed / 24.0);
+            if (p.Role == "trader")
+                StockIsland(p, region, foodPrice, minutes);
+            Repay(p, isl, minutes, events);
+            p.Worked = -1;
+        }
+
+        /// <summary>Hours of [from, to] (game minutes) that somebody who starts at this hour works: ten a day, not over the noon meal.</summary>
+        public static double WorkHours(double from, double to, int start)
+        {
+            double sum = 0.0;
+            for (double day = Math.Floor(from / 1440.0) * 1440.0; day < to; day += 1440.0)
+                foreach (var (a, b) in new[] { (start, Math.Min(12, start + 10)), (13, start + 10) })
+                    sum += Math.Max(Math.Min(to, day + b * 60.0) - Math.Max(from, day + a * 60.0), 0.0);
+            return sum / 60.0;
+        }
+
         /// <summary>Starts someone's turn: bodies every tick; the many once an hour, covering the hours since their last.</summary>
         static void TakeTurn(Person p, double minutes, double hour, double hours, double wageFactor, Region region)
         {
@@ -447,7 +478,13 @@ namespace Sim
             p.Elapsed = since;
             p.Doing = Population.DoingAt(p, hour);  // no body: their routine and wages run here (bodies do their own)
             p.Memory.Now = minutes;
-            if (p.Doing == "work")
+            if (since > 1.5)  // time jumped: what they did in it, not what they do now for all of it (2026-12-31)
+            {
+                p.Worked = WorkHours(minutes - since * 60.0, minutes, p.StartWork);
+                if (p.Worked > 0.0)
+                    p.Coins += region == null ? p.Wage * p.Worked : region.Pay(p.Wage * wageFactor * p.Worked, Math.Min(0.01 * p.Worked, 0.2));
+            }
+            else if (p.Doing == "work")
                 p.Coins += Paid(region, p.Wage * wageFactor * since);
         }
 
@@ -506,7 +543,7 @@ namespace Sim
         }
 
         /// <summary>The island pays somebody (their work, their goods) out of its purse, which is all there is (ADR-021). No island given (tests): as before.</summary>
-        static double Paid(Region region, double want) => region == null ? want : region.Pay(want, 0.01);
+        internal static double Paid(Region region, double want) => region == null ? want : region.Pay(want, 0.01);
 
         public const double Need = 30.0;  // coins a day for wood, cloth and iron things
         public const double Saves = 700.0, TraderSaves = 3000.0, Spends = 0.45;  // what lies over it is spent, so much of it a day
@@ -532,7 +569,15 @@ namespace Sim
                 {
                     if (e.About == relative.Id || e.Event.StartsWith("heard_") || Math.Abs(e.Weight) < 10.0)
                         continue;
-                    if (e.Event == "beat_me_up")
+                    if (e.Event == "killed_my_family")  // whoever saw it tells the rest of them (law 11: the dead can't)
+                    {
+                        if (!relative.Memory.HasAbout("killed_my_family", e.About))
+                        {
+                            relative.Memory.Remember("killed_my_family", e.About, -40.0);
+                            Write(relative, minutes, $"heard from {p.RealName} who killed one of ours", p.Id);
+                        }
+                    }
+                    else if (e.Event == "beat_me_up")
                     {
                         if (!relative.Memory.HasAbout("hurt_my_family", e.About))
                         {
@@ -631,6 +676,8 @@ namespace Sim
             double mutual = (a.Memory.OpinionOf(b.Id) + b.Memory.OpinionOf(a.Id)) / 2.0;
             if (a.Faction != "" && b.Faction != "" && relation != null && relation(a.Faction, b.Faction) < -50.0)
                 mutual -= 30.0;  // a navy sailor and a pirate on the same island: trouble
+            if (Steals(a, b, minutes))
+                return Steal(a, b, minutes);
             double kindness = (a.Trait("kindness", 0.5) + b.Trait("kindness", 0.5)) / 2.0;
             double temper = Math.Max(a.Trait("aggression", 0.0), b.Trait("aggression", 0.0));
             if (temper > 0.7 && mutual < -15.0 && rng.Randf() < 0.5)
@@ -658,6 +705,38 @@ namespace Sim
             return new LivingEvent();
         }
 
+        /// <summary>A hand in somebody's purse, as close up (data/own_will.json "steal": keep in step): the dishonest who are poor or greedy, now
+        /// and then, never their own family. No dice of the world's: it goes by who they are and the day.</summary>
+        static bool Steals(Person a, Person b, double minutes) =>
+            a.Trait("honesty", 0.5) < 0.33 && (a.Coins < 320.0 || a.Trait("greed", 0.5) > 0.62) && b.Coins >= 60.0 && a.Role != "soldier" && !a.Family.Contains(b.Id)
+            && Roll(a.Id, minutes) < 0.12;
+
+        static double Roll(string id, double minutes)
+        {
+            uint h = 2166136261;
+            foreach (char c in id) h = (h ^ c) * 16777619;
+            h = (h ^ (uint)(long)(minutes / 1440.0)) * 16777619;
+            h ^= h >> 13; h *= 1274126177; h ^= h >> 16;
+            return h % 10000 / 10000.0;
+        }
+
+        static LivingEvent Steal(Person thief, Person from, double minutes)
+        {
+            bool felt = Roll(from.Id, minutes + 7200.0) < 0.3 + 0.3 * from.Trait("cunning", 0.5);
+            double taken = felt ? 0.0 : Math.Floor(from.Coins * (0.15 + 0.25 * thief.Trait("greed", 0.5)));
+            from.Coins -= taken;
+            thief.Coins += taken;
+            if (felt)
+            {
+                from.Memory.Remember("robbed_me", thief.Id, -25.0);
+                Write(from, minutes, $"caught {thief.RealName}'s hand in my purse", thief.Id);
+                Write(thief, minutes, $"was caught with a hand in {from.RealName}'s purse", from.Id);
+            }
+            else
+                Write(from, minutes, $"missed {(long)taken} coins: somebody had a hand in my purse");
+            return new LivingEvent().Add("kind", "theft").Add("thief", thief.Id).Add("from", from.Id);
+        }
+
         static LivingEvent Fight(Person a, Person b, double minutes, GodotRng rng)
         {
             double aPower = a.Trait("bravery", 0.5) + a.Trait("aggression", 0.5) + rng.Randf();
@@ -669,8 +748,10 @@ namespace Sim
             winner.Coins += taken;
             loser.Memory.Remember("beat_me_up", winner.Id, -20.0);
             winner.Memory.Remember("fought", loser.Id, -5.0);
+            loser.Kept?.Hurt(0.4);  // (somebody you know: you will see it on them)
+            winner.Kept?.Hurt(0.15);
             Write(winner, minutes, $"fought {loser.RealName} and won", loser.Id);
-            Write(loser, minutes, $"got beaten up by {winner.RealName} and lost {(long)taken} coins", winner.Id);
+            Write(loser, minutes, $"had to give in to {winner.RealName} and lost {(long)taken} coins", winner.Id);
             return new LivingEvent().Add("kind", "fight").Add("winner", winner.Id).Add("loser", loser.Id);
         }
 
@@ -710,7 +791,7 @@ namespace Sim
             return Math.Min(n, 40);
         }
 
-        static void Prune(Memory memory)
+        internal static void Prune(Memory memory)
         {
             int extra = memory.Entries.Count - MemoryLimit;
             int i = 0;

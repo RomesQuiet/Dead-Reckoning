@@ -82,11 +82,11 @@ func run() -> void:
 		check(box.position.is_equal_approx(Vector3(-0.5, -0.5, -0.5)) and box.size.is_equal_approx(Vector3(5, 1, 1)), "the merged mesh is where the boxes were %s" % str(box))
 	house.free()
 
-	# Knockout plays the fall; it stays down; getting up works.
+	# Death plays the fall, and they stay down; a load stands them up.
 	b.take_hit(999, Vector3.ZERO, 0.0)
 	await wait(2)
-	check(_anim(b).begins_with("death") and absf(b._model.rotation.z) < 0.1, "knocked out = fall animation, no capsule tip-over")
-	b._get_up(Vector3(30, 0, 30))
+	check(_anim(b).begins_with("death") and absf(b._model.rotation.z) < 0.1, "dead = fall animation, no capsule tip-over")
+	revive(b, Vector3(30, 0, 30))
 	check(_anim(b) == "laytoidle", "getting up = stand-up animation")
 
 	# Sounds: every file the game asks for exists, and playing one doesn't crash.

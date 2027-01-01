@@ -39,6 +39,8 @@ func look(at: Vector3) -> void:
 			found = t
 	if want == _where:
 		return
+	if _up and not _unseen(_up.global_position) or want != "" and not _unseen(Vector3(found.pos[0], 0.0, found.pos[1])):
+		return  # (put up and taken down while you aren't there to see it done: they don't stand there out of nothing at midnight)
 	_where = want
 	if _up:
 		_up.queue_free()
@@ -46,6 +48,11 @@ func look(at: Vector3) -> void:
 	if want != "":
 		_up = dress(gen.ways_of(want), Vector3(found.pos[0], float(found.get("height", 0.0)), found.pos[1]), _reach(found))
 		add_child(_up)
+
+
+func _unseen(at: Vector3) -> bool:
+	var me := get_tree().get_first_node_in_group("player") as Node3D
+	return DisplayServer.get_name() == "headless" or me == null or me.global_position.distance_to(at) > 150.0 or gen._out_of_sight(Vector2(at.x, at.z), get_viewport().get_camera_3d())
 
 
 ## Metres from the middle to the poles: inside the stalls and benches (worldgen._square).

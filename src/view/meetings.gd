@@ -173,7 +173,7 @@ func _tidy(here: Vector2) -> void:
 		var node: Variant = sea._nodes.get(id) if sea else null
 		var sunk: bool = sea != null and (sea._gone.has(id) or sea._nodes.has(id) and not is_instance_valid(node))
 		var at: Vector2 = Vector2(node.global_position.x, node.global_position.z) if is_instance_valid(node) else Traffic.where(r[0], now, []).pos
-		if sea == null or sunk or at.distance_to(here) > 2100.0:
+		if sea == null or sunk or at.distance_to(here) > 2100.0 and not (is_instance_valid(node) and preload("res://src/view/sight.gd").watched(self, node.global_position)):
 			traders.erase(r)
 			if sea:
 				if is_instance_valid(node):

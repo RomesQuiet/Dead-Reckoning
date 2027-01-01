@@ -17,7 +17,7 @@ func _enter_tree() -> void:
 	_add_key_action("sprint", KEY_SHIFT)
 	_add_key_action("interact", KEY_E)
 	_add_key_action("crouch", KEY_C)  # stealth (ADR-012)
-	_add_button_action("crouch", JOY_BUTTON_BACK)
+	_add_button_action("crouch", JOY_BUTTON_DPAD_UP)  # (Back is the game menu)
 	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
 	_add_key_action("attack", KEY_F)
 	_add_mouse_action("dodge", MOUSE_BUTTON_RIGHT)
@@ -48,13 +48,14 @@ func _enter_tree() -> void:
 	_add_axis_action("ability_1", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_add_key_action("ability_2", KEY_H)
 	_add_button_action("ability_2", JOY_BUTTON_DPAD_DOWN)
-	_add_key_action("lock_on", KEY_TAB)  # keep your eyes on one opponent
+	_add_key_action("lock_on", KEY_X)  # keep your eyes on one opponent (Tab is the game menu since 2026-12-31; at the helm X is the sail)
 	_add_mouse_action("lock_on", MOUSE_BUTTON_MIDDLE)
 	_add_button_action("lock_on", JOY_BUTTON_RIGHT_STICK)  # (it talks to people too, but not in a fight)
 	_add_key_action("dive", KEY_CTRL)  # hold while swimming: swim down (Space under water: swim up)
 	_add_key_action("trim_out", KEY_Z)  # sailing: ease the sail out (downwind)
 	_add_key_action("trim_in", KEY_X)  # sailing: pull the sail in (towards the wind)
-	_add_key_action("map", KEY_M)  # map + fast travel
+	_add_key_action("game_menu", KEY_TAB)  # the game menu: map, quests, bag, character, crew... (src/view/menu/pause_menu.gd)
+	_add_key_action("map", KEY_M)  # straight to its map
 	_add_key_action("inventory", KEY_I)  # your bag (src/view/errands.gd)
 	_add_key_action("console", KEY_QUOTELEFT)  # cheat console (debug builds only)
 	_add_key_action("console", KEY_F1)  # ...and F1: many keyboards (Portuguese) have no plain backtick key
@@ -65,8 +66,8 @@ func _enter_tree() -> void:
 	_add_key_action("map_pan_down", KEY_S)
 	_add_key_action("map_pan_left", KEY_A)
 	_add_key_action("map_pan_right", KEY_D)
-	_add_key_action("map_zoom_in", KEY_E)
-	_add_key_action("map_zoom_out", KEY_Q)
+	_add_key_action("map_zoom_in", KEY_R)  # (Q and E turn the menu's pages)
+	_add_key_action("map_zoom_out", KEY_F)
 	_add_key_action("map_center", KEY_SPACE)
 	_add_mouse_action("map_wheel_in", MOUSE_BUTTON_WHEEL_UP)
 	_add_mouse_action("map_wheel_out", MOUSE_BUTTON_WHEEL_DOWN)
@@ -80,21 +81,20 @@ func _enter_tree() -> void:
 	_add_axis_action("map_zoom_in", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_add_axis_action("map_zoom_out", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_add_button_action("map_center", JOY_BUTTON_RIGHT_STICK)
-	_add_mouse_action("map_mark", MOUSE_BUTTON_RIGHT)  # a flag: place one (or take it away if you click on it)
-	_add_key_action("map_mark", KEY_F)
+	_add_mouse_action("map_mark", MOUSE_BUTTON_RIGHT)  # a tap: a flag (or takes it away); held on a place you know: you travel there
+	_add_key_action("map_mark", KEY_V)
 	_add_button_action("map_mark", JOY_BUTTON_X)
-	_add_key_action("map_next_mark", KEY_TAB)  # the next flag is your waypoint, and the chart flies to it
+	_add_key_action("map_next_mark", KEY_N)  # the next flag is your waypoint, and the chart flies to it
 	_add_button_action("map_next_mark", JOY_BUTTON_Y)
 	_add_key_action("map_layers", KEY_L)
-	_add_button_action("map_layers", JOY_BUTTON_LEFT_SHOULDER)
-	_add_key_action("map_measure", KEY_R)  # the ruler
-	_add_key_action("map_search", KEY_G)  # type a place's name
-	_add_key_action("map_panel", KEY_H)  # hide or show the side page
+	_add_button_action("map_layers", JOY_BUTTON_LEFT_STICK)
+	_add_key_action("map_measure", KEY_K)  # the ruler
+	_add_key_action("map_search", KEY_G)  # the search bar
 	_add_key_action("crew_order", KEY_B)  # tap: the sensible order; hold: the wheel (src/view/command.gd)
 	_add_key_action("time_slower", KEY_CTRL)  # at the helm: one step slower (Shift: faster)
 	_add_button_action("time_slower", JOY_BUTTON_B)
 	_add_key_action("quick_pause", KEY_P)  # the world stands still, no menu (src/view/hurry.gd)
-	_add_key_action("pause", KEY_ESCAPE)  # pause menu (dialogue box catches Esc first while talking)
+	_add_key_action("pause", KEY_ESCAPE)  # the settings menu (the dialogue box catches Esc first while talking)
 
 	# Camera look (keyboard fallback for trackpads) -- mouse is handled in player.gd
 	_add_key_action("look_left", KEY_LEFT)
@@ -119,8 +119,8 @@ func _enter_tree() -> void:
 	_add_button_action("dodge", JOY_BUTTON_B)
 	_add_button_action("dive", JOY_BUTTON_B)  # (no dodging in the water: B dives there)
 	_add_button_action("block", JOY_BUTTON_LEFT_SHOULDER)
-	_add_button_action("inventory", JOY_BUTTON_DPAD_UP)  # outside menus the D-pad is free (menus use ui_up/ui_down)
-	_add_button_action("map", JOY_BUTTON_BACK)
+
+	_add_button_action("game_menu", JOY_BUTTON_BACK)
 	_add_button_action("type_message", JOY_BUTTON_RIGHT_STICK)  # the talk button
 	_add_button_action("special", JOY_BUTTON_RIGHT_SHOULDER)
 	_add_button_action("trim_out", JOY_BUTTON_LEFT_SHOULDER)  # LB/RB trim while sailing (no blocking on a boat)

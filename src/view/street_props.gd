@@ -266,8 +266,7 @@ static func board_top(body: Node3D, name: String) -> void:
 
 
 ## A lamp post's stick (the lantern hangs from `arm` at the same height in every kind). False = the plain timber one.
-static func lamp_post(body: Node3D, at: Vector3, arm: Vector3, high: float) -> bool:
-	var town := town_of(String(body.name))
+static func lamp_post(body: Node3D, at: Vector3, arm: Vector3, high: float, town: String) -> bool:
 	var kind := roll(town, "lamp", 3)
 	if kind == 0 or absf(high - 2.6) > 0.01:
 		return false

@@ -73,14 +73,14 @@ func run() -> void:
 	check(Gifts.here(player, there) == [ship], "the seller finds her")
 	check(Gifts.make_mine(player, ship), "made your own")
 	await wait(3)
-	check(player.ship_class == "sloop" and own.ship_class == "sloop" and own.global_position.distance_to(there) < 1.5 and own.moored, "your own ship is the sloop, where she lay")
-	check(ship.ship_class == "boat" and ship.global_position.distance_to(home) < 1.5 and ship.cargo == {"cloth": 3} and absf(ship.hull / ship.stats.hull - 0.5) < 0.05, "your old boat lies where you left her, cargo, damage and all")
-	check(player.upgrades.is_empty() and player.ship_look.name == "" and ship.kept.look.name == "Old Friend", "fittings and name stayed with the old one")
+	check(player.ship_class == "sloop" and not ship.prize and own.prize and ship.ship_class == "sloop" and ship.global_position.distance_to(there) < 1.5 and ship.moored, "your own ship is the sloop, the very hull, where she lay")
+	check(own.ship_class == "boat" and own.global_position.distance_to(home) < 1.5 and own.cargo == {"cloth": 3} and absf(own.hull / own.stats.hull - 0.5) < 0.05, "your old boat lies where you left her, cargo, damage and all")
+	check(player.upgrades.is_empty() and player.ship_look.name == "" and own.kept.look.name == "Old Friend", "fittings and name stayed with the old one")
 
 	# 4. Saved
 	var path: String = saves.slot_dir + "save_7.json"
 	saves.save_game(path)
-	ship.kept = {}
+	own.kept = {}
 	player.ships_given = {}
 	saves.load_game(path)
 	await wait(10)
@@ -93,14 +93,12 @@ func run() -> void:
 
 	# 6. The Marines
 	player.marine_post = ""
-	var chest: float = gen.order.Treasury
+	var all: float = gen.all_coins()
 	player.global_position = (dock.get_meta("from") as Vector3) + Vector3.UP
 	var n: int = get_nodes_in_group("boat").size()
 	player.new_post("lieutenant")
-	var paid: bool = gen.order.Treasury < chest
-	check(paid == (get_nodes_in_group("boat").size() == n + 1), "a Lieutenant gets a cutter, out of the Marines' chest (%d -> %d)" % [chest, gen.order.Treasury])
-	if paid:
-		check(not Gifts.navy(player), "once for each post")
+	check(player.ships_given.has("navy:lieutenant") and get_nodes_in_group("boat").size() == n + 1 and absf(gen.all_coins() - all) < 0.5, "a Lieutenant gets a cutter, one of the Marines' own: no coin is burnt for her")
+	check(not Gifts.navy(player), "once for each post")
 
 	# 7. At the seller's
 	var sign: Node3D = get_nodes_in_group("interactable").filter(func(s: Node) -> bool: return s.get_meta("kind") == "boatshop").reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if a == null or a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b)

@@ -180,7 +180,7 @@ func _summarise(isl: String) -> void:
 
 func gen_known(id: String) -> bool:
 	var me := get_tree().get_first_node_in_group("player")
-	return me != null and (id in me.crew or me.asks.has(id) or get_node("/root/World").met_people.has(id))
+	return me != null and (id in me.crew or me.asks.has(id) or gen.pinned(id) or get_node("/root/World").met_people.has(id))
 
 
 ## Back after days: word has gone round meanwhile.
@@ -409,13 +409,18 @@ func _remark(me: Node3D) -> void:
 
 ## A place they know and you have not found, the likes of which are worth a walk ({} = none).
 func tip(npc: Node, me: Node) -> Dictionary:
-	var some: Array = known(npc).filter(func(f: Dictionary) -> bool: return f.get("place", false) and not str(f.id).substr(1) in me.places and not me.found_places.any(func(k: Array) -> bool: return k[0] == f.name))
+	var some: Array = known(npc).filter(func(f: Dictionary) -> bool: return f.get("place", false) and not str(f.id).substr(1) in me.places and not _marked(me, f))
 	return {} if some.is_empty() else some[posmod(hash([npc.id, _now_day()]), some.size())]
 
 
 func onto_map(me: Node, f: Dictionary) -> void:
-	if not me.found_places.any(func(k: Array) -> bool: return k[0] == f.name):
-		me.found_places.append([str(f.name), float(f.pos.x), float(f.pos.z)])
+	if not _marked(me, f):
+		me.found_places.append([str(f.name), float(f.pos.x), float(f.pos.z), str(f.id).substr(1) if f.get("place", false) else str(f.id), false])  # (heard of: you can't travel there yet)
+		get_node("/root/Errands").known._touch()
+
+
+static func _marked(me: Node, f: Dictionary) -> bool:
+	return me.found_places.any(func(k: Array) -> bool: return k[0] == f.name and Vector2(k[1] - f.pos.x, k[2] - f.pos.z).length() < 60.0)
 
 
 func overheard(me: Node, npc: Node) -> void:

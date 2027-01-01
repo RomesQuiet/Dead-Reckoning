@@ -6,10 +6,10 @@ extends Control
 const MapView := preload("res://src/sim/map_view.gd")
 const UiTheme := preload("res://src/view/ui_theme.gd")
 const TownPlan := preload("res://src/sim/town_plan.gd")
-const INK := Color("#f4e8cf")
-const DARK := Color(0.09, 0.05, 0.03, 0.9)
-const GOLD := Color("#f3cf85")
-const BRASS := Color("#b07f36")
+const INK := Color("#f1e9da")
+const DARK := Color(0.07, 0.055, 0.043, 0.9)
+const GOLD := Color("#e6c88c")
+const BRASS := Color("#9c8156")
 const RED := Color("#e0483c")
 const PEOPLE := Color("#f0a24a")
 const SITE_NAMES := {"hq": "Marine HQ", "fortress": "Marine fortress", "base": "Marine base", "shipyard": "Shipyard"}  ## ADR-005: no other kinds of building
@@ -36,14 +36,11 @@ func _draw() -> void:
 		_grid(view, r)
 	_islands(view, r)
 	_towns(view, r)
-	if map.layer("sites"):
-		_sites(view, r)
+	_places(view, r)
 	if map.layer("route"):
 		_route(view)
 	if map.layer("wind"):
 		_wind(r)
-	if map.layer("people"):
-		_people(view, r)
 	if map.layer("quests"):
 		_quests(view, r)
 	if map.layer("ships"):
@@ -53,6 +50,7 @@ func _draw() -> void:
 	_you(view, r)
 	_ruler(view)
 	_flush(r)
+	_ringed(view)
 	_compass(Vector2(r.end.x - 66.0, 78.0))
 	_scale_bar(view, r)
 	if map._pad:
@@ -84,8 +82,8 @@ func _flush(r: Rect2) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _spot(at: Vector2, radius: float, title: String, sub := "", island := -1) -> void:
-	map._spots.append({"at": at, "r": radius, "title": title, "sub": sub, "island": island})
+func _spot(at: Vector2, radius: float, title: String, sub := "", island := -1, known := {}) -> void:
+	map._spots.append({"at": at, "r": radius, "title": title, "sub": sub, "island": island, "known": known})
 
 
 # --- Islands and towns -------------------------------------------------------------------------------
@@ -196,100 +194,151 @@ func _street_names(view: MapView, r: Rect2, isl: Dictionary, weight: float) -> v
 		_ask(street, (e[0] + e[1]) / 2.0 + Vector2(0, 4).rotated(angle), 13, Color(INK, weight), 20.0, true, angle)
 
 
-# --- Places of interest ------------------------------------------------------------------------------
+# --- Places ------------------------------------------------------------------------------------------
 
-## Marine places: the HQ and the fortresses are on every chart (the whole sea knows them); bases, shipyards, docks and
-## notice boards only on islands you have been to.
-func _sites(view: MapView, r: Rect2) -> void:
+## kind -> [drawn from this many metres a pixel, which layer it belongs to, size, how much its name matters]
+const KINDS := {"island": [0.0, "", 0.0, 0.0], "town": [26.0, "", 0.0, 0.0], "person": [14.0, "people", 8.5, 36.0], "ship": [400.0, "", 12.0, 78.0],
+	"hq": [400.0, "sites", 14.0, 85.0], "fortress": [200.0, "sites", 12.0, 60.0], "base": [60.0, "sites", 11.0, 55.0], "home": [60.0, "", 12.0, 76.0],
+	"shipyard": [34.0, "sites", 11.0, 54.0], "dock": [24.0, "sites", 10.0, 40.0], "landmark": [30.0, "sites", 10.5, 48.0], "square": [5.0, "sites", 9.0, 30.0],
+	"board": [5.0, "shops", 9.0, 30.0], "shop": [5.0, "shops", 9.5, 38.0], "house": [2.6, "shops", 8.0, 20.0], "grave": [4.0, "sites", 8.0, 18.0]}
+
+
+## Everything you know, an icon each (Errands.known): bright = you can travel there (hold the right button on it). Big
+## things first; an icon that would lie on another one waits until you come closer. The Marines' HQ and fortresses are on
+## every chart, pale while you have not been there.
+func _places(view: MapView, r: Rect2) -> void:
 	var w := view.weight(MapView.BANDS[0])
-	if w <= 0.0:
-		return
-	var gen: Node = map._gen()
-	if gen == null:
-		return
-	var me: Node3D = map._player()
-	if view.mpp < 22.0 and me and me.get("found_places") != null:  # landmarks you have found
-		for f: Array in me.found_places:
-			var at := view.to_screen(Vector2(f[1], f[2]))
-			if r.has_point(at):
-				landmark(self, at, w)
-				_spot(at, 9.0, tr(str(f[0])), tr("Landmark"))
-				_ask(tr(str(f[0])), at + Vector2(9, 4), 12, Color(INK, w), 34.0)
+	var list: Array = map.known_places().duplicate()
+	var been: Array = list.filter(func(e: Dictionary) -> bool: return e.kind in ["hq", "fortress"]).map(func(e: Dictionary) -> Vector2: return e.pos)
 	for i in map.places.size():
-		var isl: Dictionary = map.island_of(i)
-		if isl.is_empty():
+		for s: Dictionary in map.island_of(i).get("sites", []):
+			var pos := Vector2(s.pos[0], s.pos[1])
+			if s.kind in ["hq", "fortress"] and been.all(func(b: Vector2) -> bool: return b.distance_to(pos) > 60.0):
+				list.append({"id": "", "kind": s.kind, "name": tr(SITE_NAMES[s.kind]), "sub": tr("you have not been there"), "pos": pos, "island": i})
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return KINDS.get(a.kind, KINDS.house)[3] > KINDS.get(b.kind, KINDS.house)[3])
+	var taken: Array = []
+	var chosen: String = str(map.shown.get("id", "-"))
+	for e: Dictionary in list:
+		var k: Array = KINDS.get(e.kind, KINDS.house)
+		if float(k[2]) <= 0.0:
+			if e.kind == "town":  # (its name and houses are drawn by _towns: it can be pointed at)
+				var c := view.to_screen(e.pos)
+				if r.has_point(c) and view.mpp < 60.0:
+					_spot(c, 16.0, e.name, e.sub, -1, e)
+			elif e.kind == "island" and view.mpp > 24.0:
+				var c := view.to_screen(e.pos)
+				if r.has_point(c):
+					_spot(c, 18.0, e.name, e.sub, map.island_no(e), e)
 			continue
-		var seen: bool = map.known(i)
-		if seen and view.mpp < 24.0 and isl.has("dock"):  # every dock sells boats
-			for d: Array in [isl.dock] + isl.get("wharves", []):
-				var at := view.to_screen(Vector2(d[0], d[1]))
-				if r.has_point(at):
-					anchor(self, at, w)
-					_spot(at, 10.0, tr("Dock"), tr("Boats for sale · %s") % isl.name, i)
-					if view.mpp < 9.0:
-						_ask(tr("Dock"), at + Vector2(10, 5), 12, Color(INK, w), 40.0)
-		for s: Dictionary in isl.get("sites", []):
-			if not seen and not s.kind in ["hq", "fortress"]:
-				continue
-			var at := view.to_screen(Vector2(s.pos[0], s.pos[1]))
-			if not r.has_point(at):
-				continue
-			match str(s.kind):
-				"shipyard": shipyard(self, at, w)
-				"base": base(self, at, w)
-				_: fort(self, at, 11.0 if s.kind == "hq" else 8.5, w)
-			_spot(at, 12.0, tr(SITE_NAMES[s.kind]), isl.name if seen else tr("Unknown island"), i)
-			if view.mpp < 30.0:
-				_ask(tr(SITE_NAMES[s.kind]), at + Vector2(12, 4), 13, Color(INK, w), 85.0 if s.kind == "hq" else 58.0)
+		if view.mpp > float(k[0]) and str(e.id) != chosen or k[1] != "" and not map.layer(k[1]):
+			continue
+		var at := view.to_screen(e.pos)
+		if not r.has_point(at):
+			continue
+		var big: float = k[2]
+		if str(e.id) != chosen and taken.any(func(t: Vector3) -> bool: return Vector2(t.x, t.y).distance_to(at) < (t.z + big) * 0.8):
+			continue
+		taken.append(Vector3(at.x, at.y, big))
+		var hot: bool = map._pointer.distance_to(at) < big + 4.0 or str(e.id) == chosen
+		icon(self, e.kind, at, big * (1.18 if hot else 1.0), (1.0 if map.can_go(e) else 0.45) * maxf(w, 0.6), hot)
+		_spot(at, big + 5.0, e.name, e.sub, map.island_no(e), e)
+		if view.mpp < float(k[0]) * 0.45 or e.kind in ["ship", "home", "hq"]:
+			_ask(e.name, at + Vector2(big + 5.0, 5), 12, Color(INK, w), k[3])
 
 
-## The symbols (also drawn by the legend, chart_tools.gd).
-static func fort(on: CanvasItem, at: Vector2, size_px: float, w: float) -> void:
-	var pts := PackedVector2Array()
-	for k in 10:  # a star fort
-		pts.append(at + Vector2.from_angle(TAU * k / 10.0 - PI / 2.0) * (size_px if k % 2 == 0 else size_px * 0.55))
-	on.draw_colored_polygon(pts, Color(RED, w))
-	pts.append(pts[0])
-	on.draw_polyline(pts, Color(DARK, w), 1.6, true)
+## The place under the held button fills its ring; the one you are off to sends rings out; what the search shows is ringed.
+func _ringed(view: MapView) -> void:
+	if not map.shown.is_empty() and map.going.is_empty():
+		var c := view.to_screen(map.shown.pos)
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
+		draw_arc(c, 20.0 + 4.0 * beat, 0.0, TAU, 48, Color(GOLD, 0.9 - 0.5 * beat), 2.0, true)
+		map._dirty = true
+	if not map.held.is_empty() and map.held_for > 0.08:
+		var c := view.to_screen(map.held.pos)
+		var full: float = clampf(map.held_for / map.HOLD, 0.0, 1.0)
+		draw_circle(c, 27.0, Color(DARK, 0.55))
+		icon(self, str(map.held.kind), c, 14.0 + 3.0 * full, 1.0, true)
+		draw_arc(c, 27.0, 0.0, TAU, 48, Color(INK, 0.25), 4.0, true)
+		draw_arc(c, 27.0, -PI / 2.0, -PI / 2.0 + TAU * full, 48, GOLD, 5.0, true)
+		draw_arc(c, 27.0 + 26.0 * (1.0 - full), 0.0, TAU, 48, Color(GOLD, 0.5 * full), 1.5, true)
+		var words := tr("Travel to %s") % map.held.name
+		var wide := _title.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		draw_string_outline(_title, c + Vector2(-wide / 2.0, -46), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 7, DARK)
+		draw_string(_title, c + Vector2(-wide / 2.0, -46), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, GOLD)
+	if not map.going.is_empty():
+		var c := view.to_screen(map.going.pos)
+		var t: float = clampf(map.going_for / map.GO, 0.0, 1.0)
+		for k in 3:
+			var u := clampf(t * 1.6 - k * 0.2, 0.0, 1.0)
+			draw_arc(c, 27.0 + 520.0 * u * u, 0.0, TAU, 72, Color(GOLD, 0.8 * (1.0 - u)), 3.0, true)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.03, t * t))
 
 
-static func base(on: CanvasItem, at: Vector2, w: float) -> void:
-	on.draw_rect(Rect2(at - Vector2(6, 6), Vector2(12, 12)), Color(0.9, 0.9, 0.95, w))
-	on.draw_rect(Rect2(at - Vector2(6, 6), Vector2(12, 12)), Color(DARK, w), false, 1.6)
-	on.draw_line(at + Vector2(-6, -6), at + Vector2(6, 6), Color(0.22, 0.36, 0.6, w), 2.0)
-	on.draw_line(at + Vector2(6, -6), at + Vector2(-6, 6), Color(0.22, 0.36, 0.6, w), 2.0)
-
-
-static func anchor(on: CanvasItem, at: Vector2, w: float) -> void:
-	on.draw_circle(at, 8.0, Color(DARK, w * 0.9))
-	var c := Color(INK, w)
-	on.draw_arc(at + Vector2(0, -4), 1.8, 0, TAU, 10, c, 1.4, true)
-	on.draw_line(at + Vector2(0, -2.5), at + Vector2(0, 5), c, 1.6, true)
-	on.draw_line(at + Vector2(-2.8, -0.8), at + Vector2(2.8, -0.8), c, 1.4, true)
-	on.draw_arc(at + Vector2(0, 0.6), 4.6, 0.25, PI - 0.25, 12, c, 1.5, true)
-
-
-static func shipyard(on: CanvasItem, at: Vector2, w: float) -> void:
-	on.draw_circle(at, 8.0, Color(GOLD, w))
-	on.draw_arc(at, 8.0, 0, TAU, 20, Color(DARK, w), 1.6, true)
-	on.draw_colored_polygon(PackedVector2Array([at + Vector2(-5, 1), at + Vector2(5, 1), at + Vector2(3, 5), at + Vector2(-3, 5)]), Color(DARK, w))
-	on.draw_line(at + Vector2(0, -5.5), at + Vector2(0, 1), Color(DARK, w), 1.5)
-	on.draw_colored_polygon(PackedVector2Array([at + Vector2(1, -5), at + Vector2(5, -1), at + Vector2(1, -1)]), Color(DARK, w))
-
-
-static func landmark(on: CanvasItem, at: Vector2, w: float) -> void:
-	var tri := PackedVector2Array([at + Vector2(0, -7), at + Vector2(6, 4), at + Vector2(-6, 4)])
-	on.draw_colored_polygon(tri, Color(0.82, 0.68, 0.42, w))
-	tri.append(tri[0])
-	on.draw_polyline(tri, Color(DARK, w), 1.4, true)
-
-
-static func quest(on: CanvasItem, at: Vector2) -> void:
-	for k in 2:
-		var col := DARK if k == 0 else Color("#ffd94a")
-		var wide := 6.0 if k == 0 else 3.0
-		on.draw_line(at + Vector2(-6, -6), at + Vector2(6, 6), col, wide, true)
-		on.draw_line(at + Vector2(-6, 6), at + Vector2(6, -6), col, wide, true)
+## Every icon alike: a dark coin in a thin ring, a pale sign on it. `hot` = pointed at.
+static func icon(on: CanvasItem, kind: String, at: Vector2, r: float, w: float, hot := false) -> void:
+	on.draw_circle(at, r + 1.5, Color(0, 0, 0, 0.35 * w))
+	on.draw_circle(at, r, Color(GOLD, w) if hot else Color(DARK, w))
+	on.draw_arc(at, r, 0.0, TAU, 28, Color(GOLD, w), 1.4, true)
+	var c := Color(DARK, w) if hot else Color(INK, w)
+	var u := r / 10.0
+	var p := func(list: Array) -> PackedVector2Array: return PackedVector2Array(list.map(func(v: Vector2) -> Vector2: return at + v * u))
+	match kind:
+		"dock":  # an anchor
+			on.draw_arc(at + Vector2(0, -4.5) * u, 1.7 * u, 0, TAU, 10, c, 1.4 * u, true)
+			on.draw_polyline(p.call([Vector2(0, -2.8), Vector2(0, 6)]), c, 1.6 * u, true)
+			on.draw_polyline(p.call([Vector2(-3, -1), Vector2(3, -1)]), c, 1.4 * u, true)
+			on.draw_arc(at + Vector2(0, 1) * u, 5.0 * u, 0.25, PI - 0.25, 12, c, 1.6 * u, true)
+		"shipyard":  # a hull on the stocks
+			on.draw_colored_polygon(p.call([Vector2(-6, -1), Vector2(6, -1), Vector2(4, 3), Vector2(-4, 3)]), c)
+			on.draw_polyline(p.call([Vector2(-5, 6), Vector2(-3, 3.5), Vector2(3, 3.5), Vector2(5, 6)]), c, 1.4 * u, true)
+			on.draw_polyline(p.call([Vector2(0, -1), Vector2(0, -6)]), c, 1.4 * u, true)
+		"ship":
+			on.draw_colored_polygon(p.call([Vector2(-6, 2), Vector2(6, 2), Vector2(3.5, 6), Vector2(-3.5, 6)]), c)
+			on.draw_colored_polygon(p.call([Vector2(-0.6, -6.5), Vector2(-0.6, 0.8), Vector2(-5, 0.8)]), c)
+			on.draw_colored_polygon(p.call([Vector2(0.8, -5), Vector2(4.6, 0.8), Vector2(0.8, 0.8)]), c)
+		"hq", "fortress", "base":  # battlements; the HQ under a flag
+			on.draw_colored_polygon(p.call([Vector2(-5.5, 5.5), Vector2(-5.5, -1), Vector2(5.5, -1), Vector2(5.5, 5.5)]), c)
+			for k in 3:
+				on.draw_rect(Rect2(at + Vector2(-5.5 + k * 4.1, -4) * u, Vector2(2.8, 3.4) * u), c)
+			if kind == "hq":
+				on.draw_polyline(p.call([Vector2(0, -3), Vector2(0, -8)]), c, 1.2 * u, true)
+				on.draw_colored_polygon(p.call([Vector2(0, -8), Vector2(4.5, -6.6), Vector2(0, -5.2)]), c)
+		"home", "house":
+			on.draw_colored_polygon(p.call([Vector2(0, -6.5), Vector2(6.5, -0.5), Vector2(-6.5, -0.5)]), c)
+			on.draw_rect(Rect2(at + Vector2(-4.5, -0.5) * u, Vector2(9, 6) * u), c)
+			on.draw_rect(Rect2(at + Vector2(-1.3, 2) * u, Vector2(2.6, 3.5) * u), Color(DARK, w) if not hot else Color(GOLD, w))
+			if kind == "home":
+				on.draw_circle(at + Vector2(0, -2.6) * u, 1.3 * u, Color(DARK, w) if not hot else Color(GOLD, w))
+		"shop":  # scales
+			on.draw_polyline(p.call([Vector2(0, -6), Vector2(0, 5.5)]), c, 1.4 * u, true)
+			on.draw_polyline(p.call([Vector2(-5.5, -4), Vector2(5.5, -4)]), c, 1.4 * u, true)
+			on.draw_polyline(p.call([Vector2(-3, 5.8), Vector2(3, 5.8)]), c, 1.6 * u, true)
+			for side: float in [-5.0, 5.0]:
+				on.draw_polyline(p.call([Vector2(side, -4), Vector2(side - 2.4, 0.8), Vector2(side + 2.4, 0.8), Vector2(side, -4)]), c, 0.9 * u, true)
+				on.draw_arc(at + Vector2(side, 0.8) * u, 2.4 * u, 0, PI, 8, c, 1.4 * u, true)
+		"board":  # a sheet on a post
+			on.draw_rect(Rect2(at + Vector2(-5.5, -6) * u, Vector2(11, 7.5) * u), c)
+			on.draw_polyline(p.call([Vector2(0, 1.5), Vector2(0, 7)]), c, 1.6 * u, true)
+			for k in 2:
+				on.draw_polyline(p.call([Vector2(-3.4, -3.8 + k * 2.6), Vector2(3.4, -3.8 + k * 2.6)]), Color(DARK, w) if not hot else Color(GOLD, w), 1.0 * u)
+		"person":
+			on.draw_circle(at + Vector2(0, -3) * u, 2.9 * u, c)
+			on.draw_colored_polygon(p.call([Vector2(-5, 6), Vector2(-3.8, 1.8), Vector2(0, 0.6), Vector2(3.8, 1.8), Vector2(5, 6)]), c)
+		"town", "square":
+			on.draw_colored_polygon(p.call([Vector2(-6.5, 5), Vector2(-6.5, -0.5), Vector2(-3.7, -3.5), Vector2(-1, -0.5), Vector2(-1, 5)]), c)
+			on.draw_colored_polygon(p.call([Vector2(0, 5), Vector2(0, -3), Vector2(3.2, -6.5), Vector2(6.4, -3), Vector2(6.4, 5)]), c)
+		"island":
+			on.draw_colored_polygon(p.call([Vector2(-7, 4), Vector2(-2.5, -3.5), Vector2(0, 0), Vector2(2.2, -2), Vector2(7, 4)]), c)
+		"quest":
+			on.draw_colored_polygon(p.call([Vector2(0, -6.5), Vector2(5.5, 0), Vector2(0, 6.5), Vector2(-5.5, 0)]), c)
+		"flag":
+			on.draw_polyline(p.call([Vector2(-3, 6), Vector2(-3, -6)]), c, 1.4 * u, true)
+			on.draw_colored_polygon(p.call([Vector2(-3, -6), Vector2(5, -3.5), Vector2(-3, -1)]), c)
+		"grave":
+			on.draw_polyline(p.call([Vector2(0, -6), Vector2(0, 6)]), c, 2.0 * u, true)
+			on.draw_polyline(p.call([Vector2(-4, -2.5), Vector2(4, -2.5)]), c, 2.0 * u, true)
+		_:  # a landmark: a standing stone with a light on it
+			on.draw_colored_polygon(p.call([Vector2(-4.5, 6), Vector2(-2.2, -4), Vector2(0, -6.5), Vector2(2.2, -4), Vector2(4.5, 6)]), c)
 
 
 static func flag(on: CanvasItem, at: Vector2, col: Color) -> void:
@@ -321,24 +370,23 @@ static func arrow(on: CanvasItem, at: Vector2, fwd: Vector2, size_px: float, col
 
 # --- What moves --------------------------------------------------------------------------------------
 
-func _people(view: MapView, r: Rect2) -> void:
-	for who: Array in map.panel.met():  # [name, minutes, x, z]: where you last saw them
-		var at := view.to_screen(Vector2(who[2], who[3]))
-		if r.has_point(at) and view.mpp < 40.0:
-			draw_circle(at, 4.5, DARK)
-			draw_circle(at, 3.0, PEOPLE)
-			_spot(at, 8.0, who[0], preload("res://src/sim/atlas.gd").seen_text(who[1], World.clock.minutes))
-			if view.mpp < 8.0:
-				_ask(who[0], at + Vector2(7, 4), 12, PEOPLE, 36.0)
-
-
+## Your quests: the one you follow bright, with the ground to search round it; the others small and pale.
 func _quests(view: MapView, r: Rect2) -> void:
-	for m: Dictionary in Quests.markers():  # where someone told you to go
-		var at := view.to_screen(Vector2(m.pos.x, m.pos.z))
-		if r.has_point(at):
-			quest(self, at)
-			_spot(at, 10.0, str(m.name), tr("Quest"))
-			_ask(str(m.name), at + Vector2(10, -6), 14, Color("#ffd94a"), 90.0)
+	for q: Dictionary in Errands.log.all():
+		for m: Dictionary in q.marks:
+			var at := view.to_screen(Vector2(m.pos.x, m.pos.z))
+			var wide := float(m.get("radius", 0.0)) * view.scale()
+			if not r.grow(wide).has_point(at):
+				continue
+			if wide > 6.0:  # somewhere in here
+				draw_circle(at, wide, Color(GOLD, 0.13 if q.tracked else 0.05), true, -1.0, true)
+				var n := clampi(int(wide / 6.0), 16, 80)
+				for k in n:
+					draw_arc(at, wide, TAU * k / n, TAU * (k + 0.55) / n, 5, Color(GOLD, 0.9 if q.tracked else 0.35), 2.0 if q.tracked else 1.0, true)
+			icon(self, "quest", at, 12.0 if q.tracked else 8.5, 1.0 if q.tracked else 0.6, bool(q.tracked))
+			_spot(at, 14.0, str(m.name), tr("The quest you follow") if q.tracked else str(q.title))
+			if q.tracked:
+				_ask(str(m.name), at + Vector2(15, -6), 14, GOLD, 90.0)
 
 
 func _ships(view: MapView, r: Rect2) -> void:
@@ -361,7 +409,7 @@ func _flags(view: MapView, r: Rect2) -> void:
 		if not r.grow(24.0).has_point(at):
 			continue
 		var col := GOLD if i == player.waypoint else INK
-		var text: String = map.panel.flag_name(i)
+		var text: String = map.flag_name(i)
 		flag(self, at, col)
 		_spot(at + Vector2(3, -8), 14.0, text, tr("Waypoint") if i == player.waypoint else tr("Your flag"))
 		_ask(text, at + Vector2(7, 9), 12, col, 92.0 if i == player.waypoint else 72.0)
@@ -371,13 +419,6 @@ func _you(view: MapView, r: Rect2) -> void:
 	var player: Node3D = map._player()
 	if player == null:
 		return
-	var boat := map.get_tree().get_first_node_in_group("boat") as Node3D
-	if boat:
-		var at := view.to_screen(Vector2(boat.global_position.x, boat.global_position.z))
-		if r.has_point(at):
-			var fwd := Vector2(-boat.global_basis.z.x, -boat.global_basis.z.z).normalized()
-			hull(self, at, fwd, 11.0, Color("#b98a52"))
-			_spot(at, 12.0, tr("Your boat"))
 	var pos := view.to_screen(map.here())
 	var cam := map.get_viewport().get_camera_3d()
 	var look := Vector2(-cam.global_basis.z.x, -cam.global_basis.z.z).normalized() if cam else Vector2.UP
@@ -519,7 +560,7 @@ func _scale_bar(view: MapView, r: Rect2) -> void:
 ## The card for what is under the pointer (or the crosshair).
 func _tooltip(r: Rect2) -> void:
 	var at: Vector2 = r.get_center() if map._pad else map._pointer
-	if map._dragging or not r.has_point(at) or map.layers_open:
+	if map._dragging or not r.has_point(at) or not map.held.is_empty() or map.search.typing():
 		return
 	var spot: Dictionary = map._spot_at(at)
 	var title: String = spot.get("title", "")
@@ -530,13 +571,51 @@ func _tooltip(r: Rect2) -> void:
 			return
 		title = map.places[i].name if map.known(i) else tr("Unknown island")
 		sub = MapView.length_text(map.here().distance_to(map.places[i].center))
-	var w := maxf(_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x, _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x) + 28.0
-	var h := 66.0 if sub != "" else 40.0
+	var facts: PackedStringArray = []
+	var isle: int = spot.get("island", -1) if not spot.is_empty() else map._hover
+	if isle >= 0 and isle < map.places.size() and (spot.is_empty() or spot.get("known", {}).get("kind", "") == "island"):
+		facts = describe(isle)
+	if map.can_go(spot.get("known", {})):
+		facts.append(tr("Hold the right button to travel here"))
+	var w := maxf(_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x, _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
+	for f in facts:
+		w = maxf(w, _font.get_string_size(f, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
+	w += 28.0
+	var h := (66.0 if sub != "" else 40.0) + 24.0 * facts.size()
 	var p := at + Vector2(18, 18)
 	p.x = minf(p.x, r.size.x - w - 4.0)
 	p.y = minf(p.y, r.size.y - h - 4.0)
-	draw_rect(Rect2(p, Vector2(w, h)), Color(0.11, 0.06, 0.04, 0.95))
-	draw_rect(Rect2(p, Vector2(w, h)), BRASS, false, 1.5)
+	if _tip == null:
+		_tip = UiTheme.slim(0.93)
+	_tip.paint(get_canvas_item(), Rect2(p, Vector2(w, h)))
 	draw_string(_font, p + Vector2(14, 28), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, GOLD)
 	if sub != "":
 		draw_string(_font, p + Vector2(14, 54), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+	for i in facts.size():
+		draw_string(_font, p + Vector2(14, (78.0 if sub != "" else 52.0) + 24.0 * i), facts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UiTheme.DIM)
+
+
+var _tip: StyleBox
+
+
+## An island in a few lines: only what you saw or were told.
+func describe(i: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var p: Dictionary = map.places[i]
+	if not map.known(i):
+		return [tr("You haven't set foot there.")]
+	if p.has("biome"):
+		out.append(tr(String(p.biome)) + ("" if p.get("culture_name", "") == "" else " · " + tr(String(p.culture_name))))
+	if World.seen.has(p.id):  # what you SAW there, last time (nobody tells the map what changed since)
+		var seen: Dictionary = World.seen[p.id]
+		out.append((tr("ruled by %s") % seen.ruler if seen.ruler != "" else tr("free")) + tr(" · pop %d · food %d days · mood %d%%%s") % [seen.population, int(seen.stock), int(seen.mood * 100.0), tr(" · UNREST") if seen.unrest else ""])
+		if seen.has("prices"):
+			out.append(tr("meal %d · timber %d · iron %d · cloth %d") % [seen.prices.food, seen.prices.timber, seen.prices.iron, seen.prices.cloth])
+		out.append(tr("(seen %s)") % preload("res://src/sim/atlas.gd").seen_text(seen.minutes, World.clock.minutes))
+	var player: Node = map._player()
+	if player and p.name in player.ways_known:
+		const Customs := preload("res://src/sim/customs.gd")
+		var ways: Dictionary = map._gen().ways_of(str(p.name))
+		var left := Customs.days_to(ways, int(World.clock.minutes / 1440.0))
+		out.append(tr("They greet with \"%s\" and keep %s (%s)") % [ways.greet, ways.feast.name, tr("today") if left == 0 else tr("in %d days") % left])
+	return out

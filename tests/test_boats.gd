@@ -50,7 +50,6 @@ func run() -> void:
 	player.global_position = boat.global_position + Vector3(2.0, 1.0, 0)
 	player._toggle_boat()
 	check(player._boat == boat, "aboard")
-	var home: Transform3D = boat._start_transform
 	boat.take_damage(100000)
 	await wait(60)
 	check(boat.sinking > 0.5 and player._boat == boat, "destroyed: she starts down and you still hold the helm")
@@ -60,10 +59,22 @@ func run() -> void:
 		t += 30
 	check(player._boat == null and boat.sinking >= 0.0 and player.global_position.y < 0.0, "the water takes you off before she is gone (%.1f s)" % (t / 60.0))
 	t = 0
-	while boat.sinking >= 0.0 and t < 60 * 60:
+	var there := boat.global_position
+	while is_instance_valid(boat) and t < 60 * 60:
 		await wait(30)
 		t += 30
-	check(boat.sinking < 0.0 and boat.global_position.distance_to(home.origin) < 1.0 and boat.hull == float(boat.stats.hull), "then she is salvaged back at the start")
+	var wrecks: Node = main.get_node("Generated/Wrecks")
+	check(not is_instance_valid(boat) and get_nodes_in_group("boat").is_empty(), "she is gone for good: nobody tows her back")
+	check(wrecks.list.size() == 1 and Vector2(wrecks.list[0].x - there.x, wrecks.list[0].z - there.z).length() < 12.0, "and lies on the floor where she went down")
+	var saves: Node = root.get_node("SaveGame")
+	saves.save_game(saves.slot_dir + "save_5.json")
+	wrecks.list = []
+	saves.load_game(saves.slot_dir + "save_5.json")
+	await wait(5)
+	check(get_nodes_in_group("boat").is_empty() and wrecks.list.size() == 1, "a save remembers both")
+	boat = load("res://src/view/fleet.gd").make(self, "boat")  # (somebody sells you another)
+	boat.global_position = Vector3(0, -0.3, -40)
+	load("res://src/view/fleet.gd").make_own(player, boat)
 
 	# --- a ship whose crew is gone stays, and is yours to take ---
 	var Ship: GDScript = load("res://src/view/pirate_ship.gd")
@@ -91,10 +102,9 @@ func run() -> void:
 	var sailor: Node3D = Naval.hand(1, prize.global_position + Vector3.UP)
 	var sleeper: Node3D = Naval.hand(2, prize.global_position + Vector3.UP)
 	await wait(5)
-	sleeper._knock_out()
-	prize.souls = [[sleeper, Vector3(0, 2.0, 0)]]
 	sleeper.set_meta("on_ship", true)
-	sleeper.set_physics_process(false)
+	prize.souls = [[sleeper, Vector3(0, 2.0, 0)]]
+	sleeper.Mortal.bind(sleeper)
 	sailor.global_position = prize.global_position + Vector3(1.0, 1.0, 0)
 	prize.moored = false
 	for i in 5:
@@ -111,7 +121,7 @@ func run() -> void:
 	prize.load_state(JSON.parse_string(JSON.stringify(saved)))
 	await wait(3)
 	check(prize.souls.size() == saved.souls.size() and prize.souls.all(func(r: Array) -> bool: return is_instance_valid(r[0]) and r[0].global_position.distance_to(prize.global_position) < 20.0), "and they are back on her deck (%d)" % prize.souls.size())
-	check(prize.souls.any(func(r: Array) -> bool: return r[0].knocked_out), "the senseless one still senseless")
+	check(prize.souls.any(func(r: Array) -> bool: return r[0].bound), "the bound one still bound")
 	player.global_position = prize.global_position + Vector3(2.0, 1.0, 0)
 	player._toggle_boat()
 	check(player._boat == prize and prize.hand == null, "you can still take the helm from them")

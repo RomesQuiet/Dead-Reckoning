@@ -76,6 +76,13 @@ static func where(t: Dictionary, minutes: float, islands: Array) -> Dictionary:
 	return {"pos": push_out(pos, islands, t.c if t.kind == "fish" else Vector2.INF), "dir": dir}
 
 
+## Which way a lane's ship is going and how long she still has on it: {back, left (game minutes)}.
+static func leg(t: Dictionary, minutes: float) -> Dictionary:
+	var far: float = t.length if t.has("route") else (t.a as Vector2).distance_to(t.b)
+	var share := fposmod(minutes * float(t.speed) / (2.0 * far) + float(t.phase), 1.0)
+	return {"back": share > 0.5, "left": (1.0 - fposmod(share * 2.0, 1.0)) * far / float(t.speed)}
+
+
 ## Give a lane its sea route (router: sea_route.gd, the wind now): it sails round headlands and tacks upwind
 ## instead of the straight line. Positions are then measured along the route (same speed, same phase).
 ## false = the route is still being worked out on a worker thread: ask again later, don't draw the ship yet.

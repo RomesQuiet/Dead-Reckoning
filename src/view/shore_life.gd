@@ -38,6 +38,9 @@ func _process(delta: float) -> void:
 	carry()
 	if _count % 8 == 0:
 		hire(me)
+	if _count % 12 == 0:
+		Worksite.tidy(me.global_position)
+		_tidy_piles(me)
 	if _count % 4 == 0:
 		sentries()
 		speak(me)
@@ -80,6 +83,46 @@ func work(isl: Dictionary, id: String) -> Dictionary:
 	return {}
 
 
+const Load := preload("res://src/view/load.gd")
+var piles := {}  ## where loads lie: "dock_<cargo>" / "market_<cargo>" -> {node, things: [Node3D]}
+
+
+## The loads lying at one end of a cargo's way, as many as the books say are still to be carried (`n`). null = it can't be laid out now: you
+## would see it come out of nothing.
+func pile(key: String, at: Vector3, good: String, n: int) -> Variant:
+	if piles.has(key) and is_instance_valid(piles[key].node):
+		return piles[key]
+	var me := get_tree().get_first_node_in_group("player") as Node3D
+	var gen := _gen()
+	if n > 0 and DisplayServer.get_name() != "headless" and gen._crowd_open <= 0 and at.distance_to(me.global_position) < 120.0 and not gen._out_of_sight(Vector2(at.x, at.z), get_viewport().get_camera_3d()):
+		return null
+	var node := Node3D.new()
+	node.name = "Pile"
+	gen.add_child(node, true)
+	node.global_position = at
+	piles[key] = {"node": node, "things": []}
+	for k in mini(n, 12):
+		var thing := Props.goods(CARGO.get(good, "crate"))
+		node.add_child(thing)
+		thing.scale *= 0.8
+		thing.position = Load.slot(Vector3.ZERO, k)
+		piles[key].things.append(thing)
+	return piles[key]
+
+
+func _tidy_piles(me: Node3D) -> void:
+	for key: String in piles.keys():
+		var p: Dictionary = piles[key]
+		if not is_instance_valid(p.node):
+			piles.erase(key)
+			continue
+		var busy := hauls.values().any(func(h: Dictionary) -> bool: return h.get("a", "") == key or h.get("b", "") == key)
+		var d: float = p.node.global_position.distance_to(me.global_position)
+		if not busy and (d > 160.0 or d > 40.0 and p.things.is_empty() and _gen()._out_of_sight(Vector2(p.node.global_position.x, p.node.global_position.z), get_viewport().get_camera_3d())):
+			p.node.queue_free()
+			piles.erase(key)
+
+
 func hire(me: Node3D) -> void:
 	var gen := _gen()
 	var hour: float = get_node("/root/World").clock.hour()
@@ -102,13 +145,14 @@ func hire(me: Node3D) -> void:
 			continue
 		if minf(n.global_position.distance_to(dock), n.global_position.distance_to(market)) < 110.0 and (best == null or n.global_position.distance_to(dock) < best.global_position.distance_to(dock)):
 			best = n
-	if best:
-		start(best, job, dock, market)
+	var key := "%s_%s_%d" % [str(job.cargo.good), str(job.cargo.get("from_name", job.cargo.get("id", ""))), int(job.cargo.get("minutes", job.cargo.get("depart", 0.0)))]
+	if best and pile(("dock_" if job.home else "market_") + key, (dock if job.home else market) + Vector3(0.0, 0.0, 1.4), str(job.cargo.good), int(job.cargo.loads)) != null:
+		start(best, job, dock, market, key)
 
 
-func start(n: Node3D, job: Dictionary, dock: Vector3, market: Vector3) -> void:
-	var side := Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
-	hauls[n] = {"from": (dock if job.home else market) + side, "to": (market if job.home else dock) + side, "cargo": job.cargo, "load": null, "held": 0.0}
+func start(n: Node3D, job: Dictionary, dock: Vector3, market: Vector3, key := "") -> void:
+	var side := Vector3(randf_range(-1.0, 1.0), 0, randf_range(-0.3, 0.6))
+	hauls[n] = {"a": ("dock_" if job.home else "market_") + key, "b": ("market_" if job.home else "dock_") + key, "from": (dock if job.home else market) + side, "to": (market if job.home else dock) + side, "cargo": job.cargo, "load": null, "held": 0.0}
 	_go(n, hauls[n].from)
 
 
@@ -124,6 +168,8 @@ func carry() -> void:
 		if not is_instance_valid(n):
 			hauls.erase(n)
 			continue
+		if h.load != null and not is_instance_valid(h.load):
+			h.load = null
 		if n.knocked_out or n.following or not n.is_physics_processing() or not n.doing in ["work", "stroll"]:
 			quit(n)
 			continue
@@ -132,30 +178,29 @@ func carry() -> void:
 		var to: Vector3 = h.to if h.load else h.from
 		if Vector2(n.global_position.x - to.x, n.global_position.z - to.z).length() < 2.6:
 			if h.load:
-				h.load.queue_free()
+				var heap: Dictionary = pile(h.b, h.to + Vector3(0.0, 0.0, 1.1), str(h.cargo.good), 0)
+				Load.put(n, h.load, heap.node, Load.slot(heap.node.global_position, heap.things.size()))
+				heap.things.append(h.load)
 				h.load = null
-				n.remove_meta("carries")
 				_pay(n)
-				if n._rig:
-					n._rig.once("pick_up", 0.9)
 				if int(h.cargo.loads) <= 0 or n.needs.get("energy", 100.0) < 15.0:
 					quit(n)
 				else:
 					_go(n, h.from)
 			elif int(h.cargo.loads) > 0:
 				h.cargo.loads = int(h.cargo.loads) - 1
-				h.load = Props.goods(CARGO.get(str(h.cargo.good), "crate"))
-				n._model.add_child(h.load)
-				h.load.position = Vector3(0, 0.9, -0.42)
-				h.load.scale *= 0.8
-				var load_: Node3D = h.load
-				load_.visible = false  # (once they have straightened up with it)
-				get_tree().create_timer(0.7, false).timeout.connect(func() -> void:
-					if is_instance_valid(load_):
-						load_.visible = true)
-				n.set_meta("carries", true)
-				if n._rig:
-					n._rig.once("pick_up", 0.9)
+				var from: Variant = pile(h.a, h.from, str(h.cargo.good), int(h.cargo.loads) + 1)
+				var lies: Array = (from.things if from != null else []).filter(func(t: Variant) -> bool: return is_instance_valid(t))
+				if lies.is_empty():  # (a pile drawn smaller than it is)
+					var one := Props.goods(CARGO.get(str(h.cargo.good), "crate"))
+					_gen().add_child(one)
+					one.scale *= 0.8
+					one.global_position = h.from
+					lies = [one]
+				h.load = lies.back()
+				if from != null:
+					from.things.erase(h.load)
+				Load.take(n, h.load)
 				_go(n, h.to)
 				if posmod(hash([str(n.name), int(h.cargo.loads)]), 3) == 0 and n._bubble_left <= 0.0 and h.cargo.has("from_name"):
 					n.say_line(str(tr("%s from %s. Mind your backs!")) % [str(h.cargo.good).capitalize(), h.cargo.from_name], 3.5, false)
@@ -176,9 +221,13 @@ func _pay(n: Node3D) -> void:
 
 func quit(n: Node3D) -> void:
 	var h: Dictionary = hauls.get(n, {})
-	if h.get("load") and is_instance_valid(h.load):
-		h.load.queue_free()
-		h.cargo.loads = int(h.cargo.loads) + 1  # (somebody else picks it up)
+	if h.get("load") and is_instance_valid(h.load):  # let go of where they stand: it lies there, and somebody else fetches it
+		h.cargo.loads = int(h.cargo.loads) + 1
+		Load.put(n, h.load, _gen(), n.global_position - n.global_basis.z * 0.6)
+		if piles.has(h.a) and is_instance_valid(piles[h.a].node):
+			piles[h.a].things.append(h.load)
+		else:
+			piles[h.a] = {"node": h.load, "things": [h.load]}
 	hauls.erase(n)
 	n.remove_meta("carries")
 	n.remove_meta("outing")
@@ -316,8 +365,11 @@ func sentries() -> void:
 
 # ---------------------------------------------------------------- a camp
 
-## Pirates lying low: a fire on the ground they sit round. Freed with the party.
-func fire(party_lead: Node3D, at: Vector3) -> Node3D:
+## Pirates lying low: a fire on the ground they sit round. Freed with the party. It burns `wood` timber of the island's (0 = what burns
+## is paid for already); where there is none, no fire.
+func fire(party_lead: Node3D, at: Vector3, wood := 1.0) -> Node3D:
+	if wood > 0.0 and not _gen().Books.draw_all(preload("res://src/view/matter.gd").region(get_tree(), at), "timber", wood):
+		return null
 	var pit := Worksite.build(party_lead, "fire", at + Vector3(0, 0, 1.35), 0.0)  # (its pit lies that far before it)
 	if pit:
 		pit.remove_from_group("chimney")

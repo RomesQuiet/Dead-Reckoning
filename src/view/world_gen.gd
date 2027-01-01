@@ -72,6 +72,8 @@ var _row_moves: Array = []  ## the Ledger's migrations not yet done by the rows 
 var _born := {"seed": -1, "counts": {}}  ## each island's head count when its world was made: rows are always rebuilt from these (a grown Ledger would shift every row)
 var _bg: Dictionary = {}  ## {population row: character}: the many who have a body right now (near you)
 var _config: Dictionary = {}  ## data/worldgen.json, for making their bodies
+var racks: Dictionary = {}  ## balls lying ready by the land guns somebody has fired: gun -> [balls, day] (land_gun.gd), saved
+var lane_cargo: Dictionary = {}  ## what the traders of the lanes near you have aboard (ambient_ships.gd cargo_of), saved
 var shipments: Array = []  ## ships at sea with cargo (ADR-001; src/sim/market.gd), saved
 var _ports: Dictionary = {}  ## {region id: [x, z, radius]}: where each island's ships leave and land
 var known: Dictionary = {}  ## {island name: {rep, bounty, members}}: what each island knows of the player (src/sim/word.gd)
@@ -88,9 +90,22 @@ const TradePosts := preload("res://src/view/trade_posts.gd")
 const Notices := preload("res://src/sim/notices.gd")
 const Books := preload("res://src/sim/books.gd")
 const Times := preload("res://src/sim/times.gd")
+const PriceNews := preload("res://src/sim/price_news.gd")
+var asked := {}  ## what things cost on every island, day by day: what word of it has reached another (saved)
+const Hoards := preload("res://src/view/hoards.gd")
+var hoards: Array = []  ## what lies hidden in the ground and in wrecks (src/view/hoards.gd; saved)
+const Forts := preload("res://src/view/forts.gd")
+var posts := {}  ## {Marine post: what its pay chest and stores hold} (src/view/forts.gd; saved)
+const Chests := preload("res://src/view/chests.gd")
+var chests := {}  ## {house: what its people keep in the chest} (src/view/chests.gd; saved)
+const Arms := preload("res://src/view/arms.gd")
+var arms := {}  ## {whose: {iron, timber}}: the weapons of crews, units and posts that aren't in somebody's hands (src/view/arms.gd; saved)
 var shops := {}  ## {trader id: what they have on them, on their bench and in their store} (src/sim/shop.gd; saved)
+var heirs := {}  ## {dead trader id: who has their store now} (src/view/heirs.gd; saved)
+var empty_posts: Array = []  ## stores whose keeper is dead: somebody takes them over in a while
 var notices := {}  ## {island name: [notices on its boards]} (src/sim/notices.gd; saved)
-var _wounds := {}  ## {house name: what the guns have done to it so far}
+const Breakage := preload("res://src/view/breakage.gd")
+var breakage: Node3D  ## breakage.gd: what broke, its pieces, felled trees, fires (what it writes down: `broken`)
 var mail: Array = []  ## war news still at sea: {arrive, island (index), text}
 var boards: Dictionary = {}  ## {island name: {stamp, posters}}: what its notice board shows
 var _order_news_day := {}  ## {island index: [day, count]}: at most a few pieces of order news per island a day
@@ -100,6 +115,11 @@ var _far_sea: MeshInstance3D
 var _living_left := LIVING_EVERY
 var _living_minutes := -1.0
 var _living_rng := RandomNumberGenerator.new()
+const Voyages := preload("res://src/view/voyages.gd")
+var _met_owed := 0.0  ## ...and those you have met (they live at any speed: law 9)
+var _met_beat := 0.0  ## game hours since they last did while time runs fast
+var _off := {}  ## {island name: rows it has to have fewer (more) than its Ledger's heads: people with a name who came (went, died)}
+var _doors := {}  ## house name -> people given a door there since the world was made
 var _folk_owed := 0.0  ## game hours the townspeople have still to live: not stepped while time runs fast
 var _streets: Dictionary = {}  ## {town tag: [street path props]}: what street_at() looks through
 
@@ -128,12 +148,22 @@ func _ready() -> void:
 	var ship_life: Node = load("res://src/view/ship_life.gd").new()  # who is on each boat
 	ship_life.name = "ShipLife"
 	add_child(ship_life)
+	var own_will: Node = load("res://src/view/own_will.gd").new()  # what people near you do because they want to
+	own_will.name = "OwnWill"
+	add_child(own_will)
+	var batteries: Node = load("res://src/view/batteries.gd").new()  # the Marines at their own shore guns
+	batteries.name = "Batteries"
+	batteries.gen = self
+	add_child(batteries)
+	var wrecks: Node = load("res://src/view/wrecks.gd").new()  # what has gone down, on the sea floor
+	wrecks.name = "Wrecks"
+	add_child(wrecks)
 	build_seed(World.world_seed)
 
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife", "Spray"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "OwnWill", "Batteries", "WaterSim", "Lee", "WaterLife", "Spray", "Wrecks"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -159,6 +189,10 @@ func build_seed(seed: int) -> void:
 			ledger[rid].biome = world.islands[i].get("biome", "tropical")
 		_ports[rid] = [world.islands[i].pos[0], world.islands[i].pos[1], float(world.islands[i].radius)]
 	shipments = []
+	lane_cargo = {}
+	racks = {}
+	lost_hands = {}
+	Errands.quay.load_state([])
 	Market.step(ledger, {}, 0.0, 0.0)  # every island's market opens with a normal stock
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
@@ -223,6 +257,9 @@ func build_seed(seed: int) -> void:
 		node.gen = self
 		add_child(node)
 	add_child(air)
+	breakage = Breakage.new()
+	breakage.gen = self
+	add_child(breakage)
 	sky = SkyView.new()
 	sky.name = "Sky"
 	add_child(sky)
@@ -241,6 +278,8 @@ func build_seed(seed: int) -> void:
 	_loading("Waking the townsfolk", 0.5)
 	_people = []
 	_bg = {}
+	_off = {}
+	_doors = {}
 	for i in world.people.size():
 		if i % 40 == 0:
 			_loading("Waking the townsfolk", 0.5 + 0.02 * i / world.people.size())
@@ -344,8 +383,10 @@ func _place_props(aside: Node3D, props: Array) -> Array:
 	var houses := {}
 	for p: Dictionary in props:
 		if p.type == "house":
-			houses[str(p.get("name", ""))] = p
+			houses[str(p.get("name", ""))] = as_it_stands(p)
 	for n: Node in aside.get_children():
+		if broken.has(str(n.name)) and breakage:
+			breakage.restore(n)
 		merge_boxes(n)
 		aside.remove_child(n)
 		add_child(n)
@@ -402,6 +443,8 @@ func _furnish_one(house: Node3D) -> void:
 	(house.get_meta("room") as Callable).call()
 	house.remove_meta("room")
 	var room := house.get_node("Inside")
+	if broken.has(str(house.name)) and breakage:
+		breakage.restore(house, room)
 	merge_boxes(room)
 	_set_ranges(room, false)
 
@@ -604,7 +647,16 @@ func _make_order(seed: int) -> void:
 	order = Order.make(seed, isl, rulers, _config, hq, World.clock.minutes)
 	world.props += Sites.make(seed, world.islands, order.Sites(), Order.cfg(), preload("res://src/sim/terrain.gd").new(world.islands))
 	wrongs = {}
+	arms = {}
+	chests = {}
+	posts = {}
+	hoards = []
+	asked = {}
+	Hoards.forget()
+	Forts.forget()
 	ruins = {}
+	broken = {}
+	preload("res://src/sim/flora.gd").gone = {}
 	var with_yard: Array = []
 	var houses: Array = []
 	for i in world.islands.size():
@@ -703,7 +755,7 @@ func island_index(island_name: String) -> int:
 func order_state(later := false) -> Dictionary:
 	if later and order:
 		order.SaveSoon()
-	return {"text": order.Save() if order and not later else "", "ruins": ruins.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true), "happened": get_node("Land").save_state() if has_node("Land") else {}}
+	return {"text": order.Save() if order and not later else "", "ruins": ruins.duplicate(true), "broken": broken.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true), "happened": get_node("Land").save_state() if has_node("Land") else {}}
 
 
 func load_order(data: Variant) -> void:
@@ -733,6 +785,10 @@ func load_order(data: Variant) -> void:
 	for k: String in was.merged(ruins):
 		if was.has(k) != ruins.has(k):
 			_rebuild(k)
+	var before := broken
+	broken = Breakage.clean(data.get("broken"), world.islands.size())
+	if breakage:
+		breakage.changed(before)
 	for n: Node in get_tree().get_nodes_in_group("order_ship"):
 		n.queue_free()
 
@@ -810,7 +866,6 @@ func _place_at_start() -> void:
 	if player and boat and dock:
 		boat.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.85)  # the dock's outer end: halfway out the sea floor still shelves up to the beach (the hull sat in the sand)
 		player.moor_at_dock(boat, dock)
-		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
 
 var people_builds := 0  ## times the people were made (tests: Continue makes them once)
@@ -875,7 +930,7 @@ func _stream_people(p: Vector3) -> void:
 			continue
 		if n.has_meta("on_ship"):
 			continue  # at sea: src/view/ship_life.gd looks after them (they don't count)
-		var with_you: bool = n.following or n.aboard or n.knocked_out or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
+		var with_you: bool = n.following or n.aboard or n.knocked_out or pins.has(n.id) or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
 		var far: float = n.global_position.distance_to(p)
 		if not with_you and far > BG_GONE:
 			if gone < 2 or _crowd_open > 5:  # (two a round: ten at once were 15 ms)
@@ -904,6 +959,14 @@ func _stream_people(p: Vector3) -> void:
 	var them: Array = population.Nearby(p.x + way.x, p.z + way.z, BG_NEAR, 40, CROWD_APART, here)  # [row, where they are now]
 	Spans.add("nearby", t1)
 	for one: Array in them:
+		if one[2]:  # somebody you met (law 4): a stranger behind you makes room for them, and if there is none, one more it is
+			if _crowd_open <= 0 and population.Whereabouts(one[0], World.clock.minutes).doing != "sleep" and not _out_of_sight(one[1], cam):
+				continue
+			if room <= 0 and not left.is_empty():
+				_despawn(left.pop_back()[1])
+			_waking.push_front(one)
+			room -= 1
+			continue
 		if _crowd_open <= 0 and not _out_of_sight(one[1], cam):
 			continue
 		if room <= 0:  # every place is taken: the stranger furthest behind you gives theirs up
@@ -923,7 +986,7 @@ func _out_of_sight(at: Vector2, cam: Camera3D) -> bool:
 	var head := Vector3(at.x, terrain.terrain.height_fast(at.x, at.y) + 1.4, at.y)
 	if not cam.is_position_in_frustum(head) or cam.global_position.distance_to(head) > CROWD_FAR:
 		return true
-	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, head, 1)).is_empty()
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, head, 1 | 128)).is_empty()
 
 
 ## How people live on `island_name` (src/sim/customs.gd), {} = nobody's island.
@@ -1010,10 +1073,11 @@ func feast_place(npc: Node3D) -> Dictionary:
 func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	var info: Dictionary = population.Person(row)
 	var errands := _errands([row, World.clock.day()], info.role, Vector2(info.work[0], info.work[1]), ERRANDS)
+	var abed: bool = info.doing == "sleep" and at == Vector3.INF
 	if at == Vector3.INF:
 		var now := Routine.slot(errands, World.clock.hour()) if _crowd_open > 0 else {}  # (just arrived: they're at it already)
 		at = _free_spot(Vector2(now.place[0], now.place[1]) if now else Vector2(info.at[0], info.at[1]))
-		if at == Vector3.INF or (_crowd_open <= 0 and not _out_of_sight(Vector2(at.x, at.z), get_viewport().get_camera_3d())):
+		if at == Vector3.INF or (_crowd_open <= 0 and not abed and not _out_of_sight(Vector2(at.x, at.z), get_viewport().get_camera_3d())):
 			return null  # try again later
 	var npc := CHARACTER.instantiate()
 	npc.name = "Bg_%d" % row
@@ -1034,7 +1098,10 @@ func _spawn(row: int, at: Vector3 = Vector3.INF) -> Node3D:
 	npc.load_state(state)
 	population.Bind(row, npc)
 	World.met_people.erase(info.id)  # here in person again
-	_notable_arrives(row, npc, String(state.get("goal", "")) if state.get("notable", false) else "")
+	if abed:
+		npc.doing = "sleep"
+		npc.put_to_bed()
+	_notable_arrives(row, npc, String(state.get("notable_goal", "")) if state.get("notable", false) else "")
 	_bg[row] = npc
 	_people.append(npc)
 	return npc
@@ -1061,13 +1128,42 @@ func _notable_arrives(row: int, npc: Node, goal: String) -> void:
 			saves.say(tr("%s tracked you down. They haven't forgotten.") % npc.real_name)
 
 
+## Somebody a quest, a story or an errand of yours is about: their body stays in the world, they move to no other island and are not forgotten
+## (src/view/quest_log.gd keeps this up to date).
+var pins := {}
+
+
+func pin(npc_id: String, on: bool) -> void:
+	if on:
+		pins[npc_id] = true
+	else:
+		pins.erase(npc_id)
+
+
+func pinned(npc_id: String) -> bool:
+	return pins.has(npc_id)
+
+
+## People of an island by a name you were told, without a body too: [{id, name, role, home, home_y, work, row}].
+func people_named(island: String, called: String, most := 6) -> Array:
+	if population == null:
+		return []
+	return Array(population.Named(island, called, most)).map(func(row: int) -> Dictionary: return population.Person(row))
+
+
 func _despawn(row: int) -> void:
 	var n: Node = _bg[row]
+	load("res://src/view/deeds.gd")._give_back(n)
+	if not n.dead:
+		Arms.back(self, n)  # (what the ship gave them stays with the ship)
+	if n.dead:  # (off a ship, out of the sea: whatever way a dead one leaves the world, once: law 1)
+		count_dead(n)
 	if n.get_meta("goal", "") in ["revenge", "collect"] and n.has_meta("beaten"):  # beaten again: they give it up
 		n.memory.remember("lost_to_newcomer_again", "player", -5.0)
 		population.SetGoal(row, "")
-	if n.met() and n.last_seen_minutes >= 0.0:  # you've met them: the map keeps where you last saw them
-		World.met_people[n.id] = {"name": n.display_name, "x": n.last_seen_pos.x, "z": n.last_seen_pos.z, "minutes": n.last_seen_minutes}
+	if not n.met():  # (a stranger keeps nothing: what was on them goes back to the stores it came out of)
+		n.Bag.close(n)
+	Errands.known.parted(n)  # (you've met them: the map keeps where you last saw them)
 	population.Unbind(row, n.save_state())
 	if n.dead:
 		population.Die(row)  # (any way a dead one's body leaves the world: they never come back)
@@ -1081,13 +1177,78 @@ func _despawn(row: int) -> void:
 func buried(npc: Node) -> void:
 	var r := region_of(npc)
 	if not r.is_empty():
-		r.news.append({"minutes": World.clock.minutes, "kind": "death", "text": "%s was found dead." % npc.real_name})
-		Books.people(r, int(r.population) - 1)
-		Books.give(r, maxf(npc.coins, 0.0))  # (what they had on them stays on the island)
-		npc.coins = 0.0
+		r.news.append({"minutes": World.clock.minutes, "kind": "death", "text": ("%s was lost to the sea." if npc.has_meta("sea") else "%s was found dead.") % npc.real_name})
+	count_dead(npc)
+	Heirs.vacant(self, npc)
 	var row: int = npc.get_meta("row", -1)
 	if _bg.get(row) == npc:
 		_despawn(row)
+	elif stands_in(npc):
+		npc.queue_free()  # (People with a name of their own keep their node, unseen)
+
+
+var lost_hands: Dictionary = {}  ## which of a crew's or unit's own people are dead or taken: "p<id>" / "m<id>" -> [no] (naval.gd crewman), saved
+
+
+func hand_lost(npc: Node) -> void:
+	if npc.has_meta("hand_of"):
+		var of: Array = npc.get_meta("hand_of")
+		(lost_hands.get_or_add(of[0], []) as Array).append(int(of[1]))
+
+
+## A body that stands for a crew or a unit: a landing party, a squad, a hired hand. Nobody's neighbour, and never saved as a person.
+func stands_in(npc: Node) -> bool:
+	return not npc in _people and (npc.has_meta("purse_of") or npc.has_meta("deckhand") or npc.has_meta("crew_counted") or str(npc.name).begins_with("Marine_") or str(npc.name).begins_with("Shore_") or str(npc.name).begins_with("Deckhand"))
+
+
+const Heirs := preload("res://src/view/heirs.gd")
+
+
+## One dead, once: out of the island's head count (a crew's or a unit's man is out of the order's books already), and what they had on
+## them stays where they are buried, or lies on the sea floor. (Before their row is closed: else the crowd got the coins as well.)
+func count_dead(npc: Node) -> void:
+	if npc.has_meta("counted"):
+		return
+	npc.set_meta("counted", true)
+	var home := _regions_by_name().get(npc.island if npc.island != "" else npc.home_island, {}) as Dictionary
+	var here := _regions_by_name().get(island_near(npc.global_position), {}) as Dictionary
+	npc.remove_meta("purse_of")
+	Arms.with_the_dead(self, npc, here)
+	npc.Bag.close(npc)
+	if npc.coins > 0.0:
+		if npc.has_meta("sea") or here.is_empty():
+			if order:
+				order.Sink(npc.coins)
+		else:
+			Books.give(here, npc.coins)
+	npc.coins = 0.0
+	if not npc.has_meta("crew_counted") and not home.is_empty() and (npc in _people or int(npc.get_meta("row", -1)) >= 0):
+		Books.people(home, int(home.population) - 1)
+		if int(npc.get_meta("row", -1)) < 0:
+			_off[home.name] = int(_off.get(home.name, 0)) - 1  # (no row of the crowd dies for them)
+
+
+## You beat a pirate crew: it is broken. Its dead fell one by one; whoever lives is put ashore, on the island they were off.
+## unit: the Marines who did it, not you (-1 = you).
+func crew_beaten(id: int, where: String, captured := false, unit := -1) -> void:
+	var left: Dictionary = order.CrewBeaten(id, World.clock.minutes, where, captured) if unit < 0 else order.CrewTaken(id, unit, World.clock.minutes)
+	var i := int(left.island)
+	if i < 0 or i >= world.islands.size():
+		return
+	var r: Dictionary = ledger.get(world.islands[i].get("id", "gen_%d" % i), {})
+	Arms.ended(self, id, {} if where.contains("sunk") else r)
+	if int(left.people) <= 0:
+		return
+	if not r.is_empty():
+		Books.people(r, int(r.population) + int(left.people))
+
+
+## Their family hears that they are in the ground (who did it, only those know who saw it).
+func kin_mourn(npc: Node) -> void:
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if n.id in npc.family and not n.dead and not n.memory.has_about("lost_my_family", npc.id):
+			n.memory.remember("lost_my_family", npc.id, 12.0)
+			Living.write(n, World.clock.minutes, "buried %s" % npc.real_name)
 
 
 ## Open ground near `xz` for a body: not on a roof or in a wall, not on top of someone. INF if none (or no ground yet).
@@ -1115,10 +1276,18 @@ func _free_spot(xz: Vector2) -> Vector3:
 
 
 ## The merchant ships you can see: one node per shipment at sea within sight (robbed ones are gone).
+## The merchant ships you can see: one node per shipment at sea within sight (robbed ones are gone). A ship that has arrived ties up in the
+## harbour and lies there for some hours; the island's next cargo goes aboard whoever lies there, and she sails out with it. None appears or
+## vanishes where you could see it (ADR-023).
 func _sync_ships(p: Vector3) -> void:
 	var drawn := {}
+	var lying: Array = []
 	for n: Node in get_tree().get_nodes_in_group("merchant_ship"):
+		if n.is_queued_for_deletion():
+			continue
 		drawn[n.ship.id] = n
+		if not n.port.is_empty():
+			lying.append(n)
 	var wanted := {}
 	for ship: Dictionary in shipments:
 		if ship.robbed:
@@ -1126,16 +1295,47 @@ func _sync_ships(p: Vector3) -> void:
 		var at := Market.where(ship, World.clock.minutes)
 		if at.distance_to(Vector2(p.x, p.z)) < SHIP_SIGHT:
 			wanted[ship.id] = ship
-	for id: String in drawn:
-		if not wanted.has(id) and not Naval.boarding(drawn[id]):  # (she arrives when you are off her deck)
-			drawn[id].queue_free()
+	var open := Sight.just_arrived(p)
+	for id: Variant in drawn:
+		var n: Node3D = drawn[id]
+		if wanted.has(id) or Naval.boarding(n):  # (she arrives when you are off her deck)
+			continue
+		if n.port.is_empty() and not n.ship.robbed and not shipments.any(func(s: Dictionary) -> bool: return s.id == id) and float(n.ship.arrive) <= World.clock.minutes:
+			var i := _island_of(str(n.ship.to))
+			if i >= 0 and world.islands[i].has("dock"):
+				n.tie_up(order_view.anchor(i, "dock", hash(id)), order_view._out(i), str(n.ship.to))
+				continue
+		if not n.port.is_empty() and World.clock.minutes - float(n.port.since) < IN_PORT and n.global_position.distance_to(p) < SHIP_SIGHT * 1.3:
+			continue
+		if not Sight.watched(n, n.global_position):
+			n.queue_free()
 	for id: String in wanted:
-		if not drawn.has(id):
-			var s := MerchantShip.new()
-			s.name = "MerchantShip"
-			s.ship = wanted[id]
-			s.add_to_group("merchant_ship")
-			add_child(s)
+		if drawn.has(id):
+			continue
+		var ready: Array = lying.filter(func(n: Node3D) -> bool: return n.port.island == wanted[id].from and not n.is_queued_for_deletion() and not Naval.boarding(n) and World.clock.minutes - float(n.port.since) > 60.0)
+		if not ready.is_empty():
+			ready[0].cast_off(wanted[id])
+			lying.erase(ready[0])
+			continue
+		var at := Market.where(wanted[id], World.clock.minutes)
+		if not open and Sight.watched(self, Vector3(at.x, 0.0, at.y)):
+			continue
+		var s := MerchantShip.new()
+		s.name = "MerchantShip"
+		s.ship = wanted[id]
+		s.add_to_group("merchant_ship")
+		add_child(s)
+
+
+const Sight := preload("res://src/view/sight.gd")
+const IN_PORT := 300.0  ## game minutes a trader lies in the harbour before she has to go (or is gone once you look away)
+
+
+func _island_of(id: String) -> int:
+	for i in world.islands.size():
+		if world.islands[i].get("id", "gen_%d" % i) == id:
+			return i
+	return -1
 
 
 ## What the weather of each kind of land does to houses and stones (climate.gdshaderinc): [snow, moss, dust].
@@ -1206,13 +1406,18 @@ func population_state(later := false) -> Dictionary:
 		var n: Variant = _bg[row]
 		if is_instance_valid(n):
 			bodies[row] = n.save_state()
-			if n.following or n.aboard or n.knocked_out or n.id in get_tree().get_first_node_in_group("player").crew:  # (one told to wait somewhere is still of your crew)
+			if n.following or n.aboard or n.knocked_out or pins.has(n.id) or n.id in get_tree().get_first_node_in_group("player").crew:  # (one told to wait somewhere is still of your crew)
 				keep.append(row)
+	var must := keep.duplicate()
+	for b: Node in get_tree().get_nodes_in_group("boat"):  # (still aboard a ship: boat.gd makes them again)
+		for r: Array in b.souls:
+			if is_instance_valid(r[0]) and bodies.has(int(r[0].get_meta("row", -1))):
+				must.append(int(r[0].get_meta("row")))
 	if later:
-		var out := {"rows": population.SaveState(bodies), "keep": keep}
+		var out := {"off": _off.duplicate(), "rows": population.SaveState(bodies, must), "keep": keep}
 		population.BlobSoon(bodies)
 		return out
-	return {"rows": population.SaveState(bodies), "keep": keep, "crowd": population.CrowdState(), "blob": population.SaveBlob(bodies)}  # ("blob" = the known people, binary: SaveGame writes it beside the save)
+	return {"off": _off.duplicate(), "rows": population.SaveState(bodies, must), "keep": keep, "crowd": population.CrowdState(), "blob": population.SaveBlob(bodies)}  # ("blob" = the known people, binary: SaveGame writes it beside the save)
 
 
 func load_population(data: Variant, blob: PackedByteArray = PackedByteArray()) -> void:
@@ -1229,6 +1434,10 @@ func load_population(data: Variant, blob: PackedByteArray = PackedByteArray()) -
 	_fresh_people = false
 	if not data is Dictionary:
 		return
+	_off = {}
+	for nm: Variant in data.off if data.get("off") is Dictionary else {}:
+		if nm is String and (data.off[nm] is int or data.off[nm] is float):
+			_off[nm] = int(data.off[nm])
 	if data.get("crowd") is Dictionary:
 		population.LoadCrowd(data.crowd)  # ...each island's crowd and the strangers' job changes (ADR-003)...
 	if blob.size() > 0 and not population.LoadBlob(blob):
@@ -1311,14 +1520,14 @@ func _process(delta: float) -> void:
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
-			var errand: bool = npc.following or npc.fetching != null  # they must keep walking while you move on
+			var errand: bool = npc.following or npc.fetching != null or npc.has_meta("go_find") or npc.has_meta("wanted_by")  # they must keep walking while you move on
 			var near: bool = npc.global_position.distance_to(player.global_position) < (ERRAND_RANGE if errand else ACTIVE_RANGE)
 			if not near and not npc.is_physics_processing():
 				continue  # far off and frozen, as nearly everybody is: nothing to decide
 			var ready: bool = ground_ready(npc.global_position.x, npc.global_position.z)
 			if npc.get_meta("row", -1) >= 0 and not ready and not npc.following:
 				continue  # one of the many: they wait for their ground in _stream_people
-			if npc.has_meta("on_ship"):
+			if npc.has_meta("on_ship") or npc.has_meta("voyage"):
 				continue  # carried by their ship
 			if near and not ready and npc.following:  # crew/friends by you: stay in sight, held still until there's ground to stand on
 				npc.set_physics_process(false)
@@ -1367,11 +1576,20 @@ func live(sliced: bool = false) -> void:
 	# Fast-forward (developer, 2026-12-29): only the books and the sea (ledger, markets, ships, crews, captains); the townspeople
 	# live the hours they are owed at the first beat at usual speed.
 	_folk_owed += hours
+	_met_owed += hours
+	_living_steps.push_front(func() -> void: Voyages.tick(self, now))
 	if Engine.time_scale <= 1.0:
 		var folk := _folk_owed
+		var met := _met_owed
 		_folk_owed = 0.0
-		_living_steps.insert(4, func() -> void: _live_people(now, folk))
+		_met_owed = 0.0
+		_living_steps.insert(5, func() -> void: _live_people(now, folk, met))
 		_living_steps.append(func() -> void: _live_crowd(now, folk))
+	elif _met_owed >= 1.0:  # (law 9, 2026-12-31: whoever you have met lives on at any speed, an hour at a time)
+		var met := _met_owed
+		_met_owed = 0.0
+		_living_steps.append(func() -> void: _live_met(now, met))
+	_living_steps.append(func() -> void: Errands.known.beat(self))
 	if not sliced:
 		finish_live()
 
@@ -1429,7 +1647,12 @@ func _live_day(now: float) -> void:
 	if order:
 		var me := get_tree().get_first_node_in_group("player")
 		_order_news(order.EndDay(ledger))
+		_shelled()
 		_mend()
+		Arms.tidy(self)
+		Hoards.morning(self)
+		Chests.morning(self)
+		PriceNews.note(asked, World.clock.day(), ledger, Errands.goods.keys())
 		for w: Dictionary in order.TakeWrongs():
 			Wrongs.note(self, world.islands[int(w.island)].name, w)
 		if order.Souls <= 0 and not World.emptied:
@@ -1464,42 +1687,123 @@ func _region_near(me: Node3D) -> String:
 	return ""
 
 
-## A cannonball struck a house (or a shipyard): enough of them and it comes down, with whoever was in it (ADR-009).
-func struck(body: Node, damage: float, by_player: bool) -> void:
+## Something struck a house (or a shipyard) with this much `damage` (1 = 20 kJ: src/sim/strength.gd SHOT_J): it leaves a hole where
+## it went in, enough of it brings down a front, then all of it, on whoever is in it (ADR-009, ADR-023). `at`, `way`: where and which way.
+func struck(body: Node, damage: float, by_player: bool, at := Vector3.INF, way := Vector3.ZERO, kind := "cannon", by := "") -> void:
 	var nm := str(body.name)
 	var i := island_index(island_near(body.global_position))
 	if i < 0 or order == null:
 		return
-	_wounds[nm] = float(_wounds.get(nm, 0.0)) + damage
+	var page: Dictionary = broken.get_or_add(nm, {"i": i, "t": World.clock.minutes, "parts": {}})
+	page.t = World.clock.minutes
 	if body.is_in_group("shipyard"):
-		if _wounds[nm] > 140.0 and order.WreckStocks(i) != "":
-			_wounds.erase(nm)
+		page.parts.slip = float(page.parts.get("slip", 0.0)) + damage * Breakage.Strength.SHOT_J
+		if page.parts.slip > 140.0 * Breakage.Strength.SHOT_J and order.WreckStocks(i) != "":
+			page.parts.erase("slip")
+			if breakage:
+				breakage.burst("wood", body.global_position + Vector3.UP * 2.0, Vector3(2.0, 1.5, 6.0), way, 12, 0)
 			SaveGame.say(tr("The ship on the slip is matchwood."))
 			_blamed(i, -20.0, by_player)
 		return
 	var half: Variant = body.get_meta("half", null)
 	if half == null or body.has_meta("ruin"):
 		return
-	var player := get_tree().get_first_node_in_group("player")
-	if player and player.home == nm:
-		return  # (your own house is let be)
-	if _wounds[nm] < clampf(half.x * half.y * half.z * 1.6, 60.0, 420.0):
+	var stands: float = clampf(half.x * half.y * half.z * 1.6, 60.0, 420.0)
+	var had := float(page.parts.get("house", 0.0)) / Breakage.Strength.SHOT_J
+	page.parts.house = (had + damage) * Breakage.Strength.SHOT_J
+	if had + damage < stands:
+		if at.is_finite() and kind == "cannon" and damage > 3.0 and breakage:
+			breakage.hole(body, at, way, had < stands * 0.6 and had + damage >= stands * 0.6)
 		return
-	_wounds.erase(nm)
+	broken.erase(nm)
 	ruins[nm] = i
 	var rid: String = world.islands[i].get("id", "gen_%d" % i)
 	var dead := 0
+	var under: int = breakage.collapse(body, half, way, by) if breakage else 0  # (those really in it; they are off the head count by their own deaths)
 	if not nm.begins_with("Marine") and ledger.has(rid):
-		dead = order.HouseRuined(i, ledger[rid])
+		dead = order.HouseRuined(i, ledger[rid], under)
+		_under_it(body, maxi(dead - under, 0), by_player)
 		ledger[rid].news.append({"minutes": World.clock.minutes, "kind": "battle", "text": "Cannon brought down a house on %s; %d were killed in it." % [world.islands[i].name, dead] if dead > 0 else "Cannon brought down a house on %s." % world.islands[i].name})
-	var at: Vector3 = body.global_position
-	for k in 5:
-		preload("res://src/view/cannonball.gd").puff(self, at + Vector3(randf_range(-1, 1) * half.x, 1.0 + k * 0.8, randf_range(-1, 1) * half.z), Vector3.UP * 3.5, Color(0.5, 0.44, 0.36, 0.9), 2.6)
+	var where: Vector3 = body.global_position
 	if by_player and dead > 0:
 		Wrongs.note(self, world.islands[i].name, {"kind": "ruin", "crew": -1, "name": "you", "minutes": World.clock.minutes})
 	_rebuild(nm)
-	load("res://src/view/happenings.gd").tell("ruin", at, "", by_player)
+	load("res://src/view/happenings.gd").tell("ruin", where, "", by_player)
 	_blamed(i, -25.0 - dead * 5.0, by_player)
+
+
+## You broke something of theirs: the law hears of it if somebody saw you.
+func _blamed_if_seen(at: Vector3, much: float, by: String) -> void:
+	if by != "player":
+		return
+	var isl := island_on(at)
+	if isl == "":
+		return
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.global_position.distance_squared_to(at) < 900.0 and not n.knocked_out and not n.following and n.sees_you():
+			_blamed(island_index(isl), much, true)
+			return
+
+
+## The prop as it stands now: a house with the holes that were shot in it.
+func as_it_stands(p: Dictionary) -> Dictionary:
+	var holes: Array = broken.get(str(p.get("name", "")), {}).get("holes", [])
+	if p.type != "house" or holes.is_empty():
+		return p
+	var out := p.duplicate()
+	out.holes = holes
+	return out
+
+
+## [the prop of that name, its cell (null = always built)], [] = none.
+func prop_called(nm: String) -> Array:
+	for key: Vector2i in _prop_cells:
+		for p: Dictionary in _prop_cells[key]:
+			if p.get("name", "") == nm:
+				return [p, key]
+	for p: Dictionary in world.props:
+		if p.get("name", "") == nm:
+			return [p, null]
+	return []
+
+
+## The prop made anew (`aside`, from _make_props) goes in the place of the old one.
+func put_instead(nm: String, p: Dictionary, key: Variant, aside: Node3D) -> void:
+	if key != null and not _built_cells.has(key):
+		aside.free()  # (you are far away by now: it is made when you come back)
+		return
+	var old := get_node_or_null(nm)
+	if old:
+		if key != null:
+			_built_cells[key].erase(old)
+		remove_child(old)
+		old.queue_free()
+	var made := _place_props(aside, [p])
+	if key != null:
+		_built_cells[key].append_array(made)
+	if not made.is_empty():
+		_floor_gone(made[0].global_position)
+
+
+## Something people stand on was built anew (a hole in a dock, a house that fell in): whoever and whatever rests about there falls, if there
+## is nothing under them any more.
+func _floor_gone(at: Vector3) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.global_position.distance_squared_to(at) < 3600.0:
+			n._rest_at = Vector3.INF
+	for n: Variant in Errands.bodies.lying:
+		if is_instance_valid(n) and n.global_position.distance_squared_to(at) < 3600.0 and not n.has_meta("borne") and not n.has_meta("on_ship"):
+			Errands.bodies.let_fall(n)
+	var me := get_tree().get_first_node_in_group("player")
+	for d: Dictionary in me.dropped if me else []:
+		var was := Vector3(d.x, d.y, d.z)
+		if was.distance_squared_to(at) < 3600.0:
+			var under := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(was + Vector3.UP * 0.5, was + Vector3.DOWN * 40.0, 1))
+			if not under.is_empty() and under.position.y < was.y - 0.3:
+				d.y = under.position.y
+				preload("res://src/view/drops.gd").moved(me, int(d.no))
 
 
 func _blamed(i: int, much: float, by_player: bool) -> void:
@@ -1522,7 +1826,10 @@ func _rebuild(nm: String) -> void:
 						list.erase(n)
 						remove_child(n)
 						n.queue_free()
-						list.append_array(_build_props([p]))
+						var made := _build_props([p])
+						list.append_array(made)
+						if not made.is_empty():
+							_floor_gone(made[0].global_position)
 			return
 	var old := get_node_or_null(nm)  # (a Marine place: always there, filed in no cell)
 	for p: Dictionary in world.props:
@@ -1533,17 +1840,45 @@ func _rebuild(nm: String) -> void:
 			return
 
 
+var _mended := {}  ## island index -> houses built again that you would have seen spring up: they stand once you look away
+
+
 ## Houses the islands have built again.
 func _mend() -> void:
+	if breakage:
+		breakage.mend_day(World.clock.minutes)
 	if ruins.is_empty():
 		return
+	var cam := get_viewport().get_camera_3d()
 	for i in world.islands.size():
-		var n: int = order.TakeMended(i)
+		var n: int = order.TakeMended(i) + int(_mended.get(i, 0))
 		for nm: String in ruins.keys():
 			if n > 0 and ruins[nm] == i and not nm.begins_with("Marine"):
+				var at := get_node_or_null(nm) as Node3D
+				if at and not _out_of_sight(Vector2(at.global_position.x, at.global_position.z), cam):
+					continue
 				n -= 1
 				ruins.erase(nm)
 				_rebuild(nm)
+		_mended[i] = n
+
+
+## Houses that raiders' guns brought down while you were away (csharp/Sim/Harbour.cs Shell): which ones, by the town's dice.
+func _shelled() -> void:
+	for i in world.islands.size():
+		var n: int = order.TakeShelled(i)
+		if n <= 0:
+			continue
+		var isl: Dictionary = world.islands[i]
+		var there: Array = world.props.filter(func(p: Dictionary) -> bool: return p.type == "house" and p.has("pos") and str(p.get("name", "")).begins_with("GenHouse") and not ruins.has(p.name) \
+			and Vector2(p.pos[0] - isl.pos[0], p.pos[1] - isl.pos[1]).length() < float(isl.radius))
+		for k in mini(n, there.size()):
+			var p: Dictionary = there[posmod(hash([World.world_seed, World.clock.day(), i, k]), there.size())]
+			var at := get_node_or_null(str(p.name)) as Node3D
+			if ruins.has(p.name) or at and not _out_of_sight(Vector2(at.global_position.x, at.global_position.z), get_viewport().get_camera_3d()):
+				continue
+			ruins[str(p.name)] = i
+			_rebuild(str(p.name))
 
 
 ## Those who left an island for a better one, those with a name and the many.
@@ -1555,26 +1890,157 @@ func settle(n: Node, island: String, now: float) -> void:
 			town = isl.towns[0]
 	if town.is_empty() or n.island == island:
 		return
-	var from: String = n.island
+	var from: String = n.island if n.island != "" else str(n.home_island)
+	if island_near(n.global_position) != island:  # they aren't there: they have to sail there (law 3)
+		Voyages.start(self, n, island, now, "left %s for %s, looking for a better life" % [from, island])
+		return
+	var row: int = n.get_meta("row", -1)
+	if row >= 0:  # one of the crowd (you brought them here): their row lives here from now on, and will be here after a load
+		population.Finish()
+		population.MoveTo(row, island)
+		for r: Dictionary in ledger.values():
+			if r.name == from or r.name == island:
+				Books.people(r, int(r.population) + (1 if r.name == island else -1))
+	else:
+		heads(from, island)
+	new_home(n, island)
+	if row >= 0:
+		population.SetHome(row, n._stats.home[0], n._stats.home[1], n._stats.home_y)
+	n.home_island = island
+	Living.write(n, now, "came to live on %s" % island)
+
+
+## One person with a name fewer on one island's books and one more on another's; its purse stays what it was, and no row of the crowd goes for it.
+func heads(from: String, to: String) -> void:
 	for r: Dictionary in ledger.values():
-		if r.name == from or r.name == island:  # (one head more or less; the island's purse stays what it was)
-			Books.people(r, int(r.population) + (1 if r.name == island else -1))
-	_new_home(n, island, town, 0)
-	Living.write(n, now, "left %s for %s, looking for a better life" % [from, island])
+		if r.name == from or r.name == to:
+			var one := 1 if r.name == to else -1
+			Books.people(r, int(r.population) + one)
+			_off[r.name] = int(_off.get(r.name, 0)) + one
 
 
-func _new_home(n: Node, island: String, town: Dictionary, k: int) -> void:
+## A house to live in on an island (its emptiest, in its first town) and a place of work there: everything that says where they live.
+func new_home(n: Node, island: String, k := 0) -> void:
+	var i := island_index(island)
+	if i < 0 or world.islands[i].get("towns", []).is_empty():
+		return
+	var town: Dictionary = world.islands[i].towns[0]
+	var c := Vector2(town.pos[0], town.pos[1])
 	var spots: Array = town.get("spots", [])
-	var home := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.4 + Vector2(1.6 * k, 0)
-	var work := Vector2(town.pos[0], town.pos[1]) + Vector2.from_angle(_living_rng.randf() * TAU) * float(town.radius) * 0.8
-	if not spots.is_empty():  # out on the streets, not inside someone's house
-		home = Vector2(spots[(n.get_instance_id() + k) % spots.size()][0], spots[(n.get_instance_id() + k) % spots.size()][1]) + Vector2(1.6 * k, 0)
-		work = Vector2(spots[(n.get_instance_id() * 7 + 3) % spots.size()][0], spots[(n.get_instance_id() * 7 + 3) % spots.size()][1])
+	var h := absi(hash([n.id, island, k]))
+	var work := c + Vector2.from_angle(h % 628 / 100.0) * float(town.radius) * 0.6
+	if not spots.is_empty():
+		work = Vector2(spots[h % spots.size()][0], spots[h % spots.size()][1])
+	var best := {}
+	for p: Dictionary in _houses_round(c, float(town.radius) + 10.0):
+		if best.is_empty() or _living_in(p) < _living_in(best):
+			best = p
+	var home := work
+	var y := float(town.height)
+	if not best.is_empty():
+		home = WorldGen.door_spot(best, _living_in(best))
+		_doors[best.name] = int(_doors.get(best.name, 0)) + 1
+		y = float(best.get("y", y))
+	n._stats.home = [home.x, home.y]
+	n._stats.home_y = y
 	for s: Dictionary in n._routine:
 		s.place = [home.x, home.y] if s.doing in ["sleep", "eat"] else [work.x, work.y]
 	n.island = island
-	n._home = Vector3(home.x, float(town.height), home.y)
-	n.global_position = n._home + Vector3.UP * 0.3
+	n._home = Vector3(home.x, y, home.y)
+
+
+func _living_in(house: Dictionary) -> int:
+	return int(house.get("_residents", 0)) + int(_doors.get(house.name, 0))
+
+
+## Houses people live in within r of a point (out of the world's plan, built or not).
+func _houses_round(c: Vector2, r: float) -> Array:
+	var out: Array = []
+	var a := Vector2i(floori((c.x - r) / PROP_CELL), floori((c.y - r) / PROP_CELL))
+	var b := Vector2i(floori((c.x + r) / PROP_CELL), floori((c.y + r) / PROP_CELL))
+	for x in range(a.x, b.x + 1):
+		for z in range(a.y, b.y + 1):
+			for p: Dictionary in _prop_cells.get(Vector2i(x, z), []):
+				if p.type == "house" and not p.get("for_sale", false) and not p.has("site") and not ruins.has(p.name) and Vector2(p.pos[0], p.pos[1]).distance_to(c) <= r:
+					out.append(p)
+	return out
+
+
+## The house whose door is nearest to a point, {} = none within r.
+func house_near(at: Vector2, r: float) -> Dictionary:
+	var best := {}
+	for p: Dictionary in _houses_round(at, r + 12.0):
+		var d: float = WorldGen.door_spot(p, 0).distance_to(at)
+		if d < r:
+			r = d
+			best = p
+	return best
+
+
+## Where a person is now, body or no body (src/view/known.gd whereabouts).
+func whereabouts(id: String) -> Dictionary:
+	return Errands.known.whereabouts(id)
+
+
+## A door for one of the crowd you have met (their home was a street corner): that of the house nearest to it. {at, y, house}
+func door_near(at: Vector2) -> Dictionary:
+	var h := house_near(at, 70.0)
+	if h.is_empty():
+		return {}
+	var slot := _living_in(h)
+	_doors[h.name] = int(_doors.get(h.name, 0)) + 1
+	return {"at": WorldGen.door_spot(h, slot), "y": float(h.get("y", 0.0)), "house": h.name}
+
+
+## A thing of the world's plan by its name, near a point ({} = none).
+func prop_named(nm: String, at: Vector2) -> Dictionary:
+	var c := Vector2i(floori(at.x / PROP_CELL), floori(at.y / PROP_CELL))
+	for x in [-1, 0, 1]:
+		for z in [-1, 0, 1]:
+			for p: Dictionary in _prop_cells.get(c + Vector2i(x, z), []):
+				if p.get("name", "") == nm:
+					return p
+	for p: Dictionary in world.get("props", []):
+		if p.get("name", "") == nm:
+			return p
+	return {}
+
+
+## Who was in a house that came down: those who live there and were at home, up to `dead` of them (law 7: it is they who die, not
+## somebody at the other end of the island); the others there find another roof.
+func _under_it(house: Node3D, dead: int, by_player: bool) -> void:
+	var at := Vector2(house.global_position.x, house.global_position.z)
+	var island := island_near(house.global_position)
+	var gone := 0
+	for n: Variant in _people.duplicate():
+		if not is_instance_valid(n) or n.dead or n.aboard or n.has_meta("voyage") or not n._stats.get("home") is Array or Vector2(n._stats.home[0], n._stats.home[1]).distance_to(at) > 9.0 or str(n.id).begins_with("start_"):
+			continue
+		var there: bool = n.doing in ["sleep", "eat"] and (not n.is_physics_processing() or get("breakage") == null and Vector2(n.global_position.x, n.global_position.z).distance_to(at) < 9.0)  # (whoever is awake there falls under the beams: breakage.gd)
+		if there and gone < dead:
+			gone += 1
+			n.set_meta("counted", true)
+			if n.get_meta("row", -1) < 0:
+				_off[island] = int(_off.get(island, 0)) - 1
+			_slay(n, "player" if by_player else "cannon")
+		elif n.get_meta("row", -1) < 0:
+			new_home(n, island)
+	population.Finish()
+	for r: Array in population.HomesNear(at.x, at.y, 9.0):
+		if _bg.has(r[0]):
+			continue
+		if r[1] and gone < dead:
+			gone += 1
+			Errands.known.died(str(population.Person(r[0]).id), true)
+			population.Die(r[0])
+
+
+func _slay(n: Node, by: String) -> void:
+	n.health.current = 0
+	if n.has_method("_die"):
+		n.call("_die", by)
+		return
+	n.knocked_out = true
+	n.kill(by)
 
 
 func _live_moves(moves: Array, now: float) -> void:
@@ -1587,19 +2053,26 @@ func _live_moves(moves: Array, now: float) -> void:
 		# (never wait for the people's tick: what is owed is done next time, the counts catch up. While time runs fast that tick rests, and
 		# FollowSoon would work through the last beat's moves right here, up to 0.1 s: they pile up until you slow down, 2026-12-29)
 		if not population.Busy and Engine.time_scale <= 1.0:
+			var sailed: Dictionary = population.TakeHeads()  # (those who went by themselves: a notable on your trail, a passenger)
 			var targets := {}
 			for r: Dictionary in ledger.values():
-				targets[r.name] = int(float(r.population) * scale)
+				if sailed.has(r.name):
+					Books.people(r, int(r.population) + int(round(float(sailed[r.name]) / scale)))
+				targets[r.name] = maxi(int(float(r.population) * scale) - int(_off.get(r.name, 0)), 0)
 			population.FollowSoon(_row_moves, targets, now)
 			_row_moves = []
 
 
 ## The day of everyone with a name (and of the strangers who have a body now): some islands to a step, those steps next.
-func _live_people(now: float, hours: float) -> void:
+func _live_people(now: float, hours: float, met_hours := -1.0) -> void:
 	var by_name := _regions_by_name()
 	var groups := {}
+	var met: Array = []  # (those you know have lived part of these hours already, while time ran fast)
 	for npc in _people:
-		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
+		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard and not npc.has_meta("voyage"):
+			if met_hours >= 0.0 and absf(met_hours - hours) > 0.01 and npc.met():
+				met.append(npc)
+				continue
 			if not groups.has(npc.island):
 				groups[npc.island] = []
 			groups[npc.island].append(npc)
@@ -1612,12 +2085,25 @@ func _live_people(now: float, hours: float) -> void:
 			batch = []
 	if not batch.is_empty():
 		steps.append_array(_live_in_two(batch, now, hours, by_name))
+	if not met.is_empty() and met_hours > 0.0:
+		steps.append_array(_live_in_two(met, now, met_hours, by_name))
 	_living_steps = steps + _living_steps
 
 
 ## First where their hours have brought them, a frame later their meals, debts and meetings (both at once was a hitch).
 func _live_in_two(batch: Array, now: float, hours: float, by_name: Dictionary) -> Array[Callable]:
 	return [_live_hours.bind(batch, by_name), _live_batch.bind(batch, now, hours, by_name)]
+
+
+## Time runs fast and the crowd's hours wait: only those you have met, with a name or out of the crowd.
+func _live_met(now: float, hours: float) -> void:
+	var met: Array = _people.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree() and not n.knocked_out and not n.aboard and not n.has_meta("voyage") and n.met())
+	if not met.is_empty():
+		for s: Callable in _live_in_two(met, now, hours, _regions_by_name()):
+			s.call()
+	if population and population.MetCount > 0:
+		take_dues()
+		population.TickMet(now, _living_rng.state, var_to_bytes(ledger.values()))
 
 
 func _live_hours(batch: Array, by_name: Dictionary) -> void:
@@ -1627,7 +2113,7 @@ func _live_hours(batch: Array, by_name: Dictionary) -> void:
 		if not wage.has(npc.island):
 			wage[npc.island] = Ledger.wage_factor(by_name[npc.island]) if by_name.has(npc.island) else 1.0
 		npc.wage_factor = float(wage[npc.island])
-		if not npc.is_physics_processing():
+		if not npc.is_physics_processing() or World.clock.minutes - npc._last_minutes > 90.0:
 			npc._update_routine()  # frozen: no body to move, but the day still goes on
 
 
@@ -1637,7 +2123,14 @@ func _live_batch(batch: Array, now: float, hours: float, by_name: Dictionary) ->
 		if n.wage_due > 0.0 and by_name.has(n.island):
 			n.coins += float(Books.take(by_name[n.island], n.wage_due))
 			n.wage_due = 0.0
-	Living.step(batch, now, hours, _living_rng, by_name, politics)
+	var told: Array = Living.step(batch, now, hours, _living_rng, by_name, politics)
+	for n: Node in batch:
+		n.worked_hours = -1.0
+	for e: Dictionary in told:
+		if e.get("kind", "") == "fight":
+			for n: Node in batch:
+				if n.id in [e.winner, e.loser] and n.met() and not n.is_physics_processing():
+					n.bruise(0.4 if n.id == e.loser else 0.15)
 
 
 func _regions_by_name() -> Dictionary:
@@ -1690,6 +2183,7 @@ func lend(npc: Node3D, whose: Variant, coins: float) -> void:
 
 
 func hand_back(npc: Node3D) -> void:
+	Arms.back(self, npc)
 	if order == null or not npc.has_meta("purse_of"):
 		return
 	_give_to(npc.get_meta("purse_of"), npc.coins)
@@ -1719,11 +2213,13 @@ func all_coins() -> float:
 	finish_live()
 	population.Finish()
 	take_dues()
-	var sum: float = population.AllCoins() + order.AllCoins
+	var sum: float = population.AllCoins() + order.AllCoins + Chests.coins(self) + Hoards.coins(self)
 	for r: Dictionary in ledger.values():
 		sum += Books.purse(r) + float(r.get("estate", 0.0))
 	for f: Dictionary in politics.factions.values():
 		sum += float(f.wealth)
+	for b: Dictionary in posts.values():
+		sum += float(b.coins)
 	for n: Variant in _people:  # (the street crowd is among them: counted twice until 2026-12-30)
 		if is_instance_valid(n):
 			sum += n.coins
@@ -1733,19 +2229,15 @@ func all_coins() -> float:
 				sum += float(n.sum) if n.kind == "lost" else float(n.pay)
 	for n: Node in _lent():
 		sum += n.coins
-	var chests := {}
-	for c: Node in get_tree().get_nodes_in_group("interactable"):
-		if c.get_meta("kind", "") == "treasure" and not c.is_queued_for_deletion():
-			chests[c.get_meta("party", "")] = float(c.get_meta("coins", 0))
 	var me_ := get_tree().get_first_node_in_group("player")
 	if me_:
-		for m: Dictionary in me_.maps:
-			chests[m.key] = float(m.get("coins", 0))
+		for m: Dictionary in me_.maps:  # (of an older save)
+			sum += float(m.get("coins", 0))
 		for a: Dictionary in me_.asks.values():
 			if a.kind == "debt":
 				sum += float(a.get("held", 0))
-	for k: String in chests:
-		sum += chests[k]
+	for b: Node in get_tree().get_nodes_in_group("boat"):
+		sum += float(b.chest)
 	var me := get_tree().get_first_node_in_group("player")
 	return sum + (float(me.coins) if me else 0.0)
 
@@ -1758,22 +2250,18 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 	var to: Dictionary = ledger[move.to]
 	if _living_rng.randf() > minf(0.15 * move.people, 0.6):
 		return
-	var movers := _people.filter(func(n: Node) -> bool:
-		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.has_meta("on_ship") and not n.id.begins_with("start_") and n.role != "trader")  # (a trader has a bench and a store here)
+	var pinned: Dictionary = Errands.known.pins()
+	var movers := _people.filter(func(n: Variant) -> bool:
+		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.knocked_out and not n.dead and not n.gone and not n.aboard and n.get_meta("row", -1) < 0 and not pinned.has(n.id) and not pins.has(n.id) and not n.family.any(func(k: Variant) -> bool: return pins.has(str(k))) and not n.has_meta("on_ship") and not n.id.begins_with("start_") and n.role != "trader")  # (a trader has a bench and a store here)
 	if movers.is_empty():
 		return
 	var who: Node = movers[_living_rng.randi() % movers.size()]
 	var group: Array = [who] + movers.filter(func(n: Node) -> bool: return n.id in who.family)
-	var town: Dictionary = {}
-	for isl: Dictionary in world.islands:
-		if isl.name == to.name:
-			town = isl.towns[0]
-	if town.is_empty():
+	var i := island_index(to.name)
+	if i < 0 or world.islands[i].get("towns", []).is_empty():
 		return
-	for k in group.size():
-		var n: Node = group[k]
-		_new_home(n, to.name, town, k)
-		Living.write(n, now, "left %s for %s, looking for a better life" % [from.name, to.name])
+	for n: Node in group:
+		Voyages.start(self, n, to.name, now, "left %s for %s, looking for a better life" % [from.name, to.name])
 
 
 var _heard := 0  ## what refresh_known() last worked with (a hash)
@@ -1913,6 +2401,17 @@ func news_for(npc: Node) -> String:
 
 
 ## Game minutes for news from each island (by region id) to reach `here` by ship: traders only pass on what arrived.
+## What word has brought to `here` of the prices on `there`: {prices: {good: price}, days: how old it is}.
+func heard_prices(here: String, there: String) -> Dictionary:
+	if asked.is_empty():
+		PriceNews.note(asked, World.clock.day(), ledger, Errands.goods.keys())
+	var i := island_index(there)
+	if i < 0:
+		return {}
+	var id: String = world.islands[i].get("id", "gen_%d" % i)
+	return PriceNews.of(asked, id, World.clock.day(), float(_news_delays(here).get(id, 0.0)))
+
+
 func _news_delays(here: String) -> Dictionary:
 	var at := Vector2.ZERO
 	for isl: Dictionary in world.islands:
@@ -1929,7 +2428,8 @@ func _news_delays(here: String) -> Dictionary:
 ## What traders have and what hangs on the boards (ADR-020).
 func trade_state() -> Dictionary:
 	var lent: Array = _lent().map(func(n: Node) -> Array: return [n.get_meta("purse_of"), n.coins])  # (those bodies are made anew: their coins go home)
-	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent}
+	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent, "arms": Arms.save_state(self), "chests": chests.duplicate(true), "posts": posts.duplicate(true), "hoards": hoards.duplicate(true), "asked": asked.duplicate(true), "heirs": Heirs.save_state(self),
+		"lost_hands": lost_hands.duplicate(true), "lanes": lane_cargo.duplicate(true), "racks": racks.duplicate(true), "afloat": Flotsam.save_state(get_tree()), "quay": Errands.quay.save_state()}
 
 
 func load_trade(data: Variant) -> void:
@@ -1938,14 +2438,111 @@ func load_trade(data: Variant) -> void:
 		return  # (an older save: the counters as the world began)
 	shops.merge(TradePosts.Shop.clean(data.get("shops"), Errands.items), true)
 	notices = Notices.clean(data.get("notices"))
+	Heirs.load_state(self, data.get("heirs"))
+	_load_matter(data)
+	asked = PriceNews.clean(data.get("asked"))
+	hoards = Hoards.clean(data.get("hoards"))
+	Hoards.forget()
+	posts = Forts.clean(data.get("posts"))
+	Forts.forget()
+	chests = Chests.clean_pages(data.get("chests"))
+	arms = Arms.clean(data.get("arms"))
 	for l: Variant in data.get("lent", []) if data.get("lent") is Array else []:
 		if l is Array and l.size() == 2 and (l[1] is float or l[1] is int):
 			_give_to(l[0], minf(float(l[1]), 100000.0))
 	get_node("NoticeLife")._hour.clear()
 
 
+const Flotsam := preload("res://src/view/flotsam.gd")
+
+
+## Goods under way from a save: the lanes' loads, shot by the land guns, what floats, what is being carried to or from your ship.
+func _load_matter(data: Dictionary) -> void:
+	lane_cargo = {}
+	for id: Variant in data.lanes if data.get("lanes") is Dictionary else {}:
+		var c: Variant = data.lanes[id]
+		if id is String and c is Dictionary and ["id", "from", "to", "src", "good"].all(func(k: String) -> bool: return c.get(k) is String) and ["amount", "until", "hull"].all(func(k: String) -> bool: return c.get(k) is float or c.get(k) is int) \
+				and ledger.has(c.to) and ledger.has(c.src) and c.good in ["timber", "iron", "cloth"]:
+			lane_cargo[id] = c.merged({"robbed": false, "depart": 0.0, "arrive": 1.0, "fx": 0.0, "fz": 0.0, "tx": 0.0, "tz": 0.0})
+			lane_cargo[id].amount = clampf(float(c.amount), 0.0, 1000.0)
+	if has_node("Traffic"):
+		get_node("Traffic").forget()
+	lost_hands = {}
+	for k: Variant in data.lost_hands if data.get("lost_hands") is Dictionary else {}:
+		if k is String and data.lost_hands[k] is Array and not (k.begins_with("p") and order.CrewInfo(int(k.substr(1))).is_empty()):  # (a crew that is no more needs no list)
+			lost_hands[k] = data.lost_hands[k].filter(func(v: Variant) -> bool: return v is float or v is int).map(func(v: Variant) -> int: return int(v))
+	racks = {}
+	for k: Variant in data.racks if data.get("racks") is Dictionary else {}:
+		var r: Variant = data.racks[k]
+		if k is String and r is Array and r.size() == 2 and r.all(func(v: Variant) -> bool: return v is float or v is int):
+			racks[k] = [clampi(int(r[0]), 0, 1000), int(r[1])]
+	Flotsam.load_state(get_tree(), data.get("afloat"))
+	Errands.quay.load_state(data.get("quay"))
+
+
+## Every unit of goods there is, wherever it lies: {good: units} (tests: nobody's deed changes it; only what is made, used up, eaten and
+## built does, and that is the day's work of Ledger, Market and Harbour). Goods already worked into a hull or a house are not in it, nor the
+## weapons in people's hands.
+func all_goods() -> Dictionary:
+	finish_live()
+	population.Finish()
+	var out := {}
+	var add := func(g: String, n: float) -> void: out[g] = float(out.get(g, 0.0)) + n
+	var all := func(d: Dictionary) -> void:
+		for g: String in d:
+			add.call(g, float(d[g]))
+	for r: Dictionary in ledger.values():
+		all.call(r.get("market", {}))
+		add.call("food", float(r.food))
+	for s: Dictionary in shipments + lane_cargo.values():
+		add.call(s.good, float(s.amount))
+	if order:
+		all.call(order.AllGoods())
+	for b: Node in get_tree().get_nodes_in_group("boat"):
+		all.call(b.matter())
+	for s: Dictionary in shops.values():
+		all.call(TradePosts.Shop.holds(s, Errands.items))
+	all.call(Flotsam.goods(get_tree()))
+	all.call(Errands.quay.goods())
+	for b: Node in get_tree().get_nodes_in_group("cannonball"):
+		add.call("iron", b.iron if not b.is_queued_for_deletion() else 0.0)
+	for k: String in racks:
+		add.call("iron", float(racks[k][0]) / 10.0)
+	all.call(Arms.holds(self))
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if not n.bag.is_empty() and not n.is_queued_for_deletion():
+			for e: Array in n.Bag.matters(n):
+				add.call(e[0], float(e[1]))
+	for post: Dictionary in posts.values():
+		add.call("food", float(post.food))
+		add.call("timber", float(post.timber))
+	var me := get_tree().get_first_node_in_group("player")
+	if me:
+		for things: Dictionary in [me.bag] + me.stash.values():
+			for id: String in things:
+				_add_item(add, id, int(things[id]))
+		for d: Dictionary in me.dropped:
+			_add_item(add, str(d.id), int(d.n))
+		for v: Dictionary in me.voyages:
+			all.call(v.cargo)
+		for s: Dictionary in me.stories.values():  # (what a crew stacked up for itself)
+			if s.get("scene") is Dictionary and s.scene.get("stock") is Dictionary:
+				all.call(s.scene.stock)
+	return out
+
+
+func _add_item(add: Callable, id: String, n: int) -> void:
+	var it: Dictionary = Errands.items.items.get(id, {})
+	if it.get("kind", "") == "food" or it.has("good"):
+		var m: Array = TradePosts.Shop.matter(Errands.items, id)
+		add.call(m[0], float(m[1]) * n / float(it.get("pack", 1)))
+
+
 func ledger_state() -> Dictionary:
-	return ledger.duplicate(true)
+	var out := ledger.duplicate(true)
+	# (bodies that are made anew after a load: what they have in their bags lies in the stores again)
+	preload("res://src/view/npcs/bag.gd").into_saved(out, get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.bag_from != "" and (n.has_meta("purse_of") or not n.met() and int(n.get_meta("row", -1)) >= 0 and not (n.following or n.aboard or n.knocked_out or pins.has(n.id)))))
+	return out
 
 
 func politics_state() -> Dictionary:
@@ -1976,6 +2573,10 @@ func ruler_of(region: Dictionary) -> Dictionary:
 ## A save's numbers, checked (it's a file players can edit): unknown regions and bad values are ignored.
 func load_ledger(data: Variant) -> void:
 	_living_steps.clear()  # (of the world before)
+	_living_minutes = World.clock.minutes  # (the save has lived till then already)
+	_folk_owed = 0.0
+	_met_owed = 0.0
+	_row_moves = []
 	if not data is Dictionary:
 		return
 	for id: String in ledger:
@@ -2033,6 +2634,15 @@ func _catch_up(npc: Node3D) -> void:
 		return
 	npc._update_routine()
 	var there: Vector3 = npc._home
+	var day := Routine.where(npc._routine, npc.errands, World.clock.hour())  # (or on the way there: nobody jumps from door to workplace)
+	if not day.is_empty() and not npc.has_meta("outing"):
+		there = Vector3(day.at.x, npc._home.y, day.at.y)
+	if npc.doing == "sleep" and (_crowd_open > 0 or _out_of_sight(Vector2(npc.global_position.x, npc.global_position.z), get_viewport().get_camera_3d())):
+		var was := npc.global_position
+		npc.global_position = npc._home
+		if npc.put_to_bed():
+			return
+		npc.global_position = was
 	if Vector2(there.x - npc.global_position.x, there.z - npc.global_position.z).length() < 3.0:
 		return
 	var cam := get_viewport().get_camera_3d()
@@ -2041,6 +2651,18 @@ func _catch_up(npc: Node3D) -> void:
 	var at := _free_spot(Vector2(there.x, there.z))
 	if at != Vector3.INF:
 		npc.global_position = at
+
+
+## You have slept (or the night has gone by some other way) with your eyes shut: everybody near you is where the clock has them now.
+func morning_has_come() -> void:
+	_crowd_open = 8
+	for npc in _people:
+		if is_instance_valid(npc) and npc.is_inside_tree() and npc.is_physics_processing() and not npc.knocked_out and not npc.following and not npc.has_meta("on_ship"):
+			npc.pastime.stop(npc)
+			npc._night = {}
+			npc._abed = false
+			npc.set_meta("frozen_at", -INF)
+			_catch_up(npc)
 
 
 ## Frozen people don't move; their day still runs in live() above.

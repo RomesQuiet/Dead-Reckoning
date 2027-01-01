@@ -12,6 +12,7 @@ func _init() -> void:
 func run() -> void:
 	var gen: Node = main.get_node("Generated")
 	await wait(90)
+	await settled()
 	check(Acts.place_in("take me to the harbour") == "dock" and Acts.place_in("where is the shipyard") == "shipyard" and Acts.place_in("show me something nice") == "sight" and Acts.place_in("walk me to a trader") == "trader", "it is heard where you want to go")
 	var who: Array = get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.is_physics_processing() and n.can_talk() and not n.role in ["soldier", "trader"] and not str(n.name) in ["StartBrute"])
 	var n: Node3D = who[0]

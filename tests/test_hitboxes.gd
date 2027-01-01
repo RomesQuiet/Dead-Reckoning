@@ -30,6 +30,18 @@ func run() -> void:
 	# the bay window sticks out 0.6 m over the door on the upper floor: a level ray toward the front hits its glass, not the wall
 	var bay: Dictionary = ray.call(at + Vector3(0, 3.4 + 1.5, 20), at + Vector3(0, 3.4 + 1.5, 0))
 	check(not bay.is_empty() and absf(bay.position.z - at.z - (3.5 + 0.6)) < 0.15, "the bay window stops you where it is drawn (hit %.2f m out, drawn 4.10)" % (bay.position.z - at.z if not bay.is_empty() else -1.0))
+	# a balcony carries you, and its rail stops you
+	var with := ""
+	for k in 4000:
+		if HouseStyle._roll({"name": "BalHouse%d" % k}, "balcony", 3) == 0:
+			with = "BalHouse%d" % k
+			break
+	var there := at + Vector3(60, 0, 0)
+	builder.build([house.merged({"name": with, "pos": [there.x, there.z]}, true)])
+	await wait(10)
+	var floor_: Dictionary = ray.call(there + Vector3(0.6, 6.0, 3.5 + 0.5), there + Vector3(0.6, 2.0, 3.5 + 0.5))
+	var rail: Dictionary = ray.call(there + Vector3(0.6, 3.4 + 0.6, 20), there + Vector3(0.6, 3.4 + 0.6, 0))
+	check(not floor_.is_empty() and absf(floor_.position.y - 3.5) < 0.3 and not rail.is_empty() and rail.position.z - there.z > 4.3, "a balcony holds you (floor at %.2f m, rail %.2f m out)" % [floor_.position.y if floor_ else -1.0, rail.position.z - there.z if rail else -1.0])
 	# the turret stands at a front corner: a ray down onto it hits its cone roof, well above the eaves
 	var r := clampf(3.5 * 0.32, 0.9, 1.5)
 	var corner := Vector3(4.5 - r * 0.35, 0, 3.5 - r * 0.35)

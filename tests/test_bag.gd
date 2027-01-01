@@ -35,8 +35,8 @@ func run() -> void:
 	errands.use_item(food)
 	check(player.bag[food] == 2 and player.health.current > 10, "hurt: it heals")
 	player.bag["shot"] = 40
-	errands._move(player.bag, player.stash, "shot", 40)
-	check(not player.bag.has("shot") and player.stash.shot == 40, "a whole stack goes into the chest at once")
+	errands._move(player.bag, errands.Chests.of(player, "here"), "shot", 40)
+	check(not player.bag.has("shot") and player.stash.here.shot == 40, "a whole stack goes into the chest at once")
 	errands._box().close()
 	# put down, picked up
 	var Drops: GDScript = load("res://src/view/drops.gd")

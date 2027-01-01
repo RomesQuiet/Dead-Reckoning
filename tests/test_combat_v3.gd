@@ -25,6 +25,9 @@ func _setup(ahead: float, power: float = 1.0) -> void:
 	player.stamina = player.STAMINA_MAX
 	player.guard = 100.0
 	player.fight.rest()
+	if foe.out_of_it():
+		revive(foe, foe.global_position)
+	foe._stats.yields = 0.0  # (this one never gives in)
 	foe.set_physics_process(false)
 	foe._set_action("idle")
 	foe.global_position = Vector3(0, 0, -ahead)
@@ -206,9 +209,10 @@ func run() -> void:
 	var blade_xp: int = player.fight.xp.blades
 	await _setup(1.5)
 	foe.health.current = 1
+	foe.remove_meta("beaten_day")  # (each person teaches you once a day)
 	await _press("attack")
-	check(foe.knocked_out and player.fight.xp.blades == blade_xp + 6, "a knockout with a blade teaches blades (+%d)" % (player.fight.xp.blades - blade_xp))
-	foe._get_up(Vector3(0, 0, -1.5))
+	check(foe.dead and player.fight.xp.blades == blade_xp + 6, "a fight won with a blade teaches blades (+%d)" % (player.fight.xp.blades - blade_xp))
+	revive(foe, Vector3(0, 0, -1.5))
 
 	# 10. Guns: Quick Load and Deadeye
 	player.weapon = "pistol"
@@ -248,7 +252,15 @@ func run() -> void:
 	await _setup(1.6)
 	player.health.current = 50
 	player.fight.use_ability(0)
-	check(player.health.current == 57, "gives health back (%d)" % player.health.current)
+	check(player.health.current == 50, "closes no wound of an ordinary fighter (law 1)")
+	await _setup(1.6)
+	var trained: float = player.trained
+	player.trained = 400.0
+	player.health.current = 50
+	player.stamina = player.STAMINA_MAX
+	player.fight.use_ability(0)
+	check(player.health.current == 57, "a master's gives health back (%d)" % player.health.current)
+	player.trained = trained
 	player.fight.set_technique("fists", 0, "kick", ["twin"])
 	await _setup(1.6)
 	player.fight.use_ability(0)
@@ -307,27 +319,32 @@ func run() -> void:
 	check(npc.power >= 3.2 and npc.power <= 6.0 and npc.weapon in ["cutlass", "sabre", "pistol"] and npc.parries_left() == 1, "a soldier: power %.1f, one parry, a %s" % [npc.power, npc.weapon])
 	npc.free()
 
-	# 14. The Combat page and the save
+	# 14. The skill tree and the save
 	pause.open()
-	pause._page("combat")
+	pause._page("skills")
 	await wait(2)
-	var perk: Button = pause._root.find_child("Perk_footwork", true, false)
-	check(perk != null and perk.disabled, "the Combat page lists the skills; no points left in fists")
-	check(pause._root.find_child("Move_blades_0", true, false) != null and pause._root.find_child("Twist_blades_0_heavy", true, false) != null, "and lets you put your techniques together")
+	pause._root.find_child("Perk_footwork", true, false).pressed.emit()
+	check(pause._root.find_child("Learn", true, false).disabled, "the tree shows a skill; no points left in fists")
+	pause._root.find_child("Move_lunge", true, false).pressed.emit()
+	check(pause._root.find_child("Key_blades_1", true, false) != null and pause._root.find_child("Twist_blades_0_heavy", true, false) != null, "and lets you put your techniques together")
 	player.fight.learn("fists", 30)
-	pause._page("combat")
+	pause._page("skills")
 	await wait(2)
-	perk = pause._root.find_child("Perk_footwork", true, false)
-	perk.pressed.emit()
+	pause._root.find_child("Perk_footwork", true, false).pressed.emit()
+	pause._root.find_child("Learn", true, false).pressed.emit()
 	await wait(2)
 	player.fight.set_technique("fists", 1, "", [])
 	player.fight.made.fists[1] = {"base": "second_wind", "twists": []}
 	pause.close()
 	check(player.fight.ranks_of("footwork") == 1, "a button spends the point")
 	player.weapon = ""
-	player.stamina = player.STAMINA_MAX
+	player.stamina = 62.0
 	player.health.current = 20
-	check(player.fight.use_ability(1) and player.health.current == 55, "Second Wind gives some health back")
+	check(player.fight.use_ability(1) and player.health.current == 20 and player.stamina > 80.0, "Second Wind gives breath, not health (%d)" % int(player.stamina))
+	player.fight._wind_wait = 0.0
+	player.stamina = player.STAMINA_MAX
+	player.trained = 400.0
+	check(player.fight.use_ability(1) and player.health.current == 55, "a master's gives health too")
 	player.stamina = player.STAMINA_MAX
 	check(not player.fight.use_ability(1), "and not again straight away")
 	var saved: Dictionary = player.save_state()

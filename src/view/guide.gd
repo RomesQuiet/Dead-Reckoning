@@ -35,6 +35,11 @@ func _process(delta: float) -> void:
 	if p == null or get_tree().paused:
 		return
 	_wait -= delta / maxf(Engine.time_scale, 1.0)
+	if _wait <= 0.0 and not p.guide.get("over", false) and teacher() and teacher().dead:  # (nobody left to show you round)
+		p.guide.over = true
+		p.guide.erase("lesson")
+		glow = ""
+		_ashore()
 	var step: String = p.guide.get("lesson", "")
 	if step != "":
 		_teach(p, step, delta)
@@ -89,17 +94,13 @@ func now() -> Dictionary:
 	if at_sea(p) and not p.guide.get("guns", false):
 		return {"title": tr("Your cannons"), "text": _keys(tr("Let go of the wheel with {jump} and walk to a cannon. Aim with the mouse and press {attack}: the ball flies in an arc. With a crew aboard you order a whole broadside from the wheel.")), "share": -1.0}
 	if _far(p, isl):
-		return {"title": tr("Set a course"), "text": _keys(tr("Press {map} for the map. Click %s, then \"Set course\": the way there is drawn for you.")) % isl.name, "share": -1.0}
+		return {"title": tr("Set a course"), "text": _keys(tr("Press {map} for the map. Right-click %s (the gold mark): a flag goes there, and the way is drawn for you.")) % isl.name, "share": -1.0}
 	return {"title": tr("The next island"), "text": _keys(tr("Sail to %s: follow the mark. Slow down near the dock and press {interact} to tie up. After that you are on your own, captain.")) % isl.name, "share": -1.0}
 
 
-## Work you took on that the guide does not speak of, for the tracker ("" = none).
+## (What else you have on hand is in the quest log now, src/view/quest_log.gd: the HUD shows only what you follow.)
 func other_work() -> String:
-	var p := _player()
-	var m := teacher()
-	if p == null or p.job.is_empty() and not p.asks.keys().any(func(k: Variant) -> bool: return p.asks[k] is Dictionary and p.asks[k].get("kind") != "parcel" and (m == null or str(k) != "chain_" + m.id)):
-		return ""
-	return "\n" + get_parent().log_text().strip_edges()
+	return ""
 
 
 # ---------------------------------------------------------------- the first morning in town
@@ -115,8 +116,8 @@ func town_step(p: Node3D) -> int:
 
 func _names(text: String, p: Node3D, m: Node3D) -> String:
 	var to := ""
-	for a: Variant in p.asks.values():
-		if a is Dictionary and a.get("kind") == "parcel":
+	for a: Variant in p.asks.values():  # (the first one you took: that is the one it speaks of)
+		if to == "" and a is Dictionary and a.get("kind") == "parcel":
 			to = str(a.get("target_name", ""))
 	return text.replace("{who}", m.real_name).replace("{to}", to)
 
@@ -164,12 +165,22 @@ func _begin_step(p: Node3D, m: Node3D, step: Dictionary) -> void:
 			p.coins += gift
 			get_node("/root/SaveGame").say(tr("%s gave you %d coins.") % [m.real_name, gift])
 		"trouble":
-			if int(p.bag.get("club", 0)) == 0:
+			if int(p.bag.get("club", 0)) == 0 and _club_from(Errands._region(m)):
 				p.bag.club = 1
-				Errands.Books.draw(Errands._region(m), "timber", float(Errands.items.items.club.units))
 				p.select_weapon("club")
 	if str(step.say) != "" and not m.knocked_out and m.global_position.distance_to(p.global_position) < 40.0:
 		m.say_line(tr(str(step.say)), 6.0)
+
+
+## Cut from the island's timber, or off a trader's bench if there is none.
+func _club_from(region: Dictionary) -> bool:
+	if Errands.Books.draw_all(region, "timber", float(Errands.items.items.club.units)):
+		return true
+	var gen: Node = Errands._gen()
+	for s: Dictionary in gen.shops.values() if gen else []:
+		if s.island == region.get("name", "") and Errands.Shop.take(s, Errands.Shop.where(s, "club"), "club"):
+			return true
+	return false
 
 
 ## The teacher spars with you: nobody gets hurt, and they only do what is being practised (npcs/fighter.gd drill()).
@@ -182,11 +193,7 @@ func _practise(p: Node3D, m: Node3D, what: String) -> void:
 		m.start_spar()
 		var step: Dictionary = Day.STEPS[town_step(p)]
 		m.say_line(tr(str(step.say)), 6.0)
-	if m.sparring:
-		if m.health.current < m.health.maximum * 0.6:
-			m.health.heal_full()
-		if p.health.current < p.health.maximum * 0.6:
-			p.health.heal_full()
+
 
 
 func _count(p: Node3D, what: String) -> int:
@@ -214,10 +221,10 @@ func _known(p: Node3D) -> int:
 	return n
 
 
-## How it went with the brute: true once he is beaten, or the purse is out of his pocket.
+## How it went with the brute: true once he has given in (or is dead), or the purse is out of his pocket.
 func _settled(p: Node3D, m: Node3D) -> bool:
 	var brute := _brute()
-	if brute and brute.knocked_out and str(brute._last_attacker) == "player" or m.memory.has("defeated_start_brute"):
+	if brute and brute.out_of_it() and str(brute._last_attacker) == "player" or m.memory.has("defeated_start_brute"):
 		p.guide.brute = true
 	if brute and p.stealth.practice > 0 and p.stealth._names.has(brute.id):
 		if not p.guide.get("purse", false):
@@ -325,7 +332,7 @@ func _yard(p: Node3D) -> Vector3:
 func _keys(text: String) -> String:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var frame: Variant = hud.get("frame") if hud else null
-	for a: String in ["crew_order", "interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save", "lock_on", "dive", "ability_1", "ability_2"]:
+	for a: String in ["crew_order", "interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "map_search", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save", "lock_on", "dive", "ability_1", "ability_2"]:
 		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
 	return text
 
@@ -375,7 +382,11 @@ func markers() -> Array:
 	if not p.guide.get("sails", false):
 		var b := _boat()
 		return [{"name": tr("Your boat"), "pos": b.global_position}] if b else []
-	return []  # (the letter's own mark, and your course)
+	var letter: Array = get_parent().log.marks_of("ask:chain_" + str(m.id))  # (the letter: where it goes)
+	var isl := next_island()
+	if letter.is_empty() and not isl.is_empty():
+		return [{"name": str(isl.name), "pos": Vector3(isl.pos[0], 0.0, isl.pos[1])}]
+	return letter
 
 
 func _town_marks(p: Node3D, m: Node3D) -> Array:
@@ -384,7 +395,7 @@ func _town_marks(p: Node3D, m: Node3D) -> Array:
 			return [] if m.global_position.distance_to(p.global_position) < 8.0 else [{"name": m.real_name, "pos": m.global_position}]
 		"buy":
 			var t := _trader(p)
-			return [{"name": tr("Trader"), "pos": t.global_position}] if t else []
+			return [{"name": tr("Trader"), "pos": _spot(preload("res://src/view/asking.gd")._work(t))}] if t else []  # (where they trade)
 		"climb":
 			var best: Node3D = null
 			for h: Node3D in get_tree().get_nodes_in_group("building"):
@@ -393,11 +404,23 @@ func _town_marks(p: Node3D, m: Node3D) -> Array:
 			return [{"name": tr("A roof"), "pos": best.global_position + Vector3.UP * 4.0}] if best else []
 		"trouble":
 			var b := _brute()
-			return [{"name": tr("The brute"), "pos": b.global_position}] if b and not m.memory.has("promised_help") else []  # (else his mark is the quest's)
+			return [{"name": tr("The brute"), "pos": b._home}] if b and not b.dead else []  # (where they told you he hangs about)
 		"board", "job":
 			var b: Vector3 = QuestWorld.board_of(p, "")
 			return [{"name": tr("Notice board"), "pos": b}] if b.is_finite() else []
+		"carry":
+			var out: Array = []
+			for id: String in get_parent().log.people_of("guide"):
+				var a: Dictionary = get_parent().log.seek.mark(id)
+				if not a.is_empty():
+					out.append(a)
+			return out
 	return []
+
+
+func _spot(at: Vector2) -> Vector3:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return Vector3(at.x, gen.terrain.terrain.height(at.x, at.y) if gen and gen.get("terrain") else 0.0, at.y)
 
 
 func _brute() -> Node3D:
@@ -537,26 +560,43 @@ func _next(p: Node3D, step: String, f: Dictionary) -> void:
 
 
 ## They come along: standing by the mast, looking where you steer.
+## They come along: aboard over the rail after you, over to the wheel, and look where you steer (ADR-023: they stood there at once).
 func _carry(p: Node3D) -> void:
 	var m := teacher()
 	if m == null or m.knocked_out or _alone:
 		return
-	if p._boat != null:
-		if _aboard == null:
-			_aboard = m
-			m.set_physics_process(false)
-			m.set_meta("on_ship", true)
+	var b: Node3D = p._boat
+	if b != null:
+		var gangway: Node = get_parent().gangway
+		if _aboard == null and not gangway.is_coming(m):
+			m.set_physics_process(true)
 			m.pastime.stop(m)
 			m._leap_up()
-		var b: Node3D = p._boat
+			if not Transit.shown():
+				_aboard = m
+				m.set_meta("guest", true)
+				m.set_meta("on_ship", true)
+				m.set_physics_process(false)
+				b.souls.append([m, b.deck.clamp_to_deck(b.deck.helm + Vector3(-1.0, 0.0, -1.0))])
+				return
+			gangway.aboard(m, b, func() -> void:
+				_aboard = m
+				for r: Array in b.souls:
+					if r[0] == m:
+						r.resize(2)
+						r.append(b.deck.clamp_to_deck(b.deck.helm + Vector3(-1.0, 0.0, -1.0))))
+			gangway.coming[m].guest = true  # (one of the people on her, not of your crew)
+			m.set_meta("guest", true)
+		if _aboard == null:
+			return
 		m.ensure_model()  # (someone the sea carries is not walked by the world, which would have made it)
-		var at: Vector3 = b.deck.global_transform * b.deck.clamp_to_deck(b.deck.helm + Vector3(-1.0, 0.0, -1.0))
-		m.global_position = at
-		m.global_rotation.y = b.global_rotation.y + (PI * 0.8 if m._bubble_left > 0.0 else 0.35)
+		m.visible = true
+		if b.souls.any(func(r: Array) -> bool: return r[0] == m and r.size() > 2):
+			return  # (on the way to their place)
+		m.global_rotation.y = lerp_angle(m.global_rotation.y, b.global_rotation.y + (PI * 0.8 if m._bubble_left > 0.0 else 0.35), 0.15)
 		if m._rig:
 			m._rig.move(Vector3.ZERO, m.global_rotation.y)
 			m._rig.loop("Idle_Talking" if m._bubble_left > 0.0 else "Unarmed_Idle")
-		m.visible = true
 		m._animate()  # (far off ashore their body was switched off, and only their own legs would switch it on again)
 	elif _aboard != null and not p.is_on_floor():
 		return
@@ -564,16 +604,26 @@ func _carry(p: Node3D) -> void:
 		_ashore()
 
 
+const Transit := preload("res://src/view/transit.gd")
+
+
+## Off the boat at a dock, over the rail. Out at sea they stay aboard until she ties up somewhere (boat.gd _put_ashore).
 func _ashore() -> void:
 	var m := _aboard
 	_aboard = null
 	if m == null or not is_instance_valid(m):
 		return
-	var p := _player()
+	m.remove_meta("guest")
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if not b.souls.any(func(r: Array) -> bool: return r[0] == m):
+			continue
+		var d: Node3D = b._dock_beside()
+		if d or not Transit.shown():
+			if d == null:
+				d = b._nearest_dock()
+			b._off(m, d, 0)
+		return
 	m.remove_meta("on_ship")
-	var d := _dock()
-	var near: bool = d != null and p.global_position.distance_to(d.get_meta("to")) < 60.0
-	m.global_position = (d.get_meta("from") as Vector3).lerp(d.get_meta("to"), 0.5) + Vector3.UP * 0.2 if near else m._home + Vector3.UP * 0.3
 	m.set_physics_process(true)
 
 
@@ -602,14 +652,20 @@ func stop(done: bool) -> void:
 
 ## Something to carry: the first voyage of your own.
 func _letter(p: Node3D, m: Node3D) -> void:
+	if m.dead:
+		return
 	var near: Array = get_parent()._near_islands(m, 1)
 	if near.is_empty() or p.chains.has(m.id) or m.id in p.chains_done:
 		return
 	var isl := String(near[0].name)
+	var cousin: Node3D = QuestWorld.Hand.receiver(get_parent(), isl, "", true)  # (somebody who really lives there)
+	if cousin == null:
+		return
+	var lives: String = get_parent()._where_lives(cousin, cousin)
 	QuestWorld.start_chain(get_parent(), {"giver": m.id, "giver_name": m.real_name, "step": 0, "motive": "letter", "title": "A letter for %s" % isl, "offer": "", "reward": LETTER_PAY, "steps": [
-		{"kind": "visit", "island": isl, "text": "%s gave you a letter for a cousin on %s. Sail there and tie up at its dock (the map shows it)." % [m.real_name, isl], "after": "The harbour hands take the letter: they know the cousin. Look round while you are here: notice boards have paid work, shipyards and docks sell ships."},
+		{"kind": "letter", "island": isl, "target": str(cousin.id), "target_name": cousin.real_name, "stuff": ["cloth", get_parent().Books.draw(get_parent()._region(m), "cloth", 0.1)], "text": "%s gave you a letter for a cousin, %s, who lives %s, on %s. Sail there, ask people for %s, and hand it over." % [m.real_name, cousin.real_name, lives, isl, cousin.real_name.get_slice(" ", 0)], "after": "Look round while you are here: notice boards have paid work, shipyards and docks sell ships."},
 		{"kind": "return", "text": "Tell %s the letter has arrived." % m.real_name}]})
-	m.say_line(tr("Take this letter to my cousin on %s, would you? There's coin in it.") % isl, 5.0)
+	m.say_line(tr("Take this letter to my cousin %s on %s, would you? There's coin in it.") % [cousin.real_name, isl], 6.0)
 
 
 ## A loaded game: nobody is at sea with you any more; an unfinished lesson starts again when you ask.
@@ -624,4 +680,5 @@ func reset() -> void:
 		var m := teacher()
 		if m:
 			m.memory.entries = m.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "wants_sailing")
-			m.global_position = m._home + Vector3.UP * 0.3
+			if not m.has_meta("on_ship"):
+				m.global_position = m._home + Vector3.UP * 0.3

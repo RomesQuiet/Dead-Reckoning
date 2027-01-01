@@ -49,8 +49,9 @@ func _ready() -> void:
 	_hit_r = maxf(length * 0.45, 4.0)
 	var slot := ("pirate_" if entry.kind == "pirate" else "marine_") + cls_id
 	var ships := int(entry.get("ships", 1))
-	for k in ships:  # an admiral's fleet: the flagship in front, the others in a V behind (looks only: one hull)
-		var holder := Node3D.new()
+	hull = max_hull * maxf(float(entry.get("hull", 1.0)), 0.35)  # (as she is in the books; not a wreck you could board for nothing)
+	for k in ships:  # an admiral's fleet: the flagship in front, the others in a V behind, each a ship of her own (escort.gd)
+		var holder: Node3D = Node3D.new() if k == 0 else load("res://src/view/escort.gd").new()
 		holder.name = "Hull%d" % k
 		add_child(holder)
 		if k > 0:
@@ -59,6 +60,9 @@ func _ready() -> void:
 		var model := preload("res://src/view/assets.gd").dress(holder, slot if k == 0 else (("marine_" + String(entry.get("escort", "warship"))) if entry.kind == "marine" else slot), hash([key, k]))
 		if model == null:
 			_box(holder, Vector3(length * 0.28, 2.0, length), Vector3(0, 0.6, 0), "#2a2a2a" if entry.kind == "pirate" else "#e8e8f0")
+		if k > 0:
+			holder.flagship = self
+			holder.rig_up(Order.ship(String(entry.get("escort", "warship"))) if entry.kind == "marine" and String(entry.get("escort", "")) != "" else _cls)
 	var body := StaticBody3D.new()  # solid: your boat crashes into it
 	body.collision_layer = 1
 	add_child(body)
@@ -178,6 +182,7 @@ var _had_enough := false  ## they broke off: no more of it from them
 var _title_left := 0.0
 var _foe: Node3D  ## another ship they are fighting: Marines and pirates in the same waters (2026-12-26)
 var _foe_left := 0.0
+var _boarding_left := 45.0  ## seconds they try to get alongside a crippled foe
 
 
 ## Marines and pirates who sight each other near you fight it out, unless one of them is paid, licensed or far too weak.
@@ -197,8 +202,15 @@ func _look_for_foe() -> void:
 ## One of the two in that fight: round each other, broadsides, until one strikes, sinks or gets away.
 func _quarrel(delta: float) -> bool:
 	var f: Variant = _foe
+	if is_instance_valid(f) and not f.is_queued_for_deletion() and f.disabled() and not f._beaten and _boarding_left > 0.0:  # she lies still: alongside, and over her rail (ship_life.gd)
+		_boarding_left -= delta
+		if f.global_position.distance_to(global_position) > 32.0:
+			get_node("/root/Naval").sail_at(self, f.global_position, CHASE_SPEED * float(_cls.speed) * 0.7, 12.0, _hit_r, delta)
+		global_position.y = WATER_Y
+		return true
 	if not is_instance_valid(f) or f.is_queued_for_deletion() or f.disabled() or f._beaten or f.global_position.distance_to(global_position) > LOSE:
 		_foe = null
+		_boarding_left = 45.0
 		return false
 	if entry.kind == "pirate" and hull < max_hull * float(ShipTemper.get_(self, "flees", 0.2)):
 		var away: Vector3 = (global_position - f.global_position).normalized()
@@ -265,11 +277,13 @@ func _physics_process(delta: float) -> void:
 		ShipTemper.shout(self, "you_low", 30.0)
 		return
 	var likes := FIRE_RANGE * float(ShipTemper.get_(self, "range", 0.8)) / 0.8
+	if _dry:  # (out of shot: they come alongside and over your rail)
+		likes = 6.0
 	var bears: bool = get_node("/root/Naval").sail_at(self, boat.global_position, CHASE_SPEED * float(_cls.speed), likes, _hit_r, delta)
 	global_position.y = WATER_Y
 	_fire_left -= delta
 	_ready_left = maxf(_ready_left - delta, 0.0)
-	if not bears or int(_cls.guns) <= 0 or not fighting():
+	if not bears or _dry or int(_cls.guns) <= 0 or not fighting():
 		_primed = false  # (you got out of the way of her guns: they have to lay them anew)
 	elif not _primed and _fire_left <= WARNING:
 		_primed = true
@@ -282,7 +296,13 @@ func _physics_process(delta: float) -> void:
 		var guns := clampi(int(_cls.guns) / 4, 1, 6)
 		# whoever means to come over your rail cuts your sails first
 		var chain: bool = float(ShipTemper.get_(self, "boards", 4.0)) < 4.0 and get_node("/root/Naval").rigging(boat) == 1.0 and boat.global_position.distance_to(global_position) > 40.0 and randf() < 0.35
-		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, mini(guns, 2) if chain else guns, "chain" if chain else "round")
+		_dry = not get_node("/root/Naval").fire(self, boat, _gun_damage(), false, mini(guns, 2) if chain else guns, "chain" if chain else ("grape" if _sweeps(boat) else "round"))
+
+
+## Whoever means to come over your rail sweeps the deck first, close in, if there are people on it (never at somebody new to this).
+func _sweeps(boat: Node3D) -> bool:
+	var p := _player()
+	return float(ShipTemper.get_(self, "boards", 4.0)) < 4.0 and boat.global_position.distance_to(global_position) < 55.0 and Combat.ease_at(Progression.level_for(p.xp)) <= 1.0 and p.hands() > 2 and randf() < 0.3
 
 
 ## Your own unit sailing with you shoots at whatever pirate is coming for you.
@@ -300,6 +320,7 @@ func _escort(p: Node3D, delta: float) -> void:
 			return
 
 
+var _dry := false  ## her shot locker is empty
 const WARNING := 1.3  ## seconds between her guns being run out and the first shot: time to turn away or put your bow to her
 var _primed := false
 var _ready_left := 0.0
@@ -312,6 +333,9 @@ func _run_out(boat: Node3D) -> void:
 	for k in many:
 		preload("res://src/view/glint.gd").at(self, preload("res://src/view/glint.gd").RED, Vector3(side * _hit_r * 0.32, 1.9, (k - (many - 1) / 2.0) * _hit_r * 1.2 / many), WARNING)
 	Sfx.play(self, "creak", 8.0)
+	var gen := _gen()
+	if gen and gen.has_node("ShipLife"):
+		gen.get_node("ShipLife").to_the_guns(self, boat.global_position, many)
 
 
 const Sfx := preload("res://src/view/sfx.gd")
@@ -352,7 +376,7 @@ func _place(snap: bool) -> void:
 		remove_meta("way")
 	var to: Vector2 = at.pos
 	var here := Vector2(global_position.x, global_position.z)
-	if not snap and here.distance_to(to) > 60.0 and here.distance_to(to) < Helm.LOST:  # a way off her course: not through a headland
+	if not snap and here.distance_to(to) < Helm.LOST and (here.distance_to(to) > 60.0 or _gen().router != null and not _gen().router.is_sea(here.move_toward(to, _hit_r + 15.0))):  # a way off her course: not through a headland
 		var way := _clear_way(Vector3(to.x - here.x, 0.0, to.y - here.y).normalized())
 		to = here + Vector2(way.x, way.z) * minf(here.distance_to(to), 90.0)
 	_helm.follow(self, to, at.dir, _hit_r, get_physics_process_delta_time())
@@ -403,13 +427,35 @@ func hit(damage: int, by_player: bool) -> void:
 		get_node("/root/SaveGame").say(tr("The ship is crippled. Board it (E)!"))
 
 
+## One of her escorts was fired on: the whole fleet is.
+func escort_hit(by_player: bool) -> void:
+	hit(0, by_player)
+
+
+func escort_lost(by_player: bool) -> void:
+	entry.ships = maxi(int(entry.get("ships", 1)) - 1, 1)
+	var gen := _gen()
+	if gen and entry.kind == "marine":
+		gen.order.UnitShipLost(int(entry.id), true)
+	if by_player:
+		get_node("/root/SaveGame").say(tr("You sank one of the fleet!"))
+
+
+## Out of sight: how she is goes into the books (a real crew mends her with real timber).
+func _exit_tree() -> void:
+	var gen := _gen()
+	if gen and gen.get("order") != null and not _beaten and hull > 0.0 and hull < max_hull * 0.98 and is_queued_for_deletion():
+		gen.order.ShipHurt(entry.kind == "marine", int(entry.id), hull / max_hull)
+
+
 func _sunk(by_player: bool) -> void:
 	var gen := _gen()
 	var p := _player()
+	var hold: Dictionary = gen.order.TakeHold(int(entry.id)) if gen and gen.get("order") and entry.kind == "pirate" else {}  # (what was in her comes up or goes down: flotsam.gd)
 	if by_player and gen and p:
 		_beaten = true
 		if entry.kind == "pirate":
-			gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
+			gen.crew_beaten(int(entry.id), " (sunk)")
 			get_node("/root/Errands").on_crew_beaten(int(entry.id))
 			p.train(float(entry.power) * 0.5)
 			p.fight_honour(_honour(), _unit_shot)
@@ -421,14 +467,14 @@ func _sunk(by_player: bool) -> void:
 	elif entry.kind == "pirate" and gen and not _unit_shot and not _you_shot:  # the Marines (or a rival) sank her: they swim ashore
 		gen.order.Shipwreck(int(entry.id), get_node("/root/World").clock.minutes)
 	elif entry.kind == "pirate" and gen:  # your escort (or a stray ball) finished them
-		gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
+		gen.crew_beaten(int(entry.id), " (sunk)")
 		if p and _unit_shot and _you_shot:
 			p.fight_honour(_honour(), true)
 		elif p and _unit_shot:  # your unit did it alone
 			p.change_reputation("navy", _honour() * float(Order.cfg().marines.honour_share.unit_only))
 	if get_parent().has_method("lose"):
 		get_parent().lose(key)
-	load("res://src/view/wreck.gd").sink(self)  # she goes down where she lies
+	load("res://src/view/wreck.gd").sink(self, 0.0, hold)  # she goes down where she lies
 	queue_free()
 
 
@@ -461,6 +507,14 @@ func can_hail() -> bool:
 
 func hold_still(on: bool) -> void:
 	_still = on
+
+
+## You gave in to them: they have what they wanted.
+func had_enough() -> void:
+	_had_enough = true
+	_engaged = false
+	_you_shot = false
+	quarrel = {}
 
 
 func _captain_power() -> float:
@@ -499,11 +553,23 @@ func arm_fighter(npc: Node, k: int) -> void:
 		if k - 1 < named.size():
 			who = named[k - 1]
 			npc.power = float(f[1]) * 1.15
-	if not who.is_empty():
+	if who.has("name"):
 		npc.real_name = String(who.name)
 		npc.display_name = String(who.title)
+	# whose dead they would be, in the order's books (law 11: exactly those who fall, mortal.gd)
+	for m: String in ["captain_of", "mate_of", "pirate_of", "soldier_of", "officer_of", "captain"]:
+		npc.remove_meta(m)
+	if entry.kind == "pirate":
+		npc.set_meta("captain_of" if k == 0 else ("mate_of" if k == 1 and not entry.get("mate", {}).is_empty() else "pirate_of"), int(entry.id))
+	else:
+		npc.set_meta("officer_of" if k == 0 else "soldier_of", int(entry.id))
+	if k == 0:
+		npc.set_meta("captain", true)
 	var carries := "captain" if k == 0 else ("pirate" if entry.kind == "pirate" else "soldier")
-	npc.weapon = npc.made_well(Combat.npc_weapon(carries, str(npc.real_name)))
+	var gen := _gen()
+	if gen:  # (out of her own arms chest: src/view/arms.gd)
+		gen.Arms.back(gen, npc)
+		gen.Arms.issue(gen, npc, ("c%d" if entry.kind == "pirate" else "u%d") % int(entry.id), carries, int(entry.get("members", entry.get("crew", 1))))
 
 
 func prize_value() -> float:
@@ -520,22 +586,25 @@ func give_up(p: Node3D) -> String:
 	if entry.kind == "pirate" and gen:
 		var purse: Dictionary = gen.order.TakePurse(int(entry.id))
 		loot = int(purse.coins)
+		var hold: Node3D = get_node("/root/Naval").hold_of(p)
 		for good: String in purse.hold:
-			var take := mini(int(purse.hold[good]), p._boat.hold_free() if p._boat else 0)
+			var take := mini(int(purse.hold[good]), hold.hold_free() if hold else 0)
 			gen.order.Overboard(0, good, float(purse.hold[good]) - take)
 			if take > 0:
-				p._boat.cargo[good] = int(p._boat.cargo.get(good, 0)) + take
+				hold.cargo[good] = int(hold.cargo.get(good, 0)) + take
 				goods += ", %d %s" % [take, good]
 	elif gen:
 		loot = int(gen.order.Spend(float(loot)))  # (the pay chest is the Marines' own money)
 	p.coins += loot
 	p.train(float(entry.power))
 	_beaten = true
+	if entry.kind == "pirate":
+		get_node("/root/Naval").keep_shot(self)
 	var now: float = get_node("/root/World").clock.minutes
 	var out := ""
 	if entry.kind == "pirate":
 		if gen:
-			gen.order.CrewBeaten(int(entry.id), now, " at sea", false)
+			gen.crew_beaten(int(entry.id), " at sea")
 		get_node("/root/Errands").on_crew_beaten(int(entry.id))
 		p.fight_honour(_honour(), _unit_shot)
 		if gen and p.marine_post != "" and gen.order.PlayerCapture(String(entry.tier), p.reputation.get("navy", 0.0), now):

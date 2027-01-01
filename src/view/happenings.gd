@@ -10,10 +10,10 @@ const Temper := preload("res://src/sim/temper.gd")
 const Talk := preload("res://src/view/talk.gd")
 
 ## event -> [how far it carries (m), must they see it, seconds before the same thing is remarked on again, voices]
-const EVENTS := {"fight": [22.0, true, 9.0, 3], "blow": [14.0, true, 5.0, 1], "down": [22.0, true, 6.0, 2], "kill": [24.0, true, 4.0, 3], "brute_down": [30.0, true, 30.0, 3],
+const EVENTS := {"fight": [22.0, true, 9.0, 3], "blow": [14.0, true, 5.0, 1], "gave_in": [22.0, true, 6.0, 2], "kill": [24.0, true, 4.0, 3], "brute_down": [30.0, true, 30.0, 3],
 	"draw": [9.0, true, 25.0, 1], "cannon": [90.0, false, 14.0, 3], "sunk": [220.0, false, 20.0, 3], "landing": [45.0, true, 60.0, 2], "pirates": [60.0, false, 40.0, 3],
 	"rain": [18.0, false, 300.0, 2], "storm": [25.0, false, 300.0, 2], "night": [18.0, false, 600.0, 1], "wet": [8.0, true, 45.0, 1], "run": [4.0, true, 40.0, 1], "fall": [12.0, true, 20.0, 2],
-	"job": [12.0, true, 5.0, 2], "job_done": [16.0, true, 5.0, 3], "mail": [18.0, true, 5.0, 3], "launch": [90.0, false, 60.0, 3], "ruin": [70.0, false, 12.0, 3], "theft": [16.0, false, 20.0, 2]}
+	"break": [14.0, true, 12.0, 1], "job": [12.0, true, 5.0, 2], "job_done": [16.0, true, 5.0, 3], "mail": [18.0, true, 5.0, 3], "launch": [90.0, false, 60.0, 3], "ruin": [70.0, false, 12.0, 3], "theft": [16.0, false, 20.0, 2]}
 const WORD_MINUTES := 25.0  ## game minutes before those who weren't there have heard
 const TALK_HOURS := 36.0
 
@@ -28,7 +28,7 @@ static func tell(event: String, at: Vector3, who := "", by_you := false, except:
 	var how: Array = EVENTS.get(event, [])
 	if how.is_empty() or tree == null:
 		return 0
-	var told: String = {"down": "fight", "brute_down": "fight", "job_done": "job"}.get(event, event)
+	var told: String = {"gave_in": "fight", "brute_down": "fight", "job_done": "job"}.get(event, event)
 	if by_you and Talk.lines().has("talk_" + told):
 		_remember(tree, told, at, who)
 	var books := tree.get_first_node_in_group("world_gen")

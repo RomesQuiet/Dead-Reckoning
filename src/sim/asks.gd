@@ -28,7 +28,7 @@ static func problem(p: Object, folk: Array, region: Dictionary, day: int) -> Dic
 			if other != p and other.get("knocked_out") != true and p.memory.opinion_of(other.id) <= GRUDGE:
 				var cruel := float(p.traits.get("aggression", 0.5)) >= 0.6 and float(p.traits.get("kindness", 0.5)) < 0.4
 				return {"kind": "grudge", "wish": "kill" if cruel else "beat", "giver": p.id, "target": other.id,
-					"text": ("I want %s dead. Do it and you'll be paid well." if cruel else "%s wronged me. Give them a beating they won't forget.") % other.real_name}
+					"text": ("I want %s dead. Do it and you'll be paid well." if cruel else "%s wronged me. Beat them till they give in. Alive, mind.") % other.real_name}
 	var stock: float = region.food / maxf(float(region.population), 1.0) if not region.is_empty() else 99.0
 	if stock < HUNGRY_STOCK or (p.ate_day >= 0 and p.ate_day < day):
 		return {"kind": "food", "giver": p.id, "text": "Food's short and I haven't eaten. If you could bring me something, I'd never forget it."}
@@ -36,7 +36,7 @@ static func problem(p: Object, folk: Array, region: Dictionary, day: int) -> Dic
 		for other: Object in folk:
 			if other != p and other.get("knocked_out") != true and (other.role in ["thug", "pirate"] or float(other.traits.get("aggression", 0.0)) >= ROUGH):
 				return {"kind": "bully", "giver": p.id, "target": other.id,
-					"text": "%s pushes everyone around here. Somebody should teach them a lesson." % other.real_name}
+					"text": "%s pushes everyone around here. Somebody should make them give in, for once." % other.real_name}
 	return {}
 
 
@@ -53,7 +53,7 @@ static func allowed(ask: Dictionary) -> Array:
 ## Terms without the AI, from the giver's traits (missing = 0.5): {"hours", "no_kill", "unseen"}.
 static func default_terms(ask: Dictionary, traits: Dictionary) -> Dictionary:
 	return clean_terms(ask, {"hours": 12 if float(traits.get("patience", 0.5)) < 0.4 else (24 if ask.kind == "food" else 48),
-		"no_kill": float(traits.get("kindness", 0.5)) >= 0.5, "unseen": float(traits.get("cunning", 0.5)) >= 0.6})
+		"no_kill": true, "unseen": float(traits.get("cunning", 0.5)) >= 0.6})
 
 
 ## Terms made safe (trust boundary: the AI's answer): only allowed ones, hours snapped to HOURS.
@@ -64,7 +64,7 @@ static func clean_terms(ask: Dictionary, picked: Dictionary) -> Dictionary:
 	for x: int in HOURS:
 		if absf(x - h) < absf(best - h):
 			best = x
-	return {"hours": best, "no_kill": "no_kill" in ok and picked.get("no_kill") == true,
+	return {"hours": best, "no_kill": "no_kill" in ok and (picked.get("no_kill") == true or ask.get("wish") == "beat"),  # (a beating is not a killing)
 		"unseen": "unseen" in ok and picked.get("unseen") == true}
 
 
@@ -82,10 +82,10 @@ static func broken(ask: Dictionary, now: float, target_dead: bool, seen: bool) -
 
 
 ## What doing it is worth: {"opinion", "coins"} (coins from the giver: a cut of a debt, a little for the rest).
-## Each hard term (don't kill, don't be seen, 12 h or less) adds a quarter: harder job, better pay.
+## Each hard term (don't be seen, 12 h or less) adds a quarter: harder job, better pay. (That nobody dies goes without saying: law 11.)
 static func reward(ask: Dictionary, giver_coins: float) -> Dictionary:
 	var r := _base(ask, giver_coins)
-	var hard := int(ask.get("no_kill", false)) + int(ask.get("unseen", false)) + int(float(ask.get("hours", 48)) <= 12.0)
+	var hard := int(ask.get("unseen", false)) + int(float(ask.get("hours", 48)) <= 12.0)
 	r.coins = int(r.coins * (1.0 + 0.25 * hard))
 	return r
 

@@ -1,7 +1,8 @@
 extends Node3D
 ## The sea's traffic you can see (rules: src/sim/traffic.gd): trading ships between neighbouring islands and fishing
 ## boats round every coast. Only those within DRAW metres of you exist as nodes; the rest are just numbers.
-## They are looks (no cargo, no boarding); the ships you can rob are the shipments drawn by world_gen.gd.
+## A trading ship has a real load (law 1): what she carries was taken out of the stores of the island she left (world_gen.lane_cargo,
+## saved) and goes into those of the one she sails to, seen or not.
 
 const Traffic := preload("res://src/sim/traffic.gd")
 const Assets := preload("res://src/view/assets.gd")
@@ -9,6 +10,8 @@ const TrafficMerchant := preload("res://src/view/traffic_merchant.gd")
 const TrafficBoat := preload("res://src/view/traffic_boat.gd")
 const GOODS := ["timber", "iron", "cloth"]
 const WATER_Y := -0.3
+const Sight := preload("res://src/view/sight.gd")
+var _arrived := false
 const DRAW := 1700.0
 const GONE := 2000.0
 
@@ -34,6 +37,8 @@ func _physics_process(delta: float) -> void:
 	_check_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _check_left <= 0.0:
 		_check_left = 0.5
+		_arrived = Sight.just_arrived(player.global_position)
+		_land_cargoes(now)
 		var settings := get_node_or_null("/root/Settings")
 		_scale = settings.view_scale() if settings else 1.0  # Settings "view_distance"
 	# Every ship twice a second, a few of them each step: all at once was a hitch of several ms.
@@ -51,6 +56,8 @@ func _physics_process(delta: float) -> void:
 			_nodes.erase(t.id)
 			continue
 		var node: Node3D = was
+		if node and t.kind == "lane" and now > float(node.ship.get("until", INF)) + node._lost and not _busy(node):
+			_turn_round(t, node, now)
 		if node == null and _surely_far(t, here):
 			continue
 		var pos: Vector2 = Traffic.where(t, now, islands).pos if node == null else Vector2(node.global_position.x, node.global_position.z)
@@ -60,9 +67,11 @@ func _physics_process(delta: float) -> void:
 				var gen := get_parent()
 				if not Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").weather_for(now)):
 					continue  # (its way is being worked out: it appears at a later check)
-			if d < DRAW * _scale:
+			if d < DRAW * _scale and (_arrived or not Sight.watched(self, Vector3(pos.x, 0.0, pos.y))):  # (round a headland, out of the haze, or behind your back: never out of nothing)
 				_nodes[t.id] = _spawn(t)
-		elif d > GONE * _scale and not _busy(node):
+		elif d > GONE * _scale and not _busy(node) and not Sight.watched(self, node.global_position):
+			if t.kind == "lane":
+				node.ship.until = float(node.ship.until) + node._lost  # (held up on the way)
 			node.queue_free()
 			_nodes.erase(t.id)
 
@@ -106,6 +115,90 @@ func _busy(node: Node3D) -> bool:
 	return node.get("_held_at") != null and float(node.get("_held_at")) >= 0.0
 
 
+# ---------------------------------------------------------------- what the traders carry
+
+const SPARE := 0.05  ## of an island's stock of a good: the most one small trader takes
+const PAYS := 0.6  ## the share of the price over there that the island pays for it
+
+
+## The world was loaded: every ship is drawn anew with what the save says she carries.
+func forget() -> void:
+	for id: String in _nodes:
+		if is_instance_valid(_nodes[id]):
+			_nodes[id].queue_free()
+	_nodes = {}
+
+
+func _id(i: int) -> String:
+	return str(islands[i].get("id", "gen_%d" % i))
+
+
+func _books() -> Dictionary:
+	var gen := get_parent()
+	return gen.ledger if gen and gen.get("ledger") is Dictionary else {}
+
+
+## The load of a lane's ship on the way she is making now: the one she has, else a new one out of the island she left. The very entry of
+## world_gen.lane_cargo (merchant_ship.gd changes it when she is robbed).
+func cargo_of(t: Dictionary, now: float) -> Dictionary:
+	var all: Dictionary = get_parent().lane_cargo if get_parent().get("lane_cargo") is Dictionary else {}
+	if all.has(t.id) and now <= float(all[t.id].until):
+		return all[t.id]
+	if all.has(t.id):
+		_deliver(all[t.id])
+	var h := absi(hash(t.id))
+	var leg := Traffic.leg(t, now)
+	var src: int = t.to_i if leg.back else t.from_i
+	var dst: int = t.from_i if leg.back else t.to_i
+	var good: String = GOODS[h % GOODS.size()]
+	var region: Dictionary = _books().get(_id(src), {})
+	var got := floorf(minf(float(10 + h / 3 % 30), Books.stock(region, good) * SPARE))  # (none to spare: she sails in ballast)
+	Books.draw(region, good, got)
+	all[t.id] = {"id": String(t.id), "from": _id(int(t.from_i)), "to": _id(dst), "src": _id(src), "good": good, "amount": got, "until": now + float(leg.left), "hull": float(all[t.id].get("hull", 1.0)) if all.has(t.id) else 1.0,
+		"depart": 0.0, "arrive": 1.0, "fx": 0.0, "fz": 0.0, "tx": 0.0, "tz": 0.0, "robbed": false}
+	return all[t.id]
+
+
+const Books := preload("res://src/sim/books.gd")
+const Market := preload("res://src/sim/market.gd")
+
+
+## Landed and paid for. In harbour she is mended too, with that island's timber.
+func _deliver(c: Dictionary) -> void:
+	var to: Dictionary = _books().get(c.to, {})
+	if float(c.amount) > 0.0 and not to.is_empty():
+		Books.give(_books().get(c.src, to), float(Books.take(to, float(c.amount) * Market.price(to, c.good) * PAYS)))
+		Books.store(to, c.good, float(c.amount))
+	c.amount = 0.0
+	if float(c.hull) < 1.0 and not to.is_empty():
+		var need: float = (1.0 - float(c.hull)) * get_parent().order.Need("sloop", "timber") * 0.5 if get_parent().get("order") else 0.0
+		c.hull = 1.0 if need <= 0.0 else float(c.hull) + (1.0 - float(c.hull)) * Books.draw(to, "timber", need, 0.2) / need
+
+
+## At the end of her way before your eyes: this load ashore, the next one aboard.
+func _turn_round(t: Dictionary, node: Node3D, now: float) -> void:
+	node.ship.until = -1.0
+	node.ship = cargo_of(t, now - node._lost)
+	node.hull = node.max_hull * float(node.ship.hull)
+
+
+## Ships nobody looks at come in by the clock.
+func _land_cargoes(now: float) -> void:
+	_land_left -= 1
+	if _land_left > 0:
+		return
+	_land_left = 20
+	var all: Dictionary = get_parent().lane_cargo if get_parent().get("lane_cargo") is Dictionary else {}
+	for id: String in all.keys():
+		if all[id].robbed or not _nodes.has(id) and now > float(all[id].until):
+			if not all[id].robbed:
+				_deliver(all[id])
+			all.erase(id)
+
+
+var _land_left := 0
+
+
 func visible_count() -> int:
 	return _nodes.size()
 
@@ -114,11 +207,7 @@ func _spawn(t: Dictionary) -> Node3D:
 	var n: Node3D
 	if t.kind == "lane":
 		n = TrafficMerchant.new()
-		var h := absi(hash(t.id))
-		var from_id: String = str(islands[int(t.from_i)].get("id", "gen_%d" % int(t.from_i)))
-		var to_id: String = str(islands[int(t.to_i)].get("id", "gen_%d" % int(t.to_i)))
-		n.ship = {"id": String(t.id), "from": from_id, "to": to_id, "good": GOODS[h % GOODS.size()], "amount": float(10 + h / 3 % 30),
-			"depart": 0.0, "arrive": 1.0, "fx": 0.0, "fz": 0.0, "tx": 0.0, "tz": 0.0, "robbed": false}
+		n.ship = cargo_of(t, get_node("/root/World").clock.minutes)
 	else:
 		n = TrafficBoat.new()
 	n.track = t

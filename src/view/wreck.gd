@@ -25,10 +25,12 @@ var _was := Transform3D.IDENTITY
 
 
 ## Copies `ship`'s looks into a wreck that sinks where she lies. Returns the wreck (null if there was nothing to show).
-static func sink(ship: Node3D, ship_length := 0.0) -> Node3D:
+## cargo = {good: units} that was in her hold: it comes up or goes down (flotsam.gd).
+static func sink(ship: Node3D, ship_length := 0.0, cargo := {}) -> Node3D:
 	if ship == null or not ship.is_inside_tree():
 		return null
 	var tree := ship.get_tree()
+	load("res://src/view/flotsam.gd").spill(tree, ship.global_transform.orthonormalized(), ship_length if ship_length > 0.0 else (float(ship.hit_radius()) / 0.45 if ship.has_method("hit_radius") else 20.0), cargo)
 	var root: Node = tree.current_scene if tree.current_scene else tree.root
 	if root == null:
 		return null
@@ -76,7 +78,28 @@ static func sink(ship: Node3D, ship_length := 0.0) -> Node3D:
 		w.queue_free()
 		return null
 	w._begin()
+	var gen := tree.get_first_node_in_group("world_gen")
+	if gen and gen.has_node("Wrecks"):  # (she will be found there: wrecks.gd)
+		w._floor = gen.get_node("Wrecks").floor_under(ship, ship.global_position.x, ship.global_position.z)
+		w._remember(gen.get_node("Wrecks"), ship)
+	w._take_people(ship)
 	return w
+
+
+## What is left of her when she has gone down: noted once she lies there.
+func _remember(wrecks: Node, ship: Node3D) -> void:
+	var before: int = wrecks.list.size()
+	wrecks.note(ship, global_rotation.y, _list, _trim)
+	if wrecks.list.size() > before or wrecks.list.size() == wrecks.MOST:
+		var w: Dictionary = wrecks.list.back()
+		w.x = global_position.x
+		w.z = global_position.z
+		wrecks.list.erase(w)
+		_note = w
+
+
+var _note := {}
+var _floor := 1000.0
 
 
 func _begin() -> void:
@@ -125,6 +148,7 @@ func _physics_process(delta: float) -> void:
 	var k := progress()
 	var sunk := k * k * (3.0 - 2.0 * k)
 	var pose := Pose.pose(k, length, _list, _trim, _start.origin, _start.basis)
+	pose.origin.y = maxf(pose.origin.y, -maxf(_floor - length * 0.05, 0.4))  # (no further than the sea floor)
 	transform = Transform3D(_start.basis * pose.basis, _start.origin + pose.origin)
 	_carry()
 	# The sea round her: pulled down where she goes, boiling with foam.
@@ -149,6 +173,9 @@ func _physics_process(delta: float) -> void:
 		if _bubbles:
 			_bubbles.emitting = false
 			get_tree().create_timer(2.0).timeout.connect(_bubbles.queue_free)
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if not _note.is_empty() and gen and gen.has_node("Wrecks"):
+			gen.get_node("Wrecks").list.append(_note)
 		WaterSim.poke(p, clampf(length * 0.2, 2.0, 9.0), 0.0, 1.2)  # the sea closes over her: foam (the hollow is already filled)
 		queue_free()
 
@@ -161,12 +188,6 @@ func _take_people(ship: Node3D) -> void:
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
 	if life and life.crews.has(ship):
 		people = life.everybody(ship)
-	var naval := get_node_or_null("/root/Naval")
-	if naval:
-		people.append_array(naval.founder(ship))
-	for n: Node3D in people:
-		n.set_physics_process(false)
-		n.set_meta("on_ship", true)
 	var model := ShipModel.model_of(ship)
 	var deck := 0.0
 	var half := Vector2(length * 0.15, length * 0.45)
@@ -175,7 +196,13 @@ func _take_people(ship: Node3D) -> void:
 		deck = float(c.deck)
 		half = Vector2(length * float(c.beam) * 0.45, length * 0.48)
 	else:
+		for n: Node3D in people:  # (nothing to stand on: in the water at once)
+			_leave(n)
 		return
+	for n: Node3D in people:
+		load("res://src/view/transit.gd").stop(n)
+		n.set_physics_process(false)
+		n.set_meta("on_ship", true)
 	var inv := global_transform.affine_inverse()
 	for n: Node3D in people:
 		var at := inv * n.global_position
@@ -190,6 +217,16 @@ func _take_people(ship: Node3D) -> void:
 	shape.position.y = deck - 0.2
 	body.add_child(shape)
 	add_child(body)
+
+
+## Off her: the living swim and are nobody's crew any more (ship_life.gd), the dead and the bound are the sea's.
+func _leave(n: Node3D) -> void:
+	if n.knocked_out:
+		n.remove_meta("on_ship")
+		n.set_physics_process(false)
+		get_node("/root/Errands").bodies.let_fall(n)
+	else:
+		get_tree().get_first_node_in_group("world_gen").get_node("ShipLife").adrift(n)
 
 
 ## The crew go down with the deck and swim when the water reaches them; you are carried while you stand on her.
@@ -212,7 +249,4 @@ func _carry() -> void:
 		n.global_position = at
 		if at.y < SEA - 1.0 or time >= duration:  # the deck is under: they're on their own (they float)
 			riders.erase(r)
-			n.remove_meta("on_ship")
-			n.set_physics_process(not n.knocked_out)
-			if n.knocked_out:
-				n.global_position.y = SEA
+			_leave(n)

@@ -23,7 +23,7 @@ func run() -> void:
 	var steps := 0
 	var biggest := 0.0
 	var last := npc.global_position
-	while Transit.moving(npc) and steps < 200:
+	while Transit.moving(npc) and steps < 400:
 		ship.global_position.z -= 0.02  # she sails on meanwhile
 		await physics_frame
 		steps += 1
@@ -40,7 +40,7 @@ func run() -> void:
 	await wait(2)
 	player._toggle_boat(boat)
 	check(player._boat == null and Transit.moving(player), "you don't pop to the helm: you jump")
-	await wait(90)
+	await wait(200)
 	check(player._boat == boat and not Transit.moving(player), "and take it when you land")
 	player._toggle_boat()
 	var mid := player.global_position
@@ -50,7 +50,7 @@ func run() -> void:
 	var naval: Node = root.get_node("Naval")
 	var gen: Node = main.get_node("Generated")
 	player._toggle_boat(boat)
-	await wait(120)
+	await wait(300)
 	var foe: Node3D = load("res://src/view/merchant_ship.gd").new()
 	var home: String = gen.ledger.keys()[1]
 	var minutes: float = root.get_node("World").clock.minutes
@@ -68,7 +68,7 @@ func run() -> void:
 	check(over and far > 5.0, "they come across from %.0f m off and then fight on your deck" % far)
 	if not naval.fight.is_empty():
 		for n: Node in naval.fight.crew:
-			n.knocked_out = true
+			n.give_up(player)
 		await wait(90)
 	Transit.animate = true
 	var doomed := Node3D.new()

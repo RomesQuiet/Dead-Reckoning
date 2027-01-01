@@ -21,6 +21,14 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
+### 2026-12-31: the laws, quests, menus (0.39)
+- The 13 laws of the world (ADR-023), "every single feature should follow strictly these": being built.
+- Quests: parcels must give an area to search, in real time; ask people who and where they are; most people get confused about locations, people and orders, and that must get better. Being built.
+- Activating and deactivating quests is a mess: only the activated quest shows on the left. Being built.
+- Tab opens the game menu, Esc the settings menu. The map is part of the menu: no side page, one very dynamic search bar, an icon for every landmark, hold the right mouse button on it 1.5 s to travel there, with a little animation. Being built.
+- No combat page. A crew page. Character page = loadout, skill tree, character. Well organised, animated, with pictures, like the big games. Being built.
+- The baroque art was way too baroque, too full: same style, some transparency and gradients, almost everything the same colour, a few decorations. Being built.
+
 - **2026-12-31 (developer): going to boats must not be flying: walk a found path, then jump or climb (player and NPCs).** Built in part, PARKED at his word (branch story/generator, uncommitted).
 - **2026-12-31 (developer): parallax did not solve "everything plain": a fuller world, with triangles, models.** DONE 0.39.0, more is always welcome.
 - **2026-12-31 (developer): the ground must not reflect, only get whiter and less dark.** DONE 0.39.0.

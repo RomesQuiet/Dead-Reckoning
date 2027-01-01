@@ -44,9 +44,10 @@ func run() -> void:
 		mira_helped = mira_helped or mira.action == "help_player"
 	check(mira_helped, "Mira CHOOSES to help (throws stones) because you promised")
 	check(brawler.health.current < brawler.health.maximum, "her stones hurt the Brawler (%d hp)" % brawler.health.current)
-	brawler.take_hit(9999, player.global_position, 0.0)
+	brawler.give_up(player)
 	await wait(2)
 	check(mira.memory.has("defeated_brawler"), "Mira saw you beat the Brawler and remembers it")
+	brawler.queue_free()
 	check(Dialogue.start_node(mira.dialogue, mira.memory) == "thanks", "Mira now greets you with thanks")
 	await wait(90)
 	check(mira.action in ["approach", "seek_talk"], "Mira now likes you and walks up to you (action: %s)" % mira.action)
@@ -76,15 +77,18 @@ func run() -> void:
 	var fled_distance := tess.global_position.distance_to(tess_home)
 	check(fled_distance > 1.0 and fled_distance < 16.0, "Tess ran, but stays leashed near home (%.1f from home, leash 15)" % fled_distance)
 
-	# Story 3: knock Rook out. He respects strength (+40) and Tess saw it.
-	rook.take_hit(9999, player.global_position, 0.0)
+	# Story 3: beat Rook till he gives in. He respects strength (+40) and Tess saw it.
+	rook.health.current = int(rook.health.maximum * 0.4)
+	rook.take_hit(int(rook.health.maximum * 0.15), player.global_position, 0.0)
+	check(rook.given_up and not rook.dead, "beaten, Rook gives in (%d health left)" % rook.health.current)
 	await wait(2)
 	check(Dialogue.start_node(rook.dialogue, rook.memory) == "respect", "beaten Rook now respects you")
 	check(Dialogue.start_node(tess.dialogue, tess.memory) == "rook_beaten", "Tess witnessed it and talks about it")
 	player.health.heal_full()
-	for i in 360:  # Rook comes round after 4 s of game time (a conversation would stop the clock)
+	player.global_position = rook.global_position + Vector3(30, 0, 0)
+	for i in 120:  # you walk away: he gets up
 		await wait(1)
 		var chat := get_first_node_in_group("dialogue_box")
 		if chat.is_open():
 			chat.close()
-	check(not rook.knocked_out and rook.action != "attack_player", "Rook gets up and no longer attacks (action: %s)" % rook.action)
+	check(not rook.out_of_it() and rook.action != "attack_player", "Rook gets up and no longer attacks (action: %s)" % rook.action)

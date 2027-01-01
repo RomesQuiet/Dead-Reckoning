@@ -92,7 +92,6 @@ func run() -> void:
 	errands._leave_crew(nav, "Bye.", "left")
 	check(player.navigator_skill == 0.0, "gone, and the skill with them")
 	box.hire(nav)
-	nav.knocked_out = true
 	nav.kill("nobody")
 	check(player.navigator_skill == 0.0 and not nav.id in player.crew, "dead: the same")
 	player.crew.append_array(["x1", "x2"])
@@ -100,11 +99,13 @@ func run() -> void:
 	check(not box.hire(folk[3]).ok, "a full boat takes no navigator either")
 	player.crew = [folk[0].id, folk[1].id]
 
-	# struck down aboard another ship: carried home
+	# given in aboard another ship: they come home with you, as hurt as they are
 	folk[0]._set_aboard(false)
-	folk[0].knocked_out = true
+	folk[0].health.current = 7
+	folk[0].give_up(null)
+	check(folk[0].given_up, "one of yours has given in")
 	errands.crew_carried([folk[0]])
-	check(folk[0].aboard and not folk[0].knocked_out and folk[0].health.current < folk[0].health.maximum and folk[0].id in player.crew, "the fallen are carried back aboard, hurt")
+	check(folk[0].aboard and not folk[0].out_of_it() and folk[0].health.current == 7 and folk[0].id in player.crew, "helped back aboard, and no healthier for it")
 
 	# one who waits ashore is still yours after a save
 	folk[1].following = false
@@ -115,11 +116,10 @@ func run() -> void:
 
 	# the list
 	var pause: Node = root.get_node("Pause")
-	pause.toggle() if pause.has_method("toggle") else null
-	pause._page("character")
+	pause.open("crew")
 	await process_frame
 	var words := ""
 	for l: Node in pause.find_children("*", "Label", true, false):
 		words += l.text + "\n"
-	check(words.contains("2 / 4") and folk[0].real_name in words and folk[1].real_name in words, "the Character page lists them")
-	paused = false
+	check(words.contains("2 / 4") and folk[0].real_name in words and folk[1].real_name in words, "the Crew page lists them")
+	pause.close()

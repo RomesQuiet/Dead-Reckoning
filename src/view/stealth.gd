@@ -1,12 +1,13 @@
 extends RefCounted
 ## Going unseen (ADR-012; rules: src/sim/stealth.gd). One for the player (`player.stealth`): crouching, how well each person near
-## makes you out, who is suspicious and where they look, and what you can do from behind: lift a purse, put somebody to
-## sleep, carry them off, open a chest that isn't yours, take from a counter. Looks at people five times a second, in turns, and
+## makes you out, who is suspicious and where they look, and what you can do from behind: lift a purse, tie and gag
+## somebody (a blade kills: law 11, nobody is "knocked out"), carry them off, open a chest that isn't yours, take from a counter. Looks at people five times a second, in turns, and
 ## casts a ray only for those who face you and are near enough to make anything out.
 
 const Stealth := preload("res://src/sim/stealth.gd")
 const Sfx := preload("res://src/view/sfx.gd")
 const Traits := preload("res://src/sim/traits.gd")
+const Reach := preload("res://src/view/reach.gd")
 const NEAR := 30.0
 const HAND := 1.55  ## metres from which you reach a purse or a neck
 const SEARCH_SECONDS := 13.0
@@ -18,7 +19,7 @@ var carrying: Node3D = null
 var minds := {}  ## person -> {a: how sure (0..1), sees: 0..1 now, at: where you were last made out, mode: "" | look | search, left: seconds}
 var seen_best := 0.0  ## by whoever makes you out best (the eye on the screen)
 var light := 1.0
-var practice := 0  ## purses and sleepers so far (saved)
+var practice := 0  ## purses lifted and people tied up so far (saved)
 var wrong := ""  ## what you are at that nobody should see: "" | house | fort | hands | body
 var hands_left := 0.0  ## seconds during which what your hands did counts as wrong
 var told_out := -1.0  ## seconds left to leave the house
@@ -141,14 +142,13 @@ func seen_by(n: Node3D) -> float:
 	s *= tricks.veil(n, d)
 	if s <= 0.03:
 		return 0.0
-	var ray := PhysicsRayQueryParameters3D.create(n.global_position + Vector3.UP * 1.6, me.global_position + Vector3.UP * (0.75 if crouched else 1.3), 1)
-	return s if n.get_world_3d().direct_space_state.intersect_ray(ray).is_empty() else 0.0
+	return s if Reach.clear(n, n.global_position + Vector3.UP * 1.6, me.global_position + Vector3.UP * (0.75 if crouched else 1.3)) else 0.0
 
 
 func _people(delta: float) -> void:
 	seen_best = 0.0
 	for k: Variant in minds.keys():
-		if not is_instance_valid(k) or k.knocked_out:  # (whoever is out cold looks for nobody)
+		if not is_instance_valid(k) or k.knocked_out:  # (whoever lies there looks for nobody)
 			minds.erase(k)
 	var caught_by: Node3D = null
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
@@ -368,10 +368,12 @@ func mark() -> Node3D:
 	var best: Node3D = null
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
 		var d := n.global_position.distance_to(me.global_position)
-		if d > HAND + 0.4 or n.knocked_out or not n.is_physics_processing() or n.aboard or n.action in ["attack_player", "warn"] or (best and d > best.global_position.distance_to(me.global_position)):
+		if d > HAND + 0.4 or n.out_of_it() or not n.is_physics_processing() or n.aboard or n.action in ["attack_player", "warn"] or (best and d > best.global_position.distance_to(me.global_position)):
 			continue
 		if tricks.inside == null and (-me._model.global_basis.z).dot(me.global_position.direction_to(n.global_position)) < 0.3 or float(minds.get(n, {}).get("a", 0.0)) > 0.6 or seen_by(n) > 0.0:
 			continue
+		if tricks.inside == null and not Reach.hand(me, me.global_position, n.global_position):
+			continue  # (a wall that hides you from them also keeps your hand from them)
 		best = n
 	return best
 
@@ -381,7 +383,8 @@ func prompt() -> String:
 		return me.tr("Put them down")
 	var n := mark()
 	if n and tricks.inside == null:
-		return me.tr("Lift the purse  (attack: put to sleep)") if not _done(n) else me.tr("Attack: put to sleep")
+		var does := me.tr("kill, quietly") if me.held().get("kind") == "weapon" else me.tr("tie and gag them")
+		return me.tr("Lift the purse  (attack: %s)") % does if not _done(n) else me.tr("Attack: %s") % does
 	if crouched and tricks.inside == null and counter():
 		return me.tr("Take something from the counter")
 	var thing: Array = tricks.at_hand()
@@ -423,7 +426,8 @@ func purse(n: Node3D, roll := -1.0) -> int:
 		n.face_towards(me.global_position)
 		caught(n)
 		return 0
-	var got := int(n.coins * randf_range(0.3, 0.65))
+	preload("res://src/view/chests.gd").pocket(n)
+	var got := int(n.coins * randf_range(0.5, 1.0))
 	n.coins -= got
 	me.coins += got
 	practice += 1
@@ -441,7 +445,7 @@ func takedown() -> bool:
 		var other: Node3D = null  # a second one right beside, as unaware: both, once you have the knack
 		if practice >= 12:
 			for o: Node3D in me.get_tree().get_nodes_in_group("npc"):
-				if o != n and o.global_position.distance_to(n.global_position) < 1.7 and not o.knocked_out and o.is_physics_processing() and not o.aboard and not o.id in me.crew and seen_by(o) <= 0.0:
+				if o != n and o.global_position.distance_to(n.global_position) < 1.7 and Reach.hand(me, me.global_position, o.global_position) and not o.knocked_out and o.is_physics_processing() and not o.aboard and not o.id in me.crew and seen_by(o) <= 0.0:
 					other = o
 		down(n, false)
 		if other and other.is_physics_processing():
@@ -454,7 +458,8 @@ func takedown() -> bool:
 	return false
 
 
-## They go down without having seen who it was: an arm round the neck, or a blade if you hold one (then they don't get up).
+## Without having seen who it was: a hand over the mouth, their own belt round the wrists, a rag to bite on. Awake, unhurt, and quiet
+## till somebody finds them. A blade in your hand kills. From above without a blade it is your weight that hits them first.
 func down(n: Node3D, from_above: bool) -> void:
 	hands_left = 1.6
 	wrong = "hands"
@@ -467,21 +472,29 @@ func down(n: Node3D, from_above: bool) -> void:
 		heard(n.global_position, 14.0, true)
 		return
 	practice += 1
-	n._last_attacker = "someone"  # (they never saw who)
-	n.health.current = 0
-	n._knock_out()
-	n.memory.entries = n.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "hit_me" or e.about != "player")
-	n.set_meta("asleep", true)
 	me.gain_xp("sneak", 2.0)
 	heard(n.global_position, 5.0 if from_above else 3.2, true)
 	if blade:
 		n.kill("player")
+	else:
+		if from_above:
+			n.health.take_damage(int(n.health.maximum * 0.25))
+		if n.health.current <= 0:
+			n.kill("player")
+		else:
+			n.Mortal.bind(n)  # (they never saw who)
+			if me._rig:
+				me._rig.then("grab" if me._rig.body.Has("grab") else "Block_Hit", "", 0.6)
 	if tricks.inside:
 		_stow(n, tricks.inside.global_position)
 
 
 func pick_up(n: Node3D) -> void:
 	carrying = n
+	me.get_node("/root/Errands").bodies.lift(n)
+	if not n.dead:
+		n.set_meta("in_your_hands", true)
+	n._model.basis = Basis.IDENTITY
 	crouched = false
 	n.velocity = Vector3.ZERO
 	if n._rig:  # (limp at once, not still falling on your shoulder)
@@ -490,21 +503,41 @@ func pick_up(n: Node3D) -> void:
 
 func put_down() -> void:
 	if is_instance_valid(carrying):
-		carrying.global_position = me.global_position - me._model.global_basis.z * 0.9 + Vector3.UP * 0.2
+		var down_: Vector3 = me.global_position - me._model.global_basis.z * 0.9 + Vector3.UP * 0.2
+		var space := me.get_world_3d().direct_space_state
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 0.8, down_ + Vector3.UP * 0.5, 1)).is_empty():
+			down_ = me.global_position + Vector3.UP * 0.1  # (a wall before you: at your feet)
+		_lay(carrying, down_)
 		var hay: Node3D = tricks.hideout(2.6)
 		if hay:
 			_stow(carrying, hay.global_position)
-		elif tricks.covers_body(carrying.global_position):
+		elif tricks.covers_body(down_):
 			carrying.set_meta("stowed", true)
 			me.get_node("/root/SaveGame").say(me.tr("Nobody will find them here in a hurry."))
+		if not carrying.has_meta("stowed"):
+			me.get_node("/root/Errands").bodies.let_fall(carrying)
 	carrying = null
 
 
-## Out of sight under the hay, until they come to.
+## Out of sight under the hay.
 func _stow(n: Node3D, at: Vector3) -> void:
-	n.global_position = at + Vector3.UP * 0.1
 	n.set_meta("stowed", true)
-	n.visible = false
+	_lay(n, at + Vector3.UP * 0.1, func() -> void:
+		if is_instance_valid(n) and n.has_meta("stowed"):
+			n.visible = false)  # (the hay closes over them)
+
+
+## Let down off the shoulder, or into the hay: half a second, not a blink.
+func _lay(n: Node3D, to: Vector3, then := Callable()) -> void:
+	if DisplayServer.get_name() == "headless":
+		n.global_position = to
+		if then.is_valid():
+			then.call()
+		return
+	var t := n.create_tween()
+	t.tween_property(n, "global_position", to, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if then.is_valid():
+		t.tween_callback(then)
 
 
 ## Somebody lying there was found by one who didn't see it happen: they shout, and those near look about.
@@ -519,7 +552,7 @@ func body_found(by: Node3D, body: Node3D) -> void:
 func _carry_body() -> void:
 	if carrying == null:
 		return
-	if not is_instance_valid(carrying) or not carrying.knocked_out or me.swimming or me._boat != null:
+	if not is_instance_valid(carrying) or not carrying.knocked_out or carrying.gone or me.swimming or me._boat != null:
 		put_down()
 		return
 	carrying.global_position = me.global_position + Vector3.UP * 1.05 - me._model.global_basis.z * 0.12
@@ -527,22 +560,17 @@ func _carry_body() -> void:
 	carrying.velocity = Vector3.ZERO
 
 
-## A chest that isn't yours: what the household has put by (half of what they own between them).
+## A chest that isn't yours: what the household keeps at home (src/view/chests.gd).
 func chest(c: Node3D) -> int:
 	hands_left = 1.5
 	wrong = "hands"
 	var house: String = c.get_meta("house")
-	var key := "chest_" + house
-	if int(_names.get(key, -1)) == _world().clock.day():
-		me.get_node("/root/SaveGame").say(me.tr("Nothing left in it."))
-		return 0
-	_names[key] = _world().clock.day()
-	var got := 0
 	var home := household(c.get_parent() as Node3D)
-	for n: Node3D in home:
-		var part := int(n.coins * 0.5)
-		n.coins -= part
-		got += part
+	var gen := _gen()
+	if gen == null:
+		return 0
+	gen.Chests.look(gen, c.get_parent(), home)
+	var got: int = gen.Chests.empty(gen, c.get_parent())
 	me.coins += got
 	if _thefts():  # (they find out when they are next at it: thefts.gd)
 		_thefts().note("chest", c.global_position, got, home, watchers(), house)
@@ -577,14 +605,19 @@ func take_from(c: Node3D) -> String:
 		if what == "":
 			me.get_node("/root/SaveGame").say(me.tr("Nothing small enough lies on it."))
 			return ""
+	else:
+		var first := what
+		what = ""
+		for k in 4:  # (the first of them there is any of)
+			var id: String = ["fish", "meal", "bandage", "knife"][(["fish", "meal", "bandage", "knife"].find(first) + k) % 4]
+			var m: Array = errands.Shop.matter(errands.items, id)
+			if what == "" and errands.Books.draw_all(region, str(m[0]), float(m[1])):
+				what = id
+		if what == "":
+			me.get_node("/root/SaveGame").say(me.tr("Nothing left on it."))
+			return ""
 	me.bag[what] = int(me.bag.get(what, 0)) + (int(errands.items.items[what].get("pack", 1)) if c.has_meta("trader") else 1)
 	var it: Dictionary = errands.items.items[what]
-	if c.has_meta("trader"):
-		pass
-	elif it.has("good") and not region.is_empty():
-		errands.Market.take(region, it.good, float(it.units))
-	elif region.has("food"):
-		region.food = maxf(float(region.food) - 1.0, 0.0)
 	var keeper: Array = me.get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.role == "trader" and not n.dead and n.global_position.distance_to(c.global_position) < 14.0)
 	if _thefts() and not keeper.is_empty():
 		_thefts().note("counter", c.global_position, 60, keeper.slice(0, 1), watchers())
@@ -595,7 +628,7 @@ func take_from(c: Node3D) -> String:
 
 
 func save_state() -> Dictionary:
-	return {"practice": practice, "uniform": tricks.uniform, "disguise": tricks.disguise}
+	return {"practice": practice, "pebbles": tricks.pebbles, "uniform": false, "disguise": tricks.disguise}
 
 
 func load_state(d: Variant) -> void:
@@ -604,6 +637,8 @@ func load_state(d: Variant) -> void:
 	carrying = null
 	crouched = false
 	tricks = load("res://src/view/tricks.gd").new(self)
-	tricks.uniform = d is Dictionary and d.get("uniform") == true
+	tricks.pebbles = clampi(int(d.pebbles), 0, 5) if d is Dictionary and (d.get("pebbles") is float or d.get("pebbles") is int) else 0
+	if d is Dictionary and d.get("uniform") == true and not tricks.uniform:  # (an older save: it was no thing yet)
+		me.bag[tricks.UNIFORM] = 1
 	if tricks.uniform and d.get("disguise") == "navy":
 		tricks.wear_uniform.call_deferred()

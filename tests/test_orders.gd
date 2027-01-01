@@ -97,7 +97,7 @@ func run() -> void:
 	var beaten := {}  # (in tests the senseless are up again after 4 s: each beaten once is a win)
 	check(await _secs(25, func() -> bool:
 		for b: Node in bad:
-			if b.knocked_out:
+			if b.out_of_it():
 				beaten[b] = true
 		return beaten.size() == bad.size()), "they fight with their hands, and win (%s)" % [bad.map(func(b: Node) -> int: return b.health.current)])
 
@@ -105,10 +105,9 @@ func run() -> void:
 	var purse: int = player.coins
 	command.shout("search the bodies")
 	check(await _secs(20, func() -> bool: return player.coins > purse), "the purses are brought to you (+%d)" % (player.coins - purse))
-	mates[2].knocked_out = true
-	mates[2]._lie()
+	mates[2].give_up(null)
 	command.shout("help him up")
-	check(await _secs(15, func() -> bool: return not mates[2].knocked_out), "a fallen mate is helped to their feet")
+	check(await _secs(15, func() -> bool: return not mates[2].out_of_it()), "a mate who gave in is helped to their feet")
 
 	# defend, fall back, do something, and a will of their own
 	command.shout("defend me")

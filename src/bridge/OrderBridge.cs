@@ -109,6 +109,24 @@ public partial class OrderBridge : RefCounted
     /// <summary>[pirates, soldiers] at sea and in the posts.</summary>
     public long[] Hands() => new[] { _o.Crews.Where(c => !c.Gone).Sum(c => (long)c.Members), _o.Units.Sum(u => (long)u.Crew) };
 
+    /// <summary>A crew sails for an island of its own accord (bounty hunters): false = it has no ship or is on its way already.</summary>
+    public bool SendCrew(int id, int to, double minutes)
+    {
+        var c = _o.CrewById(id);
+        if (c == null || c.Gone || c.To >= 0 || to < 0) return false;
+        _drawLast = _drawHalf = null;
+        return _o.Send(c, to, minutes);
+    }
+
+    /// <summary>Does this crew lie at that island now? (A voyage that is over by the clock ends here, not at midnight.)</summary>
+    public bool CrewAt(int id, int island, double minutes)
+    {
+        var c = _o.CrewById(id);
+        if (c == null || c.Gone) return false;
+        if (c.To >= 0 && minutes >= c.Arrive) { c.Location = c.To; c.To = -1; c.Visited[c.Location] = minutes; _drawLast = _drawHalf = null; }
+        return c.To < 0 && c.Location == island;
+    }
+
     public bool DayDone => _day == null || _day.IsCompleted;
 
     /// <summary>What the day brought: written back into the regions and the cargoes at sea; returns the news.</summary>
@@ -188,13 +206,23 @@ public partial class OrderBridge : RefCounted
 
     public double Need(string ship, string good) => _o.Need(ship, good);
     public double Treasury => _o.Treasury;
-    /// <summary>The Marines pay for a ship out of their chest (for an officer of theirs: you). false = the chest can't bear it.</summary>
-    public bool NavyPays(string ship)
+    /// <summary>A ship for an officer of the Marines (you): {how: "hull" = one of theirs, "laid" = being built, "" = not now; island, cost: the yard's
+    /// island that earns it, for the caller to pay in}.</summary>
+    public Dictionary OfficerShip(string ship, int near)
     {
-        double cost = _o.C.Ships[ship].Price * _o.H.PriceShare;
-        if (_o.Treasury < cost * 2.0) return false;
-        _o.Treasury -= cost;
-        return true;
+        _drawLast = _drawHalf = null;
+        var (how, island, cost) = _o.OfficerShip(ship, near);
+        return new Dictionary { { "how", how }, { "island", island }, { "cost", cost } };
+    }
+    public string OfficerShipReady() => _o.OfficerShipReady();
+    /// <summary>Balls out of a ship's locker (a crew's or a unit's): how many she still had of them.</summary>
+    public int TakeShot(bool marine, int id, int balls) => _o.TakeShot(marine, id, balls);
+    public int ShotLeft(bool marine, int id) => (int)System.Math.Floor(System.Math.Max(marine ? _o.UnitById(id)?.Shot ?? 0.0 : _o.CrewById(id)?.Shot ?? 0.0, 0.0) * _o.H.BallsPerIron + 1e-6);
+    public Dictionary AllGoods()
+    {
+        var d = new Dictionary();
+        foreach (var (g, n) in _o.AllGoods()) d[g] = n;
+        return d;
     }
     public long Souls => _o.Souls;
     // ADR-020 (nothing from nothing): the Marines' chest pays what it can and takes what it is owed; coins on the sea floor
@@ -212,8 +240,15 @@ public partial class OrderBridge : RefCounted
         c.Coins -= got;
         return got;
     }
-    /// <summary>Goods over the side near an island: some drift ashore, the rest is on the sea floor.</summary>
-    public void Overboard(int island, string good, double units) { if (_o.Regions != null && island >= 0 && island < _o.Regions.Count) _o.Drown(-1, good, units); }
+    /// <summary>Goods over the side: on the sea floor (the sea gives a little of it back every day).</summary>
+    public void Overboard(int island, string good, double units) => _o.Drown(-1, good, units);
+    /// <summary>What lies on the bottom of the sea, by good (tests: a sum over the whole world).</summary>
+    public Dictionary SeaFloor()
+    {
+        var d = new Dictionary();
+        foreach (var (good, units) in _o.Drowned) d[good] = units;
+        return d;
+    }
     public void BoatGained(int island, bool fisher) => _o.BoatGained(island, fisher);
 
     /// <summary>Your ship goes on this island's slip next (paid already).</summary>
@@ -243,14 +278,16 @@ public partial class OrderBridge : RefCounted
     public void BoatLost(int island, bool fisher) => _o.BoatLost(island, fisher);
 
     /// <summary>A house shot to a ruin: returns how many died in it. The bodies are off the region's head count at once.</summary>
-    public int HouseRuined(int island, Dictionary region)
+    /// `already`: how many of them were seen to die (their deaths are booked one by one).
+    public int HouseRuined(int island, Dictionary region, int already)
     {
         if (island < 0 || island >= _o.Havens.Count)
             return 0;
         _o.Regions ??= _o.Islands.Select(i => new Sim.Region { Id = i.Id, Population = i.Population }).ToList();
         _o.Regions[island] = LedgerBridge.ToRegion(region);
-        int dead = _o.HouseRuined(island);
+        int dead = _o.HouseRuined(island, already);
         region["population"] = _o.Regions[island].Population; region["wealth"] = _o.Regions[island].Wealth; region["estate"] = _o.Regions[island].Estate; region["mood"] = _o.Regions[island].Mood; region["homes"] = _o.Regions[island].Homes;
+        if (region.TryGetValue("market", out var m) && _o.Regions[island].Market != null) m.AsGodotDictionary()["timber"] = _o.Regions[island].Market.GetValueOrDefault("timber");  // (what could be pulled out of it)
         return dead;
     }
 
@@ -260,6 +297,7 @@ public partial class OrderBridge : RefCounted
         if (island < 0 || island >= _o.Havens.Count || _o.Havens[island].Stocks.Count == 0)
             return "";
         var b = _o.Havens[island].Stocks[0];
+        _o.Matchwood(island, b);
         if (b.For == "player")
             b.Done = 0;
         else
@@ -277,9 +315,22 @@ public partial class OrderBridge : RefCounted
         return n;
     }
 
+    /// <summary>Houses raiders shot down here since last asked.</summary>
+    public int TakeShelled(int island)
+    {
+        if (island < 0 || island >= _o.Havens.Count)
+            return 0;
+        int n = _o.Havens[island].Shelled;
+        _o.Havens[island].Shelled = 0;
+        return n;
+    }
+
+    /// <summary>What is left of a crew's or a unit's ship (0..1), as you saw her last.</summary>
+    public void ShipHurt(bool marine, int id, double share) { _drawLast = _drawHalf = null; _o.ShipHurt(marine, id, share); }
+
     /// <summary>A crew's ship went down but they live (another ship sank her): they are stranded ashore.</summary>
     public void Shipwreck(int crew, double minutes) { _drawLast = _drawHalf = null; _o.Shipwreck(crew, minutes); }
-    public void UnitShipLost(int unit) { _drawLast = _drawHalf = null; _o.UnitShipLost(unit); }
+    public void UnitShipLost(int unit, bool shotToo) { _drawLast = _drawHalf = null; _o.UnitShipLost(unit, shotToo); }
 
     /// <summary>A real crew near you took a cargo before your eyes: it is in their hold.</summary>
     public void CargoTaken(int crew, string good, double amount)
@@ -287,7 +338,9 @@ public partial class OrderBridge : RefCounted
         var c = _o.CrewById(crew);
         if (c == null)
             return;
-        c.Hold[good] = System.Math.Min(c.Hold.GetValueOrDefault(good) + amount, _o.HoldRoom(c.Ship));
+        double took = System.Math.Clamp(_o.HoldRoom(c.Ship) - c.Hold.Values.Sum(), 0.0, amount);
+        c.Hold[good] = c.Hold.GetValueOrDefault(good) + took;
+        _o.Drown(-1, good, amount - took);  // (what they have no room for goes over the side)
         c.Doing = "robbing";
         c.Captain.Honour *= 1.04;
     }
@@ -302,6 +355,18 @@ public partial class OrderBridge : RefCounted
         _drawLast = _drawHalf = null;
     }
 
+    /// <summary>What is in a crew's hold: {good: units}, and no longer theirs.</summary>
+    public Dictionary TakeHold(int crew)
+    {
+        var c = _o.CrewById(crew);
+        var hold = new Dictionary();
+        if (c == null) return hold;
+        foreach (var (good, units) in c.Hold) hold[good] = units;
+        c.Hold.Clear();
+        _drawLast = _drawHalf = null;
+        return hold;
+    }
+
     public Dictionary TakePurse(int crew)
     {
         var c = _o.CrewById(crew);
@@ -310,8 +375,12 @@ public partial class OrderBridge : RefCounted
             return out_;
         var hold = new Dictionary();
         foreach (var (good, units) in c.Hold)
+        {
             hold[good] = (int)units;
+            _o.Drown(-1, good, units - (int)units);  // (sweepings)
+        }
         out_["coins"] = (long)System.Math.Max(c.Coins, 0.0);
+        _o.Sunk = System.Math.Max(_o.Sunk, 0.0) + System.Math.Max(c.Coins, 0.0) - (long)System.Math.Max(c.Coins, 0.0);
         out_["hold"] = hold;
         c.Coins = 0;
         c.Hold.Clear();
@@ -529,6 +598,62 @@ public partial class OrderBridge : RefCounted
             c.Members--;
     }
 
+    /// <summary>One of them in the Marines' hands: out of the crew, alive. true = there was one (the caller puts them on that island).</summary>
+    public bool PirateTaken(int id)
+    {
+        _drawLast = _drawHalf = null;
+        var c = _o.CrewById(id);
+        if (c == null || c.Members <= 0)
+            return false;
+        c.Members--;
+        return true;
+    }
+
+    /// <summary>Who brought that crew down: the Marine officer who has its captain, "" = nobody did (they broke up, or went to the bottom).</summary>
+    public string TakenBy(int id)
+    {
+        var c = _o.CrewById(id);
+        var u = c == null || c.CapturedBy < 0 ? null : _o.UnitById(c.CapturedBy);
+        return u == null ? "" : $"{_o.C.Posts[u.Post].Label} {u.Officer.Name}";
+    }
+
+    /// <summary>Somebody signs on before your eyes (the caller takes them out of their island's head count): one more with that unit or crew.</summary>
+    public bool Recruit(bool marine, int id)
+    {
+        _drawLast = _drawHalf = null;
+        if (marine)
+        {
+            var u = _o.UnitById(id);
+            if (u == null || u.Officer.Status != "alive") return false;
+            u.Crew++;
+            return true;
+        }
+        var c = _o.CrewById(id);
+        if (c == null || c.Gone) return false;
+        c.Members++;
+        return true;
+    }
+
+    /// <summary>Their captain is dead (law 11: by anybody's hand): one fewer aboard; the mate takes the helm with the next day, or the crew scatters.</summary>
+    public void CaptainKilled(int id, double minutes)
+    {
+        _drawLast = _drawHalf = null;
+        var c = _o.CrewById(id);
+        if (c == null || c.Captain.Status == "dead")
+            return;
+        c.Captain.Status = "dead";
+        c.Members = System.Math.Max(c.Members - 1, 0);
+        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"{c.Captain.Title} of {c.Name} is dead." });
+    }
+
+    public void MateKilled(int id)
+    {
+        PirateKilled(id);
+        var c = _o.CrewById(id);
+        if (c != null)
+            c.Mate = null;
+    }
+
     public int CrewMembers(int id) => _o.CrewById(id)?.Members ?? 0;
 
     public void SoldierKilled(int id)
@@ -575,8 +700,8 @@ public partial class OrderBridge : RefCounted
         string mode = u.To >= 0 ? "voyage" : _o.ModeOf(u, day);
         return new Dictionary
         {
-            { "kind", "marine" }, { "id", u.Id }, { "post", u.Post }, { "label", p.Label }, { "ship", p.Ship }, { "ships", p.Ships }, { "escort", p.Escort ?? "" },
-            { "crew", u.Crew }, { "hulls", u.Hulls }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
+            { "kind", "marine" }, { "id", u.Id }, { "post", u.Post }, { "label", p.Label }, { "ship", p.Ship }, { "ships", System.Math.Clamp(u.Hulls, 1, System.Math.Max(p.Ships, 1)) }, { "escort", p.Escort ?? "" },
+            { "crew", u.Crew }, { "hulls", u.Hulls }, { "hull", 1.0 - u.Hurt }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
             { "islands", new Array(u.Islands.Select(i => (Variant)i)) }, { "base", _o.BaseIsland(u) }, { "fortress", _o.FortressIsland(u) },
             { "to", u.To }, { "depart", u.Depart }, { "arrive", u.Arrive }, { "officer", OfficerDict(u.Officer) }, { "hunt", u.Hunt },
             { "corrupt", _o.IsCorrupt(u.Officer) }, { "player", u.Officer.Id == Sim.Order.PlayerId },
@@ -658,26 +783,71 @@ public partial class OrderBridge : RefCounted
         { "hq", _o.Hq },
     };
 
-    /// <summary>The player beat a crew (its captain down, its fighters beaten): it's broken, and the world hears of it.</summary>
-    public void CrewBeaten(int id, double minutes, string where, bool captured)
+    /// <summary>The player beat a crew: it's broken, and the world hears of it. The dead were counted one by one as they fell; those who
+    /// live are put ashore: returns {island, people} for the caller to put into that island's books (world_gen.crew_beaten).</summary>
+    public Dictionary CrewBeaten(int id, double minutes, string where, bool captured) => Broken(id, minutes, captured, null, where);
+
+    /// <summary>A Marine unit boarded a pirate ship before your eyes and has her: the crew is no more, its captain in irons, the officer's honour.</summary>
+    public Dictionary CrewTaken(int id, int unit, double minutes)
+    {
+        var u = _o.UnitById(unit);
+        var c = _o.CrewById(id);
+        if (u != null && c != null && !c.Gone)
+        {
+            u.Officer.Honour += c.Captain.Honour / 1000000.0 + 1.0;
+            u.Officer.Write(minutes, $"boarded the ship of {c.Name}");
+            c.CapturedBy = u.Id;
+        }
+        return Broken(id, minutes, true, u == null ? "The Marines" : u.Officer.Name, "");
+    }
+
+    /// <summary>Pirates boarded a Marine ship and took her: one hull fewer for the unit, the pay chest (what the Marines' money can give) for them.</summary>
+    public void UnitTaken(int unit, int crew, double minutes)
+    {
+        _drawLast = _drawHalf = null;
+        var u = _o.UnitById(unit);
+        var c = _o.CrewById(crew);
+        if (u == null) return;
+        u.Officer.Honour *= 0.8;  // (the hull leaves their books with UnitShipLost: naval.gd abandon)
+        if (c == null) return;
+        u.Officer.Write(minutes, $"lost a ship to {c.Name}");
+        c.Coins = System.Math.Max(c.Coins, 0.0) + _o.Spend(60.0 * u.Crew);
+        c.Captain.Honour *= 1.04;
+        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"{c.Name} took a Marine ship." });
+    }
+
+    Dictionary Broken(int id, double minutes, bool captured, string by, string where)
     {
         _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var c = _o.CrewById(id);
         if (c == null || c.Gone)
-            return;
+            return new Dictionary { { "island", -1 }, { "people", 0 } };
         c.Gone = c.Settled = true;  // (their ship is your prize or on the bottom, their purse was yours to take)
-        c.Captain.Status = captured ? "captured" : "beaten";
-        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"The newcomer beat {c.Captain.Title} of {c.Name}{where}." });
+        if (c.Captain.Status == "alive")
+            c.Captain.Status = captured ? "captured" : "beaten";
+        int alive = System.Math.Max(c.Members, 0);
+        c.Members = 0;
+        if (c.Coins > 0) { _o.Sunk = System.Math.Max(_o.Sunk, 0.0) + c.Coins; c.Coins = 0; }  // (what you didn't take went down with her)
+        foreach (var (good, units) in c.Hold)
+            _o.Drown(-1, good, units);
+        _o.Drown(-1, "iron", c.Shot);
+        c.Shot = 0;
+        c.Hold.Clear();
+        foreach (var h in _o.Havens)
+            h.Stocks.RemoveAll(b => b.For == "crew:" + c.Id);
+        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = by == null ? $"The newcomer beat {c.Captain.Title} of {c.Name}{where}." : $"{by} boarded the ship of {c.Name} and took {c.Captain.Title}." });
+        return new Dictionary { { "island", c.Location }, { "people", alive } };
     }
 
-    /// <summary>The player beat a Marine unit's crew: its officer loses honour, the unit limps home with fewer soldiers.</summary>
+    /// <summary>The player beat a Marine unit's crew: its officer loses honour. Its dead were counted as they fell; the rest limp home.</summary>
     public void UnitBeaten(int id, double minutes)
     {
         _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var u = _o.UnitById(id);
         if (u == null)
             return;
-        u.Crew = System.Math.Max(1, u.Crew / 2);
+        if (u.Officer.Status != "alive")
+            return;
         u.Officer.Honour *= 0.8;
         u.Officer.Write(minutes, "was beaten by the newcomer");
     }

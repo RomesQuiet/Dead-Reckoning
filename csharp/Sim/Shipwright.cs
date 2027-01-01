@@ -599,6 +599,12 @@ namespace Sim
             var tops = new List<Vector3>(); var hounds = new List<Vector3>();
             foreach (var (u, tallShare, rig) in s.Masts)
             {
+                if (rig == "stub")
+                {   // shot through: what is left of it, splintered at the top
+                    float zz = (u - 0.5f) * L; var high = new Vector3(0, s.Deck + L * tallShare * 0.16f, zz); Tube(w, new[] { new Vector3(0, s.Deck - 0.35f, zz), high }, f => thick * (1.08f - 0.1f * f), wood, sides);
+                    for (int i = 0; i < 7; i++) { float a = PI * 2f * i / 7f; var r0 = high + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * thick * 0.6f; Spar(w, r0, r0 + new Vector3(MathF.Cos(a) * thick * 0.3f, thick * (1.2f + 1.9f * ((i * 5) % 7) / 7f), MathF.Sin(a) * thick * 0.3f), thick * 0.30f, 0.01f, wood, 4); }
+                    tops.Add(high); hounds.Add(high); continue;
+                }
                 float z = (u - 0.5f) * L, tall = L * tallShare; var foot = new Vector3(0, s.Deck - 0.35f, z); bool square = rig is "square" or "brig" or "mizzen"; float cut = square ? 0.50f : 0.74f, rake = 0.018f * tall * (u > 0.5f ? 1f : 0.4f);
                 Vector3 M(float f, float fwd = 0f) => new Vector3(0, s.Deck + tall * f, z + rake * f + fwd); var top = M(1f); tops.Add(top);
                 Tube(w, new[] { foot, M(cut * 0.4f), M(cut) }, f => thick * (1.08f - 0.22f * f), wood, sides); float dbl = 0.10f, off = -thick * 1.75f;  // the topmast stands before the lower mast's head, doubled
@@ -623,12 +629,14 @@ namespace Sim
             // stays, from each mast forward
             for (int m = 0; m < tops.Count; m++)
             {
+                if (s.Masts[m].rig == "stub") continue;
                 var to = m == 0 ? (s.Sprit > 0f ? sprit : new Vector3(0, DeckAt(s, 0.02f) + s.Rail, -L * 0.48f)) : hounds[m - 1]; Rope(w, tops[m] - new Vector3(0, L * 0.02f, thick * 1.7f), to, rope * 1.2f, 0, TAR);
                 var to2 = m == 0 ? (s.Sprit > 0f ? Vector3.Lerp(bow, sprit, 0.58f) : to) : new Vector3(0, s.Deck + 0.4f, (s.Masts[m - 1].u - 0.5f) * L + 0.8f); Rope(w, hounds[m] + new Vector3(0, L * 0.02f, 0), to2, rope * 1.7f, 0, TAR);
             }
             for (int m = 0; m < s.Masts.Count; m++)
             {
                 var (u, tallShare, rig) = s.Masts[m]; float z = (u - 0.5f) * L, tall = L * tallShare, span = half * 1.62f, off = -thick * 3.0f; var at = new Vector3(0, s.Deck, z);
+                if (rig == "stub") continue;
                 if (rig is "square" or "brig" or "mizzen")
                 {
                     var lv = L >= 28f ? new List<float[]> { new[] { 0.17f, 0.45f, 1f }, new[] { 0.47f, 0.72f, 0.80f }, new[] { 0.74f, 0.90f, 0.58f } } : new List<float[]> { new[] { 0.21f, 0.55f, 1f }, new[] { 0.58f, 0.86f, 0.72f } }; if (rig == "mizzen") lv.RemoveAt(0); if (s.Sails >= 2) lv.Add(new[] { 0.915f, 0.985f, 0.38f });  // (better sails: royals)
@@ -647,7 +655,7 @@ namespace Sim
                     if (rig == "sloop") { var canvas = new ShipPart { At = at, Swing = 0.45f }; var spars = new ShipPart(); SquareSail(canvas, spars, tall, 0.64f, 0.88f, span * 0.86f, off, thick, rope, s.Fine, true); if (s.Sails >= 2) SquareSail(canvas, spars, tall, 0.895f, 0.98f, span * 0.52f, off, thick, rope, s.Fine, false); ship.Sails.Add((canvas, spars)); }
                 }
             }
-            if (s.Sprit > 0f)
+            if (s.Sprit > 0f && s.Masts[0].rig != "stub")
             {
                 var canvas = new ShipPart(); var spars = new ShipPart(); int count = (L >= 17f ? 2 : 1) + (s.Sails >= 1 ? 1 : 0); float z = (s.Masts[0].u - 0.5f) * L; var a = tops[0] - new Vector3(0, L * 0.02f, thick * 1.7f);
                 for (int j = 0; j < count; j++)

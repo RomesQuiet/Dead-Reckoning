@@ -5,6 +5,7 @@ extends RefCounted
 ## · "cone" [radius, height]. solid: [collider radius, height] or [] (you walk through it).
 
 const Assets := preload("res://src/view/assets.gd")
+const Flora := preload("res://src/sim/flora.gd")
 const KINDS := {
 	"round": {"range": 150.0, "solid": [0.35, 2.5], "parts": [["cyl", [0.25, 0.35, 2.5], 1.25, "#6b4423"], ["ball", [1.6, 2.8], 3.4, "#2f7d32"]]},
 	"autumn": {"range": 150.0, "solid": [0.35, 2.5], "parts": [["cyl", [0.25, 0.35, 2.5], 1.25, "#6b4423"], ["ball", [1.7, 2.6], 3.3, "#c8642a"]]},
@@ -156,6 +157,7 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 		mm.mesh = mesh
 		mm.instance_count = list.size()
 		var xfs: Array[Transform3D] = []
+		var hard: Array = []
 		for n in list.size():
 			var s: Dictionary = list[n]
 			var up: Vector3 = s.up
@@ -170,6 +172,9 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 				col.shape = RockMaker.shape(kind, v)
 				col.transform = Transform3D(basis, at)
 				body.add_child(col)
+				var g := {"stone": true, "key": Flora.key(s.x, s.z, true), "kind": kind, "v": v, "x": s.x, "y": s.y, "z": s.z, "yaw": s.yaw, "scale": s.scale, "r": s.scale, "mm": [mm], "n": n, "node": col}
+				col.set_meta("grown", g)  # (what a blow has met: src/view/force.gd)
+				hard.append(g)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Stones_" + key
 		mmi.multimesh = mm
@@ -184,6 +189,8 @@ static func add_stones(body: StaticBody3D, stones: Array, origin: Vector2, rock_
 			fm.use_custom_data = true
 			fm.mesh = RockMaker.mesh(kind, v, 1)
 			fm.instance_count = list.size()
+			for g: Dictionary in hard:
+				g.mm.append(fm)
 			for n in list.size():
 				fm.set_instance_transform(n, xfs[n])
 				fm.set_instance_custom_data(n, Color(rock_color.r, rock_color.g, rock_color.b, float(list[n].layer) / 16.0))
@@ -219,6 +226,7 @@ static func _add_made(body: StaticBody3D, kind: String, list: Array, origin: Vec
 		mm.use_custom_data = true
 		mm.mesh = TreeMaker.mesh(kind, v)
 		mm.instance_count = vl.size()
+		var hard: Array = []
 		for n in vl.size():
 			var p: Dictionary = vl[n]
 			var basis := Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.scale)
@@ -233,6 +241,9 @@ static func _add_made(body: StaticBody3D, kind: String, list: Array, origin: Vec
 				col.shape = shape
 				col.position = Vector3(p.x - origin.x, p.y + shape.height / 2.0 - 0.2, p.z - origin.y)
 				body.add_child(col)
+				var g := {"stone": false, "key": Flora.key(p.x, p.z), "kind": kind, "v": v, "x": p.x, "y": p.y, "z": p.z, "yaw": p.yaw, "scale": p.scale, "r": shape.radius, "mm": [mm], "n": n, "node": col}
+				col.set_meta("grown", g)
+				hard.append(g)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Flora_%s_%d" % [kind, v]
 		mmi.multimesh = mm
@@ -248,6 +259,8 @@ static func _add_made(body: StaticBody3D, kind: String, list: Array, origin: Vec
 			fm.use_custom_data = true
 			fm.mesh = TreeMaker.mesh(kind, v, 1)
 			fm.instance_count = vl.size()
+			for g: Dictionary in hard:
+				g.mm.append(fm)
 			for n in vl.size():  # (the same as above: MultiMeshes can't be read back in headless runs)
 				var p: Dictionary = vl[n]
 				fm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.scale), Vector3(p.x - origin.x, p.y - 0.15, p.z - origin.y)))

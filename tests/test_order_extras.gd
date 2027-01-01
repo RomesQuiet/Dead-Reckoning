@@ -56,7 +56,7 @@ func run() -> void:
 	var unit: Dictionary = o.UnitInfo(o.PlayerUnit) if o.PlayerUnit >= 0 else {}
 	check(not unit.is_empty() and unit.player and unit.officer.name == "Marta", "as a Captain you command a unit")
 	pause.open()
-	pause._page("character")
+	pause._page("you")
 	await wait(2)
 	var escort: Node = pause._root.find_child("OrderEscort", true, false)
 	check(escort != null, "the Character page gives the orders")

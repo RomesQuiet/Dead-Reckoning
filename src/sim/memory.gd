@@ -4,6 +4,8 @@ extends RefCounted
 ## `half_life_days` in-game days. They still know it happened (has() never fades), they just care less.
 ## The owner sets `now` (game minutes, World clock) before asking; now < 0 = no fading (pure tests).
 
+const Fading := preload("res://src/sim/fading.gd")
+
 var entries: Array[Dictionary] = []
 var now: float = -1.0
 var half_life_days: float = 3.0
@@ -49,9 +51,6 @@ func tidy() -> int:
 		return 0
 	var before := entries.size()
 	entries.assign(entries.filter(func(e: Dictionary) -> bool:
-		if float(e.weight) == 0.0 or e.event == "family" or not e.has("minutes"):
-			return true
-		var days := (now - float(e.minutes)) / 1440.0
-		var w := absf(float(e.weight))
-		return days < (20.0 + w * 1.5 if e.about == "player" else 8.0 + w * 0.6)))
+		return float(e.weight) == 0.0 or e.event in Fading.FACTS or not e.has("minutes") \
+			or (now - float(e.minutes)) / 1440.0 < Fading.days(float(e.weight), e.about == "player")))
 	return before - entries.size()

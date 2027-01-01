@@ -18,15 +18,13 @@ static func backdrop(parent: Node) -> void:
 	parent.add_child(r)
 
 
-## A gilded page in the middle of the screen, its title under the cartouche; returns its column.
+## A page in the middle of the screen under its title; returns its column.
 static func panel(parent: Node, title: String) -> VBoxContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(center)
 	var box := PanelContainer.new()
-	var look := Ui.page(Vector2(84, 62))
-	look.crest = 96.0
-	box.add_theme_stylebox_override("panel", look)
+	box.add_theme_stylebox_override("panel", Ui.page(Vector2(64, 40)))
 	center.add_child(box)
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(440, 0)
@@ -36,7 +34,7 @@ static func panel(parent: Node, title: String) -> VBoxContainer:
 	return v
 
 
-## A title in wide capitals with a carved flourish under it.
+## A title in wide capitals with the one small divider under it.
 static func heading(parent: Node, text: String) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -48,14 +46,52 @@ static func heading(parent: Node, text: String) -> Label:
 	return label
 
 
-static func flourish(parent: Node, width := 460.0) -> void:
+## The divider: small and pale, a hairline with a leaf in its middle.
+static func flourish(parent: Node, width := 300.0) -> void:
 	var t := TextureRect.new()
 	t.texture = Ui.Gilt.tex("divider")
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.custom_minimum_size = Vector2(0, width / 11.0)
+	t.modulate = Color(1, 1, 1, 0.6)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(t)
+
+
+## Parts of a page come in one after another, each a moment later than the last (menus run while the world stands still).
+static func arrive(parts: Array, step := 0.035) -> void:
+	for i in parts.size():
+		var c: CanvasItem = parts[i]
+		c.modulate.a = 0.0
+		var t := c.create_tween()
+		t.tween_interval(minf(step * i, 0.4))
+		t.tween_property(c, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+
+
+## How full something is: a word, a thin bar, a number. `was` marks where it stood (a comparison).
+static func meter(parent: Node, text: String, share: float, value: String, was := -1.0) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var l := _tag(text)
+	l.custom_minimum_size = Vector2(130, 0)
+	row.add_child(l)
+	var b := Control.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(80, 0)
+	b.draw.connect(func() -> void:
+		var y := b.size.y / 2.0
+		b.draw_rect(Rect2(0, y - 2, b.size.x, 4), Color(Ui.TEXT, 0.12))
+		b.draw_rect(Rect2(0, y - 2, b.size.x * clampf(share, 0.0, 1.0), 4), Ui.BRASS_LIGHT)
+		if was >= 0.0:
+			b.draw_rect(Rect2(b.size.x * clampf(was, 0.0, 1.0) - 1.0, y - 7, 2, 14), Ui.TEXT))
+	row.add_child(b)
+	var n := Label.new()
+	n.text = value
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	n.custom_minimum_size = Vector2(76, 0)
+	row.add_child(n)
+	return row
 
 
 ## A plain ebony part of a page; returns its column.
@@ -86,7 +122,7 @@ static func columns(parent: Node, n: int, gap := 14) -> GridContainer:
 	return g
 
 
-## The grand button with carved ends.
+## A main button.
 static func plate(parent: Node, text: String, pressed: Callable, width := 340.0) -> Button:
 	var b := button(parent, text, pressed)
 	b.theme_type_variation = "Plate"
@@ -113,22 +149,20 @@ static func button(parent: Node, text: String, pressed: Callable) -> Button:
 
 
 ## The Settings screen's categories (one list for the title screen and the game menu).
-const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]
+const GROUPS := [["interface", "Interface"], ["graphics", "Graphics"], ["audio", "Audio"], ["controls", "Controls"], ["game", "Game"]]  ## (inside a world, "world" comes first: pause_menu.gd)
 
 
-## A gilded page filling `parent` (less `side_margin` left/right, 60 top/bottom); returns its column.
+## A page filling `parent` (less `side_margin` left/right, 60 top/bottom); returns its column.
 static func sheet(parent: Control, side_margin: int) -> VBoxContainer:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side: String in ["left", "right"]:
 		margin.add_theme_constant_override("margin_" + side, side_margin)
 	for side: String in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 78 if side == "top" else 44)
+		margin.add_theme_constant_override("margin_" + side, 44)
 	parent.add_child(margin)
 	var page := PanelContainer.new()
-	var look := Ui.page(Vector2(66, 52))
-	look.crest = 88.0
-	page.add_theme_stylebox_override("panel", look)
+	page.add_theme_stylebox_override("panel", Ui.page(Vector2(54, 34)))
 	margin.add_child(page)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
@@ -246,8 +280,8 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 static func _ruled(parent: Node) -> HBoxContainer:
 	var box := PanelContainer.new()
 	var line := StyleBoxFlat.new()
-	line.bg_color = Color(0, 0, 0, 0.16)
-	line.border_color = Color(Ui.BRASS, 0.35)
+	line.bg_color = Color(Ui.TEXT, 0.025)
+	line.border_color = Color(Ui.BRASS_LIGHT, 0.12)
 	line.border_width_bottom = 1
 	line.set_content_margin_all(7)
 	line.content_margin_left = 16
