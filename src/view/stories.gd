@@ -352,15 +352,27 @@ func _wild(s: Dictionary) -> Dictionary:
 	if giver and land:
 		var list: Array = land.features(giver).filter(func(g: Dictionary) -> bool:
 			var d := c.distance_to(Vector2(g.pos.x, g.pos.z))
-			return d > float(town.radius) * 0.8 and d < float(town.radius) + 420.0 and _gen().terrain.terrain.height(g.pos.x, g.pos.z) > 0.6)
+			return d > float(town.radius) * 0.8 and d < float(town.radius) + 420.0 and _gen().terrain.terrain.height(g.pos.x, g.pos.z) > 0.6 and _level(Vector2(g.pos.x, g.pos.z)))
 		if not list.is_empty():
 			var g: Dictionary = list[posmod(hash([int(s.seed), int(s.n), "wild"]), list.size())]
 			return {"x": g.pos.x, "z": g.pos.z, "name": land._the(str(g.name))}
 	for k in 12:  # (nothing with a name: the last houses)
 		var at := c + Vector2.from_angle(float(posmod(hash([int(s.seed), int(s.n), k]), 628)) / 100.0) * (float(town.radius) + 40.0)
-		if _gen().terrain.terrain.height(at.x, at.y) > 0.8:
+		if _gen().terrain.terrain.height(at.x, at.y) > 0.8 and _level(at):
 			return {"x": at.x, "z": at.y, "name": "the open ground %s of the last houses" % WorldGen.compass(at - c)}
 	return {"x": c.x + 5.0, "z": c.y + 5.0, "name": "the back of the square"}
+
+
+## Ground people can stand on, be held on and walk home from (a captive sat on a mountainside nobody could come down from).
+func _level(at: Vector2) -> bool:
+	var ground: RefCounted = _gen().terrain.terrain
+	var here: float = ground.height(at.x, at.y)
+	for k in 16:
+		var far := 4.0 if k < 8 else 8.0
+		var p := at + Vector2.from_angle(k * TAU / 8.0) * far
+		if absf(ground.height(p.x, p.y) - here) > far * 0.6:
+			return false
+	return true
 
 
 ## Off the shore, where the sea is a dive deep.

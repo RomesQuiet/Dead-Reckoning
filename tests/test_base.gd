@@ -46,6 +46,17 @@ func wait(physics_frames: int) -> void:
 		await physics_frame
 
 
+## Until the place where you stand is built and its people are up. Houses go up by time, not by frames (world_gen.gd PROPS_MS): on a busy
+## PC a fixed number of frames finds a sleeping town. (In the game a loading screen covers it.)
+func settled(most := 1800) -> void:
+	var gen: Node = main.get_node("Generated")
+	for i in most:
+		await physics_frame
+		if i > 30 and gen._waking.is_empty() and gen.ground_ready(player.global_position.x, player.global_position.z) \
+				and gen._people.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_physics_processing()):
+			break
+
+
 func check(ok: bool, message: String) -> void:
 	print(("PASS  " if ok else "FAIL  ") + message)
 	if not ok:

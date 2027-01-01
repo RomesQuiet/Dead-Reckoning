@@ -275,9 +275,10 @@ func run() -> void:
 			if steps == 2 and made == 1:  # it reads as a story: journal, HUD; a ship you hail knows of it only if it is theirs
 				var pause: Node = root.get_node("Pause")
 				pause.open()
-				pause._page("journal")
+				load("res://src/view/menu/pages/quests.gd").picked = "story:" + str(s.key)  # (the page tells the one you pick)
+				pause._page("quests")
 				var words: String = "\n".join(pause._root.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
-				check(words.contains(str(s.log[0]).left(40)) and words.contains(tr("Who it could be:")), "the journal tells it, with everybody it could be")
+				check(words.contains(str(s.log[0]).left(40)) and words.contains(tr("Who it could be")) and S.suspects(s).all(func(w: Array) -> bool: return words.contains(str(w[0]))), "the journal tells it, with everybody it could be")
 				if loud:
 					print(words)
 				pause.close()

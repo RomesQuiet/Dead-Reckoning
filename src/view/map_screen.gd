@@ -337,7 +337,11 @@ func _spot_at(at: Vector2) -> Dictionary:
 	var best_d := INF
 	for s: Dictionary in _spots:
 		var d: float = s.at.distance_to(at)
-		if d <= s.r and d < best_d:
+		if d > s.r:
+			continue
+		if str(s.known.get("id", "")) != "":  # (a place you can go to lies over the mere name of a town at the same spot)
+			d -= 8.0
+		if d < best_d:
 			best = s
 			best_d = d
 	return best

@@ -51,6 +51,7 @@ func run() -> void:
 	var boat: Node3D = main.get_node("Boat")
 	var world: Node = root.get_node("World")
 	await wait(30)
+	await settled()
 	var m: Node3D = gen.get_node("StartMentor")
 	var brute: Node3D = gen.get_node("StartBrute")
 
@@ -88,7 +89,7 @@ func run() -> void:
 		seen.append(await _sail(boat, guide, leg[0], leg[1]))
 	Input.action_release("move_forward")
 	check(seen == ["beam", "trim", "beat", "home"], "set off, wind from the side, sail, beside the red, home (%s)" % ", ".join(seen))
-	var dock: Node3D = boat._nearest_dock()
+	var dock: Node3D = get_nodes_in_group("dock").filter(func(d: Node3D) -> bool: return d.name == "StartDock")[0]  # (home: out here another island's dock may be nearer)
 	var end: Vector3 = dock.get_meta("to")
 	boat.global_position = Vector3(end.x + 4.0, boat.global_position.y, end.z)
 	boat._speed = 0.0
@@ -127,6 +128,7 @@ func run() -> void:
 	box.close()
 	var parcel: Dictionary = QuestWorld.board_jobs(errands, here).filter(func(j: Dictionary) -> bool: return j.kind == "parcel")[0]
 	QuestWorld.take_job(errands, parcel)
+	errands.log.tick()  # (once a second in the game: whom you look for from now on)
 	check(QuestWorld.markers(player).any(func(k: Dictionary) -> bool: return k.name == parcel.target_name), "where to take it is marked")
 	var whom: Node3D = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.id == parcel.target)[0]
 	var c1: int = player.coins

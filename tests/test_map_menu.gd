@@ -3,11 +3,26 @@ extends "res://tests/test_base.gd"
 ## right button held 1.5 s on one takes you there.
 
 
+func _init() -> void:
+	scene_path = "res://src/view/main.tscn"
+
+
 func run() -> void:
 	var pause: Node = root.get_node("Pause")
 	var errands: Node = root.get_node("Errands")
 	var map: Control = get_first_node_in_group("map_screen")
 	await wait(80)
+	await settled()
+	# you know a dock once you have stood on it (law 4)
+	check(not errands.known.all().any(func(k: Dictionary) -> bool: return k.kind == "dock"), "a dock you were never on is no place you know")
+	var dock: Node3D = get_nodes_in_group("dock").filter(func(d: Node3D) -> bool: return d.name == "StartDock")[0]
+	var was := player.global_position
+	player.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.5) + Vector3(0, 0.3, 0)
+	player.velocity = Vector3.ZERO
+	await wait(70)
+	check(errands.known.all().any(func(k: Dictionary) -> bool: return k.kind == "dock"), "you stood on it: now you know it")
+	player.global_position = was + Vector3(0, 0.3, 0)
+	await wait(60)
 	pause.open("map")
 	await wait(3)
 	check(map.visible and map.get("panel") == null and map.get_node("Chart").size.x == map.size.x, "the chart has the whole width: no side page")
