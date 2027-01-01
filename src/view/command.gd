@@ -256,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	var me := _me()
 	if me._boat != null:
 		return
-	var all: Array = Errands.crew_mates().filter(func(n: Node3D) -> bool: return not n.aboard and not n.out_of_it() and n.is_physics_processing() and not Errands.gangway.is_coming(n) and not Errands.quay.carries(n))
+	var all: Array = Errands.crew_mates().filter(func(n: Node3D) -> bool: return not n.aboard and not n.out_of_it() and n.is_physics_processing() and not Errands.quay.carries(n))
 	for k in all.size():
 		_obey(all[k], k, all)
 	_signal = false

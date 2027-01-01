@@ -98,7 +98,8 @@ func run() -> void:
 	boat._rope_to(dock)
 
 	# 3. she waits for your people
-	hand.global_position = from - along * 12.0 + Vector3.UP * 0.4
+	hand.global_position = from + along * 9.0 + Vector3.UP * 0.2
+	hand.velocity = Vector3.ZERO
 	hand.following = true
 	player.global_position = boat.foot(0.0, dock) + Vector3.UP * 0.2
 	await wait(20)
@@ -145,8 +146,9 @@ func run() -> void:
 	await wait(20)
 	var alive: Array = crew.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.is_queued_for_deletion() and not n.dead)
 	check(naval.fight.is_empty() and alive.size() == crew.size() - 1 and alive.all(func(n: Node3D) -> bool: return n.visible and n.is_physics_processing()), "the ship is gone: her %d living are in the water, on their own" % alive.size())
+	Transit.stop(player)
 	player.global_position = boat.global_position + Vector3(900, 0, 0)
 	await until(600, func() -> bool: return alive.all(func(n: Variant) -> bool: return not is_instance_valid(n)))
-	print("   ", alive.map(func(n: Variant) -> Variant: return [n.dead, n.global_position, n.get_meta_list(), n.action] if is_instance_valid(n) else null), " crew ", gen.order.CrewMembers(int(e.id)), " of ", members)
+	print("   ", alive.map(func(n: Variant) -> Variant: return [n.dead, n.global_position, n.get_meta_list(), n.action] if is_instance_valid(n) else null), " crew ", gen.order.CrewMembers(int(e.id)), " of ", members, " you ", player.global_position, " boat ", boat.global_position, " ", player._boat, " life ", gen.get_node("ShipLife")._look)
 	check(alive.all(func(n: Variant) -> bool: return not is_instance_valid(n)) and gen.order.CrewMembers(int(e.id)) == members - 1, "out of your sight they are the crew's again")
 	Transit.animate = false
