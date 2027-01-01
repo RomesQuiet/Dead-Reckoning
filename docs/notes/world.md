@@ -100,3 +100,8 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - `Flora.FULLER` 1.5 = more plants (the old ones stay where they were); the start island has its own flora (terrain_view `_biomes`).
 - OPEN: test_start fails at "T talks to the mentor" since before 0.38.
 - The boat work (on foot aboard, planks: `way_aboard.gd`, `gangplank.gd`) is parked, NOT finished and uncommitted, in the worktree of branch `story/generator`: the developer said leave it untouched.
+
+## Scenery (branch graphics/detail, world builder 17, not in a version yet)
+- Developer (2027-01-01): more detail; everything looks planned; variety must come from the seed, not from ready assets.
+- Every town is hilly with a "crown" rise; `TownPlan.ground_y` is the ground's one formula. Spots people go to take their own height (character.gd).
+- Each town's monument = `place_maker.monument()`, assembled from its seed (prop type `landmark`). Roof pitch, turret width and window size differ per house.
