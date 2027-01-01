@@ -25,7 +25,7 @@ func _init(of: Node) -> void:
 
 static func say(what: String, npc: Node, t: Dictionary) -> String:
 	var lines: Array = Data.shared("res://data/thefts.json")[what]
-	return str(lines[posmod(hash([str(npc.id), int(t.get("minutes", 0.0)), what]), lines.size())]).replace("{n}", str(int(t.get("coins", 0)))).replace("{victim}", str(t.get("victim", "somebody"))).replace("{thief}", "that stranger")
+	return str(lines[posmod(hash([str(npc.id), int(t.get("minutes", 0.0)), what]), lines.size())]).replace("{n}", str(int(t.get("coins", 0)))).replace("{victim}", str(t.get("victim", "somebody"))).replace("{thief}", str(t.get("thief_name", "that stranger")))
 
 
 func _now() -> float:
@@ -46,7 +46,8 @@ func saw(house: String, n: Node3D) -> void:
 
 
 ## Something is gone. seen = those who saw it done.
-func note(what: String, at: Vector3, coins: int, owners: Array, seen: Array, house := "") -> Dictionary:
+## thief: somebody else than you (null = you).
+func note(what: String, at: Vector3, coins: int, owners: Array, seen: Array, house := "", thief: Node = null) -> Dictionary:
 	if owners.is_empty() or coins <= 0:
 		return {}
 	var known: Array = seen.map(func(n: Node) -> String: return str(n.id))
@@ -55,6 +56,9 @@ func note(what: String, at: Vector3, coins: int, owners: Array, seen: Array, hou
 			known.append(id)
 	var t := {"what": what, "house": house, "island": land.gen.island_near(at), "x": at.x, "y": at.y, "z": at.z, "coins": coins, "minutes": _now(), "owners": owners.map(func(n: Node) -> String: return str(n.id)),
 		"victim": str(owners[0].real_name), "seen": known, "state": "", "at": _now()}
+	if thief:
+		t.thief = str(thief.id)
+		t.thief_name = str(thief.real_name)
 	all.append(t)
 	all = all.slice(-MOST)
 	return t
@@ -109,9 +113,9 @@ func found(t: Dictionary, who: Node3D) -> void:
 	for id: String in t.owners:
 		var n := _npc(id)
 		if n:
-			n.memory.remember("robbed_me" if knew else "robbed_at_home", "player" if knew else "someone", -30.0 if knew else -20.0)
+			n.memory.remember("robbed_me" if knew else "robbed_at_home", str(t.get("thief", "player")) if knew else "someone", -30.0 if knew else -20.0)
 	if who:
-		who.say_line(say("knew" if knew and _near_me(who) else {"purse": "found_purse", "counter": "found_counter"}.get(t.what, "found"), who, t), 6.0, false)
+		who.say_line(say("knew" if knew and not t.has("thief") and _near_me(who) else {"purse": "found_purse", "counter": "found_counter"}.get(t.what, "found"), who, t), 6.0, false)
 		if who._rig and not who.pastime.seated:
 			who._rig.gesture("nervous")
 		preload("res://src/view/happenings.gd").tell("theft", who.global_position, str(t.victim), false, [who])
@@ -193,6 +197,9 @@ func _ask_round(t: Dictionary, _player: Node3D) -> void:
 ## They know it was you: a price on it, here first (word travels as it does).
 func _named(t: Dictionary) -> void:
 	t.state = "named"
+	if t.has("thief"):  # (not you this time: the Marines take whoever it was, and what they still have on them goes back)
+		_taken_up(t)
+		return
 	var law: String = land.get_node("/root/Errands").law_of(t.island)
 	for id: String in t.owners:
 		var n := _npc(id)
@@ -205,11 +212,28 @@ func _named(t: Dictionary) -> void:
 		_me().change_reputation(law, -clampf(3.0 + float(t.coins) / 250.0, 4.0, 15.0))
 
 
+func _taken_up(t: Dictionary) -> void:
+	var thief := _npc(str(t.thief))
+	for id: String in t.owners:
+		var n := _npc(id)
+		if n and not n.memory.has_about("robbed_me", str(t.thief)):
+			n.memory.remember("robbed_me", str(t.thief), -30.0)
+	if thief == null or thief.out_of_it():
+		return
+	thief.set_meta("outlaw", true)
+	var best: Node3D = null
+	for n: Node3D in land.get_tree().get_nodes_in_group("npc"):
+		if n.role == "soldier" and n.is_physics_processing() and not n.out_of_it() and n.foe == null and not n.has_meta("on_you") and n.global_position.distance_to(thief.global_position) < 120.0 and (best == null or n.global_position.distance_to(thief.global_position) < best.global_position.distance_to(thief.global_position)):
+			best = n
+	if best:
+		best.foe = thief
+
+
 # ---------------------------------------------------------------- owning up
 
 ## The thefts this person lost by.
 func of(npc: Node) -> Array:
-	return all.filter(func(t: Dictionary) -> bool: return str(npc.id) in t.owners)
+	return all.filter(func(t: Dictionary) -> bool: return str(npc.id) in t.owners and not t.has("thief"))
 
 
 ## "I took your savings": to the one it was taken from, or to somebody else. {ok, line} for the talk box.

@@ -179,6 +179,21 @@ static partial class Program
         fisher.Doing = "work";
         fisher.Produces = "fish";
         Living.Step(new List<Person> { fisher }, 900, 5.0, rng, new Dictionary<string, Region> { ["I"] = region }, null);
+        var thief = P("tom", coins: 50);
+        thief.Traits["honesty"] = 0.1; thief.Traits["greed"] = 0.9;
+        var rich = P("lou", coins: 1000);
+        int stolen = 0, caught = 0;
+        for (int day = 0; day < 120; day++)
+        {
+            double had = rich.Coins, sum = rich.Coins + thief.Coins;
+            var met = Living.Meet(thief, rich, day * 1440.0 + 600.0, rng, null);
+            if (met.Any(e => e.Key == "kind" && (string)e.Value == "theft")) { if (rich.Coins < had) stolen++; else caught++; }
+            if (Math.Abs(rich.Coins + thief.Coins - sum) > 0.001) { stolen = -1000; break; }
+        }
+        Check(stolen > 0 && caught > 0 && rich.Memory.HasAbout("robbed_me", "tom"), $"law 6: a thief has a hand in a purse now and then ({stolen} times, felt {caught} times), and not a coin is lost");
+        int honest = 0;
+        for (int day = 0; day < 120; day++) if (Living.Meet(rich, thief, day * 1440.0 + 600.0, rng, null).Any(e => (string)e.Value == "theft")) honest++;
+        Check(honest == 0, "an honest person never does");
         Check(region.Food == 110.0 && fisher.Coins > 100 && Math.Abs(fisher.Coins + region.Purse - 20010.0) < 0.01, "with no trader a fisher sells at the market: the island's stores fill up");
     }
 

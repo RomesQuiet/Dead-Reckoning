@@ -127,6 +127,8 @@ func _physics_process(delta: float) -> void:
 	global_position = hit.position + hit.normal * 0.04
 	if it.has("blast"):  # it bounces, a little less each time
 		velocity = velocity.bounce(hit.normal) * 0.34
+		if not _warned:
+			_warn()
 		Sfx.play(global_position, "step_stone", 2.0, 0.8)
 		if velocity.length() < 0.8:
 			_lies = true
@@ -138,6 +140,15 @@ func _physics_process(delta: float) -> void:
 			landed.call(global_position)
 		_rest_on(hit.collider)
 		_land()
+
+
+## A grenade with its fuse burning at their feet: whoever sees it runs.
+var _warned := false
+func _warn() -> void:
+	_warned = true
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.is_physics_processing() and not n.out_of_it() and n.global_position.distance_to(global_position) < float(it.blast) * 1.3 and not n.has_meta("on_ship"):
+			n.scare(self, 2.2)
 
 
 ## On a ship's deck it goes where she goes (it used to be left behind in the air).
@@ -175,8 +186,7 @@ func _lie_there(at: Vector3) -> void:
 	var down := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 12.0, 1))
 	if not down.is_empty():
 		at = down.position
-	me.drops_made += 1
-	me.dropped.append({"no": me.drops_made, "id": id, "n": 1, "x": at.x, "y": at.y, "z": at.z})
+	Drops.left(me, id, 1, at, "player" if _yours() else "")
 	Drops.tick(me)
 	queue_free()
 

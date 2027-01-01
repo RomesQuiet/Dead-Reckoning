@@ -58,8 +58,14 @@ func _world() -> Node:
 
 
 ## Fires a broadside of `count` balls from `from` at `target` (spread along its length).
-## Returns whether she had shot for it.
+## Returns whether she had shot for it (nobody at the guns is another matter: law 6, a gun needs a hand at it, theirs as well as yours).
 func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3, load_ := "round") -> bool:
+	var life: Node = _gen().get_node_or_null("ShipLife") if _gen() else null
+	if life and not by_player:
+		count = mini(count, life.hands_for_guns(from))
+		if count <= 0:
+			return true
+		life.to_the_guns(from, target.global_position, count)
 	count = _has_shot(from, count)
 	if count <= 0:
 		return false

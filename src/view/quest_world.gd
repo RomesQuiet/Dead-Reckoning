@@ -495,8 +495,34 @@ static func _ship_name(rng: RandomNumberGenerator) -> String:
 	return "%s %s" % [a[rng.randi() % a.size()], b[rng.randi() % b.size()]]
 
 
+## Somebody else has got wind of the spot (law 6: whoever can dig can follow a word about it too): a crew was there before you. Asked
+## for a map you carry, while you are nowhere near it; it happens once or never, by the map itself.
+static func _rivals(errands: Node, p: Node3D, m: Dictionary, now: float) -> void:
+	var c: Dictionary = load("res://src/view/npcs/bag.gd").cfg().rivals
+	if not m.has("since"):
+		m.since = now
+	if m.get("wreck", false) or m.has("gone") or now - float(m.since) < float(c.days) * 1440.0 or posmod(hash([m.key, "rival"]), 100) >= int(c.chance):
+		return
+	var gen: Node = errands._gen()
+	if Vector2(p.global_position.x - m.x, p.global_position.z - m.z).length() < 900.0:
+		return
+	var by := {}
+	for e: Dictionary in gen.order.Moored(float(m.x), float(m.z), 400000.0, now):
+		if e.kind == "pirate" and gen.world.islands[int(e.island)].name == m.island:
+			by = e
+	if by.is_empty():
+		return  # (nobody lies there now)
+	if Hoards.find(gen, m.key).is_empty():
+		return
+	gen.order.GivePurse(int(by.id), float(Hoards.take(gen, m.key)), "", 0.0)
+	m.gone = str(by.name)
+
+
 static func _maps_tick(errands: Node, p: Node3D) -> void:
 	var gen: Node = errands._gen()
+	var now_: float = errands.get_node("/root/World").clock.minutes
+	for m: Dictionary in p.maps:
+		_rivals(errands, p, m, now_)
 	for m: Dictionary in p.maps.duplicate():
 		if m.key in p.dug:
 			p.maps.erase(m)
@@ -512,7 +538,7 @@ static func _maps_tick(errands: Node, p: Node3D) -> void:
 			m.erase("coins")
 		elif Vector2(p.global_position.x - m.x, p.global_position.z - m.z).length() < 15.0:
 			p.maps.erase(m)
-			errands.get_node("/root/SaveGame").announce(errands.tr("An empty hole"), errands.tr("Somebody was here before you. The map is worth nothing now."))
+			errands.get_node("/root/SaveGame").announce(errands.tr("An empty hole"), errands.tr("The chest is gone, the earth fresh. %s, by the look of the tracks.") % str(m.gone).capitalize() if m.has("gone") else errands.tr("Somebody was here before you. The map is worth nothing now."))
 	Hoards.tick(gen, p)
 
 

@@ -170,6 +170,8 @@ func land(at: Vector3) -> void:
 	for e: Dictionary in _moored_cache:
 		var task := task_of(e, day)
 		var spot := spot_for(e, task)
+		if parties.get("%d_%d" % [int(e.id), day], {}).get("done", false):
+			continue  # (their business here is done: back to the boat)
 		if spot.distance_to(here) < NEAR:
 			want["%d_%d" % [int(e.id), day]] = [e, task, spot]
 	for key: String in parties.keys():
@@ -246,19 +248,27 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 			npc.stats.stroll = true  # (they look about for themselves)
 		bodies.append(npc)
 	var chest: Node3D = null
+	var hides := false
+	var there := false
 	var player := get_tree().get_first_node_in_group("player")
 	if task == "dig" and not (player and key in player.dug):
+		var deep := float(Bag.cfg().dig.deep)
 		if Hoards.find(gen, key).is_empty():
 			var hid := _hide_purse(e)
+			hides = hid > 0
 			if hid <= 0:  # (nothing to hide: then it is an old hoard they have got wind of)
 				hid = int(gen.order.RaiseSunk(400.0 + posmod(hash([key, "gold"]), 20) * 100.0))
-			Hoards.bury(gen, key, Vector3(spot.x, y, spot.y + 1.6), hid, int(e.id))
+			Hoards.bury(gen, key, Vector3(spot.x, y - (0.0 if hides else deep), spot.y + 1.6), hid, int(e.id))
+		else:  # (theirs, and in the ground already)
+			hides = true
+			there = true
 		if Hoards.node(key) == null:
-			Hoards._nodes[key] = _chest(Vector3(spot.x, y, spot.y + 1.6), key)
+			var h := Hoards.find(gen, key)
+			Hoards._nodes[key] = _chest(Vector3(h.x, h.y, h.z), key)
 		chest = Hoards.node(key)
 	if task == "raid":
 		load("res://src/view/happenings.gd").tell("pirates", Vector3(spot.x, y, spot.y), str(e.name), false, bodies)
-	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature), "crew": int(e.id), "island": int(e.get("island", 0)), "name": str(e.name)}
+	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature), "crew": int(e.id), "island": int(e.get("island", 0)), "name": str(e.name), "hides": hides, "dug": float(Bag.cfg().dig.seconds) if there else 0.0}
 	if task == "hunt" or key.contains("story"):
 		parties[key].sent = get_node("/root/World").clock.minutes + 1440.0
 	if Transit.shown():
@@ -441,6 +451,8 @@ func _busy_ashore(party: Dictionary) -> void:
 		if not pool.is_empty():
 			up[party.beat % up.size()].say_line(str(pool[randi() % pool.size()]), 3.6, false)
 	match str(party.task):
+		"dig":
+			_dig(party, up)
 		"supply":
 			if party.beat == 24:
 				_buy(party)
@@ -517,7 +529,7 @@ func take(chest: Node3D) -> void:
 	player.coins += coins
 	player.dug.append(key)
 	preload("res://src/view/sfx.gd").play(chest, "door_open", -4.0, 1.3)
-	SaveGame.say("The pirates' treasure: %d coins." % coins)
+	SaveGame.say("The pirates' treasure: %d coins." % coins if coins > 0 else "An empty chest.")
 
 
 static func _up(list: Array) -> Array:
@@ -570,19 +582,43 @@ func fight(player: Node3D) -> void:
 			_beaten(p, was, party)
 			if was.given_up and p._no_quarter(was):
 				continue  # (this one goes on)
+			p.foe = null
+			if p.has_meta("spoils") and party.task == "raid" and _nearest(p, marines, 12.0) == null:
+				p._home = was.global_position
+				p._think_left = 0.0
+				continue  # (first what is in those pockets: character._think_)
+		if p.chore.get("kind") == "loot" and _nearest(p, marines, 9.0) == null:
+			continue
 
 		var foe := _nearest(p, marines, SIGHT if party.task in ["raid", "dig"] else 13.0)  # (with other things in mind they see them late)
 		if foe == null and party.task == "raid":
-			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed") and not v.role in LESS), PREY)
+			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed") and v.hidden == null and not v.role in LESS), PREY)
 			if foe == null:
-				foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed")), PREY)
+				foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed") and v.hidden == null), PREY)
 		p.foe = foe
 		# (raiders with a taste for purses come up to you; diggers only if you walk in on them)
 		p.hunts = not party.get("paid", false) and (party.task == "dig" or party.nature in ["cruel", "conqueror", "greedy"]) and player.get("_boat") == null and p.global_position.distance_to(player.global_position) < 10.0
 		if foe and party.task == "raid":
 			p._home = foe.global_position  # (the raid goes where its victim runs)
+	for key: String in parties:  # (each party by its own leader's word: npcs/leader.gd)
+		var party: Dictionary = parties[key]
+		if party.task in ["raid", "dig"] and not party.has("leaving"):
+			if not party.has("plan"):
+				party.plan = {}
+			Leader.lead(party.bodies.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not (not n.out_of_it() and (n.chore.get("kind") == "loot" or n.has_meta("carries")))), marines.filter(func(m: Node3D) -> bool: return m.global_position.distance_to(Vector3(party.spot.x, m.global_position.y, party.spot.y)) < SIGHT * 1.5), party.plan)
 	for m: Node3D in marines:
 		m.foe = _nearest(m, pirates.filter(func(p: Node3D) -> bool: return task[p].task in ["raid", "dig", "hunt"] or p.global_position.distance_to(m.global_position) < 13.0), SIGHT)
+	for lead: Node3D in marines:
+		if lead.has_meta("unit") and lead.foe != null:  # an officer and the men about him
+			var men: Array = [lead] + marines.filter(func(m: Node3D) -> bool: return m != lead and m.global_position.distance_to(lead.global_position) < 16.0 and not m.has_meta("order_at") or m.has_meta("led_there"))
+			if not _plans.has(lead):
+				_plans[lead] = {}
+			Leader.lead(men, pirates.filter(func(p: Node3D) -> bool: return p.global_position.distance_to(lead.global_position) < SIGHT), _plans[lead])
+		elif _plans.has(lead):
+			Leader.lead([lead], [], _plans[lead])
+			_plans.erase(lead)
+			for m: Node3D in marines:
+				Leader._free(m)
 	for v: Node3D in people:
 		# four men with steel in their hands: most give up their purse before a blow falls
 		var on: Array = pirates.filter(func(p: Node3D) -> bool: return is_same(p.foe, v) and p.global_position.distance_to(v.global_position) < 3.2)
@@ -595,7 +631,89 @@ func fight(player: Node3D) -> void:
 		v.fright = null if brave else threat
 
 
+const Leader := preload("res://src/view/npcs/leader.gd")
 const Wrongs := preload("res://src/view/wrongs.gd")
+const Bag := preload("res://src/view/npcs/bag.gd")
+const Load := preload("res://src/view/load.gd")
+var _plans := {}  ## officer -> what he called last
+
+
+## Digging for real (ADR-023): what they hide goes down into the hole as they dig, what they have got wind of comes up out of it; then one
+## of them carries it to their boat, and it is their crew's.
+func _dig(party: Dictionary, up: Array) -> void:
+	var c: Dictionary = Bag.cfg().dig
+	var chest: Variant = party.chest
+	if party.has("loaded") or not is_instance_valid(chest):
+		return
+	var at := Vector3(party.spot.x, 0.0, party.spot.y + 1.6)
+	var ground: float = _gen().terrain.terrain.height(at.x, at.z) if _gen().terrain else chest.global_position.y
+	if not party.get("out", false):
+		var diggers := up.filter(func(n: Node3D) -> bool: return n.task == "dig" and n.action == "idle" and n.global_position.distance_to(chest.global_position) < 7.0).size()
+		party.dug = minf(float(party.get("dug", 0.0)) + 0.5 * diggers / 4.0, float(c.seconds))
+		var share: float = party.dug / float(c.seconds)
+		var deep := float(c.deep) * (share if party.get("hides", false) else 1.0 - share)
+		chest.global_position.y = ground - deep
+		if share < 1.0:
+			return
+		party.out = true
+		if party.get("hides", false):  # it lies there now, under the earth, till they (or you) dig it up again
+			_lies_at(chest)
+			for n: Node3D in up:
+				n.task = ""
+				n.doing = "stroll"
+			party.done = true
+			return
+	# up it comes: on somebody's shoulder, and off to the boat
+	var launch: Variant = party.get("launch")
+	if not is_instance_valid(launch):
+		return
+	var who: Variant = party.get("carrier")
+	if not is_instance_valid(who) or who.out_of_it():
+		if who != null and is_instance_valid(who) and chest.get_parent() != _gen():  # (he fell with it)
+			Load.put(who, chest, _gen(), who.global_position + Vector3(0.6, 0.0, 0.0))
+			_lies_at(chest)
+		for n: Node3D in up:
+			if n.foe == null and n.action in ["idle", "obey"]:
+				n.task = ""
+				if n.global_position.distance_to(chest.global_position) > 2.0:
+					n.set_meta("order_at", chest.global_position)
+					return
+				party.carrier = n
+				Load.take(n, chest)
+				return
+		return
+	if who.foe != null:  # (no fighting with a chest on your shoulder)
+		who.remove_meta("order_at")
+		Load.put(who, chest, _gen(), who.global_position - who.global_basis.z * 0.8)
+		_lies_at(chest)
+		party.carrier = null
+		return
+	var beach: Vector2 = launch.get_meta("beach")
+	var g: RefCounted = _gen().terrain.terrain
+	var stand := beach + (Vector2(who.global_position.x, who.global_position.z) - beach).normalized() * 3.4
+	who.set_meta("order_at", Vector3(stand.x, g.height(stand.x, stand.y), stand.y))
+	if Vector2(who.global_position.x, who.global_position.z).distance_to(stand) < 2.2:
+		stow(party, who, launch)
+
+
+## The book of hidden things (hoards.gd) knows where it is now.
+func _lies_at(chest: Node3D) -> void:
+	var h := Hoards.find(_gen(), str(chest.get_meta("party")))
+	if not h.is_empty():
+		h.x = chest.global_position.x
+		h.y = chest.global_position.y
+		h.z = chest.global_position.z
+
+
+## Into the boat with it: from here it is the crew's, in their books.
+func stow(party: Dictionary, who: Node3D, launch: Node3D) -> void:
+	var chest: Node3D = party.chest
+	who.remove_meta("order_at")
+	Load.put(who, chest, launch, launch.to_global(Vector3(0.0, 0.3, 1.5)))
+	_gen().order.GivePurse(int(party.crew), float(Hoards.take(_gen(), str(chest.get_meta("party")))), "", 0.0)
+	chest.remove_from_group("interactable")
+	party.loaded = true
+	party.done = true
 
 
 ## This crew's raid, as its victims remember it.
@@ -607,8 +725,7 @@ func _wrong(crew: int) -> Dictionary:
 func _beaten(pirate: Node3D, victim: Node3D, party: Dictionary) -> void:
 	if victim.role != "soldier" and not victim.has_meta("robbed"):
 		victim.set_meta("robbed", true)
-		pirate.coins += victim.coins
-		victim.coins = 0
+		pirate.set_meta("spoils", victim)  # (out of their pockets, by hand: chore.gd)
 		var w := _wrong(int(pirate.get_meta("pirate_of", -1)))
 		if not w.is_empty():  # (they will not forget whose hands those were)
 			victim.set_meta("wrong", w)

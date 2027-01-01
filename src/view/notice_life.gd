@@ -163,7 +163,8 @@ func _posters(island: String, list: Array, now: float, here: bool) -> void:
 			if not n.has("beaten"):
 				n.beaten = now
 			elif now - float(n.beaten) > 720.0:  # (the word has to get here)
-				_close(n, "done", now, "the Marines")
+				var by: String = gen.order.TakenBy(int(n.crew))  # (a real officer with a real unit, or nobody: then there is nobody to pay)
+				_close(n, "done" if by != "" else "gone", now, by)
 				if n.get("taker", "") == "player" and _me().asks.get(n.id, {}).get("state") == "open":
 					_E()._fail(n.id, "gone")
 	if not here:

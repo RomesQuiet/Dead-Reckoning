@@ -84,6 +84,21 @@ var _dig_left := 0.0
 var _died_minutes := 0.0
 var _knowers: Array = []  ## who saw it happen, saw the body, or was told: any of them may come for it
 var fetching: Node3D = null  ## a body they're going to get
+# Law 6 (ADR-023): what they have, what they are at with their hands, how they hide, tire and grow: bag.gd, chore.gd, own_will.gd
+var bag := {}  ## {item: how many}, like yours
+var bag_from := ""  ## the island whose stores it was filled out of ("" = not looked into yet)
+var chore := {}  ## the one thing their hands are at (chore.gd)
+var crouched := false
+var hidden: Variant = null  ## what they hide in: a hay heap, or the place of a thicket (Vector3)
+var _hidden_left := 0.0
+var _in_hay := false
+var _hid_from := Vector3.ZERO  ## where they stood before
+var breath := 100.0  ## runs out in a run, a fight, a climb; at 0 they are winded until it is back to `fresh`
+var winded := false
+var trained := 0.0  ## strength learned by beating others, on top of their own
+var _down_left := 0.0  ## floored: seconds till they are up again
+var _heal_wait := 0.0
+var _own_power := 1.0
 var _holding := false  ## ...and have on their shoulder
 var _carry_to := Vector3.ZERO
 var _fetch_left := 0.0
@@ -150,6 +165,8 @@ const Fighter := preload("res://src/view/npcs/fighter.gd")
 const Glint := preload("res://src/view/glint.gd")
 const Quarrels := preload("res://src/view/quarrels.gd")
 const Mortal := preload("res://src/view/npcs/mortal.gd")
+const Bag := preload("res://src/view/npcs/bag.gd")
+const Chore := preload("res://src/view/npcs/chore.gd")
 const Transit := preload("res://src/view/transit.gd")
 var TalkActs: GDScript = load("res://src/view/talk_acts.gd")  ## (load: it preloads scripts that preload this one)
 var fighter: Fighter  ## how they fight: made with the first fight
@@ -194,6 +211,7 @@ func _ready() -> void:
 	power = float(_stats.get("power", Combat.person_power(role, traits, str(id) + real_name)))
 	weapon = made_well(str(_stats.get("weapon", Combat.npc_weapon(role, str(id) + str(_stats.name)))))
 	born_weapon = weapon
+	_own_power = power
 	memory.insult_scale = Traits.insult_scale(traits)  # proud people feel insults more (src/sim/traits.gd)
 	produces = _stats.get("produces", "")
 	faction = _stats.get("faction", "")
@@ -320,6 +338,8 @@ func _physics_process(delta: float) -> void:
 	_cooldown_left = maxf(_cooldown_left - delta, 0.0)
 	_stagger_left = maxf(_stagger_left - delta, 0.0)
 	_recover(delta)
+	if breath < 100.0 or _heal_wait > 0.0 or _down_left > 0.0 or scaling.active or velocity.x * velocity.x + velocity.z * velocity.z > 25.0:
+		_breathe(delta)
 	_bubble_left -= delta
 	_bubble.visible = _bubble_left > 0.0 and _heard_from_here()
 	attention.tick(self, delta)
@@ -327,7 +347,7 @@ func _physics_process(delta: float) -> void:
 		_scared_left -= delta
 		if _scared_left <= 0.0:
 			fright = null
-	if pastime.seated or _abed:  # on a bench or in bed: the body does it all, the physics has nothing to do
+	if pastime.seated or _abed or hidden != null:  # on a bench, in bed or in the hay: the body does it all, the physics has nothing to do
 		velocity = Vector3.ZERO
 		_think_left -= delta
 		if _think_left <= 0.0:
@@ -356,7 +376,9 @@ func _physics_process(delta: float) -> void:
 			if _rig:
 				_rig.once("Hit_B", 1.4)
 			remark("breaker")
-	if swimming:
+	if swimming and chore.get("under", false):
+		velocity.y = clampf((float(chore.floor) + 0.4 - global_position.y) * 2.0, -1.6, 1.6)  # down to what lies there (chore.gd dive)
+	elif swimming:
 		velocity.y = clampf((surface - 1.3 - global_position.y) * 5.0, -3.0, 3.0)
 	elif not is_on_floor():
 		velocity += get_gravity() * 2.0 * delta
@@ -375,7 +397,7 @@ func _physics_process(delta: float) -> void:
 		if _think_left <= 0.0:
 			_think_left = THINK_INTERVAL
 			_think()
-			if pastime.seated or _abed:
+			if pastime.seated or _abed or hidden != null:
 				return
 		move = _act() if not given_up else Mortal.led_way(self)
 		if deep > 0.05:
@@ -395,11 +417,13 @@ func _physics_process(delta: float) -> void:
 		if move.length_squared() > 0.04 and (_off_the_edge(move.normalized()) or _off_the_edge(Vector3(velocity.x, 0.0, velocity.z).normalized())):
 			move = Vector3.ZERO if _off_the_edge(wish.normalized()) else wish * 0.5
 			velocity = Vector3(0.0, velocity.y, 0.0)
-		var free_roam := action == "idle" or given_up or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search", "obey"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
+		var free_roam := action == "idle" or given_up or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search", "obey", "chore"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if _wants_ashore:
 			free_roam = true
-		if move.length_squared() > 9.0 and action in ["flee", "attack_player", "fight_foe", "run_errand", "search", "follow", "obey"] and is_on_floor():
+		if winded:
+			move *= float(Bag.cfg().wind.slow)
+		if move.length_squared() > 9.0 and not winded and action in ["flee", "attack_player", "fight_foe", "run_errand", "search", "follow", "obey"] and is_on_floor():
 			_leap_over(move)
 		if is_on_floor() and not swimming and not on_a_deck() and not has_meta("transit"):
 			var climb: Vector3 = scaling.steer(delta, move)
@@ -417,6 +441,11 @@ func _physics_process(delta: float) -> void:
 	var quick := fighter != null and (fighter.hop_left > 0.0 or fighter._dash_left > 0.0)  # a spring or a lunge is off at once
 	var grip := (7.0 if calm else (40.0 if quick else 16.0)) * delta  # nobody goes from standing to walking in a blink, or jitters in a fight
 	var along := Vector2(velocity.x, velocity.z).move_toward(Vector2(move.x, move.z), grip * 1.4)  # (not each axis by itself: the
+	if _air != Vector3.ZERO:  # (in the middle of a leap nobody steers)
+		if is_on_floor() and velocity.y <= 0.1 or swimming or _stagger_left > 0.0:
+			_air = Vector3.ZERO
+		else:
+			along = Vector2(_air.x, _air.z)
 	velocity.x = along.x                                    # first step then points askew, into the wall they stand by, for ever)
 	velocity.z = along.y
 	# Standing still on the ground there is nothing to work out, and the physics step is the dear part of a crowd.
@@ -469,6 +498,11 @@ func _leap_over(move: Vector3) -> void:
 	if _vault_wait > 0:
 		return
 	_vault_wait = 6
+	if scaling._on_a_building(global_position) or action == "flee" and global_position.y < 4.0:
+		var far := _over_the_gap(move)
+		if far.is_finite() and leap(far):
+			_vault_wait = 40
+			return
 	var dir := move
 	if action in ["attack_player", "fight_foe"]:
 		var to: Node3D = _player() if action == "attack_player" else foe
@@ -498,7 +532,7 @@ func _in_water(move: Vector3, deep: float, calm: bool) -> Vector3:
 		move = Vector3.ZERO
 		_give_up_until = 0.0
 		_route_goal = Vector2(INF, INF)
-	elif knocked_out or not calm or action == "follow" or fetching or (deep < 0.12 and not swimming):
+	elif knocked_out or not calm or action in ["follow", "chore"] or fetching or (deep < 0.12 and not swimming):
 		return move
 	_ashore_left -= get_physics_process_delta_time() * _stride
 	if _ashore_left <= 0.0:
@@ -581,12 +615,19 @@ func _think() -> void:
 func _think_() -> void:
 	var eye := get_viewport().get_camera_3d()
 	_unseen = eye != null and not eye.is_position_in_frustum(global_position + Vector3.UP * 0.9) and not eye.is_position_in_frustum(global_position + Vector3.UP * 1.7)
+	if has_meta("new_coat") and _unseen and _rig:
+		remove_meta("new_coat")
+		drop_model()
+		ensure_model()
 	_far = Settings.people_distance()  # (Settings "people_distance": how far people are drawn and animated)
 	_update_routine()
 	if given_up:
 		Mortal.kneeling(self, THINK_INTERVAL)
 		if given_up:
 			return
+	if hidden != null:
+		_stay_hidden()
+		return
 	_share_rumors()
 	_social_tick()
 	_deed_tick()
@@ -616,7 +657,7 @@ func _think_() -> void:
 			chosen = "attack_player"
 		elif has_meta("errand") and is_instance_valid(get_meta("errand")) and not chosen in ["flee", "attack_player"]:
 			chosen = "run_errand"
-		elif is_instance_valid(foe) and (not foe.out_of_it() or foe.given_up and _no_quarter(foe)):
+		elif is_instance_valid(foe) and foe.get("hidden") == null and (not foe.out_of_it() or foe.given_up and _no_quarter(foe)):
 			chosen = "fight_foe"
 		elif is_instance_valid(fright) and not fright.get("knocked_out"):
 			chosen = "flee"
@@ -626,6 +667,17 @@ func _think_() -> void:
 		chosen = "obey"
 	if has_meta("search") and chosen in ["idle", "approach", "watch", "seek_talk"]:  # (they heard or saw something: stealth.gd)
 		chosen = "search"
+	if has_meta("spoils") and not chosen in ["fight_foe", "attack_player", "flee", "block"]:  # the one they beat lies there
+		var fallen: Variant = get_meta("spoils")
+		remove_meta("spoils")
+		if is_instance_valid(fallen) and fallen.out_of_it() and not fallen.gone and global_position.distance_to(fallen.global_position) < 14.0:
+			Chore.start(self, "loot", fallen)
+	if not chore.is_empty() and not chosen in ["fight_foe", "attack_player", "block", "flee", "obey", "run_errand"] or not chore.is_empty() and chore.pressing:
+		chosen = "chore"
+	elif float(health.current) < float(health.maximum) * float(Bag.cfg().heal.below) and _sees_to_wounds(chosen, d):
+		chosen = "chore"
+	elif chosen == "flee" and _hides():
+		chosen = "chore"
 	if chosen in ["attack_player", "block"]:  # first they say what it is about (src/view/quarrels.gd)
 		var first := Quarrels.before(self, d)
 		if first != "":
@@ -662,7 +714,7 @@ func _bear_themselves(hour: float, seen: bool) -> void:
 	var duty := role == "soldier" and doing == "work"
 	var hurt := 1.0 - float(health.current) / float(health.maximum)
 	_breath = clampf(_breath + (0.10 if Vector2(velocity.x, velocity.z).length() > 3.0 or fighting else -0.06), 0.0, 1.0)
-	_rig.manner(manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if has_gun() else ("blade" if _blade() != {} else "fists")) if fighting else ""),
+	_rig.manner("crouch_walk" if crouched else manner.gait(hurt, hour, duty), manner.rest(danger, needs.rest, duty, ("gun" if has_gun() else ("blade" if _blade() != {} else "fists")) if fighting else ""),
 		_breath, get_node("/root/World").wind * (0.0 if _under_roof() else 0.7))
 	var f := manner.face(memory.opinion_of("player") if attention.at == _player() and attention.left > 0.0 else 0.0, danger, fighting, pastime.kind == "chat", hurt, times)
 	_rig.mood(f[0], f[1], f[2], f[3])
@@ -828,8 +880,8 @@ func _animate() -> void:
 		return
 	_still_yaw = rotation.y
 	_rig.awake(not far)  # nobody sees it: don't pose the skeleton
-	_model.visible = not far
-	_label.visible = not far and _label_shows(d)
+	_model.visible = not far and not _in_hay
+	_label.visible = not far and hidden == null and _label_shows(d)
 	if far:
 		return
 	_wear_tint()
@@ -970,6 +1022,210 @@ func _lie_abed() -> void:
 		_rig.body.Shift(by)
 		_rig.loop("sleeping")
 	global_position += by
+
+
+# ---------------------------------------------------------------- fear, breath, strength (law 6: whatever you can do)
+
+## Down low, on soft feet (or up again).
+func creeps(on: bool) -> void:
+	if crouched == on:
+		return
+	crouched = on
+	if _rig and not on:
+		_rig.manner("", "", 0.0, Vector2.ZERO)
+
+
+## A hole in the hay, a thicket: in they go, and nobody who looks for them sees them.
+func hide_in(what: Variant) -> void:
+	if typeof(what) == TYPE_OBJECT and not is_instance_valid(what):
+		return
+	_in_hay = typeof(what) == TYPE_OBJECT
+	_hid_from = global_position
+	hidden = what
+	_hidden_left = float(Bag.cfg().hide.seconds)
+	_scared_left = 0.0
+	fright = null
+	velocity = Vector3.ZERO
+	_set_action("idle")
+	if _in_hay:
+		add_collision_exception_with(what)
+		global_position = what.global_position + Vector3.UP * 0.15
+		Sfx.play(what, "step_grass", 2.0, 0.8)
+	else:
+		creeps(true)
+
+
+func _stay_hidden() -> void:
+	_hidden_left -= THINK_INTERVAL
+	if _in_hay and not is_instance_valid(hidden):
+		come_out()
+		return
+	var me := _player()
+	if _hidden_left <= 0.0 or me.global_position.distance_to(global_position) < 2.0 and (me.stealth.tricks.inside == hidden or _hidden_left < float(Bag.cfg().hide.seconds) - 2.0 and not me.stealth.crouched and me.velocity.length() < 0.3):
+		var found := _hidden_left > 0.0
+		come_out()
+		if found:  # (you stand over them: they can't bear it)
+			remark("startled")
+			scare(me, 4.0)
+
+
+func come_out() -> void:
+	var h: Variant = hidden
+	hidden = null
+	creeps(false)
+	if _in_hay:
+		_in_hay = false
+		global_position = _hid_from
+		reset_physics_interpolation()
+		if is_instance_valid(h):
+			remove_collision_exception_with(h)
+			Sfx.play(h, "step_grass", 2.0, 0.9)
+
+
+## Running for it, and somewhere to hide on the way, out of sight of whoever they run from: the timid and the clever think of it.
+func _hides() -> bool:
+	var c: Dictionary = Bag.cfg().hide
+	if _heal_wait > 0.0 or following or faction != "" or has_meta("on_ship") or Traits.of(traits, "bravery") > float(c.nerve) and Traits.of(traits, "cunning") < 0.6:
+		return false
+	_heal_wait = 3.0
+	var from: Node3D = fright if is_instance_valid(fright) else _hostile_near(global_position, DANGER_RANGE * 2.0)
+	if from == null or from.global_position.distance_to(global_position) < 5.0:
+		return false
+	for h: Node3D in get_tree().get_nodes_in_group("hideout"):
+		var d := h.global_position.distance_to(global_position)
+		if d > float(c.reach) or h.global_position.distance_to(from.global_position) < d or h.has_meta("hides") and is_instance_valid(h.get_meta("hides")) and is_same(h.get_meta("hides").hidden, h):
+			continue
+		if Reach.clear(self, from.global_position + Vector3.UP * 1.6, h.global_position + Vector3.UP * 1.0, [h]):
+			continue  # (they would be seen getting in)
+		h.set_meta("hides", self)
+		return Chore.start(self, "hide", h)
+	return false
+
+
+## Badly hurt, something in the bag to do about it, and room to do it in.
+func _sees_to_wounds(chosen: String, d: float) -> bool:
+	if _heal_wait > 0.0 or sparring or doing == "sleep" or swimming or has_meta("transit") or has_meta("bandaged") and chosen == "idle":
+		return false
+	var threat: Node3D = _player() if chosen in ["attack_player", "block"] else (foe if chosen == "fight_foe" else (fright if chosen == "flee" else null))
+	_heal_wait = 2.0
+	if is_instance_valid(threat) and threat.global_position.distance_to(global_position) < float(Bag.cfg().heal.room):
+		return false
+	Bag.open(self)
+	if Bag.cure(self) == "" or threat == null and Bag.count(self, "bandage") == 0:
+		return false
+	return Chore.start(self, "mend", null, {"left": float(Bag.cfg().heal.seconds)})
+
+
+## Their breath: spent by what they do, back when they rest. The same law for everybody: nobody runs, climbs and strikes for ever.
+func _breathe(delta: float) -> void:
+	_heal_wait = maxf(_heal_wait - delta, 0.0)
+	if _down_left > 0.0:
+		_down_left -= delta
+		if _down_left <= 0.0 and not knocked_out:
+			health.invulnerable = false
+			if _rig:
+				_rig.once("Lie_StandUp", 0.7)
+	var c: Dictionary = Bag.cfg().wind
+	var fast := Vector2(velocity.x, velocity.z).length_squared() > 25.0
+	if not fast and not scaling.active:
+		if breath < 100.0:
+			breath = minf(breath + float(c.back_fighting if action in ["fight_foe", "attack_player", "block"] else c.back) * delta, 100.0)
+			if winded and breath >= float(c.fresh):
+				winded = false
+		return
+	tire(float(c.climb if scaling.active else c.run) * delta)
+
+
+func tire(much: float) -> void:
+	breath = maxf(breath - much, 0.0)
+	if breath == 0.0:
+		winded = true
+
+
+var _air := Vector3.ZERO  ## the way a leap of theirs carries them
+
+
+## A real leap (law 6): off the ground, and through the air as their weight has it, to `to`. False = too far, too high, or no ground to
+## leap from. Nobody leaps further than LEAP metres.
+const LEAP := 4.6
+
+
+func leap(to: Vector3) -> bool:
+	var flat := _flat(to - global_position)
+	if not is_on_floor() or _air != Vector3.ZERO or flat.length() > LEAP or to.y - global_position.y > 1.1 or out_of_it() or has_meta("on_ship"):
+		return false
+	var pull := 19.6
+	var t := clampf(flat.length() / 5.6, 0.34, 0.9)
+	var up := (to.y - global_position.y) / t + 0.5 * pull * t
+	if up > 9.5:
+		return false
+	_air = flat / t
+	_air.y = 0.0
+	velocity = Vector3(_air.x, up, _air.z)
+	tire(6.0)
+	_face(flat)
+	if _rig:
+		_rig.once("jump_running" if flat.length() > 0.8 else "jump_start", t)
+	return true
+
+
+## Over a gap in their way (between two roofs, a broken pier), or off the end of a quay with somebody behind them: where to leap to, INF = nowhere.
+func _over_the_gap(dir: Vector3) -> Vector3:
+	dir = _flat(dir).normalized()
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 0.9
+	var gap := false
+	for k in range(1, 9):
+		var p := from + dir * (0.5 * k)
+		if k == 1 and not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * 4.5, 1, [get_rid()])).is_empty():
+			return Vector3.INF  # (a wall in the way)
+		var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 2.6, 1, [get_rid()]))
+		var ground: bool = not under.is_empty() and under.position.y > global_position.y - 1.2
+		if not ground:
+			if k == 1 or k == 2 or gap:
+				gap = true
+				if action == "flee" and k >= 5 and Player.water_surface(p) > -INF and Player.water_surface(p) - (under.position.y if not under.is_empty() else -99.0) > 1.6:
+					return Vector3(p.x, global_position.y - 0.5, p.z)  # (into the water, deep enough)
+			continue
+		if gap and under.normal.y > 0.75:
+			return under.position + dir * 0.25
+		if not gap and k > 2:
+			return Vector3.INF
+	return Vector3.INF
+
+
+## Thrown to the ground (a hammer, a kick, the ground shaking): down for a moment, and while they lie nothing else reaches them, as with
+## you. The practised roll up early.
+func knock_down() -> void:
+	if out_of_it() or _down_left > 0.0 or swimming or has_meta("on_ship"):
+		return
+	var c: Dictionary = Bag.cfg().floor
+	_down_left = float(c.up_early if Combat.rank_index(power) >= int(c.from_rank) and not winded else c.seconds)
+	_stagger_left = maxf(_stagger_left, _down_left + 0.5)
+	_windup_left = 0.0
+	_attack_kind = "punch"
+	velocity = Vector3.ZERO
+	health.invulnerable = true
+	if fighter:
+		fighter.hop_left = 0.0
+		fighter._dash_left = 0.0
+		fighter.guard_left = 0.0
+		fighter.left_in_chain = 0
+	if _rig:
+		_rig.once("Death_B", _down_left)
+
+
+## They beat somebody: strength learned, as you learn it (data/order.json power.train_share), much from the strong, nothing from the weak.
+func grow(foe_power: float) -> void:
+	var c: Dictionary = Bag.cfg().grow
+	var gain := Order.training(power, foe_power) * float(c.share)
+	if gain < 0.05:
+		return
+	trained = minf(trained + gain, _own_power * float(c.most))
+	power = _own_power + trained
+	if fighter:
+		fighter._for = "?"  # (a better fighter knows more: pick() again)
+		fighter.style = ""
 
 
 ## Out of bed at once (a blow, a shot): back on their feet beside it.
@@ -1491,8 +1747,9 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 	var blocked := (action == "block" or (fighter != null and fighter.busy_guard() and _windup_left <= 0.0)) and not knocked_out
 	var broke := false
 	if blocked:
-		if me and not guard_break and parries_left() > 0:
-			_parry(me)
+		var by := (me if me else Mortal.whose(self, attacker)) if not guard_break and parries_left() > 0 else null
+		if by != null and (me or by.has_method("parried") and by.global_position.distance_to(global_position) < 4.0):
+			_parry(by, attacker)
 			return false
 		_guard_used += amount
 		_guard_wait = float(Combat.cfg().enemy_guard_refill)
@@ -1519,6 +1776,11 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: String = "
 		return false
 	pastime.stop(self)
 	_leap_up()
+	if not chore.is_empty():
+		Chore.drop(self)  # (nobody goes on with a bandage under blows)
+	if hidden != null:
+		come_out()
+	creeps(false)
 	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, str(amount), Color("#ffd34d") if broke else Color.WHITE)
 	Sfx.play(self, _blow_sound(attacker, blocked, broke, amount))
 	if blocked or broke:
@@ -1578,11 +1840,14 @@ func parries_left() -> int:
 	return maxi(int(Combat.rank(power).parries) - _parries_used, 0)
 
 
-func _parry(me: Node3D) -> void:
+func _parry(by: Node3D, whose := "player") -> void:
 	_parries_used += 1
 	_windup_left = 0.0
-	react("hit_me", "player")  # you still went for them
-	me.thrown_off(float(Combat.cfg().parry.enemy_stagger))
+	react("hit_me", whose)  # you (or whoever it was) still went for them
+	if by.has_method("thrown_off"):
+		by.thrown_off(float(Combat.cfg().parry.enemy_stagger))
+	else:
+		by.parried(float(Combat.cfg().parry.enemy_stagger))
 	FloatText.at(get_parent(), global_position + Vector3.UP * 2.2, tr("Parried!" if parries_left() > 0 else "Their last parry!"), Color("#ff9d5c"))
 	Sfx.play(self, "parry")
 	preload("res://src/view/sparks.gd").at(get_parent(), global_position + Vector3.UP * 1.3 + global_basis.z * -0.4, 2.0)
@@ -2074,6 +2339,9 @@ func _act() -> Vector3:
 				_face(to_them)
 				if to_them.length() > 1.6:
 					return _toward(get_meta("errand").global_position) * speed
+		"chore":
+			if not chore.is_empty():
+				return Chore.way(self, get_physics_process_delta_time())
 		"fight_foe":
 			if is_instance_valid(foe):
 				var over := DeckLegs.after(self, foe)
@@ -2172,6 +2440,7 @@ func _fighter() -> Fighter:
 ## what it is: gold = parry it, red = get out of the way.
 func _begin_blow(clip: String, wind: float, red: bool) -> void:
 	_blows += 1
+	tire(float(Bag.cfg().wind.heavy if red else Bag.cfg().wind.blow))
 	Happenings.tell("fight", global_position, real_name, false, [self])
 	if _rig == null:
 		_material.albedo_color = HEAVY_COLOR if red else WINDUP_COLOR
@@ -2246,6 +2515,18 @@ func _into_what_stands(heavy: bool) -> void:
 	Force.strike(self, _reach() + 0.4, -global_basis.z, float(j[0]), str(j[1]), str(name))
 
 
+## What their weapon does with a blow on this one (data/combat.json weapons, as with yours): hard on a turned back, hard on a guard.
+func _with_weapon(blow: float, at: Node3D) -> float:
+	var how: Dictionary = Combat.family(_blade())
+	var way := _flat(at.global_position - global_position).normalized()
+	var faces: Vector3 = at.fighting_way() if at.has_method("fighting_way") else -at.global_basis.z
+	if float(how.back) > 1.0 and faces.dot(way) > 0.45 and (fighter == null or fighter.ease_for(at) <= 1.0):
+		blow *= minf(float(how.back), 1.6)
+	if at.has_method("strain_guard"):
+		blow += at.strain_guard(blow, float(how.guard), float(how.pierce))
+	return blow
+
+
 func _finish_attack() -> void:
 	_material.albedo_color = _color
 	_cooldown_left = _stats.attack_cooldown
@@ -2258,23 +2539,29 @@ func _finish_attack() -> void:
 	var blow_at := _swing_at if is_instance_valid(_swing_at) else player
 	var to_them := _flat(blow_at.global_position - global_position)
 	var before_them := to_them.length() < 0.7 or (-global_basis.z).dot(to_them.normalized()) > 0.25  # (step round them and the blow goes by)
-	if _attack_kind != "shot" and before_them and to_them.length() <= _reach() + 0.5 and not Reach.hand(self, global_position, blow_at.global_position):
+	if not _attack_kind in ["shot", "throw"] and before_them and to_them.length() <= _reach() + 0.5 and not Reach.hand(self, global_position, blow_at.global_position):
 		before_them = false  # (a wall, a floor, a shut door between: ADR-023, law 2)
 		if not (fighter and Combat.cfg().npc.moves.has(_attack_kind)):
 			_into_what_stands(_attack_kind in ["heavy", "shove", "knockdown"])
 	if _attack_kind == "shot":
 		_fire(blow_at)
+	elif _attack_kind == "throw":
+		if fighter:
+			fighter.throw_now(blow_at)
 	elif fighter and Combat.cfg().npc.moves.has(_attack_kind):  # a technique of theirs
 		_size_up()
 		hit = fighter.finish(_attack_kind, blow_at, (float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult)
 	elif blow_at != player:  # one of them hits another
 		if (not blow_at.out_of_it() or blow_at.given_up and _no_quarter(blow_at)) and before_them and to_them.length() <= _reach() + 0.5:
-			var red := _attack_kind in ["heavy", "shove", "knockdown"]
+			var red := _attack_kind in ["heavy", "shove", "knockdown", "grab"]
 			var blow := (float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult
+			blow = _with_weapon(blow, blow_at)
 			hit = blow_at.take_hit(maxi(1, int(round(blow * Order.fight_factor(power, blow_at.power)))), global_position, float(_stats.attack_knockback) * (2.2 if _attack_kind == "shove" else (1.4 if red else 0.5)), str(name), red)
+			if hit and _attack_kind in ["knockdown", "grab"]:
+				blow_at.knock_down()  # (taken hold of and thrown, or kicked off their feet)
 	elif before_them and _flat(player.global_position - global_position).length() <= _reach() + 0.25:
 		_size_up()
-		var damage := int(round((float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult))
+		var damage := int(round(_with_weapon((float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult, player)))
 		hit = true
 		match _attack_kind:
 			"grab":
@@ -2336,41 +2623,14 @@ func _clear_line(from: Vector3, to: Vector3) -> bool:
 	return Reach.clear(self, from + Vector3.UP * 1.4, to + Vector3.UP * 1.1)
 
 
-## The aim is over: a dodge, a wall or distance saves you.
+## The aim is over: one real ball (or a handful of pellets), out of their own bag, along a real line (shot.gd): a dodge, a wall, somebody
+## else or a bad hand saves you.
 func _fire(target: Node3D) -> void:
-	var gun: Dictionary = Combat.npc_gun(weapon)
-	var player := _player()
-	if target != player:  # at one of their own quarrels
-		_gun_wait = float(gun.reload)
-		player.shot_effect(global_position + Vector3.UP * 1.4, target.global_position + Vector3.UP * 1.1)
-		Sfx.play(self, "pistol")
-		if _rig:
-			_rig.once("rifle_fire" if _item().get("long", false) else "pistol_fire", 0.5)
-		_ball_goes_on(target)
-		if (not target.out_of_it() or target.given_up and _no_quarter(target)) and global_position.distance_to(target.global_position) <= float(gun.range) and _clear_shot(target):
-			target.take_hit(int(round(float(gun.damage) * Order.fight_factor(power, target.power))), global_position, 3.0, str(name), true)
-		return
-	_gun_wait = float(gun.reload)
-	_face(_flat(player.global_position - global_position))
-	_size_up()
-	var muzzle := global_position + Vector3.UP * 1.4
-	player.shot_effect(muzzle, player.global_position + Vector3.UP * 1.1)
-	Sfx.play(self, "pistol")
-	if _rig:
-		_rig.once("rifle_fire" if _item().get("long", false) else "pistol_fire", 0.5)
-	Attention.alarm(get_tree(), "shot", global_position, float(Pastime.data().notice.shot_reach), self)
-	_ball_goes_on(player)
-	if global_position.distance_to(player.global_position) <= float(gun.range) and _clear_shot(player):
-		player.take_hit(int(gun.damage), global_position, 3.0, self, true)
-
-
-## What stands in the way of their shot takes it.
-func _ball_goes_on(target: Node3D) -> void:
-	var from := global_position + Vector3.UP * 1.4
-	var hit := Reach.first(self, from, target.global_position + Vector3.UP * 1.1, [self, target])
-	if not hit.is_empty():
-		Force.hit(hit.collider, hit.position, hit.position - from, clampf(float(Combat.npc_gun(weapon).damage) * 34.0, 120.0, 3200.0), str(name), "ball", int(hit.shape))
-
+	_gun_wait = float(Combat.npc_gun(weapon).reload)
+	_face(_flat(target.global_position - global_position))
+	if target == _player():
+		_size_up()
+	preload("res://src/view/npcs/shot.gd").fire(self, target)
 
 
 ## Opens the conversation if nothing else is going on (no menu, no boat, no fight near).
@@ -2437,6 +2697,12 @@ func give_up(to: Node3D = null) -> void:
 ## Down on the ground, dead or tied up.
 func _lie() -> void:
 	_falls_count += 1
+	chore = {}
+	if hidden != null:
+		come_out()
+	creeps(false)
+	_down_left = 0.0
+	health.invulnerable = false
 	knocked_out = true
 	given_up = false
 	if Transit.moving(self):
@@ -2565,7 +2831,7 @@ func fetch(body: Node3D) -> void:
 
 ## The fetcher's side: reach them, get the body up, carry it all the way to its grave, and dig.
 func _carry(delta: float) -> void:
-	if fetching == null:
+	if fetching == null or not chore.is_empty():
 		return
 	if not is_instance_valid(fetching) or not (fetching.dead or fetching.bound) or fetching.gone:
 		fetching = null
@@ -2624,9 +2890,10 @@ func _drop_fetch() -> void:
 
 
 func _exit_tree() -> void:
-	if (has_meta("purse_of") or has_meta("arms_of")) and is_queued_for_deletion():
+	if (has_meta("purse_of") or has_meta("arms_of") or bag_from != "") and is_queued_for_deletion():
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		if gen and not gen.is_queued_for_deletion():
+			Bag.close(self)
 			gen.hand_back(self)
 
 
@@ -2673,7 +2940,7 @@ func _rise(where: Vector3) -> void:
 
 ## Save/load (src/view/save_game.gd). Whoever lies there is saved where they lie, bound (and until when) or dead.
 func save_state() -> Dictionary:
-	return {"position": Save.vec_to(global_position),
+	return {"position": Save.vec_to(global_position if hidden == null else _hid_from),
 		"bound_until": _bound_until if bound else 0.0, "given_up": given_up, "bandaged": has_meta("bandaged"), "dead": dead, "gone": gone, "died": _died_minutes,
 		"health": health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
@@ -2681,7 +2948,7 @@ func save_state() -> Dictionary:
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
 		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
 		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home),
-		"weapon": "" if has_meta("arms_of") else weapon, "aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {}),
+		"weapon": "" if has_meta("arms_of") else weapon, "bag": bag.duplicate(), "bag_from": bag_from, "trained": trained, "aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {}),
 		"health_max": health.maximum, "disarmed": weapon != born_weapon and not has_meta("arms_of"), "lived_at": get_node("/root/World").clock.minutes, "voyage": Voyages.save_of(self),
 		"lives": [_stats.home[0], _stats.home[1], float(_stats.get("home_y", 0.0))] if _stats.get("home") is Array else []}
 
@@ -2739,6 +3006,14 @@ func load_state(data: Dictionary) -> void:
 		island = data.island
 	if data.get("weapon") is String and (data.weapon == "" or Errands.items.items.has(data.weapon)):
 		weapon = data.weapon  # (one you took from them stays taken)
+	chore = {}
+	hidden = null
+	_in_hay = false
+	creeps(false)
+	bag = Bag.clean(self, data.get("bag"))
+	bag_from = str(data.bag_from) if data.get("bag_from") is String else ""
+	trained = clampf(Save.number(data.get("trained"), 0.0), 0.0, 1000000.0)
+	power = _own_power + trained
 	home_island = data.home_island if data.get("home_island") is String and data.home_island != "" else island
 	if data.get("aboard") == true:
 		_set_aboard(true)

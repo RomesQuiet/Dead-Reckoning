@@ -160,6 +160,7 @@ static func give_up(n: Node3D, to: Node3D = null, quiet := false) -> void:
 		_errands(n).on_beaten(n)
 	elif to and to.get("id") != null:
 		n.memory.remember("beat_me_up", str(to.id), -20.0)
+		beat(to, n)
 	if me and n.id in me.crew:
 		_errands(n).crew_changed()
 	n._update_label()
@@ -229,6 +230,38 @@ static func let_go(n: Node3D) -> void:
 		n.memory.remember("spared_me", "player", 14.0)
 	_say(n, "let_go")
 	stand(n)
+	if (n.has_meta("pirate_of") or n.has_meta("soldier_of")) and not n.has_meta("unit") and float(posmod(hash(str(n.name) + "/life"), 100)) / 100.0 < float(n.Bag.cfg().join.quits):
+		quit_service(n)
+
+
+## Spared, and done with it: no pirate and no soldier any more. One fewer in those books, one more on the island they stand on.
+static func quit_service(n: Node3D) -> void:
+	var gen := _gen(n)
+	if gen == null or gen.get("order") == null or n.has_meta("crew_counted"):
+		return
+	if n.has_meta("pirate_of"):
+		gen.order.PirateTaken(int(n.get_meta("pirate_of")))
+	else:
+		gen.order.SoldierKilled(int(n.get_meta("soldier_of")))  # (off the muster roll, whatever the reason)
+	n.set_meta("crew_counted", true)
+	var here: String = gen.island_near(n.global_position)
+	var r: Dictionary = _errands(n)._region_named(here)
+	if not r.is_empty():
+		gen.Books.people(r, int(r.population) + 1)
+	for m: String in ["pirate_of", "soldier_of", "wants", "order_at", "order_run", "order_face"]:
+		n.remove_meta(m)
+	if n.has_meta("purse_of"):
+		n.set_meta("purse_of", here)
+	n.task = ""
+	n.hunts = false
+	n.role = "sailor"
+	n.faction = ""
+	n._stats.role = "sailor"
+	n._stats.faction = ""
+	n._stats.erase("faction_label")
+	n._stats.stroll = true
+	n.doing = "stroll"
+	n.say_line(preload("res://src/view/talk.gd").line(n, "quits"), 4.5)
 
 
 # ---------------------------------------------------------------- led away
@@ -393,6 +426,8 @@ static func die(n: Node3D, by: String) -> void:
 		won(n)
 		if me and me.has_method("train"):
 			me.train(n.power)
+	if not yours and not helpless and whose(n, by) is CharacterBody3D and whose(n, by) != me:
+		beat(whose(n, by), n)
 	n.get_tree().call_group("npc", "witness", "defeated_" + n.id, n.global_position, by)
 	n.get_tree().call_group("npc", "witness", "killed_" + n.id, n.global_position, by)
 	Happenings.tell("brute_down" if n.name == "StartBrute" else "kill", n.global_position, n.real_name, yours, [n])
@@ -413,6 +448,9 @@ static func die(n: Node3D, by: String) -> void:
 static func _off_the_rolls(n: Node3D) -> void:
 	var me := _me(n)
 	if n.aboard or n.has_meta("on_deck"):
+		if n.has_meta("aloft") and is_instance_valid(n.get_meta("aloft")[0]):
+			n.global_position = (n.get_meta("aloft")[0] as Node3D).global_transform * (n.get_meta("aloft")[1] as Vector3)  # (they come down where the mast stands)
+			n.remove_meta("aloft")
 		var boat: Node3D = me._boat if me and me.get("_boat") else (n.get_tree().get_first_node_in_group("boat") as Node3D)
 		n.aboard = false
 		n.visible = true
@@ -540,6 +578,18 @@ static func won(n: Node3D) -> void:
 	n.set_meta("beaten_day", day)
 	me.gain_xp("defeat", Progression.worth(n.level(), Progression.level_for(me.xp)))
 	me.fight.won_fight()
+
+
+## One of them had the better of another: they have learned from it, and those who live that way go through the other's pockets.
+static func beat(winner: Node3D, loser: Node3D) -> void:
+	if winner.get("bag") == null or winner.out_of_it():
+		return
+	winner.grow(float(loser.power))
+	var me := _me(winner)
+	if winner.role in ["soldier", "officer"] or me and winner.id in me.crew or winner.following or winner.has_meta("deed") or winner.has_meta("on_ship") or winner.has_meta("deckhand"):
+		return  # (a Marine does not rob; your people have your orders; on a deck it is the ship's business)
+	if winner.role in ["pirate", "thug"] or Traits.of(winner.traits, "greed") >= float(winner.Bag.cfg().loot.greed):
+		winner.set_meta("spoils", loser)
 
 
 # ---------------------------------------------------------------- wounds

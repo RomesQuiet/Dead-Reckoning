@@ -148,6 +148,13 @@ func _ready() -> void:
 	var ship_life: Node = load("res://src/view/ship_life.gd").new()  # who is on each boat
 	ship_life.name = "ShipLife"
 	add_child(ship_life)
+	var own_will: Node = load("res://src/view/own_will.gd").new()  # what people near you do because they want to
+	own_will.name = "OwnWill"
+	add_child(own_will)
+	var batteries: Node = load("res://src/view/batteries.gd").new()  # the Marines at their own shore guns
+	batteries.name = "Batteries"
+	batteries.gen = self
+	add_child(batteries)
 	var wrecks: Node = load("res://src/view/wrecks.gd").new()  # what has gone down, on the sea floor
 	wrecks.name = "Wrecks"
 	add_child(wrecks)
@@ -156,7 +163,7 @@ func _ready() -> void:
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife", "Spray", "Wrecks"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "OwnWill", "Batteries", "WaterSim", "Lee", "WaterLife", "Spray", "Wrecks"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -1153,6 +1160,8 @@ func _despawn(row: int) -> void:
 	if n.get_meta("goal", "") in ["revenge", "collect"] and n.has_meta("beaten"):  # beaten again: they give it up
 		n.memory.remember("lost_to_newcomer_again", "player", -5.0)
 		population.SetGoal(row, "")
+	if not n.met():  # (a stranger keeps nothing: what was on them goes back to the stores it came out of)
+		n.Bag.close(n)
 	Errands.known.parted(n)  # (you've met them: the map keeps where you last saw them)
 	population.Unbind(row, n.save_state())
 	if n.dead:
@@ -1204,6 +1213,7 @@ func count_dead(npc: Node) -> void:
 	var here := _regions_by_name().get(island_near(npc.global_position), {}) as Dictionary
 	npc.remove_meta("purse_of")
 	Arms.with_the_dead(self, npc, here)
+	npc.Bag.close(npc)
 	if npc.coins > 0.0:
 		if npc.has_meta("sea") or here.is_empty():
 			if order:
@@ -1218,8 +1228,9 @@ func count_dead(npc: Node) -> void:
 
 
 ## You beat a pirate crew: it is broken. Its dead fell one by one; whoever lives is put ashore, on the island they were off.
-func crew_beaten(id: int, where: String, captured := false) -> void:
-	var left: Dictionary = order.CrewBeaten(id, World.clock.minutes, where, captured)
+## unit: the Marines who did it, not you (-1 = you).
+func crew_beaten(id: int, where: String, captured := false, unit := -1) -> void:
+	var left: Dictionary = order.CrewBeaten(id, World.clock.minutes, where, captured) if unit < 0 else order.CrewTaken(id, unit, World.clock.minutes)
 	var i := int(left.island)
 	if i < 0 or i >= world.islands.size():
 		return
@@ -2466,6 +2477,10 @@ func all_goods() -> Dictionary:
 	for k: String in racks:
 		add.call("iron", float(racks[k][0]) / 10.0)
 	all.call(Arms.holds(self))
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if not n.bag.is_empty() and not n.is_queued_for_deletion():
+			for e: Array in n.Bag.matters(n):
+				add.call(e[0], float(e[1]))
 	for post: Dictionary in posts.values():
 		add.call("food", float(post.food))
 		add.call("timber", float(post.timber))
@@ -2492,7 +2507,10 @@ func _add_item(add: Callable, id: String, n: int) -> void:
 
 
 func ledger_state() -> Dictionary:
-	return ledger.duplicate(true)
+	var out := ledger.duplicate(true)
+	# (bodies that are made anew after a load: what they have in their bags lies in the stores again)
+	preload("res://src/view/npcs/bag.gd").into_saved(out, get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.bag_from != "" and (n.has_meta("purse_of") or not n.met() and int(n.get_meta("row", -1)) >= 0 and not (n.following or n.aboard or n.knocked_out or pins.has(n.id)))))
+	return out
 
 
 func politics_state() -> Dictionary:

@@ -291,6 +291,8 @@ static func tick(me: Node3D, delta: float) -> void:
 					beaten.Mortal.give_up(beaten, won, true)
 				say(beaten, "feud_over")
 				won.set_meta("let_go", true)
+				if Traits.of(won.traits, "greed") >= 0.5:  # (as in the books: whoever wins such a thing takes something for it)
+					won.set_meta("spoils", beaten)
 				beaten.memory.remember("lost_to", won.id, -6.0)
 				won.memory.remember("settled_it", beaten.id, 10.0)  # (they have had it out)
 	if _feud_wait > 0.0 or not feuds.is_empty() or me.get("_boat") != null:

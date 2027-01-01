@@ -21,11 +21,16 @@ func _init(player: CharacterBody3D) -> void:
 	p = player
 
 
-func man(cannon: Node3D) -> void:
-	post = cannon
+## The way its carriage stands.
+static func faces(cannon: Node3D) -> float:
 	if not cannon.has_meta("facing"):
 		cannon.set_meta("facing", cannon.global_rotation.y)
-	_facing = float(cannon.get_meta("facing"))
+	return float(cannon.get_meta("facing"))
+
+
+func man(cannon: Node3D) -> void:
+	post = cannon
+	_facing = faces(cannon)
 	_arc = Deck.new()
 	p.get_parent().add_child(_arc)
 	p._yaw = _facing + PI  # looking down the barrel (it points along +Z)
@@ -91,9 +96,15 @@ func aim_point() -> Vector3:
 
 ## Swing the gun toward `at` (as far as it goes) and say how the ball would fly: {start, velocity}.
 func lay(at: Vector3) -> Dictionary:
+	return aimed(post, at)
+
+
+## The same for whoever stands at it (batteries.gd: the Marines' own gunners).
+static func aimed(post: Node3D, at: Vector3) -> Dictionary:
 	var to := at - post.global_position
-	var swing := clampf(angle_difference(_facing, atan2(to.x, to.z)), -SWING, SWING)
-	post.global_rotation.y = _facing + swing
+	var facing := faces(post)
+	var swing := clampf(angle_difference(facing, atan2(to.x, to.z)), -SWING, SWING)
+	post.global_rotation.y = facing + swing
 	var out: Vector3 = post.global_basis.z
 	var start: Vector3 = post.global_position + out * 1.4 + Vector3.UP * 0.9
 	var far := clampf(Vector2(to.x, to.z).length(), 6.0, RANGE)
@@ -105,21 +116,10 @@ func lay(at: Vector3) -> Dictionary:
 func fire(at: Vector3) -> bool:
 	if post == null or reload_left() > 0.0:
 		return false
-	if not _ball_ready():
+	if not ball_ready(post):
 		p.get_node("/root/SaveGame").say(p.tr("No shot left by this gun."))
 		return false
-	post.set_meta("ready_at", Time.get_ticks_msec() / 1000.0 + RELOAD)
-	var shot := lay(at)
-	var ball := Cannonball.new()
-	ball.shooter = post
-	ball.damage = DAMAGE
-	ball.by_player = true
-	ball.iron = 0.1
-	p.get_parent().add_child(ball)
-	ball.global_position = shot.start
-	ball.velocity = shot.velocity
-	preload("res://src/view/sfx.gd").gun(post.global_position)
-	Cannonball.puff(p.get_parent(), shot.start, post.global_basis.z * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)
+	touch_off(post, at, true, RELOAD, p.get_parent())
 	p._shake_left = 0.2
 	_report()
 	return true
@@ -129,16 +129,16 @@ const READY := 12  ## balls a battery keeps by each gun
 
 
 ## A ball off the heap by this gun. Once a day the garrison fills it up again with iron of the island, which the Marines pay for.
-func _ball_ready() -> bool:
-	var gen: Node = p.get_tree().get_first_node_in_group("world_gen")
+static func ball_ready(post: Node3D) -> bool:
+	var gen: Node = post.get_tree().get_first_node_in_group("world_gen")
 	if gen == null or gen.get("order") == null:
 		return true
 	var key := "%d_%d" % [int(post.global_position.x), int(post.global_position.z)]
-	var day: int = p.get_node("/root/World").clock.day()
+	var day: int = post.get_node("/root/World").clock.day()
 	var heap: Array = gen.racks.get_or_add(key, [0, -1])
 	if int(heap[1]) != day:
 		heap[1] = day
-		var r: Dictionary = p.get_node("/root/Errands")._region_named(gen.island_near(post.global_position))
+		var r: Dictionary = post.get_node("/root/Errands")._region_named(gen.island_near(post.global_position))
 		var n := mini(READY - int(heap[0]), int(gen.Books.stock(r, "iron") * 0.2 * 10.0))
 		if n > 0:
 			gen.Books.give(r, gen.order.Spend(n / 10.0 * preload("res://src/sim/market.gd").price(r, "iron")))
@@ -148,6 +148,22 @@ func _ball_ready() -> bool:
 		return false
 	heap[0] = int(heap[0]) - 1
 	return true
+
+
+## The gun goes off. reload: seconds until it can again.
+static func touch_off(post: Node3D, at: Vector3, by_player: bool, reload: float, world: Node) -> void:
+	post.set_meta("ready_at", Time.get_ticks_msec() / 1000.0 + reload)
+	var shot := aimed(post, at)
+	var ball := Cannonball.new()
+	ball.shooter = post
+	ball.damage = DAMAGE
+	ball.by_player = by_player
+	ball.iron = 0.1
+	world.add_child(ball)
+	ball.global_position = shot.start
+	ball.velocity = shot.velocity
+	preload("res://src/view/sfx.gd").gun(post.global_position)
+	Cannonball.puff(world, shot.start, post.global_basis.z * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)
 
 
 ## Every battery is the Marines' (ADR-005): one who sees you fire their gun holds it against you (and only then).

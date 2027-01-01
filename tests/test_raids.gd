@@ -44,12 +44,20 @@ func run() -> void:
 	soldier.take_hit(100000, pirate.global_position, 0.0, str(pirate.name))
 	soldier.take_hit(100000, pirate.global_position, 0.0, str(pirate.name))
 	await wait(2)
-	raids.fight(player)
+	for k in 40:  # (first what the dead man had on him, by hand: chore.gd)
+		raids.fight(player)
+		if pirate.foe == villager:
+			break
+		await wait(10)
 	check(pirate.foe == villager, "with the Marine down, the raider turns on a villager")
 	villager.take_hit(100000, pirate.global_position, 0.0, str(pirate.name))
 	await wait(2)
 	check(villager.knocked_out, "who goes down")
-	raids.fight(player)
+	for k in 40:
+		raids.fight(player)
+		if villager.coins == 0:
+			break
+		await wait(10)
 	check(villager.coins == 0 and pirate.coins >= purse + 90.0, "and is robbed")
 
 	raids.parties = {"d": {"task": "dig", "spot": Vector2(base.x, base.z), "bodies": [pirate], "chest": null, "nature": "greedy"}}

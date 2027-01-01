@@ -52,6 +52,11 @@ static func place(l: Dictionary) -> Vector3:
 ## Sends them off, after `delay` seconds. `then` is called when they are there (or at once, where nobody is looking).
 static func go(who: CharacterBody3D, way: Array, delay := 0.0, then := Callable()) -> void:
 	stop(who)
+	if who.has_meta("aloft"):  # up a mast: hand over hand down it, and then wherever it is
+		var mast: Array = who.get_meta("aloft")
+		who.remove_meta("aloft")
+		if is_instance_valid(mast[0]) and not way.is_empty():
+			way.push_front({"on": mast[0], "at": mast[1], "how": "climb"})
 	if not shown() or way.is_empty():
 		if not way.is_empty():
 			who.global_position = place(way[-1])
