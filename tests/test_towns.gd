@@ -38,11 +38,28 @@ func run() -> void:
 	var hills := 0
 	var off_ground: Array[String] = []
 	var grid_gaps: Array = []
-	for seed in range(200, 212):  # (12 seeds: cities up to 375 houses take ~8 s each)
-		var w := WorldGen.generate(seed, config, seed % 2 == 0)
+	# (12 whole worlds of 8000 houses each: made four at a time on worker threads; every check looks only at what is near enough to touch)
+	var made := {}
+	var lock := Mutex.new()
+	var make := func(k: int, from: int) -> void:
+		var one := WorldGen.generate(from + k, config, (from + k) % 2 == 0)
+		lock.lock()
+		made[from + k] = one
+		lock.unlock()
+	for seed in range(200, 212):
+		if not made.has(seed):
+			WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(make.bind(seed), 4))
+		var w: Dictionary = made[seed]
+		made[seed] = {}
+		var of_town := {}  # settlement -> its houses
 		var houses_by_town := {}
 		var streets_by_town := {}
 		for p: Dictionary in w.props:
+			if p.type == "house":
+				var key := String(p.name).trim_prefix("GenHouse").rsplit("_", true, 1)[0]
+				if not of_town.has(key):
+					of_town[key] = []
+				of_town[key].append(p)
 			if p.type == "path" and p.has("town"):
 				if not streets_by_town.has(p.town):
 					streets_by_town[p.town] = []
@@ -66,11 +83,12 @@ func run() -> void:
 				plans[town.plan] = plans.get(town.plan, 0) + 1
 				if town.get("kind", "town") == "hamlet":
 					hamlet_plans[town.plan] = true
-				var mine: Array = w.props.filter(func(p: Dictionary) -> bool: return p.type == "house" and String(p.name).begins_with("GenHouse%s_" % tag))
+				var mine: Array = of_town.get(tag, [])
 				houses_by_town[tag] = mine
 				if mine.size() != int(town.houses) and not (town.get("river", false) and mine.size() >= int(town.houses) * 0.5):  # (a river through a town takes the houses that would stand in it)
 					short.append("%s/%s: %d of %d (%s)" % [seed, tag, mine.size(), town.houses, town.plan])
 				var segs: Array = streets_by_town.get(tag, [])
+				var ways: Array = segs.map(func(s: Dictionary) -> Dictionary: return {"a": Vector2(s.from[0], s.from[1]), "b": Vector2(s.to[0], s.to[1]), "w": float(s.width)})
 				var names := {}
 				for s: Dictionary in segs:
 					names[s.street] = true
@@ -80,6 +98,7 @@ func run() -> void:
 					bad_districts.append("%s/%s: %d" % [seed, tag, town.districts.size()])
 				var boxes: Array = []
 				var box_names: Array = []
+				var near_boxes := {}  # (40 m squares -> which boxes: no house reaches further)
 				for h: Dictionary in mine:
 					kinds[h.kind] = true
 					floors[int(h.floors)] = true
@@ -92,9 +111,11 @@ func run() -> void:
 								off_ground.append("%s %s corner ground %.2f floor %.2f plinth %.2f" % [seed, h.name, g, h.y, h.plinth])
 					var p := Vector2(h.pos[0], h.pos[1])
 					var box := TownPlan._corners(p, float(h.size[0]), float(h.size[2]), float(h.rot))
-					for o: PackedVector2Array in boxes:
+					for o: PackedVector2Array in _round(near_boxes, p):
 						if TownPlan._overlap(o, box):
 							overlaps.append("%s %s" % [seed, h.name])
+					var others := _round(near_boxes, p)
+					_keep(near_boxes, p, box)
 					boxes.append(box)
 					box_names.append(String(h.name) + " " + str(h.size) + " rot " + str(h.rot))
 					if h.has("wing"):  # a wing (town_plan._wing): on no street, over no other house
@@ -103,18 +124,20 @@ func run() -> void:
 						var fw := Vector2(sin(yaw), cos(yaw))
 						var wc: Vector2 = p + Vector2(fw.y, -fw.x) * float(h.wing.off[0]) + fw * float(h.wing.off[1])
 						var wbox := TownPlan._corners(wc, float(h.wing.size[0]) - 0.1, float(h.wing.size[2]) - 0.1, float(h.rot))
-						for o: PackedVector2Array in boxes.slice(0, boxes.size() - 1):
+						for o: PackedVector2Array in others:
 							if TownPlan._overlap(o, wbox):
 								wing_bad.append("%s %s %s wing %s over %s" % [seed, h.name, str(h.size), str(h.wing), box_names[boxes.find(o)] if boxes.find(o) < box_names.size() else "?"])
-						if TownPlan._on_street(wbox, wc, segs.map(func(s: Dictionary) -> Dictionary: return {"a": Vector2(s.from[0], s.from[1]), "b": Vector2(s.to[0], s.to[1]), "w": float(s.width)})):
+						if TownPlan._on_street(wbox, wc, _streets_near(ways, p)):
 							wing_bad.append("%s %s wing on a street" % [seed, h.name])
 						boxes.append(wbox)
-					if TownPlan._on_street(box, p, segs.map(func(s: Dictionary) -> Dictionary: return {"a": Vector2(s.from[0], s.from[1]), "b": Vector2(s.to[0], s.to[1]), "w": float(s.width)})):
+						box_names.append(String(h.name) + " wing")
+						_keep(near_boxes, wc, wbox)
+					if TownPlan._on_street(box, p, _streets_near(ways, p)):
 						on_street.append("%s %s" % [seed, h.name])
 					# The door (local +Z) looks onto its own street: a few metres out of it you're on that street.
 					var out := p + Vector2(sin(deg_to_rad(h.rot)), cos(deg_to_rad(h.rot))) * (float(h.size[2]) / 2.0 + 5.0)
-					var near := segs.filter(func(s: Dictionary) -> bool: return s.street == h.street).any(func(s: Dictionary) -> bool:
-						return out.distance_to(Geometry2D.get_closest_point_to_segment(out, Vector2(s.from[0], s.from[1]), Vector2(s.to[0], s.to[1]))) < float(s.width) / 2.0 + 3.6)  # (a cluster house turned 8 degrees at a bend ended 5.01 m out, 2026-12-06)
+					var near := segs.any(func(s: Dictionary) -> bool:
+						return s.street == h.street and out.distance_to(Geometry2D.get_closest_point_to_segment(out, Vector2(s.from[0], s.from[1]), Vector2(s.to[0], s.to[1]))) < float(s.width) / 2.0 + 3.6)  # (a cluster house turned 8 degrees at a bend ended 5.01 m out, 2026-12-06)
 					if not near:
 						bad_door.append("%s %s (%s)" % [seed, h.name, town.plan])
 				if town.walled:
@@ -125,6 +148,8 @@ func run() -> void:
 						var a := Vector2(wp.from[0], wp.from[1])
 						var b := Vector2(wp.to[0], wp.to[1])
 						for h: Dictionary in mine:
+							if Geometry2D.get_closest_point_to_segment(Vector2(h.pos[0], h.pos[1]), a, b).distance_to(Vector2(h.pos[0], h.pos[1])) > 30.0:
+								continue
 							var box := TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot))
 							if Geometry2D.is_point_in_polygon((a + b) / 2.0, box) or range(4).any(func(k: int) -> bool: return Geometry2D.segment_intersects_segment(a, b, box[k], box[(k + 1) % 4]) != null):
 								wall_hits.append("%s %s x %s" % [seed, wp.name, h.name])
@@ -149,12 +174,15 @@ func run() -> void:
 					for k in range(1, sorted.size()):
 						if sorted[k] - sorted[k - 1] > 8:  # (a street's pieces wobble a metre or two: same street)
 							grid_gaps.append(sorted[k] - sorted[k - 1])
+		var at_home := {}
+		for tag: String in houses_by_town:
+			for h: Dictionary in houses_by_town[tag]:
+				_keep(at_home, Vector2(h.pos[0], h.pos[1]), h)
 		for person: Dictionary in w.people:  # (distance first: is_point_in_polygon said yes for a point 5 km away, 2026-12-04)
 			var at := Vector2(person.home[0], person.home[1])
-			for tag: String in houses_by_town:
-				for h: Dictionary in houses_by_town[tag]:
-					if at.distance_to(Vector2(h.pos[0], h.pos[1])) < 9.0 and Geometry2D.is_point_in_polygon(at, TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot))):
-						inside.append("%s %s in %s" % [seed, person.name, h.name])
+			for h: Dictionary in _round(at_home, at):
+				if at.distance_to(Vector2(h.pos[0], h.pos[1])) < 9.0 and Geometry2D.is_point_in_polygon(at, TownPlan._corners(Vector2(h.pos[0], h.pos[1]), float(h.size[0]), float(h.size[2]), float(h.rot))):
+					inside.append("%s %s in %s" % [seed, person.name, h.name])
 	check(short.size() * 1000 <= towns_total, "every settlement (but one in a thousand: a city out of room) gets all its houses (%d towns) %s" % [towns_total, str(short.slice(0, 4))])
 	check(overlaps.is_empty(), "no two houses overlap %s" % str(overlaps.slice(0, 4)))
 	check(wings > 0 and wing_bad.is_empty(), "houses grow wings (%d: L, T and side shapes), none on a street or over a house %s" % [wings, str(wing_bad.slice(0, 4))])
@@ -187,6 +215,27 @@ func run() -> void:
 	var told: String = gen.directions(Vector3(mid.x + 300.0, 0, mid.y), Vector3(mid.x, float(street.y), mid.y))
 	check(told.begins_with("on " + street.street), "directions name the street (%s)" % told)
 	check(gen.directions(Vector3.ZERO, Vector3(5000, 0, 0)).begins_with("about 5000 metres"), "off the streets: a distance and a compass side")
+
+
+## Things by 40 m squares; _round = what lies in the square of `p` and the eight round it.
+func _keep(cells: Dictionary, p: Vector2, what: Variant) -> void:
+	var key := Vector2i((p / 40.0).floor())
+	if not cells.has(key):
+		cells[key] = []
+	cells[key].append(what)
+
+
+func _round(cells: Dictionary, p: Vector2) -> Array:
+	var out: Array = []
+	var key := Vector2i((p / 40.0).floor())
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			out.append_array(cells.get(key + Vector2i(x, y), []))
+	return out
+
+
+func _streets_near(ways: Array, p: Vector2) -> Array:
+	return ways.filter(func(s: Dictionary) -> bool: return Geometry2D.get_closest_point_to_segment(p, s.a, s.b).distance_to(p) < 40.0 + s.w)
 
 
 ## Within a few metres of a river's water (its channel and bank).
