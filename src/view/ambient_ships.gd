@@ -9,6 +9,8 @@ const TrafficMerchant := preload("res://src/view/traffic_merchant.gd")
 const TrafficBoat := preload("res://src/view/traffic_boat.gd")
 const GOODS := ["timber", "iron", "cloth"]
 const WATER_Y := -0.3
+const Sight := preload("res://src/view/sight.gd")
+var _arrived := false
 const DRAW := 1700.0
 const GONE := 2000.0
 
@@ -34,6 +36,7 @@ func _physics_process(delta: float) -> void:
 	_check_left -= delta / maxf(Engine.time_scale, 1.0)
 	if _check_left <= 0.0:
 		_check_left = 0.5
+		_arrived = Sight.just_arrived(player.global_position)
 		var settings := get_node_or_null("/root/Settings")
 		_scale = settings.view_scale() if settings else 1.0  # Settings "view_distance"
 	# Every ship twice a second, a few of them each step: all at once was a hitch of several ms.
@@ -60,9 +63,9 @@ func _physics_process(delta: float) -> void:
 				var gen := get_parent()
 				if not Traffic.route_lane(t, gen.get("router") if gen else null, get_node("/root/World").weather_for(now)):
 					continue  # (its way is being worked out: it appears at a later check)
-			if d < DRAW * _scale:
+			if d < DRAW * _scale and (_arrived or not Sight.watched(self, Vector3(pos.x, 0.0, pos.y))):  # (round a headland, out of the haze, or behind your back: never out of nothing)
 				_nodes[t.id] = _spawn(t)
-		elif d > GONE * _scale and not _busy(node):
+		elif d > GONE * _scale and not _busy(node) and not Sight.watched(self, node.global_position):
 			node.queue_free()
 			_nodes.erase(t.id)
 

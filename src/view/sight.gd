@@ -18,6 +18,18 @@ static func watched(who: Node, at: Vector3, high := 9.0, far := HAZY) -> bool:
 	return seen and not behind_land(who, from, at + Vector3.UP * high)
 
 
+static var _from := Vector3(INF, INF, INF)
+static var _open := 0
+
+
+## You have just come here (a new game, a load, fast travel): what lies or sails here has been here all along, and may be drawn at once.
+static func just_arrived(at: Vector3) -> bool:
+	if at.distance_to(_from) > 400.0:
+		_open = Time.get_ticks_msec() + 4000
+	_from = at
+	return Time.get_ticks_msec() < _open
+
+
 ## Does the ground stand between the two?
 static func behind_land(who: Node, from: Vector3, to: Vector3) -> bool:
 	var gen := who.get_tree().get_first_node_in_group("world_gen")

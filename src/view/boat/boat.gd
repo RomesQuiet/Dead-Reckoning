@@ -777,7 +777,7 @@ func _put_ashore() -> void:
 	var k := 0
 	for r: Array in souls.duplicate():
 		var n: Variant = r[0]
-		if not is_instance_valid(n) or n.knocked_out or n == hand:
+		if not is_instance_valid(n) or n.knocked_out or n == hand or n.has_meta("guest"):
 			continue
 		n.remove_meta("yielded")
 		_off(n, dock, k)

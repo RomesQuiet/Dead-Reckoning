@@ -82,17 +82,17 @@ func _step(npc: Node3D, seconds: float) -> void:
 		Transit.go(npc, way, 0.0, func() -> void:
 			if is_instance_valid(npc) and coming.has(npc):
 				forget(npc)
-				_there(npc, boat, c.then))
+				_there(npc, boat, c.then, c.get("guest", false)))
 		return
 	var to: Vector3 = boat.foot(on_her.z)
 	npc.set_meta("order_at", to)
 	npc.set_meta("order_run", off > 14.0)
 
 
-func _there(npc: Node3D, boat: Variant, then: Callable) -> void:
+func _there(npc: Node3D, boat: Variant, then: Callable, guest := false) -> void:
 	if not is_instance_valid(boat):
 		return
-	if boat.ferry != "" and not npc.has_meta("sails"):  # (carried like you are: she isn't yours)
+	if boat.ferry != "" and not npc.has_meta("sails") or guest:  # (carried like you are: she isn't yours)
 		npc.set_meta("on_ship", true)
 		npc.set_physics_process(false)
 		boat.souls.append([npc, boat.to_deck(npc.global_position)])

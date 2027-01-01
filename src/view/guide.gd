@@ -537,26 +537,43 @@ func _next(p: Node3D, step: String, f: Dictionary) -> void:
 
 
 ## They come along: standing by the mast, looking where you steer.
+## They come along: aboard over the rail after you, over to the wheel, and look where you steer (ADR-023: they stood there at once).
 func _carry(p: Node3D) -> void:
 	var m := teacher()
 	if m == null or m.knocked_out or _alone:
 		return
-	if p._boat != null:
-		if _aboard == null:
-			_aboard = m
-			m.set_physics_process(false)
-			m.set_meta("on_ship", true)
+	var b: Node3D = p._boat
+	if b != null:
+		var gangway: Node = get_parent().gangway
+		if _aboard == null and not gangway.is_coming(m):
+			m.set_physics_process(true)
 			m.pastime.stop(m)
 			m._leap_up()
-		var b: Node3D = p._boat
+			if not Transit.shown():
+				_aboard = m
+				m.set_meta("guest", true)
+				m.set_meta("on_ship", true)
+				m.set_physics_process(false)
+				b.souls.append([m, b.deck.clamp_to_deck(b.deck.helm + Vector3(-1.0, 0.0, -1.0))])
+				return
+			gangway.aboard(m, b, func() -> void:
+				_aboard = m
+				for r: Array in b.souls:
+					if r[0] == m:
+						r.resize(2)
+						r.append(b.deck.clamp_to_deck(b.deck.helm + Vector3(-1.0, 0.0, -1.0))))
+			gangway.coming[m].guest = true  # (one of the people on her, not of your crew)
+			m.set_meta("guest", true)
+		if _aboard == null:
+			return
 		m.ensure_model()  # (someone the sea carries is not walked by the world, which would have made it)
-		var at: Vector3 = b.deck.global_transform * b.deck.clamp_to_deck(b.deck.helm + Vector3(-1.0, 0.0, -1.0))
-		m.global_position = at
-		m.global_rotation.y = b.global_rotation.y + (PI * 0.8 if m._bubble_left > 0.0 else 0.35)
+		m.visible = true
+		if b.souls.any(func(r: Array) -> bool: return r[0] == m and r.size() > 2):
+			return  # (on the way to their place)
+		m.global_rotation.y = lerp_angle(m.global_rotation.y, b.global_rotation.y + (PI * 0.8 if m._bubble_left > 0.0 else 0.35), 0.15)
 		if m._rig:
 			m._rig.move(Vector3.ZERO, m.global_rotation.y)
 			m._rig.loop("Idle_Talking" if m._bubble_left > 0.0 else "Unarmed_Idle")
-		m.visible = true
 		m._animate()  # (far off ashore their body was switched off, and only their own legs would switch it on again)
 	elif _aboard != null and not p.is_on_floor():
 		return
@@ -564,16 +581,26 @@ func _carry(p: Node3D) -> void:
 		_ashore()
 
 
+const Transit := preload("res://src/view/transit.gd")
+
+
+## Off the boat at a dock, over the rail. Out at sea they stay aboard until she ties up somewhere (boat.gd _put_ashore).
 func _ashore() -> void:
 	var m := _aboard
 	_aboard = null
 	if m == null or not is_instance_valid(m):
 		return
-	var p := _player()
+	m.remove_meta("guest")
+	for b: Node3D in get_tree().get_nodes_in_group("boat"):
+		if not b.souls.any(func(r: Array) -> bool: return r[0] == m):
+			continue
+		var d: Node3D = b._dock_beside()
+		if d or not Transit.shown():
+			if d == null:
+				d = b._nearest_dock()
+			b._off(m, d, 0)
+		return
 	m.remove_meta("on_ship")
-	var d := _dock()
-	var near: bool = d != null and p.global_position.distance_to(d.get_meta("to")) < 60.0
-	m.global_position = (d.get_meta("from") as Vector3).lerp(d.get_meta("to"), 0.5) + Vector3.UP * 0.2 if near else m._home + Vector3.UP * 0.3
 	m.set_physics_process(true)
 
 
@@ -624,4 +651,5 @@ func reset() -> void:
 		var m := teacher()
 		if m:
 			m.memory.entries = m.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "wants_sailing")
-			m.global_position = m._home + Vector3.UP * 0.3
+			if not m.has_meta("on_ship"):
+				m.global_position = m._home + Vector3.UP * 0.3

@@ -973,7 +973,7 @@ func pirates_tick(p: Node3D) -> void:
 		if home.is_empty():
 			continue
 		var c := Vector2(home.pos[0], home.pos[1])
-		var near: bool = p._boat != null and c.distance_to(Vector2(p.global_position.x, p.global_position.z)) < float(home.radius) + PIRATE_SIGHT
+		var near: bool = (p._boat != null or out.has(fid)) and c.distance_to(Vector2(p.global_position.x, p.global_position.z)) < float(home.radius) + PIRATE_SIGHT
 		if near and not out.has(fid):
 			var ship := PirateShip.new()
 			ship.name = "PirateShip"
@@ -985,7 +985,7 @@ func pirates_tick(p: Node3D) -> void:
 			_world().add_child(ship)
 			var start: Vector2 = c - (Vector2(p.global_position.x, p.global_position.z) - c).normalized() * (float(home.radius) + 160.0)  # (from behind her island: she stood there out of nothing)
 			ship.global_position = Vector3(start.x, ship.WATER_Y, start.y)
-		elif not near and out.has(fid):
+		elif not near and out.has(fid) and not boarding(out[fid]) and not preload("res://src/view/sight.gd").watched(out[fid], out[fid].global_position):
 			out[fid].queue_free()
 
 
@@ -1072,6 +1072,15 @@ func may_engage(ship: Node3D) -> bool:
 	return not get_tree().get_nodes_in_group("order_ship").any(func(o: Node3D) -> bool: return o != ship and not o.is_queued_for_deletion() and o.engaged() and not o.disabled())
 
 
+## How much of her speed the wind lets her make on this heading (0.7 close to it .. 1.1 with it on her side).
+func _wind_share(ship: Node3D, fwd: Vector3) -> float:
+	var wind: Vector2 = get_node("/root/World").wind_at(Vector2(ship.global_position.x, ship.global_position.z))
+	if wind.length() < 0.05:
+		return 0.85
+	var along := wind.normalized().dot(Vector2(fwd.x, fwd.z))  # (1 = blown along, -1 = right against it)
+	return 0.7 + 0.4 * (1.0 - absf(along - 0.1) if along > 0.1 else 1.0 + along - 0.1)
+
+
 const ROOM := 0.62  ## two hulls keep at least this share of their two half lengths apart, middle to middle
 var _hulls: Array = []
 var _hulls_at := -1
@@ -1081,6 +1090,9 @@ var _hulls_at := -1
 func give_way(ship: Node3D, delta: float) -> void:
 	if delta <= 0.0 or boarding(ship):
 		return
+	var helm: Variant = ship.get("_helm")
+	if helm and helm.speed > 0.8 and not ship.has_meta("way"):
+		ship.rotation.y += _steer_clear(ship, -ship.global_basis.z) * preload("res://src/sim/helm.gd").rate(ship.hit_radius()) * 1.6 * delta
 	var frame := Engine.get_physics_frames() / 20
 	if frame != _hulls_at:
 		_hulls_at = frame
@@ -1098,8 +1110,31 @@ func give_way(ship: Node3D, delta: float) -> void:
 		if d >= room or d > 60.0 or (o.get("captor") == ship):
 			continue
 		var out: Vector3 = off / d if d > 0.1 else ship.global_basis.x
-		at += out * minf(room - d, 7.0 * delta)
+		at += out * minf(room - d, (SHOVE if d > room * 0.7 else SHOVE * 3.0) * delta)  # (hull on hull: they scrape past each other)
 	ship.global_position = at
+
+
+const SHOVE := 1.6  ## m/s two hulls that touch are pressed apart
+
+
+## Somebody at the helm sees another ship on the way ahead and gives her room in time: how far to turn (radians, 0 = the way is clear).
+func _steer_clear(ship: Node3D, fwd: Vector3) -> float:
+	var turn := 0.0
+	var near := INF
+	for o: Variant in _hulls:
+		if not is_instance_valid(o) or o == ship or o.is_queued_for_deletion():
+			continue
+		var to: Vector3 = o.global_position - ship.global_position
+		to.y = 0.0
+		var room: float = (ship.hit_radius() + o.hit_radius()) * ROOM
+		var d := to.length()
+		if d > room + 45.0 or d >= near or fwd.dot(to) < 0.0:
+			continue
+		var beside := fwd.cross(to).y  # (+ = on her left)
+		if absf(beside) < room * 1.15:
+			near = d
+			turn = (-1.0 if beside >= 0.0 else 1.0) * clampf(1.0 - (d - room) / 45.0, 0.25, 1.0)
+	return turn
 
 
 ## How an enemy ship sails in a fight (2026-12-17, developer: "enhance and fix the in-ocean fighting"): she turns at
@@ -1126,10 +1161,17 @@ func sail_at(ship: Node3D, target: Vector3, speed: float, fire_range: float, hit
 	if ship.has_method("_clear_way"):
 		head = ship._clear_way(head)
 	var rate := TURN / sqrt(maxf(hit_r / 8.0, 1.0))
+	var clear := _steer_clear(ship, fwd)
+	if clear != 0.0:
+		head = fwd.rotated(Vector3.UP, clear * 1.2)
 	fwd = fwd.rotated(Vector3.UP, clampf(fwd.signed_angle_to(head, Vector3.UP), -rate * delta, rate * delta))
-	var way := speed * (0.75 if dist < fire_range + hit_r else 1.0) * rigging(ship)
-	ship.global_position += fwd * way * delta
-	ship.look_at(ship.global_position + fwd, Vector3.UP)
+	# She has weight: she gathers way and loses it (she was at full speed in one step), and the wind decides how much of it she makes.
+	var before: float = (ship.get_meta("way") as Vector3).length() if ship.has_meta("way") else (maxf(float(ship._helm.speed), 0.0) if ship.get("_helm") else speed * 0.4)
+	var want_way := speed * (0.75 if dist < fire_range + hit_r else 1.0) * rigging(ship) * _wind_share(ship, fwd)
+	var way := move_toward(before, want_way, (1.6 if want_way > before else 2.2) * delta)
+	var drift: Vector2 = get_node("/root/World").current_at(Vector2(ship.global_position.x, ship.global_position.z))
+	ship.global_position += (fwd * way + Vector3(drift.x, 0.0, drift.y)) * delta
+	ship.rotation = Vector3(0.0, atan2(-fwd.x, -fwd.z), 0.0)
 	ship.set_meta("way", fwd * way)
 	give_way(ship, delta)
 	return dist < fire_range + hit_r and absf(fwd.dot(to)) < BEAR

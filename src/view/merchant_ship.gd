@@ -19,6 +19,23 @@ var _helm := Helm.new()
 var _held_at := -1.0  ## game minute it stopped (grappled or struck): the voyage resumes later
 
 
+var port := {}  ## in harbour, her voyage done: {at, dir, island, since} ({} = at sea)
+
+
+## Arrived: to her berth, and there she lies, empty.
+func tie_up(at: Vector2, dir: Vector2, island: String) -> void:
+	port = {"at": at, "dir": dir, "island": island, "since": get_node("/root/World").clock.minutes}
+	ship = ship.duplicate()
+	ship.amount = 0.0
+
+
+## The next cargo is aboard: out she goes.
+func cast_off(next: Dictionary) -> void:
+	port = {}
+	ship = next
+	_attacked = false
+
+
 func _ready() -> void:
 	add_to_group("hull")
 	add_to_group("boardable")
@@ -62,6 +79,12 @@ func _place(delta := 0.0) -> void:
 		_helm.resume(0.0)  # held: she stays where she stopped
 		_say_tag()
 		return
+	if not port.is_empty():
+		_helm.follow(self, port.at, port.dir, hit_radius(), delta)
+		global_position.y = WATER_Y
+		get_node("/root/Naval").give_way(self, delta)
+		_say_tag()
+		return
 	var now: float = get_node("/root/World").clock.minutes
 	var t := clampf((now - float(ship.depart)) / maxf(float(ship.arrive) - float(ship.depart), 1.0), 0.0, 1.0)
 	var a := Vector2(ship.fx, ship.fz)
@@ -80,6 +103,9 @@ func _place(delta := 0.0) -> void:
 
 
 func _say_tag() -> void:
+	if not port.is_empty():
+		_tag.say("", hull / max_hull, 1)
+		return
 	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull, 1)
 
 
@@ -140,7 +166,7 @@ func surrendered() -> bool:
 
 
 func can_board() -> bool:
-	return not ship.robbed
+	return not ship.robbed and port.is_empty()
 
 
 ## Boarding or firing on it: a crime against the law of its home island (once per ship).

@@ -174,7 +174,10 @@ func land(at: Vector3) -> void:
 			want["%d_%d" % [int(e.id), day]] = [e, task, spot]
 	for key: String in parties.keys():
 		var p: Dictionary = parties[key]
-		if not want.has(key) and (p.spot as Vector2).distance_to(here) > NEAR:  # (never vanishes in front of you)
+		if not want.has(key) and not p.has("off") and row_home(p):
+			if float(p.get("held", 0.0)) < 150.0 and (p.spot as Vector2).distance_to(here) < NEAR * 1.5:
+				continue
+		if not want.has(key) and ((p.spot as Vector2).distance_to(here) > NEAR or p.has("off")) and not _in_sight(p):  # (never vanishes in front of you)
 			for n: Variant in p.bodies:
 				if is_instance_valid(n) and not n.knocked_out:
 					n.queue_free()
@@ -189,8 +192,27 @@ func land(at: Vector3) -> void:
 			parties.erase(key)
 	for key: String in want:
 		var where: Vector2 = want[key][2]
-		if not parties.has(key) and where.distance_to(here) > NOT_ON_TOP and (_gen().terrain == null or _gen().terrain.ground_ready(where.x, where.y)):  # (no ground there yet: next check)
+		if not parties.has(key) and where.distance_to(here) > NOT_ON_TOP and _may_land(want[key][0], where) and (_gen().terrain == null or _gen().terrain.ground_ready(where.x, where.y)):  # (no ground there yet: next check)
 			spawn(key, want[key][0], want[key][1], want[key][2])
+
+
+## Is any of them, or their boat, where you would see it go?
+func _in_sight(p: Dictionary) -> bool:
+	if is_instance_valid(p.get("launch")) and Sight.watched(self, p.launch.global_position, 1.5, 420.0):
+		return true
+	return _up(p.bodies).any(func(n: Node3D) -> bool: return _seen_at(Vector2(n.global_position.x, n.global_position.z)))
+
+
+func _seen_at(at: Vector2) -> bool:
+	return not _gen()._out_of_sight(at, get_viewport().get_camera_3d())
+
+
+## They can come now: rowed in from somewhere you don't see them start, or be there already because you aren't looking.
+func _may_land(e: Dictionary, spot: Vector2) -> bool:
+	if not Transit.shown() or _gen().terrain == null or not _seen_at(spot):
+		return true
+	var shore := shore_off(spot)
+	return not shore.is_empty() and _comes_from(shore[0], shore[1], int(e.id)) != Vector2.INF
 
 
 func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionary:
@@ -237,8 +259,15 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 	if task == "raid":
 		load("res://src/view/happenings.gd").tell("pirates", Vector3(spot.x, y, spot.y), str(e.name), false, bodies)
 	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature), "crew": int(e.id), "island": int(e.get("island", 0)), "name": str(e.name)}
-	if Transit.shown() and task != "hunt":
-		parties[key].launch = row_ashore(spot, bodies)
+	if Transit.shown():
+		parties[key].launch = row_ashore(spot, bodies, int(e.id))
+		if parties[key].launch == null and _seen_at(spot):  # (no beach near: they come up from where you can't see them)
+			var from := _round_a_corner(spot)
+			for k in bodies.size():
+				if from != Vector2.INF:
+					var at := from + Vector2((k - 1.5) * 1.1, 0.0)
+					bodies[k].global_position = Vector3(at.x, gen.terrain.terrain.height(at.x, at.y) + 0.4, at.y)
+					bodies[k].reset_physics_interpolation()
 	if task == "camp" and not bodies.is_empty():
 		parties[key].fire = get_parent().shore.fire(bodies[0], Vector3(spot.x, y, spot.y)) if get_parent().get("shore") else null
 	return parties[key]
@@ -266,31 +295,113 @@ func shore_off(spot: Vector2) -> Array:
 
 ## A party comes in from the sea in the ship's boat (developer, 2026-12-29: not out of thin air), steps out and walks up.
 ## Returns the launch: it lies on the beach while they are ashore. null = too far inland, they were already there.
-func row_ashore(spot: Vector2, bodies: Array) -> Node3D:
+## A party comes in from the sea in the ship's boat (developer, 2026-12-29: not out of thin air), under oars, from their own ship if she lies
+## there for you to see, else from out of your sight; steps out and walks up. Returns the launch: it lies on the beach while they are ashore.
+## null = too far inland, or you would see them begin: they were already there, or come another time.
+func row_ashore(spot: Vector2, bodies: Array, crew := -1) -> Node3D:
 	var shore := shore_off(spot)
 	if shore.is_empty() or bodies.is_empty():
 		return null
 	var at: Vector2 = shore[0]
 	var out: Vector2 = shore[1]
-	var launch := Node3D.new()
-	launch.name = "Launch"
-	_gen().add_child(launch)
-	Assets.dress(launch, "boat_fishing", int(absf(spot.x)))
-	var beached := Vector3(at.x, -0.35, at.y)
-	var sea := Vector3(at.x + out.x * 28.0, -0.35, at.y + out.y * 28.0)
-	launch.global_position = sea
-	launch.look_at(beached, Vector3.UP)
-	var takes := sea.distance_to(beached) / ROW
-	launch.create_tween().tween_property(launch, "global_position", beached, takes)
-	var step := Vector3(at.x - out.x * 3.0, 0.0, at.y - out.y * 3.0)
-	step.y = maxf(_gen().terrain.terrain.height(step.x, step.z), -0.3) + 0.1
+	var sea := _comes_from(at, out, crew)
+	if sea == Vector2.INF:
+		return null
+	var launch := Launch.make(_gen(), sea, int(absf(spot.x)))
+	launch.rotation.y = atan2(-(at - sea).x, -(at - sea).y)
+	launch.set_meta("sea", sea)
+	launch.set_meta("beach", at)
+	launch.row_to(at)
 	for k in bodies.size():
 		var npc: CharacterBody3D = bodies[k]
-		var seat := Vector3(0.5 if k % 2 else -0.5, 0.35, -1.0 + 0.9 * (k / 2))
-		npc.global_position = launch.to_global(seat)
-		Transit.go(npc, [{"on": launch, "at": seat, "how": "ride", "seconds": takes},
-			Transit.leg(step + Vector3((k - 1.5) * 1.1 * out.y, 0.0, (1.5 - k) * 1.1 * out.x), "jump")], 0.0)
+		var up := Vector3(at.x - out.x * (3.4 + 0.5 * k) + out.y * (k - 1.5) * 1.1, 0.0, at.y - out.y * (3.4 + 0.5 * k) - out.x * (k - 1.5) * 1.1)
+		up.y = maxf(_gen().terrain.terrain.height(up.x, up.z), -0.3) + 0.1
+		npc.global_position = launch.to_global(launch.seat(k))
+		npc.reset_physics_interpolation()
+		Transit.go(npc, [{"on": launch, "at": launch.seat(k), "how": "ride", "until": func() -> bool: return not is_instance_valid(launch) or launch.going == Vector2.INF},
+			Transit.leg(up, "jump")], 0.0)
 	return launch
+
+
+## The nearest place to walk in from that you don't see.
+func _round_a_corner(spot: Vector2) -> Vector2:
+	var g: RefCounted = _gen().terrain.terrain
+	for r: float in [12.0, 20.0, 30.0, 45.0, 65.0, 90.0]:
+		for k in 12:
+			var p := spot + Vector2.from_angle(k * TAU / 12.0) * r
+			if g.height(p.x, p.y) > 0.8 and not _seen_at(p) and _gen().ground_ready(p.x, p.y):
+				return p
+	return Vector2.INF
+
+
+const Launch := preload("res://src/view/launch.gd")
+const Sight := preload("res://src/view/sight.gd")
+
+
+## Where a landing party sets off: the rail of their ship, or the nearest water straight out that you can't see.
+func _comes_from(beach: Vector2, out: Vector2, crew: int) -> Vector2:
+	var ship := get_parent().get_node_or_null("OrderShip_p%d" % crew) as Node3D
+	if ship and Vector2(ship.global_position.x, ship.global_position.z).distance_to(beach) < 700.0:
+		var side: Vector3 = ship.global_basis.x * (ship.hit_radius() * 0.35 + 2.0) * (1.0 if ship.to_local(Vector3(beach.x, 0.0, beach.y)).x > 0.0 else -1.0)
+		return Vector2(ship.global_position.x + side.x, ship.global_position.z + side.z)
+	var ground: RefCounted = _gen().terrain.terrain
+	for r: float in [26.0, 45.0, 70.0, 100.0, 140.0, 190.0, 260.0, 340.0]:
+		for turn: float in [0.0, 0.35, -0.35, 0.7, -0.7]:
+			var p := beach + out.rotated(turn) * r
+			if ground.height(p.x, p.y) < -0.9 and ground.height((p.x + beach.x) * 0.5, (p.y + beach.y) * 0.5) < -0.5 and not Sight.watched(self, Vector3(p.x, 0.0, p.y), 2.0, 420.0):
+				return p
+	return Vector2.INF
+
+
+## Their day ashore is over: back to the boat, in, and off to sea. True = they are at it (or have gone).
+func row_home(party: Dictionary) -> bool:
+	var launch: Variant = party.get("launch")
+	var up := _up(party.bodies)
+	if not is_instance_valid(launch) or up.is_empty() or not Transit.shown():
+		return false
+	if party.has("leaving"):
+		return true
+	party.leaving = true
+	party.aboard = []
+	var beach: Vector2 = launch.get_meta("beach")
+	for n: Node3D in up:
+		n.task = ""
+		n.foe = null
+		n.hunts = false
+		n.pastime.stop(n)
+	party.goes = [beach, up.size()]
+	return true
+
+
+## Once a round while they leave: whoever has reached the boat gets in; the last one in pushes her off.
+func _leave(key: String, party: Dictionary) -> void:
+	var launch: Variant = party.get("launch")
+	var up := _up(party.bodies)
+	if not is_instance_valid(launch) or up.is_empty():
+		return
+	var at := Vector2(launch.global_position.x, launch.global_position.z)
+	party.held = float(party.get("held", 0.0)) + 0.5
+	for n: Node3D in up:
+		if n in party.aboard or Transit.moving(n):
+			continue
+		var d := Vector2(n.global_position.x, n.global_position.z).distance_to(at)
+		if d < 7.5:
+			var k: int = party.aboard.size()
+			party.aboard.append(n)
+			Transit.go(n, [Transit.leg(launch.to_global(launch.seat(k)), "jump" if d < Transit.LEAP else "walk", launch),
+				{"on": launch, "at": launch.seat(k), "how": "ride", "until": func() -> bool: return not is_instance_valid(launch)}])
+		else:
+			var g: RefCounted = _gen().terrain.terrain
+			var to := at + (Vector2(n.global_position.x, n.global_position.z) - at).normalized() * 3.6
+			n.set_meta("order_at", Vector3(to.x, g.height(to.x, to.y), to.y))
+	if not party.has("off") and up.all(func(n: Node3D) -> bool: return n in party.aboard and not _jumping(n)):
+		party.off = true
+		launch.row_to(launch.get_meta("sea"))
+
+
+func _jumping(n: Node3D) -> bool:
+	var t: Variant = n.get_meta("transit") if n.has_meta("transit") else null
+	return is_instance_valid(t) and t.legs[maxi(t._i, 0)].how != "ride"
 
 
 ## What they bury is their own: half of what the crew has, out of the books, into the ground (ADR-009).
@@ -425,6 +536,9 @@ func fight(player: Node3D) -> void:
 	var pirates: Array = []
 	var task := {}
 	for key: String in parties:
+		if parties[key].has("leaving"):
+			_leave(key, parties[key])
+			continue
 		_busy_ashore(parties[key])
 		for n: Variant in parties[key].bodies:
 			if is_instance_valid(n) and not n.knocked_out:

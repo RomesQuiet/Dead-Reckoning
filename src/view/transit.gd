@@ -111,6 +111,8 @@ func _process(delta: float) -> void:
 			return
 		_next(leg(body.global_position, "walk", on))
 	_t = minf(_t + delta / _takes, 1.0)
+	if legs[_i].how == "ride" and legs[_i].has("until"):  # (till the boat is there, however long that takes)
+		_t = 1.0 if not (legs[_i].until as Callable).is_valid() or (legs[_i].until as Callable).call() else 0.5
 	var a := place(_from)
 	var b := place(legs[_i])
 	if a == Vector3.INF or b == Vector3.INF:
@@ -175,7 +177,7 @@ func _next(from: Dictionary) -> void:
 		l.how = "swing" if not _yard.is_empty() else "line"
 	match str(l.how):
 		"ride":  # sitting in a boat that moves: held at their seat
-			_takes = maxf(float(legs[_i].seconds), 0.05)
+			_takes = maxf(float(legs[_i].get("seconds", 1.0)), 0.05)
 			_from = legs[_i]
 			_loop("sit_ground_idle")
 		"swing":

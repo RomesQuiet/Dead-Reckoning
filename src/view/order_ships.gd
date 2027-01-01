@@ -170,13 +170,13 @@ func refresh(at: Vector3, sliced := false) -> void:
 		_squads_near(at, now)
 
 
+const Sight := preload("res://src/view/sight.gd")
 const HAZY := 1450.0  ## metres: beyond this a ship may come and go, she is a speck in the haze
 
 
 ## Are you looking at that spot, near enough to see a ship appear or vanish there?
 func _watched(at: Vector3) -> bool:
-	var cam := get_viewport().get_camera_3d()
-	return cam != null and cam.global_position.distance_to(at) < HAZY and cam.is_position_in_frustum(at)
+	return Sight.watched(self, at, 9.0, HAZY)
 
 
 ## `wanted` = [distance, unit, course, pos], best first: the ones to draw.
@@ -360,7 +360,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 			stands.append(spot)
 			want["squad_%d" % e.id] = [spot, float(t.height), team_size(e) + (0 if e.player else 1), e]
 	var p := get_tree().get_first_node_in_group("player") as Node3D
-	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null:  # your soldiers come ashore with you
+	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null and not p.swimming and (_squads.has("mine") or _mine_may_land(p)):  # your soldiers come ashore with you
 		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, int(view.squad_size), {}]
 	for isl: Dictionary in gen.world.islands:
 		for s: Dictionary in isl.get("sites", []):
@@ -381,15 +381,26 @@ func _squads_near(at: Vector3, now: float) -> void:
 					row += 1
 	for key: String in _squads.keys():
 		if not want.has(key) and not _leaderless(key, here):
+			if key == "mine":
+				_stand_by()
+			var still: Array = []  # (whoever you can see stays until you can't)
 			for n: Variant in _squads[key]:
 				if is_instance_valid(n) and not n.knocked_out:
-					n.queue_free()
+					if Transit.shown() and n.global_position.distance_to(at) < 95.0 and not gen._out_of_sight(Vector2(n.global_position.x, n.global_position.z), get_viewport().get_camera_3d()):
+						still.append(n)
+					else:
+						n.queue_free()
+			if not still.is_empty():
+				_squads[key] = still
+				continue
 			_squads.erase(key)
 			_legs.erase(key)
 	for key: String in want:
 		if _squads.has(key):
 			continue
 		var w: Array = want[key]
+		if key != "mine" and Transit.shown() and not Sight.just_arrived(at) and not gen._out_of_sight(w[0], get_viewport().get_camera_3d()):
+			continue  # (you would see them come out of nothing: once you look elsewhere)
 		var bodies: Array = []
 		for k in int(w[2]):
 			if gen.has_node("Marine_%s_%d" % [key, k]):
@@ -426,8 +437,55 @@ func _squads_near(at: Vector3, now: float) -> void:
 				npc._update_label()
 			bodies.append(npc)
 		_squads[key] = bodies
+		if key == "mine" and not bodies.is_empty():
+			_land_mine(p, bodies)
 		if key.begins_with("squad"):
 			_legs[key] = [w[0], 0]
+
+
+const Transit := preload("res://src/view/transit.gd")
+
+
+## Your soldiers can come ashore: their ship lies off here, so they are rowed in from her (or nobody sees where they come from).
+func _mine_may_land(p: Node3D) -> bool:
+	if not Transit.shown():
+		return true
+	var here := Vector2(p.global_position.x, p.global_position.z)
+	var shore_: Array = raids.shore_off(here)
+	return not shore_.is_empty() and raids._comes_from(shore_[0], shore_[1], -1) != Vector2.INF or _my_ship() != null
+
+
+func _my_ship() -> Node3D:
+	return get_node_or_null("OrderShip_m%d" % int(_gen().order.PlayerUnit)) as Node3D
+
+
+## In the launch of their own ship, over the beach and up to you.
+func _land_mine(p: Node3D, bodies: Array) -> void:
+	if not Transit.shown():
+		return
+	var boat: Node3D = raids.row_ashore(Vector2(p.global_position.x, p.global_position.z), bodies)
+	var ship := _my_ship()
+	if boat and ship:
+		var side: Vector3 = ship.global_basis.x * (ship.hit_radius() * 0.35 + 2.0)
+		boat.global_position = Vector3(ship.global_position.x + side.x, -0.35, ship.global_position.z + side.z)
+		boat.set_meta("sea", Vector2(boat.global_position.x, boat.global_position.z))
+	_my_launch = boat
+
+
+var _my_launch: Node3D
+
+
+## You have gone aboard: they go back to their boat and are rowed off.
+func _stand_by() -> void:
+	for n: Variant in _squads.get("mine", []):
+		if is_instance_valid(n) and not n.knocked_out:
+			n.following = false
+			if is_instance_valid(_my_launch) and not n.has_meta("transit"):
+				var beach: Vector2 = _my_launch.get_meta("beach")
+				n._home = Vector3(beach.x, n._home.y, beach.y)
+	if is_instance_valid(_my_launch) and not Sight.watched(self, _my_launch.global_position, 1.5, 420.0):
+		_my_launch.queue_free()
+		_my_launch = null
 
 
 ## How many soldiers are drawn behind an officer: more for a higher post, fewer as the unit loses men. The unit's
