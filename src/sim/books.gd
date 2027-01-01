@@ -58,6 +58,14 @@ static func draw(region: Dictionary, good: String, units: float, share := 1.0) -
 	return got
 
 
+## All of it or nothing: a part that is no use to anybody stays where it is.
+static func draw_all(region: Dictionary, good: String, units: float) -> bool:
+	if stock(region, good) < units or region.is_empty():
+		return false
+	draw(region, good, units)
+	return true
+
+
 static func store(region: Dictionary, good: String, units: float) -> void:
 	_put(region, good, stock(region, good) + maxf(units, 0.0))
 

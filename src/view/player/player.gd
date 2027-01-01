@@ -139,7 +139,8 @@ const Combat := preload("res://src/sim/combat.gd")
 const Fighting := preload("res://src/view/player/fighting.gd")
 var fight := Fighting.new(self)  ## ADR-008: parries, mastery, abilities
 const SLOTS := 6
-var stash: Dictionary = {}  ## {item id: count} in the chest at home
+var stash: Dictionary = {}  ## {house: {item id: count}}: your things in its chest (src/view/chests.gd)
+var stash_until: Dictionary = {}  ## {house: game minute}: your rent ran out, and till then they wait for you
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
 var home := ""  ## node name of the house you own ("" = none)
 var tracked := ""  ## the one thing you follow (src/view/quest_log.gd): only that is on the HUD, the compass and in the world. Saved
@@ -2013,6 +2014,7 @@ var prices_seen: Dictionary = {}  ## cargo prices you saw yourself: {island: {"d
 var places: Array = []  ## landmarks you have found (src/view/places_view.gd): ids
 var ways_known: Array = []  ## islands whose ways somebody told you (src/sim/customs.gd)
 var found_places: Array = []  ## [name, x, z, id, were you there?] of each, for the map (three in older saves: you were)
+var hunt: Dictionary = {}  ## the crew on its way for the price on your head (src/view/hunt.gd)
 var hunted_at := -INF  ## Q5 game minute bounty hunters last came
 var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, stores}}
 
@@ -2021,10 +2023,10 @@ func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true),
-		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "tracked": tracked, "seeks": seeks.duplicate(true), "told_marks": told_marks.duplicate(), "job": Errands.job_state(), "rent_until": rent_until,
+		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(true), "stash_until": stash_until.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "tracked": tracked, "seeks": seeks.duplicate(true), "told_marks": told_marks.duplicate(), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
-		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
+		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunt": hunt.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
 		"ship_class": ship_class, "ships_given": ships_given.keys(), "ship_look": ship_look.duplicate(), "guide": guide.duplicate(), "upgrades": upgrades.duplicate(), "ship_order": ship_order.duplicate(), "marks": marks.duplicate(true), "waypoint": waypoint, "flags_known": flags_known.keys(),
 		"name": player_name, "own_flag": own_flag.duplicate(true), "flag_up": flag_up, "nickname": nickname,
 		"voyages": voyages.duplicate(true), "known": Errands.known.save_state(),
@@ -2126,7 +2128,11 @@ func load_state(data: Dictionary) -> void:
 	if not weapon in hotbar():
 		weapon = ""
 	reload_left = 0.0
-	stash = Save.counts(data.get("stash"))
+	stash = preload("res://src/view/chests.gd").clean(data.get("stash"), data.home if data.get("home") is String else "")
+	stash_until = {}
+	for h: Variant in data.stash_until if data.get("stash_until") is Dictionary else {}:
+		if h is String:
+			stash_until[h] = Save.number(data.stash_until[h], 0.0)
 	bounty = {}
 	if data.get("bounty") is Dictionary:
 		for f: Variant in data.bounty:
@@ -2206,6 +2212,7 @@ func load_state(data: Dictionary) -> void:
 					if k is String and (e.goods[k] is int or e.goods[k] is float):
 						g[k] = clampi(int(e.goods[k]), 1, 99999)  # (Save.counts caps at 999: iron can cost more)
 				prices_seen[isl] = {"day": int(Save.number(e.get("day"), 0.0)), "goods": g}
+	hunt = preload("res://src/view/hunt.gd").clean(data.get("hunt"))
 	hunted_at = Save.number(data.get("hunted_at"), -1.0)
 	forts = data.forts.duplicate(true) if data.get("forts") is Dictionary else {}
 	stealth.load_state(data.get("stealth"))

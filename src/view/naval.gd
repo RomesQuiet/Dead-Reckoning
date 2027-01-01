@@ -407,6 +407,8 @@ func hand(k: int, at: Vector3, ship: Node3D = null) -> Node3D:
 		if ship and ship.is_in_group("order_ship"):
 			whose = "navy" if ship.entry.kind == "marine" else int(ship.entry.id)
 		gen.lend(npc, whose, 300.0 + k * 100.0)
+		var order_ship: bool = ship != null and ship.is_in_group("order_ship")
+		gen.Arms.issue(gen, npc, (("u%d" if whose is String else "c%d") % int(ship.entry.id)) if order_ship else "@" + str(whose), "sailor", 8)
 	return npc
 
 

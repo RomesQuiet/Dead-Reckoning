@@ -346,6 +346,12 @@
 			"good": "iron",
 			"units": 2
 		},
+		"navy_uniform": {
+			"name": "Marine uniform",
+			"kind": "material",
+			"good": "cloth",
+			"units": 4
+		},
 		"wood": {
 			"name": "Timber",
 			"size": "big",

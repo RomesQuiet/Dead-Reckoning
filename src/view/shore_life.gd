@@ -365,8 +365,11 @@ func sentries() -> void:
 
 # ---------------------------------------------------------------- a camp
 
-## Pirates lying low: a fire on the ground they sit round. Freed with the party.
-func fire(party_lead: Node3D, at: Vector3) -> Node3D:
+## Pirates lying low: a fire on the ground they sit round. Freed with the party. It burns `wood` timber of the island's (0 = what burns
+## is paid for already); where there is none, no fire.
+func fire(party_lead: Node3D, at: Vector3, wood := 1.0) -> Node3D:
+	if wood > 0.0 and not _gen().Books.draw_all(preload("res://src/view/matter.gd").region(get_tree(), at), "timber", wood):
+		return null
 	var pit := Worksite.build(party_lead, "fire", at + Vector3(0, 0, 1.35), 0.0)  # (its pit lies that far before it)
 	if pit:
 		pit.remove_from_group("chimney")

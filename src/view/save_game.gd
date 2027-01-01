@@ -408,6 +408,8 @@ func load_game(path: String = "") -> String:
 		if npc.has_meta("purse_of"):  # (a crew's man still standing about from before: what he had is back in its purse already)
 			npc.coins = 0.0
 			npc.remove_meta("purse_of")
+	if gen:
+		gen.Arms.again(gen)
 	var player := get_tree().get_first_node_in_group("player")
 	if player and data.get("player") is Dictionary:
 		player.load_state(data.player)

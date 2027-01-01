@@ -34,7 +34,7 @@ static func _lift(target: Node) -> String:
 		var w: String = target.weapon
 		target.weapon = ""
 		return w
-	return "fish" if errands.Books.draw(errands._region(target), "food", 0.7) >= 0.7 else ""
+	return "fish" if errands.Books.draw_all(errands._region(target), "food", 0.7) else ""
 const HOLD_RANGE := 120.0  ## your boat must be this near to hand over its cargo
 const SEA_SPEED := 14.0  ## m per game minute (as the map's travel times)
 

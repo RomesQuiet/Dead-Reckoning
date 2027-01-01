@@ -78,7 +78,7 @@ static func menu(p: Node3D, npc: Node3D) -> void:
 			list.append({"text": p.tr("Carry them off."), "call": func() -> void:
 				_box(p).close()
 				p.stealth.pick_up(npc)})
-		if npc.role == "soldier" and npc.faction == "navy" and not p.stealth.tricks.uniform:
+		if npc.role == "soldier" and npc.faction == "navy" and not npc.has_meta("stripped") and not p.stealth.tricks.uniform:
 			list.append({"text": p.tr("Put on their uniform."), "call": func() -> void:
 				_does(p)
 				p.stealth.tricks.take_uniform(npc)})
@@ -104,6 +104,7 @@ static func search(p: Node3D, npc: Node3D) -> void:
 	var e := _E(p)
 	_does(p)
 	npc.set_meta("searched", true)
+	preload("res://src/view/chests.gd").pocket(npc)
 	var got := int(npc.coins)
 	npc.coins -= float(got)
 	p.coins += got
@@ -122,6 +123,7 @@ static func search(p: Node3D, npc: Node3D) -> void:
 static func rob(p: Node3D, npc: Node3D) -> void:
 	_box(p).close()
 	npc.set_meta("purse_taken", true)
+	preload("res://src/view/chests.gd").pocket(npc)
 	var got := int(npc.coins)
 	npc.coins -= float(got)
 	p.coins += got

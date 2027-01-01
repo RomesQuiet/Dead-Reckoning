@@ -215,13 +215,11 @@ func _offer_job(npc: Node) -> void:
 	if j.is_empty():
 		_say(npc, jobs.no_work)
 		return
-	npc.set_meta("job_minutes", now)
 	var m: Array = MATTER.get(String(j.thing), [])  # the things are the island's own goods, on their way
-	if not m.is_empty() and Books.stock(_region(npc), m[0]) < m[1] * int(j.count):
+	if not m.is_empty() and not Books.draw_all(_region(npc), m[0], m[1] * int(j.count)):
 		_say(npc, jobs.no_work)
 		return
-	if not m.is_empty():
-		Books.draw(_region(npc), m[0], m[1] * int(j.count))
+	npc.set_meta("job_minutes", now)
 	j.boss = npc
 	j.left = int(j.count)
 	j.carrying = false
@@ -1302,7 +1300,7 @@ func shipyard(yard_name: String) -> void:
 	var choices: Array = []
 	if not p.ship_order.is_empty() and p.ship_order.get("yard") == yard_name:
 		if y["for"] == "player" and float(y.share) >= 1.0:
-			choices.append({"text": tr("Take my new %s.") % tr(Order.ship(p.ship_order.ship).label), "call": _take_ship.bind(yard_name)})
+			choices.append({"text": tr("Take my new %s.") % tr(Order.ship(p.ship_order.ship).label), "call": _with("yard", node, _take_ship.bind(yard_name))})
 		elif y["for"] == "player":
 			text += "\n" + tr("Your %s: %d more days of work.") % [tr(Order.ship(p.ship_order.ship).label), ceili(float(y.days))]
 	elif p.ship_order.is_empty() and y.short != "hands":
@@ -1310,10 +1308,10 @@ func shipyard(yard_name: String) -> void:
 			if id == p.ship_class and _boat_of(p) != null:
 				continue
 			var c := Order.ship(id)
-			choices.append(_ship_row(id, int(c.price), tr("Order her"), _order_ship.bind(yard_name, id),
+			choices.append(_ship_row(id, int(c.price), tr("Order her"), _with("yard", node, _order_ship.bind(yard_name, id)),
 				[[tr("Days to build"), str(int(c.build_days))], [tr("Timber needed"), str(int(gen.order.Need(id, "timber")))]]))
 	if _boat_of(p) != null:
-		choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": ship_screen})
+		choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": _with("yard", node, ship_screen)})
 	choices.append_array(_other_ships(node))
 	choices = (_mend_row(node) + _shot_row(node) if node else []) + choices
 	choices.append({"text": "Close", "call": _box().close})
@@ -1357,7 +1355,7 @@ func _mend_row(at: Node3D) -> Array:
 	if m.masts > 0:
 		rows.append([tr("New masts"), str(m.masts)])
 	var about := tr("There is not enough timber left on this island.") if m.short else tr("Or bring timber yourself: in her hold, tied up at a dock, your own hands mend her.")
-	return [{"text": tr("Mend my ship."), "confirm": tr("Mend her"), "item": Deal.box(self, tr("Mend my ship"), -int(m.price), rows, about), "call": _mend_her.bind(at)}]
+	return [{"text": tr("Mend my ship."), "confirm": tr("Mend her"), "item": Deal.box(self, tr("Mend my ship"), -int(m.price), rows, about), "call": _with("yard" if at.is_in_group("shipyard") else "dock", at, _mend_her.bind(at))}]
 
 
 ## Shot and powder for your guns, cast out of this island's iron: {boat, balls, iron, price, region}, {} = the locker is full, or no boat of yours here.
@@ -1426,7 +1424,7 @@ func boatshop(sign: Node3D) -> void:
 	var h: Dictionary = _haven_at(sign)
 	for id: String in ready_boats(str(sign.get_meta("dock"))):
 		if (id != p.ship_class or mine == null) and float(h.get("fishers" if id in SMALL_BOATS else "traders", 0.0)) >= 2.0:  # (one of the island's own: ADR-020)
-			choices.append(_ship_row(id, ready_price(id), tr("Buy her now"), buy_ready.bind(sign, id)))
+			choices.append(_ship_row(id, ready_price(id), tr("Buy her now"), _with("dock", sign, buy_ready.bind(sign, id))))
 	choices = _mend_row(sign) + _shot_row(sign) + _loan_choices(sign) + _other_ships(sign) + choices
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, sign)
@@ -1442,7 +1440,7 @@ func _loan_choices(sign: Node3D) -> Array:
 			"item": Deal.box(self, tr("A boat on loan"), 0, [[tr("Boat"), tr(preload("res://src/sim/order.gd").ship("boat").label)], [tr("To pay later"), tr("%s coins") % _money(price)], [tr("Where"), tr("at any dock")]], tr("One of the island's own fishing boats. She is yours when you have paid for her."))})
 	for b: Node3D in ShipGifts.Fleet.yours(get_tree()):
 		if b.lent != "":
-			out.append({"text": tr("Here is the money for the boat I borrowed. (%s coins)") % _money(price), "call": _pay_loan.bind(sign, b), "confirm": tr("Pay for her"),
+			out.append({"text": tr("Here is the money for the boat I borrowed. (%s coins)") % _money(price), "call": _with("dock", sign, _pay_loan.bind(sign, b)), "confirm": tr("Pay for her"),
 				"item": Deal.box(self, tr("The boat I borrowed"), -price, [[tr("Whose"), str(b.lent)]], tr("She is yours after that."))})
 	return out
 
@@ -1914,7 +1912,7 @@ func _cargo_menu(npc: Node, boat: Node3D, note: String) -> void:
 		choices.append(row)
 	var heard := _short_elsewhere(npc)  # (2026-12-16) what the ships tell this trader
 	if not heard.is_empty():
-		text += "\n" + tr("Word from the ships: %s pays %d for %s.") % [heard.island, int(heard.there), tr(goods[heard.good].name).to_lower()]
+		text += "\n" + tr("Word from the ships, %d days old: %s pays %d for %s.") % [int(heard.days), heard.island, int(heard.there), tr(goods[heard.good].name).to_lower()]
 	if here != "":
 		p.prices_seen[here] = {"day": day, "goods": seen}
 	choices.append({"text": "Back", "call": open_shop.bind(npc)})
@@ -1946,7 +1944,7 @@ func _cargo_trade(npc: Node, boat: Node3D, g: String, buying: bool) -> void:
 ## (2026-12-16) What a trader hears from the ships: the good that sells dearest, against here, on one of the islands its
 ## ships sail to (the 2 nearest, like the trade lanes, src/sim/traffic.gd). {good, island, here, there, km} or {}.
 ## any = whatever pays best, even if they are not short of it (there is always something to carry).
-## shortcut: the price there is today's, not the one the last ship carried (prices drift slowly); store news if it shows.
+## The price there is the one the last ship told (src/sim/price_news.gd): `days` old.
 func _short_elsewhere(npc: Node, any := false) -> Dictionary:
 	var gen := _gen()
 	if gen == null:
@@ -1955,14 +1953,14 @@ func _short_elsewhere(npc: Node, any := false) -> Dictionary:
 	var at := _island_at(npc.island)
 	var best := {}
 	for isl: Dictionary in _near_islands(npc, 2):
-		var there := _region_named(isl.name)
+		var there: Dictionary = gen.heard_prices(npc.island, isl.name)
 		if there.is_empty():
 			continue
 		for g: String in goods:
 			var ph := Market.price(region, g)
-			var pt := Market.price(there, g)
+			var pt := float(there.prices.get(g, 0.0))
 			if (any or pt > ph * 1.25) and (best.is_empty() or pt / ph > float(best.there) / float(best.here)):
-				best = {"good": g, "island": isl.name, "here": ph, "there": pt, "km": at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0}
+				best = {"good": g, "island": isl.name, "here": ph, "there": pt, "days": int(there.days), "km": at.distance_to(Vector2(isl.pos[0], isl.pos[1])) / 1000.0}
 	return best
 
 
@@ -2009,7 +2007,7 @@ func _contract_offer(npc: Node) -> void:
 		npc.display_name, s.island, name, int(s.there), int(s.here), CONTRACT_UNITS, days, fee] if not short else tr("%s:  %s is short on %s: a ship says they pay %d there, %d here. Bring their trader %d within %d days and they add %d coins.") % [
 		npc.display_name, s.island, name, int(s.there), int(s.here), CONTRACT_UNITS, days, fee]
 	_box().menu(text, [{"text": "I'll do it.", "confirm": tr("Sign the contract"),
-		"item": Deal.box(self, tr("Cargo contract"), 0, [[tr("Carry"), "%d %s" % [CONTRACT_UNITS, name]], [tr("To"), s.island], [tr("Within"), tr("%d days") % days], [tr("Fee, on top"), tr("%d coins") % fee], [tr("Price there, each"), tr("%d coins") % int(s.there)], [tr("Price here, each"), tr("%d coins") % int(s.here)]], tr("You buy the goods yourself.")), "call": func() -> void:
+		"item": Deal.box(self, tr("Cargo contract"), 0, [[tr("Carry"), "%d %s" % [CONTRACT_UNITS, name]], [tr("To"), s.island], [tr("Within"), tr("%d days") % days], [tr("Fee, on top"), tr("%d coins") % fee], [tr("Price there, each"), tr("%d coins, %d days ago") % [int(s.there), int(s.days)]], [tr("Price here, each"), tr("%d coins") % int(s.here)]], tr("You buy the goods yourself.")), "call": func() -> void:
 			p.asks["cargo_" + npc.id] = ask
 			SaveGame.announce(tr("Contract taken"), tr("Carry %d %s to %s within %d days.") % [CONTRACT_UNITS, name, s.island, days])
 			if _boat_near(p):
@@ -2097,6 +2095,14 @@ func _stolen_going(boat: Node3D, g: String) -> int:
 
 # ---------------------------------------------------------------- D6 homes
 
+const Clerk := preload("res://src/view/clerk.gd")
+
+
+## A deal that somebody of the place has to make with you (src/view/clerk.gd).
+func _with(kind: String, at: Node3D, call: Callable) -> Callable:
+	return Clerk.deal.bind(self, kind, at.global_position if at else Vector3(INF, INF, INF), call)
+
+
 func _sign(sign: Node3D) -> void:
 	var p := _player()
 	var house: String = sign.get_meta("house")
@@ -2110,9 +2116,9 @@ func _sign(sign: Node3D) -> void:
 	if p.home == house:
 		text = tr("You rent this house until day %d. Buy it for %d coins, or pay another week (%d)? You have %d.") % [int(p.rent_until / 1440.0) + 1, price, rent, p.coins]
 	_box().menu(text, [
-		{"text": tr("Buy it (%d coins).") % price, "call": _buy_house.bind(sign, price), "confirm": tr("Buy the house"),
+		{"text": tr("Buy it (%d coins).") % price, "call": _with("house", sign, _buy_house.bind(sign, price)), "confirm": tr("Buy the house"),
 			"item": Deal.box(self, tr("Buy this house"), -price, [[tr("Yours"), tr("for good")], [tr("Comes with"), tr("a bed and a chest")]], tr("No returns on houses."))},
-		{"text": tr("Rent it for a week (%d coins).") % rent if p.home != house else tr("Pay another week (%d coins).") % rent, "call": _rent_house.bind(sign, rent), "confirm": tr("Pay the rent"),
+		{"text": tr("Rent it for a week (%d coins).") % rent if p.home != house else tr("Pay another week (%d coins).") % rent, "call": _with("house", sign, _rent_house.bind(sign, rent)), "confirm": tr("Pay the rent"),
 			"item": Deal.box(self, tr("Rent this house"), -rent, [[tr("For"), tr("7 days")]], tr("Rent is not given back."))},
 		{"text": "Leave", "call": _box().close}])
 
@@ -2129,20 +2135,24 @@ func _rent_house(sign: Node3D, rent: int) -> void:
 	var now: float = World.clock.minutes
 	p.rent_until = (maxf(p.rent_until, now) if p.home == house else now) + RENT_WEEK
 	p.home = house
+	Chests.moved_in(p, house)
 	SaveGame.say(tr("Rented until day %d. Pay again at the sign before then.") % (int(p.rent_until / 1440.0) + 1))
 	_light_home()
 
 
-## A week's rent ran out: the house goes back on the market (your chest's things wait for your next home).
+## A week's rent ran out: the house goes back on the market (your things wait a week in its chest).
 func _rent_tick() -> void:
 	var p := _player()
 	if p.rent_until >= 0.0 and World.clock.minutes > p.rent_until:
 		var house: Node = _gen().get_node_or_null(p.home) if _gen() else null
 		if house and house.has_node("HomeLight"):
 			house.get_node("HomeLight").queue_free()
+		var left: bool = Chests.rent_over(p, p.home, World.clock.minutes)
 		p.home = ""
 		p.rent_until = -1.0
-		SaveGame.say(tr("Your rent ran out: the house isn't yours any more. Rent or buy one again to get to your chest."))
+		SaveGame.say(tr("Your rent ran out. Your things wait in its chest for a week.") if left else tr("Your rent ran out: the house isn't yours any more."))
+	if not p.stash_until.is_empty():
+		Chests.tick(p, World.clock.minutes)
 
 
 func _buy_house(sign: Node3D, price: int) -> void:
@@ -2154,6 +2164,7 @@ func _buy_house(sign: Node3D, price: int) -> void:
 	p.coins -= price
 	Books.give(_region_named(sign.get_meta("island", "")), float(price))
 	p.home = sign.get_meta("house")
+	Chests.moved_in(p, p.home)
 	p.rent_until = -1.0
 	SaveGame.say(tr("You bought the house! Your bed (E) sleeps you to morning and saves; your chest keeps your things."))
 	_light_home()
@@ -2188,17 +2199,23 @@ func _slept(morning: float) -> void:
 	SaveGame.autosave.call_deferred()
 
 
-func open_chest(note: String = "") -> void:
+const Chests := preload("res://src/view/chests.gd")
+var _chest_at := ""  ## the house whose chest is open
+
+
+func open_chest(note: String = "", house := "") -> void:
 	var p := _player()
+	_chest_at = house if house != "" else p.home
+	var stash: Dictionary = Chests.of(p, _chest_at)
 	var choices: Array = []
-	for id: String in p.bag:
-		choices.append({"text": tr("Put in: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.bag[id]], "call": _move.bind(p.bag, p.stash, id)})
+	for id: String in p.bag if _chest_at == p.home else {}:  # (out of a house that is no longer yours you only take)
+		choices.append({"text": tr("Put in: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.bag[id]], "call": _move.bind(p.bag, stash, id)})
 		if int(p.bag[id]) > 1:
-			choices.append({"text": tr("   all %d of them") % p.bag[id], "call": _move.bind(p.bag, p.stash, id, int(p.bag[id]))})
-	for id: String in p.stash:
-		choices.append({"text": tr("Take out: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), p.stash[id]], "call": _move.bind(p.stash, p.bag, id)})
-		if int(p.stash[id]) > 1:
-			choices.append({"text": tr("   all %d of them") % p.stash[id], "call": _move.bind(p.stash, p.bag, id, int(p.stash[id]))})
+			choices.append({"text": tr("   all %d of them") % p.bag[id], "call": _move.bind(p.bag, stash, id, int(p.bag[id]))})
+	for id: String in stash:
+		choices.append({"text": tr("Take out: %s x%d") % [tr(items.items.get(id, {}).get("name", id)), stash[id]], "call": _move.bind(stash, p.bag, id)})
+		if int(stash[id]) > 1:
+			choices.append({"text": tr("   all %d of them") % stash[id], "call": _move.bind(stash, p.bag, id, int(stash[id]))})
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(tr("Your chest") + ("\n" + tr(note) if note != "" else ""), choices)
 
@@ -2209,7 +2226,7 @@ func _move(from: Dictionary, to: Dictionary, id: String, n := 1) -> void:
 		Trade.take(from, id)
 	if n > 0:
 		to[id] = int(to.get(id, 0)) + n
-	open_chest()
+	open_chest("", _chest_at)
 
 
 func _light_home() -> void:
@@ -2327,8 +2344,8 @@ func interact(p: Node3D) -> bool:
 		"bed":
 			_sleep(best)
 		"chest":
-			if best.get_meta("house") == p.home:
-				open_chest()
+			if Chests.yours(p, best.get_meta("house")):
+				open_chest("", best.get_meta("house"))
 			else:
 				p.stealth.chest(best)
 		"sign":
@@ -2482,7 +2499,7 @@ func prompt(p: Node3D) -> String:
 			"bed":
 				return tr("Sleep until morning") if n.get_meta("house") == p.home else tr("Not your bed")
 			"chest":
-				return tr("Open your chest") if n.get_meta("house") == p.home else tr("Open the chest (not yours)")
+				return tr("Open your chest") if Chests.yours(p, n.get_meta("house")) else tr("Open the chest (not yours)")
 			"sign":
 				return tr("Read the sign")
 			"notice":

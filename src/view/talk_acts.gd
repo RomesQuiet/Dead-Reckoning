@@ -422,10 +422,8 @@ static func plain(npc: Node, text: String) -> Dictionary:
 		if Bargain.argues(text) == "frighten":
 			npc.memory.remember("threatened", "player", -6.0)
 			afraid = _deeds().Persuasion.sway(npc.traits, "frighten", {"strength": _me(npc).own_power() / maxf(float(npc.power), 0.1)}) > 0.05
-		if (afraid or Traits.of(npc.traits, "kindness") + npc.memory.opinion_of("player") / 50.0 >= 0.6 and Bargain.argues(text) != "frighten") and not "starving" in _gen(npc).times_of(_gen(npc).island_of(npc)) and _today(npc, "fed_day"):
+		if (afraid or Traits.of(npc.traits, "kindness") + npc.memory.opinion_of("player") / 50.0 >= 0.6 and Bargain.argues(text) != "frighten") and not "starving" in _gen(npc).times_of(_gen(npc).island_of(npc)) and _today(npc, "fed_day") and npc.get_node("/root/Errands").Books.draw_all(npc.get_node("/root/Errands")._region(npc), "food", 0.7):
 			var me := _me(npc)
-			var errands: Node = npc.get_node("/root/Errands")
-			errands.Books.draw(errands._region(npc), "food", 0.7)
 			me.bag["fish"] = int(me.bag.get("fish", 0)) + 1
 			return {"ok": false, "line": Talk.line(npc, "act_scared" if afraid else "act_feeds"), "note": "You gave the player a dried fish."}
 		return {"ok": false, "line": Talk.line(npc, "act_no_food"), "note": "You had no food to give; traders sell it."}

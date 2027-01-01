@@ -129,6 +129,7 @@ func shoot() -> void:
 		me.reload_left = 0.5
 		return
 	Trade.take(me.bag, "shot")
+	Matter.left_item(me.get_tree(), me.global_position, "shot")
 	var barrels := int(g.get("barrels", 1))
 	var left := int(loaded.get(me.weapon, barrels)) - 1
 	if left > 0:
@@ -204,6 +205,9 @@ func _strike(n: Node3D, damage: float, head: bool, g: Dictionary) -> void:
 	n.take_hit(int(round(damage)), me.global_position, float(g.get("knockback", 4.0)), "player", true)
 
 	me._hit_stop(0.05)
+
+
+const Matter := preload("res://src/view/matter.gd")
 
 
 # ---------------------------------------------------------------- what is thrown: knives, grenades

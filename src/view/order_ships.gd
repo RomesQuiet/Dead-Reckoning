@@ -433,8 +433,11 @@ func _squads_near(at: Vector3, now: float) -> void:
 			if officer:  # as strong as when you meet them on their own deck (order_ship.arm_fighter)
 				npc.set_meta("unit", int(unit.id))
 				npc.power = Order.leader_power(int(unit.crew), float(unit.power))
-				npc.weapon = npc.made_well(Combat.npc_weapon("captain", str(npc.stats.name)))
 				npc._update_label()
+			if unit.is_empty():
+				gen.Arms.issue(gen, npc, "u%d" % int(gen.order.PlayerUnit) if key == "mine" else "p_" + key, "soldier", 6 if key != "mine" else int(w[2]))
+			else:
+				gen.Arms.issue(gen, npc, "u%d" % int(unit.id), "captain" if officer else "soldier", int(unit.crew))
 			bodies.append(npc)
 		_squads[key] = bodies
 		if key == "mine" and not bodies.is_empty():

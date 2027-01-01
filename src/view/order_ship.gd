@@ -549,7 +549,10 @@ func arm_fighter(npc: Node, k: int) -> void:
 	if k == 0:
 		npc.set_meta("captain", true)
 	var carries := "captain" if k == 0 else ("pirate" if entry.kind == "pirate" else "soldier")
-	npc.weapon = npc.made_well(Combat.npc_weapon(carries, str(npc.real_name)))
+	var gen := _gen()
+	if gen:  # (out of her own arms chest: src/view/arms.gd)
+		gen.Arms.back(gen, npc)
+		gen.Arms.issue(gen, npc, ("c%d" if entry.kind == "pirate" else "u%d") % int(entry.id), carries, int(entry.get("members", entry.get("crew", 1))))
 
 
 func prize_value() -> float:

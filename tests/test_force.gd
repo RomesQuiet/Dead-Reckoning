@@ -231,7 +231,7 @@ func _house() -> void:
 	mine.set_physics_process(false)
 	mine.global_position = here + Vector3(1, 0.2, 0)
 	player.home = "GenHouseTest1"
-	player.stash = {"meal": 2}
+	player.stash = {"GenHouseTest1": {"meal": 2}}
 	await wait(2)
 	var shots := 1
 	while shots < 40 and not gen.ruins.has("GenHouseTest1"):

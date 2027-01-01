@@ -109,6 +109,24 @@ public partial class OrderBridge : RefCounted
     /// <summary>[pirates, soldiers] at sea and in the posts.</summary>
     public long[] Hands() => new[] { _o.Crews.Where(c => !c.Gone).Sum(c => (long)c.Members), _o.Units.Sum(u => (long)u.Crew) };
 
+    /// <summary>A crew sails for an island of its own accord (bounty hunters): false = it has no ship or is on its way already.</summary>
+    public bool SendCrew(int id, int to, double minutes)
+    {
+        var c = _o.CrewById(id);
+        if (c == null || c.Gone || c.To >= 0 || to < 0) return false;
+        _drawLast = _drawHalf = null;
+        return _o.Send(c, to, minutes);
+    }
+
+    /// <summary>Does this crew lie at that island now? (A voyage that is over by the clock ends here, not at midnight.)</summary>
+    public bool CrewAt(int id, int island, double minutes)
+    {
+        var c = _o.CrewById(id);
+        if (c == null || c.Gone) return false;
+        if (c.To >= 0 && minutes >= c.Arrive) { c.Location = c.To; c.To = -1; c.Visited[c.Location] = minutes; _drawLast = _drawHalf = null; }
+        return c.To < 0 && c.Location == island;
+    }
+
     public bool DayDone => _day == null || _day.IsCompleted;
 
     /// <summary>What the day brought: written back into the regions and the cargoes at sea; returns the news.</summary>
@@ -224,6 +242,13 @@ public partial class OrderBridge : RefCounted
     }
     /// <summary>Goods over the side: on the sea floor (the sea gives a little of it back every day).</summary>
     public void Overboard(int island, string good, double units) => _o.Drown(-1, good, units);
+    /// <summary>What lies on the bottom of the sea, by good (tests: a sum over the whole world).</summary>
+    public Dictionary SeaFloor()
+    {
+        var d = new Dictionary();
+        foreach (var (good, units) in _o.Drowned) d[good] = units;
+        return d;
+    }
     public void BoatGained(int island, bool fisher) => _o.BoatGained(island, fisher);
 
     /// <summary>Your ship goes on this island's slip next (paid already).</summary>
