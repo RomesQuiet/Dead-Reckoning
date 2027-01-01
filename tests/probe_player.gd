@@ -542,7 +542,7 @@ func _sail() -> void:
 ## the same boat in a storm, far out
 func _storm() -> void:
 	player.guide.sails = true
-	player.global_position = boat.global_position + Vector3.UP
+	player.global_position = boat.seat.global_position  # (at the wheel already: else they walk aboard first)
 	player._toggle_boat(boat)
 	boat.moored = false
 	boat.global_position = Vector3(9000, boat.global_position.y, 9000)
@@ -565,12 +565,7 @@ func _storm() -> void:
 ## swords with the brute: lock on, wait for the gold, parry, strike; step back from the red
 func _fight() -> void:
 	var m := middle()
-	var at := m
-	for k in 24:
-		var p := m + Vector2.from_angle(TAU * k / 24.0) * 78.0
-		if gen.terrain.terrain.height(p.x, p.y) > 1.5 and not player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ground(p) + Vector3.UP * 20, ground(p) + Vector3.UP * 0.4, 1)):
-			at = p
-			break
+	var at := m + Vector2(6.0, -9.0)
 	put(at, m)
 	player.bag = {"sabre": 1, "pistol": 1, "shot": 12}
 	player.power()
@@ -589,6 +584,9 @@ func _fight() -> void:
 	b.hunts = true
 	b.set_meta("refused", Time.get_ticks_msec() + 600000)
 	await secs(2.0)
+	for n: Node3D in get_nodes_in_group("npc"):  # (nobody walks into the picture)
+		if n != b and n.global_position.distance_to(player.global_position) < 40.0:
+			n.global_position += Vector3(60.0, 1.0, 0.0)
 	roll("fight")
 	await tap("2")
 	await secs(0.4)
@@ -694,7 +692,7 @@ func _deck() -> void:
 	var look_ := OS.get_environment("SHIP")
 	if look_ != "":
 		boat.apply_class(look_, {})
-	player.global_position = boat.global_position + Vector3.UP
+	player.global_position = boat.seat.global_position  # (at the wheel already: else they walk aboard first)
 	player._toggle_boat(boat)
 	boat.moored = false
 	boat.global_position = Vector3(9000, boat.global_position.y, 9000)
@@ -753,7 +751,7 @@ func _wland() -> void:
 func _wsea() -> void:
 	var sky: Node = gen.sky
 	player.guide.sails = true
-	player.global_position = boat.global_position + Vector3.UP
+	player.global_position = boat.seat.global_position  # (at the wheel already: else they walk aboard first)
 	player._toggle_boat(boat)
 	boat.moored = false
 	boat.global_position = Vector3(3000, boat.global_position.y, 3000)
@@ -1014,43 +1012,39 @@ func _smash() -> void:
 		return
 	var c := flat(what.global_position)
 	var out := (c - flat(stall.global_position)).normalized()
-	put(c + out * 6.0, c)
-	player.bag = {"axe": 1, "grenade": 4}
-	await secs(5.0)
+	put(c + out * 3.2, c)
+	player.bag = {"axe": 1}
+	await secs(4.0)
+	for n: Node3D in get_nodes_in_group("npc"):  # (nobody near the grenades)
+		if n.global_position.distance_to(player.global_position) < 40.0:
+			n.global_position += Vector3(60.0, 1.0, 0.0)
 	roll("smash")
 	await tap("2")
-	await secs(0.5)
-	await go(c, false, 1.7, 5.0)
+	await secs(0.8)
+	await _stand_off(what, 1.2)
 	for k in 6:
-		for f in 10:
-			if is_instance_valid(what):
-				aim(what.global_position)
-			await process_frame
 		await tap("L", 0.06)
-		await secs(0.9)
+		await secs(1.1)
 		if not is_instance_valid(what):
 			break
-	print("BROKEN ", not is_instance_valid(what))
-	await secs(1.2)
-	press("S")
-	await secs(2.4)
-	press("S", false)
-	await tap("3")
-	await secs(0.4)
-	for g in 4:
-		for f in 45:
-			if is_instance_valid(stall):
-				aim(stall.global_position, -0.2)
-			await process_frame
-		await tap("L", 0.2)
-		press("S")
-		await secs(1.0)
-		press("S", false)
-		await secs(2.4)
-		if not is_instance_valid(stall) or not stall.is_inside_tree():
+	print("BROKEN ", not is_instance_valid(what), " from ", flat(player.global_position).distance_to(c))
+	await secs(3.0)
+
+
+## straight up to a thing, eyes on it
+func _stand_off(thing: Node3D, far: float) -> void:
+	for f in 240:
+		if not is_instance_valid(thing):
 			break
-	print("BROKEN stall ", not is_instance_valid(stall))
-	await secs(1.5)
+		var d := flat(thing.global_position).distance_to(flat(player.global_position))
+		press("W", d > far)
+		aim(thing.global_position, -0.2)
+		if d <= far and f > 40:
+			break
+		await process_frame
+	await tap("W", 0.1)  # (blows go where the body faces: it turns with the last step)
+	let_go()
+	await secs(0.3)
 
 
 ## up through a town that climbs, to what it is known by

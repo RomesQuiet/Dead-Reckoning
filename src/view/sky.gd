@@ -537,6 +537,7 @@ func apply(now: bool) -> void:
 		_tell_sky("cloud_color", cl)
 		_env.ambient_light_color = grey.call(l.ambient)
 		_env.ambient_light_sky_contribution = lerpf(0.42, 0.12, night)  # (a night sky is nearly black straight up: the open ground under it went pitch dark beside lit walls)
+		_env.ssao_intensity = lerpf(3.4, 1.5, night)  # (by moonlight the corners need no more black)
 		_env.ambient_light_energy = 0.4 * lerpf(1.0, _dim, 0.4 * (1.0 - night)) * (AMBIENT_BOOST if FORWARD else 1.0) * (1.0 + 1.5 * low + 1.9 * night) * lerpf(1.0, 0.45, _inside)
 		_env.fog_light_color = horizon
 		_env.fog_depth_end = float(data.fog_end) / maxf(_fog, 0.5)  # mist and rain pull the wall of air closer

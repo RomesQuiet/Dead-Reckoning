@@ -51,7 +51,7 @@ stop("Gold and red","Fighting","fight","A gold flash: parry. A red flash: get ou
 stop("He gives up","Mercy","mercy","Beaten, he goes down on his knees. What now?","A beaten man kneels, and the player decides what to do",
  "Before, somebody you beat fell asleep and got up again a few hours later. That is over. Whoever runs out of health is dead, and stays dead. So most people give up before that, and so can you.",
  [N+"let them go, take their purse, tie them up, or bring them to the Marines. They will remember it.",N+"the dead are carried to a real grave, and their family knows.",N+"if a trader dies, a neighbour or a cousin takes over the shop after some days.","Whoever saw you do it can tell others. Word travels as fast as a ship."])
-stop("Things break","Breaking things","smash","A hammer, a grenade, and what is left.","The player smashes a barrel and blows up a market stall",
+stop("Things break","Breaking things","smash","One blow with an axe, and what is left.","The player smashes a barrel with an axe",
  "If you hit a barrel hard enough, it breaks. The same goes for stalls, doors, walls, trees and whole houses. How hard you must hit depends on what it is made of.",
  [N+"what breaks falls apart into pieces of the same stuff. You can pick them up and use them.",N+"it stays broken. The islanders mend it later with their own wood.",N+"fire spreads to what is near, and rain puts it out.",N+"balls leave holes in ships. Masts fall. Water comes in until somebody stops it."])
 stop("Nobody saw that","Sneaking","sneak","This film is from version 0.11.1. Sneaking itself has not changed much.","The player sneaks up behind somebody",
