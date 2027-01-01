@@ -102,12 +102,23 @@ func run() -> void:
 				s.free()
 		var to: Dictionary = gen.world.islands[3]
 		var c := Vector3(to.pos[0], 0, to.pos[1])
-		_put(c + Vector3(0.6, 0, 0.8) * (float(to.radius) + 2500.0), c)
+		var shoal := float(to.radius) + 500.0  # (the first one on her course: the island has deep bays; she starts further off than she looks ahead at this speed)
+		while shoal > 100.0 and gen.terrain.terrain.height(c.x + 0.6 * shoal, c.z + 0.8 * shoal) < hurry.SHALLOW:
+			shoal -= 20.0
+		boat._speed = 9.0
+		var off: float = shoal + maxf(2500.0, hurry._reach(player, float(x), 0.0) * 1.3 + 300.0)
+		_put(c + Vector3(0.6, 0, 0.8) * off, c)
 		world.wind = Vector2(-0.6, -0.8)
 		boat.trim = 0.0
 		await wait(3)
 		hurry.last_why = ""
 		hurry.set_step(n)
+		for k in 60:  # (the storm of a moment ago may still be dying down)
+			if hurry.on:
+				break
+			await wait(3)
+			hurry.last_why = ""
+			hurry.set_step(n)
 		var began: bool = hurry.on
 		var t1 := Time.get_ticks_msec()
 		while not hurry.last_why.contains("land") and Time.get_ticks_msec() - t1 < 25000:

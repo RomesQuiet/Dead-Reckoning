@@ -695,7 +695,7 @@ func _light_room() -> void:
 		var inward := Vector3(-signf(at.x), -0.62, 0.0) if side else Vector3(0.0, -0.62, -signf(at.z))
 		var way := (house.global_basis * inward).normalized()
 		l.global_position = house.global_transform * (at + Vector3(inward.x, 0.0, inward.z) * -0.35)
-		l.look_at(l.global_position + way, Vector3.UP)
+		l.look_at(l.global_position + way, Vector3.UP if absf(way.y) < 0.99 else Vector3.FORWARD)
 		l.spot_range = maxf(half.x, half.z) * 2.0 + 2.0
 		# (a window on the sun's side lets the sun itself in)
 		var sunny := clampf(-(way * Vector3(1, 0, 1)).normalized().dot((_sun.global_basis.z * Vector3(1, 0, 1)).normalized()), 0.0, 1.0) * open_sun if _sun else 0.0

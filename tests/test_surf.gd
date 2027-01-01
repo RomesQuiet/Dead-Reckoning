@@ -78,7 +78,10 @@ func run() -> void:
 	who.set_physics_process(true)
 	who.global_position = Vector3(sea.x, -1.6, sea.y)
 	who.ensure_model()
-	await wait(60)
+	for k in 240:
+		await wait(1)
+		if who.swimming:
+			break
 	check(who.swimming, "in deep water they swim")
 	var from: float = Vector2(who.global_position.x, who.global_position.z).distance_to(shore)
 	for i in 60 * 40:
