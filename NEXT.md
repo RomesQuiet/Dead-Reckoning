@@ -1,10 +1,15 @@
 # Next (resume note)
 
-## 0.40.0-alpha: in work on branch laws/v039, NOT in the game folder yet
-- Built and joined: the 13 laws (ADR-023), new menus and map, quest log, asking the way. 152 of 159 tests pass.
-- DONE: 82 of the 83 breaks of the second law check (docs/reports/2027-01-01_law_check.md). All tests pass (test_orders sometimes not).
-- NEXT, in this order: speed against 0.39.0 (PRESET=low, 1M people, back to back), a look on screen (tests/probe_menus.gd, a fight and a surrender, boarding, loads at the dock, a balcony), version 0.40.0-alpha (project.godot, docs/VERSIONS.md, tag), merge into main and the game folder, build there, tests/test_built.gd there.
-- Smaller gaps for later: docs/notes/open_gaps.md.
+## 0.40.0-alpha (2027-01-01): try this
+- Old saves bring only YOU, back at the start (world builder 17).
+- Tab = the game menu (map, quests, bag, character, crew, prices, fame), Esc = settings. On the map hold the right button on a sign for 1.5 s to travel.
+- Fight somebody: they give in on their knees (E). Keep hitting and they die, for good. So can you.
+- Hit things with a warhammer, throw a grenade at a stall. It stays broken.
+- Buy cargo from a trader: people carry it down to your ship.
+- Ask anybody "where is ...?" and "who is ...?". Quests show an area to search.
+- Walk a big town: it climbs to a monument nobody else has.
+- Speed on LOW, 1080p, a million people, against 0.39.0: start 144 to 170 fps (117 to 162), biggest town 151 to 165 once loaded (117), but only 46 in the first seconds after you arrive there (95).
+- NEXT: those first seconds in a big town; gamepad buttons (crew orders, map layers, search, ruler, quick pause: ask which); docs/notes/open_gaps.md; boats on foot (parked, see the note in 0.39).
 
 ## 0.39.0-alpha (2027-01-01): try this
 - Walk the start village: paving stones, gardens behind houses, barrels and crates at the walls, the wood round it. Then a city, a desert, a jungle.

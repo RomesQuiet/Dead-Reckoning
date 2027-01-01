@@ -101,7 +101,10 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - OPEN: test_start fails at "T talks to the mentor" since before 0.38.
 - The boat work (on foot aboard, planks: `way_aboard.gd`, `gangplank.gd`) is parked, NOT finished and uncommitted, in the worktree of branch `story/generator`: the developer said leave it untouched.
 
-## Scenery (branch graphics/detail, world builder 17, not in a version yet)
+## Scenery (0.40.0, world builder 17)
 - Developer (2027-01-01): more detail; everything looks planned; variety must come from the seed, not from ready assets.
 - Every town is hilly with a "crown" rise; `TownPlan.ground_y` is the ground's one formula. Spots people go to take their own height (character.gd).
 - Each town's monument = `place_maker.monument()`, assembled from its seed (prop type `landmark`). Roof pitch, turret width and window size differ per house.
+- A prop of a new type must also be told to: force.gd (what breaks it), grass_view, trade_posts, travel.gd, chart_island, asking.gd, known.gd (`landmark` was forgotten in all of them; test_monument).
+- Never use `town.height` or `_home.y` for another place in the town: ask `terrain.height(x, z)` (towns roll and climb).
+- Every doorstep has a small ramp: 10 cm straight up stops a person.

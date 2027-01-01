@@ -59,7 +59,7 @@ func steer(delta: float, move: Vector3) -> Vector3:
 	var now: float = _body.memory_clock()
 	var at := _body.global_position
 	var to := goal if now - goal_at < 1.0 else Vector3.INF
-	var after: Node3D = _body._player() if _body.action == "attack_player" else (_body.foe if _body.action == "fight_foe" else null)
+	var after: Variant = _body._player() if _body.action == "attack_player" else (_body.foe if _body.action == "fight_foe" else null)
 	if is_instance_valid(after):
 		to = after.global_position
 	var eager: bool = _body.action in EAGER

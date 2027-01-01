@@ -21,13 +21,16 @@
 
 ## Every developer idea so far, with status (kept up to date; newest first)
 
-### 2026-12-31: the laws, quests, menus (0.39)
-- The 13 laws of the world (ADR-023), "every single feature should follow strictly these": being built.
-- Quests: parcels must give an area to search, in real time; ask people who and where they are; most people get confused about locations, people and orders, and that must get better. Being built.
-- Activating and deactivating quests is a mess: only the activated quest shows on the left. Being built.
-- Tab opens the game menu, Esc the settings menu. The map is part of the menu: no side page, one very dynamic search bar, an icon for every landmark, hold the right mouse button on it 1.5 s to travel there, with a little animation. Being built.
-- No combat page. A crew page. Character page = loadout, skill tree, character. Well organised, animated, with pictures, like the big games. Being built.
-- The baroque art was way too baroque, too full: same style, some transparency and gradients, almost everything the same colour, a few decorations. Being built.
+- **2027-01-01 (developer): a new tour with more depth: the whole evolution, what changed since the last tour in graphics and simulation, the laws, the old UI against the new one, simple words.** Done: `docs/tour_0.40.0/`.
+- **2027-01-01 (developer): spend fewer tokens: no helpers unless asked, only the tests a change touches, ponytail instead of caveman.** In CLAUDE.md.
+
+### 2026-12-31: the laws, quests, menus (0.40)
+- The 13 laws of the world (ADR-023), "every single feature should follow strictly these": DONE 0.40.0.
+- Quests: parcels must give an area to search, in real time; ask people who and where they are; most people get confused about locations, people and orders, and that must get better. DONE 0.40.0.
+- Activating and deactivating quests is a mess: only the activated quest shows on the left. DONE 0.40.0.
+- Tab opens the game menu, Esc the settings menu. The map is part of the menu: no side page, one very dynamic search bar, an icon for every landmark, hold the right mouse button on it 1.5 s to travel there, with a little animation. DONE 0.40.0.
+- No combat page. A crew page. Character page = loadout, skill tree, character. Well organised, animated, with pictures, like the big games. DONE 0.40.0.
+- The baroque art was way too baroque, too full: same style, some transparency and gradients, almost everything the same colour, a few decorations. DONE 0.40.0.
 
 - **2026-12-31 (developer): going to boats must not be flying: walk a found path, then jump or climb (player and NPCs).** Built in part, PARKED at his word (branch story/generator, uncommitted).
 - **2026-12-31 (developer): parallax did not solve "everything plain": a fuller world, with triangles, models.** DONE 0.39.0, more is always welcome.
@@ -358,5 +361,5 @@ Status: ✅ built (awaiting review) · 🔨 being built · 📋 planned (ROADMAP
 - (2026-12-29) while testing fast-forward: "make the diameter of loading wider according to the speed" and "only simulate the ledger when going too fast, but ships, captains and crews still": DONE in 0.24.1-alpha.
 - (2026-12-29) "eliminate the 100x speed up", then "keep only 25x": DONE in 0.24.2-alpha (one speed, 25x).
 
-## Cinematic scenery (developer, 2027-01-01): IN PROGRESS, branch graphics/detail
+## Cinematic scenery (developer, 2027-01-01): first pass in 0.40.0
 - More detail; towns and land must look like a unique scenery, not planned; variety built from the seed, not single assets.

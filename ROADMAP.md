@@ -290,3 +290,6 @@ Later: a way into the wings of houses; other buildings where things are made (sm
 
 ## Island money (developer, 2026-12-29; version 0.27.0-alpha)
 - 🔶 Built (ADR-021), waits for the play-test. Done when the developer has seen an island ruined and back on its feet, and prices feel fair.
+
+## The laws of the world, quiet menus, hills (developer, 2026-12-31; version 0.40.0-alpha)
+- 🔶 Built (ADR-023), waits for the play-test. Done when the developer has fought, been carried goods, found somebody by asking, used every page of the Tab menu, and says it feels right.
