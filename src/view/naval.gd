@@ -59,6 +59,12 @@ func _world() -> Node:
 
 ## Fires a broadside of `count` balls from `from` at `target` (spread along its length).
 func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3, load_ := "round") -> void:
+	var life: Node = _gen().get_node_or_null("ShipLife") if _gen() else null
+	if life and not by_player:  # (law 6: a gun needs a hand at it, theirs as well as yours)
+		count = mini(count, life.hands_for_guns(from))
+		life.to_the_guns(from, target.global_position, count)
+	if count <= 0:
+		return
 	preload("res://src/view/happenings.gd").tell("cannon", from.global_position)
 	for k in count:
 		_after(k * ROLL, _ball.bind(from, target, damage, by_player, k, count, load_))

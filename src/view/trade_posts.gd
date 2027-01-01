@@ -287,6 +287,11 @@ func shopper(who: Node3D, stall: Node) -> void:
 			if best == "" and price * 2 < who.coins:
 				best = id
 				cost = price
+		elif id == "bandage" and who.health.current < who.health.maximum * 0.8 and who.Bag.count(who, id) == 0 and price * 2 < who.coins or id == "shot" and who.has_gun() and who.Bag.count(who, id) < 3 and price * 3 < who.coins \
+				or id == "throwing_knife" and brave and who.role == "thug" and who.Bag.count(who, id) < 2 and price * 3 < who.coins:
+			best = id  # (what they need: to bind a wound, to load a gun; it goes into their bag)
+			cost = price
+			break
 		elif it.kind == "weapon" and brave and who.role != "soldier" and price * 3 < who.coins and float(it.damage) > float(all.items.get(who.weapon, {}).get("damage", 0.0)) + 2.0:
 			best = id
 			cost = price
@@ -295,7 +300,11 @@ func shopper(who: Node3D, stall: Node) -> void:
 			who.say_line(talk.line(who, "buy_none"), 3.0, false)
 		return
 	Shop.take(shop, "bench", best)
-	if all.items[best].kind == "weapon":
+	who.Bag.open(who)
+	var into: bool = all.items[best].kind in ["medicine", "ammo", "thrown"] or all.items[best].kind == "food" and who.ate_day == get_node("/root/World").clock.day() and who.needs.hunger < 0.4
+	if into:
+		who.Bag.add(who, best, int(all.items[best].get("pack", 1)))
+	elif all.items[best].kind == "weapon":
 		var old: String = who.weapon
 		who.weapon = best
 		if old != "" and all.items.has(old):
@@ -306,7 +315,7 @@ func shopper(who: Node3D, stall: Node) -> void:
 	who.coins -= float(cost)
 	npc.coins += float(cost)
 	if who._bubble_left <= 0.0:
-		who.say_line(talk.line(who, "buy_blade" if all.items[best].kind == "weapon" else "buy_food").replace("{item}", tr(str(all.items[best].name)).to_lower()), 3.5, false)
+		who.say_line(talk.line(who, "buy_food" if all.items[best].kind == "food" else ("buy_need" if into else "buy_blade")).replace("{item}", tr(str(all.items[best].name)).to_lower()), 3.5, false)
 	if npc._bubble_left <= 0.0 and npc.can_talk():
 		get_tree().create_timer(1.6, false).timeout.connect(func() -> void:
 			if is_instance_valid(npc) and not npc.knocked_out:

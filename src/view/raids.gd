@@ -567,12 +567,19 @@ func fight(player: Node3D) -> void:
 			_beaten(p, was, party)
 			if was.given_up and p._no_quarter(was):
 				continue  # (this one goes on)
+			p.foe = null
+			if p.has_meta("spoils") and party.task == "raid" and _nearest(p, marines, 12.0) == null:
+				p._home = was.global_position
+				p._think_left = 0.0
+				continue  # (first what is in those pockets: character._think_)
+		if p.chore.get("kind") == "loot" and _nearest(p, marines, 9.0) == null:
+			continue
 
 		var foe := _nearest(p, marines, SIGHT if party.task in ["raid", "dig"] else 13.0)  # (with other things in mind they see them late)
 		if foe == null and party.task == "raid":
-			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed") and not v.role in LESS), PREY)
+			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed") and v.hidden == null and not v.role in LESS), PREY)
 			if foe == null:
-				foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed")), PREY)
+				foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed") and v.hidden == null), PREY)
 		p.foe = foe
 		# (raiders with a taste for purses come up to you; diggers only if you walk in on them)
 		p.hunts = not party.get("paid", false) and (party.task == "dig" or party.nature in ["cruel", "conqueror", "greedy"]) and player.get("_boat") == null and p.global_position.distance_to(player.global_position) < 10.0
@@ -604,8 +611,7 @@ func _wrong(crew: int) -> Dictionary:
 func _beaten(pirate: Node3D, victim: Node3D, party: Dictionary) -> void:
 	if victim.role != "soldier" and not victim.has_meta("robbed"):
 		victim.set_meta("robbed", true)
-		pirate.coins += victim.coins
-		victim.coins = 0
+		pirate.set_meta("spoils", victim)  # (out of their pockets, by hand: chore.gd)
 		var w := _wrong(int(pirate.get_meta("pirate_of", -1)))
 		if not w.is_empty():  # (they will not forget whose hands those were)
 			victim.set_meta("wrong", w)

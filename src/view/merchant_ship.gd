@@ -71,6 +71,34 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_place(delta)
+	_guard_left -= delta
+	if _guard_left <= 0.0:
+		_guard_left = 1.0
+		_defend()
+
+
+const GUNS := 2  ## a trader's small guns, for those who come too near
+const KEEPS_OFF := 75.0
+var _guard_left := 1.0
+var _loaded_at := 0
+var _shot_by_you := false
+
+
+## Pirates bearing down on her, or you with your guns: a bold captain shoots back, as long as she has not struck.
+func _defend() -> void:
+	if surrendered() or not port.is_empty() or ship.robbed or Time.get_ticks_msec() < _loaded_at or posmod(hash([str(ship.get("id", name)), "bold"]), 100) >= 55:
+		return
+	var at: Node3D = null
+	for s: Node3D in get_tree().get_nodes_in_group("pirate_ship") + get_tree().get_nodes_in_group("order_ship"):
+		if s.global_position.distance_to(global_position) < KEEPS_OFF and not (s.has_method("disabled") and s.disabled()) and not s.is_queued_for_deletion() and (s.is_in_group("pirate_ship") or s.entry.kind == "pirate" and not s.entry.get("corsair", false)):
+			at = s
+	var p := get_node("/root/Errands")._player() as Node3D
+	if at == null and _shot_by_you and p and p._boat and p._boat.global_position.distance_to(global_position) < KEEPS_OFF:
+		at = p._boat
+	if at == null:
+		return
+	_loaded_at = Time.get_ticks_msec() + 7000
+	get_node("/root/Naval").fire(self, at, 7, false, GUNS)
 
 
 ## Where the voyage is now. Over land (a straight route can cross an island)? Pushed out to that island's shore.
@@ -122,6 +150,7 @@ func lead() -> Vector3:
 
 func hit(damage: int, by_player: bool) -> void:
 	if by_player:
+		_shot_by_you = true
 		on_boarded()  # firing on a lawful ship is the same crime as boarding it
 	hull -= damage
 	if by_player:

@@ -182,6 +182,7 @@ var _had_enough := false  ## they broke off: no more of it from them
 var _title_left := 0.0
 var _foe: Node3D  ## another ship they are fighting: Marines and pirates in the same waters (2026-12-26)
 var _foe_left := 0.0
+var _boarding_left := 45.0  ## seconds they try to get alongside a crippled foe
 
 
 ## Marines and pirates who sight each other near you fight it out, unless one of them is paid, licensed or far too weak.
@@ -201,8 +202,15 @@ func _look_for_foe() -> void:
 ## One of the two in that fight: round each other, broadsides, until one strikes, sinks or gets away.
 func _quarrel(delta: float) -> bool:
 	var f: Variant = _foe
+	if is_instance_valid(f) and not f.is_queued_for_deletion() and f.disabled() and not f._beaten and _boarding_left > 0.0:  # she lies still: alongside, and over her rail (ship_life.gd)
+		_boarding_left -= delta
+		if f.global_position.distance_to(global_position) > 32.0:
+			get_node("/root/Naval").sail_at(self, f.global_position, CHASE_SPEED * float(_cls.speed) * 0.7, 12.0, _hit_r, delta)
+		global_position.y = WATER_Y
+		return true
 	if not is_instance_valid(f) or f.is_queued_for_deletion() or f.disabled() or f._beaten or f.global_position.distance_to(global_position) > LOSE:
 		_foe = null
+		_boarding_left = 45.0
 		return false
 	if entry.kind == "pirate" and hull < max_hull * float(ShipTemper.get_(self, "flees", 0.2)):
 		var away: Vector3 = (global_position - f.global_position).normalized()
@@ -286,7 +294,13 @@ func _physics_process(delta: float) -> void:
 		var guns := clampi(int(_cls.guns) / 4, 1, 6)
 		# whoever means to come over your rail cuts your sails first
 		var chain: bool = float(ShipTemper.get_(self, "boards", 4.0)) < 4.0 and get_node("/root/Naval").rigging(boat) == 1.0 and boat.global_position.distance_to(global_position) > 40.0 and randf() < 0.35
-		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, mini(guns, 2) if chain else guns, "chain" if chain else "round")
+		get_node("/root/Naval").fire(self, boat, _gun_damage(), false, mini(guns, 2) if chain else guns, "chain" if chain else ("grape" if _sweeps(boat) else "round"))
+
+
+## Whoever means to come over your rail sweeps the deck first, close in, if there are people on it (never at somebody new to this).
+func _sweeps(boat: Node3D) -> bool:
+	var p := _player()
+	return float(ShipTemper.get_(self, "boards", 4.0)) < 4.0 and boat.global_position.distance_to(global_position) < 55.0 and Combat.ease_at(Progression.level_for(p.xp)) <= 1.0 and p.hands() > 2 and randf() < 0.3
 
 
 ## Your own unit sailing with you shoots at whatever pirate is coming for you.
@@ -316,6 +330,9 @@ func _run_out(boat: Node3D) -> void:
 	for k in many:
 		preload("res://src/view/glint.gd").at(self, preload("res://src/view/glint.gd").RED, Vector3(side * _hit_r * 0.32, 1.9, (k - (many - 1) / 2.0) * _hit_r * 1.2 / many), WARNING)
 	Sfx.play(self, "creak", 8.0)
+	var gen := _gen()
+	if gen and gen.has_node("ShipLife"):
+		gen.get_node("ShipLife").to_the_guns(self, boat.global_position, many)
 
 
 const Sfx := preload("res://src/view/sfx.gd")

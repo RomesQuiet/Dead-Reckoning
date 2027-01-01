@@ -160,6 +160,7 @@ static func give_up(n: Node3D, to: Node3D = null, quiet := false) -> void:
 		_errands(n).on_beaten(n)
 	elif to and to.get("id") != null:
 		n.memory.remember("beat_me_up", str(to.id), -20.0)
+		beat(to, n)
 	if me and n.id in me.crew:
 		_errands(n).crew_changed()
 	n._update_label()
@@ -393,6 +394,8 @@ static func die(n: Node3D, by: String) -> void:
 		won(n)
 		if me and me.has_method("train"):
 			me.train(n.power)
+	if not yours and not helpless and whose(n, by) is CharacterBody3D and whose(n, by) != me:
+		beat(whose(n, by), n)
 	n.get_tree().call_group("npc", "witness", "defeated_" + n.id, n.global_position, by)
 	n.get_tree().call_group("npc", "witness", "killed_" + n.id, n.global_position, by)
 	Happenings.tell("brute_down" if n.name == "StartBrute" else "kill", n.global_position, n.real_name, yours, [n])
@@ -539,6 +542,18 @@ static func won(n: Node3D) -> void:
 	n.set_meta("beaten_day", day)
 	me.gain_xp("defeat", Progression.worth(n.level(), Progression.level_for(me.xp)))
 	me.fight.won_fight()
+
+
+## One of them had the better of another: they have learned from it, and those who live that way go through the other's pockets.
+static func beat(winner: Node3D, loser: Node3D) -> void:
+	if winner.get("bag") == null or winner.out_of_it():
+		return
+	winner.grow(float(loser.power))
+	var me := _me(winner)
+	if winner.role in ["soldier", "officer"] or me and winner.id in me.crew or winner.following or winner.has_meta("deed") or winner.has_meta("on_ship") or winner.has_meta("deckhand"):
+		return  # (a Marine does not rob; your people have your orders; on a deck it is the ship's business)
+	if winner.role in ["pirate", "thug"] or Traits.of(winner.traits, "greed") >= float(winner.Bag.cfg().loot.greed):
+		winner.set_meta("spoils", loser)
 
 
 # ---------------------------------------------------------------- wounds

@@ -63,7 +63,7 @@ static func menu(p: Node3D, npc: Node3D) -> void:
 			_does(p)
 			Mortal.bind(npc, "player")})
 	else:
-		if npc.coins >= 1.0 or e.items.items.has(npc.weapon) or npc.dead and not npc.has_meta("searched"):
+		if npc.coins >= 1.0 or not npc.bag.is_empty() or e.items.items.has(npc.weapon) or npc.dead and not npc.has_meta("searched"):
 			list.append({"text": p.tr("Search them."), "call": search.bind(p, npc)})
 		if npc.bound:
 			list.append({"text": p.tr("Cut them loose."), "call": func() -> void:
@@ -114,6 +114,7 @@ static func search(p: Node3D, npc: Node3D) -> void:
 		found.append(p.tr(e.items.items[npc.weapon].name).to_lower())
 		p.bag[npc.weapon] = int(p.bag.get(npc.weapon, 0)) + 1
 		npc.weapon = ""
+	found.append_array(npc.Bag.empty_into(npc, p.bag))
 	p.get_node("/root/SaveGame").say(p.tr("You found: %s.") % ", ".join(found) if not found.is_empty() else p.tr("Nothing on them."))
 	_wrong(p, npc, got)
 

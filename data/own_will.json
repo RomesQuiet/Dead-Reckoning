@@ -1,0 +1,25 @@
+{
+	"_about": "What people do of their own will with things, hands and fear (law 6, ADR-023): src/view/npcs/bag.gd, chore.gd, own_will.gd. bag = what somebody of that kind has on them: item -> [how many, the share of them who have it]; drawn out of the stores of the island they are on the first time it matters, and back into them when a stranger goes back into the crowd. gun = for whoever carries a gun.",
+	"bag": {
+		"any": {"bandage": [1, 0.35], "fish": [1, 0.4]},
+		"gun": {"shot": [6, 1.0]},
+		"soldier": {"bandage": [1, 0.7], "shot": [6, 0.3]},
+		"pirate": {"bandage": [1, 0.5], "throwing_knife": [3, 0.22], "grenade": [1, 0.07], "fish": [1, 0.5]},
+		"captain": {"bandage": [2, 1.0], "grenade": [2, 0.2]},
+		"thug": {"throwing_knife": [2, 0.2]},
+		"trader": {"bandage": [1, 1.0]}
+	},
+	"heal": {"below": 0.6, "room": 5.5, "seconds": 2.2, "_room": "metres to the nearest foe before somebody dares to see to a wound"},
+	"eat": {"hungry": 0.55, "seconds": 3.0},
+	"look": {"_about": "every second a few of the people near you look about them: metres, and how greedy one must be to pocket what lies there", "near": 55.0, "each": 5, "sees": 12.0, "pockets": 0.45, "brings": 0.62},
+	"loot": {"greed": 0.45, "seconds": 1.4, "share": 1.0},
+	"steal": {"_about": "honesty under this, and poor (coins under `poor`) or greedy over `greedy`; once a day each, never two at once; share = of the purse", "honesty": 0.33, "poor": 320.0, "greedy": 0.62, "share": [0.15, 0.4], "reach": 9.0, "from_level": 2, "gap_seconds": 75.0, "chance": 0.35},
+	"hide": {"nerve": 0.5, "reach": 26.0, "seconds": 34.0},
+	"throw": {"from": 4.5, "to": 14.0, "chance": 0.5, "wait": 5.0, "tell": 0.85, "knife_damage": 0.6, "blast_damage": 0.5, "apart": 7.0},
+	"shot": {"_about": "degrees their ball may go wide, by rank (Ordinary .. Legend); head = the odds that a hit is one to the head; x the new player's ease", "wide": [2.6, 2.0, 1.5, 1.1, 0.8, 0.5], "head": 0.06, "head_x": 1.8},
+	"wind": {"_about": "their breath, 100 = whole. Spent by running, blows, steps aside, climbing; back when they are still. At 0 they are winded: slow, no dodging, no runs of blows", "run": 5.0, "blow": 5.0, "heavy": 11.0, "hop": 7.0, "roll": 12.0, "climb": 6.0, "back": 14.0, "back_fighting": 6.0, "slow": 0.7, "fresh": 30.0},
+	"roll": {"from_rank": 1, "chance": 0.55, "seconds": 0.5, "speed": 7.5, "safe": [0.04, 0.34]},
+	"floor": {"seconds": 1.7, "up_early": 0.9, "from_rank": 2},
+	"grow": {"_about": "strength learned by beating somebody: like yours (data/order.json training), at most so much on top of what they were", "most": 1.5, "share": 0.5},
+	"lead": {"every": 2.5, "surround": 0.7, "charge": 1.5, "say": 9.0, "_about": "a leader looks at it every so many seconds: theirs / ours under `surround` = all round them, under `charge` = at them, else stay together"}
+}

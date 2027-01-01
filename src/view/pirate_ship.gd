@@ -17,6 +17,9 @@ var home_name := ""  ## the hideout island: its crew are people from there
 var hull := HULL
 var _fire_left := 2.0
 var _still := false
+const SEES := 700.0
+var _prey: Node3D = null  ## the trader they are after (ship_life.gd: alongside, they board her)
+var _prey_left := 0.0
 const Helm := preload("res://src/sim/helm.gd")
 var _helm := Helm.new()
 const ShipModel := preload("res://src/view/ship_model.gd")
@@ -65,6 +68,18 @@ func _physics_process(delta: float) -> void:
 	_tag.say("%s%s" % [crew_name.capitalize(), "  DISABLED" if disabled() else ""], hull / HULL, Progression.level_of_power(float(Combat.cfg().role_power.pirate)))
 	if _still or disabled():
 		return
+	if boat == null or friendly:  # nobody of yours to go for: a trader passing by will do
+		_prey_left -= delta
+		if _prey_left <= 0.0:
+			_prey_left = 2.0
+			_prey = null
+			for m: Node3D in get_tree().get_nodes_in_group("merchant_ship"):
+				if m.port.is_empty() and not m.ship.robbed and not m.is_queued_for_deletion() and m.global_position.distance_to(global_position) < SEES and (_prey == null or m.global_position.distance_to(global_position) < _prey.global_position.distance_to(global_position)):
+					_prey = m
+		if is_instance_valid(_prey) and not _prey.is_queued_for_deletion() and global_position.distance_to(_prey.global_position) > 30.0:
+			get_node("/root/Naval").sail_at(self, _prey.global_position, SPEED, 14.0, hit_radius(), delta)
+			global_position.y = WATER_Y
+			return
 	var want: Vector3
 	if boat and not friendly:
 		want = boat.global_position - global_position

@@ -66,8 +66,8 @@ func _physics_process(delta: float) -> void:
 	if _lies:
 		if is_instance_valid(_on):
 			global_position = _on.global_transform * _there
-		if _age > (12.0 if it.get("kind") == "stone" else 90.0):
-			queue_free()
+		if _age > (12.0 if it.get("kind") == "stone" else (90.0 if _yours() else 1.0)):
+			_stay()
 		elif not it.has("blast") and it.get("kind") != "stone" and _yours() and who._boat == null and _age > 1.0 and who.global_position.distance_to(global_position) < 1.3:  # yours again
 			who.bag[id] = int(who.bag.get(id, 0)) + 1
 			Sfx.play(who, "draw")
@@ -113,6 +113,8 @@ func _physics_process(delta: float) -> void:
 	global_position = hit.position + hit.normal * 0.04
 	if it.has("blast"):  # it bounces, a little less each time
 		velocity = velocity.bounce(hit.normal) * 0.34
+		if not _warned:
+			_warn()
 		Sfx.play(global_position, "step_stone", 2.0, 0.8)
 		if velocity.length() < 0.8:
 			_lies = true
@@ -124,6 +126,23 @@ func _physics_process(delta: float) -> void:
 			landed.call(global_position)
 		_rest_on(hit.collider)
 		_land()
+
+
+## Nobody has come for it: it lies there as anything put down does, for whoever finds it (drops.gd). A stone is a stone among others.
+func _stay() -> void:
+	var p := get_tree().get_first_node_in_group("player")
+	if it.get("kind") != "stone" and not it.has("blast") and p and not (is_instance_valid(_on) and _on.is_in_group("hull")):
+		preload("res://src/view/drops.gd").left(p, id, 1, global_position, "player" if _yours() else "")
+	queue_free()
+
+
+## A grenade with its fuse burning at their feet: whoever sees it runs.
+var _warned := false
+func _warn() -> void:
+	_warned = true
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.is_physics_processing() and not n.out_of_it() and n.global_position.distance_to(global_position) < float(it.blast) * 1.3 and not n.has_meta("on_ship"):
+			n.scare(self, 2.2)
 
 
 ## On a ship's deck it goes where she goes (it used to be left behind in the air).

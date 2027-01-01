@@ -707,7 +707,39 @@ public partial class OrderBridge : RefCounted
 
     /// <summary>The player beat a crew: it's broken, and the world hears of it. The dead were counted one by one as they fell; those who
     /// live are put ashore: returns {island, people} for the caller to put into that island's books (world_gen.crew_beaten).</summary>
-    public Dictionary CrewBeaten(int id, double minutes, string where, bool captured)
+    public Dictionary CrewBeaten(int id, double minutes, string where, bool captured) => Broken(id, minutes, captured, null, where);
+
+    /// <summary>A Marine unit boarded a pirate ship before your eyes and has her: the crew is no more, its captain in irons, the officer's honour.</summary>
+    public Dictionary CrewTaken(int id, int unit, double minutes)
+    {
+        var u = _o.UnitById(unit);
+        var c = _o.CrewById(id);
+        if (u != null && c != null && !c.Gone)
+        {
+            u.Officer.Honour += c.Captain.Honour / 1000000.0 + 1.0;
+            u.Officer.Write(minutes, $"boarded the ship of {c.Name}");
+            c.CapturedBy = u.Id;
+        }
+        return Broken(id, minutes, true, u == null ? "The Marines" : u.Officer.Name, "");
+    }
+
+    /// <summary>Pirates boarded a Marine ship and took her: one hull fewer for the unit, the pay chest (what the Marines' money can give) for them.</summary>
+    public void UnitTaken(int unit, int crew, double minutes)
+    {
+        _drawLast = _drawHalf = null;
+        var u = _o.UnitById(unit);
+        var c = _o.CrewById(crew);
+        if (u == null) return;
+        u.Hulls = System.Math.Max(u.Hulls - 1, 0);
+        u.Officer.Honour *= 0.8;
+        if (c == null) return;
+        u.Officer.Write(minutes, $"lost a ship to {c.Name}");
+        c.Coins = System.Math.Max(c.Coins, 0.0) + _o.Spend(60.0 * u.Crew);
+        c.Captain.Honour *= 1.04;
+        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"{c.Name} took a Marine ship." });
+    }
+
+    Dictionary Broken(int id, double minutes, bool captured, string by, string where)
     {
         _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var c = _o.CrewById(id);
@@ -724,7 +756,7 @@ public partial class OrderBridge : RefCounted
         c.Hold.Clear();
         foreach (var h in _o.Havens)
             h.Stocks.RemoveAll(b => b.For == "crew:" + c.Id);
-        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"The newcomer beat {c.Captain.Title} of {c.Name}{where}." });
+        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = by == null ? $"The newcomer beat {c.Captain.Title} of {c.Name}{where}." : $"{by} boarded the ship of {c.Name} and took {c.Captain.Title}." });
         return new Dictionary { { "island", c.Location }, { "people", alive } };
     }
 

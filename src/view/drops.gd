@@ -39,11 +39,31 @@ static func lay(p: Node3D, id: String, n: int, at: Vector3, who: Node3D) -> bool
 	var hit: Dictionary = who.get_world_3d().direct_space_state.intersect_ray(down)
 	if not hit.is_empty():
 		at = hit.position
-	p.drops_made += 1
-	p.dropped.append({"no": p.drops_made, "id": id, "n": n, "x": at.x, "y": at.y, "z": at.z})
-	tick(p)
+	left(p, id, n, at, "player" if who == p else str(who.get("id")))
 	preload("res://src/view/sfx.gd").play(who, "step_wood", -2.0, 1.2)
 	return true
+
+
+## It lies there from now on. by: who let go of it ("" = nobody knows).
+static func left(p: Node3D, id: String, n: int, at: Vector3, by := "") -> void:
+	p.drops_made += 1
+	p.dropped.append({"no": p.drops_made, "id": id, "n": n, "x": at.x, "y": at.y, "z": at.z, "by": by, "t": p.get_node("/root/World").clock.minutes})
+	tick(p)
+
+
+## Somebody picks it up (chore.gd): what it was ({} = it is gone already).
+static func taken(p: Node3D, no: int) -> Dictionary:
+	for d: Dictionary in p.dropped if p else []:
+		if int(d.no) == no:
+			p.dropped.erase(d)
+			tick(p)
+			return d
+	return {}
+
+
+## The node it is while you are near (null = not built).
+static func node_of(no: int) -> Node3D:
+	return _nodes[no] if _nodes.has(no) and is_instance_valid(_nodes[no]) else null
 
 
 ## Once a second: what lies near you is there to be seen, the rest is only in the books.
