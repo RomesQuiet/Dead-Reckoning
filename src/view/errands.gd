@@ -1804,12 +1804,16 @@ func board_ship(p: Node3D) -> bool:
 	return Naval.board(p)
 
 
-## Your boat, if it's close (moored at this island's dock): its hold can be sold here.
+## The ship of yours whose hold you can trade from: your own if she lies near, else the nearest you took (never somebody's ferry).
 func _boat_near(p: Node3D) -> Node3D:
-	for b: Node3D in get_tree().get_nodes_in_group("boat"):
-		if b.global_position.distance_to(p.global_position) < 120.0:
+	var near: Array = ShipGifts.Fleet.yours(get_tree()).filter(func(b: Node3D) -> bool: return b.global_position.distance_to(p.global_position) < 120.0)
+	var best: Node3D = null
+	for b: Node3D in near:
+		if not b.prize:
 			return b
-	return null
+		if best == null or b.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position):
+			best = b
+	return best
 
 
 ## The ship of yours somebody here can walk to and board: the one you are on or came with, or the nearest that lies at this island.

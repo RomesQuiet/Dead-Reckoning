@@ -97,7 +97,7 @@ func run() -> void:
 func _town(gen: Node, bodies: Node, box: Node) -> void:
 	var isl: Dictionary = {}
 	for i: Dictionary in gen.world.islands:
-		if not i.get("towns", []).is_empty() and (isl.is_empty() or float(i.towns[0].radius) < float(isl.towns[0].radius)):
+		if not i.get("towns", []).is_empty() and (isl.is_empty() or float(i.towns[0].radius) < float(isl.towns[0].radius)) and gen.population.Pick(i.name, 12, 7).size() >= 6:  # (a hamlet of a dozen has nobody to spare)
 			isl = i
 	var town: Dictionary = isl.towns[0]
 	var mid := Vector3(town.pos[0], float(town.height) + 0.6, town.pos[1])
@@ -110,11 +110,17 @@ func _town(gen: Node, bodies: Node, box: Node) -> void:
 	check(graves != mid and gen.town_at(graves).is_empty() and gen.terrain.terrain.height(graves.x, graves.z) > 0.8, "the graves of %s lie outside it, on dry ground (%.0f m from the square)" % [town.get("name", "?"), graves.distance_to(mid)])
 	var way := Vector3(graves.x - mid.x, 0, graves.z - mid.z).normalized()
 	var from := Vector3(graves.x, 0, graves.z) - way * 40.0
+	for k in 36:  # (open ground about 40 m off: not in somebody's house)
+		var at := Vector3(graves.x, 0, graves.z) - way.rotated(Vector3.UP, (k / 4) * 0.12 * (1 if k % 2 else -1)) * (34.0 + 4.0 * (k % 4))
+		if gen.terrain.terrain.height(at.x, at.z) > 0.8 and get_nodes_in_group("building").all(func(b: Node3D) -> bool: return Vector2(b.global_position.x - at.x, b.global_position.z - at.z).length() > 13.0):
+			from = at
+			break
 	var two: Array = []
 	for row: int in gen.population.Pick(isl.name, 12, 7):
 		if two.size() < 2 and not gen._bg.has(row):
 			two.append(gen._spawn(row, Vector3(from.x, gen.terrain.terrain.height(from.x, from.z) + 0.3, from.z)))
-	for k in 2:
+	check(two.size() == 2, "two of its people")
+	for k in two.size():
 		var at := from + way.cross(Vector3.UP) * 4.0 * k
 		at.y = gen.terrain.terrain.height(at.x, at.z) + 0.3
 		two[k].set_physics_process(true)

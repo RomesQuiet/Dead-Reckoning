@@ -38,6 +38,10 @@ func run() -> void:
 	check(player.xp - xp == bought_xp, "buying it again teaches nothing new")
 	world.clock.minutes += 60.0 * 30
 	check(errands.refund_of(trader, player.receipts[-1]) == int(float(player.receipts[-1].paid) * 0.75), "a day later: three quarters")
+	player.health.current = player.health.maximum
+	errands._use("meal")
+	check(player.bag.get("meal") == 1, "in full health it stays in the bag")
+	player.health.current -= 10
 	errands._use("meal")
 	check(errands.refund_of(trader, player.receipts[-1]) == 0, "eaten is eaten")
 	box.close()

@@ -2349,6 +2349,7 @@ func grab_finished() -> void:
 func _throw_stone(target: Node3D) -> void:
 	var from := global_position + Vector3.UP * 1.5
 	var to := target.global_position + Vector3.UP * 1.1
+	to += _flat(target.velocity) * (from.distance_to(to) / 16.0) if "velocity" in target else Vector3.ZERO  # (where they will be when it gets there: every stone fell behind whoever ran)
 	if not Reach.clear(self, from, to) or fighter != null and fighter.friend_between(target):
 		return
 	if _rig:

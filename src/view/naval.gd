@@ -697,8 +697,9 @@ func you_yield(npc: Node3D) -> void:
 		s.had_enough()
 	_end_fight(false)
 	if is_instance_valid(boat) and p._boat == null and boat.global_position.distance_to(p.global_position) < 120.0:
-		p.global_position = boat.global_position + Vector3.UP
-		p._toggle_boat(boat)
+		if not Transit.shown():
+			p.global_position = boat.global_position + Vector3.UP
+		p._toggle_boat(boat)  # (over the rails on your own legs; too far off = you make your own way)
 	if not marine:
 		SaveGame.announce(tr("You gave in"), tr("They took %d coins and everything in your hold, and let you go.") % took)
 
@@ -809,7 +810,7 @@ func _end_fight(won: bool) -> void:
 	if is_instance_valid(fight.boat):
 		fight.boat.remove_meta("calm")
 	fight.deck.queue_free()
-	var boat: Node3D = fight.boat
+	var boat: Variant = fight.boat  # (untyped: she may be gone)
 	fight = {}
 	if not is_instance_valid(s):
 		return

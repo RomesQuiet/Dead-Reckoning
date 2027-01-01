@@ -68,7 +68,7 @@ func run() -> void:
 	check(gen.ledger[to_id].news.any(func(n: Dictionary) -> bool: return n.text.contains("never came")), "when it's overdue, its island hears the ship never came")
 	check(not gen.shipments.any(func(s: Dictionary) -> bool: return s.id == "test_ship"), "...and it's off the sea for good")
 	# Fence the cargo: back at the start dock, a trader buys it, no questions asked.
-	player._toggle_boat()
+	check(player._boat == null, "(after the fight you stand on the prize: nobody put you back at your wheel)")
 	boat.global_position = player.global_position + Vector3(3, 0, 0)
 	var trader: Node = null
 	for n: Node in get_nodes_in_group("npc"):
