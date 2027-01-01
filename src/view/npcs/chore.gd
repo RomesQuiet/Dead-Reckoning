@@ -37,7 +37,7 @@ static func drop(n: Node3D) -> void:
 
 
 static func place(c: Dictionary) -> Vector3:
-	if c.at is Vector3:
+	if typeof(c.at) == TYPE_VECTOR3:
 		return c.at
 	return c.at.global_position if is_instance_valid(c.at) and c.at.is_inside_tree() else Vector3.INF
 
@@ -54,7 +54,7 @@ static func way(n: Node3D, delta: float) -> Vector3:
 	var speed: float = n._stats.move_speed
 	if c.kind == "dive":
 		return _dive(n, c, flat, delta)
-	if flat.length() > float(KINDS[c.kind][0]) or not c.begun and c.kind in ["loot", "pick", "steal"] and not Reach.hand(n, n.global_position, to + Vector3.UP * 0.1, [c.at] if c.at is Object else []):
+	if flat.length() > float(KINDS[c.kind][0]) or not c.begun and c.kind in ["loot", "pick", "steal"] and not Reach.hand(n, n.global_position, to + Vector3.UP * 0.1, [c.at] if typeof(c.at) == TYPE_OBJECT else []):
 		n._face_softly(flat)
 		if c.kind == "steal":  # from behind, on soft feet
 			n.creeps(flat.length() < 7.0)
@@ -67,7 +67,7 @@ static func way(n: Node3D, delta: float) -> Vector3:
 			n._rig.once(str(KINDS[c.kind][2]), float(KINDS[c.kind][1]))
 		elif c.kind == "steal" and n._rig:
 			n._rig.upper("bag", 0.0)
-	if flat.length() > 0.2 and c.at is Object:
+	if flat.length() > 0.2 and typeof(c.at) == TYPE_OBJECT:
 		n._face_softly(flat)
 	c.left -= delta
 	if c.left <= 0.0:

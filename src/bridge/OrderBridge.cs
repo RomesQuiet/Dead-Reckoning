@@ -556,6 +556,14 @@ public partial class OrderBridge : RefCounted
         return true;
     }
 
+    /// <summary>Who brought that crew down: the Marine officer who has its captain, "" = nobody did (they broke up, or went to the bottom).</summary>
+    public string TakenBy(int id)
+    {
+        var c = _o.CrewById(id);
+        var u = c == null || c.CapturedBy < 0 ? null : _o.UnitById(c.CapturedBy);
+        return u == null ? "" : $"{_o.C.Posts[u.Post].Label} {u.Officer.Name}";
+    }
+
     /// <summary>Somebody signs on before your eyes (the caller takes them out of their island's head count): one more with that unit or crew.</summary>
     public bool Recruit(bool marine, int id)
     {

@@ -676,6 +676,8 @@ namespace Sim
             double mutual = (a.Memory.OpinionOf(b.Id) + b.Memory.OpinionOf(a.Id)) / 2.0;
             if (a.Faction != "" && b.Faction != "" && relation != null && relation(a.Faction, b.Faction) < -50.0)
                 mutual -= 30.0;  // a navy sailor and a pirate on the same island: trouble
+            if (Steals(a, b, minutes))
+                return Steal(a, b, minutes);
             double kindness = (a.Trait("kindness", 0.5) + b.Trait("kindness", 0.5)) / 2.0;
             double temper = Math.Max(a.Trait("aggression", 0.0), b.Trait("aggression", 0.0));
             if (temper > 0.7 && mutual < -15.0 && rng.Randf() < 0.5)
@@ -701,6 +703,38 @@ namespace Sim
                 return new LivingEvent().Add("kind", "argue").Add("a", a.Id).Add("b", b.Id);
             }
             return new LivingEvent();
+        }
+
+        /// <summary>A hand in somebody's purse, as close up (data/own_will.json "steal": keep in step): the dishonest who are poor or greedy, now
+        /// and then, never their own family. No dice of the world's: it goes by who they are and the day.</summary>
+        static bool Steals(Person a, Person b, double minutes) =>
+            a.Trait("honesty", 0.5) < 0.33 && (a.Coins < 320.0 || a.Trait("greed", 0.5) > 0.62) && b.Coins >= 60.0 && a.Role != "soldier" && !a.Family.Contains(b.Id)
+            && Roll(a.Id, minutes) < 0.12;
+
+        static double Roll(string id, double minutes)
+        {
+            uint h = 2166136261;
+            foreach (char c in id) h = (h ^ c) * 16777619;
+            h = (h ^ (uint)(long)(minutes / 1440.0)) * 16777619;
+            h ^= h >> 13; h *= 1274126177; h ^= h >> 16;
+            return h % 10000 / 10000.0;
+        }
+
+        static LivingEvent Steal(Person thief, Person from, double minutes)
+        {
+            bool felt = Roll(from.Id, minutes + 7200.0) < 0.3 + 0.3 * from.Trait("cunning", 0.5);
+            double taken = felt ? 0.0 : Math.Floor(from.Coins * (0.15 + 0.25 * thief.Trait("greed", 0.5)));
+            from.Coins -= taken;
+            thief.Coins += taken;
+            if (felt)
+            {
+                from.Memory.Remember("robbed_me", thief.Id, -25.0);
+                Write(from, minutes, $"caught {thief.RealName}'s hand in my purse", thief.Id);
+                Write(thief, minutes, $"was caught with a hand in {from.RealName}'s purse", from.Id);
+            }
+            else
+                Write(from, minutes, $"missed {(long)taken} coins: somebody had a hand in my purse");
+            return new LivingEvent().Add("kind", "theft").Add("thief", thief.Id).Add("from", from.Id);
         }
 
         static LivingEvent Fight(Person a, Person b, double minutes, GodotRng rng)

@@ -185,7 +185,7 @@ func run() -> void:
 	life.over(isl, world.clock.minutes)
 	world.clock.minutes += 800.0
 	life.over(isl, world.clock.minutes)
-	check(crew.state == "done", "a crew that is no more comes off the board (\"%s\")" % crew.taker_name)
+	check(crew.state == "gone" and crew.taker_name == "", "a crew that is no more comes off the board; nobody brought them in, so nobody is said to have")
 
 	# loads off the quay: the same ones the porters would carry
 	var here_: Dictionary = gen.world.islands[0]

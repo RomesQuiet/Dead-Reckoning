@@ -34,11 +34,14 @@ static func fire(n: CharacterBody3D, target: Node3D) -> Array:
 		Attention.alarm(n.get_tree(), "shot", n.global_position, float(Pastime.data().notice.shot_reach), n)
 	var hurt := {}  # person -> damage
 	var end := at
+	var reach := float(gun.range) * 1.2
+	var about: Array = (n.get_tree().get_nodes_in_group("npc") + [me]).filter(func(o: Node3D) -> bool:  # (whoever a ball could meet: looked up once, not for every pellet)
+		return o != n and o.get("dead") != true and o.visible and not (o.get("aboard") == true and not o.has_meta("on_deck")) and o.global_position.distance_squared_to(from) < (reach + 2.0) * (reach + 2.0))
 	for k in pellets:
 		var dir := (at - from).normalized()
 		var off := deg_to_rad(wide * sqrt(randf()) + (2.2 * randf() if pellets > 1 else 0.0))
 		dir = dir.rotated(Vector3.UP, off * cos(k * 2.4 + randf() * TAU)).rotated(dir.cross(Vector3.UP).normalized(), off * 0.6 * sin(k * 2.4 + randf() * TAU))
-		var hit := meets(n, from, dir, float(gun.range) * 1.2)
+		var hit := meets(n, from, dir, reach, about)
 		end = hit.at
 		if hit.who:
 			hurt[hit.who] = float(hurt.get(hit.who, 0.0)) + float(gun.damage) / pellets * (float(c.head_x) if hit.head else 1.0) * float(hit.left)
@@ -53,7 +56,7 @@ static func fire(n: CharacterBody3D, target: Node3D) -> Array:
 
 
 ## What a ball on that line meets: {at, who (or null), head, left: the share of its force it still has}.
-static func meets(n: CharacterBody3D, from: Vector3, dir: Vector3, far: float) -> Dictionary:
+static func meets(n: CharacterBody3D, from: Vector3, dir: Vector3, far: float, about: Array) -> Dictionary:
 	var left := 1.0
 	var joules := clampf(float(Combat.npc_gun(n.weapon).damage) * 34.0, 120.0, 3200.0)
 	var skip: Array = [n]
@@ -63,8 +66,8 @@ static func meets(n: CharacterBody3D, from: Vector3, dir: Vector3, far: float) -
 		var who: Node3D = null
 		var head := false
 		var at := from + dir * reach
-		for o: Node3D in n.get_tree().get_nodes_in_group("npc") + [n._player()]:
-			if o == n or o.get("dead") == true or not o.visible or o.get("aboard") == true and not o.has_meta("on_deck") or o.global_position.distance_squared_to(from) > (reach + 2.0) * (reach + 2.0):
+		for o: Node3D in about:
+			if o.global_position.distance_squared_to(from) > (reach + 2.0) * (reach + 2.0):
 				continue
 			var low: bool = o.get("crouched") == true or o.get("stealth") != null and o.stealth.crouched
 			var pts := Geometry3D.get_closest_points_between_segments(from, from + dir * (reach + 0.2), o.global_position + Vector3.UP * 0.2, o.global_position + Vector3.UP * (1.0 if low else 1.6))

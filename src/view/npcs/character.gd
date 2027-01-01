@@ -91,6 +91,7 @@ var chore := {}  ## the one thing their hands are at (chore.gd)
 var crouched := false
 var hidden: Variant = null  ## what they hide in: a hay heap, or the place of a thicket (Vector3)
 var _hidden_left := 0.0
+var _in_hay := false
 var _hid_from := Vector3.ZERO  ## where they stood before
 var breath := 100.0  ## runs out in a run, a fight, a climb; at 0 they are winded until it is back to `fresh`
 var winded := false
@@ -873,7 +874,7 @@ func _animate() -> void:
 		return
 	_still_yaw = rotation.y
 	_rig.awake(not far)  # nobody sees it: don't pose the skeleton
-	_model.visible = not far and not hidden is Node3D
+	_model.visible = not far and not _in_hay
 	_label.visible = not far and hidden == null and _label_shows(d)
 	if far:
 		return
@@ -1030,8 +1031,9 @@ func creeps(on: bool) -> void:
 
 ## A hole in the hay, a thicket: in they go, and nobody who looks for them sees them.
 func hide_in(what: Variant) -> void:
-	if what is Object and not is_instance_valid(what):
+	if typeof(what) == TYPE_OBJECT and not is_instance_valid(what):
 		return
+	_in_hay = typeof(what) == TYPE_OBJECT
 	_hid_from = global_position
 	hidden = what
 	_hidden_left = float(Bag.cfg().hide.seconds)
@@ -1039,7 +1041,7 @@ func hide_in(what: Variant) -> void:
 	fright = null
 	velocity = Vector3.ZERO
 	_set_action("idle")
-	if what is Node3D:
+	if _in_hay:
 		add_collision_exception_with(what)
 		global_position = what.global_position + Vector3.UP * 0.15
 		Sfx.play(what, "step_grass", 2.0, 0.8)
@@ -1049,7 +1051,7 @@ func hide_in(what: Variant) -> void:
 
 func _stay_hidden() -> void:
 	_hidden_left -= THINK_INTERVAL
-	if hidden is Object and not is_instance_valid(hidden):
+	if _in_hay and not is_instance_valid(hidden):
 		come_out()
 		return
 	var me := _player()
@@ -1065,7 +1067,8 @@ func come_out() -> void:
 	var h: Variant = hidden
 	hidden = null
 	creeps(false)
-	if h is Node3D:
+	if _in_hay:
+		_in_hay = false
 		global_position = _hid_from
 		reset_physics_interpolation()
 		if is_instance_valid(h):
@@ -2506,6 +2509,18 @@ func _into_what_stands(heavy: bool) -> void:
 	Force.strike(self, _reach() + 0.4, -global_basis.z, float(j[0]), str(j[1]), str(name))
 
 
+## What their weapon does with a blow on this one (data/combat.json weapons, as with yours): hard on a turned back, hard on a guard.
+func _with_weapon(blow: float, at: Node3D) -> float:
+	var how: Dictionary = Combat.family(_blade())
+	var way := _flat(at.global_position - global_position).normalized()
+	var faces: Vector3 = at.fighting_way() if at.has_method("fighting_way") else -at.global_basis.z
+	if float(how.back) > 1.0 and faces.dot(way) > 0.45 and (fighter == null or fighter.ease_for(at) <= 1.0):
+		blow *= minf(float(how.back), 1.6)
+	if at.has_method("strain_guard"):
+		blow += at.strain_guard(blow, float(how.guard), float(how.pierce))
+	return blow
+
+
 func _finish_attack() -> void:
 	_material.albedo_color = _color
 	_cooldown_left = _stats.attack_cooldown
@@ -2534,12 +2549,13 @@ func _finish_attack() -> void:
 		if (not blow_at.out_of_it() or blow_at.given_up and _no_quarter(blow_at)) and before_them and to_them.length() <= _reach() + 0.5:
 			var red := _attack_kind in ["heavy", "shove", "knockdown", "grab"]
 			var blow := (float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult
+			blow = _with_weapon(blow, blow_at)
 			hit = blow_at.take_hit(maxi(1, int(round(blow * Order.fight_factor(power, blow_at.power)))), global_position, float(_stats.attack_knockback) * (2.2 if _attack_kind == "shove" else (1.4 if red else 0.5)), str(name), red)
 			if hit and _attack_kind in ["knockdown", "grab"]:
 				blow_at.knock_down()  # (taken hold of and thrown, or kicked off their feet)
 	elif before_them and _flat(player.global_position - global_position).length() <= _reach() + 0.25:
 		_size_up()
-		var damage := int(round((float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult))
+		var damage := int(round(_with_weapon((float(_stats.attack_damage) + float(_blade().get("damage", 0.0)) * float(Combat.cfg().npc.blade_share)) * _blow_mult, player)))
 		hit = true
 		match _attack_kind:
 			"grab":
@@ -2984,6 +3000,7 @@ func load_state(data: Dictionary) -> void:
 		weapon = data.weapon  # (one you took from them stays taken)
 	chore = {}
 	hidden = null
+	_in_hay = false
 	creeps(false)
 	bag = Bag.clean(self, data.get("bag"))
 	bag_from = str(data.bag_from) if data.get("bag_from") is String else ""
