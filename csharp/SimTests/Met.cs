@@ -82,7 +82,7 @@ static partial class Program
         string job = you.Role, called = you.RealName;
         double now = 480;
         var places = new HashSet<(int, int)>();
-        bool asleep = false, foundAsleep = false, onTheWay = false;
+        bool asleep = false, foundAsleep = false, closing = false, onTheWay = false;
         double hurtAfterDay = 0, hungriest = 0, least = 1;
         void Days(double d)
         {
@@ -94,11 +94,12 @@ static partial class Program
                 places.Add(((int)Math.Round(x / 5), (int)Math.Round(z / 5)));
                 if (Math.Abs(x - 40) + Math.Abs(z - 40) > 1 && Math.Abs(x - you.WorkX) + Math.Abs(z - you.WorkZ) > 1) onTheWay = true;
                 if (doing == "sleep") { asleep = true; foundAsleep |= world.Nearby(40, 40, 60, 8, 7.0, null).FirstOrDefault() == you; }
+                closing |= kept.Health > 12 && kept.Health < 60;
                 hungriest = Math.Max(hungriest, kept.Hunger); least = Math.Min(least, kept.Hunger);
             }
         }
         Days(1); hurtAfterDay = kept.Health;
-        Check(hurtAfterDay > 12 && hurtAfterDay < 60, $"their wounds close while you are away, and not at once (12 of 60 -> {hurtAfterDay:F0} after a day)");
+        Check(closing && hurtAfterDay < 0, $"their wounds close while you are away, little by little, as fast as beside you: whole after a day");
         Check(kept.Weapon == "", "a blade you took from them stays taken");
         Check(asleep && foundAsleep, "at night they lie at home, and that is where you find them (they come before any stranger)");
         Check(places.Count > 6 && onTheWay, $"their day takes them through the streets: home, work and all the way between ({places.Count} spots)");

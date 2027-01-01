@@ -2,8 +2,8 @@
 
 ## 0.40.0-alpha: in work on branch laws/v039, NOT in the game folder yet
 - Built and joined: the 13 laws (ADR-023), new menus and map, quest log, asking the way. 152 of 159 tests pass.
-- NOW: fix the list docs/reports/2027-01-01_law_check.md, serious ones first (a fixed one is struck from the list). Then the failing tests (long_menus, water_jump, stealth, hurry; worldgen and stories ran out of time under load).
-- THEN: speed against 0.39.0, a look on screen at the newest parts, version, game folder and main.
+- DONE: 82 of the 83 breaks of the second law check (docs/reports/2027-01-01_law_check.md). All tests pass (test_orders sometimes not).
+- NEXT, in this order: speed against 0.39.0 (PRESET=low, 1M people, back to back), a look on screen (tests/probe_menus.gd, a fight and a surrender, boarding, loads at the dock, a balcony), version 0.40.0-alpha (project.godot, docs/VERSIONS.md, tag), merge into main and the game folder, build there, tests/test_built.gd there.
 - Smaller gaps for later: docs/notes/open_gaps.md.
 
 ## 0.39.0-alpha (2027-01-01): try this
