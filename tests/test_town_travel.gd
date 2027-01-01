@@ -36,7 +36,7 @@ func run() -> void:
 	check(map.travel(place.id, 1) == "" and Vector2(player.global_position.x, player.global_position.z).distance_to(mid) < float(towns[1].radius) + 5.0, "straight into it (%.0f m from its middle)" % Vector2(player.global_position.x, player.global_position.z).distance_to(mid))
 	check(world.clock.minutes > m0 + 10.0, "it took its time (%.0f minutes)" % (world.clock.minutes - m0))
 	var b0: Vector3 = boat.global_position
-	check(Vector2(b0.x, b0.z).distance_to(Vector2(towns[0].pos[0], towns[0].pos[1])) < 400.0, "the boat lies at the island's dock")
+	check(boat.moored and gen.island_near(b0) == place.name and get_nodes_in_group("dock").any(func(d: Node3D) -> bool: return (d.get_meta("to") as Vector3).distance_to(b0) < 40.0), "the boat lies at one of the island's docks (the nearest to where you go)")
 	await wait(90)
 	var ground: float = gen.terrain.terrain.height(player.global_position.x, player.global_position.z)
 	check(absf(player.global_position.y - ground) < 3.0 and not player.swimming, "you stand on the ground (%.1f m above it)" % (player.global_position.y - ground))

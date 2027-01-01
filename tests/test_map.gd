@@ -225,7 +225,7 @@ func run() -> void:
 	map.view.snap(isl_place.arrive, 2.0)
 	for k in 6000:
 		await process_frame
-		if map.chart.has_island(isl_i) and map.chart.pending() == 0:
+		if k > 3 and map.chart.has_island(isl_i) and map.chart.pending() == 0:  # (the first frames only ask for them: the island itself may be charted already)
 			break
 		OS.delay_msec(2)
 	var fine: int = map.chart._tex.keys().filter(func(key: Vector4i) -> bool: return key.x == isl_i and key.y >= 1).size()

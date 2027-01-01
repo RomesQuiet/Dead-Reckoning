@@ -25,6 +25,7 @@ const QuestWorld := preload("res://src/view/quest_world.gd")
 const ShipGifts := preload("res://src/view/ship_gifts.gd")
 const Guide := preload("res://src/view/guide.gd")
 var stories := preload("res://src/view/stories.gd").new()  ## the stories people live through with you
+var known := preload("res://src/view/known.gd").new()  ## what you have been in and whom you have met (laws 4, 9, 10)
 var guide := Guide.new()  ## the guided start: what a newcomer should do next, the sailing lesson
 const REACH := 2.4  ## metres: what E can reach
 const DELIVER := 3.0  ## metres from the boss to hand a thing over
@@ -874,9 +875,8 @@ func _fail(giver: String, why: String) -> void:
 			life.withdraw(life.find(giver), World.clock.minutes)  # (what was laid aside for it goes back)
 	if a.has("chain"):  # a quest chain's step failed: the chain is over
 		p.chains.erase(a.chain)
-	var npc := _npc_by_id(a.get("giver_id", giver))  # (a trader's contract is keyed "cargo_<id>")
-	if npc and why != "gone":
-		npc.memory.remember("let_me_down", "player", -10.0)
+	if why != "gone":
+		known.remember(str(a.get("giver_id", giver)), "let_me_down", -10.0)  # (a trader's contract is keyed "cargo_<id>"; whoever has no body near you hears of it too)
 	var reason: String = {"too_late": "too late", "killed": "someone died", "seen": "you were seen", "gone": "somebody else got there first"}.get(why, why)
 	SaveGame.announce(tr("Favour failed"), tr("%s: %s.") % [a.get("giver_name", "?"), tr(reason)])
 
@@ -971,7 +971,7 @@ func _leave_crew(npc: Node, line: String, diary: String) -> void:
 		npc.set_meta("leaves", true)  # (at sea: they stay aboard until the next land, crew_ashore lets them go there)
 	else:
 		npc.following = false
-		npc.island = npc.home_island
+		preload("res://src/view/voyages.gd").leave_you(_gen(), npc)  # (by the next ship, if home isn't here: law 3)
 	Living.write(npc, World.clock.minutes, diary)
 	npc.say_line(tr(line), 6.0)
 	_box().close()
@@ -2038,7 +2038,7 @@ func _rent_house(sign: Node3D, rent: int) -> void:
 func _rent_tick() -> void:
 	var p := _player()
 	if p.rent_until >= 0.0 and World.clock.minutes > p.rent_until:
-		var house := get_tree().current_scene.find_child(p.home, true, false) if get_tree().current_scene else null
+		var house: Node = _gen().get_node_or_null(p.home) if _gen() else null
 		if house and house.has_node("HomeLight"):
 			house.get_node("HomeLight").queue_free()
 		p.home = ""
@@ -2115,11 +2115,17 @@ func _move(from: Dictionary, to: Dictionary, id: String, n := 1) -> void:
 
 func _light_home() -> void:
 	var p := _player()
-	_lit_home = p.home
 	if p.home == "":
+		_lit_home = ""
 		return
-	var house := get_tree().current_scene.find_child(p.home, true, false) if get_tree().current_scene else null
-	if house == null or house.has_node("HomeLight"):
+	var place: Dictionary = known.home_place()  # (out of the world's plan: the house itself stands only while you are near)
+	if place.is_empty() or place.pos.distance_to(p.global_position) > 600.0:
+		return
+	var house: Node = _gen().get_node_or_null(p.home) if _gen() else null
+	if house == null:
+		return
+	_lit_home = p.home
+	if house.has_node("HomeLight"):
 		return
 	var light := OmniLight3D.new()
 	light.name = "HomeLight"
@@ -2457,6 +2463,7 @@ func _ready() -> void:
 	add_child(stories)
 	guide.name = "Guide"
 	add_child(guide)
+	add_child(known)
 
 
 func _process(delta: float) -> void:
@@ -2478,7 +2485,7 @@ func _process(delta: float) -> void:
 	_rent_tick()
 	Quarrels.tick(_player(), 1.0)
 	load("res://src/view/deeds.gd").voyages_tick(_player())
-	if _lit_home != _player().home:
+	if _lit_home != _player().home or _lit_home != "" and (_gen() == null or not _gen().has_node(NodePath(_lit_home + "/HomeLight"))):  # (the house was taken away behind you and built again)
 		_light_home()
 
 

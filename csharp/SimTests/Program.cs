@@ -18,6 +18,8 @@ static partial class Program
         if (Environment.GetEnvironmentVariable("ONLY") == "feet") { Holds(); Hills(); FootSlip(); OddKeys(); return _failed > 0 ? 1 : 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "harbour") { Harbours(); return 0; }
         if (Environment.GetEnvironmentVariable("ONLY") == "economy") { Economy(); return _failed > 0 ? 1 : 0; }
+        if (Environment.GetEnvironmentVariable("ONLY") == "met") { MetPeople(); PopulationAtScale(); Tiers(); StreetSpots(); LedgerRows(); Notables(); LivingRules(); return _failed > 0 ? 1 : 0; }
+        MetPeople();
         LedgerGolden();
         LedgerRules();
         RngIsStable();
@@ -314,8 +316,7 @@ static partial class Program
         var b = Population.Generate(9, Spec());
         Check(a.People.Select(p => p.RealName + p.Role + p.HomeX + p.Trait("greed", -1)).SequenceEqual(b.People.Select(p => p.RealName + p.Role + p.HomeX + p.Trait("greed", -1))),
             "islands made side by side on all cores: the same seed still gives the same people");
-        int strangers = a.Islands[0].All.Count(p => !p.Known);
-        double purse = a.Islands.Sum(i => i.Purse);
+        double purse = a.Islands.Sum(i => i.Purse), all = a.AllCoins();
         var (moved, born, died) = a.Follow(new List<(string, string, int)> { ("Ash", "Elm", 50) }, new Dictionary<string, int> { ["Ash"] = 900, ["Elm"] = 1120 }, 600);
         var ash = a.Islands.First(i => i.Name == "Ash");
         var elm = a.Islands.First(i => i.Name == "Elm");
@@ -323,8 +324,8 @@ static partial class Program
             $"the rows follow the Ledger: 50 families' rows move island, then births and deaths match its counts (moved {moved}, born {born}, died {died}; Ash {ash.All.Count}, Elm {elm.All.Count})");
         Check(a.Moved.Keys.All(r => a.People[r].Island == "Elm" || a.Dead.Contains(r)) && a.Moved.Keys.All(r => Math.Abs(a.People[r].HomeX - 5000) < 100 || a.Dead.Contains(r)),
             "...the movers live on Elm now (home in its town)");
-        Check(a.Dead.All(r => a.People[r].Island == "" && !a.People[r].Known) && a.People.Skip(a.StartCount).All(p => p.Coins == 0 && !p.Known) && Math.Abs(a.Islands.Sum(i => i.Purse) - purse) < purse * 0.06,
-            "...only strangers die (their rows empty), newcomers start with nothing, and the crowds' money is kept (less the dead's share)");
+        Check(a.Dead.All(r => a.People[r].Island == "" && !a.People[r].Known) && a.People.Skip(a.StartCount).All(p => p.Coins == 0 && !p.Known) && Math.Abs(a.AllCoins() - all) < 0.01,
+            "...the dead's rows are empty, newcomers start with nothing, and not a coin is lost over it");
         b.Replay(a.BornOn, a.Moved, a.Dead);
         Check(b.People.Count == a.People.Count && b.People.Select(p => p.Island + p.RealName + p.HomeX).SequenceEqual(a.People.Select(p => p.Island + p.RealName + p.HomeX)),
             "a save replays the births, moves and deaths on the seed's people: the same rows, the same places");

@@ -38,6 +38,57 @@ static func tick_needs(needs: Dictionary, doing: String, hours: float) -> Dictio
 	return {"hunger": clampf(hunger, 0.0, 1.0), "rest": clampf(rest, 0.0, 1.0)}
 
 
+## A jump of time, lived hour by hour (a day at the most; whole days more are like that day): {"needs", "worked": hours at work}.
+static func through(routine: Array, needs: Dictionary, from: float, to: float) -> Dictionary:
+	var days := floorf((to - from) / 1440.0)
+	var at := from
+	var rest := to - days * 1440.0
+	var worked := 0.0
+	var a_day := 0.0
+	for lap in (2 if days > 0.0 else 1):
+		var until := rest if lap == 0 else at + 1440.0
+		while at < until - 0.01:
+			var step := minf(60.0 - fmod(at, 60.0), until - at)
+			var doing: String = slot(routine, fmod(at + step / 2.0, 1440.0) / 60.0).get("doing", "idle")
+			needs = tick_needs(needs, doing, step / 60.0)
+			if doing == "work":
+				if lap == 0:
+					worked += step / 60.0
+				else:
+					a_day += step / 60.0
+			at += step
+	return {"needs": needs, "worked": worked + a_day * days}
+
+
+const PACE := 2.2  ## metres a game minute on foot, about their business (Sim.Population.Pace)
+
+
+static func _place(routine: Array, errands: Array, h: int) -> Dictionary:
+	var hour := posmod(h, 24) + 0.5
+	var s := slot(routine, hour)
+	if s.get("doing", "") in ["work", "stroll"]:
+		var out := slot(errands, hour)
+		if out.has("place"):
+			return {"doing": s.doing, "place": out.place}
+	return s
+
+
+## Where somebody's day has them at this hour: at a place of theirs or on the way there from the last one. {"at": Vector2, "doing"}, {} = no day.
+static func where(routine: Array, errands: Array, hour: float) -> Dictionary:
+	var h := int(hour)
+	var now := _place(routine, errands, h)
+	if not now.has("place"):
+		return {}
+	var to := Vector2(now.place[0], now.place[1])
+	for back in range(1, 24):
+		var was := _place(routine, errands, h - back)
+		if not was.has("place") or Vector2(was.place[0], was.place[1]).distance_to(to) < 0.1:
+			continue
+		var from := Vector2(was.place[0], was.place[1])
+		return {"at": from.move_toward(to, (hour - h + back - 1) * 60.0 * PACE), "doing": now.doing}
+	return {"at": to, "doing": now.doing}
+
+
 ## Simulates one character for `hours` in steps (headless/far-away use, and the determinism test).
 ## Returns [{"hour", "doing", "hunger", "rest"}, ...] once per game hour.
 static func simulate(routine: Array, world_seed: int, id: String, start_minutes: float, hours: int, max_jitter: int) -> Array:

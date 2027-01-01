@@ -736,16 +736,17 @@ func _home(n: Node3D) -> void:
 	n.remove_meta("mutineer")
 	if n.aboard:
 		n._set_aboard(false)
-	n.following = false
-	n.island = n.home_island
+	if n.knocked_out and not n.dead:
+		n._get_up(n.global_position)
 	var gen := _gen()
-	var row: int = n.get_meta("row", -1)
-	var at := Vector3(n._stats.home[0], float(n._stats.get("home_y", 0.0)) + 0.3, n._stats.home[1]) if n._stats.has("home") else n.global_position
 	n.given_up = false
-	n._rise(at)
-	n._home = at
-	if row >= 0 and gen and gen._bg.has(row) and not gen.population.Busy:
-		gen._despawn(row)
+	if gen == null:
+		return
+	n.island = n.home_island
+	if p._boat != null or n.has_meta("on_deck"):  # off a ship at sea: in her launch, and it takes them as long as it takes
+		preload("res://src/view/voyages.gd").start(gen, n, str(n.home_island), World.clock.minutes, "rowed off from the newcomer's ship")
+	else:
+		preload("res://src/view/voyages.gd").leave_you(gen, n)
 
 
 ## They won: they put you ashore, and the ship is theirs. What is left to you is the launch.

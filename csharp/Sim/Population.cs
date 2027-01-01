@@ -42,7 +42,7 @@ namespace Sim
         public double FamilyChance = 0.5;
     }
 
-    public sealed class Population
+    public sealed partial class Population
     {
         public readonly List<Person> People = new List<Person>();
         public const int Slots = 6;  // turns per game hour (one per 10-minute tick)
@@ -207,7 +207,7 @@ namespace Sim
                 return;
             p.Out = false;
             isl.OutCount--;
-            if (p.Memory.Entries.Any(e => e.About == "player"))
+            if (Remembers(p) || p.Kept != null && p.Kept.Met)
                 Know(p, true);
             else
             {
@@ -239,7 +239,7 @@ namespace Sim
             AddKnown(isl, p);
             if (household)
                 foreach (var f in p.Family)
-                    if (f.StartsWith("bg_") && int.TryParse(f.Substring(3), out int row) && row < People.Count && People[row].Handle == null)
+                    if (RowOf(f) is var row && row >= 0 && People[row].Handle == null)
                         Know(People[row]);
         }
 
@@ -273,7 +273,12 @@ namespace Sim
         }
 
         /// <summary>Traders and their households: the economy's anchors, never cleared and not counted in the cap.</summary>
-        bool Anchor(Person p) => p.Role == "trader" || p.Family.Any(f => int.TryParse(f.Substring(3), out int r) && r < People.Count && People[r].Role == "trader");
+        bool Anchor(Person p)
+        {
+            if (p.Role == "trader") return true;
+            foreach (var f in p.Family) if (RowOf(f) is var r && r >= 0 && People[r].Role == "trader") return true;
+            return false;
+        }
 
         void Clear(double now)
         {
@@ -284,12 +289,15 @@ namespace Sim
             {
                 double w = Importance(p, now);
                 foreach (var f in p.Family)
-                    if (int.TryParse(f.Substring(3), out int r) && r < People.Count)
+                    if (RowOf(f) is var r && r >= 0)
                         w = Math.Max(w, 0.5 * Importance(People[r], now));
                 return w;
             }
-            foreach (var p in keep.Where(p => p.Handle == null && !p.Notable).OrderBy(Weight).Take(keep.Count - (int)(KnownCap * 0.9)).ToList())
+            foreach (var p in keep.Where(p => p.Handle == null && !p.Notable && !Pinned.Contains(p.Row) && !AtSea(p)).OrderBy(Weight).Take(keep.Count - (int)(KnownCap * 0.9)).ToList())
+            {
+                if (p.Kept != null) { if (p.Kept.Met) Tell(p, "forgotten"); Unmeet(p); }
                 Forget(p);
+            }
         }
 
         /// <summary>One tick for everyone: each island's people whose turn it is, plus `bodies` (the named people and
@@ -309,6 +317,9 @@ namespace Sim
             }
             int slot = SlotAt(minutes);
             _hour = minutes % 1440.0 / 60.0;
+            _minutes = minutes;
+            Land(minutes);
+            LetGo(minutes, regions);
             var names = Islands.Select(i => i.Name).Concat(extra.Keys.Where(k => !_islandByName.ContainsKey(k))).ToList();
             foreach (var name in names)
             {
@@ -320,7 +331,7 @@ namespace Sim
                 {
                     var turn = hours > 1.0 / Slots + 1e-6 || _first ? isl.Known : isl.BySlot[slot];
                     foreach (var p in turn)
-                        if (p.Handle == null)
+                        if (p.Handle == null && !AtSea(p) && (p.Kept == null || !p.Kept.Met))  // (those you met have their own days: LiveMet)
                             due.Add(p);
                 }
                 if (mine != null)
@@ -331,6 +342,8 @@ namespace Sim
                     events.AddRange(Living.StepIsland(folk, minutes, hours, rng, region, relation, due, traders));
                 if (isl != null)
                 {
+                    if (Keeps.Count > 0)
+                        LiveMet(isl, minutes, hours, rng, region, relation, events);
                     Jobs(isl, due, region, rng, minutes);
                     Crowd(isl, region, minutes, hours, rng, events);
                 }
@@ -339,8 +352,7 @@ namespace Sim
             Notables(minutes);
             _first = false;
             Shares = ComputeShares();
-            foreach (var kv in regions)
-                if (kv.Value.Flow != 0.0) { Dues[kv.Key] = Dues.GetValueOrDefault(kv.Key) + kv.Value.Flow; kv.Value.Flow = 0.0; }
+            Owe(regions);
             return events;
         }
 
@@ -437,10 +449,14 @@ namespace Sim
         /// are once word of it has reached their island (ship speed), arriving after the voyage (ship speed again).</summary>
         void Notables(double minutes)
         {
-            foreach (var p in Islands.SelectMany(i => i.Known).Where(p => p.TravelTo != "" && minutes >= p.ArriveAt).ToList())
+            foreach (var p in Islands.SelectMany(i => i.Known).Where(p => p.TravelTo != "" && p.TravelTo != p.Island && minutes >= p.ArriveAt).ToList())
             {
                 string from = p.Island;
                 MoveTo(p, p.TravelTo);
+                Heads[from] = Heads.GetValueOrDefault(from) - 1;
+                Heads[p.Island] = Heads.GetValueOrDefault(p.Island) + 1;
+                p.LastUpdate = minutes;
+                if (p.Kept != null) { p.Kept.At = minutes; Tell(p, "landed"); }
                 p.TravelTo = "";
                 p.ArriveAt = -1;
                 Living.Write(p, minutes, $"landed on {p.Island}");
@@ -456,7 +472,7 @@ namespace Sim
             {
                 if (count >= NotableCap || Importance(p, minutes) < NotableAt)
                     break;
-                p.Notable = true;
+                p.Notable = p.Sworn = true;
                 p.Goal = GoalFor(p);
                 count++;
                 Living.Write(p, minutes, p.Goal == "revenge" ? "swore to pay the newcomer back for what they did" : p.Goal == "repay" ? "promised myself to repay the newcomer one day"
@@ -470,7 +486,7 @@ namespace Sim
             }
             if (SeenAt < 0 || !_towns.ContainsKey(SeenIsland))
                 return;
-            foreach (var p in known.Where(p => p.Notable && p.Goal != "" && p.Island != SeenIsland && p.TravelTo == "" && p.Handle == null).ToList())
+            foreach (var p in known.Where(p => p.Notable && p.Goal != "" && p.Island != SeenIsland && p.TravelTo == "" && p.Handle == null && !Pinned.Contains(p.Row)).ToList())
             {
                 double voyage = Sail(p.Island, SeenIsland);
                 if (minutes < SeenAt + voyage)
@@ -500,6 +516,8 @@ namespace Sim
                 from.Traders.Remove(p);
             }
             p.Island = island;
+            Moved[p.Row] = island;  // (a notable's too: a save used to put them back where the seed had them)
+            if (p.Kept != null) { p.Kept.Housed = false; p.Kept.OutsDay = -1; p.Kept.Outs = Array.Empty<double>(); }
             var (x, z, y) = _towns[island];
             var rng = new GodotRng((ulong)(p.Row * 31L + 7));
             (p.HomeX, p.HomeZ) = _townAt.TryGetValue(island, out var st) && st.Spots.Count > 0 ? Spot(rng, st, 0.85) : (x + rng.RandfRange(-25f, 25f), z + rng.RandfRange(-25f, 25f));
@@ -648,7 +666,7 @@ namespace Sim
             string best = pay.OrderByDescending(kv => kv.Value).First().Key;
             foreach (var p in due)
             {
-                if (!p.Background || p.Handle != null || !Producers.ContainsKey(p.Role) || p.Role == best)
+                if (!p.Background || p.Handle != null || !Producers.ContainsKey(p.Role) || p.Role == best || Pinned.Contains(p.Row))
                     continue;
                 if (pay[best] < pay[p.Role] * spec.SwitchBetterBy || rng.Randf() >= Urge(pay[best], pay[p.Role]) * Math.Min(p.Elapsed, 24.0) / 24.0)
                     continue;
@@ -801,7 +819,7 @@ namespace Sim
             pop.StartCount = pop.People.Count;
             foreach (var t in pop.People.Where(x => x.Known).ToList())  // a trader's household is known too
                 foreach (var f in t.Family)
-                    if (int.TryParse(f.Substring(3), out int row))
+                    if (pop.RowOf(f) is var row && row >= 0)
                         pop.Know(pop.People[row]);
             return pop;
         }
@@ -872,9 +890,9 @@ namespace Sim
                 if (!_islandByName.TryGetValue(fromName, out var from) || !_islandByName.ContainsKey(toName))
                     continue;
                 Together(true);
-                foreach (var p in Strangers(from, n, rng))
+                foreach (var p in AnyOf(from, n, rng))
                 {
-                    MoveStranger(p, toName);
+                    Sail(p, toName, minutes, false);  // (a voyage: they are there when the ship is)
                     moved++;
                 }
                 Together(false);
@@ -887,8 +905,9 @@ namespace Sim
                 if (gap < 0)
                 {
                     Together(true);
-                    foreach (var p in Strangers(isl, -gap, rng))
+                    foreach (var p in AnyOf(isl, -gap, rng))
                     {
+                        if (p.Kept != null) Tell(p, "died");
                         Die(p);
                         died++;
                     }
@@ -897,7 +916,8 @@ namespace Sim
                 else if (gap > 0 && _islandSpec.ContainsKey(kv.Key))
                     for (int k = 0; k < gap; k++)
                     {
-                        Born(kv.Key);
+                        if (EmptyRow(minutes) is var row && row >= 0) Again(row, Reborn.TryGetValue(row, out var had) ? had.Gen + 1 : 1, kv.Key);
+                        else Born(kv.Key);
                         born++;
                     }
             }
@@ -920,34 +940,17 @@ namespace Sim
             if (who.Add(p)) isl.Going++;
         }
 
-        /// <summary>Up to n strangers of an island with no body, from a random place in its list.</summary>
-        static List<Person> Strangers(IslandPeople isl, int n, GodotRng rng)
-        {
-            var found = new List<Person>();
-            int count = isl.All.Count;
-            if (count == 0 || n <= 0)
-                return found;
-            int start = (int)(rng.Next() % (uint)count);
-            for (int k = 0; k < count && found.Count < n; k++)
-            {
-                var p = isl.All[(start + k) % count];
-                if (!p.Known && !p.Out && p.Handle == null)
-                    found.Add(p);
-            }
-            return found;
-        }
-
         /// <summary>A stranger moves island: their share of the crowd's purse goes with them.</summary>
         public void MoveStranger(Person p, string island)
         {
             var from = IslandOf(p);
             if (from == null || !_islandByName.TryGetValue(island, out var to))
                 return;
+            if (p.Known) { MoveTo(p, island); return; }  // (their purse is their own)
             double share = from.Average;
             from.Purse -= share;
             MoveTo(p, island);
             to.Purse += share;
-            Moved[p.Row] = island;
         }
 
         /// <summary>Someone dies: out of every list, their row stays empty (Island "").</summary>
@@ -961,22 +964,19 @@ namespace Sim
             Leaves(isl, p);
             isl.RoleCount[p.Role] = (isl.RoleCount.TryGetValue(p.Role, out var a) ? a : 1) - 1;
             p.Island = "";
+            p.TravelTo = "";
+            p.Notable = false;
+            p.Goal = "";
+            _sailing.Remove(p);
+            Drop(p);
             Dead.Add(p.Row);
+            _empty.Enqueue((p.Row, _minutes));
         }
 
         /// <summary>Someone new on the island (born, grown up, or come in from the hills): a new row from the dice, no money.</summary>
         public Person Born(string island)
         {
-            var spec = _islandSpec[island];
-            var p = MakePerson(new GodotRng((ulong)(_seed * 7919 + People.Count * 104729L + 17)), _spec, spec);
-            p.Row = People.Count;
-            p.Id = $"bg_{p.Row}";
-            p.Coins = 0.0;
-            if (p.Known)  // (a newcomer isn't the island's trader)
-            {
-                p.Known = false;
-                p.Role = p.BornRole = spec.Roles.FirstOrDefault(r => r != "trader") ?? p.Role;
-            }
+            var p = MakeBorn(island, People.Count, 0);
             People.Add(p);
             Index(p);
             Keep(p);
@@ -984,8 +984,23 @@ namespace Sim
             return p;
         }
 
+        Person MakeBorn(string island, int row, int gen)
+        {
+            var spec = _islandSpec[island];
+            var p = MakePerson(new GodotRng((ulong)(_seed * 7919 + row * 104729L + 17 + gen * 15485863L)), _spec, spec);
+            p.Row = row;
+            p.Id = gen == 0 ? $"bg_{row}" : $"bg_{row}_{gen}";
+            p.Coins = 0.0;
+            if (p.Known)  // (a newcomer isn't the island's trader)
+            {
+                p.Known = false;
+                p.Role = p.BornRole = spec.Roles.FirstOrDefault(r => r != "trader") ?? p.Role;
+            }
+            return p;
+        }
+
         /// <summary>A save's changes, replayed on the seed's people: the born first (rows in order), then moves, then the dead.</summary>
-        public void Replay(IList<string> bornOn, IDictionary<int, string> moved, IEnumerable<int> dead)
+        public void Replay(IList<string> bornOn, IDictionary<int, string> moved, IEnumerable<int> dead, IDictionary<int, (int Gen, string Island)> reborn = null)
         {
             Finish();
             foreach (var island in bornOn)
@@ -994,6 +1009,14 @@ namespace Sim
                     Born(island);
                 else
                     return;  // (a save from another world: stop before the rows go out of step)
+            }
+            if (reborn != null)
+            {
+                var again = reborn.Where(kv => kv.Key >= 0 && kv.Key < People.Count && _islandSpec.ContainsKey(kv.Value.Island)).ToList();
+                Together(true);
+                foreach (var kv in again) Die(People[kv.Key]);
+                Together(false);
+                foreach (var kv in again) Again(kv.Key, kv.Value.Gen, kv.Value.Island);
             }
             Together(true);
             foreach (var kv in moved)
@@ -1052,7 +1075,7 @@ namespace Sim
             for (int tries = 0; tries < n * 6 && found.Count < n; tries++)
             {
                 var p = isl.All[(int)(rng.Next() % (uint)isl.All.Count)];
-                if (p.Handle == null && !found.Contains(p))
+                if (p.Handle == null && !AtSea(p) && !found.Contains(p))
                     found.Add(p);
             }
             return found;
@@ -1068,8 +1091,19 @@ namespace Sim
             double reach = radius * radius * 1.0001;
             int r = (int)Math.Ceiling(radius / CellSize);
             int cx = (int)Math.Floor(x / CellSize), cz = (int)Math.Floor(z / CellSize);
+            var yours = new List<(double, Person)>();
             void Look(Person p)
             {
+                if (p.Kept != null && p.Kept.Met && p.Handle == null && p.Island != "" && !AtSea(p))  // somebody you met: wherever their day has them, abed too
+                {
+                    if (!seen.Add(p.Row)) return;
+                    var (mx, mz, doing) = WhereAt(p, _minutes);
+                    double far = Math.Sqrt((mx - x) * (mx - x) + (mz - z) * (mz - z));
+                    if (far > radius) return;
+                    p.Doing = doing == "stroll" ? "idle" : doing;
+                    yours.Add((far, p));
+                    return;
+                }
                 if (p.Handle != null || p.Island == "" || p.TravelTo != "")  // (a notable at sea isn't in town)
                     return;
                 // (neither their work nor their home in reach: what they are at needn't be worked out)
@@ -1103,10 +1137,11 @@ namespace Sim
             if (island != "" && _islandByName.TryGetValue(island, out var here))  // ...and everybody who is somebody to you
                 foreach (var p in here.Known)
                     Look(p);
+            var chosen = yours.OrderBy(f => f.Item1).Select(f => f.Item2).ToList();  // (before any stranger, and nobody makes them keep their distance)
             if (apart <= 0.0)
-                return found.OrderBy(f => f.Item1).Take(max).Select(f => f.Item2).ToList();
+                return chosen.Concat(found.OrderBy(f => f.Item1).Select(f => f.Item2)).Take(max).ToList();
             var spots = taken ?? new List<(double X, double Z)>();
-            var chosen = new List<Person>();
+            max += chosen.Count;
             var order = found.OrderBy(f => f.Item1 + (uint)(f.Item2.Row * 2654435761L) % 1000 * 0.018).Select(f => f.Item2).ToList();
             foreach (double gap in new[] { apart, apart / 3.0 })
             {
