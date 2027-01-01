@@ -117,9 +117,9 @@ func _ready() -> void:
 		_env.glow_hdr_threshold = 0.9
 		if FORWARD:  # Forward+ only: real ambient occlusion, real light shafts in the air, tone mapping, HDR bloom
 			_env.ssao_enabled = true
-			_env.ssao_light_affect = 0.4  # (corners stay darker in the sun too: without it everything sat flat on everything)
+			_env.ssao_light_affect = 0.45  # (corners stay darker in the sun too: without it everything sat flat on everything)
 			_env.ssao_radius = 2.2
-			_env.ssao_intensity = 2.4
+			_env.ssao_intensity = 3.4
 			_env.ssao_power = 1.5
 			_env.ssao_detail = 0.9
 			_env.ssil_enabled = false  # (bounced light: ~9 fps on the dev PC for a subtle look; off, as before the art pass)
@@ -158,7 +158,7 @@ func _ready() -> void:
 		_env.fog_aerial_perspective = 0.55  # far things sink into the sky behind THEM: warm toward a low sun, blue away from it
 		_env.fog_sun_scatter = 0.12
 		_env.adjustment_enabled = true
-		_env.adjustment_contrast = 1.12  # (2026-12-16) AgX is flat on its own
+		_env.adjustment_contrast = 1.13  # (2026-12-16) AgX is flat on its own
 		_env.adjustment_saturation = 1.10  # (natural pigments: docs/STYLE.md)
 		var sm := ShaderMaterial.new()
 		sm.shader = preload("res://src/view/sky.gdshader")
@@ -545,11 +545,11 @@ func apply(now: bool) -> void:
 	if _sun:
 		var moon := hour < 5.5 or hour >= 19.5
 		var t := fposmod(hour - (19.5 if moon else 5.5), 24.0) / (10.0 if moon else 14.0)  # 0 = rising .. 1 = setting
-		var up := deg_to_rad(maxf(sin(t * PI) * 62.0, 8.0))
+		var up := deg_to_rad(maxf(sin(t * PI) * 44.0, 8.0))
 		var round := lerpf(-PI / 2.0, PI / 2.0, t) + deg_to_rad(30.0)
 		# the sun moves in half-degree steps: a shadow map redrawn every frame at a slightly new angle shimmered
 		_sun.rotation = Vector3(-deg_to_rad(snappedf(rad_to_deg(up), 0.5)), deg_to_rad(snappedf(rad_to_deg(round), 0.5)), 0)
-		_sun.light_color = l.sun
+		_sun.light_color = (l.sun as Color) * Color(1.0, 0.94, 0.85)  # (a lower, warmer sun: long shadows)
 		_sun_full = float(l.energy) * _dim * (SUN_BOOST if FORWARD else 1.0)
 		_sun.light_energy = _sun_full * open_sun
 		_moon.global_position = stars.global_position + _sun.global_basis.z * 3000.0

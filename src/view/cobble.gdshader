@@ -29,6 +29,6 @@ void fragment() {
 	SPECULAR = 0.0;
 	AO = COLOR.g * mix(1.0, t.a, 0.6);
 	AO_LIGHT_AFFECT = 0.6;
-	vec2 tn = (t.rg * 2.0 - 1.0) * 0.5;
+	vec2 tn = (t.rg * 2.0 - 1.0) * 1.1;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tn.x, 0.0, tn.y, 0.0)).xyz);
 }

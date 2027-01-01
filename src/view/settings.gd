@@ -252,7 +252,7 @@ func apply_post(env: Environment) -> void:
 	if ProjectSettings.get_setting("rendering/renderer/rendering_method", "") != "forward_plus":
 		return
 	var q: String = values.get("post_fx", "high")
-	env.ssao_enabled = q != "low"
+	env.ssao_enabled = true  # (2027-01-01: without it everything looked flat; LOW takes it at low quality)
 	var full: bool = q == "ultra"
 	env.ssr_enabled = q in ["high", "ultra"]
 	env.ssr_max_steps = 128 if full else 72
@@ -260,7 +260,7 @@ func apply_post(env: Environment) -> void:
 	env.ssil_radius = 6.0
 	env.ssil_intensity = 1.0
 	env.volumetric_fog_enabled = q in ["high", "ultra"]
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if full else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, not full, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if full else (RenderingServer.ENV_SSAO_QUALITY_LOW if q == "low" else RenderingServer.ENV_SSAO_QUALITY_MEDIUM), not full, 0.5, 2, 50.0, 300.0)
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
 	RenderingServer.environment_set_volumetric_fog_volume_size(96 if full else 64, 96 if full else 64)
 	if RenderingServer.has_method("environment_set_ssr_half_size"):

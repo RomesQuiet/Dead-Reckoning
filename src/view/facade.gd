@@ -30,6 +30,8 @@ var _door := Vector2(1.6, 2.4)
 var relief := ""  ## "brick", "stone", "boards" or "plaster": build only what stands out of the walls (relief_arrays)
 var _ground_y := 0.0  ## the house's height in the world (brick courses line up with the wall photo's)
 var _seed := 0
+var win_w := 1.0
+var win_h := 1.0
 
 
 ## Everything for floor `floor` of house p: {surface name: mesh arrays, ..., "panes": [...]}. From the cache when this
@@ -113,7 +115,9 @@ func _grammar(p: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([String(p.get("of", p.get("name", ""))), "facade"])  # (a wing is dressed like the house it belongs to)
 	style = "arid" if p.get("roof_style", "pitched") == "flat" else STYLES[rng.randi() % STYLES.size()]
-	bay_w = rng.randf_range(2.1, 3.0)
+	bay_w = rng.randf_range(1.9, 3.6)
+	win_w = rng.randf_range(0.75, 1.3)  # this house's own windows
+	win_h = rng.randf_range(0.8, 1.25)
 	shutters = style in ["plain", "timber"] and rng.randf() < 0.8
 	quoins = style in ["plain", "classical", "townhouse"] and rng.randf() < 0.75
 	var kind_of: String = String(p.get("kind", "house"))
@@ -218,6 +222,15 @@ func _build(p: Dictionary, t: float, floor_h: float, only: int) -> void:
 
 ## The hole a window kind needs in a bay at u.
 func _hole(kind: String, u: float, base: float, high: float, room := 2.4) -> Rect2:
+	var r := _plain_hole(kind, u, base, high, room)
+	if kind in ["shopfront", "arcade"]:
+		return r
+	var w := minf(r.size.x * win_w, maxf(room - 0.4, 0.5))
+	var h := minf(r.size.y * win_h, high - (r.position.y - base) - 0.35)
+	return Rect2(u - w / 2.0, r.position.y, w, h)
+
+
+func _plain_hole(kind: String, u: float, base: float, high: float, room: float) -> Rect2:
 	match kind:
 		"tall":
 			return Rect2(u - 0.5, base + 0.3, 1.0, minf(2.2, high - 0.6))
@@ -357,11 +370,40 @@ func _masonry(fr: Frame, base: float, high: float, holes: Array, face: int) -> v
 				if iv.y - u1 < 0.22:
 					u1 = iv.y
 				var out := STONE_OUT * (0.6 + 0.8 * _dice(face, row, i + 500))
-				_box(fr, "relief", u + JOINT * 0.5, u1 - JOINT * 0.5, v + JOINT * 0.5, v1 - JOINT * 0.5, 0.0, out)
+				_rock(fr, u + JOINT * 0.5, u1 - JOINT * 0.5, v + JOINT * 0.5, v1 - JOINT * 0.5, out, _dice(face, row, i + 700) * 100.0)
 				u = u1
 				i += 1
 		v = v1
 		row += 1
+
+
+## A rough-hewn stone: its face a grid of points knocked in and out, its edges worn back to the wall.
+func _rock(fr: Frame, u0: float, u1: float, v0: float, v1: float, out: float, turn: float) -> void:
+	var nx := clampi(ceili((u1 - u0) / 0.11), 3, 9)
+	var ny := clampi(ceili((v1 - v0) / 0.11), 3, 5)
+	var pts := PackedVector3Array()
+	for j in ny + 1:
+		for i in nx + 1:
+			var edge := i == 0 or i == nx or j == 0 or j == ny
+			var knock := sin(turn + i * 12.9898 + j * 78.233) * 0.6 + sin(turn * 1.7 + i * 2.3 + j * 3.7) * 0.4
+			var u := lerpf(u0, u1, float(i) / nx)
+			var v := lerpf(v0, v1, float(j) / ny)
+			pts.append(fr.p(u, v, 0.0 if edge else out * (0.8 + 0.4 * knock)))
+	var nor := PackedVector3Array()
+	for j in ny + 1:
+		for i in nx + 1:
+			var du := pts[j * (nx + 1) + mini(i + 1, nx)] - pts[j * (nx + 1) + maxi(i - 1, 0)]
+			var dv := pts[mini(j + 1, ny) * (nx + 1) + i] - pts[maxi(j - 1, 0) * (nx + 1) + i]
+			var n := du.cross(dv).normalized()
+			nor.append(n if n.dot(fr.n) > 0.0 else -n)
+	for j in ny:
+		for i in nx:
+			var a := j * (nx + 1) + i
+			for t: Array in [[a, a + 1, a + nx + 2], [a, a + nx + 2, a + nx + 1]]:
+				var flip := (pts[t[1]] - pts[t[0]]).cross(pts[t[2]] - pts[t[0]]).dot(fr.n) > 0.0
+				for k: int in ([t[0], t[2], t[1]] if flip else t):
+					_vr.append(pts[k])
+					_nr.append(nor[k])
 
 
 const BOARD := 1.95 / 13.0  ## island_builder TEX "Siding": span 1.95 m, 13 boards in the photo, a joint at its top edge

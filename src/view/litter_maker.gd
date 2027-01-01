@@ -137,6 +137,8 @@ func leaf(at: Vector3, dir: Vector3, long: float, wide: float, droop: float, col
 
 ## A lump: `size` across, `jag` how rough. Its underside darker.
 func lump(at: Vector3, size: Vector3, segs: int, rings: int, jag: float, col: Color, top := Color(0, 0, 0, -1)) -> void:
+	segs = segs * 3 / 2
+	rings += 2
 	var grid: Array = []
 	for j in rings + 1:
 		var row: Array = []

@@ -225,6 +225,10 @@ func run() -> void:
 		cam.look_at(Vector3(look.x, ly, look.y))
 		player.global_position = cam.global_position + (cam.global_position - Vector3(look.x, ly, look.y)).normalized() * 3.0
 		await wait(60)
+		for f in 900:  # (the paving is built on workers)
+			if main.get_node("Generated/Dressing").laid(at):
+				break
+			await wait(1)
 		_close_menus()
 		await wait(4)
 		for hide: String in OS.get_environment("ART_HIDE").split(",", false):  # (debug: hide terrain layers, e.g. Fine,Far)

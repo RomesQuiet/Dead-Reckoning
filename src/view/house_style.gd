@@ -111,6 +111,11 @@ static func roof_kind(p: Dictionary) -> String:
 
 
 ## `b` is the island builder; `body` the house; `top` the node holding what is hidden while you're inside.
+## How steep this house's roof is: from squat to sharp, so no two ridges along a street run alike.
+static func pitch(p: Dictionary) -> float:
+	return 0.4 + 0.01 * _roll(p, "pitch", 81)
+
+
 static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var half := size / 2.0
@@ -220,7 +225,7 @@ static func _door(b: Node3D, body: Node3D, half: Vector3, paint: String, p: Dict
 				var box := BoxMesh.new()
 				box.size = Vector3(w + 1.1, 0.07, out + 0.15)
 				_slab(b, body, box, Transform3D(tilt, Vector3(0, h + 0.62, half.z + out * 0.45)), p.roof, tex)
-				_tiles_over(b, body, tile_face(out + 0.15, w + 1.1, w + 1.1, tex in ["Tiles", "MossyTiles"]), Transform3D(tilt * Basis(Vector3.UP, PI / 2.0), Vector3(0, h + 0.62, half.z + out * 0.45) + tilt * Vector3(0, 0.04, (out + 0.15) / 2.0)), p)
+				_tiles_over(b, body, tile_face(out + 0.15, w + 1.1, w + 1.1, tex in ["Tiles", "MossyTiles"], tex == "Thatch"), Transform3D(tilt * Basis(Vector3.UP, PI / 2.0), Vector3(0, h + 0.62, half.z + out * 0.45) + tilt * Vector3(0, 0.04, (out + 0.15) / 2.0)), p)
 			else:  # a little gable
 				var span := w / 2.0 + 0.45
 				var rise := 0.62
@@ -412,7 +417,7 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 	var across := _roll(p, "ridge", 3) == 0  # ridge along the street instead of toward it
 	var span := half.z if across else half.x
 	var long := half.x if across else half.z
-	var rise := clampf(span * 0.65, 1.6, 4.2)
+	var rise := clampf(span * pitch(p), 1.4, 5.5)
 	var roof := Node3D.new()
 	roof.position.y = half.y * 2.0
 	roof.rotation.y = PI / 2.0 if across else 0.0
@@ -432,7 +437,7 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 		if side > 0.0:
 			bas = bas * Basis(Vector3.UP, PI)
 		var w := long * 2.0 + over * 1.6
-		_tiles_over(b, roof, tile_face(run.length(), w, w, roof_tex(p) in ["Tiles", "MossyTiles"]), Transform3D(bas, mid + bas * Vector3(-run.length() / 2.0, 0.08, 0.0)), p)
+		_tiles_over(b, roof, tile_face(run.length(), w, w, roof_tex(p) in ["Tiles", "MossyTiles"], roof_tex(p) == "Thatch"), Transform3D(bas, mid + bas * Vector3(-run.length() / 2.0, 0.08, 0.0)), p)
 		for z in [-1.0, 1.0]:  # bargeboards
 			b_slab(b, roof, Vector3(run.length(), 0.24, 0.1), mid + Vector3(0, -0.04, z * (long + over * 0.8)), tilt, TRIM, "Planks037A")
 	b._box(roof, Vector3(0.26, 0.2, long * 2.0 + over * 1.8), Vector3(0, rise + 0.17, 0), TRIM, false)
@@ -484,7 +489,7 @@ static func _hip(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void:
 		var high := d * td + Vector3(0, y0 + rise, 0)
 		var x := (high - low).normalized()
 		var bas := Basis(x, c.cross(x), c)
-		_tiles_over(b, top, tile_face(low.distance_to(high), ec * 2.0, tc * 2.0, roof_tex(p) in ["Tiles", "MossyTiles"]), Transform3D(bas, low + bas.y * 0.03), p)
+		_tiles_over(b, top, tile_face(low.distance_to(high), ec * 2.0, tc * 2.0, roof_tex(p) in ["Tiles", "MossyTiles"], roof_tex(p) == "Thatch"), Transform3D(bas, low + bas.y * 0.03), p)
 	b._box(top, Vector3(half.x * 2.0 + 1.0, 0.18, half.z * 2.0 + 1.0), Vector3(0, half.y * 2.0 - 0.02, 0), TRIM, false)  # eaves board
 
 
@@ -508,7 +513,7 @@ static func _roof_solid(top: Node3D, p: Dictionary, half: Vector3) -> void:
 		var across := _roll(p, "ridge", 3) == 0
 		var span := half.z if across else half.x
 		var long := half.x if across else half.z
-		var rise := clampf(span * 0.65, 1.6, 4.2)
+		var rise := clampf(span * pitch(p), 1.4, 5.5)
 		var turn := Basis(Vector3.UP, PI / 2.0 if across else 0.0)
 		for z in [-1.0, 1.0]:
 			for corner: Vector2 in [Vector2(-span - 0.5, -0.1), Vector2(span + 0.5, -0.1), Vector2(0.0, rise + 0.15)]:
@@ -646,7 +651,7 @@ static func _profile(edge: Array, thick_: float) -> ArrayMesh:
 
 
 static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int, style := "plain", p: Dictionary = {}) -> void:
-	var rise := clampf(half.x * 0.65, 1.6, 4.2)
+	var rise := clampf(half.x * pitch(p), 1.4, 5.5)
 	var h := rise + 0.7
 	var at := Vector3(side * half.x * 0.55, half.y * 2.0 + h / 2.0, -half.z * 0.45)
 	# by the house's style (2026-12-14): brick with clay pots, plastered with a wooden cap, or rough stone
@@ -689,7 +694,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 	# a turret on a front corner, from the first upper floor to above the eaves
 	if floors >= 2 and _roll(p, "turret", 4) == 0:
 		var side := 1.0 if _roll(p, "turret_side", 2) == 0 else -1.0
-		var r := clampf(minf(half.x, half.z) * 0.32, 0.9, 1.5)
+		var r := clampf(minf(half.x, half.z) * (0.24 + 0.01 * _roll(p, "turret_wide", 20)), 0.8, 1.8)
 		var at := Vector3(side * (half.x - r * 0.35), 0, half.z - r * 0.35)
 		var y0: float = b.FLOOR_H
 		var y1 := size.y + 1.6
@@ -756,7 +761,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 		return
 	# a front gable over the door (gable roofs whose ridge runs along the street)
 	if roof_kind(p) == "gable" and _roll(p, "ridge", 3) == 0 and _roll(p, "frontgable", 2) == 0:
-		var rise := clampf(half.z * 0.65, 1.6, 4.2) * 0.85
+		var rise := clampf(half.z * pitch(p), 1.4, 5.5) * 0.85
 		var w := minf(size.x * 0.4, 4.0)
 		var prism := PrismMesh.new()
 		prism.size = Vector3(w + 0.6, rise, half.z + 0.6)
@@ -770,7 +775,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 	elif roof_kind(p) == "gable" and _roll(p, "dormer", 3) == 0:
 		var across := _roll(p, "ridge", 3) == 0
 		var span := half.z if across else half.x
-		var rise := clampf(span * 0.65, 1.6, 4.2)
+		var rise := clampf(span * pitch(p), 1.4, 5.5)
 		var turn := Basis(Vector3.UP, PI / 2.0 if across else 0.0)
 		for s: float in [-1.0, 1.0]:
 			var x := s * span * 0.5
@@ -844,16 +849,16 @@ static var _tile_faces := {}
 const TILE_UV := {"MossyTiles": Vector2(0.34 / (0.26 * 15.0), 1.0 / 10.0), "Tiles": Vector2(0.34 / (0.26 * 23.0), 1.0 / 14.0), "Slate": Vector2(1.0 / 11.0, 1.0 / 11.0), "Shingles": Vector2(1.0 / 13.0, 1.0 / 13.0)}
 
 
-static func tile_face(run: float, w0: float, w1: float, barrel: bool) -> ArrayMesh:
+static func tile_face(run: float, w0: float, w1: float, barrel: bool, thatch := false) -> ArrayMesh:
 	run = snappedf(run, 0.5)  # (half-metre steps: fewer different roofs to build while you walk)
 	w0 = snappedf(w0, 0.5)
 	w1 = snappedf(w1, 0.5)
-	var key := "%d_%d_%d_%s" % [roundi(run * 2.0), roundi(w0 * 2.0), roundi(w1 * 2.0), barrel]
+	var key := "%d_%d_%d_%s_%s" % [roundi(run * 2.0), roundi(w0 * 2.0), roundi(w1 * 2.0), barrel, thatch]
 	if _tile_faces.has(key):
 		return _tile_faces[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var lip := 0.045
+	var lip := 0.075 if thatch else 0.045
 	var courses := maxi(1, int(run / COURSE))
 	var cl := run / courses
 	for i in courses:
@@ -863,9 +868,24 @@ static func tile_face(run: float, w0: float, w1: float, barrel: bool) -> ArrayMe
 		var h1 := lerpf(w0, w1, x1 / run) * 0.5
 		if h0 < 0.02 and h1 < 0.02:
 			continue
-		# the course: from its raised lower edge (it lies over the course below) down to the next one up
-		_tq(st, Vector3(x0, lip, -h0), Vector3(x0, lip, h0), Vector3(x1, 0.0, h1), Vector3(x1, 0.0, -h1))
-		_tq(st, Vector3(x0, 0.0, -h0), Vector3(x0, 0.0, h0), Vector3(x0, lip, h0), Vector3(x0, lip, -h0))  # its edge
+		# the course: tile by tile, each its own height and a little out of line, over the course below
+		var wide := 0.09 if thatch else (BARREL if barrel else 0.24)
+		var z0 := -h0 - wide * 0.5 * (i % 2)
+		var k0 := 0
+		while z0 < h0:
+			var knock := sin(i * 12.9898 + k0 * 78.233)
+			var a := maxf(z0 + (0.002 if thatch else 0.006), -h0)
+			var b := minf(z0 + wide, h0)
+			z0 += wide
+			k0 += 1
+			if b - a < 0.02:
+				continue
+			var low := x0 - (0.07 + 0.07 * knock if thatch else 0.012 * knock)
+			var high := lip * (1.0 + (0.55 if thatch else 0.35) * sin(i * 39.34 + k0 * 11.13))
+			var c := clampf(a, -h1, h1)
+			var d := clampf(b, -h1, h1)
+			_tq(st, Vector3(low, high, a), Vector3(low, high, b), Vector3(x1, 0.0, d), Vector3(x1, 0.0, c))
+			_tq(st, Vector3(low, 0.0, a), Vector3(low, 0.0, b), Vector3(low, high, b), Vector3(low, high, a))  # its edge
 		if barrel:  # half-round tiles running up the slope, each course's own row
 			var n := int(h0 * 2.0 / BARREL)
 			for k in n:
@@ -873,7 +893,7 @@ static func tile_face(run: float, w0: float, w1: float, barrel: bool) -> ArrayMe
 				if absf(z) > h1 + 0.05:
 					continue
 				var r := BARREL * 0.42
-				const SEG := 3
+				const SEG := 6
 				for s in SEG:
 					var a0 := PI * float(s) / SEG
 					var a1 := PI * float(s + 1) / SEG
@@ -910,7 +930,7 @@ static func thick(p: Dictionary) -> float:
 
 ## Puts a tiled face on a roof slope (named, so the house's box merging leaves it alone); the slab stays under it.
 static func _tiles_over(b: Node3D, parent: Node3D, mesh: ArrayMesh, xf: Transform3D, p: Dictionary) -> void:
-	if roof_tex(p) in ["Thatch", "Turf", "BoardRoof"]:
+	if roof_tex(p) in ["Turf", "BoardRoof"]:
 		return
 	var mi := MeshInstance3D.new()
 	mi.name = "Tiles%d" % parent.get_child_count()  # (unique: a repeated name becomes an "@" name, and those get merged)

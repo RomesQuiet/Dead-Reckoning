@@ -1406,8 +1406,16 @@ func _update_routine() -> void:
 	if has_meta("outing") and (doing in ["work", "stroll"] or get_meta("outing").has("told")):  # a walk to a spot of theirs (src/view/land.gd)
 		on_errand = true
 		s = {"place": [get_meta("outing").x, get_meta("outing").z]}
-	if s.has("place"):
-		_home = Vector3(s.place[0], _home.y, s.place[1])
+	if s.has("place") and (_home.x != float(s.place[0]) or _home.z != float(s.place[1])):
+		var y := _home.y  # (towns are not level: the new spot has its own height)
+		var wg := get_tree().get_first_node_in_group("world_gen") if is_inside_tree() else null
+		if _stats.get("home") is Array and float(_stats.home[0]) == float(s.place[0]) and float(_stats.home[1]) == float(s.place[1]):
+			y = float(_stats.get("home_y", y))
+		elif wg and wg.get("terrain") and wg.terrain.terrain:
+			var g: float = wg.terrain.terrain.height(s.place[0], s.place[1])
+			if g > 0.5:  # (a dock or deck is not the sea bed)
+				y = g
+		_home = Vector3(s.place[0], y, s.place[1])
 
 
 ## Wounds close by themselves, in two days or so (Sim.Kept.Heal has the same for people without a body).
