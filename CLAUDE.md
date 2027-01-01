@@ -5,13 +5,13 @@ Godot 4.6.3 **.NET** sailing RPG. GDScript for the game, C# (`csharp/Sim`) for t
 **Keep this file under 200 lines** (it is read by every session and every helper; at 86,000 tokens it ate the developer's plan). Only rules and the index live here. What you learn goes into the topic file in `docs/notes/`; a note that a change made untrue is corrected or deleted there, not answered with a second one.
 
 ## How to talk
-- **Caveman style, every message, progress updates too:** short words, few words.
+- **Ponytail skill, every session** (developer, 2027-01-01; the caveman skill is out). Replies stay short, progress updates too: plain words, nothing that is not needed.
 - Explain new ideas in plain language. Portuguese from him: translate, think and answer in English. In-game text is English only; no Portuguese texts any more.
 
 ## Spend little (developer, 2027-01-01)
 - No helpers, no workflows, unless he asks for them in that message. One job per session.
 - Read only the notes the job needs. Run only the tests a change touches; the full suite only before a version, or when shared code changed (say why).
-- Smallest complete change ("ponytail"); name what was skipped. A step he names is done whole, not a slice.
+- Smallest complete change; name what was skipped. A step he names is done whole, not a slice.
 
 ## The laws (docs/adr/ADR-023-the-laws.md: read it before any feature)
 0 nothing exists unless it is really in the world. 1 nothing from nothing, nothing gone for good. 2 nothing goes through solids. 3 nothing changes place unless carried or by normal movement (at once only in fast travel). 4 the player can go back to any place or person known, and knows where it is. 5 enough force breaks things. 6 NPCs can do all the player can. 7 the ledger follows the laws in less detail. 8 close up they hold in full, made from the ledger. 9 people you met are always simulated. 10 they wear out of memory with time. 11 no knockouts: health 0 = dead. 12 movement follows real physics.
