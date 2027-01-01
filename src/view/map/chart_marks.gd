@@ -419,13 +419,6 @@ func _you(view: MapView, r: Rect2) -> void:
 	var player: Node3D = map._player()
 	if player == null:
 		return
-	var boat := map.get_tree().get_first_node_in_group("boat") as Node3D
-	if boat:
-		var at := view.to_screen(Vector2(boat.global_position.x, boat.global_position.z))
-		if r.has_point(at):
-			var fwd := Vector2(-boat.global_basis.z.x, -boat.global_basis.z.z).normalized()
-			hull(self, at, fwd, 11.0, Color("#b98a52"))
-			_spot(at, 12.0, tr("Your boat"))
 	var pos := view.to_screen(map.here())
 	var cam := map.get_viewport().get_camera_3d()
 	var look := Vector2(-cam.global_basis.z.x, -cam.global_basis.z.z).normalized() if cam else Vector2.UP
