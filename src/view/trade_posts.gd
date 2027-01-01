@@ -28,7 +28,7 @@ static func plan(world: Dictionary) -> void:
 	var stalls: Array = world.props.filter(func(p: Dictionary) -> bool: return p.type == "stall")
 	var solid := {}  # 32 m cells -> what stands there
 	for p: Dictionary in world.props:
-		if p.type in ["house", "stall", "tower", "board", "bench", "shipyard"] and p.has("pos"):
+		if p.type in ["house", "stall", "tower", "landmark", "board", "bench", "shipyard"] and p.has("pos"):
 			_mark(solid, p)
 	var pairs: Array = []
 	var traders: Array = world.people.filter(func(q: Dictionary) -> bool: return q.get("role", "") == "trader" and _work(q) != null)
@@ -109,7 +109,7 @@ static func _clear(at: Vector2, r: float, solid: Dictionary) -> bool:
 						gap = minf(gap, (d - Vector2(cos(yaw), -sin(yaw)) * float(p.wing.off[0]) - Vector2(sin(yaw), cos(yaw)) * float(p.wing.off[1])).length() - Vector2(p.wing.size[0], p.wing.size[2]).length() / 2.0)
 					if gap < r:
 						return false
-				elif d.length() < r + float({"tower": float(p.get("radius", 1.0)) + 1.6, "board": 1.4, "bench": 1.0, "shipyard": 16.0}.get(p.type, 1.5)):
+				elif d.length() < r + float({"tower": float(p.get("radius", 1.0)) + 1.6, "landmark": float(p.get("radius", 5.0)) + 1.0, "board": 1.4, "bench": 1.0, "shipyard": 16.0}.get(p.type, 1.5)):
 					return false
 	return true
 

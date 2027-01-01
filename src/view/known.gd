@@ -145,7 +145,7 @@ func _things(gen: Node, isl: String) -> void:
 		var b: Array = gen.world.posts[id].bench_at
 		if c.distance_to(Vector2(b[0], b[2])) < r:
 			posts[id] = gen.world.posts[id]
-	_near = {"i": i, "sites": w.get("sites", []), "towns": w.get("towns", []), "posts": posts,
+	_near = {"marks": gen.world.get("props", []).filter(func(d: Dictionary) -> bool: return d.type == "landmark" and c.distance_to(Vector2(d.pos[0], d.pos[1])) < r), "i": i, "sites": w.get("sites", []), "towns": w.get("towns", []), "posts": posts,
 		"boards": gen.world.get("props", []).filter(func(d: Dictionary) -> bool: return d.type == "board" and str(d.get("island", "")) == isl),
 		"docks": docks.filter(func(d: Node3D) -> bool: return d.has_meta("from") and not str(d.name).begins_with("Pier") and not str(d.name).begins_with("Marine") and c.distance_to(Vector2(d.get_meta("from").x, d.get_meta("from").z)) < r)}
 
@@ -160,6 +160,9 @@ func _walk_in(gen: Node, p: Node3D, here: Vector2, isl: String) -> void:
 			if absf(y - a.y) < 4.0 and here.distance_to(Geometry2D.get_closest_point_to_segment(here, Vector2(a.x, a.z), Vector2(b.x, b.z))) < float(d.get_meta("width", 2.5)) * 0.5 + 1.0:
 				var town: Dictionary = gen.town_at(a)
 				note("dock:" + str(d.name), "dock", tr("Dock of %s") % str(town.get("name", isl)), a, isl, tr("Boats for sale"))
+	for m: Dictionary in _near.marks:  # a town's monument
+		if here.distance_to(Vector2(m.pos[0], m.pos[1])) < float(m.get("radius", 5.0)) + 5.0 and absf(y - float(m.y)) < 12.0:
+			note("feature:" + str(m.name), "feature", tr("Monument of %s") % str(m.get("of", isl)), Vector3(m.pos[0], float(m.y), m.pos[1]), isl)
 	for k in _near.sites.size():
 		var s: Dictionary = _near.sites[k]
 		if here.distance_to(Vector2(s.pos[0], s.pos[1])) < float(s.radius) and absf(y - float(s.y)) < 40.0:
@@ -319,11 +322,11 @@ func whereabouts(id: String, minutes := -1.0, bodies := {}) -> Dictionary:
 		elif not n.is_physics_processing() and not n.knocked_out and not n.aboard and not n._routine.is_empty() or minutes >= 0.0 and not n.knocked_out and not n.aboard and not n.following and not n._routine.is_empty():
 			var sent: Dictionary = n.get_meta("outing", {})
 			if sent.get("told", false) and float(sent.get("until", 0.0)) > when:  # (sent somewhere, or held there: not where their day would have them)
-				out.pos = Vector3(float(sent.x), n._home.y, float(sent.z))
+				out.pos = _on_ground(float(sent.x), float(sent.z), n._home.y)
 				return out
 			var day := Routine.where(n._routine, n.errands, fposmod(when, 1440.0) / 60.0)
 			if not day.is_empty():
-				out.pos = Vector3(day.at.x, n._home.y, day.at.y)
+				out.pos = _on_ground(day.at.x, day.at.y, n._home.y)
 				out.doing = day.doing
 		return out
 	if gen == null or gen.population == null or not id.begins_with("bg_"):
@@ -334,6 +337,13 @@ func whereabouts(id: String, minutes := -1.0, bodies := {}) -> Dictionary:
 	var w: Dictionary = gen.population.Whereabouts(row, when)
 	return {"id": id, "name": w.name, "island": w.island, "pos": Vector3(w.x, float(w.home[2]), w.z), "home": Vector3(w.home[0], w.home[2], w.home[1]), "alive": w.alive, "at_sea": w.to != "" and w.to == w.island,
 		"to": w.to, "doing": w.doing, "node": null, "with_you": false, "row": row}
+
+
+## The ground there (towns are not level); `y` where that is the sea bed under a dock.
+func _on_ground(x: float, z: float, y: float) -> Vector3:
+	var gen := _gen()
+	var g: float = gen.terrain.terrain.height(x, z) if gen and gen.terrain else y
+	return Vector3(x, g if g > 0.5 else y, z)
 
 
 var _homes := {}  ## id -> [asked at (ms), where they live or null]

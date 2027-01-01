@@ -727,7 +727,7 @@ static func _town(npc: Node, town: Dictionary) -> Dictionary:
 	var c := Vector2(town.pos[0], town.pos[1])
 	var out := {"houses": [], "marks": [], "stalls": []}
 	for p: Dictionary in gen.world.props:
-		if not p.get("type", "") in ["house", "tower", "board", "stall"] or not p.has("pos"):
+		if not p.get("type", "") in ["house", "tower", "landmark", "board", "stall"] or not p.has("pos"):
 			continue
 		var at := Vector2(p.pos[0], p.pos[1])
 		if at.distance_squared_to(c) > (float(town.radius) + 25.0) * (float(town.radius) + 25.0):
@@ -741,6 +741,8 @@ static func _town(npc: Node, town: Dictionary) -> Dictionary:
 					out.marks.append({"pos": at, "name": "the fountain" if int(p.get("houses", 0)) >= 20 else "the well"})
 				elif float(p.get("height", 0.0)) > 5.0:
 					out.marks.append({"pos": at, "name": "the tower"})
+			"landmark":
+				out.marks.append({"pos": at, "name": "the monument"})
 			"board":
 				out.marks.append({"pos": at, "name": "the notice board"})
 			"stall":

@@ -46,6 +46,10 @@ func build(props: Array) -> void:
 			if p.type == "tower":
 				_felled_tower(p)
 				_last_built().set_meta("what", "rubble")
+			elif p.type == "landmark":
+				var heap := _body(p.name, Vector3(p.pos[0], p.y, p.pos[1]), deg_to_rad(float(p.rot)))
+				_rubble(heap, Vector3.ZERO, Vector2.ONE * float(p.get("radius", 5.0)) * 1.6, 26, "#8a8178")
+				heap.set_meta("what", "rubble")
 			continue
 		if p.type == "dock":  # a lantern at the sea end of every dock
 			_dock(p)

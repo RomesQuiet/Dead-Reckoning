@@ -378,7 +378,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 					spot = corner
 					break
 			stands.append(spot)
-			want["squad_%d" % e.id] = [spot, float(t.height), team_size(e) + (0 if e.player else 1), e]
+			want["squad_%d" % e.id] = [spot, gen.terrain.terrain.height(spot.x, spot.y) if gen.terrain else float(t.height), team_size(e) + (0 if e.player else 1), e]
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null and not p.swimming and (_squads.has("mine") or _mine_may_land(p)):  # your soldiers come ashore with you
 		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, mini(int(view.squad_size), int(gen.order.UnitInfo(gen.order.PlayerUnit).get("crew", 0))), {}]

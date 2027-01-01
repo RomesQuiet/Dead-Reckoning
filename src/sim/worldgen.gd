@@ -400,7 +400,7 @@ static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dicti
 		var at_mark := Vector2(plan.landmark[0], plan.landmark[1])
 		var pick := absi(hash([town.name, tag]))
 		props.append({"type": "landmark", "name": "Landmark%s" % tag, "kind": "monument", "seed": pick, "pos": plan.landmark,
-			"y": TownPlan.ground_y(town, at_mark), "rot": float(pick % 360), "grow": 1.0 + 0.05 * (pick / 7 % 9), "town": tag})
+			"y": TownPlan.ground_y(town, at_mark), "rot": float(pick % 360), "grow": 1.0 + 0.05 * (pick / 7 % 9), "radius": 4.8 * (1.0 + 0.05 * (pick / 7 % 9)), "roof": "#7c7568", "town": tag, "of": str(town.name)})
 	return plan.houses
 
 

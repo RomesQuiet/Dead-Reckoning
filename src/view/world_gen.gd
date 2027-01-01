@@ -2659,7 +2659,8 @@ func _catch_up(npc: Node3D) -> void:
 	var there: Vector3 = npc._home
 	var day := Routine.where(npc._routine, npc.errands, World.clock.hour())  # (or on the way there: nobody jumps from door to workplace)
 	if not day.is_empty() and not npc.has_meta("outing"):
-		there = Vector3(day.at.x, npc._home.y, day.at.y)
+		var g: float = terrain.terrain.height(day.at.x, day.at.y) if terrain else 0.0
+		there = Vector3(day.at.x, g if g > 0.5 else npc._home.y, day.at.y)
 	if npc.doing == "sleep" and (_crowd_open > 0 or _out_of_sight(Vector2(npc.global_position.x, npc.global_position.z), get_viewport().get_camera_3d())):
 		var was := npc.global_position
 		npc.global_position = npc._home

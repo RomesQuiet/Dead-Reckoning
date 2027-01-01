@@ -106,6 +106,8 @@ static func what(c: Node3D, at: Vector3, shape := -1) -> Dictionary:
 		"tower":
 			var well := str(top.name).begins_with("GenWell")
 			return {"what": "tower", "node": top, "top": top, "key": ".", "matter": "stone", "bulk": 6.0 if well else 27.0, "thick": 1.0}
+		"landmark":  # (a town's monument)
+			return {"what": "tower", "node": top, "top": top, "key": ".", "matter": "stone", "bulk": 70.0, "thick": 1.5}
 		"stall":
 			return {"what": "thing", "node": top, "top": top, "key": ".", "matter": "wood", "bulk": 0.35, "thick": 0.04}
 		"store":

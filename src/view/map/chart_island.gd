@@ -38,7 +38,7 @@ func setup(gen: Node, i: int) -> void:
 	var c := Vector2(_island.pos[0], _island.pos[1])
 	var reach := float(_island.radius) * 1.3
 	for p: Dictionary in gen.world.props:
-		if not p.type in ["house", "path", "wall", "tower", "dock", "bridge", "stall", "shipyard"]:
+		if not p.type in ["house", "path", "wall", "tower", "landmark", "dock", "bridge", "stall", "shipyard"]:
 			continue
 		var at: Array = p.get("pos", p.get("from", []))
 		if at.size() == 2 and Vector2(at[0], at[1]).distance_squared_to(c) < reach * reach:
@@ -151,7 +151,7 @@ func _draw_town() -> void:
 				var off: Array = p.wing.off
 				_roof(at + Vector2(fwd.y, -fwd.x) * float(off[0]) + fwd * float(off[1]) + drop, float(p.wing.size[0]), float(p.wing.size[2]), rot, roof, shadow)
 	for p: Dictionary in _props:
-		if p.type == "tower":
+		if p.type in ["tower", "landmark"]:
 			var at := _local(p.pos)
 			var r := float(p.get("radius", 2.0))
 			_town.draw_circle(at + Vector2(2, 2), r, Color(0.05, 0.03, 0.0, 0.3))

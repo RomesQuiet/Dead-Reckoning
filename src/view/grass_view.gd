@@ -77,7 +77,7 @@ func setup(view: Node3D, props: Array) -> void:
 				var fwd := Vector2(sin(yaw), cos(yaw))
 				var at := Vector2(p.pos[0], p.pos[1]) + Vector2(fwd.y, -fwd.x) * off.x + fwd * off.y
 				_block(at, Vector2(p.wing.size[0], p.wing.size[2]) / 2.0 + Vector2(0.35, 0.35), yaw)
-		elif p.type == "tower":  # (the town fountain is one, and wider than its post)
+		elif p.type in ["tower", "landmark"]:  # (the town fountain is one, and wider than its post)
 			var r: float = float(p.radius) + (3.0 if str(p.name).begins_with("GenWell") else 0.4)
 			_block(Vector2(p.pos[0], p.pos[1]), Vector2(r, r), 0.0)
 		elif p.type == "square":  # (a town square, world_gen._ground_marks: the box inside its circle)

@@ -256,7 +256,7 @@ func _aim(id: String, e: Dictionary) -> Dictionary:
 			var s: Dictionary = gen.world.islands[i].sites[int(id.get_slice(":", 2))]
 			return {"at": at - Vector2(s.dir[0], s.dir[1]) * (float(s.radius) * (0.8 if e.kind == "shipyard" else 1.0) + 4.0), "face": at}
 		"landmark":
-			return {"at": at + (Vector2(gen.world.islands[maxi(gen.island_index(e.island), 0)].pos[0], gen.world.islands[maxi(gen.island_index(e.island), 0)].pos[1]) - at).normalized() * 7.0, "face": at}
+			return {"at": at + (Vector2(gen.world.islands[maxi(gen.island_index(e.island), 0)].pos[0], gen.world.islands[maxi(gen.island_index(e.island), 0)].pos[1]) - at).normalized() * 9.0, "face": at}
 		"grave":
 			return {"at": at + Vector2(0, 1.6), "face": at}
 	return {"at": at, "face": at}
@@ -485,7 +485,7 @@ func free_near(at: Vector2, from: Vector2, y := INF) -> Vector3:
 	for dx in [-1, 0, 1]:
 		for dz in [-1, 0, 1]:
 			for p: Dictionary in gen._prop_cells.get(key + Vector2i(dx, dz), []):
-				if p.has("pos") and p.type in ["house", "stall", "store", "tower", "board", "bench", "tree", "cart", "wall"]:
+				if p.has("pos") and p.type in ["house", "stall", "store", "tower", "landmark", "board", "bench", "tree", "cart", "wall"]:
 					TradePosts._mark(solid, p)
 	var space := (known.get_viewport() as Viewport).world_3d.direct_space_state
 	var out := (at - from).normalized() if at.distance_to(from) > 0.1 else Vector2.RIGHT
