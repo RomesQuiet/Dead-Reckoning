@@ -81,6 +81,8 @@ func build(props: Array) -> void:
 				_bridge(p)
 			"flag":
 				_flag(p)
+			"landmark":
+				_landmark(p)
 			"cannon":
 				_cannon(p)
 			"shipyard":
@@ -91,6 +93,42 @@ func build(props: Array) -> void:
 				push_error("island layout: unknown prop type " + str(p.type))
 				continue
 		_last_built().set_meta("what", p.type)  # (what a blow has met: src/view/force.gd)
+
+
+## A town's landmark (src/sim/town_plan.gd): one of the landmark maker's, grown big. What you see is what stops you.
+func _landmark(p: Dictionary) -> void:
+	var parts: Dictionary = load("res://src/view/place_maker.gd").work(p.kind, int(p.seed))
+	var body := _body(p.name, Vector3(p.pos[0], float(p.y) - 0.5, p.pos[1]), deg_to_rad(float(p.rot)))
+	body.add_to_group("prop")
+	var faces := PackedVector3Array()
+	var grow := float(p.grow)
+	for what: String in parts:
+		var arr: Array = parts[what]
+		var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		if pts.is_empty():
+			continue
+		for i in pts.size():
+			pts[i] *= grow
+		arr[Mesh.ARRAY_VERTEX] = pts
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi := MeshInstance3D.new()
+		mi.name = "Look_%s" % what
+		mi.mesh = mesh
+		mi.material_override = load("res://src/view/prop_maker.gd").material(what)
+		body.add_child(mi)
+		var index: Variant = arr[Mesh.ARRAY_INDEX]
+		if index == null:
+			faces.append_array(pts)
+		else:
+			for i: int in index:
+				faces.append(pts[i])
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
 
 
 ## A flat-topped island (top at y = 0, like the hand-made ones in main.tscn).

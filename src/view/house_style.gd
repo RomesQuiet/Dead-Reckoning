@@ -111,6 +111,11 @@ static func roof_kind(p: Dictionary) -> String:
 
 
 ## `b` is the island builder; `body` the house; `top` the node holding what is hidden while you're inside.
+## How steep this house's roof is: from squat to sharp, so no two ridges along a street run alike.
+static func pitch(p: Dictionary) -> float:
+	return 0.4 + 0.01 * _roll(p, "pitch", 81)
+
+
 static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var half := size / 2.0
@@ -412,7 +417,7 @@ static func _gable(b: Node3D, top: Node3D, p: Dictionary, half: Vector3) -> void
 	var across := _roll(p, "ridge", 3) == 0  # ridge along the street instead of toward it
 	var span := half.z if across else half.x
 	var long := half.x if across else half.z
-	var rise := clampf(span * 0.65, 1.6, 4.2)
+	var rise := clampf(span * pitch(p), 1.4, 5.5)
 	var roof := Node3D.new()
 	roof.position.y = half.y * 2.0
 	roof.rotation.y = PI / 2.0 if across else 0.0
@@ -508,7 +513,7 @@ static func _roof_solid(top: Node3D, p: Dictionary, half: Vector3) -> void:
 		var across := _roll(p, "ridge", 3) == 0
 		var span := half.z if across else half.x
 		var long := half.x if across else half.z
-		var rise := clampf(span * 0.65, 1.6, 4.2)
+		var rise := clampf(span * pitch(p), 1.4, 5.5)
 		var turn := Basis(Vector3.UP, PI / 2.0 if across else 0.0)
 		for z in [-1.0, 1.0]:
 			for corner: Vector2 in [Vector2(-span - 0.5, -0.1), Vector2(span + 0.5, -0.1), Vector2(0.0, rise + 0.15)]:
@@ -646,7 +651,7 @@ static func _profile(edge: Array, thick_: float) -> ArrayMesh:
 
 
 static func _chimney(b: Node3D, top: Node3D, half: Vector3, side: int, style := "plain", p: Dictionary = {}) -> void:
-	var rise := clampf(half.x * 0.65, 1.6, 4.2)
+	var rise := clampf(half.x * pitch(p), 1.4, 5.5)
 	var h := rise + 0.7
 	var at := Vector3(side * half.x * 0.55, half.y * 2.0 + h / 2.0, -half.z * 0.45)
 	# by the house's style (2026-12-14): brick with clay pots, plastered with a wooden cap, or rough stone
@@ -689,7 +694,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 	# a turret on a front corner, from the first upper floor to above the eaves
 	if floors >= 2 and _roll(p, "turret", 4) == 0:
 		var side := 1.0 if _roll(p, "turret_side", 2) == 0 else -1.0
-		var r := clampf(minf(half.x, half.z) * 0.32, 0.9, 1.5)
+		var r := clampf(minf(half.x, half.z) * (0.24 + 0.01 * _roll(p, "turret_wide", 20)), 0.8, 1.8)
 		var at := Vector3(side * (half.x - r * 0.35), 0, half.z - r * 0.35)
 		var y0: float = b.FLOOR_H
 		var y1 := size.y + 1.6
@@ -756,7 +761,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 		return
 	# a front gable over the door (gable roofs whose ridge runs along the street)
 	if roof_kind(p) == "gable" and _roll(p, "ridge", 3) == 0 and _roll(p, "frontgable", 2) == 0:
-		var rise := clampf(half.z * 0.65, 1.6, 4.2) * 0.85
+		var rise := clampf(half.z * pitch(p), 1.4, 5.5) * 0.85
 		var w := minf(size.x * 0.4, 4.0)
 		var prism := PrismMesh.new()
 		prism.size = Vector3(w + 0.6, rise, half.z + 0.6)
@@ -770,7 +775,7 @@ static func _shapes(b: Node3D, body: Node3D, top: Node3D, p: Dictionary, half: V
 	elif roof_kind(p) == "gable" and _roll(p, "dormer", 3) == 0:
 		var across := _roll(p, "ridge", 3) == 0
 		var span := half.z if across else half.x
-		var rise := clampf(span * 0.65, 1.6, 4.2)
+		var rise := clampf(span * pitch(p), 1.4, 5.5)
 		var turn := Basis(Vector3.UP, PI / 2.0 if across else 0.0)
 		for s: float in [-1.0, 1.0]:
 			var x := s * span * 0.5

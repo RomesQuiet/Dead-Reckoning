@@ -65,13 +65,7 @@ static func make(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary, 
 	var top := center + away * out_r * 0.5
 	var crown := [top.x, top.y, snappedf(clampf(out_r * 0.07, 2.0, 9.0), 0.1) if square else 0.0]
 	var ground := {"pos": [center.x, center.y], "height": y + hill, "hill": hill, "square_r": sq, "radius": out_r, "crown": crown}
-	if square and not houses.is_empty():
-		var tall: Dictionary = houses[0]
-		for h: Dictionary in houses:
-			if top.distance_squared_to(Vector2(h.pos[0], h.pos[1])) < top.distance_squared_to(Vector2(tall.pos[0], tall.pos[1])):
-				tall = h
-		tall.floors = int(tall.floors) + 2
-		tall.size[1] = snappedf(float(tall.size[1]) + 2.0 * float(cfg.floor_height), 0.1)
+	var mark := _landmark_spot(top, houses, segs, out_r, sq) if square else []
 	for h: Dictionary in houses:
 		if hill > 0.0:
 			_level(h, ground)
@@ -108,7 +102,7 @@ static func make(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary, 
 	var walls: Array = _wall_props(vr.walled, wall_plan, ground, tag) if not wall_plan.is_empty() else []
 	return {"plan": plan, "walled": not walls.is_empty(), "hill": hill, "height": y + hill, "radius": out_r, "square_r": sq,
 		"houses": houses, "streets": streets, "signs": signs, "walls": walls, "districts": districts,
-		"street_names": signed.keys(), "spots": spots, "gates": wall_plan.get("gates", []), "crown": crown}
+		"street_names": signed.keys(), "spots": spots, "gates": wall_plan.get("gates", []), "crown": crown, "landmark": mark}
 
 
 ## Move a made town (make()'s result) by `d` on the map and `dh` up: everything it placed moves with it.
@@ -123,9 +117,22 @@ static func shift(plan: Dictionary, d: Vector2, dh: float) -> void:
 			for key: String in ["y", "y2"]:
 				if prop.has(key):
 					prop[key] = float(prop[key]) + dh
+	if not plan.landmark.is_empty():
+		plan.landmark = [float(plan.landmark[0]) + d.x, float(plan.landmark[1]) + d.y]
 	for list: String in ["spots", "gates"]:
 		for k in plan[list].size():
 			plan[list][k] = [float(plan[list][k][0]) + d.x, float(plan[list][k][1]) + d.y]
+
+
+## A clear patch for the town's landmark, as near its high ground as there is one ([] = none).
+static func _landmark_spot(top: Vector2, houses: Array, segs: Array, r: float, sq: float) -> Array:
+	var c := top
+	for k in 90:
+		var p := top + Vector2.from_angle(k * 2.4) * sqrt(float(k)) * r * 0.08
+		var clear := p.distance_to(c) < r and segs.all(func(s: Dictionary) -> bool: return p.distance_to(Geometry2D.get_closest_point_to_segment(p, s.a, s.b)) > float(s.w) / 2.0 + 7.0)
+		if clear and houses.all(func(h: Dictionary) -> bool: return p.distance_to(Vector2(h.pos[0], h.pos[1])) > Vector2(h.size[0], h.size[2]).length() / 2.0 + 9.0):
+			return [snappedf(p.x, 0.01), snappedf(p.y, 0.01)]
+	return []
 
 
 ## The ground of a town at `p`: flat at its height, or on a hill town falling from the square (the top) to the edge.
@@ -408,9 +415,9 @@ static func _place(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary
 				var t: Dictionary = cfg.house_types[kind]
 				var w := snappedf(rng.randf_range(t.width[0], t.width[1]), 0.1)
 				var depth := snappedf(rng.randf_range(t.depth[0], t.depth[1]), 0.1)
-				var p: Vector2 = s.a + d * (at + w / 2.0) + nrm * (s.w / 2.0 + rng.randf_range(setback[0], float(setback[1]) * 1.8) + depth / 2.0)
+				var p: Vector2 = s.a + d * (at + w / 2.0) + nrm * (s.w / 2.0 + rng.randf_range(setback[0], float(setback[1]) * 1.4) + depth / 2.0)
 				var face: Vector2 = -nrm  # the door looks at the street
-				var turn := rng.randf_range(-14.0, 14.0) if plan == "cluster" else rng.randf_range(-7.0, 7.0)
+				var turn := rng.randf_range(-10.0, 10.0) if plan == "cluster" else rng.randf_range(-7.0, 7.0)
 				lots.append({"p": p, "w": w, "d": depth, "rot": rad_to_deg(atan2(face.x, face.y)) + turn, "type": t, "street": s.street,
 					"floors": rng.randi_range(t.floors[0], t.floors[1]) + (1 if rng.randf() < 0.2 and kind != "hut" else 0), "kind": kind, "i": lots.size()})
 				at += w + rng.randf_range(gap[0], gap[1])
@@ -442,7 +449,7 @@ static func _place(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary
 		var wing := _wing("GenHouse%s_%d" % [tag, out.size()], lot, taken, _nearby(grid, segs, lot.p, lot.p, half * 2.5 + 16.0), floor_h, c, r)
 		out.append({"type": "house", "name": "GenHouse%s_%d" % [tag, out.size()], "pos": [lot.p.x, lot.p.y], "y": 0.0,
 			"size": [lot.w, snappedf(height, 0.1), lot.d], "rot": lot.rot, "floors": lot.floors, "kind": lot.kind, "street": lot.street,
-			"color": walls[rng.randi() % walls.size()], "roof": roofs[rng.randi() % roofs.size()], "roof_style": look.get("roof_style", "pitched"),
+			"color": "#" + Color(str(walls[rng.randi() % walls.size()])).darkened(rng.randf_range(-0.14, 0.2)).to_html(false), "roof": roofs[rng.randi() % roofs.size()], "roof_style": look.get("roof_style", "pitched"),
 			"clutter": float(gap[0]) >= 1.6})  # row houses: no barrels between them
 		if not wing.is_empty():
 			out[-1]["wing"] = wing

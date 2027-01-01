@@ -124,6 +124,111 @@ func wall(a: Vector3, b: Vector3, high: float, thick: float, gone: float) -> voi
 		block("rubble", a + way * r(0, long) + side.normalized() * r(0.6, 1.9) + Vector3(0, r(0.0, 0.12), 0), Vector3(r(0.3, 0.75), r(0.22, 0.36), r(0.3, 0.6)), turn(r(0, TAU), r(-0.5, 0.5)), 0.12)
 
 
+# ---------------------------------------------------------------- a town's own monument
+
+## Assembled from the seed, never a ready piece: foot, body, crown and what hangs on it are each chosen and sized apart.
+func monument() -> void:
+	var mat: String = ["stone", "plaster", "rubble", "granite"][rng.randi() % 4]
+	var trim: String = ["stone", "granite", "dark"][rng.randi() % 3]
+	var roof: String = ["tile", "hay", "dark", "iron", "stone"][rng.randi() % 5]
+	var sides: int = [4, 5, 6, 8, 12, 20][rng.randi() % 6]
+	var spin := Basis(Vector3.UP, r(0, TAU))
+	var wide := r(1.8, 3.2)
+	var y := 0.0
+	var steps := 1 + rng.randi() % 4
+	for k in steps:
+		var out := wide + (steps - k) * r(0.28, 0.45)
+		var up := r(0.25, 0.55)
+		lathe(trim, Vector3.ZERO, [[out, y - (0.8 if k == 0 else 0.0)], [out * 0.98, y + up]], sides, true, spin)
+		y += up
+	var form := rng.randi() % 3
+	var top := wide * r(0.5, 0.85)
+	if form == 0:  # a tower of tiers, each its own height and set back its own way
+		var at := Vector3.ZERO
+		var now := wide * r(0.75, 0.95)
+		for k in 2 + rng.randi() % 4:
+			var up := r(1.6, 4.2)
+			var narrow := now * r(0.72, 1.0)
+			lathe(mat, at, [[now, y], [narrow, y + up]], sides, true, spin)
+			for j in sides:
+				if rng.randf() < 0.4 and sides < 12:
+					var a := TAU * (j + 0.5) / sides
+					var face := spin * Vector3(cos(a), 0, sin(a))
+					box("dark", at + face * (lerpf(now, narrow, 0.5) * cos(PI / sides)) + Vector3(0, y + up * 0.55, 0), Vector3(r(0.25, 0.6), r(0.5, 1.2), 0.2), Basis(Vector3.UP, atan2(face.x, face.z)))
+			y += up
+			lathe(trim, at, [[narrow * 1.14, y - 0.2], [narrow * r(1.08, 1.22), y + 0.12]], sides, true, spin)
+			now = narrow * r(0.75, 0.95)
+			top = now
+	elif form == 1:  # pillars in a ring, a lintel from each to the next (or not)
+		var n := 3 + rng.randi() % 6
+		var up := r(3.5, 7.5)
+		var thick := r(0.22, 0.5)
+		var heads: Array = []
+		for k in n:
+			var p := spin * Vector3(cos(TAU * k / n) * wide * 0.9, 0, sin(TAU * k / n) * wide * 0.9)
+			var tall := up * (r(0.35, 1.0) if rng.randf() < 0.25 else 1.0)
+			lathe(mat, p, [[thick * 1.35, y], [thick, y + 0.35], [thick * r(0.75, 1.0), y + tall - 0.25], [thick * 1.4, y + tall]], sides, true, spin)
+			heads.append([p + Vector3(0, y + tall, 0), tall >= up])
+		for k in n:
+			var a: Array = heads[k]
+			var b: Array = heads[(k + 1) % n]
+			if a[1] and b[1] and rng.randf() < 0.8:
+				var d: Vector3 = b[0] - a[0]
+				box(trim, (a[0] + b[0]) / 2.0 + Vector3(0, 0.2, 0), Vector3(d.length() + thick, r(0.3, 0.6), thick * 2.2), Basis(Vector3.UP, atan2(-d.z, d.x)))
+		if rng.randf() < 0.6:  # something stands in the middle
+			lathe(trim, Vector3.ZERO, [[wide * 0.3, y], [wide * 0.12, y + up * r(0.6, 1.3)]], 4, true, spin)
+		y += up + 0.4
+		top = wide * 0.9
+	else:  # a great needle, twisted or leaning
+		var up := r(7.0, 13.0)
+		var n := 6 + rng.randi() % 8
+		var twist := r(-0.22, 0.22)
+		var lean := Vector3(r(-0.06, 0.06), 0, r(-0.06, 0.06))
+		var now := wide * r(0.4, 0.65)
+		for k in n:
+			var bulge := 1.0 + r(0.08, 0.3) * float(k % (2 + rng.randi() % 3) == 0)
+			lathe(mat, lean * y, [[now * bulge, y], [now * 0.9, y + up / n]], mini(sides, 8), true, spin * Basis(Vector3.UP, twist * k))
+			y += up / n
+			now *= r(0.86, 0.97)
+		top = now
+	var crown := rng.randi() % 5
+	var base := Vector3(0, y, 0)
+	if crown == 0:  # a roof
+		lathe(roof, base, [[top * r(1.1, 1.5), 0.0], [top * r(0.5, 0.9), top * r(0.5, 1.2)], [0.03, top * r(1.4, 3.0)]], sides, false, spin)
+	elif crown == 1:  # a dome
+		var h := top * r(0.6, 1.3)
+		var prof := []
+		for k in 7:
+			prof.append([maxf(top * 1.05 * cos(k * PI / 12.0), 0.03), h * sin(k * PI / 12.0)])
+		lathe(roof, base, prof, 20, false)
+		post("iron", base + Vector3(0, h, 0), base + Vector3(0, h + r(0.6, 2.2), 0), 0.08)
+	elif crown == 2:  # teeth round the edge
+		var n := 6 + rng.randi() % 10
+		for k in n:
+			var a := TAU * k / n
+			block(trim, base + spin * Vector3(cos(a), 0, sin(a)) * top + Vector3(0, 0.3, 0), Vector3(r(0.25, 0.5), r(0.4, 0.9), 0.3), Basis(Vector3.UP, -a), 0.08)
+	elif crown == 3:  # an open lantern
+		var h := r(1.2, 2.6)
+		for k in 4:
+			var p := spin * Vector3(cos(TAU * k / 4), 0, sin(TAU * k / 4)) * top * 0.7
+			post("dark", base + p, base + p + Vector3(0, h, 0), 0.18)
+		lathe(roof, base + Vector3(0, h, 0), [[top * 1.1, 0.0], [0.03, top * r(0.8, 1.8)]], sides, true, spin)
+		boulder("iron", base + Vector3(0, h * 0.6, 0), Vector3.ONE * top * r(0.3, 0.7), Basis(), 0.03)
+	else:  # a mast and what flies from it
+		var h := r(2.5, 5.0)
+		post("wood", base, base + Vector3(0, h, 0), 0.16)
+		for k in 1 + rng.randi() % 3:
+			box("canvas", base + Vector3(r(0.5, 0.9), h - 0.4 - k * 0.9, 0), Vector3(r(0.9, 2.0), r(0.4, 0.7), 0.02), Basis())
+	var props := 0 if form == 1 else rng.randi() % 7
+	for k in props:  # buttresses
+		var a := TAU * k / maxi(props, 1) + r(-0.1, 0.1)
+		var out := Vector3(cos(a), 0, sin(a))
+		block(mat, out * wide * 1.02 + Vector3(0, r(0.6, 1.4), 0), Vector3(r(0.5, 0.9), r(1.8, 3.4), r(0.4, 0.7)), Basis(Vector3.UP, -a), 0.07)
+	for k in rng.randi() % 9:  # what has come off it
+		var a := r(0, TAU)
+		block(mat, Vector3(cos(a), 0, sin(a)) * (wide + r(0.9, 2.0)) + Vector3(0, 0.1, 0), Vector3(r(0.3, 0.8), r(0.2, 0.5), r(0.3, 0.6)), turn(r(0, TAU), r(-0.5, 0.5)), 0.12)
+
+
 # ---------------------------------------------------------------- the shore
 
 func whale_ribs() -> void:

@@ -73,16 +73,16 @@ func run() -> void:
 	await wait(120)
 	var at := Vector2(town.pos[0], town.pos[1])
 	var locals := people.filter(func(n: Node) -> bool: return n.stats.island == isl.name and Vector2(n._home.x, n._home.z).distance_to(at) < float(town.radius) * 1.5)  # the town's own (hamlets have their own height)
-	var floating := locals.filter(func(n: Node) -> bool: return not n.is_physics_processing() or not n.is_on_floor() or absf(n.global_position.y - gen.terrain.terrain.height(n.global_position.x, n.global_position.z)) > 1.5)
 	var others := people.filter(func(n: Node) -> bool: return n.stats.island == isl.name and not n in locals and n.is_physics_processing())
 	for _k in 20:  # (someone may be mid-step down a kerb right now: give them a moment to land)
-		if others.all(func(n: Node) -> bool: return n.is_on_floor()):
+		if (others + locals).all(func(n: Node) -> bool: return n.is_on_floor()):
 			break
 		await wait(5)
+	var floating := locals.filter(func(n: Node) -> bool: return not n.is_physics_processing() or not n.is_on_floor() or absf(n.global_position.y - gen.terrain.terrain.height(n.global_position.x, n.global_position.z)) > 1.5)
 	check(others.all(func(n: Node) -> bool: return n.is_on_floor()), "awake hamlet folk stand on their own ground too (%d awake)" % others.size())
 	check(gen.terrain.chunk_count() > 10, "ground chunks are built around you (%d)" % gen.terrain.chunk_count())
 	check(player.is_on_floor() and absf(player.global_position.y - float(town.height)) < 0.5, "you stand on the town's flat ground (y=%.2f, town %.2f)" % [player.global_position.y, town.height])
-	check(locals.is_empty() or floating.is_empty(), "the island's people wake up and stand in their town %s" % str(floating.map(func(n: Node) -> String: return "%s y=%.1f town=%.1f floor=%s phys=%s home=%s" % [n.name, n.global_position.y, town.height, n.is_on_floor(), n.is_physics_processing(), n._home])))
+	check(locals.is_empty() or floating.is_empty(), "the island's people wake up and stand in their town %s" % str(floating.map(func(n: Node) -> String: return "%s at=%s ground=%.2f town_ground=%.2f homeground=%.2f home=%s" % [n.name, n.global_position, gen.terrain.terrain.height(n.global_position.x, n.global_position.z), load("res://src/sim/town_plan.gd").ground_y(town, Vector2(n.global_position.x, n.global_position.z)), gen.terrain.terrain.height(n._home.x, n._home.z), n._home])))
 	var far := people.filter(func(n: Node) -> bool: return n.global_position.distance_to(player.global_position) > 400.0)
 	check(far.all(func(n: Node) -> bool: return not n.is_physics_processing() and not n.visible), "people on far islands are frozen and hidden (no ground there)")
 	# Walk up a hill: the ground under you is the terrain's height, no holes between chunks.
