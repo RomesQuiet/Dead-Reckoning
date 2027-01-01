@@ -127,7 +127,7 @@ func run() -> void:
 	player._apply_camera_rotation()
 	await wait(30)
 	for strong: bool in [false, true]:
-		foe._get_up(foe.global_position)
+		revive(foe, foe.global_position)
 		foe.power = 400.0 if strong else 1.0
 		player.bag.shot = 2
 		await wait(150)

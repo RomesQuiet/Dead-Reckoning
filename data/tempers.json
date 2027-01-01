@@ -12,7 +12,7 @@
 			"react": {
 				"fight": ["cheer", "near"],
 				"blow": ["cheer", "stay"],
-				"down": ["victory", "near"],
+				"gave_in": ["victory", "near"],
 				"kill": ["angry", "stay"],
 				"run": ["angry", "stay"],
 				"job": ["agree_1", "stay"],
@@ -30,7 +30,7 @@
 			"react": {
 				"fight": ["nervous", "away"],
 				"blow": ["nervous", "stay"],
-				"down": ["nervous", "away"],
+				"gave_in": ["nervous", "away"],
 				"kill": ["crouch_idle", "away"],
 				"cannon": ["crouch_idle", "stay"],
 				"pirates": ["nervous", "away"],
@@ -46,7 +46,7 @@
 			"rest": "",
 			"react": {
 				"fight": ["deny_1", "stay"],
-				"down": ["help_two_arms", "near"],
+				"gave_in": ["help_two_arms", "near"],
 				"kill": ["face", "stay"],
 				"fall": ["help_one_arm", "near"],
 				"job_done": ["clapping", "stay"],
@@ -64,7 +64,7 @@
 			"rest": "",
 			"react": {
 				"fight": ["think", "stay"],
-				"down": ["squat_down", "near"],
+				"gave_in": ["squat_down", "near"],
 				"sunk": ["think", "near"],
 				"job": ["think", "stay"],
 				"_": ["shrug", "stay"]
@@ -80,7 +80,7 @@
 			"rest": "idle_foldarms",
 			"react": {
 				"fight": ["idle_foldarms", "stay"],
-				"down": ["shrug", "stay"],
+				"gave_in": ["shrug", "stay"],
 				"kill": ["reject", "stay"],
 				"run": ["reject", "stay"],
 				"job_done": ["agree_2", "stay"],
@@ -98,7 +98,7 @@
 			"react": {
 				"fight": ["laugh_loud", "stay"],
 				"blow": ["laugh", "stay"],
-				"down": ["laugh", "stay"],
+				"gave_in": ["laugh", "stay"],
 				"kill": ["confused", "stay"],
 				"fall": ["clapping", "stay"],
 				"job_done": ["clapping", "stay"],
@@ -114,7 +114,7 @@
 			"rest": "",
 			"react": {
 				"fight": ["look_1", "near"],
-				"down": ["look_2", "near"],
+				"gave_in": ["look_2", "near"],
 				"kill": ["face", "stay"],
 				"cannon": ["look_3", "near"],
 				"landing": ["wave_1", "near"],
@@ -132,7 +132,7 @@
 			"rest": "tired",
 			"react": {
 				"fight": ["shrug", "stay"],
-				"down": ["shrug", "stay"],
+				"gave_in": ["shrug", "stay"],
 				"kill": ["cross", "stay"],
 				"_": ["shrug", "stay"]
 			}
@@ -147,7 +147,7 @@
 			"rest": "",
 			"react": {
 				"fight": ["deny_2", "stay"],
-				"down": ["kneel", "near"],
+				"gave_in": ["kneel", "near"],
 				"kill": ["pray", "stay"],
 				"sunk": ["pray", "stay"],
 				"cannon": ["pray", "stay"],
@@ -165,7 +165,7 @@
 			"rest": "",
 			"react": {
 				"fight": ["cross", "stay"],
-				"down": ["agree_3", "near"],
+				"gave_in": ["agree_3", "near"],
 				"pirates": ["agree_1", "away"],
 				"_": ["agree_3", "stay"]
 			}

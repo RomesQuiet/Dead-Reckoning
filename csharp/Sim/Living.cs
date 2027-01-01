@@ -532,7 +532,15 @@ namespace Sim
                 {
                     if (e.About == relative.Id || e.Event.StartsWith("heard_") || Math.Abs(e.Weight) < 10.0)
                         continue;
-                    if (e.Event == "beat_me_up")
+                    if (e.Event == "killed_my_family")  // whoever saw it tells the rest of them (law 11: the dead can't)
+                    {
+                        if (!relative.Memory.HasAbout("killed_my_family", e.About))
+                        {
+                            relative.Memory.Remember("killed_my_family", e.About, -40.0);
+                            Write(relative, minutes, $"heard from {p.RealName} who killed one of ours", p.Id);
+                        }
+                    }
+                    else if (e.Event == "beat_me_up")
                     {
                         if (!relative.Memory.HasAbout("hurt_my_family", e.About))
                         {
@@ -670,7 +678,7 @@ namespace Sim
             loser.Memory.Remember("beat_me_up", winner.Id, -20.0);
             winner.Memory.Remember("fought", loser.Id, -5.0);
             Write(winner, minutes, $"fought {loser.RealName} and won", loser.Id);
-            Write(loser, minutes, $"got beaten up by {winner.RealName} and lost {(long)taken} coins", winner.Id);
+            Write(loser, minutes, $"had to give in to {winner.RealName} and lost {(long)taken} coins", winner.Id);
             return new LivingEvent().Add("kind", "fight").Add("winner", winner.Id).Add("loser", loser.Id);
         }
 

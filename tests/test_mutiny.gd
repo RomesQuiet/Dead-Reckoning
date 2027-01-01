@@ -49,13 +49,13 @@ func run() -> void:
 	var before: float = world.clock.minutes
 	await create_timer(1.0, true, false, true).timeout  # (real seconds)
 	var fast: float = world.clock.minutes - before
-	check(hurry.on and is_equal_approx(Engine.time_scale, 25.0), "Shift at the helm: time x25")
+	check(hurry.on and is_equal_approx(Engine.time_scale, float(hurry.STEPS[0])), "Shift at the helm: time x%d" % int(Engine.time_scale))
 	hurry.slower()
 	check(not hurry.on and Engine.time_scale == 1.0, "Ctrl: back to normal")
 	before = world.clock.minutes
 	await create_timer(1.0, true, false, true).timeout  # (real seconds)
 	var plain: float = world.clock.minutes - before
-	check(fast > plain * 2.0, "the clock really ran faster (%.2f against %.2f minutes)" % [fast, plain])
+	check(fast > plain * 2.0, "the clock ran faster (%.2f against %.2f minutes)" % [fast, plain])
 
 	# they have had enough
 	mates._calm_until = 0.0
@@ -99,13 +99,16 @@ func run() -> void:
 	check(player._boat == null, "no slipping back to the wheel in the middle of it")
 	player.health.heal_full()
 	for n: Node3D in folk.slice(0, 2):
-		n.take_hit(9999, player.global_position, 0.0)
+		n.health.current = int(n.health.maximum * 0.4)
+		n.give_up(player)
 	await wait(5)
 	var box: Node = get_first_node_in_group("dialogue_box")
-	check(naval.fight.is_empty() and player._boat == boat and box._choices.size() == 2, "beaten: you have your ship and the say")
+	check(naval.fight.is_empty() and player._boat == boat and box._choices.size() == 2, "they give in: you have your ship and the say")
+	check(folk.slice(0, 2).all(func(n: Node) -> bool: return n.given_up and not n.dead), "alive, on their knees")
 	box._choices[1].call.call()
 	await wait(30)
 	check(player.crew.size() >= 1 and folk[2].aboard and not paused, "the one who stood by you is aboard (%d in the crew)" % player.crew.size())
+	check(folk.slice(0, 2).all(func(n: Node) -> bool: return n.health.current < n.health.maximum), "and nobody was healed by it")
 
 	# and you lose
 	for n: Node3D in folk:
@@ -119,8 +122,10 @@ func run() -> void:
 	mates.rise()
 	await wait(5)
 	check(naval.fight.get("mutiny", false), "all three rise")
-	player._die()
+	player.health.current = 9
+	load("res://src/view/quarrels.gd").yielded(folk[0])  # (you give in: T)
 	await wait(10)
 	check(not root.get_node("SaveGame").dying and naval.fight.is_empty() and player.ship_class == "boat" and player.coins < 1000 and player.crew.is_empty(), "lost: ashore, with the launch, poorer (%d coins)" % player.coins)
 	check(player.global_position.distance_to(boat.global_position) < 40.0 and player.global_position.y > -0.5 and player.health.current > 0, "alive, by the launch at a dock %s" % player.global_position)
+	check(player.health.current <= 10, "and as hurt as you were (%d)" % player.health.current)
 	check(folk.all(func(n: Node) -> bool: return n.island != "" and not n.hunts and not n.aboard), "and they went their way")

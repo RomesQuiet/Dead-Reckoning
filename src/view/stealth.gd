@@ -1,7 +1,7 @@
 extends RefCounted
 ## Going unseen (ADR-012; rules: src/sim/stealth.gd). One for the player (`player.stealth`): crouching, how well each person near
-## makes you out, who is suspicious and where they look, and what you can do from behind: lift a purse, put somebody to
-## sleep, carry them off, open a chest that isn't yours, take from a counter. Looks at people five times a second, in turns, and
+## makes you out, who is suspicious and where they look, and what you can do from behind: lift a purse, tie and gag
+## somebody (a blade kills: law 11, nobody is "knocked out"), carry them off, open a chest that isn't yours, take from a counter. Looks at people five times a second, in turns, and
 ## casts a ray only for those who face you and are near enough to make anything out.
 
 const Stealth := preload("res://src/sim/stealth.gd")
@@ -18,7 +18,7 @@ var carrying: Node3D = null
 var minds := {}  ## person -> {a: how sure (0..1), sees: 0..1 now, at: where you were last made out, mode: "" | look | search, left: seconds}
 var seen_best := 0.0  ## by whoever makes you out best (the eye on the screen)
 var light := 1.0
-var practice := 0  ## purses and sleepers so far (saved)
+var practice := 0  ## purses lifted and people tied up so far (saved)
 var wrong := ""  ## what you are at that nobody should see: "" | house | fort | hands | body
 var hands_left := 0.0  ## seconds during which what your hands did counts as wrong
 var told_out := -1.0  ## seconds left to leave the house
@@ -148,7 +148,7 @@ func seen_by(n: Node3D) -> float:
 func _people(delta: float) -> void:
 	seen_best = 0.0
 	for k: Variant in minds.keys():
-		if not is_instance_valid(k) or k.knocked_out:  # (whoever is out cold looks for nobody)
+		if not is_instance_valid(k) or k.knocked_out:  # (whoever lies there looks for nobody)
 			minds.erase(k)
 	var caught_by: Node3D = null
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
@@ -368,7 +368,7 @@ func mark() -> Node3D:
 	var best: Node3D = null
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
 		var d := n.global_position.distance_to(me.global_position)
-		if d > HAND + 0.4 or n.knocked_out or not n.is_physics_processing() or n.aboard or n.action in ["attack_player", "warn"] or (best and d > best.global_position.distance_to(me.global_position)):
+		if d > HAND + 0.4 or n.out_of_it() or not n.is_physics_processing() or n.aboard or n.action in ["attack_player", "warn"] or (best and d > best.global_position.distance_to(me.global_position)):
 			continue
 		if tricks.inside == null and (-me._model.global_basis.z).dot(me.global_position.direction_to(n.global_position)) < 0.3 or float(minds.get(n, {}).get("a", 0.0)) > 0.6 or seen_by(n) > 0.0:
 			continue
@@ -381,7 +381,8 @@ func prompt() -> String:
 		return me.tr("Put them down")
 	var n := mark()
 	if n and tricks.inside == null:
-		return me.tr("Lift the purse  (attack: put to sleep)") if not _done(n) else me.tr("Attack: put to sleep")
+		var does := me.tr("kill, quietly") if me.held().get("kind") == "weapon" else me.tr("tie and gag them")
+		return me.tr("Lift the purse  (attack: %s)") % does if not _done(n) else me.tr("Attack: %s") % does
 	if crouched and tricks.inside == null and counter():
 		return me.tr("Take something from the counter")
 	var thing: Array = tricks.at_hand()
@@ -454,7 +455,8 @@ func takedown() -> bool:
 	return false
 
 
-## They go down without having seen who it was: an arm round the neck, or a blade if you hold one (then they don't get up).
+## Without having seen who it was: a hand over the mouth, their own belt round the wrists, a rag to bite on. Awake, unhurt, and quiet
+## till somebody finds them. A blade in your hand kills. From above without a blade it is your weight that hits them first.
 func down(n: Node3D, from_above: bool) -> void:
 	hands_left = 1.6
 	wrong = "hands"
@@ -467,21 +469,29 @@ func down(n: Node3D, from_above: bool) -> void:
 		heard(n.global_position, 14.0, true)
 		return
 	practice += 1
-	n._last_attacker = "someone"  # (they never saw who)
-	n.health.current = 0
-	n._knock_out()
-	n.memory.entries = n.memory.entries.filter(func(e: Dictionary) -> bool: return e.event != "hit_me" or e.about != "player")
-	n.set_meta("asleep", true)
 	me.gain_xp("sneak", 2.0)
 	heard(n.global_position, 5.0 if from_above else 3.2, true)
 	if blade:
 		n.kill("player")
+	else:
+		if from_above:
+			n.health.take_damage(int(n.health.maximum * 0.25))
+		if n.health.current <= 0:
+			n.kill("player")
+		else:
+			n.Mortal.bind(n)  # (they never saw who)
+			if me._rig:
+				me._rig.then("grab" if me._rig.body.Has("grab") else "Block_Hit", "", 0.6)
 	if tricks.inside:
 		_stow(n, tricks.inside.global_position)
 
 
 func pick_up(n: Node3D) -> void:
 	carrying = n
+	me.get_node("/root/Errands").bodies.lift(n)
+	if not n.dead:
+		n.set_meta("in_your_hands", true)
+	n._model.basis = Basis.IDENTITY
 	crouched = false
 	n.velocity = Vector3.ZERO
 	if n._rig:  # (limp at once, not still falling on your shoulder)
@@ -497,10 +507,12 @@ func put_down() -> void:
 		elif tricks.covers_body(carrying.global_position):
 			carrying.set_meta("stowed", true)
 			me.get_node("/root/SaveGame").say(me.tr("Nobody will find them here in a hurry."))
+		if not carrying.has_meta("stowed"):
+			me.get_node("/root/Errands").bodies.let_fall(carrying)
 	carrying = null
 
 
-## Out of sight under the hay, until they come to.
+## Out of sight under the hay.
 func _stow(n: Node3D, at: Vector3) -> void:
 	n.global_position = at + Vector3.UP * 0.1
 	n.set_meta("stowed", true)
@@ -519,7 +531,7 @@ func body_found(by: Node3D, body: Node3D) -> void:
 func _carry_body() -> void:
 	if carrying == null:
 		return
-	if not is_instance_valid(carrying) or not carrying.knocked_out or me.swimming or me._boat != null:
+	if not is_instance_valid(carrying) or not carrying.knocked_out or carrying.gone or me.swimming or me._boat != null:
 		put_down()
 		return
 	carrying.global_position = me.global_position + Vector3.UP * 1.05 - me._model.global_basis.z * 0.12

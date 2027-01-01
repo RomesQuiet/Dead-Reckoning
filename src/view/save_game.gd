@@ -107,6 +107,7 @@ func new_game() -> void:
 	World.world_seed = randi_range(1, 999999999)  # every new game is a new world (tests use data/world.json's seed)
 	Quests.state.clear()
 	Reflection.queue.clear()
+	get_node("/root/Errands").bodies.clear()
 
 
 ## Before the game scene is made (title screen): the save's own world, clock and settings, so that world_gen builds
@@ -191,14 +192,32 @@ func choose_after_death() -> void:
 ## You picked a save (or "start again"): the death screen goes and the game goes on.
 func after_death(path: String, again: bool) -> void:
 	_close_death()
-	var player := get_tree().get_first_node_in_group("player")
-	if again:
-		if player:
-			player._respawn()
-		say(tr("You died. No save yet: back to the start."))
+	if again:  # (law 11: the dead don't come back. Somebody else begins, in a world of their own)
+		_begin_anew()
 		return
 	var result := load_game(path)
 	say(tr("You died. Back to your save.") if result == tr("Loaded") else result)
+
+
+## A new game, straight from the death screen (as the title screen's "New world" makes it).
+func _begin_anew() -> void:
+	var was := [pending_name, pending_look]
+	var player := get_tree().get_first_node_in_group("player")
+	if player:
+		was = [String(player.get("player_name")), load("res://src/view/people/looks.gd").to_save(player.appearance) if player.get("appearance") is Dictionary and not player.appearance.is_empty() else {}]
+	new_game()
+	pending_name = was[0]
+	pending_look = was[1]
+	get_tree().paused = false
+	Loading.step(tr("A new world"), 0.0)
+	var scene := get_tree().current_scene
+	if scene:
+		get_tree().change_scene_to_file(scene.scene_file_path)
+	else:  # (a test's world, put in by hand: this world again, at its first morning)
+		started_anew.emit()
+
+
+signal started_anew
 
 
 func _close_death() -> void:
@@ -242,6 +261,7 @@ func gather(later: bool) -> Dictionary:
 		data.shipments = gen.shipments.duplicate(true)
 		data.order = gen.order_state(later)
 		data.trade = gen.trade_state()
+		data.bodies = get_node("/root/Errands").bodies.save_state()
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		data.player = player.save_state()
@@ -356,6 +376,7 @@ func load_game(path: String = "") -> String:
 		gen.load_shipments(data.get("shipments"))
 		gen.load_order(data.get("order"))
 		gen.load_trade(data.get("trade"))
+	get_node("/root/Errands").bodies.load_state(data.get("bodies") if same_world else null)
 	Loading.step(tr("Waking the townsfolk"), 0.85)
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
 	_load_prizes(data.get("boats", {}))

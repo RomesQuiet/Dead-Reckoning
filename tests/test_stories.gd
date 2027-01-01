@@ -59,7 +59,7 @@ func play(s: Dictionary) -> bool:
 			var guards: Array = S._guards.get(s.key, [])
 			guarded += 1 if not guards.is_empty() else 0
 			for n: Node3D in guards:
-				n._knock_out()
+				n.give_up(player)
 			to_place(float(sc.x) + 2.0, float(sc.z))
 			if who:
 				who.global_position = player.global_position + Vector3(0, 0, 2)
@@ -119,7 +119,7 @@ func play(s: Dictionary) -> bool:
 		"fight":
 			to_place(who.global_position.x + 3.0, who.global_position.z)
 			S.tick()
-			who._knock_out()
+			who.give_up(player)
 			world.clock.minutes += 2.0
 			S.tick()
 			S.tick()
@@ -138,7 +138,7 @@ func play(s: Dictionary) -> bool:
 			if not S._party.has(s.key):
 				return false
 			for n: Node in gen.get_node("OrderShips/Raids").parties[S._party[s.key]].bodies:
-				n._knock_out()
+				n.give_up(player)
 			S.tick()
 			S.tick()
 			pick(0)
@@ -316,8 +316,8 @@ func run() -> void:
 			to_place(0.0, 0.0)
 			S._move_on()
 		for n: Node in get_nodes_in_group("npc"):
-			if n.knocked_out and not n.dead:
-				n._get_up(n.global_position)
+			if n.out_of_it() and not n.dead:
+				revive(n, n.global_position)
 	print("did: ", used, "  watched places: ", guarded)
 	print("ends: ", ends, "  steps: ", lens)
 	check(guarded > 0 and used.get("free", 0) + used.get("loot", 0) + used.get("burn", 0) >= guarded, "guarded places are guarded (%d)" % guarded)

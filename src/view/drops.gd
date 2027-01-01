@@ -26,19 +26,24 @@ static func drop(p: Node3D, id: String, n: int) -> String:
 	if int(p.bag[id]) <= 0:
 		p.bag.erase(id)
 	var ahead: Vector3 = -p.get_node("Model").global_basis.z * 0.9 + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
-	var at: Vector3 = p.global_position + ahead
-	var ray := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP * 1.2, at + Vector3.UP * 0.6, 1)
-	if not p.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
-		at = p.global_position  # (a wall in the way: at your feet)
+	lay(p, id, n, p.global_position + ahead, p)
+	return ""
+
+
+## `who` (you, or anybody who lets go of what they hold) puts a thing down at `at`: it lies there like what you drop yourself.
+static func lay(p: Node3D, id: String, n: int, at: Vector3, who: Node3D) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(who.global_position + Vector3.UP * 1.2, at + Vector3.UP * 0.6, 1)
+	if not who.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		at = who.global_position  # (a wall in the way: at their feet)
 	var down := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.0, at + Vector3.DOWN * 3.0, 1)
-	var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(down)
+	var hit: Dictionary = who.get_world_3d().direct_space_state.intersect_ray(down)
 	if not hit.is_empty():
 		at = hit.position
 	p.drops_made += 1
 	p.dropped.append({"no": p.drops_made, "id": id, "n": n, "x": at.x, "y": at.y, "z": at.z})
 	tick(p)
-	preload("res://src/view/sfx.gd").play(p, "step_wood", -2.0, 1.2)
-	return ""
+	preload("res://src/view/sfx.gd").play(who, "step_wood", -2.0, 1.2)
+	return true
 
 
 ## Once a second: what lies near you is there to be seen, the rest is only in the books.

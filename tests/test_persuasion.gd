@@ -107,10 +107,10 @@ func run() -> void:
 	var res: Dictionary = Deeds.ask(rook, "rob", tess, 2000.0)
 	check(res.ok and rook.foe == tess and tess.fright == rook and player.coins == 3000, "paid 2000, Rook goes after Tess (she is timid: she runs)")
 	var t := 0
-	while not tess.knocked_out and t < 60 * 40:
+	while not tess.out_of_it() and t < 60 * 40:
 		await wait(30)
 		t += 30
-	check(tess.knocked_out, "he catches her and knocks her out (%.1f s)" % (t / 60.0))
+	check(tess.out_of_it(), "he catches her, and she gives in (%.1f s, dead: %s)" % [t / 60.0, tess.dead])
 	await wait(120)
 	check(not rook.has_meta("deed") and rook.has_meta("loot") and tess.coins < 400.0, "he takes her purse")
 	var before: int = player.coins
@@ -120,7 +120,7 @@ func run() -> void:
 
 	# --- anything at all: words instead of coins, and the new things to ask ---
 	var World_: Node = root.get_node("World")
-	rook._get_up(rook.global_position)
+	revive(rook, rook.global_position)
 	rook.memory.entries.clear()
 	rook.remove_meta("swayed") if rook.has_meta("swayed") else null
 	rook.remove_meta("bargain") if rook.has_meta("bargain") else null
@@ -176,7 +176,7 @@ func run() -> void:
 
 	# --- quiet errands: walk over, do it, come back ---
 	await wait(30)
-	tess._get_up(tess.global_position)
+	revive(tess, tess.global_position)
 	tess.fright = null
 	tess.foe = null
 	rook.foe = null

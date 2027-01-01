@@ -409,7 +409,7 @@ func _sunk(by_player: bool) -> void:
 	if by_player and gen and p:
 		_beaten = true
 		if entry.kind == "pirate":
-			gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
+			gen.crew_beaten(int(entry.id), " (sunk)")
 			get_node("/root/Errands").on_crew_beaten(int(entry.id))
 			p.train(float(entry.power) * 0.5)
 			p.fight_honour(_honour(), _unit_shot)
@@ -421,7 +421,7 @@ func _sunk(by_player: bool) -> void:
 	elif entry.kind == "pirate" and gen and not _unit_shot and not _you_shot:  # the Marines (or a rival) sank her: they swim ashore
 		gen.order.Shipwreck(int(entry.id), get_node("/root/World").clock.minutes)
 	elif entry.kind == "pirate" and gen:  # your escort (or a stray ball) finished them
-		gen.order.CrewBeaten(int(entry.id), get_node("/root/World").clock.minutes, " (sunk)", false)
+		gen.crew_beaten(int(entry.id), " (sunk)")
 		if p and _unit_shot and _you_shot:
 			p.fight_honour(_honour(), true)
 		elif p and _unit_shot:  # your unit did it alone
@@ -463,6 +463,14 @@ func hold_still(on: bool) -> void:
 	_still = on
 
 
+## You gave in to them: they have what they wanted.
+func had_enough() -> void:
+	_had_enough = true
+	_engaged = false
+	_you_shot = false
+	quarrel = {}
+
+
 func _captain_power() -> float:
 	return Order.leader_power(int(entry.get("members", entry.get("crew", 1))), float(entry.power))
 
@@ -502,6 +510,15 @@ func arm_fighter(npc: Node, k: int) -> void:
 	if not who.is_empty():
 		npc.real_name = String(who.name)
 		npc.display_name = String(who.title)
+	# whose dead they would be, in the order's books (law 11: exactly those who fall, mortal.gd)
+	for m: String in ["captain_of", "mate_of", "pirate_of", "soldier_of", "officer_of", "captain"]:
+		npc.remove_meta(m)
+	if entry.kind == "pirate":
+		npc.set_meta("captain_of" if k == 0 else ("mate_of" if k == 1 and not entry.get("mate", {}).is_empty() else "pirate_of"), int(entry.id))
+	else:
+		npc.set_meta("officer_of" if k == 0 else "soldier_of", int(entry.id))
+	if k == 0:
+		npc.set_meta("captain", true)
 	var carries := "captain" if k == 0 else ("pirate" if entry.kind == "pirate" else "soldier")
 	npc.weapon = npc.made_well(Combat.npc_weapon(carries, str(npc.real_name)))
 
@@ -535,7 +552,7 @@ func give_up(p: Node3D) -> String:
 	var out := ""
 	if entry.kind == "pirate":
 		if gen:
-			gen.order.CrewBeaten(int(entry.id), now, " at sea", false)
+			gen.crew_beaten(int(entry.id), " at sea")
 		get_node("/root/Errands").on_crew_beaten(int(entry.id))
 		p.fight_honour(_honour(), _unit_shot)
 		if gen and p.marine_post != "" and gen.order.PlayerCapture(String(entry.tier), p.reputation.get("navy", 0.0), now):

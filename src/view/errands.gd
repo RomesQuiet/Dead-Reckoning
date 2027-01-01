@@ -733,7 +733,7 @@ func _collect(debtor: Node, a: Dictionary) -> void:
 		_say(debtor, "I don't have it! Leave me alone.")
 
 
-## Called by character.gd when you knock someone out: bullies are taught their lesson, debtors pay up.
+## Somebody has given in to you (mortal.gd): bullies are taught their lesson, debtors pay up.
 func on_beaten(npc: Node) -> void:
 	var p := _player()
 	var seen := _seen_doing(npc)
@@ -746,18 +746,23 @@ func on_beaten(npc: Node) -> void:
 		elif a.kind == "bully" or a.get("wish") == "beat":
 			a.state = "done"
 			if a.has("board"):
-				SaveGame.announce(tr("Job done"), tr("%s is down. Claim the reward at the notices of %s.") % [a.target_name, a.board])
+				SaveGame.announce(tr("Job done"), tr("%s has given in. Claim the reward at the notices of %s.") % [a.target_name, a.board])
 		elif a.kind == "debt":
 			var take := mini(int(npc.coins), int(a.amount))
 			npc.coins -= float(take)
 			npc.debts.erase(giver)
 			a.held = take
 			a.state = "collected"
+	_boss_beaten(npc)
+
+
+func _boss_beaten(npc: Node) -> void:
+	var p := _player()
 	if not p.job.is_empty() and p.job.boss == npc:
-		drop_job(tr("You beat up your own boss. The job's off."))
+		drop_job(tr("Your own boss is dead. The job's off.") if npc.dead else tr("You beat up your own boss. The job's off."))
 
 
-## Someone besides `npc` (out cold or not) saw you just now (Deeds.caught's rule: awake, active, a clear sight).
+## Someone besides `npc` (lying there or not) saw you just now (Deeds.caught's rule: awake, active, a clear sight).
 func _seen_doing(npc: Node) -> bool:
 	for n: Node in get_tree().get_nodes_in_group("npc"):
 		if n != npc and not n.knocked_out and n.sees_you():
@@ -765,22 +770,34 @@ func _seen_doing(npc: Node) -> bool:
 	return false
 
 
-## Called by character.kill: a killing wanted is done; one forbidden fails the ask.
+## Somebody is dead, by anybody or anything (mortal.gd): a killing wanted is done; one forbidden fails the ask; a job that only wanted
+## them beaten, and said nothing about it, is done too, if it was you. And what the dead one had asked of you is off.
 func on_killed(npc: Node, by: String) -> void:
 	var p := _player()
 	if p == null:
 		return
 	var seen := by == "player" and _seen_doing(npc)
+	_boss_beaten(npc)
 	for giver: String in p.asks.keys():
 		var a: Dictionary = p.asks[giver]
+		if (giver == npc.id or a.get("giver_id", "") == npc.id) and not a.has("board"):
+			_fail(giver, "gone")  # (nobody left to do it for, and nobody to pay for it)
+			continue
 		if a.get("target") != npc.id or a.state != "open":
 			continue
 		var why := Asks.broken(a, World.clock.minutes, true, seen)
 		if why != "":
 			_fail(giver, why)
-		elif a.get("wish") == "kill" and by == "player":
+		elif by == "player" and (a.kind == "bully" or a.has("wish")):
 			a.state = "done"
-		elif a.get("wish") == "kill":
+			if a.has("board"):
+				SaveGame.announce(tr("Job done"), tr("%s is dead. Claim the reward at the notices of %s.") % [a.target_name, a.board])
+		elif by == "player" and a.kind == "debt" and npc.coins >= 1.0:
+			var take := mini(int(npc.coins), int(a.amount))
+			npc.coins -= float(take)
+			a.held = take
+			a.state = "collected"
+		elif a.has("wish") or a.kind in ["bully", "debt", "parcel", "passage"]:
 			_fail(giver, "gone")
 
 
@@ -799,6 +816,8 @@ func _fail(giver: String, why: String) -> void:
 				QuestWorld._ashore(self, p, who, _gen().island_near(p.global_position))
 		if life and why != "gone" and int(a.get("held", 0)) == 0:
 			life.yours_no_more(giver)
+		elif life and why == "gone" and not life.find(giver).is_empty():
+			life.withdraw(life.find(giver), World.clock.minutes)  # (what was laid aside for it goes back)
 	if a.has("chain"):  # a quest chain's step failed: the chain is over
 		p.chains.erase(a.chain)
 	var npc := _npc_by_id(a.get("giver_id", giver))  # (a trader's contract is keyed "cargo_<id>")
@@ -907,14 +926,14 @@ func _leave_crew(npc: Node, line: String, diary: String) -> void:
 func crew_aboard(p: Node3D) -> void:
 	for id: String in p.crew:
 		var npc := _npc_by_id(id)
-		if npc and not npc.aboard and not npc.knocked_out and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
+		if npc and not npc.aboard and not npc.out_of_it() and npc.following and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
 			_come_aboard(p, npc, 0)
 	crew_changed()
 	var left: Array = crew_mates().filter(func(n: Node) -> bool: return not n.aboard and not Transit.moving(n)).map(func(n: Node) -> String: return n.real_name)
 	if not left.is_empty():
 		SaveGame.say(tr("Not aboard: %s.") % ", ".join(left))
 	for npc: Node in get_tree().get_nodes_in_group("npc"):  # whoever goes with you for a while comes aboard too (2026-12-27)
-		if npc.following and not npc.aboard and not npc.id in p.crew and not npc.knocked_out and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
+		if npc.following and not npc.aboard and not npc.id in p.crew and not npc.out_of_it() and npc.global_position.distance_to(p.global_position) < CREW_BOARD:
 			_come_aboard(p, npc, 1)
 
 
@@ -946,22 +965,24 @@ func crew_changed() -> void:
 	var p := _player()
 	p.navigator_skill = 0.0
 	for n: Node in crew_mates():
-		if not n.knocked_out and (n.aboard or n.following):
+		if not n.out_of_it() and (n.aboard or n.following):
 			p.navigator_skill = maxf(p.navigator_skill, n.navigation)
 	p.hands_at = -1
 
 
-## After a fight on another ship: whoever of yours was struck down there is carried back (2026-12-28: they lay on her deck and were gone with her).
+## After a fight on a deck: whoever of yours had given in gets up and comes back with you, with the wounds they have. The dead are dead
+## (their bodies: naval.gd _dead_on_my_deck).
 func crew_carried(mates: Array) -> void:
 	var names: Array = []
 	for n: Variant in mates:
-		if is_instance_valid(n) and n.knocked_out and not n.dead:
-			n._get_up(n.global_position)
-			n.health.current = maxi(int(n.health.maximum * 0.3), 1)
+		if is_instance_valid(n) and not n.dead and n.out_of_it():
+			if n.bound:
+				Downed.Mortal.loosen(n, _player())
+			Downed.Mortal.stand(n)
 			n.join_crew()
 			names.append(n.real_name)
 	if not names.is_empty():
-		SaveGame.say(tr("Your people carry %s back aboard.") % ", ".join(names))
+		SaveGame.say(tr("Your people help %s back aboard.") % ", ".join(names))
 	crew_changed()
 
 
@@ -1971,44 +1992,24 @@ var _houses_ms := 0
 # ---------------------------------------------------------------- E and the quest log
 
 ## E: the nearest crate, bed, chest or sign within reach. False if nothing is (then E is the boat key).
-## Someone lying out cold at your feet (alive).
+const Downed := preload("res://src/view/downed.gd")  ## the dead, the bound, and those who have given in, at your feet
+
+
+## The nearest of them, unless something else you could use is nearer (a body must not lock a door or a chest away).
 func _downed_near(p: Node3D) -> Node3D:
-	for n: Node3D in get_tree().get_nodes_in_group("npc"):
-		if n.knocked_out and not n.dead and not n.aboard and n.global_position.distance_to(p.global_position) < REACH:
-			return n
-	return null
-
-
-## Killing is always asked, never a stray punch.
-func _downed_menu(npc: Node) -> void:
-	var tricks: RefCounted = _player().stealth.tricks
-	var choices: Array = [
-		{"text": tr("Leave them."), "call": func() -> void: _box().close()},
-		{"text": tr("Kill them."), "call": func() -> void:
-			_box().close()
-			npc.kill()},
-		{"text": tr("Carry them off."), "call": func() -> void:
-			_box().close()
-			_player().stealth.pick_up(npc)}]
-	if items.items.has(npc.weapon):
-		choices.append({"text": tr("Take their weapon (%s).") % tr(items.items[npc.weapon].name).to_lower(), "confirm": tr("Take it"),
-			"item": Deal.box(self, tr(items.items[npc.weapon].name), 0, Trade.specs(items, npc.weapon).map(func(r: Array) -> Array: return [tr(r[0]), tr(r[1])])), "call": func() -> void:
-			_box().close()
-			_player().bag[npc.weapon] = int(_player().bag.get(npc.weapon, 0)) + 1
-			npc.weapon = ""})
-	if npc.role == "soldier" and npc.faction == "navy" and not tricks.uniform:
-		choices.append({"text": tr("Put on their uniform."), "call": func() -> void:
-			_box().close()
-			tricks.take_uniform(npc)})
-	_box().menu(tr("%s is out cold.") % npc.display_name, choices)
+	var n: Node3D = Downed.near(p)
+	var other := _nearest_interactable(p) if n else null
+	if other and other.get_meta("kind") != "grave" and other.global_position.distance_to(p.global_position) + 0.25 < n.global_position.distance_to(p.global_position):
+		return null
+	return n
 
 
 func interact(p: Node3D) -> bool:
 	if p._boat == null and p.stealth.use():  # a purse, a counter, somebody over your shoulder
 		return true
-	var down: Node3D = null if p._boat else _downed_near(p)
+	var down: Node3D = _downed_near(p)
 	if down:
-		_downed_menu(down)
+		Downed.menu(p, down)
 		return true
 	var best := _nearest_interactable(p)
 	if best == null:
@@ -2022,6 +2023,8 @@ func interact(p: Node3D) -> bool:
 			counter(best)
 		"dropped":
 			preload("res://src/view/drops.gd").pick(p, best)
+		"grave":
+			SaveGame.say(bodies.reads(best))
 		"clue", "captive", "stack":
 			stories.look(best)
 		"purse":
@@ -2114,6 +2117,9 @@ func interactables_near(pos: Vector3, radius: float) -> Array:
 ## What the interact key would do right now, for the on-screen prompt ("" = nothing in reach). Mirrors player.gd's E.
 func prompt(p: Node3D) -> String:
 	if p._boat:
+		var lies: Node3D = _downed_near(p)
+		if lies:
+			return Downed.how(lies)
 		var does: String = p.deck_prompt()
 		return "" if does == "Leave the boat" and Naval.ship_alongside(p) != null else does  # a ship alongside has its own lines in the HUD
 	var sly: String = p.stealth.prompt()
@@ -2121,7 +2127,7 @@ func prompt(p: Node3D) -> String:
 		return sly
 	var down := _downed_near(p)
 	if down:
-		return tr("%s is out cold.") % down.display_name
+		return Downed.how(down)
 	var n := _nearest_interactable(p)
 	if n != null:
 		match n.get_meta("kind"):
@@ -2131,6 +2137,8 @@ func prompt(p: Node3D) -> String:
 				return "Look into the store"
 			"dropped":
 				return tr("Pick up: %s") % tr(str(n.get_meta("title")))
+			"grave":
+				return "Read the name"
 			"clue":
 				return "Look closer"
 			"captive":
@@ -2189,7 +2197,7 @@ func log_text() -> String:
 			"debt":
 				what = (tr("Collect %d coins from %s for %s") % [a.amount, a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Take the money to %s") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"bully":
-				what = (tr("Teach %s a lesson, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
+				what = (tr("Make %s give in, for %s") % [a.target_name, a.giver_name] + _where_note(a.get("target_where", ""))) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 			"wanted":
 				what = (tr("Beat the crew of %s (notices of %s)") % [a.target_name, a.board]) if a.state == "open" else tr("Claim the reward at the notices of %s") % a.board
 			"mail":
@@ -2207,7 +2215,7 @@ func log_text() -> String:
 			"delivery":
 				what = tr("Carry %d %s to %s's trader, for %s") % [a.units, tr(goods.get(a.good, {}).get("name", a.good)).to_lower(), a.to, a.giver_name]
 			"grudge":
-				what = (tr("Kill %s, for %s") if a.wish == "kill" else tr("Beat up %s, for %s")) % [a.target_name, a.giver_name] + _where_note(a.get("target_where", "")) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
+				what = (tr("Kill %s, for %s") if a.wish == "kill" else tr("Beat %s till they give in, for %s")) % [a.target_name, a.giver_name] + _where_note(a.get("target_where", "")) if a.state == "open" else tr("Tell %s it's done") % a.giver_name + _where_note(a.get("giver_where", ""))
 		if a.state == "open" and a.has("deadline"):  # Q1: the giver's terms and the time left
 			what += "  [%dh%s%s]" % [maxi(0, ceili((float(a.deadline) - World.clock.minutes) / 60.0)), ", " + tr("nobody dies") if a.get("no_kill", false) else "", ", " + tr("unseen") if a.get("unseen", false) else ""]
 		if int(a.get("pay", 0)) > 0:  # (2026-12-16) what it's worth, like any quest log
@@ -2227,11 +2235,14 @@ func log_text() -> String:
 
 var mates := preload("res://src/view/crew.gd").new()  ## your crew aboard: posts, food, wages, mutiny
 var command := preload("res://src/view/command.gd").new()  ## orders to the crew: the key, the wheel, your own words
+var bodies := preload("res://src/view/bodies.gd").new()  ## the dead and the bound: who finds them, who carries them, their graves
 var hurry := preload("res://src/view/hurry.gd").new()  ## quick pause, and faster time at the helm
 
 
 func _ready() -> void:
 	add_child(mates)
+	bodies.name = "Bodies"
+	add_child(bodies)
 	add_child(hurry)
 	add_child(command)
 	stories.name = "Stories"

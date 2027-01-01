@@ -341,7 +341,7 @@ func _fight() -> void:
 	var b := _foe(5.0)
 	if b.knocked_out or b.dead:
 		b.dead = false
-		b._get_up(b.global_position)
+		b._rise(b.global_position)
 	b.weapon = "broadsword+fine"
 	b.power = 60.0
 	b.health.maximum = 900

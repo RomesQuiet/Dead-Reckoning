@@ -213,6 +213,7 @@ func _carry() -> void:
 		if at.y < SEA - 1.0 or time >= duration:  # the deck is under: they're on their own (they float)
 			riders.erase(r)
 			n.remove_meta("on_ship")
+			n.given_up = false
 			n.set_physics_process(not n.knocked_out)
 			if n.knocked_out:
-				n.global_position.y = SEA
+				get_node("/root/Errands").bodies.let_fall(n)

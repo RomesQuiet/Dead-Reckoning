@@ -668,7 +668,7 @@ namespace Sim
             c.Captain.Age += 1.0 / 365.0;
             if (c.Mate != null)
                 c.Mate.Age += 1.0 / 365.0;
-            if (Dies(r, c.Captain))
+            if (c.Captain.Status == "dead" || Dies(r, c.Captain))  // (killed close up: OrderBridge.CaptainKilled)
             {
                 c.Captain.Status = "dead";
                 if (c.Mate != null && c.Mate.Status == "alive")

@@ -728,9 +728,9 @@
 		{"t": "Easy. Let it burn itself out.", "temper": "calm"},
 		{"t": "Stop, in the name of the law!", "role": "soldier"}
 	],
-	"ev_down": [
-		"They're down!",
-		"Is... is that one breathing?",
+	"ev_gave_in": [
+		"They're giving in!",
+		"On their knees. It's over.",
 		"That's the end of that.",
 		{"t": "HA! That's how it's done!", "temper": "hot"},
 		{"t": "Stay down if you know what's good for you!", "temper": "hot"},
@@ -738,14 +738,14 @@
 		{"t": "They'll come for us next...", "temper": "timid"},
 		{"t": "Someone fetch water! Quickly!", "temper": "kind"},
 		{"t": "Poor soul. Let me through.", "temper": "kind"},
-		{"t": "Do you suppose they need that purse now?", "temper": "greedy"},
+		{"t": "I'd have that purse off them, if it were me.", "temper": "greedy"},
 		{"t": "Sloppy, but it did the job.", "temper": "proud"},
-		{"t": "Sleep well, sweet prince.", "temper": "joker"},
+		{"t": "Mind the knees, those are his good trousers!", "temper": "joker"},
 		{"t": "That one'll hurt till Sunday.", "temper": "joker"},
 		{"t": "Which blow was it? I missed it!", "temper": "curious"},
-		{"t": "One less. The sun still rises.", "temper": "grim"},
-		{"t": "May they wake wiser.", "temper": "pious"},
-		{"t": "Breathing. They'll live.", "temper": "calm"}
+		{"t": "Alive. For today.", "temper": "grim"},
+		{"t": "Mercy now, for heaven's sake. Mercy.", "temper": "pious"},
+		{"t": "Let them be. They've had enough.", "temper": "calm"}
 	],
 	"ev_kill": [
 		"Murder! That's murder!",
@@ -1010,7 +1010,7 @@
 	"talk_fight": [
 		"Heard there was a fight today. You wouldn't know about that.",
 		"Somebody took a beating not far from here. {who}, they say.",
-		{"t": "I heard you knocked {who} flat. Wish I'd seen it.", "temper": "hot"},
+		{"t": "I heard you had {who} on their knees. Wish I'd seen it.", "temper": "hot"},
 		{"t": "They say you hurt {who}. You won't... hurt me?", "temper": "timid"},
 		{"t": "{who} is still sore, you know. You might visit.", "temper": "kind"},
 		{"t": "Word is you handled {who}. I could use hands like yours.", "temper": "greedy"},

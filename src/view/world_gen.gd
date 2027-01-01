@@ -89,6 +89,8 @@ const Notices := preload("res://src/sim/notices.gd")
 const Books := preload("res://src/sim/books.gd")
 const Times := preload("res://src/sim/times.gd")
 var shops := {}  ## {trader id: what they have on them, on their bench and in their store} (src/sim/shop.gd; saved)
+var heirs := {}  ## {dead trader id: who has their store now} (src/view/heirs.gd; saved)
+var empty_posts: Array = []  ## stores whose keeper is dead: somebody takes them over in a while
 var notices := {}  ## {island name: [notices on its boards]} (src/sim/notices.gd; saved)
 var _wounds := {}  ## {house name: what the guns have done to it so far}
 var mail: Array = []  ## war news still at sea: {arrive, island (index), text}
@@ -1063,6 +1065,8 @@ func _notable_arrives(row: int, npc: Node, goal: String) -> void:
 
 func _despawn(row: int) -> void:
 	var n: Node = _bg[row]
+	if n.dead:  # (off a ship, out of the sea: whatever way a dead one leaves the world, once: law 1)
+		count_dead(n)
 	if n.get_meta("goal", "") in ["revenge", "collect"] and n.has_meta("beaten"):  # beaten again: they give it up
 		n.memory.remember("lost_to_newcomer_again", "player", -5.0)
 		population.SetGoal(row, "")
@@ -1081,13 +1085,61 @@ func _despawn(row: int) -> void:
 func buried(npc: Node) -> void:
 	var r := region_of(npc)
 	if not r.is_empty():
-		r.news.append({"minutes": World.clock.minutes, "kind": "death", "text": "%s was found dead." % npc.real_name})
-		Books.people(r, int(r.population) - 1)
-		Books.give(r, maxf(npc.coins, 0.0))  # (what they had on them stays on the island)
-		npc.coins = 0.0
+		r.news.append({"minutes": World.clock.minutes, "kind": "death", "text": ("%s was lost to the sea." if npc.has_meta("sea") else "%s was found dead.") % npc.real_name})
+	count_dead(npc)
+	Heirs.vacant(self, npc)
 	var row: int = npc.get_meta("row", -1)
 	if _bg.get(row) == npc:
 		_despawn(row)
+	elif stands_in(npc):
+		npc.queue_free()  # (People with a name of their own keep their node, unseen)
+
+
+## A body that stands for a crew or a unit: a landing party, a squad, a hired hand. Nobody's neighbour, and never saved as a person.
+func stands_in(npc: Node) -> bool:
+	return not npc in _people and (npc.has_meta("purse_of") or npc.has_meta("deckhand") or npc.has_meta("crew_counted") or str(npc.name).begins_with("Marine_") or str(npc.name).begins_with("Shore_") or str(npc.name).begins_with("Deckhand"))
+
+
+const Heirs := preload("res://src/view/heirs.gd")
+
+
+## One dead, once: out of the island's head count (a crew's or a unit's man is out of the order's books already), and what they had on
+## them stays where they are buried, or lies on the sea floor. (Before their row is closed: else the crowd got the coins as well.)
+func count_dead(npc: Node) -> void:
+	if npc.has_meta("counted"):
+		return
+	npc.set_meta("counted", true)
+	var home := _regions_by_name().get(npc.island if npc.island != "" else npc.home_island, {}) as Dictionary
+	var here := _regions_by_name().get(island_near(npc.global_position), {}) as Dictionary
+	npc.remove_meta("purse_of")
+	if npc.coins > 0.0:
+		if npc.has_meta("sea") or here.is_empty():
+			if order:
+				order.Sink(npc.coins)
+		else:
+			Books.give(here, npc.coins)
+	npc.coins = 0.0
+	if not npc.has_meta("crew_counted") and not home.is_empty() and (npc in _people or int(npc.get_meta("row", -1)) >= 0):
+		Books.people(home, int(home.population) - 1)
+
+
+## You beat a pirate crew: it is broken. Its dead fell one by one; whoever lives is put ashore, on the island they were off.
+func crew_beaten(id: int, where: String, captured := false) -> void:
+	var left: Dictionary = order.CrewBeaten(id, World.clock.minutes, where, captured)
+	var i := int(left.island)
+	if i < 0 or i >= world.islands.size() or int(left.people) <= 0:
+		return
+	var r: Dictionary = ledger.get(world.islands[i].get("id", "gen_%d" % i), {})
+	if not r.is_empty():
+		Books.people(r, int(r.population) + int(left.people))
+
+
+## Their family hears that they are in the ground (who did it, only those know who saw it).
+func kin_mourn(npc: Node) -> void:
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if n.id in npc.family and not n.dead and not n.memory.has_about("lost_my_family", npc.id):
+			n.memory.remember("lost_my_family", npc.id, 12.0)
+			Living.write(n, World.clock.minutes, "buried %s" % npc.real_name)
 
 
 ## Open ground near `xz` for a body: not on a roof or in a wall, not on top of someone. INF if none (or no ground yet).
@@ -1490,7 +1542,20 @@ func struck(body: Node, damage: float, by_player: bool) -> void:
 	var rid: String = world.islands[i].get("id", "gen_%d" % i)
 	var dead := 0
 	if not nm.begins_with("Marine") and ledger.has(rid):
+		var real := 0  # (whoever really was in it: they lie under the beams, and are counted when they are buried)
+		for n: Node3D in get_tree().get_nodes_in_group("npc"):
+			if n.dead or n.aboard or n.global_position.distance_squared_to(body.global_position) > 400.0 or Errands.house_at(n.global_position) != body:
+				continue
+			if randf() < 0.6:
+				n.kill("player" if by_player else "cannon")
+				real += 1
+			else:
+				n.take_hit(int(n.health.maximum * 0.5), body.global_position, 2.0, "player" if by_player else "cannon", true)
+				real += int(n.dead)
 		dead = order.HouseRuined(i, ledger[rid])
+		if real > 0:
+			Books.people(ledger[rid], int(ledger[rid].population) + mini(real, dead))
+			dead = maxi(dead, real)
 		ledger[rid].news.append({"minutes": World.clock.minutes, "kind": "battle", "text": "Cannon brought down a house on %s; %d were killed in it." % [world.islands[i].name, dead] if dead > 0 else "Cannon brought down a house on %s." % world.islands[i].name})
 	var at: Vector3 = body.global_position
 	for k in 5:
@@ -1929,7 +1994,7 @@ func _news_delays(here: String) -> Dictionary:
 ## What traders have and what hangs on the boards (ADR-020).
 func trade_state() -> Dictionary:
 	var lent: Array = _lent().map(func(n: Node) -> Array: return [n.get_meta("purse_of"), n.coins])  # (those bodies are made anew: their coins go home)
-	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent}
+	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent, "heirs": Heirs.save_state(self)}
 
 
 func load_trade(data: Variant) -> void:
@@ -1938,6 +2003,7 @@ func load_trade(data: Variant) -> void:
 		return  # (an older save: the counters as the world began)
 	shops.merge(TradePosts.Shop.clean(data.get("shops"), Errands.items), true)
 	notices = Notices.clean(data.get("notices"))
+	Heirs.load_state(self, data.get("heirs"))
 	for l: Variant in data.get("lent", []) if data.get("lent") is Array else []:
 		if l is Array and l.size() == 2 and (l[1] is float or l[1] is int):
 			_give_to(l[0], minf(float(l[1]), 100000.0))

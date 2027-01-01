@@ -248,7 +248,7 @@ func _bully(_island: String, _region: Dictionary, folk: Array) -> Dictionary:
 	if rough.is_empty():
 		return {}
 	var who: Node3D = rough[_rng.randi() % rough.size()]
-	return {"kind": "bully", "target": who.id, "target_name": who.real_name, "pay": 300, "hours": 48.0, "no_kill": true, "text": "Trouble-maker %s. Bring them down, alive." % who.real_name, "target_where": _E()._where_lives(who, who)}
+	return {"kind": "bully", "target": who.id, "target_name": who.real_name, "pay": 300, "hours": 48.0, "no_kill": true, "text": "Trouble-maker %s. Make them give in, alive." % who.real_name, "target_where": _E()._where_lives(who, who)}
 
 
 func _supply(island: String, region: Dictionary, _folk: Array) -> Dictionary:
@@ -321,7 +321,7 @@ func _moot(n: Dictionary) -> bool:
 	match n.kind:
 		"bully", "parcel", "lost", "passage":
 			var who := person(str(n.target))
-			return who == null or who.dead or n.kind == "bully" and who.knocked_out or n.kind == "passage" and who.island != n.board
+			return who == null or who.dead or n.kind == "bully" and who.out_of_it() or n.kind == "passage" and who.island != n.board
 		"supply":
 			var r: Dictionary = _E()._region_named(n.board)
 			var g: Dictionary = _E().goods[n.good]
@@ -477,7 +477,12 @@ func finish(n: Dictionary, now: float) -> void:
 				return
 		"bully":
 			var foe := person(str(n.target))
-			if foe and who and not foe.dead:
+			if foe == null or foe.dead:  # (alive, it said: nobody is paid for a corpse)
+				if who and n.get("fought", false):
+					Living.write(who, now, "went too far with %s, and got nothing for it" % n.target_name)
+				withdraw(n, now)
+				return
+			if foe and who:
 				if not n.get("fought", false) and float(who.power) * (0.6 + 0.8 * _rng.randf()) < float(foe.power):  # they came off worst: it hangs there again
 					who.memory.remember("beat_me_up", foe.id, -20.0)
 					Living.write(who, now, "went after %s and got a beating" % foe.real_name)
@@ -611,7 +616,12 @@ func _act(n: Dictionary) -> void:
 				finish(n, now)
 		"bully":
 			var foe := person(str(n.target))
-			if foe and foe.knocked_out:
+			if who.given_up:  # they came off worst
+				n.fought = true
+				n.merge({"state": "open", "taker": "", "taker_name": "", "posted": now}, true)
+				_busy.erase(id)
+				_free(who)
+			elif foe and foe.out_of_it():
 				n.fought = true
 				finish(n, now)
 			elif foe and _gap(foe.global_position, who.global_position) < 5.0:

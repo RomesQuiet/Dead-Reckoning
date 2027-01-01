@@ -140,7 +140,7 @@ func _to_report(t: Dictionary, now: float) -> void:
 	var best: Node3D = _going[key][1] if _going.has(key) and is_instance_valid(_going[key][1]) and not _going[key][1].knocked_out else null
 	if best == null:
 		for n: Node3D in land.get_tree().get_nodes_in_group("npc"):
-			if n.role == "soldier" and n.is_physics_processing() and not n.knocked_out and not n.has_meta("on_you") and n.global_position.distance_to(owner.global_position) < 170.0 and (best == null or n.global_position.distance_to(owner.global_position) < best.global_position.distance_to(owner.global_position)):
+			if n.role == "soldier" and n.is_physics_processing() and not n.out_of_it() and not n.has_meta("on_you") and n.global_position.distance_to(owner.global_position) < 170.0 and (best == null or n.global_position.distance_to(owner.global_position) < best.global_position.distance_to(owner.global_position)):
 				best = n
 	if best == null:
 		return

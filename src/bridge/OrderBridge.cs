@@ -529,6 +529,37 @@ public partial class OrderBridge : RefCounted
             c.Members--;
     }
 
+    /// <summary>One of them in the Marines' hands: out of the crew, alive. true = there was one (the caller puts them on that island).</summary>
+    public bool PirateTaken(int id)
+    {
+        _drawLast = _drawHalf = null;
+        var c = _o.CrewById(id);
+        if (c == null || c.Members <= 0)
+            return false;
+        c.Members--;
+        return true;
+    }
+
+    /// <summary>Their captain is dead (law 11: by anybody's hand): one fewer aboard; the mate takes the helm with the next day, or the crew scatters.</summary>
+    public void CaptainKilled(int id, double minutes)
+    {
+        _drawLast = _drawHalf = null;
+        var c = _o.CrewById(id);
+        if (c == null || c.Captain.Status == "dead")
+            return;
+        c.Captain.Status = "dead";
+        c.Members = System.Math.Max(c.Members - 1, 0);
+        _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"{c.Captain.Title} of {c.Name} is dead." });
+    }
+
+    public void MateKilled(int id)
+    {
+        PirateKilled(id);
+        var c = _o.CrewById(id);
+        if (c != null)
+            c.Mate = null;
+    }
+
     public int CrewMembers(int id) => _o.CrewById(id)?.Members ?? 0;
 
     public void SoldierKilled(int id)
@@ -658,26 +689,38 @@ public partial class OrderBridge : RefCounted
         { "hq", _o.Hq },
     };
 
-    /// <summary>The player beat a crew (its captain down, its fighters beaten): it's broken, and the world hears of it.</summary>
-    public void CrewBeaten(int id, double minutes, string where, bool captured)
+    /// <summary>The player beat a crew: it's broken, and the world hears of it. The dead were counted one by one as they fell; those who
+    /// live are put ashore: returns {island, people} for the caller to put into that island's books (world_gen.crew_beaten).</summary>
+    public Dictionary CrewBeaten(int id, double minutes, string where, bool captured)
     {
         _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var c = _o.CrewById(id);
         if (c == null || c.Gone)
-            return;
+            return new Dictionary { { "island", -1 }, { "people", 0 } };
         c.Gone = c.Settled = true;  // (their ship is your prize or on the bottom, their purse was yours to take)
-        c.Captain.Status = captured ? "captured" : "beaten";
+        if (c.Captain.Status == "alive")
+            c.Captain.Status = captured ? "captured" : "beaten";
+        int alive = System.Math.Max(c.Members, 0);
+        c.Members = 0;
+        if (c.Coins > 0) { _o.Sunk = System.Math.Max(_o.Sunk, 0.0) + c.Coins; c.Coins = 0; }  // (what you didn't take went down with her)
+        foreach (var (good, units) in c.Hold)
+            if (_o.Regions != null) _o.Drown(-1, good, units);
+        c.Hold.Clear();
+        foreach (var h in _o.Havens)
+            h.Stocks.RemoveAll(b => b.For == "crew:" + c.Id);
         _o.News.Add(new Sim.OrderNews { Island = c.Location, Minutes = minutes, Kind = "battle", Text = $"The newcomer beat {c.Captain.Title} of {c.Name}{where}." });
+        return new Dictionary { { "island", c.Location }, { "people", alive } };
     }
 
-    /// <summary>The player beat a Marine unit's crew: its officer loses honour, the unit limps home with fewer soldiers.</summary>
+    /// <summary>The player beat a Marine unit's crew: its officer loses honour. Its dead were counted as they fell; the rest limp home.</summary>
     public void UnitBeaten(int id, double minutes)
     {
         _drawLast = _drawHalf = null;  // (the world order changed: Drawable's cache is stale)
         var u = _o.UnitById(id);
         if (u == null)
             return;
-        u.Crew = System.Math.Max(1, u.Crew / 2);
+        if (u.Officer.Status != "alive")
+            return;
         u.Officer.Honour *= 0.8;
         u.Officer.Write(minutes, "was beaten by the newcomer");
     }

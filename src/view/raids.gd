@@ -1,7 +1,7 @@
 extends Node
 ## Pirates ashore (developer, 2026-12-10): a crew lying at an island puts a party on land that digs for treasure,
 ## robs, or raids the town, and it and the Marines fight each other. Only near you; which crew is where is the
-## world order's. ponytail: pirates killed here don't shrink their crew's head count; add an Order call when it matters.
+## world order's. Whoever dies here is one fewer in their crew's books (mortal.gd).
 
 const Order := preload("res://src/sim/order.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
@@ -10,7 +10,7 @@ const NEAR := 260.0  ## a party is landed when its spot is this close to you
 const NOT_ON_TOP := 60.0  ## and never appears closer than this: you see them coming
 const SIGHT := 30.0  ## how far a pirate or a soldier looks for a fight
 const PREY := 22.0  ## how far a raider looks for someone to rob
-const SPARED := ["mentor", "trader", "navigator", "soldier", "pirate"]  ## never finished off by a raid
+const LESS := ["mentor", "trader", "navigator"]  ## a raider goes for these only when there is nobody else about
 const BOUNTY_SHOUT := ["Your purse. Now.", "Hand it over!", "Nobody has to die. Probably."]
 
 var parties: Dictionary = {}  ## key -> {task, spot, bodies: Array, chest: Node3D or null, nature, robs}
@@ -244,6 +244,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 	return parties[key]
 
 
+const Traits := preload("res://src/sim/traits.gd")
 const Transit := preload("res://src/view/transit.gd")
 const Assets := preload("res://src/view/assets.gd")
 const ROW := 2.4  ## m/s: under her little sail
@@ -406,7 +407,7 @@ func take(chest: Node3D) -> void:
 
 
 static func _up(list: Array) -> Array:
-	return list.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out)
+	return list.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.out_of_it())
 
 
 static func _nearest(from: Node3D, list: Array, reach: float) -> Node3D:
@@ -427,13 +428,15 @@ func fight(player: Node3D) -> void:
 	for key: String in parties:
 		_busy_ashore(parties[key])
 		for n: Variant in parties[key].bodies:
-			if is_instance_valid(n) and not n.knocked_out:
+			if not is_instance_valid(n):
+				continue
+			if not n.out_of_it():
 				pirates.append(n)
-				task[n] = parties[key]
+			task[n] = parties[key]
 	var marines: Array = []
 	var people: Array = []
 	for n: Node3D in get_tree().get_nodes_in_group("npc"):
-		if n.knocked_out or n in pirates or not n.is_physics_processing():
+		if n.out_of_it() or task.has(n) or not n.is_physics_processing():
 			continue
 		if n.role == "soldier" and n.faction == "navy":
 			marines.append(n)
@@ -446,11 +449,16 @@ func fight(player: Node3D) -> void:
 			p.hunts = player.get("_boat") == null and not party.get("paid", false)
 			continue
 		var was: Variant = p.foe
-		if is_instance_valid(was) and was.knocked_out and not was.dead:
+		if is_instance_valid(was) and was.out_of_it() and (was.dead or p.global_position.distance_to(was.global_position) < 6.0):
 			_beaten(p, was, party)
+			if was.given_up and p._no_quarter(was):
+				continue  # (this one goes on)
+
 		var foe := _nearest(p, marines, SIGHT if party.task in ["raid", "dig"] else 13.0)  # (with other things in mind they see them late)
 		if foe == null and party.task == "raid":
-			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed")), PREY)
+			foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed") and not v.role in LESS), PREY)
+			if foe == null:
+				foe = _nearest(p, people.filter(func(v: Node3D) -> bool: return not v.has_meta("robbed")), PREY)
 		p.foe = foe
 		# (raiders with a taste for purses come up to you; diggers only if you walk in on them)
 		p.hunts = not party.get("paid", false) and (party.task == "dig" or party.nature in ["cruel", "conqueror", "greedy"]) and player.get("_boat") == null and p.global_position.distance_to(player.global_position) < 10.0
@@ -459,6 +467,11 @@ func fight(player: Node3D) -> void:
 	for m: Node3D in marines:
 		m.foe = _nearest(m, pirates.filter(func(p: Node3D) -> bool: return task[p].task in ["raid", "dig", "hunt"] or p.global_position.distance_to(m.global_position) < 13.0), SIGHT)
 	for v: Node3D in people:
+		# four men with steel in their hands: most give up their purse before a blow falls
+		var on: Array = pirates.filter(func(p: Node3D) -> bool: return is_same(p.foe, v) and p.global_position.distance_to(v.global_position) < 3.2)
+		if not on.is_empty() and Traits.of(v.traits, "bravery") <= 0.75 and not v.has_meta("robbed") and v.fright == null:
+			v.Mortal.give_up(v, on[0])
+			continue
 		var threat := _nearest(v, pirates.filter(func(p: Node3D) -> bool: return p.foe != null), 16.0)
 		var brave: bool = float(v._stats.traits.get("bravery", 0.5)) > 0.75
 		v.foe = threat if brave else null
@@ -485,6 +498,6 @@ func _beaten(pirate: Node3D, victim: Node3D, party: Dictionary) -> void:
 			Wrongs.note(_gen(), victim.island, w)
 			Wrongs.carry(victim, w)
 		pirate.say_line(BOUNTY_SHOUT[posmod(hash(str(victim.name)), BOUNTY_SHOUT.size())], 3.0)
-	var spared: bool = str(victim.name).begins_with("Start") or victim.role in SPARED and victim.role != "soldier"
-	if party.nature == "cruel" and not spared and posmod(hash([str(victim.name), "end"]), 100) < 50:
-		victim.kill("pirates")
+	if party.nature == "cruel" and victim.given_up and not victim.has_meta("no_quarter") and not pirate.Mortal.Mercy.spares(pirate.traits, "cruel", str(pirate.name) + str(victim.name)):
+		victim.set_meta("no_quarter", true)
+		pirate.Mortal._say(pirate, "no_quarter")  # (then he strikes on, blow by blow: character._no_quarter)

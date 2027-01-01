@@ -241,7 +241,7 @@ static func _wanted_tick(p: Node3D) -> void:
 		if a.kind != "bully" or not a.has("board") or a.state != "open" or a.get("met", false):
 			continue
 		for n: Node3D in p.get_tree().get_nodes_in_group("npc"):
-			if n.id != a.target or n.knocked_out or not n.is_physics_processing() or n.global_position.distance_to(p.global_position) > 11.0 or not n.sees(p.global_position):
+			if n.id != a.target or n.out_of_it() or not n.is_physics_processing() or n.global_position.distance_to(p.global_position) > 11.0 or not n.sees(p.global_position):
 				continue
 			a.met = true
 			var runs: bool = n.temper == "timid" or (n.temper == "kind" and float(n.traits.get("bravery", 0.5)) < 0.5)

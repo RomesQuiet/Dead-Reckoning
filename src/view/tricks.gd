@@ -301,7 +301,7 @@ func below() -> Node3D:
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
 		var to: Vector3 = n.global_position - me.global_position
 		var flat := Vector2(to.x, to.z).length()
-		if to.y > -1.7 or to.y < -11.0 or flat > near or n.knocked_out or not n.is_physics_processing() or n.aboard or n.id in me.crew or float(s.minds.get(n, {}).get("a", 0.0)) > 0.95:
+		if to.y > -1.7 or to.y < -11.0 or flat > near or n.out_of_it() or not n.is_physics_processing() or n.aboard or n.id in me.crew or float(s.minds.get(n, {}).get("a", 0.0)) > 0.95:
 			continue
 		if not _clear(n) and me.is_on_floor() and flat > 3.0:
 			continue
