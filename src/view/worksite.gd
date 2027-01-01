@@ -1,7 +1,7 @@
 extends RefCounted
 ## A small workplace that stands before somebody while they work: a chopping block, an anvil, a spinning wheel, baskets
-## of the day's crop, nets to mend, a fire. Made when they start and gone when they stop (src/view/pastime.gd), only for
-## people near you. What you see of it stops you (Props.put).
+## of the day's crop, nets to mend, a fire. It stands at its place all day and night, whoever works there (ADR-023: it came and went with
+## the worker); set up when you can't see it, and cleared once you are far away. What you see of it stops you (Props.put).
 
 const Props := preload("res://src/view/props.gd")
 ## kind -> [prop, right of them, ahead of them, height, turn, scale, solid]
@@ -15,6 +15,38 @@ const SITES := {
 }
 
 
+static var _standing: Array = []  ## the sites there are: [node, kind, who works there or null]
+
+
+## The place of this kind that stands by `at` and nobody is at, or a new one if you can't see it being set up. null = not now.
+static func at_work(who: Node3D, kind: String, at: Vector3, yaw: float) -> Node3D:
+	for s: Array in _standing.duplicate():
+		if not is_instance_valid(s[0]) or not s[0].is_inside_tree():
+			_standing.erase(s)
+		elif s[1] == kind and (not is_instance_valid(s[2]) or s[2] == who or s[2].pastime._site != s[0]) and Vector2(s[0].global_position.x - at.x, s[0].global_position.z - at.z).length() < 3.5:
+			s[2] = who
+			for b: Node in s[0].find_children("*", "StaticBody3D", true, false):
+				(b as StaticBody3D).add_collision_exception_with(who)
+			return s[0]
+	var gen := who.get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.has_method("_out_of_sight") and DisplayServer.get_name() != "headless" and gen._crowd_open <= 0 and not gen._out_of_sight(Vector2(at.x, at.z), who.get_viewport().get_camera_3d()):
+		return null
+	var made := build(who, kind, at, yaw)
+	if made:
+		_standing.append([made, kind, who])
+	return made
+
+
+## Those nobody is at and you are far from are cleared away.
+static func tidy(at: Vector3) -> void:
+	for s: Array in _standing.duplicate():
+		if not is_instance_valid(s[0]):
+			_standing.erase(s)
+		elif s[0].global_position.distance_to(at) > 130.0:
+			s[0].queue_free()
+			_standing.erase(s)
+
+
 static func build(who: Node3D, kind: String, at: Vector3, yaw: float) -> Node3D:
 	if not SITES.has(kind) or not Props.has("stump"):
 		return null
@@ -25,7 +57,6 @@ static func build(who: Node3D, kind: String, at: Vector3, yaw: float) -> Node3D:
 	root.position = Vector3(at.x, who.global_position.y, at.z)
 	root.rotation.y = yaw
 	who.get_parent().add_child(root)
-	who.tree_exiting.connect(root.queue_free)  # (somebody who left the scene left their baskets behind, one set on the other)
 	for p: Array in SITES[kind]:
 		var here := Vector3(float(p[1]), 0.0, -float(p[2]))
 		if gen and gen.get("terrain") and gen.terrain and gen.terrain.terrain:

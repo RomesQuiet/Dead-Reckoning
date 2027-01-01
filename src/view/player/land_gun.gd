@@ -56,11 +56,15 @@ func tick() -> bool:
 	var at := aim_point()
 	var shot := lay(at)
 	var behind: Vector3 = post.global_position - post.global_basis.z * 1.7
-	p.global_position = Vector3(behind.x, p.global_position.y, behind.z)
-	p.velocity = Vector3.ZERO
-	p._face(post.global_basis.z, 1.0)
+	var to := Vector3(behind.x - p.global_position.x, 0.0, behind.z - p.global_position.z)  # (round to the breech, on your feet, and with the gun as it swings)
+	p.velocity = to.normalized() * minf(to.length() / maxf(p.get_physics_process_delta_time(), 0.001), 3.4) + Vector3.DOWN
+	p.move_and_slide()
+	if to.length() > 0.5:
+		p._face(to, 0.3)
+	else:
+		p._face(post.global_basis.z, 1.0)
 	if p._rig:
-		p._rig.move(Vector3.ZERO, p._model.global_rotation.y)
+		p._rig.move(p.velocity * Vector3(1, 0, 1) if to.length() > 0.1 else Vector3.ZERO, p._model.global_rotation.y)
 		p._rig.loop("Unarmed_Idle")
 	_arc.show_arc(shot)
 	if Input.is_action_just_pressed("attack"):

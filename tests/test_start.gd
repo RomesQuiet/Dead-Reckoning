@@ -43,12 +43,15 @@ func run() -> void:
 	var signs := get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return n.get_meta("kind") == "boatshop" and n.get_meta("dock") == "StartDock")
 	check(signs.size() == 1 and errands.ready_price("sloop") > int(preload("res://src/sim/order.gd").ship("sloop").price), "the start dock has a boat seller")
 	var was: Array = [player.coins, player.ship_class, boat.global_transform]
+	var old_boat: Node3D = boat
 	player.coins = 100
 	errands.buy_ready(signs[0], "sloop")
 	check(player.coins == 100 and player.ship_class == was[1], "no coin, no ship")
 	player.coins = 1000000
 	errands.buy_ready(signs[0], "sloop")
 	await wait(5)
+	boat = load("res://src/view/fleet.gd").own(self)
+	check(boat != old_boat and old_boat.ship_class == "boat" and old_boat.prize and old_boat.global_position.distance_to(was[2].origin) < 0.5, "your old boat lies where she lay, and is still yours")
 	var dock: Node3D = signs[0].get_parent()
 	var land: Vector3 = dock.get_meta("from")
 	var head: Vector3 = dock.get_meta("to")
@@ -57,9 +60,9 @@ func run() -> void:
 	check(player.ship_class == "sloop" and player.coins == 1000000 - errands.ready_price("sloop") and boat.moored and sloop_gap > 0.0, "the sloop is yours, tied up %.1f m clear of the dock" % sloop_gap)
 	root.get_node("Pause").get_tree().paused = false
 	player.coins = was[0]
-	player.ship_class = was[1]
-	boat.apply_class(was[1], {})
-	boat.global_transform = was[2]
+	load("res://src/view/fleet.gd").make_own(player, old_boat)
+	boat.queue_free()
+	boat = old_boat
 
 	# Different seeds, different start islands.
 	var config := Data.load_json("res://data/worldgen.json")

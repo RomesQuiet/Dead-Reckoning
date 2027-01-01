@@ -158,19 +158,29 @@ static func _passage_tick(errands: Node, p: Node3D) -> void:
 
 
 static func _ashore(errands: Node, p: Node3D, who: Node3D, island: String) -> void:
-	who._set_aboard(false)
+	var stood := who.global_position
+	if who.aboard:  # (else they are ashore already, on their own legs: errands.crew_ashore)
+		who._set_aboard(false)
+		who.global_position = p.global_position + Vector3(1.4, 0.4, 0.6) if stood.distance_to(p.global_position) > 60.0 else stood
 	errands._gen().settle(who, island, errands.get_node("/root/World").clock.minutes)
-	who.global_position = p.global_position + Vector3(1.4, 0.4, 0.6)
-	who.reset_physics_interpolation()
+	who.following = false
+	who._update_routine()
 
 
-## "Get your things, we sail for X": they come aboard (out of sight below, like a navigator does).
+## "Get your things, we sail for X": they walk down to your ship and come aboard (src/view/gangway.gd).
 static func board_passenger(errands: Node, npc: Node, key: String) -> void:
 	errands._box().close()
-	var a: Dictionary = errands._player().asks[key]
-	a.aboard = true
-	npc.join_crew()
-	errands.get_node("/root/SaveGame").announce(errands.tr("%s is aboard") % npc.real_name, errands.tr("Sail to %s.") % a.island)
+	var p: Node3D = errands._player()
+	var saves: Node = errands.get_node("/root/SaveGame")
+	var boat: Node3D = errands.boat_here(npc)
+	if boat == null:
+		npc.say_line(errands.tr("Where is your ship? Bring her to the dock here first."), 5.0)
+		return
+	npc.say_line(errands.tr("I'll be at your ship."), 4.0)
+	errands.gangway.aboard(npc, boat, func() -> void:
+		if p.asks.has(key):
+			p.asks[key].aboard = true
+			saves.announce(errands.tr("%s is aboard") % npc.real_name, errands.tr("Sail to %s.") % p.asks[key].island))
 
 
 ## Goods somebody asked for, out of your hold: [[ask key, ask]] that you could hand over at this board now.

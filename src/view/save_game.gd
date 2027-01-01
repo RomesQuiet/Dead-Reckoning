@@ -259,6 +259,8 @@ func gather(later: bool) -> Dictionary:
 		data.politics = gen.politics_state()
 		data.population = gen.population_state(later)
 		data.shipments = gen.shipments.duplicate(true)
+		if gen.has_node("Wrecks"):
+			data.wrecks = gen.get_node("Wrecks").save_state()
 		data.order = gen.order_state(later)
 		data.trade = gen.trade_state()
 		data.bodies = get_node("/root/Errands").bodies.save_state()
@@ -311,9 +313,20 @@ func save_game(path: String = "") -> String:
 
 ## Ships taken at sea are not in the world until a save puts them back.
 func _load_prizes(boats: Variant) -> void:
-	var first := get_tree().get_first_node_in_group("boat")
-	if first == null or not boats is Dictionary:
+	if not boats is Dictionary:
 		return
+	var Fleet := load("res://src/view/fleet.gd")
+	var world_: Node = Fleet._world(get_tree())
+	var mine: Node3D = Fleet.own(get_tree())
+	if not boats.has("Boat") and mine != null:  # (saved without a ship of your own: she was lost)
+		mine.remove_from_group("boat")
+		mine.name = "Gone"
+		mine.queue_free()
+	elif boats.has("Boat") and mine == null:
+		mine = load("res://src/view/boat/boat.tscn").instantiate()
+		mine.name = "Boat"
+		mine.position.y = -0.3
+		world_.add_child(mine)
 	for old: Node in get_tree().get_nodes_in_group("boat"):
 		if old.prize:
 			for r: Array in old.souls:  # (the save brings its own)
@@ -334,7 +347,7 @@ func _load_prizes(boats: Variant) -> void:
 		boat.prize = true
 		boat.gift = p.get("gift") == true
 		boat.slot = p.slot
-		first.get_parent().add_child(boat)
+		world_.add_child(boat)
 		var kept: Dictionary = p.kept if p.get("kept") is Dictionary else {}
 		if not kept.is_empty():  # (your own ship once)
 			var fit := {}
@@ -374,12 +387,15 @@ func load_game(path: String = "") -> String:
 		gen.load_population(data.get("population"), FileAccess.get_file_as_bytes(pop_file) if FileAccess.file_exists(pop_file) else PackedByteArray())  # before the characters: bodies that must exist are made here
 		Loading.step(tr("Raising pirate crews and the Marines"), 0.7)
 		gen.load_shipments(data.get("shipments"))
+		if gen.has_node("Wrecks"):
+			gen.get_node("Wrecks").load_state(data.get("wrecks"))
 		gen.load_order(data.get("order"))
 		gen.load_trade(data.get("trade"))
 	get_node("/root/Errands").bodies.load_state(data.get("bodies") if same_world else null)
 	Loading.step(tr("Waking the townsfolk"), 0.85)
 	Quests.load_state(data.quests if data.get("quests") is Dictionary else {})
-	_load_prizes(data.get("boats", {}))
+	if data.has("boats"):
+		_load_prizes(data.boats)
 	for boat in get_tree().get_nodes_in_group("boat"):  # boats before the player (he may board one)
 		var saved: Variant = data.get("boats", {}).get(boat.name)
 		if saved is Dictionary:

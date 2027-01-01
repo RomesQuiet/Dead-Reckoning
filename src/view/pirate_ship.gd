@@ -17,6 +17,8 @@ var home_name := ""  ## the hideout island: its crew are people from there
 var hull := HULL
 var _fire_left := 2.0
 var _still := false
+const Helm := preload("res://src/sim/helm.gd")
+var _helm := Helm.new()
 const ShipModel := preload("res://src/view/ship_model.gd")
 const HeadTag := preload("res://src/view/head_tag.gd")
 const Progression := preload("res://src/sim/progression.gd")
@@ -76,9 +78,17 @@ func _physics_process(delta: float) -> void:
 	if boat and not friendly:  # (2026-12-17) a fight: she sails at you like a ship and fires when her side bears
 		bears = get_node("/root/Naval").sail_at(self, boat.global_position, SPEED, FIRE_RANGE, hit_radius(), delta)
 	elif want.length() > 14.0:
+		if has_meta("way"):  # (back from a chase)
+			_helm.resume((get_meta("way") as Vector3).length())
+			remove_meta("way")
 		var dir := _clear_way(want.normalized())
-		global_position += dir * SPEED * delta
-		look_at(global_position + dir, Vector3.UP)
+		var to := global_position + dir * 60.0
+		_helm.speed = maxf(_helm.speed, 0.0)
+		var at := Helm.step(Vector2(global_position.x, global_position.z), Vector2(-global_basis.z.x, -global_basis.z.z).normalized(), _helm.speed,
+			Vector2(to.x, to.z), Vector2(dir.x, dir.z) * SPEED * 0.7, Vector2.ZERO, hit_radius(), delta)
+		_helm.speed = minf(at[2], SPEED)
+		Helm._put(self, at[0], at[1])
+		get_node("/root/Naval").give_way(self, delta)
 	global_position.y = WATER_Y
 	_fire_left -= delta
 	if bears and _fire_left <= 0.0:

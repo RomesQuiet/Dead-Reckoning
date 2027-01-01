@@ -520,7 +520,13 @@ static func _set_sail(npc: Node) -> void:
 		"port": String(best.name), "due": now + 60.0 + 2.0 * far / SEA_SPEED, "cargo": boat.cargo.duplicate(),
 		"cut": 0.2 + 0.3 * (1.0 - Traits.of(npc.traits, "honesty"))})
 	boat.cargo = {}
-	npc.join_crew()  # gone to sea: hidden until they're back
+	# (they walk down to the dock and sail off in one of the island's boats: src/view/ferries.gd)
+	var errands := npc.get_node("/root/Errands")
+	errands.ferries.send_off(npc, _dock_of(npc), gen.island_index(gen.island_near(npc.global_position)))
+
+
+static func _dock_of(npc: Node3D) -> Node3D:
+	return load("res://src/view/ship_gifts.gd").dock_by(npc, npc.global_position, 7.0)
 
 
 ## Anyone back from a voyage pays up (called from Errands' tick).
@@ -530,20 +536,60 @@ static func voyages_tick(player: Node) -> void:
 	var now: float = player.get_node("/root/World").clock.minutes
 	var gen := player.get_tree().get_first_node_in_group("world_gen")
 	for v: Dictionary in player.voyages.duplicate():
+		if v.has("share"):  # sold: they are on their way home, or home with your money
+			_hand_over(player, v)
+			continue
 		if now < float(v.due) or gen == null:
 			continue
-		player.voyages.erase(v)
 		var region: Dictionary = gen.ledger.get(v.region, {})
 		var total := 0.0
 		for g: String in (v.cargo if not region.is_empty() else {}):
 			total += float(v.cargo[g]) * Market.price(region, g) * 0.6
 			Market.take(region, g, -float(v.cargo[g]))
 		var share: int = player.get_node("/root/Errands").Books.take(region, total * (1.0 - float(v.cut)))  # (the island pays what it can)
-		player.coins += share
-		for n: Node in player.get_tree().get_nodes_in_group("npc"):
-			if String(n.name) == v.who and n.aboard:
-				n._set_aboard(false)
-		player.get_node("/root/SaveGame").say(Talk._t("%s is back from %s: your share is %d coins.") % [v.name, v.port, share])
+		v.share = share
+		v.cargo = {}
+		var who := _voyager(player, v)
+		if who == null:  # (nobody by that name in the world any more: the money went down with them)
+			player.voyages.erase(v)
+			gen.Books.give(region, float(share))
+			continue
+		who.coins += float(share)
+		if who.aboard:
+			player.get_node("/root/Errands").ferries.come_home(who, _home_dock(who, gen), gen.island_index(who.home_island))
+		player.get_node("/root/SaveGame").say(Talk._t("%s is back from %s with %d coins for you.") % [v.name, v.port, share])
+
+
+static func _voyager(player: Node, v: Dictionary) -> Node3D:
+	for n: Node3D in player.get_tree().get_nodes_in_group("npc"):
+		if String(n.name) == v.who and not n.dead:
+			return n
+	return null
+
+
+static func _home_dock(who: Node3D, gen: Node) -> Node3D:
+	var i: int = gen.island_index(who.home_island)
+	if i < 0 or not gen.world.islands[i].has("dock"):
+		return null
+	return load("res://src/view/ship_gifts.gd").dock_by(who, Vector3(gen.world.islands[i].dock[0], 0.0, gen.world.islands[i].dock[1]), 7.0)
+
+
+## The money goes from hand to hand: they come to you once you are about, on their own legs.
+static func _hand_over(player: Node, v: Dictionary) -> void:
+	var who := _voyager(player, v)
+	if who == null or who.coins < float(v.share):  # (dead, or robbed of it)
+		player.voyages.erase(v)
+		return
+	if who.aboard or who.has_meta("on_ship") or player._boat != null or who.has_meta("loot") or who.knocked_out:
+		return
+	if load("res://src/view/transit.gd").shown() and who.global_position.distance_to(player.global_position) > 90.0:
+		return
+	player.voyages.erase(v)
+	if not load("res://src/view/transit.gd").shown():
+		who.coins -= float(v.share)
+		player.coins += int(v.share)
+	elif int(v.share) > 0:
+		who.set_meta("loot", int(v.share))  # (character.gd _deed_tick: up to you, and the purse into your hand)
 
 
 # ---------------------------------------------------------------- menus (Say something to them > Ask them to do something)

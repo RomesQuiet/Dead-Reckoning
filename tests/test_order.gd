@@ -164,7 +164,10 @@ func run() -> void:
 		world.clock.minutes += 1440.0
 		gen.order.AdvanceWorld(world.clock.minutes, day, 0.0, false, gen.ledger, gen.shipments, "")
 	errands._take_ship(yard.name)
-	check(player.ship_class == "cutter" and boat2.ship_class == "cutter" and boat2.stats.hull == float(Order.ship("cutter").hull) and boat2.hit_radius() > 4.5,
+	var lay: Vector3 = boat2.global_position
+	check(boat2.prize and boat2.ship_class == "boat", "your old boat stays yours, and stays what she is")
+	boat2 = load("res://src/view/fleet.gd").own(self)
+	check(boat2.global_position != lay and player.ship_class == "cutter" and boat2.ship_class == "cutter" and boat2.stats.hull == float(Order.ship("cutter").hull) and boat2.hit_radius() > 4.5,
 		"days later you sail away in it (hull %d, bigger hull box)" % int(boat2.stats.hull))
 	var speed0: float = boat2.stats.max_speed
 	errands.ship_screen()

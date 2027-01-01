@@ -76,7 +76,27 @@ static func sink(ship: Node3D, ship_length := 0.0) -> Node3D:
 		w.queue_free()
 		return null
 	w._begin()
+	var gen := tree.get_first_node_in_group("world_gen")
+	if gen and gen.has_node("Wrecks"):  # (she will be found there: wrecks.gd)
+		w._floor = gen.get_node("Wrecks").floor_under(ship, ship.global_position.x, ship.global_position.z)
+		w._remember(gen.get_node("Wrecks"), ship)
 	return w
+
+
+## What is left of her when she has gone down: noted once she lies there.
+func _remember(wrecks: Node, ship: Node3D) -> void:
+	var before: int = wrecks.list.size()
+	wrecks.note(ship, global_rotation.y, _list, _trim)
+	if wrecks.list.size() > before or wrecks.list.size() == wrecks.MOST:
+		var w: Dictionary = wrecks.list.back()
+		w.x = global_position.x
+		w.z = global_position.z
+		wrecks.list.erase(w)
+		_note = w
+
+
+var _note := {}
+var _floor := 1000.0
 
 
 func _begin() -> void:
@@ -125,6 +145,7 @@ func _physics_process(delta: float) -> void:
 	var k := progress()
 	var sunk := k * k * (3.0 - 2.0 * k)
 	var pose := Pose.pose(k, length, _list, _trim, _start.origin, _start.basis)
+	pose.origin.y = maxf(pose.origin.y, -maxf(_floor - length * 0.05, 0.4))  # (no further than the sea floor)
 	transform = Transform3D(_start.basis * pose.basis, _start.origin + pose.origin)
 	_carry()
 	# The sea round her: pulled down where she goes, boiling with foam.
@@ -149,6 +170,9 @@ func _physics_process(delta: float) -> void:
 		if _bubbles:
 			_bubbles.emitting = false
 			get_tree().create_timer(2.0).timeout.connect(_bubbles.queue_free)
+		var gen := get_tree().get_first_node_in_group("world_gen")
+		if not _note.is_empty() and gen and gen.has_node("Wrecks"):
+			gen.get_node("Wrecks").list.append(_note)
 		WaterSim.poke(p, clampf(length * 0.2, 2.0, 9.0), 0.0, 1.2)  # the sea closes over her: foam (the hollow is already filled)
 		queue_free()
 

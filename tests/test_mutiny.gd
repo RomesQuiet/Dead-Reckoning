@@ -88,8 +88,6 @@ func run() -> void:
 		await physics_frame
 		came = came or folk.slice(0, 2).any(func(n: Node) -> bool: return n.action == "attack_player")
 		low = minf(low, player.global_position.y)
-		if k % 60 == 59:
-			print("CLOSE ", folk[0].global_position.distance_to(player.global_position), " ", folk[1].global_position.distance_to(player.global_position), " hp ", player.health.current, " route ", folk[0]._route.size(), " v ", folk[0].velocity)
 	for n: Node3D in folk:
 		print(n.name, " ", n.action, " hunts ", n.hunts, " phys ", n.is_physics_processing(), " at ", n.global_position - boat.global_position, " you ", player.global_position - boat.global_position, " out ", n.knocked_out)
 	var close: float = minf(folk[0].global_position.distance_to(player.global_position), folk[1].global_position.distance_to(player.global_position))
@@ -110,7 +108,7 @@ func run() -> void:
 	check(player.crew.size() >= 1 and folk[2].aboard and not paused, "the one who stood by you is aboard (%d in the crew)" % player.crew.size())
 	check(folk.slice(0, 2).all(func(n: Node) -> bool: return n.health.current < n.health.maximum), "and nobody was healed by it")
 
-	# and you lose
+	# and you lose: over the rail, and they sail off with her
 	for n: Node3D in folk:
 		if not n.id in player.crew:
 			player.crew.append(n.id)
@@ -122,10 +120,17 @@ func run() -> void:
 	mates.rise()
 	await wait(5)
 	check(naval.fight.get("mutiny", false), "all three rise")
+	var her: Node3D = boat
+	var stood: Vector3 = her.global_position
+	player.global_position = her.global_position + Vector3(40.0, -0.6, 0.0)
 	player.health.current = 9
 	load("res://src/view/quarrels.gd").yielded(folk[0])  # (you give in: T)
 	await wait(10)
-	check(not root.get_node("SaveGame").dying and naval.fight.is_empty() and player.ship_class == "boat" and player.coins < 1000 and player.crew.is_empty(), "lost: ashore, with the launch, poorer (%d coins)" % player.coins)
-	check(player.global_position.distance_to(boat.global_position) < 40.0 and player.global_position.y > -0.5 and player.health.current > 0, "alive, by the launch at a dock %s" % player.global_position)
-	check(player.health.current <= 10, "and as hurt as you were (%d)" % player.health.current)
-	check(folk.all(func(n: Node) -> bool: return n.island != "" and not n.hunts and not n.aboard), "and they went their way")
+	check(not root.get_node("SaveGame").dying and player.coins < 1000 and player.health.current <= 10, "you gave in: alive, as hurt as you were, poorer (%d coins)" % player.coins)
+	var own: Node3D = load("res://src/view/fleet.gd").own(self)
+	check(naval.fight.is_empty() and player.crew.is_empty() and own != null and own != her and own.ship_class == "boat" and own.global_position.distance_to(stood) < 40.0, "lost: they lower the launch for you, right there")
+	check(player.global_position.distance_to(stood) < 60.0 and player.health.current > 0, "and nobody puts you anywhere: you are in the water beside her")
+	check(is_instance_valid(her) and her.prize and her.ship_class == "sloop" and her.hand in folk and her.souls.size() == 3, "the very ship is theirs, with one of them at her helm")
+	check(folk.all(func(n: Node) -> bool: return n.island != "" and not n.hunts and not n.aboard and n.global_position.distance_to(her.global_position) < 20.0), "and they are all on her")
+	await wait(1200)
+	check(her.global_position.distance_to(stood) > 3.0, "she sails off (%.0f m)" % her.global_position.distance_to(stood))

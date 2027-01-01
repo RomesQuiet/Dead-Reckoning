@@ -8,6 +8,7 @@ const TURN := 0.45  ## radians a second a small ship turns (bigger: slower)
 const LOST := 420.0  ## further than this from her course she is simply put on it (a jump in time)
 const SETTLE := 0.5  ## seconds over which her course's own speed is taken (the clock ticks with the picture, not with this)
 
+const Sight := preload("res://src/view/sight.gd")
 var speed := -1.0  ## metres a second she makes now (-1 = not under way yet)
 var _goal := Vector2.INF
 var _pace := Vector2.ZERO
@@ -48,7 +49,7 @@ static func step(pos: Vector2, fwd: Vector2, now: float, goal: Vector2, pace: Ve
 ## Sails `ship` toward `goal`, her course's place now. True if she was put there at once (first time, or far off it).
 func follow(ship: Node3D, goal: Vector2, rest: Vector2, size: float, delta: float) -> bool:
 	var pos := Vector2(ship.global_position.x, ship.global_position.z)
-	if speed < 0.0 or pos.distance_to(goal) > LOST:
+	if speed < 0.0 or pos.distance_to(goal) > LOST and not (Sight.watched(ship, ship.global_position) or Sight.watched(ship, Vector3(goal.x, 0.0, goal.y))):  # (never before your eyes: then she hurries after it)
 		speed = maxf(speed, 0.0)
 		_goal = goal
 		_pace = Vector2.ZERO

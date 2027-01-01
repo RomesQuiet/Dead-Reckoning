@@ -562,11 +562,12 @@ func give_up(p: Node3D) -> String:
 	if entry.kind == "pirate" and gen:
 		var purse: Dictionary = gen.order.TakePurse(int(entry.id))
 		loot = int(purse.coins)
+		var hold: Node3D = get_node("/root/Naval").hold_of(p)
 		for good: String in purse.hold:
-			var take := mini(int(purse.hold[good]), p._boat.hold_free() if p._boat else 0)
+			var take := mini(int(purse.hold[good]), hold.hold_free() if hold else 0)
 			gen.order.Overboard(0, good, float(purse.hold[good]) - take)
 			if take > 0:
-				p._boat.cargo[good] = int(p._boat.cargo.get(good, 0)) + take
+				hold.cargo[good] = int(hold.cargo.get(good, 0)) + take
 				goods += ", %d %s" % [take, good]
 	elif gen:
 		loot = int(gen.order.Spend(float(loot)))  # (the pay chest is the Marines' own money)

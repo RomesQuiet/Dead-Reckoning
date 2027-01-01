@@ -94,7 +94,14 @@ func fit(cls: String, gun_count: int, wheel_at: Vector3) -> void:
 
 func _room_at(z: float) -> Vector2:
 	var k := clampf((z / _length + 0.5) * STATIONS, 0.0, STATIONS - 0.001)
-	return _rooms[int(k)].lerp(_rooms[int(k) + 1], k - int(k)) if absf(_rooms[int(k)].y - _rooms[int(k) + 1].y) < 0.25 else _rooms[roundi(k)]
+	var a := _rooms[int(k)]
+	var b := _rooms[int(k) + 1]
+	if absf(a.y - b.y) < 0.25:
+		return a.lerp(b, k - int(k))
+	for s: Array in _steps:  # a break in the deck between two stations: exactly where it is (there was a pit at the top of the ladder)
+		if absf(z - float(s[0])) < _length / STATIONS * 1.01:
+			return (a if a.y > b.y else b) if (z - float(s[0])) * float(s[1]) <= 0.0 else (b if a.y > b.y else a)
+	return _rooms[roundi(k)]
 
 
 ## How high the planks lie there: the deck, or a rung of the ladder between two of them.
@@ -116,6 +123,24 @@ func walk(from: Vector3, to: Vector3) -> Vector3:
 		if out.y - now < 0.5:
 			return out
 	return clamp_to_deck(from)
+
+
+## Where to make for next on the way from one place on her deck to another: a break in the deck (the quarterdeck, the forecastle) is
+## climbed by its ladder; everywhere else it is the place itself.
+func toward(from: Vector3, to: Vector3) -> Vector3:
+	for s: Array in _steps:
+		var z0: float = s[0]
+		var out: float = s[1]  # (the way the ladder runs, down into the waist)
+		var along := (from.z - z0) * out
+		if along <= 0.05 or (to.z - z0) * out > 0.05:
+			continue  # (up there already, or both down here: from above you just drop down)
+		var x: float = float(s[2]) * (1.0 if from.x > 0.0 or is_zero_approx(from.x) and to.x > 0.0 else -1.0)
+		if absf(from.x - x) > 0.3 and along < float(s[4]) + 0.9 or along > float(s[4]) + 0.3:
+			var foot := Vector3(x, 0.0, z0 + out * (float(s[4]) + 0.25))
+			if Vector2(from.x - foot.x, from.z - foot.z).length() > 0.3:
+				return foot
+		return Vector3(x, 0.0, z0 - out * 0.35)
+	return to
 
 
 ## Where you may stand: the deck, kept off the rails, and round what stands on it (hatches, capstan, masts, guns, the wheel).

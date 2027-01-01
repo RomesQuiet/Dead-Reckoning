@@ -131,12 +131,15 @@ func _ready() -> void:
 	var ship_life: Node = load("res://src/view/ship_life.gd").new()  # who is on each boat
 	ship_life.name = "ShipLife"
 	add_child(ship_life)
+	var wrecks: Node = load("res://src/view/wrecks.gd").new()  # what has gone down, on the sea floor
+	wrecks.name = "Wrecks"
+	add_child(wrecks)
 	build_seed(World.world_seed)
 
 
 func build_seed(seed: int) -> void:
 	for c in get_children():
-		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife", "Spray"]:
+		if c == _far_sea or c.name in ["StormWall", "Wakes", "ShipLife", "WaterSim", "Lee", "WaterLife", "Spray", "Wrecks"]:
 			continue
 		remove_child(c)  # out of the tree (and its groups) at once, so a load right after sees only the new world
 		c.queue_free()
@@ -826,7 +829,6 @@ func _place_at_start() -> void:
 	if player and boat and dock:
 		boat.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.85)  # the dock's outer end: halfway out the sea floor still shelves up to the beach (the hull sat in the sand)
 		player.moor_at_dock(boat, dock)
-		boat.set("_start_transform", boat.global_transform)  # a wreck is towed back here
 
 
 var people_builds := 0  ## times the people were made (tests: Continue makes them once)
@@ -1181,10 +1183,18 @@ func _free_spot(xz: Vector2) -> Vector3:
 
 
 ## The merchant ships you can see: one node per shipment at sea within sight (robbed ones are gone).
+## The merchant ships you can see: one node per shipment at sea within sight (robbed ones are gone). A ship that has arrived ties up in the
+## harbour and lies there for some hours; the island's next cargo goes aboard whoever lies there, and she sails out with it. None appears or
+## vanishes where you could see it (ADR-023).
 func _sync_ships(p: Vector3) -> void:
 	var drawn := {}
+	var lying: Array = []
 	for n: Node in get_tree().get_nodes_in_group("merchant_ship"):
+		if n.is_queued_for_deletion():
+			continue
 		drawn[n.ship.id] = n
+		if not n.port.is_empty():
+			lying.append(n)
 	var wanted := {}
 	for ship: Dictionary in shipments:
 		if ship.robbed:
@@ -1192,16 +1202,47 @@ func _sync_ships(p: Vector3) -> void:
 		var at := Market.where(ship, World.clock.minutes)
 		if at.distance_to(Vector2(p.x, p.z)) < SHIP_SIGHT:
 			wanted[ship.id] = ship
-	for id: String in drawn:
-		if not wanted.has(id) and not Naval.boarding(drawn[id]):  # (she arrives when you are off her deck)
-			drawn[id].queue_free()
+	var open := Sight.just_arrived(p)
+	for id: Variant in drawn:
+		var n: Node3D = drawn[id]
+		if wanted.has(id) or Naval.boarding(n):  # (she arrives when you are off her deck)
+			continue
+		if n.port.is_empty() and not n.ship.robbed and not shipments.any(func(s: Dictionary) -> bool: return s.id == id) and float(n.ship.arrive) <= World.clock.minutes:
+			var i := _island_of(str(n.ship.to))
+			if i >= 0 and world.islands[i].has("dock"):
+				n.tie_up(order_view.anchor(i, "dock", hash(id)), order_view._out(i), str(n.ship.to))
+				continue
+		if not n.port.is_empty() and World.clock.minutes - float(n.port.since) < IN_PORT and n.global_position.distance_to(p) < SHIP_SIGHT * 1.3:
+			continue
+		if not Sight.watched(n, n.global_position):
+			n.queue_free()
 	for id: String in wanted:
-		if not drawn.has(id):
-			var s := MerchantShip.new()
-			s.name = "MerchantShip"
-			s.ship = wanted[id]
-			s.add_to_group("merchant_ship")
-			add_child(s)
+		if drawn.has(id):
+			continue
+		var ready: Array = lying.filter(func(n: Node3D) -> bool: return n.port.island == wanted[id].from and not n.is_queued_for_deletion() and not Naval.boarding(n) and World.clock.minutes - float(n.port.since) > 60.0)
+		if not ready.is_empty():
+			ready[0].cast_off(wanted[id])
+			lying.erase(ready[0])
+			continue
+		var at := Market.where(wanted[id], World.clock.minutes)
+		if not open and Sight.watched(self, Vector3(at.x, 0.0, at.y)):
+			continue
+		var s := MerchantShip.new()
+		s.name = "MerchantShip"
+		s.ship = wanted[id]
+		s.add_to_group("merchant_ship")
+		add_child(s)
+
+
+const Sight := preload("res://src/view/sight.gd")
+const IN_PORT := 300.0  ## game minutes a trader lies in the harbour before she has to go (or is gone once you look away)
+
+
+func _island_of(id: String) -> int:
+	for i in world.islands.size():
+		if world.islands[i].get("id", "gen_%d" % i) == id:
+			return i
+	return -1
 
 
 ## What the weather of each kind of land does to houses and stones (climate.gdshaderinc): [snow, moss, dust].
@@ -1725,8 +1766,7 @@ func _new_home(n: Node, island: String, town: Dictionary, k: int) -> void:
 	for s: Dictionary in n._routine:
 		s.place = [home.x, home.y] if s.doing in ["sleep", "eat"] else [work.x, work.y]
 	n.island = island
-	n._home = Vector3(home.x, float(town.height), home.y)
-	n.global_position = n._home + Vector3.UP * 0.3
+	n._home = Vector3(home.x, float(town.height), home.y)  # (whoever is awake walks there; the sleeping are put there: _migrate_someone)
 
 
 func _live_moves(moves: Array, now: float) -> void:
@@ -1925,6 +1965,7 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 	for k in group.size():
 		var n: Node = group[k]
 		_new_home(n, to.name, town, k)
+		n.global_position = n._home + Vector3.UP * 0.3  # (asleep and far off: they went by the clock)
 		Living.write(n, now, "left %s for %s, looking for a better life" % [from.name, to.name])
 
 
@@ -2194,6 +2235,18 @@ func _catch_up(npc: Node3D) -> void:
 	var at := _free_spot(Vector2(there.x, there.z))
 	if at != Vector3.INF:
 		npc.global_position = at
+
+
+## You have slept (or the night has gone by some other way) with your eyes shut: everybody near you is where the clock has them now.
+func morning_has_come() -> void:
+	_crowd_open = 8
+	for npc in _people:
+		if is_instance_valid(npc) and npc.is_inside_tree() and npc.is_physics_processing() and not npc.knocked_out and not npc.following and not npc.has_meta("on_ship"):
+			npc.pastime.stop(npc)
+			npc._night = {}
+			npc._abed = false
+			npc.set_meta("frozen_at", -INF)
+			_catch_up(npc)
 
 
 ## Frozen people don't move; their day still runs in live() above.

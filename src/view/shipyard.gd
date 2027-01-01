@@ -18,6 +18,8 @@ var _skin: MeshInstance3D
 var _shown := -1.0
 var _shown_class := ""
 var _shown_for := ""
+var _built_class := ""  ## what stands on the slip, for whoever sails her off it
+var _built_for := ""
 var _check := 0.0
 var _label: Label3D
 var _logs := -1
@@ -144,6 +146,8 @@ func show_work(y: Dictionary) -> void:
 	if changed and _shown > 0.6 and _hull.get_child_count() > 0:
 		_launch()
 	_shown = p
+	_built_class = str(y.get("ship", ""))
+	_built_for = str(y.get("for", ""))
 	_shown_class = str(y.get("ship", ""))
 	_shown_for = str(y.get("for", ""))
 	_build(changed)
@@ -198,7 +202,31 @@ func _build(anew: bool) -> void:
 		_skin.set_instance_shader_parameter("worn", 0.0)
 
 
-## Done: she slides down into the water and away.
+var _for: Node3D  ## your new ship: she takes over from what slides down the slip
+var _afloat := Callable()
+
+
+## You take her over: down she goes, and `then` she floats there, a ship like any other.
+func launch_her(boat: Node3D, then: Callable) -> void:
+	_for = boat
+	_afloat = then
+	boat.visible = false
+	boat.global_transform = Transform3D(Basis(Vector3.UP, global_rotation.y), _in_the_water(boat.global_position.y))
+	boat.moored = true
+	if _hull.get_child_count() == 0:
+		_shown_class = boat.ship_class
+		_shown = 0.99
+		_build(true)
+	_launch()
+	_build(true)
+
+
+func _in_the_water(y: float) -> Vector3:
+	var at := to_global(_hull.position + _hull.basis.z * (length + 26.0))
+	return Vector3(at.x, y, at.z)
+
+
+## Done: she slides down into the water, and from there somebody sails her away.
 func _launch() -> void:
 	var gone := Node3D.new()
 	add_child(gone)
@@ -218,8 +246,20 @@ func _launch() -> void:
 	t.parallel().tween_property(gone, "rotation:x", 0.0, 9.0).set_ease(Tween.EASE_IN)
 	t.tween_callback(func() -> void:
 		preload("res://src/view/splash.gd").burst(get_tree(), gone.global_position, 3.0))
-	t.tween_property(gone, "position", down + Vector3(0, 0, 90.0), 24.0)
-	t.tween_callback(gone.queue_free)
+	var mine := _for
+	var then := _afloat
+	var cls := _built_class
+	var owner_ := _built_for
+	_for = null
+	_afloat = Callable()
+	t.tween_callback(func() -> void:
+		gone.queue_free()
+		if is_instance_valid(mine):
+			mine.visible = true
+			mine.reset_physics_interpolation()
+			then.call()
+		elif island >= 0 and cls != "":
+			get_node("/root/Errands").ferries.launched(cls, owner_, Transform3D(Basis(Vector3.UP, global_rotation.y), Vector3(gone.global_position.x, -0.3, gone.global_position.z)), island))
 	preload("res://src/view/happenings.gd").tell("launch", global_position, str(Order.ship(_shown_class).label).to_lower(), false)
 
 

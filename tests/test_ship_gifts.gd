@@ -73,14 +73,14 @@ func run() -> void:
 	check(Gifts.here(player, there) == [ship], "the seller finds her")
 	check(Gifts.make_mine(player, ship), "made your own")
 	await wait(3)
-	check(player.ship_class == "sloop" and own.ship_class == "sloop" and own.global_position.distance_to(there) < 1.5 and own.moored, "your own ship is the sloop, where she lay")
-	check(ship.ship_class == "boat" and ship.global_position.distance_to(home) < 1.5 and ship.cargo == {"cloth": 3} and absf(ship.hull / ship.stats.hull - 0.5) < 0.05, "your old boat lies where you left her, cargo, damage and all")
-	check(player.upgrades.is_empty() and player.ship_look.name == "" and ship.kept.look.name == "Old Friend", "fittings and name stayed with the old one")
+	check(player.ship_class == "sloop" and not ship.prize and own.prize and ship.ship_class == "sloop" and ship.global_position.distance_to(there) < 1.5 and ship.moored, "your own ship is the sloop, the very hull, where she lay")
+	check(own.ship_class == "boat" and own.global_position.distance_to(home) < 1.5 and own.cargo == {"cloth": 3} and absf(own.hull / own.stats.hull - 0.5) < 0.05, "your old boat lies where you left her, cargo, damage and all")
+	check(player.upgrades.is_empty() and player.ship_look.name == "" and own.kept.look.name == "Old Friend", "fittings and name stayed with the old one")
 
 	# 4. Saved
 	var path: String = saves.slot_dir + "save_7.json"
 	saves.save_game(path)
-	ship.kept = {}
+	own.kept = {}
 	player.ships_given = {}
 	saves.load_game(path)
 	await wait(10)

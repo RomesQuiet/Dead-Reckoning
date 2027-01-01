@@ -28,7 +28,6 @@ var cargo: Dictionary = {}  ## {good: units} in the hold (taken from merchant sh
 var bought: Dictionary = {}  ## {good: units} of the cargo you paid for (the rest is stolen: only a fence takes it), saved
 var moored: bool = false  ## tied to a dock: repairs, doesn't move
 var _speed: float = 0.0
-var _start_transform: Transform3D
 var _storm_damage := 0.0
 var _squall_damage := 0.0
 var _squall_said := 0.0
@@ -65,7 +64,9 @@ var touch: StaticBody3D  ## what others can touch of her
 var _helm := Helm.new()
 var _route: PackedVector2Array = []  ## where the hand is taking her
 var _adrift := 0.0  ## seconds she has lain with nobody at her helm
-var _helmsman: Node3D
+var ferry := ""  ## somebody else's boat that only carries you ("" = not; else what for): her helm isn't yours
+var launch := true  ## her own small boat still hangs over her stern (crew.gd lower_launch)
+var lent := ""  ## the island that lent her to you, until you have paid for her
 var _tag: Node3D
 
 @onready var seat: Node3D = $Seat
@@ -80,7 +81,6 @@ func _ready() -> void:
 	_find_sails()
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
-	_start_transform = global_transform
 	deck.name = "Deck"
 	add_child(deck)
 	deck.fit(ship_class, guns, seat.position)
@@ -272,7 +272,12 @@ func _bump(what: Object, at: Vector3, normal: Vector3, way: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	var throttle := 0.0
 	var steer := 0.0
+	if not berthing.is_empty():
+		_warp(delta)
+		return
 	if driver:
+		if moored:
+			_cast_off()
 		moored = false
 		throttle = Input.get_axis("move_back", "move_forward")
 		steer = Input.get_axis("move_right", "move_left") * minf(25.0 / maxf(Engine.time_scale, 0.01), 1.0)  # (50 and 75 times: the helm answers as at 25, or a tap turns her about)
@@ -285,7 +290,7 @@ func _physics_process(delta: float) -> void:
 	if moored:
 		if hull < stats.hull:
 			mend(MEND_HANDS * (1.0 + 0.3 * mini(_hands(), 6)) * delta)  # (with timber you have: planks don't grow on her)
-		if driver == null:  # tied up: it goes nowhere, and being put against a dock can't wreck it (fast travel sank boats)
+		if driver == null and berthing.is_empty():  # tied up: it goes nowhere, and being put against a dock can't wreck it (fast travel sank boats)
 			_speed = 0.0
 			velocity = Vector3.ZERO
 			return
@@ -573,13 +578,19 @@ func _sink_time() -> float:
 	return WreckPose.duration(float(Order.ship(ship_class).length))
 
 
+var _floor := -1.0  ## how deep the sea is where she goes down
+
+
 ## How far down and over she is, on top of what the waves do.
 func _sink_pose() -> Transform3D:
 	if sinking < 0.0:
 		return Transform3D.IDENTITY
 	var k := clampf(sinking / _sink_time(), 0.0, 1.0)
 	var lean := Basis.from_euler(Vector3(_sink_trim * smoothstep(0.3, 1.0, k), 0.0, _list * smoothstep(0.0, 0.7, k)))
-	return Transform3D(lean, Vector3(0.0, -WreckPose.depth(float(Order.ship(ship_class).length), k), 0.0))
+	var long := float(Order.ship(ship_class).length)
+	if _floor < 0.0:
+		_floor = preload("res://src/view/wrecks.gd").floor_under(self, global_position.x, global_position.z)
+	return Transform3D(lean, Vector3(0.0, -minf(WreckPose.depth(long, k), maxf(_floor - long * 0.05, 0.4)), 0.0))  # (she comes to rest on the sea floor)
 
 
 func _founder(delta: float) -> void:
@@ -595,69 +606,136 @@ func _founder(delta: float) -> void:
 		_gone_under()
 
 
-## She is under. A prize is lost for good; your own boat is salvaged and towed back to the start.
+## She is under, for good, whoever's she was: a wreck on the sea floor where she went down (ADR-023), her cargo with her.
 func _gone_under() -> void:
-	if driver:
-		driver.leave_sinking()
+	var p := get_tree().get_first_node_in_group("player")
+	if p and p.get("_boat") == self:
+		p.leave_sinking()
 	_carry_souls(_sink_pose())
-	sinking = -1.0
-	if prize:
-		queue_free()
-		return
-	(get_node("CollisionShape3D") as CollisionShape3D).position.y = 0.0
-	_model.transform = Transform3D.IDENTITY
-	global_transform = _start_transform
-	_speed = 0.0
-	hull = stats.hull
-	SaveGame.say(tr("Your boat sank! It was towed back to the start."))
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.get("order"):
+		for g: String in cargo:
+			gen.order.Overboard(0, g, float(cargo[g]))
+		if ferry != "" and str(get_meta("of", "")) != "":  # (one boat fewer for the island she came from: she was out of its books already)
+			get_node("/root/SaveGame").say(tr("The boat that carried you is lost."))
+	cargo = {}
+	bought = {}
+	if gen and gen.has_node("Wrecks"):
+		gen.get_node("Wrecks").note(self, rotation.y, _list, _sink_trim)
+	if p and not prize:
+		preload("res://src/view/fleet.gd").lost(p)
+		if ship_class != "" and gen:
+			SaveGame.announce(tr("Your ship is lost"), tr("She lies on the sea floor. Swim for land, or wait for somebody to pick you up. Any dock sells boats, and lends one to whoever has nothing."))
+	remove_from_group("boat")
+	remove_from_group("hull")
+	queue_free()
 
 
-## A prize crew takes her and sails after their own ship.
+## A prize crew takes her and sails after their own ship: one of that ship's own people goes over to her helm (ADR-023: it was a doll).
 func captured_by(ship: Node3D) -> void:
 	captor = ship
 	moored = false
-	if _helmsman == null:
-		_helmsman = Node3D.new()
-		seat.add_child(_helmsman)
-		var rig := preload("res://src/view/rig.gd").attach(_helmsman, preload("res://src/view/people/looks.gd").person("prize hand %s" % name, {"role": "pirate"}))
-		if rig:
-			rig.loop("Unarmed_Idle")
+	_lead_wait = 0.0
+	_prize_hand()
 
 
 func release_captor() -> void:
-	captor = null
-	if _helmsman:
-		_helmsman.queue_free()
-		_helmsman = null
+	captor = null  # (whoever had her helm stays aboard: he is somebody)
+
+
+var _lead_wait := 0.0
+
+
+## Somebody from the captor stands at her wheel, once there are people to be seen on that ship.
+func _prize_hand() -> void:
+	if not is_instance_valid(captor) or souls.any(func(r: Array) -> bool: return is_instance_valid(r[0]) and r[0].has_meta("prize_hand") and not r[0].knocked_out):
+		return
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
+	var who: Node3D = life.lend(captor) if life and life.has_method("lend") else null
+	if who == null:
+		return
+	who.set_meta("prize_hand", true)
+	who.set_meta("on_ship", true)
+	var over := Transit.shown() and who.global_position.distance_to(global_position) > hit_radius() * 0.7
+	if not over:
+		souls.append([who, to_deck(who.global_position), deck.helm])
+		return
+	var side := -1.0 if to_local(who.global_position).x < 0.0 else 1.0
+	Transit.go(who, [Transit.leg(ShipModel.on_deck(self, side * 0.9, 0.55), "jump", self)], 0.4, func() -> void:
+		if is_instance_valid(who):
+			souls.append([who, to_deck(who.global_position), deck.helm]))
+
+
+const Transit := preload("res://src/view/transit.gd")
+
+
+## A place in the world, told in the terms of her deck (where people stand on her).
+func to_deck(at: Vector3) -> Vector3:
+	return deck.clamp_to_deck(deck.global_transform.affine_inverse() * at)
 
 
 func _follow_captor(delta: float) -> void:
 	if not is_instance_valid(captor) or captor.is_queued_for_deletion():
 		release_captor()
 		return
+	_lead_wait -= delta
+	if _lead_wait <= 0.0:
+		_lead_wait = 2.0
+		_prize_hand()
 	var to: Vector3 = captor.global_position + captor.global_basis.z * (captor.hit_radius() + hit_radius() + 8.0) - global_position
 	to.y = 0.0
 	if to.length() > 3.0:
 		_steer_for(global_position + to, 9.0, delta)
 
 
-## Someone takes her helm and sails her to the nearest dock.
-func take_helm_by(who: Node3D) -> void:
-	if not souls.any(func(r: Array) -> bool: return r[0] == who):
-		souls.append([who, Vector3.ZERO])
-	for r: Array in souls:
-		if r[0] == who:
-			r[1] = Vector3(deck.helm.x, deck.helm.y, deck.helm.z)
+## Someone takes her helm and sails her to the nearest dock (or `dock`): they walk to the wheel, up her side first if they swim there.
+func take_helm_by(who: Node3D, dock: Node3D = null) -> void:
 	who.given_up = false
 	who.set_meta("on_ship", true)
 	who.set_physics_process(false)
-	var rig: Variant = who.get("_rig")
-	if rig:
-		rig.loop("Unarmed_Idle")
+	for r: Array in souls:
+		if r[0] == who:
+			r.resize(2)
+			r.append(deck.helm)
+			_under_helm(who, dock)
+			return
+	if not Transit.shown():
+		put_at_helm(who, dock)
+		return
+	hand = who  # (nobody else goes for it meanwhile; she lies still until they are there)
+	_bound_for = dock
+	var on_her := to_deck(who.global_position)
+	var low := who.global_position.y < SEA + 0.6
+	var side := 1.0 if on_her.x >= 0.0 else -1.0
+	var rail := deck.global_transform * deck.clamp_to_deck(Vector3(side * 9.0, 0.0, on_her.z))
+	Transit.go(who, [Transit.leg(rail, "climb" if low else "jump", self)], 0.0, func() -> void:
+		if is_instance_valid(who):
+			souls.append([who, to_deck(who.global_position), deck.helm])
+			_under_helm(who, dock))
+
+
+var _bound_for: Node3D
+
+
+## Somebody is at her wheel (she has just been sailed here by them, or a save says so).
+func put_at_helm(who: Node3D, dock: Node3D = null) -> void:
+	souls = souls.filter(func(r: Array) -> bool: return r[0] != who)
+	souls.append([who, deck.helm])
+	who.set_meta("on_ship", true)
+	who.set_physics_process(false)
+	who.global_position = deck.to_global(deck.helm)
+	who.reset_physics_interpolation()
+	_under_helm(who, dock)
+
+
+func _under_helm(who: Node3D, dock: Node3D = null) -> void:
 	hand = who
 	moored = false
 	_route = []
-	var dock := _nearest_dock()
+	if dock == null:
+		dock = _nearest_dock()
+	_bound_for = dock
 	if dock:
 		var from: Vector3 = dock.get_meta("from")
 		var to: Vector3 = dock.get_meta("to")
@@ -669,6 +747,40 @@ func take_helm_by(who: Node3D) -> void:
 		_route = router.plan(here, there, World.clock.minutes) if router else PackedVector2Array([here, there])
 		if not _route.is_empty():
 			_route.remove_at(0)
+		if _route.is_empty():
+			_route = PackedVector2Array([there])
+
+
+## Out to sea with whoever is at her helm, to `there`; she is gone once nobody can see her (`then` is called).
+func sail_away(there: Vector2, then := Callable()) -> void:
+	_leaving = then
+	var here := Vector2(global_position.x, global_position.z)
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var router: Variant = gen.get("router") if gen else null
+	_bound_for = null
+	_route = router.plan(here, there, World.clock.minutes) if router else PackedVector2Array([here, there])
+	if not _route.is_empty():
+		_route.remove_at(0)
+	_route.append(there)
+	_going = true
+	_cast_off()
+	moored = false
+
+
+var _going := false  ## under way out of sight
+var _leaving := Callable()
+
+
+## Her hands and she are out of sight: back into the books.
+func _over_the_horizon() -> void:
+	_going = false
+	var then := _leaving
+	_leaving = Callable()
+	if then.is_valid():
+		then.call()
+	remove_from_group("boat")
+	remove_from_group("hull")
+	queue_free()
 
 
 func _nearest_dock() -> Node3D:
@@ -681,8 +793,27 @@ func _follow_hand(delta: float) -> void:
 	if not is_instance_valid(hand) or hand.knocked_out:  # the helm is free again
 		hand = null
 		return
+	if souls.any(func(r: Array) -> bool: return r[0] == hand and r.size() > 2) or Transit.moving(hand) or not souls.any(func(r: Array) -> bool: return r[0] == hand):
+		return  # (still on the way to the wheel)
+	if _going:
+		_unseen = 0.0 if preload("res://src/view/sight.gd").watched(self, global_position) else _unseen + delta
+		if _unseen > 1.5 or _route.is_empty() and _unseen > 0.0:
+			_over_the_horizon()
+			return
+	if holding_off:
+		_speed = move_toward(_speed, 0.0, 2.0 * delta)
+		move_and_collide(-global_basis.z * _speed * delta)
+		global_position.y = _float_height
+		return
 	if _route.is_empty():
-		_step_ashore()
+		if _going:
+			_route = PackedVector2Array([Vector2(global_position.x, global_position.z) + forward_2d().normalized() * 400.0])  # (on, until she is lost to sight)
+			return
+		var dock := _bound_for if is_instance_valid(_bound_for) else _nearest_dock()
+		if dock and (dock.get_meta("to") as Vector3).distance_to(global_position) < reach() * 2.0 + 25.0:
+			berth(dock, _step_ashore)
+		else:
+			_step_ashore()
 		return
 	var to := Vector3(_route[0].x - global_position.x, 0.0, _route[0].y - global_position.z)
 	if to.length() < (3.0 if _route.size() == 1 else 3.0 + hit_radius()):
@@ -699,7 +830,9 @@ func _steer_for(at: Vector3, fast: float, delta: float) -> void:
 	var turn := Helm.rate(hit_radius()) * 1.4 * delta
 	rotate_y(clampf(off, -turn, turn))
 	_speed = move_toward(_speed, minf(fast * clampf(1.15 - absf(off) / 1.6, 0.15, 1.0), to.length()), 2.0 * delta)
+	var was := global_position
 	var met := move_and_collide(-global_basis.z * _speed * delta)
+	_no_shove(was, absf(_speed) * delta)
 	global_position.y = _float_height
 	if met != null and _speed > 1.0:
 		var square := absf(met.get_normal().dot(global_basis.z))
@@ -709,35 +842,218 @@ func _steer_for(at: Vector3, fast: float, delta: float) -> void:
 		_speed *= 1.0 - square
 
 
+## The engine throws a hull that has got into something out of it in one step: she comes away from it no quicker than hands can push.
+func _no_shove(was: Vector3, step: float) -> void:
+	var went := global_position - was
+	if went.length() > step + 0.03:
+		global_position = was + went.normalized() * (step + 0.03)
+
+
+var _unseen := 0.0
+
+
 ## In port: she is tied up, and whoever brought her in goes ashore.
 func _step_ashore() -> void:
 	moored = true
-	var dock := _nearest_dock()
 	var who := hand
 	hand = null
-	souls = souls.filter(func(r: Array) -> bool: return r[0] != who)
-	who.remove_meta("on_ship")
-	if dock:
-		who.global_position = dock.get_meta("from") + Vector3.UP * 0.2
-	who.set_physics_process(true)
+	if ferry != "":
+		Errands.ferries.in_port(self, who)
+		return
+	if is_instance_valid(who):
+		_off(who, _nearest_dock(), 0)
 
 
 ## Tied up with somebody else's sailors on her deck: they walk off, glad to.
 func _put_ashore() -> void:
+	if ferry != "":
+		return  # (her own people)
 	var dock := _nearest_dock()
 	if dock == null or (dock.get_meta("to") as Vector3).distance_to(global_position) > 60.0:
 		return
 	var k := 0
 	for r: Array in souls.duplicate():
 		var n: Variant = r[0]
-		if not is_instance_valid(n) or n.knocked_out or n == hand:
+		if not is_instance_valid(n) or n.knocked_out or n == hand or n.has_meta("guest"):
 			continue
-		souls.erase(r)
-		n.remove_meta("on_ship")
+		n.remove_meta("yielded")
 		n.given_up = false
-		n.global_position = (dock.get_meta("from") as Vector3).lerp(dock.get_meta("to"), 0.2 + 0.1 * k) + Vector3.UP * 0.2
-		n.set_physics_process(true)
-		k = mini(k + 1, 6)
+		_off(n, dock, k)
+		k += 1
+
+
+## Off her and onto the planks on their own legs, one after the other; from there they go their way.
+func _off(n: Node3D, dock: Node3D, k: int) -> void:
+	souls = souls.filter(func(r: Array) -> bool: return r[0] != n)
+	n.remove_meta("on_ship")
+	n.remove_meta("prize_hand")
+	n.set_physics_process(true)
+	Transit.go(n, way_off(n.global_position, dock, k), 0.35 * k)
+
+
+## The way from a place on her deck over the rail and onto the dock (or whatever land is beside her): legs for transit.gd.
+func way_off(from: Vector3, dock: Node3D, k := 0) -> Array:
+	var on_her := to_deck(from)
+	var to := foot(on_her.z + 0.9 * float((k + 1) / 2) * (1.0 if k % 2 else -1.0), dock)
+	var side := 1.0 if to_local(to).x >= 0.0 else -1.0
+	var rail := deck.global_transform * deck.clamp_to_deck(Vector3(side * 9.0, 0.0, clampf(to_local(to).z, -deck.half_length * 0.7, deck.half_length * 0.7)))
+	return [Transit.leg(rail, "walk", self), Transit.leg(to, "jump")]
+
+
+## Where you stand beside her on the dock (or on the land nearest to her), about `z` along her deck.
+func foot(z: float, dock: Node3D = null) -> Vector3:
+	var beside := global_transform * Vector3(0.0, 0.0, clampf(z, -deck.half_length * 0.7, deck.half_length * 0.7))
+	if dock == null:
+		dock = _dock_beside()
+	if dock:
+		var a: Vector3 = dock.get_meta("from")
+		var b: Vector3 = dock.get_meta("to")
+		var p := Geometry3D.get_closest_point_to_segment(Vector3(beside.x, 0.0, beside.z), a, b)
+		var out := Vector3(beside.x - p.x, 0.0, beside.z - p.z)
+		if out.length() < 30.0:
+			return p + out.normalized() * maxf(float(dock.get_meta("width")) * 0.5 - 0.7, 0.0) + Vector3.UP * 0.12
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var ground: RefCounted = gen.terrain.terrain if gen and gen.get("terrain") else null
+	if ground:  # a beach: the nearest dry ground on either side
+		for r: float in [2.0, 3.0, 4.0, 5.5, 7.5, 10.0]:
+			for k in 12:
+				var q := beside + Vector3(cos(k * TAU / 12.0), 0.0, sin(k * TAU / 12.0)) * (r + _half_beam())
+				var h: float = ground.height(q.x, q.z)
+				if h > SEA - 0.5 and h < 3.0:
+					return Vector3(q.x, h + 0.1, q.z)
+	return beside + global_basis.x * (_half_beam() + 1.6) + Vector3.UP * 0.2
+
+
+func _half_beam() -> float:
+	return maxf(float(Order.ship(ship_class).length) * 0.125, 1.4)
+
+
+func _dock_beside() -> Node3D:
+	var d := _nearest_dock()
+	if d == null:
+		return null
+	var p := Geometry3D.get_closest_point_to_segment(Vector3(global_position.x, 0.0, global_position.z), d.get_meta("from"), d.get_meta("to"))
+	return d if Vector2(p.x - global_position.x, p.z - global_position.z).length() < _half_beam() + 9.0 else null
+
+
+# ---------------------------------------------------------------- made fast (ADR-023: she was put alongside in one frame)
+
+const WARP := 1.2  ## m/s she is hauled in by her lines (a bigger ship has more hands on them)
+var holding_off := false  ## her helmsman keeps her where she is (somebody is coming aboard out of the water)
+var berthing: Array = []  ## where she still has to be hauled to: [[place, heading], ...]; the last one is her berth
+var _berthed := Callable()
+var _warp_speed := 0.0
+var _held := 0.0  ## seconds something has been in the way
+var _lines: Node3D
+
+
+## Hauled alongside by her own lines: off from the dock first if she has to be turned, then in. `then` when she lies fast.
+func berth(dock: Node3D, then := Callable()) -> void:
+	if not Transit.shown():
+		var at := Fleet.berth_at(self, dock)
+		moor_at(at.pos, at.yaw)
+		if then.is_valid():
+			then.call()
+		return
+	var to := Fleet.berth_at(self, dock)
+	_berthed = then
+	_haul_to(to.pos, to.yaw, to.side)
+	_rope_to(dock)
+
+
+## Swung round to lie with her bow to the open sea, ready to go (nobody aboard: the hands on the dock do it).
+func swing_to_sea(dock: Node3D) -> void:
+	var to := Fleet.berth_at(self, dock)
+	if to.sea or driver != null or not Transit.shown() or sinking >= 0.0:
+		return
+	_berthed = Callable()
+	_haul_to(to.pos, to.to_sea, to.side)
+	_rope_to(dock)
+
+
+const Fleet := preload("res://src/view/fleet.gd")
+
+
+func _haul_to(at: Vector3, yaw: float, side: Vector3) -> void:
+	berthing = []
+	_held = 0.0
+	_warp_speed = 0.0
+	moored = false
+	at.y = _float_height
+	if absf(wrapf(yaw - rotation.y, -PI, PI)) > 0.25:  # (turning on the spot she would sweep through the planks)
+		var room := float(Order.ship(ship_class).length) * 0.5 + 1.2
+		var clear := maxf((global_position - at).dot(side), room - _half_beam())
+		berthing.append([at + side * clear, rotation.y])
+		berthing.append([at + side * clear, yaw])
+	berthing.append([at, yaw])
+
+
+func _warp(delta: float) -> void:
+	if sinking >= 0.0:
+		berthing = []
+		return
+	var to: Vector3 = berthing[0][0]
+	var yaw: float = berthing[0][1]
+	var off := Vector3(to.x - global_position.x, 0.0, to.z - global_position.z)
+	var turn := wrapf(yaw - rotation.y, -PI, PI)
+	var fast := WARP + float(Order.ship(ship_class).length) * 0.025
+	_warp_speed = move_toward(_warp_speed, minf(fast, off.length() * 0.9 + 0.12), 0.7 * delta)
+	_yaw_rate = move_toward(_yaw_rate, clampf(turn * 1.2, -1.0, 1.0) * Helm.rate(hit_radius()), 0.5 * delta)
+	rotate_y(_yaw_rate * delta)
+	var was := global_position
+	if off.length() > 0.02:
+		move_and_collide(off.normalized() * minf(_warp_speed * delta, off.length()))
+		_no_shove(was, _warp_speed * delta)
+	global_position.y = _float_height
+	velocity = (global_position - was) / maxf(delta, 0.0001)
+	_speed = 0.0
+	var stuck := off.length() > 0.12 and velocity.length() < 0.06
+	_held = _held + delta if stuck else 0.0
+	if off.length() < 0.12 and absf(turn) < 0.02 or _held > 2.5:
+		if _held > 2.5 and berthing.size() > 1:  # no room to swing her: she stays as she is
+			berthing = []
+		else:
+			berthing.pop_front()
+		_held = 0.0
+		if berthing.is_empty():
+			_made_fast()
+
+
+func _made_fast() -> void:
+	moored = true
+	velocity = Vector3.ZERO
+	_yaw_rate = 0.0
+	_warp_speed = 0.0
+	var then := _berthed
+	_berthed = Callable()
+	if then.is_valid():
+		then.call()
+
+
+## Let down into the water from `high` metres above it, on her ship's tackles.
+func lower_from(high: float) -> void:
+	var at := _float_height
+	_float_height = at + high
+	global_position.y = _float_height
+	create_tween().tween_property(self, "_float_height", at, maxf(high / 0.9, 1.0))
+
+
+func _rope_to(dock: Node3D) -> void:
+	if is_instance_valid(_lines) or DisplayServer.get_name() == "headless":
+		return
+	_lines = preload("res://src/view/mooring.gd").new()
+	_lines.boat = self
+	_lines.dock = dock
+	add_child(_lines)
+
+
+## The lines come in: she is free to go.
+func _cast_off() -> void:
+	berthing = []
+	_berthed = Callable()
+	if is_instance_valid(_lines):
+		_lines.queue_free()
+	_lines = null
 
 
 ## Adrift for a while: anyone aboard or swimming alongside takes her. Those on her go first.
@@ -768,6 +1084,10 @@ func _carry_souls(motion: Transform3D) -> void:
 		if not is_instance_valid(n):
 			souls.erase(r)
 			continue
+		if Transit.moving(n):
+			continue
+		if r.size() > 2:
+			_walk_soul(r)
 		var at: Vector3 = global_transform * (motion * (r[1] as Vector3))
 		n.global_position = at
 		if sinking >= 0.0 and at.y < SEA - 1.0:
@@ -779,8 +1099,34 @@ func _carry_souls(motion: Transform3D) -> void:
 				get_node("/root/Errands").bodies.let_fall(n)
 
 
-## Tie up alongside a dock (called when the driver gets off near one).
+## On their way over the deck to where they mean to stand.
+func _walk_soul(r: Array) -> void:
+	var goal: Vector3 = r[2]
+	var way := Vector3(goal.x - r[1].x, 0.0, goal.z - r[1].z)
+	var delta := get_process_delta_time()
+	if way.length() < 0.35 or r[0].knocked_out:
+		r[1] = goal if not r[0].knocked_out else r[1]
+		r.resize(2)
+		if r[0].get("_rig"):
+			r[0]._rig.move(Vector3.ZERO, r[0].global_rotation.y)
+			r[0]._rig.loop("Unarmed_Idle")
+		return
+	var was: Vector3 = r[1]
+	var next := deck.toward(r[1], goal)
+	way = Vector3(next.x - r[1].x, 0.0, next.z - r[1].z)
+	r[1] = deck.walk(r[1], r[1] + way.normalized() * minf(1.7 * delta, way.length()))
+	if Vector2(r[1].x - was.x, r[1].z - was.z).length() < 0.4 * delta:  # (round what stands in the way)
+		r[1] = deck.walk(r[1], r[1] + way.normalized().rotated(Vector3.UP, 1.2) * 1.7 * delta)
+	var pace: Vector3 = deck.global_basis * way.normalized() * 1.7
+	pace.y = 0.0
+	r[0].global_rotation.y = lerp_angle(r[0].global_rotation.y, atan2(-pace.x, -pace.z), 0.2)
+	if r[0].get("_rig"):
+		r[0]._rig.move(pace, r[0].global_rotation.y)
+
+
+## Lies tied up there at once: a new game, a loaded one, fast travel, or where nobody looks. Else: berth().
 func moor_at(where: Vector3, yaw: float) -> void:
+	berthing = []
 	global_position = Vector3(where.x, _float_height, where.z)
 	rotation.y = yaw
 	_speed = 0.0
@@ -795,11 +1141,23 @@ func save_state() -> Dictionary:
 	var aboard_her: Array = []
 	for r: Array in souls:
 		if is_instance_valid(r[0]):
-			aboard_her.append({"row": int(r[0].get_meta("row", -1)), "at": Save.vec_to(r[1]), "helm": r[0] == hand, "state": r[0].save_state()})
+			aboard_her.append({"row": int(r[0].get_meta("row", -1)), "name": String(r[0].name), "at": Save.vec_to(r[1]), "helm": r[0] == hand, "state": r[0].save_state()})
 	if not aboard_her.is_empty():
 		out.souls = aboard_her
+	if ferry != "":
+		out.ferry = {"what": ferry, "of": int(get_meta("of", 0)), "to_you": has_meta("to_you")}
+	if not berthing.is_empty():  # (a save in the middle of it: she lies at her berth when you come back)
+		out.position = Save.vec_to(berthing[-1][0])
+		out.rotation_y = berthing[-1][1]
+		out.moored = true
+	if lent != "":
+		out.lent = lent
+	if not launch:
+		out.launch = false
 	if prize:
 		out.prize = {"class": ship_class, "slot": slot, "gift": gift, "kept": kept.duplicate(true)}
+	elif slot != "":
+		out.slot = slot
 	return out
 
 
@@ -810,7 +1168,18 @@ func load_state(data: Dictionary) -> void:
 	rotation.y = Save.number(data.get("rotation_y"), rotation.y)
 	hull = clampf(Save.number(data.get("hull"), stats.hull), 1.0, stats.hull)
 	trim = clampf(Save.number(data.get("trim"), 0.5), 0.0, 1.0)
+	_cast_off()
 	moored = data.get("moored") == true
+	var goes: Variant = data.get("ferry")
+	if prize and goes is Dictionary and goes.get("what") in ["rescue", "out", "home"]:
+		ferry = goes.what
+		set_meta("of", int(Save.number(goes.get("of"), 0)))
+		if goes.get("to_you") == true:
+			set_meta("to_you", true)
+	launch = data.get("launch") != false
+	lent = str(data.get("lent", "")) if data.get("lent") is String else ""
+	if not prize:
+		slot = data.slot if data.get("slot") is String and data.slot == data.slot.validate_node_name() and (data.slot.begins_with("pirate_") or data.slot.begins_with("marine_") or data.slot == "boat_player") else ""
 	cargo = Save.counts(data.get("cargo"))
 	bought = Save.counts(data.get("bought"))
 	_wood = clampf(Save.number(data.get("wood"), 0.0), 0.0, 1.0)
@@ -842,6 +1211,8 @@ func _load_souls(saved: Variant) -> void:
 		var npc: Node3D = null
 		if row >= 0 and gen and gen.population != null and row < gen.population.Count:
 			npc = gen._bg[row] if gen._bg.has(row) else gen._spawn(row, where)
+		elif row < 0 and gen and str(e.get("name", "")) != "" and not str(e.name).begins_with("Deckhand") and gen.has_node(NodePath(str(e.name).validate_node_name())):
+			npc = gen.get_node(str(e.name).validate_node_name())  # (somebody with a name: they are in the world already)
 		elif row < 0:
 			npc = get_node("/root/Naval").hand(100 + get_tree().get_nodes_in_group("npc").size() + k, where)  # an outsider
 		k += 1
@@ -853,7 +1224,7 @@ func _load_souls(saved: Variant) -> void:
 		npc.global_position = where
 		souls.append([npc, at])
 		if e.get("helm") == true:
-			take_helm_by(npc)
+			put_at_helm(npc)
 
 
 ## The skipper's Seamanship (ADR-004 R1): a better sailor gets more out of the same wind.

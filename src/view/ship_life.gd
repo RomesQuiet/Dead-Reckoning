@@ -266,7 +266,7 @@ func release(ship: Node3D, most: int = MOST) -> Array:
 		if c.npc.knocked_out:
 			fallen.append(c)  # (they lie where they fell, and she carries them)
 		elif out.size() >= most:
-			send(c.npc)  # the rest get below
+			go_below(c.npc, ship)  # the rest get below
 		else:
 			c.npc.remove_meta("on_ship")
 			c.npc.set_physics_process(true)
@@ -335,6 +335,33 @@ func _send_home(ship: Variant) -> void:
 			send(c.npc)
 	crews.erase(ship)
 	_joining.erase(ship)
+
+
+## Down through the hatch, and only then off the deck (ADR-023: they vanished where they stood). At once where nobody could see it.
+func go_below(npc: Node3D, ship: Node3D) -> void:
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if not Transit.shown() or p == null or p.global_position.distance_to(npc.global_position) > 95.0:
+		send(npc)
+		return
+	var hatch := ShipModel.on_deck(ship, 0.0, 0.52)
+	var m := ShipModel.model_of(ship)
+	if m and not (m.get_meta("solids", []) as Array).is_empty():
+		var h: Vector4 = m.get_meta("solids")[0]
+		hatch = m.to_global(Vector3(h.x, h.y, h.z))
+	Transit.go(npc, [Transit.leg(hatch, "run", ship), Transit.leg(hatch + Vector3.DOWN * 2.1, "climb", ship)], 0.0, func() -> void:
+		if is_instance_valid(npc):
+			send(npc))
+
+
+## One of hers goes over to a ship they have taken: who can stand, and isn't at the wheel. null = nobody.
+func lend(ship: Node3D) -> Node3D:
+	if not crews.has(ship) or _joining.has(ship):
+		return null
+	for c: Dictionary in crews[ship].duplicate():
+		if is_instance_valid(c.npc) and not c.npc.knocked_out and int(c.post) != 0 and not Transit.moving(c.npc):
+			crews[ship].erase(c)
+			return c.npc
+	return null
 
 
 ## Off the deck and back into the population (or gone, for an outsider).
@@ -461,8 +488,8 @@ func _end_raid(taken: bool) -> void:
 	else:
 		for n: Node in back.call(r.raiders):
 			send(n)
-	if is_instance_valid(r.prey) and not taken:
-		back_aboard(r.prey, back.call(r.defenders))
+	if is_instance_valid(r.prey):  # (taken or not they are still on her deck; if she is taken, as people who have given up, or dead)
+		back_aboard(r.prey, back.call(r.defenders), taken)
 	else:
 		for n: Node in back.call(r.defenders):
 			send(n)

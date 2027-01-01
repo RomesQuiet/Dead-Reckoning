@@ -54,6 +54,92 @@ static func hold(rig: RefCounted, look: String, right := true) -> void:
 	fill(held, look)
 
 
+## Where what you carry hangs while it isn't in your hand (ADR-023: weapons appeared in the hand and vanished out of it):
+## socket -> [bone, place on the body at rest (x = their left, z = ahead), which way the blade or barrel points, which way its edge]
+const SOCKETS := {
+	"hip_l": ["pelvis", Vector3(0.185, 0.99, 0.02), Vector3(0.10, -0.86, -0.50), Vector3(1, 0, 0)],
+	"hip_r": ["pelvis", Vector3(-0.185, 0.99, -0.02), Vector3(-0.10, -0.90, -0.42), Vector3(-1, 0, 0)],
+	"belt_r": ["pelvis", Vector3(-0.12, 1.02, 0.145), Vector3(0.28, -0.95, 0.05), Vector3(0, 0, 1)],
+	"belt_l": ["pelvis", Vector3(0.12, 1.02, 0.145), Vector3(-0.28, -0.95, 0.05), Vector3(0, 0, 1)],
+	"back_a": ["spine_02", Vector3(-0.16, 0.92, -0.17), Vector3(0.38, 0.92, 0.02), Vector3(0, 0, -1)],
+	"back_b": ["spine_02", Vector3(0.16, 0.92, -0.19), Vector3(-0.38, 0.92, 0.02), Vector3(0, 0, -1)],
+}
+
+
+## The sockets a thing like this may hang from: long ones on the back, blades at the hip, pistols in the belt. [] = it goes in a pocket.
+static func places(look: String) -> Array:
+	if look == "":
+		return []
+	match int(CARRY.get(look, [1])[0]):
+		1:
+			return ["hip_l", "hip_r"]
+		5:
+			return ["belt_r", "belt_l", "hip_r"]
+		2, 3, 4:
+			return ["back_a", "back_b"]
+	return []
+
+
+## Everything in `looks` hangs where it belongs, the rest of the body carries nothing. Only what changed is touched.
+static func wear(rig: RefCounted, looks: Array) -> void:
+	if rig == null or not is_instance_valid(rig.body):
+		return
+	var want := {}
+	for look: String in looks:
+		for s: String in places(look):
+			if not want.has(s):
+				want[s] = look
+				break
+	for s: String in SOCKETS:
+		var on: Node3D = rig.body.Bones.get_node_or_null(s + "/On") if rig.body.Bones else null
+		var has: String = on.get_meta("look", "") if on else ""
+		var look: String = want.get(s, "")
+		if has == look:
+			continue
+		if on == null:
+			var how: Array = SOCKETS[s]
+			var along: Vector3 = (how[2] as Vector3).normalized()
+			var side: Vector3 = (how[3] as Vector3)
+			side = (side - along * side.dot(along)).normalized()
+			on = rig.body.Socket(how[0], s, how[1], Basis(along.cross(side), along, side))
+			if on == null:
+				continue
+		for c: Node in on.get_children():
+			on.remove_child(c)
+			c.queue_free()
+		on.set_meta("look", look)
+		if look != "":
+			var thing := Node3D.new()
+			on.add_child(thing)
+			fill(thing, look)
+			if places(look)[0] == "back_a" and int(CARRY.get(look, [1])[0]) == 2:
+				thing.position.y = -0.25  # (a pole rides a little lower)
+			for g: Node in thing.find_children("*", "GeometryInstance3D", true, false):
+				(g as GeometryInstance3D).visibility_range_end = 32.0
+				(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+const REACH := 0.16  ## seconds until the hand is at the belt or over the shoulder
+
+
+## From the belt into the hand, or back: the hand goes there first, then the thing changes places. At once where nobody looks.
+static func draw(rig: RefCounted, look: String, worn: Array, quick := false) -> void:
+	if rig == null or not is_instance_valid(rig.body):
+		return
+	var old: Node = rig.body.HandNode(true).get_node_or_null("Held")
+	if quick or DisplayServer.get_name() == "headless" or look == "" and old == null or not rig.body.is_inside_tree():
+		hold(rig, look)
+		wear(rig, worn)
+		return
+	rig.upper("weapon_draw", 0.55)
+	var body: Node = rig.body
+	body.set_meta("draws", look)
+	body.get_tree().create_timer(REACH, false).timeout.connect(func() -> void:
+		if is_instance_valid(body) and body.get_meta("draws", "?") == look:
+			hold(rig, look)
+			wear(rig, worn))
+
+
 ## The thing itself, under `into`.
 static func fill(into: Node3D, look: String) -> void:
 	if Arms.has(look):

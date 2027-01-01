@@ -95,7 +95,7 @@ func run() -> void:
 	await _sail(240)
 	check(boat.hull == after_crash, "a slow rowing bump does no damage")
 
-	# 5. Sinking: she goes down where she is with you at the helm, then is towed back to the start.
+	# 5. Sinking: she goes down where she is with you at the helm, then she is a wreck on the sea floor.
 	world.wind = Vector2(1, 0)
 	await _place(Vector3(-45, 0, 0), -PI / 2)
 	boat.hull = 5.0
@@ -107,11 +107,13 @@ func run() -> void:
 	Input.action_release("move_forward")
 	check(boat.sinking >= 0.0 and player._boat == boat, "holed: she is going down and you are still aboard")
 	for i in 120:
-		if boat.sinking < 0.0:
+		if not is_instance_valid(boat):
 			break
 		await wait(30)
-	check(boat.hull == stats.hull and boat.global_position.distance_to(Vector3(0, -0.3, -35)) < 0.5, "the wreck is towed back to its start, repaired")
+	check(not is_instance_valid(boat), "she is lost: nobody tows her back")
 	check(player._boat == null, "and the sea took you off her")
+	boat = load("res://src/view/fleet.gd").make(self, "boat")
+	load("res://src/view/fleet.gd").make_own(player, boat)
 
 	# 6. Docking: get off next to the Start dock (x=-16, z -23..-38) -> moored alongside, you on the dock.
 	await _place(Vector3(-21, 0, -32), 0.0)
