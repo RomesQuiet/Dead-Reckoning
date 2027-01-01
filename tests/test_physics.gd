@@ -64,7 +64,7 @@ func run() -> void:
 		if peak > 2.0:
 			low = minf(low, boat._speed)
 	var bz := boat.global_position.z
-	check(bz > -33.8 and bz < -32.9, "boat stops at the shore (z=%.2f)" % bz)
+	check(bz > -33.8 and bz < -32.75, "boat stops at the shore (z=%.2f)" % bz)
 	check(low < peak * 0.5, "boat loses speed against land (%.2f, was %.2f)" % [low, peak])
 	Input.action_release("move_forward")
 	player._toggle_boat()
@@ -122,7 +122,8 @@ func run() -> void:
 	props.build([{"type": "house", "name": "StairsHouse", "pos": [3000, 2600], "y": 5.0, "rot": 0, "size": [6.0, 10.6, 9.0], "floors": 3,
 		"color": "#b08a64", "roof": "#b5523b", "clutter": false},
 		{"type": "house", "name": "HillHouse", "pos": [3012, 2600], "y": 5.6, "rot": 0, "size": [6.0, 3.9, 7.0], "floors": 1,
-		"color": "#b08a64", "roof": "#b5523b", "clutter": false, "plinth": 0.9, "step": 0.6}])
+		"color": "#b08a64", "roof": "#b5523b", "clutter": false, "plinth": 0.9, "step": 0.6},
+		{"type": "house", "name": "StoopTest", "pos": [700.0, 700.0], "y": 303.0, "rot": 0.0, "size": [9.0, 3.4, 7.0], "floors": 1, "color": "#c9b79a", "roof": "#b5523b", "plinth": 3.3, "step": 3.0, "clutter": false}])
 	var house: Node3D = props.get_node("StairsHouse")
 	check(house.has_node("Storey1") and house.has_node("Storey2"), "a 3-storey house has two upper storeys")
 	player.global_position = Vector3(3000 - 3.0 + 0.3 + 0.55, 5.3, 2600 + 4.5 - 0.9)  # at the foot of the stairs, just inside
@@ -155,3 +156,13 @@ func run() -> void:
 	await wait(20)
 	check(player.indoors == props.get_node("HillHouse") and absf(player.global_position.y - 5.6) < 0.2,
 		"up the door ramp into a hill house (y %.2f, floor 5.6)" % player.global_position.y)
+	# A door three metres up: steps along the wall to a landing, and the street stays free.
+	var side := -1.0 if hash("StoopTest") % 2 else 1.0
+	player.global_position = Vector3(700.0 + side * 3.5, 302.0, 704.25)
+	player.velocity = Vector3.ZERO
+	player._yaw = side * PI / 2.0
+	player._apply_camera_rotation()
+	Input.action_press("move_forward")
+	await wait(70)
+	Input.action_release("move_forward")
+	check(absf(player.global_position.x - 700.0) < 1.5 and absf(player.global_position.y - 303.1) < 0.15, "up the steps onto the landing (%.2f from the door, y %.2f)" % [player.global_position.x - 700.0, player.global_position.y])

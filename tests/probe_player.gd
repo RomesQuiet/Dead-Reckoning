@@ -949,10 +949,10 @@ func _meadow() -> Vector2:
 
 ## beaten, he gives in: on his knees, and what becomes of him is up to you
 func _mercy() -> void:
-	var at := _meadow()
 	var m := middle()
+	var at := m + Vector2(6.0, -9.0)  # (on the square: nothing grows in the picture)
 	put(at, m)
-	player.bag = {"sabre": 1}
+	player.bag = {"club": 1}
 	player.health.maximum = 400
 	player.health.current = 400
 	var b: Node3D = gen.get_node("StartBrute")
@@ -963,11 +963,15 @@ func _mercy() -> void:
 	b.set_physics_process(true)
 	b.weapon = "club"
 	b.coins = 60.0
-	b.health.maximum = 60
-	b.health.current = 60
+	b.health.maximum = 130
+	b.health.current = 130
+	b.traits.bravery = 0.2
 	b.hunts = true
 	b.set_meta("refused", Time.get_ticks_msec() + 600000)
 	await secs(2.0)
+	for n: Node3D in get_nodes_in_group("npc"):  # (nobody walks into the picture)
+		if n != b and n.global_position.distance_to(player.global_position) < 40.0:
+			n.global_position += Vector3(60.0, 1.0, 0.0)
 	roll("mercy")
 	await tap("2")
 	await secs(0.4)
@@ -983,58 +987,70 @@ func _mercy() -> void:
 		await process_frame
 	let_go()
 	print("GAVE IN ", b.given_up, " dead ", b.dead)
-	await secs(2.5)
-	await go(flat(b.global_position), false, 1.6, 5.0)
+	await secs(0.8)
+	await look(38, -6, 1.2)  # (he kneels beside you in the picture, not behind you)
+	await secs(2.0)
+	await tap("E")  # his club
+	await secs(1.2)
 	await tap("E")
-	await secs(3.0)
+	await secs(3.5)
 	await tap("1")
 	await secs(4.0)
 
 
 ## whatever stands about breaks if you hit it hard enough, and stays broken
 func _smash() -> void:
-	var small: Array = []
+	var what: Node3D = null
+	var stall: Node3D = null
 	for n: Node3D in get_nodes_in_group("prop"):
-		if n.is_inside_tree() and flat(n.global_position).distance_to(middle()) < 110.0 and ("Barrel" in str(n.name) or "Crate" in str(n.name) or "Stall" in str(n.name) or "Bench" in str(n.name)):
-			small.append(n)
-	small.sort_custom(func(a: Node3D, b: Node3D) -> bool: return ("Stall" in str(a.name)) and not ("Stall" in str(b.name)))
-	if small.is_empty():
+		if not "Stall" in str(n.name) or flat(n.global_position).distance_to(middle()) > 120.0:
+			continue
+		for b: Node3D in n.find_children("*", "StaticBody3D", true, false):
+			if "arrel" in str(b.name) and what == null:
+				what = b
+				stall = n
+	if what == null:
 		print("nothing to break")
 		return
-	var what: Node3D = small[0]
 	var c := flat(what.global_position)
-	var from := c
-	for k in 16:
-		var p := c + Vector2.from_angle(TAU * k / 16.0) * 9.0
-		if not player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ground(p) + Vector3.UP, ground(c + (p - c) * 0.35) + Vector3.UP, 1)):
-			from = p
-			break
-	put(from, c)
-	player.bag = {"warhammer": 1, "grenade": 3}
+	var out := (c - flat(stall.global_position)).normalized()
+	put(c + out * 6.0, c)
+	player.bag = {"axe": 1, "grenade": 4}
 	await secs(5.0)
 	roll("smash")
 	await tap("2")
 	await secs(0.5)
-	await go(c, true, 2.6, 5.0)
-	for k in 5:
-		for f in 12:
+	await go(c, false, 1.7, 5.0)
+	for k in 6:
+		for f in 10:
 			if is_instance_valid(what):
 				aim(what.global_position)
 			await process_frame
 		await tap("L", 0.06)
-		await secs(0.75)
+		await secs(0.9)
 		if not is_instance_valid(what):
 			break
 	print("BROKEN ", not is_instance_valid(what))
-	await secs(1.0)
+	await secs(1.2)
 	press("S")
-	await secs(2.6)
+	await secs(2.4)
 	press("S", false)
 	await tap("3")
-	await secs(0.6)
-	await look(0.0, 6.0, 0.4)
-	await tap("L", 0.2)
-	await secs(5.0)
+	await secs(0.4)
+	for g in 4:
+		for f in 45:
+			if is_instance_valid(stall):
+				aim(stall.global_position, -0.2)
+			await process_frame
+		await tap("L", 0.2)
+		press("S")
+		await secs(1.0)
+		press("S", false)
+		await secs(2.4)
+		if not is_instance_valid(stall) or not stall.is_inside_tree():
+			break
+	print("BROKEN stall ", not is_instance_valid(stall))
+	await secs(1.5)
 
 
 ## up through a town that climbs, to what it is known by
@@ -1079,7 +1095,13 @@ func _loads() -> void:
 	boat.cargo = {}
 	var trader: Node3D = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.role == "trader" and n.island == isle and n.get_meta("row", -1) < 0)[0]
 	var near: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.role != "trader" and n.island == isle and not n.dead and n.get_meta("row", -1) < 0 and not str(n.name).begins_with("Start"))
-	put(flat(trader.global_position) + Vector2(2.5, 1.0), flat(trader.global_position))
+	var dock: Node3D = boat._nearest_dock()
+	var from: Vector3 = dock.get_meta("from")
+	var along := ((dock.get_meta("to") as Vector3) - from).normalized()
+	var store := flat(from - along * 9.0)
+	trader.global_position = ground(store) + Vector3.UP * 0.3
+	trader._home = trader.global_position
+	put(store + Vector2(2.0, 2.0), flat(trader.global_position))
 	await secs(6.0)
 	for n: Node3D in near.slice(0, 3):
 		errands.sign_on(n)
@@ -1087,6 +1109,7 @@ func _loads() -> void:
 	for k in 5:
 		errands._cargo_trade(trader, boat, "cloth", true)
 	errands._box().close()
+	print("TO CARRY ", errands.quay.goods())
 	await secs(1.0)
 	roll("loads")
 	var one := func() -> Node3D:

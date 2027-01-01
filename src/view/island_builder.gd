@@ -135,6 +135,34 @@ func _landmark(p: Dictionary) -> void:
 	body.add_child(col)
 
 
+## A door high above the street: a stone landing before it, and steps down along the house's own wall (a ramp straight out of a door three
+## metres up lay across the whole street, 2027-01-01). One solid slope under the steps: feet don't stumble on them.
+func _stoop(body: Node3D, half: Vector3, drop: float, side: float) -> void:
+	const DEEP := 2.1  # the landing: whoever lives here stands on it (worldgen door_spot, 1.6 m out)
+	const RUN := 1.55  # metres along for each one down
+	const STONE := "#7d7466"
+	var wide := DOOR.x + 1.0
+	var foot := -drop - 0.5
+	_box(body, Vector3(wide, 0.1 - foot, DEEP), Vector3(0, (0.1 + foot) / 2.0, half.z + DEEP / 2.0), STONE, true, "Rock058")
+	_box(body, Vector3(0.3, 0.1 - foot, 1.4), Vector3(side * (wide / 2.0 + 0.13), (0.1 + foot) / 2.0, half.z + 0.75), STONE, false, "Rock058")
+	var x0 := wide / 2.0
+	var long := (drop + 0.1) * RUN
+	var z := half.z + 0.75
+	var steps := ceili((drop + 0.1) / 0.19)
+	for k in steps:
+		var top := 0.1 - (drop + 0.1) * (k + 0.5) / steps
+		_box(body, Vector3(long / steps + 0.02, top - foot, 1.4), Vector3(side * (x0 + 0.25 + long * (k + 0.5) / steps), (top + foot) / 2.0, z), STONE, false, "Rock058")
+	var slope := ConvexPolygonShape3D.new()
+	var pts := PackedVector3Array()
+	for dz: float in [-0.7, 0.7]:
+		for p: Vector2 in [Vector2(x0 - 0.05, 0.1), Vector2(x0 + 0.3, 0.1), Vector2(x0 + 0.3 + long, -drop), Vector2(x0 + 0.3 + long + 0.5 * RUN, foot), Vector2(x0 - 0.05, foot)]:  # (level a little way past the landing: no edge to trip on)
+			pts.append(Vector3(side * p.x, p.y, z + dz))
+	slope.points = pts
+	var col := CollisionShape3D.new()
+	col.shape = slope
+	body.add_child(col)
+
+
 ## A flat-topped island (top at y = 0, like the hand-made ones in main.tscn).
 func _island(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], -2.0, p.pos[1]), 0.0)
@@ -318,7 +346,10 @@ func _house(p: Dictionary) -> void:
 			_box(body, Vector3(size.x, pl, size.z), Vector3(0, -pl / 2.0, 0), "#7d7466", true, "Rock058")
 		if float(p.get("step", 0.0)) > 0.0:  # ...and a ramp from the door down to the street
 			var drop: float = p.step
-			_ramp(body, body, Vector3(0, -drop, half.z + drop * 2.4), Vector3(0, 0.1, half.z), DOOR.x + 0.6, "#7d7466")  # up to the floor's top
+			if drop <= 0.7:
+				_ramp(body, body, Vector3(0, -drop, half.z + drop * 2.4), Vector3(0, 0.1, half.z), DOOR.x + 0.6, "#7d7466")  # up to the floor's top
+			else:
+				_stoop(body, half, drop, -1.0 if hash(str(p.get("name", ""))) % 2 else 1.0)
 		_wall_box(body, Vector3(size.x, room, WALL), Vector3(0, rh, -half.z + WALL / 2.0))  # back
 		for side in [-1, 1]:
 			_wall_box(body, Vector3(WALL, room, size.z), Vector3(side * (half.x - WALL / 2.0), rh, 0))
@@ -326,12 +357,13 @@ func _house(p: Dictionary) -> void:
 			_wall_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0))
 		_wall_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0))  # over the door
 		_box(body, Vector3(size.x - 0.12, 0.1, size.z - 0.12), Vector3(0, 0.05, 0), "#7a5a3a", true, "Floor")  # wooden floor (short of the walls' outer face: in the same plane the two flickered)
-		var sill := ConvexPolygonShape3D.new()  # the doorstep is worn to a slope: ten centimetres straight up stopped whoever walked in
-		var lip := size.z / 2.0 - 0.08
-		sill.points = PackedVector3Array([Vector3(-0.78, 0.0, lip), Vector3(0.78, 0.0, lip), Vector3(-0.78, 0.1, lip), Vector3(0.78, 0.1, lip), Vector3(-0.78, 0.0, lip + 0.45), Vector3(0.78, 0.0, lip + 0.45)])
-		var sill_ := CollisionShape3D.new()
-		sill_.shape = sill
-		body.add_child(sill_)
+		if float(p.get("step", 0.0)) <= 0.0:  # (a ramp or a landing reaches the floor by itself)
+			var sill := ConvexPolygonShape3D.new()  # the doorstep is worn to a slope: ten centimetres straight up stopped whoever walked in
+			var lip := size.z / 2.0 - 0.08
+			sill.points = PackedVector3Array([Vector3(-0.78, 0.0, lip), Vector3(0.78, 0.0, lip), Vector3(-0.78, 0.1, lip), Vector3(0.78, 0.1, lip), Vector3(-0.78, 0.0, lip + 0.45), Vector3(0.78, 0.0, lip + 0.45)])
+			var sill_ := CollisionShape3D.new()
+			sill_.shape = sill
+			body.add_child(sill_)
 		_box(body, Vector3(DOOR.x, 0.1, WALL + 0.06), Vector3(0, 0.062, half.z - WALL / 2.0 + 0.03), "#6b5138", false, "Wood")  # the threshold
 		var ramp_x := -half.x + WALL + RAMP_W / 2.0
 		var well := WALL + RAMP_W + 0.1  # the stairwell: the strip along the left wall, open in every upper floor

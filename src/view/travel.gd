@@ -321,6 +321,10 @@ func sail(q: Dictionary, pass_time: bool, near := Vector2.INF) -> String:
 		berth(ship, dock)
 		p.global_position = p.moor_at_dock(ship, dock) + Vector3.UP * 0.2
 		ship.reset_physics_interpolation()
+		var d := _flat(ship.global_position) - _flat(p.global_position)  # (facing her: with your back to her the sail hung before your eyes)
+		p._yaw = atan2(-d.x, -d.y)
+		p._apply_camera_rotation()
+		p._model.rotation.y = p._yaw
 	else:
 		_anchor(q, ship, arrive if not near.is_finite() else near)
 	p.reset_physics_interpolation()
