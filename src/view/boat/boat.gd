@@ -195,6 +195,80 @@ func forward_2d() -> Vector2:
 	return Vector2(f.x, f.z)
 
 
+const ShipWounds := preload("res://src/view/ship_wounds.gd")
+const Force := preload("res://src/view/force.gd")
+const MEND_HANDS := 1.2  ## points of hull a second at a quay, by one pair of hands
+const MEND_SHARE := 0.5  ## a hull shot to nothing takes this share of the timber she was built of
+const RAM_SHARE := 0.25  ## of the energy of two hulls meeting goes into breaking wood, the rest into shoving ships and water
+var _wood := 0.0  ## timber already cut up and not yet nailed on
+
+
+func _hands() -> int:
+	var p := get_tree().get_first_node_in_group("player")
+	return p.hands() if p and p.has_method("hands") and not prize else 0
+
+
+## Units of timber one point of her hull takes.
+func timber_a_point() -> float:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var need: float = gen.order.Need(ship_class, "timber") if gen and gen.get("order") != null else 40.0
+	return maxf(need, 10.0) * MEND_SHARE / maxf(float(stats.hull), 1.0)
+
+
+## Planks her over: up to `points` of hull, as far as the timber in her hold (or on your back) goes. Returns what was mended.
+func mend(points: float) -> float:
+	points = minf(points, float(stats.hull) - hull)
+	if points <= 0.0 or sinking >= 0.0:
+		return 0.0
+	var each := timber_a_point()
+	while _wood < points * each:
+		if not _take_timber():
+			points = _wood / each
+			break
+	if points <= 0.0:
+		return 0.0
+	_wood -= points * each
+	var was := hull
+	hull = minf(hull + points, stats.hull)
+	if int(hull / stats.hull * 14.0) > int(was / stats.hull * 14.0) or hull >= stats.hull:
+		ShipWounds.mended(self, hull >= stats.hull)
+	return points
+
+
+## One unit of timber out of the hold, else out of your bag.
+func _take_timber() -> bool:
+	if int(cargo.get("timber", 0)) > 0:
+		cargo.timber = int(cargo.timber) - 1
+		if cargo.timber <= 0:
+			cargo.erase("timber")
+		if int(bought.get("timber", 0)) > int(cargo.get("timber", 0)):
+			bought.timber = int(cargo.get("timber", 0))
+	else:
+		var p := get_tree().get_first_node_in_group("player")
+		if p == null or prize or int(p.bag.get("wood", 0)) <= 0 or p._boat != self and p.global_position.distance_to(global_position) > 30.0:
+			return false
+		preload("res://src/sim/trade.gd").take(p.bag, "wood")
+	_wood += 1.0
+	return true
+
+
+## She ran into something at speed: what she hit takes its share, by how squarely she struck it (src/view/force.gd).
+func _bump(what: Object, at: Vector3, normal: Vector3, way: Vector3) -> void:
+	if not what is Node3D or not is_instance_valid(what):
+		return
+	var other: Node = what
+	while other != null and not other.is_in_group("hull"):
+		other = other.get_parent()
+	if other == self:
+		return
+	var closing: float = -(way - (other.lead() if other and other.has_method("lead") else Vector3.ZERO)).dot(Vector3(normal.x, 0.0, normal.z))
+	if closing <= float(stats.damage_above_speed):
+		return
+	var long := float(Order.ship(ship_class).length)
+	var theirs := float(other.hit_radius()) / 0.45 if other and other.has_method("hit_radius") else 0.0
+	Force.hit(what, at, way, Force.Strength.ram(closing, long, theirs) * RAM_SHARE, "player" if driver != null else "", "ram")
+
+
 func _physics_process(delta: float) -> void:
 	var throttle := 0.0
 	var steer := 0.0
@@ -209,7 +283,8 @@ func _physics_process(delta: float) -> void:
 		if sailors > 0 and _hands_off > 1.5 - 0.35 * int(stats.get("rigging", 0)):  # a crew trims her for you, the quicker the more hands; take a sheet yourself and they leave it
 			trim = move_toward(trim, Sailing.ideal_trim(Sailing.wind_angle(forward_2d(), World.wind_at(Vector2(global_position.x, global_position.z)))), minf(0.06 + 0.05 * (sailors + 2 * Errands.mates.posted("sails")), 0.5) * delta)
 	if moored:
-		hull = minf(hull + stats.repair_per_second * delta, stats.hull)
+		if hull < stats.hull:
+			mend(MEND_HANDS * (1.0 + 0.3 * mini(_hands(), 6)) * delta)  # (with timber you have: planks don't grow on her)
 		if driver == null:  # tied up: it goes nowhere, and being put against a dock can't wreck it (fast travel sank boats)
 			_speed = 0.0
 			velocity = Vector3.ZERO
@@ -292,6 +367,13 @@ func _physics_process(delta: float) -> void:
 	if driver and driver.get("sailed") != null:
 		driver.sailed += absf(_speed) * delta  # experience: every metre sailed makes you a better navigator
 	if get_slide_collision_count() > 0:
+		if speed_before - absf(_speed) > float(stats.damage_above_speed):
+			var met := {}
+			for k in get_slide_collision_count():
+				var c := get_slide_collision(k)
+				if not met.has(c.get_collider_id()):
+					met[c.get_collider_id()] = true
+					_bump(c.get_collider(), c.get_position(), c.get_normal(), -global_basis.z * own_way)
 		take_damage(Sailing.crash_damage(stats, speed_before - absf(_speed)))
 	# Pushing against a dock, a rock or a beach with the sail up: the hands shove her off (2026-12-27: she stuck there for good).
 	var off := Vector3.ZERO
@@ -437,6 +519,14 @@ func apply_class(cls: String, levels: Dictionary, style: Dictionary = {}) -> voi
 	_find_sails()
 	deck.fit(ship_class, guns, helm)
 	_fit_hull()
+	if has_meta("wounds"):  # (a coat of paint mends no holes; another ship has none of the old one's)
+		if changed:
+			remove_meta("wounds")
+			remove_meta("rig_cut_until")
+		elif not ShipWounds.of(self).lost.is_empty():
+			ShipWounds.redress(self)
+		else:
+			ShipWounds.show_all(self)
 
 
 func hit(damage: int, _by_player: bool) -> void:
@@ -608,8 +698,14 @@ func _steer_for(at: Vector3, fast: float, delta: float) -> void:
 	var turn := Helm.rate(hit_radius()) * 1.4 * delta
 	rotate_y(clampf(off, -turn, turn))
 	_speed = move_toward(_speed, minf(fast * clampf(1.15 - absf(off) / 1.6, 0.15, 1.0), to.length()), 2.0 * delta)
-	move_and_collide(-global_basis.z * _speed * delta)
+	var met := move_and_collide(-global_basis.z * _speed * delta)
 	global_position.y = _float_height
+	if met != null and _speed > 1.0:
+		var square := absf(met.get_normal().dot(global_basis.z))
+		if _speed * square > float(stats.damage_above_speed):
+			_bump(met.get_collider(), met.get_position(), met.get_normal(), -global_basis.z * _speed)
+			take_damage(Sailing.crash_damage(stats, _speed * square))
+		_speed *= 1.0 - square
 
 
 ## In port: she is tied up, and whoever brought her in goes ashore.
@@ -691,7 +787,7 @@ func moor_at(where: Vector3, yaw: float) -> void:
 
 
 func save_state() -> Dictionary:
-	var out := {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate(), "bought": bought.duplicate()}
+	var out := {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate(), "bought": bought.duplicate(), "wounds": ShipWounds.save(self), "wood": _wood}
 	if sinking >= 0.0:
 		out.sinking = [sinking, _list, _sink_trim]
 	var aboard_her: Array = []
@@ -715,6 +811,8 @@ func load_state(data: Dictionary) -> void:
 	moored = data.get("moored") == true
 	cargo = Save.counts(data.get("cargo"))
 	bought = Save.counts(data.get("bought"))
+	_wood = clampf(Save.number(data.get("wood"), 0.0), 0.0, 1.0)
+	ShipWounds.load_state(self, data.get("wounds"))
 	_speed = 0.0
 	velocity = Vector3.ZERO
 	sinking = -1.0

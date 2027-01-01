@@ -101,11 +101,17 @@ func run() -> void:
 	b._set_action("block")
 	await wait(70)  # any combo recovery over
 	await _press("special")
+	check(b.health.current == b.health.maximum, "an ordinary fighter has no Shockwave (ADR-023: masters and legends only)")
+	player.trained = 1000.0
+	b.power = player.own_power()  # (an even match: the damage as written)
+	await _press("special")
 	check(b.health.current == b.health.maximum - 25 and b.action != "block", "Shockwave hits through a block (25 damage)")
 	check(b2.health.current == b2.health.maximum, "Shockwave misses someone 6 away")
 	check(b.velocity.x > 5.0, "Shockwave knocks them away (%.1f units/s outward)" % b.velocity.x)
 	await _press("special")
 	check(b.health.current == b.health.maximum - 25, "Shockwave can't be used again during its cooldown")
+	player.trained = 0.0
+	b.power = 1.0
 	b.set_physics_process(true)
 	await wait(90)
 	check(b.is_on_floor() and absf(b.global_position.y) < 0.1, "knocked-away enemy lands back on the ground (y=%.2f)" % b.global_position.y)

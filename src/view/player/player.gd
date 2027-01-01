@@ -1276,7 +1276,7 @@ var _told_master := 0
 func _try_shockwave() -> void:
 	if shockwave_cooldown_left > 0.0:
 		return
-	if Combat.rank_index(power()) < MASTER:  # (ADR-023: only the strength of masters and legends goes beyond nature)
+	if Combat.rank_index(own_power()) < MASTER:  # (ADR-023: only the strength of masters and legends goes beyond nature)
 		tired_left = 0.4
 		if Time.get_ticks_msec() > _told_master:
 			_told_master = Time.get_ticks_msec() + 60000

@@ -17,6 +17,7 @@ const Sfx := preload("res://src/view/sfx.gd")
 const Cannonball := preload("res://src/view/cannonball.gd")
 const PropMaker := preload("res://src/view/prop_maker.gd")
 const Piece := preload("res://src/view/piece.gd")
+const ShipWounds := preload("res://src/view/ship_wounds.gd")
 const TreeMaker := preload("res://src/view/tree_maker.gd")
 const RockMaker := preload("res://src/view/rock_maker.gd")
 
@@ -886,6 +887,17 @@ func _physics_process(delta: float) -> void:
 	var me := get_tree().get_first_node_in_group("player") as Node3D
 	if me == null:
 		return
+	for ship: Node3D in get_tree().get_nodes_in_group("hull"):  # water through the holes, and hands to stop it
+		if ship.has_meta("wounds") and not ship.is_queued_for_deletion():
+			if ship.is_in_group("boat"):
+				if ship.sinking >= 0.0 or ship.hull >= float(ship.stats.hull):
+					if ship.sinking < 0.0:
+						ShipWounds.mended(ship, true)
+					continue
+				var hands: float = float(me.hands()) * 0.5 + 1.5 * get_node("/root/Errands").mates.posted("repairs") if me.get("_boat") == ship else 0.5
+				ShipWounds.leak(ship, 2.0, maxf(hands, 0.4))
+			else:
+				ShipWounds.leak(ship, 2.0, 1.0)
 	for f: Variant in _pieces.duplicate():
 		if not is_instance_valid(f):
 			_pieces.erase(f)

@@ -124,7 +124,11 @@ func run() -> void:
 	check(boat.moored and absf(boat.global_position.x - (-16.0 - 1.25 - 1.8)) < 0.1, "the boat ties up alongside the dock (x=%.2f)" % boat.global_position.x)
 	check(player.is_on_floor() and absf(player.global_position.y) < 0.1 and absf(player.global_position.x + 16.0) < 0.6, "you step onto the dock (y=%.2f)" % player.global_position.y)
 	await wait(120)
-	check(boat.hull > 60.0, "a moored boat gets repaired (%d%%)" % int(boat.hull))
+	check(boat.hull < 51.0, "a moored boat does not mend itself out of nothing (%d%%)" % int(boat.hull))
+	boat.cargo["timber"] = 30
+	await wait(600)
+	check(boat.hull > 55.0 and int(boat.cargo.get("timber", 0)) < 30, "with timber aboard your hands mend her (%d%%, %d timber left)" % [int(boat.hull), int(boat.cargo.get("timber", 0))])
+	boat.cargo.erase("timber")
 
 	# 7. Saves keep hull, trim and mooring.
 	var saves: Node = root.get_node("SaveGame")
