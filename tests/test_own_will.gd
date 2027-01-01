@@ -265,7 +265,17 @@ func run() -> void:
 	a._set_action("idle")
 	check(await _until(func() -> bool: return not a.winded, 300), "...a rest, and their breath is back (%.0f)" % a.breath)
 
-	# --- their own choice: to throw, to creep up on you
+	# --- their own choice: to throw, to creep up on you (on a floor of their own: nobody walks through the picture)
+	var slab := StaticBody3D.new()
+	var plate := CollisionShape3D.new()
+	plate.shape = BoxShape3D.new()
+	plate.shape.size = Vector3(60, 1, 60)
+	slab.add_child(plate)
+	slab.collision_layer = 1
+	gen.add_child(slab)
+	slab.global_position = Vector3(here.x, 119.5, here.z)
+	ground = func(x: float, z: float) -> Vector3: return Vector3(here.x + x, 120.05, here.z + z)
+	here.y = 120.1
 	revive(a)
 	a.traits.bravery = 1.0
 	a.foe = null
@@ -292,6 +302,7 @@ func run() -> void:
 	check(spared, "never at somebody new to this")
 	player.xp = 100000
 	a.global_position = ground.call(9, 0)
+	player.velocity = Vector3.ZERO
 	player.global_position = here
 	a.hunts = true
 	a._unseen = true
