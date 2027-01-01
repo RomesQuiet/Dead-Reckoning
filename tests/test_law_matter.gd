@@ -38,6 +38,9 @@ func _sum() -> Dictionary:
 	for b: Dictionary in gen.posts.values():
 		_add(out, "food", float(b.food))
 		_add(out, "timber", float(b.timber))
+	for s: Dictionary in player.stories.values():
+		for g: String in s.scene.get("stock", {}):
+			_add(out, g, float(s.scene.stock[g]))
 	var piles: Array = [player.bag]
 	for h: String in player.stash:
 		piles.append(player.stash[h])
@@ -78,6 +81,7 @@ func run() -> void:
 	_forts()
 	await _hoards()
 	_word()
+	await _burnt()
 	await _people()
 
 
@@ -320,6 +324,50 @@ func _word() -> void:
 	print("a day of prices: %.2f ms for %d islands" % [(Time.get_ticks_usec() - t) / 1000.0, gen.ledger.size()])
 	var w: Dictionary = gen.heard_prices(gen.world.islands[0].name, gen.world.islands[1].name)
 	check(not w.is_empty() and w.prices.has("iron"), "and there is some word on the first day")
+
+
+## Stacks of stores in a story are the island's own; what burns is gone, what you leave goes back. A drink costs a drink, a fire wood.
+func _burnt() -> void:
+	var isl: String = gen.island_on(player.global_position)
+	var st: Node = errands.stories
+	var at: Vector3 = player.global_position
+	_last = _sum()
+	player.stories["t"] = {"key": "t", "v": {"home": isl}, "scene": {"x": at.x, "z": at.z, "do": "burn", "say": "..."}}
+	st._stacks(player, player.stories.t)
+	_same("three stacks piled up")
+	var stacks: Array = st._piles.t.duplicate()
+	st.look(stacks[0])
+	var now := _sum()
+	check(absf(_last.timber - now.timber - 2.0) < 0.01 and absf(_last.food - now.food - 2.0) < 0.01, "one burns: two timber and two food are gone (%.2f, %.2f)" % [_last.timber - now.timber, _last.food - now.food])
+	_last = now
+	st._drop("t")
+	player.stories.erase("t")
+	_same("the other two go back to the island")
+	check(is_instance_valid(stacks[1]) and not stacks[1].is_in_group("interactable"), "and stand there while you are about")
+	player.global_position = at + Vector3(0, 30, 400)
+	st._clear_away(player)
+	await wait(2)
+	check(not is_instance_valid(stacks[1]), "cleared away once you have gone")
+	player.global_position = at
+	var who: Node3D = load("res://src/view/npcs/character.tscn").instantiate()
+	who.name = "Drinker"
+	who.stats = gen.get_node("OrderShips").soldier("d", 0, Vector2(at.x, at.z + 3.0), at.y, false)
+	who.position = at + Vector3(0, 0.3, 3)
+	gen.add_child(who)
+	var region: Dictionary = errands._region_named(isl)
+	who.coins = 10.0
+	var had: Array = [float(region.food), errands.Books.purse(region)]
+	check(who.pastime._pays(who) and who.pastime._pays(who) and not who.pastime._pays(who), "ten coins are two drinks")
+	check(absf(had[0] - float(region.food) - 0.2) < 0.001 and absf(errands.Books.purse(region) - had[1] - 8.0) < 0.01, "out of the island's stores, into its purse")
+	var wood := float(region.market.timber)
+	var pit: Node3D = gen.get_node("OrderShips").shore.fire(who, at)
+	check(float(region.market.timber) == wood - 1.0, "a camp fire burns wood")
+	region.market.timber = 0.0
+	check(gen.get_node("OrderShips").shore.fire(who, at) == null, "no wood, no fire")
+	region.market.timber = wood
+	if pit:
+		pit.queue_free()
+	who.queue_free()
 
 
 ## A parcel where all with a name live far from the board; a deal needs somebody there.

@@ -513,7 +513,7 @@ func take(chest: Node3D) -> void:
 	if parties.has(key) and _up(parties[key].bodies).any(func(n: Node3D) -> bool: return n.global_position.distance_to(chest.global_position) < 20.0):
 		SaveGame.say("The diggers aren't going to let you have that.")
 		return
-	var coins: int = Hoards.take(_gen(), key)
+	var coins: int = Hoards.take(_gen(), key) if _gen().get("hoards") != null else int(chest.get_meta("coins", 0))
 	player.coins += coins
 	player.dug.append(key)
 	preload("res://src/view/sfx.gd").play(chest, "door_open", -4.0, 1.3)

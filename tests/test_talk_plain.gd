@@ -56,6 +56,7 @@ func run() -> void:
 
 	# food, alms, cruelty, the law
 	player.bag = {}
+	rook.island = get_first_node_in_group("world_gen").ledger.values()[0].name  # (what they give comes out of an island's stores)
 	Acts.plain(rook, "I'm so hungry")
 	check(int(player.bag.get("fish", 0)) == 1, "somebody kind feeds you")
 	rook.traits.kindness = 0.1

@@ -1400,7 +1400,7 @@ func _loan_choices(sign: Node3D) -> Array:
 	var out: Array = []
 	var price := ready_price("boat")
 	if ShipGifts.Fleet.yours(get_tree()).is_empty() and ShipGifts.Fleet.lender(p, sign.global_position) >= 0:
-		out.append({"text": "I have no boat, and no money for one.", "call": _with("dock", sign, borrow_boat.bind(sign)), "confirm": tr("Borrow a boat"),
+		out.append({"text": "I have no boat, and no money for one.", "call": borrow_boat.bind(sign), "confirm": tr("Borrow a boat"),
 			"item": Deal.box(self, tr("A boat on loan"), 0, [[tr("Boat"), tr(preload("res://src/sim/order.gd").ship("boat").label)], [tr("To pay later"), tr("%s coins") % _money(price)], [tr("Where"), tr("at any dock")]], tr("One of the island's own fishing boats. She is yours when you have paid for her."))})
 	for b: Node3D in ShipGifts.Fleet.yours(get_tree()):
 		if b.lent != "":

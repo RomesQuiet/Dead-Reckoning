@@ -49,7 +49,7 @@ static func deal(errands: Node, kind: String, at: Vector3, call: Callable) -> vo
 	errands._box().close()
 	who = somebody(p, kind, here, CALL)
 	if who == null:
-		errands.get_node("/root/SaveGame").say(errands.tr("Nobody is about to do business with. Come back by day."))
+		errands.get_node("/root/SaveGame").say(errands.tr("Nobody is about to do business with. Come back by day, or ask in town."))
 		return
 	if Time.get_ticks_msec() > int(who.get_meta("called", 0)):
 		who.set_meta("called", Time.get_ticks_msec() + 20000)
