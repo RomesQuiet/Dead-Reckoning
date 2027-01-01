@@ -150,6 +150,7 @@ func _settle(l: Dictionary, short := false) -> void:
 	if int(l.arms) > 0 or int(l.wait) > 0 and not short and _near(l):
 		return
 	loads.erase(l)
+	_clear_heaps()
 	if int(l.wait) > 0:
 		if l.out:
 			var r := _region(l)
@@ -203,11 +204,39 @@ func _counter(l: Dictionary) -> Vector3:
 	return Vector3(l.x, l.y, l.z)
 
 
+var _heaps := {}  ## load number -> what lies ready at the counter for the carriers
+
+## What is to go aboard lies ready by the store, if you don't see it being laid out (a handful: each thing is a carrier's load).
+func _lay_out(l: Dictionary) -> void:
+	if not l.out or _heaps.has(int(l.no)) or not Transit.shown():
+		return
+	_heaps[int(l.no)] = []
+	var at := _counter(l)
+	if not _gen()._out_of_sight(Vector2(at.x, at.z), get_viewport().get_camera_3d()):
+		return
+	for k in mini(ceili(float(l.wait) / A_LOAD), 6):
+		var thing: Node3D = Props.goods(Shore.CARGO.get(l.good, "crate"))
+		_gen().add_child(thing)
+		thing.scale *= 0.8
+		thing.global_position = Load.slot(at + Vector3(0.0, 0.0, 0.5), k)
+		_heaps[int(l.no)].append(thing)
+
+
+## Loads that are over: what still lies there is carried in when nobody looks.
+func _clear_heaps() -> void:
+	for no: int in _heaps.keys():
+		if _load(no).is_empty():
+			get_parent()._left_things.append_array(_heaps[no].filter(func(t: Variant) -> bool: return is_instance_valid(t)))
+			_heaps.erase(no)
+
+
 ## Somebody more for this load. false = nobody carries it.
 func _hire(l: Dictionary) -> bool:
 	var mine := _carriers.values().filter(func(c: Dictionary) -> bool: return c.no == l.no).size()
 	if mine >= mini(HANDS, ceili(float(l.wait) / A_LOAD)):
 		return mine > 0
+	_lay_out(l)
+	_clear_heaps()
 	var at := _counter(l) if l.out else _boat(l).foot(0.0) as Vector3
 	var gen := _gen()
 	var shore: Node = gen.get_node_or_null("OrderShips/Shore") if gen else null
@@ -275,6 +304,12 @@ func _step(n: Variant) -> void:
 			_free(n)
 			_settle(l, true)
 			return
+		var heap: Array = _heaps.get(int(l.no), []).filter(func(t: Variant) -> bool: return is_instance_valid(t))
+		if not heap.is_empty() and not at_ship:  # off the heap that lies there
+			c.thing = heap.pop_back()
+			_heaps[int(l.no)] = heap
+			Load.take(n, c.thing)
+			return
 		c.thing = Props.goods(Shore.CARGO.get(l.good, "crate"))
 		_gen().add_child(c.thing)
 		c.thing.scale *= 0.8
@@ -294,10 +329,14 @@ func _set_down(n: Node3D, l: Dictionary, c: Dictionary, b: Node3D) -> void:
 	if l.out:
 		Load.put(n, thing, b, b.deck.to_global(b.deck.clamp_to_deck(b.deck.to_local(n.global_position))))
 	else:
-		Load.put(n, thing, _gen(), _counter(l) + Vector3(0.0, 0.0, 0.5))
-	get_tree().create_timer(1.2, false).timeout.connect(func() -> void:
-		if is_instance_valid(thing):
-			thing.queue_free())
+		l.laid = int(l.get("laid", -1)) + 1
+		Load.put(n, thing, _gen(), Load.slot(_counter(l) + Vector3(0.0, 0.0, 0.5), int(l.laid) % 12))
+		get_parent()._left_things.append(thing)  # (carried in when nobody looks)
+		return
+	var down := (thing as Node3D).create_tween()  # down the hatch
+	down.tween_interval(0.5)
+	down.tween_property(thing, "position:y", (thing as Node3D).position.y - 1.6, 1.3)
+	down.tween_callback((thing as Node3D).queue_free)
 
 
 func _free(n: Node3D) -> void:

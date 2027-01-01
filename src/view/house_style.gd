@@ -123,7 +123,7 @@ static func dress(b: Node3D, body: Node3D, top: Node3D, p: Dictionary) -> void:
 	# house's seed; here only the door, the roof and the bigger pieces)
 	_door(b, body, half, shutter, p)
 	if floors > 1 and _roll(p, "balcony", 3) == 0:
-		_balcony(b, body.get_node("Storey1"), half, b.FLOOR_H)
+		_balcony(b, body.get_node("Storey1"), half, b.FLOOR_H, body)
 
 	if flat:
 		_parapet(b, top, p, half)
@@ -386,7 +386,16 @@ static func _slab(b: Node3D, parent: Node3D, mesh: Mesh, xf: Transform3D, color:
 	parent.add_child(mi)
 
 
-static func _balcony(b: Node3D, storey: Node3D, half: Vector3, base: float) -> void:
+static func _balcony(b: Node3D, storey: Node3D, half: Vector3, base: float, body: Node3D) -> void:
+	var wide := minf(half.x * 1.1, 4.0)
+	for s: Array in [[Vector3(wide, 0.14, 1.0), Vector3(0, base + 0.05, half.z + 0.5)], [Vector3(wide, 1.05, 0.09), Vector3(0, base + 0.57, half.z + 0.96)],
+			[Vector3(0.09, 1.05, 1.0), Vector3(-wide / 2.0, base + 0.57, half.z + 0.5)], [Vector3(0.09, 1.05, 1.0), Vector3(wide / 2.0, base + 0.57, half.z + 0.5)]]:  # floor and rails stop you
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = s[0]
+		col.shape = shape
+		col.position = s[1]
+		body.add_child(col)
 	var w := minf(half.x * 1.1, 4.0)
 	var z := half.z + 0.5
 	b._box(storey, Vector3(w, 0.14, 1.0), Vector3(0, base + 0.05, z), TRIM, false)

@@ -312,6 +312,8 @@ func _climb(delta: float) -> void:
 			_hold(corner)
 			return
 	var next := chest + right * move.x * step + up * move.y * step
+	if move.y > 0.2 and not _ray(chest, chest + up * 0.75).is_empty() and _try_top(next + _out * 1.1):  # something juts out above (a balcony, an eave): out round its edge and up
+		return
 	if move.y > 0.2 and _face_at(next + up * 0.9 + _n * 0.2, -_n, 1.5).is_empty():
 		if _try_top(next):
 			return

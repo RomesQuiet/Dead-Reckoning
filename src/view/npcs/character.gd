@@ -2946,7 +2946,7 @@ func _rise(where: Vector3) -> void:
 ## Save/load (src/view/save_game.gd). Whoever lies there is saved where they lie, bound (and until when) or dead.
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position if hidden == null else _hid_from),
-		"bound_until": _bound_until if bound else 0.0, "given_up": given_up, "bandaged": has_meta("bandaged"), "loot": get_meta("loot", null), "leaves": has_meta("leaves"), "loot_item": get_meta("loot_item", null), "dead": dead, "gone": gone, "died": _died_minutes,
+		"bound_until": _bound_until if bound else 0.0, "given_up": given_up, "bandaged": has_meta("bandaged"), "loot": get_meta("loot", 0), "leaves": has_meta("leaves"), "loot_item": get_meta("loot_item", ""), "dead": dead, "gone": gone, "died": _died_minutes,
 		"health": health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
@@ -2969,7 +2969,7 @@ func load_state(data: Dictionary) -> void:
 		remove_meta(m)
 	if data.get("leaves") == true:
 		set_meta("leaves", true)
-	if data.get("loot") is float or data.get("loot") is int:
+	if Save.number(data.get("loot"), 0.0) >= 1.0:
 		set_meta("loot", maxi(int(data.loot), 0))
 	if data.get("loot_item") is String and Errands.items.items.has(data.loot_item):
 		set_meta("loot_item", data.loot_item)
