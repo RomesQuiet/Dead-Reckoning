@@ -25,7 +25,7 @@ static func with_choices(talk: Dictionary, choices: Array) -> Dictionary:
 ## (2026-12-13) Anyone can be asked to DO something for you: this label is added to every character's events.
 const ASKS_DEED := {"means": "the player asks them to DO something for them: come along, beat up, hurt, rob, steal from, threaten or kill someone, take an apology to someone, sail your cargo away to sell it, speak well of the player to someone, bring someone to the player, leave the side they serve, wait, go somewhere, dance or kneel, hand over their money, forgive, or anything else at all (paid or not)",
 	"example": ["Go and beat up that fisherman for me. I'll give you 200 coins.", "Can you join me on my journey?", "Help me fight those guys!", "I'll pay you 300 to come with me.", "Rob him and I'll give you half.", "Take my cargo and sell it on another island.", "Go tell her I'm sorry."], "remember": {}}
-const DEED_KINDS := ["follow", "crew", "attack", "rob", "kill", "steal", "sail", "apologise", "threaten", "praise", "fetch", "betray", "wait", "go", "show", "give", "forgive", "reconcile", "shun", "distract", "look_away", "tell", "trail", "other"]
+const DEED_KINDS := ["follow", "crew", "attack", "rob", "kill", "steal", "sail", "apologise", "threaten", "praise", "fetch", "betray", "wait", "go", "show", "give", "forgive", "reconcile", "shun", "distract", "look_away", "tell", "trail", "carry", "other"]
 
 
 static func with_deeds(talk: Dictionary) -> Dictionary:

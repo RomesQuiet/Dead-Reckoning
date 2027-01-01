@@ -23,6 +23,7 @@ func run() -> void:
 	QW.take_job(errands, job)
 	check(player.asks.has(job.giver) and player.asks[job.giver].state == "open" and player.asks[job.giver].deadline > world.clock.minutes, "a board job is taken with a week to do it")
 	check(errands.log_text().contains("Captain Test"), "...and shows in the log")
+	check(not errands.log_text().contains("WANTED by"), "your own bounty is no quest")
 	errands.on_crew_beaten(7)
 	check(player.asks[job.giver].state == "done", "beating that crew does it")
 	var c0: int = player.coins

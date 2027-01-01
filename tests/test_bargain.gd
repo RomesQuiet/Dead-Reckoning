@@ -23,8 +23,23 @@ func _read() -> void:
 	check(Bargain.read("I am a brute").about_me and not Bargain.read("you are a brute").about_me, "what you say of yourself is no insult")
 
 
+## Orders as players type them (tests/fixtures/talk_orders.txt).
+func _orders() -> void:
+	var good := 0
+	var all := 0
+	for l: String in FileAccess.get_file_as_string("res://tests/fixtures/talk_orders.txt").replace("\r", "").split("\n", false):
+		var c := l.split("|")
+		all += 1
+		if Bargain.orders(c[0]) == c[1]:
+			good += 1
+		else:
+			print("   not understood: \"%s\" (want %s, got %s)" % [c[0], c[1], Bargain.orders(c[0])])
+	check(all >= 50 and good >= all - 2, "%d of %d orders as players type them are understood" % [good, all])
+
+
 func run() -> void:
 	_read()
+	_orders()
 	var on := [{"text": "Leave"}, {"text": "Got any work for me?"}, {"text": "Let's trade."}]
 	check(Bargain.picks("Hey, is there any job I could do?", on, {}).get("choice") == 1 and Bargain.picks("show me your wares", on, {}).get("choice") == 2 and Bargain.picks("Where do you live?", on, {}).is_empty(), "the plainest lines need no AI")
 	check(Bargain.picks("Don't worry, I'll beat that Brawler for you!", on, {"promise": {}}).get("label") == "promise" and Bargain.picks("I will not help you", on, {"promise": {}}).is_empty(), "a promise is one")
@@ -34,7 +49,7 @@ func run() -> void:
 		check(Bargain.picks(t[0], on, can).get("label", "") == t[1], "\"%s\" is %s" % [t[0], t[1] if t[1] != "" else "for the AI"])
 	check(not Bargain.could_be("What do you do all day?", "Got any work for me?") and Bargain.could_be("Need a hand with anything?", "Got any work for me?"), "asking what they do is not asking for work")
 	var gen: Node = main.get_node("Generated")
-	await wait(60)
+	await wait(150)
 	player.coins = 100000
 	player.crew = []
 	var who: Array = get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.is_physics_processing() and n.navigation <= 0.0 and n.can_talk() and not str(n.name) in ["StartMentor", "StartBrute"])

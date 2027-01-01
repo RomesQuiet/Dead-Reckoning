@@ -3,6 +3,10 @@
 	"sell_share": 0.5,
 	"refunds": {"full_hours": 24, "part_hours": 72, "part_share": 0.75},
 	"items": {
+		"parcel": {"name": "Somebody's parcel", "kind": "parcel", "size": "small", "price": 0, "about": "Tied with string, a name on it. To be put into that person's own hands."},
+		"letter": {"name": "Sealed letter", "kind": "parcel", "size": "small", "price": 0, "about": "Folded twice and sealed with wax. The name on it is not yours."},
+		"mail_bag": {"name": "Mail bag", "kind": "parcel", "size": "small", "price": 0, "about": "Letters for a whole island, and the carrier's purse sealed in with them."},
+		"lost_purse": {"name": "Somebody's purse", "kind": "parcel", "size": "small", "price": 0, "about": "It is heavy, and there is a name stitched into it."},
 		"fish": {
 			"name": "Dried fish",
 			"kind": "food",

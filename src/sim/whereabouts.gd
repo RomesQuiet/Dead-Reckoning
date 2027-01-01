@@ -10,7 +10,7 @@ const Bargain := preload("res://src/sim/bargain.gd")
 
 ## Slips of the finger and short forms, word by word.
 const SLIPS := {"wher": "where", "whre": "where", "were's": "where's", "wheres": "where's", "whers": "where's", "wher's": "where's", "wehre": "where", "wherre": "where", "wheris": "where is", "wer": "where", "wers": "where's", "waz": "was", "sum1": "someone", "sm1": "someone", "ppl": "people", "dis": "this", "dat": "that", "da": "the", "tel": "tell", "gimme": "give me", "lemme": "let me", "wanna": "want to", "gotta": "have to", "gonna": "going to", "gunna": "going to", "whereabouts": "where", "werre": "where", "whear": "where", "wheer": "where", "whos": "who's", "whose": "who's", "hwo": "who", "whois": "who is",
-	"whats": "what's", "wats": "what's", "wat": "what", "wht": "what", "waht": "what", "ur": "your", "yr": "your", "u": "you", "yu": "you", "r": "are", "pls": "please", "plz": "please", "teh": "the", "th": "the", "im": "i'm", "iam": "i'm", "dont": "don't", "hav": "have", "havent": "haven't", "sen": "seen", "saen": "seen", "seeen": "seen",
+	"whats": "what's", "wats": "what's", "wat": "what", "wht": "what", "waht": "what", "ur": "your", "yr": "your", "u": "you", "yu": "you", "r": "are", "pls": "please", "plz": "please", "teh": "the", "th": "the", "im": "i'm", "iam": "i'm", "dont": "don't", "cant": "can't", "wont": "won't", "hav": "have", "havent": "haven't", "sen": "seen", "saen": "seen", "seeen": "seen",
 	"abuot": "about", "abt": "about", "loking": "looking", "lookin": "looking", "lookng": "looking", "loooking": "looking", "searchin": "searching", "tryin": "trying", "fnd": "find", "fidn": "find", "fined": "find", "kno": "know", "knwo": "know", "konw": "know", "nkow": "know", "thx": "thanks", "2": "to", "somone": "someone", "sombody": "somebody", "smebody": "somebody",
 	"directons": "directions", "dirrections": "directions", "neerest": "nearest", "nearst": "nearest", "closst": "closest", "tak": "take", "tkae": "take", "shwo": "show", "shw": "show", "cn": "can", "cna": "can", "coud": "could", "liv": "live", "lives?": "lives", "peson": "person", "persn": "person", "calld": "called", "caled": "called", "nmaed": "named", "whch": "which", "wich": "which", "wihch": "which"}
 
@@ -56,7 +56,7 @@ static func thing(what: String) -> String:
 	s = _re(LEAD_IN).sub(s, "")
 	if _re(HIM).search(s):
 		return s
-	return _re("^(the|a|an|some|any|this|old|mr|mister|mrs|miss|ms|master|mistress|your local|your|nearest|closest|next|good|decent|new|better|proper|real) (?=\\S)").sub(_re("^(the|a|an|some|any|to|for|of) (?=\\S)").sub(s, ""), "")
+	return _re("^(the|a|an|some|any|this|old(?= \\S+ \\S+)|mr|mister|mrs|miss|ms|master|mistress|your local|your|nearest|closest|next|good|decent|new|better|proper|real) (?=\\S)").sub(_re("^(the|a|an|some|any|to|for|of) (?=\\S)").sub(s, ""), "")
 
 
 static func him(what: String) -> bool:
@@ -232,6 +232,8 @@ static func ask(text: String) -> Dictionary:
 				if place(what) == "" and role(what) == "":
 					break
 				kind = "where"
+			if kind == "home":
+				what = what.trim_suffix("'s").trim_suffix("'")
 			var out := {"kind": kind, "what": what}
 			if kind in ["home", "work"]:
 				out = {"kind": "where", "what": what, "at": kind}
@@ -398,7 +400,7 @@ static func names_in(text: String, names: Array) -> Array:
 		for k in words.size() - parts.size() + 1:
 			var all := true
 			for j in parts.size():
-				all = all and _near(words[k + j], parts[j])
+				all = all and (_near(words[k + j], parts[j]) or words[k + j].length() >= 3 and parts[j].length() >= 3 and words[k + j][0] == parts[j][0] and off(words[k + j], parts[j]) <= 1)
 			if all:
 				out.append(i)
 				break

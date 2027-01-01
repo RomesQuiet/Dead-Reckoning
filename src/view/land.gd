@@ -180,7 +180,7 @@ func _summarise(isl: String) -> void:
 
 func gen_known(id: String) -> bool:
 	var me := get_tree().get_first_node_in_group("player")
-	return me != null and (id in me.crew or me.asks.has(id) or get_node("/root/World").met_people.has(id))
+	return me != null and (id in me.crew or me.asks.has(id) or gen.pinned(id) or get_node("/root/World").met_people.has(id))
 
 
 ## Back after days: word has gone round meanwhile.

@@ -93,6 +93,10 @@ func play(s: Dictionary) -> bool:
 			for pl: Dictionary in sc.places:
 				to_place(float(pl.x) + 60.0, float(pl.z))
 				S.tick()
+				world.clock.minutes += 400.0 if world.clock.hour() < 21.0 and world.clock.hour() > 5.0 else 0.0
+				for w: Dictionary in S._way.values():  # (whoever sets out for it has the time to get there)
+					w.due = 0.0
+				S.tick()
 				to_place(float(pl.x) + 4.0, float(pl.z))
 				S.tick()
 			S.tick()
@@ -161,6 +165,11 @@ func play(s: Dictionary) -> bool:
 			if mine.is_empty():
 				return false
 			mine[0].call.call()
+			if not who.following:
+				return false
+			who.join_crew()  # (you go aboard, they after you)
+			S.tick()
+			errands.crew_ashore(player)
 			var at: Array = gen.world.islands[gen.island_index(s.v[sc.to])].towns[0].pos
 			to_place(at[0], at[1])
 			S.tick()
@@ -174,6 +183,8 @@ func play(s: Dictionary) -> bool:
 			S.tick()
 			pick(rng.randi())
 	await wait(1)
+	for w: Dictionary in S._way.values():
+		w.due = 0.0
 	return s.over or not player.stories.has(s.key) or [s.scene.id, int(s.n)] != before
 
 
@@ -270,7 +281,9 @@ func run() -> void:
 				if loud:
 					print(words)
 				pause.close()
-				check(S.tracker().title == s.title and S.tracker().text.contains("Part"), "it stands above the small jobs: \"%s\"" % S.tracker().text.replace("\n", " / "))
+				check(S.tracker().title == s.title and S.tracker().text.contains("Part"), "the tracker tells one story: \"%s\"" % S.tracker().text.replace("\n", " / "))
+				var q: Dictionary = errands.log.entry("story:" + key)
+				check(q.kind == "story" and q.title == s.title and q.can_drop and q.text.contains(str(s.log[0]).left(30)), "and it is one entry of the quest log")
 				var real: Dictionary = s.scene
 				s.scene = {"do": "sea", "say": "x", "id": "parley", "who": ""}
 				var ship := Ship.new()

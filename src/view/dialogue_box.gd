@@ -631,7 +631,11 @@ func say(text: String) -> void:
 	if not ways.is_empty() and text.length() < 40 and Customs.greets(text, ways) != 0:  # greeted their way (or another island's)
 		_plainly(npc, text, {"ok": false, "line": Talk.greeted(npc, Customs.greets(text, ways)), "note": "The player greeted you the way people do on your island." if Customs.greets(text, ways) > 0 else ""})
 		return
-	var ordered: Dictionary = Errands.command.heard(npc, text)  # the captain speaks to one of the crew
+	var given: Dictionary = Errands.Hand.said(Errands, npc, text)  # "this is for you"
+	if not given.is_empty():
+		_plainly(npc, text, given)
+		return
+	var ordered: Dictionary = Errands.command.heard(npc, text) if Acts.W.ask(text).is_empty() else {}  # the captain speaks to one of the crew (a question is no order)
 	if not ordered.is_empty():
 		_plainly(npc, text, ordered)
 		return
@@ -846,7 +850,21 @@ func _home_note(npc: Node) -> String:
 			if work != "":
 				out += " You work on %s." % work
 			break
-	return out
+	return out + _folk_note(npc)
+
+
+## The people this person knows best, by name, trade and street, for the AI (the game itself answers "where is X?": asking.gd).
+func _folk_note(npc: Node) -> String:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var Asking: GDScript = Acts.Asking
+	var out: Array = []
+	for n: Variant in gen._people:
+		if out.size() < 6 and is_instance_valid(n) and n != npc and n.island == npc.island and not n.dead and not n.aboard and n.get_meta("row", -1) < 0:
+			if n.id in npc.family or Asking._acquainted(npc, Asking.ref(n)) in ["family", "close"]:
+				var home: Vector2 = Asking._home(n)
+				var street: String = gen.street_at(Vector3(home.x, 0, home.y)).get_slice(",", 0)
+				out.append("%s (%s%s)" % [n.real_name, n.role, ", " + street if street != "" else ""])
+	return "" if out.is_empty() else " People you know well: %s." % ", ".join(out)
 
 
 ## What this person knows of the world, for the AI (2026-12-13: with nothing to go on, every model invented

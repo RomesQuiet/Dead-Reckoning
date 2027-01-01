@@ -9,10 +9,13 @@ const Talk := preload("res://src/view/talk.gd")
 const Trade := preload("res://src/sim/trade.gd")
 const Combat := preload("res://src/sim/combat.gd")
 const Bargain := preload("res://src/sim/bargain.gd")
+const Asking := preload("res://src/view/asking.gd")
+const W := preload("res://src/sim/whereabouts.gd")
 
 ## For the AI (talk_thread.gd): label -> what it means. bare = the game speaks, not the model.
 const EVENTS := {
 	"asks_way": {"means": "the player asks to be SHOWN the way, led or taken to somewhere or somebody here (the dock, shipyard, trader, notice board, Marines, a place or person by name, a sight worth seeing)", "example": "Can you take me to the dock?", "remember": {}, "bare": true},
+	"asks_where": {"means": "the player asks where a person, a trade, a street or a place is, who somebody is, what they look like, or whether you have seen them", "example": "Do you know where the weaver lives?", "remember": {}, "bare": true},
 	"asks_rumour": {"means": "the player asks for rumours, secrets, treasure, something worth seeing or what people whisper about", "example": "Heard any rumours?", "remember": {}, "bare": true},
 	"asks_lesson": {"means": "the player asks to be taught to fight or to use a weapon", "example": "Could you teach me how to fight?", "remember": {}, "bare": true},
 	"gives": {"means": "the player hands them coins or food as a present, wanting nothing for it", "example": "Here, take 50 coins, for you.", "remember": {}, "bare": true},
@@ -56,6 +59,9 @@ static func _act(npc: Node, label: String, text: String) -> Dictionary:
 	match label:
 		"asks_way":
 			return lead(npc, place_in(text), text)
+		"asks_where":
+			var told: Dictionary = Asking.answer(npc, text)
+			return told if not told.is_empty() else {"ok": false, "line": Asking._nobody(npc, Talk._t("anybody or any place like that")), "note": "You did not know what the player asked for."}
 		"asks_rumour":
 			return rumour(npc)
 		"asks_lesson":
@@ -103,78 +109,39 @@ static func _me(npc: Node) -> Node3D:
 
 ## {pos, name} of the nearest such place they know, or {}.
 static func place(npc: Node, id: String) -> Dictionary:
-	var gen := _gen(npc)
-	if gen == null:
+	if _gen(npc) == null:
 		return {}
-	var i: int = gen.island_index(gen.island_of(npc))
-	var isl: Dictionary = gen.world.islands[i] if i >= 0 else {}
-	var here := Vector2(npc.global_position.x, npc.global_position.z)
-	match id:
-		"dock":
-			return {"pos": Vector2(isl.dock[0], isl.dock[1]), "name": Talk._t("the dock")} if isl.has("dock") else {}
-		"shipyard", "law":
-			for s: Dictionary in isl.get("sites", []):
-				if (s.kind == "shipyard") == (id == "shipyard"):
-					return {"pos": Vector2(s.pos[0], s.pos[1]), "name": Talk._t("the shipyard") if id == "shipyard" else Talk._t("the Marines"), "stop": float(s.get("radius", 20.0)) * 0.9}
-		"board":
-			var b: Vector3 = load("res://src/view/quest_world.gd").board_of(_me(npc), "")
-			return {"pos": Vector2(b.x, b.z), "name": Talk._t("the notice board")} if b.is_finite() else {}
-		"trader":
-			var best := {}
-			var far := INF
-			for n: Node3D in npc.get_tree().get_nodes_in_group("npc"):
-				if n.role == "trader" and n != npc and not n.dead and not n.aboard and n.global_position.distance_to(npc.global_position) < far and n.global_position.distance_to(npc.global_position) < 400.0:
-					far = n.global_position.distance_to(npc.global_position)
-					best = {"pos": Vector2(n._home.x, n._home.z), "name": Talk._t("the trader")}
-			return best
-		_:
-			if gen.has_node("Land"):
-				var land: Node = gen.get_node("Land")
-				var some: Array = land.known(npc).filter(func(f: Dictionary) -> bool: return here.distance_to(Vector2(f.pos.x, f.pos.z)) < 320.0 and here.distance_to(Vector2(f.pos.x, f.pos.z)) > 15.0)
-				if not some.is_empty():
-					var f: Dictionary = some[posmod(hash([npc.id, "sight"]), some.size())]
-					return {"pos": Vector2(f.pos.x, f.pos.z), "name": land._the(str(f.name))}
-	return {}
+	return Asking._trader(npc, "") if id == "trader" else Asking.place(npc, id)
 
 
 ## A place or a person called by name, or their own door ({} = none they know).
 static func named(npc: Node, text: String) -> Dictionary:
-	var said := text.to_lower()
-	if Bargain.says(text, HOME):
-		var h: Variant = npc._stats.get("home")
-		return {"pos": Vector2(h[0], h[1]), "name": Talk._t("my door"), "home": true} if h is Array else {}
-	var land := Talk._land(npc)
-	if land:
-		for f: Dictionary in land.known(npc):
-			var n := str(f.name).to_lower().trim_prefix("the ")
-			if n.length() > 3 and said.contains(n):
-				return {"pos": Vector2(f.pos.x, f.pos.z), "name": land._the(str(f.name))}
-	for n: Node3D in npc.get_tree().get_nodes_in_group("npc"):
-		if n == npc or n.dead or n.aboard or n.global_position.distance_to(npc.global_position) > 300.0:
-			continue
-		var full := str(n.real_name).to_lower()
-		if said.contains(full) or said.split(" ").has(full.get_slice(" ", 0)) and full.get_slice(" ", 0).length() > 2:
-			return {"pos": Vector2(n.global_position.x, n.global_position.z), "name": n.real_name}
-	return {}
+	var p: Dictionary = Asking.target(npc, text)
+	return p if p.has("pos") else {}
 
 
 static func lead(npc: Node, id: String, text := "") -> Dictionary:
-	var p := named(npc, text) if id in ["", "sight"] else {}
+	var p: Dictionary = Asking.target(npc, text) if text != "" and not text in PLACES else {}  # (asking.gd: who and what this person really knows)
+	if p.has("line"):
+		return {"ok": false, "line": p.line, "note": "You told the player: \"%s\"" % p.line}
 	if p.is_empty() and id != "":
 		p = place(npc, id)
 	if p.has("home") and npc.memory.opinion_of("player") < 15.0:
 		return {"ok": false, "line": Talk._t("To my house? We've only just met."), "note": "You did not want to show the player where you live."}
 	if p.is_empty():
 		return {"ok": false, "line": Talk._t("Where? I don't know a place like that here.") if id == "" else Talk._t("There's none here that I know of."), "note": "You don't know the place the player asked for."}
+	return walk(npc, p)
+
+
+## They go ahead of you to p = {pos, name, stop}, if they are willing; else they say the way.
+static func walk(npc: Node, p: Dictionary) -> Dictionary:
 	var here := Vector2(npc.global_position.x, npc.global_position.z)
 	var d := here.distance_to(p.pos)
-	var where: String = _gen(npc).directions(npc.global_position, Vector3(p.pos.x, 0, p.pos.y))
 	if d < float(p.get("stop", 6.0)) + 4.0:
 		return {"ok": false, "line": Talk._t("You're standing at it."), "note": ""}
-	var like: float = npc.memory.opinion_of("player")
-	var willing := like / 60.0 + 0.5 * Traits.of(npc.traits, "kindness") + 0.25 * Traits.of(npc.traits, "sociability") - d / 1200.0
-	if npc.role in ["soldier", "trader"] or npc.doing == "sleep" or npc.pastime.seated and willing < 0.6 or willing < 0.28 or like < -8.0:
-		return {"ok": false, "line": Talk.line(npc, "act_point").replace("{place}", p.name).replace("{where}", where), "note": "You did not go along; you told the player where it is."}
+	if not Asking.willing(npc, d):
+		Asking.flag(npc, Talk._upper_first(str(p.name)), p.pos)
+		return {"ok": false, "line": Talk.line(npc, "act_point").replace("{place}", p.name).replace("{where}", Talk._upper_first(Asking.way(npc, p.pos, false))), "note": "You did not go along; you told the player where it is."}
 	npc.set_meta("leads", {"x": p.pos.x, "z": p.pos.y, "name": p.name, "stop": float(p.get("stop", 4.0)), "until": float(npc.get_node("/root/World").clock.minutes) + 90.0, "called": 0})
 	npc.pastime.stop(npc)
 	return {"ok": true, "line": Talk.line(npc, "act_lead").replace("{place}", p.name), "note": "You are leading the player to %s." % p.name}
@@ -218,7 +185,7 @@ static func ware_in(errands: Node, text: String) -> Array:
 	var found := ""
 	var named := ""
 	for id: String in errands.items.items:
-		if id.contains("+"):
+		if id.contains("+") or errands.items.items[id].kind == "parcel":
 			continue
 		var name := str(errands.items.items[id].name).to_lower()
 		if (said.contains(name) or said.contains(id.replace("_", " "))) and name.length() > named.length():
@@ -399,12 +366,17 @@ static func plain(npc: Node, text: String) -> Dictionary:
 	var price := price_of(npc, text)
 	if not price.is_empty():
 		return price
+	if not Bargain.says(text, "\\b(don't|do not|never|won't)\\b.{0,16}\\b(take|bring|lead|show|tell|go|look)\\b"):
+		var asked: Dictionary = Asking.answer(npc, text)  # where, who, what they look like, take me there
+		if not asked.is_empty():
+			return asked
 	if Bargain.says(text, "\\b(what|what's|whats|anything|something|which|read|jobs?)\\b.{0,24}\\b(notice ?board|notices|on the board)\\b"):
 		return on_board(npc)
 	if Bargain.says(text, "\\bi('m| am) (so |completely |a bit )?lost\\b"):
 		var dock := place(npc, "dock")
 		if not dock.is_empty():
-			return {"ok": false, "line": Talk.line(npc, "act_lost").replace("{place}", _gen(npc).island_of(npc)).replace("{where}", Talk._t("right here") if Vector2(npc.global_position.x, npc.global_position.z).distance_to(dock.pos) < 25.0 else _gen(npc).directions(npc.global_position, Vector3(dock.pos.x, 0, dock.pos.y))), "note": "You told the player where they are."}
+			Asking.flag(npc, Talk._t("The dock"), dock.pos)
+			return {"ok": false, "line": Talk.line(npc, "act_lost").replace("{place}", _gen(npc).island_of(npc)).replace("{where}", Asking.way(npc, dock.pos, false)), "note": "You told the player where they are."}
 	if Bargain.says(text, "\\bwhat (did )?i (first )?(said|say|asked?|told you|tell you)( you)?( to you)? ?first\\b|\\bfirst thing i (said|asked|told you)\\b"):  # (it made up a fight that never was)
 		var talk: Array = npc.get_tree().get_first_node_in_group("dialogue_box")._history
 		if not talk.is_empty():

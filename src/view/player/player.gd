@@ -142,6 +142,9 @@ const SLOTS := 6
 var stash: Dictionary = {}  ## {item id: count} in the chest at home
 var bounty: Dictionary = {}  ## {faction id: coins} what each faction pays for you (crimes its people saw)
 var home := ""  ## node name of the house you own ("" = none)
+var tracked := ""  ## the one thing you follow (src/view/quest_log.gd): only that is on the HUD, the compass and in the world. Saved
+var seeks := {}  ## people you look for: id -> the area you were told of (src/view/seek.gd), saved
+var told_marks: Array = []  ## those of `marks` somebody told you of (their names): they go once you are there
 var asks: Dictionary = {}  ## {giver id: ask} favours you've agreed to do (src/sim/asks.gd), + "state"
 var voyages: Array = []  ## people away selling your cargo (src/view/deeds.gd), saved
 var word: Dictionary = Word.empty()  ## your deeds as they spread from island to island (src/sim/word.gd), saved
@@ -1808,7 +1811,7 @@ func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true), "stores": stores,
-		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "job": Errands.job_state(), "rent_until": rent_until,
+		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "tracked": tracked, "seeks": seeks.duplicate(true), "told_marks": told_marks.duplicate(), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),
@@ -1931,8 +1934,11 @@ func load_state(data: Dictionary) -> void:
 	if data.get("asks") is Dictionary:
 		for g: Variant in data.asks:
 			var a: Variant = data.asks[g]
-			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "parcel", "supply", "lost", "passage", "delivery", "visit", "crew", "return", "place"] and (a.get("kind") != "place" or (a.get("x") is float or a.get("x") is int) and (a.get("z") is float or a.get("z") is int)) and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
+			if g is String and a is Dictionary and a.get("kind") in ["debt", "food", "bully", "grudge", "wanted", "mail", "parcel", "supply", "lost", "passage", "delivery", "visit", "crew", "return", "place", "letter"] and (a.get("kind") != "place" or (a.get("x") is float or a.get("x") is int) and (a.get("z") is float or a.get("z") is int)) and (a.get("text") is String or a.get("kind") == "delivery"):  # (2026-12-16: only the first three were kept: grudges, board jobs, contracts and chain steps vanished on load)
 				asks[g] = a
+	tracked = str(data.get("tracked", "")) if data.get("tracked") is String else ""
+	seeks = preload("res://src/view/seek.gd").clean(data.get("seeks"))
+	Errands.log.reset()
 	Errands.load_job(data.get("job"))  # characters load before the player: the boss is there
 	rent_until = Save.number(data.get("rent_until"), -1.0)
 	word = Word.from_save(data.get("word"))
@@ -1955,7 +1961,7 @@ func load_state(data: Dictionary) -> void:
 		for g: Variant in data.chains:
 			var c: Variant = data.chains[g]
 			if g is String and c is Dictionary and c.get("steps") is Array and not c.steps.is_empty() and c.get("title") is String and c.get("offer") is String \
-					and c.steps.all(func(s: Variant) -> bool: return s is Dictionary and s.get("kind") in ["visit", "crew", "delivery", "return", "place"] and s.get("text") is String and (s.kind != "place" or (s.get("x") is float or s.get("x") is int) and (s.get("z") is float or s.get("z") is int))):
+					and c.steps.all(func(s: Variant) -> bool: return s is Dictionary and s.get("kind") in ["visit", "crew", "delivery", "return", "place", "letter"] and s.get("text") is String and (s.kind != "place" or (s.get("x") is float or s.get("x") is int) and (s.get("z") is float or s.get("z") is int))):
 				chains[g] = {"giver": g, "giver_name": str(c.get("giver_name", "?")), "title": c.title, "offer": c.offer, "steps": c.steps, "reward": clampi(int(Save.number(c.get("reward"), 0.0)), 0, 100000),
 					"motive": str(c.get("motive", "")), "step": clampi(int(Save.number(c.get("step"), 0.0)), 0, c.steps.size() - 1)}
 	chains_done = data.chains_done.filter(func(k: Variant) -> bool: return k is String) if data.get("chains_done") is Array else []
@@ -2040,6 +2046,7 @@ func load_state(data: Dictionary) -> void:
 					mark.append((m[2] as String).left(24))
 				marks.append(mark)
 	waypoint = clampi(int(Save.number(data.get("waypoint"), -1.0)), -1, marks.size() - 1)
+	told_marks = data.told_marks.filter(func(k: Variant) -> bool: return k is String) if data.get("told_marks") is Array else []
 	member_of = []
 	for f: Variant in data.get("member_of", []) if data.get("member_of") is Array else []:
 		if f is String:
