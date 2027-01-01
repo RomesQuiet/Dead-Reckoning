@@ -247,19 +247,23 @@ func _calm(folk: Array) -> Array:
 
 func _parcel(_island: String, region: Dictionary, folk: Array) -> Dictionary:
 	var board: Vector3 = _E().QuestWorld.board_of(_me(), _island) if _me() else Vector3(INF, INF, INF)
-	var town: Array = _theirs(_calm(folk)).filter(func(n: Node3D) -> bool: return not board.is_finite() or n._home.distance_to(board) < 900.0 and n._home.distance_to(board) > 20.0)
+	var town: Array = _theirs(_calm(folk)).filter(func(n: Node3D) -> bool: return not board.is_finite() or _from_door(n, board) < 900.0 and _from_door(n, board) > 9.0)
 	var rich: Array = town.filter(func(n: Node3D) -> bool: return n.coins >= 260.0)
 	if town.size() < 2 or rich.is_empty():
 		return {}
 	var from: Node3D = rich[_rng.randi() % rich.size()]
 	town.erase(from)
 	var to: Node3D = town[_rng.randi() % town.size()]
-	var d: float = to._home.distance_to(board) if board.is_finite() else 100.0
+	var d: float = _from_door(to, board) if board.is_finite() else 100.0
 	return {"kind": "parcel", "by": str(from.id), "by_name": from.real_name, "target": to.id, "target_name": to.real_name, "target_where": _E()._where_lives(to, to, board), "stuff": _stuff(region, 0.6), "pay": int(minf(round((120.0 + d * 0.6) / 10.0) * 10.0, from.coins * 0.5)), "hours": 24.0,
 		"text": "PARCEL: from %s, for %s%s. To be put in their own hands. The carrier's pay is tied to it." % [from.real_name, to.real_name, (", who lives %s" % _E()._where_lives(to, to, board))]}
 
 
 ## People with a door here who will still be about tomorrow (not one of the crowd, not one of yours).
+func _from_door(n: Node3D, board: Vector3) -> float:  # (their house, not where the hour has them)
+	return (preload("res://src/view/asking.gd")._home(n) as Vector2).distance_to(Vector2(board.x, board.z))
+
+
 func _theirs(folk: Array) -> Array:
 	return folk.filter(func(n: Node3D) -> bool: return n.get_meta("row", -1) < 0 and not n.following and not n.id in _me().crew and not n.has_meta("pirate_of") and n._stats.has("home"))
 
