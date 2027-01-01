@@ -431,6 +431,7 @@ func _exit_tree() -> void:
 func _sunk(by_player: bool) -> void:
 	var gen := _gen()
 	var p := _player()
+	var hold: Dictionary = gen.order.TakeHold(int(entry.id)) if gen and gen.get("order") and entry.kind == "pirate" else {}  # (what was in her comes up or goes down: flotsam.gd)
 	if by_player and gen and p:
 		_beaten = true
 		if entry.kind == "pirate":
@@ -453,7 +454,7 @@ func _sunk(by_player: bool) -> void:
 			p.change_reputation("navy", _honour() * float(Order.cfg().marines.honour_share.unit_only))
 	if get_parent().has_method("lose"):
 		get_parent().lose(key)
-	load("res://src/view/wreck.gd").sink(self)  # she goes down where she lies
+	load("res://src/view/wreck.gd").sink(self, 0.0, hold)  # she goes down where she lies
 	queue_free()
 
 
@@ -574,6 +575,8 @@ func give_up(p: Node3D) -> String:
 	p.coins += loot
 	p.train(float(entry.power))
 	_beaten = true
+	if entry.kind == "pirate":
+		get_node("/root/Naval").keep_shot(self)
 	var now: float = get_node("/root/World").clock.minutes
 	var out := ""
 	if entry.kind == "pirate":

@@ -94,13 +94,14 @@
 		"_shot": "iron in a gun's full shot locker, balls a unit of iron makes, the share of it shot away in a battle, what the sea gives back a day", "shot_per_gun": 2.0, "balls_per_iron": 10, "shot_a_fight": 0.25, "adrift": 0.004},
 	"ship_speed": 6.0,
 	"_ship_speed": "metres per game minute of a ship with speed 1.0 on an average course (the sim's voyage times)",
+	"_upgrades": "needs = the goods one level takes out of the yard's island (the second level twice as much, the third three times)",
 	"upgrades": {
-		"plating": {"label": "Hull plating", "does": "Copper below the water and doubled planks: +25% hull each.", "levels": [40000, 120000, 400000], "each": {"hull": 0.25}},
-		"sails": {"label": "Better sails", "does": "New canvas, then more of it: another headsail, royals. +8% speed each.", "levels": [30000, 100000, 300000], "each": {"speed": 0.08}},
-		"cannons": {"label": "More cannons", "does": "Two more guns and better powder: +15% damage each.", "levels": [50000, 150000, 500000], "each": {"guns": 2, "damage": 0.15}},
-		"hold": {"label": "Bigger hold", "does": "Room for 30% more cargo each.", "levels": [20000, 60000, 180000], "each": {"hold": 0.3}},
-		"rudder": {"label": "Better rudder", "does": "A deeper blade on stronger irons: she turns 12% quicker each.", "levels": [15000, 50000, 150000], "each": {"turn": 0.12}},
-		"rigging": {"label": "Better rigging", "does": "New blocks and cordage: she gathers way 15% quicker each, and your crew trims her sooner.", "levels": [20000, 65000, 190000], "each": {"gather": 0.15}}
+		"plating": {"label": "Hull plating", "does": "Copper below the water and doubled planks: +25% hull each.", "levels": [40000, 120000, 400000], "needs": {"iron": 30, "timber": 20}, "each": {"hull": 0.25}},
+		"sails": {"label": "Better sails", "does": "New canvas, then more of it: another headsail, royals. +8% speed each.", "levels": [30000, 100000, 300000], "needs": {"cloth": 50}, "each": {"speed": 0.08}},
+		"cannons": {"label": "More cannons", "does": "Two more guns and better powder: +15% damage each.", "levels": [50000, 150000, 500000], "needs": {"iron": 45, "timber": 5}, "each": {"guns": 2, "damage": 0.15}},
+		"hold": {"label": "Bigger hold", "does": "Room for 30% more cargo each.", "levels": [20000, 60000, 180000], "needs": {"timber": 50}, "each": {"hold": 0.3}},
+		"rudder": {"label": "Better rudder", "does": "A deeper blade on stronger irons: she turns 12% quicker each.", "levels": [15000, 50000, 150000], "needs": {"iron": 8, "timber": 12}, "each": {"turn": 0.12}},
+		"rigging": {"label": "Better rigging", "does": "New blocks and cordage: she gathers way 15% quicker each, and your crew trims her sooner.", "levels": [20000, 65000, 190000], "needs": {"cloth": 15, "timber": 10}, "each": {"gather": 0.15}}
 	},
 	"shipyard": {"orders_max": 3, "min_houses": 16, "_min_houses": "towns with at least this many houses have a shipyard (on the coast beside the dock)"},
 	"sites": {

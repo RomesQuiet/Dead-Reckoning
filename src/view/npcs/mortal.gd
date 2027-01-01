@@ -447,6 +447,7 @@ static func _leave_the_books(n: Node3D) -> void:
 	else:
 		return
 	n.set_meta("crew_counted", true)
+	gen.hand_lost(n)
 
 
 ## Was it a murder? (Mercy.lawful)

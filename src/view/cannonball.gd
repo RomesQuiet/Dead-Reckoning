@@ -11,11 +11,13 @@ var shooter: Node  ## never hits the ship that fired it
 var damage := 12
 var by_player := false
 var kind := "round"  ## (2026-12-16) round: the hull; chain: the rigging (she lies still a while); grape: the crew (close in)
+var iron := 0.0  ## units of iron in it, out of the locker of whoever fired it (0 = of nobody's books)
 var _age := 0.0
 var _own: Array[RID] = []  ## the bodies of the ship that fired it
 
 
 func _ready() -> void:
+	add_to_group("cannonball")
 	var mi := MeshInstance3D.new()
 	var ball := SphereMesh.new()
 	ball.radius = 0.25
@@ -52,15 +54,30 @@ func _physics_process(delta: float) -> void:
 			preload("res://src/view/sfx.gd").play(global_position, "crash")
 			_shot_effect(h)
 			puff(get_parent(), global_position, Vector3.UP * 3.0, Color(0.45, 0.3, 0.18), 0.5)  # splinters
+			_spent()
 			queue_free()
 			return
 	if _hits_people(before) or _hits_land(before):  # (after the ships: a hull is solid too, and a hit on it is the ship's)
+		_spent()
 		queue_free()
 		return
 	if global_position.y < -1.0 or _age > LIFE:
 		if global_position.y < -1.0:
 			load("res://src/view/splash.gd").burst(get_tree(), Vector3(global_position.x, -0.4, global_position.z), 0.9)
+		_spent()
 		queue_free()  # a splash: missed
+
+
+## Where the iron is now: on the sea floor, or on an island, where somebody gathers it.
+func _spent() -> void:
+	if iron <= 0.0:
+		return
+	var mess := get_tree().get_first_node_in_group("breakage")
+	if mess:
+		mess.to_books(global_position, "iron", iron)
+	else:
+		load("res://src/view/flotsam.gd").down(get_tree(), "iron", iron)
+	iron = 0.0
 
 
 ## Does the ball's way through this step meet her planks? (2026-12-26: an outline fatter and taller than she is was used: a ball

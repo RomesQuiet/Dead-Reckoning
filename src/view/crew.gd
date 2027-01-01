@@ -1,7 +1,7 @@
 extends Node
 ## Life aboard (developer, 2026-12-28: "build all of them, start with talking to the crew at sea"): your crew stand on deck as themselves, you talk to
 ## them there, each can be given a post, they want wages and food, and a crew that has had enough of you takes the ship.
-## Child "Crew" of Errands (`Errands.mates`). Rules in numbers and words: data/crew.json. What is kept: player.crew_book, player.stores.
+## Child "Crew" of Errands (`Errands.mates`). Rules in numbers and words: data/crew.json. What is kept: player.crew_book; the food is the ship's (boat.gd stores).
 
 const Data := preload("res://src/sim/data.gd")
 const Traits := preload("res://src/sim/traits.gd")
@@ -329,7 +329,7 @@ func eat(minutes: float) -> void:
 	var snack: String = Trade.any_food(Errands.items, p.bag)
 	if snack != "":  # they go through your bag before they go hungry
 		Trade.take(p.bag, snack)
-		p.stores = float(Errands.items.items[snack].meals)
+		p.stores += float(Errands.items.items[snack].meals)
 		SaveGame.say(tr("The stores are empty. The crew eats from your bag: %s.") % tr(Errands.items.items[snack].name))
 		return
 	p.stores = 0.0
@@ -362,9 +362,10 @@ func _hard(n: Node) -> float:
 func provisions(npc: Node) -> Array:
 	var p := _player()
 	var region: Dictionary = Errands._region(npc)
-	if p.crew.is_empty() or region.is_empty():
+	if p.crew.is_empty() or region.is_empty() or p.larder() == null or p.larder().global_position.distance_to(npc.global_position) > Errands.quay.FAR:
 		return []
-	var lot := mini(10, int(room() - p.stores))
+	var on_the_way: int = Errands.quay.loads.reduce(func(n: int, l: Dictionary) -> int: return n + (int(l.wait) + int(l.arms) if l.food else 0), 0)
+	var lot := mini(10, int(room() - p.stores) - on_the_way)
 	if lot <= 0:
 		return []
 	var cost: int = Trade.price(Errands.items, "fish", region, npc.traits) * lot
@@ -382,8 +383,9 @@ func _buy_stores(npc: Node, lot: int, cost: int) -> void:
 	else:
 		p.coins -= cost
 		npc.coins += float(cost)
-		region.food = float(region.food) - lot
-		p.stores += lot
+		var b: Node3D = p.larder()
+		Errands.Books.draw(region, "food", float(lot))
+		Errands.quay.to_ship(npc, b, "food", lot, int(cost / float(lot)), true)
 		Errands._say(npc, "I'll have it brought down to your ship.")
 
 
@@ -769,7 +771,6 @@ func lost(p: Node3D, rebels: Array) -> void:
 		her.slot = Fleet.slot_of(her.ship_class)
 	her.name = "Mutineer%d" % (randi() % 100000)
 	Fleet.lost(p)
-	p.stores = 0.0
 	if launch:
 		Fleet.make_own(p, launch)
 	for k in rebels.size():

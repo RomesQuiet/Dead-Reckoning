@@ -72,6 +72,8 @@ var _row_moves: Array = []  ## the Ledger's migrations not yet done by the rows 
 var _born := {"seed": -1, "counts": {}}  ## each island's head count when its world was made: rows are always rebuilt from these (a grown Ledger would shift every row)
 var _bg: Dictionary = {}  ## {population row: character}: the many who have a body right now (near you)
 var _config: Dictionary = {}  ## data/worldgen.json, for making their bodies
+var racks: Dictionary = {}  ## balls lying ready by the land guns somebody has fired: gun -> [balls, day] (land_gun.gd), saved
+var lane_cargo: Dictionary = {}  ## what the traders of the lanes near you have aboard (ambient_ships.gd cargo_of), saved
 var shipments: Array = []  ## ships at sea with cargo (ADR-001; src/sim/market.gd), saved
 var _ports: Dictionary = {}  ## {region id: [x, z, radius]}: where each island's ships leave and land
 var known: Dictionary = {}  ## {island name: {rep, bounty, members}}: what each island knows of the player (src/sim/word.gd)
@@ -170,6 +172,9 @@ func build_seed(seed: int) -> void:
 			ledger[rid].biome = world.islands[i].get("biome", "tropical")
 		_ports[rid] = [world.islands[i].pos[0], world.islands[i].pos[1], float(world.islands[i].radius)]
 	shipments = []
+	lane_cargo = {}
+	racks = {}
+	lost_hands = {}
 	Market.step(ledger, {}, 0.0, 0.0)  # every island's market opens with a normal stock
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)
@@ -1150,6 +1155,15 @@ func buried(npc: Node) -> void:
 		_despawn(row)
 	elif stands_in(npc):
 		npc.queue_free()  # (People with a name of their own keep their node, unseen)
+
+
+var lost_hands: Dictionary = {}  ## which of a crew's or unit's own people are dead or taken: "p<id>" / "m<id>" -> [no] (naval.gd crewman), saved
+
+
+func hand_lost(npc: Node) -> void:
+	if npc.has_meta("hand_of"):
+		var of: Array = npc.get_meta("hand_of")
+		(lost_hands.get_or_add(of[0], []) as Array).append(int(of[1]))
 
 
 ## A body that stands for a crew or a unit: a landing party, a squad, a hired hand. Nobody's neighbour, and never saved as a person.
@@ -2154,6 +2168,8 @@ func all_coins() -> float:
 				sum += float(a.get("held", 0))
 	for k: String in chests:
 		sum += chests[k]
+	for b: Node in get_tree().get_nodes_in_group("boat"):
+		sum += float(b.chest)
 	var me := get_tree().get_first_node_in_group("player")
 	return sum + (float(me.coins) if me else 0.0)
 
@@ -2333,7 +2349,8 @@ func _news_delays(here: String) -> Dictionary:
 ## What traders have and what hangs on the boards (ADR-020).
 func trade_state() -> Dictionary:
 	var lent: Array = _lent().map(func(n: Node) -> Array: return [n.get_meta("purse_of"), n.coins])  # (those bodies are made anew: their coins go home)
-	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent, "heirs": Heirs.save_state(self)}
+	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent, "heirs": Heirs.save_state(self),
+		"lost_hands": lost_hands.duplicate(true), "lanes": lane_cargo.duplicate(true), "racks": racks.duplicate(true), "afloat": Flotsam.save_state(get_tree()), "quay": Errands.quay.save_state()}
 
 
 func load_trade(data: Variant) -> void:
@@ -2343,10 +2360,85 @@ func load_trade(data: Variant) -> void:
 	shops.merge(TradePosts.Shop.clean(data.get("shops"), Errands.items), true)
 	notices = Notices.clean(data.get("notices"))
 	Heirs.load_state(self, data.get("heirs"))
+	_load_matter(data)
 	for l: Variant in data.get("lent", []) if data.get("lent") is Array else []:
 		if l is Array and l.size() == 2 and (l[1] is float or l[1] is int):
 			_give_to(l[0], minf(float(l[1]), 100000.0))
 	get_node("NoticeLife")._hour.clear()
+
+
+const Flotsam := preload("res://src/view/flotsam.gd")
+
+
+## Goods under way from a save: the lanes' loads, shot by the land guns, what floats, what is being carried to or from your ship.
+func _load_matter(data: Dictionary) -> void:
+	lane_cargo = {}
+	for id: Variant in data.lanes if data.get("lanes") is Dictionary else {}:
+		var c: Variant = data.lanes[id]
+		if id is String and c is Dictionary and ["id", "from", "to", "src", "good"].all(func(k: String) -> bool: return c.get(k) is String) and ["amount", "until", "hull"].all(func(k: String) -> bool: return c.get(k) is float or c.get(k) is int) \
+				and ledger.has(c.to) and ledger.has(c.src) and c.good in ["timber", "iron", "cloth"]:
+			lane_cargo[id] = c.merged({"robbed": false, "depart": 0.0, "arrive": 1.0, "fx": 0.0, "fz": 0.0, "tx": 0.0, "tz": 0.0})
+			lane_cargo[id].amount = clampf(float(c.amount), 0.0, 1000.0)
+	if has_node("Traffic"):
+		get_node("Traffic").forget()
+	lost_hands = {}
+	for k: Variant in data.lost_hands if data.get("lost_hands") is Dictionary else {}:
+		if k is String and data.lost_hands[k] is Array and not (k.begins_with("p") and order.CrewInfo(int(k.substr(1))).is_empty()):  # (a crew that is no more needs no list)
+			lost_hands[k] = data.lost_hands[k].filter(func(v: Variant) -> bool: return v is float or v is int).map(func(v: Variant) -> int: return int(v))
+	racks = {}
+	for k: Variant in data.racks if data.get("racks") is Dictionary else {}:
+		var r: Variant = data.racks[k]
+		if k is String and r is Array and r.size() == 2 and r.all(func(v: Variant) -> bool: return v is float or v is int):
+			racks[k] = [clampi(int(r[0]), 0, 1000), int(r[1])]
+	Flotsam.load_state(get_tree(), data.get("afloat"))
+	Errands.quay.load_state(data.get("quay"))
+
+
+## Every unit of goods there is, wherever it lies: {good: units} (tests: nobody's deed changes it; only what is made, used up, eaten and
+## built does, and that is the day's work of Ledger, Market and Harbour). Goods already worked into a hull or a house are not in it, nor the
+## weapons in people's hands.
+func all_goods() -> Dictionary:
+	finish_live()
+	population.Finish()
+	var out := {}
+	var add := func(g: String, n: float) -> void: out[g] = float(out.get(g, 0.0)) + n
+	var all := func(d: Dictionary) -> void:
+		for g: String in d:
+			add.call(g, float(d[g]))
+	for r: Dictionary in ledger.values():
+		all.call(r.get("market", {}))
+		add.call("food", float(r.food))
+	for s: Dictionary in shipments + lane_cargo.values():
+		add.call(s.good, float(s.amount))
+	if order:
+		all.call(order.AllGoods())
+	for b: Node in get_tree().get_nodes_in_group("boat"):
+		all.call(b.matter())
+	for s: Dictionary in shops.values():
+		all.call(TradePosts.Shop.holds(s, Errands.items))
+	all.call(Flotsam.goods(get_tree()))
+	all.call(Errands.quay.goods())
+	for b: Node in get_tree().get_nodes_in_group("cannonball"):
+		add.call("iron", b.iron if not b.is_queued_for_deletion() else 0.0)
+	for k: String in racks:
+		add.call("iron", float(racks[k][0]) / 10.0)
+	var me := get_tree().get_first_node_in_group("player")
+	if me:
+		for things: Dictionary in [me.bag, me.stash]:
+			for id: String in things:
+				_add_item(add, id, int(things[id]))
+		for d: Dictionary in me.dropped:
+			_add_item(add, str(d.id), int(d.n))
+		for v: Dictionary in me.voyages:
+			all.call(v.cargo)
+	return out
+
+
+func _add_item(add: Callable, id: String, n: int) -> void:
+	var it: Dictionary = Errands.items.items.get(id, {})
+	if it.get("kind", "") == "food" or it.has("good"):
+		var m: Array = TradePosts.Shop.matter(Errands.items, id)
+		add.call(m[0], float(m[1]) * n / float(it.get("pack", 1)))
 
 
 func ledger_state() -> Dictionary:

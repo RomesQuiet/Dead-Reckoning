@@ -108,11 +108,18 @@ func hit(damage: int, by_player: bool) -> void:
 		if gen and gen.get("order"):
 			if by_player and int(track.get("island", -1)) >= 0:
 				gen.Wrongs.note(gen, str(gen.world.islands[int(track.island)].name), {"kind": "sunk", "crew": -1, "name": "you", "minutes": get_node("/root/World").clock.minutes})
-			gen.order.BoatLost(int(track.get("island", -1)), true)  # (one fishing boat fewer, till a yard builds another: ADR-009)
+			lost_to_owner()  # (one fishing boat fewer, till a yard builds another: ADR-009)
 		load("res://src/view/wreck.gd").sink(self)
 		queue_free()
 	elif disabled() and by_player and not was:
 		get_node("/root/SaveGame").say(tr("The fishing boat is crippled. Board it (E)!"))
+
+
+## One fishing boat fewer for her island.
+func lost_to_owner() -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen and gen.get("order"):
+		gen.order.BoatLost(int(track.get("island", -1)), true)
 
 
 func disabled() -> bool:
@@ -168,5 +175,6 @@ func give_up(p: Node3D) -> String:
 	coins = errands.Books.take(errands._region_named(crew_home()), float(coins))  # (what the island's fishers earned)
 	p.coins += coins
 	_robbed = true
+	lost_to_owner()
 	get_node("/root/Naval").abandon(self)
 	return tr("You took the fishing boat's catch and purse: %d coins.") % coins

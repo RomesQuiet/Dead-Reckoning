@@ -174,7 +174,7 @@ static func _supplies(errands: Node, island: String) -> Array:
 	var out: Array = []
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
-		if a.kind == "supply" and a.get("board") == island and boat and int(boat.cargo.get(a.good, 0)) >= int(a.units):
+		if a.kind == "supply" and a.get("board") == island and not errands.quay.brings(g) and boat and int(boat.cargo.get(a.good, 0)) - errands.quay.spoken_for(boat, a.good) >= int(a.units):
 			out.append([g, a])
 	return out
 
@@ -186,18 +186,21 @@ static func hand_over(errands: Node, key: String) -> void:
 	var n := int(a.units)
 	if boat == null or int(boat.cargo.get(a.good, 0)) < n:
 		return
-	boat.cargo[a.good] = int(boat.cargo[a.good]) - n
-	boat.bought[a.good] = mini(int(boat.bought.get(a.good, 0)), int(boat.cargo[a.good]))
-	for d: Dictionary in [boat.cargo, boat.bought]:
-		if int(d.get(a.good, 0)) <= 0:
-			d.erase(a.good)
-	errands.Books.store(errands._region_named(a.board), a.good, float(n))
+	errands._box().close()
+	errands.quay.to_shore(null, boat, a.good, n, 0, int(boat.bought.get(a.good, 0)) >= n, "supply", key, p.global_position, str(a.board))  # (carried up from her hold: src/view/quay.gd)
+	if p.asks.has(key):
+		errands.get_node("/root/SaveGame").say(errands.tr("They are bringing it up from your ship."))
+
+
+## All of it is here: your pay.
+static func handed_over(errands: Node, key: String) -> void:
+	var p: Node = errands._player()
+	var a: Dictionary = p.asks[key]
 	p.asks.erase(key)
 	var pay := _paid(errands, key, a)
 	p.coins += pay
 	p.gain_xp("board_job")
 	p.gain_xp("trade")
-	errands._box().close()
 	Happenings.tell("job_done", p.global_position, str(a.target_name), true)
 	success(errands, errands.tr("Goods delivered"), errands.tr("%s for %s: +%d coins") % [a.target_name, a.board, pay])
 

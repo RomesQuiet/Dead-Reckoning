@@ -59,6 +59,9 @@ func _world() -> Node:
 
 ## Fires a broadside of `count` balls from `from` at `target` (spread along its length).
 func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3, load_ := "round") -> void:
+	count = _has_shot(from, count)
+	if count <= 0:
+		return
 	preload("res://src/view/happenings.gd").tell("cannon", from.global_position)
 	for k in count:
 		_after(k * ROLL, _ball.bind(from, target, damage, by_player, k, count, load_))
@@ -72,6 +75,14 @@ func _after(seconds: float, what: Callable) -> void:
 		what.call()
 	else:
 		_volley.append([seconds, what])
+
+
+## How many of these balls she really has (order.TakeShot: the locker of a real crew or unit). A ship of nobody's books fires as she likes (old tests).
+func _has_shot(from: Node3D, count: int) -> int:
+	var gen := _gen()
+	if not from.is_in_group("order_ship") or gen == null or gen.get("order") == null:
+		return count
+	return gen.order.TakeShot(from.entry.kind == "marine", int(from.entry.id), count)
 
 
 ## One gun of a broadside of theirs. (Everything is asked now: both ships have moved since the first gun.)
@@ -88,6 +99,7 @@ func _ball(from_: Variant, target_: Variant, damage: int, by_player: bool, k: in
 	b.damage = int(ceil(damage * float(SHOT_DAMAGE[load_])))
 	b.by_player = by_player
 	b.kind = load_
+	b.iron = 0.1 if from.is_in_group("order_ship") else 0.0
 	_world().add_child(b)
 	preload("res://src/view/sfx.gd").gun(from.global_position)
 	var wide: float = clampf(float(from.hit_radius()) * 1.2 / maxf(count, 1), 1.5, 5.0) if from.has_method("hit_radius") else 1.5  # (her guns stand along her whole side)
@@ -175,12 +187,12 @@ func player_fire(p: Node3D, at: Variant = null) -> bool:
 	var b: Node3D = p._boat
 	var target: Vector3 = at if at != null else aim_point(b)
 	var side := side_of(b, target)
-	if float(_guns_left[side]) > 0.0:
+	if float(_guns_left[side]) > 0.0 or not _shot_left(b):
 		return false
 	_guns_left[side] = RELOAD * (1.0 - 0.1 * mini(get_node("/root/Errands").mates.posted("guns"), 3))  # (hands at the guns load quicker)
 	p.guide.guns = true
 	var rail: Array = b.deck.guns.filter(func(g: Dictionary) -> bool: return (g.side > 0.0) == (side == 1))
-	var count := clampi(int(b.guns) / 2, 1, 8)  # ADR-005: your class and upgrades
+	var count := mini(clampi(int(b.guns) / 2, 1, 8), b.shot)  # ADR-005: your class and upgrades
 	var off := target - b.global_position  # (the ship sails on while her guns go off one by one)
 	for k in count:
 		_after(k * ROLL, func() -> void:
@@ -192,7 +204,7 @@ func player_fire(p: Node3D, at: Variant = null) -> bool:
 ## You at one gun yourself: one ball, laid where you aim.
 func gun_fire(p: Node3D, gun: Dictionary, at: Variant = null) -> bool:
 	var b: Node3D = p._boat
-	if b == null or float(gun.left) > 0.0:
+	if b == null or float(gun.left) > 0.0 or not _shot_left(b):
 		return false
 	gun.left = RELOAD
 	p.guide.guns = true  # (the guide: you know your cannons)
@@ -200,13 +212,25 @@ func gun_fire(p: Node3D, gun: Dictionary, at: Variant = null) -> bool:
 	return true
 
 
+## Is there a ball left to fire?
+func _shot_left(b: Node3D) -> bool:
+	if b.shot > 0:
+		return true
+	SaveGame.say(tr("No shot left. A boat seller or a shipyard has more."))
+	return false
+
+
 func _launch(b: Node3D, gun: Dictionary, at: Vector3) -> void:
+	if b.shot <= 0:
+		return
+	b.shot -= 1
 	var arc := lay(b, gun, at)
 	var ball := Cannonball.new()
 	ball.shooter = b
 	ball.damage = int(12.0 * float(b.gun_damage) * float(SHOT_DAMAGE[shot]))
 	ball.kind = shot
 	ball.by_player = true
+	ball.iron = 0.1
 	_world().add_child(ball)
 	ball.global_position = arc.start
 	ball.velocity = arc.velocity
@@ -373,12 +397,45 @@ func hand(k: int, at: Vector3, ship: Node3D = null) -> Node3D:
 	npc.stats = _deckhand(k, at)
 	_world().add_child(npc, true)
 	npc.global_position = at
+	npc.add_to_group("ships_hand")
 	var gen := _gen()
 	if gen and gen.has_method("lend"):  # (their pay, out of the purse that ship lives from)
 		var whose: Variant = ship.crew_home() if ship and ship.has_method("crew_home") else ""
 		if ship and ship.is_in_group("order_ship"):
 			whose = "navy" if ship.entry.kind == "marine" else int(ship.entry.id)
 		gen.lend(npc, whose, 300.0 + k * 100.0)
+	return npc
+
+
+## The `k`-th of a real crew's (or Marine unit's) own people who is still alive: always the same ones, by name, and nobody's neighbour from
+## some island far off. They are in the crew's count in the order's books (Members), which is where they go when you lose sight of them.
+func crewman(ship: Node3D, k: int, at: Vector3) -> Node3D:
+	var gen := _gen()
+	if gen == null or gen.get("order_view") == null or not ship.is_in_group("order_ship"):
+		return hand(k, at, ship)
+	var pirate: bool = ship.entry.kind == "pirate"
+	var key := ("p%d" if pirate else "m%d") % int(ship.entry.id)
+	var lost: Array = gen.lost_hands.get(key, [])
+	var no := 0
+	var left := k
+	while left > 0 or no in lost:
+		if not no in lost:
+			left -= 1
+		no += 1
+	var npc: Node3D = CHARACTER.instantiate()
+	npc.name = "Deckhand_%s_%d" % [key, no]
+	npc.defer_model = true
+	npc.stats = gen.order_view.soldier("ship_" + key, no, Vector2(at.x, at.z), at.y, false)
+	npc.stats.merge({"id": "crew_%s_%d" % [key, no], "max_health": _config.person.max_health, "attack_damage": _config.person.attack_damage}, true)
+	if pirate:
+		npc.stats.merge({"role": "pirate", "faction": "", "faction_label": "Pirate of " + str(ship.entry.name), "cloth": "#4a2a24", "color": "#2b2b2b",
+			"barks": {"stranger": ["Repel boarders!", "Off our ship!"], "trouble": ["Get them!"], "friend": ["Hah!"]}}, true)
+	npc.position = at
+	gen.add_child(npc, true)
+	npc.faction = ""  # (they serve only aboard: set when it comes to blows)
+	npc.set_meta("hand_of", [key, no])
+	npc.add_to_group("ships_hand")
+	gen.lend(npc, int(ship.entry.id) if pirate else "navy", 60.0 + absi(hash([key, no])) % 120)
 	return npc
 
 
@@ -439,7 +496,7 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 	# remember being boarded, and their traits decide whether they fight, back off or give up.
 	var gen := _gen()
 	var rows: Array = []
-	if gen and gen.population:
+	if gen and gen.population and not s.is_in_group("order_ship"):  # (pirates and Marines are their own people: crewman())
 		gen.population.Finish()
 		rows = gen.population.Pick(s.crew_home(), s.crew_size() * 2, hash([s.name, "crew"])).filter(func(r: int) -> bool: return not gen._bg.has(r))
 	Spans.add("boarding: who", t0)
@@ -464,8 +521,8 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 			npc.global_position = at
 		elif not rows.is_empty():
 			npc = gen._spawn(rows.pop_front(), at)
-		if npc == null:  # nobody left at home (or no population): an outsider signed on for the voyage
-			npc = hand(k, at, s)
+		if npc == null:  # one of that crew's own; or nobody left at home: an outsider signed on for the voyage
+			npc = crewman(s, k, at)
 		npc.set_meta("deckhand", true)
 		npc.given_up = false
 		npc.remove_meta("struck_you")
@@ -799,9 +856,8 @@ func _end_fight(won: bool) -> void:
 		if n.dead:  # (she is gone from under them: the sea's)
 			n.remove_meta("deckhand")
 			get_node("/root/Errands").bodies.let_fall(n)
-		elif row >= 0 and gen and gen._bg.has(row):
-			n.faction = ""  # (they serve only aboard)
-			gen._despawn(row)  # home with what happened in their memory: they'll talk about it
+		elif life:
+			life.adrift(n)  # (the ship is gone from under them: they swim, and make for land like anybody)
 		else:
 			n.queue_free()
 	if is_instance_valid(fight.ship):
@@ -941,6 +997,9 @@ func abandon(ship: Node3D) -> Node3D:
 		share = float(ship.hull) / float(ship.get_script().get_script_constant_map().get("HULL", ship.get_script().get_script_constant_map().get("MAX_HULL", 100.0)))
 	boat.hull = maxf(share, 0.2) * float(boat.stats.hull)
 	var gen := _gen()
+	boat.shot = int(ship.get_meta("shot", 0))
+	if marine and ship.is_in_group("order_ship") and gen and gen.get("order"):  # (her share of the unit's shot stays in her)
+		boat.shot = gen.order.TakeShot(true, int(ship.entry.id), int(gen.order.ShotLeft(true, int(ship.entry.id)) / maxi(int(ship.entry.get("hulls", 1)), 1)))
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
 	if life and life.crews.has(ship):  # the fallen stay on her deck
 		var inv := boat.global_transform.affine_inverse()
@@ -969,17 +1028,39 @@ func abandon(ship: Node3D) -> Node3D:
 ## Everyone on her is dead: the world's books hear she is lost to her owners, and she drifts.
 func crewless(ship: Node3D) -> Node3D:
 	var gen := _gen()
+	var left := {"coins": 0, "hold": {}}  # what was in her stays in her
 	if ship.is_in_group("order_ship") and gen:
 		var now: float = get_node("/root/World").clock.minutes
 		if ship.entry.kind == "pirate":
+			left = gen.order.TakePurse(int(ship.entry.id))
+			keep_shot(ship)
 			gen.crew_beaten(int(ship.entry.id), " at sea")
 			get_node("/root/Errands").on_crew_beaten(int(ship.entry.id))
 		else:
 			gen.order.UnitBeaten(int(ship.entry.id), now)
 	elif "ship" in ship:
+		left.hold[ship.ship.good] = int(ship.ship.amount)
+		if gen and gen.get("order"):
+			gen.order.Overboard(0, ship.ship.good, float(ship.ship.amount) - int(ship.ship.amount))
 		ship.ship.robbed = true
 		ship.ship.amount = 0.0
-	return abandon(ship)
+		ship._lost_to_owner()
+	elif ship.has_method("lost_to_owner"):
+		ship.lost_to_owner()
+	var boat := abandon(ship)
+	if boat:
+		for g: String in left.hold:
+			if int(left.hold[g]) > 0:
+				boat.cargo[g] = int(left.hold[g])
+		boat.chest = int(left.coins)
+	return boat
+
+
+## The balls of a crew whose ship is being taken stay aboard her (before the books close on the crew).
+func keep_shot(ship: Node3D) -> void:
+	var gen := _gen()
+	if gen and gen.get("order"):
+		ship.set_meta("shot", gen.order.TakeShot(false, int(ship.entry.id), 1 << 20))
 
 
 ## E beside a ship with nobody at her helm: go over and take it.

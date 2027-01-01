@@ -330,6 +330,18 @@ public partial class OrderBridge : RefCounted
         _drawLast = _drawHalf = null;
     }
 
+    /// <summary>What is in a crew's hold: {good: units}, and no longer theirs.</summary>
+    public Dictionary TakeHold(int crew)
+    {
+        var c = _o.CrewById(crew);
+        var hold = new Dictionary();
+        if (c == null) return hold;
+        foreach (var (good, units) in c.Hold) hold[good] = units;
+        c.Hold.Clear();
+        _drawLast = _drawHalf = null;
+        return hold;
+    }
+
     public Dictionary TakePurse(int crew)
     {
         var c = _o.CrewById(crew);

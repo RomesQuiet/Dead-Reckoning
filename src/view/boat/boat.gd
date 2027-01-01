@@ -26,6 +26,9 @@ var trim: float = 0.5  ## 0 = sail out (downwind), 1 = sail in (close to the win
 var hull: float = 100.0
 var cargo: Dictionary = {}  ## {good: units} in the hold (taken from merchant ships: ADR-001), saved
 var bought: Dictionary = {}  ## {good: units} of the cargo you paid for (the rest is stolen: only a fence takes it), saved
+var shot := -1  ## balls with their powder in her locker (10 of them are a unit of iron), saved
+var stores := 0.0  ## food for her crew, in days for one person, saved
+var chest := 0  ## coins lying in her strongbox (a prize whose people are all dead), saved
 var moored: bool = false  ## tied to a dock: repairs, doesn't move
 var _speed: float = 0.0
 var _storm_damage := 0.0
@@ -81,6 +84,8 @@ func _ready() -> void:
 	_find_sails()
 	add_to_group("hull")  # cannonballs hit it (ADR-002)
 	hull = stats.hull
+	if shot < 0:
+		shot = shot_room() if name == "Boat" else 0  # (the boat a world begins with has hers; any other is filled by whoever fits her out)
 	deck.name = "Deck"
 	add_child(deck)
 	deck.fit(ship_class, guns, seat.position)
@@ -208,6 +213,25 @@ func _hands() -> int:
 	return p.hands() if p and p.has_method("hands") and not prize else 0
 
 
+const LEAVE_THEM := 2.0  ## seconds you hold the sail key to cast off without them
+var _impatient := 0.0
+
+
+## Made fast, you at the wheel, and some of your people still on their way down to her: the lines stay on till they are over the rail,
+## or till you insist.
+func _waits(delta: float) -> bool:
+	var n: int = Errands.gangway.coming_to(self) if moored and ferry == "" else 0
+	if n == 0:
+		_impatient = 0.0
+		return false
+	if _impatient == 0.0:
+		SaveGame.say(tr("She waits for %d of your people. Hold the sail key to cast off without them.") % n)
+		_impatient = 0.001
+	if Input.is_action_pressed("move_forward") or Input.is_action_pressed("move_back"):
+		_impatient += delta
+	return _impatient < LEAVE_THEM
+
+
 ## Units of timber one point of her hull takes.
 func timber_a_point() -> float:
 	var gen := get_tree().get_first_node_in_group("world_gen")
@@ -275,7 +299,7 @@ func _physics_process(delta: float) -> void:
 	if not berthing.is_empty():
 		_warp(delta)
 		return
-	if driver:
+	if driver and not _waits(delta):
 		if moored:
 			_cast_off()
 		moored = false
@@ -290,7 +314,7 @@ func _physics_process(delta: float) -> void:
 	if moored:
 		if hull < stats.hull:
 			mend(MEND_HANDS * (1.0 + 0.3 * mini(_hands(), 6)) * delta)  # (with timber you have: planks don't grow on her)
-		if driver == null and berthing.is_empty():  # tied up: it goes nowhere, and being put against a dock can't wreck it (fast travel sank boats)
+		if berthing.is_empty():  # tied up: it goes nowhere, and being put against a dock can't wreck it (fast travel sank boats)
 			_speed = 0.0
 			velocity = Vector3.ZERO
 			return
@@ -298,6 +322,8 @@ func _physics_process(delta: float) -> void:
 	var flat_here := Vector2(global_position.x, global_position.z)
 	var wind: Vector2 = World.wind_at(flat_here)  # the wind HERE (it differs from place to place)
 	var drift: Vector2 = World.current_at(flat_here)  # the sea itself moves
+	if driver and throttle == 0.0 and absf(_speed) < 0.5 and Errands.gangway.coming_to(self) > 0:
+		drift = Vector2.ZERO  # (your people are on their way to her: somebody holds her where she is)
 	if sinking >= 0.0:
 		_founder(delta)
 		if sinking < 0.0:
@@ -546,6 +572,35 @@ func hold_free() -> int:
 	return maxi(int(stats.get("hold", 40)) - used, 0)
 
 
+const A_GUN := 20  ## balls a gun's share of the locker holds
+const BALLS := 10.0  ## balls a unit of iron makes (data/order.json balls_per_iron)
+
+
+func shot_room() -> int:
+	return maxi(guns, 4) * A_GUN
+
+
+## Iron for her guns out of an island's stores: how many balls that made. share = of what the island has.
+func lay_in_shot(region: Dictionary, most := 1 << 20, share := 1.0) -> int:
+	var n := mini(mini(shot_room() - shot, most), int(Errands.Books.stock(region, "iron") * share * BALLS))
+	if n <= 0:
+		return 0
+	Errands.Books.draw(region, "iron", n / BALLS)
+	shot += n
+	return n
+
+
+## Everything in her that is somebody's goods: {good: units}.
+func matter() -> Dictionary:
+	var out := {}
+	for g: String in cargo:
+		out[g] = float(cargo[g])
+	out.iron = float(out.get("iron", 0.0)) + maxi(shot, 0) / BALLS
+	out.timber = float(out.get("timber", 0.0)) + _wood
+	out.food = float(out.get("food", 0.0)) + stores
+	return out
+
+
 ## Where she is going, for gunners who aim ahead of her.
 func lead() -> Vector3:
 	return Vector3(velocity.x, 0.0, velocity.z)
@@ -614,12 +669,16 @@ func _gone_under() -> void:
 	_carry_souls(_sink_pose())
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	if gen and gen.get("order"):
-		for g: String in cargo:
-			gen.order.Overboard(0, g, float(cargo[g]))
+		preload("res://src/view/flotsam.gd").spill(get_tree(), global_transform.orthonormalized(), float(Order.ship(ship_class).length), matter())
+		gen.order.Sink(float(chest))
 		if ferry != "" and str(get_meta("of", "")) != "":  # (one boat fewer for the island she came from: she was out of its books already)
 			get_node("/root/SaveGame").say(tr("The boat that carried you is lost."))
 	cargo = {}
 	bought = {}
+	stores = 0.0
+	shot = 0
+	chest = 0
+	_wood = 0.0
 	if gen and gen.has_node("Wrecks"):
 		gen.get_node("Wrecks").note(self, rotation.y, _list, _sink_trim)
 	if p and not prize:
@@ -1135,7 +1194,7 @@ func moor_at(where: Vector3, yaw: float) -> void:
 
 
 func save_state() -> Dictionary:
-	var out := {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate(), "bought": bought.duplicate(), "wounds": ShipWounds.save(self), "wood": _wood}
+	var out := {"position": Save.vec_to(global_position), "rotation_y": rotation.y, "hull": hull, "trim": trim, "moored": moored, "cargo": cargo.duplicate(), "bought": bought.duplicate(), "wounds": ShipWounds.save(self), "wood": _wood, "shot": shot, "stores": stores, "chest": chest}
 	if sinking >= 0.0:
 		out.sinking = [sinking, _list, _sink_trim]
 	var aboard_her: Array = []
@@ -1183,6 +1242,9 @@ func load_state(data: Dictionary) -> void:
 	cargo = Save.counts(data.get("cargo"))
 	bought = Save.counts(data.get("bought"))
 	_wood = clampf(Save.number(data.get("wood"), 0.0), 0.0, 1.0)
+	shot = clampi(int(Save.number(data.get("shot"), shot_room())), 0, 100000)
+	stores = clampf(Save.number(data.get("stores"), 0.0), 0.0, 100000.0)
+	chest = maxi(int(Save.number(data.get("chest"), 0)), 0)
 	ShipWounds.load_state(self, data.get("wounds"))
 	_speed = 0.0
 	velocity = Vector3.ZERO

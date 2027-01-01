@@ -37,6 +37,11 @@ func is_coming(npc: Variant) -> bool:
 	return coming.has(npc)
 
 
+## How many of yours are on their way to this ship.
+func coming_to(boat: Node3D) -> int:
+	return coming.values().filter(func(c: Dictionary) -> bool: return is_same(c.boat, boat)).size()
+
+
 func forget(npc: Variant) -> void:
 	coming.erase(npc)
 	if is_instance_valid(npc):

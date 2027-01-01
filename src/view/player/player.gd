@@ -205,6 +205,7 @@ func _ready() -> void:
 	add_child(MarkBeams.new())
 
 
+const Flotsam := preload("res://src/view/flotsam.gd")
 const MarkBeams := preload("res://src/view/mark_beams.gd")
 
 
@@ -235,6 +236,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				take_helm()
 			elif not at_helm and not _boat.deck.gun_near(position).is_empty():
 				Naval.gun_fire(self, _boat.deck.gun_near(position))
+			elif Flotsam.haul(self):  # (cargo in the water beside her)
+				pass
 			elif not Errands.board_ship(self):  # a merchant ship alongside: board it (ADR-001); else E leaves the boat
 				go_ashore()
 		elif not Errands.interact(self):  # a crate, a bed, a chest, a sign right here comes first
@@ -471,7 +474,24 @@ func deck_prompt() -> String:
 
 
 var crew_book := {}  ## {id: {post, owed (coins), at (paid up to: game minutes)}} (src/view/crew.gd)
-var stores := 0.0  ## food for the crew, in days for one person
+## Food for the crew, in days for one person: it lies in your ship (boat.gd stores), the one your people are on. No ship, no stores.
+var stores: float:
+	get:
+		var b := larder()
+		return b.stores if b else 0.0
+	set(v):
+		var b := larder()
+		if b:
+			b.stores = v
+
+
+func larder() -> Node3D:
+	if _boat and _boat.ferry == "":
+		return _boat
+	var s: Node3D = Errands.mates.ship() if Errands.mates else null
+	return s if s else Fleet.own(get_tree())
+
+
 var hands_at := -1  ## when they were counted (physics frame), -1 = count again
 var _hands := 0
 var _hands_of := -1
@@ -582,11 +602,16 @@ func _toggle_boat(her: Node3D = null) -> void:
 				_as_guest(boat)
 				return
 			boat.release_captor()  # the helm is yours now
-			boat._cast_off()
+			if not boat.moored:  # (made fast she stays so till your people are aboard: boat.gd _waits)
+				boat._cast_off()
 			if boat.ferry == "" and Fleet.own(get_tree()) == null:  # (you have no ship: this one is yours now)
 				Fleet.make_own(self, boat)
 			boat.hand = null
 			_boat = boat
+			if boat.chest > 0:  # (what a dead crew left in her strongbox)
+				coins += boat.chest
+				SaveGame.say(tr("In her strongbox: %d coins.") % boat.chest)
+				boat.chest = 0
 			at_helm = true
 			boat.holding = false
 			boat.driver = self
@@ -1995,7 +2020,7 @@ var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, st
 func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
-		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true), "stores": stores,
+		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true),
 		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "tracked": tracked, "seeks": seeks.duplicate(true), "told_marks": told_marks.duplicate(), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
@@ -2066,7 +2091,8 @@ func load_state(data: Dictionary) -> void:
 	_apply_stats()
 	sailed = maxf(Save.number(data.get("sailed"), 0.0), 0.0)
 	navigator_skill = clampf(Save.number(data.get("navigator_skill"), 0.0), 0.0, 1.0)
-	stores = Save.number(data.get("stores"), 0.0)
+	if data.has("stores"):  # (an older save: they were yours, not the ship's)
+		stores = Save.number(data.stores, 0.0)
 	crew_book = {}
 	for id: Variant in data.get("crew_book", {}) if data.get("crew_book") is Dictionary else {}:
 		var b: Variant = data.crew_book[id]

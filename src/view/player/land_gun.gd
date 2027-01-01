@@ -105,12 +105,16 @@ func lay(at: Vector3) -> Dictionary:
 func fire(at: Vector3) -> bool:
 	if post == null or reload_left() > 0.0:
 		return false
+	if not _ball_ready():
+		p.get_node("/root/SaveGame").say(p.tr("No shot left by this gun."))
+		return false
 	post.set_meta("ready_at", Time.get_ticks_msec() / 1000.0 + RELOAD)
 	var shot := lay(at)
 	var ball := Cannonball.new()
 	ball.shooter = post
 	ball.damage = DAMAGE
 	ball.by_player = true
+	ball.iron = 0.1
 	p.get_parent().add_child(ball)
 	ball.global_position = shot.start
 	ball.velocity = shot.velocity
@@ -118,6 +122,31 @@ func fire(at: Vector3) -> bool:
 	Cannonball.puff(p.get_parent(), shot.start, post.global_basis.z * 5.0, Color(0.85, 0.83, 0.8, 0.8), 1.4)
 	p._shake_left = 0.2
 	_report()
+	return true
+
+
+const READY := 12  ## balls a battery keeps by each gun
+
+
+## A ball off the heap by this gun. Once a day the garrison fills it up again with iron of the island, which the Marines pay for.
+func _ball_ready() -> bool:
+	var gen: Node = p.get_tree().get_first_node_in_group("world_gen")
+	if gen == null or gen.get("order") == null:
+		return true
+	var key := "%d_%d" % [int(post.global_position.x), int(post.global_position.z)]
+	var day: int = p.get_node("/root/World").clock.day()
+	var heap: Array = gen.racks.get_or_add(key, [0, -1])
+	if int(heap[1]) != day:
+		heap[1] = day
+		var r: Dictionary = p.get_node("/root/Errands")._region_named(gen.island_near(post.global_position))
+		var n := mini(READY - int(heap[0]), int(gen.Books.stock(r, "iron") * 0.2 * 10.0))
+		if n > 0:
+			gen.Books.give(r, gen.order.Spend(n / 10.0 * preload("res://src/sim/market.gd").price(r, "iron")))
+			gen.Books.draw(r, "iron", n / 10.0)
+			heap[0] = int(heap[0]) + n
+	if int(heap[0]) <= 0:
+		return false
+	heap[0] = int(heap[0]) - 1
 	return true
 
 
