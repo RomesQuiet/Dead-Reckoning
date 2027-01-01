@@ -39,6 +39,17 @@ func _init(stealth: RefCounted) -> void:
 
 func tick(delta: float) -> void:
 	_throw = maxf(_throw - delta, 0.0)
+	if _hop_left > 0.0:  # in over the edge of the heap, or out of it
+		_hop_left -= delta
+		var k := clampf(1.0 - _hop_left / HOP, 0.0, 1.0)
+		me.velocity = Vector3.ZERO
+		me.global_position = _hop_from.lerp(_hop_to, k) + Vector3.UP * 4.0 * 0.55 * k * (1.0 - k)
+		if _hop_left <= 0.0:
+			me.global_position = _hop_to
+			me._model.visible = inside == null  # (the hay closes over you)
+			if inside == null and is_instance_valid(_hop_heap):
+				me.remove_collision_exception_with(_hop_heap)
+		return
 	if inside:
 		if not is_instance_valid(inside) or not s.crouched:
 			come_out()
@@ -128,12 +139,34 @@ func hideout(reach := 2.1) -> Node3D:
 func go_in(h: Node3D) -> void:
 	s.crouched = true
 	inside = h
-	me._model.visible = false
 	me.add_collision_exception_with(h)  # (the ground still holds you)
+	_hop(h, Vector3(h.global_position.x, h.global_position.y + 0.15, h.global_position.z))
 	Sfx.play(h, "step_grass", 4.0, 0.8)
 	for n: Variant in s.minds:  # (whoever watches you climb in knows where you are)
 		if is_instance_valid(n) and s.minds[n].sees > 0.25:
 			s.minds[n].saw_in = h
+
+
+const HOP := 0.45
+var _hop_left := 0.0
+var _hop_from := Vector3.ZERO
+var _hop_to := Vector3.ZERO
+var _hop_heap: Node3D
+
+
+func _hop(h: Node3D, to: Vector3) -> void:
+	_hop_heap = h
+	_hop_from = me.global_position
+	_hop_to = to
+	_hop_left = HOP
+	if DisplayServer.get_name() == "headless":
+		_hop_left = 0.0
+		me.global_position = to
+		me._model.visible = inside == null
+		if inside == null:
+			me.remove_collision_exception_with(h)
+	elif me._rig:
+		me._rig.once("jump_running", HOP)
 
 
 func come_out() -> void:
@@ -141,7 +174,6 @@ func come_out() -> void:
 	inside = null
 	me._model.visible = true
 	if is_instance_valid(h):
-		me.remove_collision_exception_with(h)
 		var side: Vector3 = -me._model.global_basis.z
 		for k in 8:
 			var p: Vector3 = h.global_position + side.rotated(Vector3.UP, k * PI / 4.0) * 1.75
@@ -151,9 +183,9 @@ func come_out() -> void:
 			q.transform.origin = p + Vector3.UP * 1.0
 			q.collision_mask = 1
 			if me.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-				me.global_position = p + Vector3.UP * 0.25
+				_hop(h, p + Vector3.UP * 0.25)
 				return
-		me.global_position = h.global_position + Vector3.UP * 1.7
+		_hop(h, h.global_position + Vector3.UP * 1.7)
 
 
 ## How well the ground covers you while you crouch: long grass and bushes well, short grass hardly.

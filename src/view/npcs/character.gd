@@ -278,8 +278,11 @@ func _physics_process(delta: float) -> void:
 	if _rig == null and not has_model() and _model_frame != Engine.get_physics_frames():
 		_model_frame = Engine.get_physics_frames()
 		ensure_model()  # (woken some other way than world_gen: crew, a squad, getting up; one body a step, so ten don't cost a hitch)
-	if global_position.y < -65.0:
-		global_position = _home
+	if global_position.y < -65.0:  # a hole in the ground: back up through it, right there
+		var gen_ := get_tree().get_first_node_in_group("world_gen")
+		push_warning("%s fell through the world at %s" % [name, global_position])
+		global_position.y = maxf(gen_.terrain.terrain.height(global_position.x, global_position.z), -1.4) + 0.4 if gen_ and gen_.get("terrain") and gen_.terrain.terrain else _home.y
+		velocity = Vector3.ZERO
 	_be_counted()
 	if _walk != null and _worked_in != Engine.get_physics_frames():  # (one list for everybody: whoever comes first asks for all)
 		_worked_in = Engine.get_physics_frames()
@@ -1523,8 +1526,26 @@ func _set_action(new_action: String) -> void:
 
 ## Steel and pistols come out for a fight and go away after it.
 func _draw_weapon() -> void:
+	var first := _held == "?"
 	_held = _in_hand()
-	Weapons.hold(_rig, _held)
+	Weapons.draw(_rig, _held, _on_them(), first)
+
+
+## What they wear on them and haven't in their hand: their weapon, and by day the tool of their trade.
+func _on_them() -> Array:
+	var out: Array = []
+	if knocked_out:
+		return out if weapon == "" else [str(Errands.items.items.get(weapon, {}).get("look", ""))]
+	if _abed:
+		return out
+	var arm := str(Errands.items.items.get(weapon, {}).get("look", "")) if weapon != "" else ""
+	if arm != "" and arm != _held:
+		out.append(arm)
+	var all: Dictionary = Pastime.data().work
+	var tool := str(all.get(role if all.has(role) else produces, {}).get("held", "")) if role != "" else ""
+	if tool != "" and tool != _held and doing in ["work", "stroll", "eat"]:
+		out.append(tool)
+	return out
 
 
 ## A weapon in a fight, the tool of their trade at work, else nothing.

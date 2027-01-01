@@ -73,9 +73,7 @@ func stop(who: Node3D = null) -> void:
 	at_work = false
 	spot = Vector3.INF
 	_entry = {}
-	if _site and is_instance_valid(_site):
-		_site.queue_free()
-	_site = null
+	_site = null  # (it stays where it is: worksite.gd)
 
 
 ## Call each time they think (twice a second). `free` = idle, and somewhere near you.
@@ -282,7 +280,14 @@ func _work(who: Node3D) -> void:
 				var front := spot + _ahead() * 1.0
 				if not who._is_blocked_shared(Vector2(front.x, front.z)):
 					break
-			_site = Worksite.build(who, e.site, spot, yaw)
+			_site = Worksite.at_work(who, e.site, spot, yaw)
+			if _site == null and DisplayServer.get_name() != "headless":  # (nothing to work with yet: they wait about till it can be set up)
+				stop(who)
+				_rest = 5.0
+				return
+			if _site:
+				spot = Vector3(_site.global_position.x, spot.y, _site.global_position.z)
+				yaw = _site.global_rotation.y
 			if _site and e.get("seated", false):
 				_seat = spot
 

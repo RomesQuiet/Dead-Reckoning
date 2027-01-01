@@ -285,10 +285,18 @@ func _slot_pressed(event: InputEvent) -> int:
 
 ## What's in your hand shows on your body.
 func _show_held() -> void:
-	var now: String = str(held().get("look", "")) if _boat == null and not swimming else ""
-	if now != _held_look:
-		_held_look = now
-		Weapons.hold(_rig, now)
+	var now: String = str(held().get("look", "")) if (_boat == null or not at_helm) and not swimming and load_ == null else ""
+	var key := now + "|" + ",".join(bar_order)
+	if key != _held_look:
+		var worn: Array = []
+		for id: String in bar_order:  # what isn't in your hand hangs on you (the first ones you got have the good places)
+			if int(bag.get(id, 0)) > (1 if id == weapon and now != "" else 0):
+				worn.append(str(Errands.items.items.get(id, {}).get("look", "")))
+		Weapons.draw(_rig, now, worn, _held_look in ["", "?"])
+		_held_look = key
+
+
+var load_: Node3D  ## what you carry in your arms (a job's barrel): src/view/load.gd
 
 
 ## The ball goes where the ring in the middle of the screen is (gunplay.gd). On the head = a head shot (it kills all but the strong).
@@ -750,8 +758,13 @@ func _physics_process(delta: float) -> void:
 		climb.stop()
 		_held(delta)
 		return
-	if global_position.y < -65.0:
-		_respawn()  # fell off the world edge (the sea floor's backstop is at -60)
+	if global_position.y < -65.0:  # a hole in the ground: back up through it, right there
+		push_warning("the player fell through the world at %s" % global_position)
+		global_position.y = maxf(_ground_above(), WATER_LEVEL - 1.0) + 0.5
+		velocity = Vector3.ZERO
+		return
+	if _scramble != Vector3.INF:
+		_scrambling(delta)
 		return
 	if land_gun.tick():
 		cam.h_offset += 1.6
@@ -821,7 +834,9 @@ func _physics_process(delta: float) -> void:
 			elif swimming:
 				_kick_left = 0.45  # a kick up out of the water (onto a shore or a ledge)
 				swimming = false
-	if stunned_left <= 0.0 and not blocking and not swimming and stealth.carrying == null:  # no fighting while you swim, or with somebody over your shoulder
+	if load_ != null and (not is_instance_valid(load_) or swimming or stunned_left > 0.0 or knocked_down_left > 0.0):
+		Errands.load_dropped()
+	if stunned_left <= 0.0 and not blocking and not swimming and stealth.carrying == null and load_ == null:  # no fighting while you swim, or with somebody over your shoulder
 		if (stealth.crouched or not is_on_floor()) and Input.is_action_just_pressed("attack") and stealth.takedown():
 			_wishes.attack = 0.0  # (never erase it: every step after broke off here, and you stood still for good, 2026-12-29)
 			_punch_cooldown_left = 0.8
@@ -878,7 +893,7 @@ func _physics_process(delta: float) -> void:
 			var n := get_floor_normal()
 			slope_factor = Slope.factor(n, direction)
 			sprint = sprint and Slope.can_sprint(n, direction)
-		var speed: float = (sprint_speed if sprint and stealth.carrying == null else walk_speed) * slope_factor * stealth.speed_mult()
+		var speed: float = (sprint_speed if sprint and stealth.carrying == null and load_ == null else walk_speed * (0.72 if load_ != null else 1.0)) * slope_factor * stealth.speed_mult()
 		if swimming:
 			speed = swim_sprint_speed if Input.is_action_pressed("sprint") and stamina > 0.0 else swim_speed
 		elif in_water:
@@ -996,10 +1011,44 @@ func _find_footing(ground: RefCounted, from: Vector2) -> void:
 				break
 		if lowest == -INF:
 			break
-	global_position = Vector3(best.x, ground.height(best.x, best.y) + 0.2, best.y)
+	_scramble = Vector3(best.x, 0.0, best.y)
 	velocity = Vector3.ZERO
 	_hang_time = 0.0
 	_hang_from = global_position
+
+
+var _scramble := Vector3.INF  ## hands and feet, over the ground itself, to the next place you can stand on (ADR-023: you were put there)
+const SCRAMBLE := 3.2
+
+
+func _scrambling(delta: float) -> void:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	var way := Vector3(_scramble.x - global_position.x, 0.0, _scramble.z - global_position.z)
+	if gen == null or way.length() < 0.15 or swimming:
+		_scramble = Vector3.INF
+		return
+	var step := way.normalized() * minf(SCRAMBLE * delta, way.length())
+	var at := global_position + step
+	var h: float = gen.terrain.terrain.height(at.x, at.z)
+	var rise := h + 0.12 - global_position.y
+	if absf(rise) > step.length() * 2.0:  # (steep: slower along, hand over hand)
+		at = global_position + step * 0.35
+		h = gen.terrain.terrain.height(at.x, at.z)
+	global_position = Vector3(at.x, move_toward(global_position.y, h + 0.12, maxf(SCRAMBLE * 1.6 * delta, absf(h + 0.12 - global_position.y) * 0.35)), at.z)
+	velocity = Vector3.ZERO
+	_face(way, 1.0 - exp(-8.0 * delta))
+	if _rig:
+		_rig.move(step / maxf(delta, 0.001), _model.global_rotation.y)
+		_rig.stance("")
+		_rig.loop("climb_wall" if absf(rise) > step.length() * 1.2 else "Crouch_Idle")
+	if way.length() < 0.2:
+		_scramble = Vector3.INF
+		_hang_from = global_position
+
+
+func _ground_above() -> float:
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	return gen.terrain.terrain.height(global_position.x, global_position.z) if gen and gen.get("terrain") and gen.terrain.terrain else respawn_point.y
 
 
 ## Stamina goes while you swim (faster on a crawl or a dive) and comes back on your feet; breath goes while your
@@ -1113,7 +1162,7 @@ func _animate(delta: float) -> void:
 	var tense := _attack_recent_left > 0.0 or blocking or not get_tree().get_nodes_in_group("enemy").is_empty()
 	_breathless = clampf(_breathless + ((0.22 if speed > walk_speed + 1.0 else -0.12) + (0.5 if _attack_recent_left > 0.0 else 0.0)) * delta, 0.0, 1.0)
 	_rig.manner("crouch_walk" if stealth.crouched else "", ("gun" if kind == "gun" else ("blade" if kind == "weapon" else "fists")) if tense else ("gun" if kind == "gun" else ""), maxf(_breathless, 1.0 - stamina / STAMINA_MAX), World.wind * (0.0 if indoors else 0.7))
-	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else ("walk_carry" if stealth.carrying else ("rifle_idle" if held().get("long", false) and not swimming else ("pistol_idle_aim" if gunplay.aiming else ""))))
+	_rig.stance(("Blocking" if kind == "weapon" else "Guard") if blocking and not swimming else ("walk_carry" if stealth.carrying or load_ != null else ("rifle_idle" if held().get("long", false) and not swimming else ("pistol_idle_aim" if gunplay.aiming else ""))))
 	if swimming:
 		_rig.loop("Swim_Fwd" if speed > 0.5 else "Swim_Idle")
 	elif not is_on_floor() and (_leapt or _air > 0.18):  # (a blow that lifts you a hand's breadth is no jump)
@@ -1471,7 +1520,9 @@ func _held(delta: float) -> void:
 			grabbed_by = null
 			return
 		var front := grabbed_by.global_position - grabbed_by.global_basis.z * 0.9
-		global_position = Vector3(front.x, global_position.y, front.z)
+		var drag := Vector3(front.x - global_position.x, 0.0, front.z - global_position.z)  # (pulled there by the arm, not put there)
+		velocity = drag.normalized() * minf(drag.length() / maxf(delta, 0.001), 4.5) + Vector3.UP * (0.0 if is_on_floor() else -3.0)
+		move_and_slide()
 		velocity = Vector3.ZERO
 		_face(grabbed_by.global_position - global_position, 1.0)
 		if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("jump"):

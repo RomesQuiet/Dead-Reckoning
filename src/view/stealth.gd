@@ -490,11 +490,15 @@ func pick_up(n: Node3D) -> void:
 
 func put_down() -> void:
 	if is_instance_valid(carrying):
-		carrying.global_position = me.global_position - me._model.global_basis.z * 0.9 + Vector3.UP * 0.2
+		var down_: Vector3 = me.global_position - me._model.global_basis.z * 0.9 + Vector3.UP * 0.2
+		var space := me.get_world_3d().direct_space_state
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 0.8, down_ + Vector3.UP * 0.5, 1)).is_empty():
+			down_ = me.global_position + Vector3.UP * 0.1  # (a wall before you: at your feet)
+		_lay(carrying, down_)
 		var hay: Node3D = tricks.hideout(2.6)
 		if hay:
 			_stow(carrying, hay.global_position)
-		elif tricks.covers_body(carrying.global_position):
+		elif tricks.covers_body(down_):
 			carrying.set_meta("stowed", true)
 			me.get_node("/root/SaveGame").say(me.tr("Nobody will find them here in a hurry."))
 	carrying = null
@@ -502,9 +506,23 @@ func put_down() -> void:
 
 ## Out of sight under the hay, until they come to.
 func _stow(n: Node3D, at: Vector3) -> void:
-	n.global_position = at + Vector3.UP * 0.1
 	n.set_meta("stowed", true)
-	n.visible = false
+	_lay(n, at + Vector3.UP * 0.1, func() -> void:
+		if is_instance_valid(n) and n.has_meta("stowed"):
+			n.visible = false)  # (the hay closes over them)
+
+
+## Let down off the shoulder, or into the hay: half a second, not a blink.
+func _lay(n: Node3D, to: Vector3, then := Callable()) -> void:
+	if DisplayServer.get_name() == "headless":
+		n.global_position = to
+		if then.is_valid():
+			then.call()
+		return
+	var t := n.create_tween()
+	t.tween_property(n, "global_position", to, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if then.is_valid():
+		t.tween_callback(then)
 
 
 ## Somebody lying there was found by one who didn't see it happen: they shout, and those near look about.

@@ -2079,6 +2079,18 @@ func _catch_up(npc: Node3D) -> void:
 		npc.global_position = at
 
 
+## You have slept (or the night has gone by some other way) with your eyes shut: everybody near you is where the clock has them now.
+func morning_has_come() -> void:
+	_crowd_open = 8
+	for npc in _people:
+		if is_instance_valid(npc) and npc.is_inside_tree() and npc.is_physics_processing() and not npc.knocked_out and not npc.following and not npc.has_meta("on_ship"):
+			npc.pastime.stop(npc)
+			npc._night = {}
+			npc._abed = false
+			npc.set_meta("frozen_at", -INF)
+			_catch_up(npc)
+
+
 ## Frozen people don't move; their day still runs in live() above.
 func _set_active(npc: Node3D, on: bool) -> void:
 	if npc.is_physics_processing() != on:

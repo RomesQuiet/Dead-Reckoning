@@ -246,8 +246,43 @@ func _pick(thing: Node3D) -> void:
 		return
 	p.job.carrying = true
 	p.job.things.erase(thing)
-	thing.queue_free()
+	thing.remove_from_group("interactable")
+	p.load_ = thing  # (in your arms, for all to see: src/view/load.gd)
+	Load.take(p, thing)
 	SaveGame.say(tr("You pick up the %s. Bring it to %s.") % [tr(p.job.thing), p.job.boss.display_name])
+
+
+const Load := preload("res://src/view/load.gd")
+var _left_things: Array = []  ## what you set down somewhere for somebody: it lies there until nobody looks
+
+
+## You let go of it (the water, a blow, or because you want your hands free): it lies there, to be picked up again.
+func load_dropped() -> void:
+	var p := _player()
+	var thing: Variant = p.load_
+	p.load_ = null
+	if not is_instance_valid(thing):
+		return
+	var at: Vector3 = p.global_position - p._model.global_basis.z * 0.8
+	var g := _ground(at)
+	Load.put(p, thing, p.get_parent(), g if g != Vector3.INF and absf(g.y - p.global_position.y) < 2.0 else p.global_position)
+	if not p.job.is_empty() and p.job.carrying:
+		p.job.carrying = false
+		p.job.things.append(thing)
+		thing.add_to_group("interactable")
+	else:
+		_left_things.append(thing)
+
+
+## What was set down is the other one's business now: it is carried in when you aren't looking.
+func _tidy_things() -> void:
+	var p := _player()
+	for t: Variant in _left_things.duplicate():
+		if not is_instance_valid(t):
+			_left_things.erase(t)
+		elif t.global_position.distance_to(p.global_position) > 30.0 and (_gen() == null or _gen()._out_of_sight(Vector2(t.global_position.x, t.global_position.z), get_viewport().get_camera_3d())):
+			_left_things.erase(t)
+			t.queue_free()
 
 
 func _job_tick() -> void:
@@ -262,6 +297,14 @@ func _job_tick() -> void:
 	var to: Vector3 = _posts().front(boss, "store") if j.get("to_store", false) and _posts().spot(boss, "store").is_finite() else boss.global_position
 	if j.carrying and p.global_position.distance_to(to) < DELIVER:
 		j.carrying = false
+		if is_instance_valid(p.load_):  # set down where the others stand
+			var side: Vector3 = (p.global_position - to) * Vector3(1, 0, 1)
+			var pile: Vector3 = j.get_or_add("pile", to + (side.normalized() if side.length() > 0.2 else Vector3.RIGHT) * 1.3)
+			var spot := _ground(pile)
+			var lies: Node3D = p.load_
+			p.load_ = null
+			Load.put(p, lies, p.get_parent(), Load.slot(spot if spot != Vector3.INF else pile, int(j.count) - int(j.left)))
+			_left_things.append(lies)
 		j.left -= 1
 		if j.left > 0:
 			SaveGame.say(tr("%d more to go.") % j.left)
@@ -302,9 +345,12 @@ func job_state() -> Dictionary:
 ## Back from a save (checked: it's a file players can edit). Anything wrong = no job.
 func load_job(d: Variant) -> void:
 	var p := _player()
-	for t: Variant in p.job.get("things", []):
+	for t: Variant in p.job.get("things", []) + [p.load_] + _left_things:
 		if is_instance_valid(t):
 			t.queue_free()
+	_left_things = []
+	p.load_ = null
+	p.remove_meta("carries")
 	p.job = {}
 	if not d is Dictionary or not d.get("boss") is String or not d.get("things") is Array:
 		return
@@ -322,6 +368,11 @@ func load_job(d: Variant) -> void:
 	for at: Variant in d.things.slice(0, 20):
 		j.things.append(_thing(p.get_parent(), Save.vec_from(at, boss.global_position), String(j.thing)))
 	p.job = j
+	if j.carrying:  # (you had it in your arms)
+		var mine := _thing(p.get_parent(), p.global_position, String(j.thing))
+		mine.remove_from_group("interactable")
+		p.load_ = mine
+		Load.take(p, mine)
 
 
 ## What a job's things are made of: a load is so many units of the island's goods.
@@ -346,10 +397,13 @@ func drop_job(why: String) -> void:
 			life.yours_no_more(str(p.job.notice))
 	elif not p.job.is_empty():
 		_put_back(p.job, int(p.job.count), p.job.boss)
-	for t: Variant in p.job.get("things", []):
+	for t: Variant in p.job.get("things", []):  # (they lie there; whoever owns them fetches them)
 		if is_instance_valid(t):
-			t.queue_free()
+			t.remove_from_group("interactable")
+			_left_things.append(t)
 	p.job = {}
+	if p.load_ != null:
+		load_dropped()
 	SaveGame.say(why)
 
 
@@ -1944,8 +1998,22 @@ func _sleep(bed: Node3D) -> void:
 	var morning: float = floor(m / 1440.0) * 1440.0 + 420.0  # 07:00
 	if morning <= m + 60.0:
 		morning += 1440.0
+	if Transit.shown() and DisplayServer.get_name() != "headless":
+		Sleep.go(p, bed, morning)
+		return
+	_slept(morning)
+
+
+const Sleep := preload("res://src/view/sleep.gd")
+
+
+## It is morning: for you, and for everybody else, who are where their day has brought them.
+func _slept(morning: float) -> void:
 	World.clock.minutes = morning
-	p.health.heal_full()
+	var gen := _gen()
+	if gen and gen.has_method("morning_has_come"):
+		gen.morning_has_come()
+	_player().health.heal_full()
 	SaveGame.say(tr("You slept until morning."))
 	SaveGame.autosave.call_deferred()
 
@@ -2066,6 +2134,9 @@ func interact(p: Node3D) -> bool:
 		return true
 	var best := _nearest_interactable(p)
 	if best == null:
+		if p.load_ != null:
+			load_dropped()  # (down with it)
+			return true
 		var place := _place_at(p)
 		if place.is_empty():
 			return false
@@ -2215,6 +2286,8 @@ func prompt(p: Node3D) -> String:
 				return "Read the notice board"
 			"shipyard":
 				return "Shipyard: buy or upgrade a ship"
+	if p.load_ != null:
+		return tr("Put it down")
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
 		if p.global_position.distance_to(b.global_position) < 6.0 or p._off_her_side(b) < 3.5:
 			return tr("Climb aboard") if b.ferry != "" else (tr("Board your boat") if not b.prize else tr("Board the ship"))
@@ -2307,6 +2380,7 @@ func _process(delta: float) -> void:
 		return
 	_tick = 1.0
 	_crew_tick()
+	_tidy_things()
 	_asks_tick()
 	preload("res://src/view/happenings.gd").watch(_player())  # rain, night, you running past
 	stories.tick()
