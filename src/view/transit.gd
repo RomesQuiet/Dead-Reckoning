@@ -209,6 +209,13 @@ func _round(l: Dictionary) -> void:
 	var things: Array = []
 	if on.get("deck") is Node3D and "_things" in on.deck:
 		things = on.deck._things.duplicate()
+		var mid: Vector3 = on.deck.toward(a, b)  # (up a ladder, not through the break of the deck)
+		if mid != b:
+			mid.y = on.deck.height(mid.x, mid.z)
+			legs.insert(_i, {"on": on, "at": mid, "how": l.how})
+			b = mid
+			if legs.size() > 14:
+				return
 	else:
 		var m := ShipModel.model_of(on)
 		if m == null:

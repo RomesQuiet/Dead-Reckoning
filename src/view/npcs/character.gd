@@ -1599,6 +1599,9 @@ func _toward_(target: Vector3) -> Vector3:
 	# Up against something too small for the map of streets (a basket, the end of a bench): along it, to the side that
 	# leads on, until it is behind them.
 	_held_up = _held_up + dt if is_on_wall() and Vector2(velocity.x, velocity.z).length() < 0.6 else maxf(_held_up - dt, 0.0)
+	if on_a_deck() and _held_up > 0.1 and DeckLegs.up(self, direct):
+		_held_up = 0.0
+		return Vector3.ZERO
 	if _held_up > 0.25 and here.distance_to(goal) > 1.2:
 		var n := _flat(get_wall_normal()).normalized()
 		var on := direct if _route.is_empty() else Vector3(_route[0].x - here.x, 0.0, _route[0].y - here.y).normalized()
@@ -1622,6 +1625,8 @@ func _toward_(target: Vector3) -> Vector3:
 		return _aside_way
 	if on_a_deck():  # on a deck there are no streets: the map of ways calls it all sea, and they stood still (2026-12-28)
 		_route.clear()
+		if is_on_wall() and DeckLegs.up(self, direct):
+			return Vector3.ZERO
 		return direct
 	# (The last steps to a bench or a counter are walked straight: the streets' map, 1.2 m a square, calls its edge solid.)
 	if here.distance_to(goal) < 2.5 and (action != "idle" or pastime._site != null or here.distance_to(goal) < (1.8 if pastime.place != null else 0.9) or _line_clear(here, goal)):
@@ -1763,6 +1768,9 @@ func _is_blocked_shared(p: Vector2) -> bool:
 
 
 ## Fighting or walking on a ship: hers, or yours.
+const DeckLegs := preload("res://src/view/npcs/deck_legs.gd")
+
+
 func on_a_deck() -> bool:
 	var naval := get_node("/root/Naval")
 	return has_meta("on_ship") or not naval.fight.is_empty() and (self in naval.fight.crew or self in naval.fight.mates)
@@ -1820,7 +1828,8 @@ func _act() -> Vector3:
 				_face(_flat(to - global_position))
 				return _toward(to) * speed * (0.5 if _holding else 1.0)
 		"attack_player":
-			return _fighter().act(player, get_physics_process_delta_time())
+			var up := DeckLegs.after(self, player)
+			return up if up != Vector3.ZERO else _fighter().act(player, get_physics_process_delta_time())
 		"approach":
 			_face(to_player)
 			if to_player.length() > 2.5:
@@ -1861,7 +1870,8 @@ func _act() -> Vector3:
 					return _toward(get_meta("errand").global_position) * speed
 		"fight_foe":
 			if is_instance_valid(foe):
-				return _fighter().act(foe, get_physics_process_delta_time())
+				var over := DeckLegs.after(self, foe)
+				return over if over != Vector3.ZERO else _fighter().act(foe, get_physics_process_delta_time())
 		"obey":
 			var post: Vector3 = get_meta("order_at", global_position)
 			var to_post := _flat(post - global_position)

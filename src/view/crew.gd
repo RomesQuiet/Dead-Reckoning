@@ -221,6 +221,8 @@ func _carry(p: Node3D) -> void:
 			at = to_post
 		else:  # over the planks and round what stands on them (deck.gd walk)
 			var step := minf(1.7 * get_process_delta_time(), way.length())
+			var on: Vector3 = deck.toward(at, to_post)
+			way = Vector3(on.x - at.x, 0.0, on.z - at.z)
 			var next: Vector3 = deck.walk(at, at + way.normalized() * step)
 			if Vector2(next.x - at.x, next.z - at.z).length() < step * 0.4:
 				next = deck.walk(at, at + way.normalized().rotated(Vector3.UP, 1.25 if hash(str(n.name)) % 2 else -1.25) * step * 1.4)

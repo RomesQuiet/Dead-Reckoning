@@ -739,8 +739,17 @@ func _steer_for(at: Vector3, fast: float, delta: float) -> void:
 	var turn := Helm.rate(hit_radius()) * 1.4 * delta
 	rotate_y(clampf(off, -turn, turn))
 	_speed = move_toward(_speed, minf(fast * clampf(1.15 - absf(off) / 1.6, 0.15, 1.0), to.length()), 2.0 * delta)
+	var was := global_position
 	move_and_collide(-global_basis.z * _speed * delta)
+	_no_shove(was, absf(_speed) * delta)
 	global_position.y = _float_height
+
+
+## The engine throws a hull that has got into something out of it in one step: she comes away from it no quicker than hands can push.
+func _no_shove(was: Vector3, step: float) -> void:
+	var went := global_position - was
+	if went.length() > step + 0.03:
+		global_position = was + went.normalized() * (step + 0.03)
 
 
 var _unseen := 0.0
@@ -896,6 +905,7 @@ func _warp(delta: float) -> void:
 	var was := global_position
 	if off.length() > 0.02:
 		move_and_collide(off.normalized() * minf(_warp_speed * delta, off.length()))
+		_no_shove(was, _warp_speed * delta)
 	global_position.y = _float_height
 	velocity = (global_position - was) / maxf(delta, 0.0001)
 	_speed = 0.0
@@ -1001,6 +1011,8 @@ func _walk_soul(r: Array) -> void:
 			r[0]._rig.loop("Unarmed_Idle")
 		return
 	var was: Vector3 = r[1]
+	var next := deck.toward(r[1], goal)
+	way = Vector3(next.x - r[1].x, 0.0, next.z - r[1].z)
 	r[1] = deck.walk(r[1], r[1] + way.normalized() * minf(1.7 * delta, way.length()))
 	if Vector2(r[1].x - was.x, r[1].z - was.z).length() < 0.4 * delta:  # (round what stands in the way)
 		r[1] = deck.walk(r[1], r[1] + way.normalized().rotated(Vector3.UP, 1.2) * 1.7 * delta)
