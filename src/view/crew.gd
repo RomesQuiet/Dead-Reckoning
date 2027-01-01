@@ -670,7 +670,13 @@ func _put_off(rebels: Array) -> void:
 		n.set_physics_process(true)
 		if launch == null:  # (no launch aboard: over the side, and swim)
 			var out: Vector3 = her.global_basis.x * (1.0 if k % 2 else -1.0)
-			Transit.go(n, [Transit.leg(ShipModel.on_deck(her, 0.95 if k % 2 else -0.95, 0.4 + 0.08 * k), "walk", her), Transit.leg(n.global_position + out * 9.0, "jump")], 0.5 * k)
+			Transit.go(n, [Transit.leg(ShipModel.on_deck(her, 0.95 if k % 2 else -0.95, 0.4 + 0.08 * k), "walk", her), Transit.leg(n.global_position + out * 9.0, "jump")], 0.5 * k, func() -> void:
+				if is_instance_valid(n):
+					n.remove_meta("on_ship")
+					n.remove_meta("mutineer")
+					n.set_physics_process(true)
+					n.island = n.home_island
+					preload("res://src/view/voyages.gd").leave_you(_gen(), n))
 		else:
 			_into_launch(n, her, launch, k, rebels)
 	SaveGame.say(tr("The launch goes over the side. They climb down without a word.") if launch else tr("Over the side with them. They can swim."))
@@ -712,10 +718,8 @@ func _into_launch(n: Node3D, her: Node3D, launch: Node3D, k: int, all: Array) ->
 
 
 func _on_their_feet(n: Node3D) -> void:
-	if n.has_method("let_up"):
-		n.let_up()
-	elif n.knocked_out:
-		n._get_up(n.global_position)
+	n.Mortal.loosen(n, _player())
+	n.Mortal.stand(n)
 
 
 ## Not of your crew any more, wherever they stand.
@@ -734,7 +738,7 @@ func _forgive(rebels: Array) -> void:
 	Errands._box().close()
 	var stay := 0
 	for n: Node3D in rebels:
-		n.Mortal.stand(n)
+		_on_their_feet(n)
 		n.memory.remember("spared_me", "player", 30.0)
 		if mood(n) < float(rules.mutiny.mood) and Traits.of(n.traits, "pride") >= 0.65:  # too proud to serve you again
 			_home(n)
@@ -756,10 +760,8 @@ func _home(n: Node3D) -> void:
 	n.remove_meta("mutineer")
 	if n.aboard:
 		n._set_aboard(false)
-	if n.knocked_out and not n.dead:
-		n._get_up(n.global_position)
+	_on_their_feet(n)
 	var gen := _gen()
-	n.given_up = false
 	if gen == null:
 		return
 	n.island = n.home_island

@@ -258,6 +258,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var all: Array = Errands.crew_mates().filter(func(n: Node3D) -> bool: return not n.aboard and not n.out_of_it() and n.is_physics_processing() and not Errands.quay.carries(n))
 	for k in all.size():
+		if all[k].has_meta("yours") and all[k].global_position.distance_to(me.global_position) < 3.5:
+			_hand_in(all[k])
 		_obey(all[k], k, all)
 	_signal = false
 
@@ -488,15 +490,11 @@ func _search(n: Node3D, p: Dictionary) -> void:
 	var me := _me()
 	var list := fallen.filter(func(f: Node3D) -> bool: return f.coins >= 1.0 and f.global_position.distance_to(me.global_position) < 40.0 and not all_taken(f, n))
 	if list.is_empty():
-		if int(p.get("bag", 0)) > 0:
+		if n.has_meta("yours"):
 			_hold(n, me.global_position, true)
 			if n.global_position.distance_to(me.global_position) > 3.5:
 				return
-			var mine := int(p.bag * 0.8)
-			me.coins += mine
-			n.coins += float(int(p.bag) - mine)
-			SaveGame.say(tr("%s brings you %d coins.") % [n.real_name, mine])
-			p.bag = 0
+			_hand_in(n)
 		p.did = true
 		if p.i + 1 >= p.steps.size():
 			_plan(n, [{"do": "come", "what": "", "when": "", "name": "", "boat": false}])
@@ -505,10 +503,21 @@ func _search(n: Node3D, p: Dictionary) -> void:
 	p.body = list[0]
 	_hold(n, list[0].global_position, true)
 	if n.global_position.distance_to(list[0].global_position) < 1.9:
-		p.bag = int(p.get("bag", 0)) + int(list[0].coins)
-		list[0].coins = 0.0
+		var got := floorf(list[0].coins)
+		n.coins += got  # (in their own pocket, whatever becomes of the order or of them; "yours" = how much of it is yours)
+		n.set_meta("yours", int(n.get_meta("yours", 0)) + int(got * 0.8))
+		list[0].coins -= got
 		if n._rig:
 			n._rig.once("fixing_kneeling", 1.2)
+
+
+## Beside you, whatever they are at: what they took for you changes hands.
+func _hand_in(n: Node3D) -> void:
+	var mine := mini(int(n.get_meta("yours")), int(n.coins))
+	n.remove_meta("yours")
+	n.coins -= mine
+	_me().coins += mine
+	SaveGame.say(tr("%s brings you %d coins.") % [n.real_name, mine])
 
 
 func all_taken(body: Node3D, but: Node3D) -> bool:
@@ -592,7 +601,7 @@ func _judge(n: Node3D, p: Dictionary, k: int, all: Array) -> void:
 			me.health.current = mini(me.health.current + heal, me.health.maximum)
 			n.say_line(tr("Hold still. There. That'll do.") if heal > 0 else tr("That wants a bandage, captain, and we have none."), 4.0)
 		return
-	if fallen.any(func(f: Node3D) -> bool: return f.coins >= 1.0 and f.global_position.distance_to(me.global_position) < 25.0) and (Traits.of(n.traits, "greed") >= 0.45 or int(p.get("bag", 0)) > 0) or int(p.get("bag", 0)) > 0:
+	if fallen.any(func(f: Node3D) -> bool: return f.coins >= 1.0 and f.global_position.distance_to(me.global_position) < 25.0) and (Traits.of(n.traits, "greed") >= 0.45 or n.has_meta("yours")) or n.has_meta("yours"):
 		var steps: Array = p.steps
 		p.steps = steps + [{}]  # (searching ends in "go on", not in a new plan)
 		_search(n, p)

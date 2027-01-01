@@ -229,6 +229,15 @@ static func tick(errands: Node, p: Node3D) -> void:
 
 
 ## The one it was for is dead: nobody blames you.
+static func inherit(errands: Node, family: Array, region: Dictionary, coins: float) -> void:
+	for id: Variant in family:
+		var h: Node3D = errands.log.seek.body(str(id))
+		if h and not h.dead:
+			h.coins += coins
+			return
+	errands.Books.give(region, coins)
+
+
 static func gone(errands: Node, key: String, n: Node3D) -> void:
 	var p: Node3D = errands._player()
 	var a: Dictionary = p.asks[key]
@@ -238,15 +247,7 @@ static func gone(errands: Node, key: String, n: Node3D) -> void:
 	if ITEM.has(a.kind):
 		out_of_bag(p, a.kind)  # (it goes to their family)
 	if a.kind == "lost":  # (what was in the purse is their family's, or the island's)
-		var heir: Node3D = null
-		for id: String in n.family:
-			var h: Node3D = errands.log.seek.body(str(id))
-			if h and not h.dead:
-				heir = h
-		if heir:
-			heir.coins += float(a.held)
-		else:
-			errands.Books.give(errands._region_named(str(a.board)), float(a.held))
+		inherit(errands, n.family, errands._region_named(str(a.board)), float(a.held))
 		if not notice.is_empty():
 			life._close(notice, "gone", life._now())
 	elif not notice.is_empty():

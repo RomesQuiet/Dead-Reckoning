@@ -301,4 +301,7 @@ func load_state(saved: Variant) -> void:
 			continue
 		all.append({"what": str(t.what), "house": str(t.get("house", "")), "island": str(t.get("island", "")), "x": float(t.x), "y": float(t.y), "z": float(t.z), "coins": int(t.coins), "minutes": float(t.minutes), "at": float(t.at),
 			"owners": t.owners.map(func(v: Variant) -> String: return str(v)), "seen": t.seen.map(func(v: Variant) -> String: return str(v)), "victim": str(t.get("victim", "somebody")).left(40), "state": str(t.state)})
+		if t.get("thief") is String and t.thief != "":  # (somebody else did it)
+			all[-1].thief = t.thief
+			all[-1].thief_name = str(t.get("thief_name", "somebody")).left(40)
 	all = all.slice(-MOST)

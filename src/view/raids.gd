@@ -183,7 +183,9 @@ func land(at: Vector3) -> void:
 				continue
 		if not want.has(key) and ((p.spot as Vector2).distance_to(here) > NEAR or p.has("off")) and not _in_sight(p):  # (never vanishes in front of you)
 			for n: Variant in p.bodies:
-				if is_instance_valid(n) and not n.knocked_out:
+				if is_instance_valid(n) and n.has_meta("led"):
+					n.add_to_group("ships_hand")  # (somebody's prisoner now: ship_life.gd _strays)
+				elif is_instance_valid(n) and not n.knocked_out:
 					n.queue_free()
 			if is_instance_valid(p.get("fire")):
 				p.fire.queue_free()
@@ -200,7 +202,7 @@ func land(at: Vector3) -> void:
 func _in_sight(p: Dictionary) -> bool:
 	if is_instance_valid(p.get("launch")) and Sight.watched(self, p.launch.global_position, 1.5, 420.0):
 		return true
-	return _up(p.bodies).any(func(n: Node3D) -> bool: return _seen_at(Vector2(n.global_position.x, n.global_position.z)))
+	return p.bodies.any(func(n: Variant) -> bool: return is_instance_valid(n) and not n.knocked_out and not n.has_meta("led") and _seen_at(Vector2(n.global_position.x, n.global_position.z)))
 
 
 func _seen_at(at: Vector2) -> bool:
@@ -354,7 +356,7 @@ const Sight := preload("res://src/view/sight.gd")
 
 ## Where a landing party sets off: the rail of their ship, or the nearest water straight out that you can't see.
 func _comes_from(beach: Vector2, out: Vector2, crew: int) -> Vector2:
-	var ship := get_parent().get_node_or_null("OrderShip_p%d" % crew) as Node3D
+	var ship: Node3D = get_parent().get_node_or_null("OrderShip_p%d" % crew) if crew >= 0 else get_parent()._my_ship()
 	if ship and Vector2(ship.global_position.x, ship.global_position.z).distance_to(beach) < 700.0:
 		var side: Vector3 = ship.global_basis.x * (ship.hit_radius() * 0.35 + 2.0) * (1.0 if ship.to_local(Vector3(beach.x, 0.0, beach.y)).x > 0.0 else -1.0)
 		return Vector2(ship.global_position.x + side.x, ship.global_position.z + side.z)
@@ -607,7 +609,9 @@ func fight(player: Node3D) -> void:
 				party.plan = {}
 			Leader.lead(party.bodies.filter(func(n: Variant) -> bool: return is_instance_valid(n) and not (not n.out_of_it() and (n.chore.get("kind") == "loot" or n.has_meta("carries")))), marines.filter(func(m: Node3D) -> bool: return m.global_position.distance_to(Vector3(party.spot.x, m.global_position.y, party.spot.y)) < SIGHT * 1.5), party.plan)
 	for m: Node3D in marines:
-		m.foe = _nearest(m, pirates.filter(func(p: Node3D) -> bool: return task[p].task in ["raid", "dig", "hunt"] or p.global_position.distance_to(m.global_position) < 13.0), SIGHT)
+		var after := _nearest(m, pirates.filter(func(p: Node3D) -> bool: return task[p].task in ["raid", "dig", "hunt"] or p.global_position.distance_to(m.global_position) < 13.0), SIGHT)
+		if after != null or not is_instance_valid(m.foe) or task.has(m.foe):  # (whoever else they are after is their own business)
+			m.foe = after
 	for lead: Node3D in marines:
 		if lead.has_meta("unit") and lead.foe != null:  # an officer and the men about him
 			var men: Array = [lead] + marines.filter(func(m: Node3D) -> bool: return m != lead and m.global_position.distance_to(lead.global_position) < 16.0 and not m.has_meta("order_at") or m.has_meta("led_there"))
@@ -627,8 +631,16 @@ func fight(player: Node3D) -> void:
 			continue
 		var threat := _nearest(v, pirates.filter(func(p: Node3D) -> bool: return p.foe != null), 16.0)
 		var brave: bool = float(v._stats.traits.get("bravery", 0.5)) > 0.75
-		v.foe = threat if brave else null
-		v.fright = null if brave else threat
+		if v.following or v.has_meta("deed") or v.id in player.crew:
+			continue  # (yours, or on an errand of yours: command.gd, deeds.gd)
+		if threat != null:
+			v.foe = threat if brave else null
+			v.fright = null if brave else threat
+			continue
+		if not is_instance_valid(v.foe) or task.has(v.foe):  # (only the quarrel with these pirates is over, not any other)
+			v.foe = null
+		if not is_instance_valid(v.fright) or task.has(v.fright):
+			v.fright = null
 
 
 const Leader := preload("res://src/view/npcs/leader.gd")

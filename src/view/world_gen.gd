@@ -1407,11 +1407,16 @@ func population_state(later := false) -> Dictionary:
 			bodies[row] = n.save_state()
 			if n.following or n.aboard or n.knocked_out or pins.has(n.id) or n.id in get_tree().get_first_node_in_group("player").crew:  # (one told to wait somewhere is still of your crew)
 				keep.append(row)
+	var must := keep.duplicate()
+	for b: Node in get_tree().get_nodes_in_group("boat"):  # (still aboard a ship: boat.gd makes them again)
+		for r: Array in b.souls:
+			if is_instance_valid(r[0]) and bodies.has(int(r[0].get_meta("row", -1))):
+				must.append(int(r[0].get_meta("row")))
 	if later:
-		var out := {"off": _off.duplicate(), "rows": population.SaveState(bodies), "keep": keep}
+		var out := {"off": _off.duplicate(), "rows": population.SaveState(bodies, must), "keep": keep}
 		population.BlobSoon(bodies)
 		return out
-	return {"off": _off.duplicate(), "rows": population.SaveState(bodies), "keep": keep, "crowd": population.CrowdState(), "blob": population.SaveBlob(bodies)}  # ("blob" = the known people, binary: SaveGame writes it beside the save)
+	return {"off": _off.duplicate(), "rows": population.SaveState(bodies, must), "keep": keep, "crowd": population.CrowdState(), "blob": population.SaveBlob(bodies)}  # ("blob" = the known people, binary: SaveGame writes it beside the save)
 
 
 func load_population(data: Variant, blob: PackedByteArray = PackedByteArray()) -> void:
@@ -2541,6 +2546,10 @@ func ruler_of(region: Dictionary) -> Dictionary:
 ## A save's numbers, checked (it's a file players can edit): unknown regions and bad values are ignored.
 func load_ledger(data: Variant) -> void:
 	_living_steps.clear()  # (of the world before)
+	_living_minutes = World.clock.minutes  # (the save has lived till then already)
+	_folk_owed = 0.0
+	_met_owed = 0.0
+	_row_moves = []
 	if not data is Dictionary:
 		return
 	for id: String in ledger:

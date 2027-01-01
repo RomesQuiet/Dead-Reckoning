@@ -1108,18 +1108,6 @@ func _claim_adrift(delta: float) -> void:
 				break
 
 
-## A ship in a boarding fight is sinking: whoever was fighting on her goes down with her (wreck.gd carries them).
-func founder(ship: Node3D) -> Array:
-	if fight.is_empty() or fight.ship != ship:
-		return []
-	var people: Array = (fight.crew + fight.mates).filter(func(n: Variant) -> bool: return is_instance_valid(n))
-	if is_instance_valid(fight.boat):
-		fight.boat.remove_meta("calm")
-	fight.deck.queue_free()
-	fight = {}
-	return people
-
-
 # ---------------------------------------------------------------- pirate ships
 
 ## Each pirate crew's ship sails near its hideout when you're around (and isn't after you if you're one of them).

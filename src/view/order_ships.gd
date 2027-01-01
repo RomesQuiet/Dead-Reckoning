@@ -455,7 +455,7 @@ func _mine_may_land(p: Node3D) -> bool:
 		return true
 	var here := Vector2(p.global_position.x, p.global_position.z)
 	var shore_: Array = raids.shore_off(here)
-	return not shore_.is_empty() and raids._comes_from(shore_[0], shore_[1], -1) != Vector2.INF or _my_ship() != null
+	return not shore_.is_empty() and raids._comes_from(shore_[0], shore_[1], -1) != Vector2.INF or raids._round_a_corner(here) != Vector2.INF
 
 
 func _my_ship() -> Node3D:
@@ -467,6 +467,13 @@ func _land_mine(p: Node3D, bodies: Array) -> void:
 	if not Transit.shown():
 		return
 	var boat: Node3D = raids.row_ashore(Vector2(p.global_position.x, p.global_position.z), bodies)
+	if boat == null:  # (no beach near: they come up from where you can't see them)
+		var from: Vector2 = raids._round_a_corner(Vector2(p.global_position.x, p.global_position.z))
+		for k in bodies.size():
+			if from != Vector2.INF:
+				var at := from + Vector2((k % 4 - 1.5) * 1.1, (k / 4) * 1.1)
+				bodies[k].global_position = Vector3(at.x, _gen().terrain.terrain.height(at.x, at.y) + 0.4, at.y)
+				bodies[k].reset_physics_interpolation()
 	var ship := _my_ship()
 	if boat and ship:
 		var side: Vector3 = ship.global_basis.x * (ship.hit_radius() * 0.35 + 2.0)

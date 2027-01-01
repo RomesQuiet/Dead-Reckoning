@@ -895,6 +895,10 @@ func _fail(giver: String, why: String) -> void:
 	if a.is_empty():
 		return
 	p.asks.erase(giver)
+	if a.kind == "debt" and int(a.get("held", 0)) > 0:  # (what you collected for them is their family's now)
+		var them: Node3D = log.seek.body(giver)
+		Hand.inherit(self, them.family if them else [], _region(them) if them else _region_named(_gen().island_near(p.global_position)), float(a.held))
+		SaveGame.say(tr("The money you collected goes to their family."))
 	if a.has("board"):
 		var life: Node = _gen().get_node_or_null("NoticeLife") if _gen() else null
 		if a.kind == "passage":  # a passenger you never brought there: they leave you at the next shore, or go home
@@ -935,6 +939,7 @@ func _finish(npc: Node) -> void:
 	var p := _player()
 	var a: Dictionary = p.asks[npc.id]
 	var r := Asks.reward(a, npc.coins)
+	var coins := mini(int(r.coins), int(a.get("held", npc.coins)))
 	var now: float = World.clock.minutes
 	match a.kind:
 		"food":
@@ -943,13 +948,12 @@ func _finish(npc: Node) -> void:
 			npc.ate_day = World.clock.day()
 			Living.write(npc, now, "was given food by the newcomer when I was hungry")
 		"debt":
-			npc.coins += float(int(a.get("held", 0)) - int(r.coins))
+			npc.coins += float(int(a.get("held", 0)) - coins)
 			Living.write(npc, now, "got my money back from %s, thanks to the newcomer" % a.target_name)
 		"bully":
 			Living.write(npc, now, "saw the newcomer teach %s a lesson" % a.target_name)
 		"grudge":
 			Living.write(npc, now, ("had the newcomer settle things with %s for good" if a.wish == "kill" else "had the newcomer give %s a beating") % a.target_name)
-	var coins := mini(int(r.coins), int(a.get("held", npc.coins)))
 	if a.kind != "debt":
 		npc.coins = maxf(npc.coins - float(coins), 0.0)
 	p.coins += coins

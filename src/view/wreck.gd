@@ -82,6 +82,7 @@ static func sink(ship: Node3D, ship_length := 0.0, cargo := {}) -> Node3D:
 	if gen and gen.has_node("Wrecks"):  # (she will be found there: wrecks.gd)
 		w._floor = gen.get_node("Wrecks").floor_under(ship, ship.global_position.x, ship.global_position.z)
 		w._remember(gen.get_node("Wrecks"), ship)
+	w._take_people(ship)
 	return w
 
 
@@ -187,12 +188,6 @@ func _take_people(ship: Node3D) -> void:
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
 	if life and life.crews.has(ship):
 		people = life.everybody(ship)
-	var naval := get_node_or_null("/root/Naval")
-	if naval:
-		people.append_array(naval.founder(ship))
-	for n: Node3D in people:
-		n.set_physics_process(false)
-		n.set_meta("on_ship", true)
 	var model := ShipModel.model_of(ship)
 	var deck := 0.0
 	var half := Vector2(length * 0.15, length * 0.45)
@@ -201,7 +196,13 @@ func _take_people(ship: Node3D) -> void:
 		deck = float(c.deck)
 		half = Vector2(length * float(c.beam) * 0.45, length * 0.48)
 	else:
+		for n: Node3D in people:  # (nothing to stand on: in the water at once)
+			_leave(n)
 		return
+	for n: Node3D in people:
+		load("res://src/view/transit.gd").stop(n)
+		n.set_physics_process(false)
+		n.set_meta("on_ship", true)
 	var inv := global_transform.affine_inverse()
 	for n: Node3D in people:
 		var at := inv * n.global_position
@@ -216,6 +217,16 @@ func _take_people(ship: Node3D) -> void:
 	shape.position.y = deck - 0.2
 	body.add_child(shape)
 	add_child(body)
+
+
+## Off her: the living swim and are nobody's crew any more (ship_life.gd), the dead and the bound are the sea's.
+func _leave(n: Node3D) -> void:
+	if n.knocked_out:
+		n.remove_meta("on_ship")
+		n.set_physics_process(false)
+		get_node("/root/Errands").bodies.let_fall(n)
+	else:
+		get_tree().get_first_node_in_group("world_gen").get_node("ShipLife").adrift(n)
 
 
 ## The crew go down with the deck and swim when the water reaches them; you are carried while you stand on her.
@@ -238,8 +249,4 @@ func _carry() -> void:
 		n.global_position = at
 		if at.y < SEA - 1.0 or time >= duration:  # the deck is under: they're on their own (they float)
 			riders.erase(r)
-			n.remove_meta("on_ship")
-			n.given_up = false
-			n.set_physics_process(not n.knocked_out)
-			if n.knocked_out:
-				get_node("/root/Errands").bodies.let_fall(n)
+			_leave(n)

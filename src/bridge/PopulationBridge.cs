@@ -386,16 +386,23 @@ public partial class PopulationBridge : RefCounted
     }
 
     /// <summary>For the save file: everyone who remembers you (and their state). bodies: {row: save_state} of the
-    /// people who have a body right now (their body is the truth while it exists).</summary>
-    public Array SaveState(Dictionary bodies)
+    /// people who have a body right now (their body is the truth while it exists).
+    /// keep: rows whose bodies are made again by the load itself, so they are written down whoever they are. What the other strangers in the
+    /// street have on them goes back into their island's purse, in the save only (they are made anew out of it).</summary>
+    public Array SaveState(Dictionary bodies, Array keep)
     {
         _pop.Finish();
+        _street.Clear();
+        var must = new HashSet<int>(keep.Select(k => k.AsInt32()));
         var out_ = new Array();
         foreach (int row in bodies.Keys.Select(k => k.AsInt32()).OrderBy(k => k))  // (the ones without a body are in SaveBlob: fast and compact)
         {
             var p = _pop.People[row]; var st = bodies[row].AsGodotDictionary();
-            if (!p.Known && !Remembers(st) && LedgerBridge.Get(st, "last_talk_minutes", -1.0).AsDouble() < 0)  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
+            if (!p.Known && !must.Contains(row) && !Remembers(st) && LedgerBridge.Get(st, "last_talk_minutes", -1.0).AsDouble() < 0)  // (ADR-003) everyone simulated as themselves is saved; strangers are the crowd
+            {
+                _street[p.Island] = _street.GetValueOrDefault(p.Island) + LedgerBridge.Get(st, "coins", 0.0).AsDouble();
                 continue;
+            }
             var d = st.Duplicate(true);
             d["row"] = p.Row;
             d["notable"] = p.Notable; d["notable_goal"] = p.Goal;
@@ -404,6 +411,8 @@ public partial class PopulationBridge : RefCounted
         }
         return out_;
     }
+
+    readonly System.Collections.Generic.Dictionary<string, double> _street = new();
 
     /// <summary>For the save file, FAST: every known person without a body, as compressed binary chunks written in parallel
     /// (Godot Dictionaries for 260,000 people took seconds). The game keeps it beside the save file (save_x.json.pop).</summary>
@@ -418,8 +427,9 @@ public partial class PopulationBridge : RefCounted
     public void BlobSoon(Dictionary bodies)
     {
         _pop.Finish();
+        var street = new System.Collections.Generic.Dictionary<string, double>(_street);
         var pop = _pop; var skip = new HashSet<int>(bodies.Keys.Select(k => k.AsInt32()));
-        pop.Reading = _blob = System.Threading.Tasks.Task.Run(() => { _crowd = Crowd(pop); return Blob(pop, skip, 2); });
+        pop.Reading = _blob = System.Threading.Tasks.Task.Run(() => { _crowd = Crowd(pop, street); return Blob(pop, skip, 2); });
     }
     Dictionary _crowd;
     /// <summary>What CrowdState gives, read along with the blob.</summary>
@@ -584,17 +594,17 @@ public partial class PopulationBridge : RefCounted
     public Dictionary CrowdState()
     {
         _pop.Finish();
-        return Crowd(_pop);
+        return Crowd(_pop, _street);
     }
 
-    static Dictionary Crowd(Sim.Population _pop)
+    static Dictionary Crowd(Sim.Population _pop, System.Collections.Generic.Dictionary<string, double> street)
     {
         var islands = new Dictionary();
         foreach (var isl in _pop.Islands)
         {
             var meals = new Array();
             foreach (var (day, fed, hungry) in isl.Meals) meals.Add(new Array { day, fed, hungry });
-            islands[isl.Name] = new Dictionary { { "purse", isl.Purse }, { "ate_day", isl.AteDay }, { "last", isl.LastCrowd }, { "meals", meals } };
+            islands[isl.Name] = new Dictionary { { "purse", isl.Purse + street.GetValueOrDefault(isl.Name) }, { "ate_day", isl.AteDay }, { "last", isl.LastCrowd }, { "meals", meals } };
         }
         var roles = new Dictionary();
         foreach (var p in _pop.People)
