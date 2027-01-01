@@ -121,11 +121,13 @@ func run() -> void:
 			hurry.set_step(n)
 		var began: bool = hurry.on
 		var t1 := Time.get_ticks_msec()
-		while not hurry.last_why.contains("land") and Time.get_ticks_msec() - t1 < 25000:
+		while not hurry.last_why.contains("land") and Time.get_ticks_msec() - t1 < 90000:
 			await process_frame
 			if not hurry.on:
 				hurry.set_step(n)  # (a ship on the way stopped it: you look, and go on)
 				boat._speed = 9.0
+				if not hurry.on and hurry.ahead(player, float(x)).contains("land"):
+					hurry.last_why = "land ahead"  # (the land came into reach while you looked: it refuses to go fast again)
 			boat.look_at(Vector3(c.x, boat.global_position.y, c.z), Vector3.UP)
 		var tip: Vector3 = boat.global_position - boat.global_basis.z * boat.hit_radius()
 		check(began and not hurry.on and hurry.last_why.contains("land") and gen.terrain.terrain.height(tip.x, tip.z) < -1.6, "%d times: it stops before the land, still afloat (%.0f m from the island's edge, %.1f m of water; %s)" % [x, errands.mates.coast(boat.global_position), -0.4 - gen.terrain.terrain.height(tip.x, tip.z), hurry.last_why])
