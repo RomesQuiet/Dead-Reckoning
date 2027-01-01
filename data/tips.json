@@ -16,7 +16,7 @@
 		"night": "Most people sleep at night, and fewer eyes see you. The Marines keep their watch.",
 		"crew": "Ask somebody to sail with you (press {type_message} and say it). They name a price: answer yes, or haggle.",
 		"sheet": "Your sail is set wrong: {trim_in} pulls it in, {trim_out} lets it out. Put the gold line in the green part next to the wind circle.",
-		"map": "{map} opens the map: click an island to set a course or, once you know it, to travel there.",
+		"map": "{map} opens the map. Right-click anywhere: a flag goes there and your way is drawn. Hold the right button on a sign you know, and you travel there.",
 		"points": "You have points to spend: Tab > Character > Skills. Each one makes you a little better at something.",
 		"lock": "More than one of them? {lock_on} keeps your eyes on one, and pressed again lets go.",
 		"swap": "The number keys or the mouse wheel change what is in your hand. A blade is fast, a club breaks guards, a gun reaches far.",

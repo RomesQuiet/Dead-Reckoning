@@ -141,11 +141,23 @@ func _refresh_places() -> void:
 	if seed == _built_seed:
 		return
 	places = Atlas.places(gen.world.islands if gen else [], gen == null or not gen.generate_start)
+	_numbers = {}
+	for i in places.size():
+		_numbers[str(places[i].name)] = i
 	_built_seed = seed
 	chart.reset(gen, seed)
 	_selected = 0
 	_route_dirty = true
 	_make_order()
+
+
+var _numbers := {}  ## island name -> its index in `places`
+
+
+## Which of `places` a known thing belongs to (known.gd gives the island's name). -1 = none.
+func island_no(e: Dictionary) -> int:
+	var i: Variant = e.get("island", -1)
+	return int(i) if i is int or i is float else int(_numbers.get(str(i), -1))
 
 
 ## Indices (into the world's islands) of the ones you have been to.

@@ -9,6 +9,15 @@ signal extra_pressed(id: String)
 signal cancelled
 
 var _shade: ColorRect
+var _cancel := false
+
+
+## Esc = Cancel (the menu under it must not hear it).
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+		if _cancel:
+			cancelled.emit()
+		get_viewport().set_input_as_handled()
 
 
 ## `saves`: SaveGame.list_saves(). `extras`: [[id, text], ...] shown under the list. `cancel`: show a Cancel button.
@@ -47,6 +56,9 @@ func setup(title: String, subtitle: String, saves: Array, extras: Array, cancel:
 	for e: Array in extras:
 		MenuUI.button(v, String(e[1]), func() -> void: extra_pressed.emit(String(e[0])))
 	if cancel:
-		MenuUI.button(v, tr("Cancel"), func() -> void: cancelled.emit())
+		_cancel = true
+		var c := MenuUI.button(v, tr("Cancel"), func() -> void: cancelled.emit())
+		if saves.is_empty():
+			c.grab_focus.call_deferred()
 	preload("res://src/view/ui_theme.gd").tag(root)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

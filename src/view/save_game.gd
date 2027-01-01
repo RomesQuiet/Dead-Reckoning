@@ -236,12 +236,16 @@ func _close_death() -> void:
 func open_load_list(parent: Node, then: Callable) -> void:
 	var saves := list_saves()
 	var list := SaveList.new()
+	var had: Variant = get_viewport().gui_get_focus_owner()
 	parent.add_child(list)
 	list.setup(tr("Load game"), tr("You have no saves yet.") if saves.is_empty() else "", saves, [], true, Color(0, 0, 0, 0.55))
 	list.chosen.connect(func(path: String) -> void:
 		list.queue_free()
 		then.call(path))
-	list.cancelled.connect(list.queue_free)
+	list.cancelled.connect(func() -> void:
+		list.queue_free()
+		if is_instance_valid(had) and had.is_inside_tree():
+			had.grab_focus())
 
 
 ## Everything a save holds. later = without the people of the streets one by one (autosave.gd has them) and with the two big parts

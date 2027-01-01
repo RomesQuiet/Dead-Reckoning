@@ -4,7 +4,7 @@ extends "res://src/view/menu/pages/page.gd"
 const Trade := preload("res://src/sim/trade.gd")
 const Drops := preload("res://src/view/drops.gd")
 const Stage := preload("res://src/view/menu/stage.gd")
-const KINDS := [["Weapons", ["weapon", "gun", "thrown"]], ["Powder and shot", ["ammo"]], ["Medicine", ["medicine"]], ["Food", ["food"]]]
+const KINDS := [["Weapons", ["weapon", "gun", "thrown"]], ["Powder and shot", ["ammo"]], ["Medicine", ["medicine"]], ["Food", ["food"]], ["Letters and parcels", ["parcel"]], ["Materials", ["material"]], ["Other things", []]]
 
 static var picked := ""
 var _grid: VBoxContainer
@@ -28,8 +28,10 @@ func refresh() -> void:
 	if p.bag.is_empty():
 		line(_grid, tr("Empty. Traders sell food, bandages and weapons."), true)
 	var bar: Array = p.hotbar()
+	var listed: Array = []
 	for kind: Array in KINDS:
-		var ids: Array = p.bag.keys().filter(func(id: String) -> bool: return str(Errands.items.items.get(id, {}).get("kind", "")) in kind[1])
+		var ids: Array = p.bag.keys().filter(func(id: String) -> bool: return not id in listed and (kind[1].is_empty() or str(Errands.items.items.get(id, {}).get("kind", "")) in kind[1]))
+		listed.append_array(ids)
 		if ids.is_empty():
 			continue
 		ids.sort_custom(func(a: String, b: String) -> bool: return bar.find(a) < bar.find(b) if a in bar and b in bar else a < b)
@@ -95,6 +97,8 @@ func _show() -> void:
 		var a := line(h, tr(r[0]), true)
 		a.size_flags_stretch_ratio = 0.7
 		line(h, tr(r[1]))
+	if str(it.get("about", "")) != "":
+		line(_card, tr(str(it.about)), true)
 	if _note != "":
 		line(_card, _note).add_theme_color_override("font_color", Color("#ff9a78"))
 	var do := VBoxContainer.new()

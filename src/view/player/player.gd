@@ -2243,8 +2243,10 @@ func load_state(data: Dictionary) -> void:
 		for k: String in ["sails", "off", "over", "guns", "board", "job", "ate", "saved", "brute", "purse", "told", "quarrel"]:
 			if data.guide.get(k) == true:
 				guide[k] = true
+		if guide.get("off", false):
+			guide.over = true
 	elif data.has("ship_class"):
-		guide = {"off": true}  # (a game begun before there was a guide: they know their way)
+		guide = {"off": true, "over": true}  # (a game begun before there was a guide: they know their way)
 	Errands.guide.reset()
 	upgrades = {}
 	if data.get("upgrades") is Dictionary:

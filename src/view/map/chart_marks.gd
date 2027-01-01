@@ -228,7 +228,7 @@ func _places(view: MapView, r: Rect2) -> void:
 			elif e.kind == "island" and view.mpp > 24.0:
 				var c := view.to_screen(e.pos)
 				if r.has_point(c):
-					_spot(c, 18.0, e.name, e.sub, int(e.get("island", -1)), e)
+					_spot(c, 18.0, e.name, e.sub, map.island_no(e), e)
 			continue
 		if view.mpp > float(k[0]) and str(e.id) != chosen or k[1] != "" and not map.layer(k[1]):
 			continue
@@ -241,7 +241,7 @@ func _places(view: MapView, r: Rect2) -> void:
 		taken.append(Vector3(at.x, at.y, big))
 		var hot: bool = map._pointer.distance_to(at) < big + 4.0 or str(e.id) == chosen
 		icon(self, e.kind, at, big * (1.18 if hot else 1.0), (1.0 if str(e.id) != "" else 0.45) * maxf(w, 0.6), hot)
-		_spot(at, big + 5.0, e.name, e.sub, int(e.get("island", -1)), e)
+		_spot(at, big + 5.0, e.name, e.sub, map.island_no(e), e)
 		if view.mpp < float(k[0]) * 0.45 or e.kind in ["ship", "home", "hq"]:
 			_ask(e.name, at + Vector2(big + 5.0, 5), 12, Color(INK, w), k[3])
 

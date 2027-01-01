@@ -66,6 +66,42 @@ func run() -> void:
 	for i in 8:
 		map._holding(0.1)
 	check(map.going.is_empty(), "and it ended: %s" % (map._note if map._note != "" else "there you are"))
+	# (law check 2027-01-01) turning from the map keeps the world still; Tab closes whatever has the focus; the bag hides nothing; each sign
+	# belongs to its own island; Load lies over the settings and Esc takes you back to them
+	if pause.is_open():
+		pause.close()
+	pause.open("map")
+	await process_frame
+	pause._page("bag")
+	check(paused and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED, "from the map to the bag: the world still stands")
+	player.bag.letter = 1
+	player.bag.timber = 2
+	pause._page("quests")
+	pause._page("bag")
+	await process_frame
+	check(pause.find_child("Item_letter", true, false) != null and pause.find_child("Item_timber", true, false) != null, "letters and timber are in the bag page too")
+	(pause.find_child("Item_letter", true, false) as Button).grab_focus()
+	var tab := InputEventAction.new()
+	tab.action = "game_menu"
+	tab.pressed = true
+	pause._input(tab)
+	check(not pause.is_open() and not paused, "Tab closes the menu from a button")
+	for s: Dictionary in map.known_places():
+		if s.get("island") is String and s.island != "" and map.island_no(s) >= 0 and str(map.places[map.island_no(s)].name) != s.island:
+			check(false, "%s belongs to %s" % [s.name, s.island])
+	check(map.places.size() > 1 and map.island_no({"island": str(map.places[1].name)}) == 1 and map.island_no({"island": "Nowhere"}) == -1, "a sign knows its island by name")
+	pause.open("settings")
+	await process_frame
+	(pause.find_child("Load", true, false) as Button).pressed.emit()
+	var list: Node = root.get_child(root.get_child_count() - 1)
+	check(paused and pause.is_open() and list.has_signal("cancelled"), "the list of saves lies over the settings, the world stands still")
+	var esc := InputEventAction.new()
+	esc.action = "pause"
+	esc.pressed = true
+	list._unhandled_input(esc)
+	await process_frame
+	check(not is_instance_valid(list) and pause.is_open() and paused, "Esc: back to the settings")
+	pause.close()
 	if pause.is_open():
 		pause.close()
 	check(not paused, "the world goes on")

@@ -45,6 +45,13 @@ func _map() -> Control:
 	return get_tree().get_first_node_in_group("map_screen")
 
 
+## The key that opened the game menu closes it, whatever has the focus (a button or the search line would eat Tab).
+func _input(event: InputEvent) -> void:
+	if is_open() and _screen == "" and event.is_action_pressed("game_menu"):
+		close()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if is_open():
 		if _screen in ["", "settings"] and (event.is_action_pressed("tab_prev") or event.is_action_pressed("tab_next")):
@@ -139,6 +146,9 @@ func _page(which: String) -> void:
 	which = "settings" if which == "controls" else ALSO.get(which, which)
 	if which != "map":
 		_leave_map()
+		get_tree().paused = true  # (the map lets go of the world when it closes: the menu is still open)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().call_group("version_tag", "hide")
 	match which:
 		"settings":
 			_screen = "settings"
@@ -284,8 +294,9 @@ func _settings_screen() -> void:
 	var rows := [["Resume", tr("Resume"), close],
 		["Save", tr("Save"), func() -> void: SaveGame.say(SaveGame.save_new()); close()],
 		["Load", tr("Load"), func() -> void:
-			close()
-			SaveGame.open_load_list(get_tree().root, func(path: String) -> void: SaveGame.say(SaveGame.load_game(path)))]]
+			SaveGame.open_load_list(get_tree().root, func(path: String) -> void:
+				close()
+				SaveGame.say(SaveGame.load_game(path)))]]
 	if OS.is_debug_build():  # the developer's cheat console (src/view/cheats.gd); release exports don't have it
 		rows.append(["Cheats", tr("Cheats (F1)"), func() -> void:
 			close()

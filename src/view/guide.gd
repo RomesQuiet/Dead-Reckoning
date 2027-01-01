@@ -89,7 +89,7 @@ func now() -> Dictionary:
 	if at_sea(p) and not p.guide.get("guns", false):
 		return {"title": tr("Your cannons"), "text": _keys(tr("Let go of the wheel with {jump} and walk to a cannon. Aim with the mouse and press {attack}: the ball flies in an arc. With a crew aboard you order a whole broadside from the wheel.")), "share": -1.0}
 	if _far(p, isl):
-		return {"title": tr("Set a course"), "text": _keys(tr("Press {map} for the map. Click %s, then \"Set course\": the way there is drawn for you.")) % isl.name, "share": -1.0}
+		return {"title": tr("Set a course"), "text": _keys(tr("Press {map} for the map. Right-click %s (the gold mark): a flag goes there, and the way is drawn for you.")) % isl.name, "share": -1.0}
 	return {"title": tr("The next island"), "text": _keys(tr("Sail to %s: follow the mark. Slow down near the dock and press {interact} to tie up. After that you are on your own, captain.")) % isl.name, "share": -1.0}
 
 
@@ -327,7 +327,7 @@ func _yard(p: Node3D) -> Vector3:
 func _keys(text: String) -> String:
 	var hud := get_tree().get_first_node_in_group("hud")
 	var frame: Variant = hud.get("frame") if hud else null
-	for a: String in ["crew_order", "interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save", "lock_on", "dive", "ability_1", "ability_2"]:
+	for a: String in ["crew_order", "interact", "move_forward", "move_back", "move_left", "move_right", "trim_in", "trim_out", "type_message", "block", "dodge", "attack", "heavy", "map", "map_search", "quick_load", "special", "sprint", "crouch", "aim", "jump", "inventory", "quick_save", "lock_on", "dive", "ability_1", "ability_2"]:
 		text = text.replace("{%s}" % a, frame.key(a) if frame else a)
 	return text
 
@@ -377,7 +377,11 @@ func markers() -> Array:
 	if not p.guide.get("sails", false):
 		var b := _boat()
 		return [{"name": tr("Your boat"), "pos": b.global_position}] if b else []
-	return get_parent().log.marks_of("ask:chain_" + str(m.id))  # (the letter: where it goes)
+	var letter: Array = get_parent().log.marks_of("ask:chain_" + str(m.id))  # (the letter: where it goes)
+	var isl := next_island()
+	if letter.is_empty() and not isl.is_empty():
+		return [{"name": str(isl.name), "pos": Vector3(isl.pos[0], 0.0, isl.pos[1])}]
+	return letter
 
 
 func _town_marks(p: Node3D, m: Node3D) -> Array:

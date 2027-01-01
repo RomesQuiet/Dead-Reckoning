@@ -462,10 +462,27 @@ func _compass(player: Node3D) -> void:
 			else:
 				draw_string(font, at, WINDS[k], HORIZONTAL_ALIGNMENT_CENTER, 60.0, 16 if small else 20, Color(DIM if small else GOLD, a))
 	for m: Dictionary in Quests.markers():
-		_bearing(player, m.pos, look, cx, y, px, GOLD)
+		if float(m.get("radius", 0.0)) > 0.0:
+			_bearing_area(player, m.pos, float(m.radius), look, cx, y, px)
+		else:
+			_bearing(player, m.pos, look, cx, y, px, GOLD)
 	for i in player.marks.size():
 		_bearing(player, Vector3(player.marks[i][0], 0.0, player.marks[i][1]), look, cx, y, px, GOLD if i == player.waypoint else TEXT)
 	draw_primitive(PackedVector2Array([Vector2(cx, y + 11.0), Vector2(cx - 5.0, y + 19.0), Vector2(cx + 5.0, y + 19.0), Vector2(cx + 5.0, y + 19.0)]), PackedColorArray([GOLD]), PackedVector2Array())
+
+
+## An area to search: as wide on the ribbon as it lies before you (the whole ribbon once you are in it).
+func _bearing_area(player: Node3D, at: Vector3, wide: float, look: float, cx: float, y: float, px: float) -> void:
+	var to := at - player.global_position
+	var far := Vector2(to.x, to.z).length()
+	var half := COMPASS if far <= wide else asin(wide / far) * px
+	var off := 0.0 if far <= wide else wrapf(atan2(to.x, -to.z) - look, -PI, PI) * px
+	var from := clampf(off - half, -COMPASS, COMPASS)
+	var till := clampf(off + half, -COMPASS, COMPASS)
+	if till - from < 8.0:
+		from = clampf(from - 4.0, -COMPASS, COMPASS - 8.0)
+		till = from + 8.0
+	draw_rect(Rect2(cx + from, y + 7.0, till - from, 4.0), Color(GOLD, 0.85))
 
 
 func _bearing(player: Node3D, at: Vector3, look: float, cx: float, y: float, px: float, color: Color) -> void:
@@ -584,7 +601,14 @@ func _markers(player: Node3D) -> void:
 	if cam == null:
 		return
 	for m: Dictionary in Quests.markers():
-		_marker(cam, player, m.pos + Vector3(0, 3.2, 0), str(m.name), true)
+		var wide := float(m.get("radius", 0.0))
+		if wide <= 0.0:
+			_marker(cam, player, m.pos + Vector3(0, 3.2, 0), str(m.name), true)
+			continue
+		var out := Vector2(player.global_position.x - m.pos.x, player.global_position.z - m.pos.z)
+		if out.length() > wide:  # somewhere in there: the mark stands at the near edge, and once you are in you look for them yourself
+			out = out.normalized() * wide
+			_marker(cam, player, m.pos + Vector3(out.x, 3.2, out.y), tr("Look for %s") % str(m.name), true)
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	for i in player.marks.size():  # your flags on the map: the waypoint is followed off screen too
 		var at := Vector3(player.marks[i][0], 0.0, player.marks[i][1])
@@ -839,6 +863,13 @@ static func picture(on: CanvasItem, c: Vector2, look: String, color: Color) -> v
 			on.draw_rect(Rect2(c + Vector2(-10, -9), Vector2(20, 18)), color)
 			on.draw_line(c + Vector2(0, -6), c + Vector2(0, 6), Color("#8a1f22"), 4.0)
 			on.draw_line(c + Vector2(-6, 0), c + Vector2(6, 0), Color("#8a1f22"), 4.0)
+		"parcel":  # tied with string
+			on.draw_rect(Rect2(c + Vector2(-11, -8), Vector2(22, 17)), color)
+			on.draw_line(c + Vector2(0, -8), c + Vector2(0, 9), Color(LEATHER, 0.9), 2.0)
+			on.draw_line(c + Vector2(-11, 0), c + Vector2(11, 0), Color(LEATHER, 0.9), 2.0)
+		"material":  # boards, one on the other
+			for k in 3:
+				on.draw_rect(Rect2(c + Vector2(-13 + k * 2, -9 + k * 7), Vector2(24, 5)), color)
 		"ammo":  # three balls
 			for at: Vector2 in [Vector2(-6, 5), Vector2(6, 5), Vector2(0, -5)]:
 				on.draw_circle(c + at, 5.5, color)

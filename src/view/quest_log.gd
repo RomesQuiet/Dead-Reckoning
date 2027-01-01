@@ -322,6 +322,7 @@ func give_up(id: String) -> String:
 	match kind:
 		"guide":
 			p.guide.off = true
+			p.guide.over = true  # (stories, notices and people's own plans wait for the first day to end)
 			p.guide.erase("lesson")
 			var m: Node = get_parent().guide.teacher()
 			if m:
