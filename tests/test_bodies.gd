@@ -104,16 +104,16 @@ func _town(gen: Node, bodies: Node, box: Node) -> void:
 	player.global_position = mid
 	player.set_physics_process(false)
 	gen.terrain.stream_around(Vector2(mid.x, mid.z), 999)
-	gen.stream_props(mid, 100000)
+	gen.stream_props(Vector2(mid.x, mid.z), 100000)
 	await wait(5)
 	var graves: Vector3 = bodies.yard(mid)
 	check(graves != mid and gen.town_at(graves).is_empty() and gen.terrain.terrain.height(graves.x, graves.z) > 0.8, "the graves of %s lie outside it, on dry ground (%.0f m from the square)" % [town.get("name", "?"), graves.distance_to(mid)])
 	var way := Vector3(graves.x - mid.x, 0, graves.z - mid.z).normalized()
-	var two: Array = gen._people.filter(func(n: Node3D) -> bool: return n.island == isl.name and int(n.get_meta("row", -1)) < 0 and not n.role in ["trader", "soldier"]).slice(0, 2)
-	if two.size() < 2:
-		check(false, "two people to be had there")
-		return
 	var from := Vector3(graves.x, 0, graves.z) - way * 40.0
+	var two: Array = []
+	for row: int in gen.population.Pick(isl.name, 12, 7):
+		if two.size() < 2 and not gen._bg.has(row):
+			two.append(gen._spawn(row, Vector3(from.x, gen.terrain.terrain.height(from.x, from.z) + 0.3, from.z)))
 	for k in 2:
 		var at := from + way.cross(Vector3.UP) * 4.0 * k
 		at.y = gen.terrain.terrain.height(at.x, at.z) + 0.3
@@ -124,6 +124,7 @@ func _town(gen: Node, bodies: Node, box: Node) -> void:
 	player.global_position = two[0].global_position + Vector3(0, 6, 0) - way * 15.0
 	await wait(5)
 	var kept: int = bodies.graves.size()
+	var who: String = two[0].real_name
 	two[0].kill("pirates")
 	two[1].fetch(two[0])
 	var on_shoulder := 0.0
@@ -131,10 +132,10 @@ func _town(gen: Node, bodies: Node, box: Node) -> void:
 		await physics_frame
 		if box.is_open():
 			box.close()
+		if not is_instance_valid(two[0]) or two[0].gone:
+			break
 		if two[1].get("_holding") and two[1].get("_dig_left") <= 0.0:
 			on_shoulder = maxf(on_shoulder, two[0].global_position.distance_to(from))
-		if two[0].gone:
-			break
-	check(two[0].gone and bodies.graves.size() == kept + 1 and Vector2(bodies.graves[-1].x - graves.x, bodies.graves[-1].z - graves.z).length() < 1.0, "carried all the way (%.0f m) and buried among the others" % on_shoulder)
+	check(bodies.graves.size() == kept + 1 and bodies.graves[-1].name == who and Vector2(bodies.graves[-1].x - graves.x, bodies.graves[-1].z - graves.z).length() < 1.0, "carried all the way (%.0f m) and buried among the others" % on_shoulder)
 	check(on_shoulder > 25.0, "on somebody's own feet, not out of thin air")
 	player.set_physics_process(true)

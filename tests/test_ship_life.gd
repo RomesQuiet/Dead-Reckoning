@@ -93,16 +93,16 @@ func run() -> void:
 	await wait(40)
 	check(not naval.fight.is_empty() and player._boat == null and player.global_position.distance_to(boat.global_position) < 8.0, "you fight them on your own deck")
 	check(naval.fight.crew.all(func(n: Node) -> bool: return n.global_position.distance_to(boat.global_position) < 10.0 and n.global_position.y > -0.5), "and they are on it, not in the sea")
-	var one: Node3D = naval.fight.crew[0]
-	one.kill("player")
+	var fell: Node3D = naval.fight.crew[0]
+	fell.kill("player")
 	for n: Node in naval.fight.crew:
 		n.give_up(player)
 	await wait(30)
 	check(naval.fight.is_empty() and player._boat != null, "beaten off, you're back at your boat")
-	check(one.dead and one.global_position.distance_to(boat.global_position) < 12.0 and boat.souls.any(func(r: Array) -> bool: return r[0] == one), "the dead one lies on your deck, and goes where you go")
-	root.get_node("Errands").bodies.over_the_side(one, boat, player)
+	check(fell.dead and fell.global_position.distance_to(boat.global_position) < 12.0 and boat.souls.any(func(r: Array) -> bool: return r[0] == fell), "the dead one lies on your deck, and goes where you go")
+	root.get_node("Errands").bodies.over_the_side(fell, boat, player)
 	await wait(120)
-	check(not boat.souls.any(func(r: Array) -> bool: return is_same(r[0], one)) and (not is_instance_valid(one) or one.global_position.y < 0.5), "you give them to the sea")
+	check(not boat.souls.any(func(r: Array) -> bool: return is_same(r[0], fell)) and (not is_instance_valid(fell) or fell.global_position.y < 0.5), "you give them to the sea")
 
 	# up a ship's side from the water
 	player._toggle_boat()

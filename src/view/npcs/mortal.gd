@@ -103,7 +103,7 @@ static func after_blow(n: Node3D, attacker: String) -> void:
 		n.shout("fight_flee")
 		n.scare(by, 6.0)
 		return
-	if nerve < 0.48 and life > 0.1 and not n.has_meta("ran") and not f.has("fixed") and not n.on_a_deck() and n.role != "soldier":  # there is still a way out: they run for it, once
+	if nerve < 0.48 and life > 0.1 and n.action != "flee" and not n.has_meta("ran") and not f.has("fixed") and not n.on_a_deck() and n.role != "soldier":  # there is still a way out: they run for it, once
 		n.set_meta("ran", true)
 		n.shout("fight_flee")
 		n.scare(by, 9.0)
@@ -273,7 +273,7 @@ static func arrest(n: Node3D, by: Node3D) -> void:
 
 ## How they walk behind whoever leads them (character.gd _physics_process).
 static func led_way(n: Node3D) -> Vector3:
-	var by: Variant = n.get_meta("led", null)
+	var by: Variant = n.get_meta("led") if n.has_meta("led") else null
 	if not is_instance_valid(by):
 		return Vector3.ZERO
 	var to: Vector3 = n._flat(by.global_position - n.global_position)

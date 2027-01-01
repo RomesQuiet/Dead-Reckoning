@@ -246,7 +246,7 @@ func grape(ship: Node3D, at: Vector3, by_player: bool) -> int:
 	for c: Dictionary in here.slice(0, 2):
 		if c.npc.global_position.distance_to(at) > 3.0 + ship.hit_radius() * 0.35:
 			break
-		if ship.has_method("arm_fighter") and not c.npc.has_meta("crew_counted") and not c.npc.has_meta("captain_of") and not c.npc.has_meta("officer_of"):
+		if ship.is_in_group("order_ship") and not c.npc.has_meta("crew_counted") and not c.npc.has_meta("captain_of") and not c.npc.has_meta("officer_of"):
 			c.npc.set_meta("pirate_of" if ship.entry.kind == "pirate" else "soldier_of", int(ship.entry.id))
 		c.npc.take_hit(int(c.npc.health.maximum * randf_range(0.35, 1.1)), at, 2.0, "player" if by_player else "cannon", true)
 		got += 1

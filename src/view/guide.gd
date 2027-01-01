@@ -182,8 +182,7 @@ func _practise(p: Node3D, m: Node3D, what: String) -> void:
 		m.start_spar()
 		var step: Dictionary = Day.STEPS[town_step(p)]
 		m.say_line(tr(str(step.say)), 6.0)
-	if m.sparring and p.health.current < p.health.maximum * 0.45:  # (a pause: the blows were pulled, the breath comes back; then on)
-		m.end_spar("drill")
+
 
 
 func _count(p: Node3D, what: String) -> int:

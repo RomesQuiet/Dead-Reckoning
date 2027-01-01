@@ -44,9 +44,10 @@ func run() -> void:
 		mira_helped = mira_helped or mira.action == "help_player"
 	check(mira_helped, "Mira CHOOSES to help (throws stones) because you promised")
 	check(brawler.health.current < brawler.health.maximum, "her stones hurt the Brawler (%d hp)" % brawler.health.current)
-	brawler.take_hit(9999, player.global_position, 0.0)
+	brawler.give_up(player)
 	await wait(2)
 	check(mira.memory.has("defeated_brawler"), "Mira saw you beat the Brawler and remembers it")
+	brawler.queue_free()
 	check(Dialogue.start_node(mira.dialogue, mira.memory) == "thanks", "Mira now greets you with thanks")
 	await wait(90)
 	check(mira.action in ["approach", "seek_talk"], "Mira now likes you and walks up to you (action: %s)" % mira.action)

@@ -1344,7 +1344,10 @@ func take_hit(amount: int, from: Vector3, knockback: float, attacker: Node = nul
 	_near_miss()
 	if attacker != null and attacker.get("power") != null:  # ADR-005: a strong foe hits harder, a weak one barely scratches you
 		amount = maxi(1, int(round(amount * Order.fight_factor(float(attacker.power), power()))))
-	if attacker and attacker.get("sparring") and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
+	var drill: bool = attacker != null and attacker.get("sparring") == true and attacker.has_meta("drill")
+	if drill:
+		amount = mini(1, health.current - 1)  # (practice with the teacher: a tap)
+	if attacker and attacker.get("sparring") and not drill and not health.invulnerable and Social.spar_over(health.current - amount, health.maximum):
 		attacker.end_spar("player_lost")
 		return false
 	if not unblockable and blocking and not health.invulnerable and _block_time <= float(_block.parry_window) and attacker != null and attacker.has_method("parried") and fight.use_parry():

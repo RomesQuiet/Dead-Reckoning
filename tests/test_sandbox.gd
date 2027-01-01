@@ -136,8 +136,8 @@ func run() -> void:
 		rook.take_hit(15, player.global_position, 0.0, "player")
 	check(not rook.sparring and not rook.knocked_out and rook.health.current == rook.health.maximum, "the spar ends at 30% health: no knockout, healed")
 	check(not rook.memory.has("hit_me") and rook.memory.opinion_of("player") > opinion_before, "no grudge, and he respects you more")
-	rook.start_spar()
 	player.health.heal_full()
+	rook.start_spar()
 	for i in 30:
 		if not rook.sparring:
 			break

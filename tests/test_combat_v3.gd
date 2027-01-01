@@ -25,6 +25,9 @@ func _setup(ahead: float, power: float = 1.0) -> void:
 	player.stamina = player.STAMINA_MAX
 	player.guard = 100.0
 	player.fight.rest()
+	if foe.out_of_it():
+		revive(foe, foe.global_position)
+	foe._stats.yields = 0.0  # (this one never gives in)
 	foe.set_physics_process(false)
 	foe._set_action("idle")
 	foe.global_position = Vector3(0, 0, -ahead)
