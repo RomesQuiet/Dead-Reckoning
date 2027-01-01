@@ -2024,7 +2024,7 @@ func _under_it(house: Node3D, dead: int, by_player: bool) -> void:
 	var island := island_near(house.global_position)
 	var gone := 0
 	for n: Variant in _people.duplicate():
-		if not is_instance_valid(n) or n.dead or n.aboard or n.has_meta("voyage") or not n._stats.get("home") is Array or Vector2(n._stats.home[0], n._stats.home[1]).distance_to(at) > 9.0 or str(n.id).begins_with("start_"):
+		if not is_instance_valid(n) or n.dead or n.aboard or n.has_meta("voyage") or not n._stats.get("home") is Array or Vector2(n._stats.home[0], n._stats.home[1]).distance_to(at) > 10.5 or str(n.id).begins_with("start_"):
 			continue
 		var there: bool = n.doing in ["sleep", "eat"] and (not n.is_physics_processing() or get("breakage") == null and Vector2(n.global_position.x, n.global_position.z).distance_to(at) < 9.0)  # (whoever is awake there falls under the beams: breakage.gd)
 		if there and gone < dead:
@@ -2036,7 +2036,7 @@ func _under_it(house: Node3D, dead: int, by_player: bool) -> void:
 		elif n.get_meta("row", -1) < 0:
 			new_home(n, island)
 	population.Finish()
-	for r: Array in population.HomesNear(at.x, at.y, 9.0):
+	for r: Array in population.HomesNear(at.x, at.y, 10.5):
 		if _bg.has(r[0]):
 			continue
 		if r[1] and gone < dead:
