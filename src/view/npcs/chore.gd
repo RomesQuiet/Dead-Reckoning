@@ -15,7 +15,8 @@ const GIVES_UP := 30.0  ## seconds on the way before they let it be
 
 ## kind -> [reach (m), seconds, what the body does, does it go on in the middle of a fight or a flight]
 const KINDS := {"loot": [1.7, 1.4, "fixing_kneeling", false], "pick": [1.3, 0.8, "pick_up", false], "steal": [1.15, 0.5, "", false],
-	"mend": [99.0, 2.2, "fixing_kneeling", true], "eat": [99.0, 3.0, "drink", false], "hide": [2.2, 0.35, "", true], "bring": [2.4, 0.3, "", false]}
+	"mend": [99.0, 2.2, "fixing_kneeling", true], "eat": [99.0, 3.0, "drink", false], "hide": [2.2, 0.35, "", true], "bring": [2.4, 0.3, "", false],
+	"dive": [1.6, 7.0, "", false], "join": [2.6, 1.6, "salute", false]}
 
 
 static func start(n: Node3D, kind: String, at: Variant = null, more: Dictionary = {}) -> bool:
@@ -32,6 +33,7 @@ static func drop(n: Node3D) -> void:
 	if n.chore.get("kind") == "steal":
 		n.creeps(false)
 	n.chore = {}
+	n.remove_meta("joins")
 
 
 static func place(c: Dictionary) -> Vector3:
@@ -50,6 +52,8 @@ static func way(n: Node3D, delta: float) -> Vector3:
 		return Vector3.ZERO
 	var flat: Vector3 = n._flat(to - n.global_position)
 	var speed: float = n._stats.move_speed
+	if c.kind == "dive":
+		return _dive(n, c, flat, delta)
 	if flat.length() > float(KINDS[c.kind][0]) or not c.begun and c.kind in ["loot", "pick", "steal"] and not Reach.hand(n, n.global_position, to + Vector3.UP * 0.1, [c.at] if c.at is Object else []):
 		n._face_softly(flat)
 		if c.kind == "steal":  # from behind, on soft feet
@@ -70,6 +74,42 @@ static func way(n: Node3D, delta: float) -> Vector3:
 		n.chore = {}
 		_done(n, c)
 	return Vector3.ZERO
+
+
+## Out to a wreck, down to her, a hand in what lies there, and up again before the breath is gone (below it goes by the second).
+static func _dive(n: Node3D, c: Dictionary, flat: Vector3, delta: float) -> Vector3:
+	var d: Dictionary = Bag.cfg().dive
+	c.t = minf(c.t, GIVES_UP - 1.0)  # (it takes as long as it takes)
+	c.all = float(c.get("all", 0.0)) + delta
+	if c.all > 150.0:
+		drop(n)
+		return Vector3.ZERO
+	if c.get("under", false):
+		n.tire(float(d.fast) * 4.0 * delta)
+		if n.global_position.y < float(c.floor) + 1.2:
+			c.left -= delta
+			if c.left <= 0.0 and not c.has("got"):
+				c.got = true
+		if c.has("got") or n.breath < 25.0:
+			c.under = false  # up
+			c.up = true
+		return flat.limit_length(0.4)
+	if c.has("up"):
+		if n.global_position.y > float(n._surface_here()) - 1.7:
+			var got: bool = c.has("got")
+			n.chore = {}
+			if got:
+				var gen := n.get_tree().get_first_node_in_group("world_gen")
+				n.coins += float(gen.order.RaiseSunk(float(d.coins))) if gen and gen.get("order") else 0.0
+		return Vector3.ZERO
+	n._face_softly(flat)
+	if flat.length() < float(c.get("wide", 1.6)) and n.swimming:
+		c.under = true
+		c.floor = -0.4 - preload("res://src/view/wrecks.gd").floor_under(n, n.global_position.x, n.global_position.z)
+		c.left = float(d.seconds)
+		return Vector3.ZERO
+	var on_foot: Vector3 = n._toward(place(c)) if not n.swimming else flat.normalized()
+	return (on_foot if on_foot != Vector3.ZERO else flat.normalized()) * float(n._stats.move_speed) * (0.6 if n.swimming else 0.8)
 
 
 ## Is it still there to be done?
@@ -99,6 +139,8 @@ static func _done(n: Node3D, c: Dictionary) -> void:
 			eat(n)
 		"hide":
 			n.hide_in(c.at)
+		"join":
+			n.get_tree().get_first_node_in_group("world_gen").get_node("OwnWill").signs_on(n)
 
 
 # ---------------------------------------------------------------- what comes of it

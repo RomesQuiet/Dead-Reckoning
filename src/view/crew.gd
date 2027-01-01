@@ -207,11 +207,25 @@ func _process(delta: float) -> void:
 const FAR := 160.0  ## metres from you beyond which nobody is drawn on her deck
 
 
+var _aloft := {}  ## the lookout on the mast: person -> how he stands there (ship_life.gd aloft)
+var _hot := false  ## a fight near: nobody stays up there
+
+
 func _carry(p: Node3D) -> void:
 	var deck: Node3D = _ship.deck
+	var life: Node = _gen().get_node_or_null("ShipLife") if _gen() else null
 	for n: Variant in _posts.keys():
 		if not is_instance_valid(n) or not n.aboard or Transit.moving(n):
 			continue
+		if life and (_posts[n][2] == "lookout" or _aloft.has(n)):  # (the first of them goes up, the others watch from the bow)
+			if _aloft.is_empty():
+				_aloft[n] = {"on": Vector3.ZERO}
+			if _aloft.has(n):
+				if life.aloft(_ship, _aloft[n], n, _posts[n][2] != "lookout" or _hot or World.clock.is_night() or _ship.sinking >= 0.0 or n._bubble.visible and p.global_position.distance_to(n.global_position) < 4.0):
+					n.set_meta("deck_at", deck.clamp_to_deck(deck.to_local(n.global_position)))
+					continue
+				if _posts[n][2] != "lookout":
+					_aloft.erase(n)
 		var to_post: Vector3 = _posts[n][0]
 		var at: Vector3 = n.get_meta("deck_at", to_post)
 		var way := to_post - at
@@ -248,6 +262,10 @@ func _carry(p: Node3D) -> void:
 
 
 func tick(p: Node3D) -> void:
+	for n: Variant in _aloft.keys():
+		if not is_instance_valid(n) or not n.aboard:
+			_aloft.erase(n)
+	_hot = (get_tree().get_nodes_in_group("order_ship") + get_tree().get_nodes_in_group("pirate_ship")).any(func(s: Node3D) -> bool: return s.global_position.distance_to(p.global_position) < 170.0 and (s.is_in_group("pirate_ship") or s.engaged()))
 	if ship() and (p._boat or _ship.global_position.distance_to(p.global_position) < FAR):
 		_muster()
 		for n: Variant in _posts:

@@ -7,6 +7,7 @@ const Bag := preload("res://src/view/npcs/bag.gd")
 const Chore := preload("res://src/view/npcs/chore.gd")
 const Drops := preload("res://src/view/drops.gd")
 const Traits := preload("res://src/sim/traits.gd")
+const Talk := preload("res://src/view/talk.gd")
 const Progression := preload("res://src/sim/progression.gd")
 
 var _wait := 0.0
@@ -68,12 +69,121 @@ func ask(n: Node3D, me: Node3D) -> String:
 		if thing.brings:
 			n.set_meta("brings", int(thing.no))
 		return "pick"
+	if _dives(n):
+		return "dive"
+	if joins(n, me):
+		return "join"
 	if _thief_wait <= 0.0:
 		var from := purse(n, me)
 		if from and Chore.start(n, "steal", from):
 			_thief_wait = float(Bag.cfg().steal.gap_seconds)
 			return "steal"
 	return ""
+
+
+# ---------------------------------------------------------------- down to a wreck
+
+## An islander by the sea, a wreck in reach of a good breath, and daylight: somebody with little to lose goes down to her.
+func _dives(n: Node3D) -> bool:
+	var wrecks: Node = get_parent().get_node_or_null("Wrecks")
+	var day: int = get_node("/root/World").clock.day()
+	if wrecks == null or wrecks.list.is_empty() or int(get_meta_or(n, "dove_day", -1)) == day or n.role in ["soldier", "trader", "mentor", "navigator"] or Traits.of(n.traits, "bravery") < 0.55 or n.coins > 500.0 and n.role != "fisher":
+		return false
+	var hour: float = get_node("/root/World").clock.hour()
+	if hour < 8.0 or hour > 18.0:
+		return false
+	var c: Dictionary = Bag.cfg().dive
+	for w: Dictionary in wrecks.list:
+		if Vector2(n.global_position.x - w.x, n.global_position.z - w.z).length() < float(c.near):
+			var deep: float = wrecks.floor_under(self, w.x, w.z)
+			if deep > 2.2 and deep < float(c.deep):
+				n.set_meta("dove_day", day)
+				return Chore.start(n, "dive", Vector3(w.x, -0.4, w.z), {"floor": -0.4 - deep, "wide": float(w.long) * 0.22 + 1.6})  # (down beside her, not through her planks)
+	return false
+
+
+# ---------------------------------------------------------------- whom they serve
+
+var _joined := {}  ## island -> the day somebody there last made up their mind
+
+
+## Somebody has had enough of their life: to the Marines at their post, or to a crew that lies here. Once a day on an island at most.
+func joins(n: Node3D, me: Node3D) -> bool:
+	var gen: Node = get_parent()
+	var day: int = get_node("/root/World").clock.day()
+	if gen.get("order") == null or int(n.get_meta("row", -1)) < 0 or n.faction != "" or n.role in ["soldier", "pirate", "trader", "mentor", "navigator"] or int(_joined.get(n.island, -1)) == day or gen.pinned(n.id) or n.id in me.crew or not n.family.is_empty() and Traits.of(n.traits, "loyalty") > 0.5:
+		return false
+	var c: Dictionary = Bag.cfg().join
+	var at: Node3D = null
+	var with := {}
+	if Traits.of(n.traits, "bravery") + Traits.of(n.traits, "honesty") > float(c.marine):
+		for o: Node3D in get_tree().get_nodes_in_group("npc"):
+			if o.has_meta("unit") and not o.out_of_it() and o.global_position.distance_to(n.global_position) < float(c.near):
+				at = o
+				with = {"marine": true, "id": int(o.get_meta("unit"))}
+	elif Traits.of(n.traits, "greed") + Traits.of(n.traits, "aggression") > float(c.pirate) and Traits.of(n.traits, "honesty") < 0.5:
+		var raids: Node = gen.get_node_or_null("OrderShips/Raids")
+		for key: String in raids.parties if raids else {}:
+			var p: Dictionary = raids.parties[key]
+			var up: Array = raids._up(p.bodies)
+			if p.task in ["supply", "revel", "camp"] and not p.has("leaving") and p.get("crew", -1) >= 0 and not up.is_empty() and up[0].global_position.distance_to(n.global_position) < float(c.near):
+				at = up[0]
+				with = {"marine": false, "id": int(p.crew), "party": key}
+	if at == null:
+		return false
+	_joined[n.island] = day
+	n.say_line(Talk.line(n, "joins_marines" if with.marine else "joins_crew"), 4.0, false)
+	if not Chore.start(n, "join", at):
+		return false
+	n.set_meta("joins", with)
+	return true
+
+
+## They stand before the officer (or the crew's fire) and it is done: one fewer on the island, one more with them, the same person.
+func signs_on(n: Node3D) -> void:
+	var with: Dictionary = n.get_meta("joins", {})
+	n.remove_meta("joins")
+	var gen: Node = get_parent()
+	if with.is_empty() or not gen.order.Recruit(with.marine, int(with.id)):
+		return
+	var row := int(n.get_meta("row", -1))
+	var home: Dictionary = gen.region_of(n)
+	n.Bag.close(n)
+	var purse_: float = n.coins  # (stays on them, not in the row)
+	n.coins = 0.0
+	gen.population.Unbind(row, n.save_state())
+	n.coins = purse_
+	gen.population.Die(row)  # (that row of the crowd is nobody's any more; they themselves stand here)
+	gen._bg.erase(row)
+	gen._people.erase(n)
+	n.remove_meta("row")
+	if not home.is_empty():
+		gen.Books.people(home, int(home.population) - 1)
+	n.home_island = n.island
+	n.island = ""
+	n.set_meta("purse_of", "navy" if with.marine else int(with.id))  # (their coins are theirs; whoever they leave with has them in its books)
+	n._stats.stroll = true
+	if with.marine:
+		n.role = "soldier"
+		n.faction = "navy"
+		n._stats.faction = "navy"
+		n._stats.faction_label = "Marine soldier"
+		n._stats.cloth = "#dfe6f5"
+		n.set_meta("soldier_of", int(with.id))
+		for key: String in gen.get_node("OrderShips")._squads:
+			var men: Array = gen.get_node("OrderShips")._squads[key]
+			if not men.is_empty() and is_instance_valid(men[0]) and int(men[0].get_meta("unit", -1)) == int(with.id):
+				men.append(n)
+				break
+	else:
+		n.role = "pirate"
+		n.set_meta("pirate_of", int(with.id))
+		var raids: Node = gen.get_node("OrderShips/Raids")
+		if raids.parties.has(with.party):
+			raids.parties[with.party].bodies.append(n)
+	n._stats.role = n.role
+	n.set_meta("new_coat", true)  # (they change into it when nobody looks: character._think_)
+	n._update_label()
 
 
 static func get_meta_or(n: Node, key: String, other: Variant) -> Variant:

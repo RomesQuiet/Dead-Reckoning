@@ -1054,11 +1054,13 @@ static func trailing(npc: Node3D) -> void:
 			npc.remove_meta("outing")
 			npc._update_routine()
 			_outing(npc, npc.global_position, 5.0)
+		npc.creeps(gap < 14.0 and (-who.global_basis.z).dot((npc.global_position - who.global_position).normalized()) > 0.2)  # (the one they follow looks this way: down low)
 		for o: Node3D in people_near(who):
 			if o != npc and o.global_position.distance_to(who.global_position) < 2.5 and o._bubble.visible and not o.display_name in t.saw:
 				t.saw.append(o.display_name)
 	if not t.has("done") and (now > float(t.until) or not is_instance_valid(who) or who.knocked_out):
 		t.done = true
+		npc.creeps(false)
 		npc.remove_meta("outing")
 		npc.following = true
 	if t.has("done") and me and me.global_position.distance_to(npc.global_position) < 4.0:

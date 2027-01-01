@@ -207,6 +207,11 @@ func act(target: Node3D, delta: float) -> Vector3:
 		if walk.is_finite():
 			return walk
 		keep = reach + 0.6  # (out of powder and nowhere to load it: with the butt)
+	if me.hunts and me._unseen and d > 4.0 and d < 18.0 and ease_for(target) <= 1.0 and not target.get("_attack_recent_left") and target == me._player():  # you look the other way: down low, and quietly (they can hide too)
+		me.creeps(true)
+		return me._toward(target.global_position) * speed * 0.55
+	elif me.crouched:
+		me.creeps(false)
 	if d > keep + 2.8:
 		return me._toward(target.global_position) * speed * (1.25 if d > 7.0 else 1.0)
 	var free: bool = me._cooldown_left == 0.0 and guard_left == 0.0
@@ -289,6 +294,12 @@ func _watch(target: Node3D, d: float, dir: Vector3, delta: float) -> void:
 	if _seen_blow or d > 3.6 or me._windup_left > 0.0 or drill() != "":
 		return
 	_seen_blow = true
+	if str(target.get("_attack_kind")) == "quake" and not me.winded and _roll.randf() < 0.35 + 0.5 * t("cunning"):  # the ground will shake: off it, just in time (as you would)
+		var wait := maxf(float(target.get("_windup_left")) - 0.22, 0.01)
+		me.get_tree().create_timer(wait, false, true).timeout.connect(func() -> void:
+			if is_instance_valid(me) and not me.out_of_it():
+				me.leap(me.global_position + Vector3(dir.x, 0.0, dir.z) * -0.4))
+		return
 	var heavy: bool = float(target.get("_heavy_left") if target.get("_heavy_left") != null else 0.0) > 0.0 or str(target.get("_attack_kind")) in ["heavy", "knockdown"]
 	var quick := (0.55 + 0.7 * t("cunning")) * (1.0 - 0.35 * (1.0 - float(me.health.current) / float(me.health.maximum)))
 	if me.winded:

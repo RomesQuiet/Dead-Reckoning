@@ -556,6 +556,23 @@ public partial class OrderBridge : RefCounted
         return true;
     }
 
+    /// <summary>Somebody signs on before your eyes (the caller takes them out of their island's head count): one more with that unit or crew.</summary>
+    public bool Recruit(bool marine, int id)
+    {
+        _drawLast = _drawHalf = null;
+        if (marine)
+        {
+            var u = _o.UnitById(id);
+            if (u == null || u.Officer.Status != "alive") return false;
+            u.Crew++;
+            return true;
+        }
+        var c = _o.CrewById(id);
+        if (c == null || c.Gone) return false;
+        c.Members++;
+        return true;
+    }
+
     /// <summary>Their captain is dead (law 11: by anybody's hand): one fewer aboard; the mate takes the helm with the next day, or the crew scatters.</summary>
     public void CaptainKilled(int id, double minutes)
     {

@@ -230,6 +230,38 @@ static func let_go(n: Node3D) -> void:
 		n.memory.remember("spared_me", "player", 14.0)
 	_say(n, "let_go")
 	stand(n)
+	if (n.has_meta("pirate_of") or n.has_meta("soldier_of")) and not n.has_meta("unit") and float(posmod(hash(str(n.name) + "/life"), 100)) / 100.0 < float(n.Bag.cfg().join.quits):
+		quit_service(n)
+
+
+## Spared, and done with it: no pirate and no soldier any more. One fewer in those books, one more on the island they stand on.
+static func quit_service(n: Node3D) -> void:
+	var gen := _gen(n)
+	if gen == null or gen.get("order") == null or n.has_meta("crew_counted"):
+		return
+	if n.has_meta("pirate_of"):
+		gen.order.PirateTaken(int(n.get_meta("pirate_of")))
+	else:
+		gen.order.SoldierKilled(int(n.get_meta("soldier_of")))  # (off the muster roll, whatever the reason)
+	n.set_meta("crew_counted", true)
+	var here: String = gen.island_near(n.global_position)
+	var r: Dictionary = _errands(n)._region_named(here)
+	if not r.is_empty():
+		gen.Books.people(r, int(r.population) + 1)
+	for m: String in ["pirate_of", "soldier_of", "wants", "order_at", "order_run", "order_face"]:
+		n.remove_meta(m)
+	if n.has_meta("purse_of"):
+		n.set_meta("purse_of", here)
+	n.task = ""
+	n.hunts = false
+	n.role = "sailor"
+	n.faction = ""
+	n._stats.role = "sailor"
+	n._stats.faction = ""
+	n._stats.erase("faction_label")
+	n._stats.stroll = true
+	n.doing = "stroll"
+	n.say_line(preload("res://src/view/talk.gd").line(n, "quits"), 4.5)
 
 
 # ---------------------------------------------------------------- led away

@@ -369,7 +369,9 @@ func _physics_process(delta: float) -> void:
 			if _rig:
 				_rig.once("Hit_B", 1.4)
 			remark("breaker")
-	if swimming:
+	if swimming and chore.get("under", false):
+		velocity.y = clampf((float(chore.floor) + 0.4 - global_position.y) * 2.0, -1.6, 1.6)  # down to what lies there (chore.gd dive)
+	elif swimming:
 		velocity.y = clampf((surface - 1.3 - global_position.y) * 5.0, -3.0, 3.0)
 	elif not is_on_floor():
 		velocity += get_gravity() * 2.0 * delta
@@ -432,6 +434,11 @@ func _physics_process(delta: float) -> void:
 	var quick := fighter != null and (fighter.hop_left > 0.0 or fighter._dash_left > 0.0)  # a spring or a lunge is off at once
 	var grip := (7.0 if calm else (40.0 if quick else 16.0)) * delta  # nobody goes from standing to walking in a blink, or jitters in a fight
 	var along := Vector2(velocity.x, velocity.z).move_toward(Vector2(move.x, move.z), grip * 1.4)  # (not each axis by itself: the
+	if _air != Vector3.ZERO:  # (in the middle of a leap nobody steers)
+		if is_on_floor() and velocity.y <= 0.1 or swimming or _stagger_left > 0.0:
+			_air = Vector3.ZERO
+		else:
+			along = Vector2(_air.x, _air.z)
 	velocity.x = along.x                                    # first step then points askew, into the wall they stand by, for ever)
 	velocity.z = along.y
 	# Standing still on the ground there is nothing to work out, and the physics step is the dear part of a crowd.
@@ -484,6 +491,11 @@ func _leap_over(move: Vector3) -> void:
 	if _vault_wait > 0:
 		return
 	_vault_wait = 6
+	if scaling._on_a_building(global_position) or action == "flee" and global_position.y < 4.0:
+		var far := _over_the_gap(move)
+		if far.is_finite() and leap(far):
+			_vault_wait = 40
+			return
 	var dir := move
 	if action in ["attack_player", "fight_foe"]:
 		var to: Node3D = _player() if action == "attack_player" else foe
@@ -513,7 +525,7 @@ func _in_water(move: Vector3, deep: float, calm: bool) -> Vector3:
 		move = Vector3.ZERO
 		_give_up_until = 0.0
 		_route_goal = Vector2(INF, INF)
-	elif knocked_out or not calm or action == "follow" or fetching or (deep < 0.12 and not swimming):
+	elif knocked_out or not calm or action in ["follow", "chore"] or fetching or (deep < 0.12 and not swimming):
 		return move
 	_ashore_left -= get_physics_process_delta_time() * _stride
 	if _ashore_left <= 0.0:
@@ -596,6 +608,10 @@ func _think() -> void:
 func _think_() -> void:
 	var eye := get_viewport().get_camera_3d()
 	_unseen = eye != null and not eye.is_position_in_frustum(global_position + Vector3.UP * 0.9) and not eye.is_position_in_frustum(global_position + Vector3.UP * 1.7)
+	if has_meta("new_coat") and _unseen and _rig:
+		remove_meta("new_coat")
+		drop_model()
+		ensure_model()
 	_far = Settings.people_distance()  # (Settings "people_distance": how far people are drawn and animated)
 	_update_routine()
 	if given_up:
@@ -1115,6 +1131,58 @@ func tire(much: float) -> void:
 	breath = maxf(breath - much, 0.0)
 	if breath == 0.0:
 		winded = true
+
+
+var _air := Vector3.ZERO  ## the way a leap of theirs carries them
+
+
+## A real leap (law 6): off the ground, and through the air as their weight has it, to `to`. False = too far, too high, or no ground to
+## leap from. Nobody leaps further than LEAP metres.
+const LEAP := 4.6
+
+
+func leap(to: Vector3) -> bool:
+	var flat := _flat(to - global_position)
+	if not is_on_floor() or _air != Vector3.ZERO or flat.length() > LEAP or to.y - global_position.y > 1.1 or out_of_it() or has_meta("on_ship"):
+		return false
+	var pull := 19.6
+	var t := clampf(flat.length() / 5.6, 0.34, 0.9)
+	var up := (to.y - global_position.y) / t + 0.5 * pull * t
+	if up > 9.5:
+		return false
+	_air = flat / t
+	_air.y = 0.0
+	velocity = Vector3(_air.x, up, _air.z)
+	tire(6.0)
+	_face(flat)
+	if _rig:
+		_rig.once("jump_running" if flat.length() > 0.8 else "jump_start", t)
+	return true
+
+
+## Over a gap in their way (between two roofs, a broken pier), or off the end of a quay with somebody behind them: where to leap to, INF = nowhere.
+func _over_the_gap(dir: Vector3) -> Vector3:
+	dir = _flat(dir).normalized()
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 0.9
+	var gap := false
+	for k in range(1, 9):
+		var p := from + dir * (0.5 * k)
+		if k == 1 and not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * 4.5, 1, [get_rid()])).is_empty():
+			return Vector3.INF  # (a wall in the way)
+		var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 2.6, 1, [get_rid()]))
+		var ground: bool = not under.is_empty() and under.position.y > global_position.y - 1.2
+		if not ground:
+			if k == 1 or k == 2 or gap:
+				gap = true
+				if action == "flee" and k >= 5 and Player.water_surface(p) > -INF and Player.water_surface(p) - (under.position.y if not under.is_empty() else -99.0) > 1.6:
+					return Vector3(p.x, global_position.y - 0.5, p.z)  # (into the water, deep enough)
+			continue
+		if gap and under.normal.y > 0.75:
+			return under.position + dir * 0.25
+		if not gap and k > 2:
+			return Vector3.INF
+	return Vector3.INF
 
 
 ## Thrown to the ground (a hammer, a kick, the ground shaking): down for a moment, and while they lie nothing else reaches them, as with
