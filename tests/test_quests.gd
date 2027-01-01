@@ -13,8 +13,8 @@ func run() -> void:
 	check(raids != null, "pirates-ashore node is there")
 
 	# --- Q5 rules
-	check(QW.hunt_gap(5000.0) < QW.hunt_gap(500.0) and QW.hunt_gap(100000.0) >= 360.0, "a bigger head brings hunters sooner (%.0f vs %.0f min)" % [QW.hunt_gap(5000.0), QW.hunt_gap(500.0)])
-	check(QW.hunter_power(20000.0) > QW.hunter_power(300.0), "...and stronger ones")
+	check(QW.Hunt.gap(5000.0) < QW.Hunt.gap(500.0) and QW.Hunt.gap(100000.0) >= 360.0, "a bigger head brings hunters sooner (%.0f vs %.0f min)" % [QW.Hunt.gap(5000.0), QW.Hunt.gap(500.0)])
+	check(QW.Hunt.power(20000.0) > QW.Hunt.power(300.0), "...and stronger ones")
 
 	# --- Q2 a board job: taken, done by beating the crew, paid at the board
 	var isl: String = gen.world.islands[1].name
@@ -51,7 +51,7 @@ func run() -> void:
 	var xp0: int = player.xp
 	player.global_position = Vector3(land.x + 5.0, float(land.y) + 1.0, land.z)
 	QW.tick(errands, player)
-	var chest: Node3D = QW._chests.get(land.key)
+	var chest: Node3D = QW.Hoards.node(land.key)
 	check(is_instance_valid(chest) and chest.get_meta("kind") == "treasure", "near the X the chest is there")
 	raids.take(chest)
 	QW.tick(errands, player)
@@ -64,6 +64,13 @@ func run() -> void:
 	var spot := Vector3(land.x, float(land.y) + 1.0, land.z)
 	player.global_position = spot
 	var hunted := false
+	QW._hunt_tick(errands, player)
+	check(not player.hunt.is_empty() and raids.parties.values().all(func(p: Dictionary) -> bool: return p.task != "hunt"), "a crew is chosen, but it is not there yet")
+	var coming: Dictionary = gen.order.CrewInfo(int(player.hunt.get("crew", -1)))
+	check(int(coming.get("to", -1)) == gen.island_index(land.island) and float(coming.arrive) > root.get_node("World").clock.minutes or int(coming.get("island", -1)) == gen.island_index(land.island), "her ship is on its way here")
+	root.get_node("World").clock.minutes = maxf(float(coming.get("arrive", 0.0)), root.get_node("World").clock.minutes) + 1.0
+	QW._hunt_tick(errands, player)
+	root.get_node("World").clock.minutes = maxf(float(player.hunt.get("ashore", 0.0)), root.get_node("World").clock.minutes)
 	for i in 40:  # (the spot they come from may be sea: it tries again each tick)
 		QW._hunt_tick(errands, player)
 		if raids.parties.values().any(func(p: Dictionary) -> bool: return p.task == "hunt"):
@@ -100,10 +107,11 @@ func run() -> void:
 			QW.use_fort(errands, n)
 		var key: String = parts[0].get_meta("fort")
 		check(player.coins > c1 and player.forts[key].get("fort_chest") and player.forts[key].get("stores"), "both taken: the post is raided")
-		QW._forts.erase(key)
+		check(int(gen.posts[key].coins) == 0 and float(gen.posts[key].food) == 0.0, "and there is nothing in them any more")
+		QW.Forts.forget()
 		await wait(2)
 		QW._forts_tick(errands, player)
-		check(get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return n.get_meta("kind", "") in ["fort_chest", "stores"] and not n.is_queued_for_deletion()).is_empty(), "a raided post stays raided")
+		check(get_nodes_in_group("interactable").filter(func(n: Node) -> bool: return n.get_meta("kind", "") == "stores" and not n.is_queued_for_deletion()).is_empty() and int(gen.posts[key].coins) == 0, "a raided post stays raided")
 
 	# --- save keeps it
 	player.maps = [wreck]

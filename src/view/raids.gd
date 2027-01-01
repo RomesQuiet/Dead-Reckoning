@@ -174,6 +174,8 @@ func land(at: Vector3) -> void:
 			want["%d_%d" % [int(e.id), day]] = [e, task, spot]
 	for key: String in parties.keys():
 		var p: Dictionary = parties[key]
+		if not want.has(key) and p.has("sent") and not p.get("paid", false) and get_node("/root/World").clock.minutes < float(p.sent) and (p.spot as Vector2).distance_to(here) < NEAR * 1.5 and not _up(p.bodies).is_empty():
+			continue  # (they came for something of their own: you, or what they watch over)
 		if not want.has(key) and not p.has("off") and row_home(p):
 			if float(p.get("held", 0.0)) < 150.0 and (p.spot as Vector2).distance_to(here) < NEAR * 1.5:
 				continue
@@ -181,10 +183,6 @@ func land(at: Vector3) -> void:
 			for n: Variant in p.bodies:
 				if is_instance_valid(n) and not n.knocked_out:
 					n.queue_free()
-			if is_instance_valid(p.chest):
-				if p.has("crew") and p.chest.has_meta("coins"):  # (dug up again once they are off)
-					_gen().order.GivePurse(int(p.crew), float(p.chest.get_meta("coins")), "", 0.0)
-				p.chest.queue_free()
 			if is_instance_valid(p.get("fire")):
 				p.fire.queue_free()
 			if is_instance_valid(p.get("launch")):
@@ -242,7 +240,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		if npc.task == "":
 			npc.doing = "stroll"  # (nothing presses: pastime.gd)
 		npc.set_meta("pirate_of", int(e.id))
-		npc.weapon = npc.made_well(preload("res://src/sim/combat.gd").npc_weapon("pirate", str(npc.stats.name)))
+		gen.Arms.issue(gen, npc, "c%d" % int(e.id), "pirate", int(e.get("members", gen.order.CrewMembers(int(e.id)))))
 		npc.set_meta("wants", _wants(e, task))
 		if task in ["supply", "revel", "camp"]:
 			npc.stats.stroll = true  # (they look about for themselves)
@@ -250,15 +248,19 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 	var chest: Node3D = null
 	var player := get_tree().get_first_node_in_group("player")
 	if task == "dig" and not (player and key in player.dug):
-		chest = _chest(Vector3(spot.x, y, spot.y + 1.6), key)
-	if task == "dig" and chest:
-		var hid := _hide_purse(e)
-		if hid <= 0:  # (nothing to hide: then it is an old hoard they have got wind of)
-			hid = int(gen.order.RaiseSunk(400.0 + posmod(hash([key, "gold"]), 20) * 100.0))
-		chest.set_meta("coins", hid)
+		if Hoards.find(gen, key).is_empty():
+			var hid := _hide_purse(e)
+			if hid <= 0:  # (nothing to hide: then it is an old hoard they have got wind of)
+				hid = int(gen.order.RaiseSunk(400.0 + posmod(hash([key, "gold"]), 20) * 100.0))
+			Hoards.bury(gen, key, Vector3(spot.x, y, spot.y + 1.6), hid, int(e.id))
+		if Hoards.node(key) == null:
+			Hoards._nodes[key] = _chest(Vector3(spot.x, y, spot.y + 1.6), key)
+		chest = Hoards.node(key)
 	if task == "raid":
 		load("res://src/view/happenings.gd").tell("pirates", Vector3(spot.x, y, spot.y), str(e.name), false, bodies)
 	parties[key] = {"task": task, "spot": spot, "bodies": bodies, "chest": chest, "nature": String(e.nature), "crew": int(e.id), "island": int(e.get("island", 0)), "name": str(e.name)}
+	if task == "hunt" or key.contains("story"):
+		parties[key].sent = get_node("/root/World").clock.minutes + 1440.0
 	if Transit.shown():
 		parties[key].launch = row_ashore(spot, bodies, int(e.id))
 		if parties[key].launch == null and _seen_at(spot):  # (no beach near: they come up from where you can't see them)
@@ -273,6 +275,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 	return parties[key]
 
 
+const Hoards := preload("res://src/view/hoards.gd")
 const Traits := preload("res://src/sim/traits.gd")
 const Transit := preload("res://src/view/transit.gd")
 const Assets := preload("res://src/view/assets.gd")
@@ -510,11 +513,11 @@ func take(chest: Node3D) -> void:
 	if parties.has(key) and _up(parties[key].bodies).any(func(n: Node3D) -> bool: return n.global_position.distance_to(chest.global_position) < 20.0):
 		SaveGame.say("The diggers aren't going to let you have that.")
 		return
-	var coins := int(chest.get_meta("coins", 0))
+	var coins: int = Hoards.take(_gen(), key)
 	player.coins += coins
 	player.dug.append(key)
+	preload("res://src/view/sfx.gd").play(chest, "door_open", -4.0, 1.3)
 	SaveGame.say("The pirates' treasure: %d coins." % coins)
-	chest.queue_free()
 
 
 static func _up(list: Array) -> Array:

@@ -160,12 +160,22 @@ func _begin_step(p: Node3D, m: Node3D, step: Dictionary) -> void:
 			p.coins += gift
 			get_node("/root/SaveGame").say(tr("%s gave you %d coins.") % [m.real_name, gift])
 		"trouble":
-			if int(p.bag.get("club", 0)) == 0:
+			if int(p.bag.get("club", 0)) == 0 and _club_from(Errands._region(m)):
 				p.bag.club = 1
-				Errands.Books.draw(Errands._region(m), "timber", float(Errands.items.items.club.units))
 				p.select_weapon("club")
 	if str(step.say) != "" and not m.knocked_out and m.global_position.distance_to(p.global_position) < 40.0:
 		m.say_line(tr(str(step.say)), 6.0)
+
+
+## Cut from the island's timber, or off a trader's bench if there is none.
+func _club_from(region: Dictionary) -> bool:
+	if Errands.Books.draw_all(region, "timber", float(Errands.items.items.club.units)):
+		return true
+	var gen: Node = Errands._gen()
+	for s: Dictionary in gen.shops.values() if gen else []:
+		if s.island == region.get("name", "") and Errands.Shop.take(s, Errands.Shop.where(s, "club"), "club"):
+			return true
+	return false
 
 
 ## The teacher spars with you: nobody gets hurt, and they only do what is being practised (npcs/fighter.gd drill()).

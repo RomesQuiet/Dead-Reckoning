@@ -177,21 +177,23 @@ func smash(t: Dictionary, way: Vector3, by := "", kind := "blunt") -> void:
 ## Your own chest: what was in it lies on the floor.
 func _spill_chest(chest: Node3D) -> void:
 	var me := get_tree().get_first_node_in_group("player")
-	if me == null or str(chest.get_meta("house", "")) != str(me.home) or me.stash.is_empty():
-		return
-	spill(me, chest.global_position)
+	if me:
+		spill(me, str(chest.get_meta("house", "")), chest.global_position)
 
 
-## Everything out of your chest, dropped round a place.
-func spill(me: Node3D, at: Vector3) -> void:
+## Everything of yours out of a house's chest, dropped round a place. True = there was something.
+func spill(me: Node3D, house: String, at: Vector3) -> bool:
 	var k := 0
-	for id: String in me.stash.keys():
+	var had: Dictionary = me.stash.get(house, {})
+	me.stash.erase(house)
+	me.stash_until.erase(house)
+	for id: String in had:
 		me.drops_made += 1
 		var out := Vector2.from_angle(k * 2.4) * (0.5 + 0.12 * k)
-		me.dropped.append({"no": me.drops_made, "id": id, "n": int(me.stash[id]), "x": at.x + out.x, "y": at.y, "z": at.z + out.y})
+		me.dropped.append({"no": me.drops_made, "id": id, "n": int(had[id]), "x": at.x + out.x, "y": at.y, "z": at.z + out.y})
 		k += 1
-	me.stash.clear()
 	preload("res://src/view/drops.gd").tick(me)
+	return k > 0
 
 
 func break_door(hinge: Node3D, way: Vector3, by := "") -> void:
@@ -271,8 +273,7 @@ func collapse(top: Node3D, half: Vector3, way: Vector3, by := "") -> int:
 	if me:
 		if _inside(top, half, me.global_position):
 			_hurt_person(me, 60.0, me.global_position + Vector3.UP * 2.0)
-		if me.home == str(top.name) and not me.stash.is_empty():
-			spill(me, at + Vector3.UP * 0.1)
+		if spill(me, str(top.name), at + Vector3.UP * 0.1):
 			get_node("/root/SaveGame").say(tr("Your house is a ruin. What was in your chest lies among the stones."))
 	return dead
 

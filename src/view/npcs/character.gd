@@ -234,12 +234,18 @@ func has_model() -> bool:
 	return _rig != null or str(_stats.get("model", "")) == ""
 
 
-func ensure_model() -> void:
-	if has_model() or not is_inside_tree():
-		return
+## What they look like and wear now.
+func own_look() -> Dictionary:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	var home := home_island if aboard else island
 	var look := Looks.of_stats(_stats, gen.culture_of(home) if gen and gen.has_method("culture_of") else "", gen.ways_of(home) if gen and gen.has_method("ways_of") else {})
+	return load("res://src/view/tricks.gd").stripped(look) if has_meta("stripped") else look
+
+
+func ensure_model() -> void:
+	if has_model() or not is_inside_tree():
+		return
+	var look := own_look()
 	_rig = Rig.attach(_model, look)
 	if not _rig:
 		return
@@ -2399,6 +2405,8 @@ func grab_finished() -> void:
 
 ## Visible help: a stone from the ground at their feet, thrown at the target: it flies like any thrown thing and hits what it meets.
 func _throw_stone(target: Node3D) -> void:
+	if on_a_deck() or swimming:  # (no stones there)
+		return
 	var from := global_position + Vector3.UP * 1.5
 	var to := target.global_position + Vector3.UP * 1.1
 	to += _flat(target.velocity) * (from.distance_to(to) / 16.0) if "velocity" in target else Vector3.ZERO  # (where they will be when it gets there: every stone fell behind whoever ran)
@@ -2616,7 +2624,7 @@ func _drop_fetch() -> void:
 
 
 func _exit_tree() -> void:
-	if has_meta("purse_of") and is_queued_for_deletion():
+	if (has_meta("purse_of") or has_meta("arms_of")) and is_queued_for_deletion():
 		var gen := get_tree().get_first_node_in_group("world_gen")
 		if gen and not gen.is_queued_for_deletion():
 			gen.hand_back(self)
@@ -2673,8 +2681,8 @@ func save_state() -> Dictionary:
 		"last_seen_minutes": last_seen_minutes, "last_seen_pos": Save.vec_to(last_seen_pos), "known": known.duplicate(),
 		"debts": debts.duplicate(), "life_log": life_log.duplicate(true), "ate_day": ate_day, "goods": goods.duplicate(),
 		"island": island, "routine": _routine.duplicate(true), "home": Save.vec_to(_home),
-		"weapon": weapon, "aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {}),
-		"health_max": health.maximum, "disarmed": weapon != born_weapon, "lived_at": get_node("/root/World").clock.minutes, "voyage": Voyages.save_of(self),
+		"weapon": "" if has_meta("arms_of") else weapon, "aboard": aboard, "home_island": home_island, "told_me": get_meta("told_me", []), "swayed": get_meta("swayed", {}),
+		"health_max": health.maximum, "disarmed": weapon != born_weapon and not has_meta("arms_of"), "lived_at": get_node("/root/World").clock.minutes, "voyage": Voyages.save_of(self),
 		"lives": [_stats.home[0], _stats.home[1], float(_stats.get("home_y", 0.0))] if _stats.get("home") is Array else []}
 
 

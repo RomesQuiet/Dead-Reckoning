@@ -426,7 +426,8 @@ func purse(n: Node3D, roll := -1.0) -> int:
 		n.face_towards(me.global_position)
 		caught(n)
 		return 0
-	var got := int(n.coins * randf_range(0.3, 0.65))
+	preload("res://src/view/chests.gd").pocket(n)
+	var got := int(n.coins * randf_range(0.5, 1.0))
 	n.coins -= got
 	me.coins += got
 	practice += 1
@@ -559,22 +560,17 @@ func _carry_body() -> void:
 	carrying.velocity = Vector3.ZERO
 
 
-## A chest that isn't yours: what the household has put by (half of what they own between them).
+## A chest that isn't yours: what the household keeps at home (src/view/chests.gd).
 func chest(c: Node3D) -> int:
 	hands_left = 1.5
 	wrong = "hands"
 	var house: String = c.get_meta("house")
-	var key := "chest_" + house
-	if int(_names.get(key, -1)) == _world().clock.day():
-		me.get_node("/root/SaveGame").say(me.tr("Nothing left in it."))
-		return 0
-	_names[key] = _world().clock.day()
-	var got := 0
 	var home := household(c.get_parent() as Node3D)
-	for n: Node3D in home:
-		var part := int(n.coins * 0.5)
-		n.coins -= part
-		got += part
+	var gen := _gen()
+	if gen == null:
+		return 0
+	gen.Chests.look(gen, c.get_parent(), home)
+	var got: int = gen.Chests.empty(gen, c.get_parent())
 	me.coins += got
 	if _thefts():  # (they find out when they are next at it: thefts.gd)
 		_thefts().note("chest", c.global_position, got, home, watchers(), house)
@@ -609,14 +605,19 @@ func take_from(c: Node3D) -> String:
 		if what == "":
 			me.get_node("/root/SaveGame").say(me.tr("Nothing small enough lies on it."))
 			return ""
+	else:
+		var first := what
+		what = ""
+		for k in 4:  # (the first of them there is any of)
+			var id: String = ["fish", "meal", "bandage", "knife"][(["fish", "meal", "bandage", "knife"].find(first) + k) % 4]
+			var m: Array = errands.Shop.matter(errands.items, id)
+			if what == "" and errands.Books.draw_all(region, str(m[0]), float(m[1])):
+				what = id
+		if what == "":
+			me.get_node("/root/SaveGame").say(me.tr("Nothing left on it."))
+			return ""
 	me.bag[what] = int(me.bag.get(what, 0)) + (int(errands.items.items[what].get("pack", 1)) if c.has_meta("trader") else 1)
 	var it: Dictionary = errands.items.items[what]
-	if c.has_meta("trader"):
-		pass
-	elif it.has("good") and not region.is_empty():
-		errands.Market.take(region, it.good, float(it.units))
-	elif region.has("food"):
-		region.food = maxf(float(region.food) - 1.0, 0.0)
 	var keeper: Array = me.get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return n.role == "trader" and not n.dead and n.global_position.distance_to(c.global_position) < 14.0)
 	if _thefts() and not keeper.is_empty():
 		_thefts().note("counter", c.global_position, 60, keeper.slice(0, 1), watchers())
@@ -627,7 +628,7 @@ func take_from(c: Node3D) -> String:
 
 
 func save_state() -> Dictionary:
-	return {"practice": practice, "uniform": tricks.uniform, "disguise": tricks.disguise}
+	return {"practice": practice, "pebbles": tricks.pebbles, "uniform": false, "disguise": tricks.disguise}
 
 
 func load_state(d: Variant) -> void:
@@ -636,6 +637,8 @@ func load_state(d: Variant) -> void:
 	carrying = null
 	crouched = false
 	tricks = load("res://src/view/tricks.gd").new(self)
-	tricks.uniform = d is Dictionary and d.get("uniform") == true
+	tricks.pebbles = clampi(int(d.pebbles), 0, 5) if d is Dictionary and (d.get("pebbles") is float or d.get("pebbles") is int) else 0
+	if d is Dictionary and d.get("uniform") == true and not tricks.uniform:  # (an older save: it was no thing yet)
+		me.bag[tricks.UNIFORM] = 1
 	if tricks.uniform and d.get("disguise") == "navy":
 		tricks.wear_uniform.call_deferred()

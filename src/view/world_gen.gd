@@ -88,6 +88,16 @@ const TradePosts := preload("res://src/view/trade_posts.gd")
 const Notices := preload("res://src/sim/notices.gd")
 const Books := preload("res://src/sim/books.gd")
 const Times := preload("res://src/sim/times.gd")
+const PriceNews := preload("res://src/sim/price_news.gd")
+var asked := {}  ## what things cost on every island, day by day: what word of it has reached another (saved)
+const Hoards := preload("res://src/view/hoards.gd")
+var hoards: Array = []  ## what lies hidden in the ground and in wrecks (src/view/hoards.gd; saved)
+const Forts := preload("res://src/view/forts.gd")
+var posts := {}  ## {Marine post: what its pay chest and stores hold} (src/view/forts.gd; saved)
+const Chests := preload("res://src/view/chests.gd")
+var chests := {}  ## {house: what its people keep in the chest} (src/view/chests.gd; saved)
+const Arms := preload("res://src/view/arms.gd")
+var arms := {}  ## {whose: {iron, timber}}: the weapons of crews, units and posts that aren't in somebody's hands (src/view/arms.gd; saved)
 var shops := {}  ## {trader id: what they have on them, on their bench and in their store} (src/sim/shop.gd; saved)
 var heirs := {}  ## {dead trader id: who has their store now} (src/view/heirs.gd; saved)
 var empty_posts: Array = []  ## stores whose keeper is dead: somebody takes them over in a while
@@ -624,6 +634,13 @@ func _make_order(seed: int) -> void:
 	order = Order.make(seed, isl, rulers, _config, hq, World.clock.minutes)
 	world.props += Sites.make(seed, world.islands, order.Sites(), Order.cfg(), preload("res://src/sim/terrain.gd").new(world.islands))
 	wrongs = {}
+	arms = {}
+	chests = {}
+	posts = {}
+	hoards = []
+	asked = {}
+	Hoards.forget()
+	Forts.forget()
 	ruins = {}
 	broken = {}
 	preload("res://src/sim/flora.gd").gone = {}
@@ -1123,6 +1140,8 @@ func people_named(island: String, called: String, most := 6) -> Array:
 
 func _despawn(row: int) -> void:
 	var n: Node = _bg[row]
+	if not n.dead:
+		Arms.back(self, n)  # (what the ship gave them stays with the ship)
 	if n.dead:  # (off a ship, out of the sea: whatever way a dead one leaves the world, once: law 1)
 		count_dead(n)
 	if n.get_meta("goal", "") in ["revenge", "collect"] and n.has_meta("beaten"):  # beaten again: they give it up
@@ -1169,6 +1188,7 @@ func count_dead(npc: Node) -> void:
 	var home := _regions_by_name().get(npc.island if npc.island != "" else npc.home_island, {}) as Dictionary
 	var here := _regions_by_name().get(island_near(npc.global_position), {}) as Dictionary
 	npc.remove_meta("purse_of")
+	Arms.with_the_dead(self, npc, here)
 	if npc.coins > 0.0:
 		if npc.has_meta("sea") or here.is_empty():
 			if order:
@@ -1186,9 +1206,12 @@ func count_dead(npc: Node) -> void:
 func crew_beaten(id: int, where: String, captured := false) -> void:
 	var left: Dictionary = order.CrewBeaten(id, World.clock.minutes, where, captured)
 	var i := int(left.island)
-	if i < 0 or i >= world.islands.size() or int(left.people) <= 0:
+	if i < 0 or i >= world.islands.size():
 		return
 	var r: Dictionary = ledger.get(world.islands[i].get("id", "gen_%d" % i), {})
+	Arms.ended(self, id, {} if where.contains("sunk") else r)
+	if int(left.people) <= 0:
+		return
 	if not r.is_empty():
 		Books.people(r, int(r.population) + int(left.people))
 
@@ -1594,6 +1617,10 @@ func _live_day(now: float) -> void:
 		_order_news(order.EndDay(ledger))
 		_shelled()
 		_mend()
+		Arms.tidy(self)
+		Hoards.morning(self)
+		Chests.morning(self)
+		PriceNews.note(asked, World.clock.day(), ledger, Errands.goods.keys())
 		for w: Dictionary in order.TakeWrongs():
 			Wrongs.note(self, world.islands[int(w.island)].name, w)
 		if order.Souls <= 0 and not World.emptied:
@@ -2098,6 +2125,7 @@ func lend(npc: Node3D, whose: Variant, coins: float) -> void:
 
 
 func hand_back(npc: Node3D) -> void:
+	Arms.back(self, npc)
 	if order == null or not npc.has_meta("purse_of"):
 		return
 	_give_to(npc.get_meta("purse_of"), npc.coins)
@@ -2127,11 +2155,13 @@ func all_coins() -> float:
 	finish_live()
 	population.Finish()
 	take_dues()
-	var sum: float = population.AllCoins() + order.AllCoins
+	var sum: float = population.AllCoins() + order.AllCoins + Chests.coins(self) + Hoards.coins(self)
 	for r: Dictionary in ledger.values():
 		sum += Books.purse(r) + float(r.get("estate", 0.0))
 	for f: Dictionary in politics.factions.values():
 		sum += float(f.wealth)
+	for b: Dictionary in posts.values():
+		sum += float(b.coins)
 	for n: Variant in _people:  # (the street crowd is among them: counted twice until 2026-12-30)
 		if is_instance_valid(n):
 			sum += n.coins
@@ -2141,19 +2171,13 @@ func all_coins() -> float:
 				sum += float(n.sum) if n.kind == "lost" else float(n.pay)
 	for n: Node in _lent():
 		sum += n.coins
-	var chests := {}
-	for c: Node in get_tree().get_nodes_in_group("interactable"):
-		if c.get_meta("kind", "") == "treasure" and not c.is_queued_for_deletion():
-			chests[c.get_meta("party", "")] = float(c.get_meta("coins", 0))
 	var me_ := get_tree().get_first_node_in_group("player")
 	if me_:
-		for m: Dictionary in me_.maps:
-			chests[m.key] = float(m.get("coins", 0))
+		for m: Dictionary in me_.maps:  # (of an older save)
+			sum += float(m.get("coins", 0))
 		for a: Dictionary in me_.asks.values():
 			if a.kind == "debt":
 				sum += float(a.get("held", 0))
-	for k: String in chests:
-		sum += chests[k]
 	var me := get_tree().get_first_node_in_group("player")
 	return sum + (float(me.coins) if me else 0.0)
 
@@ -2317,6 +2341,17 @@ func news_for(npc: Node) -> String:
 
 
 ## Game minutes for news from each island (by region id) to reach `here` by ship: traders only pass on what arrived.
+## What word has brought to `here` of the prices on `there`: {prices: {good: price}, days: how old it is}.
+func heard_prices(here: String, there: String) -> Dictionary:
+	if asked.is_empty():
+		PriceNews.note(asked, World.clock.day(), ledger, Errands.goods.keys())
+	var i := island_index(there)
+	if i < 0:
+		return {}
+	var id: String = world.islands[i].get("id", "gen_%d" % i)
+	return PriceNews.of(asked, id, World.clock.day(), float(_news_delays(here).get(id, 0.0)))
+
+
 func _news_delays(here: String) -> Dictionary:
 	var at := Vector2.ZERO
 	for isl: Dictionary in world.islands:
@@ -2333,7 +2368,7 @@ func _news_delays(here: String) -> Dictionary:
 ## What traders have and what hangs on the boards (ADR-020).
 func trade_state() -> Dictionary:
 	var lent: Array = _lent().map(func(n: Node) -> Array: return [n.get_meta("purse_of"), n.coins])  # (those bodies are made anew: their coins go home)
-	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent, "heirs": Heirs.save_state(self)}
+	return {"shops": shops.duplicate(true), "notices": notices.duplicate(true), "lent": lent, "arms": Arms.save_state(self), "chests": chests.duplicate(true), "posts": posts.duplicate(true), "hoards": hoards.duplicate(true), "asked": asked.duplicate(true), "heirs": Heirs.save_state(self)}
 
 
 func load_trade(data: Variant) -> void:
@@ -2343,6 +2378,13 @@ func load_trade(data: Variant) -> void:
 	shops.merge(TradePosts.Shop.clean(data.get("shops"), Errands.items), true)
 	notices = Notices.clean(data.get("notices"))
 	Heirs.load_state(self, data.get("heirs"))
+	asked = PriceNews.clean(data.get("asked"))
+	hoards = Hoards.clean(data.get("hoards"))
+	Hoards.forget()
+	posts = Forts.clean(data.get("posts"))
+	Forts.forget()
+	chests = Chests.clean_pages(data.get("chests"))
+	arms = Arms.clean(data.get("arms"))
 	for l: Variant in data.get("lent", []) if data.get("lent") is Array else []:
 		if l is Array and l.size() == 2 and (l[1] is float or l[1] is int):
 			_give_to(l[0], minf(float(l[1]), 100000.0))

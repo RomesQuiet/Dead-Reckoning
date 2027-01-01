@@ -756,6 +756,14 @@ namespace Sim
                 c.Visited[c.Location] = c.To >= 0 ? c.Visited.GetValueOrDefault(c.Location, now) : now;
         }
 
+        /// <summary>A crew sets out for an island now (true also if it lies there already).</summary>
+        public bool Send(Crew c, int to, double now)
+        {
+            if (c.Ship == "" || to >= Islands.Count) return false;
+            if (c.Location != to) SetVoyage(c, to, now);
+            return true;
+        }
+
         void SetVoyage(Crew c, int to, double now)
         {
             if (c.Ship == "")

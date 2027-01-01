@@ -17,14 +17,7 @@ const WorldGen := preload("res://src/sim/worldgen.gd")
 const Hand := preload("res://src/view/hand_over.gd")  # parcels, letters, purses: real things, given by hand
 
 const MAP_PRICE := 500  ## a treasure rumour on a board
-const MAP_NEAR := 30.0  ## the chest shows when you're this near the spot
-const HUNT_MIN := 200.0  ## known bounty (all sides) before anyone hunts you
-const HUNT_EVERY := 1440.0  ## at most once a game day; sooner the bigger your head (see hunt_gap)
-const FORT_NEAR := 220.0
-const FORT_PAY := {"base": 1500, "fortress": 4000, "hq": 12000}
 
-static var _chests := {}  ## map key -> chest node
-static var _forts := {}  ## site key -> [chest, stores]
 
 
 # ---------------------------------------------------------------- Q2 notice boards
@@ -250,20 +243,21 @@ static func _wanted_tick(p: Node3D) -> void:
 static func board_choices(errands: Node, island: String) -> Array:
 	var p: Node = errands._player()
 	var out: Array = []
+	var at := board_of(p, island)  # (coins are paid and taken by somebody of the island: clerk.gd)
 	for g: String in p.asks:
 		var a: Dictionary = p.asks[g]
 		if a.get("board") == island and a.state in ["done", "collected"]:
-			out.append({"text": errands.tr("Claim the reward: %s (%d coins)") % [a.target_name, int(a.pay)], "call": claim.bind(errands, g), "confirm": errands.tr("Claim it"),
+			out.append({"text": errands.tr("Claim the reward: %s (%d coins)") % [a.target_name, int(a.pay)], "call": errands.Clerk.deal.bind(errands, "board", at, claim.bind(errands, g)), "confirm": errands.tr("Claim it"),
 				"item": Deal.box(errands, errands.tr("Reward"), int(a.pay), [[errands.tr("For"), str(a.target_name)]])})
 	for s: Array in _supplies(errands, island):
-		out.append({"text": errands.tr("Hand over %s (%d coins)") % [s[1].target_name, int(s[1].pay)], "call": hand_over.bind(errands, s[0]), "confirm": errands.tr("Hand it over"),
+		out.append({"text": errands.tr("Hand over %s (%d coins)") % [s[1].target_name, int(s[1].pay)], "call": errands.Clerk.deal.bind(errands, "board", at, hand_over.bind(errands, s[0])), "confirm": errands.tr("Hand it over"),
 			"item": Deal.box(errands, errands.tr("Goods they asked for"), int(s[1].pay), [[errands.tr("Out of your hold"), str(s[1].target_name)]])})
 	for job: Dictionary in board_jobs(errands, island):
 		var title: String = str(preload("res://src/view/notice_life.gd").TITLES.get(job.kind, "WANTED")).replace("\n", " ").capitalize()
 		out.append({"text": errands.tr("%s: %s  —  %d coins") % [errands.tr(title), str(job.target_name).trim_prefix("Mail for "), int(job.pay)], "kind": job.kind, "call": take_job.bind(errands, job), "confirm": errands.tr("Take the job"),
 			"item": Deal.box(errands, errands.tr("A job off the board"), 0, [[errands.tr("Task"), errands.tr(job.text)]] + about_them(errands, job) + [[errands.tr("Pay when done"), errands.tr("%d coins") % int(job.get("pay", 0))], [errands.tr("Terms"), errands.terms_text(job.merged({"pay": 0}, true))]])})
 	if p.coins >= MAP_PRICE:
-		out.append({"text": errands.tr("Buy a treasure rumour (%d coins).") % MAP_PRICE, "call": buy_map.bind(errands, island), "confirm": errands.tr("Buy it"),
+		out.append({"text": errands.tr("Buy a treasure rumour (%d coins).") % MAP_PRICE, "call": errands.Clerk.deal.bind(errands, "board", at, buy_map.bind(errands, island)), "confirm": errands.tr("Buy it"),
 			"kind": "map", "item": Deal.box(errands, errands.tr("Treasure rumour"), -MAP_PRICE, [[errands.tr("You get"), errands.tr("a map with a clue")]], errands.tr("No returns on rumours."))})
 	return out
 
@@ -394,7 +388,7 @@ static func _lay_chart(errands: Node, crew: int) -> void:
 
 
 static func take_chart(errands: Node, node: Node3D) -> void:
-	give_map(errands, str(node.get_meta("chart")), errands.tr("out of the captain's papers"))
+	give_map(errands, str(node.get_meta("chart")), errands.tr("out of the captain's papers"), int(str(node.get_meta("chart")).trim_prefix("crew").get_slice("_", 0)))
 	node.queue_free()
 
 
@@ -416,16 +410,38 @@ static func buy_map(errands: Node, island: String) -> void:
 	give_map(errands, "board_%s_%d" % [island, int(errands.get_node("/root/World").clock.minutes)], errands.tr("from a sailor's rumour"))
 
 
-## A new map: land treasure or a wreck, from the key (same key = same spot). Kept in player.maps (saved).
-static func give_map(errands: Node, key: String, source: String) -> void:
-	var m := make_map(errands._gen(), key)
+## A new map: of something that is really hidden (src/view/hoards.gd), a crew's own if `by` is given. Kept in player.maps (saved).
+static func give_map(errands: Node, key: String, source: String, by := -1) -> void:
+	var h: Dictionary = Hoards.unknown(errands._gen(), errands._player(), by)
+	var m := make_map(errands._gen(), key) if h.is_empty() else _map_of(errands._gen(), h)
 	if m.is_empty():
 		return
 	errands._player().maps.append(m)
 	success(errands, errands.tr("Treasure map"), "%s (%s)" % [m.clue, source])
 
 
+const Hoards := preload("res://src/view/hoards.gd")
+
+
+## What a map of this hoard says.
+static func _map_of(gen: Node, h: Dictionary) -> Dictionary:
+	var isl: Dictionary = gen.world.islands[maxi(gen.island_index(str(h.island)), 0)]
+	var town: Dictionary = isl.towns[0] if not isl.get("towns", []).is_empty() else {"pos": isl.pos, "name": isl.name}
+	var d := Vector2(h.x, h.z) - Vector2(town.pos[0], town.pos[1])
+	var far := int(round(d.length() / 10.0)) * 10
+	var where: String = town.get("name", isl.name)
+	var wreck: bool = h.ship != ""
+	var clue := "The wreck of the %s lies off %s, about %d metres %s of %s. Dive for her." % [h.ship, isl.name, far, WorldGen.compass(d), where] if wreck \
+		else "On %s: about %d metres %s of %s, dig where the X is." % [isl.name, far, WorldGen.compass(d), where]
+	return {"key": h.key, "island": isl.name, "x": h.x, "z": h.z, "y": h.y, "wreck": wreck, "clue": clue, "real": true}
+
+
+## A hoard nobody living knows of, as old as the world: always the same spot for the same key. Its coins went down with somebody's ship
+## once (ADR-020).
 static func make_map(gen: Node, key: String) -> Dictionary:
+	var old: Dictionary = Hoards.find(gen, "map_" + key)
+	if not old.is_empty():
+		return _map_of(gen, old)
 	var islands: Array = gen.world.islands
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([gen.world.get("seed", 0), "map", key])
@@ -450,13 +466,24 @@ static func make_map(gen: Node, key: String) -> Dictionary:
 			h = gen.terrain.terrain.height(at.x, at.y)
 			if h < 2.0 or gen.terrain.terrain.water_at(at.x, at.y) > h:
 				continue
-		var town: Dictionary = isl.towns[0] if not isl.get("towns", []).is_empty() else {"pos": isl.pos, "name": isl.name}
-		var d := at - Vector2(town.pos[0], town.pos[1])
-		var clue := ("The wreck of the %s lies off %s, about %d metres %s of %s. Dive for her." if wreck else "On %s: about %d metres %s of %s, dig where the X is.")
-		var where: String = town.get("name", isl.name)
-		var text: String = clue % ([_ship_name(rng), isl.name, int(round(d.length() / 10.0)) * 10, WorldGen.compass(d), where] if wreck else [isl.name, int(round(d.length() / 10.0)) * 10, WorldGen.compass(d), where])
-		return {"key": "map_" + key, "island": isl.name, "x": at.x, "z": at.y, "y": h, "wreck": wreck, "clue": text}
+		var coins := int(gen.order.RaiseSunk(400.0 + posmod(hash(["map_" + key, "gold"]), 40) * 100.0)) if gen.order else 0
+		var h_ := Hoards.bury(gen, "map_" + key, Vector3(at.x, h, at.y), coins, -1, _ship_name(rng) if wreck else "")
+		h_.island = isl.name
+		if wreck:
+			_old_hull(gen, at, rng)
+		return _map_of(gen, h_)
 	return {}
+
+
+## Her hull lies beside it (src/view/wrecks.gd).
+static func _old_hull(gen: Node, at: Vector2, rng: RandomNumberGenerator) -> void:
+	var wrecks: Node = gen.get_node_or_null("Wrecks")
+	if wrecks == null:
+		return
+	var kind: Array = [["sloop", 20.0], ["merchant", 28.0], ["brig", 30.0]][rng.randi() % 3]
+	var yaw := rng.randf() * TAU
+	var off := Vector2(cos(yaw), -sin(yaw)) * (float(kind[1]) * 0.16 + 3.0)
+	wrecks.list.append({"kind": kind[0], "long": kind[1], "livery": "merchant", "x": at.x + off.x, "z": at.y + off.y, "yaw": yaw, "lean": rng.randf_range(-0.5, 0.5), "trim": rng.randf_range(-0.2, 0.2)})
 
 
 static func _ship_name(rng: RandomNumberGenerator) -> String:
@@ -466,20 +493,24 @@ static func _ship_name(rng: RandomNumberGenerator) -> String:
 
 
 static func _maps_tick(errands: Node, p: Node3D) -> void:
-	var raids: Node = errands._gen().get_node_or_null("OrderShips/Raids")
+	var gen: Node = errands._gen()
 	for m: Dictionary in p.maps.duplicate():
 		if m.key in p.dug:
 			p.maps.erase(m)
-			_chests.erase(m.key)
 			p.gain_xp("treasure")
 			success(errands, errands.tr("Treasure found!"), m.clue)
 			continue
-		var near := Vector2(p.global_position.x - m.x, p.global_position.z - m.z).length() < MAP_NEAR
-		if near and raids and not is_instance_valid(_chests.get(m.key)):
-			_chests[m.key] = raids._chest(Vector3(m.x, float(m.get("y", 0.0)), m.z), m.key)
-			if not m.has("coins"):  # what lies there went down with somebody's ship once (ADR-020)
-				m.coins = int(errands._gen().order.RaiseSunk(400.0 + posmod(hash([m.key, "gold"]), 40) * 100.0))
-			_chests[m.key].set_meta("coins", int(m.coins))
+		if not Hoards.find(gen, m.key).is_empty():
+			continue
+		if not m.get("real", false):  # (an older save: what it tells of lies there from now on)
+			m.real = true
+			var coins := int(m.get("coins", -1))
+			Hoards.bury(gen, m.key, Vector3(m.x, float(m.get("y", 0.0)), m.z), coins if coins >= 0 else int(gen.order.RaiseSunk(400.0 + posmod(hash([m.key, "gold"]), 40) * 100.0)))
+			m.erase("coins")
+		elif Vector2(p.global_position.x - m.x, p.global_position.z - m.z).length() < 15.0:
+			p.maps.erase(m)
+			errands.get_node("/root/SaveGame").announce(errands.tr("An empty hole"), errands.tr("Somebody was here before you. The map is worth nothing now."))
+	Hoards.tick(gen, p)
 
 
 static var _boards: Array = []
@@ -598,133 +629,24 @@ static func crew_mark(p: Node, crew: int, board: String, name: String) -> Array:
 
 # ---------------------------------------------------------------- Q5 bounty hunters
 
-## Game minutes between hunts: a day at the start, down to a quarter of one for a huge head.
-static func hunt_gap(bounty: float) -> float:
-	return HUNT_EVERY * clampf(2000.0 / maxf(bounty, 1.0), 0.25, 1.0)
-
-
-## How strong each hunter is (character power): a small head gets dock toughs, a big one gets killers.
-static func hunter_power(bounty: float) -> float:
-	return clampf(4.0 + bounty / 400.0, 4.0, 80.0)
-
-
-## Who comes for the price on your head (ADR-009: nobody from nowhere): a real crew within a day's sail, those with a letter of marque
-## first, then the greedy, then the cruel. Not yours, not one lying beaten.
-static func _hunters(gen: Node, p: Node3D) -> Dictionary:
-	var best := {}
-	var score := -INF
-	for e: Dictionary in gen.order.Drawable(p.global_position.x, p.global_position.z, 30000.0, gen.get_node("/root/World").clock.minutes, 200, -1):
-		if e.kind != "pirate" or int(e.id) == int(p.pirate_crew) or (str(e.get("faction", "")) != "" and e.faction in p.member_of):
-			continue
-		var s := (3.0 if e.get("corsair", false) else 0.0) + (2.0 if e.nature == "greedy" else (1.0 if e.nature == "cruel" else -5.0)) + float(posmod(hash([int(e.id), int(p.xp)]), 100)) / 100.0
-		if s > score and s > 0.0:
-			score = s
-			best = e
-	return best
+const Hunt := preload("res://src/view/hunt.gd")
 
 
 static func _hunt_tick(errands: Node, p: Node3D) -> void:
-	var gen: Node = errands._gen()
-	if p._boat != null or gen.island_on(p.global_position) == "":
-		return
-	var raids: Node = gen.get_node_or_null("OrderShips/Raids")
-	if raids == null:
-		return
-	var bounty := 0.0
-	for f: String in gen.known_at(gen.island_on(p.global_position)).bounty:
-		bounty += float(gen.known_at(gen.island_on(p.global_position)).bounty[f])
-	var now: float = errands.get_node("/root/World").clock.minutes
-	if bounty < HUNT_MIN or now - p.hunted_at < hunt_gap(bounty):
-		return
-	for key: String in raids.parties:
-		if raids.parties[key].task == "hunt":
-			return
-	var a := Vector2.from_angle(float(posmod(hash([now, "hunt"]), 628)) / 100.0) * (70.0 + float(posmod(hash([now, "far"]), 40)))
-	var spot := Vector2(p.global_position.x, p.global_position.z) + a
-	if gen.terrain.terrain.height(spot.x, spot.y) < 0.5 or not gen.ground_ready(spot.x, spot.y) and DisplayServer.get_name() != "headless":
-		return  # sea there: try again next second
-	if not unseen(p, spot):
-		return  # (nobody stands there of a sudden before your eyes: they come round a corner)
-	var crew := _hunters(gen, p)
-	if crew.is_empty():
-		p.hunted_at = now - hunt_gap(bounty) * 0.8  # (nobody about who would: somebody may sail in later)
-		return
-	p.hunted_at = now
-	var leader := str(crew.captain.title)
-	var party: Dictionary = raids.spawn("hunt_%d" % int(now), {"id": int(crew.id), "name": str(crew.name), "nature": str(crew.nature), "price": int(bounty)}, "hunt", spot)
-	var each: float = preload("res://src/sim/order.gd").fighters(int(crew.members), float(crew.power))[1]
-	for n: Node in party.bodies:
-		n._stats.faction_label = "Bounty hunter"
-		n.power = clampf(each, hunter_power(HUNT_MIN), hunter_power(bounty) * 1.5)
-	errands.get_node("/root/SaveGame").announce(errands.tr("Bounty hunters!"), errands.tr("%s of %s heard of the %d coins on your head.") % [leader, str(crew.name).capitalize(), int(bounty)])
-	Sfx.ui(errands.get_tree(), "back_001")
+	Hunt.tick(errands, p)
 
 
 # ---------------------------------------------------------------- Q6 Marine posts
 
+const Forts := preload("res://src/view/forts.gd")
+
+
 static func _forts_tick(errands: Node, p: Node3D) -> void:
-	var gen: Node = errands._gen()
-	var name: String = gen.island_on(p.global_position)
-	var i: int = gen.island_index(name) if name != "" else -1
-	if i < 0:
-		return
-	var sites: Array = gen.world.islands[i].get("sites", [])
-	for s in sites.size():
-		var site: Dictionary = sites[s]
-		if not FORT_PAY.has(site.kind):
-			continue
-		var key := "fort_%d_%d" % [i, s]
-		var at := Vector2(site.pos[0], site.pos[1])
-		if at.distance_to(Vector2(p.global_position.x, p.global_position.z)) > FORT_NEAR or _forts.has(key) and is_instance_valid(_forts[key][0]):
-			continue
-		var taken: Dictionary = p.forts.get(key, {})
-		var dir := Vector2(site.dir[0], site.dir[1]).normalized()
-		var nodes: Array = []
-		for part: Array in [["fort_chest", dir * 3.0, "#3a2a1a"], ["stores", -dir * 3.0, "#7a6a48"]]:
-			if taken.get(part[0], false):
-				nodes.append(null)
-				continue
-			var n: Node3D = preload("res://src/view/props.gd").goods("chest" if part[0] == "fort_chest" else "stores")
-			n.add_to_group("interactable")
-			n.set_meta("kind", part[0])
-			n.set_meta("fort", key)
-			n.set_meta("fort_kind", site.kind)
-			n.set_meta("island", name)
-			gen.add_child(n)
-			var spot: Vector2 = at + part[1]
-			n.global_position = Vector3(spot.x, gen.terrain.terrain.height(spot.x, spot.y), spot.y)
-			nodes.append(n)
-		_forts[key] = nodes if nodes.any(func(n: Variant) -> bool: return n != null) else [Node3D.new()]
+	Forts.tick(errands, p)
 
 
-## E on a Marine pay chest or stores. Seen = the Marines know (bounty); both = the post is raided.
 static func use_fort(errands: Node, n: Node3D) -> void:
-	var p: Node = errands._player()
-	var key: String = n.get_meta("fort")
-	var what: String = n.get_meta("kind")
-	var t: Dictionary = p.forts.get(key, {})
-	t[what] = true
-	p.forts[key] = t
-	var seen: bool = errands._seen_doing(n)
-	if what == "fort_chest":
-		var pay := int(errands._gen().order.Spend(float(FORT_PAY[n.get_meta("fort_kind")])))  # out of the Marines' own chest
-		p.coins += pay
-		errands.get_node("/root/SaveGame").say(errands.tr("The Marines' pay chest: %d coins.") % pay)
-	else:
-		errands.Books.draw(errands._region_named(n.get_meta("island")), "food", 6.0)  # (what burns is gone from the island's stores)
-		errands.Books.draw(errands._region_named(n.get_meta("island")), "timber", 3.0)
-		errands.get_node("/root/SaveGame").say(errands.tr("You set the stores alight."))
-		Sfx.play(n, "hammer_wood")
-	if seen:
-		p.change_reputation("navy", -25.0)
-	n.queue_free()
-	if t.get("fort_chest", false) and t.get("stores", false):
-		p.gain_xp("fort")
-		p.deed_of_note("rob")
-		var r: Dictionary = errands._region_named(n.get_meta("island"))
-		if r.has("news"):
-			r.news.append({"minutes": errands.get_node("/root/World").clock.minutes, "kind": "battle", "text": "The Marine post on %s was raided: pay taken, stores burnt." % n.get_meta("island")})
-		success(errands, errands.tr("Marine post raided"), errands.tr("Pay taken, stores burnt. Word will spread."))
+	Forts.use(errands, n)
 
 
 # ---------------------------------------------------------------- once a second, from Errands

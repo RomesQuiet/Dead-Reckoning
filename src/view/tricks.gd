@@ -16,7 +16,11 @@ var s: RefCounted  ## stealth.gd
 var me: CharacterBody3D
 var inside: Node3D  ## the hay pile you are in
 var marks := {}  ## person -> {at: where last seen, ms: when}
-var uniform := false  ## you own one (saved)
+const UNIFORM := "navy_uniform"
+const OUTER := ["coat", "waistcoat", "baldric_coat", "tricorn"]
+var uniform: bool:  ## you have one in your bag (data/items.json)
+	get:
+		return int(me.bag.get(UNIFORM, 0)) > 0
 var disguise := ""  ## "navy" while you wear it (saved)
 var hunted := 0.0
 var last_seen := Vector3.INF  ## where they last made you out
@@ -27,6 +31,8 @@ var _bell: Node3D
 var _leap_left := 0.0
 var _ear := 0.0
 var _throw := 0.0
+const PEBBLES := 5
+var pebbles := 0  ## in your pocket: picked up where there are some (saved)
 var _out := {}  ## lamps you put out -> day
 
 
@@ -90,7 +96,7 @@ func slow(delta: float) -> void:
 	_listen(delta)
 	if ringer:
 		_ringing()
-	if disguise != "" and (me.swimming or s.wrong in ["hands", "body"] and s.seen_best > 0.3):
+	if disguise != "" and (not uniform or me.swimming or s.wrong in ["hands", "body"] and s.seen_best > 0.3):
 		drop_disguise()
 
 
@@ -236,7 +242,12 @@ func aim() -> Vector3:
 func stone(at := Vector3.INF) -> void:
 	if _throw > 0.0:
 		return
+	if pebbles <= 0 and not gather():
+		me.get_node("/root/SaveGame").say(me.tr("No stone to throw here. There are some on any bare ground."))
+		_throw = 0.5
+		return
 	_throw = 1.0
+	pebbles -= 1
 	if not at.is_finite():
 		at = aim()
 	if me._rig and inside == null:
@@ -249,6 +260,16 @@ func stone(at := Vector3.INF) -> void:
 		Sfx.play(there, "step_stone", 9.0, 1.4)
 		lure(there, 13.0, 2)
 	bit.fly(me, "stone", {"kind": "stone", "look": "stone", "damage": 1, "speed": 15.0}, from, at)
+
+
+## A handful of stones off the ground at your feet (they are part of it). Boards and water have none.
+func gather() -> bool:
+	if inside != null or me.swimming or me._boat != null or s._ground in ["wood", "water"]:
+		return false
+	pebbles = PEBBLES
+	if me._rig:
+		me._rig.gesture("pick_up")
+	return true
 
 
 func whistle() -> void:
@@ -345,9 +366,22 @@ func drop_on(n: Node3D) -> void:
 # ---------------------------------------------------------------- a stolen uniform
 
 func take_uniform(n: Node3D) -> void:
-	uniform = true
+	var gen: Node = s._gen()
+	if n.has_meta("stripped") or gen and gen.get("arms") != null and not gen.Arms.uniform(gen, n):
+		me.get_node("/root/SaveGame").say(me.tr("There is nothing left of it to wear."))
+		return
+	me.bag[UNIFORM] = int(me.bag.get(UNIFORM, 0)) + 1
 	n.set_meta("stripped", true)
+	if n._rig:
+		n._rig.dress(n.own_look())
 	wear_uniform()
+
+
+## Without the coat and what goes over it.
+static func stripped(look: Dictionary) -> Dictionary:
+	look = look.duplicate(true)
+	look.wear = look.get("wear", []).filter(func(w: Dictionary) -> bool: return not str(w.get("piece", "")) in OUTER)
+	return look
 
 
 func wear_uniform() -> void:

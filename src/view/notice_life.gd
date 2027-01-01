@@ -247,7 +247,12 @@ func _calm(folk: Array) -> Array:
 
 func _parcel(_island: String, region: Dictionary, folk: Array) -> Dictionary:
 	var board: Vector3 = _E().QuestWorld.board_of(_me(), _island) if _me() else Vector3(INF, INF, INF)
-	var town: Array = _theirs(_calm(folk)).filter(func(n: Node3D) -> bool: return not board.is_finite() or _from_door(n, board) < 900.0 and _from_door(n, board) > 9.0)
+	var town: Array = _theirs(_calm(folk))
+	if board.is_finite():  # those who live about the board; where all with a name live further off, the nearest of them
+		town = town.filter(func(n: Node3D) -> bool: return _from_door(n, board) > 9.0)
+		town.sort_custom(func(a: Node3D, b: Node3D) -> bool: return _from_door(a, board) < _from_door(b, board))
+		var close := town.filter(func(n: Node3D) -> bool: return _from_door(n, board) < 900.0)
+		town = close if close.size() >= 2 and close.any(func(n: Node3D) -> bool: return n.coins >= 260.0) else town.slice(0, 12)
 	var rich: Array = town.filter(func(n: Node3D) -> bool: return n.coins >= 260.0)
 	if town.size() < 2 or rich.is_empty():
 		return {}
@@ -255,7 +260,7 @@ func _parcel(_island: String, region: Dictionary, folk: Array) -> Dictionary:
 	town.erase(from)
 	var to: Node3D = town[_rng.randi() % town.size()]
 	var d: float = _from_door(to, board) if board.is_finite() else 100.0
-	return {"kind": "parcel", "by": str(from.id), "by_name": from.real_name, "target": to.id, "target_name": to.real_name, "target_where": _E()._where_lives(to, to, board), "stuff": _stuff(region, 0.6), "pay": int(minf(round((120.0 + d * 0.6) / 10.0) * 10.0, from.coins * 0.5)), "hours": 24.0,
+	return {"kind": "parcel", "by": str(from.id), "by_name": from.real_name, "target": to.id, "target_name": to.real_name, "target_where": _E()._where_lives(to, to, board), "stuff": _stuff(region, 0.6), "pay": int(minf(round((120.0 + minf(d, 900.0) * 0.6 + maxf(d - 900.0, 0.0) * 0.2) / 10.0) * 10.0, from.coins * 0.5)), "hours": 24.0 if d < 900.0 else 48.0,
 		"text": "PARCEL: from %s, for %s%s. To be put in their own hands. The carrier's pay is tied to it." % [from.real_name, to.real_name, (", who lives %s" % _E()._where_lives(to, to, board))]}
 
 

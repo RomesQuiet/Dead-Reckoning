@@ -59,6 +59,8 @@ func forget() -> void:
 	_party.clear()
 	_queue.clear()
 	_way.clear()
+	_piles.clear()
+	_old.clear()
 
 
 # ---------------------------------------------------------------- what happened here
@@ -701,6 +703,7 @@ func tick() -> void:
 		return
 	_move_on()
 	_on_their_way()
+	_clear_away(p)
 	_echo_tick(p)
 	if not _queue.is_empty() and _calm():
 		var q: Array = _queue.pop_front()
@@ -850,16 +853,31 @@ func _drop(key: String) -> void:
 	for n: Variant in _piles.get(key, []):
 		if is_instance_valid(n):
 			n.remove_from_group("interactable")
+			_old.append(n)
 	_piles.erase(key)
+	var left: Dictionary = _me().stories.get(key, {}).get("scene", {})
+	for good: String in left.get("stock", {}):  # (what you left whole is theirs, and so the island's, again)
+		_E().Books.store(_E()._region_named(str(_me().stories[key].v.home)), good, float(left.stock[good]))
+	left.erase("stock")
 	if _tails.has(key):
 		_tails.erase(key)
 	var had: Variant = _clues.get(key)
 	_clues.erase(key)
 	if is_instance_valid(had):
 		had.remove_from_group("interactable")
-		get_tree().create_timer(40.0, false).timeout.connect(func() -> void:
-			if is_instance_valid(had):
-				had.queue_free())
+		_old.append(had)
+
+
+var _old: Array = []  ## things of a scene that is over: they stay as long as you are about
+
+
+func _clear_away(p: Node3D) -> void:
+	for n: Variant in _old.duplicate():
+		if not is_instance_valid(n):
+			_old.erase(n)
+		elif n.global_position.distance_to(p.global_position) > 90.0:
+			n.queue_free()
+			_old.erase(n)
 
 
 var _guards := {}  ## story key -> those who watch the place
@@ -967,12 +985,19 @@ func _captive(p: Node3D, s: Dictionary, who: Node3D) -> void:
 	_clues[s.key].global_position = who.global_position
 
 
+const STACK := {"timber": 2.0, "food": 2.0}  ## what one stack is made of: bought here, out of the island's stores
+
+
 ## Three stacks of stores round the spot: E sets one alight.
 func _stacks(_p: Node3D, s: Dictionary) -> void:
 	if _piles.has(s.key):
 		return
 	var sc: Dictionary = s.scene
 	_piles[s.key] = []
+	if not sc.get("stock") is Dictionary:
+		sc.stock = {}
+		for good: String in STACK:
+			sc.stock[good] = _E().Books.draw(_E()._region_named(s.v.home), good, STACK[good] * (3 - int(sc.get("burnt", 0))))
 	for k in 3 - int(sc.get("burnt", 0)):
 		var a := Vector2(float(sc.x), float(sc.z)) + Vector2.from_angle(k * 2.1 + 1.0) * 7.0
 		var node := Node3D.new()
@@ -986,13 +1011,18 @@ func _stacks(_p: Node3D, s: Dictionary) -> void:
 		_piles[s.key].append(node)
 
 
-func _burn(at: Vector3) -> void:
+## It burns down in some minutes; the charred wood lies there as long as you are about. `what`: the thing that goes up in it.
+func _burn(at: Vector3, what: Node3D = null) -> void:
 	var shore: Variant = _gen().get_node("OrderShips").get("shore")
-	var pit: Node3D = shore.fire(_me(), at) if shore else null
+	var pit: Node3D = shore.fire(_me(), at, 0.0) if shore else null
 	if pit:
-		get_tree().create_timer(240.0, false).timeout.connect(func() -> void:
-			if is_instance_valid(pit):
-				pit.queue_free())
+		_old.append(pit)
+	get_tree().create_timer(120.0, false).timeout.connect(func() -> void:
+		if is_instance_valid(what):
+			what.queue_free()
+		if is_instance_valid(pit) and pit.has_node("Flames"):
+			pit.remove_from_group("sound_spot")
+			pit.get_node("Flames").queue_free())
 
 
 ## You bring somebody home: they follow you, and it is done at the first houses.
@@ -1149,10 +1179,11 @@ func look(node: Node3D) -> void:
 		if kind == "stack":
 			node.set_meta("kind", "")
 			node.remove_from_group("interactable")
-			_burn(node.global_position)
+			_burn(node.global_position, node)
 			_piles[s.key].erase(node)
-			_E().Books.draw(_E()._region_named(s.v.home), "timber", 2.0)  # (what burns is gone from the island's stores)
-			_E().Books.draw(_E()._region_named(s.v.home), "food", 2.0)
+			var share := 1.0 / float(3 - clampi(int(s.scene.get("burnt", 0)), 0, 2))
+			for good: String in s.scene.get("stock", {}):  # (gone for good: it was paid for when they stacked it)
+				s.scene.stock[good] = float(s.scene.stock[good]) * (1.0 - share)
 			s.scene.burnt = int(s.scene.get("burnt", 0)) + 1
 			_me().stealth.heard(node.global_position, 18.0, true)
 			if int(s.scene.burnt) >= 3:
@@ -1655,5 +1686,7 @@ static func clean(data: Variant) -> Dictionary:
 		if not s.v.has("guards"):  # (a story from before 0.32)
 			s.v.merge({"guards": "hired fists" if s.crew.is_empty() else "the men of %s" % str(s.v.get("crew", "?")), "from": str(s.v.get("giver", ""))})
 		s.scene.due = Save.number(s.scene.get("due"), INF)
+		if s.scene.has("stock"):
+			s.scene.stock = {"timber": clampf(Save.number(s.scene.stock.get("timber"), 0.0), 0.0, 6.0), "food": clampf(Save.number(s.scene.stock.get("food"), 0.0), 0.0, 6.0)} if s.scene.stock is Dictionary else {}
 		out[key] = s
 	return out

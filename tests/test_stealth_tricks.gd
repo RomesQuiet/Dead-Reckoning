@@ -191,7 +191,7 @@ func run() -> void:
 	player.global_position = spot - marine.global_basis.z * 1.6 + Vector3.UP * 0.1
 	check(s.seen_by(marine) > 0.1, "until they look you in the face")
 	var saved: Dictionary = s.save_state()
-	check(saved.uniform and saved.disguise == "navy", "saved")
+	check(T.uniform and int(player.bag.navy_uniform) == 1 and saved.disguise == "navy", "a thing in your bag, and saved")
 	var bell: Node3D = view._stand("alarm_bell", "test", Vector2(spot.x + 14, spot.z), 0.0, "alarm_bell")
 	player.global_position = spot - marine.global_basis.z * 5.0 + Vector3.UP * 0.1
 	s.wrong = "fort"
