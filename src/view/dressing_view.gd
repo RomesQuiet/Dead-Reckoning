@@ -14,6 +14,7 @@ const CELL := 32.0
 const RADIUS := 104.0
 const STONE_CELL := 16.0
 const STONE_RADIUS := 24.0
+const FINE_TO := 18.0  ## metres to a square's middle: nearer, its stones are the round ones
 const SMALL := 34.0   ## metres: how far a small thing is drawn
 const SCANNED := ["barrel_a", "barrel_b", "barrel_c", "barrel_broken", "crate_a", "crate_b", "crate_open", "basket_a", "basket_b", "bucket_a", "tub", "stool", "ladder", "wheel", "broom", "log", "log_big", "stump", "branch_a", "branch_b", "branch_c", "moss_a", "moss_b", "moss_c", "moss_d", "moss_e", "moss_f", "rock_a", "rock_b", "rock_c", "rock_d", "rock_e", "vase", "pot"]
 const NEAR_HOUSES := ["cabbages", "firewood", "sacks", "logs_cut"]
@@ -546,6 +547,12 @@ func stones(key: Vector2i) -> Dictionary:
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
 	var idx := PackedInt32Array()
+	var fpts := PackedVector3Array()  # the same stones, round and rough, for those at your feet
+	var fnor := PackedVector3Array()
+	var fcol := PackedColorArray()
+	var fuv := PackedVector2Array()
+	var fuv2 := PackedVector2Array()
+	var fidx := PackedInt32Array()
 	var gap := 0.40 if folk in [2, 5] else 0.34
 	var rows := int(STONE_CELL / (gap * 0.87))
 	var cols := int(STONE_CELL / gap)
@@ -602,6 +609,46 @@ func stones(key: Vector2i) -> Dictionary:
 					col.append(Color(tone * 0.5, 1.0 if ring == 0 else (0.72 if ring == 1 else 0.15), fposmod(turn, 1.0), photo / 40.0))
 					uv.append(l + o)
 					uv2.append(where)
+			# the fine stone: 14 sides, 5 rings of a worn dome, each point knocked about a little
+			const ROUND := 14
+			const RINGS := [[0.34, 1.12, 1.0], [0.6, 1.02, 1.0], [0.8, 0.82, 0.9], [0.96, 0.45, 0.68], [1.05, -0.5, 0.12]]  # radius, height, light
+			var ff := fpts.size()
+			var ring_pts := PackedVector3Array([Vector3(l.x, y + proud * 1.15 + 0.006, l.y)])
+			var shade := PackedFloat32Array([1.0])
+			for ring: Array in RINGS:
+				for s in ROUND:
+					var a := turn + TAU * (s + 0.35 * sin(turn * 3.0 + s * 2.4)) / ROUND
+					var out := Vector2(cos(a), sin(a) * (0.86 + 0.14 * sin(turn * 5.0)))
+					var knock := sin(turn * 91.0 + s * 12.9898 + float(ring[0]) * 78.233)
+					var o: Vector2 = out * size * float(ring[0]) * (1.0 + 0.13 * sin(turn * 7.0 + s * TAU * 3.0 / ROUND) + 0.035 * knock)
+					var up: float = proud * float(ring[1]) * (1.0 + 0.22 * sin(turn * 53.0 + s * 4.1 + float(ring[0]) * 9.0)) + (o.x * tip.x + o.y * tip.y) * 0.5 * float(ring[2])
+					ring_pts.append(Vector3(l.x + o.x, y + up + o.x * slope.x + o.y * slope.y, l.y + o.y))
+					shade.append(ring[2])
+			var tris := PackedInt32Array()
+			for s in ROUND:
+				var n := (s + 1) % ROUND
+				tris.append_array([0, 1 + s, 1 + n])
+				for ring in RINGS.size() - 1:
+					var a0 := 1 + ring * ROUND
+					var b0 := a0 + ROUND
+					tris.append_array([a0 + s, b0 + s, b0 + n, a0 + s, b0 + n, a0 + n])
+			var smooth := PackedVector3Array()
+			smooth.resize(ring_pts.size())
+			for t in range(0, tris.size(), 3):
+				var face := (ring_pts[tris[t + 2]] - ring_pts[tris[t]]).cross(ring_pts[tris[t + 1]] - ring_pts[tris[t]])
+				if face.y < 0.0:
+					face = -face
+				for k in 3:
+					smooth[tris[t + k]] += face
+			for v in ring_pts.size():
+				var q := ring_pts[v]
+				fpts.append(q)
+				fnor.append(smooth[v].normalized())
+				fcol.append(Color(tone * 0.5, shade[v], fposmod(turn, 1.0), photo / 40.0))
+				fuv.append(Vector2(q.x, q.z))
+				fuv2.append(where)
+			for t in tris:
+				fidx.append(ff + t)
 			for s in SIDES:
 				var n := (s + 1) % SIDES
 				idx.append_array([first, first + 1 + s, first + 1 + n])
@@ -611,6 +658,10 @@ func stones(key: Vector2i) -> Dictionary:
 					idx.append_array([a0 + s, b0 + s, b0 + n, a0 + s, b0 + n, a0 + n])
 	if pts.is_empty():
 		return {}
+	return {"stones": _arrays(fpts, fnor, fcol, fuv, fuv2, fidx), "far": _arrays(pts, nor, col, uv, uv2, idx)}
+
+
+static func _arrays(pts: PackedVector3Array, nor: PackedVector3Array, col: PackedColorArray, uv: PackedVector2Array, uv2: PackedVector2Array, idx: PackedInt32Array) -> Array:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pts
@@ -619,20 +670,29 @@ func stones(key: Vector2i) -> Dictionary:
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_INDEX] = idx
-	return {"stones": arr}
+	return arr
 
 
 func _lay(key: Vector2i, made: Dictionary) -> void:
 	if made.is_empty():
 		_stones[key] = null
 		return
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made.stones)
-	var mi := MeshInstance3D.new()
+	var mi := _stone_node(made.stones)
 	mi.name = "Stones_%d_%d" % [key.x, key.y]
-	mi.mesh = m
-	mi.material_override = _stone_mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = FINE_TO
+	var far := _stone_node(made.far)
+	far.visibility_range_begin = FINE_TO
+	mi.add_child(far)
 	mi.position = Vector3(key.x * STONE_CELL, 0.0, key.y * STONE_CELL)
 	add_child(mi)
 	_stones[key] = mi
+
+
+func _stone_node(arrays: Array) -> MeshInstance3D:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = _stone_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi

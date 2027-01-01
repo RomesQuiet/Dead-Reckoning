@@ -53,6 +53,7 @@ func run() -> void:
 		if not stones.is_empty():
 			break
 	check(not stones.is_empty() and stones.stones[Mesh.ARRAY_INDEX].size() > 3000, "the square is paved with real stones (%d triangles in 16 m)" % (stones.stones[Mesh.ARRAY_INDEX].size() / 3 if not stones.is_empty() else 0))
+	check(not stones.is_empty() and stones.far[Mesh.ARRAY_INDEX].size() * 2 < stones.stones[Mesh.ARRAY_INDEX].size(), "stones farther off are the light ones")
 	var yards: Array = []
 	for isl: Dictionary in gen.world.islands.slice(0, 4):
 		var c := Vector2i(floori(float(isl.towns[0].pos[0]) / 32.0), floori(float(isl.towns[0].pos[1]) / 32.0)) if not isl.towns.is_empty() else key
