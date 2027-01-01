@@ -45,8 +45,33 @@ func _map() -> Control:
 	return get_tree().get_first_node_in_group("map_screen")
 
 
+var _steered := false  ## the menu is used with arrows or a pad: something always has the focus
+var _had := ""  ## the name of what had it last (pages make their rows anew at every press)
+
+
+func _process(_delta: float) -> void:
+	if not _steered or not is_open() or _screen != "" or not is_instance_valid(_paper):
+		return
+	var now := get_viewport().gui_get_focus_owner()
+	if now != null:
+		_had = now.name
+		return
+	var all: Array = _paper.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled and b.focus_mode == Control.FOCUS_ALL)
+	var same: Array = all.filter(func(b: Button) -> bool: return b.name == _had)
+	var on: Array = all.filter(func(b: Button) -> bool: return b.theme_type_variation == "RowOn")
+	for list: Array in [same, on, all]:
+		if not list.is_empty():
+			list[0].grab_focus()
+			return
+
+
 ## The key that opened the game menu closes it, whatever has the focus (a button or the search line would eat Tab).
 func _input(event: InputEvent) -> void:
+	if is_open():
+		if ["ui_up", "ui_down", "ui_left", "ui_right"].any(func(a: String) -> bool: return event.is_action_pressed(a)):
+			_steered = true
+		elif event is InputEventMouseButton:
+			_steered = false
 	if is_open() and _screen == "" and event.is_action_pressed("game_menu"):
 		close()
 		get_viewport().set_input_as_handled()
@@ -75,7 +100,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 		return
-	if get_tree().get_first_node_in_group("player") == null or get_tree().paused:
+	if get_tree().get_first_node_in_group("player") == null or get_tree().paused or SaveGame.dying:
 		return
 	if event.is_action_pressed("pause"):
 		open("settings")

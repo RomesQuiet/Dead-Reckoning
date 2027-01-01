@@ -330,7 +330,7 @@ public partial class OrderBridge : RefCounted
 
     /// <summary>A crew's ship went down but they live (another ship sank her): they are stranded ashore.</summary>
     public void Shipwreck(int crew, double minutes) { _drawLast = _drawHalf = null; _o.Shipwreck(crew, minutes); }
-    public void UnitShipLost(int unit) { _drawLast = _drawHalf = null; _o.UnitShipLost(unit); }
+    public void UnitShipLost(int unit, bool shotToo) { _drawLast = _drawHalf = null; _o.UnitShipLost(unit, shotToo); }
 
     /// <summary>A real crew near you took a cargo before your eyes: it is in their hold.</summary>
     public void CargoTaken(int crew, string good, double amount)
@@ -808,8 +808,7 @@ public partial class OrderBridge : RefCounted
         var u = _o.UnitById(unit);
         var c = _o.CrewById(crew);
         if (u == null) return;
-        u.Hulls = System.Math.Max(u.Hulls - 1, 0);
-        u.Officer.Honour *= 0.8;
+        u.Officer.Honour *= 0.8;  // (the hull leaves their books with UnitShipLost: naval.gd abandon)
         if (c == null) return;
         u.Officer.Write(minutes, $"lost a ship to {c.Name}");
         c.Coins = System.Math.Max(c.Coins, 0.0) + _o.Spend(60.0 * u.Crew);

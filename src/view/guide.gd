@@ -35,6 +35,11 @@ func _process(delta: float) -> void:
 	if p == null or get_tree().paused:
 		return
 	_wait -= delta / maxf(Engine.time_scale, 1.0)
+	if _wait <= 0.0 and not p.guide.get("over", false) and teacher() and teacher().dead:  # (nobody left to show you round)
+		p.guide.over = true
+		p.guide.erase("lesson")
+		glow = ""
+		_ashore()
 	var step: String = p.guide.get("lesson", "")
 	if step != "":
 		_teach(p, step, delta)
@@ -647,6 +652,8 @@ func stop(done: bool) -> void:
 
 ## Something to carry: the first voyage of your own.
 func _letter(p: Node3D, m: Node3D) -> void:
+	if m.dead:
+		return
 	var near: Array = get_parent()._near_islands(m, 1)
 	if near.is_empty() or p.chains.has(m.id) or m.id in p.chains_done:
 		return

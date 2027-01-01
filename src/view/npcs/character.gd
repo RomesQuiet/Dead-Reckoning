@@ -2770,7 +2770,7 @@ func _deed_tick() -> void:
 		if not is_instance_valid(them) or them.out_of_it():
 			remove_meta("errand")
 			remove_meta("deed")
-		elif global_position.distance_to(them.global_position) < 2.2:
+		elif global_position.distance_to(them.global_position) < 2.2 and Reach.hand(self, global_position, them.global_position):
 			var what := String(get_meta("deed"))
 			remove_meta("errand")
 			remove_meta("deed")
@@ -2779,9 +2779,13 @@ func _deed_tick() -> void:
 	if has_meta("loot_item"):
 		var owner := _player()
 		following = true
-		if owner and owner.global_position.distance_to(global_position) < 3.0:
+		if Bag.count(self, str(get_meta("loot_item"))) < 1:  # (they have lost it)
+			remove_meta("loot_item")
+			following = false
+		elif owner and owner.global_position.distance_to(global_position) < 3.0 and Reach.hand(self, global_position, owner.global_position, [owner._boat]):
 			var item := String(get_meta("loot_item"))
 			remove_meta("loot_item")
+			Bag.use(self, item)
 			following = false
 			owner.bag[item] = int(owner.bag.get(item, 0)) + 1
 			say_line(Talk.line(self, "deed_loot"), 5.0)
@@ -2790,8 +2794,8 @@ func _deed_tick() -> void:
 	if has_meta("loot"):
 		var p := _player()
 		following = true
-		if p and p.global_position.distance_to(global_position) < 3.0:
-			var n := int(get_meta("loot"))
+		if p and p.global_position.distance_to(global_position) < 3.0 and Reach.hand(self, global_position, p.global_position, [p._boat]):
+			var n := mini(int(get_meta("loot")), int(coins))
 			remove_meta("loot")
 			following = false
 			coins -= n
@@ -2840,7 +2844,7 @@ func _carry(delta: float) -> void:
 		return
 	_fetch_left -= delta
 	if not _holding:
-		if _flat(fetching.global_position - global_position).length() < 1.6:
+		if _flat(fetching.global_position - global_position).length() < 1.6 and (fetching.has_meta("stowed") or Reach.hand(self, global_position, fetching.global_position)):
 			if fetching.bound:
 				var freed := fetching
 				fetching = null
@@ -2853,6 +2857,7 @@ func _carry(delta: float) -> void:
 			_carry_to = Errands.bodies.yard(fetching.global_position)
 			_fetch_left = FETCH_SECONDS + _flat(_carry_to - global_position).length() / float(Mortal.Mercy.cfg().body.walk)
 		elif _fetch_left <= 0.0:
+			fetching.set_meta("no_way", Time.get_ticks_msec() + 240000)  # (walls between: nobody is sent again for a while)
 			_drop_fetch()
 		return
 	if _dig_left > 0.0:  # the body lies beside the hole
@@ -2941,7 +2946,7 @@ func _rise(where: Vector3) -> void:
 ## Save/load (src/view/save_game.gd). Whoever lies there is saved where they lie, bound (and until when) or dead.
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position if hidden == null else _hid_from),
-		"bound_until": _bound_until if bound else 0.0, "given_up": given_up, "bandaged": has_meta("bandaged"), "dead": dead, "gone": gone, "died": _died_minutes,
+		"bound_until": _bound_until if bound else 0.0, "given_up": given_up, "bandaged": has_meta("bandaged"), "loot": get_meta("loot", null), "leaves": has_meta("leaves"), "loot_item": get_meta("loot_item", null), "dead": dead, "gone": gone, "died": _died_minutes,
 		"health": health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
@@ -2960,8 +2965,14 @@ func load_state(data: Dictionary) -> void:
 	_set_action("idle")
 	_rise(Save.vec_from(data.get("position"), _home))
 	health.current = clampi(int(Save.number(data.get("health"), health.maximum)), 1, health.maximum)
-	for m: String in ["counted", "crew_counted", "ran", "let_be", "struck_you", "struck_first", "led", "bandaged"]:
+	for m: String in ["counted", "crew_counted", "ran", "let_be", "struck_you", "struck_first", "led", "bandaged", "go_find", "carries_for", "loot", "loot_item", "leaves"]:
 		remove_meta(m)
+	if data.get("leaves") == true:
+		set_meta("leaves", true)
+	if data.get("loot") is float or data.get("loot") is int:
+		set_meta("loot", maxi(int(data.loot), 0))
+	if data.get("loot_item") is String and Errands.items.items.has(data.loot_item):
+		set_meta("loot_item", data.loot_item)
 	if data.get("bandaged") == true:
 		set_meta("bandaged", true)
 	Save.memory_from(memory, data.get("memory"))

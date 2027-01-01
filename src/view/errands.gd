@@ -816,8 +816,15 @@ func _collect(debtor: Node, a: Dictionary) -> void:
 
 
 ## Somebody has given in to you (mortal.gd): bullies are taught their lesson, debtors pay up.
+## The bully on your first beach: whoever put him down, it counts (guide.gd _settled).
+func _brute_down(npc: Node) -> void:
+	if npc.name == "StartBrute":
+		_player().guide.brute = true
+
+
 func on_beaten(npc: Node) -> void:
 	var p := _player()
+	_brute_down(npc)
 	var seen := _seen_doing(npc)
 	for giver: String in p.asks.keys():
 		var a: Dictionary = p.asks[giver]
@@ -860,6 +867,12 @@ func on_killed(npc: Node, by: String) -> void:
 		return
 	var seen := by == "player" and _seen_doing(npc)
 	_boss_beaten(npc)
+	_brute_down(npc)
+	var gen := _gen()
+	if gen and gen.has_node("Land"):
+		gen.get_node("Land").thefts.died(npc.id)
+	if gen and gen.has_node("NoticeLife"):
+		gen.get_node("NoticeLife").died(npc.id)
 	for giver: String in p.asks.keys():
 		var a: Dictionary = p.asks[giver]
 		if (giver == npc.id or a.get("giver_id", "") == npc.id) and not a.has("board"):
@@ -904,7 +917,7 @@ func _fail(giver: String, why: String) -> void:
 		if a.kind == "passage":  # a passenger you never brought there: they leave you at the next shore, or go home
 			var who: Node3D = life.person(str(a.target)) if life else null
 			if who and who.aboard:
-				Hand._off.append(str(who.id))
+				who.set_meta("leaves", true)
 			elif who and who.following:
 				who.following = false
 				who._update_routine()
@@ -984,6 +997,7 @@ func sign_on(npc: Node) -> void:
 	var p := _player()
 	if p.crew.is_empty() and p.larder() != null:
 		p.stores += Books.draw(_region(npc), "food", float(mates.rules.bundle), 0.1)  # (the first brings a bundle of food from home)
+	load("res://src/view/deeds.gd")._up(npc)
 	p.crew.append(npc.id)
 	mates.book(npc.id)
 	SaveGame.announce(tr("Signed on"), tr("%s is of your crew. (%d aboard of %d)") % [npc.real_name, p.crew.size(), crew_size])
@@ -1078,7 +1092,10 @@ func crew_carried(mates: Array) -> void:
 			if n.bound:
 				Downed.Mortal.loosen(n, _player())
 			Downed.Mortal.stand(n)
-			n.join_crew()
+			if preload("res://src/view/transit.gd").shown():
+				n.following = true  # (they come aboard with the others, on their own legs)
+			else:
+				n.join_crew()
 			names.append(n.real_name)
 	if not names.is_empty():
 		SaveGame.say(tr("Your people help %s back aboard.") % ", ".join(names))
@@ -1104,7 +1121,7 @@ func crew_ashore(p: Node3D) -> void:
 			npc.island = ""  # they live with you now, not on an island's Living sim
 		elif npc.has_meta("leaves"):  # (you let them go at sea: here they go their own way)
 			npc.remove_meta("leaves")
-			npc.following = false
+			preload("res://src/view/voyages.gd").leave_you(_gen(), npc)
 	mates.stood_down()
 
 

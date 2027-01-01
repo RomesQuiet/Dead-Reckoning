@@ -417,6 +417,7 @@ static func die(n: Node3D, by: String) -> void:
 	n._last_attacker = by
 	n.health.current = 0
 	n._died_minutes = _now(n)
+	load("res://src/view/deeds.gd").fell(n)
 	n.remove_meta("led")
 	n.remove_meta("jailed")
 	Sfx.play(n, "fall")
@@ -482,7 +483,7 @@ static func _leave_the_books(n: Node3D) -> void:
 		o.OfficerKilled(int(n.get_meta("unit", n.get_meta("officer_of", -1))), now)
 	elif n.has_meta("soldier_of"):
 		o.SoldierKilled(int(n.get_meta("soldier_of")))
-	else:
+	elif not n.has_meta("hand_of"):  # (a sentry of a post stands in no unit's book: only the list of who is gone)
 		return
 	n.set_meta("crew_counted", true)
 	gen.hand_lost(n)

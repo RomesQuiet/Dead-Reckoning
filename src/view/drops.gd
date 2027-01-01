@@ -51,6 +51,14 @@ static func left(p: Node3D, id: String, n: int, at: Vector3, by := "") -> void:
 	tick(p)
 
 
+## It lies elsewhere now: shown there.
+static func moved(p: Node3D, no: int) -> void:
+	if is_instance_valid(_nodes.get(no)):
+		_nodes[no].free()
+	_nodes.erase(no)
+	tick(p)
+
+
 ## Somebody picks it up (chore.gd): what it was ({} = it is gone already).
 static func taken(p: Node3D, no: int) -> Dictionary:
 	for d: Dictionary in p.dropped if p else []:

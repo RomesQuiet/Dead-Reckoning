@@ -465,6 +465,20 @@ func _close(n: Dictionary, how: String, now: float, by := "") -> void:
 
 
 ## Nobody did it: what was laid aside goes back to whoever laid it.
+## Whoever had taken it is dead: the sheet hangs there again for somebody else.
+func died(id: String) -> void:
+	_busy.erase(id)
+	for board: String in gen.notices:
+		for n: Dictionary in gen.notices[board].duplicate():
+			if n.get("coming", "") == id:
+				n.erase("coming")
+			if n.state == "taken" and n.get("taker", "") == id:
+				if _now() > float(n.until):
+					withdraw(n, _now())
+				else:
+					n.merge({"state": "open", "taker": "", "taker_name": "", "posted": _now()}, true)
+
+
 func withdraw(n: Dictionary, now: float, thing_back := true) -> void:
 	if not thing_back:
 		n.erase("stuff")  # (it lies somewhere, or went over the side)

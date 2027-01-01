@@ -13,7 +13,6 @@ const W := preload("res://src/sim/whereabouts.gd")
 const Bargain := preload("res://src/sim/bargain.gd")
 const Seek := preload("res://src/view/seek.gd")
 
-static var _off: Array = []  ## passengers who leave you at the next shore: person ids
 
 
 static func _t(s: String) -> String:
@@ -219,13 +218,6 @@ static func tick(errands: Node, p: Node3D) -> void:
 			var n: Node3D = errands.log.seek.body(str(a.get("target", "")))
 			if n != null and n.dead:
 				gone(errands, key, n)
-	for id: String in _off.duplicate():
-		var n: Node3D = errands.log.seek.body(id)
-		if n == null or not n.aboard:
-			_off.erase(id)
-			if n:
-				n.following = false
-				n._update_routine()
 
 
 ## The one it was for is dead: nobody blames you.
@@ -301,7 +293,7 @@ static func give_up(errands: Node, key: String) -> String:
 			who.memory.remember("let_me_down", "player", -6.0)
 			who.following = false
 			if who.aboard:
-				_off.append(str(who.id))
+				who.set_meta("leaves", true)  # (at the next shore: errands.gd crew_ashore)
 			else:
 				who._update_routine()
 		if who and who.island == str(a.board):

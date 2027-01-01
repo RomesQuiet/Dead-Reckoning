@@ -1153,6 +1153,7 @@ func people_named(island: String, called: String, most := 6) -> Array:
 
 func _despawn(row: int) -> void:
 	var n: Node = _bg[row]
+	load("res://src/view/deeds.gd")._give_back(n)
 	if not n.dead:
 		Arms.back(self, n)  # (what the ship gave them stays with the ship)
 	if n.dead:  # (off a ship, out of the sea: whatever way a dead one leaves the world, once: law 1)
@@ -1780,6 +1781,29 @@ func put_instead(nm: String, p: Dictionary, key: Variant, aside: Node3D) -> void
 	var made := _place_props(aside, [p])
 	if key != null:
 		_built_cells[key].append_array(made)
+	if not made.is_empty():
+		_floor_gone(made[0].global_position)
+
+
+## Something people stand on was built anew (a hole in a dock, a house that fell in): whoever and whatever rests about there falls, if there
+## is nothing under them any more.
+func _floor_gone(at: Vector3) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.global_position.distance_squared_to(at) < 3600.0:
+			n._rest_at = Vector3.INF
+	for n: Variant in Errands.bodies.lying:
+		if is_instance_valid(n) and n.global_position.distance_squared_to(at) < 3600.0 and not n.has_meta("borne") and not n.has_meta("on_ship"):
+			Errands.bodies.let_fall(n)
+	var me := get_tree().get_first_node_in_group("player")
+	for d: Dictionary in me.dropped if me else []:
+		var was := Vector3(d.x, d.y, d.z)
+		if was.distance_squared_to(at) < 3600.0:
+			var under := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(was + Vector3.UP * 0.5, was + Vector3.DOWN * 40.0, 1))
+			if not under.is_empty() and under.position.y < was.y - 0.3:
+				d.y = under.position.y
+				preload("res://src/view/drops.gd").moved(me, int(d.no))
 
 
 func _blamed(i: int, much: float, by_player: bool) -> void:
@@ -1802,7 +1826,10 @@ func _rebuild(nm: String) -> void:
 						list.erase(n)
 						remove_child(n)
 						n.queue_free()
-						list.append_array(_build_props([p]))
+						var made := _build_props([p])
+						list.append_array(made)
+						if not made.is_empty():
+							_floor_gone(made[0].global_position)
 			return
 	var old := get_node_or_null(nm)  # (a Marine place: always there, filed in no cell)
 	for p: Dictionary in world.props:

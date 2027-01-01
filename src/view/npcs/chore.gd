@@ -206,6 +206,7 @@ static func pick(n: Node3D, no: int) -> bool:
 		n.remove_meta("brings")
 		if int(d.n) > 1:
 			Bag.add(n, d.id, int(d.n) - 1)
+		Bag.add(n, d.id)
 		n.set_meta("loot_item", str(d.id))
 		return true
 	if Bag.items(n).items.get(d.id, {}).get("kind", "") == "weapon":

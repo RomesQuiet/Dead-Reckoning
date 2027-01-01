@@ -251,7 +251,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_press_for = 0.0
 			_pressed = true
 			var spot := _spot_at(_press)
-			if not spot.is_empty() and not spot.get("known", {}).is_empty():
+			if not spot.is_empty() and can_go(spot.get("known", {})):
 				hold_on(spot.known)
 		else:
 			if _pressed and _press_for < TAP and held_for < TAP:
@@ -399,6 +399,11 @@ func set_course() -> void:
 		var p: Dictionary = places[_selected]
 		player.add_mark(p.arrive if p.id in World.visited else p.center)
 		flags_changed()
+
+
+## You have been there: you can travel to it (of some places you were only told).
+func can_go(e: Dictionary) -> bool:
+	return str(e.get("id", "")) != "" and e.get("visited", true)
 
 
 func travel_to_selected() -> void:

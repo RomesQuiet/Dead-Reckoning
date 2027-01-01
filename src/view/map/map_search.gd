@@ -113,6 +113,8 @@ func _keys(e: InputEvent) -> void:
 		_at = posmod(_at + (1 if e.is_action_pressed("ui_down") else -1), rows.size())
 		_paint()
 		_show(rows[_at])
+	elif e is InputEventJoypadButton and e.is_action_pressed("ui_accept") and _at >= 0 and _at < rows.size():
+		pick(_at)
 	else:
 		return
 	box.accept_event()
@@ -191,7 +193,7 @@ func _fill() -> void:
 			_show(e))
 		b.gui_input.connect(func(ev: InputEvent) -> void:  # (the right button held travels, here as on the map)
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT:
-				if ev.pressed and str(e.id) != "":
+				if ev.pressed and map.can_go(e):
 					map.hold_on(e)
 				else:
 					map.hold_off())

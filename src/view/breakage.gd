@@ -425,7 +425,7 @@ func to_books(at: Vector3, good: String, units: float) -> void:
 func near_piece(at: Vector3, reach := 1.9) -> RigidBody3D:
 	var best: RigidBody3D = null
 	for f: Variant in _pieces:
-		if is_instance_valid(f) and not f.is_queued_for_deletion() and f.good != "" and f.global_position.distance_to(at) < reach:
+		if is_instance_valid(f) and not f.is_queued_for_deletion() and f.good != "" and f.global_position.distance_to(at) < reach and Reach.clear(self, at + Vector3.UP * 1.1, f.global_position + Vector3.UP * 0.2, [f]):
 			best = f
 			reach = f.global_position.distance_to(at)
 	return best
@@ -439,7 +439,7 @@ func pick(p: Node3D) -> bool:
 	var good: String = f.good
 	var n := 0
 	for o: Variant in _pieces:
-		if is_instance_valid(o) and not o.is_queued_for_deletion() and o.good == good and o.global_position.distance_to(p.global_position) < 2.6:
+		if is_instance_valid(o) and not o.is_queued_for_deletion() and o.good == good and o.global_position.distance_to(p.global_position) < 2.6 and Reach.clear(p, p.global_position + Vector3.UP * 1.1, o.global_position + Vector3.UP * 0.2, [o]):
 			n += int(o.units)
 			o.queue_free()
 	var id: String = ITEM_OF[good]

@@ -390,10 +390,18 @@ static func _verb(deed: String) -> String:
 
 
 ## Sets them going. The target sees them coming: the brave fight back, the rest run.
+## Somebody on their knees who agrees to something gets up for it (and doesn't run from you).
+static func _up(npc: Node) -> void:
+	if npc.given_up:
+		npc._gave_to = null
+		npc.Mortal.stand(npc)
+
+
 static func start(npc: Node, deed: String, target: Node, with := {}) -> void:
 	var world := npc.get_node("/root/World")
 	var now: float = world.clock.minutes
 	npc.remove_meta("go_find")
+	_up(npc)
 	if deed in Persuasion.TARGETED and not deed in ["reconcile", "shun"] and with.get("found", false) != true:
 		var more := others(npc, str(with.get("text", "")), target) if deed in ["tell", "apologise", "praise", "fetch"] and str(with.get("text", "")) != "" else []
 		if not more.is_empty():
@@ -469,6 +477,16 @@ static func start(npc: Node, deed: String, target: Node, with := {}) -> void:
 		npc.faction = ""
 		npc._stats.faction = ""
 		npc._stats.erase("faction_label")
+		if npc.has_meta("soldier_of") or npc.has_meta("pirate_of"):  # off the muster roll too, and out of the squad
+			npc.Mortal.quit_service(npc)
+			var ships: Node = npc.get_tree().get_first_node_in_group("world_gen").get_node_or_null("OrderShips")
+			for key: String in ships._squads if ships else {}:
+				ships._squads[key].erase(npc)
+			for key: String in ships.raids.parties if ships else {}:
+				ships.raids.parties[key].bodies.erase(npc)
+		elif npc.role in ["soldier", "pirate"]:
+			npc.role = "sailor"
+			npc._stats.role = "sailor"
 		for n: Node in npc.get_tree().get_nodes_in_group("npc"):
 			if n != npc and n.faction == was and was != "":
 				n.memory.remember("deserted", npc.id, -20.0)
@@ -581,6 +599,18 @@ static func _give_back(npc: Node3D) -> void:
 	_empty_hands(npc)
 	if not a.is_empty():
 		load("res://src/view/hand_over.gd").into_bag(p, a.kind)
+
+
+## They died with something of yours on them: it lies beside them (what they stole or found for you is in their bag).
+static func fell(npc: Node3D) -> void:
+	if not npc.has_meta("carries_for"):
+		return
+	var p := npc.get_tree().get_first_node_in_group("player")
+	var a: Dictionary = p.asks.get(str(npc.get_meta("carries_for")), {}) if p else {}
+	npc.remove_meta("carries_for")
+	_empty_hands(npc)
+	if not a.is_empty():
+		preload("res://src/view/drops.gd").left(p, load("res://src/view/hand_over.gd").ITEM[a.kind], 1, npc.global_position + npc.global_basis.x * 0.6, "player")
 
 
 static func _empty_hands(npc: Node3D) -> void:
@@ -706,6 +736,7 @@ static func arrive(npc: Node, deed: String, target: Node) -> void:
 			if item == "":
 				npc.say_line(Talk.line(npc, "deed_nothing"), 5.0)
 				return
+			npc.Bag.add(npc, item)  # (on them until it is in your hand)
 			npc.set_meta("loot_item", item)
 			var felt := Persuasion.noticed(npc.traits, target.traits, hour < 5.5 or hour >= 20.5)
 			if felt:

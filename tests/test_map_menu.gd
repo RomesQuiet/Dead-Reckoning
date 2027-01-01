@@ -90,6 +90,19 @@ func run() -> void:
 		if s.get("island") is String and s.island != "" and map.island_no(s) >= 0 and str(map.places[map.island_no(s)].name) != s.island:
 			check(false, "%s belongs to %s" % [s.name, s.island])
 	check(map.places.size() > 1 and map.island_no({"island": str(map.places[1].name)}) == 1 and map.island_no({"island": "Nowhere"}) == -1, "a sign knows its island by name")
+	pause.open("bag")  # with arrows or a pad something always has the focus, also after the page made its rows anew
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
+	pause._input(down)
+	pause._process(0.0)
+	var first: Control = pause.get_viewport().gui_get_focus_owner()
+	check(first is Button, "an arrow key gives the page a focus")
+	(pause.find_child("Page", true, false)).refresh()
+	await process_frame
+	pause._process(0.0)
+	check(pause.get_viewport().gui_get_focus_owner() != null, "and keeps it when the page is made anew")
+	pause.close()
 	pause.open("settings")
 	await process_frame
 	(pause.find_child("Load", true, false) as Button).pressed.emit()

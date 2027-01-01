@@ -6,6 +6,7 @@ const Deal := preload("res://src/view/deal.gd")
 const Trade := preload("res://src/sim/trade.gd")
 const Mortal := preload("res://src/view/npcs/mortal.gd")
 const Mercy := preload("res://src/sim/mercy.gd")
+const Reach := preload("res://src/view/reach.gd")
 const REACH := 2.2
 
 
@@ -23,7 +24,7 @@ static func near(p: Node3D) -> Node3D:
 		if not n.out_of_it() or n.gone or n.aboard or n.has_meta("borne") or n.has_meta("led") or p._boat != null and not n.has_meta("on_ship"):
 			continue
 		var d := n.global_position.distance_to(p.global_position)
-		if d < far:
+		if d < far and (n.has_meta("stowed") or n.has_meta("on_ship") or Reach.hand(p, p.global_position, n.global_position, [p._boat])):
 			far = d
 			best = n
 	return best

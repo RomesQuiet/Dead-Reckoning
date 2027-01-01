@@ -376,7 +376,7 @@ func _place(snap: bool) -> void:
 		remove_meta("way")
 	var to: Vector2 = at.pos
 	var here := Vector2(global_position.x, global_position.z)
-	if not snap and here.distance_to(to) > 60.0 and here.distance_to(to) < Helm.LOST:  # a way off her course: not through a headland
+	if not snap and here.distance_to(to) < Helm.LOST and (here.distance_to(to) > 60.0 or _gen().router != null and not _gen().router.is_sea(here.move_toward(to, _hit_r + 15.0))):  # a way off her course: not through a headland
 		var way := _clear_way(Vector3(to.x - here.x, 0.0, to.y - here.y).normalized())
 		to = here + Vector2(way.x, way.z) * minf(here.distance_to(to), 90.0)
 	_helm.follow(self, to, at.dir, _hit_r, get_physics_process_delta_time())
@@ -436,7 +436,7 @@ func escort_lost(by_player: bool) -> void:
 	entry.ships = maxi(int(entry.get("ships", 1)) - 1, 1)
 	var gen := _gen()
 	if gen and entry.kind == "marine":
-		gen.order.UnitShipLost(int(entry.id))
+		gen.order.UnitShipLost(int(entry.id), true)
 	if by_player:
 		get_node("/root/SaveGame").say(tr("You sank one of the fleet!"))
 

@@ -811,6 +811,10 @@ func _play(p: Node3D, s: Dictionary) -> void:
 					sc.erase("fetched")
 					who.following = false
 					who._update_routine()
+			if who and sc.get("aboard", false) and not who.aboard and who.global_position.distance_to(p.global_position) > 130.0:  # (left behind on the way: home by the next ship)
+				sc.erase("aboard")
+				sc.erase("fetched")
+				preload("res://src/view/voyages.gd").leave_you(_gen(), who)
 			if who and (sc.get("aboard", false) or sc.get("fetched", false)) and _on(p, s.v[sc.to]):
 				_E().QuestWorld._ashore(_E(), p, who, s.v[sc.to])
 				if sc.id == "bring_kin":
@@ -848,6 +852,7 @@ func _drop(key: String) -> void:
 		if is_instance_valid(n) and not n.has_meta("pirate_of"):
 			n.hunts = false
 			n.remove_meta("outing")
+			n._update_routine()
 	_guards.erase(key)
 	_run.erase(key)
 	for n: Variant in _piles.get(key, []):
@@ -856,6 +861,13 @@ func _drop(key: String) -> void:
 			_old.append(n)
 	_piles.erase(key)
 	var left: Dictionary = _me().stories.get(key, {}).get("scene", {})
+	if left.get("do", "") == "free" and str(left.get("who", "")) != "":  # (nobody holds the captive there any longer)
+		var held := _who(str(_me().stories[key].cast.get(left.who, {}).get("id", "")))
+		if held and held.get_meta("outing", {}).get("told", false):
+			_way.erase(held.id)
+			held.remove_meta("outing")
+			held.pastime.stop(held)
+			held._update_routine()
 	for good: String in left.get("stock", {}):  # (what you left whole is theirs, and so the island's, again)
 		_E().Books.store(_E()._region_named(str(_me().stories[key].v.home)), good, float(left.stock[good]))
 	left.erase("stock")
@@ -1538,7 +1550,7 @@ func leave(key: String) -> String:
 			n.following = false
 			n._update_routine()
 		if n and n.aboard and not n.id in p.crew:
-			_E().Hand._off.append(str(n.id))
+			n.set_meta("leaves", true)
 	s.log.append(tr("You let it go."))
 	p.stories_told[key] = {"title": s.title, "end": tr("You let it go"), "log": s.log.duplicate(), "day": get_node("/root/World").clock.day(), "home": s.v.home}
 	p.stories.erase(key)

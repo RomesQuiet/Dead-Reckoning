@@ -40,7 +40,6 @@ func build() -> void:
 		var b := MenuUI.button(one, tr(PARTS[i][1]), menu._page.bind(PARTS[i][0]))
 		b.name = "Part_" + PARTS[i][0]
 		b.theme_type_variation = "TabActive" if PARTS[i][0] == _part else "TabButton"
-		b.focus_mode = Control.FOCUS_NONE
 	_body = side_by_side(30)
 	match _part:
 		"loadout": _loadout()

@@ -449,7 +449,8 @@ namespace Sim
         public void BoatGained(int island, bool fisher) { if (island < 0 || island >= Havens.Count) return; var h = Havens[island]; if (fisher) h.Fishers++; else h.Traders++; if (Real) Regions[island].Ships = h.Traders; }
 
         /// <summary>One of a unit's ships is gone, and her share of the shot with her.</summary>
-        public void UnitShipLost(int unit) { var u = UnitById(unit); if (u == null) return; if (u.Hulls > 0) { double part = Math.Max(u.Shot, 0.0) / u.Hulls; u.Shot -= part; Drown(-1, "iron", part); } u.Hulls = Math.Max(u.Hulls - 1, 0); }
+        /// <summary>shotToo: her share of the shot goes down with her (false = it stays in her, she was taken).</summary>
+        public void UnitShipLost(int unit, bool shotToo = true) { var u = UnitById(unit); if (u == null) return; if (shotToo && u.Hulls > 0) { double part = Math.Max(u.Shot, 0.0) / u.Hulls; u.Shot -= part; Drown(-1, "iron", part); } u.Hulls = Math.Max(u.Hulls - 1, 0); }
 
         /// <summary>A ship for an officer of theirs (you): one of the Marines' own of that class, out of a unit's hands (the yard builds that unit
         /// another), else she is laid down. island: who gets `cost` for building her (-1 = nobody: she was there). How: "hull", "laid", "" = not now.</summary>

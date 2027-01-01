@@ -420,10 +420,25 @@ func talk_candidates() -> Array:
 	for npc: Node3D in get_tree().get_nodes_in_group("npc"):
 		if global_position.distance_squared_to(npc.global_position) > reach * reach:
 			continue  # (out of reach either way: skip the costlier checks; hundreds of people are loaded)
-		if npc.can_talk() and npc.is_visible_in_tree():
+		if npc.can_talk() and npc.is_visible_in_tree() and (npc.last_spoke_msec >= 0 and now - npc.last_spoke_msec < 8000 or _no_wall_to(npc)):
 			entries.append({"npc": npc, "distance": global_position.distance_to(npc.global_position),
 				"spoke_ago": (now - npc.last_spoke_msec) / 1000.0 if npc.last_spoke_msec >= 0 else INF})
 	return Social.talk_candidates(entries)
+
+
+var _walls := {}  ## person -> [ms until it is asked again, nothing solid between]
+
+## Nothing solid between your face and theirs (the HUD asks every frame: a ray three times a second).
+func _no_wall_to(npc: Node3D) -> bool:
+	var now := Time.get_ticks_msec()
+	var had: Array = _walls.get(npc, [0, true])
+	if now < int(had[0]):
+		return had[1]
+	if _walls.size() > 60:
+		_walls.clear()
+	var open: bool = preload("res://src/view/reach.gd").clear(self, global_position + Vector3.UP * 1.45, npc.global_position + Vector3.UP * 1.45, [_boat]) or preload("res://src/view/reach.gd").hand(self, global_position, npc.global_position, [_boat])
+	_walls[npc] = [now + 300, open]
+	return open
 
 
 ## The first person the talk button would offer, or null.
@@ -2019,11 +2034,22 @@ var hunted_at := -INF  ## Q5 game minute bounty hunters last came
 var forts: Dictionary = {}  ## Q6 Marine posts you robbed: {key: {fort_chest, stores}}
 
 
+## Your bag as a save holds it: with what somebody is just carrying off for you (after a load you have it again, and can send it again).
+func _bag_saved() -> Dictionary:
+	var out := bag.duplicate()
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if n.has_meta("carries_for") and asks.has(str(n.get_meta("carries_for"))):
+			var id: String = load("res://src/view/hand_over.gd").ITEM.get(asks[str(n.get_meta("carries_for"))].kind, "")
+			if id != "":
+				out[id] = int(out.get(id, 0)) + 1
+	return out
+
+
 func save_state() -> Dictionary:
 	return {"save_ships": 2, "appearance": Looks.to_save(appearance), "position": Save.vec_to(global_position), "yaw": _yaw, "health": health.current, "on_boat": _boat != null, "coins": coins,
 		"reputation": reputation.duplicate(), "member_of": member_of.duplicate(),
 		"sailed": sailed, "navigator_skill": navigator_skill, "crew": crew.duplicate(), "crew_book": crew_book.duplicate(true),
-		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": bag.duplicate(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(true), "stash_until": stash_until.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "tracked": tracked, "seeks": seeks.duplicate(true), "told_marks": told_marks.duplicate(), "job": Errands.job_state(), "rent_until": rent_until,
+		"weapon": weapon, "bar": bar_order.duplicate(), "dropped": dropped.duplicate(true), "drops_made": drops_made, "bag": _bag_saved(), "receipts": receipts.duplicate(true), "stash": stash.duplicate(true), "stash_until": stash_until.duplicate(), "bounty": bounty.duplicate(), "home": home, "asks": asks.duplicate(true), "tracked": tracked, "seeks": seeks.duplicate(true), "told_marks": told_marks.duplicate(), "job": Errands.job_state(), "rent_until": rent_until,
 		"word": word.duplicate(true), "pirate_fame": pirate_fame, "xp": xp, "points": points, "stats": stats.duplicate(),
 		"trained": trained, "marine_post": marine_post, "pirate_crew": pirate_crew, "pirate_crew_name": pirate_crew_name, "crew_standing": crew_standing,
 		"corsair": corsair, "marine_order": marine_order, "pay_since": pay_since, "bribes": bribes, "bribed": bribed.duplicate(), "heard": heard.duplicate(), "dug": dug.duplicate(), "maps": maps.duplicate(true), "prices_seen": prices_seen.duplicate(true), "chains": chains.duplicate(true), "chains_done": chains_done.duplicate(), "stories": stories.duplicate(true), "stories_told": stories_told.duplicate(true), "story_people": story_people.duplicate(), "story_halves": story_halves, "story_echoes": story_echoes.duplicate(true), "story_moves": story_moves.duplicate(true), "truces": truces.duplicate(), "hunt": hunt.duplicate(), "hunted_at": hunted_at if hunted_at > -INF else -1.0, "forts": forts.duplicate(true), "places": places.duplicate(), "stealth": stealth.save_state(), "found_places": found_places.duplicate(true), "ways_known": ways_known.duplicate(),

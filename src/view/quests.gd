@@ -28,6 +28,11 @@ func check_now() -> void:
 	var memories := {}
 	for npc in get_tree().get_nodes_in_group("npc"):
 		memories[npc.name] = npc.memory
+		if npc.dead:
+			for q: Dictionary in quests:
+				if q.get("giver", "") == npc.name and state.get(q.id) == "active":
+					state[q.id] = "dropped"
+					SaveGame.say(tr("%s is dead. Nobody is left to do this for: %s.") % [npc.real_name, tr(q.title)])
 	for change: Dictionary in QuestRules.update(quests, state, memories):
 		var q := by_id(change.id)
 		SaveGame.say(tr("New quest: %s" if change.now == "active" else "Quest complete: %s") % tr(q.title))

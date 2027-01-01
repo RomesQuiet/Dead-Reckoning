@@ -240,7 +240,7 @@ func _places(view: MapView, r: Rect2) -> void:
 			continue
 		taken.append(Vector3(at.x, at.y, big))
 		var hot: bool = map._pointer.distance_to(at) < big + 4.0 or str(e.id) == chosen
-		icon(self, e.kind, at, big * (1.18 if hot else 1.0), (1.0 if str(e.id) != "" else 0.45) * maxf(w, 0.6), hot)
+		icon(self, e.kind, at, big * (1.18 if hot else 1.0), (1.0 if map.can_go(e) else 0.45) * maxf(w, 0.6), hot)
 		_spot(at, big + 5.0, e.name, e.sub, map.island_no(e), e)
 		if view.mpp < float(k[0]) * 0.45 or e.kind in ["ship", "home", "hq"]:
 			_ask(e.name, at + Vector2(big + 5.0, 5), 12, Color(INK, w), k[3])
@@ -575,7 +575,7 @@ func _tooltip(r: Rect2) -> void:
 	var isle: int = spot.get("island", -1) if not spot.is_empty() else map._hover
 	if isle >= 0 and isle < map.places.size() and (spot.is_empty() or spot.get("known", {}).get("kind", "") == "island"):
 		facts = describe(isle)
-	if str(spot.get("known", {}).get("id", "")) != "":
+	if map.can_go(spot.get("known", {})):
 		facts.append(tr("Hold the right button to travel here"))
 	var w := maxf(_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x, _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
 	for f in facts:

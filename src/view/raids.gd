@@ -223,7 +223,13 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		gen.terrain.stand_on(spot)  # (normally there already: land() waits for it)
 	var y: float = gen.terrain.terrain.height(spot.x, spot.y) if gen.terrain else 0.0
 	var bodies: Array = []
-	for k in PARTY:
+	for b: String in gen.lost_hands.keys():  # (landings of other days are over)
+		if b.begins_with("shore_") and not b.ends_with("_%d" % get_node("/root/World").clock.day()):
+			gen.lost_hands.erase(b)
+	var gone: Array = gen.lost_hands.get("shore_" + key, [])
+	for k in mini(PARTY, maxi(int(gen.order.CrewMembers(int(e.id))), 1)):
+		if k in gone:
+			continue  # (dead: nobody comes back)
 		var node := "Shore_%s_%d" % [key, k]
 		if gen.has_node(node):
 			continue
@@ -244,6 +250,7 @@ func spawn(key: String, e: Dictionary, task: String, spot: Vector2) -> Dictionar
 		if npc.task == "":
 			npc.doing = "stroll"  # (nothing presses: pastime.gd)
 		npc.set_meta("pirate_of", int(e.id))
+		npc.set_meta("hand_of", ["shore_" + key, k])
 		gen.Arms.issue(gen, npc, "c%d" % int(e.id), "pirate", int(e.get("members", gen.order.CrewMembers(int(e.id)))))
 		npc.set_meta("wants", _wants(e, task))
 		if task in ["supply", "revel", "camp"]:
@@ -354,17 +361,38 @@ const Launch := preload("res://src/view/launch.gd")
 const Sight := preload("res://src/view/sight.gd")
 
 
+## Can a boat be rowed straight from there to the beach: no land, dock, rock or hull between? (700 m at most.)
+func _open_water(from: Vector2, beach: Vector2, ship: Node3D = null) -> bool:
+	var far := from.distance_to(beach)
+	if far > 700.0:
+		return false
+	var ground: RefCounted = _gen().terrain.terrain
+	for k in range(1, int(far / 10.0)):
+		var at := from.move_toward(beach, k * 10.0)
+		if at.distance_to(beach) > 8.0 and ground.height(at.x, at.y) > -0.5:
+			return false
+	var till := from.move_toward(beach, far - 8.0)
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(from.x, 0.15, from.y), Vector3(till.x, 0.15, till.y), 1 | 4)
+	if ship:
+		var out: Array[RID] = []
+		for b: Node in [ship] + ship.find_children("*", "CollisionObject3D", true, false):
+			if b is CollisionObject3D:
+				out.append(b.get_rid())
+		ray.exclude = out
+	return get_viewport().find_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
 ## Where a landing party sets off: the rail of their ship, or the nearest water straight out that you can't see.
 func _comes_from(beach: Vector2, out: Vector2, crew: int) -> Vector2:
 	var ship: Node3D = get_parent().get_node_or_null("OrderShip_p%d" % crew) if crew >= 0 else get_parent()._my_ship()
-	if ship and Vector2(ship.global_position.x, ship.global_position.z).distance_to(beach) < 700.0:
+	if ship and _open_water(Vector2(ship.global_position.x, ship.global_position.z), beach, ship):
 		var side: Vector3 = ship.global_basis.x * (ship.hit_radius() * 0.35 + 2.0) * (1.0 if ship.to_local(Vector3(beach.x, 0.0, beach.y)).x > 0.0 else -1.0)
 		return Vector2(ship.global_position.x + side.x, ship.global_position.z + side.z)
 	var ground: RefCounted = _gen().terrain.terrain
 	for r: float in [26.0, 45.0, 70.0, 100.0, 140.0, 190.0, 260.0, 340.0]:
 		for turn: float in [0.0, 0.35, -0.35, 0.7, -0.7]:
 			var p := beach + out.rotated(turn) * r
-			if ground.height(p.x, p.y) < -0.9 and ground.height((p.x + beach.x) * 0.5, (p.y + beach.y) * 0.5) < -0.5 and not Sight.watched(self, Vector3(p.x, 0.0, p.y), 2.0, 420.0):
+			if ground.height(p.x, p.y) < -0.9 and _open_water(p, beach) and not Sight.watched(self, Vector3(p.x, 0.0, p.y), 2.0, 420.0):
 				return p
 	return Vector2.INF
 

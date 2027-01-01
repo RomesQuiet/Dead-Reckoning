@@ -161,6 +161,15 @@ func _to_report(t: Dictionary, now: float) -> void:
 	owner._update_routine()
 
 
+## The dead tell nobody, and miss nothing.
+func died(id: String) -> void:
+	for t: Dictionary in all.duplicate():
+		t.seen.erase(id)
+		t.owners.erase(id)
+		if t.owners.is_empty():
+			all.erase(t)
+
+
 func _reported(t: Dictionary, owner: Node3D, soldier: Node3D) -> void:
 	t.state = "reported"
 	t.at = _now()

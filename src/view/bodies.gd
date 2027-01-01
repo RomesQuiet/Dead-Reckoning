@@ -228,6 +228,11 @@ func _awake_round(n: Node3D, reach: float) -> Array:
 
 
 ## Tied up: they work at it, and whoever finds them and means them no harm cuts them loose.
+## Somebody could not get to them a while ago.
+func _walled(n: Node3D) -> bool:
+	return Time.get_ticks_msec() < int(n.get_meta("no_way", 0))
+
+
 func _bound(n: Node3D) -> void:
 	if _now() >= n._bound_until:
 		if n.has_meta("jailed"):  # (their day is over: they are let out)
@@ -239,7 +244,7 @@ func _bound(n: Node3D) -> void:
 			drop(n)
 			n.queue_free()
 		return
-	if n.has_meta("jailed") or n.has_meta("on_ship") or n.global_position.distance_to(_player().global_position) > SIGHT:
+	if _walled(n) or n.has_meta("jailed") or n.has_meta("on_ship") or n.global_position.distance_to(_player().global_position) > SIGHT:
 		return
 	var best: Node3D = null
 	for o: Node3D in _awake_round(n, n.WITNESS_RANGE):
@@ -279,6 +284,8 @@ func _dead(n: Node3D) -> void:
 			bury(n, yard(n.global_position))
 		elif town.is_empty() and hours >= float(Mercy.cfg().body.wild_hours):
 			bury(n, n.global_position)
+		return
+	if _walled(n):
 		return
 	n._knowers = n._knowers.filter(func(k: Variant) -> bool: return is_instance_valid(k) and k.is_inside_tree() and not k.knocked_out)
 	var told: float = get_node("/root/World").config.rumor_range
@@ -354,6 +361,7 @@ func over_the_side(n: Node3D, ship: Node3D, hand: Node3D) -> void:
 	var at := inv * n.global_position
 	var u := clampf(at.z / maxf(float(ship.hit_radius()) * 2.0, 1.0) + 0.5, 0.2, 0.8)
 	var rail: Vector3 = ShipModel.on_deck(ship, 0.95 if at.x >= 0.0 else -0.95, u)
+	var rail_on := ship.to_local(rail)  # (she sails on meanwhile)
 	n.set_meta("weighted", true)  # (sewn into canvas, a ball at their feet)
 	if hand == _player():
 		_drop_over(n, ship, rail)
@@ -367,10 +375,25 @@ func over_the_side(n: Node3D, ship: Node3D, hand: Node3D) -> void:
 		lift(n)
 		n.set_meta("borne", true)
 		entry[3] = true
-		n.Transit.go(hand, [n.Transit.leg(rail, "walk", ship)], 0.4, func() -> void:
+		n.Transit.go(hand, [{"on": ship, "at": rail_on, "how": "walk"}], 0.4, func() -> void:
 			_over.erase(entry)
+			if is_instance_valid(hand) and is_instance_valid(ship):
+				_stands_at(hand, ship)
 			if is_instance_valid(n) and is_instance_valid(ship):
-				_drop_over(n, ship, rail if not is_instance_valid(hand) else hand.global_position)))
+				_drop_over(n, ship, ship.to_global(rail_on))))
+
+
+## Where somebody stands on a ship now, for whoever carries them along with her.
+func _stands_at(hand: Node3D, ship: Node3D) -> void:
+	if hand.has_meta("deck_at") and ship.has_method("to_deck"):
+		hand.set_meta("deck_at", ship.to_deck(hand.global_position))
+	for r: Array in ship.souls if "souls" in ship else []:
+		if is_same(r[0], hand):
+			r[1] = ship.to_deck(hand.global_position)
+	var life: Node = _gen().get_node_or_null("ShipLife") if _gen() else null
+	for c: Dictionary in life.crews.get(ship, []) if life else []:
+		if is_same(c.npc, hand):
+			c.on = ship.to_local(hand.global_position)
 
 
 const ShipModel := preload("res://src/view/ship_model.gd")

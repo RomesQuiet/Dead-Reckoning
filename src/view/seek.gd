@@ -81,6 +81,9 @@ func hear(id: String, at: Vector2, r: float, how: String, by: String) -> bool:
 	elif k.how != "seen" or float(k.r) > r or log.get_node("/root/World").clock.minutes - float(k.at) > 40.0:
 		if _now_seen.has(id):
 			return true  # (you have them before your eyes)
+		if r > float(k.r) and k.how == "heard" and log.get_node("/root/World").clock.minutes - float(k.at) < 40.0 and at.distance_to(Vector2(float(k.x), float(k.z))) < r + float(k.r):
+			log.get_node("/root/SaveGame").hint(_t("Looking for %s") % k.name, _t("%s knew no more than you do already.") % by)
+			return true  # (the same place, only vaguer)
 		var smaller: bool = r < float(k.r) - 3.0
 		_mark(k, at, maxf(r, 12.0), "heard")
 		k.by = by

@@ -111,7 +111,7 @@ var _joined := {}  ## island -> the day somebody there last made up their mind
 func joins(n: Node3D, me: Node3D) -> bool:
 	var gen: Node = get_parent()
 	var day: int = get_node("/root/World").clock.day()
-	if gen.get("order") == null or int(n.get_meta("row", -1)) < 0 or n.faction != "" or n.role in ["soldier", "pirate", "trader", "mentor", "navigator"] or int(_joined.get(n.island, -1)) == day or gen.pinned(n.id) or n.id in me.crew or not n.family.is_empty() and Traits.of(n.traits, "loyalty") > 0.5:
+	if gen.get("order") == null or int(n.get_meta("row", -1)) < 0 or n.faction != "" or n.role in ["soldier", "pirate", "trader", "mentor", "navigator"] or int(_joined.get(n.island, -1)) == day or gen.pinned(n.id) or n.met() or n.id in me.crew or not n.family.is_empty() and Traits.of(n.traits, "loyalty") > 0.5:
 		return false
 	var c: Dictionary = Bag.cfg().join
 	var at: Node3D = null

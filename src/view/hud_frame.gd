@@ -213,17 +213,29 @@ func key(action: String) -> String:
 	return known[action]
 
 
+const PAD := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_BACK: "Back", JOY_BUTTON_START: "Start",
+	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3", JOY_BUTTON_DPAD_UP: "D-pad up", JOY_BUTTON_DPAD_DOWN: "D-pad down", JOY_BUTTON_DPAD_LEFT: "D-pad left", JOY_BUTTON_DPAD_RIGHT: "D-pad right"}
+
+
+func _key_name(e: InputEventKey, say_key: bool) -> String:
+	var k := OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode).replace("Escape", "Esc").replace("Quoteleft", "`")
+	return tr("key %s") % k if say_key else k
+
+
 func _key_word(action: String) -> String:
 	if not Input.get_connected_joypads().is_empty():
 		for e in InputMap.action_get_events(action):
 			if e is InputEventJoypadButton:
-				return ["A", "B", "X", "Y"][clampi(e.button_index, 0, 3)] if e.button_index < 4 else ("LB" if e.button_index == JOY_BUTTON_LEFT_SHOULDER else ("RB" if e.button_index == JOY_BUTTON_RIGHT_SHOULDER else "•"))
+				return PAD.get(e.button_index, "•")
 		for e in InputMap.action_get_events(action):
 			if e is InputEventJoypadMotion:
 				return "LT" if e.axis == JOY_AXIS_TRIGGER_LEFT else "RT"
+		for e in InputMap.action_get_events(action):
+			if e is InputEventKey:  # (not on the pad: say that it is a key)
+				return _key_name(e, true)
 	for e in InputMap.action_get_events(action):
 		if e is InputEventKey:
-			return OS.get_keycode_string(e.physical_keycode if e.physical_keycode != 0 else e.keycode).replace("Escape", "Esc").replace("Quoteleft", "`")
+			return _key_name(e, false)
 	for e in InputMap.action_get_events(action):
 		if e is InputEventMouseButton:
 			return {MOUSE_BUTTON_LEFT: "LMB", MOUSE_BUTTON_RIGHT: "RMB", MOUSE_BUTTON_MIDDLE: "MMB"}.get(e.button_index, "?")

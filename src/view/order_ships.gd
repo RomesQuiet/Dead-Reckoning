@@ -86,10 +86,10 @@ const NEW_SHIP_DAYS := 1.0  ## (a fleet that lost one ship is seen again next da
 var _lost := {}  ## key -> game minute they have a ship again
 
 
-## This crew or unit has lost its ship (taken, sunk).
-func lose(key: String) -> void:
+## This crew or unit has lost its ship (taken, sunk). taken = her shot is still in her.
+func lose(key: String, taken := false) -> void:
 	if key.begins_with("m") and _gen() and _gen().get("order"):
-		_gen().order.UnitShipLost(int(key.substr(1)))  # (a yard has to build them another: ADR-009)
+		_gen().order.UnitShipLost(int(key.substr(1)), not taken)  # (a yard has to build them another: ADR-009)
 	_lost[key] = float(get_node("/root/World").clock.minutes) + NEW_SHIP_DAYS * 1440.0
 
 
@@ -210,12 +210,32 @@ func _my_unit(now: float) -> Array:
 	var island: int = gen.island_index(gen.island_near(p.global_position))
 	if p._boat:
 		var b: Node3D = p._boat
-		var at: Vector3 = b.global_position + b.global_basis.x * 35.0 + b.global_basis.z * 30.0
+		var at := _beside(b)
+		if at == Vector3.INF:  # (no water for her about you: she waits at the dock)
+			if island < 0:
+				return []
+			var there := anchor(island, "dock", int(e.id))
+			return [0.0, e, {"kind": "moor", "pos": there, "dir": _out(island)}, there]
 		return [0.0, e, {"kind": "moor", "pos": Vector2(at.x, at.z), "dir": Vector2(-b.global_basis.z.x, -b.global_basis.z.z)}, Vector2(at.x, at.z)]
 	if island < 0:
 		return []
 	var berth := anchor(island, "dock", int(e.id))
 	return [0.0, e, {"kind": "moor", "pos": berth, "dir": _out(island)}, berth]
+
+
+const BESIDE := [Vector2(35, 30), Vector2(-35, 30), Vector2(45, 0), Vector2(-45, 0), Vector2(0, 60), Vector2(0, -70)]
+var _berth_by := 0  ## which of them she keeps, as long as there is water
+
+## Open water off your boat for a ship of theirs (INF = none).
+func _beside(b: Node3D) -> Vector3:
+	var gen := _gen()
+	for k in BESIDE.size():
+		var o: Vector2 = BESIDE[(_berth_by + k) % BESIDE.size()]
+		var at: Vector3 = b.global_position + b.global_basis.x * o.x + b.global_basis.z * o.y
+		if gen.router == null or gen.terrain == null or gen.router.is_sea(Vector2(at.x, at.z)) and gen.terrain.terrain.height(at.x, at.z) < -3.0:
+			_berth_by = (_berth_by + k) % BESIDE.size()
+			return at
+	return Vector3.INF
 
 
 static func _key(e: Dictionary) -> String:
@@ -361,7 +381,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 			want["squad_%d" % e.id] = [spot, float(t.height), team_size(e) + (0 if e.player else 1), e]
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if p and p.marine_order == "escort" and gen.order.PlayerUnit >= 0 and p._boat == null and not p.swimming and (_squads.has("mine") or _mine_may_land(p)):  # your soldiers come ashore with you
-		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, int(view.squad_size), {}]
+		want["mine"] = [here + Vector2(0, 2.0), p.global_position.y, mini(int(view.squad_size), int(gen.order.UnitInfo(gen.order.PlayerUnit).get("crew", 0))), {}]
 	for isl: Dictionary in gen.world.islands:
 		for s: Dictionary in isl.get("sites", []):
 			var spot := Vector2(s.pos[0], s.pos[1]) + Vector2(s.dir[0], s.dir[1]) * float(s.radius) * 0.8
@@ -402,13 +422,19 @@ func _squads_near(at: Vector3, now: float) -> void:
 		if key != "mine" and Transit.shown() and not Sight.just_arrived(at) and not gen._out_of_sight(w[0], get_viewport().get_camera_3d()):
 			continue  # (you would see them come out of nothing: once you look elsewhere)
 		var bodies: Array = []
+		var book := "sq_" + key  # (who of them is dead: nobody comes back, another man takes the place)
+		var gone: Array = gen.lost_hands.get(book, [])
+		var no := -1
 		for k in int(w[2]):
-			if gen.has_node("Marine_%s_%d" % [key, k]):
+			no += 1
+			while no in gone and (k > 0 or w[3].is_empty() or w[3].player):
+				no += 1
+			if gen.has_node("Marine_%s_%d" % [key, no]):
 				continue  # still lying where you left them
 			var npc := CHARACTER.instantiate()
-			npc.name = "Marine_%s_%d" % [key, k]
+			npc.name = "Marine_%s_%d" % [key, no]
 			npc.defer_model = true  # (their bodies one after the other: character.gd)
-			npc.stats = soldier(key, k, w[0], float(w[1]), false)
+			npc.stats = soldier(key, no, w[0], float(w[1]), false)
 			var unit: Dictionary = w[3]
 			var officer: bool = k == 0 and not unit.is_empty() and not unit.player
 			var stand: Vector2 = w[0] + Vector2((k - 1.5) * 1.2, 2.0)
@@ -430,6 +456,10 @@ func _squads_near(at: Vector3, now: float) -> void:
 			npc.following = key == "mine"
 			if not officer and not unit.is_empty():
 				npc.set_meta("soldier_of", int(unit.id))
+			elif key == "mine":
+				npc.set_meta("soldier_of", int(gen.order.PlayerUnit))
+			if not officer:
+				npc.set_meta("hand_of", [book, no])
 			if officer:  # as strong as when you meet them on their own deck (order_ship.arm_fighter)
 				npc.set_meta("unit", int(unit.id))
 				npc.power = Order.leader_power(int(unit.crew), float(unit.power))

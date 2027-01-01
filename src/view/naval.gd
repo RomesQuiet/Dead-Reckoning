@@ -1029,7 +1029,7 @@ func abandon(ship: Node3D) -> Node3D:
 				n._rig.loop("idle_foldarms")
 			boat.souls.append([n, inv * n.global_position])
 	if ship.is_in_group("order_ship") and ship.get_parent().has_method("lose"):
-		ship.get_parent().lose(ship.key)  # (a beaten Marine unit has no ship until it gets another one: a new one stood in her place at once)
+		ship.get_parent().lose(ship.key, true)  # (a beaten Marine unit has no ship until it gets another one: a new one stood in her place at once)
 	ship.remove_from_group("hull")
 	ship.remove_from_group("boardable")
 	ship.queue_free()

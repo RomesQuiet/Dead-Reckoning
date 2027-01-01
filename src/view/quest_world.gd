@@ -115,6 +115,11 @@ static func _passage_tick(errands: Node, p: Node3D) -> void:
 		if who.aboard:
 			a.aboard = true
 			continue
+		if a.get("aboard", false) and who.global_position.distance_to(p.global_position) > 130.0:  # (put ashore somewhere and left there: they go home by the next ship)
+			a.erase("aboard")
+			a.erase("fetched")
+			preload("res://src/view/voyages.gd").leave_you(errands._gen(), who)
+			continue
 		if not who.following and a.get("fetched", false) and not a.get("aboard", false) or who.global_position.distance_to(p.global_position) > 130.0 and not a.get("aboard", false):
 			a.erase("fetched")  # (you went on without them: they wait at home)
 			who.following = false

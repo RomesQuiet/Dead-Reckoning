@@ -317,6 +317,10 @@ func whereabouts(id: String, minutes := -1.0, bodies := {}) -> Dictionary:
 		elif n.has_meta("on_ship") and not n.aboard:
 			out.at_sea = true
 		elif not n.is_physics_processing() and not n.knocked_out and not n.aboard and not n._routine.is_empty() or minutes >= 0.0 and not n.knocked_out and not n.aboard and not n.following and not n._routine.is_empty():
+			var sent: Dictionary = n.get_meta("outing", {})
+			if sent.get("told", false) and float(sent.get("until", 0.0)) > when:  # (sent somewhere, or held there: not where their day would have them)
+				out.pos = Vector3(float(sent.x), n._home.y, float(sent.z))
+				return out
 			var day := Routine.where(n._routine, n.errands, fposmod(when, 1440.0) / 60.0)
 			if not day.is_empty():
 				out.pos = Vector3(day.at.x, n._home.y, day.at.y)
