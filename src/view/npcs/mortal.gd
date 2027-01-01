@@ -448,6 +448,9 @@ static func die(n: Node3D, by: String) -> void:
 static func _off_the_rolls(n: Node3D) -> void:
 	var me := _me(n)
 	if n.aboard or n.has_meta("on_deck"):
+		if n.has_meta("aloft") and is_instance_valid(n.get_meta("aloft")[0]):
+			n.global_position = (n.get_meta("aloft")[0] as Node3D).global_transform * (n.get_meta("aloft")[1] as Vector3)  # (they come down where the mast stands)
+			n.remove_meta("aloft")
 		var boat: Node3D = me._boat if me and me.get("_boat") else (n.get_tree().get_first_node_in_group("boat") as Node3D)
 		n.aboard = false
 		n.visible = true

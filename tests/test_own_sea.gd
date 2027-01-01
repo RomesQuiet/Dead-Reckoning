@@ -89,6 +89,14 @@ func run() -> void:
 	await wait(3)
 	check(c.npc.global_position.y > ships[0].global_position.y + 7.0, "the lookout is up the mast (%.1f m above the sea)" % (c.npc.global_position.y - ships[0].global_position.y))
 
+	check(c.npc.has_meta("aloft"), "...and whoever calls him has him down it first")
+	c.npc.kill("cannon")
+	for k in 200:
+		await wait(1)
+		if not c.npc.has_meta("aloft"):
+			break
+	check(c.npc.global_position.y < ships[0].global_position.y + 7.0, "shot off it, he falls to the deck (%.1f m above the sea)" % (c.npc.global_position.y - ships[0].global_position.y))
+
 	# --- over the rail: Marines and pirates
 	var heads: int = gen.order.CrewMembers(int(pirate.id))
 	var coins: float = gen.all_coins()

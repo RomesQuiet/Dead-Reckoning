@@ -184,6 +184,12 @@ func _carry() -> void:
 			if npc.dead:  # they lie where they fell
 				if not c.has("at"):
 					c.at = ship.global_transform.affine_inverse() * npc.global_position
+				if npc.has_meta("aloft"):  # (off the mast: he falls, as everything does)
+					c.drop = float(c.get("drop", 0.0)) + 9.8 * get_physics_process_delta_time()
+					var foot: Vector3 = npc.get_meta("aloft")[1]
+					c.at = Vector3(foot.x, maxf((c.at as Vector3).y - float(c.drop) * get_physics_process_delta_time(), foot.y), foot.z)
+					if c.at.y <= foot.y:
+						npc.remove_meta("aloft")
 				npc.global_position = ship.global_transform * (c.at as Vector3)
 				continue
 			var does: String = post[2]
@@ -278,9 +284,11 @@ func aloft(ship: Node3D, c: Dictionary, npc: Node3D, down: bool) -> bool:
 	high = move_toward(high, 0.0 if down else top, 1.5 * get_physics_process_delta_time())
 	c.high = high
 	if high <= 0.0:
+		npc.remove_meta("aloft")
 		c.on = ship.global_transform.affine_inverse() * (m.global_transform * ((mast[0] as Vector3) + Vector3(0, 0.05, 0.5)))  # (off the mast, and back to the deck on foot)
 		return false
 	npc.global_position = m.global_transform * ((mast[0] as Vector3) + Vector3(0.0, high, 0.4))
+	npc.set_meta("aloft", [ship, ship.global_transform.affine_inverse() * (m.global_transform * ((mast[0] as Vector3) + Vector3(0, 0.05, 0.5)))])  # (whoever sends them anywhere: down the mast first, transit.gd)
 	var face := ship.global_basis.z * (1.0 if high < top else -1.0)
 	npc.global_rotation.y = atan2(-face.x, -face.z) + (sin(_age * 0.21) * 1.1 if high >= top else PI)
 	var rig: Variant = npc.get("_rig")
@@ -385,7 +393,7 @@ func back_aboard(ship: Node3D, people: Array, yielded := false) -> void:
 		if not n.knocked_out:
 			n.given_up = yielded
 			n._model.position.y = 0.0
-		var c := {"npc": n, "post": post}
+		var c := {"npc": n, "post": post, "high": 0.0}
 		if n.knocked_out:
 			c.at = ship.global_transform.affine_inverse() * n.global_position
 		elif Transit.shown():  # back to their post on their own legs: over the rails if they were on another deck

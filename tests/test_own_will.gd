@@ -265,6 +265,47 @@ func run() -> void:
 	a._set_action("idle")
 	check(await _until(func() -> bool: return not a.winded, 300), "...a rest, and their breath is back (%.0f)" % a.breath)
 
+	# --- their own choice: to throw, to creep up on you
+	revive(a)
+	a.traits.bravery = 1.0
+	a.foe = null
+	_still(a, ground.call(4, 0))
+	_still(b, ground.call(13, 0))
+	a.set_physics_process(false)
+	b.set_physics_process(false)
+	a.weapon = "knife"
+	a.bag = {"throwing_knife": 3}
+	a.fighter._for = ""
+	a._cooldown_left = 0.0
+	await wait(2)
+	var throws := false
+	for k in 12:
+		throws = throws or a.fighter._throws(b, 9.0, (b.global_position - a.global_position).normalized())
+	check(throws and a._attack_kind == "throw" and a._windup_left > 0.5, "nine metres off, knives in the bag: one is thrown, and you see it coming")
+	a._windup_left = 0.0
+	a._attack_kind = "punch"
+	player.xp = 0
+	var spared := true
+	a.fighter.let_go(player)
+	for k in 12:
+		spared = spared and not a.fighter._throws(player, 9.0, (player.global_position - a.global_position).normalized())
+	check(spared, "never at somebody new to this")
+	player.xp = 100000
+	a.global_position = ground.call(9, 0)
+	player.global_position = here
+	a.hunts = true
+	a._unseen = true
+	a.fighter._throw_wait = 100.0
+	a.fighter.move_wait = 100.0
+	a.fighter.act(player, 0.016)
+	check(a.crouched, "after you while you look the other way: down low")
+	a._unseen = false
+	a.fighter.act(player, 0.016)
+	check(not a.crouched, "...and up as soon as you turn round")
+	a.hunts = false
+	a.set_physics_process(true)
+	b.set_physics_process(true)
+
 	# --- hiding
 	var heap := StaticBody3D.new()
 	var hay := CollisionShape3D.new()
@@ -276,6 +317,28 @@ func run() -> void:
 	heap.global_position = ground.call(14, 6)
 	_still(a, ground.call(12, 6))
 	await wait(2)
+	var wall_ := StaticBody3D.new()  # (somebody frightened finds it by themselves: out of sight of whoever they run from)
+	var side := CollisionShape3D.new()
+	side.shape = BoxShape3D.new()
+	side.shape.size = Vector3(0.5, 5, 9)
+	wall_.add_child(side)
+	wall_.collision_layer = 1
+	gen.add_child(wall_)
+	wall_.global_position = heap.global_position + Vector3(-5.0, 1, 0)
+	_still(a, heap.global_position + Vector3(-1.9, 0.1, 0))
+	_still(b, heap.global_position + Vector3(-9.0, 0.1, 0))
+	a.traits.bravery = 0.1
+	a.faction = ""
+	a.fright = b
+	a._heal_wait = 0.0
+	a.chore = {}
+	await wait(2)
+	a.fright = b
+	check(a._hides() and a.chore.get("kind") == "hide", "frightened, out of sight for a moment: into the hay")
+	Chore.drop(a)
+	a.fright = null
+	wall_.queue_free()
+	_still(a, ground.call(12, 6))
 	revive(a)  # (the one who parried them had the better of them meanwhile)
 	b.foe = null
 	check(Chore.start(a, "hide", heap), "somewhere to hide")

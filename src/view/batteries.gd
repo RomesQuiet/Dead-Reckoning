@@ -89,7 +89,7 @@ func gunner(g: Node3D) -> Node3D:
 func targets(me: Node3D) -> Array:
 	var out: Array = []
 	for s: Node3D in get_tree().get_nodes_in_group("order_ship") + get_tree().get_nodes_in_group("pirate_ship"):
-		if s.is_queued_for_deletion() or s.disabled() or s.global_position.distance_to(me.global_position) > NEAR + LandGun.RANGE:
+		if s.is_queued_for_deletion() or s.has_method("disabled") and s.disabled() or s.global_position.distance_to(me.global_position) > NEAR + LandGun.RANGE:
 			continue
 		if s.is_in_group("pirate_ship") or s.entry.kind == "pirate" and not s.entry.get("corsair", false):
 			out.append(s)
