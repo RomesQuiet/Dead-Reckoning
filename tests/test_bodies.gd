@@ -110,6 +110,11 @@ func _town(gen: Node, bodies: Node, box: Node) -> void:
 	check(graves != mid and gen.town_at(graves).is_empty() and gen.terrain.terrain.height(graves.x, graves.z) > 0.8, "the graves of %s lie outside it, on dry ground (%.0f m from the square)" % [town.get("name", "?"), graves.distance_to(mid)])
 	var way := Vector3(graves.x - mid.x, 0, graves.z - mid.z).normalized()
 	var from := Vector3(graves.x, 0, graves.z) - way * 40.0
+	for k in 36:  # (open ground about 40 m off: not in somebody's house)
+		var at := Vector3(graves.x, 0, graves.z) - way.rotated(Vector3.UP, (k / 4) * 0.12 * (1 if k % 2 else -1)) * (34.0 + 4.0 * (k % 4))
+		if gen.terrain.terrain.height(at.x, at.z) > 0.8 and get_nodes_in_group("building").all(func(b: Node3D) -> bool: return Vector2(b.global_position.x - at.x, b.global_position.z - at.z).length() > 13.0):
+			from = at
+			break
 	var two: Array = []
 	for row: int in gen.population.Pick(isl.name, 12, 7):
 		if two.size() < 2 and not gen._bg.has(row):
