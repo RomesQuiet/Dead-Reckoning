@@ -1122,6 +1122,18 @@ func _chunk_place(job: Dictionary) -> void:
 	_chunks[key] = body
 
 
+## The piece of ground under a point is made anew (a save has other trees standing: breakage.gd).
+func redo_chunk(at: Vector2) -> void:
+	var key := Vector2i(floori(at.x / CHUNK), floori(at.y / CHUNK))
+	if not _chunks.has(key):
+		return
+	var old: Node = _chunks[key]
+	_chunks.erase(key)
+	remove_child(old)
+	old.queue_free()
+	_build_chunk(key)
+
+
 ## Any island's edge within reach of this chunk (the chunk centre alone can miss a coast).
 func _near_island(origin: Vector2) -> bool:
 	var mid := origin + Vector2(CHUNK, CHUNK) / 2.0

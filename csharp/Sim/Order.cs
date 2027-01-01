@@ -209,6 +209,7 @@ namespace Sim
         public string Post = "lieutenant";
         public Officer Officer;
         public int Crew, Superior = -1, Hulls = -1;  // Hulls: ships it has now (0 = it serves ashore)
+        public double Hurt;  // the part of its flagship that is shot away (0..1), till the yard has mended it
         public List<int> Islands = new();
         public int Hunt = -1;  // crew id hunted
         public double HuntUntil;
@@ -1379,7 +1380,7 @@ namespace Sim
             var units = Units.ToArray().Select(u => new JsonObject
                 {
                     ["id"] = u.Id, ["post"] = u.Post, ["crew"] = u.Crew, ["sup"] = u.Superior, ["hunt"] = u.Hunt, ["until"] = u.HuntUntil,
-                    ["war"] = u.War, ["to"] = u.To, ["depart"] = u.Depart, ["arrive"] = u.Arrive, ["loc"] = u.Location, ["hulls"] = u.Hulls,
+                    ["war"] = u.War, ["to"] = u.To, ["depart"] = u.Depart, ["arrive"] = u.Arrive, ["loc"] = u.Location, ["hulls"] = u.Hulls, ["hurt"] = u.Hurt,
                     ["islands"] = new JsonArray(u.Islands.Select(i => (JsonNode)i).ToArray()), ["officer"] = OfficerJson(u.Officer),
                 });
             using var mem = new System.IO.MemoryStream();
@@ -1458,7 +1459,7 @@ namespace Sim
                     Id = Int(n["id"]), Post = n["post"].GetValue<string>(), Crew = Int(n["crew"]), Superior = Int(n["sup"]), Hunt = Int(n["hunt"]),
                     HuntUntil = n["until"].GetValue<double>(), War = n["war"].GetValue<bool>(), To = Int(n["to"]), Depart = n["depart"].GetValue<double>(),
                     Arrive = n["arrive"].GetValue<double>(), Location = Int(n["loc"]), Islands = n["islands"].AsArray().Select(Int).ToList(),
-                    Officer = OfficerFrom(n["officer"]), Hulls = n["hulls"] == null ? Math.Max(C.Posts[n["post"].GetValue<string>()].Ships, 1) : Int(n["hulls"]),
+                    Officer = OfficerFrom(n["officer"]), Hulls = n["hulls"] == null ? Math.Max(C.Posts[n["post"].GetValue<string>()].Ships, 1) : Int(n["hulls"]), Hurt = n["hurt"] == null ? 0.0 : n["hurt"].GetValue<double>(),
                 }).ToList();
                 bool ok = crews.All(c => C.Tiers.ContainsKey(c.Tier) && C.Natures.ContainsKey(c.Nature) && (c.Ship == "" || C.Ships.ContainsKey(c.Ship))
                         && c.Home >= 0 && c.Home < Islands.Count && c.Location >= 0 && c.Location < Islands.Count && c.To < Islands.Count && c.Captain != null)

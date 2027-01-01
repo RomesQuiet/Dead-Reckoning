@@ -1226,6 +1226,7 @@ func shipyard(yard_name: String) -> void:
 				[[tr("Days to build"), str(int(c.build_days))], [tr("Timber needed"), str(int(gen.order.Need(id, "timber")))]]))
 	choices.push_front({"text": tr("Paint her, name her, fit her out."), "call": ship_screen})
 	choices.append_array(_other_ships(node))
+	choices = (_mend_row(node) if node else []) + choices
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, node)
 
@@ -1242,6 +1243,55 @@ func ready_price(id: String) -> int:
 	return int(float(preload("res://src/sim/order.gd").ship(id).price) * READY_PRICE)
 
 
+## What it takes to put your boat right here: {boat, points, timber, masts, price, short (true = the island has too little timber)}, {} = nothing to do.
+func mending(at: Node3D) -> Dictionary:
+	var p := _player()
+	var b := _boat_of(p)
+	if b == null or b.sinking >= 0.0 or b.global_position.distance_to(at.global_position) > 160.0:
+		return {}
+	var lost: int = b.get_meta("wounds", {}).get("lost", []).size()
+	var points: float = float(b.stats.hull) - b.hull
+	if points < 1.0 and lost == 0 and not b.get_meta("wounds", {}).get("torn", false):
+		return {}
+	var timber := int(ceil(points * b.timber_a_point() + lost * maxf(b.timber_a_point() * float(b.stats.hull) * 0.2, 2.0)))
+	var gen := _gen()
+	var r: Dictionary = _region_named(gen.island_near(at.global_position))
+	var wood: float = preload("res://src/sim/market.gd").price(r, "timber") * 1.12
+	return {"boat": b, "points": points, "timber": timber, "masts": lost, "price": int(ceil(timber * wood * 1.4)), "short": Books.stock(r, "timber") < timber, "region": r}
+
+
+func _mend_row(at: Node3D) -> Array:
+	var m := mending(at)
+	if m.is_empty():
+		return []
+	var rows: Array = [[tr("Hull"), "%d%%  →  100%%" % int(100.0 * m.boat.hull / m.boat.stats.hull)], [tr("Timber"), str(m.timber)]]
+	if m.masts > 0:
+		rows.append([tr("New masts"), str(m.masts)])
+	var about := tr("There is not enough timber left on this island.") if m.short else tr("Or bring timber yourself: in her hold, tied up at a dock, your own hands mend her.")
+	return [{"text": tr("Mend my ship."), "confirm": tr("Mend her"), "item": Deal.box(self, tr("Mend my ship"), -int(m.price), rows, about), "call": _mend_her.bind(at)}]
+
+
+func _mend_her(at: Node3D) -> void:
+	var m := mending(at)
+	var p := _player()
+	_box().close()
+	if m.is_empty():
+		return
+	if m.short:
+		SaveGame.say(tr("There is not enough timber left on this island."))
+		return
+	if p.coins < m.price:
+		SaveGame.say(tr("You can't pay for that."))
+		return
+	p.coins -= m.price
+	Books.give(m.region, float(m.price))
+	Books.draw(m.region, "timber", float(m.timber))
+	m.boat.hull = float(m.boat.stats.hull)
+	m.boat.ShipWounds.refit(m.boat)
+	preload("res://src/view/sfx.gd").play(at, "hammer_wood", 2.0)
+	SaveGame.say(tr("Her planks are sound again."))
+
+
 func boatshop(sign: Node3D) -> void:
 	var p := _player()
 	var Order := preload("res://src/sim/order.gd")
@@ -1251,7 +1301,7 @@ func boatshop(sign: Node3D) -> void:
 	for id: String in ready_boats(str(sign.get_meta("dock"))):
 		if id != p.ship_class and float(h.get("fishers" if id in SMALL_BOATS else "traders", 0.0)) >= 2.0:  # (one of the island's own: ADR-020)
 			choices.append(_ship_row(id, ready_price(id), tr("Buy her now"), buy_ready.bind(sign, id)))
-	choices = _other_ships(sign) + choices
+	choices = _mend_row(sign) + _other_ships(sign) + choices
 	choices.append({"text": "Close", "call": _box().close})
 	_box().menu(text, choices, sign)
 
@@ -2005,6 +2055,8 @@ func _downed_near(p: Node3D) -> Node3D:
 
 
 func interact(p: Node3D) -> bool:
+	if p._boat == null and _doors() and _doors().locked_before(p):  # (crouched at a locked door: the lock comes before the lamp beside it)
+		return _doors().use(p)
 	if p._boat == null and p.stealth.use():  # a purse, a counter, somebody over your shoulder
 		return true
 	var down: Node3D = _downed_near(p)
@@ -2012,6 +2064,8 @@ func interact(p: Node3D) -> bool:
 		Downed.menu(p, down)
 		return true
 	var best := _nearest_interactable(p)
+	if best == null and p._boat == null and (_pieces() and _pieces().pick(p) or _doors() and _doors().use(p)):
+		return true
 	if best == null:
 		var place := _place_at(p)
 		if place.is_empty():
@@ -2064,6 +2118,20 @@ func _place_at(p: Node3D) -> Dictionary:
 	return view.near(p.global_position)
 
 
+const Reach := preload("res://src/view/reach.gd")
+
+
+## The doors near you (src/view/door_swing.gd), or null.
+func _doors() -> Node:
+	var gen := _gen()
+	return gen.get_node_or_null("Doors") if gen else null
+
+
+## What broke and lies there (src/view/breakage.gd), or null.
+func _pieces() -> Node:
+	return get_tree().get_first_node_in_group("breakage")
+
+
 func _nearest_interactable(p: Node3D) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
@@ -2074,7 +2142,7 @@ func _nearest_interactable(p: Node3D) -> Node3D:
 		var d := flat.length()
 		# (2026-12-16) what you face wins over what is a step closer: bed vs chest, a sign behind you
 		var score := d * (1.5 - 0.5 * look.dot(flat.normalized())) if d > 0.01 else 0.0
-		if d < REACH and score < best_d and absf(n.global_position.y - p.global_position.y) < 2.0:
+		if d < REACH and score < best_d and absf(n.global_position.y - p.global_position.y) < 2.0 and Reach.thing(p, p.global_position, n):
 			best = n
 			best_d = score
 	return best
@@ -2122,6 +2190,8 @@ func prompt(p: Node3D) -> String:
 			return Downed.how(lies)
 		var does: String = p.deck_prompt()
 		return "" if does == "Leave the boat" and Naval.ship_alongside(p) != null else does  # a ship alongside has its own lines in the HUD
+	if _doors() and _doors().locked_before(p):
+		return _doors().prompt(p)
 	var sly: String = p.stealth.prompt()
 	if sly != "":
 		return sly
@@ -2169,6 +2239,13 @@ func prompt(p: Node3D) -> String:
 				return "Read the notice board"
 			"shipyard":
 				return "Shipyard: buy or upgrade a ship"
+	elif _pieces():
+		var bit: RigidBody3D = _pieces().near_piece(p.global_position)
+		if bit:
+			return tr("Pick up: %s") % tr(str(items.items[_pieces().ITEM_OF[bit.good]].name))
+		var door: String = _doors().prompt(p) if _doors() else ""
+		if door != "":
+			return door
 	for b: Node3D in get_tree().get_nodes_in_group("boat"):
 		if p.global_position.distance_to(b.global_position) < 6.0:
 			return tr("Board your boat")

@@ -92,7 +92,8 @@ var shops := {}  ## {trader id: what they have on them, on their bench and in th
 var heirs := {}  ## {dead trader id: who has their store now} (src/view/heirs.gd; saved)
 var empty_posts: Array = []  ## stores whose keeper is dead: somebody takes them over in a while
 var notices := {}  ## {island name: [notices on its boards]} (src/sim/notices.gd; saved)
-var _wounds := {}  ## {house name: what the guns have done to it so far}
+const Breakage := preload("res://src/view/breakage.gd")
+var breakage: Node3D  ## breakage.gd: what broke, its pieces, felled trees, fires (what it writes down: `broken`)
 var mail: Array = []  ## war news still at sea: {arrive, island (index), text}
 var boards: Dictionary = {}  ## {island name: {stamp, posters}}: what its notice board shows
 var _order_news_day := {}  ## {island index: [day, count]}: at most a few pieces of order news per island a day
@@ -225,6 +226,9 @@ func build_seed(seed: int) -> void:
 		node.gen = self
 		add_child(node)
 	add_child(air)
+	breakage = Breakage.new()
+	breakage.gen = self
+	add_child(breakage)
 	sky = SkyView.new()
 	sky.name = "Sky"
 	add_child(sky)
@@ -346,8 +350,10 @@ func _place_props(aside: Node3D, props: Array) -> Array:
 	var houses := {}
 	for p: Dictionary in props:
 		if p.type == "house":
-			houses[str(p.get("name", ""))] = p
+			houses[str(p.get("name", ""))] = as_it_stands(p)
 	for n: Node in aside.get_children():
+		if broken.has(str(n.name)) and breakage:
+			breakage.restore(n)
 		merge_boxes(n)
 		aside.remove_child(n)
 		add_child(n)
@@ -404,6 +410,8 @@ func _furnish_one(house: Node3D) -> void:
 	(house.get_meta("room") as Callable).call()
 	house.remove_meta("room")
 	var room := house.get_node("Inside")
+	if broken.has(str(house.name)) and breakage:
+		breakage.restore(house, room)
 	merge_boxes(room)
 	_set_ranges(room, false)
 
@@ -607,6 +615,8 @@ func _make_order(seed: int) -> void:
 	world.props += Sites.make(seed, world.islands, order.Sites(), Order.cfg(), preload("res://src/sim/terrain.gd").new(world.islands))
 	wrongs = {}
 	ruins = {}
+	broken = {}
+	preload("res://src/sim/flora.gd").gone = {}
 	var with_yard: Array = []
 	var houses: Array = []
 	for i in world.islands.size():
@@ -705,7 +715,7 @@ func island_index(island_name: String) -> int:
 func order_state(later := false) -> Dictionary:
 	if later and order:
 		order.SaveSoon()
-	return {"text": order.Save() if order and not later else "", "ruins": ruins.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true), "happened": get_node("Land").save_state() if has_node("Land") else {}}
+	return {"text": order.Save() if order and not later else "", "ruins": ruins.duplicate(true), "broken": broken.duplicate(true), "wrongs": wrongs.duplicate(true), "boards": boards.duplicate(true), "mail": mail.duplicate(true), "happened": get_node("Land").save_state() if has_node("Land") else {}}
 
 
 func load_order(data: Variant) -> void:
@@ -735,6 +745,10 @@ func load_order(data: Variant) -> void:
 	for k: String in was.merged(ruins):
 		if was.has(k) != ruins.has(k):
 			_rebuild(k)
+	var before := broken
+	broken = Breakage.clean(data.get("broken"), world.islands.size())
+	if breakage:
+		breakage.changed(before)
 	for n: Node in get_tree().get_nodes_in_group("order_ship"):
 		n.queue_free()
 
@@ -925,7 +939,7 @@ func _out_of_sight(at: Vector2, cam: Camera3D) -> bool:
 	var head := Vector3(at.x, terrain.terrain.height_fast(at.x, at.y) + 1.4, at.y)
 	if not cam.is_position_in_frustum(head) or cam.global_position.distance_to(head) > CROWD_FAR:
 		return true
-	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, head, 1)).is_empty()
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, head, 1 | 128)).is_empty()
 
 
 ## How people live on `island_name` (src/sim/customs.gd), {} = nobody's island.
@@ -1481,6 +1495,7 @@ func _live_day(now: float) -> void:
 	if order:
 		var me := get_tree().get_first_node_in_group("player")
 		_order_news(order.EndDay(ledger))
+		_shelled()
 		_mend()
 		for w: Dictionary in order.TakeWrongs():
 			Wrongs.note(self, world.islands[int(w.island)].name, w)
@@ -1516,55 +1531,99 @@ func _region_near(me: Node3D) -> String:
 	return ""
 
 
-## A cannonball struck a house (or a shipyard): enough of them and it comes down, with whoever was in it (ADR-009).
-func struck(body: Node, damage: float, by_player: bool) -> void:
+## Something struck a house (or a shipyard) with this much `damage` (1 = 20 kJ: src/sim/strength.gd SHOT_J): it leaves a hole where
+## it went in, enough of it brings down a front, then all of it, on whoever is in it (ADR-009, ADR-023). `at`, `way`: where and which way.
+func struck(body: Node, damage: float, by_player: bool, at := Vector3.INF, way := Vector3.ZERO, kind := "cannon", by := "") -> void:
 	var nm := str(body.name)
 	var i := island_index(island_near(body.global_position))
 	if i < 0 or order == null:
 		return
-	_wounds[nm] = float(_wounds.get(nm, 0.0)) + damage
+	var page: Dictionary = broken.get_or_add(nm, {"i": i, "t": World.clock.minutes, "parts": {}})
+	page.t = World.clock.minutes
 	if body.is_in_group("shipyard"):
-		if _wounds[nm] > 140.0 and order.WreckStocks(i) != "":
-			_wounds.erase(nm)
+		page.parts.slip = float(page.parts.get("slip", 0.0)) + damage * Breakage.Strength.SHOT_J
+		if page.parts.slip > 140.0 * Breakage.Strength.SHOT_J and order.WreckStocks(i) != "":
+			page.parts.erase("slip")
+			if breakage:
+				breakage.burst("wood", body.global_position + Vector3.UP * 2.0, Vector3(2.0, 1.5, 6.0), way, 12, 0)
 			SaveGame.say(tr("The ship on the slip is matchwood."))
 			_blamed(i, -20.0, by_player)
 		return
 	var half: Variant = body.get_meta("half", null)
 	if half == null or body.has_meta("ruin"):
 		return
-	var player := get_tree().get_first_node_in_group("player")
-	if player and player.home == nm:
-		return  # (your own house is let be)
-	if _wounds[nm] < clampf(half.x * half.y * half.z * 1.6, 60.0, 420.0):
+	var stands: float = clampf(half.x * half.y * half.z * 1.6, 60.0, 420.0)
+	var had := float(page.parts.get("house", 0.0)) / Breakage.Strength.SHOT_J
+	page.parts.house = (had + damage) * Breakage.Strength.SHOT_J
+	if had + damage < stands:
+		if at.is_finite() and kind == "cannon" and damage > 3.0 and breakage:
+			breakage.hole(body, at, way, had < stands * 0.6 and had + damage >= stands * 0.6)
 		return
-	_wounds.erase(nm)
+	broken.erase(nm)
 	ruins[nm] = i
 	var rid: String = world.islands[i].get("id", "gen_%d" % i)
 	var dead := 0
+	var under: int = breakage.collapse(body, half, way, by) if breakage else 0  # (those really in it; they are off the head count by their own deaths)
 	if not nm.begins_with("Marine") and ledger.has(rid):
-		var real := 0  # (whoever really was in it: they lie under the beams, and are counted when they are buried)
-		for n: Node3D in get_tree().get_nodes_in_group("npc"):
-			if n.dead or n.aboard or n.global_position.distance_squared_to(body.global_position) > 400.0 or Errands.house_at(n.global_position) != body:
-				continue
-			if randf() < 0.6:
-				n.kill("player" if by_player else "cannon")
-				real += 1
-			else:
-				n.take_hit(int(n.health.maximum * 0.5), body.global_position, 2.0, "player" if by_player else "cannon", true)
-				real += int(n.dead)
-		dead = order.HouseRuined(i, ledger[rid])
-		if real > 0:
-			Books.people(ledger[rid], int(ledger[rid].population) + mini(real, dead))
-			dead = maxi(dead, real)
+		dead = order.HouseRuined(i, ledger[rid], under)
 		ledger[rid].news.append({"minutes": World.clock.minutes, "kind": "battle", "text": "Cannon brought down a house on %s; %d were killed in it." % [world.islands[i].name, dead] if dead > 0 else "Cannon brought down a house on %s." % world.islands[i].name})
-	var at: Vector3 = body.global_position
-	for k in 5:
-		preload("res://src/view/cannonball.gd").puff(self, at + Vector3(randf_range(-1, 1) * half.x, 1.0 + k * 0.8, randf_range(-1, 1) * half.z), Vector3.UP * 3.5, Color(0.5, 0.44, 0.36, 0.9), 2.6)
+	var where: Vector3 = body.global_position
 	if by_player and dead > 0:
 		Wrongs.note(self, world.islands[i].name, {"kind": "ruin", "crew": -1, "name": "you", "minutes": World.clock.minutes})
 	_rebuild(nm)
-	load("res://src/view/happenings.gd").tell("ruin", at, "", by_player)
+	load("res://src/view/happenings.gd").tell("ruin", where, "", by_player)
 	_blamed(i, -25.0 - dead * 5.0, by_player)
+
+
+## You broke something of theirs: the law hears of it if somebody saw you.
+func _blamed_if_seen(at: Vector3, much: float, by: String) -> void:
+	if by != "player":
+		return
+	var isl := island_on(at)
+	if isl == "":
+		return
+	for n: Node3D in get_tree().get_nodes_in_group("npc"):
+		if n.global_position.distance_squared_to(at) < 900.0 and not n.knocked_out and not n.following and n.sees_you():
+			_blamed(island_index(isl), much, true)
+			return
+
+
+## The prop as it stands now: a house with the holes that were shot in it.
+func as_it_stands(p: Dictionary) -> Dictionary:
+	var holes: Array = broken.get(str(p.get("name", "")), {}).get("holes", [])
+	if p.type != "house" or holes.is_empty():
+		return p
+	var out := p.duplicate()
+	out.holes = holes
+	return out
+
+
+## [the prop of that name, its cell (null = always built)], [] = none.
+func prop_called(nm: String) -> Array:
+	for key: Vector2i in _prop_cells:
+		for p: Dictionary in _prop_cells[key]:
+			if p.get("name", "") == nm:
+				return [p, key]
+	for p: Dictionary in world.props:
+		if p.get("name", "") == nm:
+			return [p, null]
+	return []
+
+
+## The prop made anew (`aside`, from _make_props) goes in the place of the old one.
+func put_instead(nm: String, p: Dictionary, key: Variant, aside: Node3D) -> void:
+	if key != null and not _built_cells.has(key):
+		aside.free()  # (you are far away by now: it is made when you come back)
+		return
+	var old := get_node_or_null(nm)
+	if old:
+		if key != null:
+			_built_cells[key].erase(old)
+		remove_child(old)
+		old.queue_free()
+	var made := _place_props(aside, [p])
+	if key != null:
+		_built_cells[key].append_array(made)
 
 
 func _blamed(i: int, much: float, by_player: bool) -> void:
@@ -1598,17 +1657,45 @@ func _rebuild(nm: String) -> void:
 			return
 
 
+var _mended := {}  ## island index -> houses built again that you would have seen spring up: they stand once you look away
+
+
 ## Houses the islands have built again.
 func _mend() -> void:
+	if breakage:
+		breakage.mend_day(World.clock.minutes)
 	if ruins.is_empty():
 		return
+	var cam := get_viewport().get_camera_3d()
 	for i in world.islands.size():
-		var n: int = order.TakeMended(i)
+		var n: int = order.TakeMended(i) + int(_mended.get(i, 0))
 		for nm: String in ruins.keys():
 			if n > 0 and ruins[nm] == i and not nm.begins_with("Marine"):
+				var at := get_node_or_null(nm) as Node3D
+				if at and not _out_of_sight(Vector2(at.global_position.x, at.global_position.z), cam):
+					continue
 				n -= 1
 				ruins.erase(nm)
 				_rebuild(nm)
+		_mended[i] = n
+
+
+## Houses that raiders' guns brought down while you were away (csharp/Sim/Harbour.cs Shell): which ones, by the town's dice.
+func _shelled() -> void:
+	for i in world.islands.size():
+		var n: int = order.TakeShelled(i)
+		if n <= 0:
+			continue
+		var isl: Dictionary = world.islands[i]
+		var there: Array = world.props.filter(func(p: Dictionary) -> bool: return p.type == "house" and p.has("pos") and str(p.get("name", "")).begins_with("GenHouse") and not ruins.has(p.name) \
+			and Vector2(p.pos[0] - isl.pos[0], p.pos[1] - isl.pos[1]).length() < float(isl.radius))
+		for k in mini(n, there.size()):
+			var p: Dictionary = there[posmod(hash([World.world_seed, World.clock.day(), i, k]), there.size())]
+			var at := get_node_or_null(str(p.name)) as Node3D
+			if ruins.has(p.name) or at and not _out_of_sight(Vector2(at.global_position.x, at.global_position.z), get_viewport().get_camera_3d()):
+				continue
+			ruins[str(p.name)] = i
+			_rebuild(str(p.name))
 
 
 ## Those who left an island for a better one, those with a name and the many.

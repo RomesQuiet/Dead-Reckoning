@@ -813,6 +813,15 @@
 		{"t": "Bless this ship and all in her.", "temper": "pious"},
 		{"t": "Good clean work. She sits well.", "temper": "calm"}
 	],
+	"ev_break": [
+		"Hey! Somebody has to mend that!",
+		"What did that ever do to you?",
+		{"t": "Break one more thing. Go on.", "temper": "hot"},
+		{"t": "Please, not our things...", "temper": "timid"},
+		{"t": "Are you hurt? What is the matter?", "temper": "kind"},
+		{"t": "And who pays for it?", "temper": "greedy"},
+		{"t": "That was good wood.", "temper": "calm"}
+	],
 	"ev_ruin": [
 		"The house! The whole house came down!",
 		"There were people in there!",

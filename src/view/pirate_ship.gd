@@ -42,6 +42,17 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	preload("res://src/view/assets.gd").dress(self, "ship_pirate", hash(name))  # a real ship model if a pack gives one
+	var body := StaticBody3D.new()  # (ADR-023: she was looks only, you sailed through her and boarders had no deck)
+	body.name = "Solid"
+	body.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var block := BoxShape3D.new()
+	block.size = Vector3(4.0, 4.0, 17.0)
+	shape.shape = block
+	shape.position = Vector3(0, 0.5, 0)
+	body.add_child(shape)
+	add_child(body)
+	ShipModel.fit(shape, self)
 	_tag = HeadTag.on(self, 300.0)
 
 

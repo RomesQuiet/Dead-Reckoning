@@ -31,6 +31,8 @@ static func specs(items: Dictionary, item: String) -> Array:
 			if it.has("blast"):
 				out.append(["Blast", "%d m" % int(it.blast)])
 			return out
+		"material":
+			return [["Kind", "To build and mend with"], ["Good", str(it.good).capitalize()]]
 		"ammo":
 			return [["Kind", "For guns"], ["Shots in a bundle", str(int(it.get("pack", 1)))]]
 	return []

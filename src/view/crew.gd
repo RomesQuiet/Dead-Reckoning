@@ -223,7 +223,7 @@ func _mend(p: Node3D, minutes: float) -> void:
 	var n := posted("repairs")
 	var b: Node3D = p._boat
 	if n > 0 and b.sinking < 0.0 and b.hull < b.stats.hull * 0.7:
-		b.hull = minf(b.hull + b.stats.hull * 0.0006 * n * minutes, b.stats.hull * 0.7)  # (the rest is a shipyard's work, or a night at a dock)
+		b.mend(minf(b.stats.hull * 0.0006 * n * minutes, b.stats.hull * 0.7 - b.hull))  # (out of the timber aboard; the rest is a shipyard's work, or a night at a dock)
 
 
 ## Whoever keeps the lookout sings out what comes over the horizon: the kind of ship and where, not whose she is (information rule).

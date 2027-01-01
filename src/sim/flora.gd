@@ -8,6 +8,15 @@ const ROCK_LEAN := 0.6  ## rise per metre (about 31 degrees): a wide rock on mor
 const PLANT_LEAN := 1.1
 const TOWN_CLEAR := 1.35  ## share of a town's radius kept clear (streets, the square)
 const DOCK_CLEAR := 14.0  ## metres kept clear round the dock's land end
+## Felled trees and split rocks: key() -> anything. Never changed, only replaced (src/view/breakage.gd): ground is worked out on other threads.
+static var gone := {}
+
+
+## What a plant or a stone is called: its place, to a decimetre.
+static func key(x: float, z: float, stone := false) -> String:
+	return "%s%d_%d" % ["r" if stone else "", floori(x * 10.0), floori(z * 10.0)]
+
+
 const STONE_VARIANTS := {"boulder": 5, "slab": 4, "shard": 4, "pebble": 5}  ## must match src/view/rock_maker.gd KINDS
 
 
@@ -21,6 +30,7 @@ static func scatter(terrain: RefCounted, i: int, biome: Dictionary, origin: Vect
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(island.seed), int(origin.x), int(origin.y)])
 	var kinds: Dictionary = biome.flora
+	var felled := gone
 	var count := int(size * size / 1000.0 * float(biome.density) * FULLER)  # (the first ones stand where they always stood)
 	var out: Array = []
 	for k in count:
@@ -36,6 +46,8 @@ static func scatter(terrain: RefCounted, i: int, biome: Dictionary, origin: Vect
 		var lean := Vector2(terrain.height(p.x + 1.5, p.y) - terrain.height(p.x - 1.5, p.y), terrain.height(p.x, p.y + 1.5) - terrain.height(p.x, p.y - 1.5)).length() / 3.0
 		if lean > (ROCK_LEAN if kind == "rock" else PLANT_LEAN):
 			continue  # on a cliff face they stick out into the air
+		if not felled.is_empty() and felled.has(key(p.x, p.y)):
+			continue
 		out.append({"kind": kind, "x": p.x, "z": p.y, "y": h, "scale": scale, "yaw": yaw})
 	return out
 
@@ -75,6 +87,7 @@ static func stones(terrain: RefCounted, i: int, biome: Dictionary, origin: Vecto
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(island.seed), "stones", int(origin.x), int(origin.y)])
 	var rich := float(biome.get("stones", 1.0))
+	var split := gone
 	var dark := Color(biome.colors.rock if biome.colors.rock is Color else Color(String(biome.colors.rock))).get_luminance() < 0.2
 	var out: Array = []
 	for k in int(size * size / 1000.0 * 60.0 * rich):
@@ -113,7 +126,7 @@ static func stones(terrain: RefCounted, i: int, biome: Dictionary, origin: Vecto
 				s = {"kind": "boulder", "scale": lerpf(0.6, 2.0, jit * jit), "sink": 0.3, "tilt": 0.5}
 			elif roll < 0.2:
 				s = {"kind": "pebble", "scale": lerpf(0.08, 0.3, jit), "sink": 0.2, "tilt": 1.0}
-		if s.is_empty():
+		if s.is_empty() or not split.is_empty() and split.has(key(p.x, p.y, true)):
 			continue
 		if lean > 0.38 and s.kind != "pebble":  # (deeper on a steep place: their low side hung in the air)
 			s.sink = minf(float(s.sink) + (lean - 0.38) * 0.35 + 0.1, 0.8)

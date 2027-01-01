@@ -169,6 +169,8 @@ static func place(parent: Node3D, name: String, seed: int, at: Vector3, yaw: flo
 	body.rotation.y = yaw
 	parent.add_child(body)
 	var model := dress(body, name, seed)
+	if slot(name).has("make"):  # (which of the slot's things it is: what it is made of, src/view/force.gd)
+		body.set_meta("thing", String(slot(name).make[posmod(seed, slot(name).make.size())]))
 	if model:
 		fit_collision(body, model)
 	return body

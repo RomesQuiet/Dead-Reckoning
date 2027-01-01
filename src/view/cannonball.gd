@@ -3,6 +3,7 @@ extends Node3D
 ## your boat, merchant, pirate and navy ships) and splashes into the sea if it misses. Fired by src/view/naval.gd.
 
 const ShipModel := preload("res://src/view/ship_model.gd")
+const Reach := preload("res://src/view/reach.gd")
 const GRAVITY := 9.8
 const LIFE := 8.0
 var velocity := Vector3.ZERO
@@ -46,13 +47,14 @@ func _physics_process(delta: float) -> void:
 			var raked := rakes(h)
 			if raked:
 				damage = int(ceil(damage * RAKED))
-			h.hit(damage, by_player)
+			_through_the_crew(h)
+			_strike_ship(h)
 			preload("res://src/view/sfx.gd").play(global_position, "crash")
 			_shot_effect(h)
 			puff(get_parent(), global_position, Vector3.UP * 3.0, Color(0.45, 0.3, 0.18), 0.5)  # splinters
 			queue_free()
 			return
-	if _hits_land(before):  # (after the ships: a hull is solid too, and a hit on it is the ship's)
+	if _hits_people(before) or _hits_land(before):  # (after the ships: a hull is solid too, and a hit on it is the ship's)
 		queue_free()
 		return
 	if global_position.y < -1.0 or _age > LIFE:
@@ -76,38 +78,80 @@ func _strikes(ship: Node3D, before: Vector3) -> bool:
 	return not ship is CollisionObject3D and ship.find_children("*", "CollisionObject3D", true, false).is_empty() and ShipModel.hits(ship, global_position)
 
 
-const BLAST := 3.0  ## metres round the impact that hurt
+const BLAST := 3.0  ## metres round the impact where splinters and stones fly
 
 
-## The ground, a wall or a person in the way: dust and splinters, and everyone close is hurt.
+## Round shot and grape go into her planks (src/view/force.gd: a hole, a mast, water in her); chain shot takes her rigging.
+func _strike_ship(h: Node3D) -> void:
+	if kind == "chain" and h.has_method("hit"):
+		h.hit(damage, by_player)
+		if is_instance_valid(h):
+			load("res://src/view/ship_wounds.gd").tatter(h, true)
+		return
+	load("res://src/view/force.gd").hit(h, global_position, velocity, damage * load("res://src/sim/strength.gd").SHOT_J, "player" if by_player else "cannon", "cannon")
+
+
+## Whoever of her people is in the ball's way (yours, theirs, you): the ball itself kills, the splinters it throws wound.
+func _through_the_crew(h: Node3D) -> void:
+	var from := global_position - velocity.normalized() * 1.5
+	var to := global_position + velocity.normalized() * minf(h.hit_radius() * 0.9, 9.0)
+	var struck := 0
+	for n: Node3D in get_tree().get_nodes_in_group("npc") + get_tree().get_nodes_in_group("player"):
+		if n.get("dead") == true or not n.visible or n.global_position.distance_squared_to(global_position) > 400.0 or struck >= (4 if kind == "grape" else 2):
+			continue
+		var pts := Geometry3D.get_closest_points_between_segments(from, to, n.global_position + Vector3.UP * 0.2, n.global_position + Vector3.UP * 1.7)
+		var d := pts[0].distance_to(pts[1])
+		if d < (2.6 if kind == "grape" else 1.3):
+			struck += 1
+			_hurt(n, float(damage) * (1.6 if d < 0.5 else 0.6), pts[0])
+
+
+func _hurt(n: Node3D, harm: float, from: Vector3) -> void:
+	if n.is_in_group("player"):
+		n.take_hit(int(round(harm)), from, 7.0, null, true)
+	else:
+		n.take_hit(int(round(harm)), from, 7.0, "player" if by_player else "cannon", true)
+
+
+## Somebody in the open who stands in the way of it. (Not whoever fired it, and not in its first moments.)
+func _hits_people(before: Vector3) -> bool:
+	if _age < 0.12:
+		return false
+	for n: Node3D in get_tree().get_nodes_in_group("npc") + get_tree().get_nodes_in_group("player"):
+		if n.get("dead") == true or n.get("knocked_out") == true or not n.visible or n.global_position.distance_squared_to(global_position) > 64.0:
+			continue
+		if by_player and n.is_in_group("player") and _age < 0.6:
+			continue
+		var pts := Geometry3D.get_closest_points_between_segments(before, global_position, n.global_position + Vector3.UP * 0.2, n.global_position + Vector3.UP * 1.7)
+		if pts[0].distance_to(pts[1]) < 0.55:
+			_hurt(n, float(damage), before)
+			preload("res://src/view/sfx.gd").play(n.global_position, "punch_heavy", 2.0, 0.8)
+			puff(get_parent(), pts[0], Vector3.UP * 2.0, Color(0.4, 0.3, 0.24, 0.8), 0.4)
+			return true
+	return false
+
+
+## The ground or a wall in the way: it takes the ball's force (force.gd), what flies off it hurts everyone near who can be reached.
 func _hits_land(before: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(before, global_position, 1)
+	var q := PhysicsRayQueryParameters3D.create(before, global_position, Reach.SOLID)
 	if _own.is_empty() and is_instance_valid(shooter):  # (her own sides are solid since 1.5.2: every ball stopped in the ship that fired it)
 		for b: Node in [shooter] + shooter.find_children("*", "CollisionObject3D", true, false):
 			if b is CollisionObject3D:
 				_own.append(b.get_rid())
 	q.exclude = _own
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty() and _age < 0.2 and "Wall" in String(hit.collider.name):
-		hit = {}  # a gun on a battery fires through the gap in its own parapet
-	var at: Vector3 = hit.position if not hit.is_empty() else global_position
+	if not hit.is_empty() and _age < 0.2 and String(hit.collider.name).begins_with("Marine") and "Wall" in String(hit.collider.name):
+		return false  # a gun on a battery fires through the gap in its own parapet
 	if hit.is_empty():
-		var direct := false
-		for n: Node3D in get_tree().get_nodes_in_group("npc"):
-			if not n.knocked_out and _age > 0.15 and (n.global_position + Vector3.UP).distance_to(at) < 1.1:
-				direct = true
-				break
-		if not direct:
-			return false
-	for n: Node3D in get_tree().get_nodes_in_group("npc"):
-		if not n.knocked_out and (n.global_position + Vector3.UP).distance_to(at) < BLAST:
-			n.take_hit(damage, at, 7.0, "player" if by_player else "cannon", true)
+		return false
+	var at: Vector3 = hit.position
+	var out: Vector3 = at + (hit.normal as Vector3) * 0.15  # (just off the wall: a ray from its face would start in it)
 	preload("res://src/view/sfx.gd").play(at, "splinter", 3.0, 0.85)
 	puff(get_parent(), at, Vector3.UP * 4.0, Color(0.5, 0.42, 0.3, 0.9), 1.1)
-	if not hit.is_empty() and hit.collider is Node3D and (hit.collider.has_meta("half") or hit.collider.is_in_group("shipyard")):
-		var gen := get_tree().get_first_node_in_group("world_gen")
-		if gen and gen.has_method("struck"):
-			gen.struck(hit.collider, float(damage), by_player)  # (walls come down: ADR-009)
+	var Force: GDScript = load("res://src/view/force.gd")
+	var joules: float = damage * load("res://src/sim/strength.gd").SHOT_J
+	Force.hit(hit.collider, at, velocity, joules, "player" if by_player else "cannon", "cannon", int(hit.shape))
+	Force.blast(out, BLAST, 0.0, float(damage), "player" if by_player else "cannon", self, func(n: Node3D, harm: float) -> void: _hurt(n, harm, at))
 	return true
 
 
@@ -191,10 +235,13 @@ func rakes(h: Node3D) -> bool:
 
 ## Chain shot the first time: sails and ropes cut, she goes on at half her speed. Hit again before it is mended, she lies still.
 func _cut(h: Node3D, say: String) -> void:
-	h.set_meta("rig_cut_until", Time.get_ticks_msec() + int(RIG_CUT_SECONDS * 1000.0))
-	get_tree().create_timer(RIG_CUT_SECONDS).timeout.connect(func() -> void:
+	var alone: bool = h.is_in_group("boat") and h.get("driver") != null and h.driver.hands() == 0  # (nobody aboard to splice it but you)
+	var takes := RIG_CUT_SECONDS * (3.0 if alone else 1.0)
+	h.set_meta("rig_cut_until", Time.get_ticks_msec() + int(takes * 1000.0))
+	get_tree().create_timer(takes).timeout.connect(func() -> void:
 		if is_instance_valid(h) and h.has_meta("rig_cut_until") and int(h.get_meta("rig_cut_until")) <= Time.get_ticks_msec() + 50:
-			h.remove_meta("rig_cut_until"))
+			h.remove_meta("rig_cut_until")
+			load("res://src/view/ship_wounds.gd").tatter(h, false))
 	if by_player:
 		preload("res://src/view/float_text.gd").at(get_parent(), global_position + Vector3.UP * 3.0, say + "  " + tr("Sails cut: she is slower"), Color("#ffd34d"))
 	elif h.is_in_group("boat") and h.get("driver") != null:

@@ -16,7 +16,7 @@ namespace Sim
         public double[] Mix = { 0.5, 0.25, 0.25 };  // how a ship's materials split by value: timber, iron, cloth
         public double Meal = 60, SoldierPay = 80, Tax = 0.0015, Tribute = 0.0012, PriceShare = 0.6;
         public double RobChance = 0.05, CoastRob = 150, SinkChance = 0.3, StealChance = 0.08, StrandedDays = 45;
-        public double HouseTimber = 60, HousePeople = 0.5, TreasuryDays = 60;
+        public double ShellChance = 0.03, HouseTimber = 60, HousePeople = 0.5, TreasuryDays = 60;
 
         public static HarbourConfig Parse(JsonNode n)
         {
@@ -27,7 +27,7 @@ namespace Sim
             c.Meal = D("meal", c.Meal); c.SoldierPay = D("soldier_pay", c.SoldierPay); c.Tax = D("tax", c.Tax); c.Tribute = D("tribute", c.Tribute);
             c.PriceShare = D("price_share", c.PriceShare); c.RobChance = D("rob_chance", c.RobChance); c.CoastRob = D("coast_rob", c.CoastRob);
             c.SinkChance = D("sink_chance", c.SinkChance); c.StealChance = D("steal_chance", c.StealChance); c.StrandedDays = D("stranded_days", c.StrandedDays);
-            c.HouseTimber = D("house_timber", c.HouseTimber); c.HousePeople = D("house_people", c.HousePeople); c.TreasuryDays = D("treasury_days", c.TreasuryDays);
+            c.HouseTimber = D("house_timber", c.HouseTimber); c.ShellChance = D("shell_chance", c.ShellChance); c.HousePeople = D("house_people", c.HousePeople); c.TreasuryDays = D("treasury_days", c.TreasuryDays);
             return c;
         }
     }
@@ -50,6 +50,7 @@ namespace Sim
         public int Ruins, Houses;  // houses shot to ruins, of how many
         public double Rebuilt;  // work done on the next one
         public int Mended;  // houses rebuilt since the game last asked
+        public int Shelled;  // houses raiders brought down since the game last asked (which ones, it picks)
         public double Scale = 1.0;
         public long People0;  // the head count its fleet was made for
     }
@@ -211,7 +212,7 @@ namespace Sim
                 {
                     bool out_ = AtSea(c, Day); double full = c.Members * H.Meal * 30.0;
                     c.Doing = !out_ && c.Coins > full ? "spending" : !out_ && c.Coins > c.Members * H.Meal * 6.0 && _guard.GetValueOrDefault(at) > 0 ? "lying low" : n.Raids && !out_ ? "raiding" : "robbing";
-                    if (c.Doing is "robbing" or "raiding" && (Islands[at].Id != PlayerNear || c.Doing == "robbing")) { c.Coins += Take(at, c.Members * H.CoastRob * (0.3 + 1.4 * r.Float())); if (c.Doing == "raiding" && Islands[at].Id != PlayerNear && Hash01((long)Seed, Day, c.Id, 941) < 0.4) Wronged(at, c, "raid", now); }
+                    if (c.Doing is "robbing" or "raiding" && (Islands[at].Id != PlayerNear || c.Doing == "robbing")) { c.Coins += Take(at, c.Members * H.CoastRob * (0.3 + 1.4 * r.Float())); if (c.Doing == "raiding" && Islands[at].Id != PlayerNear && Hash01((long)Seed, Day, c.Id, 941) < 0.4) { Wronged(at, c, "raid", now); Shell(c, at, now, made); } }
                 }
                 else if (c.Corsair) { c.Doing = "hunting pirates"; double pay = Math.Min(c.Members * H.SoldierPay * 1.5, Math.Max(Treasury, 0.0)); Treasury -= pay; c.Coins += pay; }
                 else if (c.Nature == "adventurer" && r.Float() < 0.5) { c.Doing = "treasure"; if (r.Float() < 0.06) c.Coins += RaiseSunk(c.Members * H.Meal * (10 + 50 * r.Float())); }
@@ -370,6 +371,11 @@ namespace Sim
                 var p = C.Posts[u.Post]; int full = Math.Max(p.Ships, 1);
                 if (u.Crew < p.Crew && !broke && r.Float() < 0.5) u.Crew += Enlist(u.Main, Math.Clamp(p.Crew / 20, 1, p.Crew - u.Crew));
                 if (broke && u.Crew > 1 && r.Float() < 0.05) { u.Crew--; Home(u.Main, 1); }  // unpaid: some walk home
+                if (u.Hurt > 0.02 && u.Hulls > 0 && u.To < 0 && !broke)
+                {   // shot at: laid up a day at a time, with their island's timber and the World Government's coins
+                    double part = Math.Min(u.Hurt, 0.12), wood = Need(p.Ship, "timber") * part, price = C.Ships[p.Ship].Price * H.PriceShare * part * 0.5; var m = Regions[u.Main].Market;
+                    if (m != null && m.GetValueOrDefault("timber") > wood && Treasury > price) { m["timber"] -= wood; Treasury -= price; Give(u.Main, price); u.Hurt -= part; }
+                }
                 if (u.Hulls >= full || u.Crew <= 0) continue; string id = "unit:" + u.Id, ship = u.Hulls > 0 && p.Escort != null && p.Escort != "" ? p.Escort : p.Ship; double cost = C.Ships[ship].Price * H.PriceShare;
                 if (Treasury > cost + pay * 5.0 && !Havens.Any(h => h.Stocks.Any(b => b.For == id)) && Lay(ship, id, u.Main)) { Treasury -= cost; Give(Math.Max(NearestYard(u.Main), 0), cost); }
             }
@@ -394,11 +400,32 @@ namespace Sim
 
         public void UnitShipLost(int unit) { var u = UnitById(unit); if (u != null) u.Hulls = Math.Max(u.Hulls - 1, 0); }
 
-        /// <summary>A house shot to a ruin: part of those who lived in it are dead. Returns how many.</summary>
-        public int HouseRuined(int island)
+        /// <summary>A house shot to a ruin: part of those who lived in it are dead (`already` of them were seen to die and are booked one by one).
+        /// Returns how many in all. A quarter of its beams can be used again (the rest is firewood and dust).</summary>
+        public int HouseRuined(int island, int already = 0)
         {
             if (!Real || island < 0 || island >= Havens.Count) return 0; var h = Havens[island]; var g = Regions[island]; h.Ruins++; double share = g.Population / (double)Math.Max(h.Houses - h.Ruins + 1, 1);
-            int dead = (int)Math.Min(Math.Ceiling(share * H.HousePeople), g.Population); g.People(g.Population - dead); Count(island); g.Homes = h.Houses <= 0 ? 1.0 : Math.Clamp(1.0 - h.Ruins / (double)h.Houses, 0.0, 1.0); g.Mood = Math.Max(g.Mood - 0.05, 0.0); return dead;
+            int dead = (int)Math.Min(Math.Max(Math.Ceiling(share * H.HousePeople) - already, 0.0), g.Population); g.People(g.Population - dead); dead += already; Count(island); Stock(island, "timber", H.HouseTimber); g.Homes = h.Houses <= 0 ? 1.0 : Math.Clamp(1.0 - h.Ruins / (double)h.Houses, 0.0, 1.0); g.Mood = Math.Max(g.Mood - 0.05, 0.0); return dead;
+        }
+
+        /// <summary>A crew that raids with guns now and then brings a house down (ADR-023: laws 5 and 7). Never what is before your eyes.</summary>
+        void Shell(Crew c, int at, double now, List<OrderNews> made)
+        {
+            var h = Havens[at]; if (c.Ship == "" || c.Members < 12 || h.Ruins > 1 + h.Houses / 12 || h.Houses - h.Ruins < 3 || Hash01((long)Seed, Day, c.Id, 947) >= H.ShellChance) return;
+            int dead = HouseRuined(at); h.Shelled++; Say(made, at, now, "battle", $"The guns of {c.Name} brought down a house on {Islands[at].Name}. {dead} died in it.");
+        }
+
+        /// <summary>What was seen of a ship's planks close up goes into the books: share = what is left of her (0..1).</summary>
+        public void ShipHurt(bool marine, int id, double share)
+        {
+            share = Math.Clamp(share, 0.05, 1.0); if (marine) { var u = UnitById(id); if (u != null) u.Hurt = 1.0 - share; } else { var c = CrewById(id); if (c != null && !c.Gone && c.Ship != "") c.Hull = share; }
+        }
+
+        /// <summary>A ship on the slip was wrecked: some of what went into her can be used again, the rest is lost.</summary>
+        public void Matchwood(int island, Build b)
+        {
+            if (!Real) return; double done = Math.Clamp(b.Done / Math.Max(C.Ships[b.Ship].BuildDays, 1), 0.0, 1.0);
+            foreach (var good in STUFF) { double units = Need(b.Ship, good) * done; Stock(island, good, units * 0.4); Drowned[good] = Drowned.GetValueOrDefault(good) + units * 0.6; }
         }
 
         /// <summary>Everybody who is left in the world: on the islands, in the crews, in the Marines.</summary>
@@ -418,7 +445,7 @@ namespace Sim
             ["treasury"] = Treasury, ["sunk"] = Sunk,
             ["havens"] = new JsonArray(Havens.Select(h => (JsonNode)new JsonObject
             {
-                ["f"] = h.Fishers, ["t"] = h.Traders, ["ff"] = h.FishersFull, ["tf"] = h.TradersFull, ["ruins"] = h.Ruins, ["rebuilt"] = h.Rebuilt, ["mended"] = h.Mended, ["p0"] = h.People0,
+                ["f"] = h.Fishers, ["t"] = h.Traders, ["ff"] = h.FishersFull, ["tf"] = h.TradersFull, ["ruins"] = h.Ruins, ["rebuilt"] = h.Rebuilt, ["mended"] = h.Mended, ["shelled"] = h.Shelled, ["p0"] = h.People0,
                 ["stocks"] = new JsonArray(h.Stocks.Select(b => (JsonNode)new JsonArray(b.Ship, b.For, b.Done, b.Short, b.Island)).ToArray()),
             }).ToArray()),
         };
@@ -428,7 +455,7 @@ namespace Sim
             if (n == null || n["havens"] is not JsonArray a || a.Count != Havens.Count) return; double D(JsonNode x) => x.GetValue<double>(); Treasury = Math.Max(D(n["treasury"]), 0); if (n["sunk"] != null) Sunk = D(n["sunk"]);
             for (int i = 0; i < a.Count; i++)
             {
-                var h = Havens[i]; var o = a[i]; h.Fishers = Math.Max(D(o["f"]), 0); h.Traders = Math.Max(D(o["t"]), 0); h.FishersFull = D(o["ff"]); h.TradersFull = D(o["tf"]); h.Ruins = Math.Max(Int(o["ruins"]), 0); h.Rebuilt = D(o["rebuilt"]); h.Mended = Int(o["mended"]); h.People0 = Math.Max((long)D(o["p0"]), 1);
+                var h = Havens[i]; var o = a[i]; h.Fishers = Math.Max(D(o["f"]), 0); h.Traders = Math.Max(D(o["t"]), 0); h.FishersFull = D(o["ff"]); h.TradersFull = D(o["tf"]); h.Ruins = Math.Max(Int(o["ruins"]), 0); h.Rebuilt = D(o["rebuilt"]); h.Mended = Int(o["mended"]); h.Shelled = o["shelled"] == null ? 0 : Int(o["shelled"]); h.People0 = Math.Max((long)D(o["p0"]), 1);
                 h.Stocks = o["stocks"].AsArray().Select(b => new Build { Ship = b[0].GetValue<string>(), For = b[1].GetValue<string>(), Done = D(b[2]), Short = b[3].GetValue<string>(), Island = Math.Clamp(Int(b[4]), 0, Islands.Count - 1) }).Where(b => C.Ships.ContainsKey(b.Ship)).ToList();
             }
         }

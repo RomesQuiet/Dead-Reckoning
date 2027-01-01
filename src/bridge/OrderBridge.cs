@@ -243,14 +243,16 @@ public partial class OrderBridge : RefCounted
     public void BoatLost(int island, bool fisher) => _o.BoatLost(island, fisher);
 
     /// <summary>A house shot to a ruin: returns how many died in it. The bodies are off the region's head count at once.</summary>
-    public int HouseRuined(int island, Dictionary region)
+    /// `already`: how many of them were seen to die (their deaths are booked one by one).
+    public int HouseRuined(int island, Dictionary region, int already)
     {
         if (island < 0 || island >= _o.Havens.Count)
             return 0;
         _o.Regions ??= _o.Islands.Select(i => new Sim.Region { Id = i.Id, Population = i.Population }).ToList();
         _o.Regions[island] = LedgerBridge.ToRegion(region);
-        int dead = _o.HouseRuined(island);
+        int dead = _o.HouseRuined(island, already);
         region["population"] = _o.Regions[island].Population; region["wealth"] = _o.Regions[island].Wealth; region["estate"] = _o.Regions[island].Estate; region["mood"] = _o.Regions[island].Mood; region["homes"] = _o.Regions[island].Homes;
+        if (region.TryGetValue("market", out var m) && _o.Regions[island].Market != null) m.AsGodotDictionary()["timber"] = _o.Regions[island].Market.GetValueOrDefault("timber");  // (what could be pulled out of it)
         return dead;
     }
 
@@ -260,6 +262,7 @@ public partial class OrderBridge : RefCounted
         if (island < 0 || island >= _o.Havens.Count || _o.Havens[island].Stocks.Count == 0)
             return "";
         var b = _o.Havens[island].Stocks[0];
+        _o.Matchwood(island, b);
         if (b.For == "player")
             b.Done = 0;
         else
@@ -276,6 +279,19 @@ public partial class OrderBridge : RefCounted
         _o.Havens[island].Mended = 0;
         return n;
     }
+
+    /// <summary>Houses raiders shot down here since last asked.</summary>
+    public int TakeShelled(int island)
+    {
+        if (island < 0 || island >= _o.Havens.Count)
+            return 0;
+        int n = _o.Havens[island].Shelled;
+        _o.Havens[island].Shelled = 0;
+        return n;
+    }
+
+    /// <summary>What is left of a crew's or a unit's ship (0..1), as you saw her last.</summary>
+    public void ShipHurt(bool marine, int id, double share) { _drawLast = _drawHalf = null; _o.ShipHurt(marine, id, share); }
 
     /// <summary>A crew's ship went down but they live (another ship sank her): they are stranded ashore.</summary>
     public void Shipwreck(int crew, double minutes) { _drawLast = _drawHalf = null; _o.Shipwreck(crew, minutes); }
@@ -606,8 +622,8 @@ public partial class OrderBridge : RefCounted
         string mode = u.To >= 0 ? "voyage" : _o.ModeOf(u, day);
         return new Dictionary
         {
-            { "kind", "marine" }, { "id", u.Id }, { "post", u.Post }, { "label", p.Label }, { "ship", p.Ship }, { "ships", p.Ships }, { "escort", p.Escort ?? "" },
-            { "crew", u.Crew }, { "hulls", u.Hulls }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
+            { "kind", "marine" }, { "id", u.Id }, { "post", u.Post }, { "label", p.Label }, { "ship", p.Ship }, { "ships", System.Math.Clamp(u.Hulls, 1, System.Math.Max(p.Ships, 1)) }, { "escort", p.Escort ?? "" },
+            { "crew", u.Crew }, { "hulls", u.Hulls }, { "hull", 1.0 - u.Hurt }, { "power", _o.PowerOf(u) }, { "mode", mode }, { "island", u.To >= 0 ? u.Location : _o.WatersOf(u, day) },
             { "islands", new Array(u.Islands.Select(i => (Variant)i)) }, { "base", _o.BaseIsland(u) }, { "fortress", _o.FortressIsland(u) },
             { "to", u.To }, { "depart", u.Depart }, { "arrive", u.Arrive }, { "officer", OfficerDict(u.Officer) }, { "hunt", u.Hunt },
             { "corrupt", _o.IsCorrupt(u.Officer) }, { "player", u.Officer.Id == Sim.Order.PlayerId },

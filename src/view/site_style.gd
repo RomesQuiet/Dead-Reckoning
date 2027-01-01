@@ -148,8 +148,14 @@ static func _wares(body: Node3D, loose: Node3D, trade: String, size: Vector3, fr
 
 
 ## A post with a lantern hanging from its arm (`arm` = which way, how far).
-static func lamp_post(b: Node3D, body: Node3D, at: Vector3, arm: Vector3, high := 2.6) -> void:
-	if preload("res://src/view/street_props.gd").lamp_post(body, at, arm, high):
+static func lamp_post(b: Node3D, on: Node3D, at: Vector3, arm: Vector3, high := 2.6) -> void:
+	var body := StaticBody3D.new()  # (a body of its own: it can be knocked down without what it stands by)
+	body.name = "Deco_lamp"
+	body.add_to_group("prop")
+	body.position = at
+	on.add_child(body, true)
+	at = Vector3.ZERO
+	if preload("res://src/view/street_props.gd").lamp_post(body, at, arm, high, preload("res://src/view/street_props.gd").town_of(String(on.name))):
 		Props.lantern(body, at + arm * 0.86 + Vector3(0, high - 0.17, 0))
 		return
 	b._box(body, Vector3(0.11, high, 0.11), at + Vector3(0, high / 2.0, 0), WOOD, true, "Wood")
@@ -180,15 +186,15 @@ static func tower(b: Node3D, body: Node3D, radius: float, height: float) -> void
 
 
 ## A wall: battlements along the top, a thicker foot, a buttress every few metres on both faces.
-static func wall(b: Node3D, body: Node3D, length: float, height: float, thick: float) -> void:
+static func wall(b: Node3D, body: Node3D, length: float, height: float, thick: float, mid := 0.0) -> void:
 	var teeth := maxi(int(length / 1.6), 1)
 	for i in teeth:
-		var z := -length / 2.0 + (i + 0.5) * length / teeth
+		var z := mid - length / 2.0 + (i + 0.5) * length / teeth
 		for side in [-1.0, 1.0]:
 			b._box(body, Vector3(0.3, 0.55, 0.8), Vector3(side * thick / 2.0, height + 0.65, z), "#d6d0c2", false, "Plaster007")
-	b._box(body, Vector3(thick + 0.35, 0.7, length), Vector3(0, 0.1, 0), STONE, true, "Rock058")
+	b._box(body, Vector3(thick + 0.35, 0.7, length), Vector3(0, 0.1, mid), STONE, true, "Rock058")
 	for i in range(1, maxi(int(length / 6.0), 1)):
-		var z := -length / 2.0 + i * length / maxi(int(length / 6.0), 1)
+		var z := mid - length / 2.0 + i * length / maxi(int(length / 6.0), 1)
 		for side in [-1.0, 1.0]:
 			b._box(body, Vector3(0.45, height * 0.75, 0.8), Vector3(side * (thick / 2.0 + 0.2), height * 0.375 - 0.2, z), STONE, true, "Rock058")
 

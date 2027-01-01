@@ -8,6 +8,8 @@ const Trade := preload("res://src/sim/trade.gd")
 const Progression := preload("res://src/sim/progression.gd")
 const FloatText := preload("res://src/view/float_text.gd")
 const Sfx := preload("res://src/view/sfx.gd")
+const Reach := preload("res://src/view/reach.gd")
+const Force := preload("res://src/view/force.gd")
 const BODY := 0.33  ## half as wide as somebody is
 const HEAD := 0.17
 const STEADY_IN := 0.8  ## seconds of standing still, aiming, until your hand is as steady as it gets
@@ -67,15 +69,15 @@ func line(off := Vector2.ZERO) -> Array:
 
 ## What a ball on that line meets first: {at, npc (or null), head}. `reach` from the muzzle.
 func meets(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
-	var space := me.get_world_3d().direct_space_state
 	var near := maxf((me.global_position - from).dot(dir) + 0.35, 0.0)  # (nothing between the camera and you)
 	var far := near + reach
-	var out := {"at": from + dir * far, "npc": null, "head": false}
-	var q := PhysicsRayQueryParameters3D.create(from + dir * near, from + dir * far, 1)
-	var wall := space.intersect_ray(q)
+	var out := {"at": from + dir * far, "npc": null, "head": false, "wall": {}}
+	var mine: Array = [me] + ([me._boat] if me._boat else [])  # (over your own rail)
+	var wall := Reach.first(me, from + dir * near, from + dir * far, mine)
 	if not wall.is_empty():
 		far = (wall.position - from).dot(dir)
 		out.at = wall.position
+		out.wall = wall
 	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
 		if n.knocked_out or not n.visible or n.aboard or n.id in me.crew or n.global_position.distance_squared_to(me.global_position) > (reach + 2.0) * (reach + 2.0):
 			continue
@@ -83,21 +85,21 @@ func meets(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 		var t := (skull - from).dot(dir)
 		if t > near and t < far + 0.2 and (from + dir * t).distance_to(skull) <= HEAD:
 			far = t
-			out = {"at": from + dir * t, "npc": n, "head": true}
+			out = {"at": from + dir * t, "npc": n, "head": true, "wall": {}}
 			continue
 		var pts := Geometry3D.get_closest_points_between_segments(from + dir * near, from + dir * (far + 0.3), n.global_position + Vector3.UP * 0.2, n.global_position + Vector3.UP * 1.45)
 		if pts[0].distance_to(pts[1]) <= BODY:
 			t = (pts[0] - from).dot(dir) - 0.2
 			if t < far:
 				far = t
-				out = {"at": pts[0], "npc": n, "head": false}
+				out = {"at": pts[0], "npc": n, "head": false, "wall": {}}
 	# the barrel is not the eye: a wall between the muzzle and there takes the ball
 	var muzzle: Vector3 = muzzle_at()
 	var to: Vector3 = out.at
 	if muzzle.distance_to(to) > 0.6:
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle, to - (to - muzzle).normalized() * 0.25, 1))
+		var hit := Reach.first(me, muzzle, to - (to - muzzle).normalized() * 0.25, mine)
 		if not hit.is_empty():
-			out = {"at": hit.position, "npc": null, "head": false}
+			out = {"at": hit.position, "npc": null, "head": false, "wall": hit}
 	return out
 
 
@@ -149,6 +151,8 @@ func shoot() -> void:
 			var force := lerpf(1.0, 0.45, clampf((d / float(g.range) - 0.45) / 0.55, 0.0, 1.0))
 			var had: Array = hurt.get(hit.npc, [0.0, false])
 			hurt[hit.npc] = [had[0] + float(g.damage) * force * (float(g.head) if hit.head else 1.0), had[1] or hit.head]
+		elif not hit.wall.is_empty():
+			_into(hit.wall, l[1], energy(g), g, hurt, float(g.range) - me.global_position.distance_to(hit.at))
 		me.shot_effect(muzzle_at() + (far - muzzle_at()).normalized() * 0.6, far)
 	me._face(far - me.global_position, 1.0)
 	if hurt.is_empty():
@@ -163,6 +167,29 @@ func shoot() -> void:
 	if me._rig:
 		me._rig.once("rifle_fire" if g.get("long", false) else "Pistol_Shoot", 0.5)
 	Sfx.play(me, "pistol", 3.0 if g.get("long", false) else 0.0, float(g.get("pitch", 1.0)))
+
+
+## A ball's energy at the muzzle, in joules: a flintlock pistol some 600, a musket some 3000; pellets share it.
+static func energy(g: Dictionary) -> float:
+	return clampf(float(g.damage) * 34.0, 120.0, 3200.0)
+
+
+## The ball meets something solid: it leaves its mark, and through thin boards it goes on to whoever is behind them.
+func _into(wall: Dictionary, dir: Vector3, joules: float, g: Dictionary, hurt: Dictionary, left: float) -> void:
+	var v: Dictionary = Force.hit(wall.collider, wall.position, dir, joules, "player", "ball", int(wall.shape))
+	if float(v.through) < 200.0 or left < 0.5:
+		return
+	var from: Vector3 = wall.position + dir * 0.12
+	var next := Reach.first(me, from, from + dir * left, [me, wall.collider])
+	var far := left if next.is_empty() else from.distance_to(next.position)
+	for n: Node3D in me.get_tree().get_nodes_in_group("npc"):
+		if n.knocked_out or not n.visible or n.aboard or n.id in me.crew or n.global_position.distance_squared_to(from) > (far + 2.0) * (far + 2.0):
+			continue
+		var pts := Geometry3D.get_closest_points_between_segments(from, from + dir * far, n.global_position + Vector3.UP * 0.2, n.global_position + Vector3.UP * 1.7)
+		if pts[0].distance_to(pts[1]) <= BODY:
+			var had: Array = hurt.get(n, [0.0, false])
+			hurt[n] = [had[0] + float(g.damage) * 0.8 * float(v.through) / joules, had[1]]
+			return
 
 
 func _strike(n: Node3D, damage: float, head: bool, g: Dictionary) -> void:

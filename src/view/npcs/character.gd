@@ -1543,8 +1543,7 @@ func witness(event: String, where: Vector3, culprit: String = "player") -> void:
 func sees(where: Vector3) -> bool:
 	if knocked_out or global_position.distance_to(where) >= WITNESS_RANGE:
 		return false
-	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.6, where + Vector3.UP * 1.2, 1)
-	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	return Reach.clear(self, global_position + Vector3.UP * 1.6, where + Vector3.UP * 1.2)
 
 
 ## Do they see YOU, and well enough to know it is you (ADR-012: eyes in front, light, grass)? For "did anybody see that?".
@@ -2093,6 +2092,16 @@ func shout(kind: String) -> void:
 	say_line(str(words[randi() % words.size()]), 1.8, false)
 
 
+const Reach := preload("res://src/view/reach.gd")
+const Force := preload("res://src/view/force.gd")
+
+
+## Their blow found a wall, a fence, a crate instead: it takes it.
+func _into_what_stands(heavy: bool) -> void:
+	var j: Array = Force.Strength.blow(str(_blade().get("family", "fists")), power, heavy)
+	Force.strike(self, _reach() + 0.4, -global_basis.z, float(j[0]), str(j[1]), str(name))
+
+
 func _finish_attack() -> void:
 	_material.albedo_color = _color
 	_cooldown_left = _stats.attack_cooldown
@@ -2105,6 +2114,10 @@ func _finish_attack() -> void:
 	var blow_at := _swing_at if is_instance_valid(_swing_at) else player
 	var to_them := _flat(blow_at.global_position - global_position)
 	var before_them := to_them.length() < 0.7 or (-global_basis.z).dot(to_them.normalized()) > 0.25  # (step round them and the blow goes by)
+	if _attack_kind != "shot" and before_them and to_them.length() <= _reach() + 0.5 and not Reach.hand(self, global_position, blow_at.global_position):
+		before_them = false  # (a wall, a floor, a shut door between: ADR-023, law 2)
+		if not (fighter and Combat.cfg().npc.moves.has(_attack_kind)):
+			_into_what_stands(_attack_kind in ["heavy", "shove", "knockdown"])
 	if _attack_kind == "shot":
 		_fire(blow_at)
 	elif fighter and Combat.cfg().npc.moves.has(_attack_kind):  # a technique of theirs
@@ -2176,8 +2189,7 @@ func _clear_shot(player: Node3D) -> bool:
 
 ## Nothing solid between somebody standing at `from` and somebody at `to`.
 func _clear_line(from: Vector3, to: Vector3) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.4, to + Vector3.UP * 1.1, 1)
-	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	return Reach.clear(self, from + Vector3.UP * 1.4, to + Vector3.UP * 1.1)
 
 
 ## The aim is over: a dodge, a wall or distance saves you.
@@ -2190,6 +2202,7 @@ func _fire(target: Node3D) -> void:
 		Sfx.play(self, "pistol")
 		if _rig:
 			_rig.once("rifle_fire" if _item().get("long", false) else "pistol_fire", 0.5)
+		_ball_goes_on(target)
 		if (not target.out_of_it() or target.given_up and _no_quarter(target)) and global_position.distance_to(target.global_position) <= float(gun.range) and _clear_shot(target):
 			target.take_hit(int(round(float(gun.damage) * Order.fight_factor(power, target.power))), global_position, 3.0, str(name), true)
 		return
@@ -2202,8 +2215,17 @@ func _fire(target: Node3D) -> void:
 	if _rig:
 		_rig.once("rifle_fire" if _item().get("long", false) else "pistol_fire", 0.5)
 	Attention.alarm(get_tree(), "shot", global_position, float(Pastime.data().notice.shot_reach), self)
+	_ball_goes_on(player)
 	if global_position.distance_to(player.global_position) <= float(gun.range) and _clear_shot(player):
 		player.take_hit(int(gun.damage), global_position, 3.0, self, true)
+
+
+## What stands in the way of their shot takes it.
+func _ball_goes_on(target: Node3D) -> void:
+	var from := global_position + Vector3.UP * 1.4
+	var hit := Reach.first(self, from, target.global_position + Vector3.UP * 1.1, [self, target])
+	if not hit.is_empty():
+		Force.hit(hit.collider, hit.position, hit.position - from, clampf(float(Combat.npc_gun(weapon).damage) * 34.0, 120.0, 3200.0), str(name), "ball", int(hit.shape))
 
 
 
@@ -2230,31 +2252,24 @@ func grab_broken() -> void:
 ## Held the player long enough: throw them down.
 func grab_finished() -> void:
 	var player := _player()
+	if player.global_position.distance_to(global_position) > _reach() + 1.2 or not Reach.hand(self, global_position, player.global_position):
+		return
 	player.take_hit(int(_stats.attack_damage) * 2, global_position, _stats.attack_knockback * 2.0, self)
 	player.knock_down()
 	say_line(tr("Down you go!"), 2.0)
 
 
-## Visible help: a stone flies to the target and hurts it.
+## Visible help: a stone from the ground at their feet, thrown at the target: it flies like any thrown thing and hits what it meets.
 func _throw_stone(target: Node3D) -> void:
-	var stone := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.12
-	mesh.height = 0.24
-	stone.mesh = mesh
-	get_parent().add_child(stone)
-	stone.global_position = global_position + Vector3.UP * 1.5
+	var from := global_position + Vector3.UP * 1.5
+	var to := target.global_position + Vector3.UP * 1.1
+	if not Reach.clear(self, from, to) or fighter != null and fighter.friend_between(target):
+		return
 	if _rig:
 		_rig.once("Throw", 0.5)
-	var tween := stone.create_tween()
-	tween.tween_property(stone, "global_position", target.global_position + Vector3.UP, 0.35)
-	tween.tween_callback(_stone_landed.bind(stone, target))
-
-
-func _stone_landed(stone: Node3D, target: Node3D) -> void:
-	stone.queue_free()
-	if is_instance_valid(target):
-		target.take_hit(int(_stats.help_damage), global_position, 1.0, id)
+	var stone: Node3D = load("res://src/view/player/thrown.gd").new()
+	get_parent().add_child(stone)
+	stone.fly(self, "stone", {"kind": "stone", "look": "stone", "damage": int(_stats.help_damage), "speed": 16.0}, from, to)
 
 
 ## The one door of death (law 11): health 0, whoever or whatever did it. Never comes back.

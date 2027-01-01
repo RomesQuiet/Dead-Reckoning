@@ -85,7 +85,7 @@ func slow(delta: float) -> void:
 
 func _clear(n: Node3D) -> bool:
 	var from := me.global_position + Vector3.UP * (0.9 if s.crouched else 1.5)
-	return me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, n.global_position + Vector3.UP * 1.2, 1)).is_empty()
+	return s.Reach.clear(me, from, n.global_position + Vector3.UP * 1.2)
 
 
 ## How much of what they could see they take for you.
@@ -210,24 +210,13 @@ func stone(at := Vector3.INF) -> void:
 	if me._rig and inside == null:
 		me._rig.upper("overhandthrow", 0.6)
 	var from: Vector3 = me.global_position + Vector3.UP * 1.5
-	var bit := MeshInstance3D.new()
-	bit.mesh = SphereMesh.new()
-	bit.mesh.radius = 0.045
-	bit.mesh.height = 0.08
-	bit.mesh.radial_segments = 8
-	bit.mesh.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#6d675e")
-	bit.material_override = mat
+	var bit: Node3D = load("res://src/view/player/thrown.gd").new()  # (it flies for real, and is heard where it really comes down)
 	me.get_parent().add_child(bit)
-	bit.global_position = from
-	var secs := 0.35 + from.distance_to(at) / 30.0
-	var t := me.create_tween()
-	t.tween_method(func(u: float) -> void: bit.global_position = from.lerp(at, u) + Vector3.UP * sin(PI * u) * from.distance_to(at) * 0.14, 0.0, 1.0, secs)
-	t.tween_callback(func() -> void:
-		Sfx.play(at, "step_stone", 9.0, 1.4)
-		lure(at, 13.0, 2)
-		bit.queue_free())
+	bit.landed = func(there: Vector3) -> void:
+		bit.landed = Callable()
+		Sfx.play(there, "step_stone", 9.0, 1.4)
+		lure(there, 13.0, 2)
+	bit.fly(me, "stone", {"kind": "stone", "look": "stone", "damage": 1, "speed": 15.0}, from, at)
 
 
 func whistle() -> void:

@@ -42,9 +42,15 @@ func build(props: Array) -> void:
 		done += 1
 		if on_progress.is_valid() and done % 150 == 0:
 			on_progress.call(float(done) / props.size())
+		if _gone(p):
+			if p.type == "tower":
+				_felled_tower(p)
+				_last_built().set_meta("what", "rubble")
+			continue
 		if p.type == "dock":  # a lantern at the sea end of every dock
 			_dock(p)
 			var dock := _last_built() as Node3D
+			dock.set_meta("what", "dock")
 			var end := Vector2(p.from[0], p.from[1]).distance_to(Vector2(p.to[0], p.to[1])) / 2.0 - 0.4
 			SiteStyle.lamp_post(self, dock, Vector3(float(p.width) / 2.0 - 0.15, DOCK_TOP, end), Vector3(-0.45, 0, 0), 2.8)
 			continue
@@ -83,6 +89,8 @@ func build(props: Array) -> void:
 				_bench(p)
 			_:
 				push_error("island layout: unknown prop type " + str(p.type))
+				continue
+		_last_built().set_meta("what", p.type)  # (what a blow has met: src/view/force.gd)
 
 
 ## A flat-topped island (top at y = 0, like the hand-made ones in main.tscn).
@@ -156,6 +164,44 @@ func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
 
 var rooms_later := false  ## leave rooms bare for now: meta "room" on the house furnishes it
 var ruins := {}  ## {house name: island index}: shot to pieces (ADR-009; saved with the world order)
+var broken := {}  ## what else is broken, by prop (ADR-023; src/view/breakage.gd; saved with the world order)
+
+
+## Is this whole thing gone (a bench, a stall, a sign: smashed and not mended yet)?
+func _gone(p: Dictionary) -> bool:
+	return float(broken.get(str(p.get("name", "")), {}).get("parts", {}).get(".", 0.0)) == -1.0
+
+
+## (world_gen.gd: a house with the holes that were shot in it.)
+func as_it_stands(p: Dictionary) -> Dictionary:
+	return p
+
+
+## A long thing with gaps in it: [[its middle along z, its length]] of what still stands (4 m stretches: force.gd SECTION).
+func _stretches(p: Dictionary, length: float) -> Array:
+	var gaps: Array = broken.get(str(p.get("name", "")), {}).get("gaps", [])
+	if gaps.is_empty():
+		return [[0.0, length]]
+	var out: Array = []
+	var from := 0.0
+	var n := int(ceil(length / 4.0))
+	for k in n + 1:
+		if k == n or k in gaps:
+			var to := minf(k * 4.0, length)
+			if to - from > 0.3:
+				out.append([(from + to) / 2.0 - length / 2.0, to - from])
+			from = minf((k + 1) * 4.0, length)
+	return out
+
+
+## Stones lying where something of stone stood.
+func _rubble(body: Node3D, at: Vector3, wide: Vector2, n: int, color: String, solid := true) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([str(body.name), at])
+	for k in n:
+		var s := dice.randf_range(0.35, 0.95)
+		var here := at + Vector3(dice.randf_range(-0.5, 0.5) * wide.x, s * 0.2, dice.randf_range(-0.5, 0.5) * wide.y)
+		_box(body, Vector3(s, s * 0.6, s * 0.8), here, "#7d7466" if k % 3 == 0 else color, solid and k < n / 2, "Rubble")
 
 
 ## What is left of a house the guns brought down: stumps of wall, heaps of its own stone, charred beams, a chimney still
@@ -198,7 +244,7 @@ func _house(p: Dictionary) -> void:
 		_ruin(p)
 		return
 	if p.type == "house":
-		p = HouseStyle.skin(p)
+		p = HouseStyle.skin(as_it_stands(p))
 	var size := Vector3(p.size[0], p.size[1], p.size[2])
 	var body := _body(p.get("name", "House"), Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0)))
 	body.add_to_group("building")  # things dropped on the ground avoid these (src/view/errands.gd)
@@ -222,6 +268,7 @@ func _house(p: Dictionary) -> void:
 		var floors: int = p.get("floors", 1)
 		var room: float = size.y if floors <= 1 else minf(FLOOR_H, size.y)
 		var rh := room / 2.0
+		_shots = _shot_boxes(p)
 		if p.get("clutter", true):
 			_house_clutter(body, half, String(p.get("name", "House")))
 		if float(p.get("plinth", 0.0)) > 0.0:  # a hill town: stone footing down to the lowest ground under the house
@@ -254,6 +301,11 @@ func _house(p: Dictionary) -> void:
 			for side in [-1, 1]:
 				_wall_box(storey, Vector3(WALL, h, size.z), Vector3(side * (half.x - WALL / 2.0), base + h / 2.0, 0), body)
 				pass  # (the floors are marked by the stone band of facade.gd now)
+		_shots = []
+		if p.has("holes"):  # what fell out of the wall lies before it
+			for b: AABB in _shot_boxes(p):
+				var out := Vector3(signf(b.get_center().x) if b.size.x < b.size.z else 0.0, 0.0, signf(b.get_center().z) if b.size.x >= b.size.z else 0.0)
+				_rubble(body, b.get_center() * Vector3(1, 0, 1) + out * 0.8, Vector2(1.6, 1.6), 4 if b.size.y < 1.5 else 11, p.color, false)
 		var ground_panes: Array = []
 		for f in floors:  # the walls you see: built piece by piece round their doors and windows (facade.gd)
 			var holder: Node3D = body if f == 0 else body.get_node("Storey%d" % f)
@@ -287,6 +339,7 @@ func _house(p: Dictionary) -> void:
 		body.add_child(top)
 		_box(top, Vector3(size.x - 0.12, 0.2, size.z - 0.12), Vector3(0, size.y - 0.1, 0), "#7a5a3a", false, "Floor")  # ceiling: looks only (a jump tops out ~3.1 m; storeys are 3.4)
 		body.set_meta("half", half)
+		body.set_meta("walls", "wood" if wall in ["Siding", "PaintedBoards", "GreyBoards", "PaintedPlanks", "TarredBoards", "Planks037A"] else ("thatch" if HouseStyle.roof_tex(p) == "Thatch" else "stone"))
 		if p.type == "house":
 			body.set_meta("panes", ground_panes)
 		_furniture(body, half)
@@ -407,6 +460,24 @@ static func half_size(size: Vector3) -> Vector3:
 	return size / 2.0
 
 
+## What is left of a tower (or a fountain): its foot, and its stones round it.
+func _felled_tower(p: Dictionary) -> void:
+	var body := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), 0.0)
+	body.add_to_group("building")
+	var well := String(p.name).begins_with("GenWell")
+	var r := 1.3 if well else float(p.radius)
+	var foot := CylinderMesh.new()
+	foot.top_radius = r * 0.92
+	foot.bottom_radius = r
+	foot.height = 0.4 if well else minf(float(p.height) * 0.22, 2.4)
+	_mesh(body, foot, Vector3(0, foot.height / 2.0, 0), str(p.get("color", "#8d8576")), "Rock058")
+	var col := CylinderShape3D.new()
+	col.radius = r
+	col.height = foot.height
+	_shape(body, col, Vector3(0, foot.height / 2.0, 0))
+	_rubble(body, Vector3.ZERO, Vector2.ONE * r * 3.4, 12 if well else 22, "#8d8576")
+
+
 func _tower(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), 0.0)
 	body.add_to_group("building")
@@ -458,7 +529,10 @@ func _dock(p: Dictionary) -> void:
 	body.set_meta("from", a)
 	body.set_meta("to", b)
 	body.set_meta("width", float(p.width))
-	_box(body, Vector3(p.width, 0.3, length), Vector3(0, DOCK_TOP - 0.15, 0), "#6e4a2a", true, "Planks037A")  # (2026-12-16: was an untextured orange slab)
+	body.set_meta("long", length)
+	var stands := _stretches(p, length)
+	for s: Array in stands:
+		_box(body, Vector3(p.width, 0.3, s[1]), Vector3(0, DOCK_TOP - 0.15, s[0]), "#6e4a2a", true, "Planks037A")  # (2026-12-16: was an untextured orange slab)
 	_pole(body, Vector3(-p.width / 2.0 + 0.2, DOCK_TOP, -length / 2.0 + 0.6), 7.0, "")  # whose harbour this is (world_gen flies the flag)
 	for k in 3:  # harbour clutter at the land end (data/assets.json "deco_dock"; none if no pack)
 		if posmod(hash([p.name, k]), 3) != 0:
@@ -466,13 +540,18 @@ func _dock(p: Dictionary) -> void:
 	_spot(body, "sea", Vector3(-0.5, DOCK_TOP, length / 2.0 - 0.7), 0.0)
 	for k in 3:  # along the side away from the clutter: a rod over the edge, or just the view
 		_spot(body, "fish" if k < 2 else "sea", Vector3(-p.width / 2.0 + 0.35, DOCK_TOP, length * (0.42 - 0.17 * k)), -PI / 2.0)
-	for i in range(0, int(length) + 1, 3):  # posts down into the sea (looks only)
+	for i in range(0, int(length) + 1, 3):  # posts down into the sea, as solid as they look
 		for side in [-1, 1]:
 			var post := CylinderMesh.new()
 			post.top_radius = 0.15
 			post.bottom_radius = 0.15
 			post.height = 1.6
-			_mesh(body, post, Vector3(side * (p.width / 2.0 - 0.2), -0.8, -length / 2.0 + i), "#5c3a1e")
+			var foot := Vector3(side * (p.width / 2.0 - 0.2), -0.8, -length / 2.0 + i)
+			_mesh(body, post, foot, "#5c3a1e")
+			var stick := CylinderShape3D.new()
+			stick.radius = 0.15
+			stick.height = 1.3
+			_shape(body, stick, foot + Vector3(0, 0.0, 0))
 
 
 ## A bench with two places to sit (src/view/pastime.gd). No collider: people walk up to it and sit.
@@ -553,15 +632,23 @@ func _bridge(p: Dictionary) -> void:
 	var w := float(p.width)
 	var body := _body(p.name, (a + b) / 2.0, atan2(b.x - a.x, b.z - a.z))
 	body.add_to_group("walkable")  # people walk over it (character._is_blocked)
-	_box(body, Vector3(w, 0.3, length), Vector3(0, -0.12, 0), "#8b5a2b", true, "Planks037A")
+	body.set_meta("long", length)
+	for s: Array in _stretches(p, length):
+		_box(body, Vector3(w, 0.3, s[1]), Vector3(0, -0.12, s[0]), "#8b5a2b", true, "Planks037A")
 	for side in [-1.0, 1.0]:
-		_box(body, Vector3(0.15, 1.0, length - 1.0), Vector3(side * (w / 2.0 - 0.08), 0.5, 0), "#6b4423", true, "Planks037A")
+		for s: Array in _stretches(p, length):
+			var long: float = float(s[1]) - (1.0 if s[1] == length else 0.5)
+			_box(body, Vector3(0.15, 1.0, long), Vector3(side * (w / 2.0 - 0.08), 0.5, s[0]), "#6b4423", true, "Planks037A")
 		for k in range(1, int(length / 4.0)):
 			var post := CylinderMesh.new()
 			post.top_radius = 0.18
 			post.bottom_radius = 0.18
 			post.height = 3.5
 			_mesh(body, post, Vector3(side * (w / 2.0 - 0.3), -1.9, -length / 2.0 + k * 4.0), "#5c3a1e")
+			var stick := CylinderShape3D.new()
+			stick.radius = 0.18
+			stick.height = 3.2
+			_shape(body, stick, Vector3(side * (w / 2.0 - 0.3), -1.9, -length / 2.0 + k * 4.0))
 	if p.get("street", "") != "":
 		body.set_meta("street", p.street)
 	for side: float in [-1.0, 1.0]:  # lean on the railing, look down at the water
@@ -607,14 +694,11 @@ func _path(p: Dictionary) -> void:
 		node.set_meta("street", p.street)
 
 
-## A street's name on a post at its start (src/sim/town_plan.gd). Looks only: nothing to bump into.
+## A street's name on a post at its start (src/sim/town_plan.gd).
 func _sign(p: Dictionary) -> void:
-	var node := Node3D.new()
-	node.name = p.name
-	_put(node)
-	node.position = Vector3(p.pos[0], p.get("y", 0.0), p.pos[1])
-	node.rotation.y = deg_to_rad(p.get("rot", 0.0))
-	_box(node, Vector3(0.12, 2.6, 0.12), Vector3(0, 1.3, 0), "#5c3a1e", false)
+	var node := _body(p.name, Vector3(p.pos[0], p.get("y", 0.0), p.pos[1]), deg_to_rad(p.get("rot", 0.0)))
+	node.add_to_group("prop")
+	_box(node, Vector3(0.12, 2.6, 0.12), Vector3(0, 1.3, 0), "#5c3a1e", true)
 	_box(node, Vector3(String(p.text).length() * 0.09 + 0.4, 0.36, 0.06), Vector3(0, 2.35, 0), "#d8c08a", false, "Planks037A")  # as wide as the name
 	var label := Label3D.new()
 	label.text = p.text
@@ -634,9 +718,17 @@ func _wall(p: Dictionary) -> void:
 	var body := _body(p.name, Vector3(mid.x, p.y, mid.y), atan2(b.x - a.x, b.y - a.y))
 	body.add_to_group("building")
 	var h: float = float(p.height) + 2.0
-	_box(body, Vector3(p.thick, h, a.distance_to(b)), Vector3(0, h / 2.0 - 2.0, 0), p.color, true, "Rock058")
-	_box(body, Vector3(float(p.thick) + 0.3, 0.4, a.distance_to(b)), Vector3(0, h - 2.0 + 0.2, 0), p.color, false, "Rock058")  # the parapet
-	SiteStyle.wall(self, body, a.distance_to(b), float(p.height), float(p.thick))
+	var length := a.distance_to(b)
+	body.set_meta("long", length)
+	var stands := _stretches(p, length)
+	for s: Array in stands:
+		_box(body, Vector3(p.thick, h, s[1]), Vector3(0, h / 2.0 - 2.0, s[0]), p.color, true, "Rock058")
+		_box(body, Vector3(float(p.thick) + 0.3, 0.4, s[1]), Vector3(0, h - 2.0 + 0.2, s[0]), p.color, false, "Rock058")  # the parapet
+		SiteStyle.wall(self, body, s[1], float(p.height), float(p.thick), s[0])
+	for k: int in broken.get(str(p.name), {}).get("gaps", []):  # a breach: a low sill of broken stone you can climb over
+		var z := minf(k * 4.0 + 2.0, length) - length / 2.0
+		_box(body, Vector3(p.thick, 2.45, 4.0), Vector3(0, -0.8, z), p.color, true, "Rubble")
+		_rubble(body, Vector3(0, 0.2, z), Vector2(float(p.thick) + 3.5, 4.4), 14, p.color)
 
 
 ## A flagpole (ADR-005 sites, docks): world_gen hangs the right flag on it (its `flag_key` meta, else the island's ruler).
@@ -930,9 +1022,46 @@ func _material(color: String, tex := "", lying := false, uv_unit := Vector2.ZERO
 
 ## A wall you bump into but don't see (its look is facade.gd's, with real holes for the windows).
 func _wall_box(parent: Node3D, size: Vector3, offset: Vector3, shape_parent: Node3D = null) -> void:
-	var shape := BoxShape3D.new()
-	shape.size = size
-	_shape(shape_parent if shape_parent else parent, shape, offset)
+	var left: Array = [AABB(offset - size / 2.0, size)]
+	for cut: AABB in _shots:  # (what a ball went through is open for you too)
+		var next: Array = []
+		for b: AABB in left:
+			next.append_array(_minus(b, cut))
+		left = next
+	for b: AABB in left:
+		var shape := BoxShape3D.new()
+		shape.size = b.size
+		_shape(shape_parent if shape_parent else parent, shape, b.get_center())
+
+
+var _shots: Array = []  ## AABBs: holes in the walls of the house being built
+
+
+## A box with another cut out of it, as up to six boxes.
+static func _minus(b: AABB, cut: AABB) -> Array:
+	var c := b.intersection(cut)
+	if not b.intersects(cut) or c.size.x < 0.02 or c.size.y < 0.02 or c.size.z < 0.02:
+		return [b]
+	var out: Array = []
+	for box: AABB in [AABB(b.position, Vector3(b.size.x, c.position.y - b.position.y, b.size.z)), AABB(Vector3(b.position.x, c.end.y, b.position.z), Vector3(b.size.x, b.end.y - c.end.y, b.size.z)),
+			AABB(Vector3(b.position.x, c.position.y, b.position.z), Vector3(c.position.x - b.position.x, c.size.y, b.size.z)), AABB(Vector3(c.end.x, c.position.y, b.position.z), Vector3(b.end.x - c.end.x, c.size.y, b.size.z)),
+			AABB(Vector3(c.position.x, c.position.y, b.position.z), Vector3(c.size.x, c.size.y, c.position.z - b.position.z)), AABB(Vector3(c.position.x, c.position.y, c.end.z), Vector3(c.size.x, c.size.y, b.end.z - c.end.z))]:
+		if box.size.x > 0.02 and box.size.y > 0.02 and box.size.z > 0.02:
+			out.append(box)
+	return out
+
+
+## The holes of a shot house as boxes through its walls (facade.gd cuts the same places out of what you see).
+static func _shot_boxes(p: Dictionary) -> Array:
+	var half := Vector3(p.size[0], p.size[1], p.size[2]) / 2.0
+	var out: Array = []
+	for h: Array in p.get("holes", []):
+		var r := float(h[3])
+		var u := float(h[1])
+		var mid := [Vector3(u, h[2], half.z), Vector3(-u, h[2], -half.z), Vector3(half.x, h[2], -u), Vector3(-half.x, h[2], u)][int(h[0])] as Vector3
+		var wide := Vector3(r * 0.85, r * 0.75, 0.6) if int(h[0]) < 2 else Vector3(0.6, r * 0.75, r * 0.85)
+		out.append(AABB(mid - wide, wide * 2.0))
+	return out
 
 
 ## A house's wing (town_plan._wing): a lower, closed block joined to it, walls from the facade kit (no door), a roof
