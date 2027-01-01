@@ -196,6 +196,7 @@ namespace Sim
         public double ShipReady = -1;  // game minute their new (bigger) ship is ready
         public int CapturedBy = -1;  // unit id
         public double Owed;  // meals nobody was paid for: what makes men leave
+        public double Shot = -1;  // round shot and powder aboard, in units of iron (-1 = not laid in yet)
         public double Coins = -1, Hull = 1.0, Ashore = -1;  // their purse, how sound the ship is (Ship "" = they have none, since Ashore): Harbour.cs
         public Dictionary<string, double> Hold = new();
         public string Doing = "";  // what they live off just now
@@ -209,6 +210,7 @@ namespace Sim
         public string Post = "lieutenant";
         public Officer Officer;
         public int Crew, Superior = -1, Hulls = -1;  // Hulls: ships it has now (0 = it serves ashore)
+        public double Shot = -1;  // its shot and powder, in units of iron
         public double Hurt;  // the part of its flagship that is shot away (0..1), till the yard has mended it
         public List<int> Islands = new();
         public int Hunt = -1;  // crew id hunted
@@ -899,6 +901,7 @@ namespace Sim
             c.Members = Math.Max(1, c.Members - (int)Math.Round(c.Members * Losses(r, !marinesWin)));
             if (Real)
             {
+                Fired(u); Fired(c);
                 if (marinesWin)
                     Spoils(r, c, null, now, made);
                 else if (u.Hulls > 0 && r.Float() < H.SinkChance)
@@ -1372,7 +1375,7 @@ namespace Sim
                     ["id"] = c.Id, ["name"] = c.Name, ["tier"] = c.Tier, ["nature"] = c.Nature, ["ship"] = c.Ship, ["faction"] = c.Faction,
                     ["members"] = c.Members, ["home"] = c.Home, ["loc"] = c.Location, ["to"] = c.To, ["depart"] = c.Depart, ["arrive"] = c.Arrive,
                     ["gone"] = c.Gone, ["ready"] = c.ShipReady, ["by"] = c.CapturedBy, ["corsair"] = c.Corsair,
-                    ["coins"] = c.Coins, ["owed"] = c.Owed, ["hull"] = c.Hull, ["ashore"] = c.Ashore, ["doing"] = c.Doing, ["hold"] = new JsonArray(c.Hold.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
+                    ["coins"] = c.Coins, ["shot"] = c.Shot, ["owed"] = c.Owed, ["hull"] = c.Hull, ["ashore"] = c.Ashore, ["doing"] = c.Doing, ["hold"] = new JsonArray(c.Hold.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
                     ["region"] = new JsonArray(c.Region.Select(i => (JsonNode)i).ToArray()),
                     ["visited"] = new JsonArray(c.Visited.SelectMany(kv => new JsonNode[] { kv.Key, kv.Value }).ToArray()),
                     ["captain"] = OfficerJson(c.Captain), ["mate"] = c.Mate == null ? null : OfficerJson(c.Mate),
@@ -1380,7 +1383,7 @@ namespace Sim
             var units = Units.ToArray().Select(u => new JsonObject
                 {
                     ["id"] = u.Id, ["post"] = u.Post, ["crew"] = u.Crew, ["sup"] = u.Superior, ["hunt"] = u.Hunt, ["until"] = u.HuntUntil,
-                    ["war"] = u.War, ["to"] = u.To, ["depart"] = u.Depart, ["arrive"] = u.Arrive, ["loc"] = u.Location, ["hulls"] = u.Hulls, ["hurt"] = u.Hurt,
+                    ["war"] = u.War, ["to"] = u.To, ["depart"] = u.Depart, ["arrive"] = u.Arrive, ["loc"] = u.Location, ["hulls"] = u.Hulls, ["shot"] = u.Shot, ["hurt"] = u.Hurt,
                     ["islands"] = new JsonArray(u.Islands.Select(i => (JsonNode)i).ToArray()), ["officer"] = OfficerJson(u.Officer),
                 });
             using var mem = new System.IO.MemoryStream();
@@ -1443,7 +1446,7 @@ namespace Sim
                         Region = n["region"].AsArray().Select(Int).ToList(), Captain = OfficerFrom(n["captain"]), Mate = OfficerFrom(n["mate"]),
                     };
                     c.Coins = n["coins"] == null ? -1 : n["coins"].GetValue<double>(); c.Owed = n["owed"] == null ? 0 : n["owed"].GetValue<double>();
-                    c.Hull = n["hull"] == null ? 1 : n["hull"].GetValue<double>();
+                    c.Hull = n["hull"] == null ? 1 : n["hull"].GetValue<double>(); c.Shot = n["shot"] == null ? FullShot(c.Ship) : n["shot"].GetValue<double>();
                     c.Ashore = n["ashore"] == null ? -1 : n["ashore"].GetValue<double>();
                     c.Doing = n["doing"]?.GetValue<string>() ?? "";
                     if (n["hold"] is JsonArray hold)
@@ -1460,6 +1463,7 @@ namespace Sim
                     HuntUntil = n["until"].GetValue<double>(), War = n["war"].GetValue<bool>(), To = Int(n["to"]), Depart = n["depart"].GetValue<double>(),
                     Arrive = n["arrive"].GetValue<double>(), Location = Int(n["loc"]), Islands = n["islands"].AsArray().Select(Int).ToList(),
                     Officer = OfficerFrom(n["officer"]), Hulls = n["hulls"] == null ? Math.Max(C.Posts[n["post"].GetValue<string>()].Ships, 1) : Int(n["hulls"]), Hurt = n["hurt"] == null ? 0.0 : n["hurt"].GetValue<double>(),
+                    Shot = n["shot"] == null ? FullShot(C.Posts[n["post"].GetValue<string>()].Ship) : n["shot"].GetValue<double>(),
                 }).ToList();
                 bool ok = crews.All(c => C.Tiers.ContainsKey(c.Tier) && C.Natures.ContainsKey(c.Nature) && (c.Ship == "" || C.Ships.ContainsKey(c.Ship))
                         && c.Home >= 0 && c.Home < Islands.Count && c.Location >= 0 && c.Location < Islands.Count && c.To < Islands.Count && c.Captain != null)

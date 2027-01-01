@@ -188,13 +188,23 @@ public partial class OrderBridge : RefCounted
 
     public double Need(string ship, string good) => _o.Need(ship, good);
     public double Treasury => _o.Treasury;
-    /// <summary>The Marines pay for a ship out of their chest (for an officer of theirs: you). false = the chest can't bear it.</summary>
-    public bool NavyPays(string ship)
+    /// <summary>A ship for an officer of the Marines (you): {how: "hull" = one of theirs, "laid" = being built, "" = not now; island, cost: the yard's
+    /// island that earns it, for the caller to pay in}.</summary>
+    public Dictionary OfficerShip(string ship, int near)
     {
-        double cost = _o.C.Ships[ship].Price * _o.H.PriceShare;
-        if (_o.Treasury < cost * 2.0) return false;
-        _o.Treasury -= cost;
-        return true;
+        _drawLast = _drawHalf = null;
+        var (how, island, cost) = _o.OfficerShip(ship, near);
+        return new Dictionary { { "how", how }, { "island", island }, { "cost", cost } };
+    }
+    public string OfficerShipReady() => _o.OfficerShipReady();
+    /// <summary>Balls out of a ship's locker (a crew's or a unit's): how many she still had of them.</summary>
+    public int TakeShot(bool marine, int id, int balls) => _o.TakeShot(marine, id, balls);
+    public int ShotLeft(bool marine, int id) => (int)System.Math.Floor(System.Math.Max(marine ? _o.UnitById(id)?.Shot ?? 0.0 : _o.CrewById(id)?.Shot ?? 0.0, 0.0) * _o.H.BallsPerIron + 1e-6);
+    public Dictionary AllGoods()
+    {
+        var d = new Dictionary();
+        foreach (var (g, n) in _o.AllGoods()) d[g] = n;
+        return d;
     }
     public long Souls => _o.Souls;
     // ADR-020 (nothing from nothing): the Marines' chest pays what it can and takes what it is owed; coins on the sea floor
@@ -212,8 +222,8 @@ public partial class OrderBridge : RefCounted
         c.Coins -= got;
         return got;
     }
-    /// <summary>Goods over the side near an island: some drift ashore, the rest is on the sea floor.</summary>
-    public void Overboard(int island, string good, double units) { if (_o.Regions != null && island >= 0 && island < _o.Regions.Count) _o.Drown(-1, good, units); }
+    /// <summary>Goods over the side: on the sea floor (the sea gives a little of it back every day).</summary>
+    public void Overboard(int island, string good, double units) => _o.Drown(-1, good, units);
     public void BoatGained(int island, bool fisher) => _o.BoatGained(island, fisher);
 
     /// <summary>Your ship goes on this island's slip next (paid already).</summary>
@@ -303,7 +313,9 @@ public partial class OrderBridge : RefCounted
         var c = _o.CrewById(crew);
         if (c == null)
             return;
-        c.Hold[good] = System.Math.Min(c.Hold.GetValueOrDefault(good) + amount, _o.HoldRoom(c.Ship));
+        double took = System.Math.Clamp(_o.HoldRoom(c.Ship) - c.Hold.Values.Sum(), 0.0, amount);
+        c.Hold[good] = c.Hold.GetValueOrDefault(good) + took;
+        _o.Drown(-1, good, amount - took);  // (what they have no room for goes over the side)
         c.Doing = "robbing";
         c.Captain.Honour *= 1.04;
     }
@@ -326,8 +338,12 @@ public partial class OrderBridge : RefCounted
             return out_;
         var hold = new Dictionary();
         foreach (var (good, units) in c.Hold)
+        {
             hold[good] = (int)units;
+            _o.Drown(-1, good, units - (int)units);  // (sweepings)
+        }
         out_["coins"] = (long)System.Math.Max(c.Coins, 0.0);
+        _o.Sunk = System.Math.Max(_o.Sunk, 0.0) + System.Math.Max(c.Coins, 0.0) - (long)System.Math.Max(c.Coins, 0.0);
         out_["hold"] = hold;
         c.Coins = 0;
         c.Hold.Clear();
@@ -720,7 +736,9 @@ public partial class OrderBridge : RefCounted
         c.Members = 0;
         if (c.Coins > 0) { _o.Sunk = System.Math.Max(_o.Sunk, 0.0) + c.Coins; c.Coins = 0; }  // (what you didn't take went down with her)
         foreach (var (good, units) in c.Hold)
-            if (_o.Regions != null) _o.Drown(-1, good, units);
+            _o.Drown(-1, good, units);
+        _o.Drown(-1, "iron", c.Shot);
+        c.Shot = 0;
         c.Hold.Clear();
         foreach (var h in _o.Havens)
             h.Stocks.RemoveAll(b => b.For == "crew:" + c.Id);
