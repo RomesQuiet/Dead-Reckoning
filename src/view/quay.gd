@@ -10,6 +10,7 @@ const Props := preload("res://src/view/props.gd")
 const Transit := preload("res://src/view/transit.gd")
 const Sight := preload("res://src/view/sight.gd")
 const Shore := preload("res://src/view/shore_life.gd")
+const Gangway := preload("res://src/view/gangway.gd")
 const A_LOAD := 5  ## units in one pair of arms
 const HANDS := 4  ## carriers on one load
 const PACE := 1.4  ## m/s, by the clock
@@ -59,6 +60,10 @@ func brings(key: String) -> bool:
 	return loads.any(func(l: Dictionary) -> bool: return l.then != "" and l.key == key)
 
 
+func carries(n: Variant) -> bool:
+	return _carriers.has(n)
+
+
 func coming(boat: Node3D) -> int:
 	return loads.reduce(func(a: int, l: Dictionary) -> int: return a + (int(l.wait) + int(l.arms) if l.out and not l.food and l.boat == str(boat.name) else 0), 0)
 
@@ -97,7 +102,7 @@ func _begin(l: Dictionary) -> void:
 			if n == 0:
 				break
 			_arrive(l, n)
-		_settle(l)
+		_settle(l, true)
 
 
 # ---------------------------------------------------------------- the books of it
@@ -140,9 +145,9 @@ func _arrive(l: Dictionary, n: int) -> void:
 		_me().coins += get_parent().Books.pay(who, r, n * int(l.each)) if who else get_parent().Books.take(r, float(n * int(l.each)))
 
 
-## All of it there, or it can't go on: what is left goes back, with your money.
-func _settle(l: Dictionary) -> void:
-	if int(l.arms) > 0 or int(l.wait) > 0 and _boat(l) != null and _near(l):
+## All of it there, or it can't go on (the ship is gone; short = the goods are): what is left goes back, with your money.
+func _settle(l: Dictionary, short := false) -> void:
+	if int(l.arms) > 0 or int(l.wait) > 0 and not short and _near(l):
 		return
 	loads.erase(l)
 	if int(l.wait) > 0:
@@ -154,7 +159,7 @@ func _settle(l: Dictionary) -> void:
 			_me().coins += back
 			get_node("/root/SaveGame").say(tr("Left behind: %d %s. Your %d coins are back.") % [l.wait, l.good, back])
 		elif l.then != "":
-			get_node("/root/SaveGame").say(tr("Your ship is gone with %d %s still to hand over.") % [l.wait, l.good])
+			get_node("/root/SaveGame").say(tr("There are %d %s still to hand over.") % [l.wait, l.good])
 			var a: Dictionary = _me().asks.get(l.key, {})
 			if not a.is_empty():  # (what came in counts: the rest when you are back)
 				a.units = int(l.wait)
@@ -209,9 +214,9 @@ func _hire(l: Dictionary) -> bool:
 	var me := _me()
 	var best: Node3D = null
 	for n: Node3D in get_tree().get_nodes_in_group("npc"):
-		if _carriers.has(n) or n.out_of_it() or n.aboard or n.has_meta("carries") or n.has_meta("order_at") or not n.is_physics_processing() or Transit.moving(n) or n.swimming:
+		if _carriers.has(n) or n.out_of_it() or n.aboard or n.has_meta("carries") or n.has_meta("order_at") and not n.id in me.crew or not n.is_physics_processing() or Transit.moving(n) or n.swimming:
 			continue
-		var crew: bool = n.id in me.crew and n.following and n.action in ["idle", "follow"]
+		var crew: bool = n.id in me.crew and n.following and not get_parent().command.busy(n) and n.action in ["idle", "follow", "approach", "watch"]
 		if not crew and (n.action != "idle" or n.following or n.island != l.isle or str(n.id) == str(l.who) or shore and shore.hauls.has(n) or n.role in gen.KEEP_THEIR_POST or not n._stats.get("stroll", false) or n.has_meta("outing") \
 				or n.has_meta("marching") or n.has_meta("shipwright") or not n.doing in ["work", "stroll"]):
 			continue
@@ -223,11 +228,12 @@ func _hire(l: Dictionary) -> bool:
 	_carriers[best] = {"no": l.no, "held": 0.0, "thing": null, "n": 0}
 	if best.pastime:
 		best.pastime.stop(best)
-	_send(best, at)
+	_send(best, at, _boat(l))
 	return true
 
 
-func _send(n: Node3D, to: Vector3) -> void:
+func _send(n: Node3D, to: Vector3, b: Node3D = null) -> void:
+	to = Gangway.by_the_foot(n, to, b)
 	n.set_meta("order_at", to)
 	n.set_meta("order_run", false)
 
@@ -240,7 +246,7 @@ func _step(n: Variant) -> void:
 		if int(c.n) > 0 and not l.is_empty():  # (dead, or gone with it in their arms: it lies there, the next one brings it)
 			_drop(l, c)
 		return
-	if l.is_empty() or n.out_of_it() or n.aboard or not n.is_physics_processing() or not _near(l) or n.action in ["flee", "attack_player", "fight_foe"]:
+	if l.is_empty() or n.out_of_it() or n.aboard or not n.is_physics_processing() or not _near(l) or n.action in ["flee", "attack_player", "fight_foe"] or n.id in _me().crew and get_parent().command.busy(n) or get_parent().gangway.is_coming(n):
 		_let_go(n, l, c)
 		return
 	var b := _boat(l)
@@ -252,7 +258,7 @@ func _step(n: Variant) -> void:
 		if c.held > SLOW:
 			_let_go(n, l, c)
 		else:
-			_send(n, to)
+			_send(n, to, b)
 		return
 	c.held = 0.0
 	if full:
@@ -267,7 +273,7 @@ func _step(n: Variant) -> void:
 		c.n = _lift(l)
 		if c.n == 0:
 			_free(n)
-			l.wait = 0
+			_settle(l, true)
 			return
 		c.thing = Props.goods(Shore.CARGO.get(l.good, "crate"))
 		_gen().add_child(c.thing)
@@ -339,7 +345,7 @@ func _by_the_clock(l: Dictionary, seconds: float) -> void:
 	if n > 0:
 		_arrive(l, n)
 	else:
-		l.wait = 0
+		_settle(l, true)
 
 
 # ---------------------------------------------------------------- words, books, save

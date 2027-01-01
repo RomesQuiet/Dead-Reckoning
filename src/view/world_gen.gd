@@ -175,6 +175,7 @@ func build_seed(seed: int) -> void:
 	lane_cargo = {}
 	racks = {}
 	lost_hands = {}
+	Errands.quay.load_state([])
 	Market.step(ledger, {}, 0.0, 0.0)  # every island's market opens with a normal stock
 	politics = Factions.create(seed, world.islands, ledger, faction_config, config)
 	_enlist(seed)

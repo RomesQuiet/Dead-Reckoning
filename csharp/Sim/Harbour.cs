@@ -144,10 +144,10 @@ namespace Sim
             g.Market["iron"] = g.Market.GetValueOrDefault("iron") - got; Give(at, got * price); return (got, got * price);
         }
 
-        /// <summary>What the guns of a ship close up want to fire (balls): what she still has of them.</summary>
+        /// <summary>What the guns of a ship close up want to fire (balls): what she still has of them (-1 = nobody the books know).</summary>
         public int TakeShot(bool marine, int id, int balls)
         {
-            double have; Crew c = null; Unit u = null; if (marine) { u = UnitById(id); have = u?.Shot ?? 0.0; } else { c = CrewById(id); have = c?.Shot ?? 0.0; }
+            double have; Crew c = null; Unit u = null; if (marine) { u = UnitById(id); have = u?.Shot ?? 0.0; if (u == null) return -1; } else { c = CrewById(id); have = c?.Shot ?? 0.0; if (c == null) return -1; }
             int got = Math.Clamp(balls, 0, (int)Math.Floor(Math.Max(have, 0.0) * H.BallsPerIron + 1e-6)); if (u != null) u.Shot -= got / H.BallsPerIron; else if (c != null) c.Shot -= got / H.BallsPerIron; return got;
         }
 
@@ -244,6 +244,11 @@ namespace Sim
             else if (moored)
             {
                 if (Held(c) > 0.0 && (!AtSea(c, Day) || Held(c) > HoldRoom(c.Ship) * 0.6)) Fence(c, at);
+                if (c.Hull >= 0.5 && c.Hull < 0.97 && land.Population > 0 && land.Market != null)
+                {   // smaller wounds are patched by their own hands wherever they lie, with timber they buy there
+                    double part = Math.Min(1.0 - c.Hull, 0.04), wood = Need(c.Ship, "timber") * part * 0.5, cost = wood * Market.Price("timber", land);
+                    if (land.Market.GetValueOrDefault("timber") > wood * 10.0 && c.Coins > cost * 3.0) { land.Market["timber"] -= wood; c.Coins -= cost; Give(at, cost); c.Hull += part; }
+                }
                 if (c.Hull < 0.5 && Havens[at].Yard && land.Population > 0)
                 {   // laid up for repairs: timber and coins for the part that is broken
                     double part = Math.Min(1.0 - c.Hull, 0.15), wood = Need(c.Ship, "timber") * part, cost = C.Ships[c.Ship].Price * H.PriceShare * part * 0.5;

@@ -37,6 +37,24 @@ func is_coming(npc: Variant) -> bool:
 	return coming.has(npc)
 
 
+## On and off the dock by its foot: whoever isn't on the planks and has to get there goes to where they begin first, and the other way round
+## (straight for the ship they waded along beside the dock, under its planks).
+static func by_the_foot(n: Node3D, to: Vector3, boat: Node3D) -> Vector3:
+	var dock: Node3D = boat._dock_beside() if boat and boat.moored else null
+	var gen := n.get_tree().get_first_node_in_group("world_gen")
+	if dock == null or n.swimming or gen == null or gen.get("terrain") == null:
+		return to
+	var ends: Array = [dock.get_meta("from"), dock.get_meta("to")]
+	var ground: RefCounted = gen.terrain.terrain
+	if ground.height(ends[0].x, ends[0].z) < ground.height(ends[1].x, ends[1].z):
+		ends.reverse()
+	var a := Vector2(ends[0].x, ends[0].z)
+	var b := Vector2(ends[1].x, ends[1].z)
+	var wide := float(dock.get_meta("width")) * 0.5 + 0.4
+	var on := func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), a, b)) < wide
+	return ends[0] if on.call(n.global_position) != on.call(to) and Vector2(n.global_position.x, n.global_position.z).distance_to(a) > 1.6 else to
+
+
 ## How many of yours are on their way to this ship.
 func coming_to(boat: Node3D) -> int:
 	return coming.values().filter(func(c: Dictionary) -> bool: return is_same(c.boat, boat)).size()
@@ -90,7 +108,7 @@ func _step(npc: Node3D, seconds: float) -> void:
 				_there(npc, boat, c.then, c.get("guest", false)))
 		return
 	var to: Vector3 = boat.foot(on_her.z)
-	npc.set_meta("order_at", to)
+	npc.set_meta("order_at", by_the_foot(npc, to, boat))
 	npc.set_meta("order_run", off > 14.0)
 
 

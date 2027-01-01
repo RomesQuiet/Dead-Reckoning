@@ -58,13 +58,15 @@ func _world() -> Node:
 
 
 ## Fires a broadside of `count` balls from `from` at `target` (spread along its length).
-func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3, load_ := "round") -> void:
+## Returns whether she had shot for it.
+func fire(from: Node3D, target: Node3D, damage: int, by_player: bool, count: int = 3, load_ := "round") -> bool:
 	count = _has_shot(from, count)
 	if count <= 0:
-		return
+		return false
 	preload("res://src/view/happenings.gd").tell("cannon", from.global_position)
 	for k in count:
 		_after(k * ROLL, _ball.bind(from, target, damage, by_player, k, count, load_))
+	return true
 
 
 const ROLL := 0.13  ## seconds between one gun of a broadside and the next
@@ -82,7 +84,8 @@ func _has_shot(from: Node3D, count: int) -> int:
 	var gen := _gen()
 	if not from.is_in_group("order_ship") or gen == null or gen.get("order") == null:
 		return count
-	return gen.order.TakeShot(from.entry.kind == "marine", int(from.entry.id), count)
+	var got: int = gen.order.TakeShot(from.entry.kind == "marine", int(from.entry.id), count)
+	return got if got >= 0 else count
 
 
 ## One gun of a broadside of theirs. (Everything is asked now: both ships have moved since the first gun.)
@@ -999,7 +1002,7 @@ func abandon(ship: Node3D) -> Node3D:
 	var gen := _gen()
 	boat.shot = int(ship.get_meta("shot", 0))
 	if marine and ship.is_in_group("order_ship") and gen and gen.get("order"):  # (her share of the unit's shot stays in her)
-		boat.shot = gen.order.TakeShot(true, int(ship.entry.id), int(gen.order.ShotLeft(true, int(ship.entry.id)) / maxi(int(ship.entry.get("hulls", 1)), 1)))
+		boat.shot = maxi(gen.order.TakeShot(true, int(ship.entry.id), int(gen.order.ShotLeft(true, int(ship.entry.id)) / maxi(int(ship.entry.get("hulls", 1)), 1))), 0)
 	var life: Node = gen.get_node_or_null("ShipLife") if gen else null
 	if life and life.crews.has(ship):  # the fallen stay on her deck
 		var inv := boat.global_transform.affine_inverse()
@@ -1060,7 +1063,7 @@ func crewless(ship: Node3D) -> Node3D:
 func keep_shot(ship: Node3D) -> void:
 	var gen := _gen()
 	if gen and gen.get("order"):
-		ship.set_meta("shot", gen.order.TakeShot(false, int(ship.entry.id), 1 << 20))
+		ship.set_meta("shot", maxi(gen.order.TakeShot(false, int(ship.entry.id), 1 << 20), 0))
 
 
 ## E beside a ship with nobody at her helm: go over and take it.

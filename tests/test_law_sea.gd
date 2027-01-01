@@ -68,7 +68,7 @@ func run() -> void:
 	player.guide.over = true
 	player.coins = 200000
 	gen.finish_live()
-	gen._living_minutes = 1e12  # (no heartbeat: nothing is made or eaten)
+	gen._living_left = 1e12  # (no heartbeat: nothing is made or eaten)
 	var region: Dictionary = errands._region_named(gen.world.islands[0].name)
 
 	# trade: bought goods are on their way, then in the hold
@@ -195,9 +195,14 @@ func run() -> void:
 	var lanes: Node = gen.get_node("Traffic")
 	var t: Dictionary = lanes._all.filter(func(x: Dictionary) -> bool: return x.kind == "lane")[0]
 	var now: float = root.get_node("World").clock.minutes
+	for r: Dictionary in gen.ledger.values():
+		for good: String in r.market:
+			r.market[good] = maxf(float(r.market[good]), 600.0)
+	gen.lane_cargo.clear()
+	lanes.forget()
 	_mark()
 	var load_: Dictionary = lanes.cargo_of(t, now)
-	check(load_.good in ["timber", "iron", "cloth"] and is_same(load_, lanes.cargo_of(t, now)), "a trader carries %d %s out of her island's stores, the same each time you look" % [int(load_.amount), load_.good])
+	check(float(load_.amount) >= 10.0 and is_same(load_, lanes.cargo_of(t, now)), "a trader carries %d %s out of her island's stores, the same each time you look" % [int(load_.amount), load_.good])
 	_same("loaded")
 	var m: Node3D = lanes._spawn(t)
 	await wait(2)
@@ -254,7 +259,7 @@ func run() -> void:
 	root.get_node("SaveGame").save_game()
 	root.get_node("SaveGame").load_game()
 	await wait(3)
-	gen._living_minutes = 1e12
+	gen._living_left = 1e12
 	_same("saved and loaded")
 
 	# your own ship goes down with all that is in her
