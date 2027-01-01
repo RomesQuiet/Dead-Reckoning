@@ -95,6 +95,24 @@ func run() -> void:
 	a.bag.fish = 0
 	a.bag.erase("fish")
 
+	# --- a save: what a stranger has on them lies in the stores again (they are made anew), what those you know have stays theirs
+	gen.population.Finish()
+	var row := -1
+	for i: Dictionary in gen.world.islands:
+		var some: Array = gen.population.Pick(i.name, 1, 5)
+		if row < 0 and not some.is_empty():
+			row = some[0]
+	var face: Node3D = gen._spawn(row, player.global_position + Vector3(6, 0.5, 6))
+	var region: Dictionary = gen.region_of(face)
+	var cloth := Books.stock(region, "cloth")
+	face.bag_from = region.name
+	Books.draw(region, "cloth", 6.0)
+	face.bag = {"bandage": 2}
+	var saved: Dictionary = gen.ledger_state().values().filter(func(r: Dictionary) -> bool: return r.name == region.name)[0]
+	check(absf(Books.stock(saved, "cloth") - cloth) < 0.01 and absf(Books.stock(region, "cloth") - cloth + 6.0) < 0.01, "saved, a stranger's bandages are cloth in the island's stores")
+	gen._despawn(row)
+	check(absf(Books.stock(region, "cloth") - cloth) < 0.01, "...and so they are when the stranger is a face in the crowd again")
+
 	# --- a wound, and something to bind it with
 	_still(a, ground.call(4, 0))
 	_still(b, ground.call(9, 0))

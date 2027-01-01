@@ -31,11 +31,11 @@ func _process(delta: float) -> void:
 
 
 func look_out(me: Node3D) -> void:
+	var foes := targets(me)
+	if foes.is_empty() and crews.is_empty():
+		return  # (nearly always)
 	var guns: Array = get_tree().get_nodes_in_group("interactable").filter(func(g: Node3D) -> bool:
 		return g.get_meta("kind", "") == "cannon" and g.global_position.distance_to(me.global_position) < NEAR and not g == me.land_gun.post)
-	if guns.is_empty() and crews.is_empty():
-		return
-	var foes := targets(me)
 	for g: Variant in crews.keys():
 		var c: Dictionary = crews[g]
 		if not is_instance_valid(g) or not is_instance_valid(c.npc) or c.npc.out_of_it() or c.npc.action in ["fight_foe", "attack_player", "flee"] or not (g in guns):
