@@ -382,8 +382,13 @@ func _physics_process(delta: float) -> void:
 			move = attention.aside * float(_stats.move_speed) * 0.55
 		elif calm or action == "flee":
 			move = _around(move)
+		var wish := move
 		if (calm or action == "flee") and attention.aside == Vector3.ZERO and not on_a_deck():  # (a fight has its own footwork)
 			move = _flow(move, delta, calm)
+		# (Half a guess of a way, or a wide turn on a narrow dock, walked them off its side into the sea.)
+		if move.length_squared() > 0.04 and (_off_the_edge(move.normalized()) or _off_the_edge(Vector3(velocity.x, 0.0, velocity.z).normalized())):
+			move = Vector3.ZERO if _off_the_edge(wish.normalized()) else wish * 0.5
+			velocity = Vector3(0.0, velocity.y, 0.0)
 		var free_roam := action == "idle" or given_up or following or sparring or fetching != null or action in ["fight_foe", "run_errand", "search", "obey"] or hunts or pastime.kind != "" or _scared_left > 0.0 or not _night.is_empty()
 		var leash := LEASH * 3.0 if action == "attack_player" else LEASH  # a fight is chased further
 		if _wants_ashore:
@@ -474,9 +479,20 @@ func _leap_over(move: Vector3) -> void:
 ## nearest land (the routes know only dry ground: they used to float on the spot for ever).
 func _in_water(move: Vector3, deep: float, calm: bool) -> Vector3:
 	_wants_ashore = false
+	if not knocked_out and _haul_out():
+		return Vector3.ZERO
 	if not swimming:
 		move *= lerpf(1.0, 0.45, clampf(deep / 1.3, 0.0, 1.0))
-	if knocked_out or not calm or action == "follow" or fetching or (deep < 0.12 and not swimming):
+	# (Somebody with somewhere to be, standing in the shallows under a dock with no way up from there: out by the beach first.)
+	var no_way := not swimming and action in ["obey", "run_errand", "follow"] and _goal_left > 2.0 and move.length_squared() < 0.04
+	if no_way:
+		_out_first = 2.0
+	_out_first -= get_physics_process_delta_time() * _stride
+	if _out_first > 0.0 and not knocked_out and deep >= 0.12:
+		move = Vector3.ZERO
+		_give_up_until = 0.0
+		_route_goal = Vector2(INF, INF)
+	elif knocked_out or not calm or action == "follow" or fetching or (deep < 0.12 and not swimming):
 		return move
 	_ashore_left -= get_physics_process_delta_time() * _stride
 	if _ashore_left <= 0.0:
@@ -487,6 +503,26 @@ func _in_water(move: Vector3, deep: float, calm: bool) -> Vector3:
 	_wants_ashore = true
 	_face(_ashore)
 	return _ashore * float(_stats.move_speed) * (0.6 if swimming else 0.5)
+
+
+var _out_first := 0.0  ## seconds they still make for the beach before they ask for a way again
+
+
+## In the water against the side of a dock (or a low quay) that leads where they are going: hands on the edge, and up.
+func _haul_out() -> bool:
+	if not is_on_wall() or not action in ["obey", "run_errand", "follow"] or scaling.goal.y < global_position.y + 0.6 or has_meta("carries"):
+		return false
+	var into := -_flat(get_wall_normal()).normalized()
+	var p := global_position + into * 0.8
+	var space := get_world_3d().direct_space_state
+	var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3.6, p + Vector3.UP * 0.5, 1, [get_rid()]))
+	if top.is_empty() or top.normal.y < 0.8 or top.position.y - global_position.y > 2.1:
+		return false
+	var over := Vector3(global_position.x, top.position.y + 0.9, global_position.z)
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, over, 1, [get_rid()])).is_empty() or not space.intersect_ray(PhysicsRayQueryParameters3D.create(over, top.position + Vector3.UP * 0.9, 1, [get_rid()])).is_empty():
+		return false  # (planks over their head, or a rail: no way up here)
+	Transit.go(self, [Transit.leg(top.position + Vector3.UP * 0.05, "climb")])
+	return true
 
 
 func _way_ashore() -> Vector3:
@@ -1721,6 +1757,22 @@ func _toward(target: Vector3) -> Vector3:
 	var way := _toward_(target)
 	Spans.add("way " + str(name) if Spans.on else "", t0)
 	return way
+
+
+## One more stride that way, and they are in the sea.
+func _off_the_edge(way: Vector3) -> bool:
+	if swimming or not is_on_floor() or global_position.y < -0.3 or on_a_deck() or action in ["flee", "attack_player", "fight_foe"]:
+		return false
+	if way == Vector3.ZERO or _goal_left < 2.5 or scaling.goal.y < -0.6:  # (they mean to get in)
+		return false
+	var p := global_position + way * 0.7
+	var gen := get_tree().get_first_node_in_group("world_gen")
+	if gen == null or gen.terrain == null or gen.terrain.terrain == null or gen.terrain.terrain.height_fast(p.x, p.z) > -0.7:
+		return false
+	_RAY.from = p + Vector3.UP * 0.8
+	_RAY.to = p + Vector3.DOWN * 1.2
+	var under := get_world_3d().direct_space_state.intersect_ray(_RAY)
+	return under.is_empty() or under.position.y < -0.7
 
 
 func _toward_(target: Vector3) -> Vector3:
