@@ -844,7 +844,7 @@ func _steer_for(at: Vector3, fast: float, delta: float) -> void:
 
 ## The engine throws a hull that has got into something out of it in one step: she comes away from it no quicker than hands can push.
 func _no_shove(was: Vector3, step: float) -> void:
-	var went := global_position - was
+	var went := (global_position - was) * Vector3(1.0, 0.0, 1.0)  # (up and down is the water's business: over a shoal the bottom lifts her a little every step, and counted in, that ate all her way)
 	if went.length() > step + 0.03:
 		global_position = was + went.normalized() * (step + 0.03)
 

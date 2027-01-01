@@ -101,10 +101,11 @@ func run() -> void:
 	player.global_position = Vector3(3000, 1, 2500)
 	await wait(120)
 	check(player.is_on_floor() and absf(player.global_position.y + 1.2) < 0.1, "3 km out at sea you stand on the sea floor (y=%.2f)" % player.global_position.y)
-	# Safety net: if anything ever drops you below the world, you're put back at the start.
+	# Safety net: if anything ever drops you below the world, you come up again right there (ADR-023, law 3: never at the far start).
 	player.global_position = Vector3(3000, -70, 2500)
-	await wait(5)
-	check(player.global_position.length() < 2.0, "falling below the world puts you back at the start")
+	await wait(120)
+	var back: Vector3 = player.global_position
+	check(Vector2(back.x - 3000.0, back.z - 2500.0).length() < 2.0 and back.y > -1.4 and player.is_on_floor(), "falling below the world puts you back on the ground above, right there (%s)" % back)
 
 	# 7. Houses (2026-12-04): every storey is a room. You walk up the stairs (a ramp along the left wall, low end at
 	# the front) to the next storey and stand on its floor; the storeys above you hide. A hill house's door ramp

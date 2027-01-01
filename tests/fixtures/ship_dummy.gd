@@ -11,3 +11,7 @@ func disabled() -> bool:
 
 func hit_radius() -> float:
 	return 10.0
+
+
+func engaged() -> bool:
+	return false

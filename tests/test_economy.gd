@@ -113,12 +113,21 @@ func run() -> void:
 		good.food = good.population * 8.0  # enough for itself, nothing spare to ship (or trade would fix the famine)
 		world.clock.minutes += 1440.0
 		gen.live()
-		if from_folk.any(func(n: Node) -> bool: return n.island != bad.name):
+		if from_folk.any(func(n: Node) -> bool: return n.has_meta("voyage")):
 			leaver_found = true
 			break
-	var leaver: Node = from_folk.filter(func(n: Node) -> bool: return n.island != bad.name)[0] if leaver_found else null
-	if leaver:
-		good = gen.region_of(leaver)  # wherever life looked best
+	var leaver: Node = from_folk.filter(func(n: Node) -> bool: return n.has_meta("voyage"))[0] if leaver_found else null
+	if leaver:  # (ADR-023, law 3: they go by ship, and are on no island until she is in)
+		var trip: Dictionary = leaver.get_meta("voyage")
+		var arrive: float = trip.arrive
+		good = gen.ledger.values().filter(func(r: Dictionary) -> bool: return r.name == trip.to)[0]  # wherever life looked best
+		check(trip.from == bad.name and leaver.island == "" and not leaver.visible and arrive > world.clock.minutes, "they are at sea, on no island (%.1f days to go)" % ((arrive - world.clock.minutes) / 1440.0))
+		world.clock.minutes = arrive - 30.0
+		gen.Voyages.tick(gen, world.clock.minutes)
+		check(leaver.island == "", "still at sea half an hour before")
+		world.clock.minutes = arrive + 1.0
+		gen.Voyages.tick(gen, world.clock.minutes)
+		check(leaver.island == good.name and not leaver.has_meta("voyage"), "then she is in, and they are ashore on %s" % good.name)
 	check(leaver != null, "someone from the suffering island packed up and moved (%d lived there)" % from_folk.size())
 	if leaver:
 		var town: Dictionary = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name == good.name)[0].towns[0]

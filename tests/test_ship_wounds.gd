@@ -83,12 +83,13 @@ func run() -> void:
 	had = flag.hull
 	for k in 30:
 		Wounds.leak(flag, 2.0, 0.0)
-	check(flag.hull < had - 1.0 and float(w.leak) < 0.001, "%d points of water, and no more than one hole can let in" % int(had - flag.hull))
+	var alone: float = had - flag.hull
+	check(alone > 1.0 and float(w.leak) < 0.001, "%d points of water, and no more than one hole can let in" % int(alone))
 	Force.hit(flag, side, Vector3.LEFT, 12.0 * Strength.SHOT_J, "x", "cannon")
 	had = flag.hull
 	for k in 30:
 		Wounds.leak(flag, 2.0, 4.0)
-	check(had - flag.hull < 3.0, "hands at it stop it sooner (%d)" % int(had - flag.hull))
+	check(had - flag.hull < alone * 0.5, "hands at it stop it sooner (%d, not %d)" % [int(had - flag.hull), int(alone)])
 	flag.hull = flag.max_hull
 	var before: int = (m.get_meta("masts") as Array).size()
 	var foot: Vector3 = m.get_meta("masts")[1][0]
@@ -150,10 +151,10 @@ func run() -> void:
 	player.coins = 1000000
 	var deal: Dictionary = errands.mending(sign)
 	check(not deal.is_empty() and deal.timber > 0 and deal.price > 0, "a yard names its price (%s)" % str([deal.get("timber"), deal.get("price")]))
-	var all: float = gen.all_coins() + player.coins
+	var all: float = gen.all_coins()  # (your own purse is in it)
 	errands._mend_her(sign)
 	check(boat.hull == float(boat.stats.hull) and not boat.has_meta("wounds"), "and she is whole")
-	check(is_equal_approx(float(region.market.timber), 5000.0 - deal.timber) and absf(gen.all_coins() + player.coins - all) < 5.0, "the timber came from the island, your coins went to it")
+	check(is_equal_approx(float(region.market.timber), 5000.0 - deal.timber) and absf(gen.all_coins() - all) < 1.0, "the timber came from the island, your coins went to it")
 	# ramming: both take it
 	var quay := gen.get_tree().get_first_node_in_group("dock") as Node3D
 	check(quay != null and Force.what(quay, quay.global_position).what == "dock", "a dock is a thing that can be broken")

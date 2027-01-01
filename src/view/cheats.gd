@@ -292,14 +292,18 @@ func _exec(cmd: String, args: Array) -> String:
 					n += 1
 			return "%d joined your crew: %s" % [n, player.crew]
 		"house":
-			var best: Node3D = null
-			for t: Node3D in get_tree().get_nodes_in_group("interactable"):
-				if t.get_meta("kind") == "sign" and (best == null or t.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
-					best = t
-			if best == null:
+			var best := ""  # (out of the plan of the world: the signs themselves only stand in the towns round you)
+			var off := INF
+			for h: Dictionary in gen.world.props:
+				if h.type == "house" and h.get("for_sale", false):
+					var d := Vector2(h.pos[0], h.pos[1]).distance_to(Vector2(player.global_position.x, player.global_position.z))
+					if d < off:
+						off = d
+						best = h.name
+			if best == "":
 				return "No house for sale in this world."
-			player.home = best.get_meta("house")
-			return "You own %s (%.0f m away). Its bed and chest are yours." % [player.home, best.global_position.distance_to(player.global_position)]
+			player.home = best
+			return "You own %s (%.0f m away). Its bed and chest are yours." % [player.home, off]
 		"story":
 			var tale: Node = Errands.stories
 			var isl: String = gen.island_on(player.global_position)

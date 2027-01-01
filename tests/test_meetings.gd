@@ -164,5 +164,6 @@ func run() -> void:
 
 	# 3. Nobody goes before your eyes
 	var cam := player.get_viewport().get_camera_3d()
-	var ahead := cam.global_position - cam.global_basis.z * 500.0
-	check(ships._watched(ahead) and not ships._watched(cam.global_position + cam.global_basis.z * 500.0) and not ships._watched(cam.global_position - cam.global_basis.z * 1600.0), "watched ahead of you; not behind, and not in the haze")
+	var on := Vector3(-cam.global_basis.z.x, 0.0, -cam.global_basis.z.z).normalized()  # (on the water, where ships are: straight down the camera's line lies under the sea floor)
+	var mast := Vector3(cam.global_position.x, 0.0, cam.global_position.z)
+	check(ships._watched(mast + on * 500.0) and not ships._watched(mast - on * 500.0) and not ships._watched(mast + on * 1600.0), "watched ahead of you; not behind, and not in the haze")

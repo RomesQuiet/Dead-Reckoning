@@ -17,7 +17,7 @@ static func _gen(p: Node) -> Node:
 	return p.get_tree().get_first_node_in_group("world_gen")
 
 
-const DRY := 150.0  ## a metre too little water at a dock counts as this many metres further away
+const DRY := 8000.0  ## a metre too little water at a dock counts as this many metres further away (at 150 she was laid aground in a hand of water)
 
 
 ## The highest ground under a ship of this length lying at `at` (metres; the sea stands at -0.4).
@@ -32,6 +32,11 @@ static func _ground_under(p: Node, at: Vector3, along: Vector3, length: float) -
 	return top
 
 
+## How far from the middle of the dock she will lie (fleet.gd berth_at: looked at two metres further out, the water seemed deeper than it is).
+static func _off(dock: Node3D, length: float) -> float:
+	return float(dock.get_meta("width", 2.5)) / 2.0 + maxf(2.8, length * 0.25) / 2.0 + 0.4
+
+
 ## The dock nearest to a place where a ship this long has water under her (null = none in the world).
 static func dock_by(p: Node3D, at: Vector3, length := 20.0) -> Node3D:
 	var best: Node3D = null
@@ -39,7 +44,7 @@ static func dock_by(p: Node3D, at: Vector3, length := 20.0) -> Node3D:
 	for d: Node3D in p.get_tree().get_nodes_in_group("dock"):
 		var end: Vector3 = d.get_meta("to")
 		var along: Vector3 = (end - (d.get_meta("from") as Vector3)).normalized()
-		var across := along.cross(Vector3.UP) * 6.0
+		var across := along.cross(Vector3.UP).normalized() * _off(d, length)
 		var far := end.distance_to(at)
 		if far < near:
 			far += DRY * maxf(minf(_ground_under(p, end + across, along, length), _ground_under(p, end - across, along, length)) + 1.0, 0.0)
@@ -61,12 +66,13 @@ static func lay(p: Node3D, cls: String, dock: Node3D, slot := "", from_isle := "
 	var b: Vector3 = dock.get_meta("to")
 	var across := (b - a).cross(Vector3.UP).normalized()
 	var length := float(Order.ship(cls).length)
-	var best := b + across * 6.0
+	var off := _off(dock, length)
+	var best := b + across * off
 	var room := -INF
 	var along := (b - a).normalized()
 	for t: float in [1.0, 0.75, 0.5]:
 		for side: float in [1.0, -1.0]:
-			var at: Vector3 = a.lerp(b, t) + across * side * 6.0
+			var at: Vector3 = a.lerp(b, t) + across * side * off
 			var free := 60.0 - 40.0 * maxf(_ground_under(p, at, along, length) + 1.0, 0.0)  # (shallow water is no room)
 			for o: Node3D in boats:
 				if (o.global_position - b).dot(across) * side < 0.0:
