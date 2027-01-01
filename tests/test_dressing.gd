@@ -24,7 +24,7 @@ func run() -> void:
 				var plan: Dictionary = dress.plan(c + Vector2i(n % 9 - 4, n / 9 - 4))
 				plants += plan.get("plants", []).size()
 				for k: String in plan:
-					if k == "plants":
+					if k in ["plants", "v"]:
 						continue
 					kinds[k.get_slice("#", 0)] = true
 					for t: Transform3D in plan[k]:
@@ -49,10 +49,30 @@ func run() -> void:
 	check(str(dress.plan(key)) == str(dress.plan(key)), "the same place always looks the same")
 	var stones: Dictionary = {}
 	for n in 25:
-		stones = dress.stones(Vector2i(floori(float(t0.pos[0]) / 8.0) + n % 5 - 2, floori(float(t0.pos[1]) / 8.0) + n / 5 - 2))
+		stones = dress.stones(Vector2i(floori(float(t0.pos[0]) / 16.0) + n % 5 - 2, floori(float(t0.pos[1]) / 16.0) + n / 5 - 2))
 		if not stones.is_empty():
 			break
-	check(not stones.is_empty() and stones.stones[Mesh.ARRAY_INDEX].size() > 3000, "the square is paved with real stones (%d triangles in 8 m)" % (stones.stones[Mesh.ARRAY_INDEX].size() / 3 if not stones.is_empty() else 0))
+	check(not stones.is_empty() and stones.stones[Mesh.ARRAY_INDEX].size() > 3000, "the square is paved with real stones (%d triangles in 16 m)" % (stones.stones[Mesh.ARRAY_INDEX].size() / 3 if not stones.is_empty() else 0))
+	var yards: Array = []
+	for isl: Dictionary in gen.world.islands.slice(0, 4):
+		var c := Vector2i(floori(float(isl.towns[0].pos[0]) / 32.0), floori(float(isl.towns[0].pos[1]) / 32.0)) if not isl.towns.is_empty() else key
+		for n in 81:
+			var plan: Dictionary = dress.plan(c + Vector2i(n % 9 - 4, n / 9 - 4))
+			for k: String in plan:
+				if k.get_slice("#", 0) in ["cabbages", "leeks", "beans", "hen_house"]:
+					for t: Transform3D in plan[k]:
+						yards.append(t.origin)
+	var close := INF
+	for a: int in yards.size():
+		for b: int in a:
+			close = minf(close, (yards[a] as Vector3).distance_to(yards[b]))
+	check(yards.size() > 8 and close > 5.0, "%d gardens and hen yards, no two across each other (nearest %.1f m apart)" % [yards.size(), close])
+	var from := Time.get_ticks_usec()
+	dress.stones(Vector2i(floori(float(t0.pos[0]) / 16.0), floori(float(t0.pos[1]) / 16.0)))
+	print("  a square of stones takes %.0f ms on a worker" % ((Time.get_ticks_usec() - from) / 1000.0))
+	from = Time.get_ticks_usec()
+	dress.plan(key)
+	print("  a square of things %.0f ms" % ((Time.get_ticks_usec() - from) / 1000.0))
 	# what you see stops you
 	for n in 81:
 		var at := key + Vector2i(n % 9 - 4, n / 9 - 4)

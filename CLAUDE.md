@@ -642,3 +642,10 @@ These .md files are the project's memory across sessions and devices. At the end
 ## The tour (docs/tour_0.38.0, 2026-12-30)
 - Films: `tests/probe_player.gd` scenes (now also hold, climb, menus), run by `tools/tour_film.ps1 <scene>...`, cut by `tools/tour_encode.py` (Blender, between ROLL and CUT; 1080p is encoded at 720p60, CRF LOW), page written by `tools/tour_page.py` (version table comes from docs/VERSIONS.md). The three tools hold paths of the session they were made in: change those first. About 2 minutes a scene.
 - The AI in a film: its model must lie in the test user folder, and the probe waits for it in real time.
+
+## A fuller world (0.39.0, 2027-01-01; developer: "the parallax thing didn't solve it... fuller. With triangles. Models")
+- `src/view/dressing_view.gd` (node `Generated/Dressing`): `plan(square)` = stacks along house walls (`STACKS`), a yard behind each house (`_yard`), goods round town squares, the wild (`WILD` per land, times `FULLER`); `stones(square)` = real paving stones within 24 m, by the same noise sums as terrain.gdshader "streets" (change both together). Worker threads, one MultiMesh a kind and square, one shape a kind and square (draws cost, triangles hardly). Looks of the place like plants: nobody can take them. Models made in code: `yard_maker.gd`. Test: test_dressing. Cost on and off in turns: `DRESSING=1 tests/probe_turns.gd`.
+- **The ground never mirrors (developer):** terrain.gdshader has no puddles and no shine, only the sheet of sea water on the sand; bare ground goes paler in the light. Don't bring wet shine back.
+- `Flora.FULLER` 1.5 = more plants (the old ones stay where they were); the start island has its own flora (terrain_view `_biomes`).
+- OPEN: test_start fails at "T talks to the mentor" since before 0.38.
+- The boat work (on foot aboard, planks: `way_aboard.gd`, `gangplank.gd`) is parked, NOT finished and uncommitted, in the worktree of branch `story/generator`: the developer said leave it untouched.

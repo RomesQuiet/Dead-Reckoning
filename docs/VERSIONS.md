@@ -91,6 +91,7 @@ The play-test lists and tour folders were renamed: `docs/PLAYTEST_1.x.y.md` is n
 | 0.27.1 | - | 2026-12-29 | People know and show how their island stands and shop at the benches; a clearer notice board; last money leaks closed |
 | 0.28.0 | - | 2026-12-29 | Climb any rock face; a takedown no longer freezes you; 3x, 8x, 25x; graphics settings retuned; people quote true prices and jobs |
 | 0.29.0 | - | 2026-12-29 | Dodging rebuilt (step, roll, slide, roll up, last-moment counter); warning lights flash on time; people turn and stop like people; boarding, stepping ashore and pirate landings are seen, not popped |
+| 0.39.0 | - | 2027-01-01 | A fuller world of real models: every paving stone, gardens, fences, hen houses, stacks against the walls, goods round the squares, bushes, logs and mossy boulders; woods on the start island; the ground no longer mirrors and goes pale in the light |
 | 0.38.0 | - | 2026-12-30 | Sand, gravel, rock and bare earth have real depth near you, hollows of props stay dark in the sun |
 | 0.37.0 | - | 2026-12-30 | NPCs climb walls, houses and cliffs to get at you, to follow you or to get away, and climb down again |
 | 0.36.0 | - | 2026-12-30 | Item holding: things lie in the palm (they lay on the back of the hand), fingers close round them, poles stand, muskets take both hands, axes go over the shoulder, pistols point down |

@@ -1,5 +1,10 @@
 # Next (resume note)
 
+## 0.39.0-alpha (2027-01-01): try this
+- Walk the start village: paving stones, gardens behind houses, barrels and crates at the walls, the wood round it. Then a city, a desert, a jungle.
+- Rain: the ground only gets a little darker, no mirror.
+- OPEN: boats on foot (parked, see CLAUDE.md), walls of houses could still be richer, about 3 ms a frame dearer in the start village.
+
 ## 2026-12-30, 0.36 to 0.38 + the tour: try this
 - Hold a sabre, a musket, a pike, an axe: each has its own grip. Look at soldiers too.
 - Get on a roof while somebody is after you: they climb up. Go down: they climb down.

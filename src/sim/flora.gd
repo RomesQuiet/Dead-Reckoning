@@ -11,7 +11,7 @@ const DOCK_CLEAR := 14.0  ## metres kept clear round the dock's land end
 const STONE_VARIANTS := {"boulder": 5, "slab": 4, "shard": 4, "pebble": 5}  ## must match src/view/rock_maker.gd KINDS
 
 
-const FULLER := 1.8  ## (developer, 2026-12-31: "the world needs to be fuller")
+const FULLER := 1.5  ## (developer, 2026-12-31: "the world needs to be fuller")
 
 
 ## Plants on the square patch [origin, origin + size] of `island` (index `i` in terrain.islands):

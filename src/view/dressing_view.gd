@@ -12,10 +12,11 @@ const Props := preload("res://src/view/props.gd")
 const FloraView := preload("res://src/view/flora_view.gd")
 const CELL := 32.0
 const RADIUS := 104.0
-const STONE_CELL := 8.0
+const STONE_CELL := 16.0
 const STONE_RADIUS := 24.0
-const SMALL := 38.0   ## metres: how far a small thing is drawn
+const SMALL := 34.0   ## metres: how far a small thing is drawn
 const SCANNED := ["barrel_a", "barrel_b", "barrel_c", "barrel_broken", "crate_a", "crate_b", "crate_open", "basket_a", "basket_b", "bucket_a", "tub", "stool", "ladder", "wheel", "broom", "log", "log_big", "stump", "branch_a", "branch_b", "branch_c", "moss_a", "moss_b", "moss_c", "moss_d", "moss_e", "moss_f", "rock_a", "rock_b", "rock_c", "rock_d", "rock_e", "vase", "pot"]
+const NEAR_HOUSES := ["cabbages", "firewood", "sacks", "logs_cut"]
 const TRADE := ["firewood", "flower_pots", "pot_stack", "hive", "herb_rack", "trough", "hay_heap", "laundry"]
 const LOOKS_ONLY := ["basket_a", "basket_b", "broom", "branch_a", "branch_b", "branch_c", "vase", "pot", "cabbages", "leeks", "brushwood", "tools", "flower_pots", "stool", "bucket_a", "laundry"]  ## you walk through or over these
 ## What stands along a wall: [[thing, along, out from the wall, up, turn, size], ...]; `far` = how deep the first one is.
@@ -158,7 +159,7 @@ func _process(delta: float) -> void:
 			else:
 				_set_out(k[0], made)
 			break  # (one a frame)
-	while _tasks.size() < 2 and not _wanted.is_empty():
+	while _tasks.size() < (4 if _wanted.size() > 24 else 2) and not _wanted.is_empty():  # (just arrived somewhere: more hands)
 		var w: Array = _wanted.pop_front()
 		if _tasks.has(w):
 			continue
@@ -210,6 +211,14 @@ func _scan(here: Vector2) -> void:
 			_wanted.append([l[1], set_[3]])
 
 
+## Are the paving stones right round here in place? (The loading screen waits for them after a jump.)
+func laid(p: Vector2) -> bool:
+	for d: Vector2 in [Vector2.ZERO, Vector2(9, 0), Vector2(-9, 0), Vector2(0, 9), Vector2(0, -9)]:
+		if not _stones.has(Vector2i(floori((p.x + d.x) / STONE_CELL), floori((p.y + d.y) / STONE_CELL))):
+			return false
+	return true
+
+
 func _height(p: Vector2) -> float:
 	return terrain_view.terrain.height(p.x, p.y)
 
@@ -220,7 +229,7 @@ func _island(p: Vector2) -> int:
 
 ## What stands in a square: {thing#variant: [[Transform3D, solid], ...], "plants": [...]}. On a worker thread: touches no node.
 func plan(key: Vector2i) -> Dictionary:
-	var out := {}
+	var out := {"v": absi(hash(key))}  # (one shape of each kind to a square: every other shape is another draw)
 	var plants: Array = []
 	var origin := Vector2(key) * CELL
 	var i := _island(origin + Vector2.ONE * CELL / 2.0)
@@ -288,8 +297,8 @@ func _in_the_way(isl: Dictionary, p: Vector2) -> bool:
 	return isl.has("dock") and p.distance_to(Vector2(isl.dock[0], isl.dock[1])) < 16.0
 
 
-func _put(out: Dictionary, kind: String, v: int, at: Transform3D) -> void:
-	var key := "%s#%d" % [kind, v % variants(kind)]
+func _put(out: Dictionary, kind: String, _v: int, at: Transform3D) -> void:
+	var key := "%s#%d" % [kind, (int(out.v) + hash(kind)) % variants(kind)]
 	if not out.has(key):
 		out[key] = []
 	out[key].append(at)
@@ -411,7 +420,7 @@ func _yard(rng: RandomNumberGenerator, turn: Basis, c: Vector3, out: Dictionary)
 
 ## The square becomes nodes.
 func _set_out(key: Vector2i, made: Dictionary) -> void:
-	if made.is_empty():
+	if made.size() < 2:
 		_cells[key] = null
 		return
 	var origin := Vector2(key) * CELL
@@ -420,7 +429,7 @@ func _set_out(key: Vector2i, made: Dictionary) -> void:
 	body.add_to_group("prop")
 	body.position = Vector3(origin.x, 0, origin.y)
 	for k: String in made:
-		if k == "plants":
+		if k in ["plants", "v"]:
 			continue
 		var kind := k.get_slice("#", 0)
 		var mesh := _model(kind, int(k.get_slice("#", 1)))
@@ -446,8 +455,8 @@ func _set_out(key: Vector2i, made: Dictionary) -> void:
 		mmi.name = k.replace("#", "_")
 		mmi.multimesh = mm
 		var big := maxf(box.size.y, maxf(box.size.x, box.size.z))
-		mmi.visibility_range_end = SMALL if big < 0.7 else (62.0 if big < 1.6 else 95.0)
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if big > 0.6 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = SMALL if big < 0.7 else (50.0 if big < 1.6 else 85.0)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if box.size.y > 0.85 or kind in NEAR_HOUSES or kind.begins_with("moss") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(mmi)
 	add_child(body)
 	_cells[key] = body
@@ -457,8 +466,27 @@ func _set_out(key: Vector2i, made: Dictionary) -> void:
 			by[p.kind] = []
 		by[p.kind].append(p)
 	for kind: String in by:
-		if FloraView.TreeMaker.has(kind):
-			FloraView._add_made(body, kind, by[kind], origin, {"solid": [], "range": 100.0})
+		var v := (int(made.v) + hash(kind)) % FloraView.TreeMaker.VARIANTS
+		var list: Array = by[kind]
+		var dry: float = FloraView.TreeMaker.dryness(kind)
+		for lod in 2:  # the full bush near you, the light one from there on
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = FloraView.TreeMaker.mesh(kind, v, lod)
+			mm.instance_count = list.size()
+			for n in list.size():
+				var p: Dictionary = list[n]
+				mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.scale), Vector3(p.x - origin.x, p.y - 0.15, p.z - origin.y)))
+				var vary := fposmod(p.yaw * 7.13, 1.0)
+				mm.set_instance_custom_data(n, Color(vary, clampf(dry + (vary - 0.5) * 0.15, 0.0, 1.0), 0.0, 0.0))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Bush_%s_%d" % [kind, lod]
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_begin = 0.0 if lod == 0 else 36.0
+			mmi.visibility_range_end = 36.0 if lod == 0 else 110.0
+			body.add_child(mmi)
 
 
 static var _shapes := {}
@@ -496,7 +524,7 @@ func stones(key: Vector2i) -> Dictionary:
 	var i := _island(origin + Vector2.ONE * STONE_CELL / 2.0)
 	if i < 0:
 		return {}
-	var m := 9
+	var m := 17
 	var step := STONE_CELL / (m - 1)
 	var road: PackedFloat32Array = terrain_view._road_field(m - 1, step, origin)
 	if road.is_empty():
@@ -543,10 +571,9 @@ func stones(key: Vector2i) -> Dictionary:
 			var jit: float = (grass._sample(p * 0.33) - 0.5) * 1.5 + (fine - 0.5) * 0.7 + (patch - 0.5) * 0.8
 			var laid := lerpf(0.30, 0.56, smoothstep(0.35, 0.65, wide))
 			var cobble: float = smoothstep(laid - 0.07, laid + 0.07, grass._sample(p * 0.037 + Vector2(0.7, 0.2)) + (fine - 0.5) * 0.22) * (1.0 - smoothstep(-0.9, 0.1, edge + jit * 0.8))
-			if cobble < 0.45 or (snowy and grass._snowed(p, ground[gz * m + gx]) > 0.5):
+			if cobble < 0.24 or (snowy and grass._snowed(p, ground[gz * m + gx]) > 0.5):
 				continue
-			if cobble < 0.75:  # at the edge of the paving they lie deeper
-				proud *= 0.5
+			proud *= clampf(0.35 + cobble, 0.5, 1.0)  # (at the edge of the paving they lie deeper)
 			var h00 := ground[gz * m + gx]
 			var h10 := ground[gz * m + gx + 1]
 			var h01 := ground[(gz + 1) * m + gx]

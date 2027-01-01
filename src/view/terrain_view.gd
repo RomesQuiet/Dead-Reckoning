@@ -714,7 +714,7 @@ func _process(_delta: float) -> void:
 		if left == 0 and _arrival_left <= PEOPLE_IN:
 			share = 0.85 + 0.15 * (1.0 - clampf(_arrival_left / PEOPLE_IN, 0.0, 1.0))
 		get_node("/root/Loading").step("Dropping anchor", share)
-		if (near.is_empty() or near[0][0] > ARRIVED) and get_parent().props_ready(here.x, here.y):  # the ground is here: now its people (one a frame, world_gen.gd)
+		if (near.is_empty() or near[0][0] > ARRIVED) and get_parent().props_ready(here.x, here.y) and (get_node_or_null("../Dressing") == null or get_node("../Dressing").laid(here)):  # the ground is here: now its people (one a frame, world_gen.gd)
 			if _arrival_left > PEOPLE_IN:
 				_arrival_left = PEOPLE_IN
 				get_parent()._check_left = 0.0
