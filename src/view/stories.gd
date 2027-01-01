@@ -58,6 +58,7 @@ func forget() -> void:
 	_tails.clear()
 	_party.clear()
 	_queue.clear()
+	_way.clear()
 
 
 # ---------------------------------------------------------------- what happened here
@@ -420,7 +421,7 @@ func choices(npc: Node) -> Array:
 			continue
 		if sc.do == "talk" and not (sc.night and not _night()):
 			out.append({"text": tr("About %s.") % s.v.event, "call": _talk.bind(key, npc)})
-		elif sc.do == "escort" and not sc.get("aboard", false):
+		elif sc.do == "escort" and not sc.get("aboard", false) and not sc.get("fetched", false):
 			out.append({"text": tr("Get your things: we sail for %s.") % s.v[sc.to], "call": _aboard.bind(key, npc), "confirm": tr("Take them aboard"),
 				"item": Deal.box(_E(), str(s.title), 0, Deal.person(npc) + [[tr("To"), str(s.v[sc.to])]])})
 	var new := offer(npc)
@@ -687,6 +688,7 @@ func tick() -> void:
 	if _box().is_open():
 		return
 	_move_on()
+	_on_their_way()
 	_echo_tick(p)
 	if not _queue.is_empty() and _calm():
 		var q: Array = _queue.pop_front()
@@ -787,7 +789,14 @@ func _play(p: Node3D, s: Dictionary) -> void:
 			if _on(p, s.v[sc.at]):
 				_told(s, sc.say, "")
 		"escort":
-			if who and sc.get("aboard", false) and _on(p, s.v[sc.to]):
+			if who and sc.get("fetched", false):
+				if who.aboard:
+					sc.aboard = true
+				elif not sc.get("aboard", false) and who.global_position.distance_to(p.global_position) > 130.0:  # (you went on without them)
+					sc.erase("fetched")
+					who.following = false
+					who._update_routine()
+			if who and (sc.get("aboard", false) or sc.get("fetched", false)) and _on(p, s.v[sc.to]):
 				_E().QuestWorld._ashore(_E(), p, who, s.v[sc.to])
 				if sc.id == "bring_kin":
 					_do(s, ["return", "kin"])
@@ -851,9 +860,12 @@ func _guarded(p: Node3D, s: Dictionary) -> bool:
 	var sc: Dictionary = s.scene
 	var at := Vector2(float(sc.x), float(sc.z))
 	var d := at.distance_to(Vector2(p.global_position.x, p.global_position.z))
+	var had: Array = _guards.get(s.key, []).filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree())
+	if had.is_empty() and not sc.get("beaten", false) and s.crew.is_empty() and not _guards.has(s.key) and _on(p, s.v.home):  # hired hands set out as soon as there is something to watch
+		had = _toughs(s, at)
+		_guards[s.key] = had
 	if d > 150.0:
 		return false
-	var had: Array = _guards.get(s.key, []).filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_inside_tree())
 	if had.is_empty() and not sc.get("beaten", false):
 		if d < 28.0 or not _gen().ground_ready(at.x, at.y):  # (nobody pops up beside you)
 			return _guards.has(s.key)
@@ -888,12 +900,32 @@ func _toughs(s: Dictionary, at: Vector2) -> Array:
 	return out
 
 
-## Somebody who is out of your sight is there already; somebody near you walks.
+var _way := {}  ## person id -> {at, due (game minute), n}: sent somewhere, out of your sight
+
+
+## They go there: on their own feet if you could see them, else by the clock: there once they have had the time to walk it, and never
+## before your eyes (ADR-023).
 func _put_at(n: Node3D, at: Vector2, minutes: float) -> void:
-	if n.global_position.distance_to(_me().global_position) > 45.0 and at.distance_to(Vector2(_me().global_position.x, _me().global_position.z)) > 22.0:
-		n.global_position = Vector3(at.x, _gen().terrain.terrain.height(at.x, at.y) + 0.3, at.y)
-		n.reset_physics_interpolation()
 	_send(n, at, minutes)
+	var far := Vector2(n.global_position.x, n.global_position.z).distance_to(at)
+	if far > 6.0 and not (_way.has(n.id) and (_way[n.id].at as Vector2).distance_to(at) < 1.0):
+		_way[n.id] = {"at": at, "due": _now() + far / (float(n._stats.move_speed) * 0.5), "n": n}  # (a game minute is a second of theirs)
+
+
+func _on_their_way() -> void:
+	var me := _me()
+	for id: String in _way.keys():
+		var w: Dictionary = _way[id]
+		var n: Variant = w.n
+		if not is_instance_valid(n) or n.knocked_out or n.following or n.aboard or Vector2(n.global_position.x, n.global_position.z).distance_to(w.at) < 6.0:
+			_way.erase(id)
+			continue
+		if _now() < float(w.due) or n.global_position.distance_to(me.global_position) < 60.0 and n.is_physics_processing() or (w.at as Vector2).distance_to(Vector2(me.global_position.x, me.global_position.z)) < 25.0:
+			continue
+		if _E().QuestWorld.unseen(me, w.at) and (not n.is_physics_processing() or _E().QuestWorld.unseen(me, Vector2(n.global_position.x, n.global_position.z))):
+			n.global_position = Vector3(w.at.x, _gen().terrain.terrain.height(w.at.x, w.at.y) + 0.3, w.at.y)
+			n.reset_physics_interpolation()
+			_way.erase(id)
 
 
 func _watched(s: Dictionary, node: Node3D) -> bool:
@@ -1107,6 +1139,8 @@ func look(node: Node3D) -> void:
 			node.remove_from_group("interactable")
 			_burn(node.global_position)
 			_piles[s.key].erase(node)
+			_E().Books.draw(_E()._region_named(s.v.home), "timber", 2.0)  # (what burns is gone from the island's stores)
+			_E().Books.draw(_E()._region_named(s.v.home), "food", 2.0)
 			s.scene.burnt = int(s.scene.get("burnt", 0)) + 1
 			_me().stealth.heard(node.global_position, 18.0, true)
 			if int(s.scene.burnt) >= 3:
@@ -1201,7 +1235,7 @@ func spawn_men(p: Node3D, crew: int, key: String, far: float, there := Vector2.I
 		return false
 	var a := Vector2.from_angle(float(posmod(hash([int(_now()), key]), 628)) / 100.0) * far
 	var spot := Vector2(p.global_position.x, p.global_position.z) + a if not there.is_finite() else there
-	if _gen().terrain.terrain.height(spot.x, spot.y) < 0.6 or not _gen().ground_ready(spot.x, spot.y):
+	if _gen().terrain.terrain.height(spot.x, spot.y) < 0.6 or not _gen().ground_ready(spot.x, spot.y) or not _E().QuestWorld.unseen(p, spot):  # (nobody stands there of a sudden before your eyes)
 		return false
 	var id := "%s_story_%d" % [task, int(_now())]
 	if raids.parties.has(id):
@@ -1218,16 +1252,10 @@ func spawn_men(p: Node3D, crew: int, key: String, far: float, there := Vector2.I
 
 func _aboard(key: String, npc: Node) -> void:
 	_box().close()
-	var errands := get_node("/root/Errands")
-	var boat: Node3D = errands.boat_here(npc)
-	if boat == null:
-		npc.say_line(tr("Where is your ship? Bring her to the dock here first."), 5.0)
-		return
-	npc.say_line(tr("I'll be at your ship."), 4.0)
-	errands.gangway.aboard(npc, boat, func() -> void:  # (on their own legs)
-		if _me().stories.has(key):
-			_me().stories[key].scene.aboard = true
-			_say(tr("%s is aboard") % npc.real_name, tr("Sail to %s.") % _me().stories[key].v[_me().stories[key].scene.to]))
+	_me().stories[key].scene.fetched = true
+	_E().QuestWorld.fetch(npc)  # (they walk with you, and step aboard when you do)
+	_E().log.stale()
+	get_node("/root/SaveGame").hint(tr("%s comes with you") % npc.real_name, tr("Go aboard your boat and sail to %s.") % _me().stories[key].v[_me().stories[key].scene.to])
 
 
 ## Somebody this happened to calls out to you as you pass; once a day each.
@@ -1397,25 +1425,87 @@ func _echo_tick(p: Node3D) -> void:
 
 # ---------------------------------------------------------------- what you see of it
 
-## For the HUD: the story you are in, big, before any small job. {} = none.
-func tracker() -> Dictionary:
+## One story as the HUD shows it ("" = the first you are in). {} = none.
+func tracker(key := "") -> Dictionary:
 	var p := _me()
 	if p == null or not "stories" in p or p.stories.is_empty():
 		return {}
-	var t := ""
-	var keys: Array = p.stories.keys()
-	for k in keys.size():
-		var s: Dictionary = p.stories[keys[k]]
-		if k > 0:
-			t += "\n\n%s" % str(s.title).to_upper()
-		t += "\n%s%s\n• %s" % [tr(PARTS[int(s.act)]), "\n" + str(s.scene.why) if s.scene.get("why", "") != "" else "", goal(s)]
-	return {"title": str(p.stories[keys[0]].title), "text": t.strip_edges()}
+	if key == "":
+		key = p.stories.keys()[0]
+	var s: Dictionary = p.stories.get(key, {})
+	if s.is_empty():
+		return {}
+	return {"title": str(s.title), "text": "%s%s\n• %s" % [tr(PARTS[int(s.act)]), "\n" + str(s.scene.why) if s.scene.get("why", "") != "" else "", goal(s)]}
+
+
+## For the quest log (quest_log.gd): the whole of it, and the one next thing.
+func entry(key: String) -> Dictionary:
+	var s: Dictionary = _me().stories.get(key, {})
+	if s.is_empty() or s.scene.is_empty():
+		return {}
+	var told: Array = s.log.map(func(l: Variant) -> String: return str(l))
+	return {"kind": "story", "title": str(s.title), "text": tr(PARTS[int(s.act)]) + "\n" + "\n".join(told), "goal": (str(s.scene.why) + "\n" if s.scene.get("why", "") != "" else "") + goal(s), "pay": int(s.reward), "can_drop": true,
+		"left": _E().log.left(float(s.scene.due)) if s.scene.get("due", INF) is float and float(s.scene.get("due", INF)) < _now() + 2880.0 and float(s.scene.due) > _now() else ""}
+
+
+## Whom the scene makes you look for: people you were told of, not places.
+func sought(key: String) -> Array:
+	var s: Dictionary = _me().stories.get(key, {}) if _me() else {}
+	if s.is_empty() or s.scene.is_empty():
+		return []
+	var sc: Dictionary = s.scene
+	var id := str(s.cast.get(sc.get("who", ""), {}).get("id", "")) if sc.get("who", "") != "" else ""
+	if id == "" or id.begins_with("crew:"):
+		return []
+	match str(sc.get("do", "")):
+		"talk":
+			return [] if sc.at == "wild" else [id]
+		"tail", "fight", "chase":
+			return [id]
+		"escort":
+			return [] if sc.get("aboard", false) or sc.get("fetched", false) else [id]
+		"walk":
+			var n := _who(id)
+			return [] if n == null or n.following else [id]
+	return []
+
+
+## Is this person one you are on the heels of (you make them out from further off)?
+func on_heels(id: String) -> bool:
+	for key: String in _tails.keys() + _run.keys():
+		if id in sought(key):
+			return true
+	return false
+
+
+## You have no more part in it: it goes on without you, and whoever told you remembers.
+func leave(key: String) -> String:
+	var p := _me()
+	var s: Dictionary = p.stories.get(key, {})
+	if s.is_empty():
+		return ""
+	_drop(key)
+	_party.erase(key)
+	var giver := _who(str(s.cast.giver.id))
+	if giver and not giver.dead:
+		giver.memory.remember("let_me_down", "player", -8.0)
+	for role: String in s.cast:
+		var n := _who(str(s.cast[role].get("id", "")))
+		if n and n.following and not n.id in p.crew:
+			n.following = false
+			n._update_routine()
+		if n and n.aboard and not n.id in p.crew:
+			_E().Hand._off.append(str(n.id))
+	s.log.append(tr("You let it go."))
+	p.stories_told[key] = {"title": s.title, "end": tr("You let it go"), "log": s.log.duplicate(), "day": get_node("/root/World").clock.day(), "home": s.v.home}
+	p.stories.erase(key)
+	return tr("%s will have to live without knowing.") % s.v.get("giver", tr("Whoever asked you"))
 
 
 func goal(s: Dictionary) -> String:
 	var sc: Dictionary = s.scene
 	var t: String = str(sc.get("goal", ""))
-	if sc.get("do", "") == "escort" and sc.get("aboard", false):
+	if sc.get("do", "") == "escort" and (sc.get("aboard", false) or sc.get("fetched", false)):
 		t = tr("Sail to %s with %s") % [s.v[sc.to], s.v[sc.who]]
 	if sc.get("night", false) and not _night():
 		t += "  [%s]" % tr("after dark")
@@ -1424,66 +1514,58 @@ func goal(s: Dictionary) -> String:
 	if sc.get("do", "") == "wait":
 		t += "  [%dh]" % maxi(0, ceili((float(sc.until) - _now()) / 60.0))
 	var who := _who(str(s.cast.get(sc.get("who", ""), {}).get("id", ""))) if sc.get("do", "") in ["talk", "escort", "fight", "chase"] and not sc.get("aboard", false) else null
-	if who and who.island == _gen().island_on(_me().global_position):
-		var street: String = _gen().street_at(Vector3(who._home.x, 0, who._home.z))
-		if street != "":
-			t += " (%s)" % street
+	if who and str(who.id) in sought(s.key):  # (where they live, as you were told: not where they are)
+		var k: Dictionary = _me().seeks.get(str(who.id), {})
+		if _E().log.seek.exact(str(who.id)):
+			t += " (%s)" % tr("over there")
+		elif k.get("where", "") != "":
+			t += " (%s)" % str(k.where)
 	return t
 
 
-func markers() -> Array:
+## Where a story points ("" = all of them). A person is an area to search until you have them before your eyes (seek.gd).
+func markers(one := "") -> Array:
 	var out: Array = []
 	var p := _me()
 	if p == null or not "stories" in p:
 		return out
-	for key: String in p.stories:
+	for key: String in p.stories if one == "" else ([one] if p.stories.has(one) else []):
 		var s: Dictionary = p.stories[key]
+		if s.scene.is_empty():
+			continue
+		for id: String in sought(key):
+			var n := _who(id)
+			if n:
+				_E().log.seek.begin(id, n.real_name)
+				var m: Dictionary = _E().log.seek.mark(id)
+				if not m.is_empty():
+					out.append(m)
 		var sc: Dictionary = s.scene
 		var who := _who(str(s.cast.get(sc.get("who", ""), {}).get("id", ""))) if sc.get("who", "") != "" else null
 		match str(sc.get("do", "")):
 			"talk":
 				if sc.at == "wild":
 					out.append({"name": s.v.place, "pos": _ground(float(sc.x), float(sc.z))})
-				elif who:
-					out.append({"name": s.v[sc.who], "pos": who._home})
 			"walk":
 				var town: Dictionary = _isle(s.v.home).towns[0]
-				out.append({"name": tr("Bring them home"), "pos": _ground(float(town.pos[0]), float(town.pos[1]))})
-				if who and not who.following:
-					out.append({"name": s.v[sc.who], "pos": who.global_position})
+				if who and who.following:
+					out.append({"name": tr("Bring them home"), "pos": _ground(float(town.pos[0]), float(town.pos[1]))})
 			"free", "loot", "burn", "dive", "break":
 				out.append({"name": s.v[sc.who] if sc.who != "" else tr({"loot": "The box", "burn": "The stores", "dive": "Dive here", "break": "The chest"}[sc.do]), "pos": _ground(float(sc.x), float(sc.z))})
 			"sting":
 				for pl: Dictionary in sc.get("places", []):
 					if not pl.seen:
 						out.append({"name": tr("told to %s") % pl.name, "pos": _ground(float(pl.x), float(pl.z))})
-			"tail", "fight", "chase":
-				if who:
-					out.append({"name": s.v[sc.who], "pos": who.global_position if who.is_physics_processing() else who._home})
 			"search":
 				out.append({"name": tr("Look here"), "pos": _ground(float(sc.x), float(sc.z))})
 			"sail":
 				_to_isle(out, s.v[sc.at])
 			"escort":
-				if sc.get("aboard", false):
+				if sc.get("aboard", false) or sc.get("fetched", false):
 					_to_isle(out, s.v[sc.to])
-				elif who:
-					out.append({"name": s.v[sc.who], "pos": who._home})
 			"sea":
-				var info: Dictionary = _where_crew(int(s.crew.id))
-				if not info.is_empty():
-					_to_isle(out, _gen().world.islands[clampi(int(info.to) if int(info.to) >= 0 else int(info.island), 0, _gen().world.islands.size() - 1)].name, s.v.crew)
+				out.append_array(_E().QuestWorld.crew_mark(p, int(s.crew.id), str(s.v.home), str(s.v.crew)))  # (where word had them, not where they are)
 	return out
-
-
-var _crew_at := {}  ## crew -> [ms, info] (the marks are asked for every frame)
-
-
-func _where_crew(id: int) -> Dictionary:
-	var ms := Time.get_ticks_msec()
-	if not _crew_at.has(id) or ms - int(_crew_at[id][0]) > 15000:
-		_crew_at[id] = [ms, _gen().order.CrewInfo(id) if _gen().order else {}]
-	return _crew_at[id][1]
 
 
 func _to_isle(out: Array, island: String, name := "") -> void:

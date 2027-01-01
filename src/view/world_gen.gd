@@ -900,7 +900,7 @@ func _stream_people(p: Vector3) -> void:
 			continue
 		if n.has_meta("on_ship"):
 			continue  # at sea: src/view/ship_life.gd looks after them (they don't count)
-		var with_you: bool = n.following or n.aboard or n.knocked_out or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
+		var with_you: bool = n.following or n.aboard or n.knocked_out or pins.has(n.id) or (player and (n.id in player.crew or (not player.job.is_empty() and player.job.boss == n)))
 		var far: float = n.global_position.distance_to(p)
 		if not with_you and far > BG_GONE:
 			if gone < 2 or _crowd_open > 5:  # (two a round: ten at once were 15 ms)
@@ -1096,6 +1096,29 @@ func _notable_arrives(row: int, npc: Node, goal: String) -> void:
 			npc.memory.remember("came_for_revenge" if goal == "revenge" else "came_to_collect", "player", -40.0)
 			npc.say_line(tr("There you are. I've been looking for you.") if goal == "revenge" else tr("You owe me, and I've come to collect."), 6.0)
 			saves.say(tr("%s tracked you down. They haven't forgotten.") % npc.real_name)
+
+
+## Somebody a quest, a story or an errand of yours is about: their body stays in the world, they move to no other island and are not forgotten
+## (src/view/quest_log.gd keeps this up to date).
+var pins := {}
+
+
+func pin(npc_id: String, on: bool) -> void:
+	if on:
+		pins[npc_id] = true
+	else:
+		pins.erase(npc_id)
+
+
+func pinned(npc_id: String) -> bool:
+	return pins.has(npc_id)
+
+
+## People of an island by a name you were told, without a body too: [{id, name, role, home, home_y, work, row}].
+func people_named(island: String, called: String, most := 6) -> Array:
+	if population == null:
+		return []
+	return Array(population.Named(island, called, most)).map(func(row: int) -> Dictionary: return population.Person(row))
 
 
 func _despawn(row: int) -> void:
@@ -1333,7 +1356,7 @@ func population_state(later := false) -> Dictionary:
 		var n: Variant = _bg[row]
 		if is_instance_valid(n):
 			bodies[row] = n.save_state()
-			if n.following or n.aboard or n.knocked_out or n.id in get_tree().get_first_node_in_group("player").crew:  # (one told to wait somewhere is still of your crew)
+			if n.following or n.aboard or n.knocked_out or pins.has(n.id) or n.id in get_tree().get_first_node_in_group("player").crew:  # (one told to wait somewhere is still of your crew)
 				keep.append(row)
 	if later:
 		var out := {"off": _off.duplicate(), "rows": population.SaveState(bodies), "keep": keep}
@@ -1442,7 +1465,7 @@ func _process(delta: float) -> void:
 	# (ADR-005: the sea rulers' ships are drawn by OrderShips now; Naval.pirates_tick stays for the old tests)
 	for npc in _people:  # untyped: a removed person is a freed object
 		if is_instance_valid(npc) and npc.is_inside_tree() and not npc.knocked_out and not npc.aboard:
-			var errand: bool = npc.following or npc.fetching != null  # they must keep walking while you move on
+			var errand: bool = npc.following or npc.fetching != null or npc.has_meta("go_find") or npc.has_meta("wanted_by")  # they must keep walking while you move on
 			var near: bool = npc.global_position.distance_to(player.global_position) < (ERRAND_RANGE if errand else ACTIVE_RANGE)
 			if not near and not npc.is_physics_processing():
 				continue  # far off and frozen, as nearly everybody is: nothing to decide
@@ -2145,7 +2168,7 @@ func _migrate_someone(move: Dictionary, now: float) -> void:
 		return
 	var pinned: Dictionary = Errands.known.pins()
 	var movers := _people.filter(func(n: Variant) -> bool:
-		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.knocked_out and not n.dead and not n.gone and not n.aboard and n.get_meta("row", -1) < 0 and not pinned.has(n.id) and not n.has_meta("on_ship") and not n.id.begins_with("start_") and n.role != "trader")  # (a trader has a bench and a store here)
+		return is_instance_valid(n) and n.island == from.name and not n.is_physics_processing() and not n.following and not n.knocked_out and not n.dead and not n.gone and not n.aboard and n.get_meta("row", -1) < 0 and not pinned.has(n.id) and not pins.has(n.id) and not n.family.any(func(k: Variant) -> bool: return pins.has(str(k))) and not n.has_meta("on_ship") and not n.id.begins_with("start_") and n.role != "trader")  # (a trader has a bench and a store here)
 	if movers.is_empty():
 		return
 	var who: Node = movers[_living_rng.randi() % movers.size()]

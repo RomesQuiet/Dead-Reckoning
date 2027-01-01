@@ -2424,6 +2424,14 @@ func _deed_tick() -> void:
 	if int(lent.get("lent", 0)) > 0 and float(world.clock.minutes) > float(lent.get("due", INF)):  # you never paid them back
 		lent.due = INF
 		memory.remember("never_paid_me_back", "player", -15.0)
+	if has_meta("go_find"):  # looking for somebody you sent them to
+		Deeds.finding(self)
+		return
+	if has_meta("news_for_you") and _player().global_position.distance_to(global_position) < 4.0:
+		say_line(str(get_meta("news_for_you")), 6.0)
+		remove_meta("news_for_you")
+		following = false
+		return
 	if has_meta("trails"):
 		Deeds.trailing(self)
 		return

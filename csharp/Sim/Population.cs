@@ -1066,6 +1066,23 @@ namespace Sim
         /// <summary>Where they are now (home or work), from what they're doing.</summary>
         public static (double X, double Z) Where(Person p) => p.Doing == "work" ? (p.WorkX, p.WorkZ) : (p.HomeX, p.HomeZ);
 
+        /// <summary>People of `island` called that: their whole name, or only the first or the last of it. The whole name first.</summary>
+        public List<Person> Named(string island, string name, int max)
+        {
+            var found = new List<Person>();
+            if (!_islandByName.TryGetValue(island, out var isl) || name.Length < 2)
+                return found;
+            const StringComparison any = StringComparison.OrdinalIgnoreCase;
+            foreach (var p in isl.All)
+                if (string.Equals(p.RealName, name, any) && found.Count < max)
+                    found.Add(p);
+            if (found.Count == 0 && name.IndexOf(' ') < 0)
+                foreach (var p in isl.All)
+                    if (found.Count < max && (p.RealName.StartsWith(name + " ", any) || p.RealName.EndsWith(" " + name, any)))
+                        found.Add(p);
+            return found;
+        }
+
         /// <summary>Up to n people of `island` without a body, picked by the seed (a ship's crew comes from its home port).</summary>
         public List<Person> Pick(string island, int n, GodotRng rng)
         {

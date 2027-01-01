@@ -12,7 +12,7 @@ static func update(quests: Array, state: Dictionary, memories: Dictionary) -> Ar
 	var changes: Array = []
 	for q: Dictionary in quests:
 		var memory: RefCounted = memories.get(q.giver)
-		if memory == null or state.get(q.id) == "done":
+		if memory == null or state.get(q.id) in ["done", "dropped"]:
 			continue
 		if not state.has(q.id) and Dialogue.passes(q.start_when, memory):
 			state[q.id] = "active"

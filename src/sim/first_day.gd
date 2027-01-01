@@ -17,8 +17,8 @@ const STEPS := [
 	{"id": "tell", "title": "Back to {who}", "text": "Go back to {who}, press {type_message} and type what happened.", "say": "", "long": 0},
 	{"id": "points", "title": "You are getting better", "text": "What you do makes you better. Press Tab, open Character, then Skills, and spend a point.", "say": "", "long": 60},
 	{"id": "board", "title": "Paid work", "text": "Work is posted on the notice board. Stand in front of it and press {interact}.", "say": "People here need hands. Have a look at the notice board.", "long": 0},
-	{"id": "job", "title": "Take the parcel", "text": "Pick the PARCEL on the notice board: it goes to somebody here in town.", "say": "", "long": 120},
-	{"id": "carry", "title": "Bring the parcel", "text": "Follow the mark to {to} and walk up close: you hand it over by yourself, and get paid.", "say": "", "long": 0},
+	{"id": "job", "title": "Take the parcel", "text": "Pick the PARCEL on the notice board: it goes into your bag, for somebody here in town.", "say": "", "long": 120},
+	{"id": "carry", "title": "Bring the parcel", "text": "It is in your bag. The gold circle is the part of town {to} lives in, no more. Go there and ask anybody ({type_message}): \"Where is {to}?\" Every answer makes the circle smaller. Then stand before {to} and press {interact}.", "say": "", "long": 0},
 	{"id": "word", "title": "Make a friend", "text": "Talk to somebody else in town ({type_message}). Type anything you like: ask for work, the way or the news, ask them to come along or do something. Buttons only show deals and what you share with them. People remember, and they tell others.", "say": "Talk to folk. Just say what you want: work, the way, who makes trouble, a favour.", "long": 120},
 	{"id": "save", "title": "Keep your story", "text": "The game saves by itself after a fight, a finished job, and when you arrive somewhere. You can save at any time too: press {quick_save} now.", "say": "", "long": 45},
 ]

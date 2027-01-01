@@ -98,7 +98,7 @@ func run() -> void:
 	await wait(20)
 	check(not player.guide.has("lesson") and player.guide.get("sails") == true and player.xp > xp0, "moored: you can sail")
 	check(not m.has_meta("on_ship") and m.global_position.distance_to(player.global_position) < 80.0, "and they step ashore")
-	check(player.chains.has(m.id) and player.asks.has("chain_" + m.id) and player.asks["chain_" + m.id].kind in ["visit", "return"], "a letter to carry (%s, %s)" % [player.chains[m.id].title, str(player.asks.get("chain_" + m.id, {})).left(160)])
+	check(player.chains.has(m.id) and player.asks.has("chain_" + m.id) and player.asks["chain_" + m.id].kind == "letter" and int(player.bag.get("letter", 0)) == 1 and QuestWorld._person(self, player.asks["chain_" + m.id].target).island == player.asks["chain_" + m.id].island, "a letter to carry (%s, %s)" % [player.chains[m.id].title, str(player.asks.get("chain_" + m.id, {})).left(160)])
 	# 3b. Then the chart, the next island, and the end of the guide
 	var isl0: Dictionary = guide.next_island()
 	check(guide.now().title == "Set a course" and guide.now().text.contains(isl0.name), "then: set a course for %s (%s)" % [isl0.name, guide.now().get("title", "-")])
@@ -131,7 +131,11 @@ func run() -> void:
 	var whom: Node3D = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.id == parcel.target)[0]
 	var c1: int = player.coins
 	player.global_position = whom.global_position + Vector3(1.2, 0.2, 0)
-	QuestWorld._parcel_tick(errands, player)
+	QuestWorld.tick(errands, player)
+	check(player.asks.has(parcel.giver), "standing beside somebody delivers nothing")
+	whom.talked()
+	whom.visible = true
+	errands.Hand.deliver(errands, parcel.giver, whom)
 	check(player.coins == c1 + int(parcel.pay) and whom._bubble_left > 0.0 and whom.memory.opinion_of("player") > 0.0, "handed over: paid, thanked (\"%s\") and remembered" % whom._bubble.text)
 	player.asks = kept
 	world.visited.append(str(isl0.get("id", isl0.name)))
@@ -153,9 +157,11 @@ func run() -> void:
 		var to: Dictionary = gen.world.islands.filter(func(i: Dictionary) -> bool: return i.name == jobs[0].island)[0]
 		player.global_position = Vector3(to.pos[0], 60, to.pos[1])
 		player.set_physics_process(false)
-		QuestWorld._mail_tick(errands, player)
-		check(player.asks.has(jobs[0].giver), "slept through on the map, it isn't paid")
+		QuestWorld.tick(errands, player)
+		check(player.asks.has(jobs[0].giver) and player.bag.get("mail_bag", 0) == 1, "the bag is in your hands until you give it to somebody")
 		player.sailed += float(jobs[0].far)
+		var takes: Node3D = QuestWorld._person(self, jobs[0].target)
+		check(takes.island == jobs[0].island, "a real person there takes it: %s" % takes.real_name)
 		var c0: int = player.coins
-		QuestWorld._mail_tick(errands, player)
-		check(not player.asks.has(jobs[0].giver) and player.coins == c0 + int(jobs[0].pay), "sailed there, it is (+%d)" % (player.coins - c0))
+		errands.Hand.deliver(errands, jobs[0].giver, takes)
+		check(not player.asks.has(jobs[0].giver) and player.coins == c0 + int(jobs[0].pay), "sailed there and handed over (+%d)" % (player.coins - c0))

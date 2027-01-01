@@ -36,6 +36,8 @@ func goods(good: String) -> float:
 		for n: Dictionary in gen.notices[isl]:
 			if n.state == "taken" and n.kind == "supply" and n.good == good:
 				sum += float(n.get("loaded", 0.0))
+			if n.has("stuff") and n.stuff[0] == good:  # (what a parcel is made of)
+				sum += float(n.stuff[1])
 	return sum
 
 
@@ -121,14 +123,17 @@ func run() -> void:
 	check(is_instance_valid(life._purses.get(lost.id)), "the lost purse really lies there")
 	QW._hold_purse(lost)
 	var job := lost.duplicate(true)
-	job.merge({"giver": lost.id, "state": "open", "held": int(lost.sum), "deadline": 0.0}, true)
+	job.merge({"giver": lost.id, "state": "open", "held": int(lost.sum), "deadline": 0.0, "given": true}, true)
 	player.asks = {lost.id: job}
+	errands.Hand.into_bag(player, "lost")
 	errands._asks_tick()
 	check(player.asks.has(lost.id), "(no hurry once you hold it)")
 	var had: int = player.coins
 	var theirs: float = owner.coins
 	owner.global_position = player.global_position + Vector3(1, 0, 0)
-	QW._parcel_tick(errands, player)
+	QW.tick(errands, player)
+	check(player.asks.has(lost.id), "(nothing is handed over by itself)")
+	errands.Hand.deliver(errands, lost.id, owner)
 	check(player.coins - had == int(lost.sum) / 4 and absf(owner.coins - theirs - (lost.sum - int(lost.sum) / 4)) < 0.01 and lost.state == "done", "brought back: a quarter for you, the rest is theirs again")
 
 	# a passenger, across and settled
@@ -141,6 +146,9 @@ func run() -> void:
 	QW.take_job(errands, QW.board_jobs(errands, isl).filter(func(j: Dictionary) -> bool: return j.kind == "passage")[0])
 	check(errands.choices_for(going).any(func(c: Dictionary) -> bool: return str(c.text).contains("Get your things")), "you can fetch your passenger")
 	QW.board_passenger(errands, going, fare.id)
+	check(going.following and player.asks[fare.id].fetched and not going.aboard, "they come with you, on their own feet")
+	going.join_crew()  # (you go aboard, they after you: errands.gd crew_aboard)
+	QW._passage_tick(errands, player)
 	check(going.aboard and going.island == "", "they are aboard")
 	var saved: Dictionary = player.save_state()
 	player.load_state(JSON.parse_string(JSON.stringify(saved)))
@@ -151,6 +159,11 @@ func run() -> void:
 	player.global_position = Vector3(dest.dock[0], 6.0, dest.dock[1])
 	had = player.coins
 	QW._passage_tick(errands, player)
+	check(player.coins == had and going.aboard, "still aboard: nothing yet")
+	errands.crew_ashore(player)
+	var beside: Vector3 = going.global_position
+	QW._passage_tick(errands, player)
+	check(going.global_position.distance_to(beside) < 0.1 and going._home.distance_to(beside) > 5.0, "they walk to their new door, they are not put there")
 	check(player.coins == had + 500 and not going.aboard and going.island == to, "landed on %s, they pay" % to)
 	check(int(region.population) == here - 1 and int(errands._region_named(to).population) == there + 1, "one person fewer here, one more there")
 

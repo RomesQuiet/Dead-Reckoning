@@ -98,7 +98,7 @@ var _marks: Array = []
 var _marks_frame := -1
 
 
-## Map markers of active quests: [{"name", "pos": Vector3}] (the giver told you where: quest "marker"). Worked out once a
+## The marks of the quest you follow: [{"name", "pos": Vector3, "radius"}] (radius > 0: search there). Worked out once a
 ## frame: the compass and the marks in the world both ask. Only read the list.
 func markers() -> Array:
 	if _marks_frame != Engine.get_process_frames():
@@ -107,18 +107,34 @@ func markers() -> Array:
 	return _marks
 
 
+## Only what you follow (ADR-023): the rest is on the map, quietly (Errands.log.all()).
 func _find_markers() -> Array:
-	var out: Array = []
-	for q: Dictionary in quests:
-		if state.get(q.id) == "active" and q.has("marker"):
-			var npc := _named(str(q.marker))
-			if npc != null:
-				out.append({"name": tr(q.title), "pos": npc._home})
 	var player := get_tree().get_first_node_in_group("player")
-	if player and "maps" in player:  # Q4 maps + who a quest names (src/view/quest_world.gd)
-		out.append_array(preload("res://src/view/quest_world.gd").markers(player))
-		out.append_array(Errands.guide.markers())
-	return out
+	if player == null or not "tracked" in player or player.tracked == "":
+		return []
+	return Errands.log.marks_of(player.tracked)
+
+
+## Where one of these quests points: who or what the giver told you about, where they said it is.
+func marks_for(id: String) -> Array:
+	var q := by_id(id)
+	if state.get(id) != "active" or not q.has("marker"):
+		return []
+	var npc := _named(str(q.marker))
+	return [{"name": npc.real_name if not npc._stats.get("hidden_name", false) else tr(q.title), "pos": npc._home, "radius": 0.0}] if npc != null else []
+
+
+## You drop it: the giver is let down, and it does not begin again.
+func give_up(id: String) -> String:
+	var q := by_id(id)
+	if state.get(id) != "active":
+		return ""
+	state[id] = "dropped"
+	for n: Node in get_tree().get_nodes_in_group("npc"):
+		if n.name == q.get("giver", ""):
+			n.memory.remember("let_me_down", "player", -5.0)
+			return tr("%s had hoped for more from you.") % n.real_name
+	return tr("You let it go.")
 
 
 ## For the HUD.
@@ -140,5 +156,5 @@ func load_state(data: Dictionary) -> void:
 	_ask_again.clear()
 	_marks_frame = -1
 	for id: String in data:
-		if data[id] in ["active", "done"] and not by_id(id).is_empty():
+		if data[id] in ["active", "done", "dropped"] and not by_id(id).is_empty():
 			state[id] = data[id]

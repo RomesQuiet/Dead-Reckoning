@@ -35,6 +35,7 @@ const DEEDS := {
 	"wait": {"moral": 0.0, "danger": 0.0, "violent": false, "base": -0.05, "small": true},
 	"go": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.1, "small": true},  ## to a place here, or home
 	"show": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 0.08, "small": true},  ## dance, sing, kneel...
+	"carry": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.08, "small": true},  ## bring a parcel or a letter of yours to somebody (2026-12-31)
 	"tell": {"moral": 0.0, "danger": 0.05, "violent": false, "base": 0.05, "small": true},  ## carry your words to somebody
 	"trail": {"moral": 0.1, "danger": 0.1, "violent": false, "base": 0.15},  ## go after somebody unseen, come back and tell
 	"give": {"moral": 0.0, "danger": 0.0, "violent": false, "base": 1.7},  ## half their purse
@@ -44,7 +45,7 @@ const DEEDS := {
 	"distract": {"moral": 0.1, "danger": 0.15, "violent": false, "base": 0.2},  ## keep somebody talking
 	"look_away": {"moral": 0.45, "danger": 0.4, "violent": false, "base": 0.35},  ## see nothing of what you do, for an hour
 }
-const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten", "praise", "fetch", "reconcile", "shun", "distract", "tell", "trail"]  ## they need to be told who
+const TARGETED := ["attack", "rob", "kill", "steal", "apologise", "threaten", "praise", "fetch", "reconcile", "shun", "distract", "tell", "trail", "carry"]  ## they need to be told who
 const HARMFUL := ["attack", "rob", "kill", "steal", "threaten", "shun"]  ## against family only with a great deal of talking; a grudge helps
 const PRICE_CAP := 400.0  ## a price over this many times their purse = no price will do
 const HATES_YOU := -40.0

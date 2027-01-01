@@ -16,14 +16,14 @@ const NAMES := {"crew": "Sail with me: join my crew.", "follow": "Come with me f
 	"steal": "Steal something for me.", "threaten": "Frighten someone for me.", "apologise": "Tell someone I'm sorry.", "sail": "Sail my cargo and sell it.",
 	"praise": "Speak well of me to someone.", "fetch": "Bring someone to me.", "betray": "Leave the side you serve.",
 	"wait": "Wait here.", "go": "Go somewhere.", "show": "Dance, sing, kneel...", "give": "Give me half your money.", "forgive": "Forget what I did to you.", "reconcile": "Make peace with someone.",
-	"shun": "Have nothing more to do with someone.", "distract": "Keep someone busy talking.", "look_away": "Look the other way for an hour.", "tell": "Take a message to someone.", "trail": "Follow someone and tell me where they go."}
+	"shun": "Have nothing more to do with someone.", "distract": "Keep someone busy talking.", "look_away": "Look the other way for an hour.", "tell": "Take a message to someone.", "carry": "Take this to someone for me.", "trail": "Follow someone and tell me where they go."}
 ## The menu's pages (one list of twenty is no list).
-const PAGES := [["Come with me, or go...", ["follow", "crew", "wait", "go", "betray"]], ["About somebody here...", ["fetch", "praise", "apologise", "distract", "trail", "reconcile", "shun"]],
+const PAGES := [["Come with me, or go...", ["follow", "crew", "wait", "go", "betray"]], ["About somebody here...", ["fetch", "carry", "praise", "apologise", "distract", "trail", "reconcile", "shun"]],
 	["Something rough...", ["attack", "threaten", "steal", "rob", "kill"]], ["For me...", ["give", "sail", "forgive", "look_away", "show"]]]
 const SHOWS := {"dance": ["dance_simple", "dance_1"], "sing": ["singing"], "kneel": ["kneel"], "pray": ["pray"], "clap": ["clapping"], "laugh": ["laugh"], "salute": ["salute"], "sit": ["sit_ground_idle"], "jump": [], "turn": []}
 const WAY_NAMES := {"reason": "Give them a good reason.", "flatter": "Tell them nobody else could do it.", "friend": "Ask it as a friend.", "pity": "Plead with them.", "frighten": "Frighten them.", "lie": "Tell them a lie."}
 const BLAME := {"attack": 10.0, "rob": 15.0, "steal": 8.0, "threaten": 5.0, "kill": 30.0}  ## reputation lost with the law if they name you
-const ERRANDS := ["steal", "threaten", "apologise", "praise", "fetch", "distract", "tell"]  ## walked over to, no fight
+const ERRANDS := ["steal", "threaten", "apologise", "praise", "fetch", "distract", "tell", "carry"]  ## walked over to, no fight
 ## Something they really have: off a trader's bench, else the weapon at their side, else their dinner out of the island's food ("" = nothing).
 static func _lift(target: Node) -> String:
 	var errands: Node = target.get_node("/root/Errands")
@@ -63,9 +63,19 @@ static func facts(npc: Node, deed: String, target: Node, offer: float) -> Dictio
 
 
 ## What they are to tell somebody, out of "tell that guy he's an idiot".
-static func _words(text: String) -> String:
-	var m := RegEx.create_from_string("(?i)\\btell (?:(?:that|this|the) )?\\w+(?: (?:next to you|beside you|over there))? ?(?:that )?(.+)$").search(text)
+static func _words(text: String, name := "") -> String:
+	var said := text
+	if name != "":  # ("tell Kai Hook that ...": both names are his)
+		said = RegEx.create_from_string("(?i)\\b%s\\b" % name).sub(said, name.get_slice(" ", 0))
+	said = RegEx.create_from_string("(?i)^.*?\\blet ([a-z'-]+)(?: [a-z'-]+)? know ").sub(said, "tell $1 ")
+	var m := RegEx.create_from_string("(?i)\\btell (?:(?:that|this|the) )?\\w+(?: and \\w+)*(?: (?:next to you|beside you|over there))? ?(?:that )?(.+)$").search(said)
 	return m.get_string(1).strip_edges().replace("\"", "'").left(120) if m else ""
+
+
+## Which of your errands is something for them: the key in player.asks ("" = none).
+static func _yours_for(npc: Node, target: Node) -> String:
+	var mine: Array = load("res://src/view/hand_over.gd").for_them(npc.get_tree().get_first_node_in_group("player"), target)
+	return "" if mine.is_empty() else str(mine[0])
 
 
 ## You take it back, right after a deal or a present: {} = there was nothing. What is still to be done is not done, and your coins come back.
@@ -109,17 +119,60 @@ static func undo(npc: Node) -> Dictionary:
 	return {"ok": false, "line": Talk.line(npc, "act_undone") if back > 0 else Talk.line(npc, "deed_dropped"), "note": "The player called it off and you gave back %d coins." % back}
 
 
-## Who you mean, from your own words: somebody near by name, else ("him", "that man") whoever stands nearest to them.
+## Who you mean, from your own words: somebody by name (whole words only: "also" is no Al), near first, else anybody of this island they
+## know, who is then gone to; "him", "that man" = whoever you last spoke of, look at, or who stands nearest.
 static func whom(npc: Node, text: String) -> Node:
 	var near := people_near(npc)
-	var said := text.to_lower()
-	for n: Node in near:
-		for name_: String in [str(n.real_name), str(n.display_name)]:
-			if name_ != "Stranger" and said.contains(name_.to_lower().get_slice(" ", 0)):
+	var W := preload("res://src/sim/whereabouts.gd")
+	var hits := W.names_in(text, near.map(func(n: Node) -> String: return str(n.real_name)))
+	if not hits.is_empty():
+		return near[hits[0]]
+	var far := _by_name(npc, text)
+	if far.size() == 1:
+		return far[0]
+	if not far.is_empty():
+		return null
+	if Bargain.says(text, "\\b(next to you|beside you|over there|that|the one|those|him|her|them|nearest|closest)\\b"):
+		var spoken_of: Node = load("res://src/view/asking.gd").spoken_of(npc) if Bargain.says(text, "\\b(him|her|them)\\b") else null
+		if spoken_of != null and spoken_of != npc and not spoken_of.dead:
+			return spoken_of
+		var cam := npc.get_viewport().get_camera_3d()
+		for n: Node3D in near:
+			if cam and (-cam.global_basis.z).dot(cam.global_position.direction_to(n.global_position + Vector3.UP * 1.1)) > 0.985:
 				return n
-	if not near.is_empty() and Bargain.says(text, "\\b(everyone|everybody|people|next to you|beside you|over there|that|the one|those|him|her|them|nearest|closest)\\b"):
+		return near[0] if not near.is_empty() else null
+	if Bargain.says(text, "\\b(everyone|everybody|them all)\\b") and not near.is_empty():
 		return near[0]
 	return null
+
+
+## People of this island they could go to by name, near or far: those they know.
+static func _by_name(npc: Node, text: String) -> Array:
+	var A: GDScript = load("res://src/view/asking.gd")
+	return A.refs(npc, text).filter(func(r: Dictionary) -> bool: return r.node != null and not r.node.dead and not r.node.aboard and A.knows(npc, r) != "").map(func(r: Dictionary) -> Node: return r.node)
+
+
+## Several at once: "tell Anna and Kai that ..." (peaceful errands: one after the other).
+static func others(npc: Node, text: String, first: Node) -> Array:
+	var W := preload("res://src/sim/whereabouts.gd")
+	var near := people_near(npc)
+	var out: Array = W.names_in(text, near.map(func(n: Node) -> String: return str(n.real_name))).map(func(i: int) -> Node: return near[i])
+	for n: Node in _by_name(npc, text):
+		if not n in out:
+			out.append(n)
+	return out.filter(func(n: Node) -> bool: return n != first and text.to_lower().contains(str(n.real_name).to_lower().get_slice(" ", 0))).slice(0, 3)
+
+
+## Nobody found for a name: what they say to that.
+static func _who_line(npc: Node, text: String) -> String:
+	var A: GDScript = load("res://src/view/asking.gd")
+	var all: Array = A.refs(npc, text)
+	var some := all.filter(func(r: Dictionary) -> bool: return A.knows(npc, r) != "")
+	if some.size() > 1:
+		return Talk.line(npc, "ask_go_which").replace("{name}", str(some[0].name).get_slice(" ", 0)).replace("{list}", Talk._t(", or ").join(some.slice(0, 3).map(func(r: Dictionary) -> String: return "%s (%s)" % [r.name, r.role])))
+	if all.size() >= 1:
+		return Talk.line(npc, "ask_go_unknown").replace("{name}", str(all[0].name))
+	return Talk._t("Who? Tell me the name, or show me who you mean.")
 
 
 ## The game's whole answer: judges, and on a yes takes the coins and starts the deed. Returns {ok, line, note}:
@@ -136,12 +189,14 @@ static func ask(npc: Node, deed: String, target: Node, offer: float, with := {})
 	if not bargain(npc).is_empty() and bargain(npc).deed != deed:
 		npc.remove_meta("bargain")  # (that is off the table: the next "yes" is about this)
 	if deed in Persuasion.TARGETED and target == null:
-		return {"ok": false, "line": Talk._t("Who? Show me who you mean."), "note": "The player did not say who; ask them who they mean."}
+		return {"ok": false, "line": _who_line(npc, str(with.get("text", ""))), "note": "The player did not say who; ask them who they mean."}
 	if deed == "betray" and npc.faction == "":
 		return {"ok": false, "line": Talk._t("I serve nobody. There's no one to leave."), "note": "You serve no faction, so there is nothing to leave."}
 	if deed == "follow" and npc.following:
 		return {"ok": false, "line": Talk._t("I'm with you already."), "note": "You are already going with the player."}
-	if deed == "tell" and _words(str(with.get("text", ""))) == "":
+	if deed == "carry" and _yours_for(npc, target) == "":
+		return {"ok": false, "line": Talk._t("Bring them what? You have nothing for %s that I can see.") % target.display_name, "note": "The player has nothing to give you for that person."}
+	if deed == "tell" and _words(str(with.get("text", "")), str(target.real_name)) == "":
 		return {"ok": false, "line": Talk._t("And what do I say?"), "note": ""}
 	if deed == "go" and with.get("where", {}).is_empty():
 		var acts: GDScript = load("res://src/view/talk_acts.gd")
@@ -193,7 +248,8 @@ static func ask(npc: Node, deed: String, target: Node, offer: float, with := {})
 		elif not verdict.ok:
 			verdict.price = mini(int(was.price), int(verdict.price)) if int(verdict.price) > 0 else int(was.price)
 			verdict.why = "not_enough"
-	var who: String = target.display_name if target else ""
+	var line_far := ""
+	var who: String = target.real_name if target and not target.is_queued_for_deletion() and (target.display_name != "Stranger" or target.global_position.distance_to(npc.global_position) > NEAR) else (target.display_name if target else "")
 	if verdict.ok and deed == "sail" and boat_with_cargo(player) == null:
 		return {"ok": false, "line": Talk._t("Bring your boat here with something in the hold, then we'll talk."), "note": "You would do it, but the player's boat with cargo is not here."}
 	if verdict.ok and offer > 0.0 and not same and Traits.of(npc.traits, "honesty") >= 0.45:  # (you offered far too much: an honest one says what it is worth)
@@ -210,13 +266,17 @@ static func ask(npc: Node, deed: String, target: Node, offer: float, with := {})
 		if offer <= 0.0 and Persuasion.DEEDS[deed].get("small", false):  # (a small thing for nothing is a small thing)
 			npc.memory.remember("hired_me", "player", 0.5)
 			start(npc, deed, target, with)
+			if npc.has_meta("go_find"):
+				line_far = " " + Talk.line(npc, "ask_go_find").replace("{name}", who)
 			npc.set_meta("just", {"deed": deed, "coins": 0, "until": float(npc.get_node("/root/World").clock.minutes) + 30.0})
-			return {"ok": true, "line": Talk.line(npc, "act_sure"), "note": "You agreed to %s, for nothing." % _verb(deed)}
+			return {"ok": true, "line": (Talk.line(npc, "act_sure") + line_far), "note": "You agreed to %s, for nothing." % _verb(deed)}
 		npc.memory.remember("hired_me", "player", 4.0 + minf(offer / 500.0, 6.0))
 		start(npc, deed, target, with)
+		if npc.has_meta("go_find"):
+			line_far = " " + Talk.line(npc, "ask_go_find").replace("{name}", who)
 		npc.set_meta("just", {"deed": deed, "coins": int(offer), "until": float(npc.get_node("/root/World").clock.minutes) + 30.0})
 		var pay := (" for %d coins" % int(offer)) if offer > 0 else ""
-		return {"ok": true, "line": Talk.line(npc, "deed_crew" if deed == "crew" else "deed_yes"), "note": "You AGREED to %s%s%s and you are going to do it now." % [_verb(deed), (" " + who) if who != "" else "", pay]}
+		return {"ok": true, "line": Talk.line(npc, "deed_crew" if deed == "crew" else "deed_yes") + line_far, "note": "You AGREED to %s%s%s and you are going to do it now." % [_verb(deed), (" " + who) if who != "" else "", pay]}
 	if verdict.never:
 		_table(npc, deed, target, -1, was if same else {}, with)
 		return {"ok": false, "line": Talk.line(npc, "deed_never_" + verdict.why if Talk.lines().has("deed_never_" + verdict.why) else "deed_never"),
@@ -326,13 +386,29 @@ static func _verb(deed: String) -> String:
 	return {"follow": "come along with the player", "crew": "join the player's crew", "attack": "beat up", "rob": "rob", "kill": "kill", "steal": "steal from",
 		"threaten": "frighten", "apologise": "take the player's apology to", "sail": "sail the player's cargo off and sell it",
 		"praise": "speak well of the player to", "fetch": "bring to the player", "betray": "leave the side you serve", "wait": "wait here", "go": "go where the player says", "show": "do as the player asks", "give": "give the player half your money", "forgive": "forget what the player did to you",
-		"reconcile": "make peace with", "shun": "turn your back on", "distract": "keep talking", "look_away": "look the other way", "tell": "take the player's words to", "trail": "follow and watch"}[deed]
+		"reconcile": "make peace with", "shun": "turn your back on", "distract": "keep talking", "look_away": "look the other way", "tell": "take the player's words to", "carry": "bring the player's parcel to", "trail": "follow and watch"}[deed]
 
 
 ## Sets them going. The target sees them coming: the brave fight back, the rest run.
 static func start(npc: Node, deed: String, target: Node, with := {}) -> void:
 	var world := npc.get_node("/root/World")
 	var now: float = world.clock.minutes
+	npc.remove_meta("go_find")
+	if deed in Persuasion.TARGETED and not deed in ["reconcile", "shun"] and with.get("found", false) != true:
+		var more := others(npc, str(with.get("text", "")), target) if deed in ["tell", "apologise", "praise", "fetch"] and str(with.get("text", "")) != "" else []
+		if not more.is_empty():
+			npc.set_meta("next_errands", more.map(func(n: Node) -> Array: return [deed, str(n.id), str(with.get("text", ""))]))
+		if deed == "carry":  # out of your bag, under their arm
+			var key := _yours_for(npc, target)
+			var p := npc.get_tree().get_first_node_in_group("player")
+			load("res://src/view/hand_over.gd").out_of_bag(p, p.asks[key].kind)
+			npc.set_meta("carries_for", key)
+			var gen_ := npc.get_tree().get_first_node_in_group("world_gen")
+			if gen_ and gen_.has_node("NoticeLife"):
+				gen_.get_node("NoticeLife")._carry(npc)
+		if target.global_position.distance_to(npc.global_position) > NEAR or not npc.sees(target.global_position) and target.global_position.distance_to(npc.global_position) > 14.0:
+			seek_out(npc, deed, target, with)
+			return
 	match deed:
 		"wait":
 			npc.following = false
@@ -403,7 +479,7 @@ static func start(npc: Node, deed: String, target: Node, with := {}) -> void:
 		npc.set_meta("trails", {"who": target, "until": now + 60.0, "saw": [], "from": target.global_position})
 		return
 	if deed == "tell":
-		npc.set_meta("words", _words(str(with.get("text", ""))))
+		npc.set_meta("words", _words(str(with.get("text", "")), str(target.real_name)))
 	if deed in ERRANDS:
 		npc.set_meta("deed", deed)
 		npc.set_meta("errand", target)
@@ -416,10 +492,185 @@ static func start(npc: Node, deed: String, target: Node, with := {}) -> void:
 		target.fright = npc
 
 
+# ---------------------------------------------------------------- to somebody who is not here
+
+static var _runners: Array = []  ## people on their way to somebody (they may be out of your sight, and go by the clock)
+
+## They go to where they believe that person is (asking.gd), look about there, try the next place, and then do it.
+static func seek_out(npc: Node, deed: String, target: Node, with: Dictionary) -> void:
+	var A: GDScript = load("res://src/view/asking.gd")
+	var now: float = npc.get_node("/root/World").clock.minutes
+	var r: Dictionary = A.ref(target)
+	var first: Dictionary = A.believed(npc, r, A.knows(npc, r))
+	var tries: Array = [first.pos]
+	for at: Vector2 in [r.work, r.home]:
+		if tries.all(func(t: Vector2) -> bool: return t.distance_to(at) > 12.0):
+			tries.append(at)
+	npc.following = false
+	npc.remove_meta("offers")
+	npc.set_meta("go_find", {"who": target, "id": str(target.id), "deed": deed, "with": with, "tries": tries, "k": 0, "since": now, "until": now + 600.0, "there": -1.0, "from": Vector2(npc.global_position.x, npc.global_position.z)})
+	target.set_meta("wanted_by", str(npc.id))
+	_go_to(npc, tries[0])
+	if not npc in _runners:
+		_runners.append(npc)
+
+
+static func _go_to(npc: Node, at: Vector2) -> void:
+	_outing(npc, Vector3(at.x, npc.global_position.y, at.y), 600.0)
+
+
+## (character._deed_tick, three times a second) looking for them.
+static func finding(npc: Node3D) -> void:
+	var g: Dictionary = npc.get_meta("go_find")
+	var who: Variant = g.who
+	var now: float = npc.get_node("/root/World").clock.minutes
+	if not is_instance_valid(who) or who.dead or who.aboard or now > float(g.until):
+		_not_found(npc)
+		return
+	if who.global_position.distance_to(npc.global_position) < 16.0 and not who.is_physics_processing():  # (they are there: awake, now somebody comes for them)
+		npc.get_tree().get_first_node_in_group("world_gen")._set_active(who, true)
+	if npc.global_position.distance_to(who.global_position) < 18.0 and npc.sees(who.global_position):
+		_found(npc, who, g)
+		return
+	var at: Vector2 = g.tries[g.k]
+	if Vector2(npc.global_position.x, npc.global_position.z).distance_to(at) < 5.0:
+		if float(g.there) < 0.0:
+			g.there = now
+		elif now - float(g.there) > 12.0:  # not here: the next place
+			g.there = -1.0
+			g.k = int(g.k) + 1
+			if int(g.k) >= g.tries.size():
+				_not_found(npc)
+			else:
+				_go_to(npc, g.tries[g.k])
+
+
+static func _found(npc: Node3D, who: Node3D, g: Dictionary) -> void:
+	npc.remove_meta("go_find")
+	npc.remove_meta("outing")
+	who.remove_meta("wanted_by")
+	_runners.erase(npc)
+	npc._update_routine()
+	start(npc, g.deed, who, g.with.merged({"found": true}, true))
+
+
+static func _not_found(npc: Node3D) -> void:
+	var g: Dictionary = npc.get_meta("go_find")
+	var who: Variant = g.who
+	var name := ""
+	if is_instance_valid(who):
+		who.remove_meta("wanted_by")
+		name = str(who.real_name)
+	npc.remove_meta("go_find")
+	npc.remove_meta("outing")
+	npc.remove_meta("next_errands")
+	_runners.erase(npc)
+	npc.following = true  # (they come and tell you)
+	npc.set_meta("follow_until", float(npc.get_node("/root/World").clock.minutes) + 60.0)
+	npc.set_meta("news_for_you", Talk.line(npc, "ask_go_lost").replace("{name}", name))
+	_give_back(npc)
+
+
+## What they carried for you and could not hand over.
+static func _give_back(npc: Node3D) -> void:
+	if not npc.has_meta("carries_for"):
+		return
+	var p := npc.get_tree().get_first_node_in_group("player")
+	var a: Dictionary = p.asks.get(str(npc.get_meta("carries_for")), {})
+	npc.remove_meta("carries_for")
+	_empty_hands(npc)
+	if not a.is_empty():
+		load("res://src/view/hand_over.gd").into_bag(p, a.kind)
+
+
+static func _empty_hands(npc: Node3D) -> void:
+	var it: Node = npc._model.get_node_or_null("Parcel") if npc.get("_model") else null
+	if it:
+		it.queue_free()
+	npc.remove_meta("carries")
+
+
+## (Errands, once a second) Those you can't see go by the clock: there once they had the time to walk it, back as long after.
+static func far_tick(player: Node3D) -> void:
+	for n: Variant in _runners.duplicate():
+		if not is_instance_valid(n) or not n.has_meta("go_find"):
+			_runners.erase(n)
+			continue
+		if n.is_physics_processing():
+			continue
+		var g: Dictionary = n.get_meta("go_find")
+		var who: Variant = g.who
+		var now: float = n.get_node("/root/World").clock.minutes
+		if not is_instance_valid(who) or who.dead or who.aboard:
+			_not_found(n)
+			continue
+		var way := Vector2(who.global_position.x, who.global_position.z).distance_to(g.from)
+		var pace: float = maxf(float(n._stats.move_speed) * 0.5, 0.8)  # (a game minute is a second of theirs)
+		if now - float(g.since) < way / pace or who.global_position.distance_to(player.global_position) < 60.0:
+			continue
+		n.global_position = who.global_position + Vector3(1.6, 0.2, 0.0)
+		if g.deed in ERRANDS:
+			n.remove_meta("go_find")
+			n.remove_meta("outing")
+			who.remove_meta("wanted_by")
+			_runners.erase(n)
+			if g.deed == "tell":
+				n.set_meta("words", _words(str(g.with.get("text", "")), str(who.real_name)))
+			arrive(n, g.deed, who)
+			if g.deed == "fetch":  # both come: seen again where a road is out of your sight
+				_bring_back(player, [n, who], way / pace)
+		else:
+			_found(n, who, g)
+
+
+static var _coming: Array = []  ## [people, the game minute they are back]
+
+
+static func _bring_back(player: Node3D, who: Array, minutes: float) -> void:
+	_coming.append([who, float(player.get_node("/root/World").clock.minutes) + minutes])
+
+
+static func come_tick(player: Node3D) -> void:
+	var QW: GDScript = load("res://src/view/quest_world.gd")
+	var gen := player.get_tree().get_first_node_in_group("world_gen")
+	for c: Array in _coming.duplicate():
+		if float(player.get_node("/root/World").clock.minutes) < float(c[1]) or player.get("_boat") != null:
+			continue
+		for k in 8:
+			var at := Vector2(player.global_position.x, player.global_position.z) + Vector2.from_angle(randf() * TAU) * randf_range(35.0, 60.0)
+			if gen.terrain.terrain.height(at.x, at.y) > 0.5 and gen.ground_ready(at.x, at.y) and QW.unseen(player, at):
+				var i := 0
+				for n: Variant in c[0]:
+					if is_instance_valid(n) and not n.dead and not n.is_physics_processing():
+						n.global_position = Vector3(at.x + i * 1.2, gen.terrain.terrain.height(at.x, at.y) + 0.3, at.y)
+						n.set_meta("frozen_at", player.get_node("/root/World").clock.minutes)
+					i += 1
+				_coming.erase(c)
+				break
+
+
 ## They reached the one you named (character.gd _deed_tick).
 static func arrive(npc: Node, deed: String, target: Node) -> void:
 	var world := npc.get_node("/root/World")
 	var hour: float = world.clock.hour()
+	_and_next(npc)
+	if deed == "carry":  # your parcel, into their hands; the pay that was tied to it comes back to you
+		var key := str(npc.get_meta("carries_for", ""))
+		npc.remove_meta("carries_for")
+		_empty_hands(npc)
+		var p := npc.get_tree().get_first_node_in_group("player")
+		if p.asks.has(key):
+			var Hand: GDScript = load("res://src/view/hand_over.gd")
+			Hand.into_bag(p, p.asks[key].kind)  # (for the time of one hand to the other)
+			var had: int = p.coins
+			npc.say_line(Talk._t("This is for you, from a friend of mine."), 4.0, false)
+			Hand.deliver(p.get_node("/root/Errands"), key, target)
+			var got: int = p.coins - had
+			if got > 0:  # (they have it on them until they stand before you)
+				p.coins -= got
+				npc.coins += float(got)
+				npc.set_meta("loot", got)
+		return
 	if deed == "tell":  # your very words, and what they think of them
 		var words: String = npc.get_meta("words", "")
 		npc.remove_meta("words")
@@ -461,6 +712,21 @@ static func arrive(npc: Node, deed: String, target: Node) -> void:
 				target.say_line(Talk.line(target, "deed_thief"), 4.0)
 				target.foe = npc
 			caught(npc, deed, target, felt)
+
+
+## The next one on their list ("tell Anna and Kai ...").
+static func _and_next(npc: Node) -> void:
+	var list: Array = npc.get_meta("next_errands", [])
+	if list.is_empty():
+		return
+	var one: Array = list.pop_front()
+	if list.is_empty():
+		npc.remove_meta("next_errands")
+	var n: Node3D = load("res://src/view/asking.gd")._node(npc, str(one[1]))
+	if n != null and not n.dead:
+		npc.get_tree().create_timer(4.0, false).timeout.connect(func() -> void:
+			if is_instance_valid(npc) and is_instance_valid(n) and not npc.dead:
+				start(npc, str(one[0]), n, {"text": "tell %s %s" % [str(n.real_name).get_slice(" ", 0), _words(str(one[2]))]}))
 
 
 ## Was it seen? Then they're questioned, and may give your name (information rule: only witnesses learn it).

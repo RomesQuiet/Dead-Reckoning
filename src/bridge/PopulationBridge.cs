@@ -314,6 +314,15 @@ public partial class PopulationBridge : RefCounted
         return out_;
     }
 
+    /// <summary>People of an island called that (asking.gd): [row index], at most max.</summary>
+    public Array Named(string island, string name, int max)
+    {
+        var out_ = new Array();
+        foreach (var p in Settled().Named(island, name, max))
+            out_.Add(p.Row);
+        return out_;
+    }
+
     /// <summary>Awake people without a body near (x, z): [row index].</summary>
     public Array Nearby(double x, double z, double radius, int max, double apart, Vector2[] taken)
     {
