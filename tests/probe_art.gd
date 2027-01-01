@@ -48,6 +48,22 @@ func run() -> void:
 	var rocky := _find(c, float(isl.radius) * 0.8, func(x: float, z: float, h: float, s: float) -> bool: return h > 10.0 and s > 0.5 and s < 0.9)
 	shots.append(["rocky", rocky + Vector2(-14, -10), rocky + Vector2(6, 4), 2.5])
 	shots.append(["house2", tp, tp, 1.7])
+	var dress: Node = main.get_node("Generated/Dressing")
+	for want: Array in [["yard", ["cabbages", "leeks", "beans"]], ["hens", ["hen_house"]], ["heap", ["handcart", "hay_heap"]]]:  # (dressing_view.gd)
+		if not want[0] in only.split(","):
+			continue
+		for n in 81:
+			var cell := Vector2i(floori(tp.x / 32.0), floori(tp.y / 32.0)) + Vector2i(n % 9 - 4, n / 9 - 4)
+			var got := false
+			var plan: Dictionary = dress.plan(cell)
+			for k: String in plan:
+				if k.get_slice("#", 0) in want[1]:
+					var o: Vector3 = plan[k][0].origin
+					shots.append([want[0], Vector2(o.x, o.z) + (tp - Vector2(o.x, o.z)).normalized().rotated(2.2) * 6.5, Vector2(o.x, o.z), 1.9])
+					got = true
+					break
+			if got:
+				break
 	shots.append(["brick", tp, tp, 1.7])  # the nearest brick house, close (masonry_view)
 	shots.append(["stone", tp, tp, 1.7])
 	shots.append(["boards", tp, tp, 1.7])

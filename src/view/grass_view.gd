@@ -478,7 +478,7 @@ func _earth(p: Vector2) -> float:
 
 
 const LitterMaker := preload("res://src/view/litter_maker.gd")
-const LITTER := 34.0  ## metres: how far the small things on the ground are drawn (litter.gdshader "gone")
+const LITTER := 40.0  ## metres: how far the small things on the ground are drawn (litter.gdshader "gone")
 var _litter_mat: ShaderMaterial = null
 
 

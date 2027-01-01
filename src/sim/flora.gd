@@ -11,6 +11,9 @@ const DOCK_CLEAR := 14.0  ## metres kept clear round the dock's land end
 const STONE_VARIANTS := {"boulder": 5, "slab": 4, "shard": 4, "pebble": 5}  ## must match src/view/rock_maker.gd KINDS
 
 
+const FULLER := 1.5  ## (developer, 2026-12-31: "the world needs to be fuller")
+
+
 ## Plants on the square patch [origin, origin + size] of `island` (index `i` in terrain.islands):
 ## [{"kind", "x", "z", "y", "scale", "yaw"}] in world coordinates.
 static func scatter(terrain: RefCounted, i: int, biome: Dictionary, origin: Vector2, size: float) -> Array:
@@ -18,7 +21,7 @@ static func scatter(terrain: RefCounted, i: int, biome: Dictionary, origin: Vect
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(island.seed), int(origin.x), int(origin.y)])
 	var kinds: Dictionary = biome.flora
-	var count := int(size * size / 1000.0 * float(biome.density))
+	var count := int(size * size / 1000.0 * float(biome.density) * FULLER)  # (the first ones stand where they always stood)
 	var out: Array = []
 	for k in count:
 		var p := origin + Vector2(rng.randf(), rng.randf()) * size

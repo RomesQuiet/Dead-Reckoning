@@ -15,6 +15,7 @@ uniform float near_cut = 0.0; // the rough far copies are not drawn this close: 
 #include "res://src/view/surf.gdshaderinc"
 #include "res://src/view/clouds.gdshaderinc"
 global uniform float wetness;
+uniform float stones_to = 0.0;  // metres: how far the real paving stones are drawn
 global uniform float rain;
 
 const int SAND = 0;
@@ -239,6 +240,7 @@ void fragment() {
 	w[SNOW] = lies * 1.1;
 	// streets: worn earth with patches of cobbles
 	float road = 0.0;
+	float joints = 0.0;  // under the real stones near you (dressing_view.gd): earth and shade between them
 	if (UV.y < 3.5) {
 		float jit = (texture(noise_tex, wpos.xz * 0.33).r - 0.5) * 1.5 + (fine - 0.5) * 0.7 + (patch - 0.5) * 0.8;
 		road = 1.0 - smoothstep(-0.3, 0.5, UV.y + jit);
@@ -251,6 +253,7 @@ void fragment() {
 		w[MUD] += worn + road * (1.0 - cobble) * 0.75;
 		w[GRAVEL] += road * (1.0 - cobble) * 0.35 * smoothstep(0.35, 0.65, mid);
 		w[PAVING] += road * cobble * 1.05;
+		joints = road * smoothstep(0.4, 0.6, cobble) * (1.0 - smoothstep(stones_to - 9.0, stones_to - 1.0, dist));
 	}
 
 	// --- height blend: the material whose stones/tufts stand highest wins near a border
@@ -348,27 +351,15 @@ void fragment() {
 	alb *= mix(1.0, 0.8 + 0.32 * streak, steep * (1.0 - snow));
 
 	// rain: darker and shinier
-	alb *= mix(1.0, 0.7, wetness * 0.6);
-	rough = mix(rough, 0.25, wetness * 0.6);
-	// ...and it stands in the hollows of level ground: puddles, most on bare earth and between the cobbles
-	float pool = 0.0;
-	if (wetness > 0.02 && wpos.y > 0.4) {
-		float low = texture(noise_tex, wpos.xz * 0.043).r * 0.65 + texture(noise_tex, wpos.xz * 0.19 + 0.3).r * 0.35;
-		pool = smoothstep(0.60 - 0.16 * wetness, 0.68 - 0.16 * wetness, low + 0.10 * max(road, earth)) * smoothstep(0.975, 0.995, n.y) * smoothstep(0.1, 0.7, wetness) * (1.0 - snow) * mix(0.35, 1.0, max(road, earth));
-		alb *= mix(1.0, 0.45, pool);
-		rough = mix(rough, 0.03, pool);
-		nor = normalize(mix(nor, vec3(0.0, 1.0, 0.0), pool * 0.97));
-		if (rain > 0.02 && pool > 0.05 && dist < 28.0) {  // drops ring in them
-			vec2 ring = rain_rings(mod(wpos.xz, 700.0)) * 0.30 * pool * (1.0 - smoothstep(10.0, 28.0, dist));
-			nor = normalize(nor + vec3(-ring.x, 0.0, -ring.y));
-		}
-	}
+	alb *= mix(1.0, 0.86, wetness);  // (developer, 2026-12-31: the ground never mirrors. Rain only darkens it a little)
+	float sheet = 0.0;
 	// the surf: a sheet of water running up the beach and back, the sand soaking it up (surf.gdshaderinc)
 	if (wpos.y < 2.6 && wpos.y > -0.6) {
 		Surf s = surf_at(wpos, TIME);
 		float porous = clamp(ws + w[GRAVEL] + w[SAND], 0.3, 1.0);  // sand drinks it, rock stays shinier
 		alb *= mix(1.0, mix(0.72, 0.5, porous), s.damp);
 		rough = mix(rough, 0.06, s.sheen);
+		sheet = max(s.film, s.sheen * 0.4);
 		vec2 rip = vec2(texture(noise_tex, wpos.xz * 0.9 + vec2(TIME * 0.31, TIME * 0.17)).r, texture(noise_tex, wpos.xz * 0.9 + vec2(-TIME * 0.21, TIME * 0.27) + 0.5).r) - 0.5;
 		nor = normalize(mix(nor, normalize(vec3(rip.x * 0.35, 1.0, rip.y * 0.35)), s.film));
 		alb = mix(alb, alb * vec3(0.78, 0.86, 0.88), s.film * smoothstep(0.02, 0.12, s.depth));  // (clear: only deeper water tints the sand)
@@ -388,10 +379,15 @@ void fragment() {
 		alb *= 1.0 + caust * 0.9 * smoothstep(0.15, 1.2, d) * exp(-d * 0.11);
 	}
 	ao *= shade;
-	ALBEDO = alb * cloud_shade(wpos.xz, dist) * mix(1.0, ao, 0.3);
-	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = mix(mix(0.18, 0.4, wetness), 0.5, pool) * smoothstep(-0.9, -0.5, wpos.y);
-	AO = mix(1.0, ao, 0.8);
-	AO_LIGHT_AFFECT = 0.7;
+	// bare ground in the light goes pale, as dry earth and stone do: whiter, not shinier (grass keeps its own green)
+	float bare = (1.0 - field) * smoothstep(-0.6, 0.6, wpos.y) * (1.0 - snow);
+	float white = dot(alb, vec3(0.3, 0.55, 0.15));
+	alb = mix(alb, mix(alb, vec3(white), 0.30) * 1.32, bare);
+	alb = mix(alb, alb * vec3(0.40, 0.34, 0.27), joints);
+	ALBEDO = alb * cloud_shade(wpos.xz, dist) * mix(1.0, ao, 0.12);
+	ROUGHNESS = mix(1.0, clamp(rough, 0.05, 1.0), sheet);
+	SPECULAR = 0.35 * sheet;  // (only the sheet of sea water running over the sand)
+	AO = mix(1.0, ao, 0.7);
+	AO_LIGHT_AFFECT = 0.45;
 	NORMAL = normalize((VIEW_MATRIX * vec4(nor, 0.0)).xyz);
 }

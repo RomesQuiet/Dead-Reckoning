@@ -201,6 +201,11 @@ func build_seed(seed: int) -> void:
 	grass.name = "Grass"
 	grass.setup(terrain, _ground_marks())
 	add_child(grass)
+	var dressing := preload("res://src/view/dressing_view.gd").new()  # what fills yards, walls and wild land, and real stones in the streets
+	dressing.name = "Dressing"
+	dressing.setup(terrain, grass, world.props)
+	add_child(dressing)
+	dressing.warm()
 	var imp := preload("res://src/view/impostor.gd").new()  # pictures of the trees for the far forests
 	imp.name = "Impostors"
 	add_child(imp)
