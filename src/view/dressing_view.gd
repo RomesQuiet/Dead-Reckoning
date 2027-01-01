@@ -609,9 +609,9 @@ func stones(key: Vector2i) -> Dictionary:
 					col.append(Color(tone * 0.5, 1.0 if ring == 0 else (0.72 if ring == 1 else 0.15), fposmod(turn, 1.0), photo / 40.0))
 					uv.append(l + o)
 					uv2.append(where)
-			# the fine stone: 14 sides, 5 rings of a worn dome, each point knocked about a little
-			const ROUND := 14
-			const RINGS := [[0.34, 1.12, 1.0], [0.6, 1.02, 1.0], [0.8, 0.82, 0.9], [0.96, 0.45, 0.68], [1.05, -0.5, 0.12]]  # radius, height, light
+			# the fine stone: 10 sides, 4 rings of a worn dome, each point knocked about a little
+			const ROUND := 10
+			const RINGS := [[0.5, 1.08, 1.0], [0.8, 0.82, 0.9], [0.96, 0.45, 0.68], [1.05, -0.5, 0.12]]  # radius, height, light
 			var ff := fpts.size()
 			var ring_pts := PackedVector3Array([Vector3(l.x, y + proud * 1.15 + 0.006, l.y)])
 			var shade := PackedFloat32Array([1.0])

@@ -117,7 +117,7 @@ func _ready() -> void:
 		_env.glow_hdr_threshold = 0.9
 		if FORWARD:  # Forward+ only: real ambient occlusion, real light shafts in the air, tone mapping, HDR bloom
 			_env.ssao_enabled = true
-			_env.ssao_light_affect = 0.55  # (corners stay darker in the sun too: without it everything sat flat on everything)
+			_env.ssao_light_affect = 0.45  # (corners stay darker in the sun too: without it everything sat flat on everything)
 			_env.ssao_radius = 2.2
 			_env.ssao_intensity = 3.4
 			_env.ssao_power = 1.5
@@ -158,7 +158,7 @@ func _ready() -> void:
 		_env.fog_aerial_perspective = 0.55  # far things sink into the sky behind THEM: warm toward a low sun, blue away from it
 		_env.fog_sun_scatter = 0.12
 		_env.adjustment_enabled = true
-		_env.adjustment_contrast = 1.18  # (2026-12-16) AgX is flat on its own
+		_env.adjustment_contrast = 1.13  # (2026-12-16) AgX is flat on its own
 		_env.adjustment_saturation = 1.10  # (natural pigments: docs/STYLE.md)
 		var sm := ShaderMaterial.new()
 		sm.shader = preload("res://src/view/sky.gdshader")
