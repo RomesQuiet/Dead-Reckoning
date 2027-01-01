@@ -314,7 +314,9 @@ func sail(q: Dictionary, pass_time: bool, near := Vector2.INF) -> String:
 	var y := ground_y(arrive)
 	p.global_position = Vector3(arrive.x, y + 1.0, arrive.y)
 	p.velocity = Vector3.ZERO
-	var dock := dock_for(q, arrive if not near.is_finite() else near, ship)
+	var dock := dock_for(q, near, ship) if near.is_finite() else nearest_dock(arrive)
+	if dock == null:
+		dock = dock_for(q, arrive, ship)  # (its dock is further from the town than that)
 	if dock:
 		berth(ship, dock)
 		p.global_position = p.moor_at_dock(ship, dock) + Vector3.UP * 0.2

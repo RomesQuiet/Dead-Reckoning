@@ -159,8 +159,8 @@ static func _passage_tick(errands: Node, p: Node3D) -> void:
 
 static func _ashore(errands: Node, p: Node3D, who: Node3D, island: String) -> void:
 	who._set_aboard(false)
+	who.global_position = p.global_position + Vector3(1.4, 0.4, 0.6)  # (first: where they stand says whether they still have to sail there)
 	errands._gen().settle(who, island, errands.get_node("/root/World").clock.minutes)
-	who.global_position = p.global_position + Vector3(1.4, 0.4, 0.6)
 	who.reset_physics_interpolation()
 
 
