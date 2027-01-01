@@ -326,6 +326,12 @@ func _house(p: Dictionary) -> void:
 			_wall_box(body, Vector3(w, room, WALL), Vector3(side * (DOOR.x / 2.0 + w / 2.0), rh, half.z - WALL / 2.0))
 		_wall_box(body, Vector3(DOOR.x, room - DOOR.y, WALL), Vector3(0, DOOR.y + (room - DOOR.y) / 2.0, half.z - WALL / 2.0))  # over the door
 		_box(body, Vector3(size.x - 0.12, 0.1, size.z - 0.12), Vector3(0, 0.05, 0), "#7a5a3a", true, "Floor")  # wooden floor (short of the walls' outer face: in the same plane the two flickered)
+		var sill := ConvexPolygonShape3D.new()  # the doorstep is worn to a slope: ten centimetres straight up stopped whoever walked in
+		var lip := size.z / 2.0 - 0.08
+		sill.points = PackedVector3Array([Vector3(-0.78, 0.0, lip), Vector3(0.78, 0.0, lip), Vector3(-0.78, 0.1, lip), Vector3(0.78, 0.1, lip), Vector3(-0.78, 0.0, lip + 0.45), Vector3(0.78, 0.0, lip + 0.45)])
+		var sill_ := CollisionShape3D.new()
+		sill_.shape = sill
+		body.add_child(sill_)
 		_box(body, Vector3(DOOR.x, 0.1, WALL + 0.06), Vector3(0, 0.062, half.z - WALL / 2.0 + 0.03), "#6b5138", false, "Wood")  # the threshold
 		var ramp_x := -half.x + WALL + RAMP_W / 2.0
 		var well := WALL + RAMP_W + 0.1  # the stairwell: the strip along the left wall, open in every upper floor

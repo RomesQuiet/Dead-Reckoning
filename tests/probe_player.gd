@@ -334,9 +334,13 @@ func _town() -> void:
 					OS.delay_msec(40)
 					await process_frame
 				await secs(3.0)
-			else:
-				await tap("2")
-				await secs(3.0)
+			else:  # (the way is answered by the game's own rules)
+				await tap("T")
+				await secs(0.4)
+				await write("good morning! which way is the dock?")
+				await secs(0.3)
+				await tap("Enter")
+				await secs(5.0)
 			await tap("Esc")
 			await secs(0.5)
 	await go(m, true, 6.0, 12.0)
@@ -458,13 +462,28 @@ func _map() -> void:
 	await point(Vector2(1180, 470), 0.7)
 	await wheel(true, 5, 0.2)
 	await secs(2.0)
-	await tap("L")
-	await secs(1.5)
-	await tap("L")
-	await secs(0.6)
-	await wheel(false, 14, 0.1)
-	await secs(1.5)
-	await tap("M")
+	await tap("K")  # the ruler
+	await secs(1.2)
+	await tap("K")
+	# the right button held on a place you know: you go there
+	var map: Control = get_first_node_in_group("map_screen")
+	var to := {}
+	for e: Dictionary in map.known_places():
+		if e.kind == "town" and map.can_go(e) and flat(player.global_position).distance_to(e.pos) > 2500.0 and (to.is_empty() or flat(player.global_position).distance_to(e.pos) < flat(player.global_position).distance_to(to.pos)):
+			to = e
+	if to.is_empty():
+		print("nowhere to go")
+		return
+	map.view.focus(to.pos, 9.0)
+	await secs(2.0)
+	var chart: Control = map._c
+	await point(chart.get_global_transform_with_canvas() * map.view.to_screen(to.pos) * 1920.0 / root.get_visible_rect().size.x, 0.8)
+	await secs(0.4)
+	press("R")
+	await secs(2.2)
+	press("R", false)
+	await secs(7.0)
+	await look(70, 3, 1.8)
 	await secs(1.0)
 
 
@@ -573,14 +592,14 @@ func _fight() -> void:
 	roll("fight")
 	await tap("2")
 	await secs(0.4)
-	await tap("Tab")
+	await tap("X")
 	for k in int(26.0 * FPS):
 		if not is_instance_valid(b) or b.knocked_out or b.dead:
 			break
 		var d := b.global_position.distance_to(player.global_position)
 		var red: bool = b._windup_left > 0.0 and b._attack_kind in ["whirl", "quake", "heavy", "lunge", "shove", "knockdown"]
 		if player.lock == null and k % 60 == 30:
-			await tap("Tab")
+			await tap("X")
 		press("Q", not red and b._windup_left > 0.0 and b._windup_left < 0.16)
 		press("S", red)
 		press("Ctrl", red and b._windup_left < 0.3)
@@ -869,30 +888,223 @@ func _climb() -> void:
 	await secs(1.0)
 
 
-## every page of the game menu
+## every page of the game menu, turned with E; then the settings
 func _menus() -> void:
-	player.bag = {"sabre": 1, "pistol": 1, "shot": 12, "bread": 3, "knife": 1}
+	player.bag = {"sabre": 1, "pistol": 1, "musket": 1, "axe": 1, "shot": 12, "meal": 3, "bandage": 2, "throwing_knife": 4, "letter": 1}
+	player.weapon = "sabre"
 	player.coins = 640
+	player.xp = 900
+	player.points = 2
+	player.fight.xp = {"fists": 12, "blades": 190, "guns": 35}
+	var near: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.role != "trader" and n.island != "" and not n.dead and n.get_meta("row", -1) < 0 and not str(n.name).begins_with("Start"))
+	for n: Node in near.slice(0, 3):
+		root.get_node("Errands").sign_on(n)
+	await secs(7.0)
 	roll("menus")
-	await secs(0.8)
+	await secs(0.6)
+	await tap("Tab")
+	await secs(2.5)
+	var pause: Node = root.get_node("Pause")
+	for name_: String in ["quests", "bag", "character", "crew", "prices", "fame"]:
+		await tap("E")
+		await secs(2.0)
+		if name_ == "character":
+			await _still("loadout")
+			await tap("2")
+			await secs(2.2)
+			await _still("skills")
+			await tap("3")
+			await secs(2.2)
+			await _still("you")
+		else:
+			await _still(name_)
+		print("PAGE ", name_, " ", pause._tab)
+	await tap("Tab")
+	await secs(0.5)
 	await tap("Esc")
-	await secs(2.2)
-	var names: Array = []
-	for b: Node in root.find_children("Tab_*", "Button", true, false):
-		if b.is_visible_in_tree() and not str(b.name).to_lower().ends_with("map"):
-			names.append(str(b.name))
-	print("PAGES ", names)
-	for n: String in names:
-		for b: Node in root.find_children(n, "Button", true, false):
-			if b.is_visible_in_tree():
-				await point(b.get_global_transform_with_canvas() * (b.size / 2.0) * 1920.0 / root.get_visible_rect().size.x, 0.5)
-				await tap("L")
-				break
-		await secs(1.8)
-		hands.visible = false
-		await process_frame
-		await process_frame
-		root.get_texture().get_image().save_jpg("%s_%s.jpg" % [OS.get_environment("SHOTS"), n], 0.9)
-		hands.visible = true
+	await secs(1.8)
+	await _still("settings")
 	await tap("Esc")
+	await secs(0.6)
+
+
+## a picture of what stands on the screen, without the keys
+func _still(name_: String) -> void:
+	hands.visible = false
+	await process_frame
+	await process_frame
+	root.get_texture().get_image().save_jpg("%s_%s.jpg" % [OS.get_environment("SHOTS"), name_], 0.9)
+	hands.visible = true
+
+
+## open ground at the edge of the start town
+func _meadow() -> Vector2:
+	var m := middle()
+	for k in 24:
+		var p := m + Vector2.from_angle(TAU * k / 24.0) * 78.0
+		if gen.terrain.terrain.height(p.x, p.y) > 1.5 and not player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ground(p) + Vector3.UP * 20, ground(p) + Vector3.UP * 0.4, 1)):
+			return p
+	return m
+
+
+## beaten, he gives in: on his knees, and what becomes of him is up to you
+func _mercy() -> void:
+	var at := _meadow()
+	var m := middle()
+	put(at, m)
+	player.bag = {"sabre": 1}
+	player.health.maximum = 400
+	player.health.current = 400
+	var b: Node3D = gen.get_node("StartBrute")
+	b.visible = true
+	b.ensure_model()
+	b.global_position = ground(at + (m - at).normalized() * 7.0) + Vector3.UP * 0.1
+	b._home = b.global_position
+	b.set_physics_process(true)
+	b.weapon = "club"
+	b.coins = 60.0
+	b.health.maximum = 60
+	b.health.current = 60
+	b.hunts = true
+	b.set_meta("refused", Time.get_ticks_msec() + 600000)
+	await secs(2.0)
+	roll("mercy")
+	await tap("2")
+	await secs(0.4)
+	await tap("X")
+	for k in int(20.0 * FPS):
+		if not is_instance_valid(b) or b.out_of_it():
+			break
+		var d := b.global_position.distance_to(player.global_position)
+		press("Q", b._windup_left > 0.0 and b._windup_left < 0.16)
+		press("W", d > 2.1)
+		if b._windup_left <= 0.0 and d < 2.5 and k % 34 == 0:
+			await tap("L", 0.06)
+		await process_frame
+	let_go()
+	print("GAVE IN ", b.given_up, " dead ", b.dead)
+	await secs(2.5)
+	await go(flat(b.global_position), false, 1.6, 5.0)
+	await tap("E")
+	await secs(3.0)
+	await tap("1")
+	await secs(4.0)
+
+
+## whatever stands about breaks if you hit it hard enough, and stays broken
+func _smash() -> void:
+	var small: Array = []
+	for n: Node3D in get_nodes_in_group("prop"):
+		if n.is_inside_tree() and flat(n.global_position).distance_to(middle()) < 110.0 and ("Barrel" in str(n.name) or "Crate" in str(n.name) or "Stall" in str(n.name) or "Bench" in str(n.name)):
+			small.append(n)
+	small.sort_custom(func(a: Node3D, b: Node3D) -> bool: return ("Stall" in str(a.name)) and not ("Stall" in str(b.name)))
+	if small.is_empty():
+		print("nothing to break")
+		return
+	var what: Node3D = small[0]
+	var c := flat(what.global_position)
+	var from := c
+	for k in 16:
+		var p := c + Vector2.from_angle(TAU * k / 16.0) * 9.0
+		if not player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ground(p) + Vector3.UP, ground(c + (p - c) * 0.35) + Vector3.UP, 1)):
+			from = p
+			break
+	put(from, c)
+	player.bag = {"warhammer": 1, "grenade": 3}
+	await secs(5.0)
+	roll("smash")
+	await tap("2")
+	await secs(0.5)
+	await go(c, true, 2.6, 5.0)
+	for k in 5:
+		for f in 12:
+			if is_instance_valid(what):
+				aim(what.global_position)
+			await process_frame
+		await tap("L", 0.06)
+		await secs(0.75)
+		if not is_instance_valid(what):
+			break
+	print("BROKEN ", not is_instance_valid(what))
+	await secs(1.0)
+	press("S")
+	await secs(2.6)
+	press("S", false)
+	await tap("3")
+	await secs(0.6)
+	await look(0.0, 6.0, 0.4)
+	await tap("L", 0.2)
+	await secs(5.0)
+
+
+## up through a town that climbs, to what it is known by
+func _hills() -> void:
+	var best := {}
+	for p: Dictionary in gen.world.props:
+		if p.type == "landmark":
+			var t: Dictionary = gen.town_at(Vector3(p.pos[0], 0.0, p.pos[1]))
+			if not t.is_empty() and t.get("houses") != null and (best.is_empty() or float(t.get("crown", [0, 0, 0.0])[2]) > float(best.crown)):
+				best = {"p": p, "crown": float(t.get("crown", [0, 0, 0.0])[2]), "t": t}
+	if best.is_empty():
+		print("no monument")
+		return
+	var at := Vector2(best.p.pos[0], best.p.pos[1])
+	var sq := Vector2(best.t.pos[0], best.t.pos[1])
+	print("HILLS ", best.t.get("name", ""), " crown ", best.crown)
+	gen.terrain.stand_on(sq)
+	put(sq, at)
+	await secs(14.0)
+	put(sq + (at - sq).normalized() * 6.0, at)
+	await secs(3.0)
+	roll("hills")
+	await look(-70, 4, 1.6)
+	await look(70, -2, 1.6)
+	await go(at, true, 16.0, 24.0)
+	await look(0.0, 16.0, 1.2)
+	press("D")
+	for k in int(5.0 * FPS):
+		aim(ground(at), 0.12)
+		await process_frame
+	press("D", false)
+	await look(170, -12, 2.4)
+	await secs(2.0)
+
+
+## what you buy is carried down to your ship
+func _loads() -> void:
+	var errands := root.get_node("Errands")
+	var isle: String = gen.world.islands[0].name
+	errands._region_named(isle).market.cloth = 500.0
+	player.coins = 100000
+	boat.cargo = {}
+	var trader: Node3D = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.role == "trader" and n.island == isle and n.get_meta("row", -1) < 0)[0]
+	var near: Array = get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.role != "trader" and n.island == isle and not n.dead and n.get_meta("row", -1) < 0 and not str(n.name).begins_with("Start"))
+	put(flat(trader.global_position) + Vector2(2.5, 1.0), flat(trader.global_position))
+	await secs(6.0)
+	for n: Node3D in near.slice(0, 3):
+		errands.sign_on(n)
+		n.global_position = player.global_position + Vector3(randf_range(-2.0, 2.0), 0.3, randf_range(1.5, 3.0))
+	for k in 5:
+		errands._cargo_trade(trader, boat, "cloth", true)
+	errands._box().close()
+	await secs(1.0)
+	roll("loads")
+	var one := func() -> Node3D:
+		for n: Variant in errands.quay._carriers:
+			if is_instance_valid(n) and n.has_meta("carries"):
+				return n
+		return null
+	for k in int(34.0 * FPS):
+		var n: Node3D = one.call()
+		if n:
+			var d := flat(n.global_position).distance_to(flat(player.global_position))
+			aim(n.global_position, -0.16)
+			press("W", d > 5.0)
+			press("Shift", d > 9.0)
+		else:
+			press("W", false)
+			press("Shift", false)
+		await process_frame
+	let_go()
+	print("IN THE HOLD ", boat.cargo)
 	await secs(1.0)

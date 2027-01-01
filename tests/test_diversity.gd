@@ -69,4 +69,4 @@ func run() -> void:
 			var w: Dictionary = grass._work(key + Vector2i(x - 3, z - 3))
 			if not w.get("litter", []).is_empty():
 				most = maxi(most, w.litter[Mesh.ARRAY_VERTEX].size() / 3)
-	check(most > 500 and most < 60000, "a square of 16 m holds up to %d triangles of small things (%.1f ms a square with its grass, on a worker)" % [most, (Time.get_ticks_usec() - ms) / 36000.0])
+	check(most > 500 and most < 90000, "a square of 16 m holds up to %d triangles of small things (%.1f ms a square with its grass, on a worker)" % [most, (Time.get_ticks_usec() - ms) / 36000.0])

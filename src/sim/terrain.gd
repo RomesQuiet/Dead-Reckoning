@@ -235,7 +235,7 @@ func _ground(i: int, isl: Dictionary, x: float, z: float) -> float:
 	var bumps: float = _detail[i].get_noise_2d(x, z) * clampf(peak * 0.02, 0.4, 2.0) * (0.25 if f.style == "plateau" else 1.0)  # (mesa tops stay flat)
 	# Knolls, dells and ledges away from the shore (2027-01-01: the land read as one smooth sheet).
 	var knoll: float = _detail[i].get_noise_2d(x * 0.29 + 500.0, z * 0.29)
-	bumps += (knoll + 0.35 * smoothstep(0.25, 0.33, knoll)) * clampf(peak * 0.07, 2.0, 8.0) * smoothstep(0.1, 0.4, inland) * (0.25 if f.style == "plateau" else 1.0)
+	bumps += (knoll + 0.35 * smoothstep(0.25, 0.33, knoll)) * clampf(peak * 0.07, 2.0, 5.0) * smoothstep(0.1, 0.4, inland) * (1.0 - smoothstep(0.15, 0.5, relief / maxf(peak, 1.0))) * ({"plateau": 0.25, "mountains": 0.0, "volcano": 0.5, "mixed": 0.6}.get(f.style, 1.0))
 	# Up high the ground breaks into crags (2026-12-14): ridged noise, stronger toward the tops of the relief (lowland,
 	# towns and mesa tops untouched). Ribs stand out, gullies cut down; up to ~8% of the peak (12 m at most).
 	var high := clampf((relief / maxf(peak, 1.0) - 0.3) / 0.9, 0.0, 1.0)

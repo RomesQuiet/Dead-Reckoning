@@ -47,7 +47,7 @@ func run() -> void:
 	check(hinge.rotation.y == 0.0, "it does not open by itself because you stand near it")
 	player.velocity = Vector3.ZERO
 	var hit := KinematicCollision3D.new()
-	check(player.test_move(player.global_transform, Vector3(0, 0, -3.0), hit) and hit.get_collider().name == "Leaf", "it is solid for you")
+	check(player.test_move(player.global_transform.translated(Vector3.UP * 0.2), Vector3(0, 0, -3.0), hit) and hit.get_collider().name == "Leaf", "it is solid for you")
 	Input.action_press("move_forward")
 	await wait(70)
 	Input.action_release("move_forward")

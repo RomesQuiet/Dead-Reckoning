@@ -335,7 +335,7 @@ func whereabouts(id: String, minutes := -1.0, bodies := {}) -> Dictionary:
 	if row < 0:
 		return {}
 	var w: Dictionary = gen.population.Whereabouts(row, when)
-	return {"id": id, "name": w.name, "island": w.island, "pos": Vector3(w.x, float(w.home[2]), w.z), "home": Vector3(w.home[0], w.home[2], w.home[1]), "alive": w.alive, "at_sea": w.to != "" and w.to == w.island,
+	return {"id": id, "name": w.name, "island": w.island, "pos": _on_ground(w.x, w.z, float(w.home[2])), "home": _on_ground(w.home[0], w.home[1], float(w.home[2])), "alive": w.alive, "at_sea": w.to != "" and w.to == w.island,
 		"to": w.to, "doing": w.doing, "node": null, "with_you": false, "row": row}
 
 

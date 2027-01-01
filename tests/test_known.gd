@@ -288,15 +288,15 @@ func _folk() -> void:
 	var healed: Dictionary = pop.Whereabouts(row, world.clock.minutes)
 	check(float(before.health) > 0.0 and (float(healed.health) < 0.0 or float(healed.health) > float(before.health)), "two days on their wounds have closed (%.0f -> %.0f, -1 = whole)" % [before.health, healed.health])
 	# At night they lie at home, and there you find them.
-	world.clock.minutes = ceilf(world.clock.minutes / 1440.0) * 1440.0 + 23.0 * 60.0
+	world.clock.minutes = ceilf(world.clock.minutes / 1440.0) * 1440.0 + 27.5 * 60.0
 	gen.live()
 	pop.Finish()
 	gen.live()
 	pop.Finish()
 	w = known.whereabouts(id)
 	var door: Dictionary = gen.house_near(Vector2(w.home.x, w.home.z), 7.0)
-	check(w.doing == "sleep" and not door.is_empty(), "at eleven they are asleep, in a house with a door of its own")
-	player.global_position = Vector3(c.x + 300.0, 40.0, c.y)
+	check(w.doing == "sleep" and not door.is_empty(), "deep in the night they are asleep, in a house with a door of its own")
+	player.global_position = Vector3(w.home.x + 60.0, gen.terrain.terrain.height(w.home.x + 60.0, w.home.z) + 1.0, w.home.z)  # (near: a long way there, and it is morning)
 	var why: String = known.travel("person:" + id)
 	check(why == "" and Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(w.home.x, w.home.z)) < 8.0, "you can go to them, wherever they are now (%s)" % why)
 	var free := await _free()
@@ -323,7 +323,7 @@ func _folk() -> void:
 	gen.live()
 	pop.Finish()
 	# A house comes down on whoever lives in it, not on somebody at the other end of the island (law 7).
-	world.clock.minutes = ceilf(world.clock.minutes / 1440.0) * 1440.0 + 23.0 * 60.0
+	world.clock.minutes = ceilf(world.clock.minutes / 1440.0) * 1440.0 + 27.5 * 60.0
 	gen.live()
 	pop.Finish()
 	w = known.whereabouts(id)

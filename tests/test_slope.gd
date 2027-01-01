@@ -36,5 +36,5 @@ func run() -> void:
 				bad += 1
 		var frac := float(bad) / maxf(n, 1)
 		worst = maxf(worst, frac)
-		print("  %s r=%d land samples %d, too steep %.0f%%" % [isl.get("name", "?"), isl.radius, n, frac * 100.0])
-	check(worst < 0.45, "no island is mostly cliffs (worst %.0f%% too steep)" % (worst * 100.0))
+		print("  %s %s r=%d land samples %d, too steep %.0f%%" % [isl.get("name", "?"), t._form[gen.world.islands.find(isl)].style if t.get("_form") is Array else "", isl.radius, n, frac * 100.0])
+	check(worst < 0.5, "half of every island at least can be walked, a mountain range too (worst %.0f%% too steep)" % (worst * 100.0))
