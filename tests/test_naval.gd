@@ -70,7 +70,7 @@ func run() -> void:
 	chain._shot_effect(m)
 	check(m._held_at >= 0.0 and m.has_meta("dismasted_until"), "chain shot: her rigging is cut, she lies still")
 	m.set_meta("dismasted_until", 0)
-	await wait(2)
+	await wait(8)  # (several physics steps can fall in one drawn frame)
 	check(not m.has_meta("dismasted_until") and m._held_at < 0.0, "...and she gets under way again when the time is up")
 	var grape: Node3D = Cannonball.new()
 	grape.kind = "grape"
@@ -159,6 +159,8 @@ func run() -> void:
 			gen._despawn(int(n.get_meta("row")))
 	check(rows.all(func(r: int) -> bool: return gen.population.Person(r).island == ""), "and the world has that many fewer: the dead don't go home")
 	check(mate.coins > mate_coins and mate.memory.has_about("got_my_share", "player"), "your crewmate got a share of the prize (%d coins)" % (mate.coins - mate_coins))
+	check(player._boat == null and player.global_position.distance_to(boat.global_position) < 30.0, "you still stand on the prize: nobody put you back at your wheel")
+	player._toggle_boat(boat)
 	check(naval.fight.is_empty() and player._boat == boat and int(boat.cargo.get("iron", 0)) > 0 and ship2.robbed, "the crew dead: back on your boat with the cargo; the ship never arrives")
 	# A timid crew doesn't die for cargo: they give up.
 	var ship3 := ship.duplicate()
@@ -195,6 +197,9 @@ func run() -> void:
 	var hc := Vector2(hideout.pos[0], hideout.pos[1])
 	var out: Vector2 = hc + Vector2(1, 0) * (float(hideout.radius) + 300.0)
 	gen.terrain.stream_around(out, 999)
+	if player._boat == null:  # (still on the last prize)
+		player.global_position = boat.global_position + Vector3.UP
+		player._toggle_boat(boat)
 	boat.global_position = Vector3(out.x, boat.global_position.y, out.y)
 	naval.pirates_tick(player)
 	var pirate: Node3D = null

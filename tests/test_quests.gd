@@ -70,6 +70,7 @@ func run() -> void:
 			hunted = true
 			break
 		player.global_position = spot + Vector3(i * 3.0, 0, 0)
+		root.get_node("World").clock.minutes += 1.0  # (from another side each time: never where you are looking)
 	check(hunted, "bounty hunters come for a known head")
 	var party: Dictionary = raids.parties.values().filter(func(p: Dictionary) -> bool: return p.task == "hunt")[0] if hunted else {}
 	if hunted:

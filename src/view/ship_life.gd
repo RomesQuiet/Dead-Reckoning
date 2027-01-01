@@ -289,6 +289,7 @@ func back_aboard(ship: Node3D, people: Array, yielded := false) -> void:
 			post += 1
 		taken.append(post)
 		n.remove_meta("deckhand")
+		Transit.stop(n)  # (first: it gives them their own legs back, and here the ship carries them)
 		n.foe = null
 		n.velocity = Vector3.ZERO
 		n.set_physics_process(false)

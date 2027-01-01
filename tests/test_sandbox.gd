@@ -43,15 +43,20 @@ func run() -> void:
 	load("res://src/view/downed.gd").search(player, brawler)
 	check(player.coins == 30 and brawler.coins == 0.0, "searched by hand: his 30 coins (%d)" % player.coins)
 	player.coins = 15
+	var Books: GDScript = load("res://src/sim/books.gd")
+	var region: Dictionary = root.get_node("Errands")._region(mira)
+	mira.coins = 1200.0
+	var island_had: float = Books.purse(region)
 	mira.memory.remember("promised_help", "player", 10)
 	quests.check_now()
 	mira.memory.remember("defeated_brawler", "player", 20)
 	quests.check_now()
-	check(player.coins == 2015, "finishing Mira's quest pays 2000 coins (%d)" % player.coins)
+	var pay: int = player.coins - 15
+	check(pay >= 1200 and pay == mini(2000, 1200 + int(island_had * Books.SHARE)) and mira.coins == 0.0 and absf(island_had - Books.purse(region) - (pay - 1200)) < 1.0, "finishing Mira's quest pays what she and her island really have of her 2000 (%d)" % pay)
 	saves.save_game()
 	player.coins = 0
 	saves.load_game()
-	check(player.coins == 2015, "coins survive save/load")
+	check(player.coins == 15 + pay, "coins survive save/load")
 	revive(brawler, Vector3(0, 0, -60))
 	brawler.set_physics_process(false)  # getting up turns his physics back on: keep him frozen for these checks
 

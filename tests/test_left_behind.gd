@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## Nobody is set down on a roof, and whoever leaves takes their things along (2026-12-27: baskets floated over a city,
-## seven sets of them on one spot, laid out by strangers who had been put on a rooftop).
+## Nobody is set down on a roof, and a workplace stays where it is, one set for whoever works there (2026-12-27: baskets floated
+## over a city, seven sets of them on one spot, laid out by strangers who had been put on a rooftop).
 
 
 func _init() -> void:
@@ -23,10 +23,20 @@ func run() -> void:
 				on_top += 1
 	check(asked >= 6 and on_top == 0, "nobody is set down on a roof (%d spots asked, %d on top)" % [asked, on_top])
 	var who: Node3D = get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return str(n.name).begins_with("Bg_") or str(n.name).begins_with("Gen_"))[0]
-	var site: Node3D = preload("res://src/view/worksite.gd").build(who, "produce", who.global_position, 0.0)
+	var Worksite: GDScript = preload("res://src/view/worksite.gd")
+	var spot: Vector3 = who.global_position
+	var site: Node3D = Worksite.at_work(who, "produce", spot, 0.0)
 	await wait(2)
 	check(is_instance_valid(site), "a workplace stands while they are there")
 	who.get_parent().remove_child(who)
 	await wait(3)
-	check(not is_instance_valid(site), "and goes with them")
+	check(is_instance_valid(site) and site.is_inside_tree(), "and still stands there when they have gone: things don't vanish with people (ADR-023)")
+	var next: Node3D = get_nodes_in_group("npc").filter(func(n: Node3D) -> bool: return str(n.name).begins_with("Bg_") or str(n.name).begins_with("Gen_"))[0]
+	check(Worksite.at_work(next, "produce", spot, 0.0) == site, "the next one to work there uses the same place, no second set on the same spot")
+	Worksite.tidy(spot + Vector3(60, 0, 0))
+	await wait(2)
+	check(is_instance_valid(site), "near you it is never cleared away")
+	Worksite.tidy(spot + Vector3(300, 0, 0))
+	await wait(2)
+	check(not is_instance_valid(site), "only far from you")
 	who.free()

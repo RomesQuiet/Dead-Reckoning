@@ -98,7 +98,9 @@ func run() -> void:
 	for n: Node in naval.fight.crew:
 		n.give_up(player)
 	await wait(30)
-	check(naval.fight.is_empty() and player._boat != null, "beaten off, you're back at your boat")
+	check(naval.fight.is_empty() and player._boat == null and player.global_position.distance_to(boat.global_position) < 10.0 and player.global_position.y > -0.5, "beaten off, you stand on your own deck: nobody put you at the wheel")
+	player._toggle_boat(boat)
+	check(player._boat == boat, "and you take her wheel again yourself (E)")
 	check(fell.dead and fell.global_position.distance_to(boat.global_position) < 12.0 and boat.souls.any(func(r: Array) -> bool: return r[0] == fell), "the dead one lies on your deck, and goes where you go")
 	root.get_node("Errands").bodies.over_the_side(fell, boat, player)
 	await wait(120)

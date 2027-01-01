@@ -97,7 +97,7 @@ func run() -> void:
 func _town(gen: Node, bodies: Node, box: Node) -> void:
 	var isl: Dictionary = {}
 	for i: Dictionary in gen.world.islands:
-		if not i.get("towns", []).is_empty() and (isl.is_empty() or float(i.towns[0].radius) < float(isl.towns[0].radius)):
+		if not i.get("towns", []).is_empty() and (isl.is_empty() or float(i.towns[0].radius) < float(isl.towns[0].radius)) and gen.population.Pick(i.name, 12, 7).size() >= 6:  # (a hamlet of a dozen has nobody to spare)
 			isl = i
 	var town: Dictionary = isl.towns[0]
 	var mid := Vector3(town.pos[0], float(town.height) + 0.6, town.pos[1])
@@ -114,7 +114,8 @@ func _town(gen: Node, bodies: Node, box: Node) -> void:
 	for row: int in gen.population.Pick(isl.name, 12, 7):
 		if two.size() < 2 and not gen._bg.has(row):
 			two.append(gen._spawn(row, Vector3(from.x, gen.terrain.terrain.height(from.x, from.z) + 0.3, from.z)))
-	for k in 2:
+	check(two.size() == 2, "two of its people")
+	for k in two.size():
 		var at := from + way.cross(Vector3.UP) * 4.0 * k
 		at.y = gen.terrain.terrain.height(at.x, at.z) + 0.3
 		two[k].set_physics_process(true)

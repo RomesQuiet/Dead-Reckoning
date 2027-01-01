@@ -200,9 +200,21 @@ func run() -> void:
 	var boat: Node3D = main.get_tree().get_first_node_in_group("boat")
 	boat.cargo = {}
 	check(Deeds.boat_with_cargo(player) == null, "an empty hold is nothing to sail with")
-	player.voyages = [{"who": String(rook.name), "name": "Rook", "port": "Nowhere", "region": "none", "due": 0.0, "cargo": {"iron": 5}, "cut": 0.2}]
+	var gen: Node = main.get_tree().get_first_node_in_group("world_gen")
+	var region_id: String = gen.ledger.keys()[1]
+	var region: Dictionary = gen.ledger[region_id]
+	player.voyages = [{"who": String(rook.name), "name": "Rook", "port": region.name, "region": region_id, "due": 0.0, "cargo": {"iron": 5}, "cut": 0.2}]
 	rook.join_crew()
 	var saved: Dictionary = player.save_state()
 	check(saved.voyages.size() == 1, "a voyage is saved")
+	var Books: GDScript = load("res://src/sim/books.gd")
+	var purse: float = Books.purse(region)
+	var iron: float = Books.stock(region, "iron")
+	var his: float = rook.coins
+	var mine: int = player.coins
 	Deeds.voyages_tick(player)
-	check(player.voyages.is_empty() or main.get_tree().get_first_node_in_group("world_gen") == null, "when due they come back (in a generated world)")
+	var share: int = int(player.voyages[0].get("share", 0)) if not player.voyages.is_empty() else 0
+	check(share > 0 and not rook.aboard and is_equal_approx(rook.coins, his + share) and player.coins == mine and absf(purse - Books.purse(region) - share) < 0.5 and is_equal_approx(Books.stock(region, "iron"), iron + 5.0),
+		"when due they come home with the money on them: it came out of the port's purse, the iron lies in its store (%d coins)" % share)
+	Deeds.voyages_tick(player)
+	check(player.voyages.is_empty() and player.coins == mine + share and is_equal_approx(rook.coins, his), "and it goes from their hand into yours")

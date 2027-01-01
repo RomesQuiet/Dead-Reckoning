@@ -94,9 +94,16 @@ func run() -> void:
 	# A fishing boat has a tiny crew (ADR-005): cripple it, board it, its skipper fights first; the catch is yours.
 	wall.queue_free()  # (it is alongside your boat too)
 	var g: Node3D = TrafficBoat.new()
-	g.track = {"id": "f2", "kind": "fish", "c": Vector2(0, -400), "r": 100.0, "phase": 0.0, "speed": 0.0, "dir": 1.0, "size": 0.3, "island": -1}
-	g.islands = []
+	var gen: Node = main.get_node("Generated")
+	var Books: GDScript = load("res://src/sim/books.gd")
+	var home := -1  # (an island with people and a purse: the catch and the coins aboard are theirs)
+	for i in gen.world.islands.size():
+		if home < 0 and Books.purse(root.get_node("Errands")._region_named(gen.world.islands[i].name)) > 20000.0:
+			home = i
+	g.track = {"id": "f2", "kind": "fish", "c": Vector2(0, -400), "r": 100.0, "phase": 0.0, "speed": 0.0, "dir": 1.0, "size": 0.3, "island": home}
+	g.islands = gen.world.islands
 	main.add_child(g)
+	load("res://src/view/assets.gd").dress(g, "boat_fishing", 300)  # (as ambient_ships.gd does)
 	await wait(3)
 	check(g.is_in_group("boardable") and not g.can_board() and g.crew_size() >= 1 and g.crew_size() <= 2, "a fishing boat: a skipper and at most one hand (%d)" % g.crew_size())
 	g.hit(16, true)
@@ -111,11 +118,14 @@ func run() -> void:
 	g.global_position = boat2.global_position + Vector3(8, 0, 0)
 	var naval: Node = root.get_node("Naval")
 	var coins0: int = player.coins
+	var region: Dictionary = root.get_node("Errands")._region_named(gen.world.islands[home].name)
+	var purse: float = Books.purse(region)
 	check(naval.board(player) and naval.fight.crew.size() == g.crew_size() and String(naval.fight.crew[0].display_name).begins_with("Skipper"), "you board it: %s and crew" % (naval.fight.crew[0].display_name if not naval.fight.is_empty() else "nobody"))
 	for n: Node in naval.fight.get("crew", []):
 		n.take_hit(99999, player.global_position, 0.0, "player")
 	await wait(10)
-	check(naval.fight.is_empty() and player.coins > coins0 and not is_instance_valid(g), "beaten: their catch and purse are yours (+%d coins), the boat goes home" % (player.coins - coins0))
+	check(naval.fight.is_empty() and player.coins > coins0 and absf(purse - Books.purse(region) - (player.coins - coins0)) < 1.0, "beaten: their catch and purse are yours (+%d coins), and their island has that much less" % (player.coins - coins0))
+	check(not is_instance_valid(g) and get_nodes_in_group("boat").any(func(b: Node3D) -> bool: return b.prize and b.global_position.distance_to(boat2.global_position) < 20.0), "the boat herself is still there, a prize with nobody at her helm")
 
 	# A drawn ship that is gone (sunk, robbed) is noted once and the rest of the traffic goes on (2026-12-25: a script error
 	# every frame, and every ship after it in the list was never looked at again).

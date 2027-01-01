@@ -809,7 +809,7 @@ func _end_fight(won: bool) -> void:
 	if is_instance_valid(fight.boat):
 		fight.boat.remove_meta("calm")
 	fight.deck.queue_free()
-	var boat: Node3D = fight.boat
+	var boat: Variant = fight.boat  # (untyped: she may be gone)
 	fight = {}
 	if not is_instance_valid(s):
 		return
