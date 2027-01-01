@@ -9,7 +9,7 @@ const TownPlan := preload("res://src/sim/town_plan.gd")
 ## Bump whenever the same seed makes a different world (islands, towns, people's rows): saves remember it, and a save
 ## from another builder keeps only you (save_game.gd), since its places and people no longer line up.
 ## 2 = water + rivers through towns + people made per island (2026-12-04).
-const BUILDER := 16  ## 16: more islands, bigger settlements (2026-12-30); 15: houses with wings, L and T footprints (2026-12-14); 14: softer crags (2026-12-14); 13: crags and gullies on high ground (2026-12-14); 12: lower, less sheer tablelands (2026-12-13); 11: two river channels side by side keep the higher one's banks (2026-12-12); 10: rivers follow the ground down mountainsides (no hanging rivers, falls only at cliffs; 2026-12-12); 9: more docks, benches in squares (2026-12-10); 7: islands twice as far apart in a 100 km sea (2026-12-10); 6: every island's captain keeps one island, so some gain a Marine base (2026-12-08); 5: finer terrain (fine bumps, more ridge octaves; 2026-12-06); 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
+const BUILDER := 17  ## 17: rolling town ground, crowns, crooked houses, knolls on the land (2027-01-01); 16: more islands, bigger settlements (2026-12-30); 15: houses with wings, L and T footprints (2026-12-14); 14: softer crags (2026-12-14); 13: crags and gullies on high ground (2026-12-14); 12: lower, less sheer tablelands (2026-12-13); 11: two river channels side by side keep the higher one's banks (2026-12-12); 10: rivers follow the ground down mountainsides (no hanging rivers, falls only at cliffs; 2026-12-12); 9: more docks, benches in squares (2026-12-10); 7: islands twice as far apart in a 100 km sea (2026-12-10); 6: every island's captain keeps one island, so some gain a Marine base (2026-12-08); 5: finer terrain (fine bumps, more ridge octaves; 2026-12-06); 4: islands 1.5x, 2.5x apart, cities up to 375 houses (2026-12-06); 3: Marine bases, fortresses, HQ and shipyards flatten their ground (ADR-005)
 
 
 ## with_start: also make the small start island at the origin (the real game). Without it (the test world)
@@ -129,7 +129,7 @@ static func _start_contents(rng: RandomNumberGenerator, config: Dictionary, star
 	props += _square(rng, Vector2.ZERO, float(town.height), sc, "999", start.name, float(config.towns.square_radius), houses.size())
 	var people: Array = []
 	var mentor_home: Vector2 = door_spot(houses[0], 0) if not houses.is_empty() else Vector2(4.0, 0.0)
-	var mentor := _role_person(rng, config, sc.mentor, start, [mentor_home.x, mentor_home.y], float(town.height))
+	var mentor := _role_person(rng, config, sc.mentor, start, [mentor_home.x, mentor_home.y], TownPlan.ground_y(town, mentor_home))
 	mentor.routine = [{"from": 21, "to": 7, "place": mentor.home, "doing": "sleep"}, {"from": 7, "to": 21, "place": [mentor.home[0] * 0.5, mentor.home[1] * 0.5], "doing": "work"}]
 	# The brute hangs around a real beach, away from the dock, and the mentor tells you which one and how far.
 	var beach_dir: Vector2 = toward.rotated(2.2)
@@ -381,6 +381,7 @@ static func _lay_out(rng: RandomNumberGenerator, config: Dictionary, town: Dicti
 	town.gates = plan.gates
 	town.hill = plan.hill
 	town.height = plan.height
+	town.crown = plan.crown
 	town.radius = plan.radius
 	town.square_r = plan.square_r
 	town.rank = TownPlan.rank(config.towns, int(town.houses))
@@ -596,6 +597,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 	var town := Vector2(settlement.pos[0], settlement.pos[1])
 	var town_r: float = settlement.radius
 	var ground_y: float = settlement.height
+	var house_y := INF  # the floor of the house they sleep in
 	var role: String = t.roles[rng.randi() % t.roles.size()]
 	if forced != "":
 		role = forced  # every world has a navigator on its first island (hire them: dialogue "Join my crew")
@@ -615,6 +617,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		var slot: int = h.get("_residents", 0)  # each housemate their own spot along the front: 0, +1.4, -1.4, +2.8...
 		h._residents = slot + 1
 		home = door_spot(h, slot)
+		house_y = float(h.get("y", ground_y))
 		stats._house = h  # (generate() removes it: only _families needs it)
 	var spots: Array = settlement.get("spots", [])
 	var work_draw := rng.randf()
@@ -628,7 +631,7 @@ static func _person(rng: RandomNumberGenerator, config: Dictionary, t: Dictionar
 		"traits": traits, "coins": rng.randi_range(r.coins[0], r.coins[1]), "wage": r.wage,
 		"navigation": snappedf(rng.randf_range(r.navigation[0], r.navigation[1]), 0.01) if r.has("navigation") else 0.0,
 		"grab_chance": r.get("grab_chance", 0.0), "knockdown_chance": r.get("knockdown_chance", 0.0), "produces": r.get("produces", ""),
-		"barks": r.barks, "home": [home.x, home.y], "home_y": ground_y,
+		"barks": r.barks, "home": [home.x, home.y], "home_y": house_y if house_y < INF else TownPlan.ground_y(settlement, home),
 		"stroll": true,
 		"routine": [
 			{"from": 12, "to": 13, "place": [home.x, home.y], "doing": "eat"},

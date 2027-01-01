@@ -895,7 +895,7 @@ func _build_population(seed: int) -> void:
 		var roles: Array = _config.start.roles if isl.get("template") == "start" else _config.templates.get(isl.template, _config.templates.village).town.roles
 		var settlements: Array = []
 		for t: Dictionary in isl.towns:
-			settlements.append({"x": t.pos[0], "z": t.pos[1], "r": float(t.radius), "h": float(t.height), "spots": t.get("spots", [])})
+			settlements.append({"x": t.pos[0], "z": t.pos[1], "r": float(t.radius), "h": float(t.height) + float(t.get("crown", [0, 0, 0.0])[2]) + 1.6, "spots": t.get("spots", [])})
 		islands.append({"name": isl.name, "count": int(float(_born.counts.get(isl.get("id", "gen_%d" % i), 0)) * scale), "roles": roles, "settlements": settlements})
 	var roles := {}
 	for role: String in _config.roles:
@@ -1936,7 +1936,7 @@ func new_home(n: Node, island: String, k := 0) -> void:
 		if best.is_empty() or _living_in(p) < _living_in(best):
 			best = p
 	var home := work
-	var y := float(town.height)
+	var y := preload("res://src/sim/town_plan.gd").ground_y(town, home)
 	if not best.is_empty():
 		home = WorldGen.door_spot(best, _living_in(best))
 		_doors[best.name] = int(_doors.get(best.name, 0)) + 1

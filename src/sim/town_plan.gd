@@ -58,8 +58,20 @@ static func make(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary, 
 	if walled and not houses.is_empty():
 		wall_plan = _wall_ring(rng, vr.walled, segs, center, maxf(extent, sq + 6.0), exits)
 		out_r = maxf(out_r, float(wall_plan.r) + 10.0)
-	var hill := snappedf(float(vr.hill.slope) * (out_r - sq), 0.1) if hilly else 0.0
-	var ground := {"pos": [center.x, center.y], "height": y + hill, "hill": hill, "square_r": sq, "radius": out_r}
+	# No ground is flat (2027-01-01, developer: "everything looks planned... a scenery"): every place sits on a slope
+	# (a hill town on a steep one), rolls, and a town climbs to a crown away from its dock, a tall house on it.
+	var hill := snappedf(maxf(float(vr.hill.slope) * (out_r - sq) * (1.0 if hilly else 0.35), 0.6), 0.1)
+	var away := -(exits[0] as Vector2).normalized() if not exits.is_empty() else Vector2.from_angle(center.x * 0.013 + center.y * 0.007)
+	var top := center + away * out_r * 0.5
+	var crown := [top.x, top.y, snappedf(clampf(out_r * 0.07, 2.0, 9.0), 0.1) if square else 0.0]
+	var ground := {"pos": [center.x, center.y], "height": y + hill, "hill": hill, "square_r": sq, "radius": out_r, "crown": crown}
+	if square and not houses.is_empty():
+		var tall: Dictionary = houses[0]
+		for h: Dictionary in houses:
+			if top.distance_squared_to(Vector2(h.pos[0], h.pos[1])) < top.distance_squared_to(Vector2(tall.pos[0], tall.pos[1])):
+				tall = h
+		tall.floors = int(tall.floors) + 2
+		tall.size[1] = snappedf(float(tall.size[1]) + 2.0 * float(cfg.floor_height), 0.1)
 	for h: Dictionary in houses:
 		if hill > 0.0:
 			_level(h, ground)
@@ -96,12 +108,13 @@ static func make(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary, 
 	var walls: Array = _wall_props(vr.walled, wall_plan, ground, tag) if not wall_plan.is_empty() else []
 	return {"plan": plan, "walled": not walls.is_empty(), "hill": hill, "height": y + hill, "radius": out_r, "square_r": sq,
 		"houses": houses, "streets": streets, "signs": signs, "walls": walls, "districts": districts,
-		"street_names": signed.keys(), "spots": spots, "gates": wall_plan.get("gates", [])}
+		"street_names": signed.keys(), "spots": spots, "gates": wall_plan.get("gates", []), "crown": crown}
 
 
 ## Move a made town (make()'s result) by `d` on the map and `dh` up: everything it placed moves with it.
 static func shift(plan: Dictionary, d: Vector2, dh: float) -> void:
 	plan.height = float(plan.height) + dh
+	plan.crown = [float(plan.crown[0]) + d.x, float(plan.crown[1]) + d.y, plan.crown[2]]
 	for list: String in ["houses", "streets", "signs", "walls"]:
 		for prop: Dictionary in plan[list]:
 			for key: String in ["pos", "from", "to"]:
@@ -121,8 +134,16 @@ static func ground_y(town: Dictionary, p: Vector2) -> float:
 	var hill := float(town.get("hill", 0.0))
 	if hill <= 0.0:
 		return float(town.height)
-	var d := p.distance_to(Vector2(town.pos[0], town.pos[1]))
-	return float(town.height) - hill * smoothstep(float(town.get("square_r", 0.0)), float(town.radius), d)
+	var c := Vector2(town.pos[0], town.pos[1])
+	var d := p.distance_to(c)
+	var sq := float(town.get("square_r", 0.0))
+	var wide := float(town.radius)
+	var q := p - c
+	var lump := 1.1 * sin(q.x * 0.071 + wide * 7.3) * sin(q.y * 0.057 + hill * 3.1) + 0.45 * sin((q.x + q.y) * 0.17 + wide * 2.9)  # (seeded by what a move keeps)
+	var crown: Array = town.get("crown", [c.x, c.y, 0.0])
+	lump += float(crown[2]) * (1.0 - smoothstep(0.0, wide * 0.4, p.distance_to(Vector2(crown[0], crown[1]))))
+	# (the square stays level, and the edge meets the land)
+	return float(town.height) - hill * smoothstep(sq, wide, d) + lump * smoothstep(sq + 2.0, sq + 16.0, d) * (1.0 - smoothstep(wide * 0.75, wide, d))
 
 
 ## The district a point lies in ("" outside any): towns are cut into angle sectors round their middle.
@@ -387,11 +408,11 @@ static func _place(rng: RandomNumberGenerator, cfg: Dictionary, look: Dictionary
 				var t: Dictionary = cfg.house_types[kind]
 				var w := snappedf(rng.randf_range(t.width[0], t.width[1]), 0.1)
 				var depth := snappedf(rng.randf_range(t.depth[0], t.depth[1]), 0.1)
-				var p: Vector2 = s.a + d * (at + w / 2.0) + nrm * (s.w / 2.0 + rng.randf_range(setback[0], setback[1]) + depth / 2.0)
+				var p: Vector2 = s.a + d * (at + w / 2.0) + nrm * (s.w / 2.0 + rng.randf_range(setback[0], float(setback[1]) * 1.8) + depth / 2.0)
 				var face: Vector2 = -nrm  # the door looks at the street
-				var turn := rng.randf_range(-8.0, 8.0) if plan == "cluster" else 0.0
+				var turn := rng.randf_range(-14.0, 14.0) if plan == "cluster" else rng.randf_range(-7.0, 7.0)
 				lots.append({"p": p, "w": w, "d": depth, "rot": rad_to_deg(atan2(face.x, face.y)) + turn, "type": t, "street": s.street,
-					"floors": rng.randi_range(t.floors[0], t.floors[1]), "kind": kind, "i": lots.size()})
+					"floors": rng.randi_range(t.floors[0], t.floors[1]) + (1 if rng.randf() < 0.2 and kind != "hut" else 0), "kind": kind, "i": lots.size()})
 				at += w + rng.randf_range(gap[0], gap[1])
 	lots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var da := c.distance_to(a.p)

@@ -387,7 +387,7 @@ func _yard(rng: RandomNumberGenerator, turn: Basis, c: Vector3, out: Dictionary)
 		if grass.is_blocked(Vector2(w.x, w.z)):
 			return
 		flat.append(_height(Vector2(w.x, w.z)))
-	if flat.min() < 1.6 or float(flat.max()) - float(flat.min()) > 0.7:
+	if flat.min() < 1.6 or float(flat.max()) - float(flat.min()) > 1.2:
 		return
 	var roll := rng.randf()
 	var place := func(kind: String, d: Vector3, more: float, size := 1.0) -> void:
