@@ -8,15 +8,21 @@ const AT := Vector3(0, 0.9, -0.42)
 const BEND := 0.45  ## seconds into the bend at which the hands have it
 
 
+static var _lifts := 0
+
+
 ## Lifts `thing` (a Node3D lying somewhere) into `who`'s arms.
 static func take(who: Node3D, thing: Node3D) -> void:
 	var model: Node3D = who.get_node("Model")
 	who.set_meta("carries", true)
+	_lifts += 1
+	var no := _lifts
+	thing.set_meta("lift", no)
 	var rig: Variant = who.get("_rig")
 	if rig:
 		rig.once("pick_up", 0.9)
 	var up := func() -> void:
-		if is_instance_valid(thing) and is_instance_valid(model):
+		if is_instance_valid(thing) and is_instance_valid(model) and int(thing.get_meta("lift", 0)) == no:  # (not put down again meanwhile)
 			thing.reparent(model, true)
 			if DisplayServer.get_name() == "headless":
 				thing.position = AT
@@ -36,6 +42,7 @@ static func put(who: Node3D, thing: Node3D, into: Node, at: Vector3) -> void:
 	who.remove_meta("carries")
 	if not is_instance_valid(thing):
 		return
+	thing.remove_meta("lift")
 	var rig: Variant = who.get("_rig")
 	if rig:
 		rig.once("pick_up", 0.9)

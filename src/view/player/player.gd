@@ -454,9 +454,12 @@ func leave_helm() -> void:
 	at_helm = false
 	_boat.driver = null
 	_boat.holding = not _boat.moored
+	if _to_wheel:
+		_to_wheel.kill()
+	var here: Vector3 = _boat.deck.clamp_to_deck(_boat.deck.to_local(global_position))  # (from where you stand)
 	reparent(_boat.deck, false)
 	transform = Transform3D.IDENTITY
-	position = _boat.deck.clamp_to_deck(_boat.deck.helm + Vector3(0, 0, -1.6))
+	position = here
 
 
 func take_helm() -> void:
@@ -468,9 +471,17 @@ func take_helm() -> void:
 	at_helm = true
 	_boat.holding = false
 	_boat.driver = self
-	reparent(_boat.seat, false)
+	reparent(_boat.seat, true)
+	var from := position
 	transform = Transform3D.IDENTITY
+	if DisplayServer.get_name() != "headless" and from.length() < 4.0:  # the last step to the wheel
+		position = from
+		_to_wheel = create_tween()
+		_to_wheel.tween_property(self, "position", Vector3.ZERO, 0.3)
 	_model.rotation.y = 0.0
+
+
+var _to_wheel: Tween
 
 
 ## The sea takes you off a sinking deck: you stay where you are, and swim.
@@ -1030,10 +1041,26 @@ func _cliff(delta: float) -> bool:
 	if velocity.y > 0.0 or rise.length() <= tan(floor_max_angle):
 		return false
 	var down := -rise.normalized()
-	at += down * SLIDE_SPEED * delta
+	var go := Vector3(down.x, 0.0, down.y) * SLIDE_SPEED * delta
+	var wall := _in_the_way(go)
+	if wall != Vector3.ZERO:  # a wall or a rock on the slope: along it
+		go = go.slide(wall)
+		if _in_the_way(go) != Vector3.ZERO:
+			go = Vector3.ZERO
+	at += Vector2(go.x, go.z)
 	global_position = Vector3(at.x, ground.height(at.x, at.y) + 0.1, at.y)
 	velocity = Vector3(down.x * SLIDE_SPEED, 0.0, down.y * SLIDE_SPEED)
 	return true
+
+
+## Something solid (not the ground itself) right ahead: the way it faces, flat (ZERO = free).
+func _in_the_way(go: Vector3) -> Vector3:
+	if go.length() < 0.001:
+		return Vector3.ZERO
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.1, global_position + Vector3.UP * 1.1 + go + go.normalized() * 0.4, 1 | 128))
+	if hit.is_empty() or str(hit.collider.name).begins_with("Chunk_"):
+		return Vector3.ZERO
+	return Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
 
 
 func _rise(ground: RefCounted, at: Vector2) -> Vector2:
@@ -1071,10 +1098,14 @@ const SCRAMBLE := 3.2
 func _scrambling(delta: float) -> void:
 	var gen := get_tree().get_first_node_in_group("world_gen")
 	var way := Vector3(_scramble.x - global_position.x, 0.0, _scramble.z - global_position.z)
-	if gen == null or way.length() < 0.15 or swimming:
+	if gen == null or way.length() < 0.15 or swimming or Input.is_action_just_pressed("jump"):
 		_scramble = Vector3.INF
 		return
 	var step := way.normalized() * minf(SCRAMBLE * delta, way.length())
+	for turn: float in [0.0, 0.6, -0.6, 1.2, -1.2]:  # round whatever stands there
+		if _in_the_way(step.rotated(Vector3.UP, turn)) == Vector3.ZERO:
+			step = step.rotated(Vector3.UP, turn)
+			break
 	var at := global_position + step
 	var h: float = gen.terrain.terrain.height(at.x, at.z)
 	var rise := h + 0.12 - global_position.y
@@ -1968,7 +1999,7 @@ func gain_xp(kind: String, times: float = 1.0) -> void:
 	var now := Progression.level_for(xp)
 	if now > before:
 		points += (now - before) * int(Progression.cfg().points_per_level)
-		get_node("/root/SaveGame").say(tr("Level %d! You have %d stat points (Tab > Character > Skills).") % [now, points])
+		get_node("/root/SaveGame").say(Errands.guide._keys(tr("Level %d! You have %d stat points ({game_menu} > Character > Skills).") % [now, points]))
 
 
 ## Spend a point on a stat (Character page). False if none left or it's maxed.

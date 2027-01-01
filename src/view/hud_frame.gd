@@ -595,12 +595,16 @@ func _mission() -> void:
 	var font := _body()
 	var width := 330.0
 	var h: float = font.get_multiline_string_size(_raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18).y
+	var two: float = minf(_title().get_multiline_string_size(_head, HORIZONTAL_ALIGNMENT_LEFT, width, 20, 2).y, _title().get_height(20) * 2.0)
+	var more: float = maxf(two - _title().get_height(20), 0.0)  # (a long title takes a second line)
+	h += more
 	var r := Rect2(0, 118, width + 40.0, h + 44.0)
 	_veil(Rect2(0, r.position.y, r.end.x + 90.0, r.size.y), -1, 0.42)
 	draw_rect(Rect2(24, r.position.y + 8.0, 2.0, h + 34.0), GOLD)
-	_text(_title(), Vector2(38, r.position.y + 24), _head, 20, GOLD, HORIZONTAL_ALIGNMENT_LEFT, width)
-	draw_multiline_string_outline(font, Vector2(38, r.position.y + 47), _raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18, -1, 4, Color(0, 0, 0, 0.75))
-	draw_multiline_string(font, Vector2(38, r.position.y + 47), _raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18, -1, TEXT)
+	draw_multiline_string_outline(_title(), Vector2(38, r.position.y + 24), _head, HORIZONTAL_ALIGNMENT_LEFT, width, 20, 2, 4, Color(0, 0, 0, 0.75))
+	draw_multiline_string(_title(), Vector2(38, r.position.y + 24), _head, HORIZONTAL_ALIGNMENT_LEFT, width, 20, 2, GOLD)
+	draw_multiline_string_outline(font, Vector2(38, r.position.y + 47 + more), _raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18, -1, 4, Color(0, 0, 0, 0.75))
+	draw_multiline_string(font, Vector2(38, r.position.y + 47 + more), _raw, HORIZONTAL_ALIGNMENT_LEFT, width, 18, -1, TEXT)
 	if _other != "":
 		_text(font, Vector2(38, r.position.y + 47 + h + 2.0), tr("%s left") % _other, 16, DIM)
 	if _share >= 0.0:  # how long you have kept it up
@@ -684,7 +688,9 @@ func _look_for_work(player: Node3D) -> void:
 		var n: Node3D = one
 		if n.knocked_out or not n.is_visible_in_tree() or n.global_position.distance_squared_to(player.global_position) > GIVER_RANGE * GIVER_RANGE:
 			continue
-		var work: bool = n.role == "trader" or n.has_meta("story_hail")  # (they called out to you)
+		var work: bool = n.role == "trader" or int(n.get_meta("story_hail", -1)) == day  # (they called out to you)
+		if player.asks.has(n.id):
+			_has_work.erase(n.id)  # (asked anew once that is done)
 		if not work and n.has_method("met") and n.met() and not player.asks.has(n.id) and n.can_talk():  # (information rule: only people you have met)
 			var c: Array = _has_work.get(n.id, [-1, false])
 			if int(c[0]) != day and not asked:  # (one new person a time: each answer reads the island's folk)

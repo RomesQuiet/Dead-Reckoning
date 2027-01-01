@@ -694,6 +694,12 @@ func _fall(delta: float) -> void:
 				if pts[0].distance_to(pts[1]) < 0.55 + float(f.g.r):
 					f.hit[n] = true
 					_hurt_person(n, clampf(speed * 7.0, 10.0, 90.0), pts[0], str(f.by))
+		if speed > 2.5:  # a house, a stall, a fence, a boat it comes down on takes the blow
+			var foot: Vector3 = body.global_position + up * 1.2
+			var on := Reach.first(self, foot, tip, [body])
+			if not on.is_empty() and not str(on.collider.name).begins_with("Chunk_") and not f.hit.has(on.collider) and (on.position as Vector3).distance_to(body.global_position) > 1.0:
+				f.hit[on.collider] = true
+				Force.hit(on.collider, on.position, Vector3.DOWN, 0.5 * body.mass * speed * speed * 0.3, str(f.by), "ram", int(on.get("shape", 0)))
 		f.still = f.still + delta if body.linear_velocity.length() < 0.12 and body.angular_velocity.length() < 0.08 else 0.0
 		if (f.still > 0.5 and up.y < 0.75) or f.t > 14.0:
 			_falling.erase(f)

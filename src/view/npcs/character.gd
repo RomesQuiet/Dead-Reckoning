@@ -2946,7 +2946,7 @@ func _rise(where: Vector3) -> void:
 ## Save/load (src/view/save_game.gd). Whoever lies there is saved where they lie, bound (and until when) or dead.
 func save_state() -> Dictionary:
 	return {"position": Save.vec_to(global_position if hidden == null else _hid_from),
-		"bound_until": _bound_until if bound else 0.0, "given_up": given_up, "bandaged": has_meta("bandaged"), "loot": get_meta("loot", 0), "leaves": has_meta("leaves"), "loot_item": get_meta("loot_item", ""), "dead": dead, "gone": gone, "died": _died_minutes,
+		"bound_until": _bound_until if bound else 0.0, "given_up": given_up, "bandaged": has_meta("bandaged"), "loot": get_meta("loot", 0), "leaves": has_meta("leaves"), "counted": has_meta("counted"), "head_off": has_meta("head_off"), "settled_on": get_meta("settled_on", ""), "loot_item": get_meta("loot_item", ""), "dead": dead, "gone": gone, "died": _died_minutes,
 		"health": health.current, "memory": Save.memory_to(memory),
 		"needs": needs.duplicate(), "goal": goal, "last_reflection_day": last_reflection_day,
 		"coins": coins, "following": following, "last_talk_minutes": _last_talk_minutes,
@@ -2965,8 +2965,13 @@ func load_state(data: Dictionary) -> void:
 	_set_action("idle")
 	_rise(Save.vec_from(data.get("position"), _home))
 	health.current = clampi(int(Save.number(data.get("health"), health.maximum)), 1, health.maximum)
-	for m: String in ["counted", "crew_counted", "ran", "let_be", "struck_you", "struck_first", "led", "bandaged", "go_find", "carries_for", "loot", "loot_item", "leaves"]:
+	for m: String in ["counted", "crew_counted", "ran", "let_be", "struck_you", "struck_first", "led", "bandaged", "go_find", "carries_for", "loot", "loot_item", "leaves", "head_off", "settled_on", "crew_was"]:
 		remove_meta(m)
+	for m: String in ["counted", "head_off"]:
+		if data.get(m) == true:
+			set_meta(m, true)
+	if data.get("settled_on") is String and data.settled_on != "":
+		set_meta("settled_on", data.settled_on)
 	if data.get("leaves") == true:
 		set_meta("leaves", true)
 	if Save.number(data.get("loot"), 0.0) >= 1.0:

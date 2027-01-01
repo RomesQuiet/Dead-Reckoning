@@ -8,7 +8,7 @@ func _init() -> void:
 
 
 func _people(gen: Node) -> String:
-	return var_to_str([gen.population.CrowdState(), gen.population.SaveState({}), gen.population.Count, gen.population.KnownCount])
+	return var_to_str([gen.population.CrowdState(), gen.population.SaveState({}, []), gen.population.Count, gen.population.KnownCount])
 
 
 func run() -> void:

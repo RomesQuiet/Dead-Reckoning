@@ -279,6 +279,8 @@ static func give_up(errands: Node, key: String) -> String:
 	var a: Dictionary = p.asks.get(key, {})
 	if a.is_empty():
 		return ""
+	if errands.quay.brings(key):
+		return errands.tr("They are still carrying it up.")
 	var gen: Node = errands._gen()
 	var life: Node = errands.QuestWorld._life(errands)
 	var notice: Dictionary = life.find(key) if life and a.has("board") else {}
@@ -338,7 +340,6 @@ static func give_up(errands: Node, key: String) -> String:
 			p.change_reputation(errands.law_of(str(a.board)), -3.0) if errands.law_of(str(a.board)) != "" else null
 		return words
 	if a.kind == "letter":
-		out_of_bag(p, "letter")
 		errands._fail(key, "gave_up")
 		return errands.tr("The letter will never arrive.")
 	if a.kind == "debt" and int(a.get("held", 0)) > 0:  # their money, in your pocket

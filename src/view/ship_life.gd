@@ -436,17 +436,22 @@ func _send_home(ship: Variant) -> void:
 
 
 ## Down through the hatch, and only then off the deck (ADR-023: they vanished where they stood). At once where nobody could see it.
+## Where people go down into her and come up.
+func hatch(ship: Node3D) -> Vector3:
+	var m := ShipModel.model_of(ship)
+	if m and not (m.get_meta("solids", []) as Array).is_empty():
+		var h: Vector4 = m.get_meta("solids")[0]
+		return m.to_global(Vector3(h.x, h.y, h.z))
+	return ShipModel.on_deck(ship, 0.0, 0.52)
+
+
 func go_below(npc: Node3D, ship: Node3D) -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if not Transit.shown() or p == null or p.global_position.distance_to(npc.global_position) > 95.0:
 		send(npc)
 		return
-	var hatch := ShipModel.on_deck(ship, 0.0, 0.52)
-	var m := ShipModel.model_of(ship)
-	if m and not (m.get_meta("solids", []) as Array).is_empty():
-		var h: Vector4 = m.get_meta("solids")[0]
-		hatch = m.to_global(Vector3(h.x, h.y, h.z))
-	Transit.go(npc, [Transit.leg(hatch, "run", ship), Transit.leg(hatch + Vector3.DOWN * 2.1, "climb", ship)], 0.0, func() -> void:
+	var down := hatch(ship)
+	Transit.go(npc, [Transit.leg(down, "run", ship), Transit.leg(down + Vector3.DOWN * 2.1, "climb", ship)], 0.0, func() -> void:
 		if is_instance_valid(npc):
 			send(npc, true))
 

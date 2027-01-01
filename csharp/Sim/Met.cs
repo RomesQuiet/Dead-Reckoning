@@ -44,8 +44,8 @@ namespace Sim
 
         public void Heal(double hours, bool asleep)
         {
-            if (Health < 0) return;
-            Health += HealthMax * (asleep ? 0.04 : 0.01) * hours;
+            if (Health < 0 || Hunger >= 0.9) return;
+            Health += HealthMax * (asleep ? 0.09 : 0.03) * hours;  // (the same as data/mercy.json "heal": change both)
             if (Health >= HealthMax) Health = -1;
         }
     }

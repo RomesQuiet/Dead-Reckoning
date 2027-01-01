@@ -1222,10 +1222,20 @@ func count_dead(npc: Node) -> void:
 		else:
 			Books.give(here, npc.coins)
 	npc.coins = 0.0
-	if not npc.has_meta("crew_counted") and not home.is_empty() and (npc in _people or int(npc.get_meta("row", -1)) >= 0):
+	var on: String = str(npc.get_meta("settled_on", crew_home_now.get(int(npc.get_meta("crew_was", -1)), "")))  # (off a crew's book, and among this island's heads since)
+	if on != "":
+		var r: Dictionary = _regions_by_name().get(on, {})
+		if not r.is_empty():
+			Books.people(r, int(r.population) - 1)
+	elif npc.has_meta("head_off"):
+		pass  # (HouseRuined took them off already)
+	elif not npc.has_meta("crew_counted") and not home.is_empty() and (npc in _people or int(npc.get_meta("row", -1)) >= 0):
 		Books.people(home, int(home.population) - 1)
 		if int(npc.get_meta("row", -1)) < 0:
 			_off[home.name] = int(_off.get(home.name, 0)) - 1  # (no row of the crowd dies for them)
+
+
+var crew_home_now := {}  ## crew id -> the island whose people its living are now (crew_beaten)
 
 
 ## You beat a pirate crew: it is broken. Its dead fell one by one; whoever lives is put ashore, on the island they were off.
@@ -1241,6 +1251,7 @@ func crew_beaten(id: int, where: String, captured := false, unit := -1) -> void:
 		return
 	if not r.is_empty():
 		Books.people(r, int(r.population) + int(left.people))
+		crew_home_now[id] = str(world.islands[i].name)
 
 
 ## Their family hears that they are in the ground (who did it, only those know who saw it).
@@ -2018,7 +2029,7 @@ func _under_it(house: Node3D, dead: int, by_player: bool) -> void:
 		var there: bool = n.doing in ["sleep", "eat"] and (not n.is_physics_processing() or get("breakage") == null and Vector2(n.global_position.x, n.global_position.z).distance_to(at) < 9.0)  # (whoever is awake there falls under the beams: breakage.gd)
 		if there and gone < dead:
 			gone += 1
-			n.set_meta("counted", true)
+			n.set_meta("head_off", true)
 			if n.get_meta("row", -1) < 0:
 				_off[island] = int(_off.get(island, 0)) - 1
 			_slay(n, "player" if by_player else "cannon")
@@ -2436,7 +2447,8 @@ func load_trade(data: Variant) -> void:
 	notices = {}
 	if not data is Dictionary:
 		return  # (an older save: the counters as the world began)
-	shops.merge(TradePosts.Shop.clean(data.get("shops"), Errands.items), true)
+	if data.get("shops") is Dictionary:
+		shops = TradePosts.Shop.clean(data.shops, Errands.items)  # (whoever has none in the save gets a new one from TradePosts.of)
 	notices = Notices.clean(data.get("notices"))
 	Heirs.load_state(self, data.get("heirs"))
 	_load_matter(data)
@@ -2541,7 +2553,18 @@ func _add_item(add: Callable, id: String, n: int) -> void:
 func ledger_state() -> Dictionary:
 	var out := ledger.duplicate(true)
 	# (bodies that are made anew after a load: what they have in their bags lies in the stores again)
-	preload("res://src/view/npcs/bag.gd").into_saved(out, get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.bag_from != "" and (n.has_meta("purse_of") or not n.met() and int(n.get_meta("row", -1)) >= 0 and not (n.following or n.aboard or n.knocked_out or pins.has(n.id)))))
+	var aboard := {}
+	for b: Node in get_tree().get_nodes_in_group("boat"):  # (whoever is on a ship's deck is saved with her, bag and all)
+		for s: Array in b.souls:
+			if is_instance_valid(s[0]):
+				aboard[s[0]] = true
+	for n: Node in get_tree().get_nodes_in_group("npc"):  # (a blade lent out of an island's iron)
+		if str(n.get_meta("arms_of", "")).begins_with("@") and n.weapon != "" and not n.is_queued_for_deletion():
+			var m: Array = TradePosts.Shop.matter(Errands.items, n.weapon)
+			for r: Dictionary in out.values():
+				if r.name == str(n.get_meta("arms_of")).substr(1):
+					Books.store(r, m[0], float(m[1]))
+	preload("res://src/view/npcs/bag.gd").into_saved(out, get_tree().get_nodes_in_group("npc").filter(func(n: Node) -> bool: return n.bag_from != "" and not aboard.has(n) and (n.has_meta("purse_of") or not n.met() and int(n.get_meta("row", -1)) >= 0 and not (n.following or n.aboard or n.knocked_out or pins.has(n.id)))))
 	return out
 
 

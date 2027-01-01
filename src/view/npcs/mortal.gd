@@ -239,15 +239,17 @@ static func quit_service(n: Node3D) -> void:
 	var gen := _gen(n)
 	if gen == null or gen.get("order") == null or n.has_meta("crew_counted"):
 		return
+	var real := true  # (a crew that is no more has no man to lose: nobody is counted twice)
 	if n.has_meta("pirate_of"):
-		gen.order.PirateTaken(int(n.get_meta("pirate_of")))
+		real = gen.order.PirateTaken(int(n.get_meta("pirate_of")))
 	else:
 		gen.order.SoldierKilled(int(n.get_meta("soldier_of")))  # (off the muster roll, whatever the reason)
 	n.set_meta("crew_counted", true)
 	var here: String = gen.island_near(n.global_position)
 	var r: Dictionary = _errands(n)._region_named(here)
-	if not r.is_empty():
+	if real and not r.is_empty():
 		gen.Books.people(r, int(r.population) + 1)
+		n.set_meta("settled_on", here)
 	for m: String in ["pirate_of", "soldier_of", "wants", "order_at", "order_run", "order_face"]:
 		n.remove_meta(m)
 	if n.has_meta("purse_of"):
@@ -343,6 +345,7 @@ static func hand_over(n: Node3D, by: Node3D) -> void:
 			var r: Dictionary = _errands(n)._region_named(gen.island_near(n.global_position))
 			if not r.is_empty():
 				gen.Books.people(r, int(r.population) + 1)
+				n.set_meta("settled_on", str(r.name))
 		n.set_meta("crew_counted", true)
 		n.remove_meta("pirate_of")
 		if n.has_meta("purse_of"):

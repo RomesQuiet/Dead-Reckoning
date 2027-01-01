@@ -378,7 +378,7 @@ func _somebody(n: Dictionary, folk: Array, now: float) -> void:
 	if n.kind in ["mail", "supply", "passage"]:
 		_by_ship(n, folk, now)
 		return
-	var able: Array = folk.filter(func(w: Node3D) -> bool: return not _busy.has(w.id) and not str(w.id).begins_with("start_") and not w.following and not w.id in _me().crew and not w.has_meta("on_ship") and Notices.fits(n, {"id": w.id, "role": w.role, "traits": w.traits, "down": w.knocked_out}))
+	var able: Array = folk.filter(func(w: Node3D) -> bool: return not _busy.has(w.id) and not str(w.id).begins_with("start_") and not w.following and not w.id in _me().crew and not w.has_meta("on_ship") and Notices.fits(n, {"id": w.id, "role": w.role, "traits": w.traits, "down": w.out_of_it()}))
 	if able.is_empty():
 		return
 	var who: Node3D = able[_rng.randi() % able.size()]

@@ -912,6 +912,8 @@ func _fail(giver: String, why: String) -> void:
 		var them: Node3D = log.seek.body(giver)
 		Hand.inherit(self, them.family if them else [], _region(them) if them else _region_named(_gen().island_near(p.global_position)), float(a.held))
 		SaveGame.say(tr("The money you collected goes to their family."))
+	if a.kind == "letter" and Hand.out_of_bag(p, "letter"):  # (paper and wax for the stores here)
+		Hand._stuff(self, a, _gen().island_near(p.global_position))
 	if a.has("board"):
 		var life: Node = _gen().get_node_or_null("NoticeLife") if _gen() else null
 		if a.kind == "passage":  # a passenger you never brought there: they leave you at the next shore, or go home
@@ -944,6 +946,8 @@ func _fail(giver: String, why: String) -> void:
 func _asks_tick() -> void:
 	var p := _player()
 	for giver: String in p.asks.keys():
+		if quay.brings(giver):
+			continue  # (they are carrying it up right now)
 		if int(p.asks[giver].get("held", 0)) == 0 and Asks.broken(p.asks[giver], World.clock.minutes, false, false) == "too_late":
 			_fail(giver, "too_late")
 

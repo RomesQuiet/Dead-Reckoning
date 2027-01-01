@@ -343,6 +343,8 @@ func _load_prizes(boats: Variant) -> void:
 		var p: Variant = boats[n].get("prize") if boats[n] is Dictionary else null
 		if not (n is String and p is Dictionary and p.get("class") is String and p.get("slot") is String):
 			continue
+		if boats[n].get("ferry") is Dictionary and boats[n].ferry.get("what") == "launched":
+			continue  # (new off a slip, on her way to her owners: their books have her)
 		var cls: String = p["class"]
 		if not load("res://src/sim/order.gd").cfg().ships.has(cls) or p.slot != p.slot.validate_node_name() or not (p.slot.begins_with("pirate_") or p.slot.begins_with("marine_") or p.slot == "boat_player"):
 			continue

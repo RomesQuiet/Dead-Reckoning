@@ -187,6 +187,8 @@ func land(at: Vector3) -> void:
 					n.add_to_group("ships_hand")  # (somebody's prisoner now: ship_life.gd _strays)
 				elif is_instance_valid(n) and not n.knocked_out:
 					n.queue_free()
+				elif is_instance_valid(n) and not n.dead:
+					n.add_to_group("ships_hand")  # (tied up: once he is loose he goes his way, and back into the books out of sight)
 			if is_instance_valid(p.get("fire")):
 				p.fire.queue_free()
 			if is_instance_valid(p.get("launch")):

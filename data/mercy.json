@@ -8,7 +8,7 @@
 	"kneels_seconds": 40.0,
 	"walks_free": 25.0,
 	"bound_hours": [3.0, 7.0],
-	"heal": {"_about": "share of all their health an hour: awake, asleep, with a bandage on; nothing while starving", "awake": 0.03, "asleep": 0.09, "bandaged": 2.0, "starving": 0.9},
+	"heal": {"_about": "share of all their health an hour: awake, asleep, with a bandage on; nothing while starving; without a body near you csharp/Sim/Met.cs Heal does the same: change both", "awake": 0.03, "asleep": 0.09, "bandaged": 2.0, "starving": 0.9},
 	"sea": {"_about": "seconds afloat: bound or senseless / before a swimmer tires, and how many it then takes", "bound": 30.0, "tires": 300.0, "sinks": 40.0, "floats": 90.0},
 	"fall": {"_about": "metres somebody drops unhurt, and how many more kill", "safe": 7.0, "deadly": 14.0, "rolled": 0.45},
 	"body": {"_about": "a body out in the wild and out of your sight: hours before somebody has buried it where it lies; seconds a grave takes; yard = how far from the last houses the graves lie", "wild_hours": 24.0, "dig_seconds": 9.0, "yard": 16.0, "walk": 1.1},

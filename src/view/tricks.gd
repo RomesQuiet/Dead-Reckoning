@@ -73,7 +73,7 @@ func tick(delta: float) -> void:
 			leaping = null
 			me.velocity = Vector3.ZERO
 			me._fall = 0.0
-			if to.length() < 2.6:
+			if to.length() < 2.6 and preload("res://src/view/reach.gd").clear(me, me.global_position + Vector3.UP * 0.8, n.global_position + Vector3.UP * 1.2):
 				s.down(n, true)
 			return
 		to.y = 0.0

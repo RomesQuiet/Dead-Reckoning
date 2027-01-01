@@ -934,7 +934,7 @@ func _guarded(p: Node3D, s: Dictionary) -> bool:
 func _toughs(s: Dictionary, at: Vector2) -> Array:
 	var cast: Array = s.cast.values().map(func(c: Dictionary) -> String: return str(c.get("id", "")))
 	var able: Array = _folk(s.v.home).filter(func(n: Node3D) -> bool:
-		return not n.id in cast and not n.role in ["mentor", "brute", "trader", "soldier", "official"] and not n.following and not n.id in _me().crew and n.global_position.distance_to(_me().global_position) > 45.0)
+		return not n.out_of_it() and not n.id in cast and not n.role in ["mentor", "brute", "trader", "soldier", "official"] and not n.following and not n.id in _me().crew and n.global_position.distance_to(_me().global_position) > 45.0)
 	able.sort_custom(func(a: Node3D, b: Node3D) -> bool: return float(a.traits.get("aggression", 0.5)) > float(b.traits.get("aggression", 0.5)))
 	var out: Array = able.slice(0, 3)
 	for k in out.size():

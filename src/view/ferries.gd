@@ -80,6 +80,15 @@ func _tend(b: Node3D, p: Node3D, seconds: float) -> void:
 	if b.sinking >= 0.0:
 		return
 	if not is_instance_valid(b.hand) and not b.moored:  # (whoever sailed her is dead or gone: she is anyone's)
+		if b.ferry == "launched":  # (her owners' books had her already: they have lost her)
+			var whose := str(b.get_meta("whose", ""))
+			var order: Object = _gen().order
+			if whose.begins_with("unit"):
+				order.UnitShipLost(int(whose), true)
+			elif whose.begins_with("crew"):
+				order.Shipwreck(int(whose), get_node("/root/World").clock.minutes)
+			else:
+				order.BoatLost(int(b.get_meta("of", 0)), b.ship_class == "boat")
 		b.ferry = ""
 		return
 	if b.has_meta("to_you"):
@@ -201,6 +210,8 @@ func launched(cls: String, whose: String, at: Transform3D, i: int) -> void:
 	var kind := "boat" if cls == "dinghy" else cls
 	var b := Fleet.make(get_tree(), kind, "boat_player" if kind == "boat" else ("marine_" if whose.begins_with("unit") else "pirate_") + kind, "Ferry")
 	b.ferry = "launched"
+	b.set_meta("whose", whose)
+	b.set_meta("of", i)
 	b.global_transform = Transform3D(at.basis, Vector3(at.origin.x, b.global_position.y, at.origin.z))
 	b.reset_physics_interpolation()
 	b.set_meta("leaving", true)

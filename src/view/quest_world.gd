@@ -140,7 +140,8 @@ static func _passage_tick(errands: Node, p: Node3D) -> void:
 static func _ashore(errands: Node, p: Node3D, who: Node3D, island: String) -> void:
 	if who.aboard:
 		who._set_aboard(false)
-		errands._step_off(p, who, errands._beside(p, 1), 1)
+		if errands.mates.ship() and who.global_position.distance_to(errands.mates.ship().global_position) < 40.0:
+			errands.gangway.ashore(who, errands.mates.ship(), 1)
 	var at := who.global_position
 	errands._gen().settle(who, island, errands.get_node("/root/World").clock.minutes)
 	who.global_position = at  # (the books give them a house: they walk there)

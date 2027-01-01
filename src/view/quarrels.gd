@@ -299,7 +299,7 @@ static func tick(me: Node3D, delta: float) -> void:
 		return
 	_feud_wait = 6.0
 	var near: Array = me.get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool:
-		return n.is_physics_processing() and not n.knocked_out and n.action == "idle" and n.role not in ["soldier", "mentor", "trader", "navigator"] and n.doing != "sleep" and not n.has_meta("on_ship") and not n.has_meta("wants") and n.foe == null and n.task == "" and not n.following \
+		return n.is_physics_processing() and not n.out_of_it() and n.action == "idle" and n.role not in ["soldier", "mentor", "trader", "navigator"] and n.doing != "sleep" and not n.has_meta("on_ship") and not n.has_meta("wants") and n.foe == null and n.task == "" and not n.following \
 			and n.global_position.distance_to(me.global_position) < 45.0)
 	for a: Node3D in near:
 		if Traits.of(a.traits, "aggression") < 0.55:

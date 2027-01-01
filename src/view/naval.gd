@@ -556,7 +556,12 @@ func _grapple(p: Node3D, s: Node3D, mine: bool = false) -> void:
 				var u_at := 0.35 + 0.3 * float(k % 3) / 2.0
 				Transit.go(npc, [Transit.leg(_rail(s, boat.global_position, u_at), "run", s), Transit.leg(at, "jump", field)], 0.3 + k * 0.4)
 			else:
-				Transit.go(npc, [Transit.leg(at, "climb" if below else "walk", s)], 0.12 * k)
+				if below and life:  # up through the hatch, one after the other
+					var hatch: Vector3 = life.hatch(s)
+					npc.global_position = hatch + Vector3.DOWN * 2.1
+					Transit.go(npc, [Transit.leg(hatch, "climb", s), Transit.leg(at, "run", s)], 0.12 * k)
+				else:
+					Transit.go(npc, [Transit.leg(at, "climb" if below else "walk", s)], 0.12 * k)
 		Spans.add("boarding: person", t1)
 	var from_me: Vector3 = p.global_position
 	var off_her: Node3D = p.let_go_of_boat()  # off your boat...
@@ -1018,6 +1023,8 @@ func abandon(ship: Node3D) -> Node3D:
 			n.set_physics_process(false)
 			n.set_meta("on_ship", true)
 			if not n.knocked_out:
+				if n.has_meta("pirate_of") and ship.is_in_group("order_ship"):
+					n.set_meta("crew_was", int(ship.entry.id))  # (counted where their crew came ashore: world_gen.gd count_dead)
 				n.given_up = true  # (she is yours: they are your prisoners till you put them ashore)
 				for m: String in ["captain_of", "mate_of", "pirate_of", "soldier_of", "officer_of", "deckhand"]:  # (their crew is no more: nobody's books but their island's)
 					n.remove_meta(m)

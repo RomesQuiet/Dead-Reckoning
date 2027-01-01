@@ -141,7 +141,7 @@ func hire(me: Node3D) -> void:
 		return
 	var best: Node3D = null
 	for n: Node3D in get_tree().get_nodes_in_group("npc"):
-		if hauls.has(n) or not n.is_physics_processing() or n.knocked_out or n.action != "idle" or n.role in gen.KEEP_THEIR_POST or not n._stats.get("stroll", false) or n.has_meta("outing") or n.has_meta("marching") or n.has_meta("shipwright") or n.aboard or n.following or not n.doing in ["work", "stroll"] or n.island != isl.name:
+		if hauls.has(n) or not n.is_physics_processing() or n.out_of_it() or n.action != "idle" or n.role in gen.KEEP_THEIR_POST or not n._stats.get("stroll", false) or n.has_meta("outing") or n.has_meta("marching") or n.has_meta("shipwright") or n.aboard or n.following or not n.doing in ["work", "stroll"] or n.island != isl.name:
 			continue
 		if minf(n.global_position.distance_to(dock), n.global_position.distance_to(market)) < 110.0 and (best == null or n.global_position.distance_to(dock) < best.global_position.distance_to(dock)):
 			best = n
@@ -303,7 +303,7 @@ func speak(me: Node3D) -> void:
 		if not is_instance_valid(lead) or lead.knocked_out or lead.action != "idle" or lead._bubble_left > 0.0 or lead.global_position.distance_to(me.global_position) > 28.0:
 			continue
 		for n: Node3D in get_tree().get_nodes_in_group("npc"):
-			if n.role in ["soldier", "pirate"] or n.knocked_out or not n.is_physics_processing() or n.action != "idle" or int(_asked.get(n.id, -1)) == day or n.global_position.distance_to(lead.global_position) > 3.6:
+			if n.role in ["soldier", "pirate"] or n.out_of_it() or not n.is_physics_processing() or n.action != "idle" or int(_asked.get(n.id, -1)) == day or n.global_position.distance_to(lead.global_position) > 3.6:
 				continue
 			_asked[n.id] = day
 			var words: Dictionary = preload("res://src/sim/land.gd").cfg().marines
