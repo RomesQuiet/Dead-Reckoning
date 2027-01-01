@@ -64,6 +64,7 @@ func run() -> void:
 	errands = root.get_node("Errands")
 	gen = main.get_node("Generated")
 	await wait(60)
+	await settled()
 	player.guide = {"over": true, "town": 99}
 	player.asks = {}
 	errands.set_process(false)

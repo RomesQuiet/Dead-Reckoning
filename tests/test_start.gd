@@ -15,6 +15,7 @@ func run() -> void:
 	var world: Node = root.get_node("World")
 	var quests: Node = root.get_node("Quests")
 	await wait(60)
+	await settled()
 	var start: Dictionary = gen.world.islands[0]
 	check(start.get("id") == "start" and start.radius >= 260.0 and start.radius <= 330.0, "you start on a generated island a few minutes across (%.0f m across)" % (start.radius * 2.0))
 	check(main.get_node_or_null("Mira") == null and main.get_node_or_null("StartIsland") == null, "no hand-made islands or cast in the real game")

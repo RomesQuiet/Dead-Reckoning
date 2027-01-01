@@ -42,6 +42,7 @@ func run() -> void:
 	var m: Node3D = gen.get_node("StartMentor")
 	var brute: Node3D = gen.get_node("StartBrute")
 	await wait(30)
+	await settled()
 	check(guide.now().title == "Find your feet", "first: somebody waves")
 	player.global_position = m.global_position + Vector3(2.0, 0.3, 0)
 	box.open(m)

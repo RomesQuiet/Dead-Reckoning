@@ -31,8 +31,14 @@ func at_scene(id: String, crew := false) -> Dictionary:
 	player.stories.clear()
 	var folk: Array = S._folk(home.name).filter(func(n: Node) -> bool: return not n.role in ["mentor", "brute"])
 	var list: Array = []
-	S._add(list, home.name, "beaten", id, folk[0], {}, -1, Vector2(home.towns[0].pos[0], home.towns[0].pos[1]))
-	var s: Dictionary = S.story_of(list[0])
+	var s := {}
+	for giver: Node in folk:  # (not everybody has a story with these people in it)
+		list.clear()
+		S._made.clear()
+		S._add(list, home.name, "beaten", id, giver, {}, -1, Vector2(home.towns[0].pos[0], home.towns[0].pos[1]))
+		s = S.story_of(list[0])
+		if not s.is_empty():
+			break
 	S.begin(s)
 	s = player.stories[list[0].key]
 	s.used = []
@@ -40,6 +46,23 @@ func at_scene(id: String, crew := false) -> Dictionary:
 	s.act = 2
 	S._next(s)
 	return s
+
+
+## A step of `far` metres from there that a person can walk, as near to the way `to` as the hill allows.
+func step(from: Vector2, to: Vector2, far: float) -> Vector2:
+	var best := from + to * far
+	var most := -INF
+	for k in 24:
+		var way := Vector2.from_angle(k * TAU / 24.0)
+		var ok := true
+		for m in int(far):
+			var a: float = gen.terrain.terrain.height(from.x + way.x * m, from.y + way.y * m)
+			var b: float = gen.terrain.terrain.height(from.x + way.x * (m + 1), from.y + way.y * (m + 1))
+			ok = ok and absf(a - b) < 0.7 and b > 0.0
+		if ok and way.dot(to) > most:
+			most = way.dot(to)
+			best = from + way * far
+	return best
 
 
 func ticks(seconds: float) -> void:
@@ -100,6 +123,12 @@ func run() -> void:
 	go(at + Vector2(60, 0))
 	await ticks(3.0)
 	var guards: Array = S._guards.get(s.key, [])
+	check(guards.size() == 3 and guards.any(func(n: Node3D) -> bool: return S._way.has(n.id)), "hired hands set out for it: nobody is put there in a moment (law 3)")
+	var due := 0.0
+	for w: Dictionary in S._way.values():
+		due = maxf(due, w.due)
+	world.clock.minutes = maxf(world.clock.minutes, due + 1.0)  # (the time the walk takes)
+	await ticks(3.0)
 	check(guards.size() == 3 and guards.all(func(n: Node3D) -> bool: return Vector2(n.global_position.x, n.global_position.z).distance_to(at) < 14.0), "three rough people of the island stand there (%d)" % guards.size())
 	check(Vector2(who.global_position.x, who.global_position.z).distance_to(at) < 6.0, "and the one they hold")
 	player.global_position = ground(at + Vector2(9, 0))
@@ -124,7 +153,7 @@ func run() -> void:
 	check(s.scene.id == "walk_home" and who.following, "and they come with you")
 	var way := (mid - at).normalized()
 	for k in 14:
-		player.global_position = ground(Vector2(who.global_position.x, who.global_position.z) + way * 7.0)
+		player.global_position = ground(step(Vector2(who.global_position.x, who.global_position.z), way, 7.0))
 		await ticks(1.0)
 	check(Vector2(who.global_position.x, who.global_position.z).distance_to(at) > 15.0, "on their own feet (%.0f m on)" % Vector2(who.global_position.x, who.global_position.z).distance_to(at))
 
