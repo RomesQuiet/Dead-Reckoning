@@ -786,6 +786,7 @@ static func _set_sail(npc: Node) -> void:
 		"port": String(best.name), "due": now + 60.0 + 2.0 * far / SEA_SPEED, "cargo": boat.cargo.duplicate(),
 		"cut": 0.2 + 0.3 * (1.0 - Traits.of(npc.traits, "honesty"))})
 	boat.cargo = {}
+	boat.bought = {}  # (or stolen goods loaded later would pass for paid ones)
 	# (they walk down to the dock and sail off in one of the island's boats: src/view/ferries.gd)
 	var errands := npc.get_node("/root/Errands")
 	errands.ferries.send_off(npc, _dock_of(npc), gen.island_index(gen.island_near(npc.global_position)))

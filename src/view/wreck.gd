@@ -25,10 +25,12 @@ var _was := Transform3D.IDENTITY
 
 
 ## Copies `ship`'s looks into a wreck that sinks where she lies. Returns the wreck (null if there was nothing to show).
-static func sink(ship: Node3D, ship_length := 0.0) -> Node3D:
+## cargo = {good: units} that was in her hold: it comes up or goes down (flotsam.gd).
+static func sink(ship: Node3D, ship_length := 0.0, cargo := {}) -> Node3D:
 	if ship == null or not ship.is_inside_tree():
 		return null
 	var tree := ship.get_tree()
+	load("res://src/view/flotsam.gd").spill(tree, ship.global_transform.orthonormalized(), ship_length if ship_length > 0.0 else (float(ship.hit_radius()) / 0.45 if ship.has_method("hit_radius") else 20.0), cargo)
 	var root: Node = tree.current_scene if tree.current_scene else tree.root
 	if root == null:
 		return null

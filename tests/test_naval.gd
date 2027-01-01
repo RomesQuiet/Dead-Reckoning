@@ -116,6 +116,7 @@ func run() -> void:
 	var ship2 := ship.duplicate()
 	ship2.id = "naval_ship2"
 	ship2.robbed = false
+	ship2.erase("hull")  # (a sound ship: the books keep how the first one was left)
 	ship2.amount = 300.0
 	gen.shipments.append(ship2)
 	await wait(40)
@@ -166,6 +167,7 @@ func run() -> void:
 	var ship3 := ship.duplicate()
 	ship3.id = "naval_ship3"
 	ship3.robbed = false
+	ship3.erase("hull")
 	gen.shipments.append(ship3)
 	player.crew = []
 	await wait(40)

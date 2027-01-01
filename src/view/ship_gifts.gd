@@ -3,7 +3,8 @@ extends RefCounted
 ## own. A given ship is real: she lies at a dock (a boat.gd with `prize`, like one you took) or is sailed in by one of the givers' people
 ## while you look on, is saved, and can be sailed at once. At a dock's boat seller or a shipyard you make her your own: that is papers
 ## only (src/view/fleet.gd): no ship moves or changes, your old one stays where she lies, and you can change back. Nothing comes from nowhere (ADR-009): a trader's
-## ship is one less in the island's fleet, a Marine one is paid out of the treasury.
+## ship is one less in the island's fleet, a Marine one is one of
+## their own, or is laid down for you in a yard and paid out of the treasury.
 
 const Order := preload("res://src/sim/order.gd")
 const Fleet := preload("res://src/view/fleet.gd")
@@ -85,7 +86,9 @@ static func lay(p: Node3D, cls: String, dock: Node3D, slot := "", from_isle := "
 	p.moor_at_dock(boat, dock)
 	boat.reset_physics_interpolation()
 	var gen := _gen(p)
-	Fleet.bring(p, boat, dock, from_isle if from_isle != "" else (str(gen.island_near(b)) if gen else ""))
+	var isle := from_isle if from_isle != "" else (str(gen.island_near(b)) if gen else "")
+	boat.lay_in_shot(p.get_node("/root/Errands")._region_named(isle), boat.shot_room(), 0.1)  # (what that island can spare for her guns)
+	Fleet.bring(p, boat, dock, isle)
 	return boat
 
 
@@ -144,8 +147,18 @@ static func navy(p: Node3D) -> bool:
 	var gen := _gen(p)
 	if cls == "" or gen == null or gen.order == null or p.ships_given.has("navy:" + p.marine_post):
 		return false
-	if not gen.order.NavyPays(cls):
-		return false
+	var near: int = gen.island_index(gen.island_near(p.global_position))
+	var ready: String = gen.order.OfficerShipReady()
+	if ready != "":  # (the one laid down for you is off the slip)
+		cls = ready
+	else:  # one of theirs, or a new keel
+		var deal: Dictionary = gen.order.OfficerShip(cls, near)
+		if deal.how == "laid":
+			var isle: Dictionary = gen.world.islands[int(deal.island)]
+			gen.Books.give(gen.ledger.get(isle.get("id", "gen_%d" % int(deal.island)), {}), float(deal.cost))
+			p.get_node("/root/SaveGame").announce(p.tr("A ship is being built for you"), p.tr("The Marines have a %s laid down for you at %s. You hear when she is ready.") % [p.tr(String(Order.ship(cls).label)).to_lower(), isle.name])
+		if deal.how != "hull":
+			return false
 	p.ships_given["navy:" + p.marine_post] = true
 	return give(p, cls, p.tr("The Marines"), p.global_position, "marine_" + cls) != null
 

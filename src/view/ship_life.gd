@@ -49,6 +49,7 @@ func _physics_process(delta: float) -> void:
 		_look = 0.5
 		_muster()
 		_watch()
+		_strays()
 		_raid_tick()
 	if not _joining.is_empty() and not _gen().population.Busy:  # (their row waits for the tick)
 		var s: Variant = _joining.keys()[0]
@@ -124,7 +125,7 @@ func _crew(ship: Node3D, at_once := true) -> void:
 	var real: int = int(ship.entry.get("members", ship.entry.get("crew", ship._cls.crew))) if "entry" in ship else 0
 	var count := clampi(maxi(int(ship.crew_size()), real), 1, MOST)
 	count = clampi(mini(count, ALL - taken), 1, MOST)
-	var rows: Array = gen.population.Pick(ship.crew_home(), count * 2, hash([ship.name, "crew"]))  # (the same every time)
+	var rows: Array = [] if ship.is_in_group("order_ship") else Array(gen.population.Pick(ship.crew_home(), count * 2, hash([ship.name, "crew"])))  # (the same every time; pirates and Marines have people of their own)
 	crews[ship] = []
 	_joining[ship] = {"rows": rows, "next": 0, "k": 0, "count": count}
 	if at_once:
@@ -150,7 +151,9 @@ func _join_one(ship: Node3D) -> void:
 		if not gen._bg.has(row):  # not someone already walking about ashore
 			npc = gen._spawn(row, _spot(ship, POSTS[k]).origin)
 	if npc == null:
-		npc = Naval.hand(k, ship.global_position, ship)  # an outsider signed on for the voyage
+		npc = Naval.crewman(ship, k, _spot(ship, POSTS[k]).origin)  # one of that crew's own, or an outsider signed on for the voyage
+		if ship.is_in_group("order_ship"):
+			ship.arm_fighter(npc, k)
 	npc.set_meta("on_ship", true)
 	npc.set_physics_process(false)  # the ship carries them
 	if ship.is_in_group("order_ship"):
@@ -351,7 +354,7 @@ func go_below(npc: Node3D, ship: Node3D) -> void:
 		hatch = m.to_global(Vector3(h.x, h.y, h.z))
 	Transit.go(npc, [Transit.leg(hatch, "run", ship), Transit.leg(hatch + Vector3.DOWN * 2.1, "climb", ship)], 0.0, func() -> void:
 		if is_instance_valid(npc):
-			send(npc))
+			send(npc, true))
 
 
 ## One of hers goes over to a ship they have taken: who can stand, and isn't at the wheel. null = nobody.
@@ -365,10 +368,44 @@ func lend(ship: Node3D) -> Node3D:
 	return null
 
 
-## Off the deck and back into the population (or gone, for an outsider).
-func send(npc: Node) -> void:
+## No ship under them any more: in the water, on their own. They swim for land (character.gd); the crowd's people are taken in by the streets
+## again, a ship's hand goes back into the books they live in once you have lost sight of them (_strays).
+func adrift(npc: Node3D) -> void:
+	Transit.stop(npc)
+	for m: String in ["on_ship", "deckhand", "struck_first"]:
+		npc.remove_meta(m)
+	npc.foe = null
+	npc.hunts = false
+	npc.given_up = false
+	if npc.get_meta("row", -1) >= 0:
+		npc.faction = ""
+		for m: String in ["captain_of", "mate_of", "pirate_of", "soldier_of", "officer_of", "captain"]:
+			npc.remove_meta(m)
+	npc._set_action("idle")
+	npc.set_physics_process(true)
+
+
+const LOST_SIGHT := 180.0
+
+
+func _strays() -> void:
+	var me := get_tree().get_first_node_in_group("player") as Node3D
+	for n: Node3D in get_tree().get_nodes_in_group("ships_hand"):
+		if n.has_meta("on_ship") or n.has_meta("deckhand") or n.dead or n.bound or n.following or n.aboard or n.has_meta("jailed") or n.has_meta("led") or n.has_meta("sails") or Transit.moving(n) or n.is_queued_for_deletion():
+			continue
+		if me and n.global_position.distance_to(me.global_position) > LOST_SIGHT and not preload("res://src/view/sight.gd").watched(n, n.global_position, 2.0, 400.0):
+			n.queue_free()
+
+
+## Off the deck and back into the population (or into the count of their crew). Where you could see it an outsider doesn't vanish: below =
+## they have gone down the hatch.
+func send(npc: Node, below := false) -> void:
 	var gen := _gen()
 	var row: int = npc.get_meta("row", -1)
+	var me := get_tree().get_first_node_in_group("player") as Node3D
+	if row < 0 and not below and not npc.dead and Transit.shown() and me and npc.global_position.distance_to(me.global_position) < LOST_SIGHT:
+		adrift(npc)
+		return
 	if npc.dead:  # (she is gone, or sails home with them: buried at sea)
 		get_node("/root/Errands").bodies.the_sea_has(npc)
 		return

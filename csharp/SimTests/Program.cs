@@ -916,6 +916,15 @@ static partial class Program
         // everybody dead: nobody comes back
         foreach (var g in reg) g.Population = 0; foreach (var i in w.Islands) i.Population = 0; foreach (var c in w.Crews) c.Gone = c.Settled = true; foreach (var u in w.Units) { u.Crew = 0; u.Officer.Status = "dead"; } Days(30);
         Check(w.Souls == 0 && w.Crews.Count == 0 && reg.All(g => g.Population == 0) && w.Units.All(u => u.Officer.Status != "alive"), $"harbours: a world where everyone is dead stays empty ({w.Souls} souls, {w.Crews.Count} crews, {w.Units.Count(u => u.Officer.Status == "alive")} officers)");
+        {   // matter at sea (ADR-023): battles, wrecks, shot and settling keep every unit of goods somewhere
+            var (m, mr, _, _, _) = World(); double All() => m.AllGoods().Values.Sum() + mr.Sum(g => g.Market.Values.Sum() + g.Food); var dice = new Rng(3); var said = new List<OrderNews>(); m.Crews[0].Hold["timber"] = 30; m.Crews[1].Hold["cloth"] = 12;
+            double all = All(), coins = m.AllCoins; Check(m.Crews.All(c => c.Ship == "" || c.Shot > 0) && m.Units.All(u => u.Shot > 0), "harbours: every ship has shot in her locker");
+            for (int k = 0; k < 20; k++) m.Fight(dice, m.Crews[k % 4], m.Crews[4 + k % 5], 100, said); for (int k = 0; k < 10; k++) m.Fight(dice, m.Units[k], m.Crews[k % 9], 100, said, new List<Unit>()); m.Shipwreck(m.Crews[12].Id, 100); m.UnitShipLost(m.Units[2].Id);
+            Check(Math.Abs(All() - all) < 1e-6 && m.Drowned.GetValueOrDefault("iron") > 0, $"harbours: thirty battles and a wreck: not a unit of goods made or lost ({All() - all:F6})"); Check(Math.Abs(m.AllCoins - coins) < 1e-6, "harbours: ...nor a coin");
+            int id = m.Crews[20].Id; double before = m.Crews[20].Shot; int got = m.TakeShot(false, id, 7); Check(got == 7 && Math.Abs(before - m.Crews[20].Shot - 0.7) < 1e-9 && m.TakeShot(false, id, 100000) < 100000 && m.TakeShot(false, id, 5) == 0, "harbours: a ship fires what she has, then nothing");
+            double chest = m.Treasury; var (how, _, cost) = m.OfficerShip("cutter", -1); Check(how == "hull" && cost == 0 && m.Treasury == chest, "harbours: an officer's cutter is one of the Marines' own"); var (how2, y, cost2) = m.OfficerShip("frigate", -1); Check(how2 == "laid" && y >= 0 && Math.Abs(chest - m.Treasury - cost2) < 1e-6 && m.OfficerShipReady() == "", "harbours: a frigate they have none of is laid down, and the yard is paid");
+            string wet = m.Save(); var (m2, _, _, _, _) = World(); Check(m2.Load(wet) && Math.Abs(m2.AllGoods().Values.Sum() - m.AllGoods().Values.Sum()) < 1e-6, "harbours: what lies on the sea floor and in the lockers is saved");
+        }
         // saved and loaded
         var (a, _, _, _, _) = World(); a.Crews[3].Hold["iron"] = 12; a.Crews[3].Coins = 777; a.Havens[1].Fishers = 5; string text = a.Save(); var (b2, _, _, _, _) = World(); Check(b2.Load(text) && b2.Crews[3].Hold.GetValueOrDefault("iron") == 12 && b2.Crews[3].Coins == 777 && b2.Havens[1].Fishers == 5 && b2.Units.All(u => u.Hulls > 0), "harbours: purses, holds, fleets and yards are saved");
         Market.Spec = old;

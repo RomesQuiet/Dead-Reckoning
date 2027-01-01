@@ -37,6 +37,7 @@ func cast_off(next: Dictionary) -> void:
 
 
 func _ready() -> void:
+	hull = max_hull * clampf(float(ship.get("hull", 1.0)), 0.05, 1.0)  # (as she was when you saw her last)
 	add_to_group("hull")
 	add_to_group("boardable")
 	for part: Array in [[Vector3(2.6, 1.2, 7.5), Vector3(0, 0.3, 0), "#7a5230"], [Vector3(0.2, 6.5, 0.2), Vector3(0, 3.8, 0), "#5c3a1e"],
@@ -106,6 +107,9 @@ func _say_tag() -> void:
 	if not port.is_empty():
 		_tag.say("", hull / max_hull, 1)
 		return
+	if float(ship.amount) < 1.0:
+		_tag.say(tr("STRUCK") if surrendered() else tr("In ballast"), hull / max_hull, 1)
+		return
 	_tag.say("%d %s%s" % [int(ship.amount), ship.good, "  " + tr("STRUCK") if surrendered() else ""], hull / max_hull, 1)
 
 
@@ -124,24 +128,26 @@ func hit(damage: int, by_player: bool) -> void:
 	if by_player:
 		on_boarded()  # firing on a lawful ship is the same crime as boarding it
 	hull -= damage
+	ship.hull = maxf(hull, 0.0) / max_hull
 	if by_player:
 		preload("res://src/view/ship_temper.gd").shout(self, "crippled" if surrendered() else "hurt", 6.0)
 	if hull <= 0.0:
 		ship.robbed = true  # down with its cargo: it never arrives
 		_lost_to_owner()
+		var had := float(ship.amount)
 		ship.amount = 0.0
 		if by_player:
 			var law: String = get_node("/root/Errands").law_of(_from_name())
 			if law != "":
 				get_node("/root/Errands")._player().change_reputation(law, get_node("/root/Naval").SINK_MERCHANT_REP)
-		get_node("/root/SaveGame").say(tr("The %s ship sinks with its cargo.") % ship.good)
+		get_node("/root/SaveGame").say(tr("The %s ship sinks with its cargo.") % ship.good if had >= 1.0 else tr("The trader sinks."))
 		if by_player:
 			get_node("/root/Errands")._player().deed_of_note("sink")
-		load("res://src/view/wreck.gd").sink(self)
+		load("res://src/view/wreck.gd").sink(self, 0.0, {str(ship.good): had} if had > 0.0 else {})
 		queue_free()
 	elif surrendered() and _held_at < 0.0:
 		hold_still(true)
-		get_node("/root/SaveGame").say(tr("The %s ship strikes its colours! Board it (E): no fight.") % ship.good)
+		get_node("/root/SaveGame").say(tr("The %s ship strikes its colours! Board it (E): no fight.") % (ship.good if float(ship.amount) >= 1.0 else tr("trading")))
 
 
 ## What you did to her is known at home once her crew are back there, and by the shore that saw it.

@@ -170,8 +170,11 @@ func run() -> void:
 	check(boat2.global_position != lay and player.ship_class == "cutter" and boat2.ship_class == "cutter" and boat2.stats.hull == float(Order.ship("cutter").hull) and boat2.hit_radius() > 4.5,
 		"days later you sail away in it (hull %d, bigger hull box)" % int(boat2.stats.hull))
 	var speed0: float = boat2.stats.max_speed
+	var stuff: Dictionary = errands._region_named(gen.island_near(player.global_position)).market  # (new canvas is made of the island's own cloth)
+	stuff.cloth = 500.0
 	errands.ship_screen()
 	root.get_node("ShipScreen/Screen").buy("sails")
+	check(stuff.cloth == 450.0, "fifty cloth of this island went into them")
 	root.get_node("ShipScreen/Screen").cancelled.emit()
 	box.close()
 	check(player.upgrades.get("sails", 0) == 1 and boat2.stats.max_speed > speed0, "better sails: faster (%.1f -> %.1f)" % [speed0, boat2.stats.max_speed])

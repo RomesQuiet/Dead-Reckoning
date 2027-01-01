@@ -256,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	var me := _me()
 	if me._boat != null:
 		return
-	var all: Array = Errands.crew_mates().filter(func(n: Node3D) -> bool: return not n.aboard and not n.out_of_it() and n.is_physics_processing())
+	var all: Array = Errands.crew_mates().filter(func(n: Node3D) -> bool: return not n.aboard and not n.out_of_it() and n.is_physics_processing() and not Errands.quay.carries(n))
 	for k in all.size():
 		_obey(all[k], k, all)
 	_signal = false
@@ -280,6 +280,12 @@ func _know_foes() -> void:
 		elif now - int(foes[f]) > 12000 or f.id in me.crew:
 			foes.erase(f)
 	fallen = fallen.filter(func(f: Variant) -> bool: return is_instance_valid(f) and not f.gone and f.out_of_it())
+
+
+## Has somebody of yours an order to see to (other than to come along with you)?
+func busy(n: Node3D) -> bool:
+	var p: Dictionary = plans.get(n.id, {})
+	return not p.is_empty() and p.steps[p.i].do != "come"
 
 
 ## One person, one third of a second.

@@ -192,12 +192,32 @@ func _fittings() -> void:
 		var b := MenuUI.button(row, tr("Full") if price < 0 else tr("%d coins") % price, buy.bind(kind))
 		b.name = "Fit_" + kind
 		b.disabled = price < 0 or price > you.coins
+		if price >= 0:  # (what it takes of the island's own goods)
+			var needs := Order.upgrade_needs(kind, level)
+			var lacks := Order.short_of(needs, yard()) if not yard().is_empty() else ""
+			what.text += "  " + tr("Takes %s.") % ", ".join(needs.keys().map(func(g: String) -> String: return "%d %s" % [int(needs[g]), tr(g)]))
+			if lacks != "":
+				b.disabled = true
+				b.text = tr("No %s left here") % tr(lacks)
+
+
+## The books of the island whose yard this is ({} = none: a test's ship).
+func yard() -> Dictionary:
+	var errands := get_node("/root/Errands")
+	return errands._region_named(errands._gen().island_near(you.global_position)) if errands._gen() else {}
 
 
 func buy(kind: String) -> bool:
 	var price := Order.upgrade_price(kind, int(you.upgrades.get(kind, 0)))
 	if price < 0 or you.coins < price:
 		return false
+	var needs := Order.upgrade_needs(kind, int(you.upgrades.get(kind, 0)))
+	var region := yard()
+	if not region.is_empty():  # (out of the island's stores into her: nothing is taken unless it is all there)
+		if Order.short_of(needs, region) != "":
+			return false
+		for g: String in needs:
+			preload("res://src/sim/books.gd").draw(region, g, float(needs[g]))
 	you.coins -= price
 	var errands := get_node("/root/Errands")  # (the yard's people earn it)
 	if errands._gen():

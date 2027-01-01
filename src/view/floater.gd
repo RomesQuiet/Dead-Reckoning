@@ -12,6 +12,8 @@ const LIFE := 900.0  ## seconds before it drifts out of the story (when you are 
 const SEA := -0.4
 
 var kind := "barrel"
+var good := ""  ## what is in it, or what it is worth ("" = nothing): flotsam.gd, breakage.gd
+var units := 0
 var size := 1.0  ## its biggest dimension (m)
 var density := 0.55  ## x water's: how deep it floats
 var extent := Vector3.ONE * 0.5  ## half its box
@@ -43,8 +45,15 @@ func _physics_process(_delta: float) -> void:
 		visible = not far
 	if far:
 		if Time.get_ticks_msec() / 1000.0 - _born > LIFE:
-			queue_free()
+			lose()
 		return
+
+
+## Gone under for good: what is in it lies on the sea floor.
+func lose() -> void:
+	if good != "" and units > 0 and not is_queued_for_deletion():
+		load("res://src/view/flotsam.gd").down(get_tree(), good, float(units))
+	queue_free()
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -110,7 +119,12 @@ static func spawn(tree: SceneTree, kind: String, at: Vector3, shove := Vector3.Z
 		holder.name = "Flotsam"
 		root.add_child(holder)
 	if holder.get_child_count() >= MAX_FLOATING:
-		holder.get_child(0).queue_free()
+		var me := tree.get_first_node_in_group("player") as Node3D
+		var far: Node3D = holder.get_child(0)  # (the one furthest from you: never one before your eyes)
+		for o: Node3D in holder.get_children():
+			if me and not o.is_queued_for_deletion() and (far.is_queued_for_deletion() or o.global_position.distance_squared_to(me.global_position) > far.global_position.distance_squared_to(me.global_position)):
+				far = o
+		far.lose()
 	var spec: Dictionary = KINDS[kind]
 	var box: Vector3 = spec.box
 	var f: RigidBody3D = load("res://src/view/floater.gd").new()

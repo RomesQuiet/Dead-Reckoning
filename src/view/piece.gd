@@ -5,8 +5,6 @@ extends "res://src/view/floater.gd"
 
 const HOLD := 420.0  ## seconds it lies about before somebody gathers it (never while you are near)
 
-var good := ""  ## "" = worth nothing
-var units := 0
 var _still := 0.0
 
 
