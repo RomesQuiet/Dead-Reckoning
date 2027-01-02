@@ -325,7 +325,13 @@ static func _option(parent: Node, label: String, names: Array, values: Array, ke
 	for n: String in names:
 		o.add_item(_shown(n))
 	o.selected = values.find(Settings.values[key])
-	o.item_selected.connect(func(i: int) -> void: Settings.set_value(key, values[i]))
+	o.set_meta("values", values)
+	o.item_selected.connect(func(i: int) -> void:
+		Settings.set_value(key, values[i])
+		# A preset changes many rows, a row changes the preset: show them all as they are now.
+		for other: OptionButton in parent.find_children("*", "OptionButton", true, false):
+			if other.has_meta("values"):
+				other.selected = other.get_meta("values").find(Settings.values[other.name]))
 	row.add_child(o)
 
 

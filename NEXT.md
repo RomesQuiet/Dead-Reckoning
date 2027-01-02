@@ -1,5 +1,8 @@
 # Next (resume note)
 
+## 0.40.2-alpha (2027-01-02): hotfix
+- Settings > Graphics: change the preset, the rows below follow at once.
+
 ## 0.40.1-alpha (2027-01-02): hotfix
 - Close the game and the Godot window, open again, play with FSR 2 in a big window. Not tried on the graphics card yet.
 
