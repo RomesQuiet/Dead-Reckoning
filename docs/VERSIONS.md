@@ -20,6 +20,7 @@ The number lives in one place: `config/version` in `project.godot` (the game sho
 
 | Version | Old name | Date | Main changes |
 |---|---|---|---|
+| 0.40.1 | - | 2027-01-02 | Hotfix: FSR 2 or a bigger window no longer crashes on a full graphics card (the AI talk makes room; a crashed game's AI server is closed at start) |
 | 0.0.1 | (no number: Phase 0, 0.5 and 1 builds) | 2026-11-29 | Movement, sea, boat, combat toy, first AI talk, saves |
 | 0.0.2 | 0.5.0-alpha | 2026-12-01 | First numbered build: biomes, island cultures, UI theme, slots for 3D models |
 | 0.0.3 | 1.0.0-alpha ("Alpha 1.0") | 2026-12-10 | Walkable deck, aimed cannons, raids, AI talk on Windows |

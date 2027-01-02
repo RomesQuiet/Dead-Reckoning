@@ -20,6 +20,9 @@ var _end := -1  ## the token that ends a turn
 var lately := {}  ## the server's own times for the last answer (tests/probe_talk_player.gd prints them)
 var _pid: int = -1
 var _download: HTTPRequest
+var _round := 0  ## a stop() ends any start() still waiting
+var _again := 0.0  ## seconds until the server comes back after make_room()
+var _area := 0  ## the window's pixels, last seen
 
 
 func _ready() -> void:
@@ -29,6 +32,25 @@ func _ready() -> void:
 	# the AI nearly all of it, then the world grew into it and the card ran over (8 GB: AI 3.0, desktop 2.5, game 1.7,
 	# Steam 1.0): the driver paged memory and the game froze for ~25 s at random. Started after the world, the AI fits
 	# itself round what the game really uses.
+	# A server left by a crash is ended HERE, before the world loads: its 3 GB made the next start crash too (2027-01-02).
+	if OS.get_environment("DR_NO_AI") == "":
+		_sweep()
+	get_tree().root.size_changed.connect(_resized)
+
+
+func _resized() -> void:
+	var size := get_tree().root.size
+	if _area > 0 and size.x * size.y > _area:
+		make_room()
+	_area = size.x * size.y
+
+
+## The picture is about to need more of the card (a bigger window, FSR 2, Ultra): the AI gets off it, then fits itself
+## round what is left. A full card crashes the game inside Godot (its FSR 2 cannot take "out of memory").
+func make_room() -> void:
+	if status == "starting" or (status == "ready" and gpu > 0):
+		stop()
+		_again = 5.0
 
 
 func is_ready() -> bool:
@@ -63,8 +85,10 @@ func start() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(KEPT))
 	status = "starting"
+	_round += 1
+	var mine := _round
 	gpu = await _layers(server, 0)
-	if status != "starting":
+	if mine != _round:
 		return  # (stopped meanwhile)
 	OS.set_environment("LLAMA_ARG_CACHE_RAM", str(int(config.cache_ram_mb)))  # (env, not a flag: an older server ignores it)
 	config.port = _free_port(int(config.port))
@@ -79,6 +103,8 @@ func start() -> void:
 	for i in 120:  # up to 60 s
 		await get_tree().create_timer(0.5, true, false, true).timeout
 		var reply := await _request("/health", HTTPClient.METHOD_GET, "")
+		if mine != _round:
+			return
 		if reply.contains("ok"):
 			var ends: Variant = JSON.parse_string(await _request("/tokenize", HTTPClient.METHOD_POST, JSON.stringify({"content": "<|im_end|>", "parse_special": true})))
 			_end = int(ends.tokens[0]) if ends is Dictionary and not ends.get("tokens", []).is_empty() else -1
@@ -286,6 +312,10 @@ func _fetch(spec: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if _again > 0.0:
+		_again -= delta
+		if _again <= 0.0:
+			start()
 	_look_left -= delta
 	if _look_left <= 0.0:
 		_look_left = 150.0
@@ -330,6 +360,7 @@ func _sweep() -> void:
 
 
 func stop() -> void:
+	_round += 1
 	if _pid > 0:
 		OS.kill(_pid)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(LEFT))

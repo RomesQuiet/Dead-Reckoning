@@ -46,6 +46,8 @@ const PRESETS := {
 	"high": {"shadows": "high", "view_distance": "normal", "people_distance": "normal", "crowds": "normal", "effects": "normal", "water": "high", "post_fx": "high", "resolution_3d": "auto"},
 	"ultra": {"shadows": "ultra", "view_distance": "far", "people_distance": "far", "crowds": "many", "effects": "high", "water": "ultra", "post_fx": "ultra", "resolution_3d": "100%"},
 }
+## The settings that can make the picture need much more of the graphics card.
+const PICTURE := ["preset", "upscaler", "resolution_3d", "resolution", "window_mode", "post_fx", "anti_aliasing", "shadows", "water"]
 const PRESET_NAMES := ["low", "medium", "high", "ultra", "custom"]
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "world_volume": 0.9, "ai_quality": "auto", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
@@ -114,6 +116,8 @@ func set_value(key: String, value: Variant) -> void:
 		var p: String = values.preset
 		if not PRESETS.has(p) or PRESETS[p].get(key) != value:
 			values.preset = "custom"
+	if old != value and key in PICTURE and has_node("/root/Llm"):
+		get_node("/root/Llm").make_room()  # before the bigger picture is made
 	apply()
 	save_file()
 	if key == "ai_quality" and old != value and has_node("/root/Llm"):

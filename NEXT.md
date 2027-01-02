@@ -1,5 +1,8 @@
 # Next (resume note)
 
+## 0.40.1-alpha (2027-01-02): hotfix
+- Close the game and the Godot window, open again, play with FSR 2 in a big window. Not tried on the graphics card yet.
+
 ## 0.40.0-alpha (2027-01-01): try this
 - Old saves bring only YOU, back at the start (world builder 17).
 - Tab = the game menu (map, quests, bag, character, crew, prices, fame), Esc = settings. On the map hold the right button on a sign for 1.5 s to travel.

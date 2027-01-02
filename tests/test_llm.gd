@@ -88,6 +88,13 @@ func run() -> void:
 	for os_name: String in config.servers:
 		check(FileAccess.file_exists(config.servers[os_name]), "%s AI server is in the repo" % os_name)
 
+	# A bigger picture pushes the AI off the card first (a full card crashed the game with FSR 2, 2027-01-02).
+	llm.status = "ready"
+	llm.gpu = 99
+	llm.make_room()
+	check(llm.status == "off" and llm._again > 0.0, "a bigger picture takes the AI off the card and brings it back")
+	llm._again = 0.0
+
 	# 2. The real model on this computer.
 	await remove_npcs(["Mira", "Rook", "Tess"])
 	var t := Time.get_ticks_msec()

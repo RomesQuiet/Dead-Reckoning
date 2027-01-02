@@ -77,6 +77,7 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - `WorldGen.bigger()` scales every settlement but the start town (hamlet x2 .. city x1.25); 30-39 islands; BUILDER 16.
 - Running is allowed on any walkable slope (`data/slopes.json` sprint_max_deg 90).
 - `post_fx` has "ultra" (test `in ["high", "ultra"]`, never `== "high"`); `upscaler` auto / fsr 1 / fsr 2 / off.
+- FSR 2 crashes the game (signal 11) when the card is full (`vmaCreateImage failed -2`): the AI server must leave the card before the picture grows (`llm.make_room`, 2027-01-02).
 - On a deck `rig.move` takes the way REALLY walked, turned into world directions, with the global yaw (looks and hands reckon in world). Whoever changes post walks there (crew.gd meta `deck_at`).- The node's own turn may snap (`rotation.y = yaw`): what you SEE is `ModelYaw` in Motion.cs, which turns with steps. Measure that before calling a snap a bug. `tests/probe_wrong_moves.gd` (WHERE=town|deck|sea) lists legs that don't match the way really gone.
 
 ## Depth, boarding, drops (0.35, 2026-12-30)
