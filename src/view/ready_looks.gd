@@ -22,7 +22,9 @@ const KINDS := [
 	{"shading_mode": SHINE, "transparency": ALPHA, "billboard_mode": BaseMaterial3D.BILLBOARD_PARTICLES},  # drips, bubbles, mist
 	{"shading_mode": SHINE, "transparency": ALPHA, "billboard_mode": BaseMaterial3D.BILLBOARD_PARTICLES, "vertex_color_use_as_albedo": true},  # smoke, dust (with a picture)
 	{"transparency": ALPHA, "billboard_mode": BaseMaterial3D.BILLBOARD_PARTICLES, "vertex_color_use_as_albedo": true},
-	{"shading_mode": SHINE, "billboard_mode": BaseMaterial3D.BILLBOARD_PARTICLES, "emission_enabled": true},  # sparks
+	{"shading_mode": SHINE, "emission_enabled": true},  # sparks
+	{"transparency": ALPHA, "billboard_mode": BaseMaterial3D.BILLBOARD_PARTICLES, "vertex_color_use_as_albedo": true, "proximity_fade_enabled": true, "backlight_enabled": true},  # smoke, dust
+	{"vertex_color_use_as_albedo": true},  # splinters
 ]
 static var _kept: Array[Material] = []
 

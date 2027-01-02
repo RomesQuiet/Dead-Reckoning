@@ -112,3 +112,5 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - **Night windows (2027-01-02):** the glow pane needs `render_priority = 1` or it swaps places with the screen-reading glass by distance and blinks. The quest search area is drawn on the map only (chart_marks.gd), not by mark_beams.gd.
 
 **Side props (0.40.5):** things beside a house or stall stand on the ground there (`island_builder._on_ground`, overridden in world_gen): on a hill the floor is metres above the street. A new thing placed outside a house uses it.
+- **White balls (0.40.7):** 4x smoothing reads vertex colours past a triangle's edge; `pow` of a value below 0 = a broken pixel, a white ball in the glow. Every `lin()` clamps with `max(c, 0)`.
+- **Puffs (0.40.7):** `cannonball.puff` has three looks: smoke (lit, ragged), fire (glows, short), chips (solid splinters: size <= 0.15 or alpha 1). A new material combination needs its line in ready_looks.gd. Look at them: tests/probe_particles.gd.

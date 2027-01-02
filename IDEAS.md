@@ -1,6 +1,7 @@
 # Ideas ("not now" backlog)
 
 ## 2027-01-02
+- Particles were a mess, and white blobs: fix them. DONE 0.40.7 (smoke, dust, blast, splinters, sparks, waterfall mist).
 - The main menu background: a real video, not a picture that moves about. DONE 0.40.6.
 - A default option: the crew fast travels with you. DONE 0.40.5.
 - Better 2D weapon icons. DONE 0.40.4.

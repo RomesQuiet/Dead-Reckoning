@@ -40,8 +40,6 @@ func run() -> void:
 	eye.global_transform = cam.global_transform
 	eye.current = true
 	await wait(60)
-	for e: WorldEnvironment in root.find_children("*", "WorldEnvironment", true, false):
-		e.environment.glow_enabled = false  # (single far pixels bloomed into white blobs)
 	var tag := preload("res://src/view/head_tag.gd")
 	for k in FRAMES:
 		for n: Node in root.find_children("*", "", true, false) if k % 90 == 0 else []:  # no name tags in the picture

@@ -10,7 +10,7 @@ vec3 vcol(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	return c;
 #else
-	return pow(c, vec3(2.2));
+	return pow(max(c, vec3(0.0)), vec3(2.2));  // (4x smoothing reads past a triangle's edge: below 0 = a broken pixel, a white ball in the glow)
 #endif
 }
 

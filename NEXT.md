@@ -1,5 +1,8 @@
 # Next (resume note)
 
+## 0.40.7-alpha (2027-01-02): hotfix
+- Fire a gun, break something, block a blow: smoke is ragged and dark at night, splinters are solid, sparks are streaks. The white balls far off (4x smoothing) are gone.
+
 ## 0.40.6-alpha (2027-01-02)
 - The title screen: a video of the evening sea, the view stays still. Look at it for half a minute.
 

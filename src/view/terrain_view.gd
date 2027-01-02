@@ -168,7 +168,7 @@ func _haze(f: Dictionary) -> CPUParticles3D:
 	var mist := StandardMaterial3D.new()
 	mist.albedo_color = Color(1, 1, 1, 0.35)
 	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mist.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist.vertex_color_use_as_albedo = true  # (lit by the sun, like the smoke: unshaded it glowed white at night)
 	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mist.render_priority = 2  # (over the water behind it, as the drops)
 	mist.albedo_texture = _drop_texture()  # (round and soft: it was grey squares)

@@ -180,56 +180,85 @@ static func aim(from: Vector3, target: Vector3, level_speed: float) -> Vector3:
 	return flat.normalized() * level_speed + Vector3.UP * vy
 
 
-static var _look: StandardMaterial3D
+static var _looks := {}
 
 
-## One look for all puffs (a new picture for each of them was work for nothing).
-static func _puff_look() -> StandardMaterial3D:
-	if _look != null:
-		return _look
+## The three looks (2027-01-02, developer: "particles are a mess": every puff was the same twelve flat glowing discs):
+## "smoke" (smoke and dust: ragged, lit by the sun, dark at night), "fire" (glows), "chips" (solid splinters).
+static func _puff_look(kind: String) -> StandardMaterial3D:
+	if _looks.has(kind):
+		return _looks[kind]
 	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
-	var dot := GradientTexture2D.new()  # round and soft, not a square
-	dot.gradient = Gradient.new()
-	dot.gradient.set_color(0, Color.WHITE)
-	dot.gradient.set_color(1, Color(1, 1, 1, 0))
-	dot.fill = GradientTexture2D.FILL_RADIAL
-	dot.fill_from = Vector2(0.5, 0.5)
-	dot.fill_to = Vector2(0.5, 0.0)
-	mat.albedo_texture = dot
-	mat.render_priority = 3  # (after the sea, which is see-through too and was painted over every puff with water behind it)
-	_look = mat
+	if kind != "chips":
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.billboard_keep_scale = true
+		mat.albedo_texture = preload("res://src/view/ambience_view.gd")._ragged()
+		mat.render_priority = 3  # (after the sea, which is see-through too and was painted over every puff with water behind it)
+		if kind == "fire":
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		else:
+			mat.proximity_fade_enabled = true  # (no hard edge where it meets the ground or a wall)
+			mat.proximity_fade_distance = 0.5
+			mat.backlight_enabled = true
+			mat.backlight = Color(0.45, 0.45, 0.45)
+	_looks[kind] = mat
 	return mat
 
 
 ## A short burst: powder smoke at a muzzle, splinters off a hull, water where a ball falls. Gone in two seconds.
 static func puff(parent: Node, at: Vector3, drift: Vector3, color: Color, size: float, life := 1.4, drag := 1.0) -> void:
+	var fire := size > 0.15 and color.r > 0.9 and color.b < 0.4
+	var chips := not fire and (size <= 0.15 or color.a >= 1.0)
 	var p := CPUParticles3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	quad.material = _puff_look()
-	p.mesh = quad
+	if chips:
+		var bit := BoxMesh.new()
+		var s := clampf(size, 0.06, 0.22)
+		bit.size = Vector3(s * 0.25, s, s * 0.12)
+		bit.material = _puff_look("chips")
+		p.mesh = bit
+		p.particle_flag_align_y = true  # (a splinter flies end first)
+		p.amount = 14
+		p.spread = 55.0
+		p.gravity = Vector3(0, -9.0, 0)
+		p.damping_max = 1.0
+		p.scale_amount_min = 0.5
+		p.scale_amount_max = 1.3
+	else:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(size, size)
+		quad.material = _puff_look("fire" if fire else "smoke")
+		p.mesh = quad
+		p.amount = 16
+		p.spread = 35.0
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE  # (not all out of one point)
+		p.emission_sphere_radius = size * 0.2
+		p.angle_min = -180.0
+		p.angle_max = 180.0
+		p.damping_min = 2.0 * drag
+		p.damping_max = 4.0 * drag
+		p.gravity = Vector3(0, -9.0 if color.b > color.r else 0.4, 0)  # water falls, smoke hangs
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = 1.3
+		var grow := Curve.new()  # it swells as it thins out
+		grow.max_value = 1.6
+		grow.add_point(Vector2(0.0, 0.35))
+		grow.add_point(Vector2(0.25, 1.0))
+		grow.add_point(Vector2(1.0, 1.5))
+		p.scale_amount_curve = grow
 	p.color = color
 	var fade := Gradient.new()
 	fade.set_color(0, Color.WHITE)  # (a new gradient starts black)
 	fade.set_color(1, Color(1, 1, 1, 0))
+	fade.add_point(0.7 if chips else 0.35, Color(1, 1, 1, 1.0 if chips else 0.65))
 	p.color_ramp = fade
-	p.amount = 12
-	p.lifetime = life
+	p.lifetime = life * 0.25 if fire else life
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.direction = drift.normalized()
-	p.spread = 25.0
-	p.initial_velocity_min = drift.length() * 0.4
-	p.initial_velocity_max = drift.length()
-	p.damping_min = 2.0 * drag
-	p.damping_max = 4.0 * drag
-	p.gravity = Vector3(0, -9.0 if color.b > color.r or size < 0.55 else 0.4, 0)  # water and wood fall, smoke hangs
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.6
+	p.initial_velocity_min = drift.length() * (0.15 if fire else 0.4)
+	p.initial_velocity_max = drift.length() * (1.6 if chips else (0.45 if fire else 1.0))
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.position = at
 	parent.add_child(p)

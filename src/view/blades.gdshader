@@ -73,7 +73,7 @@ void vertex() {
 	n *= n.y < 0.0 ? -1.0 : 1.0;
 	n = normalize(n + vec3(sd.x, 0.0, sd.y) * across * 0.55);
 	NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * mix(n, vec3(0.0, 1.0, 0.0), 0.45 + 0.4 * smoothstep(4.0, 20.0, far_)));
-	land = pow(COLOR.rgb, vec3(2.2));
+	land = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	look = vec3(t, step(0.90, q.y) * (0.5 + 0.5 * r.z) + 0.25 * r.x * z.y, 0.80 + 0.42 * r.y);
 }
 
