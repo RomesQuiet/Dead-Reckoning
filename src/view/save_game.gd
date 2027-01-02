@@ -153,6 +153,7 @@ func player_died() -> void:
 	if dying:
 		return
 	dying = true
+	auto.stop()  # (an autosave half done would have written you down dead)
 	say(tr("You died."))
 	_fade = CanvasLayer.new()
 	_fade.layer = 90
@@ -296,6 +297,8 @@ func write_files(path: String, data: Dictionary) -> Error:
 
 ## Returns a short message for the player.
 func save_game(path: String = "") -> String:
+	if dying:
+		return tr("You died.")  # (F5 during the red fade must not overwrite a living save)
 	if path == "":
 		path = quick_slot()
 	var who := get_tree().get_first_node_in_group("player")

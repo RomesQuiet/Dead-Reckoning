@@ -1,42 +1,14 @@
 extends Node3D
-## Your map flags standing in the world: a thin column of light on each (gold = the waypoint), seen from far off. And the area in which to
-## look for somebody, for the quest you follow: a faint gold ring round it.
+## Your map flags standing in the world: a thin column of light on each (gold = the waypoint), seen from far off.
+## (The area to search for a quest is drawn on the map only: map/chart_marks.gd.)
 
 const HEIGHT := 600.0
 
 var _beams: Array[MeshInstance3D] = []
 
 
-var _ring: MeshInstance3D
-
-
-func _ready() -> void:
-	_ring = _beam()
-	(_ring.mesh as CylinderMesh).height = 1.0
-	(_ring.mesh as CylinderMesh).top_radius = 1.0
-	(_ring.mesh as CylinderMesh).bottom_radius = 1.0
-	(_ring.mesh as CylinderMesh).radial_segments = 64
-	(_ring.mesh as CylinderMesh).cap_top = false
-	(_ring.mesh as CylinderMesh).cap_bottom = false
-	(_ring.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
-	(_ring.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.75, 0.25, 0.13)
-	_ring.visible = false
-
-
-func _area(me: Node3D) -> void:
-	_ring.visible = false
-	for m: Dictionary in get_node("/root/Quests").markers():
-		var wide := float(m.get("radius", 0.0))
-		if wide > 0.0 and Vector2(me.global_position.x - m.pos.x, me.global_position.z - m.pos.z).length() < wide + 250.0:
-			_ring.visible = true
-			_ring.global_position = m.pos + Vector3.UP * 1.0
-			_ring.scale = Vector3(wide, 9.0, wide)
-			return
-
-
 func _process(_delta: float) -> void:
 	var me := get_parent()
-	_area(me)
 	while _beams.size() < me.marks.size():
 		_beams.append(_beam())
 	for i in _beams.size():

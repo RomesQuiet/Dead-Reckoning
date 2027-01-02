@@ -441,6 +441,8 @@ func crewman(ship: Node3D, k: int, at: Vector3) -> Node3D:
 	if pirate:
 		npc.stats.merge({"role": "pirate", "faction": "", "faction_label": "Pirate of " + str(ship.entry.name), "cloth": "#4a2a24", "color": "#2b2b2b",
 			"barks": {"stranger": ["Repel boarders!", "Off our ship!"], "trouble": ["Get them!"], "friend": ["Hah!"]}}, true)
+	else:
+		gen.order_view.marine_talk(npc.stats, at)
 	npc.position = at
 	gen.add_child(npc, true)
 	npc.faction = ""  # (they serve only aboard: set when it comes to blows)

@@ -109,3 +109,4 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - A prop of a new type must also be told to: force.gd (what breaks it), grass_view, trade_posts, travel.gd, chart_island, asking.gd, known.gd (`landmark` was forgotten in all of them; test_monument).
 - Never use `town.height` or `_home.y` for another place in the town: ask `terrain.height(x, z)` (towns roll and climb).
 - Every doorstep has a small ramp: 10 cm straight up stops a person.
+- **Night windows (2027-01-02):** the glow pane needs `render_priority = 1` or it swaps places with the screen-reading glass by distance and blinks. The quest search area is drawn on the map only (chart_marks.gd), not by mark_beams.gd.

@@ -28,6 +28,7 @@
 	},
 	"marines": {
 		"label": "the Marines",
+		"talk": {"soldier": "a Marine soldier", "officer": "a Marine %s who commands soldiers and hunts pirates", "pay": "The World Government pays your wages, and you follow its orders and its laws.", "situation": "You are on duty on %s."},
 		"posts": {
 			"lieutenant": {"label": "Lieutenant", "crew": 20, "power": 20, "ship": "cutter", "ships": 1, "honour": [100, 250], "age": [24, 40],
 				"time": {"patrol": 0.8, "land": 0.15, "base": 0.05}, "time_kingdom": {"patrol": 0.15, "land": 0.8, "base": 0.05}, "per_superior": [4, 6]},

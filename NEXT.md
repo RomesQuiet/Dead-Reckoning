@@ -1,5 +1,9 @@
 # Next (resume note)
 
+## 0.40.3-alpha (2027-01-02): hotfix
+- Die: red screen, then your saves. Talk to a Marine. Look at windows at night (not seen in a window yet). The quest ring is on the map (Tab).
+- Open: "people become not-a-number" in a game log, cause unknown; they are now put back home and logged ("became not-a-number"). The same log shows the graphics card running out of memory on a picture setting. test_order_extras "squad walks together" fails (without the Marine change too).
+
 ## 0.40.2-alpha (2027-01-02): hotfix
 - Settings > Graphics: change the preset, the rows below follow at once.
 

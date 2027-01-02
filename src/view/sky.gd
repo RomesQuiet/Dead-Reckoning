@@ -69,6 +69,7 @@ static func window_glow() -> StandardMaterial3D:
 	if _window == null:
 		_window = StandardMaterial3D.new()
 		_window.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_window.render_priority = 1  # always after the glass: sorted by distance they swapped as you moved, and windows flickered (2027-01-02)
 		_window.albedo_color = Color(1.0, 0.78, 0.38, 0.0)
 		_window.emission_enabled = true
 		_window.emission = Color(1.0, 0.78, 0.38)

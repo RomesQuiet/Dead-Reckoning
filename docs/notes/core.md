@@ -81,3 +81,4 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 ## The tour (docs/tour_0.38.0, 2026-12-30)
 - Films: `tests/probe_player.gd` scenes (now also hold, climb, menus), run by `tools/tour_film.ps1 <scene>...`, cut by `tools/tour_encode.py` (Blender, between ROLL and CUT; 1080p is encoded at 720p60, CRF LOW), page written by `tools/tour_page.py` (version table comes from docs/VERSIONS.md). The three tools hold paths of the session they were made in: change those first. About 2 minutes a scene.
 - The AI in a film: its model must lie in the test user folder, and the probe waits for it in real time.
+- **Death and saves (2027-01-02):** `player_died` stops the autosave and `save_game` refuses while `dying` (tests/test_death.gd).

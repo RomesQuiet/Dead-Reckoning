@@ -11,6 +11,7 @@ const SeaRoute := preload("res://src/sim/sea_route.gd")
 const Sailing := preload("res://src/sim/sailing.gd")
 const Order := preload("res://src/sim/order.gd")
 const Combat := preload("res://src/sim/combat.gd")
+const Traits := preload("res://src/sim/traits.gd")
 const CHARACTER := preload("res://src/view/npcs/character.tscn")
 const LOOP_OUT := 380.0  ## patrols and roaming crews circle this far off an island's coast
 const MARCH_RADIUS := 14.0
@@ -450,6 +451,7 @@ func _squads_near(at: Vector3, now: float) -> void:
 			if key.begins_with("squad"):
 				npc.stats.move_speed = march_speed(npc.stats.move_speed, k)
 			npc.position = Vector3(stand.x, float(w[1]) + 0.4, stand.y)  # (before add_child: where they stand then is home)
+			marine_talk(npc.stats, npc.position, str(unit.label) if officer else "")
 			gen.add_child(npc)
 			gen.lend(npc, "navy", 120.0)
 			npc.faction = "navy"
@@ -612,7 +614,20 @@ static func march_speed(speed: float, k: int) -> float:
 	return speed * (0.75 if k == 0 else 1.4)
 
 
-## A Marine soldier's stats: the start brute's fighting, a white-and-blue uniform, on patrol (strolls) or on guard.
+## A Marine is somebody the World Government pays: they talk like anybody else (law 6). rank = an officer's. Only for
+## real Marines: pirates borrow the soldier's build below and keep their shouts.
+func marine_talk(stats: Dictionary, at: Vector3, rank := "") -> void:
+	var gen := _gen()
+	var words: Dictionary = Order.cfg().marines.talk
+	var where: String = gen.island_on(at)
+	var traits: Dictionary = Traits.complete(stats.traits, str(stats.name), "soldier")
+	stats.dialogue = gen._config.person.dialogue
+	stats.set_lines = true  # (in passing they keep to their own few words: ranks stand silent)
+	stats.talk = {"persona": "%s in the age of sail (ships, swords, coins and lanterns; no phones, computers or machines). %s You are %s." % [words.officer % rank if rank != "" else words.soldier, words.pay, Traits.describe(traits)],
+		"situation": words.situation % (where if where != "" else "a ship at sea"), "events": gen._config.talk_events.duplicate(true)}
+
+
+## A Marine soldier's stats:the start brute's fighting, a white-and-blue uniform, on patrol (strolls) or on guard.
 func soldier(key: String, k: int, at: Vector2, y: float, walking: bool) -> Dictionary:
 	var gen := _gen()
 	var cfg: Dictionary = gen._config

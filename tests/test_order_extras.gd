@@ -70,6 +70,16 @@ func run() -> void:
 	check(player.marine_order == "escort" and mine.size() == 1, "\"sail with me\": your ship is here")
 	var followers := get_nodes_in_group("npc").filter(func(n: Node) -> bool: return String(n.name).begins_with("Marine_mine") and n.following)
 	check(followers.size() == int(Order.cfg().view.squad_size), "and %d of your soldiers follow you ashore" % followers.size())
+	var talk_box: Node = get_first_node_in_group("dialogue_box")
+	var man: Node3D = followers[0] if not followers.is_empty() else null
+	check(man != null and man.can_talk() and "World Government" in str(man.talk.get("persona", "")), "a Marine can be spoken to, and knows who pays them")
+	if man:
+		talk_box.open(man)
+		await wait(2)
+		var shown: Label = talk_box.get_node("Box/Quest")
+		var q: Dictionary = root.get_node("Errands").log.tracked()
+		check(talk_box.is_open() and shown.visible == not q.is_empty(), "the talk box opens, with the followed quest when there is one")
+		talk_box.close()
 	var prey: Dictionary = {}
 	for i in gen.world.islands.size():
 		var list: Array = o.KnownAt(i, world.clock.minutes, 3)

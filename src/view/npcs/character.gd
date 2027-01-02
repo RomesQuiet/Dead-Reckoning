@@ -317,6 +317,10 @@ func _physics_process(delta: float) -> void:
 	if _rig == null and not has_model() and _model_frame != Engine.get_physics_frames():
 		_model_frame = Engine.get_physics_frames()
 		ensure_model()  # (woken some other way than world_gen: crew, a squad, getting up; one body a step, so ten don't cost a hitch)
+	if not global_transform.is_finite():  # (seen in a game log, 2027-01-02, cause unknown: the screen broke. Back home, and say what they were doing)
+		push_warning("%s became not-a-number: action %s, velocity %s, home %s, transform %s" % [name, action, velocity, _home, global_transform])
+		global_transform = Transform3D(Basis(), _home if _home.is_finite() else Vector3.ZERO)
+		velocity = Vector3.ZERO
 	if global_position.y < -65.0:  # a hole in the ground: back up through it, right there
 		var gen_ := get_tree().get_first_node_in_group("world_gen")
 		push_warning("%s fell through the world at %s" % [name, global_position])
@@ -1268,7 +1272,7 @@ func _passing_word() -> void:
 	var world := get_node_or_null("/root/World")
 	var vars := Dialogue.template_vars(display_name, memory, world.clock.hour() if world else 12.0, busy_with())
 	var line := ""
-	if str(_stats.get("dialogue", "")).ends_with("stranger.json"):  # world people: the whole pool, no repeats
+	if str(_stats.get("dialogue", "")).ends_with("stranger.json") and not _stats.get("set_lines", false):  # world people: the whole pool, no repeats
 		var tale := Happenings.gossip(self) if randf() < 0.45 else ""  # what you did here is still talked of
 		if tale != "":
 			say_line(tale, 4.5, false)

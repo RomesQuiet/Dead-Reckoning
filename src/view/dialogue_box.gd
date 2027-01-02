@@ -46,6 +46,7 @@ var _tabs := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _page := VBoxContainer.new()
 var _list := VBoxContainer.new()
+var _quest := Label.new()  ## the quest you follow and its next step
 var _detail := PanelContainer.new()  ## the box with the chosen thing and what it is like
 var _spec := VBoxContainer.new()
 var _wide := false  ## the box is open: the lines on the left, the deal on the right
@@ -92,11 +93,16 @@ func _build() -> void:
 	_tabs.add_theme_constant_override("separation", 6)
 	box.add_child(_tabs)
 	box.move_child(_tabs, 0)
+	_quest.name = "Quest"
+	_quest.theme_type_variation = "Tag"
+	_quest.autowrap_mode = TextServer.AUTOWRAP_WORD
+	box.add_child(_quest)
+	box.move_child(_quest, 0)
 	var split := HBoxContainer.new()
 	split.add_theme_constant_override("separation", 18)
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(split)
-	box.move_child(split, 1)
+	box.move_child(split, 2)
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	split.add_child(_scroll)
@@ -1018,6 +1024,11 @@ func _fill_list(text: String, rows: Array, clicked: Callable, choices: Array) ->
 	_empty(_list)
 	_label.text = text
 	_label.visible = text != ""
+	# The HUD steps aside while you talk: the quest you follow stays in sight here.
+	var q: Dictionary = Errands.log.tracked()
+	_quest.visible = not q.is_empty()
+	if _quest.visible:
+		_quest.text = "%s:  %s" % [q.title, q.goal]
 	for i in rows.size():
 		var c: Dictionary = choices[i] if i < choices.size() else {}
 		if c.get("tab", false):
