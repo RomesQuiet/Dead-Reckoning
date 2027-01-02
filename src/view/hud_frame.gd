@@ -818,60 +818,9 @@ func _hotbar(player: Node) -> void:
 
 ## Little pictures of the things you carry, in lines (the bag draws them too).
 static func picture(on: CanvasItem, c: Vector2, look: String, color: Color) -> void:
+	if preload("res://src/view/weapon_icons.gd").draw(on, c, look, color):
+		return
 	match look:
-		"knife":
-			on.draw_line(c + Vector2(-9, 9), c + Vector2(-3, 3), color, 5.0)
-			on.draw_line(c + Vector2(-3, 3), c + Vector2(10, -10), color, 3.0)
-		"club":
-			on.draw_line(c + Vector2(-12, 12), c + Vector2(2, -2), color, 3.0)
-			on.draw_line(c + Vector2(2, -2), c + Vector2(11, -11), color, 8.0)
-		"cutlass", "sabre":
-			var far := 15.0 if look == "sabre" else 12.0
-			on.draw_line(c + Vector2(-13, 13), c + Vector2(-7, 7), color, 4.0)
-			on.draw_line(c + Vector2(-12, 2), c + Vector2(-2, 12), color, 3.0)
-			on.draw_polyline(PackedVector2Array([c + Vector2(-6, 6), c + Vector2(4, -6), c + Vector2(far, -far)]), color, 4.0 if look == "cutlass" else 2.5)
-		"dirk", "throwing_knife":
-			on.draw_line(c + Vector2(-9, 9), c + Vector2(-4, 4), color, 4.0)
-			on.draw_line(c + Vector2(-8, 1), c + Vector2(-1, 8), color, 2.0)
-			on.draw_line(c + Vector2(-4, 4), c + Vector2(12, -12), color, 2.5)
-		"rapier", "estoc", "broadsword":
-			on.draw_line(c + Vector2(-14, 14), c + Vector2(-8, 8), color, 4.0)
-			on.draw_line(c + Vector2(-13, 3), c + Vector2(-3, 13), color, 2.5)
-			on.draw_line(c + Vector2(-8, 8), c + Vector2(15, -15), color, 4.5 if look == "broadsword" else 1.8)
-		"pike", "harpoon", "boathook", "halberd":
-			on.draw_line(c + Vector2(-15, 15), c + Vector2(10, -10), color, 2.0)
-			on.draw_colored_polygon(PackedVector2Array([c + Vector2(15, -15), c + Vector2(6, -11), c + Vector2(11, -6)]), color)
-			if look == "halberd":
-				on.draw_colored_polygon(PackedVector2Array([c + Vector2(3, -3), c + Vector2(0, -13), c + Vector2(8, -8)]), color)
-			elif look != "pike":
-				on.draw_arc(c + Vector2(4, -10), 5.0, 0.6, 3.4, 8, color, 2.0)
-		"axe", "hammer":
-			on.draw_line(c + Vector2(-11, 12), c + Vector2(6, -8), color, 3.0)
-			if look == "axe":
-				on.draw_colored_polygon(PackedVector2Array([c + Vector2(3, -8), c + Vector2(9, -14), c + Vector2(16, -7), c + Vector2(13, 3), c + Vector2(7, -3)]), color)
-			else:
-				on.draw_line(c + Vector2(-1, -13), c + Vector2(12, -3), color, 7.0)
-		"warhammer", "pin":
-			on.draw_line(c + Vector2(-12, 12), c + Vector2(6, -6), color, 3.0 if look == "warhammer" else 6.0)
-			if look == "warhammer":
-				on.draw_line(c + Vector2(-1, -11), c + Vector2(11, 1), color, 8.0)
-		"musket", "carbine", "blunderbuss", "dragon":
-			var long := 17.0 if look == "musket" else 13.0
-			on.draw_line(c + Vector2(-16, 6), c + Vector2(-6, 0), color, 6.0)
-			on.draw_line(c + Vector2(-7, 0), c + Vector2(long, -7), color, 2.5)
-			if look in ["blunderbuss", "dragon"]:
-				on.draw_line(c + Vector2(long - 3, -11), c + Vector2(long + 1, -2), color, 3.0)
-		"double_pistol":
-			on.draw_line(c + Vector2(-8, -5), c + Vector2(15, -5), color, 3.0)
-			on.draw_line(c + Vector2(-8, -1), c + Vector2(15, -1), color, 3.0)
-			on.draw_line(c + Vector2(-6, -2), c + Vector2(-12, 10), color, 6.0)
-		"grenade":
-			on.draw_circle(c + Vector2(-1, 3), 9.0, color)
-			on.draw_line(c + Vector2(4, -5), c + Vector2(9, -12), color, 2.0)
-		"pistol":
-			on.draw_line(c + Vector2(-8, -3), c + Vector2(15, -3), color, 5.0)
-			on.draw_line(c + Vector2(-6, -2), c + Vector2(-12, 10), color, 7.0)
-			on.draw_arc(c + Vector2(-1, 1), 4.0, 0.0, PI, 8, color, 1.5)
 		"food":  # a loaf
 			on.draw_circle(c + Vector2(-5, 2), 8.0, color)
 			on.draw_circle(c + Vector2(5, 2), 8.0, color)

@@ -22,7 +22,7 @@ func run() -> void:
 	check(keys.size() >= 38, "40 islands get (nearly) 40 different flags (%d)" % keys.size())
 	check(Flags.design(8, "crew:1", "crew") != a or Flags.design(9, "crew:1", "crew") != a, "another seed, other flags")
 	var img := Flags.image(Flags.design(7, "faction:navy", "navy", "#1d3f8a"))
-	check(img.get_width() == 96 and img.get_pixel(1, 1).a == 1.0, "the flag is painted (96 px wide, no holes)")
+	check(img.get_width() == 384 and img.get_pixel(1, 1).a == 1.0 and img.has_mipmaps(), "the flag is painted (384 px wide, no holes)")
 	check(Flags.describe(Flags.design(7, "crew:1", "crew")) != "", "an unknown flag can be described: " + Flags.describe(a))
 	# 2. Keys follow who owns what
 	var isl: Dictionary = gen.world.islands[0]

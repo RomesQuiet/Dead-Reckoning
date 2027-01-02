@@ -1,5 +1,9 @@
 # Ideas ("not now" backlog)
 
+## 2027-01-02
+- Better 2D weapon icons. DONE 0.40.4.
+- A far richer flag system, high detail and resolution. DONE 0.40.4 (painting; patterns and emblems are the same set).
+
 ## AI talk (from M0.5.7)
 - Save/restore each character's AI cache to disk (llama-server `--slot-save-path`) so the first typed line is ~3 s instead of ~6-9 s.
 - Stream the reply word by word (feels faster).

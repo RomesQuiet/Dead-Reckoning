@@ -804,6 +804,10 @@ func _physics_process(delta: float) -> void:
 				leave_helm()
 		return  # the boat moves us; boat.gd reads the movement keys (only while you steer)
 
+	if not global_position.is_finite() or not velocity.is_finite():  # (never seen on you: it would blank the screen with no death screen)
+		push_warning("the player became not-a-number: position %s, velocity %s" % [global_position, velocity])
+		global_position = global_position if global_position.is_finite() else respawn_point
+		velocity = Vector3.ZERO
 	if SaveGame.dying:
 		velocity = Vector3(0, velocity.y, 0)
 		if not is_on_floor():

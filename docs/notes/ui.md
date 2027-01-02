@@ -98,3 +98,4 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - **Look of the UI** (developer: "the baroque art is way too baroque"): one dark see-through colour with gradients, thin lines, one gold for what matters, hardly an ornament. `gilt.gd` paints all of it, `ui_theme.gd` has the colours, docs/STYLE.md the rules.
 - Pictures of every page: `tests/probe_menus.gd -- <C:/abs/prefix> [page,page]`. `tests/parse.gd` = does every script compile (10 s).
 - **A test that prints SCRIPT ERROR still says PASS:** look for it in the log.
+- **Pictures (2027-01-02):** weapon icons = `src/view/weapon_icons.gd` (polygons; the HUD and bag call `hud_frame.picture`); flags = SVG in `flags.gd` `image()` (384x256, mipmaps, 1.5 ms each).

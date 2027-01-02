@@ -1,5 +1,8 @@
 # Next (resume note)
 
+## 0.40.4-alpha (2027-01-02)
+- Look at the weapon slots (bottom of the screen) and the flags on ships. Icons were never seen in a window.
+
 ## 0.40.3-alpha (2027-01-02): hotfix
 - Die: red screen, then your saves. Talk to a Marine. Look at windows at night (not seen in a window yet). The quest ring is on the map (Tab).
 - Open: "people become not-a-number" in a game log, cause unknown; they are now put back home and logged ("became not-a-number"). The same log shows the graphics card running out of memory on a picture setting. test_order_extras "squad walks together" fails (without the Marine change too).
