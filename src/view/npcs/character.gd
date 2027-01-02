@@ -2070,6 +2070,16 @@ func _toward_(target: Vector3) -> Vector3:
 		_progress_at = here
 	_walked_frame = Engine.get_physics_frames()
 	_goal_left = here.distance_to(goal)
+	# Indoors with somewhere to be outside: the streets' map sees a house as solid, so the door first (they stood at a wall).
+	var house: Node3D = Errands.house_at(global_position + Vector3.UP * 0.3)
+	if house != null and house.get_script() == null:
+		var half: Vector3 = house.get_meta("half")
+		var to := house.to_local(target)
+		if absf(to.x) >= half.x or absf(to.z) >= half.z:
+			var l := house.to_local(global_position)
+			var door := house.to_global(Vector3(0, 0, half.z + (1.2 if absf(l.x) < 0.4 and l.z > half.z - 1.6 else -1.2)))
+			_route.clear()
+			return _flat(door - global_position).normalized()
 	_progress_t += dt
 	if _progress_t > 1.0:  # stuck: barely moved in a second while trying to walk
 		if here.distance_to(_progress_at) < 0.3:

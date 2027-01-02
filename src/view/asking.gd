@@ -841,7 +841,7 @@ static func _yes(npc: Node3D, text: String) -> Dictionary:
 	if float(o.until) < float(npc.get_node("/root/World").clock.minutes) or said.drop:
 		npc.remove_meta("offers")
 		return {} if not said.drop else {"ok": false, "line": _t("As you like."), "note": ""}
-	if not (said.yes or Bargain.says(text, "\\b(yes|please|lead (on|the way)|show me|take me( there)?|after you|come( with me)?|go ahead)\\b")) or not W.ask(text).is_empty() or text.length() > 60:
+	if not (said.yes or Bargain.says(text, "\\b(yes|please|lead (on|the way)|show me|take me( there)?|after you|come( with me)?|go ahead)\\b")) or not (W.ask(text).is_empty() or points_back(text)) or text.length() > 60:
 		return {}
 	return go(npc)
 
@@ -905,6 +905,7 @@ static func target(npc: Node3D, text: String) -> Dictionary:
 
 ## A flag on your map where somebody told you to go: named, the last few of them, gone once you are there.
 static func flag(npc: Node, name: String, at: Vector2) -> void:
+	npc.set_meta("told_place", {"pos": at, "name": name, "stop": 4.0, "until": float(npc.get_node("/root/World").clock.minutes) + 30.0})  # ("take me there")
 	var me := _me(npc)
 	var old: Array = me.told_marks
 	for k in range(me.marks.size() - 1, -1, -1):
@@ -937,3 +938,11 @@ static func tick(me: Node3D) -> void:
 	for k in range(me.marks.size() - 1, -1, -1):
 		if me.marks[k].size() == 3 and me.marks[k][2] in me.told_marks and Vector2(me.marks[k][0] - me.global_position.x, me.marks[k][1] - me.global_position.z).length() < 9.0:
 			_unflag(me, k)
+
+
+## "Take me there", "yes, show me": no new place in it, the one they just spoke of.
+static func points_back(text: String) -> bool:
+	var q := W.ask(text)
+	if q.is_empty() or str(q.get("what", "")) == "":
+		return load("res://src/view/talk_acts.gd").place_in(text) in ["", "sight"]
+	return Bargain.says(str(q.what), "^(there|it|that|that one|that place|this place|the place)$")

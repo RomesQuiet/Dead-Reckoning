@@ -21,6 +21,7 @@ The number lives in one place: `config/version` in `project.godot` (the game sho
 | Version | Old name | Date | Main changes |
 |---|---|---|---|
 | 0.40.4 | - | 2027-01-02 | New weapon pictures; flags repainted in high resolution with richer emblems; a broken position is put right instead of breaking the screen |
+| 0.40.5 | - | 2027-01-02 | Hotfix: props beside hill houses stand on the ground; people leave their houses when they walk; "take me there" means the place just named; the whole crew fast travels with you (setting) |
 | 0.40.3 | - | 2027-01-02 | Hotfix: nothing is saved once you are dead; Marines can be spoken to (also AI); the followed quest shows while you talk; the search ring is on the map only; night windows should no longer flicker |
 | 0.40.2 | - | 2027-01-02 | Hotfix: choosing a quality preset updates the rows under it at once (and a changed row shows Custom) |
 | 0.40.1 | - | 2027-01-02 | Hotfix: FSR 2 or a bigger window no longer crashes on a full graphics card (the AI talk makes room; a crashed game's AI server is closed at start) |

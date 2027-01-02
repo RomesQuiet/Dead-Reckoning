@@ -1565,6 +1565,11 @@ var _living_steps: Array[Callable] = []  ## what is left of the last heartbeat (
 
 
 ## `sliced`: the people's part is spread over the next frames (the game); tests call it plain and get it all at once.
+func _on_ground(body: Node3D, local: Vector3) -> Vector3:
+	var at := body.transform * local
+	return Vector3(local.x, terrain.terrain.height(at.x, at.z) - body.position.y, local.z) if terrain and terrain.terrain.island_at(at.x, at.z) != -1 else local
+
+
 func live(sliced: bool = false) -> void:
 	finish_live()  # (a very slow frame rate)
 	_fresh_people = false

@@ -275,6 +275,7 @@ static func settings_rows(parent: Node, translate: Callable, group: String = "")
 	if group in ["", "game"]:
 		var ai_names: Array = Settings.AI_QUALITY.map(func(v: String) -> String: return translate.call(v))
 		_option(parent, translate.call("AI talk"), ai_names, Settings.AI_QUALITY, "ai_quality")
+		_option(parent, translate.call("Fast travel with the whole crew"), [translate.call("off"), translate.call("on")], Settings.SHOW_FPS, "crew_travel")
 
 
 static func _ruled(parent: Node) -> HBoxContainer:

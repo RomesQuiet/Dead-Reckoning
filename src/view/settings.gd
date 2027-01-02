@@ -51,11 +51,11 @@ const PICTURE := ["preset", "upscaler", "resolution_3d", "resolution", "window_m
 const PRESET_NAMES := ["low", "medium", "high", "ultra", "custom"]
 const DEFAULTS := {"language": "en", "mouse_sensitivity": 0.003, "volume": 0.8, "music_volume": 0.6, "world_volume": 0.9, "ai_quality": "auto", "crowds": "normal", "talk_choices": "few", "map_off": "wind,grid",
 	"fps_limit": "off", "vsync": "on", "window_mode": "windowed", "resolution_3d": "auto", "shadows": "high", "view_distance": "normal", "people_distance": "normal", "effects": "normal", "water": "high",
-	"resolution": "auto", "anti_aliasing": "smaa", "fov": "75", "ui_size": "100%", "show_fps": "off", "hints": "on", "upscaler": "auto", "post_fx": "high", "preset": "high"}
+	"resolution": "auto", "anti_aliasing": "smaa", "fov": "75", "ui_size": "100%", "show_fps": "off", "hints": "on", "crew_travel": "on", "upscaler": "auto", "post_fx": "high", "preset": "high"}
 ## Each graphics key and the values it may take (load_file keeps only these).
 const GRAPHICS := {"fps_limit": FPS_LIMITS, "vsync": VSYNC, "window_mode": WINDOW, "resolution_3d": RENDER_SCALES, "shadows": SHADOWS,
 	"view_distance": VIEW_DISTANCES, "people_distance": PEOPLE_DISTANCES, "crowds": CROWDS, "effects": EFFECTS, "water": WATER,
-	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS, "hints": SHOW_FPS, "upscaler": UPSCALERS, "post_fx": POST_FX, "preset": PRESET_NAMES}
+	"resolution": RESOLUTIONS, "anti_aliasing": ANTI_ALIASING, "fov": FOVS, "ui_size": UI_SIZES, "show_fps": SHOW_FPS, "hints": SHOW_FPS, "crew_travel": SHOW_FPS, "upscaler": UPSCALERS, "post_fx": POST_FX, "preset": PRESET_NAMES}
 
 var values: Dictionary = DEFAULTS.duplicate()
 

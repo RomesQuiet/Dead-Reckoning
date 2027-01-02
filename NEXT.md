@@ -1,5 +1,10 @@
 # Next (resume note)
 
+## 0.40.5-alpha (2027-01-02): hotfix
+- Look at the things beside houses on a hill street: they stand on the ground. Talk to somebody at home, then ask them to take you somewhere: they come out. "Where is X?" then "take me there" works.
+- Fast travel brings the whole crew on the island (Settings > Game to turn off). The hours are lived: wages, food, markets, people. Ships you can see do not jump ahead on their routes.
+- Open: tests/test_known fails "there they lie, in their bed" with an error in world_gen._despawn (without these changes too).
+
 ## 0.40.4-alpha (2027-01-02)
 - Look at the weapon slots (bottom of the screen) and the flags on ships. Icons were never seen in a window.
 

@@ -86,3 +86,5 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - thefts.note(..., thief): null = you. Thefts with a thief are not yours to confess.
 - quest maps have `since` and perhaps `gone` (who was there first).
 - land_gun.gd has static aimed() and touch_off(): use them for any land cannon.
+
+**Indoors (0.40.5):** a walk order whose target is outside the house steers to the door first (`character._toward_`). "Take me there" right after they named a place means it (meta `told_place`, asking.points_back). Test: tests/test_indoors.gd.

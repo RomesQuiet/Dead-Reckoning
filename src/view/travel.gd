@@ -421,11 +421,14 @@ func berth(ship: Node3D, dock: Node3D) -> void:
 
 # ---------------------------------------------------------------- standing there
 
-## Whoever goes with you now: near you, on their feet.
+## Whoever goes with you now: near you, on their feet. Your crew too, wherever on this island, unless you turned that off.
 func company() -> Array:
 	var p := _me()
+	var whole: bool = known.get_node("/root/Settings").values.get("crew_travel", "on") == "on"
 	return known.get_tree().get_nodes_in_group("npc").filter(func(n: Node3D) -> bool:
-		return n.following and not n.aboard and not n.knocked_out and n.global_position.distance_to(p.global_position) < WITH_YOU)
+		if not n.following or n.aboard or n.knocked_out:
+			return false
+		return n.global_position.distance_to(p.global_position) < WITH_YOU or whole and n.id in p.crew and _place_of(_flat(n.global_position)) == _place_of(_flat(p.global_position)))
 
 
 func _bring(who: Array, at: Vector3, dock: Node3D = null) -> void:

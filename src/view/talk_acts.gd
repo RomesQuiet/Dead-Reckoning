@@ -122,6 +122,9 @@ static func named(npc: Node, text: String) -> Dictionary:
 
 static func lead(npc: Node, id: String, text := "") -> Dictionary:
 	var p: Dictionary = Asking.target(npc, text) if text != "" and not text in PLACES else {}  # (asking.gd: who and what this person really knows)
+	var last: Dictionary = npc.get_meta("told_place", {})
+	if not last.is_empty() and float(last.until) > float(npc.get_node("/root/World").clock.minutes) and (p.is_empty() or p.has("line")) and Asking.points_back(text):
+		p = last
 	if p.has("line"):
 		return {"ok": false, "line": p.line, "note": "You told the player: \"%s\"" % p.line}
 	if p.is_empty() and id != "":

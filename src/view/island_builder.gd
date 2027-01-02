@@ -211,6 +211,11 @@ func _trade_of(_body: Node3D, house_name: String) -> String:
 	return str(TRADES.keys()[posmod(hash(StreetProps.town_of(house_name) + "/trade"), TRADES.size())])
 
 
+## A spot beside a house, brought down (or up) to the ground there: on a hill the house stands level, its things don't.
+func _on_ground(_body: Node3D, local: Vector3) -> Vector3:
+	return local  # (the hand-made islands are flat)
+
+
 ## Barrels, crates and the like beside a house's front corners (data/assets.json "deco_house"), from its name: the
 ## same every time, no random draws (the world stays the same). Outside the walls, off the door.
 func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
@@ -221,7 +226,7 @@ func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
 			var it := StaticBody3D.new()
 			it.name = "Deco_" + what
 			it.add_to_group("prop")
-			it.position = Vector3(side * (half.x + 0.75), 0.0, half.z - 1.35)
+			it.position = _on_ground(body, Vector3(side * (half.x + 0.75), 0.0, half.z - 1.35))
 			it.rotation.y = 0.0 if side > 0 else PI
 			body.add_child(it)
 			var model := PropMaker.make(what, posmod(hash([house_name, side, 3]), 1000))
@@ -229,7 +234,7 @@ func _house_clutter(body: Node3D, half: Vector3, house_name: String) -> void:
 			Assets.fit_collision(it, model)
 			continue
 		if posmod(hash([house_name, side]), 2) == 0:
-			Assets.place(body, "deco_house", hash([house_name, side, 1]), Vector3(side * (half.x + 0.8), 0.0, half.z - 0.8), float(posmod(hash([house_name, side, 2]), 360)) * 0.0174)
+			Assets.place(body, "deco_house", hash([house_name, side, 1]), _on_ground(body, Vector3(side * (half.x + 0.8), 0.0, half.z - 0.8)), float(posmod(hash([house_name, side, 2]), 360)) * 0.0174)
 
 
 var rooms_later := false  ## leave rooms bare for now: meta "room" on the house furnishes it
@@ -329,7 +334,7 @@ func _house(p: Dictionary) -> void:
 					c.free()
 			Assets.fit_collision(body, stall)
 		if posmod(hash([p.name, "sq"]), 2) == 0:  # a cart, lantern or bench beside it
-			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), Vector3(half_size(size).x + 1.2, 0.0, 0.0), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
+			Assets.place(body, "deco_square", hash([p.name, "sq", 1]), _on_ground(body, Vector3(half_size(size).x + 1.2, 0.0, 0.0)), float(posmod(hash([p.name, "sq", 2]), 360)) * 0.0174)
 	else:  # hollow: four walls with a door, a floor and a ceiling, so you can walk in
 		var half := size / 2.0
 		var wall := HouseStyle.wall_tex(p)  # plaster, brick, stone or boards (art pass 2026-12-14)

@@ -110,3 +110,5 @@ Read the part you need (search for the file or word you work on). Oldest first: 
 - Never use `town.height` or `_home.y` for another place in the town: ask `terrain.height(x, z)` (towns roll and climb).
 - Every doorstep has a small ramp: 10 cm straight up stops a person.
 - **Night windows (2027-01-02):** the glow pane needs `render_priority = 1` or it swaps places with the screen-reading glass by distance and blinks. The quest search area is drawn on the map only (chart_marks.gd), not by mark_beams.gd.
+
+**Side props (0.40.5):** things beside a house or stall stand on the ground there (`island_builder._on_ground`, overridden in world_gen): on a hill the floor is metres above the street. A new thing placed outside a house uses it.
