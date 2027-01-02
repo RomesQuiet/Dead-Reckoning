@@ -9,6 +9,7 @@ var _settings: Control
 
 
 const TITLE_ART := "res://assets/ui/title.jpg"
+const TITLE_VIDEO := "res://assets/ui/title.ogv"
 
 
 func _ready() -> void:
@@ -32,13 +33,22 @@ func _build() -> void:
 	sea.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sea.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(sea)
-	if ResourceLoader.exists(TITLE_ART):  # (2026-12-16) the game's own evening sea (tests/probe_title.gd), slowly drifting
+	if ResourceLoader.exists(TITLE_ART):  # (2026-12-16) the game's own evening sea (tests/probe_title.gd), where there is no video
 		sea.texture = load(TITLE_ART)
 		sea.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		sea.resized.connect(func() -> void: sea.pivot_offset = sea.size / 2.0)
-		var drift := sea.create_tween().set_loops()
-		drift.tween_property(sea, "scale", Vector2(1.07, 1.07), 25.0).set_trans(Tween.TRANS_SINE)
-		drift.tween_property(sea, "scale", Vector2.ONE, 25.0).set_trans(Tween.TRANS_SINE)
+	if ResourceLoader.exists(TITLE_VIDEO):  # (2027-01-02) the same sea, filmed: it moves, the view does not
+		var frame := AspectRatioContainer.new()
+		frame.stretch_mode = AspectRatioContainer.STRETCH_COVER
+		frame.ratio = 16.0 / 9.0
+		frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(frame)
+		var film := VideoStreamPlayer.new()
+		film.stream = load(TITLE_VIDEO)
+		film.expand = true
+		film.loop = true
+		film.autoplay = true
+		film.volume_db = -80.0  # (the menu has its own sound)
+		frame.add_child(film)
 	_main = Control.new()
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_main)

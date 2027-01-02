@@ -33,6 +33,7 @@ No longer drawn since 2026-12-25 (files still in the repo, all CC0): Quaternius 
 | `assets/textures/baked/clouds.png` | made by `tools/clouds.py` (noise) | project | own work | No | 2026-12-25 |
 | `assets/textures/{Gravel043,Ground054,Grass001,Rock058,Planks037A,Plaster007}.jpg` (1K colour maps only) | https://ambientcg.com (`https://ambientcg.com/get?file=<Id>_1K-JPG.zip`) | ambientCG | CC0 1.0 | No (credit ambientCG anyway) | 2026-12-04 |
 | `assets/ui/title.jpg` (title screen backdrop) | made in the game itself at 3840x2160 (tests/probe_title.gd, 2026-12-28) | project (Claude, for the developer) | own work | No | 2026-12-28 |
+| `assets/ui/title.ogv` (title screen video) | filmed in the game itself (tests/probe_menu_video.gd, then probe_menu_loop.gd) | project (Claude, for the developer) | own work | No | 2027-01-02 |
 | `assets/fonts/CrimsonPro.ttf` (+ `OFL-CrimsonPro.txt`) | https://github.com/google/fonts (ofl/crimsonpro) | Fonthausen | SIL OFL 1.1 (free for games, keep the licence file) | No | 2026-12-04 |
 | `assets/models/quaternius_ships/*.fbx` (sail_ship galleon = merchant ships, boat_with_sail = your boat, viking_boat, boat, lifeboat = fishing/ambient) | https://opengameart.org/content/lowpoly-ship-pack (zip "Ships by @Quaternius", 3.9 MB; only the FBX copied) | Quaternius | CC0 1.0 (`assets/models/quaternius_ships/LICENSE.txt`) | No (credit Quaternius anyway) | 2026-12-05 |
 

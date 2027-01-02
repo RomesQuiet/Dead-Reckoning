@@ -1,6 +1,7 @@
 # Ideas ("not now" backlog)
 
 ## 2027-01-02
+- The main menu background: a real video, not a picture that moves about. DONE 0.40.6.
 - A default option: the crew fast travels with you. DONE 0.40.5.
 - Better 2D weapon icons. DONE 0.40.4.
 - A far richer flag system, high detail and resolution. DONE 0.40.4 (painting; patterns and emblems are the same set).

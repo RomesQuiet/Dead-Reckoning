@@ -1,5 +1,8 @@
 # Next (resume note)
 
+## 0.40.6-alpha (2027-01-02)
+- The title screen: a video of the evening sea, the view stays still. Look at it for half a minute.
+
 ## 0.40.5-alpha (2027-01-02): hotfix
 - Look at the things beside houses on a hill street: they stand on the ground. Talk to somebody at home, then ask them to take you somewhere: they come out. "Where is X?" then "take me there" works.
 - Fast travel brings the whole crew on the island (Settings > Game to turn off). The hours are lived: wages, food, markets, people. Ships move on too: out of your sight they are placed where those hours put them, in your sight they hurry there.
